@@ -222,6 +222,7 @@ export function useInsights(): Insights {
   async function refresh(): Promise<void> {
     if (timer) clearTimeout(timer);
     generation += 1;
+    owner += 1;
     inFlight = false;
     await tick();
   }

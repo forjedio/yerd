@@ -22,7 +22,8 @@ import { CHIP_TONE, cn } from "@/lib/utils";
  * per-version PHP extension status. The capture controls load their own status
  * each time the dialog opens and apply immediately; a failed load says so with
  * a Retry instead of showing a stopped server. Thresholds that arrive after the
- * dialog opened fill the form unless the user has started editing.
+ * dialog opened fill the form unless the user has edited a field; a Save
+ * attempt on its own only reveals the validation errors.
  */
 const props = defineProps<{
   open: boolean;
@@ -46,6 +47,7 @@ const EMPTY: ThresholdDraft = {
 
 const draft = ref<ThresholdDraft>({ ...EMPTY });
 const touched = ref(false);
+const attempted = ref(false);
 const seeded = ref(false);
 const capture = ref<DumpsStatusResponse | null>(null);
 const captureError = ref<string | null>(null);
@@ -53,6 +55,7 @@ const captureBusy = ref<string | null>(null);
 
 const parsed = computed(() => parseThresholds(draft.value));
 const errors = computed(() => (parsed.value.ok ? {} : parsed.value.errors));
+const showErrors = computed(() => touched.value || attempted.value);
 const enabled = computed(() => capture.value?.enabled ?? false);
 const extensions = computed(() => capture.value?.extensions ?? []);
 
@@ -63,6 +66,7 @@ watch(
     draft.value = props.thresholds ? thresholdDraft(props.thresholds) : { ...EMPTY };
     seeded.value = !!props.thresholds;
     touched.value = false;
+    attempted.value = false;
     void loadCapture();
   },
   { immediate: true },
@@ -93,7 +97,7 @@ function edit(key: keyof ThresholdDraft, value: string): void {
 }
 
 function save(): void {
-  touched.value = true;
+  attempted.value = true;
   if (parsed.value.ok) emit("save", parsed.value.thresholds);
 }
 
@@ -131,7 +135,7 @@ function extChip(ext: DumpExtStatus): { text: string; class: string } {
         <div class="min-w-0 flex-1">
           <p class="text-[13px] font-semibold">{{ f.label }}</p>
           <p class="mt-0.5 text-xs text-muted-foreground">{{ f.hint }} {{ draft[f.key] || "N" }} {{ f.unit }}</p>
-          <p v-if="touched && errors[f.key]" class="mt-0.5 text-xs text-destructive" data-testid="threshold-error">
+          <p v-if="showErrors && errors[f.key]" class="mt-0.5 text-xs text-destructive" data-testid="threshold-error">
             {{ errors[f.key] }}
           </p>
         </div>
@@ -139,8 +143,8 @@ function extChip(ext: DumpExtStatus): { text: string; class: string } {
           :model-value="draft[f.key]"
           inputmode="numeric"
           :aria-label="f.label"
-          :aria-invalid="touched && !!errors[f.key]"
-          :class="cn('h-8 w-24 shrink-0 text-right font-mono', touched && errors[f.key] && 'border-destructive')"
+          :aria-invalid="showErrors && !!errors[f.key]"
+          :class="cn('h-8 w-24 shrink-0 text-right font-mono', showErrors && errors[f.key] && 'border-destructive')"
           @update:model-value="edit(f.key, $event)"
         />
       </div>
@@ -241,7 +245,7 @@ function extChip(ext: DumpExtStatus): { text: string; class: string } {
 
     <template #footer>
       <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
-      <Button :disabled="saving || (touched && !parsed.ok)" data-testid="save-thresholds" @click="save">
+      <Button :disabled="saving || (showErrors && !parsed.ok)" data-testid="save-thresholds" @click="save">
         <Spinner v-if="saving" class="text-current" />
         Save
       </Button>

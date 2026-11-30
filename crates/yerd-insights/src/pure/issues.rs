@@ -7,8 +7,10 @@
 //!   catches bound parameters and inline literals alike.
 //! * **Duplicate:** queries grouped by `raw_key` (identical SQL and bindings)
 //!   and `value_key` (identical concrete SQL, when known); at least
-//!   `duplicate_min` members. Members already reported as N+1 are not
-//!   reported again.
+//!   `duplicate_min` members. A query without concrete SQL joins the one
+//!   concrete value seen for its `raw_key`, so mixed enrichment still groups;
+//!   with several concrete values it stays apart. Members already reported as
+//!   N+1 are not reported again.
 //! * **Slow:** a query over `slow_query_ms`.
 //! * **Large read:** a read without `LIMIT` returning at least
 //!   `large_read_rows` rows.
@@ -167,6 +169,8 @@ pub struct QueryEvent {
     pub raw_key: u64,
     /// Hash of the concrete values: `sql_full` when present, else `raw_key`.
     pub value_key: u64,
+    /// Whether `value_key` comes from `sql_full`.
+    pub concrete: bool,
     /// Query time in microseconds.
     pub time_us: u64,
     /// Rows returned, when known.
@@ -212,6 +216,7 @@ impl QueryEvent {
             fp_hash: fnv(fp.as_bytes()),
             raw_key,
             value_key,
+            concrete: !sql_full.is_empty(),
             time_us,
             rows,
             file,
@@ -284,10 +289,33 @@ fn add_hit(hits: &mut BTreeMap<u64, IssueHit>, kind: IssueKind, members: &[&Quer
 /// A query's call site: fingerprint hash, file and line.
 type CallSite<'a> = (u64, Option<&'a str>, Option<u32>);
 
+/// Each event's concrete-value key. An event without `sql_full` takes the
+/// concrete value of the others sharing its `raw_key` when they agree on one.
+fn resolved_values(events: &[QueryEvent]) -> BTreeMap<u32, u64> {
+    let mut concrete: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
+    for e in events.iter().filter(|e| e.concrete) {
+        concrete.entry(e.raw_key).or_default().insert(e.value_key);
+    }
+    events
+        .iter()
+        .map(|e| {
+            let v = match concrete.get(&e.raw_key) {
+                Some(vals) if !e.concrete && vals.len() == 1 => {
+                    vals.first().copied().unwrap_or(e.value_key)
+                }
+                _ => e.value_key,
+            };
+            (e.idx, v)
+        })
+        .collect()
+}
+
 /// Detect issues in one request's queries.
 #[must_use]
 pub fn detect(events: &[QueryEvent], t: &Thresholds) -> Vec<IssueHit> {
     let mut hits: BTreeMap<u64, IssueHit> = BTreeMap::new();
+    let values = resolved_values(events);
+    let value_of = |e: &QueryEvent| values.get(&e.idx).copied().unwrap_or(e.value_key);
     let mut by_site: BTreeMap<CallSite<'_>, Vec<&QueryEvent>> = BTreeMap::new();
     for e in events {
         by_site
@@ -297,7 +325,7 @@ pub fn detect(events: &[QueryEvent], t: &Thresholds) -> Vec<IssueHit> {
     }
     let mut in_n_plus_one: BTreeSet<u32> = BTreeSet::new();
     for members in by_site.values() {
-        let distinct: BTreeSet<u64> = members.iter().map(|m| m.value_key).collect();
+        let distinct: BTreeSet<u64> = members.iter().map(|m| value_of(m)).collect();
         if members.len() >= t.n_plus_one_min as usize && distinct.len() >= 2 {
             in_n_plus_one.extend(members.iter().map(|m| m.idx));
             add_hit(&mut hits, IssueKind::NPlusOne, members);
@@ -305,7 +333,7 @@ pub fn detect(events: &[QueryEvent], t: &Thresholds) -> Vec<IssueHit> {
     }
     let mut by_raw: BTreeMap<(u64, u64), Vec<&QueryEvent>> = BTreeMap::new();
     for e in events.iter().filter(|e| !in_n_plus_one.contains(&e.idx)) {
-        by_raw.entry((e.raw_key, e.value_key)).or_default().push(e);
+        by_raw.entry((e.raw_key, value_of(e))).or_default().push(e);
     }
     for members in by_raw.values() {
         if members.len() >= t.duplicate_min.max(2) as usize {
@@ -524,6 +552,37 @@ mod tests {
                 "no concrete sql",
                 vec![with_full(""), with_full("")],
                 vec![(IssueKind::Duplicate, 2)],
+            ),
+        ];
+        for (name, qs, want) in cases {
+            assert_eq!(
+                kinds(&detect(&events(&qs), &Thresholds::default())),
+                want,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_identity_with_mixed_enrichment() {
+        let with_full = |full: &str| Q {
+            full: full.to_owned(),
+            ..q("select * from users where id = ?", json!([1]), 10)
+        };
+        let cases: Vec<(&str, Vec<Q>, Vec<(IssueKind, u32)>)> = vec![
+            (
+                "one enriched, one not",
+                vec![with_full("select * from users where id = 1"), with_full("")],
+                vec![(IssueKind::Duplicate, 2)],
+            ),
+            (
+                "different concrete values stay apart",
+                vec![
+                    with_full("select * from users where id = 1"),
+                    with_full("select * from users where id = 2"),
+                    with_full(""),
+                ],
+                vec![],
             ),
         ];
         for (name, qs, want) in cases {

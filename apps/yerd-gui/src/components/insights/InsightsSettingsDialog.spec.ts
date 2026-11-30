@@ -192,6 +192,18 @@ describe("InsightsSettingsDialog", () => {
     expect(input("N+1 queries").value).toBe("");
   });
 
+  it("still fills the thresholds after a failed Save on the empty form", async () => {
+    const w = await mountDialog(null);
+    el<HTMLButtonElement>('[data-testid="save-thresholds"]').click();
+    await flushPromises();
+    expect(w.emitted("save")).toBeUndefined();
+    expect(document.body.querySelectorAll('[data-testid="threshold-error"]').length).toBeGreaterThan(0);
+    await w.setProps({ thresholds: THRESHOLDS });
+    await flushPromises();
+    expect(input("Slow query").value).toBe("100");
+    expect(document.body.querySelectorAll('[data-testid="threshold-error"]')).toHaveLength(0);
+  });
+
   it("emits changePort from the dump server row", async () => {
     const w = await mountDialog();
     const link = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Change port");

@@ -82,7 +82,8 @@ export interface Dumps {
  * before a clear is dropped, so it can't bring the cleared events back for a
  * tick. A daemon restart (ids start over) drops the held events and re-reads
  * the stream from the start. While `paused`, the stream skips its fetches and
- * picks up from the cursor on resume.
+ * drops any page that lands after the pause, then picks up from the cursor on
+ * resume.
  */
 export function useDumps(options: DumpsOptions): Dumps {
   const toast = useToast();
@@ -94,13 +95,14 @@ export function useDumps(options: DumpsOptions): Dumps {
     async () => {
       if (options.paused?.()) return;
       const fetchedIn = generation;
+      const stale = () => fetchedIn !== generation || !!options.paused?.();
       let page = await listDumps(cursor);
-      if (fetchedIn !== generation) return;
+      if (stale()) return;
       if (streamRestarted(cursor, page)) {
+        page = await listDumps(0);
+        if (stale()) return;
         events.value = [];
         cursor = 0;
-        page = await listDumps(0);
-        if (fetchedIn !== generation) return;
       }
       events.value = mergePage(events.value, page);
       cursor = page.latest_id;
