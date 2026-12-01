@@ -2068,3 +2068,210 @@ async fn a_crashed_daemon_whose_group_survives_sigkill_is_not_respawned() {
     done(&handle).await;
     assert_eq!(h.spawner.spawned("vite"), 1);
 }
+
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn a_stop_while_the_log_is_being_opened_spawns_nothing() {
+    let h = harness(Vec::new()).await;
+    let handle = h.driver(daemon("vite", "vite"));
+    settled(&handle).await;
+    h.spawner
+        .crash(h.spawner.pids("vite")[0], ExitReason::Code(1));
+    until("backing off", || {
+        let s = handle.snapshot.borrow();
+        s.state == ProcessRunState::Starting && s.pid.is_none()
+    })
+    .await;
+    let log = h.log("vite");
+    std::fs::remove_file(&log).unwrap();
+    assert!(std::process::Command::new("mkfifo")
+        .arg(&log)
+        .status()
+        .unwrap()
+        .success());
+
+    tokio::time::advance(Duration::from_secs(30)).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    handle.request_stop();
+    let reader = std::thread::spawn(move || std::fs::File::open(log));
+    done(&handle).await;
+    drop(reader.join().unwrap());
+
+    assert_eq!(h.spawner.spawned("vite"), 1);
+    assert_eq!(handle.snapshot.borrow().state, ProcessRunState::Stopped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_older_activity_time_never_replaces_a_newer_one() {
+    let h = harness(vec![daemon("vite", "vite")]).await;
+    let rt = h.rt().await;
+    let now = h.reg.now();
+    let later = now + Duration::from_secs(5);
+    rt.touch(later);
+    rt.touch(now);
+    assert_eq!(*lock(&rt.last_activity), later);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_warm_up_waits_for_a_daemon_retrying_after_it_was_ready() {
+    let h = harness(vec![
+        daemon("vite", "vite"),
+        with_readiness("api", "api", Readiness::Tcp(8000)),
+    ])
+    .await;
+    assert!(matches!(
+        h.admit(RequestOrigin::Local, true).await,
+        Admission::WarmingUp { .. }
+    ));
+    let rt = h.rt().await;
+    let vite = || {
+        lock(&rt.core)
+            .slots
+            .get("vite")
+            .and_then(|s| s.current.as_ref())
+            .map(|h| h.snapshot.borrow().clone())
+    };
+    until("vite ready", || {
+        vite().is_some_and(|s| s.state == ProcessRunState::Running)
+    })
+    .await;
+    h.spawner
+        .crash(h.spawner.pids("vite")[0], ExitReason::Code(1));
+    until("vite retrying", || {
+        vite().is_some_and(|s| s.state == ProcessRunState::Starting && s.pid.is_none())
+    })
+    .await;
+
+    let mut phase = rt.phase_tx.subscribe();
+    lock(&h.probe.ports).insert(8000);
+    let ready = phase
+        .wait_for(|s| matches!(s.phase, SitePhase::Ready | SitePhase::Failed))
+        .await
+        .unwrap()
+        .phase;
+    assert_eq!(ready, SitePhase::Ready);
+    assert_eq!(vite().unwrap().state, ProcessRunState::Running);
+    assert_eq!(h.spawner.spawned("vite"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_chained_rename_waits_for_the_first_name_to_be_gone() {
+    let h = harness(vec![always("reverb", "a")]).await;
+    until("a", || h.spawner.live_of("a") == 1).await;
+    let pid = h.spawner.pids("a")[0];
+    h.table.set_group_alive(pid, true);
+
+    h.set_processes(vec![always("websockets", "b")]).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    h.set_processes(vec![always("sockets", "c")]).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(h.spawner.live_of("a"), 0);
+    assert_eq!(h.spawner.spawned("b"), 0);
+    assert_eq!(h.spawner.spawned("c"), 0);
+
+    h.table.set_group_alive(pid, false);
+    until("c", || h.spawner.live_of("c") == 1).await;
+    assert_eq!(h.spawner.spawned("b"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_named_on_request_stop_on_a_cold_re_added_site_waits_for_the_old_group() {
+    let h = harness(vec![daemon("vite", "vite")]).await;
+    assert!(is_ready(&h.local().await));
+    let pid = h.spawner.pids("vite")[0];
+    h.table.set_unkillable(pid, true);
+
+    h.edit(|cfg| cfg.site_processes.linked.clear()).await;
+    h.set_processes(vec![daemon("vite", "vite")]).await;
+    assert_eq!(h.phase().await, SitePhase::Cold);
+
+    let reg = Arc::clone(&h.reg);
+    let state = Arc::clone(&h.state);
+    let stop = tokio::spawn(async move { reg.stop(&state, "app", Some("vite")).await });
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(!stop.is_finished());
+
+    h.table.set_unkillable(pid, false);
+    assert_eq!(stop.await.unwrap(), Response::Ok);
+    assert!(!h.table.group_alive(pid));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_waits_for_the_grace_the_driver_started_with() {
+    let h = harness_with(vec![always("horizon", "stubborn")], |cfg| {
+        cfg.site_process_defaults.stop_grace_secs = 70;
+    })
+    .await;
+    h.spawner.behave("stubborn", Behaviour::Stubborn);
+    until("horizon", || h.spawner.live_of("stubborn") == 1).await;
+    h.edit(|cfg| cfg.site_process_defaults.stop_grace_secs = 1)
+        .await;
+    assert_eq!(h.spawner.spawned("stubborn"), 1);
+    let started = tokio::time::Instant::now();
+
+    assert_eq!(
+        h.reg.stop(&h.state, "app", Some("horizon")).await,
+        Response::Ok
+    );
+    assert!(tokio::time::Instant::now() - started >= Duration::from_secs(70));
+    assert_eq!(h.spawner.live_of("stubborn"), 0);
+}
+
+fn old_pidfile(h: &Harness, name: &str, pgid: u32) -> PathBuf {
+    let path = spawn::pid_path(&h.state.dirs, "app", name);
+    spawn::write_pidfile(&path, pgid, &format!("yerd-site-process:app/{name}:old")).unwrap();
+    h.table.set_group_alive(pgid, true);
+    path
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_driver_waits_for_a_live_group_named_by_its_old_pidfile() {
+    let h = harness(Vec::new()).await;
+    old_pidfile(&h, "horizon", 4100);
+    let handle = h.driver(always("horizon", "horizon"));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(h.spawner.spawned("horizon"), 0);
+
+    h.table.set_group_alive(4100, false);
+    until("spawned", || h.spawner.spawned("horizon") == 1).await;
+    handle.request_stop();
+    done(&handle).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_driver_gives_up_on_an_old_group_that_never_goes() {
+    let h = harness(Vec::new()).await;
+    let path = old_pidfile(&h, "horizon", 4101);
+    let started = tokio::time::Instant::now();
+    let handle = h.driver(always("horizon", "horizon"));
+
+    let snapshot = settled(&handle).await;
+    assert_eq!(snapshot.state, ProcessRunState::Failed);
+    assert!(
+        snapshot
+            .last_error
+            .as_deref()
+            .unwrap()
+            .contains("still running"),
+        "{snapshot:?}"
+    );
+    assert!(tokio::time::Instant::now() - started >= driver::OLD_GROUP_WAIT);
+    assert_eq!(h.spawner.spawned("horizon"), 0);
+    assert!(std::fs::read_to_string(path).unwrap().starts_with("4101\n"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_ends_the_wait_for_an_old_group_without_spawning() {
+    let h = harness(Vec::new()).await;
+    old_pidfile(&h, "horizon", 4102);
+    let handle = h.driver(always("horizon", "horizon"));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    handle.request_stop();
+    done(&handle).await;
+    assert_eq!(handle.snapshot.borrow().state, ProcessRunState::Stopped);
+    assert_eq!(h.spawner.spawned("horizon"), 0);
+}

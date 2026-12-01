@@ -933,13 +933,13 @@ impl Applier<'_> {
 
     /// Puts the site's processes in the file's declaration order once every
     /// process step was applied, since `run` processes run in list order and
-    /// a newly added one would otherwise land after the existing ones.
+    /// a newly added one would otherwise land after the existing ones. No
+    /// confirmation is needed for this: a declared process that is new or
+    /// changed and not confirmed is skipped (and counted), so when nothing was
+    /// skipped every declared definition is one the site already runs or one
+    /// the user approved, and only their order changes.
     async fn order_processes(&mut self, site: &str, file: &ProjectFile) {
-        if file.processes.is_empty()
-            || !self.processes_allowed
-            || self.processes_skipped > 0
-            || self.processes_failed
-        {
+        if file.processes.is_empty() || self.processes_skipped > 0 || self.processes_failed {
             return;
         }
         let declared: Vec<&str> = file.processes.iter().map(SiteProcess::name).collect();
@@ -3073,6 +3073,77 @@ mod tests {
             .map(SiteProcess::name)
             .collect();
         assert_eq!(names, ["seed", "migrate"]);
+    }
+
+    #[tokio::test]
+    async fn matching_processes_are_reordered_without_confirmation() {
+        let seed =
+            "[[processes]]\nname = \"seed\"\ncommand = \"php artisan db:seed\"\nkind = \"run\"\n";
+        let migrate =
+            "[[processes]]\nname = \"migrate\"\ncommand = \"php artisan migrate\"\nkind = \"run\"\n";
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", Some(""));
+        let (job, log, _) = apply_trusting(&state, &dir, None).await;
+        assert_eq!(job, JobState::Succeeded, "{log:?}");
+        for text in [seed, migrate] {
+            let file = ProjectFile::from_toml(text).unwrap();
+            ok(handle_mutation(
+                Request::AddSiteProcess {
+                    site: "acme".into(),
+                    process: crate::site_processes::spec_of(file.processes.first().unwrap()),
+                },
+                &state,
+            )
+            .await);
+        }
+        std::fs::write(dir.join(PROJECT_FILE_NAME), format!("{migrate}\n{seed}")).unwrap();
+        let (job, log, _) = apply_trusting(&state, &dir, None).await;
+        assert_eq!(job, JobState::Succeeded, "{log:?}");
+        assert!(!skipped_warning(&log), "{log:?}");
+        let entry = linked_entry(&state, "acme").await.unwrap();
+        let names: Vec<&str> = entry
+            .set
+            .processes()
+            .iter()
+            .map(SiteProcess::name)
+            .collect();
+        assert_eq!(names, ["migrate", "seed"]);
+        assert_eq!(entry.project_trust, None);
+    }
+
+    #[tokio::test]
+    async fn an_unconfirmed_new_process_blocks_the_reorder() {
+        let seed =
+            "[[processes]]\nname = \"seed\"\ncommand = \"php artisan db:seed\"\nkind = \"run\"\n";
+        let migrate =
+            "[[processes]]\nname = \"migrate\"\ncommand = \"php artisan migrate\"\nkind = \"run\"\n";
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", Some(""));
+        let (job, log, _) = apply_trusting(&state, &dir, None).await;
+        assert_eq!(job, JobState::Succeeded, "{log:?}");
+        let file = ProjectFile::from_toml(seed).unwrap();
+        ok(handle_mutation(
+            Request::AddSiteProcess {
+                site: "acme".into(),
+                process: crate::site_processes::spec_of(file.processes.first().unwrap()),
+            },
+            &state,
+        )
+        .await);
+        std::fs::write(dir.join(PROJECT_FILE_NAME), format!("{migrate}\n{seed}")).unwrap();
+        let (job, log, _) = apply_trusting(&state, &dir, None).await;
+        assert_eq!(job, JobState::Succeeded, "{log:?}");
+        assert!(skipped_warning(&log), "{log:?}");
+        let entry = linked_entry(&state, "acme").await.unwrap();
+        let names: Vec<&str> = entry
+            .set
+            .processes()
+            .iter()
+            .map(SiteProcess::name)
+            .collect();
+        assert_eq!(names, ["seed"]);
     }
 
     #[tokio::test]

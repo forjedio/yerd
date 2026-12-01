@@ -123,11 +123,14 @@ pub fn outer_invocation(shell: &str, interactive: bool, script: &str) -> (String
 
 /// The command that launches `process` for a site rooted at `site_root`, in its
 /// own process group, with stdin from `/dev/null` and the proxy environment
-/// from `plan`.
+/// from `plan`. The working directory is resolved once and used both as the
+/// child's `current_dir` and as `YERD_PROCESS_CWD`, so it must be absolute: a
+/// relative one would be applied twice.
 /// Output is attached separately with [`attach_log`].
 ///
 /// # Errors
-/// None on Unix; the non-Unix twin reports `Unsupported`.
+/// `InvalidInput` when `site_root` is not absolute; the non-Unix twin always
+/// reports `Unsupported`.
 #[cfg(unix)]
 pub fn build_command(
     shell: &LaunchShell,
@@ -141,6 +144,15 @@ pub fn build_command(
     use yerd_core::site_process::{
         launch_script, LAUNCH_COMMAND_ENV, LAUNCH_CWD_ENV, LAUNCH_SHIM_ENV,
     };
+    if !site_root.is_absolute() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "the site's document root {} is not an absolute path",
+                site_root.display()
+            ),
+        ));
+    }
     let (program, args) = outer_invocation(&shell.path, shell.interactive, &launch_script(marker));
     let cwd = site_root.join(process.cwd().unwrap_or(""));
     let mut cmd = std::process::Command::new(program);
@@ -294,7 +306,9 @@ pub fn read_log_tail(path: &Path, lines: usize) -> Vec<String> {
 /// The last `lines` lines of the file at `path`, as lossy UTF-8, keeping only
 /// lines that lie wholly within its final 64 KiB. One extra byte before that
 /// window is read so a line starting exactly at the window's edge is kept
-/// while a line cut by it is dropped. A missing file reads as empty.
+/// while a line cut by it is dropped: whenever the file is longer than the
+/// window, the first line read starts at or before that extra byte and is
+/// discarded. A missing file reads as empty.
 #[must_use]
 pub fn read_tail(path: &Path, lines: usize) -> Vec<String> {
     use std::io::{Read, Seek, SeekFrom};
@@ -312,7 +326,7 @@ pub fn read_tail(path: &Path, lines: usize) -> Vec<String> {
     }
     let text = String::from_utf8_lossy(&bytes);
     let mut all: Vec<&str> = text.lines().collect();
-    if start > 0 && !all.is_empty() {
+    if len > TAIL_BYTES && !all.is_empty() {
         all.remove(0);
     }
     let skip = all.len().saturating_sub(lines);
@@ -525,6 +539,52 @@ mod tests {
             let got = read_tail(&path, usize::MAX);
             assert_eq!(got.last(), Some(&filler), "{before:?} {head:?}");
             assert_eq!(&got[..got.len() - 1], want, "{before:?} {head:?}");
+        }
+    }
+
+    #[test]
+    fn read_tail_drops_a_first_line_that_starts_before_the_window() {
+        let window = usize::try_from(TAIL_BYTES).unwrap();
+        let cases: [(&str, usize, bool); 6] = [
+            ("head\n", 0, true),
+            ("head\n", 1, false),
+            ("head\n", 2, false),
+            ("\nhead\n", 0, true),
+            ("\nhead\n", 1, true),
+            ("\nhead\n", 2, false),
+        ];
+        for (head, extra, kept) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let path = tmp.path().join("x.log");
+            let filler = "z".repeat(window + extra - head.len() - 1);
+            let content = format!("{head}{filler}\n");
+            assert_eq!(content.len(), window + extra);
+            std::fs::write(&path, content).unwrap();
+            let got = read_tail(&path, usize::MAX);
+            assert_eq!(got.last(), Some(&filler), "{head:?} +{extra}");
+            assert_eq!(got.iter().any(|l| l == "head"), kept, "{head:?} +{extra}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn build_command_rejects_a_relative_site_root() {
+        let shell = LaunchShell {
+            path: "/bin/sh".to_owned(),
+            interactive: false,
+        };
+        for root in ["srv/app", "", "./app"] {
+            let err = build_command(
+                &shell,
+                Path::new(root),
+                &vite(),
+                "m",
+                Path::new("/d/bin"),
+                &ChildEnvPlan::default(),
+            )
+            .unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{root:?}");
+            assert!(err.to_string().contains("not an absolute path"), "{root:?}");
         }
     }
 

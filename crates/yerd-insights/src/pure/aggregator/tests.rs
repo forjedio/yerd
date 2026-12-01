@@ -467,6 +467,24 @@ fn a_pool_start_makes_each_sites_next_request_cold_once() {
 }
 
 #[test]
+fn switching_php_version_and_back_is_not_cold_again() {
+    let mut a = Aggregator::new();
+    a.note_pool_started("8.3");
+    a.note_pool_started("8.4");
+    for (id, php) in [("first", "8.3"), ("moved", "8.4"), ("back", "8.3")] {
+        let mut s = sample(id, true, 10_000);
+        php.clone_into(&mut s.php);
+        a.on_sample(s, T0);
+        a.on_frame(summary(id, 1, 1, 2), T0);
+    }
+    let rows = listed(&a, T0);
+    let cold = |id: &str| rows.iter().find(|r| r.id == id).unwrap().cold;
+    assert!(cold("first"));
+    assert!(cold("moved"));
+    assert!(!cold("back"));
+}
+
+#[test]
 fn an_untraced_or_failed_request_decides_coldness_correctly() {
     let mut a = Aggregator::new();
     a.note_pool_started("8.3");

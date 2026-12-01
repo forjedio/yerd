@@ -258,7 +258,7 @@ pub struct Aggregator {
     finalised_order: VecDeque<String>,
     thresholds: Thresholds,
     pool_gen: HashMap<String, u64>,
-    warm_sites: HashMap<String, (String, u64)>,
+    warm_sites: HashMap<(String, String), u64>,
 }
 
 fn approx_size(v: &Value) -> usize {
@@ -356,16 +356,18 @@ impl Aggregator {
     }
 
     /// Whether this is `site`'s first request on `php` since that pool
-    /// started, marking the site warm either way. Without an observed pool
+    /// started, marking the site warm on that version either way. Warmth is
+    /// kept per version, so moving a site to another PHP version and back does
+    /// not count again while the original pool kept running. Without an observed pool
     /// start nothing is cold.
     fn first_since_pool_start(&mut self, site: &str, php: &str) -> bool {
         let Some(&gen) = self.pool_gen.get(php) else {
             return false;
         };
-        let current = (php.to_owned(), gen);
-        let first = self.warm_sites.get(site) != Some(&current);
+        let key = (site.to_owned(), php.to_owned());
+        let first = self.warm_sites.get(&key) != Some(&gen);
         if first {
-            self.warm_sites.insert(site.to_owned(), current);
+            self.warm_sites.insert(key, gen);
         }
         first
     }

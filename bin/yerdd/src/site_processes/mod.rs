@@ -234,6 +234,8 @@ struct Inherited {
     process: SiteProcess,
     done: watch::Receiver<bool>,
     snapshot: watch::Receiver<ProcessSnapshot>,
+    waits_on: Vec<watch::Receiver<bool>>,
+    stop_grace: Duration,
 }
 
 impl Inherited {
@@ -242,6 +244,8 @@ impl Inherited {
             process: handle.process.clone(),
             done: handle.done.clone(),
             snapshot: handle.snapshot.clone(),
+            waits_on: handle.waits_on.clone(),
+            stop_grace: handle.stop_grace,
         }
     }
 
@@ -263,6 +267,20 @@ impl Slot {
     /// The `done` flag of every earlier driver of this slot.
     fn predecessors(&self) -> Vec<watch::Receiver<bool>> {
         self.drivers().into_iter().map(|d| d.done).collect()
+    }
+
+    /// [`Self::predecessors`] plus every unfinished flag those drivers still
+    /// wait on, so a process replacing this slot also outwaits whatever a
+    /// driver here was itself waiting for (a chained rename never overlaps
+    /// the first name).
+    fn chain(&self) -> Vec<watch::Receiver<bool>> {
+        self.drivers()
+            .into_iter()
+            .flat_map(|d| {
+                let pending = d.waits_on.into_iter().filter(|w| !*w.borrow());
+                std::iter::once(d.done).chain(pending)
+            })
+            .collect()
     }
 
     /// Every driver of this slot, earlier and inherited ones included.
@@ -392,8 +410,11 @@ impl SiteRuntime {
         });
     }
 
+    /// Record activity at `now`, never moving the time back, so overlapping
+    /// releases that sampled the clock out of order keep the latest one.
     fn touch(&self, now: Instant) {
-        *lock(&self.last_activity) = now;
+        let mut last = lock(&self.last_activity);
+        *last = (*last).max(now);
     }
 }
 
@@ -747,7 +768,7 @@ where
                 return;
             }
         }
-        let waits = {
+        let mut waits = {
             let mut core = lock(&rt.core);
             if core.generation != generation || *cancel.borrow() {
                 return;
@@ -771,49 +792,62 @@ where
             }
             waits
         };
-        let result = tokio::select! {
-            r = await_all_settled(waits) => r,
-            () = cancelled(&mut cancel) => return,
-        };
-        match result {
-            Ok(()) => {
-                rt.touch(self.now());
-                let mut core = lock(&rt.core);
-                if core.generation != generation || core.phase != SitePhase::WarmingUp {
-                    return;
-                }
-                if let Some(failure) = Self::daemon_gone(&core, &on_request) {
-                    self.fail_warmup(&rt, &mut core, failure);
-                } else {
-                    core.warmup = None;
-                    self.apply(&rt, &mut core, SiteEvent::WarmupSucceeded);
-                }
-            }
-            Err((name, snapshot)) => {
+        loop {
+            let result = tokio::select! {
+                r = await_all_settled(waits) => r,
+                () = cancelled(&mut cancel) => return,
+            };
+            if let Err((name, snapshot)) = result {
                 let failure = Failure::from_snapshot(&name, snapshot.as_ref());
                 self.warmup_failed(&rt, generation, failure);
+                return;
+            }
+            rt.touch(self.now());
+            let mut core = lock(&rt.core);
+            if core.generation != generation || core.phase != SitePhase::WarmingUp {
+                return;
+            }
+            match Self::daemons_not_running(&core, &on_request) {
+                Err(failure) => {
+                    self.fail_warmup(&rt, &mut core, failure);
+                    return;
+                }
+                Ok(retrying) if retrying.is_empty() => {
+                    core.warmup = None;
+                    self.apply(&rt, &mut core, SiteEvent::WarmupSucceeded);
+                    return;
+                }
+                Ok(retrying) => waits = retrying,
             }
         }
     }
 
-    /// The first `on_request` daemon whose current driver has given up or
-    /// ended since it reported ready. Its gave-up hook only acts on a `Ready`
-    /// site, so a warm-up must recheck before publishing `Ready`.
-    fn daemon_gone(core: &Core, on_request: &[&SiteProcess]) -> Option<Failure> {
-        on_request
+    /// Check every `on_request` daemon's current driver before publishing
+    /// `Ready`: `Err` for the first that has given up or ended since it
+    /// reported ready (its gave-up hook only acts on a `Ready` site), else the
+    /// snapshots of those not `Running` now (crashed after reporting ready
+    /// and retrying), which the warm-up waits on again.
+    fn daemons_not_running(
+        core: &Core,
+        on_request: &[&SiteProcess],
+    ) -> Result<Vec<(String, watch::Receiver<ProcessSnapshot>)>, Failure> {
+        let mut retrying = Vec::new();
+        for p in on_request
             .iter()
             .filter(|p| p.kind() == ProcessKind::Daemon)
-            .find_map(|p| {
-                let handle = core.slots.get(p.name()).and_then(|s| s.current.as_ref());
-                match handle {
-                    None => Some(Failure::from_snapshot(p.name(), None)),
-                    Some(h) => {
-                        let snapshot = h.snapshot.borrow();
-                        (!h.is_live() || snapshot.state == ProcessRunState::Failed)
-                            .then(|| Failure::from_snapshot(p.name(), Some(&*snapshot)))
-                    }
-                }
-            })
+        {
+            let Some(h) = core.slots.get(p.name()).and_then(|s| s.current.as_ref()) else {
+                return Err(Failure::from_snapshot(p.name(), None));
+            };
+            let snapshot = h.snapshot.borrow();
+            if !h.is_live() || snapshot.state == ProcessRunState::Failed {
+                return Err(Failure::from_snapshot(p.name(), Some(&*snapshot)));
+            }
+            if snapshot.state != ProcessRunState::Running {
+                retrying.push((p.name().to_owned(), h.snapshot.clone()));
+            }
+        }
+        Ok(retrying)
     }
 
     fn warmup_failed(self: &Arc<Self>, rt: &Arc<SiteRuntime>, generation: u64, failure: Failure) {
@@ -1066,7 +1100,7 @@ where
                     if set.get(process).is_none() {
                         slot.manually_stopped = false;
                     }
-                    stopping.extend(slot.predecessors());
+                    stopping.extend(slot.chain());
                 }
             }
             for (_, process) in plan.start.iter().filter(|(s, _)| s == name) {
@@ -1316,7 +1350,16 @@ where
             if stops_set {
                 self.apply(&rt, &mut core, SiteEvent::Stop { explicit: true });
             }
-            let mut dones = Vec::new();
+            let mut dones: Vec<watch::Receiver<bool>> = if stops_set {
+                core.slots
+                    .values()
+                    .flat_map(|slot| &slot.inherited)
+                    .filter(|d| d.process.mode() == ProcessMode::OnRequest)
+                    .map(|d| d.done.clone())
+                    .collect()
+            } else {
+                Vec::new()
+            };
             for process in targets
                 .iter()
                 .filter(|p| p.mode() != ProcessMode::OnRequest)
@@ -1327,12 +1370,11 @@ where
                     dones.extend(slot.predecessors());
                 }
             }
-            let defaults = self.shared.defaults();
             let grace = stopping
                 .iter()
                 .filter_map(|n| core.slots.get(n))
                 .flat_map(Slot::drivers)
-                .map(|d| d.process.effective_stop_grace(&defaults))
+                .map(|d| d.stop_grace)
                 .max()
                 .unwrap_or_default();
             let wait = STOP_WAIT.max(grace + driver::KILL_WAIT + STOP_MARGIN);
@@ -1658,12 +1700,25 @@ pub async fn order_like_project(
         .map_err(|e| format!("invalid processes: {e}"))?;
         new.validate()
             .map_err(|e| format!("config validation failed: {e}"))?;
-        new.save(&state.config_path)
-            .map_err(|e| format!("config save failed: {e}"))?;
+        save_off_executor(&new, &state.config_path).await?;
         *cfg_guard = new;
     }
     reconcile(state, Launch::Now).await;
     Ok(true)
+}
+
+/// Save `cfg` to `path` on the blocking pool, so a slow disk never stalls the
+/// async executor while the caller holds the config lock.
+async fn save_off_executor(
+    cfg: &yerd_config::Config,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    let cfg = cfg.clone();
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || cfg.save(&path))
+        .await
+        .map_err(|e| format!("config save failed: {e}"))?
+        .map_err(|e| format!("config save failed: {e}"))
 }
 
 /// Record `digest` as the `.yerd.toml` `[[processes]]` block the user
@@ -1695,8 +1750,7 @@ pub async fn record_project_trust(
     entry.project_trust = Some(digest.to_owned());
     new.validate()
         .map_err(|e| format!("config validation failed: {e}"))?;
-    new.save(&state.config_path)
-        .map_err(|e| format!("config save failed: {e}"))?;
+    save_off_executor(&new, &state.config_path).await?;
     *cfg_guard = new;
     Ok(())
 }

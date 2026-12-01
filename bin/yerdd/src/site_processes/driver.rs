@@ -17,6 +17,13 @@
 //! reported as a success or respawned over: the driver fails, keeps the
 //! pidfile, and holds `done` back until the group is gone, so a successor in
 //! the same slot never overlaps it.
+//!
+//! A driver also refuses to overwrite a pidfile whose group is still alive:
+//! before its first spawn, if the process's pidfile names a live group that
+//! is ours or whose ownership cannot be checked (its leader is gone), it waits
+//! for that group to go, re-checking every second and ending early on a stop
+//! or shutdown, and fails after [`OLD_GROUP_WAIT`] rather than lose track of
+//! it. A pidfile whose PID now runs something else is overwritten.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -47,6 +54,10 @@ pub(crate) const KILL_WAIT: Duration = Duration::from_secs(5);
 /// How often a driver whose group survived SIGKILL re-checks it before
 /// reporting itself done.
 const LINGER_POLL: Duration = Duration::from_secs(1);
+
+/// How long a driver waits for a live group named by its old pidfile before
+/// failing.
+pub(crate) const OLD_GROUP_WAIT: Duration = Duration::from_secs(30);
 
 /// The minimum readiness window; raised to cover a long `delay` readiness.
 const MIN_READY_WINDOW: Duration = Duration::from_secs(60);
@@ -138,6 +149,11 @@ pub struct DriverHandle {
     pub snapshot: watch::Receiver<ProcessSnapshot>,
     /// Turns `true` once the driver has ended and its process group is gone.
     pub done: watch::Receiver<bool>,
+    /// The `done` flags this driver waits on before its first spawn.
+    pub waits_on: Vec<watch::Receiver<bool>>,
+    /// The stop grace captured when the driver started, which it uses for
+    /// every stop.
+    pub stop_grace: Duration,
 }
 
 impl DriverHandle {
@@ -191,6 +207,8 @@ where
     let (snap_tx, snap_rx) = watch::channel(ProcessSnapshot::starting());
     let (done_tx, done_rx) = watch::channel(false);
     let process = spec.process.clone();
+    let waits_on = spec.predecessors.clone();
+    let stop_grace = process.effective_stop_grace(&shared.defaults());
     let driver = Driver {
         shared: Arc::clone(shared),
         spec,
@@ -199,6 +217,7 @@ where
         on_gave_up,
         restarts: 0,
         stray: None,
+        stop_grace,
     };
     tokio::spawn(async move {
         let _done = DoneGuard(done_tx);
@@ -210,6 +229,8 @@ where
         stop: stop_tx,
         snapshot: snap_rx,
         done: done_rx,
+        waits_on,
+        stop_grace,
     }
 }
 
@@ -228,6 +249,14 @@ struct Driver<S: ProcessSpawner, C: Clock, P: ReadyProbe> {
     on_gave_up: Option<GaveUpHook>,
     restarts: u32,
     stray: Option<u32>,
+    stop_grace: Duration,
+}
+
+/// What [`Driver::await_old_group`] found.
+enum OldGroup {
+    Clear,
+    Stopped,
+    Stuck(u32),
 }
 
 /// Resolves once `stop` is `true` or its sender is gone.
@@ -271,6 +300,22 @@ where
         if !self.pre_spawn_waits().await {
             self.publish_stopped();
             return;
+        }
+        match self.await_old_group().await {
+            OldGroup::Clear => {}
+            OldGroup::Stopped => {
+                self.publish_stopped();
+                return;
+            }
+            OldGroup::Stuck(pgid) => {
+                let name = self.spec.process.name().to_owned();
+                self.give_up(format!(
+                    "{name} could not start: processes from an earlier run (process group {pgid}) are still running after {} s; stop them and start {name} again",
+                    OLD_GROUP_WAIT.as_secs()
+                ))
+                .await;
+                return;
+            }
         }
         match self.spec.process.kind() {
             ProcessKind::Run => self.run_once().await,
@@ -375,10 +420,53 @@ where
         !self.stop_flag() && !self.shared.is_shutting_down()
     }
 
+    /// The live group an existing pidfile for this process names, when it is
+    /// ours (its leader still carries a marker) or cannot be checked (its
+    /// leader is gone). `None` when there is no pidfile, it is malformed, the
+    /// group is gone, or its PID now runs something else.
+    async fn old_group(&self) -> Option<u32> {
+        let path = self.pid_path()?;
+        let text = tokio::task::spawn_blocking(move || std::fs::read_to_string(path))
+            .await
+            .ok()?
+            .ok()?;
+        let (pgid, marker) = spawn::parse_pidfile(&text)?;
+        let owned_or_unknown = self
+            .shared
+            .table
+            .command_line(pgid)
+            .map_or(true, |cmdline| cmdline.contains(&marker));
+        (owned_or_unknown && self.shared.table.group_alive(pgid)).then_some(pgid)
+    }
+
+    /// Wait for a live group named by this process's old pidfile to go
+    /// before the first spawn would overwrite that pidfile.
+    async fn await_old_group(&mut self) -> OldGroup {
+        let start = self.now();
+        loop {
+            let Some(pgid) = self.old_group().await else {
+                return OldGroup::Clear;
+            };
+            if self.since(start) >= OLD_GROUP_WAIT {
+                return OldGroup::Stuck(pgid);
+            }
+            tokio::select! {
+                () = tokio::time::sleep(LINGER_POLL) => {}
+                () = stop_signalled(&mut self.stop) => return OldGroup::Stopped,
+            }
+            if self.shared.is_shutting_down() {
+                return OldGroup::Stopped;
+            }
+        }
+    }
+
     /// Spawn the child and write its pidfile, with the log and pidfile work on
     /// the blocking pool. `fresh` moves the previous log to `<name>.log.1` and
-    /// starts a new one.
-    async fn spawn_child(&self, fresh: bool) -> Result<S::Child, String> {
+    /// starts a new one. `Ok(None)` when a stop or shutdown arrived while the
+    /// log was being prepared, so nothing was spawned. The child's group is
+    /// published in the snapshot as soon as it exists, before the pidfile is
+    /// written, so a forced shutdown can always reach it.
+    async fn spawn_child(&self, fresh: bool) -> Result<Option<S::Child>, String> {
         let ctx = self
             .shared
             .launch_ctx()
@@ -402,6 +490,9 @@ where
         .await
         .map_err(|e| format!("could not open the log file: {e}"))?
         .map_err(|e| format!("could not open the log file: {e}"))?;
+        if self.stop_flag() || self.shared.is_shutting_down() {
+            return Ok(None);
+        }
         let child = self
             .shared
             .spawner
@@ -409,6 +500,7 @@ where
             .map_err(|e| format!("could not start: {e}"))?;
         let pidfile = spawn::pid_path(&ctx.dirs, &self.spec.site, name);
         let pgid = child.id();
+        self.publish(|s| s.pid = Some(pgid));
         let written = {
             let pidfile = pidfile.clone();
             tokio::task::spawn_blocking(move || spawn::write_pidfile(&pidfile, pgid, &marker)).await
@@ -416,7 +508,7 @@ where
         if let Ok(Err(e)) = written {
             tracing::warn!(path = %pidfile.display(), error = %e, "could not write a site process pidfile");
         }
-        Ok(child)
+        Ok(Some(child))
     }
 
     /// Gracefully stop `child`'s group, wait for the whole group to go, and
@@ -523,7 +615,11 @@ where
             return;
         }
         let mut child = match self.spawn_child(true).await {
-            Ok(child) => child,
+            Ok(Some(child)) => child,
+            Ok(None) => {
+                self.publish_stopped();
+                return;
+            }
             Err(message) => {
                 self.give_up(message).await;
                 return;
@@ -534,7 +630,7 @@ where
             s.state = ProcessRunState::Starting;
             s.pid = Some(pgid);
         });
-        let grace = self.spec.process.effective_stop_grace(&defaults);
+        let grace = self.stop_grace;
         let timeout = defaults.run_timeout();
         let outcome = tokio::select! {
             r = child.wait() => Ok(r.unwrap_or(ExitReason::Unknown)),
@@ -587,7 +683,7 @@ where
         };
         SupervisorPolicy {
             health_check_window: ready_window,
-            stop_grace: self.spec.process.effective_stop_grace(defaults),
+            stop_grace: self.stop_grace,
             ..SupervisorPolicy::site_process()
         }
     }
@@ -618,7 +714,11 @@ where
                     first = false;
                     started = self.now();
                     match spawned {
-                        Ok(c) => {
+                        Ok(None) => {
+                            self.publish_stopped();
+                            return;
+                        }
+                        Ok(Some(c)) => {
                             let pid = c.id();
                             child = Some(c);
                             self.publish(|s| {
