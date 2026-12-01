@@ -17,6 +17,7 @@ import { computed, onMounted, ref } from "vue";
 import SiteActionsMenu from "@/components/sites/SiteActionsMenu.vue";
 import SiteDomainsCard from "@/components/sites/SiteDomainsCard.vue";
 import SiteHeadersCard from "@/components/sites/SiteHeadersCard.vue";
+import SiteProcessesCard from "@/components/sites/SiteProcessesCard.vue";
 import SiteEnvironmentCard from "@/components/sites/SiteEnvironmentCard.vue";
 import Button from "@/components/ui/Button.vue";
 import InspectorFooter from "@/components/ui/InspectorFooter.vue";
@@ -33,10 +34,11 @@ import { cn } from "@/lib/utils";
 
 /**
  * The selected site's inspector: title, status, the action row, the URL, the
- * Environment and Domains cards and the unpark/remove link. In `panel` mode it is
- * a plain column beside the list (wide windows); in `drawer` mode it slides over
- * the window from the right with a backdrop, closing on Escape, the backdrop or
- * its X. Every write goes up as an event; the Sites view owns the mutations.
+ * Environment, Domains, Headers and Processes cards and the unpark/remove
+ * link. In `panel` mode it is a plain column beside the list (wide windows); in
+ * `drawer` mode it slides over the window from the right with a backdrop,
+ * closing on Escape, the backdrop or its X. Every write goes up as an event;
+ * the Sites view owns the mutations.
  */
 const props = defineProps<{
   site: SiteEntry | null;
@@ -276,6 +278,7 @@ onMounted(() => {
           />
           <SiteDomainsCard :site="site" :tld="tld" @domains-changed="emit('domainsChanged')" />
           <SiteHeadersCard :site="site" />
+          <SiteProcessesCard :site="site" />
         </div>
 
         <InspectorFooter v-if="(site.kind === 'parked' && parentDir) || site.kind === 'linked'">

@@ -160,6 +160,7 @@ async function mountView() {
         DialogPortal: Pass,
         RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
         NetworkProxyCard: true,
+        SiteProcessDefaultsCard: true,
         AboutSection: AboutStub,
         ConnectAgentDialog: dialogStub("connect-agent"),
         GuiLogsDialog: dialogStub("gui-logs"),

@@ -43,6 +43,7 @@ pub mod services;
 pub mod signals;
 pub mod single_instance;
 pub mod site_domains;
+pub mod site_processes;
 pub mod startup;
 pub mod state;
 pub mod tool_updates;
@@ -128,6 +129,7 @@ fn spawn_tunnel_listener(
     let resolver = Arc::new(DaemonBackendResolver {
         php_manager: state.php_manager.clone(),
         wordpress_sites: state.wordpress_sites.clone(),
+        state: state.clone(),
     });
     let binding = yerd_proxy::TunnelBinding {
         listener,
@@ -210,6 +212,17 @@ async fn run_until_shutdown(
         )
     };
 
+    crate::site_processes::orphans::reap(&daemon.state.dirs).await;
+    crate::site_processes::reconcile(&daemon.state, crate::site_processes::Launch::Deferred).await;
+    let _site_process_gate = daemon
+        .state
+        .site_processes
+        .spawn_launch_gate(daemon.state.clone(), shutdown_rx.clone());
+    let site_process_sweeper = daemon
+        .state
+        .site_processes
+        .spawn_idle_sweeper(shutdown_rx.clone());
+
     let proxy_handle = if let (Some(http_listener), Some(tls_listener)) =
         (daemon.http_listener, daemon.https_listener)
     {
@@ -217,6 +230,7 @@ async fn run_until_shutdown(
         let resolver = Arc::new(DaemonBackendResolver {
             php_manager: daemon.php_manager.clone(),
             wordpress_sites: daemon.state.wordpress_sites.clone(),
+            state: daemon.state.clone(),
         });
         let https = yerd_proxy::HttpsBinding {
             listener: tls_listener,
@@ -467,6 +481,8 @@ async fn run_until_shutdown(
     if let Some(mail_handle) = mail_handle {
         let _ = tokio::time::timeout(Duration::from_secs(5), mail_handle).await;
     }
+    let _ = tokio::time::timeout(Duration::from_secs(5), site_process_sweeper).await;
+    daemon.state.site_processes.shutdown().await;
 
     {
         let mut mgr = daemon.php_manager.lock().await;

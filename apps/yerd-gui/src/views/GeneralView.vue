@@ -16,6 +16,7 @@ import { RouterLink } from "vue-router";
 import AboutSection from "@/components/AboutSection.vue";
 import NetworkProxyCard from "@/components/NetworkProxyCard.vue";
 import PageHeader from "@/components/PageHeader.vue";
+import SiteProcessDefaultsCard from "@/components/SiteProcessDefaultsCard.vue";
 import ConnectAgentDialog from "@/components/settings/ConnectAgentDialog.vue";
 import DiagnosticsDialog from "@/components/settings/DiagnosticsDialog.vue";
 import GuiLogsDialog from "@/components/settings/GuiLogsDialog.vue";
@@ -882,6 +883,8 @@ async function toggleGuiMinimized(on: boolean): Promise<void> {
         </SettingsGroup>
 
         <NetworkProxyCard v-if="running" />
+
+        <SiteProcessDefaultsCard v-if="running" />
 
         <MadeByForjed v-if="!wide" class="pt-2 text-center" />
       </div>

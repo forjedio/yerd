@@ -122,6 +122,7 @@ const GROUPS: GroupsState = { order: ["Client work", "Personal"], members: {} };
 const Pass = { template: "<div><slot /></div>" };
 const stubs = {
   teleport: true,
+  SiteProcessesCard: true,
   SiteNodePanel: {
     emits: ["changed"],
     template: '<button data-testid="node-stub" @click="$emit(\'changed\')">node</button>',

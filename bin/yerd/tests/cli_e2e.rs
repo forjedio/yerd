@@ -764,6 +764,299 @@ mod tests {
         drop(keep_alive);
     }
 
+    fn processes(action: yerd::cli::ProcessesAction) -> Command {
+        Command::Processes { action }
+    }
+
+    fn listed_sites(resp: &Response) -> Vec<yerd_ipc::SiteProcessesEntry> {
+        match resp {
+            Response::SiteProcesses { sites } => sites.clone(),
+            other => panic!("expected SiteProcesses, got {other:?}"),
+        }
+    }
+
+    fn defaults_cmd(
+        idle_minutes: Option<yerd::processes_cmd::OrDefault<u32>>,
+        reset: Vec<yerd::processes_cmd::ResetArg>,
+    ) -> Command {
+        processes(yerd::cli::ProcessesAction::Defaults {
+            idle_minutes,
+            hold_secs: None,
+            failure_cooldown_secs: None,
+            run_timeout_secs: None,
+            alive_secs: None,
+            stop_grace_secs: None,
+            log_max_mb: None,
+            wake_on_shared: None,
+            reset,
+        })
+    }
+
+    /// `yerd processes` over the socket: add a definition, see it in the
+    /// filtered JSON listing with its full command, edit it, change and clear
+    /// the site's overrides, change and reset the global defaults, and remove
+    /// it. The process is `manual`, so nothing is spawned.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[allow(clippy::too_many_lines)]
+    async fn processes_commands_round_trip_against_daemon() {
+        use yerd::cli::{ProcessModeArg, ProcessOptions, ProcessesAction};
+        use yerd::processes_cmd::{self, EditFlags, OrDefault, ResetArg};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let cfg_path = dirs.config.join("yerd.toml");
+        let site_dir = tmp.path().join("blog");
+        std::fs::create_dir_all(&site_dir).unwrap();
+
+        let daemon =
+            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
+                .await
+                .expect("bring_up_with_dirs");
+        let sock = dirs.runtime.join("yerd.sock");
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let state = daemon.state.clone();
+        let ipc_task = tokio::spawn(yerdd::ipc_server::run(
+            daemon.ipc_listener,
+            state.clone(),
+            shutdown_rx,
+        ));
+        let keep_alive = (
+            daemon.lock,
+            daemon.dns_bound,
+            daemon.http_listener,
+            daemon.https_listener,
+            daemon.php_manager,
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        assert!(matches!(link(&sock, "blog", &site_dir).await, Response::Ok));
+
+        let command = "php artisan queue:work --tries=3 --timeout=90 && echo a long command line";
+        let added = send(
+            &sock,
+            &processes(ProcessesAction::Add {
+                site: "blog".into(),
+                name: "queue".into(),
+                command: command.into(),
+                options: ProcessOptions {
+                    mode: Some(ProcessModeArg::Manual),
+                    ..ProcessOptions::default()
+                },
+            }),
+        )
+        .await;
+        assert!(matches!(added, Response::Ok), "got {added:?}");
+
+        let list = send(
+            &sock,
+            &processes(ProcessesAction::List {
+                site: Some("blog".into()),
+            }),
+        )
+        .await;
+        let sites = listed_sites(&list);
+        let json = processes_cmd::render_site_processes(&sites, Some("blog"), true);
+        let value: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+        assert_eq!(value["sites"][0]["site"], "blog");
+        assert_eq!(value["sites"][0]["processes"][0]["spec"]["name"], "queue");
+        assert_eq!(
+            value["sites"][0]["processes"][0]["spec"]["command"],
+            command
+        );
+        assert_eq!(value["sites"][0]["processes"][0]["spec"]["mode"], "manual");
+        let human = processes_cmd::render_site_processes(&sites, Some("blog"), false);
+        assert!(human.stdout.contains(command), "{human:?}");
+
+        let options = ProcessOptions {
+            ready: Some(OrDefault::Value(yerd_core::site_process::Readiness::Delay(
+                2,
+            ))),
+            ..ProcessOptions::default()
+        };
+        let update = processes_cmd::edit_request(
+            &sites,
+            "blog",
+            "queue",
+            EditFlags {
+                new_name: Some("worker"),
+                command: None,
+                no_cwd: false,
+                options: &options,
+            },
+        )
+        .unwrap();
+        let edited = transport::exchange_at(&sock, &update).await.unwrap();
+        assert!(matches!(edited, Response::Ok), "got {edited:?}");
+        let sites =
+            listed_sites(&send(&sock, &processes(ProcessesAction::List { site: None })).await);
+        let worker = &sites[0].processes[0].spec;
+        assert_eq!(worker.name, "worker");
+        assert_eq!(worker.command, command);
+        assert_eq!(
+            worker.readiness,
+            Some(yerd_core::site_process::Readiness::Delay(2))
+        );
+
+        let settings = |idle: OrDefault<u32>| {
+            processes(ProcessesAction::Settings {
+                site: "blog".into(),
+                idle_timeout: Some(idle),
+                wake_on_shared: None,
+            })
+        };
+        assert!(matches!(
+            send(&sock, &settings(OrDefault::Value(4))).await,
+            Response::Ok
+        ));
+        let sites =
+            listed_sites(&send(&sock, &processes(ProcessesAction::List { site: None })).await);
+        assert_eq!(sites[0].idle_timeout_minutes, 4);
+        assert_eq!(sites[0].idle_timeout_override, Some(4));
+        assert!(matches!(
+            send(&sock, &settings(OrDefault::Default)).await,
+            Response::Ok
+        ));
+        let sites =
+            listed_sites(&send(&sock, &processes(ProcessesAction::List { site: None })).await);
+        assert_eq!(sites[0].idle_timeout_override, None);
+
+        match send(&sock, &defaults_cmd(Some(OrDefault::Value(25)), Vec::new())).await {
+            Response::SiteProcessDefaults { defaults, built_in } => {
+                assert_eq!(defaults.idle_minutes, 25);
+                assert_eq!(built_in.idle_minutes, 15);
+            }
+            other => panic!("expected SiteProcessDefaults, got {other:?}"),
+        }
+        let sites =
+            listed_sites(&send(&sock, &processes(ProcessesAction::List { site: None })).await);
+        assert_eq!(sites[0].idle_timeout_minutes, 25);
+        let shown = send(&sock, &defaults_cmd(None, Vec::new())).await;
+        let rendered = map::render(&shown, false);
+        assert!(
+            rendered.stdout.contains("25  (built-in: 15)"),
+            "{rendered:?}"
+        );
+        match send(&sock, &defaults_cmd(None, vec![ResetArg::All])).await {
+            Response::SiteProcessDefaults { defaults, built_in } => {
+                assert_eq!(defaults, built_in);
+            }
+            other => panic!("expected SiteProcessDefaults, got {other:?}"),
+        }
+
+        let log_limit = |log_max_mb: OrDefault<u32>, reset: Vec<ResetArg>| {
+            processes(ProcessesAction::Defaults {
+                idle_minutes: None,
+                hold_secs: None,
+                failure_cooldown_secs: None,
+                run_timeout_secs: None,
+                alive_secs: None,
+                stop_grace_secs: None,
+                log_max_mb: Some(log_max_mb),
+                wake_on_shared: None,
+                reset,
+            })
+        };
+        match send(&sock, &log_limit(OrDefault::Value(40), Vec::new())).await {
+            Response::SiteProcessDefaults { defaults, built_in } => {
+                assert_eq!(defaults.log_max_mb, 40);
+                assert_eq!(built_in.log_max_mb, 10);
+            }
+            other => panic!("expected SiteProcessDefaults, got {other:?}"),
+        }
+        let rendered = map::render(&send(&sock, &defaults_cmd(None, Vec::new())).await, false);
+        assert!(
+            rendered.stdout.contains("40  (built-in: 10)"),
+            "{rendered:?}"
+        );
+        match send(
+            &sock,
+            &defaults_cmd(
+                None,
+                vec![ResetArg::Field(
+                    yerd_core::site_process::SiteProcessDefaultField::LogMaxMb,
+                )],
+            ),
+        )
+        .await
+        {
+            Response::SiteProcessDefaults { defaults, built_in } => {
+                assert_eq!(defaults, built_in);
+            }
+            other => panic!("expected SiteProcessDefaults, got {other:?}"),
+        }
+        match send(&sock, &log_limit(OrDefault::Value(40), Vec::new())).await {
+            Response::SiteProcessDefaults { defaults, .. } => assert_eq!(defaults.log_max_mb, 40),
+            other => panic!("expected SiteProcessDefaults, got {other:?}"),
+        }
+        match send(&sock, &log_limit(OrDefault::Default, Vec::new())).await {
+            Response::SiteProcessDefaults { defaults, built_in } => {
+                assert_eq!(defaults, built_in);
+            }
+            other => panic!("expected SiteProcessDefaults, got {other:?}"),
+        }
+
+        let wake_off = map::render(
+            &send(
+                &sock,
+                &processes(ProcessesAction::Settings {
+                    site: "blog".into(),
+                    idle_timeout: None,
+                    wake_on_shared: Some(OrDefault::Value(false)),
+                }),
+            )
+            .await,
+            false,
+        );
+        assert_eq!(wake_off.code, 0, "{wake_off:?}");
+
+        let zero_idle = yerd_ipc::Request::SetSiteProcessSettings {
+            site: "blog".into(),
+            idle_timeout_minutes: Some(0),
+            wake_on_shared: None,
+            reset_idle_timeout: false,
+            reset_wake_on_shared: false,
+        };
+        match transport::exchange_at(&sock, &zero_idle).await.unwrap() {
+            Response::Error { code, .. } => assert_eq!(code, ErrorCode::InvalidSetting),
+            other => panic!("expected InvalidSetting, got {other:?}"),
+        }
+
+        match send(
+            &sock,
+            &processes(ProcessesAction::Logs {
+                site: "blog".into(),
+                name: "nope".into(),
+                lines: 10,
+            }),
+        )
+        .await
+        {
+            Response::Error { code, .. } => assert_eq!(code, ErrorCode::NotFound),
+            other => panic!("expected NotFound, got {other:?}"),
+        }
+
+        assert!(matches!(
+            send(
+                &sock,
+                &processes(ProcessesAction::Remove {
+                    site: "blog".into(),
+                    name: "worker".into(),
+                }),
+            )
+            .await,
+            Response::Ok
+        ));
+        let sites =
+            listed_sites(&send(&sock, &processes(ProcessesAction::List { site: None })).await);
+        assert_eq!(sites.len(), 1, "the wake override keeps the entry");
+        assert!(sites[0].processes.is_empty());
+
+        state.site_processes.shutdown().await;
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(5), ipc_task).await;
+        drop(keep_alive);
+    }
+
     async fn poll_job(sock: &std::path::Path, job_id: &str) -> (yerd_ipc::JobState, Vec<String>) {
         let mut log = Vec::new();
         for _ in 0..200 {
@@ -836,6 +1129,7 @@ mod tests {
             &yerd_ipc::Request::ApplyProjectConfig {
                 path: project.clone(),
                 contents: None,
+                trust_processes: None,
             },
         )
         .await

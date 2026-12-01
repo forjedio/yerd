@@ -161,6 +161,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         dumps: Arc::new(crate::dump_server::DumpStore::new()),
         shim_reconcile: Mutex::new(()),
         tunnel_manager: Arc::new(Mutex::new(crate::tunnel::new_manager())),
+        site_processes: Arc::new(crate::site_processes::new_registry()),
         cloudflared_resolution: RwLock::new(None),
         tunnel_origin_port: None,
         tunnel_routes: Arc::new(RwLock::new(std::collections::HashMap::new())),

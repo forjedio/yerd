@@ -23,6 +23,8 @@ pub struct DaemonBackendResolver {
     /// so a site's front-controller default is resolved correctly (WordPress,
     /// any layout, defaults to direct script execution).
     pub wordpress_sites: Arc<RwLock<HashMap<String, bool>>>,
+    /// The daemon state, for the site-process admission gate.
+    pub state: Arc<crate::state::DaemonState>,
 }
 
 #[async_trait]
@@ -48,6 +50,17 @@ impl BackendResolver for DaemonBackendResolver {
         !site.uses_front_controller(is_wordpress)
     }
 
+    async fn admit(
+        &self,
+        site: &yerd_core::Site,
+        request: yerd_proxy::AdmitRequest,
+    ) -> yerd_proxy::Admission {
+        self.state
+            .site_processes
+            .admit(&self.state, site.name(), request)
+            .await
+    }
+
     async fn is_wordpress(&self, site: &yerd_core::Site) -> bool {
         self.wordpress_sites
             .read()
@@ -66,10 +79,11 @@ mod tests {
 
     fn resolver(wordpress_sites: HashMap<String, bool>) -> DaemonBackendResolver {
         let tmp = tempfile::tempdir().unwrap();
-        let state = crate::test_support::state_in(tmp.path());
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
         DaemonBackendResolver {
             php_manager: state.php_manager.clone(),
             wordpress_sites: Arc::new(RwLock::new(wordpress_sites)),
+            state,
         }
     }
 

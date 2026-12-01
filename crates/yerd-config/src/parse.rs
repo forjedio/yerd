@@ -154,6 +154,127 @@ struct Wire {
     // the v33→v34 migration sets `baseline_pending`.
     #[serde(default)]
     added: AddedSectionWire,
+    // v35: optional `[site_processes]` and `[site_process_defaults]` tables;
+    // absent in v34 and earlier → empty / built-in defaults.
+    #[serde(default)]
+    site_processes: SiteProcessesSectionWire,
+    #[serde(default)]
+    site_process_defaults: SiteProcessDefaultsWire,
+}
+
+/// The `[site_processes]` table. Both maps default to empty, so an absent
+/// table parses to [`crate::schema::SiteProcessesSection::default`].
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SiteProcessesSectionWire {
+    #[serde(default)]
+    linked: BTreeMap<String, SiteProcessesEntryWire>,
+    #[serde(default)]
+    parked: BTreeMap<String, SiteProcessesEntryWire>,
+}
+
+/// One `[site_processes.linked.<name>]` / `[site_processes.parked."<docroot>"]`
+/// entry: the per-site overrides, the trust digest and the definitions.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SiteProcessesEntryWire {
+    #[serde(default)]
+    idle_timeout: Option<u32>,
+    #[serde(default)]
+    wake_on_shared: Option<bool>,
+    #[serde(default)]
+    project_trust: Option<String>,
+    #[serde(default)]
+    processes: Vec<SiteProcessWire>,
+}
+
+/// One `[[...processes]]` definition, validated through
+/// [`yerd_core::site_process::SiteProcess::new`]. Shared with the project
+/// file's `[[processes]]` block.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SiteProcessWire {
+    pub(crate) name: String,
+    pub(crate) command: String,
+    #[serde(default)]
+    pub(crate) cwd: Option<String>,
+    #[serde(default)]
+    pub(crate) kind: yerd_core::site_process::ProcessKind,
+    #[serde(default)]
+    pub(crate) mode: yerd_core::site_process::ProcessMode,
+    #[serde(default)]
+    pub(crate) ready: Option<yerd_core::site_process::Readiness>,
+    #[serde(default)]
+    pub(crate) stop_signal: Option<String>,
+    #[serde(default)]
+    pub(crate) stop_grace: Option<u32>,
+}
+
+impl SiteProcessWire {
+    /// Validates the definition. `stop_signal` accepts any spelling
+    /// [`yerd_core::site_process::StopSignal`]'s `FromStr` does (`INT`,
+    /// `SIGINT`, `int`).
+    pub(crate) fn into_process(
+        self,
+    ) -> Result<yerd_core::site_process::SiteProcess, yerd_core::CoreError> {
+        let stop_signal = self
+            .stop_signal
+            .as_deref()
+            .map(str::parse)
+            .transpose()?
+            .unwrap_or_default();
+        yerd_core::site_process::SiteProcess::new(
+            &self.name,
+            &self.command,
+            self.cwd.as_deref(),
+            self.kind,
+            self.mode,
+            self.ready,
+            stop_signal,
+            self.stop_grace,
+        )
+    }
+}
+
+/// The `[site_process_defaults]` table. Every key is optional; an absent key
+/// takes the built-in value.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SiteProcessDefaultsWire {
+    #[serde(default)]
+    idle_minutes: Option<u32>,
+    #[serde(default)]
+    hold_secs: Option<u32>,
+    #[serde(default)]
+    failure_cooldown_secs: Option<u32>,
+    #[serde(default)]
+    run_timeout_secs: Option<u32>,
+    #[serde(default)]
+    alive_secs: Option<u32>,
+    #[serde(default)]
+    stop_grace_secs: Option<u32>,
+    #[serde(default)]
+    wake_on_shared: Option<bool>,
+    #[serde(default)]
+    log_max_mb: Option<u32>,
+}
+
+impl From<SiteProcessDefaultsWire> for yerd_core::site_process::SiteProcessDefaults {
+    fn from(w: SiteProcessDefaultsWire) -> Self {
+        let builtin = Self::default();
+        Self {
+            idle_minutes: w.idle_minutes.unwrap_or(builtin.idle_minutes),
+            hold_secs: w.hold_secs.unwrap_or(builtin.hold_secs),
+            failure_cooldown_secs: w
+                .failure_cooldown_secs
+                .unwrap_or(builtin.failure_cooldown_secs),
+            run_timeout_secs: w.run_timeout_secs.unwrap_or(builtin.run_timeout_secs),
+            alive_secs: w.alive_secs.unwrap_or(builtin.alive_secs),
+            stop_grace_secs: w.stop_grace_secs.unwrap_or(builtin.stop_grace_secs),
+            wake_on_shared: w.wake_on_shared.unwrap_or(builtin.wake_on_shared),
+            log_max_mb: w.log_max_mb.unwrap_or(builtin.log_max_mb),
+        }
+    }
 }
 
 /// One `[[proxies]]` table: a whole-host proxy's name, upstream, and HTTPS flag.
@@ -731,6 +852,10 @@ impl TryFrom<Wire> for Config {
             proxy: convert_response_headers(w.response_headers.proxy)?,
         };
         let network = convert_network(w.network)?;
+        let site_processes = crate::schema::SiteProcessesSection {
+            linked: convert_site_processes(w.site_processes.linked)?,
+            parked: convert_site_processes(w.site_processes.parked)?,
+        };
         Ok(Config {
             version: crate::CURRENT_VERSION,
             tld,
@@ -774,8 +899,38 @@ impl TryFrom<Wire> for Config {
                 parked: w.added.parked,
                 baseline_pending: w.added.baseline_pending,
             },
+            site_processes,
+            site_process_defaults: w.site_process_defaults.into(),
         })
     }
+}
+
+/// Convert a `[site_processes.*]` wire map into validated entries. A bad
+/// definition or a duplicate name surfaces as [`ConfigError::Core`].
+fn convert_site_processes(
+    wire: BTreeMap<String, SiteProcessesEntryWire>,
+) -> Result<BTreeMap<String, crate::schema::SiteProcessesConfigEntry>, ConfigError> {
+    wire.into_iter()
+        .map(|(key, entry)| {
+            let processes = entry
+                .processes
+                .into_iter()
+                .map(SiteProcessWire::into_process)
+                .collect::<Result<Vec<_>, _>>()?;
+            let set = yerd_core::site_process::SiteProcessSet::new(
+                entry.idle_timeout,
+                entry.wake_on_shared,
+                processes,
+            )?;
+            Ok((
+                key,
+                crate::schema::SiteProcessesConfigEntry {
+                    set,
+                    project_trust: entry.project_trust,
+                },
+            ))
+        })
+        .collect()
 }
 
 /// Convert the `[network]` wire table. A bad proxy URL surfaces as
@@ -1134,6 +1289,8 @@ pub(crate) fn validate(c: &Config) -> Result<(), ConfigError> {
     validate_proxies(c)?;
     validate_route_rules(c)?;
     validate_response_headers(c)?;
+    validate_site_processes(c)?;
+    c.site_process_defaults.validate()?;
     if c.network.mode == yerd_core::network::OutboundProxyMode::Manual
         && c.network.http_proxy.is_none()
         && c.network.https_proxy.is_none()
@@ -1205,6 +1362,21 @@ fn validate_route_rules(c: &Config) -> Result<(), ConfigError> {
     }
     for rules in c.route_rules.parked.values() {
         validate_route_rule_set(rules)?;
+    }
+    Ok(())
+}
+
+/// Linked `[site_processes]` keys must name a `[[linked]]` site. Parked entries
+/// key by document-root and can't be checked here, exactly as for
+/// `[route_rules]`. Per-definition rules are enforced at construction.
+fn validate_site_processes(c: &Config) -> Result<(), ConfigError> {
+    let linked_names: BTreeSet<&str> = c.linked.iter().map(yerd_core::Site::name).collect();
+    if c.site_processes
+        .linked
+        .keys()
+        .any(|site| !linked_names.contains(site.as_str()))
+    {
+        return Err(ve(ValidateErrorReason::SiteProcessUnknownSite));
     }
     Ok(())
 }
@@ -1695,7 +1867,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 34,
+                current: 35,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

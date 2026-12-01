@@ -4,6 +4,7 @@ import { FolderMinus, FolderPlus, Layers, Plus, SearchX, Trash2 } from "lucide-v
 
 import NewSiteDialog from "@/components/site-create/NewSiteDialog.vue";
 import LinkFolderDialog, { type LinkRequest } from "@/components/sites/LinkFolderDialog.vue";
+import ProcessTrustDialog, { type ProcessTrustChoice } from "@/components/sites/ProcessTrustDialog.vue";
 import SiteFilterChips from "@/components/sites/SiteFilterChips.vue";
 import SiteInspector from "@/components/sites/SiteInspector.vue";
 import SitesEmptyState from "@/components/sites/SitesEmptyState.vue";
@@ -58,6 +59,7 @@ import {
   park,
   pickDirectory,
   pollJobToEnd,
+  projectConfigDraft,
   renameGroup,
   setGroupOrder,
   setPhp,
@@ -75,7 +77,7 @@ import {
   unlink,
   unpark,
 } from "@/ipc/client";
-import type { GroupsState, Site, SiteEntry } from "@/ipc/types";
+import type { GroupsState, ProjectConfig, Site, SiteEntry } from "@/ipc/types";
 import { CLEANUP_UNKNOWN_MESSAGE, checkProviderStart, cleanupFailedMessage, siteShare, unsupportedProviderMessage } from "@/lib/share";
 
 const toast = useToast();
@@ -654,16 +656,47 @@ function stripPrefix(line: string, prefix: string): string {
   return line.slice(prefix.length).trim();
 }
 
+const trustDraft = ref<ProjectConfig | null>(null);
+const trustOpen = ref(false);
+let trustResolve: ((choice: ProcessTrustChoice) => void) | null = null;
+
+/** Show the file's untrusted processes and wait for the user's answer. */
+function askProcessTrust(draft: ProjectConfig): Promise<ProcessTrustChoice> {
+  trustResolve?.("cancel");
+  trustDraft.value = draft;
+  trustOpen.value = true;
+  return new Promise((resolve) => {
+    trustResolve = resolve;
+  });
+}
+
+function onTrustDecide(choice: ProcessTrustChoice): void {
+  const resolve = trustResolve;
+  trustResolve = null;
+  trustOpen.value = false;
+  resolve?.(choice);
+}
+
 /** Apply the `.yerd.toml` in `path` as a daemon job, tracked as an operation,
  *  then toast the outcome: success, success with the job's warnings, or the
- *  job's error with its failed items. Resolves true when the job succeeded. */
+ *  job's error with its failed items. A file with processes the site does not
+ *  trust yet asks first: Allow sends the draft's digest so they are imported,
+ *  Skip applies the rest without them (the job warns), Cancel applies nothing.
+ *  Resolves true when the job succeeded. */
 async function applyProjectFile(path: string, label: string): Promise<boolean> {
   const opId = `project-apply:${path}`;
   operations.begin({ id: opId, kind: "project-apply", label: `Applying .yerd.toml for ${label}` });
   const warnings: string[] = [];
   const failures: string[] = [];
   try {
-    const jobId = await applyProjectConfig(path);
+    const draft = await projectConfigDraft(path);
+    let trust: string | undefined;
+    if (draft.processes.length > 0 && !draft.processes_trusted) {
+      const choice = await askProcessTrust(draft);
+      if (choice === "cancel") return false;
+      if (choice === "trust") trust = draft.processes_digest ?? undefined;
+    }
+    const jobId = await applyProjectConfig(path, trust);
     const final = await pollJobToEnd(
       jobId,
       (lines) => {
@@ -1053,6 +1086,13 @@ const inspectorProps = computed(() => {
       :initial-name="newSiteName"
       @created="onCreated"
       @existing="openLink"
+    />
+
+    <ProcessTrustDialog
+      :open="trustOpen"
+      :file="trustDraft?.file ?? ''"
+      :processes="trustDraft?.processes ?? []"
+      @decide="onTrustDecide"
     />
 
     <LinkFolderDialog

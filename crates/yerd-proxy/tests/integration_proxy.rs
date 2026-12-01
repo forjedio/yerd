@@ -694,3 +694,127 @@ async fn client_post(addr: SocketAddr, host: &str, path: &str, body: &str) -> (u
     let out = resp.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8_lossy(&out).into_owned())
 }
+
+/// Counts drops, standing in for the daemon's lease guard.
+struct DropCounter(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for DropCounter {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Hands every admitted request a fresh lease whose drop is counted.
+struct LeasingResolver {
+    drops: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[async_trait]
+impl BackendResolver for LeasingResolver {
+    async fn backend_for(&self, _site: &Site) -> Result<Backend, ProxyError> {
+        Ok(Backend::PhpFpmTcp {
+            addr: "127.0.0.1:1".parse().unwrap(),
+        })
+    }
+
+    async fn admit(
+        &self,
+        _site: &Site,
+        _request: yerd_proxy::AdmitRequest,
+    ) -> yerd_proxy::Admission {
+        yerd_proxy::Admission::Ready(Some(yerd_proxy::ActivityLease::new(DropCounter(
+            self.drops.clone(),
+        ))))
+    }
+}
+
+/// An upgraded (WebSocket) connection through a site's proxy rule keeps its
+/// activity lease alive for as long as the connection is open, and releases it
+/// once the connection closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn upgraded_connection_holds_lease_until_closed() {
+    yerd_proxy::tls::init_crypto_once();
+    let (up_tx, up_rx) = oneshot::channel::<()>();
+    let upstream = spawn_upgrade_upstream(up_rx).await;
+    let docroot = tempfile::tempdir().unwrap();
+
+    let mut router = SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()));
+    router
+        .insert(Site::linked("app", docroot.path(), PhpVersion::new(8, 3)).unwrap())
+        .unwrap();
+    router.set_proxy_rules(
+        "app",
+        vec![ProxyRule::new(
+            "/ws",
+            UpstreamTarget::from_url_str(&format!("http://127.0.0.1:{}", upstream.port())).unwrap(),
+        )
+        .unwrap()],
+    );
+    let router = Arc::new(tokio::sync::RwLock::new(router));
+    let drops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let resolver = Arc::new(LeasingResolver {
+        drops: drops.clone(),
+    });
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let (tx_shutdown, rx_shutdown) = oneshot::channel::<()>();
+    let proxy_task = tokio::spawn(async move {
+        let _ = ProxyServer::serve::<_, StubCertStore, _, _>(
+            proxy_listener,
+            None,
+            router,
+            resolver,
+            Arc::new(NoLoginTokens),
+            None,
+            Arc::new(AtomicBool::new(true)),
+            test_client_tls(),
+            false,
+            async move {
+                let _ = rx_shutdown.await;
+            },
+        )
+        .await;
+    });
+
+    let stream = TcpStream::connect(proxy_addr).await.unwrap();
+    let (mut sender, conn) =
+        hyper::client::conn::http1::handshake::<_, Empty<Bytes>>(TokioIo::new(stream))
+            .await
+            .unwrap();
+    tokio::spawn(async move {
+        let _ = conn.with_upgrades().await;
+    });
+    let req = Request::builder()
+        .method("GET")
+        .uri("/ws/app")
+        .header("Host", "app.test")
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .body(Empty::<Bytes>::new())
+        .unwrap();
+    let resp = sender.send_request(req).await.unwrap();
+    assert_eq!(resp.status().as_u16(), 101);
+    let upgraded = hyper::upgrade::on(resp).await.unwrap();
+
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(
+        drops.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "the lease must stay alive while the upgraded connection is open"
+    );
+
+    drop(upgraded);
+    drop(sender);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while drops.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the lease is released once the upgraded connection closes");
+    assert_eq!(drops.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    let _ = tx_shutdown.send(());
+    let _ = up_tx.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}

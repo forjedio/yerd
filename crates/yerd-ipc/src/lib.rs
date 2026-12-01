@@ -30,6 +30,7 @@ mod network;
 mod node;
 mod request;
 mod response;
+mod site_process;
 mod status;
 mod update;
 
@@ -56,6 +57,10 @@ pub use response::{
     ErrorCode, PhpExtInfo, PhpUpdate, ProxyEntry, ProxyRuleEntry, Response, ResponseHeaderEntry,
     RouteRuleEntry, SiteEntry, WordPressAdminUser,
 };
+pub use site_process::{
+    ProcessRunState, ProjectProcesses, SiteProcessDefaultField, SiteProcessDefaults,
+    SiteProcessPhase, SiteProcessSpec, SiteProcessStatus, SiteProcessesEntry,
+};
 pub use status::{
     AddableServiceType, BrowserTrust, CaStatus, CloudflaredSource, CloudflaredStatus,
     DatabaseSummary, Diagnosis, DiagnosisCode, DomainShadow, FixReport, FixResult, MailAttachment,
@@ -71,6 +76,7 @@ pub use update::{Channel, StagedArtifact, UpdateSource};
 /// instead of depending on `yerd-core` directly.
 pub mod types {
     pub use yerd_core::node::{MajorLine, NodeSource};
+    pub use yerd_core::site_process::{ProcessKind, ProcessMode, Readiness, StopSignal};
     pub use yerd_core::{PhpVersion, Site, SiteFramework, SiteKind};
 }
 

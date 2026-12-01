@@ -145,6 +145,17 @@ pub(crate) fn process_exists(pid: u32) -> bool {
         .is_some_and(|raw| matches!(kill(Pid::from_raw(raw), None), Ok(()) | Err(Errno::EPERM)))
 }
 
+/// Whether any member of the process group `pgid` exists, probed with
+/// `killpg(pgid, 0)`. Only `ESRCH` reads as gone, so a permission error still
+/// counts as alive. Refused PIDs read as not alive.
+pub(crate) fn group_exists(pgid: u32) -> bool {
+    use nix::errno::Errno;
+    use nix::sys::signal::killpg;
+    use nix::unistd::Pid;
+    crate::pure::process_signal::signal_target(pgid)
+        .is_some_and(|raw| !matches!(killpg(Pid::from_raw(raw), None), Err(Errno::ESRCH)))
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -159,6 +170,26 @@ mod tests {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", script]);
         command
+    }
+
+    #[test]
+    fn group_outlives_its_leader_until_killed() {
+        use std::os::unix::process::CommandExt;
+        let mut command = shell("sleep 30 & exit 0");
+        command.process_group(0);
+        let mut child = command.spawn().unwrap();
+        let pgid = child.id();
+        assert!(child.wait().unwrap().success());
+
+        assert!(group_exists(pgid));
+        signal_process_group(pgid, true);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while group_exists(pgid) && Instant::now() < deadline {
+            std::thread::sleep(POLL_INTERVAL);
+        }
+        assert!(!group_exists(pgid));
+        assert!(!group_exists(0));
+        assert!(!group_exists(1));
     }
 
     #[test]

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use yerd_core::network::{OutboundProxyMode, ProxyUrl};
+use yerd_core::site_process::{SiteProcessDefaults, SiteProcessSet};
 use yerd_core::tunnel_provider::TunnelProvider;
 use yerd_core::{
     Domain, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind, Tld,
@@ -118,6 +119,12 @@ pub struct Config {
     /// When each site was added to Yerd, for the GUI's "Recently added" list.
     /// Empty by default.
     pub added: AddedSection,
+    /// Per-site on-demand process definitions (`npm run dev`), split by site
+    /// class. Empty by default.
+    pub site_processes: SiteProcessesSection,
+    /// Global defaults for site processes (idle timeout, hold time, ...).
+    /// Built-in values by default, and then the table is not written.
+    pub site_process_defaults: SiteProcessDefaults,
 }
 
 impl Default for Config {
@@ -150,7 +157,55 @@ impl Default for Config {
             network: NetworkSection::default(),
             favourites: FavouritesSection::default(),
             added: AddedSection::default(),
+            site_processes: SiteProcessesSection::default(),
+            site_process_defaults: SiteProcessDefaults::default(),
         }
+    }
+}
+
+/// Per-site process definitions (see [`Config::site_processes`]).
+///
+/// Keyed exactly like [`RouteRulesSection`]: **linked** entries by site name,
+/// **parked** entries by document-root string (byte-exact, never canonicalised -
+/// see [`SiteOverride`]). An entry with no processes, no overrides and no trust
+/// digest is equivalent to no entry and is not written.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SiteProcessesSection {
+    /// Linked-site entries, keyed by site name. `BTreeMap` for stable order.
+    pub linked: BTreeMap<String, SiteProcessesConfigEntry>,
+    /// Parked-site entries, keyed by document-root string. `BTreeMap` for
+    /// stable order.
+    pub parked: BTreeMap<String, SiteProcessesConfigEntry>,
+}
+
+impl SiteProcessesSection {
+    /// True when no entry carries anything worth writing, matching the
+    /// serialiser, which prunes such entries and then omits the table.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.linked
+            .values()
+            .chain(self.parked.values())
+            .all(SiteProcessesConfigEntry::is_empty)
+    }
+}
+
+/// One site's process definitions plus the digest of the project-file
+/// `[[processes]]` block the user last confirmed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SiteProcessesConfigEntry {
+    /// The validated definitions and per-site overrides.
+    pub set: SiteProcessSet,
+    /// `sha256:<hex>` of the confirmed `.yerd.toml` `[[processes]]` block, if
+    /// the definitions came from one.
+    pub project_trust: Option<String>,
+}
+
+impl SiteProcessesConfigEntry {
+    /// True when the entry has no definitions, no overrides and no digest.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.set.is_empty() && self.project_trust.is_none()
     }
 }
 

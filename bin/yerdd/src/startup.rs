@@ -427,6 +427,7 @@ pub async fn bring_up_with_dirs(
         php_manager: php_manager.clone(),
         service_manager,
         tunnel_manager,
+        site_processes: Arc::new(crate::site_processes::new_registry()),
         cloudflared_resolution: tokio::sync::RwLock::new(None),
         tunnel_origin_port,
         tunnel_routes: Arc::new(RwLock::new(std::collections::HashMap::new())),

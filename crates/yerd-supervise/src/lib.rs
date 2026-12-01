@@ -31,8 +31,8 @@ pub use real::{
     is_no_such_process, kill_process_group, SystemClock, TokioChild, TokioProcessSpawner,
 };
 pub use supervisor::{
-    backoff_for, transition, Action, Elapsed, ErrorTag, Event, KillSignal, PoolState, StopProtocol,
-    SupervisorPolicy,
+    backoff_for, transition, Action, Elapsed, ErrorTag, Event, GracefulSignal, KillSignal,
+    PoolState, StopProtocol, SupervisorPolicy,
 };
 pub use traits::{ChildHandle, Clock, Downloader, HealthProbe, ProcessSpawner};
 

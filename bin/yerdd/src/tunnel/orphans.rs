@@ -361,6 +361,10 @@ mod tests {
         fn is_alive(&self, pid: u32) -> bool {
             self.current().is_alive(pid)
         }
+
+        fn group_alive(&self, pgid: u32) -> bool {
+            self.current().group_alive(pgid)
+        }
     }
 
     #[test]

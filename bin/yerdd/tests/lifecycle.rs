@@ -548,6 +548,7 @@ mod tests {
         assert!(exit_result.is_ok(), "daemon exit was Err: {exit_result:?}");
     }
 
+    #[allow(clippy::too_many_lines)]
     async fn drive_subsystems(
         daemon: yerdd::startup::Daemon,
         shutdown_rx: watch::Receiver<bool>,
@@ -564,10 +565,14 @@ mod tests {
                     .await
             })
         };
+        yerdd::site_processes::orphans::reap(&daemon.state.dirs).await;
+        yerdd::site_processes::reconcile(&daemon.state, yerdd::site_processes::Launch::Deferred)
+            .await;
         let proxy_handle = {
             let resolver = Arc::new(yerdd::backend_resolver::DaemonBackendResolver {
                 php_manager: daemon.php_manager.clone(),
                 wordpress_sites: daemon.state.wordpress_sites.clone(),
+                state: daemon.state.clone(),
             });
             let https = yerd_proxy::HttpsBinding {
                 listener: daemon
@@ -604,6 +609,7 @@ mod tests {
             let resolver = Arc::new(yerdd::backend_resolver::DaemonBackendResolver {
                 php_manager: daemon.php_manager.clone(),
                 wordpress_sites: daemon.state.wordpress_sites.clone(),
+                state: daemon.state.clone(),
             });
             let binding = yerd_proxy::TunnelBinding {
                 listener,
@@ -637,6 +643,7 @@ mod tests {
             let _ = tokio::time::timeout(Duration::from_secs(10), tunnel_handle).await;
         }
         let _ = tokio::time::timeout(Duration::from_secs(5), ipc_handle).await;
+        daemon.state.site_processes.shutdown().await;
 
         {
             let mut mgr = daemon.php_manager.lock().await;

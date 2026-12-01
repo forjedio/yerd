@@ -114,6 +114,9 @@ pub struct DaemonState {
     /// child per shared site; `TunnelStatus` reads live state from it. Quick
     /// tunnels are ephemeral (not persisted) and torn down on daemon shutdown.
     pub tunnel_manager: Arc<Mutex<crate::tunnel::DaemonTunnelManager>>,
+    /// The on-demand site process registry: per-site runtimes, warm-ups and
+    /// process drivers. Reconciled after every config or router change.
+    pub site_processes: Arc<crate::site_processes::DaemonSiteProcesses>,
     /// Cache of which `cloudflared` binary to use (Yerd-managed or a
     /// `PATH`-found system install) and its version, so the `--version` probe
     /// of a system binary runs once rather than on every tunnel action or

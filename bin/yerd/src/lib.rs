@@ -31,6 +31,7 @@ pub mod mcp_cmd;
 #[cfg(unix)]
 pub mod node_cmd;
 pub mod path_cmd;
+pub mod processes_cmd;
 pub mod secret;
 #[cfg(unix)]
 pub mod service_client_shim;
@@ -113,6 +114,7 @@ pub async fn run(cli: Cli) -> ExitCode {
         Command::Header {
             action: crate::cli::HeaderAction::List { site: Some(site) },
         } => return run_header_list(site, cli.json).await,
+        Command::Processes { action } => return processes_cmd::run(action, cli.json).await,
         Command::Uninstall { target: None, yes } => return uninstall::run(*yes),
         Command::Install {
             target: crate::cli::InstallTarget::Tool { .. },

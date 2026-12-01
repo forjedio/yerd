@@ -46,6 +46,11 @@ import type {
   ProxyRuleEntry,
   Response,
   ResponseHeaderEntry,
+  SiteProcessDefaultField,
+  SiteProcessDefaults,
+  SiteProcessDefaultsState,
+  SiteProcessesEntry,
+  SiteProcessSpec,
   RouteRuleEntry,
   ServiceAvailability,
   ServiceStatus,
@@ -342,7 +347,16 @@ export async function removeResponseHeader(site: string, name: string): Promise<
 
 function projectConfigOf(r: Response, cmd: string): ProjectConfig {
   if (r.type !== "project_config") throw new IpcError(`unexpected response to ${cmd}`);
-  return { file: r.file, exists: r.exists, site: r.site, name: r.name, contents: r.contents };
+  return {
+    file: r.file,
+    exists: r.exists,
+    site: r.site,
+    name: r.name,
+    contents: r.contents,
+    processes: r.processes ?? [],
+    processes_digest: r.processes_digest ?? null,
+    processes_trusted: r.processes_trusted ?? false,
+  };
 }
 
 /** The site name Yerd derives from a project folder name (public suffix
@@ -362,9 +376,12 @@ export async function projectConfigDraft(path: string): Promise<ProjectConfig> {
 }
 
 /** Start applying the existing `.yerd.toml` in `path`; returns the job id to
- *  poll. A folder without one throws `not_found`. */
-export async function applyProjectConfig(path: string): Promise<string> {
-  const r = ensureOk(await call<Response>("apply_project_config", { path }));
+ *  poll. A folder without one throws `not_found`. `trustProcesses` is the
+ *  draft's `processes_digest` once the user confirmed its commands; without
+ *  it the file's processes are skipped unless the site already trusts them. */
+export async function applyProjectConfig(path: string, trustProcesses?: string): Promise<string> {
+  const args = trustProcesses === undefined ? { path } : { path, trustProcesses };
+  const r = ensureOk(await call<Response>("apply_project_config", args));
   if (r.type !== "job_started") throw new IpcError("unexpected response to apply_project_config");
   return r.job_id;
 }
@@ -374,6 +391,112 @@ export async function exportProjectConfig(site: string): Promise<ProjectConfig> 
   return projectConfigOf(
     ensureOk(await call<Response>("export_project_config", { site })),
     "export_project_config",
+  );
+}
+
+// ── site processes ───────────────────────────────────────────────────────────
+
+/** Every site with process definitions or overrides; callers filter by site. */
+export async function listSiteProcesses(): Promise<SiteProcessesEntry[]> {
+  const r = ensureOk(await call<Response>("list_site_processes"));
+  return r.type === "site_processes" ? r.sites : [];
+}
+
+/** Start one process, or warm the whole site when `name` is omitted. The
+ *  daemon replies once they are ready or failed, which can take minutes. */
+export async function startSiteProcesses(site: string, name?: string): Promise<void> {
+  ensureOk(await call<Response>("start_site_processes", { site, name: name ?? null }));
+}
+
+/** Stop one process, or every running one on the site when `name` is omitted. */
+export async function stopSiteProcesses(site: string, name?: string): Promise<void> {
+  ensureOk(await call<Response>("stop_site_processes", { site, name: name ?? null }));
+}
+
+/** The last `lines` lines of one process's log, oldest first. */
+export async function siteProcessLogs(site: string, name: string, lines: number): Promise<string[]> {
+  const r = ensureOk(await call<Response>("site_process_logs", { site, name, lines }));
+  return r.type === "site_process_logs" ? r.lines : [];
+}
+
+/** Add a process definition to a site. The daemon validates it. */
+export async function addSiteProcess(site: string, process: SiteProcessSpec): Promise<void> {
+  ensureOk(await call<Response>("add_site_process", { site, process }));
+}
+
+/** Replace the site's process `name` with `process`, which may rename it. */
+export async function updateSiteProcess(
+  site: string,
+  name: string,
+  process: SiteProcessSpec,
+): Promise<void> {
+  ensureOk(await call<Response>("update_site_process", { site, name, process }));
+}
+
+/** Remove a process definition, stopping it first. */
+export async function removeSiteProcess(site: string, name: string): Promise<void> {
+  ensureOk(await call<Response>("remove_site_process", { site, name }));
+}
+
+/** A change to a site's process overrides. An omitted value keeps the
+ *  current override; a reset flag clears it so the global default applies. */
+export interface SiteProcessSettingsPatch {
+  idleTimeoutMinutes?: number;
+  wakeOnShared?: boolean;
+  resetIdleTimeout?: boolean;
+  resetWakeOnShared?: boolean;
+}
+
+/** Change a site's idle timeout and wake overrides. */
+export async function setSiteProcessSettings(
+  site: string,
+  patch: SiteProcessSettingsPatch,
+): Promise<void> {
+  ensureOk(
+    await call<Response>("set_site_process_settings", {
+      site,
+      idleTimeoutMinutes: patch.idleTimeoutMinutes ?? null,
+      wakeOnShared: patch.wakeOnShared ?? null,
+      resetIdleTimeout: patch.resetIdleTimeout ?? false,
+      resetWakeOnShared: patch.resetWakeOnShared ?? false,
+    }),
+  );
+}
+
+function siteProcessDefaultsOf(r: Response, cmd: string): SiteProcessDefaultsState {
+  if (r.type !== "site_process_defaults") throw new IpcError(`unexpected response to ${cmd}`);
+  return { defaults: r.defaults, built_in: r.built_in };
+}
+
+/** The global site-process defaults and their built-in values. */
+export async function getSiteProcessDefaults(): Promise<SiteProcessDefaultsState> {
+  return siteProcessDefaultsOf(
+    ensureOk(await call<Response>("get_site_process_defaults")),
+    "get_site_process_defaults",
+  );
+}
+
+/** Change the global defaults: fields in `reset` go back to their built-in
+ *  values first, then every provided value is applied. */
+export async function setSiteProcessDefaults(
+  patch: Partial<SiteProcessDefaults>,
+  reset: SiteProcessDefaultField[] = [],
+): Promise<SiteProcessDefaultsState> {
+  return siteProcessDefaultsOf(
+    ensureOk(
+      await call<Response>("set_site_process_defaults", {
+        idleMinutes: patch.idle_minutes ?? null,
+        holdSecs: patch.hold_secs ?? null,
+        failureCooldownSecs: patch.failure_cooldown_secs ?? null,
+        runTimeoutSecs: patch.run_timeout_secs ?? null,
+        aliveSecs: patch.alive_secs ?? null,
+        stopGraceSecs: patch.stop_grace_secs ?? null,
+        wakeOnShared: patch.wake_on_shared ?? null,
+        logMaxMb: patch.log_max_mb ?? null,
+        reset,
+      }),
+    ),
+    "set_site_process_defaults",
   );
 }
 

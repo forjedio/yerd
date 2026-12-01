@@ -551,6 +551,7 @@ export type ErrorCode =
   | "xdebug_unavailable"
   | "invalid_setting"
   | "project_file_invalid"
+  | "process_start_failed"
   | "internal";
 
 /** One whole-host reverse proxy (`{name}.{tld}` → `target`). Reply element of a
@@ -612,6 +613,109 @@ export interface ProjectConfig {
   name: string | null;
   /** The file's TOML text. */
   contents: string;
+  /** The file's `[[processes]]`, in declaration order (empty when none). */
+  processes: SiteProcessSpec[];
+  /** `sha256:<hex>` of the file's `[[processes]]` block, or null when it has
+   *  none. Echoed as `applyProjectConfig`'s `trustProcesses` once the user
+   *  confirms the commands. */
+  processes_digest: string | null;
+  /** Whether the site already trusts exactly this `[[processes]]` block. */
+  processes_trusted: boolean;
+}
+
+/** The `project_config` reply as sent: the process keys are omitted when
+ *  empty, so {@link ProjectConfig} fills them in. */
+export type ProjectConfigWire = Omit<
+  ProjectConfig,
+  "processes" | "processes_digest" | "processes_trusted"
+> & {
+  processes?: SiteProcessSpec[];
+  processes_digest?: string;
+  processes_trusted?: boolean;
+};
+
+/** Whether a site process is a one-shot step or a long-running daemon. */
+export type ProcessKind = "run" | "daemon";
+
+/** When a site process is started. */
+export type ProcessMode = "on_request" | "always" | "manual";
+
+/** The graceful signal sent to a process group on stop. */
+export type StopSignal = "term" | "int" | "quit";
+
+/** How a `daemon` process proves it is ready; absent means "still alive
+ *  after the global `alive_secs`". */
+export type Readiness = { tcp: number } | { file: string } | { delay: number };
+
+/** One site process definition (mirrors `yerd_ipc::SiteProcessSpec`). */
+export interface SiteProcessSpec {
+  name: string;
+  command: string;
+  /** Working directory relative to the site's document root. */
+  cwd?: string;
+  kind: ProcessKind;
+  mode: ProcessMode;
+  readiness?: Readiness;
+  stop_signal: StopSignal;
+  /** Per-process stop grace override, in seconds; absent uses the global default. */
+  stop_grace_secs?: number;
+}
+
+/** A site's warm-up phase. */
+export type SiteProcessPhase = "cold" | "warming_up" | "ready" | "failed" | "stopping";
+
+/** One process's run state. */
+export type ProcessRunState = "stopped" | "starting" | "running" | "exited" | "failed" | "stopping";
+
+/** One process's definition plus its live status. */
+export interface SiteProcessStatus {
+  spec: SiteProcessSpec;
+  state: ProcessRunState;
+  pid?: number;
+  exit_code?: number;
+  restarts: number;
+  last_error?: string;
+  /** The stop grace in effect: the override or the global default. */
+  stop_grace_secs: number;
+}
+
+/** One site's processes, overrides and phase. Reply element of a
+ *  `"site_processes"` response. */
+export interface SiteProcessesEntry {
+  site: string;
+  /** The idle timeout in effect, in minutes. */
+  idle_timeout_minutes: number;
+  /** The site's override; absent means the global default applies. */
+  idle_timeout_override?: number;
+  /** Whether tunnel and LAN traffic may start processes, in effect. */
+  wake_on_shared: boolean;
+  /** The site's override; absent means the global default applies. */
+  wake_on_shared_override?: boolean;
+  phase: SiteProcessPhase;
+  last_error?: string;
+  processes: SiteProcessStatus[];
+}
+
+/** The global site-process defaults (mirrors `yerd_core::SiteProcessDefaults`). */
+export interface SiteProcessDefaults {
+  idle_minutes: number;
+  hold_secs: number;
+  failure_cooldown_secs: number;
+  run_timeout_secs: number;
+  alive_secs: number;
+  stop_grace_secs: number;
+  wake_on_shared: boolean;
+  /** MiB a process log may reach before it is rotated to `<name>.log.1`. */
+  log_max_mb: number;
+}
+
+/** One field of {@link SiteProcessDefaults}, named to reset it. */
+export type SiteProcessDefaultField = keyof SiteProcessDefaults;
+
+/** The defaults in effect plus the built-in values a reset restores. */
+export interface SiteProcessDefaultsState {
+  defaults: SiteProcessDefaults;
+  built_in: SiteProcessDefaults;
 }
 
 /**
@@ -628,7 +732,10 @@ export type Response =
   | { type: "proxies"; proxies: ProxyEntry[]; rules: ProxyRuleEntry[] }
   | { type: "routes"; rules: RouteRuleEntry[] }
   | { type: "response_headers"; headers: ResponseHeaderEntry[] }
-  | ({ type: "project_config" } & ProjectConfig)
+  | ({ type: "project_config" } & ProjectConfigWire)
+  | { type: "site_processes"; sites: SiteProcessesEntry[] }
+  | { type: "site_process_logs"; lines: string[] }
+  | ({ type: "site_process_defaults" } & SiteProcessDefaultsState)
   | {
       type: "info";
       dns_addr: string;

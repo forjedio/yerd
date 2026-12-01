@@ -249,6 +249,9 @@ pub enum ValidateErrorReason {
     /// A `[response_headers.linked.<name>]` key names a linked site that does
     /// not exist; the headers would silently never apply.
     ResponseHeaderUnknownSite,
+    /// A `[site_processes.linked.<name>]` key names a linked site that does not
+    /// exist; its processes would silently never run.
+    SiteProcessUnknownSite,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -327,6 +330,9 @@ impl fmt::Display for ValidateErrorReason {
             }
             Self::ResponseHeaderUnknownSite => {
                 "a response header references a linked site that does not exist"
+            }
+            Self::SiteProcessUnknownSite => {
+                "a site process references a linked site that does not exist"
             }
         };
         f.write_str(msg)

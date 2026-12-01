@@ -504,10 +504,12 @@ fn project_config_variants_roundtrip() {
     assert_request_roundtrips(Request::ApplyProjectConfig {
         path: PathBuf::from("/p/acme"),
         contents: None,
+        trust_processes: None,
     });
     assert_request_roundtrips(Request::ApplyProjectConfig {
         path: PathBuf::from("/p/acme"),
         contents: Some("secure = true\n".into()),
+        trust_processes: Some("sha256:abc".into()),
     });
     assert_request_roundtrips(Request::ExportProjectConfig {
         site: "acme".into(),
@@ -518,9 +520,86 @@ fn project_config_variants_roundtrip() {
         site: None,
         name: Some("acme".into()),
         contents: "name = \"acme\"\n".into(),
+        project_processes: Box::new(yerd_ipc::ProjectProcesses {
+            processes: vec![],
+            processes_digest: Some("sha256:abc".into()),
+            processes_trusted: false,
+        }),
     });
     assert_response_roundtrips(Response::Error {
         code: ErrorCode::ProjectFileInvalid,
         message: "invalid `php` in .yerd.toml".into(),
+    });
+}
+
+#[test]
+fn site_process_variants_roundtrip() {
+    use yerd_ipc::types::{ProcessKind, ProcessMode, Readiness, StopSignal};
+    let spec = yerd_ipc::SiteProcessSpec {
+        name: "vite".into(),
+        command: "npm run dev".into(),
+        cwd: Some("frontend".into()),
+        kind: ProcessKind::Daemon,
+        mode: ProcessMode::OnRequest,
+        readiness: Some(Readiness::File("storage/ready".into())),
+        stop_signal: StopSignal::Int,
+        stop_grace_secs: Some(4),
+    };
+    assert_response_roundtrips(Response::SiteProcesses {
+        sites: vec![yerd_ipc::SiteProcessesEntry {
+            site: "app".into(),
+            idle_timeout_minutes: 30,
+            idle_timeout_override: None,
+            wake_on_shared: false,
+            wake_on_shared_override: Some(false),
+            phase: yerd_ipc::SiteProcessPhase::WarmingUp,
+            last_error: None,
+            processes: vec![
+                yerd_ipc::SiteProcessStatus {
+                    spec: spec.clone(),
+                    state: yerd_ipc::ProcessRunState::Starting,
+                    pid: Some(77),
+                    exit_code: None,
+                    restarts: 1,
+                    last_error: None,
+                    stop_grace_secs: 4,
+                },
+                yerd_ipc::SiteProcessStatus {
+                    spec: yerd_ipc::SiteProcessSpec {
+                        name: "migrate".into(),
+                        kind: ProcessKind::Run,
+                        readiness: None,
+                        stop_grace_secs: None,
+                        ..spec.clone()
+                    },
+                    state: yerd_ipc::ProcessRunState::Exited,
+                    pid: None,
+                    exit_code: Some(0),
+                    restarts: 0,
+                    last_error: None,
+                    stop_grace_secs: 10,
+                },
+            ],
+        }],
+    });
+    assert_request_roundtrips(Request::UpdateSiteProcess {
+        site: "app".into(),
+        name: "web".into(),
+        process: spec,
+    });
+    assert_request_roundtrips(Request::SetSiteProcessDefaults {
+        idle_minutes: Some(1),
+        hold_secs: None,
+        failure_cooldown_secs: None,
+        run_timeout_secs: None,
+        alive_secs: None,
+        stop_grace_secs: None,
+        wake_on_shared: Some(true),
+        log_max_mb: None,
+        reset: vec![yerd_ipc::SiteProcessDefaultField::HoldSecs],
+    });
+    assert_response_roundtrips(Response::Error {
+        code: ErrorCode::ProcessStartFailed,
+        message: "migrate exited with 1".into(),
     });
 }

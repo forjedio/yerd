@@ -63,6 +63,9 @@ function draft(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
     site: null,
     name: "app",
     contents: "",
+    processes: [],
+    processes_digest: null,
+    processes_trusted: false,
     ...overrides,
   };
 }

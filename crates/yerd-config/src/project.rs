@@ -17,12 +17,13 @@ use std::fmt::Write as _;
 use std::str::FromStr;
 
 use serde::Deserialize;
+use yerd_core::site_process::{ProcessKind, ProcessMode, Readiness, SiteProcess, StopSignal};
 use yerd_core::{
     normalize_site_name, Domain, PhpVersion, ProxyRule, ResponseHeader, UpstreamTarget,
 };
 
 use crate::error::ProjectError;
-use crate::parse::KNOWN_SINGLE_SERVICES;
+use crate::parse::{SiteProcessWire, KNOWN_SINGLE_SERVICES};
 
 /// The project file's name, in a project's root directory.
 pub const PROJECT_FILE_NAME: &str = ".yerd.toml";
@@ -41,7 +42,8 @@ const HEADER_COMMENT: &str = "# Yerd project file. Commit it, then teammates run
 ///
 /// Collections are kept in canonical order (domains and extensions sorted,
 /// headers by case-insensitive name, rules by prefix), so two files that render
-/// identically compare equal.
+/// identically compare equal. Processes keep their declaration order, which is
+/// their run order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectFile {
     /// The site name (`<name>.<tld>`); `None` means the folder slug.
@@ -62,6 +64,11 @@ pub struct ProjectFile {
     pub proxy_rules: Vec<ProxyRule>,
     /// Required services: engine id to a version prefix or `"*"`.
     pub services: BTreeMap<String, String>,
+    /// The site's idle timeout override in minutes; `None` leaves it alone.
+    pub idle_timeout: Option<u32>,
+    /// Site process definitions (`[[processes]]`), in declaration order. They
+    /// are imported only after the user confirms the exact commands.
+    pub processes: Vec<SiteProcess>,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +88,9 @@ struct Wire {
     proxy_rules: BTreeMap<String, String>,
     #[serde(default)]
     services: BTreeMap<String, String>,
+    idle_timeout: Option<u32>,
+    #[serde(default)]
+    processes: Vec<SiteProcessWire>,
 }
 
 fn invalid(field: &'static str, reason: impl ToString) -> ProjectError {
@@ -136,6 +146,11 @@ impl ProjectFile {
                     .map_err(|e| invalid("proxy_rules", e))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let processes = wire
+            .processes
+            .into_iter()
+            .map(|p| p.into_process().map_err(|e| invalid("processes", e)))
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             name,
             php,
@@ -150,14 +165,16 @@ impl ProjectFile {
             headers,
             proxy_rules,
             services: wire.services,
+            idle_timeout: wire.idle_timeout,
+            processes,
         })
     }
 
     /// Checks the invariants a hand-built value must meet to render and parse
     /// back: a valid site name and Node selector, no duplicate domain, header
-    /// name (ignoring case), rule prefix or extension, extension names in
-    /// `[a-z0-9_]+`, and services that are known engines with a `"*"` or dotted
-    /// version prefix.
+    /// name (ignoring case), rule prefix, extension or process name, extension
+    /// names in `[a-z0-9_]+`, services that are known engines with a `"*"` or
+    /// dotted version prefix, and a non-zero idle timeout.
     ///
     /// # Errors
     /// [`ProjectError::Invalid`] naming the first offending field.
@@ -185,6 +202,12 @@ impl ProjectFile {
         }
         if has_duplicate(self.proxy_rules.iter().map(ProxyRule::prefix)) {
             return Err(invalid("proxy_rules", "two rules share a path prefix"));
+        }
+        if self.idle_timeout == Some(0) {
+            return Err(invalid("idle_timeout", "must be at least 1 minute"));
+        }
+        if has_duplicate(self.processes.iter().map(SiteProcess::name)) {
+            return Err(invalid("processes", "two processes share a name"));
         }
         validate_services(&self.services)
     }
@@ -258,6 +281,9 @@ impl ProjectFile {
                 array(self.extensions.iter().map(String::as_str))
             );
         }
+        if let Some(minutes) = self.idle_timeout {
+            let _ = writeln!(top, "idle_timeout = {minutes}");
+        }
 
         let mut out = String::from(HEADER_COMMENT);
         if !top.is_empty() {
@@ -283,7 +309,25 @@ impl ProjectFile {
             "services",
             self.services.iter().map(|(k, v)| (k.clone(), v.clone())),
         );
+        if let Some(processes) = self.processes_toml() {
+            out.push('\n');
+            out.push_str(&processes);
+        }
         out
+    }
+
+    /// The canonical rendering of just the `[[processes]]` tables, or `None`
+    /// when there are none. Keys appear in a fixed order with defaults
+    /// omitted, so two files declaring the same processes render identically
+    /// whatever their key order or spelling; any change to a definition or to
+    /// the order changes the text. This is the input to the trust digest.
+    #[must_use]
+    pub fn processes_toml(&self) -> Option<String> {
+        if self.processes.is_empty() {
+            return None;
+        }
+        let blocks: Vec<String> = self.processes.iter().map(render_process).collect();
+        Some(blocks.join("\n"))
     }
 
     /// Builds the file for a site's current state, for export and the wizard
@@ -467,6 +511,40 @@ fn render_table(out: &mut String, title: &str, entries: impl Iterator<Item = (St
     }
 }
 
+fn render_process(p: &SiteProcess) -> String {
+    let mut out = String::from("[[processes]]\n");
+    let _ = writeln!(out, "name = {}", quote(p.name()));
+    let _ = writeln!(out, "command = {}", quote(p.command()));
+    if let Some(cwd) = p.cwd() {
+        let _ = writeln!(out, "cwd = {}", quote(cwd));
+    }
+    if p.kind() != ProcessKind::default() {
+        let _ = writeln!(out, "kind = {}", quote(p.kind().as_str()));
+    }
+    if p.mode() != ProcessMode::default() {
+        let _ = writeln!(out, "mode = {}", quote(p.mode().as_str()));
+    }
+    match p.readiness() {
+        Some(Readiness::Tcp(port)) => {
+            let _ = writeln!(out, "ready = {{ tcp = {port} }}");
+        }
+        Some(Readiness::File(path)) => {
+            let _ = writeln!(out, "ready = {{ file = {} }}", quote(path));
+        }
+        Some(Readiness::Delay(secs)) => {
+            let _ = writeln!(out, "ready = {{ delay = {secs} }}");
+        }
+        None => {}
+    }
+    if p.stop_signal() != StopSignal::default() {
+        let _ = writeln!(out, "stop_signal = {}", quote(p.stop_signal().as_str()));
+    }
+    if let Some(grace) = p.stop_grace_secs() {
+        let _ = writeln!(out, "stop_grace = {grace}");
+    }
+    out
+}
+
 fn array<'a>(items: impl Iterator<Item = &'a str>) -> String {
     let quoted: Vec<String> = items.map(quote).collect();
     format!("[{}]", quoted.join(", "))
@@ -525,6 +603,10 @@ pub struct SiteSnapshot {
     pub proxy_rules: Vec<ProxyRule>,
     /// The stored exact Node version preference for the project, if any.
     pub node_pref: Option<String>,
+    /// The site's process definitions, in declaration order.
+    pub processes: Vec<SiteProcess>,
+    /// The site's idle timeout override in minutes, if any.
+    pub idle_timeout_override: Option<u32>,
 }
 
 /// One write-back change derived from a successful request.
@@ -577,6 +659,16 @@ pub enum PlannedAction {
     },
     /// Pin the Node selector for the project.
     Node(String),
+    /// Add a process definition, or replace the same-named one when `update`.
+    /// Applied only when the user trusts the file's `[[processes]]` block.
+    Process {
+        /// The declared definition.
+        process: SiteProcess,
+        /// The site already has a process with this name and another definition.
+        update: bool,
+    },
+    /// Set the site's idle timeout override, in minutes.
+    IdleTimeout(u32),
 }
 
 /// One apply step and whether it changes anything; unchanged steps are still
@@ -591,7 +683,7 @@ pub struct PlannedStep {
 
 /// Plans the site-scoped part of applying `file` to the site in `snapshot`
 /// (`None` when the folder is not a site yet). Order: link, PHP, HTTPS,
-/// domains, headers, path rules, Node. `node_unchanged` is the caller's check
+/// domains, headers, path rules, Node, processes, idle timeout. `node_unchanged` is the caller's check
 /// that the stored preference is an installed release the selector matches. A
 /// declared apex counts as present only while the snapshot does not suppress it.
 #[must_use]
@@ -655,6 +747,28 @@ pub fn plan(
     }
     if let Some(selector) = &file.node {
         steps.push(step(PlannedAction::Node(selector.clone()), !node_unchanged));
+    }
+    for process in &file.processes {
+        let current =
+            snapshot.and_then(|s| s.processes.iter().find(|p| p.name() == process.name()));
+        let (update, needed) = match current {
+            None => (false, true),
+            Some(p) if p == process => (false, false),
+            Some(_) => (true, true),
+        };
+        steps.push(step(
+            PlannedAction::Process {
+                process: process.clone(),
+                update,
+            },
+            needed,
+        ));
+    }
+    if let Some(minutes) = file.idle_timeout {
+        steps.push(step(
+            PlannedAction::IdleTimeout(minutes),
+            snapshot.map_or(true, |s| s.idle_timeout_override != Some(minutes)),
+        ));
     }
     steps
 }
@@ -844,6 +958,8 @@ mod tests {
             headers: vec![header("X-Frame-Options", "DENY")],
             proxy_rules: vec![rule("/app", "http://127.0.0.1:3000")],
             node_pref: Some("22.11.0".to_owned()),
+            processes: vec![],
+            idle_timeout_override: None,
         }
     }
 
@@ -1456,6 +1572,296 @@ mod tests {
         };
         assert!(file.apply_delta(SyncDelta::AddDomain(dom("api.acme"))));
         assert_eq!(file.domains, vec![dom("api.acme"), dom("declared.acme")]);
+    }
+
+    fn proc(name: &str, command: &str) -> SiteProcess {
+        SiteProcess::new(
+            name,
+            command,
+            None,
+            ProcessKind::Daemon,
+            ProcessMode::OnRequest,
+            None,
+            StopSignal::Term,
+            None,
+        )
+        .unwrap()
+    }
+
+    const PROCESSES_SRC: &str = "idle_timeout = 30\n\
+        [[processes]]\n\
+        name = \"migrate\"\n\
+        command = \"php artisan migrate --force\"\n\
+        kind = \"run\"\n\
+        \n\
+        [[processes]]\n\
+        name = \"vite\"\n\
+        command = \"npm run dev\"\n\
+        cwd = \"frontend\"\n\
+        ready = { tcp = 5173 }\n\
+        stop_signal = \"SIGINT\"\n\
+        stop_grace = 5\n\
+        \n\
+        [[processes]]\n\
+        name = \"horizon\"\n\
+        command = \"php artisan horizon\"\n\
+        mode = \"always\"\n\
+        ready = { file = \"storage/ready\" }\n\
+        \n\
+        [[processes]]\n\
+        name = \"queue\"\n\
+        command = \"php artisan queue:work\"\n\
+        mode = \"manual\"\n\
+        ready = { delay = 2 }\n";
+
+    #[test]
+    fn processes_round_trip_in_declaration_order() {
+        let file = ProjectFile::from_toml(PROCESSES_SRC).unwrap();
+        assert_eq!(file.idle_timeout, Some(30));
+        let names: Vec<&str> = file.processes.iter().map(SiteProcess::name).collect();
+        assert_eq!(names, vec!["migrate", "vite", "horizon", "queue"]);
+        let vite = &file.processes[1];
+        assert_eq!(vite.cwd(), Some("frontend"));
+        assert_eq!(vite.readiness(), Some(&Readiness::Tcp(5173)));
+        assert_eq!(vite.stop_signal(), StopSignal::Int);
+        assert_eq!(vite.stop_grace_secs(), Some(5));
+        assert_eq!(
+            file.processes[2].readiness(),
+            Some(&Readiness::File("storage/ready".to_owned()))
+        );
+        assert_eq!(file.processes[3].readiness(), Some(&Readiness::Delay(2)));
+        let rendered = file.to_toml();
+        assert!(rendered.contains("idle_timeout = 30\n"), "{rendered}");
+        assert!(
+            rendered.contains("ready = { tcp = 5173 }\nstop_signal = \"int\"\nstop_grace = 5\n"),
+            "{rendered}"
+        );
+        assert_eq!(ProjectFile::from_toml(&rendered).unwrap(), file);
+    }
+
+    #[test]
+    fn processes_render_after_services() {
+        let file = ProjectFile {
+            services: BTreeMap::from([("mysql".to_owned(), "8.4".to_owned())]),
+            processes: vec![proc("vite", "npm run dev")],
+            ..ProjectFile::default()
+        };
+        let rendered = file.to_toml();
+        let services = rendered.find("[services]").unwrap();
+        let processes = rendered.find("[[processes]]").unwrap();
+        assert!(services < processes, "{rendered}");
+        assert!(
+            rendered.ends_with("\n[[processes]]\nname = \"vite\"\ncommand = \"npm run dev\"\n"),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn processes_toml_is_none_without_processes() {
+        assert_eq!(ProjectFile::default().processes_toml(), None);
+        let file = ProjectFile {
+            idle_timeout: Some(5),
+            ..ProjectFile::default()
+        };
+        assert_eq!(file.processes_toml(), None);
+    }
+
+    #[test]
+    fn processes_toml_ignores_key_order_and_explicit_defaults() {
+        let a = "[[processes]]\nname = \"vite\"\ncommand = \"npm run dev\"\n";
+        let b = "[[processes]]\ncommand = \"npm run dev\"\nkind = \"daemon\"\n\
+                 mode = \"on_request\"\nstop_signal = \"TERM\"\nname = \"vite\"\n";
+        let left = ProjectFile::from_toml(a).unwrap().processes_toml();
+        let right = ProjectFile::from_toml(b).unwrap().processes_toml();
+        assert!(left.is_some());
+        assert_eq!(left, right);
+    }
+
+    #[test]
+    fn processes_toml_changes_with_any_edit() {
+        let base = ProjectFile::from_toml(PROCESSES_SRC).unwrap();
+        let digest = base.processes_toml().unwrap();
+        let edits: &[(&str, &str)] = &[
+            ("npm run dev", "npm run dev -- --host"),
+            ("name = \"vite\"", "name = \"vite2\""),
+            ("cwd = \"frontend\"", "cwd = \"web\""),
+            ("kind = \"run\"", "kind = \"daemon\""),
+            ("mode = \"always\"", "mode = \"manual\""),
+            ("tcp = 5173", "tcp = 5174"),
+            ("storage/ready", "storage/up"),
+            ("delay = 2", "delay = 3"),
+            ("SIGINT", "QUIT"),
+            ("stop_grace = 5", "stop_grace = 6"),
+        ];
+        for (from, to) in edits {
+            let edited = ProjectFile::from_toml(&PROCESSES_SRC.replacen(from, to, 1)).unwrap();
+            assert_ne!(edited.processes_toml().unwrap(), digest, "{from} -> {to}");
+        }
+        let mut reordered = base.clone();
+        reordered.processes.swap(0, 1);
+        assert_ne!(reordered.processes_toml().unwrap(), digest);
+        let mut retimed = base;
+        retimed.idle_timeout = Some(99);
+        assert_eq!(retimed.processes_toml().unwrap(), digest);
+    }
+
+    #[test]
+    fn from_toml_rejects_invalid_processes() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("idle_timeout = 0", Some("idle_timeout")),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"x\"\n[[processes]]\nname = \"a\"\ncommand = \"y\"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"npm\\trun dev\"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"echo ok \\u202Erm -rf ~\"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"echo\\u200Bhi\"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"   \"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"Bad Name\"\ncommand = \"x\"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"x\"\nkind = \"run\"\nready = { tcp = 1 }",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"x\"\ncwd = \"../up\"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"x\"\nstop_signal = \"HUP\"",
+                Some("processes"),
+            ),
+            (
+                "[[processes]]\nname = \"a\"\ncommand = \"x\"\nenv = \"y\"",
+                None,
+            ),
+            ("wake_on_shared = false", None),
+        ];
+        for (input, field) in cases {
+            let err = ProjectFile::from_toml(input).unwrap_err();
+            match (field, &err) {
+                (Some(want), ProjectError::Invalid { field, .. }) => {
+                    assert_eq!(field, want, "{input:?}");
+                }
+                (None, ProjectError::Parse(_)) => {}
+                _ => panic!("{input:?} gave unexpected {err:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn validate_rejects_hand_built_process_errors() {
+        let cases: Vec<(ProjectFile, &str)> = vec![
+            (
+                ProjectFile {
+                    idle_timeout: Some(0),
+                    ..ProjectFile::default()
+                },
+                "idle_timeout",
+            ),
+            (
+                ProjectFile {
+                    processes: vec![proc("a", "x"), proc("a", "y")],
+                    ..ProjectFile::default()
+                },
+                "processes",
+            ),
+        ];
+        for (file, want) in cases {
+            match file.validate() {
+                Err(ProjectError::Invalid { field, .. }) => assert_eq!(field, want),
+                other => panic!("{file:?} gave {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn from_snapshot_keeps_processes_and_idle_timeout() {
+        let existing = ProjectFile {
+            idle_timeout: Some(30),
+            processes: vec![proc("vite", "npm run dev")],
+            ..ProjectFile::default()
+        };
+        let mut snap = snapshot();
+        snap.processes = vec![proc("other", "echo")];
+        snap.idle_timeout_override = Some(5);
+        let file = ProjectFile::from_snapshot(&snap, Some(&existing), false);
+        assert_eq!(file.processes, existing.processes);
+        assert_eq!(file.idle_timeout, Some(30));
+        let fresh = ProjectFile::from_snapshot(&snap, None, false);
+        assert!(fresh.processes.is_empty());
+        assert_eq!(fresh.idle_timeout, None);
+    }
+
+    #[test]
+    fn plan_processes_and_idle_timeout() {
+        let file = ProjectFile {
+            idle_timeout: Some(30),
+            processes: vec![
+                proc("same", "npm run dev"),
+                proc("changed", "php artisan horizon"),
+                proc("new", "php artisan queue:work"),
+            ],
+            ..ProjectFile::default()
+        };
+        let mut snap = snapshot();
+        snap.processes = vec![
+            proc("changed", "php artisan old"),
+            proc("same", "npm run dev"),
+        ];
+        let got: Vec<(PlannedAction, bool)> = plan(&file, Some(&snap), false)
+            .into_iter()
+            .skip(1)
+            .map(|s| (s.action, s.needed))
+            .collect();
+        let want = vec![
+            (
+                PlannedAction::Process {
+                    process: proc("same", "npm run dev"),
+                    update: false,
+                },
+                false,
+            ),
+            (
+                PlannedAction::Process {
+                    process: proc("changed", "php artisan horizon"),
+                    update: true,
+                },
+                true,
+            ),
+            (
+                PlannedAction::Process {
+                    process: proc("new", "php artisan queue:work"),
+                    update: false,
+                },
+                true,
+            ),
+            (PlannedAction::IdleTimeout(30), true),
+        ];
+        assert_eq!(got, want);
+
+        snap.idle_timeout_override = Some(30);
+        let idle = plan(&file, Some(&snap), false)
+            .into_iter()
+            .find(|s| s.action == PlannedAction::IdleTimeout(30))
+            .map(|s| s.needed);
+        assert_eq!(idle, Some(false));
+        let new_site = plan(&file, None, false);
+        assert!(new_site.iter().all(|s| s.needed), "{new_site:?}");
     }
 
     #[test]

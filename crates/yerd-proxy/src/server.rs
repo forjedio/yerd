@@ -7,10 +7,11 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use http::header::{
-    ACCEPT, ALLOW, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, LOCATION, SERVER,
-    SET_COOKIE, WWW_AUTHENTICATE,
+    ACCEPT, ALLOW, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, LOCATION, RETRY_AFTER,
+    SERVER, SET_COOKIE, WWW_AUTHENTICATE,
 };
 use http::{HeaderValue, Method, StatusCode};
 use hyper::body::Incoming;
@@ -20,10 +21,12 @@ use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 use tokio_rustls::TlsAcceptor;
+use yerd_core::site_process::{has_forwarding_header, request_origin, RequestOrigin};
 use yerd_core::{
     match_rule, ResponseHeader, Route, RouteRule, Site, SiteKind, SiteRouter, UpstreamTarget,
 };
 
+use crate::admission::{Admission, AdmitRequest};
 use crate::backend::Backend;
 use crate::client_tls::ProxyClientTls;
 use crate::error::ProxyError;
@@ -41,6 +44,7 @@ use crate::pure::tunnel::{
     basic_auth_password, keep_out_of_shared_caches, normalize_host, password_matches,
 };
 use crate::pure::unbound::{self, PickerSite};
+use crate::pure::warmup;
 use crate::tls::build_server_config;
 use crate::traits::{BackendResolver, CertStore, LoginTokenConsumer};
 
@@ -463,6 +467,7 @@ async fn serve_shared_site<R: BackendResolver>(
             host,
             server_addr: SocketAddr::new(server_addr.ip(), 443),
             peer_addr,
+            origin: RequestOrigin::Tunnel,
             https: true,
             symlink_protection: ctx.symlink_protection.load(Ordering::Relaxed),
             prepend,
@@ -683,6 +688,11 @@ async fn dispatch<R: BackendResolver, L: LoginTokenConsumer>(
         }
     }
 
+    let origin = request_origin(
+        peer_addr.ip(),
+        false,
+        has_forwarding_header(req.headers().keys().map(http::HeaderName::as_str)),
+    );
     serve_routed(
         req,
         &site,
@@ -694,6 +704,7 @@ async fn dispatch<R: BackendResolver, L: LoginTokenConsumer>(
             host: &host,
             server_addr,
             peer_addr,
+            origin,
             https,
             symlink_protection: symlink_protection.load(Ordering::Relaxed),
             prepend: PrependSource::LoginToken {
@@ -735,6 +746,8 @@ struct RoutedCtx<'a, R> {
     /// The address presented to PHP as `SERVER_ADDR`/`SERVER_PORT`.
     server_addr: SocketAddr,
     peer_addr: SocketAddr,
+    /// Where the request came from, for the site-process gate.
+    origin: RequestOrigin,
     https: bool,
     symlink_protection: bool,
     prepend: PrependSource<'a>,
@@ -742,19 +755,58 @@ struct RoutedCtx<'a, R> {
     headers: Option<Arc<[ResponseHeader]>>,
 }
 
-/// The post-routing tail of a request: a path-prefix proxy rule forward, or
+/// The post-routing tail of a request: the site-process gate
+/// ([`BackendResolver::admit`]), then a path-prefix proxy rule forward, or
 /// [`serve_site`] with the site's custom response headers applied to whatever
 /// it produces, including the `500` for a failed backend. Shared by
 /// [`dispatch`] and [`dispatch_tunnel`] so both listeners serve a site
 /// identically once it is routed. A proxy rule's upstream response is returned
-/// untouched.
+/// untouched; a gate response gets the site's headers and then
+/// `Cache-Control: no-store`.
 async fn serve_routed<R: BackendResolver>(
-    req: Request<Incoming>,
+    mut req: Request<Incoming>,
     site: &Site,
     matched: Option<ProxyTarget>,
     route: Option<RouteRule>,
     ctx: RoutedCtx<'_, R>,
 ) -> Result<Response<BoxBody>, ProxyError> {
+    let navigation = warmup::is_navigation(req.method(), req.headers());
+    let admission = ctx
+        .resolver
+        .admit(
+            site,
+            AdmitRequest {
+                origin: ctx.origin,
+                navigation,
+            },
+        )
+        .await;
+    match admission {
+        Admission::Ready(Some(lease)) => {
+            req.extensions_mut().insert(lease);
+        }
+        Admission::Ready(None) => {}
+        Admission::WarmingUp { retry_after } => {
+            let resp = warming_response(ctx.host, navigation, retry_after);
+            return Ok(gate_response(resp, ctx.headers.as_deref()));
+        }
+        Admission::Failed {
+            process,
+            message,
+            log_tail,
+            retry_after,
+        } => {
+            let failure = GateFailure {
+                process: &process,
+                message: &message,
+                log_tail: &log_tail,
+                retry_after,
+            };
+            let resp = failed_response(ctx.origin, ctx.host, navigation, &failure);
+            return Ok(gate_response(resp, ctx.headers.as_deref()));
+        }
+    }
+
     if let Some(forward) = matched {
         return proxy_fwd::forward(
             req,
@@ -771,6 +823,89 @@ async fn serve_routed<R: BackendResolver>(
     let headers = ctx.headers.clone();
     let result = serve_site(req, site, route, ctx).await;
     Ok(finish_site_response(result, headers.as_deref()))
+}
+
+/// A site-process gate response with the site's custom headers applied, then
+/// `Cache-Control: no-store` inserted last so no configured header can make a
+/// loading or failure page cacheable.
+fn gate_response(resp: Response<BoxBody>, headers: Option<&[ResponseHeader]>) -> Response<BoxBody> {
+    let mut resp = finish_site_response(Ok(resp), headers);
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp
+}
+
+/// The `503` for a site whose processes are warming up: the self-refreshing
+/// loading page for a navigation, a short text body otherwise.
+fn warming_response(host: &str, navigation: bool, retry_after: Duration) -> Response<BoxBody> {
+    let secs = retry_after.as_secs().max(1);
+    if navigation {
+        unavailable_response(
+            secs,
+            "text/html; charset=utf-8",
+            warmup::loading_page(host, secs),
+        )
+    } else {
+        unavailable_response(
+            secs,
+            "text/plain; charset=utf-8",
+            warmup::loading_text().to_owned(),
+        )
+    }
+}
+
+/// The details of a failed warm-up, as carried by [`Admission::Failed`].
+struct GateFailure<'a> {
+    process: &'a str,
+    message: &'a str,
+    log_tail: &'a [String],
+    retry_after: Duration,
+}
+
+/// The `503` for a site whose processes failed to start. Only a local request
+/// sees the process name, message and log tail; LAN and tunnel requests get a
+/// generic page or text, so local details never leave the machine.
+fn failed_response(
+    origin: RequestOrigin,
+    host: &str,
+    navigation: bool,
+    failure: &GateFailure<'_>,
+) -> Response<BoxBody> {
+    let secs = failure.retry_after.as_secs().max(1);
+    let local = origin == RequestOrigin::Local;
+    let (content_type, body) = match (local, navigation) {
+        (true, true) => (
+            "text/html; charset=utf-8",
+            warmup::failure_page(host, failure.process, failure.message, failure.log_tail),
+        ),
+        (true, false) => (
+            "text/plain; charset=utf-8",
+            warmup::failure_text(failure.process, failure.message, failure.log_tail),
+        ),
+        (false, true) => (
+            "text/html; charset=utf-8",
+            warmup::shared_failure_page(host),
+        ),
+        (false, false) => (
+            "text/plain; charset=utf-8",
+            warmup::shared_failure_text().to_owned(),
+        ),
+    };
+    unavailable_response(secs, content_type, body)
+}
+
+fn unavailable_response(
+    retry_after_secs: u64,
+    content_type: &'static str,
+    body: String,
+) -> Response<BoxBody> {
+    Response::builder()
+        .status(StatusCode::SERVICE_UNAVAILABLE)
+        .header(SERVER, server_header())
+        .header(RETRY_AFTER, retry_after_secs)
+        .header(CONTENT_TYPE, content_type)
+        .body(owned_bytes_body(body.into_bytes()))
+        .unwrap_or_else(|_| Response::new(empty_body()))
 }
 
 /// Turn a site or whole-host proxy response, or the error that replaced it,
@@ -2247,5 +2382,98 @@ mod classify_fallthrough_tests {
             };
             f.write_str(label)
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod gate_response_tests {
+    use super::*;
+    use http_body_util::BodyExt;
+
+    async fn body_text(resp: Response<BoxBody>) -> String {
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn failure() -> GateFailure<'static> {
+        static TAIL: [String; 0] = [];
+        GateFailure {
+            process: "secret-worker",
+            message: "token=hunter2",
+            log_tail: &TAIL,
+            retry_after: Duration::from_secs(10),
+        }
+    }
+
+    #[tokio::test]
+    async fn shared_origins_never_see_failure_details() {
+        let tail = vec!["DB_PASSWORD=hunter2".to_owned()];
+        let detailed = GateFailure {
+            log_tail: &tail,
+            ..failure()
+        };
+        for origin in [RequestOrigin::Lan, RequestOrigin::Tunnel] {
+            for navigation in [true, false] {
+                let resp = failed_response(origin, "app.test", navigation, &detailed);
+                assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+                assert_eq!(resp.headers()[RETRY_AFTER], "10");
+                let body = body_text(resp).await;
+                for secret in ["secret-worker", "hunter2", "DB_PASSWORD"] {
+                    assert!(
+                        !body.contains(secret),
+                        "{origin:?} nav={navigation}: {body}"
+                    );
+                }
+                assert!(body.contains("failed to start"), "{body}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn local_origin_sees_failure_details() {
+        let tail = vec!["line one".to_owned()];
+        let detailed = GateFailure {
+            log_tail: &tail,
+            ..failure()
+        };
+        for navigation in [true, false] {
+            let resp = failed_response(RequestOrigin::Local, "app.test", navigation, &detailed);
+            let body = body_text(resp).await;
+            assert!(body.contains("secret-worker"), "{body}");
+            assert!(body.contains("line one"), "{body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn warming_response_shapes() {
+        let nav = warming_response("app.test", true, Duration::from_secs(2));
+        assert_eq!(nav.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(nav.headers()[RETRY_AFTER], "2");
+        assert_eq!(nav.headers()[CONTENT_TYPE], "text/html; charset=utf-8");
+        assert!(body_text(nav).await.contains("http-equiv=\"refresh\""));
+        let api = warming_response("app.test", false, Duration::from_millis(10));
+        assert_eq!(api.headers()[RETRY_AFTER], "1");
+        assert_eq!(api.headers()[CONTENT_TYPE], "text/plain; charset=utf-8");
+    }
+
+    #[test]
+    fn gate_response_forces_no_store_over_site_headers() {
+        let headers = [
+            ResponseHeader::new("Cache-Control", "public, max-age=600").unwrap(),
+            ResponseHeader::new("X-Site", "yes").unwrap(),
+        ];
+        let resp = gate_response(
+            warming_response("app.test", true, Duration::from_secs(2)),
+            Some(&headers),
+        );
+        let values: Vec<_> = resp.headers().get_all(CACHE_CONTROL).iter().collect();
+        assert_eq!(values, ["no-store"]);
+        assert_eq!(resp.headers()["x-site"], "yes");
     }
 }

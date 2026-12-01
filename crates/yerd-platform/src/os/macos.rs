@@ -28,8 +28,8 @@ use crate::libvips::LibvipsProbe;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
-    capture_stdout_with_timeout, executable_in_directories, process_exists, signal_process_group,
-    spawn_and_check, DEFAULT_STARTUP_WINDOW,
+    capture_stdout_with_timeout, executable_in_directories, group_exists, process_exists,
+    signal_process_group, spawn_and_check, DEFAULT_STARTUP_WINDOW,
 };
 use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
@@ -787,6 +787,10 @@ impl ProcessTable for MacosProcessTable {
 
     fn is_alive(&self, pid: u32) -> bool {
         process_exists(pid)
+    }
+
+    fn group_alive(&self, pgid: u32) -> bool {
+        group_exists(pgid)
     }
 }
 

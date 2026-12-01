@@ -58,6 +58,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v31_to_v32,
     migrate_v32_to_v33,
     migrate_v33_to_v34,
+    migrate_v34_to_v35,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -356,6 +357,12 @@ fn migrate_v33_to_v34(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 34)
 }
 
+/// `v34 → v35`: bump the version. v35 added the optional `[site_processes]`
+/// and `[site_process_defaults]` tables, both default when absent.
+fn migrate_v34_to_v35(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 35)
+}
+
 /// Set the top-level `version` key, erroring if the root is not a table.
 fn set_version(value: &mut Value, n: i64) -> Result<(), ConfigError> {
     let table = value.as_table_mut().ok_or(ConfigError::Migration {
@@ -425,7 +432,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 34);
+        assert_eq!(crate::CURRENT_VERSION, 35);
     }
 
     #[test]

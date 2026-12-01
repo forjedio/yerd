@@ -19,12 +19,13 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use yerd_config::{Config, DomainDelta};
+use yerd_config::{Config, DomainDelta, SiteProcessesConfigEntry};
+use yerd_core::site_process::{SiteProcess, SiteProcessDefaultField, SiteProcessSet};
 use yerd_core::{
     Domain, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
     SiteRouter, UpstreamTarget,
 };
-use yerd_ipc::{ErrorCode, Request};
+use yerd_ipc::{ErrorCode, Request, SiteProcessSpec};
 
 /// A mutation that could not be applied. The inner string is a
 /// human-readable message; [`error_code`] maps the variant to the wire
@@ -40,6 +41,10 @@ pub enum MutateError {
     /// The request was structurally rejected (bad path or bad site name).
     #[error("{0}")]
     Invalid(String),
+    /// A setting value failed validation (a site-process definition, its
+    /// per-site overrides, or the global site-process defaults).
+    #[error("{0}")]
+    InvalidSetting(String),
 }
 
 /// A successfully applied mutation, carrying a one-line human summary for the
@@ -150,6 +155,11 @@ pub fn apply(
         Request::SetSiteFavourite { site, favourite } => {
             apply_set_site_favourite(cfg, site, *favourite)
         }
+        Request::AddSiteProcess { .. }
+        | Request::UpdateSiteProcess { .. }
+        | Request::RemoveSiteProcess { .. }
+        | Request::SetSiteProcessSettings { .. }
+        | Request::SetSiteProcessDefaults { .. } => apply_site_process(cfg, router, req),
         _ => Err(MutateError::Invalid("unsupported request".into())),
     }
 }
@@ -198,6 +208,9 @@ fn apply_link(
     if let Some(headers) = cfg.response_headers.parked.remove(&docroot_key) {
         cfg.response_headers.linked.insert(name_lc.clone(), headers);
     }
+    if let Some(entry) = cfg.site_processes.parked.remove(&docroot_key) {
+        cfg.site_processes.linked.insert(name_lc.clone(), entry);
+    }
     if let Some(at) = cfg.added.parked.get(&docroot_key).copied() {
         cfg.added.linked.insert(name_lc.clone(), at);
     }
@@ -223,6 +236,7 @@ fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
     cfg.domains.parked.retain(|docroot, _| keep(docroot));
     cfg.proxy_rules.parked.retain(|docroot, _| keep(docroot));
     cfg.route_rules.parked.retain(|docroot, _| keep(docroot));
+    cfg.site_processes.parked.retain(|docroot, _| keep(docroot));
     cfg.response_headers
         .parked
         .retain(|docroot, _| keep(docroot));
@@ -287,6 +301,11 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
             cfg.response_headers
                 .parked
                 .insert(docroot_key.clone(), headers);
+        }
+    }
+    if let Some(entry) = cfg.site_processes.linked.remove(&name_lc) {
+        if reparks {
+            cfg.site_processes.parked.insert(docroot_key.clone(), entry);
         }
     }
     let added_at = cfg.added.linked.remove(&name_lc);
@@ -507,7 +526,7 @@ fn apply_update_proxy(cfg: &mut Config, name: &str, url: &str) -> Result<Applied
 /// linked sites key by name, parked sites by document-root (matching
 /// `[[overrides]]`). Returns `None` if the site is unknown to the pre-mutation
 /// router.
-fn site_rule_key(router: &SiteRouter, name_lc: &str) -> Option<(bool, String)> {
+pub(crate) fn site_rule_key(router: &SiteRouter, name_lc: &str) -> Option<(bool, String)> {
     let site = router.get(name_lc)?;
     match site.kind() {
         SiteKind::Linked => Some((true, name_lc.to_owned())),
@@ -691,6 +710,309 @@ fn apply_remove_route_rule(
     }
     Ok(Applied {
         summary: format!("removed route {name_lc}{wanted}"),
+    })
+}
+
+/// The site-process arms of [`apply`].
+fn apply_site_process(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    req: &Request,
+) -> Result<Applied, MutateError> {
+    match req {
+        Request::AddSiteProcess { site, process } => {
+            apply_add_site_process(cfg, router, site, process)
+        }
+        Request::UpdateSiteProcess {
+            site,
+            name,
+            process,
+        } => apply_update_site_process(cfg, router, site, name, process),
+        Request::RemoveSiteProcess { site, name } => {
+            apply_remove_site_process(cfg, router, site, name)
+        }
+        Request::SetSiteProcessSettings {
+            site,
+            idle_timeout_minutes,
+            wake_on_shared,
+            reset_idle_timeout,
+            reset_wake_on_shared,
+        } => apply_set_site_process_settings(
+            cfg,
+            router,
+            site,
+            SettingsPatch {
+                idle_timeout_minutes: *idle_timeout_minutes,
+                wake_on_shared: *wake_on_shared,
+                reset_idle_timeout: *reset_idle_timeout,
+                reset_wake_on_shared: *reset_wake_on_shared,
+            },
+        ),
+        Request::SetSiteProcessDefaults {
+            idle_minutes,
+            hold_secs,
+            failure_cooldown_secs,
+            run_timeout_secs,
+            alive_secs,
+            stop_grace_secs,
+            wake_on_shared,
+            log_max_mb,
+            reset,
+        } => apply_set_site_process_defaults(
+            cfg,
+            &DefaultsPatch {
+                idle_minutes: *idle_minutes,
+                hold_secs: *hold_secs,
+                failure_cooldown_secs: *failure_cooldown_secs,
+                run_timeout_secs: *run_timeout_secs,
+                alive_secs: *alive_secs,
+                stop_grace_secs: *stop_grace_secs,
+                wake_on_shared: *wake_on_shared,
+                log_max_mb: *log_max_mb,
+                reset: reset.clone(),
+            },
+        ),
+        _ => Err(MutateError::Invalid("unsupported request".into())),
+    }
+}
+
+/// Build a validated definition from its wire form.
+fn site_process_from_spec(spec: &SiteProcessSpec) -> Result<SiteProcess, MutateError> {
+    SiteProcess::new(
+        &spec.name,
+        &spec.command,
+        spec.cwd.as_deref(),
+        spec.kind,
+        spec.mode,
+        spec.readiness.clone(),
+        spec.stop_signal,
+        spec.stop_grace_secs,
+    )
+    .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))
+}
+
+/// The site's `[site_processes]` entry (created empty when absent), keyed like
+/// every per-site table by [`site_rule_key`].
+fn site_process_entry<'a>(
+    cfg: &'a mut Config,
+    router: &SiteRouter,
+    name_lc: &str,
+) -> Result<&'a mut SiteProcessesConfigEntry, MutateError> {
+    let (linked, key) =
+        site_rule_key(router, name_lc).ok_or_else(|| not_found_site(cfg, name_lc))?;
+    let map = if linked {
+        &mut cfg.site_processes.linked
+    } else {
+        &mut cfg.site_processes.parked
+    };
+    Ok(map.entry(key).or_default())
+}
+
+/// Replace `entry`'s definitions with `processes`, revalidating the set.
+fn replace_processes(
+    entry: &mut SiteProcessesConfigEntry,
+    processes: Vec<SiteProcess>,
+) -> Result<(), MutateError> {
+    entry.set = SiteProcessSet::new(
+        entry.set.idle_timeout_minutes(),
+        entry.set.wake_on_shared(),
+        processes,
+    )
+    .map_err(|e| MutateError::InvalidSetting(format!("invalid processes: {e}")))?;
+    Ok(())
+}
+
+/// Drop the site's `[site_processes]` entry when nothing is left in it, so the
+/// config round-trips to a byte-identical state.
+fn prune_site_process_entry(cfg: &mut Config, router: &SiteRouter, name_lc: &str) {
+    if let Some((linked, key)) = site_rule_key(router, name_lc) {
+        let map = if linked {
+            &mut cfg.site_processes.linked
+        } else {
+            &mut cfg.site_processes.parked
+        };
+        if map
+            .get(&key)
+            .is_some_and(SiteProcessesConfigEntry::is_empty)
+        {
+            map.remove(&key);
+        }
+    }
+}
+
+/// Add a process definition to a site.
+fn apply_add_site_process(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    site: &str,
+    spec: &SiteProcessSpec,
+) -> Result<Applied, MutateError> {
+    let name_lc = site.to_ascii_lowercase();
+    let process = site_process_from_spec(spec)?;
+    let entry = site_process_entry(cfg, router, &name_lc)?;
+    if entry.set.get(process.name()).is_some() {
+        return Err(MutateError::AlreadyExists(format!(
+            "site {name_lc} already has a process named {}",
+            process.name()
+        )));
+    }
+    let summary = format!("added process {} to {name_lc}", process.name());
+    let mut processes = entry.set.processes().to_vec();
+    processes.push(process);
+    replace_processes(entry, processes)?;
+    Ok(Applied { summary })
+}
+
+/// Replace a site's process definition in place, keeping its position. The
+/// replacement may rename it, but not onto another existing name.
+fn apply_update_site_process(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    site: &str,
+    name: &str,
+    spec: &SiteProcessSpec,
+) -> Result<Applied, MutateError> {
+    let name_lc = site.to_ascii_lowercase();
+    let process = site_process_from_spec(spec)?;
+    let entry = site_process_entry(cfg, router, &name_lc)?;
+    let mut processes = entry.set.processes().to_vec();
+    let Some(index) = processes.iter().position(|p| p.name() == name) else {
+        return Err(MutateError::NotFound(format!(
+            "site {name_lc} has no process named {name}"
+        )));
+    };
+    if process.name() != name && processes.iter().any(|p| p.name() == process.name()) {
+        return Err(MutateError::AlreadyExists(format!(
+            "site {name_lc} already has a process named {}",
+            process.name()
+        )));
+    }
+    let summary = format!("updated process {name} on {name_lc}");
+    if let Some(slot) = processes.get_mut(index) {
+        *slot = process;
+    }
+    replace_processes(entry, processes)?;
+    Ok(Applied { summary })
+}
+
+/// Remove a process definition from a site, pruning the entry when nothing is
+/// left in it.
+fn apply_remove_site_process(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    site: &str,
+    name: &str,
+) -> Result<Applied, MutateError> {
+    let name_lc = site.to_ascii_lowercase();
+    let entry = site_process_entry(cfg, router, &name_lc)?;
+    let mut processes = entry.set.processes().to_vec();
+    let before = processes.len();
+    processes.retain(|p| p.name() != name);
+    let removed = processes.len() != before;
+    if removed {
+        replace_processes(entry, processes)?;
+    }
+    prune_site_process_entry(cfg, router, &name_lc);
+    if !removed {
+        return Err(MutateError::NotFound(format!(
+            "site {name_lc} has no process named {name}"
+        )));
+    }
+    Ok(Applied {
+        summary: format!("removed process {name} from {name_lc}"),
+    })
+}
+
+/// A `SetSiteProcessSettings` request's fields.
+struct SettingsPatch {
+    idle_timeout_minutes: Option<u32>,
+    wake_on_shared: Option<bool>,
+    reset_idle_timeout: bool,
+    reset_wake_on_shared: bool,
+}
+
+/// Change a site's process overrides; a reset flag clears an override and
+/// wins over a value sent with it.
+fn apply_set_site_process_settings(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    site: &str,
+    patch: SettingsPatch,
+) -> Result<Applied, MutateError> {
+    let name_lc = site.to_ascii_lowercase();
+    let entry = site_process_entry(cfg, router, &name_lc)?;
+    let idle = if patch.reset_idle_timeout {
+        None
+    } else {
+        patch
+            .idle_timeout_minutes
+            .or(entry.set.idle_timeout_minutes())
+    };
+    let wake = if patch.reset_wake_on_shared {
+        None
+    } else {
+        patch.wake_on_shared.or(entry.set.wake_on_shared())
+    };
+    let set = SiteProcessSet::new(idle, wake, entry.set.processes().to_vec())
+        .map_err(|e| MutateError::InvalidSetting(format!("invalid process settings: {e}")));
+    match set {
+        Ok(set) => entry.set = set,
+        Err(e) => {
+            prune_site_process_entry(cfg, router, &name_lc);
+            return Err(e);
+        }
+    }
+    prune_site_process_entry(cfg, router, &name_lc);
+    Ok(Applied {
+        summary: format!("updated process settings for {name_lc}"),
+    })
+}
+
+/// A `SetSiteProcessDefaults` request's fields.
+struct DefaultsPatch {
+    idle_minutes: Option<u32>,
+    hold_secs: Option<u32>,
+    failure_cooldown_secs: Option<u32>,
+    run_timeout_secs: Option<u32>,
+    alive_secs: Option<u32>,
+    stop_grace_secs: Option<u32>,
+    wake_on_shared: Option<bool>,
+    log_max_mb: Option<u32>,
+    reset: Vec<SiteProcessDefaultField>,
+}
+
+/// Change the global site-process defaults: listed fields go back to their
+/// built-in values first, then every provided value applies.
+fn apply_set_site_process_defaults(
+    cfg: &mut Config,
+    patch: &DefaultsPatch,
+) -> Result<Applied, MutateError> {
+    let mut next = cfg.site_process_defaults;
+    for field in &patch.reset {
+        next.reset(*field);
+    }
+    let numeric = [
+        (&mut next.idle_minutes, patch.idle_minutes),
+        (&mut next.hold_secs, patch.hold_secs),
+        (&mut next.failure_cooldown_secs, patch.failure_cooldown_secs),
+        (&mut next.run_timeout_secs, patch.run_timeout_secs),
+        (&mut next.alive_secs, patch.alive_secs),
+        (&mut next.stop_grace_secs, patch.stop_grace_secs),
+        (&mut next.log_max_mb, patch.log_max_mb),
+    ];
+    for (field, value) in numeric {
+        if let Some(value) = value {
+            *field = value;
+        }
+    }
+    if let Some(wake) = patch.wake_on_shared {
+        next.wake_on_shared = wake;
+    }
+    next.validate()
+        .map_err(|e| MutateError::InvalidSetting(format!("invalid site process defaults: {e}")))?;
+    cfg.site_process_defaults = next;
+    Ok(Applied {
+        summary: "updated site process defaults".to_owned(),
     })
 }
 
@@ -1266,13 +1588,15 @@ fn apply_rename_group(cfg: &mut Config, from: &str, to: &str) -> Result<Applied,
 
 /// Map a [`MutateError`] to the wire [`ErrorCode`]. `Invalid` collapses to
 /// `InvalidPath` (the frozen `ErrorCode` set has no `InvalidName`; the CLI
-/// validates names client-side so users get a precise message).
+/// validates names client-side so users get a precise message), and
+/// `InvalidSetting` maps to `InvalidSetting`.
 #[must_use]
 pub fn error_code(e: &MutateError) -> ErrorCode {
     match e {
         MutateError::NotFound(_) => ErrorCode::NotFound,
         MutateError::AlreadyExists(_) => ErrorCode::AlreadyExists,
         MutateError::Invalid(_) => ErrorCode::InvalidPath,
+        MutateError::InvalidSetting(_) => ErrorCode::InvalidSetting,
     }
 }
 
@@ -1969,6 +2293,355 @@ mod tests {
         )
         .unwrap();
         assert!(cfg.route_rules.parked.is_empty());
+    }
+
+    fn spec(name: &str, command: &str) -> SiteProcessSpec {
+        SiteProcessSpec {
+            name: name.into(),
+            command: command.into(),
+            cwd: None,
+            kind: yerd_core::site_process::ProcessKind::Daemon,
+            mode: yerd_core::site_process::ProcessMode::OnRequest,
+            readiness: None,
+            stop_signal: yerd_core::site_process::StopSignal::Term,
+            stop_grace_secs: None,
+        }
+    }
+
+    fn process_mutation(
+        cfg: &mut Config,
+        router: &SiteRouter,
+        req: Request,
+    ) -> Result<Applied, MutateError> {
+        apply(cfg, router, &req, None, v(8, 3))
+    }
+
+    fn names(entry: &SiteProcessesConfigEntry) -> Vec<&str> {
+        entry
+            .set
+            .processes()
+            .iter()
+            .map(SiteProcess::name)
+            .collect()
+    }
+
+    #[allow(clippy::too_many_lines)]
+    #[test]
+    fn site_process_add_update_remove_on_linked_and_parked_sites() {
+        for (router, linked, key) in [
+            (linked_portal_router(), true, "portal"),
+            (
+                router_with_parked("portal", "/srv/portal"),
+                false,
+                "/srv/portal",
+            ),
+        ] {
+            let mut cfg = Config::default();
+            let entry = |cfg: &Config| {
+                let map = if linked {
+                    &cfg.site_processes.linked
+                } else {
+                    &cfg.site_processes.parked
+                };
+                map.get(key).cloned()
+            };
+            for (name, command) in [("vite", "npm run dev"), ("horizon", "php artisan horizon")] {
+                process_mutation(
+                    &mut cfg,
+                    &router,
+                    Request::AddSiteProcess {
+                        site: "Portal".into(),
+                        process: spec(name, command),
+                    },
+                )
+                .unwrap();
+            }
+            assert_eq!(names(&entry(&cfg).unwrap()), vec!["vite", "horizon"]);
+            assert!(matches!(
+                process_mutation(
+                    &mut cfg,
+                    &router,
+                    Request::AddSiteProcess {
+                        site: "portal".into(),
+                        process: spec("vite", "other"),
+                    },
+                ),
+                Err(MutateError::AlreadyExists(_))
+            ));
+
+            process_mutation(
+                &mut cfg,
+                &router,
+                Request::UpdateSiteProcess {
+                    site: "portal".into(),
+                    name: "vite".into(),
+                    process: spec("dev", "pnpm dev"),
+                },
+            )
+            .unwrap();
+            let updated = entry(&cfg).unwrap();
+            assert_eq!(names(&updated), vec!["dev", "horizon"]);
+            assert_eq!(updated.set.get("dev").unwrap().command(), "pnpm dev");
+            assert!(matches!(
+                process_mutation(
+                    &mut cfg,
+                    &router,
+                    Request::UpdateSiteProcess {
+                        site: "portal".into(),
+                        name: "dev".into(),
+                        process: spec("horizon", "x"),
+                    },
+                ),
+                Err(MutateError::AlreadyExists(_))
+            ));
+            assert!(matches!(
+                process_mutation(
+                    &mut cfg,
+                    &router,
+                    Request::UpdateSiteProcess {
+                        site: "portal".into(),
+                        name: "ghost".into(),
+                        process: spec("ghost", "x"),
+                    },
+                ),
+                Err(MutateError::NotFound(_))
+            ));
+
+            for name in ["dev", "horizon"] {
+                process_mutation(
+                    &mut cfg,
+                    &router,
+                    Request::RemoveSiteProcess {
+                        site: "portal".into(),
+                        name: name.into(),
+                    },
+                )
+                .unwrap();
+            }
+            assert!(entry(&cfg).is_none(), "the last removal prunes the entry");
+            assert!(matches!(
+                process_mutation(
+                    &mut cfg,
+                    &router,
+                    Request::RemoveSiteProcess {
+                        site: "portal".into(),
+                        name: "dev".into(),
+                    },
+                ),
+                Err(MutateError::NotFound(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn site_process_rejects_unknown_sites_and_invalid_definitions() {
+        let mut cfg = Config::default();
+        let router = linked_portal_router();
+        assert!(matches!(
+            process_mutation(
+                &mut cfg,
+                &router,
+                Request::AddSiteProcess {
+                    site: "ghost".into(),
+                    process: spec("vite", "npm run dev"),
+                },
+            ),
+            Err(MutateError::NotFound(_))
+        ));
+        for bad in [
+            spec("Bad Name", "x"),
+            spec("vite", "  "),
+            spec("vite", "a\u{202e}b"),
+        ] {
+            assert!(matches!(
+                process_mutation(
+                    &mut cfg,
+                    &router,
+                    Request::AddSiteProcess {
+                        site: "portal".into(),
+                        process: bad,
+                    },
+                ),
+                Err(MutateError::InvalidSetting(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn site_process_settings_set_reset_and_prune() {
+        let mut cfg = Config::default();
+        let router = linked_portal_router();
+        let settings =
+            |idle: Option<u32>, wake: Option<bool>, reset_idle: bool, reset_wake: bool| {
+                Request::SetSiteProcessSettings {
+                    site: "portal".into(),
+                    idle_timeout_minutes: idle,
+                    wake_on_shared: wake,
+                    reset_idle_timeout: reset_idle,
+                    reset_wake_on_shared: reset_wake,
+                }
+            };
+        process_mutation(
+            &mut cfg,
+            &router,
+            settings(Some(5), Some(false), false, false),
+        )
+        .unwrap();
+        let set = &cfg.site_processes.linked["portal"].set;
+        assert_eq!(set.idle_timeout_minutes(), Some(5));
+        assert_eq!(set.wake_on_shared(), Some(false));
+
+        process_mutation(&mut cfg, &router, settings(None, None, true, false)).unwrap();
+        let set = &cfg.site_processes.linked["portal"].set;
+        assert_eq!(set.idle_timeout_minutes(), None);
+        assert_eq!(set.wake_on_shared(), Some(false));
+
+        assert!(matches!(
+            process_mutation(&mut cfg, &router, settings(Some(0), None, false, false)),
+            Err(MutateError::InvalidSetting(_))
+        ));
+        process_mutation(&mut cfg, &router, settings(Some(9), None, false, true)).unwrap();
+        process_mutation(&mut cfg, &router, settings(None, None, true, true)).unwrap();
+        assert!(cfg.site_processes.linked.is_empty());
+    }
+
+    #[test]
+    fn site_process_defaults_reset_then_apply_and_validate() {
+        use yerd_core::site_process::{SiteProcessDefaultField, SiteProcessDefaults};
+        let mut cfg = Config::default();
+        let router = empty_router();
+        let set_full = |reset: Vec<SiteProcessDefaultField>,
+                        idle: Option<u32>,
+                        hold: Option<u32>,
+                        log_max_mb: Option<u32>| {
+            Request::SetSiteProcessDefaults {
+                idle_minutes: idle,
+                hold_secs: hold,
+                failure_cooldown_secs: None,
+                run_timeout_secs: None,
+                alive_secs: None,
+                stop_grace_secs: None,
+                wake_on_shared: Some(false),
+                log_max_mb,
+                reset,
+            }
+        };
+        let set = |reset: Vec<SiteProcessDefaultField>, idle: Option<u32>, hold: Option<u32>| {
+            set_full(reset, idle, hold, None)
+        };
+        process_mutation(&mut cfg, &router, set(Vec::new(), Some(20), Some(45))).unwrap();
+        assert_eq!(cfg.site_process_defaults.idle_minutes, 20);
+        assert_eq!(cfg.site_process_defaults.hold_secs, 45);
+        assert!(!cfg.site_process_defaults.wake_on_shared);
+
+        process_mutation(
+            &mut cfg,
+            &router,
+            set(vec![SiteProcessDefaultField::IdleMinutes], None, None),
+        )
+        .unwrap();
+        assert_eq!(
+            cfg.site_process_defaults.idle_minutes,
+            SiteProcessDefaults::default().idle_minutes
+        );
+        assert_eq!(cfg.site_process_defaults.hold_secs, 45);
+
+        assert!(matches!(
+            process_mutation(&mut cfg, &router, set(Vec::new(), None, Some(0))),
+            Err(MutateError::InvalidSetting(_))
+        ));
+        assert_eq!(cfg.site_process_defaults.hold_secs, 45);
+
+        process_mutation(
+            &mut cfg,
+            &router,
+            set_full(Vec::new(), None, None, Some(25)),
+        )
+        .unwrap();
+        assert_eq!(cfg.site_process_defaults.log_max_mb, 25);
+        assert!(matches!(
+            process_mutation(&mut cfg, &router, set_full(Vec::new(), None, None, Some(0))),
+            Err(MutateError::InvalidSetting(_))
+        ));
+        process_mutation(
+            &mut cfg,
+            &router,
+            set(vec![SiteProcessDefaultField::LogMaxMb], None, None),
+        )
+        .unwrap();
+        assert_eq!(
+            cfg.site_process_defaults.log_max_mb,
+            SiteProcessDefaults::default().log_max_mb
+        );
+    }
+
+    #[test]
+    fn link_unlink_and_unpark_migrate_site_processes() {
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        let entry = SiteProcessesConfigEntry {
+            set: SiteProcessSet::new(
+                Some(5),
+                None,
+                vec![SiteProcess::new(
+                    "vite",
+                    "npm run dev",
+                    None,
+                    yerd_core::site_process::ProcessKind::Daemon,
+                    yerd_core::site_process::ProcessMode::OnRequest,
+                    None,
+                    yerd_core::site_process::StopSignal::Term,
+                    None,
+                )
+                .unwrap()],
+            )
+            .unwrap(),
+            project_trust: None,
+        };
+        cfg.site_processes
+            .parked
+            .insert("/srv/app".to_string(), entry.clone());
+
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Link {
+                name: "app".into(),
+                path: PathBuf::from("/ignored"),
+            },
+            Some(PathBuf::from("/srv/app")),
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.site_processes.parked.is_empty());
+        assert_eq!(cfg.site_processes.linked.get("app"), Some(&entry));
+
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("app", "/srv/app", v(8, 3)).unwrap())
+            .unwrap();
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink { name: "app".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.site_processes.linked.is_empty());
+        assert_eq!(cfg.site_processes.parked.get("/srv/app"), Some(&entry));
+
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Unpark {
+                path: "/srv".into(),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.site_processes.parked.is_empty());
     }
 
     fn set_header(
@@ -3880,6 +4553,10 @@ mod tests {
         assert_eq!(
             error_code(&MutateError::Invalid("x".into())),
             ErrorCode::InvalidPath
+        );
+        assert_eq!(
+            error_code(&MutateError::InvalidSetting("x".into())),
+            ErrorCode::InvalidSetting
         );
     }
 }

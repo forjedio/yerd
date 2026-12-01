@@ -223,7 +223,7 @@ fn proxy_env_invocation(shell: &str) -> Vec<String> {
 /// The user's login shell: `$SHELL` → the passwd entry for this uid (launchd /
 /// `systemd --user` often drop `$SHELL`) → a per-OS default.
 #[cfg(unix)]
-fn user_shell() -> String {
+pub(crate) fn user_shell() -> String {
     if let Some(s) = std::env::var_os("SHELL") {
         if !s.is_empty() {
             return s.to_string_lossy().into_owned();

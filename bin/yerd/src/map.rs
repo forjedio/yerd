@@ -243,6 +243,7 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         Command::Proxy { action } => proxy_request(action)?,
         Command::Route { action } => route_request(action)?,
         Command::Header { action } => header_request(action)?,
+        Command::Processes { action } => crate::processes_cmd::processes_request(action)?,
         Command::Tunnel { action } => tunnel_request(action)?,
         Command::Db { action } => db_request(action),
         Command::Mail { action } => match action {
@@ -1571,6 +1572,15 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
         Response::NodeVersions { installed } => Rendered::ok(format_node_versions(installed)),
         Response::NetworkSettings { settings } => Rendered::ok(format_network_settings(settings)),
         Response::NetworkTest { result } => format_network_test(result),
+        Response::SiteProcesses { sites } => {
+            Rendered::ok(crate::processes_cmd::format_site_processes(sites, None))
+        }
+        Response::SiteProcessLogs { lines } => {
+            Rendered::ok(crate::processes_cmd::format_logs(lines))
+        }
+        Response::SiteProcessDefaults { defaults, built_in } => {
+            Rendered::ok(crate::processes_cmd::format_defaults(defaults, built_in))
+        }
         _ => Rendered::err("unexpected response from daemon".to_owned()),
     }
 }

@@ -8,6 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use yerd_core::network::ProxyUrl;
+use yerd_core::site_process::{
+    ProcessKind, ProcessMode, Readiness, SiteProcess, SiteProcessDefaultField, SiteProcessDefaults,
+    StopSignal,
+};
 use yerd_core::tunnel_provider::TunnelProvider;
 
 use crate::{Config, ConfigError, CURRENT_VERSION};
@@ -110,6 +114,130 @@ struct WireSer<'a> {
     // existing config's byte shape is untouched. `None` (skipped) when empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     added: Option<AddedSectionSer<'a>>,
+    // v35: optional `[site_processes]` and `[site_process_defaults]` tables,
+    // emitted last so an existing config's byte shape is untouched. Each is
+    // `None` (skipped) when empty or all-default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site_processes: Option<SiteProcessesSectionSer<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site_process_defaults: Option<SiteProcessDefaultsSer>,
+}
+
+#[derive(Serialize)]
+struct SiteProcessesSectionSer<'a> {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    linked: BTreeMap<&'a str, SiteProcessesEntrySer<'a>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    parked: BTreeMap<&'a str, SiteProcessesEntrySer<'a>>,
+}
+
+#[derive(Serialize)]
+struct SiteProcessesEntrySer<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    idle_timeout: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wake_on_shared: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project_trust: Option<&'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    processes: Vec<SiteProcessSer<'a>>,
+}
+
+/// One borrowed `[[...processes]]` definition with defaults omitted. Shared
+/// with the project file's `[[processes]]` block.
+#[derive(Serialize)]
+pub(crate) struct SiteProcessSer<'a> {
+    name: &'a str,
+    command: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cwd: Option<&'a str>,
+    #[serde(skip_serializing_if = "is_default_kind")]
+    kind: ProcessKind,
+    #[serde(skip_serializing_if = "is_default_mode")]
+    mode: ProcessMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ready: Option<InlineReadiness<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stop_signal: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stop_grace: Option<u32>,
+}
+
+impl<'a> SiteProcessSer<'a> {
+    pub(crate) fn from_process(p: &'a SiteProcess) -> Self {
+        Self {
+            name: p.name(),
+            command: p.command(),
+            cwd: p.cwd(),
+            kind: p.kind(),
+            mode: p.mode(),
+            ready: p.readiness().map(InlineReadiness),
+            stop_signal: (p.stop_signal() != StopSignal::default())
+                .then(|| p.stop_signal().as_str()),
+            stop_grace: p.stop_grace_secs(),
+        }
+    }
+}
+
+/// A readiness check emitted as an inline table (`ready = { tcp = 5173 }`).
+struct InlineReadiness<'a>(&'a Readiness);
+
+impl Serialize for InlineReadiness<'_> {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(ser)
+    }
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_default_kind(k: &ProcessKind) -> bool {
+    *k == ProcessKind::default()
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_default_mode(m: &ProcessMode) -> bool {
+    *m == ProcessMode::default()
+}
+
+#[derive(Serialize)]
+struct SiteProcessDefaultsSer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    idle_minutes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hold_secs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failure_cooldown_secs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    run_timeout_secs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alive_secs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stop_grace_secs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wake_on_shared: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    log_max_mb: Option<u32>,
+}
+
+impl SiteProcessDefaultsSer {
+    fn from_defaults(d: &SiteProcessDefaults) -> Option<Self> {
+        if *d == SiteProcessDefaults::default() {
+            return None;
+        }
+        let keep = |field: SiteProcessDefaultField| !d.is_builtin(field);
+        Some(Self {
+            idle_minutes: keep(SiteProcessDefaultField::IdleMinutes).then_some(d.idle_minutes),
+            hold_secs: keep(SiteProcessDefaultField::HoldSecs).then_some(d.hold_secs),
+            failure_cooldown_secs: keep(SiteProcessDefaultField::FailureCooldownSecs)
+                .then_some(d.failure_cooldown_secs),
+            run_timeout_secs: keep(SiteProcessDefaultField::RunTimeoutSecs)
+                .then_some(d.run_timeout_secs),
+            alive_secs: keep(SiteProcessDefaultField::AliveSecs).then_some(d.alive_secs),
+            stop_grace_secs: keep(SiteProcessDefaultField::StopGraceSecs)
+                .then_some(d.stop_grace_secs),
+            wake_on_shared: keep(SiteProcessDefaultField::WakeOnShared).then_some(d.wake_on_shared),
+            log_max_mb: keep(SiteProcessDefaultField::LogMaxMb).then_some(d.log_max_mb),
+        })
+    }
 }
 
 #[derive(Serialize)]
@@ -631,6 +759,16 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
                 parked: &c.added.parked,
             })
         },
+        site_processes: {
+            let linked = site_process_map(&c.site_processes.linked);
+            let parked = site_process_map(&c.site_processes.parked);
+            if linked.is_empty() && parked.is_empty() {
+                None
+            } else {
+                Some(SiteProcessesSectionSer { linked, parked })
+            }
+        },
+        site_process_defaults: SiteProcessDefaultsSer::from_defaults(&c.site_process_defaults),
     };
     toml::to_string_pretty(&w).map_err(Into::into)
 }
@@ -652,6 +790,33 @@ fn response_header_map(
                         value: h.value(),
                     })
                     .collect(),
+            )
+        })
+        .collect()
+}
+
+/// Build a borrowed `[site_processes.*]` map, pruning empty entries so removing
+/// a site's last process round-trips to a byte-identical config. Processes keep
+/// declaration order.
+fn site_process_map(
+    src: &BTreeMap<String, crate::SiteProcessesConfigEntry>,
+) -> BTreeMap<&str, SiteProcessesEntrySer<'_>> {
+    src.iter()
+        .filter(|(_, entry)| !entry.is_empty())
+        .map(|(k, entry)| {
+            (
+                k.as_str(),
+                SiteProcessesEntrySer {
+                    idle_timeout: entry.set.idle_timeout_minutes(),
+                    wake_on_shared: entry.set.wake_on_shared(),
+                    project_trust: entry.project_trust.as_deref(),
+                    processes: entry
+                        .set
+                        .processes()
+                        .iter()
+                        .map(SiteProcessSer::from_process)
+                        .collect(),
+                },
             )
         })
         .collect()
@@ -744,8 +909,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 34\n"),
-            "expected `version = 34` first line; got: {s}"
+            s.starts_with("version = 35\n"),
+            "expected `version = 35` first line; got: {s}"
         );
     }
 
