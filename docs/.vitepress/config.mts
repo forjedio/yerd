@@ -314,6 +314,12 @@ export default withMermaid({
           ],
         },
         {
+          text: 'PHP Extension',
+          items: [
+            { text: 'yerd-php-ext (yerd-dump)', link: '/developer/yerd-php-ext' },
+          ],
+        },
+        {
           text: 'App & Tooling',
           items: [
             { text: 'Desktop App Internals', link: '/developer/gui' },

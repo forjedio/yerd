@@ -226,8 +226,9 @@ counted in the rollups but missing from the list.
 
 ## The extension contract
 
-The extension (`forjedio/yerd-php-ext`) is built separately, so the protocol
-between it and Yerd is fixed here. The constants live in `pure::contract`; the
+The extension (`forjedio/yerd-php-ext`, see [yerd-php-ext](../yerd-php-ext) for
+how it works) is built separately, so the protocol between it and Yerd is fixed
+here. The constants live in `pure::contract`; the
 proxy sets the params, the daemon sets the INI define and handles the frames.
 The sections below are the contract both sides implement.
 

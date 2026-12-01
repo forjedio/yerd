@@ -187,7 +187,8 @@ stateless `yerd-ipc` view - and both keep their pure logic in a crate.
   the pure [`yerd-insights`](./crates/yerd-insights) crate and keeps 24 hours
   on disk. Fetch/verify is best-effort - a failure leaves the site running
   with timing only. See the [yerdd](./binaries/yerdd) page for the
-  `dump_server` / `insights` / `ext_install` modules.
+  `dump_server` / `insights` / `ext_install` modules, and
+  [yerd-php-ext](./yerd-php-ext) for how the extension itself works.
 
 ## Dependency direction (downhill, no cycles)
 
