@@ -166,6 +166,24 @@ describe("InsightsView", () => {
     expect(w.find('nav[aria-label="Insights sections"]').exists()).toBe(true);
   });
 
+  it("offers to record a stopped site with nothing in range, or to look at the last 24 hours", async () => {
+    recordingSites = ["blog"];
+    storage.set("yerd.insights.site", "acme");
+    const base = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation((cmd: string, args?: { range?: string }) =>
+      cmd === "insights_overview" && args?.range !== "24h"
+        ? Promise.resolve({ type: "insights_overview", overview: { ...overviewFixture(), kpis: { ...overviewFixture().kpis, requests: 0 } } })
+        : base?.(cmd, args),
+    );
+    const w = await mountView();
+    expect(w.find('[data-testid="waiting"]').exists()).toBe(false);
+    expect(w.get('[data-testid="stopped-empty"]').text()).toContain("acme.test isn't being recorded");
+    await w.get('[data-testid="stopped-older"]').trigger("click");
+    await flushPromises();
+    expect(storage.get("yerd.insights.range")).toBe("24h");
+    expect(w.find('[data-testid="overview-tab"]').exists()).toBe(true);
+  });
+
   it("offers to record the open site when other sites have tabs", async () => {
     recordingSites = ["blog"];
     storage.set("yerd.insights.site", "acme");

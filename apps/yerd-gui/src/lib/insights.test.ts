@@ -743,19 +743,19 @@ describe("phaseTimeline", () => {
       label: "groups every row under its phase in time order",
       collapsed: [],
       showEmpty: true,
-      want: ["boot:51", "event", "event", "event", "group", "middleware:0", "controller:3", "event", "event", "event", "terminate:0", "done"],
+      want: ["boot:4", "event", "event", "event", "group", "middleware:3", "group", "controller:47", "group", "event", "event", "event", "terminate:0", "done"],
     },
     {
       label: "hides empty phases unless asked",
       collapsed: [],
       showEmpty: false,
-      want: ["boot:51", "event", "event", "event", "group", "controller:3", "event", "event", "event", "terminate:0", "done"],
+      want: ["boot:4", "event", "event", "event", "group", "middleware:3", "group", "controller:47", "group", "event", "event", "event", "terminate:0", "done"],
     },
     {
       label: "a collapsed phase keeps its header and the response row",
       collapsed: ["boot", "terminate"],
       showEmpty: true,
-      want: ["boot:51-", "middleware:0", "controller:3", "event", "event", "event", "terminate:0-", "done"],
+      want: ["boot:4-", "middleware:3", "group", "controller:47", "group", "event", "event", "event", "terminate:0-", "done"],
     },
   ] as const)("$label", ({ collapsed, showEmpty, want }) => {
     expect(shape(phaseTimeline(rows, phases, new Set(collapsed), showEmpty))).toEqual(want);
@@ -768,7 +768,26 @@ describe("phaseTimeline", () => {
   it("puts rows past the last phase into it", () => {
     const short = lifecyclePhases(detail, 250);
     const items = phaseTimeline(rows, short, new Set(), true);
-    expect(shape(items).slice(-5)).toEqual(["controller:3", "event", "event", "event", "done"]);
+    expect(shape(items).slice(-6)).toEqual(["controller:47", "group", "event", "event", "event", "done"]);
+  });
+
+  it("splits an N+1 group that crosses phases, keeping each query in its own phase", () => {
+    const parts = phaseTimeline(rows, phases, new Set(), true).filter((i) => i.type === "group");
+    expect(parts.map((g) => (g.type === "group" ? [g.children.length, g.offsetMs] : null))).toEqual([
+      [1, 21],
+      [3, 24.4],
+      [44, 34.6],
+    ]);
+    expect(new Set(parts.map((g) => g.key)).size).toBe(3);
+    expect(parts.reduce((n, g) => n + (g.type === "group" ? g.totalMs : 0), 0)).toBeCloseTo(48 * 3.4);
+  });
+
+  it("keeps an N+1 group whole when it sits in one phase", () => {
+    const late = { ...detail, lifecycle: { booted_us: 2_000, controller_us: 4_000, handled_us: 290_000 } };
+    const items = phaseTimeline(groupTimeline(late), lifecyclePhases(late, 318), new Set(), true);
+    const groups = items.filter((i) => i.type === "group");
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.key).toBe(rows.find((r) => r.type === "group")?.key);
   });
 });
 

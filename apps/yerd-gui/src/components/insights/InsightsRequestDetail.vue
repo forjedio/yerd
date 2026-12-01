@@ -407,6 +407,7 @@ const ICON_BTN =
                   ring=""
                   :segments="phaseSegments([r.phase], totalMs)"
                   :label="phaseLabel(r.phase)"
+                  focusable
                 />
                 <span class="text-right font-mono text-xs font-semibold">{{ formatMs(r.phase.ms) }}</span>
               </div>
@@ -460,7 +461,7 @@ const ICON_BTN =
                     </button>
                   </span>
                   <span v-if="r.type === 'group'" class="mt-0.5 block text-xs text-muted-foreground">
-                    {{ r.issue.count }}× grouped. {{ expanded.has(r.key) ? "Each binding below." : "Expand to see each binding." }}
+                    {{ r.children.length }}× grouped. {{ expanded.has(r.key) ? "Each binding below." : "Expand to see each binding." }}
                   </span>
                 </span>
                 <InsightsTimelineTrack
@@ -468,6 +469,7 @@ const ICON_BTN =
                   :fill="trackTone(r).fill"
                   :ring="trackTone(r).ring"
                   :label="rowLabel(r)"
+                  :focusable="r.type === 'group'"
                 />
                 <span :class="cn('text-right font-mono text-xs', r.type === 'group' ? 'text-warning' : 'text-muted-foreground')">
                   {{ rowTime(r) }}

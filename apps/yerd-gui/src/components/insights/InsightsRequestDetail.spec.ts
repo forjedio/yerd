@@ -152,7 +152,9 @@ describe("InsightsRequestDetail", () => {
       "event",
       "group",
       "phase:middleware",
+      "group",
       "phase:controller",
+      "group",
       "event",
       "event",
       "event",
@@ -160,7 +162,13 @@ describe("InsightsRequestDetail", () => {
       "done",
     ]);
     expect(w.get('[data-phase="boot"]').text()).toContain("Boot");
-    expect(w.get('[data-phase="boot"]').text()).toContain("51 events");
+    expect(w.get('[data-phase="boot"]').text()).toContain("4 events");
+    expect(w.get('[data-phase="middleware"]').text()).toContain("3 events");
+    expect(w.findAll('[data-row="group"]').map((g) => g.text())).toEqual([
+      expect.stringContaining("1× grouped"),
+      expect.stringContaining("3× grouped"),
+      expect.stringContaining("44× grouped"),
+    ]);
     expect(w.get('[data-phase="middleware"]').text()).toContain("8 ms");
     expect(w.get('[data-phase="controller"]').findAll('[data-marker="phase"]')).toHaveLength(1);
     expect(w.get('[data-row="done"]').text()).toContain("300");
@@ -181,7 +189,7 @@ describe("InsightsRequestDetail", () => {
     expect(w.findAll('[data-row="event"]')).toHaveLength(3);
     await w.get('[data-phase="terminate"]').trigger("click");
     expect(w.find('[data-row="done"]').exists()).toBe(true);
-    expect(w.find('[data-phase="middleware"] [data-testid="phase-toggle"]').exists()).toBe(false);
+    expect(w.find('[data-phase="terminate"] [data-testid="phase-toggle"]').exists()).toBe(false);
     await controller().trigger("click");
     expect(w.findAll('[data-row="event"]')).toHaveLength(6);
   });

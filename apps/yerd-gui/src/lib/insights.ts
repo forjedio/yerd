@@ -949,12 +949,41 @@ export interface TimelinePhaseRow {
 /** A row of the grouped timeline: a phase header or a timeline row. */
 export type TimelineItem = TimelineRow | TimelinePhaseRow;
 
+/** Split an N+1 group whose queries fall in more than one phase into one group
+ *  per phase, each with its own queries, span and time. */
+function splitGroup(g: TimelineGroupRow, phaseOf: (offsetMs: number) => number, start: number): [number, TimelineGroupRow][] {
+  const parts = new Map<number, TimelineEventRow[]>();
+  let at = start;
+  for (const c of g.children) {
+    if (c.offsetMs != null) at = phaseOf(c.offsetMs);
+    parts.set(at, [...(parts.get(at) ?? []), c]);
+  }
+  if (parts.size <= 1) return [[at, g]];
+  return [...parts].map(([idx, children]) => {
+    const first = children[0]?.offsetMs ?? null;
+    const last = children[children.length - 1];
+    const end = last?.offsetMs != null ? last.offsetMs + (last.durMs ?? 0) : null;
+    return [
+      idx,
+      {
+        ...g,
+        key: `${g.key}-${idx}`,
+        offsetMs: first,
+        spanMs: first != null && end != null ? end - first : null,
+        totalMs: children.reduce((n, c) => n + (c.durMs ?? 0), 0),
+        children,
+      },
+    ];
+  });
+}
+
 /**
  * The timeline grouped under its lifecycle phases, in time order: each phase's
- * header, then (unless collapsed) the rows that start inside it. A row without
- * a start time stays with the row before it; the response row closes the last
- * phase. Phases with no rows are kept only when `showEmpty`. Without phases
- * the rows are returned as they are.
+ * header, then (unless collapsed) the rows that start inside it. An N+1 group
+ * whose queries cross a phase boundary is split so each query sits in its own
+ * phase. A row without a start time stays with the row before it; the response
+ * row closes the last phase. Phases with no rows are kept only when
+ * `showEmpty`. Without phases the rows are returned as they are.
  */
 export function phaseTimeline(
   rows: readonly TimelineRow[],
@@ -963,19 +992,31 @@ export function phaseTimeline(
   showEmpty: boolean,
 ): TimelineItem[] {
   if (!phases.length) return [...rows];
-  const buckets: TimelineRow[][] = phases.map(() => []);
+  const phaseOf = (offsetMs: number): number => {
+    const found = phases.findIndex((p) => offsetMs < p.endMs);
+    return found < 0 ? phases.length - 1 : found;
+  };
+  const buckets: { row: TimelineRow; at: number }[][] = phases.map(() => []);
   let at = 0;
+  let lastMs = 0;
   for (const r of rows) {
+    if (r.type === "group") {
+      for (const [idx, part] of splitGroup(r, phaseOf, at)) {
+        buckets[idx]?.push({ row: part, at: part.offsetMs ?? lastMs });
+        at = idx;
+      }
+      lastMs = r.offsetMs ?? lastMs;
+      continue;
+    }
     if (r.type === "done") at = phases.length - 1;
     else if (r.offsetMs != null) {
-      const offset = r.offsetMs;
-      const found = phases.findIndex((p) => offset < p.endMs);
-      at = found < 0 ? phases.length - 1 : found;
+      at = phaseOf(r.offsetMs);
+      lastMs = r.offsetMs;
     }
-    buckets[at]?.push(r);
+    buckets[at]?.push({ row: r, at: r.type === "done" ? Infinity : lastMs });
   }
   return phases.flatMap((phase, i) => {
-    const inPhase = buckets[i] ?? [];
+    const inPhase = [...(buckets[i] ?? [])].sort((a, b) => a.at - b.at).map((e) => e.row);
     const count = inPhase.reduce((n, r) => n + (r.type === "group" ? r.children.length : r.type === "done" ? 0 : 1), 0);
     if (!count && !showEmpty && !inPhase.length) return [];
     const isCollapsed = collapsed.has(phase.key);

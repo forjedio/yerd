@@ -219,6 +219,24 @@ describe("useInsights", () => {
     expect(i.recording()).toBe(false);
   });
 
+  it("still applies the status when the history lookup fails, and retries it", async () => {
+    const base = invokeMock.getMockImplementation();
+    let failing = true;
+    invokeMock.mockImplementation((cmd: string, args?: { range?: string }) =>
+      cmd === "insights_overview" && args?.range === "24h" && failing ? Promise.reject(new Error("boom")) : base?.(cmd, args),
+    );
+    const i = await setup();
+    i.setSite("shop");
+    await flushPromises();
+    expect(i.status.value?.sites).toEqual(["blog"]);
+    expect(i.overview.value).toEqual(OVERVIEW);
+    expect(i.hasHistory.value).toBeNull();
+    expect(i.error.value).toBeNull();
+    failing = false;
+    await advance();
+    expect(i.hasHistory.value).toBe(true);
+  });
+
   it("checks once whether an untracked site has anything stored, on any tab", async () => {
     const i = await setup();
     expect(i.hasHistory.value).toBeNull();

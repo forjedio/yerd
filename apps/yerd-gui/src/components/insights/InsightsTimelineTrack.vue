@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
  * an end pip. Events without a duration get a hollow pip. The exact timing is
  * in the hover label, since sub-millisecond work can't show at this scale.
  * Optional `segments` draw colored bands instead, for a lifecycle phase
- * header's span. Needs a `TooltipProvider` ancestor.
+ * header's span. `focusable` puts the track in the tab order so its timing
+ * label also opens from the keyboard. Needs a `TooltipProvider` ancestor.
  */
 const props = defineProps<{
   marker: TimelineMarker | null;
@@ -24,16 +25,24 @@ const props = defineProps<{
   small?: boolean;
   /** Colored bands, e.g. lifecycle phases, as fractions of the track. */
   segments?: readonly TrackSegment[];
+  /** Reachable by Tab, for rows whose span is only in the label. */
+  focusable?: boolean;
 }>();
 
 const pct = (f: number) => `${(f * 100).toFixed(2)}%`;
 const pip = computed(() => (props.small ? "size-1" : "size-[5px]"));
+const enabled = computed(() => !!(props.marker || props.segments?.length) && !!props.label);
 </script>
 
 <template>
-  <Tooltip :disabled="!(marker || segments?.length) || !label">
+  <Tooltip :disabled="!enabled">
     <TooltipTrigger as-child>
-      <span class="relative block h-3" :aria-label="label || undefined" data-testid="timeline-track">
+      <span
+        :class="cn('relative block h-3', focusable && enabled && 'rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring')"
+        :tabindex="focusable && enabled ? 0 : undefined"
+        :aria-label="label || undefined"
+        data-testid="timeline-track"
+      >
         <span class="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border" aria-hidden="true" />
         <span class="absolute left-0 top-1/2 h-2 w-px -translate-y-1/2 bg-border" aria-hidden="true" />
         <span class="absolute right-0 top-1/2 h-2 w-px -translate-y-1/2 bg-border" aria-hidden="true" />

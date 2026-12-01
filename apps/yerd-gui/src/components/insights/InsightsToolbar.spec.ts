@@ -144,8 +144,11 @@ describe("InsightsToolbar", () => {
     w.unmount();
   });
 
-  it("names the site's domain, framework and PHP version on hover", () => {
-    const title = render(["acme"]).get('[data-site-tab="acme"]').attributes("title");
-    expect(title).toBe("acme.test · Laravel · PHP 8.5");
+  it.each([
+    ["the default domain", undefined, "acme.test · Laravel · PHP 8.5"],
+    ["the primary domain when set", "shop.acme.test", "shop.acme.test · Laravel · PHP 8.5"],
+  ])("names %s, framework and PHP version on hover", (_name, primary, expected) => {
+    const sites = SITES.map((s) => ({ ...s, primary_domain: primary }));
+    expect(render(["acme"], sites).get('[data-site-tab="acme"]').attributes("title")).toBe(expected);
   });
 });

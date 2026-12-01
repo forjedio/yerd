@@ -104,7 +104,8 @@ export interface Insights {
   /** Lowercased names of the paused sites: not recording, but kept as tabs. */
   pausedSites: Ref<string[]>;
   /** For an open site that is neither recording nor paused: whether anything
-   *  is stored for it in the last 24 hours. Null until known or when tracked. */
+   *  is stored for it in the last 24 hours. Null until known or when tracked;
+   *  a failed lookup leaves it null and is retried on the next poll. */
   hasHistory: Ref<boolean | null>;
   status: ShallowRef<InsightsStatusResponse | null>;
   overview: ShallowRef<InsightsOverview | null>;
@@ -194,7 +195,7 @@ export function useInsights(): Insights {
     const [st, data] = await Promise.all([insightsStatus(), name ? loadTab(name) : Promise.resolve(null)]);
     const key = name?.toLowerCase();
     const untracked = !!key && !st.sites.includes(key) && !pausedSites.value.includes(key);
-    const history = untracked && historyFor !== name && name ? (await insightsOverview(name, "24h")).kpis.requests > 0 : null;
+    const history = untracked && historyFor !== name && name ? await storedHistory(name) : null;
     if (gen !== generation) return;
     status.value = st;
     for (const n of pausedSites.value.filter((p) => st.sites.includes(p))) markPaused(n, false);
@@ -206,6 +207,14 @@ export function useInsights(): Insights {
       historyFor = name;
     }
     data?.();
+  }
+
+  async function storedHistory(name: string): Promise<boolean | null> {
+    try {
+      return (await insightsOverview(name, "24h")).kpis.requests > 0;
+    } catch {
+      return null;
+    }
   }
 
   async function loadTab(name: string): Promise<(() => void) | null> {

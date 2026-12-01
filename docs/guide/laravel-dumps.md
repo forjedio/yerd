@@ -52,7 +52,8 @@ is paused.
 
 If you open a site that has no tab (for example from a site's **⋯ ▸ Insights**
 menu), you see what was recorded for it in the last 24 hours, or, when there is
-nothing, a **Start recording** button. A paused site with nothing recorded yet
+nothing, a **Start recording** button. If its data is older than the selected
+range, the page also offers **Show the last 24 hours**. A paused site with nothing recorded yet
 offers **Resume recording**.
 
 ### Page controls

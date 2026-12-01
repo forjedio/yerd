@@ -6,11 +6,11 @@ import InsightsTimelineTrack from "./InsightsTimelineTrack.vue";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import type { TimelineMarker, TrackSegment } from "@/lib/insights";
 
-function render(marker: TimelineMarker | null, segments?: readonly TrackSegment[], label = "+1 → +2 ms · 1 ms") {
+function render(marker: TimelineMarker | null, segments?: readonly TrackSegment[], label = "+1 → +2 ms · 1 ms", focusable = false) {
   const Host = defineComponent({
     setup: () => () =>
       h(TooltipProvider, null, () =>
-        h(InsightsTimelineTrack, { marker, fill: "bg-warning", ring: "border-warning", label, segments }),
+        h(InsightsTimelineTrack, { marker, fill: "bg-warning", ring: "border-warning", label, segments, focusable }),
       ),
   });
   return mount(Host);
@@ -30,6 +30,15 @@ describe("InsightsTimelineTrack", () => {
     { label: "a bar with both pips for a span", marker: { kind: "span", left: 0.1, right: 0.5 }, want: ["span", "start", "end"] },
   ] as const)("draws $label", ({ marker, want }) => {
     expect(markers(marker)).toEqual(want);
+  });
+
+  it.each([
+    ["a focusable track with a label", true, "+1 ms", "0"],
+    ["a plain track", false, "+1 ms", undefined],
+    ["a focusable track without a label", true, "", undefined],
+  ])("puts %s in the tab order only when it has a timing to show", (_name, focusable, label, tabindex) => {
+    const span: TimelineMarker = { kind: "span", left: 0.1, right: 0.4 };
+    expect(render(span, undefined, label, focusable).get('[data-testid="timeline-track"]').attributes("tabindex")).toBe(tabindex);
   });
 
   it("always draws the request line and places the span by percent", () => {

@@ -258,6 +258,29 @@ function changePort(): void {
       <Spinner />
     </div>
 
+    <div v-else-if="tab === 'overview' && overview && !hasData && !tracked" class="p-6" data-testid="stopped-empty">
+      <EmptyState
+        :icon="Activity"
+        :title="`${site}.${tld} isn't being recorded`"
+        :description="
+          range === '24h'
+            ? 'Nothing was recorded in the last 24 hours. Start recording to collect its requests.'
+            : 'Nothing was recorded in this range. Start recording, or look at what was recorded earlier.'
+        "
+      >
+        <div class="flex flex-wrap justify-center gap-2">
+          <Button :disabled="busy !== null" data-testid="stopped-start" @click="insights.setEnabled(true)">
+            <Spinner v-if="busy === 'enabled'" class="text-current" />
+            <Play v-else />
+            Start recording
+          </Button>
+          <Button v-if="range !== '24h'" variant="outline" data-testid="stopped-older" @click="range = '24h'">
+            Show the last 24 hours
+          </Button>
+        </div>
+      </EmptyState>
+    </div>
+
     <div v-else-if="tab === 'overview' && overview && !hasData && paused" class="p-6" data-testid="paused-empty">
       <EmptyState
         :icon="Pause"

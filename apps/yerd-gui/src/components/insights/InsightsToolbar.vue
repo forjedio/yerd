@@ -19,6 +19,7 @@ import type { InsightsBusy } from "@/composables/useInsights";
 import type { SiteEntry } from "@/ipc/types";
 import { sitePickerGroups } from "@/lib/insights";
 import { frameworkLabel } from "@/lib/sites";
+import { siteHost } from "@/lib/siteUrl";
 import { cn } from "@/lib/utils";
 
 /**
@@ -126,7 +127,7 @@ function onPick(value: unknown): void {
           type="button"
           role="tab"
           :aria-selected="s.name === site"
-          :title="`${s.name}.${tld} · ${sub(s)}${isRecording(s) ? '' : ' · paused'}`"
+          :title="`${siteHost(s, tld)} · ${sub(s)}${isRecording(s) ? '' : ' · paused'}`"
           :class="
             cn(
               'flex h-full items-center gap-2 rounded-[7px] pl-2.5 font-mono text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
@@ -226,7 +227,5 @@ function onPick(value: unknown): void {
         </ComboboxPortal>
       </ComboboxRoot>
     </div>
-
-
   </div>
 </template>
