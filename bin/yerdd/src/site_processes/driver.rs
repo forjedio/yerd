@@ -311,7 +311,7 @@ where
             OldGroup::Unreadable(message) => {
                 let name = self.spec.process.name().to_owned();
                 self.give_up(format!(
-                    "{name} could not start: its pidfile from an earlier run is unreadable ({message}); remove it and start {name} again"
+                    "{name} could not start: its pidfile from an earlier run is unreadable ({message}); restore read access to it and start {name} again, and only delete it once you are sure that run's processes are gone"
                 ))
                 .await;
                 return;

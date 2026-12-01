@@ -278,14 +278,21 @@ impl Slot {
     /// driver here was itself waiting for (a chained rename never overlaps
     /// the first name).
     fn chain(&self) -> Vec<watch::Receiver<bool>> {
-        self.drivers()
+        let mut chain: Vec<watch::Receiver<bool>> = Vec::new();
+        let all = self
+            .drivers()
             .into_iter()
             .flat_map(|d| {
                 let pending = d.waits_on.into_iter().filter(|w| !*w.borrow());
                 std::iter::once(d.done).chain(pending)
             })
-            .chain(self.pending.iter().filter(|w| !*w.borrow()).cloned())
-            .collect()
+            .chain(self.pending.iter().filter(|w| !*w.borrow()).cloned());
+        for wait in all {
+            if !chain.iter().any(|c| c.same_channel(&wait)) {
+                chain.push(wait);
+            }
+        }
+        chain
     }
 
     /// Every driver of this slot, earlier and inherited ones included.
@@ -307,24 +314,35 @@ impl Slot {
     }
 
     /// Drop finished drivers, keeping whatever they were still waiting on in
-    /// `pending`.
+    /// `pending`. Each driver's state is read once, so one that finishes
+    /// mid-prune is either kept or has its waits carried over, never neither.
     fn prune(&mut self) {
-        let finished = self
-            .retired
-            .iter()
-            .filter(|h| h.is_done())
-            .flat_map(|h| h.waits_on.iter().cloned())
-            .chain(
-                self.inherited
-                    .iter()
-                    .filter(|d| d.is_done())
-                    .flat_map(|d| d.waits_on.iter().cloned()),
-            )
-            .collect::<Vec<_>>();
-        self.pending.extend(finished);
+        let mut carried = Vec::new();
+        self.retired.retain(|h| {
+            let done = h.is_done();
+            if done {
+                carried.extend(h.waits_on.iter().cloned());
+            }
+            !done
+        });
+        self.inherited.retain(|d| {
+            let done = d.is_done();
+            if done {
+                carried.extend(d.waits_on.iter().cloned());
+            }
+            !done
+        });
+        self.add_pending(carried);
+    }
+
+    /// Add `waits` to `pending`, dropping finished ones and any already there.
+    fn add_pending(&mut self, waits: impl IntoIterator<Item = watch::Receiver<bool>>) {
+        for wait in waits {
+            if !self.pending.iter().any(|p| p.same_channel(&wait)) {
+                self.pending.push(wait);
+            }
+        }
         self.pending.retain(|w| !*w.borrow());
-        self.retired.retain(|h| !h.is_done());
-        self.inherited.retain(|d| !d.is_done());
     }
 
     /// Whether any driver of this slot, earlier ones included, is still running.
@@ -384,20 +402,8 @@ impl SiteRuntime {
         set: SiteProcessSet,
         root: PathBuf,
         now: Instant,
-        inherited: BTreeMap<String, Vec<Inherited>>,
+        slots: BTreeMap<String, Slot>,
     ) -> Self {
-        let slots = inherited
-            .into_iter()
-            .map(|(name, inherited)| {
-                (
-                    name,
-                    Slot {
-                        inherited,
-                        ..Slot::default()
-                    },
-                )
-            })
-            .collect();
         Self {
             name: name.to_owned(),
             core: Mutex::new(Core {
@@ -1335,9 +1341,11 @@ where
     /// Stop a site's processes (see `Request::StopSiteProcesses`): with no
     /// name, everything; a named `on_request` process stops the whole
     /// `on_request` set; a named `manual`/`always` process stops alone, and an
-    /// `always` one stays stopped until started again. The drivers it waits
-    /// for (current, retired and inherited from a removed runtime) are captured
-    /// once, with their names and stop graces, and that same set decides the
+    /// `always` one stays stopped until started again. A stop with no name
+    /// also stops and waits for every leftover driver, including ones whose
+    /// process is no longer configured (renamed away and still stopping). The
+    /// drivers it waits for (current, retired and inherited from a removed
+    /// runtime) are captured once, with their names and stop graces, and that same set decides the
     /// deadline (the longest grace plus the SIGKILL wait, at least 60 s) and,
     /// if it passes, which processes the `Internal` error names.
     pub async fn stop(
@@ -1364,11 +1372,23 @@ where
             let mut waited: Vec<(String, Inherited)> = Vec::new();
             if stops_set {
                 self.apply(&rt, &mut core, SiteEvent::Stop { explicit: true });
+            }
+            if name.is_none() {
+                for slot in core.slots.values_mut() {
+                    slot.retire_current();
+                    for handle in &slot.retired {
+                        handle.request_stop();
+                    }
+                }
+            }
+            if stops_set {
                 for (slot_name, slot) in &core.slots {
                     waited.extend(
                         slot.drivers()
                             .into_iter()
-                            .filter(|d| d.process.mode() == ProcessMode::OnRequest)
+                            .filter(|d| {
+                                name.is_none() || d.process.mode() == ProcessMode::OnRequest
+                            })
                             .map(|d| (slot_name.clone(), d)),
                     );
                 }
@@ -1380,11 +1400,13 @@ where
                 if let Some(slot) = core.slots.get_mut(process.name()) {
                     slot.retire_current();
                     slot.manually_stopped = process.mode() == ProcessMode::Always;
-                    waited.extend(
-                        slot.drivers()
-                            .into_iter()
-                            .map(|d| (process.name().to_owned(), d)),
-                    );
+                    if name.is_some() {
+                        waited.extend(
+                            slot.drivers()
+                                .into_iter()
+                                .map(|d| (process.name().to_owned(), d)),
+                        );
+                    }
                 }
             }
             let grace = waited
@@ -1614,15 +1636,23 @@ where
     }
 }
 
-/// A removed runtime's drivers, handed to the runtime that replaces it so a
-/// same-named process never overlaps its predecessor and shutdown can still
-/// reach them.
-fn inherited_drivers(rt: &SiteRuntime) -> BTreeMap<String, Vec<Inherited>> {
+/// A removed runtime's drivers, and the unfinished waits its slots still
+/// carry, handed to the runtime that replaces it so a same-named process never
+/// overlaps its predecessor (or a renamed process it was waiting on) and
+/// shutdown can still reach them.
+fn inherited_drivers(rt: &SiteRuntime) -> BTreeMap<String, Slot> {
     lock(&rt.core)
         .slots
         .iter()
-        .map(|(name, slot)| (name.clone(), slot.drivers()))
-        .filter(|(_, drivers)| !drivers.is_empty())
+        .map(|(name, slot)| {
+            let mut inherited = Slot {
+                inherited: slot.drivers(),
+                ..Slot::default()
+            };
+            inherited.add_pending(slot.pending.iter().cloned());
+            (name.clone(), inherited)
+        })
+        .filter(|(_, slot)| !slot.inherited.is_empty() || !slot.pending.is_empty())
         .collect()
 }
 

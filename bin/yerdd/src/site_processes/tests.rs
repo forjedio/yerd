@@ -2177,6 +2177,46 @@ async fn a_chained_rename_waits_for_the_first_name_to_be_gone() {
     assert_eq!(h.spawner.spawned("b"), 0);
 }
 
+#[test]
+fn a_slot_keeps_each_unfinished_wait_once() {
+    let (old_tx, old) = watch::channel(false);
+    let (done_tx, done) = watch::channel(false);
+    let mut slot = Slot::default();
+    for _ in 0..3 {
+        slot.add_pending([old.clone(), done.clone()]);
+    }
+    assert_eq!(slot.pending.len(), 2);
+    assert_eq!(slot.chain().len(), 2);
+    done_tx.send_replace(true);
+    slot.add_pending([done.clone()]);
+    assert_eq!(slot.pending.len(), 1);
+    assert!(slot.pending[0].same_channel(&old));
+    assert!(!slot.is_empty());
+    old_tx.send_replace(true);
+    assert!(slot.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_with_no_name_waits_for_a_process_renamed_away() {
+    let h = harness(vec![always("reverb", "a")]).await;
+    until("a", || h.spawner.live_of("a") == 1).await;
+    let pid = h.spawner.pids("a")[0];
+    h.table.set_unkillable(pid, true);
+    h.set_processes(vec![always("websockets", "b")]).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let reg = Arc::clone(&h.reg);
+    let state = Arc::clone(&h.state);
+    let stop = tokio::spawn(async move { reg.stop(&state, "app", None).await });
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    assert!(!stop.is_finished());
+
+    h.table.set_unkillable(pid, false);
+    assert_eq!(stop.await.unwrap(), Response::Ok);
+    assert!(!h.table.group_alive(pid));
+    assert_eq!(h.spawner.spawned("b"), 0);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_renamed_process_stopped_and_started_again_still_waits_for_the_old_name() {
     let h = harness(vec![always("reverb", "a")]).await;
