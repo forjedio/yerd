@@ -257,6 +257,7 @@ enum OldGroup {
     Clear,
     Stopped,
     Stuck(u32),
+    Unreadable(String),
 }
 
 /// Resolves once `stop` is `true` or its sender is gone.
@@ -305,6 +306,14 @@ where
             OldGroup::Clear => {}
             OldGroup::Stopped => {
                 self.publish_stopped();
+                return;
+            }
+            OldGroup::Unreadable(message) => {
+                let name = self.spec.process.name().to_owned();
+                self.give_up(format!(
+                    "{name} could not start: its pidfile from an earlier run is unreadable ({message}); remove it and start {name} again"
+                ))
+                .await;
                 return;
             }
             OldGroup::Stuck(pgid) => {
@@ -422,33 +431,51 @@ where
 
     /// The live group an existing pidfile for this process names, when it is
     /// ours (its leader still carries a marker) or cannot be checked (its
-    /// leader is gone). `None` when there is no pidfile, it is malformed, the
-    /// group is gone, or its PID now runs something else.
-    async fn old_group(&self) -> Option<u32> {
-        let path = self.pid_path()?;
-        let text = tokio::task::spawn_blocking(move || std::fs::read_to_string(path))
+    /// leader is gone). `Ok(None)` when there is no pidfile, it is malformed,
+    /// the group is gone, or its PID now runs something else. `Err` when the
+    /// pidfile exists but cannot be read, so it is never taken for absent and
+    /// overwritten.
+    async fn old_group(&self) -> Result<Option<u32>, String> {
+        let Some(path) = self.pid_path() else {
+            return Ok(None);
+        };
+        let shown = path.display().to_string();
+        let read = tokio::task::spawn_blocking(move || std::fs::read_to_string(path))
             .await
-            .ok()?
-            .ok()?;
-        let (pgid, marker) = spawn::parse_pidfile(&text)?;
+            .map_err(|e| format!("could not read {shown}: {e}"))?;
+        let text = match read {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("could not read {shown}: {e}")),
+        };
+        let Some((pgid, marker)) = spawn::parse_pidfile(&text) else {
+            return Ok(None);
+        };
         let owned_or_unknown = self
             .shared
             .table
             .command_line(pgid)
             .map_or(true, |cmdline| cmdline.contains(&marker));
-        (owned_or_unknown && self.shared.table.group_alive(pgid)).then_some(pgid)
+        Ok((owned_or_unknown && self.shared.table.group_alive(pgid)).then_some(pgid))
     }
 
     /// Wait for a live group named by this process's old pidfile to go
-    /// before the first spawn would overwrite that pidfile.
+    /// before the first spawn would overwrite that pidfile. An unreadable
+    /// pidfile is retried the same way and fails the start if it stays
+    /// unreadable, keeping the file.
     async fn await_old_group(&mut self) -> OldGroup {
         let start = self.now();
         loop {
-            let Some(pgid) = self.old_group().await else {
-                return OldGroup::Clear;
+            let pgid = match self.old_group().await {
+                Ok(None) => return OldGroup::Clear,
+                Ok(Some(pgid)) => Ok(pgid),
+                Err(message) => Err(message),
             };
             if self.since(start) >= OLD_GROUP_WAIT {
-                return OldGroup::Stuck(pgid);
+                return match pgid {
+                    Ok(pgid) => OldGroup::Stuck(pgid),
+                    Err(message) => OldGroup::Unreadable(message),
+                };
             }
             tokio::select! {
                 () = tokio::time::sleep(LINGER_POLL) => {}

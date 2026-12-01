@@ -254,12 +254,16 @@ impl Inherited {
     }
 }
 
-/// One process name's drivers.
+/// One process name's drivers. `pending` keeps the unfinished flags that
+/// finished drivers were still waiting on (a renamed process's old group),
+/// so pruning a driver that stopped before it ever spawned never lets the
+/// next one overlap the group it was waiting for.
 #[derive(Default)]
 struct Slot {
     current: Option<DriverHandle>,
     retired: Vec<DriverHandle>,
     inherited: Vec<Inherited>,
+    pending: Vec<watch::Receiver<bool>>,
     manually_stopped: bool,
 }
 
@@ -280,6 +284,7 @@ impl Slot {
                 let pending = d.waits_on.into_iter().filter(|w| !*w.borrow());
                 std::iter::once(d.done).chain(pending)
             })
+            .chain(self.pending.iter().filter(|w| !*w.borrow()).cloned())
             .collect()
     }
 
@@ -301,12 +306,29 @@ impl Slot {
         }
     }
 
+    /// Drop finished drivers, keeping whatever they were still waiting on in
+    /// `pending`.
     fn prune(&mut self) {
+        let finished = self
+            .retired
+            .iter()
+            .filter(|h| h.is_done())
+            .flat_map(|h| h.waits_on.iter().cloned())
+            .chain(
+                self.inherited
+                    .iter()
+                    .filter(|d| d.is_done())
+                    .flat_map(|d| d.waits_on.iter().cloned()),
+            )
+            .collect::<Vec<_>>();
+        self.pending.extend(finished);
+        self.pending.retain(|w| !*w.borrow());
         self.retired.retain(|h| !h.is_done());
         self.inherited.retain(|d| !d.is_done());
     }
 
     /// Whether any driver of this slot, earlier ones included, is still running.
+    #[cfg(test)]
     fn is_running(&self) -> bool {
         self.drivers().iter().any(|d| !d.is_done())
     }
@@ -315,6 +337,7 @@ impl Slot {
         self.current.as_ref().map_or(true, DriverHandle::is_done)
             && self.retired.is_empty()
             && self.inherited.is_empty()
+            && self.pending.iter().all(|w| *w.borrow())
     }
 
     fn live(&self) -> Option<&DriverHandle> {
@@ -644,8 +667,9 @@ where
 
     /// Register a new driver for `process` in its slot, retiring a live
     /// current driver first. The driver waits for every earlier driver of the
-    /// slot and for every `after` flag, so a renamed process never overlaps
-    /// the one it replaces. An `on_request` driver that gives up after the
+    /// slot, whatever those were still waiting on (see [`Slot::chain`]), and
+    /// every `after` flag, so a renamed process never overlaps the one it
+    /// replaces, however it is started. An `on_request` driver that gives up after the
     /// site is ready moves the site to `Failed`.
     fn start_driver(
         self: &Arc<Self>,
@@ -659,7 +683,7 @@ where
         let slot = core.slots.entry(process.name().to_owned()).or_default();
         slot.prune();
         slot.retire_current();
-        let mut predecessors = slot.predecessors();
+        let mut predecessors = slot.chain();
         predecessors.extend(after);
         let id = self.shared.next_id();
         let hook: Option<GaveUpHook> = (process.mode() == ProcessMode::OnRequest).then(|| {
@@ -1311,11 +1335,11 @@ where
     /// Stop a site's processes (see `Request::StopSiteProcesses`): with no
     /// name, everything; a named `on_request` process stops the whole
     /// `on_request` set; a named `manual`/`always` process stops alone, and an
-    /// `always` one stays stopped until started again. A named stop also waits
-    /// for a same-named driver inherited from a removed runtime. Waits for the
-    /// longest stop grace plus the SIGKILL wait (at least 60 s) and answers
-    /// `Internal`, naming the processes still stopping, if they have not all
-    /// exited by then.
+    /// `always` one stays stopped until started again. The drivers it waits
+    /// for (current, retired and inherited from a removed runtime) are captured
+    /// once, with their names and stop graces, and that same set decides the
+    /// deadline (the longest grace plus the SIGKILL wait, at least 60 s) and,
+    /// if it passes, which processes the `Internal` error names.
     pub async fn stop(
         self: &Arc<Self>,
         state: &DaemonState,
@@ -1326,7 +1350,7 @@ where
         let Some(rt) = self.live_runtime(&site).await else {
             return self.unknown_site(state, &site).await;
         };
-        let (mut phase_rx, dones, stopping, wait) = {
+        let (mut phase_rx, waited, wait) = {
             let mut core = lock(&rt.core);
             let targets: Vec<SiteProcess> = match name {
                 None => core.set.processes().to_vec(),
@@ -1337,29 +1361,18 @@ where
             };
             let stops_set =
                 name.is_none() || targets.iter().any(|p| p.mode() == ProcessMode::OnRequest);
-            let stopping: Vec<String> = core
-                .set
-                .processes()
-                .iter()
-                .filter(|p| {
-                    targets.iter().any(|t| t.name() == p.name())
-                        || (stops_set && p.mode() == ProcessMode::OnRequest)
-                })
-                .map(|p| p.name().to_owned())
-                .collect();
+            let mut waited: Vec<(String, Inherited)> = Vec::new();
             if stops_set {
                 self.apply(&rt, &mut core, SiteEvent::Stop { explicit: true });
+                for (slot_name, slot) in &core.slots {
+                    waited.extend(
+                        slot.drivers()
+                            .into_iter()
+                            .filter(|d| d.process.mode() == ProcessMode::OnRequest)
+                            .map(|d| (slot_name.clone(), d)),
+                    );
+                }
             }
-            let mut dones: Vec<watch::Receiver<bool>> = if stops_set {
-                core.slots
-                    .values()
-                    .flat_map(|slot| &slot.inherited)
-                    .filter(|d| d.process.mode() == ProcessMode::OnRequest)
-                    .map(|d| d.done.clone())
-                    .collect()
-            } else {
-                Vec::new()
-            };
             for process in targets
                 .iter()
                 .filter(|p| p.mode() != ProcessMode::OnRequest)
@@ -1367,20 +1380,24 @@ where
                 if let Some(slot) = core.slots.get_mut(process.name()) {
                     slot.retire_current();
                     slot.manually_stopped = process.mode() == ProcessMode::Always;
-                    dones.extend(slot.predecessors());
+                    waited.extend(
+                        slot.drivers()
+                            .into_iter()
+                            .map(|d| (process.name().to_owned(), d)),
+                    );
                 }
             }
-            let grace = stopping
+            let grace = waited
                 .iter()
-                .filter_map(|n| core.slots.get(n))
-                .flat_map(Slot::drivers)
-                .map(|d| d.stop_grace)
+                .map(|(_, d)| d.stop_grace)
                 .max()
                 .unwrap_or_default();
             let wait = STOP_WAIT.max(grace + driver::KILL_WAIT + STOP_MARGIN);
-            (rt.phase_tx.subscribe(), dones, stopping, wait)
+            (rt.phase_tx.subscribe(), waited, wait)
         };
-        let waited = tokio::time::timeout(wait, async {
+        let dones: Vec<watch::Receiver<bool>> =
+            waited.iter().map(|(_, d)| d.done.clone()).collect();
+        let waited_ok = tokio::time::timeout(wait, async {
             let _ = phase_rx
                 .wait_for(|s| !matches!(s.phase, SitePhase::Stopping { .. }))
                 .await;
@@ -1389,16 +1406,16 @@ where
             }
         })
         .await;
-        if waited.is_ok() {
+        if waited_ok.is_ok() {
             return Response::Ok;
         }
-        let still: Vec<String> = {
-            let core = lock(&rt.core);
-            stopping
-                .into_iter()
-                .filter(|n| core.slots.get(n).is_some_and(Slot::is_running))
-                .collect()
-        };
+        let mut still: Vec<String> = waited
+            .into_iter()
+            .filter(|(_, d)| !d.is_done())
+            .map(|(name, _)| name)
+            .collect();
+        still.sort();
+        still.dedup();
         if still.is_empty() {
             return Response::Ok;
         }

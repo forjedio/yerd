@@ -2178,6 +2178,30 @@ async fn a_chained_rename_waits_for_the_first_name_to_be_gone() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_renamed_process_stopped_and_started_again_still_waits_for_the_old_name() {
+    let h = harness(vec![always("reverb", "a")]).await;
+    until("a", || h.spawner.live_of("a") == 1).await;
+    let pid = h.spawner.pids("a")[0];
+    h.table.set_group_alive(pid, true);
+
+    h.set_processes(vec![always("websockets", "b")]).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        h.reg.stop(&h.state, "app", Some("websockets")).await,
+        Response::Ok
+    );
+    let reg = Arc::clone(&h.reg);
+    let state = Arc::clone(&h.state);
+    let start = tokio::spawn(async move { reg.start(&state, "app", Some("websockets")).await });
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(h.spawner.spawned("b"), 0);
+
+    h.table.set_group_alive(pid, false);
+    assert_eq!(start.await.unwrap(), Response::Ok);
+    assert_eq!(h.spawner.live_of("b"), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_named_on_request_stop_on_a_cold_re_added_site_waits_for_the_old_group() {
     let h = harness(vec![daemon("vite", "vite")]).await;
     assert!(is_ready(&h.local().await));
@@ -2261,6 +2285,27 @@ async fn a_driver_gives_up_on_an_old_group_that_never_goes() {
     assert!(tokio::time::Instant::now() - started >= driver::OLD_GROUP_WAIT);
     assert_eq!(h.spawner.spawned("horizon"), 0);
     assert!(std::fs::read_to_string(path).unwrap().starts_with("4101\n"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unreadable_old_pidfile_is_kept_and_fails_the_start() {
+    let h = harness(Vec::new()).await;
+    let path = spawn::pid_path(&h.state.dirs, "app", "horizon");
+    std::fs::create_dir_all(&path).unwrap();
+    let handle = h.driver(always("horizon", "horizon"));
+
+    let snapshot = settled(&handle).await;
+    assert_eq!(snapshot.state, ProcessRunState::Failed);
+    assert!(
+        snapshot
+            .last_error
+            .as_deref()
+            .unwrap()
+            .contains("unreadable"),
+        "{snapshot:?}"
+    );
+    assert_eq!(h.spawner.spawned("horizon"), 0);
+    assert!(path.is_dir());
 }
 
 #[tokio::test(start_paused = true)]
