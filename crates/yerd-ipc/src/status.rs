@@ -625,6 +625,19 @@ pub struct ToolStatus {
     /// external or not installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_available: Option<String>,
+    /// Versions of the other commands a tool bundles (e.g. `cargo` and `rustc`
+    /// for rustup). Empty for most tools and skipped on the wire when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub components: Vec<ToolComponent>,
+}
+
+/// One bundled command of a tool and its version, for [`ToolStatus::components`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolComponent {
+    /// The command name (e.g. `cargo`).
+    pub name: String,
+    /// Its reported version, or `None` when it could not be read.
+    pub version: Option<String>,
 }
 
 /// A single doctor finding.

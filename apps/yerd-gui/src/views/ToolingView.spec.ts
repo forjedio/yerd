@@ -29,6 +29,7 @@ const NAMES: Record<string, string> = {
   pnpm: "pnpm",
   laravel: "Laravel Installer",
   "wp-cli": "WP-CLI",
+  rustup: "rustup",
 };
 
 const BINS: Record<string, string[]> = {
@@ -38,6 +39,7 @@ const BINS: Record<string, string[]> = {
   pnpm: ["pnpm", "pnpx"],
   laravel: ["laravel"],
   "wp-cli": ["wp"],
+  rustup: ["rustup", "cargo", "rustc"],
 };
 
 function tool(id: string, extra: Partial<ToolStatus> = {}): ToolStatus {
@@ -442,6 +444,56 @@ describe("ToolingView", () => {
     const card = wrapper.get('[data-testid="tool-card-pnpm"]');
     expect(card.find('[data-testid="tool-card-location"]').exists()).toBe(false);
     expect(card.find('[data-testid="tool-card-note"]').exists()).toBe(true);
+  });
+
+  it("shows rustup's component versions without Update or Uninstall", async () => {
+    stubIpc({
+      tools: [
+        installed("composer", "2.8.4"),
+        installed("rustup", "1.29.0", {
+          components: [
+            { name: "cargo", version: "1.96.0" },
+            { name: "rustc", version: "1.96.0" },
+          ],
+        }),
+      ],
+    });
+    const wrapper = await mountView();
+    const row = wrapper.get('[data-testid="tool-row-rustup"]');
+    expect(row.text()).toContain("1.29.0");
+    expect(row.get('[data-testid="tool-component-rustup-cargo"]').text()).toBe("cargo 1.96.0");
+    expect(row.get('[data-testid="tool-component-rustup-rustc"]').text()).toBe("rustc 1.96.0");
+    expect(row.findAll("button")).toHaveLength(0);
+    expect(wrapper.find('[aria-label="Uninstall rustup"]').exists()).toBe(false);
+    expect(buttonIn(wrapper, "tool-row-composer", "Update").exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Uninstall Composer"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="tooling-installed"]').text()).toContain(
+      "rustup installs into ~/.cargo",
+    );
+  });
+
+  it("installs a missing rustup from its card", async () => {
+    stubIpc({
+      tools: [tool("rustup")],
+      after: [
+        installed("rustup", "1.29.0", {
+          components: [
+            { name: "cargo", version: "1.96.0" },
+            { name: "rustc", version: "1.96.0" },
+          ],
+        }),
+      ],
+    });
+    const wrapper = await mountView();
+    await buttonIn(wrapper, "tool-card-rustup", "Install").trigger("click");
+    await flushPromises();
+    expect(callsOf("install_tool_streamed")[0]?.[1]).toEqual({ tool: "rustup" });
+    await finishJob({ state: "succeeded" }, "Installed rustup 1.29.0");
+    expect(toasts()).toContainEqual({
+      title: "Installed rustup 1.29.0",
+      detail: "Open a new terminal to use rustup, cargo and rustc",
+    });
+    expect(wrapper.find('[data-testid="tool-row-rustup"]').exists()).toBe(true);
   });
 
   it("calls nothing when the uninstall confirm is cancelled", async () => {

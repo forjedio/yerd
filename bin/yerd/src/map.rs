@@ -2026,12 +2026,22 @@ fn format_tools(tools: &[ToolStatus]) -> String {
     }
     let mut out = String::from("TOOL\tSTATUS\tCOMMANDS\tLOCATION");
     for t in tools {
-        let status = if t.installed {
+        let base = if t.installed {
             t.version.as_deref().unwrap_or("installed")
         } else if t.external {
             "external"
         } else {
             "not installed"
+        };
+        let status = if t.installed && !t.components.is_empty() {
+            let parts: Vec<String> = t
+                .components
+                .iter()
+                .map(|c| format!("{} {}", c.name, c.version.as_deref().unwrap_or("-")))
+                .collect();
+            format!("{base} ({})", parts.join(", "))
+        } else {
+            base.to_owned()
         };
         let location = t.external_path.as_deref().unwrap_or("-");
         let _ = write!(
@@ -4066,6 +4076,7 @@ mod tests {
                         external: false,
                         external_path: None,
                         update_available: None,
+                        components: Vec::new(),
                     },
                     ToolStatus {
                         id: "bun".into(),
@@ -4076,6 +4087,27 @@ mod tests {
                         external: true,
                         external_path: Some("/opt/homebrew/bin/bun".into()),
                         update_available: None,
+                        components: Vec::new(),
+                    },
+                    ToolStatus {
+                        id: "rustup".into(),
+                        display_name: "rustup".into(),
+                        installed: true,
+                        version: Some("1.29.0".into()),
+                        binaries: vec!["rustup".into(), "cargo".into(), "rustc".into()],
+                        external: false,
+                        external_path: None,
+                        update_available: None,
+                        components: vec![
+                            yerd_ipc::ToolComponent {
+                                name: "cargo".into(),
+                                version: Some("1.96.0".into()),
+                            },
+                            yerd_ipc::ToolComponent {
+                                name: "rustc".into(),
+                                version: None,
+                            },
+                        ],
                     },
                 ],
             },
@@ -4086,6 +4118,10 @@ mod tests {
         assert!(tools.stdout.contains("npm"));
         assert!(tools.stdout.contains("external"));
         assert!(tools.stdout.contains("/opt/homebrew/bin/bun"));
+        assert!(tools
+            .stdout
+            .contains("rustup\t1.29.0 (cargo 1.96.0, rustc -)\trustup,cargo,rustc\t-"));
+        assert!(tools.stdout.contains("node\tv24.17.0\tnode,npm,npx\t-"));
         assert_eq!(tools.code, 0);
 
         let site = Site::linked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap();

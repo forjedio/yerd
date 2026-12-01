@@ -27,14 +27,15 @@ yerd tools
 ```
 
 ```text
-TOOL         STATUS          COMMANDS       LOCATION
-composer     2.10.1          composer       -
-node         external        node,npm,npx   /opt/homebrew/bin/node
-bun          not installed   bun,bunx       -
-pnpm         not installed   pnpm,pnpx      -
-cloudflared  2025.11.1       cloudflared    -
-ngrok        not installed   ngrok          -
-zrok         not installed   zrok2          -
+TOOL         STATUS                               COMMANDS            LOCATION
+composer     2.10.1                               composer            -
+node         external                             node,npm,npx        /opt/homebrew/bin/node
+bun          not installed                        bun,bunx            -
+pnpm         not installed                        pnpm,pnpx           -
+cloudflared  2025.11.1                            cloudflared         -
+ngrok        not installed                        ngrok               -
+zrok         not installed                        zrok2               -
+rustup       1.29.0 (cargo 1.96.0, rustc 1.96.0)  rustup,cargo,rustc  -
 ```
 
 `LOCATION` is only populated for `external` tools - ones already on your
@@ -66,8 +67,10 @@ yerd node use 24              # then select it; the default isn't moved for you
 yerd uninstall tool bun       # remove bun and prune its shims
 ```
 
-`<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, or `zrok`. An unknown
+`<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, or `rustup`. An unknown
 id returns a `not_found` error.
+
+`yerd install tool rustup` errors with `already_exists` when rustup is already on your machine, and `yerd uninstall tool rustup` is refused (use `rustup self uninstall`).
 
 ::: warning Composer requires PHP
 `composer` runs under Yerd's managed PHP, so install at least one

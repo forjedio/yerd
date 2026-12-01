@@ -23,6 +23,7 @@ per-site preferences: see [Node.js](./node).
 | cloudflared | `cloudflared` | `cloudflared` | github.com/cloudflare/cloudflared |
 | ngrok | `ngrok` | `ngrok` | ngrok.com (official download archive) |
 | zrok | `zrok` | `zrok2` | github.com/openziti/zrok |
+| rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (official `rustup-init`, installs to `~/.cargo`) |
 
 ::: tip Why bundle these?
 A fresh machine that has Yerd shouldn't also need Homebrew, `nvm`, or a global

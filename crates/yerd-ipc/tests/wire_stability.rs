@@ -28,8 +28,8 @@ use yerd_ipc::{
     MailSummary, NamedTunnelMeta, NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry,
     PhpPoolStatus, PoolRunState, PortRedirectTargets, PortStatus, ProxyEntry, ProxyRuleEntry,
     ReleaseNoteItem, ReleaseNotesEntry, Request, Response, ServiceAvailability, ServiceRunState,
-    ServiceStatus, Severity, SiteCounts, SiteHostname, StagedArtifact, StatusReport, ToolStatus,
-    TunnelInfo, TunnelKind, TunnelProviderStatus, TunnelRunState, UpdateSource,
+    ServiceStatus, Severity, SiteCounts, SiteHostname, StagedArtifact, StatusReport, ToolComponent,
+    ToolStatus, TunnelInfo, TunnelKind, TunnelProviderStatus, TunnelRunState, UpdateSource,
 };
 
 // ---------- Request ----------
@@ -3176,6 +3176,7 @@ fn response_tools_byte_shape() {
             external: false,
             external_path: None,
             update_available: None,
+            components: Vec::new(),
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3196,6 +3197,7 @@ fn response_tools_external_byte_shape() {
             external: true,
             external_path: Some("/opt/homebrew/bin/node".into()),
             update_available: None,
+            components: Vec::new(),
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3216,12 +3218,49 @@ fn response_tools_update_available_byte_shape() {
             external: false,
             external_path: None,
             update_available: Some("2.8.12".into()),
+            components: Vec::new(),
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
     let expected = r#"{"type":"tools","tools":[{"id":"composer","display_name":"Composer","installed":true,"version":"2.8.1","binaries":["composer"],"update_available":"2.8.12"}]}"#;
     assert_eq!(s, expected);
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_tools_components_byte_shape() {
+    let r = Response::Tools {
+        tools: vec![ToolStatus {
+            id: "rustup".into(),
+            display_name: "rustup".into(),
+            installed: true,
+            version: Some("1.29.0".into()),
+            binaries: vec!["rustup".into(), "cargo".into(), "rustc".into()],
+            external: false,
+            external_path: None,
+            update_available: None,
+            components: vec![
+                ToolComponent {
+                    name: "cargo".into(),
+                    version: Some("1.96.0".into()),
+                },
+                ToolComponent {
+                    name: "rustc".into(),
+                    version: None,
+                },
+            ],
+        }],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    let expected = r#"{"type":"tools","tools":[{"id":"rustup","display_name":"rustup","installed":true,"version":"1.29.0","binaries":["rustup","cargo","rustc"],"components":[{"name":"cargo","version":"1.96.0"},{"name":"rustc","version":null}]}]}"#;
+    assert_eq!(s, expected);
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+
+    let legacy = r#"{"type":"tools","tools":[{"id":"node","display_name":"Node.js","installed":true,"version":"v24.17.0","binaries":["node"]}]}"#;
+    let Response::Tools { tools } = serde_json::from_str::<Response>(legacy).unwrap() else {
+        panic!("expected tools");
+    };
+    assert!(tools[0].components.is_empty());
 }
 
 // ---------- CreateSite / job model ----------

@@ -235,10 +235,10 @@ pub async fn run(cli: Cli) -> ExitCode {
             }
             if r.code == 0
                 && matches!(
-                    cli.command,
+                    &cli.command,
                     Command::Install {
-                        target: crate::cli::InstallTarget::Tool { .. }
-                    }
+                        target: crate::cli::InstallTarget::Tool { id, .. }
+                    } if id != "rustup"
                 )
             {
                 path_cmd::ensure_installed_after_tool(cli.json);
@@ -741,11 +741,14 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
 /// Install a dev tool or a Node release as a streamed job (`start` is an
 /// `InstallToolStreamed` or `InstallNodeStreamed` request), printing its output
 /// line by line until the job reaches a terminal state. Mirrors the GUI's
-/// streamed install.
+/// streamed install. Yerd's PATH block is written on success, except for
+/// rustup, which installs into `~/.cargo` rather than `{data}/bin`.
 async fn stream_install_tool(start: yerd_ipc::Request, json: bool) -> ExitCode {
     use std::time::Duration;
     use yerd_ipc::{JobState, Request, Response};
 
+    let updates_path_block =
+        !matches!(&start, Request::InstallToolStreamed { tool } if tool == "rustup");
     let job_id = match transport::exchange(&start).await {
         Ok(Response::JobStarted { job_id }) => job_id,
         Ok(Response::Error { message, .. }) => {
@@ -788,7 +791,9 @@ async fn stream_install_tool(start: yerd_ipc::Request, json: bool) -> ExitCode {
                 match state {
                     JobState::Running => tokio::time::sleep(Duration::from_millis(400)).await,
                     JobState::Succeeded => {
-                        path_cmd::ensure_installed_after_tool(json);
+                        if updates_path_block {
+                            path_cmd::ensure_installed_after_tool(json);
+                        }
                         return ExitCode::SUCCESS;
                     }
                     JobState::Failed => {

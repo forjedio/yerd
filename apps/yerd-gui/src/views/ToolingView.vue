@@ -27,8 +27,10 @@ import type { ToolStatus } from "@/ipc/types";
 import { toastOnError } from "@/lib/toastActions";
 import {
   commandList,
+  componentLabel,
+  installedNote,
+  isSelfManaged,
   needsComposer,
-  onPathNote,
   splitTools,
   statusText,
   toolDescription,
@@ -155,7 +157,7 @@ async function install(t: ToolStatus, update: boolean): Promise<void> {
     const version = all.value.find((x) => x.id === id)?.version;
     toast.success(
       `${update ? "Updated" : "Installed"} ${t.display_name}${version ? ` ${version}` : ""}`,
-      onPathNote(t.binaries),
+      installedNote(t),
     );
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
@@ -268,13 +270,21 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                   >
                     ↑ {{ t.update_available }}
                   </span>
+                  <span
+                    v-for="c in t.components ?? []"
+                    :key="c.name"
+                    :class="[CHIP, CHIP_TONE.neutral]"
+                    :data-testid="`tool-component-${t.id}-${c.name}`"
+                  >
+                    {{ componentLabel(c) }}
+                  </span>
                 </div>
                 <p class="mt-1.5 text-xs text-muted-foreground">{{ toolDescription(t.id) }}</p>
                 <div v-if="t.binaries.length" class="mt-1.5 flex flex-wrap gap-1.5">
                   <code v-for="b in t.binaries" :key="b" :class="CMD">{{ b }}</code>
                 </div>
               </div>
-              <div class="flex shrink-0 items-center gap-2">
+              <div v-if="!isSelfManaged(t)" class="flex shrink-0 items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -310,8 +320,8 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
 
           <p class="mt-3 flex items-center gap-2 text-xs text-faint">
             <Folder class="size-3.5 shrink-0" aria-hidden="true" />
-            Tools install into Yerd's data folder and go on your PATH beside PHP. Node.js is
-            managed from the Node page.
+            Most tools install into Yerd's data folder and go on your PATH beside PHP; rustup
+            installs into ~/.cargo. Node.js is managed from the Node page.
           </p>
         </section>
 
