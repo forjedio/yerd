@@ -485,7 +485,11 @@ fn composed_path(
     entries.extend(node_bin.map(Path::to_path_buf));
     entries.push(data_bin.to_path_buf());
     entries.extend(user_dirs.iter().cloned());
-    entries.extend(cargo_bin.map(Path::to_path_buf));
+    entries.extend(
+        cargo_bin
+            .filter(|p| std::env::join_paths([p]).is_ok())
+            .map(Path::to_path_buf),
+    );
     if let Some(existing) = std::env::var_os("PATH") {
         entries.extend(std::env::split_paths(&existing));
     }
@@ -838,6 +842,19 @@ mod tests {
             std::env::split_paths(&without).count() + 1
         );
         assert!(!std::env::split_paths(&without).any(|p| p == Path::new("/c/bin")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn composed_path_skips_an_unjoinable_cargo_bin_and_keeps_the_rest() {
+        let job_bin = Path::new("/jobs/abc/bin");
+        let data_bin = Path::new("/data/bin");
+        let user = vec![PathBuf::from("/opt/homebrew/bin")];
+        let cargo_bin = Path::new("/home/dev:work/.cargo/bin");
+        let with = composed_path(job_bin, None, data_bin, &user, Some(cargo_bin));
+        let without = composed_path(job_bin, None, data_bin, &user, None);
+        assert_eq!(with, without);
+        assert!(std::env::split_paths(&with).any(|p| p == Path::new("/opt/homebrew/bin")));
     }
 
     #[cfg(unix)]

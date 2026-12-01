@@ -181,11 +181,11 @@ pub(crate) async fn detect(
 }
 
 /// Read the versions of a located `rustup` and of the `cargo`/`rustc` beside
-/// it, concurrently. Each probe runs in `home` with `RUSTUP_AUTO_INSTALL=0`, so
-/// a `rust-toolchain.toml` can never trigger a toolchain download. Any failure,
-/// such as no default toolchain, gives `None` for that command.
+/// it, concurrently. Each probe runs from `/` with `RUSTUP_AUTO_INSTALL=0`, so
+/// it reports the default toolchain and never triggers a download. Any
+/// failure, such as no default toolchain, gives `None` for that command.
 pub(crate) async fn probe(rustup: &Path, home: Option<&Path>) -> RustupVersions {
-    let cwd = home.map_or_else(|| PathBuf::from("/"), Path::to_path_buf);
+    let standard = in_standard_location(rustup, home);
     let sibling = |name: &str| {
         rustup
             .parent()
@@ -193,9 +193,9 @@ pub(crate) async fn probe(rustup: &Path, home: Option<&Path>) -> RustupVersions 
             .filter(|p| p.is_file())
     };
     let (rustup, cargo, rustc) = tokio::join!(
-        probe_one(Some(rustup.to_path_buf()), "rustup", &cwd),
-        probe_one(sibling("cargo"), "cargo", &cwd),
-        probe_one(sibling("rustc"), "rustc", &cwd),
+        probe_one(Some(rustup.to_path_buf()), "rustup", standard),
+        probe_one(sibling("cargo"), "cargo", standard),
+        probe_one(sibling("rustc"), "rustc", standard),
     );
     RustupVersions {
         rustup,
@@ -204,10 +204,23 @@ pub(crate) async fn probe(rustup: &Path, home: Option<&Path>) -> RustupVersions 
     }
 }
 
-async fn probe_one(bin: Option<PathBuf>, program: &str, cwd: &Path) -> Option<String> {
+/// Whether `rustup` is the standard install in `home/.cargo/bin`, the layout
+/// [`install`] creates. Such a rustup is probed without the daemon's own
+/// `CARGO_HOME`/`RUSTUP_HOME`, exactly as the installer runs, so a stray value
+/// can't hide a toolchain Yerd just installed.
+fn in_standard_location(rustup: &Path, home: Option<&Path>) -> bool {
+    home.is_some_and(|h| rustup.parent() == Some(cargo_bin_dir(h).as_path()))
+}
+
+/// Runs `<bin> --version` from `/`, where no `rust-toolchain.toml` can
+/// override the default toolchain.
+async fn probe_one(bin: Option<PathBuf>, program: &str, standard: bool) -> Option<String> {
     let mut cmd = tokio::process::Command::new(bin?);
+    if standard {
+        cmd.env_remove("CARGO_HOME").env_remove("RUSTUP_HOME");
+    }
     cmd.arg("--version")
-        .current_dir(cwd)
+        .current_dir("/")
         .env("RUSTUP_AUTO_INSTALL", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -507,6 +520,24 @@ mod tests {
                 got.as_deref(),
                 want.map(OsStr::new),
                 "{login:?} {inherited:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn in_standard_location_cases() {
+        let home = Path::new("/home/u");
+        let cases: &[(&str, Option<&Path>, bool)] = &[
+            ("/home/u/.cargo/bin/rustup", Some(home), true),
+            ("/usr/bin/rustup", Some(home), false),
+            ("/home/u/.cargo/bin/sub/rustup", Some(home), false),
+            ("/home/u/.cargo/bin/rustup", None, false),
+        ];
+        for (rustup, home, want) in cases {
+            assert_eq!(
+                in_standard_location(Path::new(rustup), *home),
+                *want,
+                "{rustup}"
             );
         }
     }
