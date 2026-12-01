@@ -1221,6 +1221,22 @@ async fn a_changed_always_command_starts_only_after_the_old_group_is_gone() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_renamed_always_process_starts_only_after_the_old_name_is_gone() {
+    let h = harness(vec![always("reverb", "old")]).await;
+    until("old", || h.spawner.live_of("old") == 1).await;
+    let pid = h.spawner.pids("old")[0];
+    h.table.set_group_alive(pid, true);
+
+    h.set_processes(vec![always("websockets", "new")]).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(h.spawner.live_of("old"), 0);
+    assert_eq!(h.spawner.spawned("new"), 0);
+
+    h.table.set_group_alive(pid, false);
+    until("new", || h.spawner.live_of("new") == 1).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn renaming_on_a_rewarming_site_stops_the_old_name_first() {
     let h = harness(vec![daemon("vite", "old")]).await;
     assert!(is_ready(&h.local().await));

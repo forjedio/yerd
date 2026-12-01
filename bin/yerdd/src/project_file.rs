@@ -633,6 +633,7 @@ async fn run_apply(
         }
         ap.step(&site_name, dir, &tld, step).await;
     }
+    ap.order_processes(&site_name, file).await;
     ap.finish_processes(&site_name, trust).await;
     if is_cancelled(cancel_rx) {
         return Outcome::Cancelled;
@@ -927,6 +928,28 @@ impl Applier<'_> {
         let resp = handle_mutation(req, self.state).await;
         if !self.report(label, resp).await {
             self.processes_failed = true;
+        }
+    }
+
+    /// Puts the site's processes in the file's declaration order once every
+    /// process step was applied, since `run` processes run in list order and
+    /// a newly added one would otherwise land after the existing ones.
+    async fn order_processes(&mut self, site: &str, file: &ProjectFile) {
+        if file.processes.is_empty()
+            || !self.processes_allowed
+            || self.processes_skipped > 0
+            || self.processes_failed
+        {
+            return;
+        }
+        let declared: Vec<&str> = file.processes.iter().map(SiteProcess::name).collect();
+        match crate::site_processes::order_like_project(self.state, site, &declared).await {
+            Ok(true) => self.applied("applied", "process order").await,
+            Ok(false) => {}
+            Err(message) => {
+                self.processes_failed = true;
+                self.fail(format!("process order: {message}")).await;
+            }
         }
     }
 
@@ -3021,6 +3044,31 @@ mod tests {
             log.iter().any(|l| l == "unchanged: process vite"),
             "{log:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn apply_keeps_the_files_process_order() {
+        let seed =
+            "[[processes]]\nname = \"seed\"\ncommand = \"php artisan db:seed\"\nkind = \"run\"\n";
+        let migrate =
+            "[[processes]]\nname = \"migrate\"\ncommand = \"php artisan migrate\"\nkind = \"run\"\n";
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", Some(seed));
+        for text in [seed.to_owned(), format!("{migrate}\n{seed}")] {
+            std::fs::write(dir.join(PROJECT_FILE_NAME), &text).unwrap();
+            let (_, digest, _) = trust_of(draft(&dir, &state).await);
+            let (job, log, _) = apply_trusting(&state, &dir, digest).await;
+            assert_eq!(job, JobState::Succeeded, "{log:?}");
+        }
+        let entry = linked_entry(&state, "acme").await.unwrap();
+        let names: Vec<&str> = entry
+            .set
+            .processes()
+            .iter()
+            .map(SiteProcess::name)
+            .collect();
+        assert_eq!(names, ["migrate", "seed"]);
     }
 
     #[tokio::test]

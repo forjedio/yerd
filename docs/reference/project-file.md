@@ -58,7 +58,7 @@ folder name.
 | `[proxy_rules]` | table, path prefix = URL | A path prefix starting with `/` and an `http://` or `https://` upstream, as for [`yerd proxy add`](./cli/proxies). Two rules can't share a prefix. | Each is added; a prefix the site already has with another upstream is repointed. | `yerd proxy add` / `edit` / `remove` on a path rule |
 | `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `redis`, `meilisearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not written back. |
 | `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | Not written back. Export includes it. |
-| `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands. Processes the site has that the file doesn't are left alone. | Not written back. Export includes them. |
+| `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not written back. Export includes them. |
 
 Any other key is an error naming that key, so a typo like `phpp` fails loudly
 instead of being ignored. There is no schema version key.

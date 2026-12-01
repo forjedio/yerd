@@ -37,8 +37,9 @@ use tokio::sync::{watch, RwLock};
 use tokio::task::{JoinHandle, JoinSet};
 use yerd_core::network::ChildEnvPlan;
 use yerd_core::site_process::{
-    gate, idle_expired, plan_reconcile, wake_allowed, Gate, ProcessKind, ProcessMode, SiteAction,
-    SiteEvent, SitePhase, SiteProcess, SiteProcessDefaults, SiteProcessSet, LOADING_RETRY_AFTER,
+    gate, idle_expired, in_declared_order, plan_reconcile, wake_allowed, Gate, ProcessKind,
+    ProcessMode, SiteAction, SiteEvent, SitePhase, SiteProcess, SiteProcessDefaults,
+    SiteProcessSet, LOADING_RETRY_AFTER,
 };
 use yerd_core::{SiteKind, SiteRouter};
 use yerd_ipc::{
@@ -600,18 +601,23 @@ where
 
     /// Register a new driver for `process` in its slot, retiring a live
     /// current driver first. The driver waits for every earlier driver of the
-    /// slot. An `on_request` driver that gives up after the site is ready
-    /// moves the site to `Failed`.
+    /// slot and for every `after` flag, so a renamed process never overlaps
+    /// the one it replaces. An `on_request` driver that gives up after the
+    /// site is ready moves the site to `Failed`.
     fn start_driver(
         self: &Arc<Self>,
         rt: &Arc<SiteRuntime>,
         core: &mut Core,
         process: &SiteProcess,
         deferred: bool,
+        after: Vec<watch::Receiver<bool>>,
     ) -> watch::Receiver<ProcessSnapshot> {
         let root = core.root.clone();
         let slot = core.slots.entry(process.name().to_owned()).or_default();
+        slot.prune();
         slot.retire_current();
+        let mut predecessors = slot.predecessors();
+        predecessors.extend(after);
         let id = self.shared.next_id();
         let hook: Option<GaveUpHook> = (process.mode() == ProcessMode::OnRequest).then(|| {
             let registry = Arc::clone(self);
@@ -628,7 +634,7 @@ where
                 site: rt.name.clone(),
                 process: process.clone(),
                 root,
-                predecessors: slot.predecessors(),
+                predecessors,
                 deferred,
             },
             hook,
@@ -707,7 +713,7 @@ where
                 if core.generation != generation || *cancel.borrow() {
                     return;
                 }
-                self.start_driver(&rt, &mut core, process, false)
+                self.start_driver(&rt, &mut core, process, false, Vec::new())
             };
             let outcome = tokio::select! {
                 r = rx.wait_for(ProcessSnapshot::settled) => r.ok().map(|s| s.clone()),
@@ -737,7 +743,7 @@ where
                     .map(|h| h.snapshot.clone());
                 let rx = match reuse {
                     Some(rx) => rx,
-                    None => self.start_driver(&rt, &mut core, process, false),
+                    None => self.start_driver(&rt, &mut core, process, false, Vec::new()),
                 };
                 waits.push((process.name().to_owned(), rx));
             }
@@ -819,25 +825,30 @@ where
         self.refresh_launch(state).await;
         let defaults = self.shared.defaults();
         let now = self.now();
-        let (decision, mut rx, failure) = {
+        let cooldown = defaults.failure_cooldown();
+        let (decision, mut rx, failure, cooldown_left) = {
             let mut core = lock(&rt.core);
             let wake_ok =
                 wake_allowed(request.origin, core.set.effective_wake_on_shared(&defaults));
-            let cooldown_over = core.failed_at.map_or(true, |at| {
-                now.saturating_duration_since(at) >= defaults.failure_cooldown()
-            });
+            let since_failure = core.failed_at.map(|at| now.saturating_duration_since(at));
+            let cooldown_over = since_failure.map_or(true, |since| since >= cooldown);
             let (decision, event) = gate(core.phase, request.navigation, wake_ok, cooldown_over);
             if let Some(event) = event {
                 self.apply(&rt, &mut core, event);
             }
-            (decision, rt.phase_tx.subscribe(), core.failure.clone())
+            (
+                decision,
+                rt.phase_tx.subscribe(),
+                core.failure.clone(),
+                cooldown.saturating_sub(since_failure.unwrap_or_default()),
+            )
         };
         match decision {
             Gate::Pass => Admission::Ready(Some(lease)),
             Gate::Loading => Admission::WarmingUp {
                 retry_after: LOADING_RETRY_AFTER,
             },
-            Gate::ShowFailure => failed_admission(failure, defaults.failure_cooldown()),
+            Gate::ShowFailure => failed_admission(failure, cooldown_left),
             Gate::Hold => {
                 let settled = tokio::time::timeout(
                     defaults.hold(),
@@ -854,7 +865,7 @@ where
                         Admission::Ready(Some(lease))
                     }
                     Ok(Ok(snapshot)) if snapshot.phase == SitePhase::Failed => {
-                        failed_admission(snapshot.failure.clone(), defaults.failure_cooldown())
+                        failed_admission(snapshot.failure.clone(), cooldown)
                     }
                     _ => Admission::WarmingUp {
                         retry_after: LOADING_RETRY_AFTER,
@@ -990,6 +1001,7 @@ where
             let mut core = lock(&rt.core);
             core.set = set.clone();
             core.root.clone_from(root);
+            let mut stopping = Vec::new();
             for (_, process) in plan.stop.iter().filter(|(s, _)| s == name) {
                 if let Some(slot) = core.slots.get_mut(process) {
                     if slot
@@ -1002,6 +1014,7 @@ where
                     if set.get(process).is_none() {
                         slot.manually_stopped = false;
                     }
+                    stopping.extend(slot.predecessors());
                 }
             }
             for (_, process) in plan.start.iter().filter(|(s, _)| s == name) {
@@ -1010,7 +1023,8 @@ where
                 };
                 let stopped = core.slots.get(process).is_some_and(|s| s.manually_stopped);
                 if !stopped {
-                    let _ = self.start_driver(&rt, &mut core, definition, deferred);
+                    let _ =
+                        self.start_driver(&rt, &mut core, definition, deferred, stopping.clone());
                 }
             }
             if plan.cool.iter().any(|s| s == name) {
@@ -1128,7 +1142,7 @@ where
                     .map(|h| h.snapshot.clone());
                 let rx = match live {
                     Some(rx) => rx,
-                    None => self.start_driver(&rt, &mut core, process, false),
+                    None => self.start_driver(&rt, &mut core, process, false, Vec::new()),
                 };
                 core.slots
                     .entry(process.name().to_owned())
@@ -1319,7 +1333,7 @@ where
                     .entry(name.to_owned())
                     .or_default()
                     .manually_stopped = false;
-                Some(self.start_driver(&rt, &mut core, &process, false))
+                Some(self.start_driver(&rt, &mut core, &process, false, Vec::new()))
             }
         };
         let Some(rx) = rx else {
@@ -1519,6 +1533,52 @@ fn process_status(
 /// after every config or router change, with no lock held.
 pub async fn reconcile(state: &DaemonState, launch: Launch) {
     state.site_processes.reconcile(state, launch).await;
+}
+
+/// Reorder `site`'s processes to follow a project file's `declared` order
+/// (see [`in_declared_order`]), save the config and reconcile. Returns whether
+/// the order changed.
+///
+/// # Errors
+/// A message when the site is unknown, the reordered set fails validation, or
+/// the config cannot be saved.
+pub async fn order_like_project(
+    state: &DaemonState,
+    site: &str,
+    declared: &[&str],
+) -> Result<bool, String> {
+    let name_lc = site.to_ascii_lowercase();
+    {
+        let mut cfg_guard = state.config.lock().await;
+        let mut new = cfg_guard.clone();
+        let (linked, key) = crate::mutate::site_rule_key(&*state.router.read().await, &name_lc)
+            .ok_or_else(|| format!("no site named '{name_lc}'"))?;
+        let map = if linked {
+            &mut new.site_processes.linked
+        } else {
+            &mut new.site_processes.parked
+        };
+        let Some(entry) = map.get_mut(&key) else {
+            return Ok(false);
+        };
+        let ordered = in_declared_order(entry.set.processes(), declared);
+        if ordered.as_slice() == entry.set.processes() {
+            return Ok(false);
+        }
+        entry.set = SiteProcessSet::new(
+            entry.set.idle_timeout_minutes(),
+            entry.set.wake_on_shared(),
+            ordered,
+        )
+        .map_err(|e| format!("invalid processes: {e}"))?;
+        new.validate()
+            .map_err(|e| format!("config validation failed: {e}"))?;
+        new.save(&state.config_path)
+            .map_err(|e| format!("config save failed: {e}"))?;
+        *cfg_guard = new;
+    }
+    reconcile(state, Launch::Now).await;
+    Ok(true)
 }
 
 /// Record `digest` as the `.yerd.toml` `[[processes]]` block the user

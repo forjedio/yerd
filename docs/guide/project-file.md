@@ -118,7 +118,8 @@ What apply does, in order:
    different upstream is repointed.
 3. **Node.** The `node` selector becomes the site's saved Node preference.
 4. **Processes.** Each `[[processes]]` entry is added to the site, or replaces
-   the same-named process, and `idle_timeout` is set. Because these are commands
+   the same-named process, then the site's processes are put in the file's
+   order (any you added locally go after them), and `idle_timeout` is set. Because these are commands
    that will run on your machine, apply first shows every one in full and asks;
    see [Site Processes](./site-processes#sharing-processes-with-your-team).
 5. **Services.** Each service is installed and started as needed.

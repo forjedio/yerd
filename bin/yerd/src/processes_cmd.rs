@@ -94,7 +94,7 @@ pub fn parse_ready(s: &str) -> Result<OrDefault<Readiness>, String> {
             Ok(port) => Readiness::Tcp(port),
             Err(_) => return Err(format!("{rest:?} is not a TCP port")),
         },
-        "file" if !rest.trim().is_empty() => Readiness::File(rest.to_owned()),
+        "file" if !rest.trim().is_empty() => Readiness::File(rest.trim().to_owned()),
         "file" => return Err("file: needs a path".to_owned()),
         "delay" => match rest.trim().parse::<u32>() {
             Ok(0) => return Err("delay must be greater than zero".to_owned()),
@@ -375,13 +375,18 @@ pub fn spec_from_options(name: &str, command: &str, options: &ProcessOptions) ->
     SiteProcessSpec {
         name: name.to_owned(),
         command: command.to_owned(),
-        cwd: options.cwd.clone(),
+        cwd: trimmed_cwd(options),
         kind: options.kind.map(kind_of).unwrap_or_default(),
         mode: options.mode.map(mode_of).unwrap_or_default(),
         readiness: options.ready.clone().and_then(OrDefault::value),
         stop_signal: options.stop_signal.unwrap_or_default(),
         stop_grace_secs: options.stop_grace.and_then(OrDefault::value),
     }
+}
+
+/// `--cwd` without surrounding whitespace, as the app trims it.
+fn trimmed_cwd(options: &ProcessOptions) -> Option<String> {
+    options.cwd.as_deref().map(|dir| dir.trim().to_owned())
 }
 
 /// The flags of `yerd processes edit`.
@@ -412,7 +417,7 @@ pub fn merge_edit(current: &SiteProcessSpec, flags: EditFlags<'_>) -> SiteProces
     let cwd = if flags.no_cwd {
         None
     } else {
-        options.cwd.clone().or_else(|| current.cwd.clone())
+        trimmed_cwd(options).or_else(|| current.cwd.clone())
     };
     SiteProcessSpec {
         name: flags.new_name.unwrap_or(&current.name).to_owned(),
@@ -535,7 +540,11 @@ fn format_site(out: &mut String, entry: &SiteProcessesEntry) {
         if entry.wake_on_shared { "on" } else { "off" },
         origin_label(entry.wake_on_shared_override),
     );
-    if let Some(error) = &entry.last_error {
+    if let Some(error) = entry
+        .last_error
+        .as_ref()
+        .filter(|_| entry.phase == SiteProcessPhase::Failed)
+    {
         let _ = writeln!(out, "  error: {error}");
     }
     if entry.processes.is_empty() {

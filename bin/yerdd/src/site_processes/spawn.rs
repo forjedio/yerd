@@ -138,11 +138,15 @@ pub fn build_command(
     plan: &ChildEnvPlan,
 ) -> io::Result<std::process::Command> {
     use std::os::unix::process::CommandExt;
-    use yerd_core::site_process::{launch_script, LAUNCH_COMMAND_ENV, LAUNCH_SHIM_ENV};
+    use yerd_core::site_process::{
+        launch_script, LAUNCH_COMMAND_ENV, LAUNCH_CWD_ENV, LAUNCH_SHIM_ENV,
+    };
     let (program, args) = outer_invocation(&shell.path, shell.interactive, &launch_script(marker));
+    let cwd = site_root.join(process.cwd().unwrap_or(""));
     let mut cmd = std::process::Command::new(program);
     cmd.args(args)
-        .current_dir(site_root.join(process.cwd().unwrap_or("")))
+        .current_dir(&cwd)
+        .env(LAUNCH_CWD_ENV, &cwd)
         .env(LAUNCH_COMMAND_ENV, process.command())
         .env(LAUNCH_SHIM_ENV, shim_dir)
         .stdin(std::process::Stdio::null())
@@ -446,6 +450,10 @@ mod tests {
                 Some("npm run dev".to_owned())
             )));
             assert!(envs.contains(&("YERD_SHIM_DIR".to_owned(), Some("/d/bin".to_owned()))));
+            assert!(envs.contains(&(
+                "YERD_PROCESS_CWD".to_owned(),
+                Some("/srv/app/frontend".to_owned())
+            )));
             assert!(envs.contains(&("HTTPS_PROXY".to_owned(), Some("http://p:1".to_owned()))));
             assert!(envs.contains(&("all_proxy".to_owned(), None)));
         }

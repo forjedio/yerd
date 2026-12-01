@@ -56,6 +56,9 @@ pub const MAX_NAME_LEN: usize = 32;
 pub const LAUNCH_COMMAND_ENV: &str = "YERD_PROCESS_COMMAND";
 /// Environment variable carrying Yerd's shim directory to [`launch_script`].
 pub const LAUNCH_SHIM_ENV: &str = "YERD_SHIM_DIR";
+/// Environment variable carrying the process's working directory to
+/// [`launch_script`].
+pub const LAUNCH_CWD_ENV: &str = "YERD_PROCESS_CWD";
 
 /// Whether a process is a one-shot step or a long-running daemon.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -942,12 +945,35 @@ pub fn process_marker(site: &str, name: &str, boot_id: &str) -> String {
         .collect()
 }
 
+/// A site's processes reordered to follow a project file's declaration order:
+/// the processes named in `declared` first, in that order, then every other
+/// process in its current order. Names in `declared` the site lacks are
+/// skipped. `run` processes run in list order, so applying a project file must
+/// keep the file's order rather than append its new entries.
+#[must_use]
+pub fn in_declared_order(current: &[SiteProcess], declared: &[&str]) -> Vec<SiteProcess> {
+    let mut ordered: Vec<SiteProcess> = declared
+        .iter()
+        .filter_map(|name| current.iter().find(|p| p.name() == *name))
+        .cloned()
+        .collect();
+    ordered.extend(
+        current
+            .iter()
+            .filter(|p| !declared.contains(&p.name()))
+            .cloned(),
+    );
+    ordered
+}
+
 /// The script the outer shell runs to launch a process.
 ///
 /// The outer shell (the user's login shell, or `/bin/sh`) only captures the
-/// login environment. The user's command, read from [`LAUNCH_COMMAND_ENV`],
-/// then runs under a plain `/bin/sh -c`, which reads no rc file, with
-/// [`LAUNCH_SHIM_ENV`] re-prepended to `PATH` after the profile ran. The
+/// login environment. It then changes back to [`LAUNCH_CWD_ENV`], since a
+/// profile may `cd` elsewhere, and the user's command, read from
+/// [`LAUNCH_COMMAND_ENV`], runs under a plain `/bin/sh -c`, which reads no rc
+/// file, with [`LAUNCH_SHIM_ENV`] re-prepended to `PATH` after the profile
+/// ran. The command does not run at all if that directory is gone. The
 /// leading `true <marker>` keeps the marker in the outer shell's argv, and the
 /// trailing `exit` stops bash, zsh and fish from exec-replacing that shell, so
 /// the group leader keeps the marker for the process's whole life. Only syntax
@@ -955,7 +981,7 @@ pub fn process_marker(site: &str, name: &str, boot_id: &str) -> String {
 #[must_use]
 pub fn launch_script(marker: &str) -> String {
     format!(
-        "true {marker}; env PATH=\"${LAUNCH_SHIM_ENV}:$PATH\" /bin/sh -c \"${LAUNCH_COMMAND_ENV}\"; exit"
+        "true {marker}; cd \"${LAUNCH_CWD_ENV}\" && env PATH=\"${LAUNCH_SHIM_ENV}:$PATH\" /bin/sh -c \"${LAUNCH_COMMAND_ENV}\"; exit"
     )
 }
 
@@ -1039,6 +1065,38 @@ mod tests {
             None,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn in_declared_order_puts_the_file_first_and_keeps_the_rest() {
+        let names = |ps: &[SiteProcess]| ps.iter().map(|p| p.name().to_owned()).collect::<Vec<_>>();
+        let current: Vec<SiteProcess> = ["seed", "local", "migrate", "vite"]
+            .iter()
+            .map(|n| daemon(n, "x", ProcessMode::OnRequest))
+            .collect();
+        let cases: [(&[&str], &[&str]); 5] = [
+            (&[], &["seed", "local", "migrate", "vite"]),
+            (&["migrate", "seed"], &["migrate", "seed", "local", "vite"]),
+            (
+                &["seed", "local", "migrate", "vite"],
+                &["seed", "local", "migrate", "vite"],
+            ),
+            (
+                &["vite", "gone", "seed"],
+                &["vite", "seed", "local", "migrate"],
+            ),
+            (
+                &["migrate", "vite", "seed"],
+                &["migrate", "vite", "seed", "local"],
+            ),
+        ];
+        for (declared, want) in cases {
+            assert_eq!(
+                names(&in_declared_order(&current, declared)),
+                want,
+                "{declared:?}"
+            );
+        }
     }
 
     fn set(processes: Vec<SiteProcess>) -> SiteProcessSet {
@@ -1993,10 +2051,11 @@ mod tests {
             script.contains("env PATH=\"$YERD_SHIM_DIR:$PATH\""),
             "{script}"
         );
+        assert!(script.contains("cd \"$YERD_PROCESS_CWD\" && "), "{script}");
         assert!(script.ends_with("; exit"), "{script}");
         assert_eq!(
             script,
-            "true yerd-site-process:app/vite:boot; env PATH=\"$YERD_SHIM_DIR:$PATH\" /bin/sh -c \"$YERD_PROCESS_COMMAND\"; exit"
+            "true yerd-site-process:app/vite:boot; cd \"$YERD_PROCESS_CWD\" && env PATH=\"$YERD_SHIM_DIR:$PATH\" /bin/sh -c \"$YERD_PROCESS_COMMAND\"; exit"
         );
     }
 }
