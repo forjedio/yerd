@@ -21,7 +21,7 @@
 //! taken and confirmed. Read handlers never take `flushing` and never create
 //! site state.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -59,6 +59,7 @@ pub struct Insights {
     pub flushing: Mutex<()>,
     rx: StdMutex<Option<mpsc::Receiver<TapMessage>>>,
     prune_check_bytes: u64,
+    pool_pids: StdMutex<HashMap<String, u32>>,
 }
 
 impl Insights {
@@ -79,6 +80,24 @@ impl Insights {
             flushing: Mutex::new(()),
             rx: StdMutex::new(Some(rx)),
             prune_check_bytes: PRUNE_CHECK_BYTES,
+            pool_pids: StdMutex::new(HashMap::new()),
+        }
+    }
+
+    /// Note the FPM master serving `php` (`"8.3"`) as the proxy resolves a
+    /// request to it. A pid not seen before for that version means the pool
+    /// has just (re)started with an empty OPcache, which the aggregator uses
+    /// to pick the request that is a genuine cold start.
+    pub async fn observe_pool(&self, php: &str, pid: u32) {
+        let started = {
+            let mut pids = self
+                .pool_pids
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            pids.insert(php.to_owned(), pid) != Some(pid)
+        };
+        if started {
+            self.agg.lock().await.note_pool_started(php);
         }
     }
 

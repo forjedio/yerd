@@ -23,6 +23,7 @@ use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 
+use crate::admission::ActivityLease;
 use crate::error::ProxyError;
 use crate::forward::{empty_body, BoxBody};
 
@@ -69,6 +70,9 @@ pub async fn forward(
 /// response is returned with the body streamed through and hop-by-hop stripped
 /// without the tunnel's `Connection: upgrade` re-stamp, rather than hijacking a
 /// tunnel that would never carry data.
+///
+/// A site-process [`ActivityLease`] in the request's extensions moves into the
+/// tunnel task, so an open WebSocket keeps the site active until it closes.
 pub(crate) async fn tunnel_over<IO>(
     mut req: Request<Incoming>,
     io: IO,
@@ -92,7 +96,8 @@ where
         }
     });
 
-    let (parts, _body) = req.into_parts();
+    let (mut parts, _body) = req.into_parts();
+    let lease = parts.extensions.remove::<ActivityLease>();
     let upstream_req = Request::from_parts(parts, Empty::<bytes::Bytes>::new());
     let mut backend_resp = sender
         .send_request(upstream_req)
@@ -115,6 +120,7 @@ where
     let resp: Response<BoxBody> = Response::from_parts(parts, empty_body());
 
     tokio::spawn(async move {
+        let _lease = lease;
         match tokio::try_join!(on_client, on_backend) {
             Ok((client_upgraded, backend_upgraded)) => {
                 if let Err(e) = run_tunnel(client_upgraded, backend_upgraded).await {

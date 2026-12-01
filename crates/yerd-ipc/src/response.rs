@@ -598,6 +598,32 @@ pub enum Response {
         name: Option<String>,
         /// The file's TOML text: the existing file, or a rendered draft.
         contents: String,
+        /// The file's `[[processes]]`, their digest and whether the site
+        /// already trusts them, as flat `processes`, `processes_digest` and
+        /// `processes_trusted` keys.
+        #[serde(flatten, default)]
+        project_processes: Box<crate::ProjectProcesses>,
+    },
+    /// Reply to [`crate::Request::ListSiteProcesses`] - every site with
+    /// processes, with their status.
+    SiteProcesses {
+        /// One entry per site that has process definitions or overrides.
+        sites: Vec<crate::SiteProcessesEntry>,
+    },
+    /// Reply to [`crate::Request::SiteProcessLogs`] - trailing log lines,
+    /// oldest first.
+    SiteProcessLogs {
+        /// The log lines.
+        lines: Vec<String>,
+    },
+    /// Reply to [`crate::Request::GetSiteProcessDefaults`] and
+    /// [`crate::Request::SetSiteProcessDefaults`].
+    SiteProcessDefaults {
+        /// The defaults in effect.
+        defaults: crate::SiteProcessDefaults,
+        /// The built-in values, so a client can mark which fields are
+        /// customised and what a reset restores.
+        built_in: crate::SiteProcessDefaults,
     },
 }
 
@@ -866,13 +892,19 @@ pub enum ErrorCode {
     XdebugUnavailable,
     /// A setting value was rejected by validation (for example an empty
     /// Xdebug mode list). Distinct from [`Self::InvalidPath`], which is about
-    /// filesystem paths. Returned only for `SetXdebug`, so older clients
-    /// never receive it.
+    /// filesystem paths. Returned only for `SetXdebug` and the site-process
+    /// mutations (definitions, per-site settings and global defaults), so
+    /// older clients never receive it.
     InvalidSetting,
     /// A `.yerd.toml` (or wizard contents) failed to parse or validate; the
     /// message carries the parser's explanation. Returned only for the
     /// project-file requests, so older clients never receive it.
     ProjectFileInvalid,
+    /// A site process could not be started (a failed `run` step, a spawn
+    /// error, or the daemon shutting down); the message carries the reason.
+    /// Returned only for the site-process requests, so older clients never
+    /// receive it.
+    ProcessStartFailed,
     /// Catch-all for daemon-side failures that don't fit a typed code.
     /// Expand this enum rather than overloading `Internal`.
     Internal,
@@ -952,6 +984,9 @@ mod variant_name_pinning {
             Response::Routes { .. } => {}
             Response::ResponseHeaders { .. } => {}
             Response::ProjectConfig { .. } => {}
+            Response::SiteProcesses { .. } => {}
+            Response::SiteProcessLogs { .. } => {}
+            Response::SiteProcessDefaults { .. } => {}
         }
     }
 
@@ -973,6 +1008,7 @@ mod variant_name_pinning {
             ErrorCode::XdebugUnavailable => {}
             ErrorCode::InvalidSetting => {}
             ErrorCode::ProjectFileInvalid => {}
+            ErrorCode::ProcessStartFailed => {}
             ErrorCode::Internal => {}
         }
     }
@@ -1425,6 +1461,17 @@ mod variant_name_pinning {
             site: Some("acme".into()),
             name: Some("acme".into()),
             contents: "name = \"acme\"\n".into(),
+            project_processes: Box::new(crate::ProjectProcesses {
+                processes: vec![],
+                processes_digest: Some("sha256:00".into()),
+                processes_trusted: true,
+            }),
+        });
+        pin_response(Response::SiteProcesses { sites: vec![] });
+        pin_response(Response::SiteProcessLogs { lines: vec![] });
+        pin_response(Response::SiteProcessDefaults {
+            defaults: crate::SiteProcessDefaults::default(),
+            built_in: crate::SiteProcessDefaults::default(),
         });
         for c in [
             ErrorCode::NotFound,
@@ -1442,6 +1489,7 @@ mod variant_name_pinning {
             ErrorCode::XdebugUnavailable,
             ErrorCode::InvalidSetting,
             ErrorCode::ProjectFileInvalid,
+            ErrorCode::ProcessStartFailed,
             ErrorCode::Internal,
         ] {
             pin_code(c);

@@ -3,12 +3,17 @@
 //! exit code.
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::Parser;
 
 use yerd_platform::{ActivePaths, Paths};
 use yerdd::args::{Cli, Command, ServeArgs};
 use yerdd::{error, run, tracing_init, Outcome};
+
+/// How long tearing down the runtime waits for blocking-pool work (a stalled
+/// log copy, say) before abandoning it, so shutdown and restart never hang.
+const RUNTIME_TEARDOWN: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -35,10 +40,10 @@ fn main() -> ExitCode {
     };
 
     let outcome = runtime.block_on(run(args));
+    runtime.shutdown_timeout(RUNTIME_TEARDOWN);
     match outcome {
         Ok(Outcome::Exit) => ExitCode::SUCCESS,
         Ok(Outcome::Restart) => {
-            drop(runtime);
             tracing::info!("restarting daemon (re-exec)");
             drop(log_guard);
             match restart_in_place() {

@@ -278,13 +278,20 @@ pub async fn project_config_draft(path: String) -> Result<Response, GuiError> {
 }
 
 /// Apply the existing `.yerd.toml` in `path` as a background job; replies
-/// `JobStarted` for the client to poll via `job_status`.
+/// `JobStarted` for the client to poll via `job_status`. `trust_processes` is
+/// the draft's `processes_digest` the user confirmed. `None` gives no new
+/// confirmation: the daemon still imports processes the site already trusts
+/// (an approved digest, or definitions it already runs) and skips the rest.
 #[tauri::command]
-pub async fn apply_project_config(path: String) -> Result<Response, GuiError> {
+pub async fn apply_project_config(
+    path: String,
+    trust_processes: Option<String>,
+) -> Result<Response, GuiError> {
     finish(
         exchange(&Request::ApplyProjectConfig {
             path: PathBuf::from(path),
             contents: None,
+            trust_processes,
         })
         .await?,
     )
@@ -294,6 +301,139 @@ pub async fn apply_project_config(path: String) -> Result<Response, GuiError> {
 #[tauri::command]
 pub async fn export_project_config(site: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::ExportProjectConfig { site }).await?)
+}
+
+// ── site processes ─────────────────────────────────────────────────────────
+
+/// List every site's processes with their status.
+#[tauri::command]
+pub async fn list_site_processes() -> Result<Response, GuiError> {
+    finish(exchange(&Request::ListSiteProcesses).await?)
+}
+
+/// Start one of `site`'s processes, or warm the whole site when `name` is
+/// `None`. The daemon replies once the processes are ready or failed.
+#[tauri::command]
+pub async fn start_site_processes(
+    site: String,
+    name: Option<String>,
+) -> Result<Response, GuiError> {
+    finish(exchange(&Request::StartSiteProcesses { site, name }).await?)
+}
+
+/// Stop one of `site`'s processes, or every running one when `name` is
+/// `None`.
+#[tauri::command]
+pub async fn stop_site_processes(site: String, name: Option<String>) -> Result<Response, GuiError> {
+    finish(exchange(&Request::StopSiteProcesses { site, name }).await?)
+}
+
+/// Restart one of `site`'s running processes on its own. The daemon replies
+/// once the new process is ready or failed.
+#[tauri::command]
+pub async fn restart_site_process(site: String, name: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::RestartSiteProcess { site, name }).await?)
+}
+
+/// The trailing `lines` lines of one process's log.
+#[tauri::command]
+pub async fn site_process_logs(
+    site: String,
+    name: String,
+    lines: u32,
+) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SiteProcessLogs { site, name, lines }).await?)
+}
+
+/// Add a process definition to `site`.
+#[tauri::command]
+pub async fn add_site_process(
+    site: String,
+    process: yerd_ipc::SiteProcessSpec,
+) -> Result<Response, GuiError> {
+    finish(exchange(&Request::AddSiteProcess { site, process }).await?)
+}
+
+/// Replace `site`'s process `name` with `process`, keeping its position.
+#[tauri::command]
+pub async fn update_site_process(
+    site: String,
+    name: String,
+    process: yerd_ipc::SiteProcessSpec,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::UpdateSiteProcess {
+            site,
+            name,
+            process,
+        })
+        .await?,
+    )
+}
+
+/// Remove `site`'s process `name`, stopping it first.
+#[tauri::command]
+pub async fn remove_site_process(site: String, name: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::RemoveSiteProcess { site, name }).await?)
+}
+
+/// Change `site`'s idle timeout and `wake_on_shared` overrides; a reset flag
+/// clears its override so the global default applies.
+#[tauri::command]
+pub async fn set_site_process_settings(
+    site: String,
+    idle_timeout_minutes: Option<u32>,
+    wake_on_shared: Option<bool>,
+    reset_idle_timeout: Option<bool>,
+    reset_wake_on_shared: Option<bool>,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::SetSiteProcessSettings {
+            site,
+            idle_timeout_minutes,
+            wake_on_shared,
+            reset_idle_timeout: reset_idle_timeout.unwrap_or(false),
+            reset_wake_on_shared: reset_wake_on_shared.unwrap_or(false),
+        })
+        .await?,
+    )
+}
+
+/// Read the global site-process defaults and their built-in values.
+#[tauri::command]
+pub async fn get_site_process_defaults() -> Result<Response, GuiError> {
+    finish(exchange(&Request::GetSiteProcessDefaults).await?)
+}
+
+/// Change the global site-process defaults: fields in `reset` go back to
+/// their built-in values, then each provided value is applied.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn set_site_process_defaults(
+    idle_minutes: Option<u32>,
+    hold_secs: Option<u32>,
+    failure_cooldown_secs: Option<u32>,
+    run_timeout_secs: Option<u32>,
+    alive_secs: Option<u32>,
+    stop_grace_secs: Option<u32>,
+    wake_on_shared: Option<bool>,
+    log_max_mb: Option<u32>,
+    reset: Option<Vec<yerd_ipc::SiteProcessDefaultField>>,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::SetSiteProcessDefaults {
+            idle_minutes,
+            hold_secs,
+            failure_cooldown_secs,
+            run_timeout_secs,
+            alive_secs,
+            stop_grace_secs,
+            wake_on_shared,
+            log_max_mb,
+            reset: reset.unwrap_or_default(),
+        })
+        .await?,
+    )
 }
 
 // ── site groups ────────────────────────────────────────────────────────────

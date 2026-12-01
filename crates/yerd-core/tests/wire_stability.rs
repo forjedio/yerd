@@ -213,3 +213,95 @@ fn xdebug_mode_and_start_serialise_as_snake_case_strings() {
         assert_eq!(serde_json::to_string(&start).unwrap(), expected);
     }
 }
+
+#[test]
+fn site_process_enums_serialise_as_snake_case() {
+    use yerd_core::site_process::{ProcessKind, ProcessMode, StopSignal};
+    for (kind, expected) in [
+        (ProcessKind::Run, r#""run""#),
+        (ProcessKind::Daemon, r#""daemon""#),
+    ] {
+        assert_eq!(serde_json::to_string(&kind).unwrap(), expected);
+        assert_eq!(serde_json::from_str::<ProcessKind>(expected).unwrap(), kind);
+    }
+    for (mode, expected) in [
+        (ProcessMode::OnRequest, r#""on_request""#),
+        (ProcessMode::Always, r#""always""#),
+        (ProcessMode::Manual, r#""manual""#),
+    ] {
+        assert_eq!(serde_json::to_string(&mode).unwrap(), expected);
+        assert_eq!(serde_json::from_str::<ProcessMode>(expected).unwrap(), mode);
+    }
+    for (signal, expected) in [
+        (StopSignal::Term, r#""term""#),
+        (StopSignal::Int, r#""int""#),
+        (StopSignal::Quit, r#""quit""#),
+    ] {
+        assert_eq!(serde_json::to_string(&signal).unwrap(), expected);
+        assert_eq!(
+            serde_json::from_str::<StopSignal>(expected).unwrap(),
+            signal
+        );
+    }
+}
+
+#[test]
+fn readiness_serialises_externally_tagged() {
+    use yerd_core::site_process::Readiness;
+    for (readiness, expected) in [
+        (Readiness::Tcp(5173), r#"{"tcp":5173}"#),
+        (
+            Readiness::File("storage/ready".into()),
+            r#"{"file":"storage/ready"}"#,
+        ),
+        (Readiness::Delay(5), r#"{"delay":5}"#),
+    ] {
+        assert_eq!(serde_json::to_string(&readiness).unwrap(), expected);
+        assert_eq!(
+            serde_json::from_str::<Readiness>(expected).unwrap(),
+            readiness
+        );
+    }
+}
+
+#[test]
+fn site_process_defaults_byte_shape() {
+    use yerd_core::site_process::{SiteProcessDefaultField, SiteProcessDefaults};
+    let s = serde_json::to_string(&SiteProcessDefaults::default()).unwrap();
+    assert_eq!(
+        s,
+        r#"{"idle_minutes":15,"hold_secs":30,"failure_cooldown_secs":10,"run_timeout_secs":600,"alive_secs":3,"stop_grace_secs":10,"wake_on_shared":true,"log_max_mb":10}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<SiteProcessDefaults>(r#"{"idle_minutes":5}"#).unwrap(),
+        SiteProcessDefaults {
+            idle_minutes: 5,
+            ..SiteProcessDefaults::default()
+        }
+    );
+    for (field, expected) in [
+        (SiteProcessDefaultField::IdleMinutes, r#""idle_minutes""#),
+        (SiteProcessDefaultField::HoldSecs, r#""hold_secs""#),
+        (
+            SiteProcessDefaultField::FailureCooldownSecs,
+            r#""failure_cooldown_secs""#,
+        ),
+        (
+            SiteProcessDefaultField::RunTimeoutSecs,
+            r#""run_timeout_secs""#,
+        ),
+        (SiteProcessDefaultField::AliveSecs, r#""alive_secs""#),
+        (
+            SiteProcessDefaultField::StopGraceSecs,
+            r#""stop_grace_secs""#,
+        ),
+        (SiteProcessDefaultField::WakeOnShared, r#""wake_on_shared""#),
+        (SiteProcessDefaultField::LogMaxMb, r#""log_max_mb""#),
+    ] {
+        assert_eq!(serde_json::to_string(&field).unwrap(), expected);
+        assert_eq!(
+            serde_json::from_str::<SiteProcessDefaultField>(expected).unwrap(),
+            field
+        );
+    }
+}

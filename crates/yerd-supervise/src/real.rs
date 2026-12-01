@@ -58,6 +58,17 @@ fn group_signal_target(leader_pid: u32) -> Option<i32> {
 #[cfg(not(unix))]
 pub fn kill_process_group(_leader_pid: u32) {}
 
+#[cfg(unix)]
+fn graceful_nix_signal(signal: crate::supervisor::GracefulSignal) -> nix::sys::signal::Signal {
+    use crate::supervisor::GracefulSignal;
+    use nix::sys::signal::Signal;
+    match signal {
+        GracefulSignal::Term => Signal::SIGTERM,
+        GracefulSignal::Int => Signal::SIGINT,
+        GracefulSignal::Quit => Signal::SIGQUIT,
+    }
+}
+
 /// Whether a [`ChildHandle::kill`] error means the target process (or group)
 /// no longer exists (`ESRCH` on Unix, `NotFound` elsewhere), so a stop can
 /// treat it as already done.
@@ -163,6 +174,9 @@ impl ChildHandle for TokioChild {
                 (KillSignal::Kill, _) => killpg(pid, Signal::SIGKILL),
                 (KillSignal::Term, StopProtocol::GroupTerm) => killpg(pid, Signal::SIGTERM),
                 (KillSignal::Term, StopProtocol::MasterInterrupt) => kill(pid, Signal::SIGINT),
+                (KillSignal::Term, StopProtocol::GroupSignal(graceful)) => {
+                    killpg(pid, graceful_nix_signal(graceful))
+                }
             };
             result.map_err(io::Error::from)
         }
@@ -177,8 +191,22 @@ impl ChildHandle for TokioChild {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{group_signal_target, is_text_file_busy};
+    use super::{graceful_nix_signal, group_signal_target, is_text_file_busy};
+    use crate::supervisor::GracefulSignal;
+    use nix::sys::signal::Signal;
     use std::io;
+
+    #[test]
+    fn graceful_signal_maps_to_nix_signal() {
+        let cases = [
+            (GracefulSignal::Term, Signal::SIGTERM),
+            (GracefulSignal::Int, Signal::SIGINT),
+            (GracefulSignal::Quit, Signal::SIGQUIT),
+        ];
+        for (graceful, want) in cases {
+            assert_eq!(graceful_nix_signal(graceful), want, "{graceful:?}");
+        }
+    }
 
     #[test]
     fn is_no_such_process_table() {

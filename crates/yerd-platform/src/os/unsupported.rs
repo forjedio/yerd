@@ -248,6 +248,10 @@ impl ProcessTable for UnsupportedProcessTable {
     fn is_alive(&self, _: u32) -> bool {
         false
     }
+
+    fn group_alive(&self, _: u32) -> bool {
+        false
+    }
 }
 
 /// Unsupported-OS `PortRedirector`: always `None` (not applicable).

@@ -27,6 +27,7 @@ mod route_rule;
 mod router;
 pub mod service_directives;
 mod site;
+pub mod site_process;
 mod tld;
 pub mod tunnel_provider;
 
@@ -55,7 +56,7 @@ pub use domain::{choose_primary, effective_domains, Domain};
 pub use error::{
     CoreError, DomainErrorReason, PhpVersionErrorReason, ProxyNameErrorReason,
     ProxyRuleErrorReason, ProxyUrlErrorReason, ResponseHeaderErrorReason, RouteRuleErrorReason,
-    SiteNameErrorReason, TldErrorReason, UpstreamTargetErrorReason,
+    SiteNameErrorReason, SiteProcessErrorReason, TldErrorReason, UpstreamTargetErrorReason,
 };
 pub use net::is_lan_source;
 pub use php::{PhpVersion, FIRST_SUPPORTED_MINOR};

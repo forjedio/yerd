@@ -33,8 +33,8 @@ pub use schema::{
     AddedSection, Config, DomainDelta, DomainsSection, DumpsSection, ExtEntry, FavouritesSection,
     GroupsSection, InsightsSection, InsightsThresholds, MailSection, NetworkSection, NgrokSettings,
     NodeSection, ParkedClaim, ParkedSection, PhpSection, Ports, ResponseHeadersSection,
-    ServiceInstance, ServicesSection, SiteOverride, TunnelSection, DEFAULT_DNS_PORT,
-    DEFAULT_DUMP_PORT, DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
+    ServiceInstance, ServicesSection, SiteOverride, SiteProcessesConfigEntry, SiteProcessesSection,
+    TunnelSection, DEFAULT_DNS_PORT, DEFAULT_DUMP_PORT, DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
 };
 
 /// The on-disk schema version this crate writes. Bumped together with a new
@@ -145,6 +145,12 @@ pub use schema::{
 /// `[dumps] enabled` on by default; v34→v35 is structural because it forces
 /// `dumps.enabled = true` once, overriding an explicit `false`.
 ///
+/// v36 added the optional `[site_processes]` table ([`Config::site_processes`])
+/// of per-site on-demand process definitions and the optional
+/// `[site_process_defaults]` table ([`Config::site_process_defaults`]) of
+/// user-tunable global defaults. Both default when absent, so v35→v36 is a bare
+/// bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 35;
+pub const CURRENT_VERSION: u32 = 36;

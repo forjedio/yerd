@@ -245,6 +245,15 @@ pub enum Command {
         #[command(subcommand)]
         action: HeaderAction,
     },
+    /// Manage a site's on-demand processes: commands such as `npm run dev` or
+    /// `php artisan horizon` that Yerd starts when the site is first
+    /// requested, holds the request until they are ready, and stops after the
+    /// site has been idle.
+    Processes {
+        /// What to do.
+        #[command(subcommand)]
+        action: ProcessesAction,
+    },
     /// Grant yerd OS-level privileges (run via `sudo`). No subcommand = all.
     Elevate {
         /// Which privilege to grant; omit to grant all.
@@ -586,6 +595,213 @@ pub enum RouteAction {
         /// Site name; omit to list every site's rules.
         site: Option<String>,
     },
+}
+
+/// Action of `yerd processes`.
+#[derive(clap::Subcommand, Debug, Clone)]
+pub enum ProcessesAction {
+    /// List every site's processes with their state, or one site's.
+    List {
+        /// Site name; omit to list every site with processes.
+        site: Option<String>,
+    },
+    /// Start a site's processes and wait until they are ready (up to two
+    /// minutes). With no process name, warms the site as a first request
+    /// would and also starts its `always` and `manual` processes.
+    Start {
+        /// Site name.
+        site: String,
+        /// Process name; omit for the whole site.
+        name: Option<String>,
+    },
+    /// Stop a site's processes. Naming an `on_request` process stops the
+    /// site's whole `on_request` set (they warm up together); naming an
+    /// `always` or `manual` process stops just that one.
+    Stop {
+        /// Site name.
+        site: String,
+        /// Process name; omit to stop every process on the site.
+        name: Option<String>,
+    },
+    /// Restart one running process on its own, leaving the rest of the site
+    /// running (for example Horizon, to pick up changed code). A stopped
+    /// process is started instead. Waits until the new process is ready.
+    Restart {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+    },
+    /// Print the tail of a process's log.
+    Logs {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+        /// How many trailing lines to print.
+        #[arg(short = 'n', long, default_value_t = 100)]
+        lines: u32,
+    },
+    /// Add a process to a site.
+    Add {
+        /// Site name.
+        site: String,
+        /// Process name (`[a-z0-9][a-z0-9_-]*`, at most 32 characters).
+        name: String,
+        /// The command line, run through your login shell (quote it).
+        command: String,
+        /// Process options.
+        #[command(flatten)]
+        options: ProcessOptions,
+    },
+    /// Change a process definition. Only the flags given change.
+    Edit {
+        /// Site name.
+        site: String,
+        /// The current process name.
+        name: String,
+        /// Rename the process.
+        #[arg(long = "name", value_name = "NEW_NAME")]
+        new_name: Option<String>,
+        /// The new command line (quote it).
+        #[arg(long, allow_hyphen_values = true)]
+        command: Option<String>,
+        /// Run from the site's document root again instead of `--cwd`.
+        #[arg(long, conflicts_with = "cwd")]
+        no_cwd: bool,
+        /// Process options.
+        #[command(flatten)]
+        options: ProcessOptions,
+    },
+    /// Remove a process from a site, stopping it first.
+    Remove {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+    },
+    /// Show or change a site's idle timeout and wake setting. With no flags,
+    /// shows the site's processes and settings. `default` clears the site's
+    /// override so the global default (`yerd processes defaults`) applies.
+    Settings {
+        /// Site name.
+        site: String,
+        /// Minutes without requests before `on_request` processes stop, or
+        /// `default`.
+        #[arg(
+            long,
+            visible_alias = "idle-minutes",
+            value_name = "MINUTES|default",
+            value_parser = crate::processes_cmd::parse_count
+        )]
+        idle_timeout: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// Whether tunnel and LAN requests may start processes: `on`, `off`
+        /// or `default`.
+        #[arg(
+            long,
+            visible_alias = "wake-on-share",
+            value_name = "on|off|default",
+            value_parser = crate::processes_cmd::parse_switch
+        )]
+        wake_on_shared: Option<crate::processes_cmd::OrDefault<bool>>,
+    },
+    /// Show or change the global defaults every site uses unless it overrides
+    /// them. With no flags, shows them. Any value may be `default` to restore
+    /// the built-in value.
+    Defaults {
+        /// Idle minutes before `on_request` processes stop.
+        #[arg(long, value_name = "N|default", value_parser = crate::processes_cmd::parse_count)]
+        idle_minutes: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// Seconds a non-browser request is held while processes start.
+        #[arg(long, value_name = "N|default", value_parser = crate::processes_cmd::parse_count)]
+        hold_secs: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// Seconds a failed start shows its error before requests retry it.
+        #[arg(long, value_name = "N|default", value_parser = crate::processes_cmd::parse_count)]
+        failure_cooldown_secs: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// Seconds one `run` process may take.
+        #[arg(long, value_name = "N|default", value_parser = crate::processes_cmd::parse_count)]
+        run_timeout_secs: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// Seconds a `daemon` with no readiness check must stay alive to count
+        /// as ready.
+        #[arg(long, value_name = "N|default", value_parser = crate::processes_cmd::parse_count)]
+        alive_secs: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// Seconds between the stop signal and a forced kill.
+        #[arg(long, value_name = "N|default", value_parser = crate::processes_cmd::parse_count)]
+        stop_grace_secs: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// MiB a process log may reach before it is rotated to
+        /// `<name>.log.1`.
+        #[arg(long, value_name = "N|default", value_parser = crate::processes_cmd::parse_count)]
+        log_max_mb: Option<crate::processes_cmd::OrDefault<u32>>,
+        /// Whether tunnel and LAN requests may start processes: `true`,
+        /// `false` or `default`.
+        #[arg(
+            long,
+            value_name = "true|false|default",
+            value_parser = crate::processes_cmd::parse_switch
+        )]
+        wake_on_shared: Option<crate::processes_cmd::OrDefault<bool>>,
+        /// Restore built-in values: every field with no value, or one field
+        /// (e.g. `--reset idle-minutes`). Repeatable.
+        #[arg(
+            long,
+            value_name = "FIELD",
+            num_args = 0..=1,
+            default_missing_value = "all",
+            value_parser = crate::processes_cmd::parse_reset
+        )]
+        reset: Vec<crate::processes_cmd::ResetArg>,
+    },
+}
+
+/// Definition flags shared by `yerd processes add` and `edit`.
+#[derive(clap::Args, Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProcessOptions {
+    /// `daemon` keeps running while the site is warm; `run` must exit 0
+    /// before the site serves.
+    #[arg(long, value_enum)]
+    pub kind: Option<ProcessKindArg>,
+    /// `on-request` starts with the first request and stops when idle;
+    /// `always` starts with Yerd; `manual` starts only with `yerd processes
+    /// start`.
+    #[arg(long, value_enum)]
+    pub mode: Option<ProcessModeArg>,
+    /// Working directory relative to the site's document root.
+    #[arg(long, value_name = "DIR")]
+    pub cwd: Option<String>,
+    /// How a `daemon` proves it is ready: `tcp:<port>`, `file:<path>`,
+    /// `delay:<secs>`, or `default` (still running after the global
+    /// `alive_secs`).
+    #[arg(long, value_name = "CHECK", value_parser = crate::processes_cmd::parse_ready)]
+    pub ready: Option<crate::processes_cmd::OrDefault<yerd_core::site_process::Readiness>>,
+    /// The graceful stop signal: `term`, `int` or `quit` (any case, `SIG`
+    /// prefix optional).
+    #[arg(long, value_name = "SIGNAL", value_parser = crate::processes_cmd::parse_stop_signal)]
+    pub stop_signal: Option<yerd_core::site_process::StopSignal>,
+    /// Seconds between the stop signal and a forced kill, or `default` for
+    /// the global `stop_grace_secs`.
+    #[arg(long, value_name = "SECS|default", value_parser = crate::processes_cmd::parse_count)]
+    pub stop_grace: Option<crate::processes_cmd::OrDefault<u32>>,
+}
+
+/// `--kind` of `yerd processes add|edit`.
+#[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProcessKindArg {
+    /// One-shot: must exit 0 before the site serves.
+    Run,
+    /// Long-running.
+    Daemon,
+}
+
+/// `--mode` of `yerd processes add|edit`.
+#[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProcessModeArg {
+    /// Started by the first request, stopped when the site is idle.
+    #[value(alias = "on_request")]
+    OnRequest,
+    /// Started with Yerd and never idle-stopped.
+    Always,
+    /// Started and stopped only by `yerd processes start|stop`.
+    Manual,
 }
 
 /// Action of `yerd header`.
@@ -1594,5 +1810,213 @@ mod tests {
         ] {
             assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
         }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn processes_add_and_edit_parse_their_flags() {
+        use crate::processes_cmd::OrDefault;
+        use yerd_core::site_process::{Readiness, StopSignal};
+        let cli = parse(&[
+            "yerd",
+            "processes",
+            "add",
+            "blog",
+            "vite",
+            "npm run dev",
+            "--mode",
+            "on_request",
+            "--ready",
+            "tcp:5173",
+            "--stop-signal",
+            "SIGINT",
+            "--stop-grace",
+            "default",
+        ]);
+        let Command::Processes {
+            action:
+                ProcessesAction::Add {
+                    site,
+                    name,
+                    command,
+                    options,
+                },
+        } = cli.command
+        else {
+            panic!("expected processes add");
+        };
+        assert_eq!((site.as_str(), name.as_str()), ("blog", "vite"));
+        assert_eq!(command, "npm run dev");
+        assert_eq!(options.mode, Some(ProcessModeArg::OnRequest));
+        assert_eq!(options.ready, Some(OrDefault::Value(Readiness::Tcp(5173))));
+        assert_eq!(options.stop_signal, Some(StopSignal::Int));
+        assert_eq!(options.stop_grace, Some(OrDefault::Default));
+
+        let cli = parse(&[
+            "yerd",
+            "processes",
+            "edit",
+            "blog",
+            "vite",
+            "--name",
+            "web",
+            "--command",
+            "-x run",
+            "--no-cwd",
+            "--kind",
+            "run",
+        ]);
+        let Command::Processes {
+            action:
+                ProcessesAction::Edit {
+                    name,
+                    new_name,
+                    command,
+                    no_cwd,
+                    options,
+                    ..
+                },
+        } = cli.command
+        else {
+            panic!("expected processes edit");
+        };
+        assert_eq!(name, "vite");
+        assert_eq!(new_name.as_deref(), Some("web"));
+        assert_eq!(command.as_deref(), Some("-x run"));
+        assert!(no_cwd);
+        assert_eq!(options.kind, Some(ProcessKindArg::Run));
+
+        for args in [
+            &[
+                "yerd",
+                "processes",
+                "edit",
+                "blog",
+                "vite",
+                "--cwd",
+                "a",
+                "--no-cwd",
+            ][..],
+            &[
+                "yerd",
+                "processes",
+                "add",
+                "blog",
+                "vite",
+                "x",
+                "--ready",
+                "http:1",
+            ][..],
+            &[
+                "yerd",
+                "processes",
+                "settings",
+                "blog",
+                "--idle-timeout",
+                "0",
+            ][..],
+            &["yerd", "processes", "defaults", "--reset", "bogus"][..],
+        ] {
+            assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn processes_settings_and_defaults_accept_default_and_bare_reset() {
+        use crate::processes_cmd::{OrDefault, ResetArg};
+        use yerd_core::site_process::SiteProcessDefaultField;
+        let cli = parse(&[
+            "yerd",
+            "processes",
+            "settings",
+            "blog",
+            "--idle-timeout",
+            "default",
+            "--wake-on-share",
+            "off",
+        ]);
+        let Command::Processes {
+            action:
+                ProcessesAction::Settings {
+                    idle_timeout,
+                    wake_on_shared,
+                    ..
+                },
+        } = cli.command
+        else {
+            panic!("expected processes settings");
+        };
+        assert_eq!(idle_timeout, Some(OrDefault::Default));
+        assert_eq!(wake_on_shared, Some(OrDefault::Value(false)));
+
+        let cli = parse(&[
+            "yerd",
+            "processes",
+            "defaults",
+            "--reset",
+            "--reset",
+            "hold-secs",
+            "--idle-minutes",
+            "20",
+            "--wake-on-shared",
+            "false",
+            "--log-max-mb",
+            "25",
+        ]);
+        let Command::Processes {
+            action:
+                ProcessesAction::Defaults {
+                    idle_minutes,
+                    wake_on_shared,
+                    log_max_mb,
+                    reset,
+                    ..
+                },
+        } = cli.command
+        else {
+            panic!("expected processes defaults");
+        };
+        assert_eq!(idle_minutes, Some(OrDefault::Value(20)));
+        assert_eq!(log_max_mb, Some(OrDefault::Value(25)));
+        assert_eq!(wake_on_shared, Some(OrDefault::Value(false)));
+        assert_eq!(
+            reset,
+            vec![
+                ResetArg::All,
+                ResetArg::Field(SiteProcessDefaultField::HoldSecs)
+            ]
+        );
+
+        let cli = parse(&[
+            "yerd",
+            "processes",
+            "defaults",
+            "--log-max-mb",
+            "default",
+            "--reset",
+            "log-max-mb",
+        ]);
+        let Command::Processes {
+            action: ProcessesAction::Defaults {
+                log_max_mb, reset, ..
+            },
+        } = cli.command
+        else {
+            panic!("expected processes defaults");
+        };
+        assert_eq!(log_max_mb, Some(OrDefault::Default));
+        assert_eq!(
+            reset,
+            vec![ResetArg::Field(SiteProcessDefaultField::LogMaxMb)]
+        );
+
+        let cli = parse(&["yerd", "processes", "defaults", "--reset"]);
+        let Command::Processes {
+            action: ProcessesAction::Defaults { reset, .. },
+        } = cli.command
+        else {
+            panic!("expected processes defaults");
+        };
+        assert_eq!(reset, vec![ResetArg::All]);
     }
 }

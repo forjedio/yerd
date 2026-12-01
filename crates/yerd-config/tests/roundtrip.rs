@@ -185,6 +185,142 @@ fn node_preferences_round_trip_and_old_configs_default_to_none() {
     }
 }
 
+const SITE_PROCESSES: &str = r#"
+version = 36
+
+[[linked]]
+name = "app"
+document_root = "/srv/app"
+php = "8.3"
+secure = false
+kind = "linked"
+
+[site_processes.linked.app]
+idle_timeout = 20
+
+[[site_processes.linked.app.processes]]
+name = "vite"
+command = "npm run dev"
+ready = { tcp = 5173 }
+stop_signal = "SIGINT"
+
+[[site_processes.linked.app.processes]]
+name = "migrate"
+command = "php artisan migrate --force"
+kind = "run"
+
+[[site_processes.parked."/srv/blog".processes]]
+name = "horizon"
+command = "php artisan horizon"
+cwd = "."
+mode = "manual"
+ready = { delay = 4 }
+
+[site_process_defaults]
+idle_minutes = 30
+alive_secs = 5
+log_max_mb = 25
+"#;
+
+#[test]
+fn site_processes_round_trip_linked_and_parked() {
+    use yerd_core::site_process::{ProcessKind, ProcessMode, Readiness, StopSignal};
+    let parsed = Config::from_toml(SITE_PROCESSES).unwrap();
+    let app = &parsed.site_processes.linked["app"].set;
+    assert_eq!(app.idle_timeout_minutes(), Some(20));
+    assert_eq!(app.wake_on_shared(), None);
+    let names: Vec<&str> = app
+        .processes()
+        .iter()
+        .map(yerd_core::site_process::SiteProcess::name)
+        .collect();
+    assert_eq!(names, ["vite", "migrate"]);
+    assert_eq!(app.processes()[0].readiness(), Some(&Readiness::Tcp(5173)));
+    assert_eq!(app.processes()[0].stop_signal(), StopSignal::Int);
+    assert_eq!(app.processes()[1].kind(), ProcessKind::Run);
+    let blog = &parsed.site_processes.parked["/srv/blog"].set;
+    assert_eq!(blog.processes()[0].mode(), ProcessMode::Manual);
+    assert_eq!(blog.processes()[0].readiness(), Some(&Readiness::Delay(4)));
+    assert_eq!(parsed.site_process_defaults.idle_minutes, 30);
+    assert_eq!(parsed.site_process_defaults.alive_secs, 5);
+    assert_eq!(parsed.site_process_defaults.hold_secs, 30);
+    assert_eq!(parsed.site_process_defaults.log_max_mb, 25);
+    let s = parsed.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&s).unwrap(), parsed);
+}
+
+fn site_processes_error(toml: &str) -> yerd_config::ConfigError {
+    Config::from_toml(toml).unwrap_err()
+}
+
+#[test]
+fn site_processes_parse_errors() {
+    use yerd_config::{ConfigError, ValidateErrorReason};
+    use yerd_core::{CoreError, SiteProcessErrorReason};
+    let linked = "version = 36\n[[linked]]\nname = \"app\"\ndocument_root = \"/srv/app\"\nphp = \"8.3\"\nsecure = false\nkind = \"linked\"\n";
+    let cases: [(&str, String, Option<SiteProcessErrorReason>); 6] = [
+        (
+            "duplicate name",
+            format!("{linked}[[site_processes.linked.app.processes]]\nname = \"web\"\ncommand = \"a\"\n[[site_processes.linked.app.processes]]\nname = \"web\"\ncommand = \"b\"\n"),
+            Some(SiteProcessErrorReason::DuplicateName),
+        ),
+        (
+            "readiness on run",
+            format!("{linked}[[site_processes.linked.app.processes]]\nname = \"web\"\ncommand = \"a\"\nkind = \"run\"\nready = {{ delay = 3 }}\n"),
+            Some(SiteProcessErrorReason::ReadinessOnRun),
+        ),
+        (
+            "bad stop signal",
+            format!("{linked}[[site_processes.linked.app.processes]]\nname = \"web\"\ncommand = \"a\"\nstop_signal = \"HUP\"\n"),
+            Some(SiteProcessErrorReason::UnknownStopSignal),
+        ),
+        (
+            "zero default",
+            format!("{linked}[site_process_defaults]\nhold_secs = 0\n"),
+            Some(SiteProcessErrorReason::ZeroDefault),
+        ),
+        (
+            "zero log limit",
+            format!("{linked}[site_process_defaults]\nlog_max_mb = 0\n"),
+            Some(SiteProcessErrorReason::ZeroDefault),
+        ),
+        (
+            "unknown linked site",
+            format!("{linked}[[site_processes.linked.nope.processes]]\nname = \"web\"\ncommand = \"a\"\n"),
+            None,
+        ),
+    ];
+    for (label, toml, want) in cases {
+        match (site_processes_error(&toml), want) {
+            (ConfigError::Core(CoreError::InvalidSiteProcess { reason, .. }), Some(want)) => {
+                assert_eq!(reason, want, "{label}");
+            }
+            (
+                ConfigError::Validate {
+                    reason: ValidateErrorReason::SiteProcessUnknownSite,
+                },
+                None,
+            ) => {}
+            (other, _) => panic!("{label}: unexpected {other:?}"),
+        }
+    }
+    assert!(Config::from_toml(&format!("{linked}[site_process_defaults]\nidle = 3\n")).is_err());
+}
+
+#[test]
+fn v35_config_migrates_to_v36_unchanged_otherwise() {
+    let v35 = "version = 35\ntld = \"test\"\n\n[ports]\nhttp = 8080\nhttps = 8443\n";
+    let v36 = v35.replace("version = 35", "version = 36");
+    let migrated = Config::from_toml(v35).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v36).unwrap());
+    assert!(migrated.site_processes.is_empty());
+    assert_eq!(
+        migrated.site_process_defaults,
+        yerd_core::site_process::SiteProcessDefaults::default()
+    );
+    assert!(migrated.to_toml().unwrap().starts_with("version = 36\n"));
+}
+
 #[test]
 fn insights_sites_and_thresholds_round_trip() {
     let mut c = Config::default();

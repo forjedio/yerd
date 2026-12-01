@@ -78,6 +78,7 @@ daemonize = no
 listen = /yerd/run/fpm-8.3-1234.sock
 pm = ondemand
 pm.max_children = 16
+pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
 ```
@@ -89,6 +90,7 @@ Design decisions baked into the template:
 | `daemonize` | `no` | Yerd supervises FPM in the foreground. `--nodaemonize` is **not** also passed on the CLI - the config file is the single source of truth. |
 | `clear_env` | `no` | Deliberate: the manager pre-scrubs the environment via [`env_scrub::allowlist`](#env_scrub-the-security-boundary) before spawn, rather than letting FPM do its own (more aggressive) scrub. The allowlist is the security boundary. |
 | `catch_workers_output` | `yes` | Worker stdout/stderr is captured into `error_log` for diagnostics. |
+| `pm.process_idle_timeout` | `10m` (`ondemand` only) | FPM's default of 10 s retires workers after almost any pause, so the next page forks a fresh worker and Insights reports a cold start. Ten minutes keeps a dev session's few workers warm. |
 | pool name | `yerd-<version>` | Disambiguates pools by version (e.g. `[yerd-8.3]`). |
 
 The `listen` value is rendered by `render_listen`: a `Listen::UnixSocket` writes its path verbatim; a `Listen::TcpLoopback` writes the `127.0.0.1:<port>` literal. The `pm` value comes from `render_pm`: `Static -> "static"`, `Dynamic -> "dynamic"`, `OnDemand -> "ondemand"`.

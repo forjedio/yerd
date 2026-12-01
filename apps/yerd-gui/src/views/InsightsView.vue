@@ -239,9 +239,13 @@ function changePort(): void {
       </button>
     </nav>
 
-    <div v-if="sitesData && sites.length === 0" class="p-6">
-      <EmptyState :icon="Gauge" title="No sites yet" description="Link or park a PHP site, then record its requests here." />
-    </div>
+    <EmptyState
+      v-if="sitesData && sites.length === 0"
+      page
+      :icon="Gauge"
+      title="No sites yet"
+      description="Link or park a PHP site, then record its requests here."
+    />
 
     <InsightsStartPanel
       v-else-if="choosing"
@@ -258,50 +262,61 @@ function changePort(): void {
       <Spinner />
     </div>
 
-    <div v-else-if="tab === 'overview' && overview && !hasData && !tracked" class="p-6" data-testid="stopped-empty">
-      <EmptyState
-        :icon="Activity"
-        :title="`${site}.${tld} isn't being recorded`"
-        :description="
-          range === '24h'
-            ? 'Nothing was recorded in the last 24 hours. Start recording to collect its requests.'
-            : 'Nothing was recorded in this range. Start recording, or look at what was recorded earlier.'
-        "
-      >
-        <div class="flex flex-wrap justify-center gap-2">
-          <Button :disabled="busy !== null" data-testid="stopped-start" @click="insights.setEnabled(true)">
-            <Spinner v-if="busy === 'enabled'" class="text-current" />
-            <Play v-else />
-            Start recording
-          </Button>
-          <Button v-if="range !== '24h'" variant="outline" data-testid="stopped-older" @click="range = '24h'">
-            Show the last 24 hours
-          </Button>
-        </div>
-      </EmptyState>
-    </div>
-
-    <div v-else-if="tab === 'overview' && overview && !hasData && paused" class="p-6" data-testid="paused-empty">
-      <EmptyState
-        :icon="Pause"
-        title="Recording is paused"
-        :description="`Nothing was recorded for ${site}.${tld} before the pause. Resume to collect its requests.`"
-      >
-        <Button :disabled="busy !== null" data-testid="resume-recording" @click="insights.setEnabled(true)">
+    <EmptyState
+      v-else-if="tab === 'overview' && overview && !hasData && !tracked"
+      page
+      data-testid="stopped-empty"
+      :icon="Activity"
+      :title="`${site}.${tld} isn't being recorded`"
+      :description="
+        range === '24h'
+          ? 'Nothing was recorded in the last 24 hours. Start recording to collect its requests.'
+          : 'Nothing was recorded in this range. Start recording, or look at what was recorded earlier.'
+      "
+    >
+      <div class="flex flex-wrap justify-center gap-2">
+        <Button :disabled="busy !== null" data-testid="stopped-start" @click="insights.setEnabled(true)">
           <Spinner v-if="busy === 'enabled'" class="text-current" />
           <Play v-else />
-          Resume recording
+          Start recording
         </Button>
-      </EmptyState>
-    </div>
+        <Button v-if="range !== '24h'" variant="outline" data-testid="stopped-older" @click="range = '24h'">
+          Show the last 24 hours
+        </Button>
+      </div>
+    </EmptyState>
 
-    <div v-else-if="tab === 'overview' && overview && !hasData" class="p-6" data-testid="waiting">
-      <EmptyState
-        :icon="Activity"
-        title="Waiting for the first request"
-        :description="`Load any page on ${site}.${tld}. Static files are skipped.`"
-      />
-    </div>
+    <EmptyState
+      v-else-if="tab === 'overview' && overview && !hasData && paused"
+      page
+      data-testid="paused-empty"
+      :icon="Pause"
+      title="Recording is paused"
+      :description="`Nothing was recorded for ${site}.${tld} before the pause. Resume to collect its requests.`"
+    >
+      <Button :disabled="busy !== null" data-testid="resume-recording" @click="insights.setEnabled(true)">
+        <Spinner v-if="busy === 'enabled'" class="text-current" />
+        <Play v-else />
+        Resume recording
+      </Button>
+    </EmptyState>
+
+    <EmptyState
+      v-else-if="tab === 'overview' && overview && !hasData"
+      page
+      data-testid="waiting"
+      :icon="Activity"
+      title="Waiting for the first request"
+      :description="`Load any page on ${site}.${tld} and it appears here. Static files are skipped.`"
+    >
+      <span
+        class="inline-flex items-center gap-2 rounded-full bg-brand/10 px-3 py-1 text-[13px] font-medium text-brand"
+        data-testid="waiting-listening"
+      >
+        <span class="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
+        Listening on {{ site }}.{{ tld }}
+      </span>
+    </EmptyState>
 
     <div v-else-if="tab === 'overview' && overview" class="min-h-0 flex-1 overflow-y-auto" data-testid="overview-tab">
       <div class="flex flex-col gap-4 px-6 py-5">

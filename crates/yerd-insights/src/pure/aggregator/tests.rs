@@ -394,6 +394,7 @@ fn detail_is_capped() {
 #[test]
 fn cold_request_is_listed_but_not_in_latency() {
     let mut a = Aggregator::new();
+    a.note_pool_started("8.3");
     a.on_sample(sample("cold", true, 900_000), T0);
     a.on_frame(summary("cold", 1, 1, 1), T0);
     a.on_sample(sample("warm", true, 10_000), T0);
@@ -406,6 +407,98 @@ fn cold_request_is_listed_but_not_in_latency() {
     assert!(p50 < 20.0, "{p50}");
     let summary = rows.iter().find(|r| r.id == "cold").unwrap().to_summary();
     assert!(summary.cold);
+}
+
+fn on_site(mut sample: ProxySample, mut summary: ExtFrame, site: &str) -> (ProxySample, ExtFrame) {
+    site.clone_into(&mut sample.site);
+    site.clone_into(&mut summary.site);
+    (sample, summary)
+}
+
+#[test]
+fn only_a_sites_first_request_after_a_pool_start_is_cold() {
+    let cases: [(&str, Option<&str>, u64, bool); 4] = [
+        ("fresh worker, no pool start", None, 1, false),
+        ("fresh worker after pool start", Some("8.3"), 1, true),
+        ("reused worker after pool start", Some("8.3"), 4, true),
+        ("other version's pool started", Some("8.4"), 1, false),
+    ];
+    for (name, started, worker_requests, cold) in cases {
+        let mut a = Aggregator::new();
+        if let Some(php) = started {
+            a.note_pool_started(php);
+        }
+        a.on_sample(sample("r", true, 10_000), T0);
+        a.on_frame(summary("r", 1, 1, worker_requests), T0);
+        assert_eq!(only(&a, T0).cold, cold, "{name}");
+    }
+}
+
+#[test]
+fn a_pool_start_makes_each_sites_next_request_cold_once() {
+    let mut a = Aggregator::new();
+    a.note_pool_started("8.3");
+    let steps = [
+        ("a1", "blog", true),
+        ("b1", "shop", true),
+        ("a2", "blog", false),
+        ("b2", "shop", false),
+    ];
+    for (id, site, _) in steps {
+        let (s, f) = on_site(sample(id, true, 10_000), summary(id, 1, 1, 3), site);
+        a.on_sample(s, T0);
+        a.on_frame(f, T0);
+    }
+    a.note_pool_started("8.3");
+    let (s, f) = on_site(sample("a3", true, 10_000), summary("a3", 1, 1, 3), "blog");
+    a.on_sample(s, T0);
+    a.on_frame(f, T0);
+    for (id, site, cold) in steps.into_iter().chain([("a3", "blog", true)]) {
+        let rows = a.recent_requests(
+            site,
+            InsightsRange::OneHour,
+            None,
+            InsightsSort::Recent,
+            50,
+            T0,
+        );
+        assert_eq!(rows.iter().find(|r| r.id == id).unwrap().cold, cold, "{id}");
+    }
+}
+
+#[test]
+fn switching_php_version_and_back_is_not_cold_again() {
+    let mut a = Aggregator::new();
+    a.note_pool_started("8.3");
+    a.note_pool_started("8.4");
+    for (id, php) in [("first", "8.3"), ("moved", "8.4"), ("back", "8.3")] {
+        let mut s = sample(id, true, 10_000);
+        php.clone_into(&mut s.php);
+        a.on_sample(s, T0);
+        a.on_frame(summary(id, 1, 1, 2), T0);
+    }
+    let rows = listed(&a, T0);
+    let cold = |id: &str| rows.iter().find(|r| r.id == id).unwrap().cold;
+    assert!(cold("first"));
+    assert!(cold("moved"));
+    assert!(!cold("back"));
+}
+
+#[test]
+fn an_untraced_or_failed_request_decides_coldness_correctly() {
+    let mut a = Aggregator::new();
+    a.note_pool_started("8.3");
+    let mut failed = sample("failed", false, 10_000);
+    failed.proxy_error = true;
+    a.on_sample(failed, T0);
+    a.on_sample(sample("untraced", false, 10_000), T0);
+    a.on_sample(sample("traced", true, 10_000), T0);
+    a.on_frame(summary("traced", 1, 1, 1), T0);
+    let rows = listed(&a, T0);
+    let cold = |id: &str| rows.iter().find(|r| r.id == id).unwrap().cold;
+    assert!(!cold("failed"));
+    assert!(!cold("untraced"));
+    assert!(!cold("traced"));
 }
 
 #[test]

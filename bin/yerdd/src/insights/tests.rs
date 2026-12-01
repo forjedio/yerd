@@ -232,6 +232,27 @@ async fn an_injected_sample_and_a_tick_count_in_the_overview() {
 }
 
 #[tokio::test]
+async fn only_a_new_master_pid_marks_the_next_request_cold() {
+    let ins = insights_at(tempfile::tempdir().unwrap().path());
+    let now = now_ms();
+    let steps = [
+        ("boot", 100, true),
+        ("same pool", 100, false),
+        ("restarted", 200, true),
+    ];
+    for (id, pid, cold) in steps {
+        ins.observe_pool("8.3", pid).await;
+        let mut agg = ins.agg.lock().await;
+        let mut summary = summary_frame(id, 1, 1, now);
+        summary.payload["worker_requests"] = json!(1);
+        agg.on_sample(sample(id, now, true), now);
+        agg.on_frame(summary, now);
+        let row = listed(&agg, now).into_iter().find(|r| r.id == id).unwrap();
+        assert_eq!(row.cold, cold, "{id}");
+    }
+}
+
+#[tokio::test]
 async fn ingest_folds_samples_and_statics() {
     let tmp = tempfile::tempdir().unwrap();
     let state = state_in(tmp.path());

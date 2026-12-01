@@ -360,8 +360,21 @@ pub async fn child_env_plan(state: &DaemonState) -> ChildEnvPlan {
     plan_for(&state.network.resolved(state).await)
 }
 
-/// Apply `plan` to `cmd`: the one place a child's proxy env is set.
+/// Apply `plan` to `cmd`. This and [`apply_plan_std`] are the only places a
+/// child's proxy env is set.
 pub fn apply_plan(cmd: &mut tokio::process::Command, plan: &ChildEnvPlan) {
+    for key in &plan.remove {
+        cmd.env_remove(key);
+    }
+    for (key, value) in &plan.set {
+        cmd.env(key, value);
+    }
+}
+
+/// [`apply_plan`] for a `std::process::Command`, as handed to a
+/// `yerd_supervise::ProcessSpawner`. This and [`apply_plan`] are the only
+/// places a child's proxy env is set.
+pub fn apply_plan_std(cmd: &mut std::process::Command, plan: &ChildEnvPlan) {
     for key in &plan.remove {
         cmd.env_remove(key);
     }
@@ -679,6 +692,27 @@ mod tests {
                 ("HTTPS_PROXY".into(), "http://p:2".into()),
             ]
         );
+    }
+
+    #[test]
+    fn apply_plan_std_sets_and_removes_the_planned_keys() {
+        let plan = ChildEnvPlan {
+            set: vec![("HTTPS_PROXY".to_owned(), "http://p:2".to_owned())],
+            remove: vec!["all_proxy".to_owned()],
+        };
+        let mut cmd = std::process::Command::new("true");
+        apply_plan_std(&mut cmd, &plan);
+        let envs: Vec<(String, Option<String>)> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(envs.contains(&("HTTPS_PROXY".to_owned(), Some("http://p:2".to_owned()))));
+        assert!(envs.contains(&("all_proxy".to_owned(), None)));
     }
 
     struct SwitchSource(StdMutex<Option<SystemProxy>>);

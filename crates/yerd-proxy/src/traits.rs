@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
+use crate::admission::{Admission, AdmitRequest};
 use crate::backend::Backend;
 use crate::error::ProxyError;
 use crate::insights::RequestTap;
@@ -67,6 +68,17 @@ pub trait BackendResolver: Send + Sync + 'static {
     async fn is_wordpress(&self, site: &yerd_core::Site) -> bool {
         let _ = site;
         false
+    }
+
+    /// Whether `site` may be served now. Called before
+    /// [`Self::backend_for`] and before a path-rule forward, on every
+    /// listener (main, LAN and tunnel). The implementation does any waiting,
+    /// such as holding a non-navigation request while the site's processes
+    /// warm up, so the proxy itself applies no timeout. Defaults to
+    /// [`Admission::Ready`] with no lease, for sites without processes.
+    async fn admit(&self, site: &yerd_core::Site, request: AdmitRequest) -> Admission {
+        let _ = (site, request);
+        Admission::Ready(None)
     }
 
     /// The Insights request tap, or `None` to record nothing. Synchronous

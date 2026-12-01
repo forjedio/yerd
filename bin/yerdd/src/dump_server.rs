@@ -1206,6 +1206,7 @@ mod tests {
         let state = state_in(tmp.path());
         let now = now_ms();
         let id = "00000000000000010000000000000001";
+        state.insights.observe_pool("8.3", 42).await;
         state.insights.agg.lock().await.on_sample(
             yerd_insights::ProxySample {
                 id: id.to_owned(),

@@ -149,6 +149,7 @@ async fn recompute(state: &DaemonState, unsaved: &mut bool) -> Option<HashSet<Pa
     }
     drop(guard);
     crate::tunnel::rebuild_routes(state).await;
+    crate::site_processes::reconcile(state, crate::site_processes::Launch::Now).await;
     startup::sync_renamed_site_urls(state, &startup::renamed_sites(&renames)).await;
     Some(desired)
 }

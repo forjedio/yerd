@@ -1118,6 +1118,7 @@ fn response_error_each_code_byte_shape() {
         (ErrorCode::XdebugUnavailable, "xdebug_unavailable"),
         (ErrorCode::InvalidSetting, "invalid_setting"),
         (ErrorCode::ProjectFileInvalid, "project_file_invalid"),
+        (ErrorCode::ProcessStartFailed, "process_start_failed"),
         (ErrorCode::Internal, "internal"),
     ] {
         let r = Response::Error {
@@ -1547,6 +1548,7 @@ fn error_code_each_variant_byte_shape() {
         (ErrorCode::XdebugUnavailable, r#""xdebug_unavailable""#),
         (ErrorCode::InvalidSetting, r#""invalid_setting""#),
         (ErrorCode::ProjectFileInvalid, r#""project_file_invalid""#),
+        (ErrorCode::ProcessStartFailed, r#""process_start_failed""#),
         (ErrorCode::Internal, r#""internal""#),
     ];
     for (code, expected) in cases {
@@ -4841,6 +4843,7 @@ fn request_apply_project_config_without_contents_byte_shape() {
     let r = Request::ApplyProjectConfig {
         path: PathBuf::from("/p/acme"),
         contents: None,
+        trust_processes: None,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(s, r#"{"type":"apply_project_config","path":"/p/acme"}"#);
@@ -4852,6 +4855,7 @@ fn request_apply_project_config_with_contents_byte_shape() {
     let r = Request::ApplyProjectConfig {
         path: PathBuf::from("/p/acme"),
         contents: Some("php = \"8.4\"\n".into()),
+        trust_processes: None,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
@@ -4879,6 +4883,7 @@ fn response_project_config_byte_shape() {
         site: Some("acme".into()),
         name: Some("acme".into()),
         contents: "name = \"acme\"\n".into(),
+        project_processes: Box::default(),
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
@@ -4896,6 +4901,7 @@ fn response_project_config_draft_without_site_byte_shape() {
         site: None,
         name: None,
         contents: String::new(),
+        project_processes: Box::default(),
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
@@ -5004,4 +5010,343 @@ fn s3_response_byte_shapes() {
     for (r, want) in &cases {
         assert_response_shape(r, want);
     }
+}
+
+#[test]
+fn request_apply_project_config_with_trust_byte_shape() {
+    let r = Request::ApplyProjectConfig {
+        path: PathBuf::from("/p/acme"),
+        contents: None,
+        trust_processes: Some("sha256:abc".into()),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"apply_project_config","path":"/p/acme","trust_processes":"sha256:abc"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_project_config_with_processes_byte_shape() {
+    let r = Response::ProjectConfig {
+        file: PathBuf::from("/p/acme/.yerd.toml"),
+        exists: true,
+        site: Some("acme".into()),
+        name: None,
+        contents: String::new(),
+        project_processes: Box::new(yerd_ipc::ProjectProcesses {
+            processes: vec![yerd_ipc::SiteProcessSpec {
+                name: "vite".into(),
+                command: "npm run dev".into(),
+                cwd: None,
+                kind: yerd_ipc::types::ProcessKind::Daemon,
+                mode: yerd_ipc::types::ProcessMode::OnRequest,
+                readiness: Some(yerd_ipc::types::Readiness::Tcp(5173)),
+                stop_signal: yerd_ipc::types::StopSignal::Term,
+                stop_grace_secs: None,
+            }],
+            processes_digest: Some("sha256:abc".into()),
+            processes_trusted: true,
+        }),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"project_config","file":"/p/acme/.yerd.toml","exists":true,"site":"acme","name":null,"contents":"","processes":[{"name":"vite","command":"npm run dev","kind":"daemon","mode":"on_request","readiness":{"tcp":5173},"stop_signal":"term"}],"processes_digest":"sha256:abc","processes_trusted":true}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+// ---------- Site processes ----------
+
+fn vite_spec() -> yerd_ipc::SiteProcessSpec {
+    yerd_ipc::SiteProcessSpec {
+        name: "vite".into(),
+        command: "npm run dev".into(),
+        cwd: None,
+        kind: yerd_ipc::types::ProcessKind::Daemon,
+        mode: yerd_ipc::types::ProcessMode::OnRequest,
+        readiness: None,
+        stop_signal: yerd_ipc::types::StopSignal::Term,
+        stop_grace_secs: None,
+    }
+}
+
+#[test]
+fn request_list_site_processes_byte_shape() {
+    assert_request_shape(
+        &Request::ListSiteProcesses,
+        r#"{"type":"list_site_processes"}"#,
+    );
+}
+
+#[test]
+fn request_start_stop_site_processes_byte_shape() {
+    assert_request_shape(
+        &Request::StartSiteProcesses {
+            site: "app".into(),
+            name: None,
+        },
+        r#"{"type":"start_site_processes","site":"app"}"#,
+    );
+    assert_request_shape(
+        &Request::StartSiteProcesses {
+            site: "app".into(),
+            name: Some("vite".into()),
+        },
+        r#"{"type":"start_site_processes","site":"app","name":"vite"}"#,
+    );
+    assert_request_shape(
+        &Request::StopSiteProcesses {
+            site: "app".into(),
+            name: None,
+        },
+        r#"{"type":"stop_site_processes","site":"app"}"#,
+    );
+    assert_request_shape(
+        &Request::StopSiteProcesses {
+            site: "app".into(),
+            name: Some("vite".into()),
+        },
+        r#"{"type":"stop_site_processes","site":"app","name":"vite"}"#,
+    );
+}
+
+#[test]
+fn request_restart_site_process_byte_shape() {
+    assert_request_shape(
+        &Request::RestartSiteProcess {
+            site: "app".into(),
+            name: "horizon".into(),
+        },
+        r#"{"type":"restart_site_process","site":"app","name":"horizon"}"#,
+    );
+}
+
+#[test]
+fn request_site_process_logs_byte_shape() {
+    assert_request_shape(
+        &Request::SiteProcessLogs {
+            site: "app".into(),
+            name: "vite".into(),
+            lines: 100,
+        },
+        r#"{"type":"site_process_logs","site":"app","name":"vite","lines":100}"#,
+    );
+}
+
+#[test]
+fn request_add_site_process_byte_shape() {
+    assert_request_shape(
+        &Request::AddSiteProcess {
+            site: "app".into(),
+            process: vite_spec(),
+        },
+        r#"{"type":"add_site_process","site":"app","process":{"name":"vite","command":"npm run dev","kind":"daemon","mode":"on_request","stop_signal":"term"}}"#,
+    );
+    let full = yerd_ipc::SiteProcessSpec {
+        cwd: Some("frontend".into()),
+        readiness: Some(yerd_ipc::types::Readiness::Tcp(5173)),
+        stop_signal: yerd_ipc::types::StopSignal::Int,
+        stop_grace_secs: Some(5),
+        mode: yerd_ipc::types::ProcessMode::Always,
+        ..vite_spec()
+    };
+    assert_request_shape(
+        &Request::AddSiteProcess {
+            site: "app".into(),
+            process: full,
+        },
+        r#"{"type":"add_site_process","site":"app","process":{"name":"vite","command":"npm run dev","cwd":"frontend","kind":"daemon","mode":"always","readiness":{"tcp":5173},"stop_signal":"int","stop_grace_secs":5}}"#,
+    );
+}
+
+#[test]
+fn request_update_remove_site_process_byte_shape() {
+    assert_request_shape(
+        &Request::UpdateSiteProcess {
+            site: "app".into(),
+            name: "web".into(),
+            process: yerd_ipc::SiteProcessSpec {
+                kind: yerd_ipc::types::ProcessKind::Run,
+                mode: yerd_ipc::types::ProcessMode::Manual,
+                stop_signal: yerd_ipc::types::StopSignal::Quit,
+                ..vite_spec()
+            },
+        },
+        r#"{"type":"update_site_process","site":"app","name":"web","process":{"name":"vite","command":"npm run dev","kind":"run","mode":"manual","stop_signal":"quit"}}"#,
+    );
+    assert_request_shape(
+        &Request::RemoveSiteProcess {
+            site: "app".into(),
+            name: "vite".into(),
+        },
+        r#"{"type":"remove_site_process","site":"app","name":"vite"}"#,
+    );
+}
+
+#[test]
+fn request_set_site_process_settings_byte_shape() {
+    assert_request_shape(
+        &Request::SetSiteProcessSettings {
+            site: "app".into(),
+            idle_timeout_minutes: None,
+            wake_on_shared: None,
+            reset_idle_timeout: false,
+            reset_wake_on_shared: false,
+        },
+        r#"{"type":"set_site_process_settings","site":"app"}"#,
+    );
+    assert_request_shape(
+        &Request::SetSiteProcessSettings {
+            site: "app".into(),
+            idle_timeout_minutes: Some(5),
+            wake_on_shared: Some(false),
+            reset_idle_timeout: true,
+            reset_wake_on_shared: true,
+        },
+        r#"{"type":"set_site_process_settings","site":"app","idle_timeout_minutes":5,"wake_on_shared":false,"reset_idle_timeout":true,"reset_wake_on_shared":true}"#,
+    );
+}
+
+#[test]
+fn request_site_process_defaults_byte_shape() {
+    assert_request_shape(
+        &Request::GetSiteProcessDefaults,
+        r#"{"type":"get_site_process_defaults"}"#,
+    );
+    assert_request_shape(
+        &Request::SetSiteProcessDefaults {
+            idle_minutes: None,
+            hold_secs: None,
+            failure_cooldown_secs: None,
+            run_timeout_secs: None,
+            alive_secs: None,
+            stop_grace_secs: None,
+            wake_on_shared: None,
+            log_max_mb: None,
+            reset: vec![],
+        },
+        r#"{"type":"set_site_process_defaults"}"#,
+    );
+    assert_request_shape(
+        &Request::SetSiteProcessDefaults {
+            idle_minutes: Some(20),
+            hold_secs: Some(45),
+            failure_cooldown_secs: Some(5),
+            run_timeout_secs: Some(900),
+            alive_secs: Some(2),
+            stop_grace_secs: Some(15),
+            wake_on_shared: Some(false),
+            log_max_mb: Some(50),
+            reset: vec![
+                yerd_ipc::SiteProcessDefaultField::IdleMinutes,
+                yerd_ipc::SiteProcessDefaultField::WakeOnShared,
+            ],
+        },
+        r#"{"type":"set_site_process_defaults","idle_minutes":20,"hold_secs":45,"failure_cooldown_secs":5,"run_timeout_secs":900,"alive_secs":2,"stop_grace_secs":15,"wake_on_shared":false,"log_max_mb":50,"reset":["idle_minutes","wake_on_shared"]}"#,
+    );
+}
+
+#[test]
+fn response_site_processes_byte_shape() {
+    assert_response_shape(
+        &Response::SiteProcesses { sites: vec![] },
+        r#"{"type":"site_processes","sites":[]}"#,
+    );
+    assert_response_shape(
+        &Response::SiteProcesses {
+            sites: vec![yerd_ipc::SiteProcessesEntry {
+                site: "app".into(),
+                idle_timeout_minutes: 15,
+                idle_timeout_override: None,
+                wake_on_shared: true,
+                wake_on_shared_override: None,
+                phase: yerd_ipc::SiteProcessPhase::Cold,
+                last_error: None,
+                processes: vec![yerd_ipc::SiteProcessStatus {
+                    spec: vite_spec(),
+                    state: yerd_ipc::ProcessRunState::Stopped,
+                    pid: None,
+                    exit_code: None,
+                    restarts: 0,
+                    last_error: None,
+                    stop_grace_secs: 10,
+                }],
+            }],
+        },
+        r#"{"type":"site_processes","sites":[{"site":"app","idle_timeout_minutes":15,"wake_on_shared":true,"phase":"cold","processes":[{"spec":{"name":"vite","command":"npm run dev","kind":"daemon","mode":"on_request","stop_signal":"term"},"state":"stopped","restarts":0,"stop_grace_secs":10}]}]}"#,
+    );
+    assert_response_shape(
+        &Response::SiteProcesses {
+            sites: vec![yerd_ipc::SiteProcessesEntry {
+                site: "app".into(),
+                idle_timeout_minutes: 5,
+                idle_timeout_override: Some(5),
+                wake_on_shared: false,
+                wake_on_shared_override: Some(false),
+                phase: yerd_ipc::SiteProcessPhase::Failed,
+                last_error: Some("vite exited with 1".into()),
+                processes: vec![yerd_ipc::SiteProcessStatus {
+                    spec: vite_spec(),
+                    state: yerd_ipc::ProcessRunState::Failed,
+                    pid: Some(4242),
+                    exit_code: Some(1),
+                    restarts: 3,
+                    last_error: Some("gave up".into()),
+                    stop_grace_secs: 10,
+                }],
+            }],
+        },
+        r#"{"type":"site_processes","sites":[{"site":"app","idle_timeout_minutes":5,"idle_timeout_override":5,"wake_on_shared":false,"wake_on_shared_override":false,"phase":"failed","last_error":"vite exited with 1","processes":[{"spec":{"name":"vite","command":"npm run dev","kind":"daemon","mode":"on_request","stop_signal":"term"},"state":"failed","pid":4242,"exit_code":1,"restarts":3,"last_error":"gave up","stop_grace_secs":10}]}]}"#,
+    );
+}
+
+#[test]
+fn site_process_phase_and_run_state_byte_shape() {
+    for (phase, expected) in [
+        (yerd_ipc::SiteProcessPhase::Cold, r#""cold""#),
+        (yerd_ipc::SiteProcessPhase::WarmingUp, r#""warming_up""#),
+        (yerd_ipc::SiteProcessPhase::Ready, r#""ready""#),
+        (yerd_ipc::SiteProcessPhase::Failed, r#""failed""#),
+        (yerd_ipc::SiteProcessPhase::Stopping, r#""stopping""#),
+    ] {
+        assert_eq!(serde_json::to_string(&phase).unwrap(), expected);
+    }
+    for (state, expected) in [
+        (yerd_ipc::ProcessRunState::Stopped, r#""stopped""#),
+        (yerd_ipc::ProcessRunState::Starting, r#""starting""#),
+        (yerd_ipc::ProcessRunState::Running, r#""running""#),
+        (yerd_ipc::ProcessRunState::Exited, r#""exited""#),
+        (yerd_ipc::ProcessRunState::Failed, r#""failed""#),
+        (yerd_ipc::ProcessRunState::Stopping, r#""stopping""#),
+    ] {
+        assert_eq!(serde_json::to_string(&state).unwrap(), expected);
+    }
+}
+
+#[test]
+fn response_site_process_logs_byte_shape() {
+    assert_response_shape(
+        &Response::SiteProcessLogs {
+            lines: vec!["ready in 300ms".into()],
+        },
+        r#"{"type":"site_process_logs","lines":["ready in 300ms"]}"#,
+    );
+}
+
+#[test]
+fn response_site_process_defaults_byte_shape() {
+    let built_in = yerd_ipc::SiteProcessDefaults::default();
+    assert_response_shape(
+        &Response::SiteProcessDefaults {
+            defaults: yerd_ipc::SiteProcessDefaults {
+                hold_secs: 45,
+                ..built_in
+            },
+            built_in,
+        },
+        r#"{"type":"site_process_defaults","defaults":{"idle_minutes":15,"hold_secs":45,"failure_cooldown_secs":10,"run_timeout_secs":600,"alive_secs":3,"stop_grace_secs":10,"wake_on_shared":true,"log_max_mb":10},"built_in":{"idle_minutes":15,"hold_secs":30,"failure_cooldown_secs":10,"run_timeout_secs":600,"alive_secs":3,"stop_grace_secs":10,"wake_on_shared":true,"log_max_mb":10}}"#,
+    );
 }

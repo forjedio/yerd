@@ -125,7 +125,7 @@ export interface Insights {
   recording: () => boolean;
   setSite: (name: string) => void;
   select: (request: { id: string; ts_ms: number } | null) => Promise<void>;
-  /** Start or stop recording `name`, the open site by default; either clears its pause. */
+  /** Start or stop recording `name`, the open site by default. Stopping clears its pause. */
   setEnabled: (next: boolean, name?: string) => Promise<void>;
   /** Pause the open site's recording, keeping its tab and data. */
   pause: () => Promise<void>;
@@ -142,8 +142,10 @@ export interface Insights {
  * when the Overview's Requests panel is open), the request list on Requests.
  * The Live feed tab polls nothing here (the dumps stream does its own). A
  * paused site has recording turned off in the daemon but is remembered here,
- * so it keeps its tab; resuming or stopping clears that, and so does seeing it
- * recording again (say, from the CLI). Pausing refreshes, which discards any
+ * so it keeps its tab. Stopping clears that at once; anything else clears it
+ * only once the status shows the site recording (after a resume, or from the
+ * CLI), so a resume never passes through an untracked state that would drop
+ * the tab for a moment. Pausing refreshes, which discards any
  * status read still in flight from before the pause. Polling stops while
  * the window is hidden. The site is persisted and broadcast so the Dumps window
  * follows it; changing it drops the selection, the held data and any detail
@@ -378,7 +380,7 @@ export function useInsights(): Insights {
     if (!name) return Promise.resolve();
     return run("enabled", next ? "Couldn't start recording" : "Couldn't stop recording", async () => {
       await setInsightsEnabled(name, next);
-      markPaused(name, false);
+      if (!next) markPaused(name, false);
       await refresh();
     });
   }

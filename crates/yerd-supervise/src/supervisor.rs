@@ -99,6 +99,22 @@ impl SupervisorPolicy {
         }
     }
 
+    /// Policy for a user-defined site process (`npm run dev`, a queue worker).
+    /// Dev servers can take a while to compile on first boot, so the readiness
+    /// window is generous; restarts back off from 1s up to 30s and give up after
+    /// three consecutive failures so a broken command surfaces quickly. Callers
+    /// override `stop_grace` per process with struct-update syntax.
+    #[must_use]
+    pub const fn site_process() -> Self {
+        Self {
+            health_check_window: Duration::from_secs(60),
+            backoff_initial: Duration::from_secs(1),
+            backoff_max: Duration::from_secs(30),
+            max_restart_attempts: 3,
+            stop_grace: Duration::from_secs(10),
+        }
+    }
+
     /// Policy for a `cloudflared` tunnel: a single outbound-only child whose
     /// readiness is a healthy edge connection, which can take several seconds
     /// over a cold network. A generous readiness window avoids restart-looping a
@@ -255,6 +271,21 @@ pub enum StopProtocol {
     /// waits for clients and can hang), and signalling the whole group would
     /// mis-deliver to backends, where SIGINT means "cancel query".
     MasterInterrupt,
+    /// The given graceful signal to the whole process group. Used for
+    /// user-defined site processes, whose stop signal is configurable.
+    GroupSignal(GracefulSignal),
+}
+
+/// A graceful stop signal a caller can choose for [`StopProtocol::GroupSignal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum GracefulSignal {
+    /// SIGTERM.
+    #[default]
+    Term,
+    /// SIGINT.
+    Int,
+    /// SIGQUIT.
+    Quit,
 }
 
 /// Backoff sleep for the `attempts`-th retry (1-indexed).
@@ -460,6 +491,30 @@ mod tests {
                 &t
             ),
             (starting(1, Some(42)), Action::HealthCheck)
+        );
+    }
+
+    #[test]
+    fn site_process_policy_profile() {
+        let p = SupervisorPolicy::site_process();
+        assert_eq!(p.health_check_window, Duration::from_secs(60));
+        assert_eq!(p.backoff_initial, Duration::from_secs(1));
+        assert_eq!(p.backoff_max, Duration::from_secs(30));
+        assert_eq!(p.max_restart_attempts, 3);
+        assert_eq!(p.stop_grace, Duration::from_secs(10));
+        let custom = SupervisorPolicy {
+            stop_grace: Duration::from_secs(25),
+            ..SupervisorPolicy::site_process()
+        };
+        assert_eq!(
+            transition(
+                PoolState::Stopping { sigkilled: false },
+                Event::StopTick {
+                    elapsed_since_stopping: elapsed(10)
+                },
+                &custom
+            ),
+            (PoolState::Stopping { sigkilled: false }, Action::None)
         );
     }
 

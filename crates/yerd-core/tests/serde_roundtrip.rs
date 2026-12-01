@@ -119,3 +119,37 @@ fn xdebug_types_round_trip() {
         original
     );
 }
+
+#[test]
+fn site_process_values_round_trip_through_toml() {
+    use yerd_core::site_process::{ProcessKind, ProcessMode, Readiness, StopSignal};
+
+    #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    struct Shape {
+        kind: ProcessKind,
+        mode: ProcessMode,
+        stop_signal: StopSignal,
+        ready: Readiness,
+    }
+
+    for ready in [
+        Readiness::Tcp(5173),
+        Readiness::File("storage/ready".into()),
+        Readiness::Delay(5),
+    ] {
+        let shape = Shape {
+            kind: ProcessKind::Daemon,
+            mode: ProcessMode::OnRequest,
+            stop_signal: StopSignal::Quit,
+            ready,
+        };
+        let text = toml::to_string(&shape).unwrap();
+        assert_eq!(toml::from_str::<Shape>(&text).unwrap(), shape);
+    }
+    let parsed: Shape = toml::from_str(
+        "kind = \"run\"\nmode = \"always\"\nstop_signal = \"int\"\nready = { tcp = 5173 }\n",
+    )
+    .unwrap();
+    assert_eq!(parsed.ready, Readiness::Tcp(5173));
+    assert_eq!(parsed.kind, ProcessKind::Run);
+}

@@ -252,6 +252,9 @@ pub enum ValidateErrorReason {
     /// An `[insights.thresholds]` value was zero, or `duplicate_min` was below
     /// 2 (a single query is never a duplicate).
     InsightsThresholdInvalid,
+    /// A `[site_processes.linked.<name>]` key names a linked site that does not
+    /// exist; its processes would silently never run.
+    SiteProcessUnknownSite,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -333,6 +336,9 @@ impl fmt::Display for ValidateErrorReason {
             }
             Self::InsightsThresholdInvalid => {
                 "insights thresholds must be at least 1, and duplicate_min at least 2"
+            }
+            Self::SiteProcessUnknownSite => {
+                "a site process references a linked site that does not exist"
             }
         };
         f.write_str(msg)

@@ -34,6 +34,11 @@ Access-Control-Allow-Origin = "*"
 [services]
 mysql = "8.4"
 redis = "*"
+
+[[processes]]
+name = "vite"
+command = "npm run dev"
+ready = { file = "public/hot" }
 ```
 
 ## Fields
@@ -52,6 +57,8 @@ folder name.
 | `[headers]` | table, name = value | Each must be a valid [response header](./cli/headers#validation); two names that differ only in case are rejected. | Each is set on the site, replacing a header of the same name. | `yerd header set` / `remove` |
 | `[proxy_rules]` | table, path prefix = URL | A path prefix starting with `/` and an `http://` or `https://` upstream, as for [`yerd proxy add`](./cli/proxies). Two rules can't share a prefix. | Each is added; a prefix the site already has with another upstream is repointed. | `yerd proxy add` / `edit` / `remove` on a path rule |
 | `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `redis`, `meilisearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not written back. |
+| `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | Not written back. Export includes it. |
+| `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not written back. Export includes them. |
 
 Any other key is an error naming that key, so a typo like `phpp` fails loudly
 instead of being ignored. There is no schema version key.
@@ -78,6 +85,47 @@ On apply, for each service:
   when a matching version is also on disk (only the version it runs counts);
 - nothing is installed and no available version matches: the item fails.
 
+### Processes
+
+Each `[[processes]]` table is one [site process](../guide/site-processes), with
+the same fields as [`yerd processes add`](./cli/processes#add-and-edit):
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | `[a-z0-9][a-z0-9_-]*`, at most 32 characters, unique in the file. |
+| `command` | string | yes | The command line, run through the user's login shell. |
+| `cwd` | string | | Working directory relative to the project root. Must stay inside it. |
+| `kind` | string | | `"daemon"` (default) or `"run"`. |
+| `mode` | string | | `"on_request"` (default), `"always"` or `"manual"`. |
+| `ready` | inline table | | `{ tcp = 5173 }`, `{ file = "public/hot" }` or `{ delay = 5 }`. Absent means still running after the global alive check. |
+| `stop_signal` | string | | `"term"` (default), `"int"` or `"quit"`. |
+| `stop_grace` | integer | | Seconds between the stop signal and a forced kill. Absent uses the global default. |
+
+```toml
+idle_timeout = 30
+
+[[processes]]
+name = "migrate"
+command = "php artisan migrate --force"
+kind = "run"
+
+[[processes]]
+name = "horizon"
+command = "php artisan horizon"
+stop_grace = 70
+```
+
+Any other key in a process table is an error.
+
+**Confirmation.** A project file's processes are commands that run on the
+machine of whoever applies it, so they are never imported silently. `yerd init`
+prints every process in full (name, kind, mode, working directory and the whole
+command) and asks first; the desktop app shows the same list. Yerd stores a
+digest of the block you approved, so a later apply of the same processes does not
+ask again, and any change to them (a command, a flag, the order) asks again.
+Declining, or running `yerd init` without a terminal, applies the rest of the
+file and skips the processes with a warning.
+
 ### Extensions
 
 Module names are compared case-insensitively with spaces as `_` and a leading
@@ -99,8 +147,10 @@ site from the desktop app, and when a change to a site is written back. Every
 write renders the whole file the same way:
 
 - the two-line header comment;
-- `name`, `php`, `secure`, `node`, `domains`, `extensions`, in that order;
-- then the `[headers]`, `[proxy_rules]` and `[services]` tables;
+- `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, in
+  that order;
+- then the `[headers]`, `[proxy_rules]` and `[services]` tables, and the
+  `[[processes]]` tables last, in their declared order;
 - arrays and table keys sorted, and empty keys and tables left out.
 
 Comments and formatting of your own are not kept. A write-back only happens

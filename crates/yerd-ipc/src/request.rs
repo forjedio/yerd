@@ -1137,6 +1137,11 @@ pub enum Request {
         /// file already exists. `None` applies the existing file.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         contents: Option<String>,
+        /// The `[[processes]]` digest the user confirmed (the draft's
+        /// `processes_digest`). The file's processes are imported only when
+        /// it matches the file being applied or the site's stored trust.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trust_processes: Option<String>,
     },
     /// Write a site's current settings to `.yerd.toml` in its directory,
     /// keeping the file's `name`, services and extensions. Replies
@@ -1144,6 +1149,129 @@ pub enum Request {
     ExportProjectConfig {
         /// Site name.
         site: String,
+    },
+    /// Enumerate every site's processes with their status. Replies
+    /// [`crate::Response::SiteProcesses`]; clients filter by site.
+    ListSiteProcesses,
+    /// Start a site's processes: one by name, or with `None` warm the site's
+    /// `on_request` set (as a first request would) and start its `always`
+    /// processes. Replies [`crate::Response::Ok`].
+    StartSiteProcesses {
+        /// Site name.
+        site: String,
+        /// The process to start; `None` for the whole site.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Stop a site's processes: one by name, or with `None` every running
+    /// process on the site. Replies [`crate::Response::Ok`].
+    StopSiteProcesses {
+        /// Site name.
+        site: String,
+        /// The process to stop; `None` for the whole site.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Restart one running `daemon` process on its own, without stopping the
+    /// rest of the site's set (for a worker such as Horizon that must reload
+    /// changed code). A process that is not running is started instead.
+    /// Replies [`crate::Response::Ok`] once the new process is ready.
+    RestartSiteProcess {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+    },
+    /// Read the tail of one process's log. Replies
+    /// [`crate::Response::SiteProcessLogs`].
+    SiteProcessLogs {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+        /// How many trailing lines to return.
+        lines: u32,
+    },
+    /// Add a process definition to a site. Replies [`crate::Response::Ok`].
+    AddSiteProcess {
+        /// Site name.
+        site: String,
+        /// The new definition.
+        process: crate::SiteProcessSpec,
+    },
+    /// Replace a site's process definition, keeping its position; the new
+    /// definition may rename it. Replies [`crate::Response::Ok`].
+    UpdateSiteProcess {
+        /// Site name.
+        site: String,
+        /// The current process name.
+        name: String,
+        /// The full replacement definition.
+        process: crate::SiteProcessSpec,
+    },
+    /// Remove a process definition from a site, stopping it first. Replies
+    /// [`crate::Response::Ok`].
+    RemoveSiteProcess {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+    },
+    /// Change a site's process overrides. A `None` value keeps the current
+    /// override; a `reset_*` flag clears it so the global default applies
+    /// (the flag wins over a value sent with it). Replies
+    /// [`crate::Response::Ok`].
+    SetSiteProcessSettings {
+        /// Site name.
+        site: String,
+        /// New idle timeout override, in minutes (greater than zero).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        idle_timeout_minutes: Option<u32>,
+        /// New `wake_on_shared` override.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wake_on_shared: Option<bool>,
+        /// Clear the idle timeout override.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reset_idle_timeout: bool,
+        /// Clear the `wake_on_shared` override.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reset_wake_on_shared: bool,
+    },
+    /// Read the global site-process defaults. Replies
+    /// [`crate::Response::SiteProcessDefaults`].
+    GetSiteProcessDefaults,
+    /// Change the global site-process defaults. Fields in `reset` go back to
+    /// their built-in values first, then every provided value is applied; a
+    /// `None` value keeps the current setting. Numeric values must be greater
+    /// than zero. Replies [`crate::Response::SiteProcessDefaults`].
+    SetSiteProcessDefaults {
+        /// Idle minutes before `on_request` processes stop.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        idle_minutes: Option<u32>,
+        /// Seconds a non-navigation request is held during warm-up.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold_secs: Option<u32>,
+        /// Seconds a failed warm-up shows its error before a retry.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failure_cooldown_secs: Option<u32>,
+        /// Seconds one `run` process may take.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run_timeout_secs: Option<u32>,
+        /// Seconds a `daemon` without a readiness check must stay alive.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        alive_secs: Option<u32>,
+        /// Seconds between the stop signal and a group SIGKILL.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stop_grace_secs: Option<u32>,
+        /// Whether tunnel and LAN traffic may start processes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wake_on_shared: Option<bool>,
+        /// MiB a process log may reach before it is rotated.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        log_max_mb: Option<u32>,
+        /// Fields to restore to their built-in values.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        reset: Vec<crate::SiteProcessDefaultField>,
     },
 }
 
@@ -1330,6 +1458,17 @@ mod variant_name_pinning {
             Request::ProjectConfigDraft { .. } => {}
             Request::ApplyProjectConfig { .. } => {}
             Request::ExportProjectConfig { .. } => {}
+            Request::ListSiteProcesses => {}
+            Request::StartSiteProcesses { .. } => {}
+            Request::StopSiteProcesses { .. } => {}
+            Request::RestartSiteProcess { .. } => {}
+            Request::SiteProcessLogs { .. } => {}
+            Request::AddSiteProcess { .. } => {}
+            Request::UpdateSiteProcess { .. } => {}
+            Request::RemoveSiteProcess { .. } => {}
+            Request::SetSiteProcessSettings { .. } => {}
+            Request::GetSiteProcessDefaults => {}
+            Request::SetSiteProcessDefaults { .. } => {}
         }
     }
 
@@ -1760,9 +1899,70 @@ mod variant_name_pinning {
         pin(Request::ApplyProjectConfig {
             path: PathBuf::from("/p/acme"),
             contents: Some("php = \"8.4\"\n".into()),
+            trust_processes: Some("sha256:00".into()),
         });
         pin(Request::ExportProjectConfig {
             site: "acme".into(),
+        });
+        let spec = crate::SiteProcessSpec {
+            name: "vite".into(),
+            command: "npm run dev".into(),
+            cwd: None,
+            kind: yerd_core::site_process::ProcessKind::Daemon,
+            mode: yerd_core::site_process::ProcessMode::OnRequest,
+            readiness: None,
+            stop_signal: yerd_core::site_process::StopSignal::Term,
+            stop_grace_secs: None,
+        };
+        pin(Request::ListSiteProcesses);
+        pin(Request::StartSiteProcesses {
+            site: "app".into(),
+            name: None,
+        });
+        pin(Request::StopSiteProcesses {
+            site: "app".into(),
+            name: Some("vite".into()),
+        });
+        pin(Request::RestartSiteProcess {
+            site: "app".into(),
+            name: "horizon".into(),
+        });
+        pin(Request::SiteProcessLogs {
+            site: "app".into(),
+            name: "vite".into(),
+            lines: 50,
+        });
+        pin(Request::AddSiteProcess {
+            site: "app".into(),
+            process: spec.clone(),
+        });
+        pin(Request::UpdateSiteProcess {
+            site: "app".into(),
+            name: "vite".into(),
+            process: spec,
+        });
+        pin(Request::RemoveSiteProcess {
+            site: "app".into(),
+            name: "vite".into(),
+        });
+        pin(Request::SetSiteProcessSettings {
+            site: "app".into(),
+            idle_timeout_minutes: Some(5),
+            wake_on_shared: None,
+            reset_idle_timeout: false,
+            reset_wake_on_shared: true,
+        });
+        pin(Request::GetSiteProcessDefaults);
+        pin(Request::SetSiteProcessDefaults {
+            idle_minutes: Some(20),
+            hold_secs: None,
+            failure_cooldown_secs: None,
+            run_timeout_secs: None,
+            alive_secs: None,
+            stop_grace_secs: None,
+            wake_on_shared: None,
+            log_max_mb: None,
+            reset: vec![],
         });
     }
 

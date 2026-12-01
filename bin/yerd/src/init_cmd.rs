@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use yerd_config::{ProjectFile, ANY_SERVICE_VERSION, PROJECT_FILE_NAME};
 use yerd_core::{Domain, PhpVersion};
-use yerd_ipc::{JobState, Request, Response};
+use yerd_ipc::{JobState, Request, Response, SiteProcessSpec};
 
 use crate::transport;
 
@@ -104,23 +104,33 @@ pub async fn run(json: bool) -> ExitCode {
         }
     };
     let reply = transport::exchange(&Request::ProjectConfigDraft { path: cwd.clone() }).await;
-    let (file, exists, contents) = match draft_reply(reply) {
-        Ok(draft) => draft,
+    let info = match draft_reply(reply) {
+        Ok(info) => info,
         Err((message, code)) => return fail(json, &[], &message, code),
     };
-    if exists {
+    if info.exists {
+        let interactive = !json && io::stdin().is_terminal();
+        let trust_processes = match confirm_processes(&mut StdPrompter, &info, interactive) {
+            Ok(trust) => trust,
+            Err(e) => {
+                eprintln!("\nyerd: aborted ({e})");
+                return ExitCode::from(1);
+            }
+        };
         if !json {
-            println!("Applying {}", file.display());
+            println!("Applying {}", info.file.display());
         }
         return follow(
             Request::ApplyProjectConfig {
                 path: cwd,
                 contents: None,
+                trust_processes,
             },
             json,
         )
         .await;
     }
+    let contents = info.contents;
     if json || !io::stdin().is_terminal() {
         return fail(
             json,
@@ -151,28 +161,103 @@ pub async fn run(json: bool) -> ExitCode {
     }
 }
 
-/// The draft's `(file, exists, contents)`, or the failure message and exit
-/// code for a draft request that failed: `1` for a daemon error reply, `69`
-/// daemon down, `74` an unexpected reply or other transport error.
+/// The parts of a `ProjectConfigDraft` reply `yerd init` acts on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftInfo {
+    /// The `.yerd.toml` path.
+    pub file: PathBuf,
+    /// Whether the file exists on disk.
+    pub exists: bool,
+    /// The file's TOML text, or a rendered draft.
+    pub contents: String,
+    /// The file's `[[processes]]` definitions, in declaration order.
+    pub processes: Vec<SiteProcessSpec>,
+    /// The digest to echo once the user confirms the processes.
+    pub processes_digest: Option<String>,
+    /// Whether the site already trusts exactly these processes.
+    pub processes_trusted: bool,
+}
+
+/// The draft's [`DraftInfo`], or the failure message and exit code for a
+/// draft request that failed: `1` for a daemon error reply, `69` daemon down,
+/// `74` an unexpected reply or other transport error.
 ///
 /// # Errors
 /// The message and exit code to report.
-pub fn draft_reply(
-    reply: Result<Response, crate::ClientError>,
-) -> Result<(PathBuf, bool, String), (String, u8)> {
+pub fn draft_reply(reply: Result<Response, crate::ClientError>) -> Result<DraftInfo, (String, u8)> {
     match reply {
         Ok(Response::ProjectConfig {
             file,
             exists,
             contents,
+            project_processes,
             ..
-        }) => Ok((file, exists, contents)),
+        }) => {
+            let yerd_ipc::ProjectProcesses {
+                processes,
+                processes_digest,
+                processes_trusted,
+            } = *project_processes;
+            Ok(DraftInfo {
+                file,
+                exists,
+                contents,
+                processes,
+                processes_digest,
+                processes_trusted,
+            })
+        }
         Ok(Response::Error { message, .. }) => Err((message, 1)),
         Ok(_) => Err((
             format!("unexpected response reading {PROJECT_FILE_NAME}"),
             74,
         )),
         Err(e) => Err((e.to_string(), transport_code(&e))),
+    }
+}
+
+/// Decide whether this apply may import the file's `[[processes]]`, returning
+/// the digest to send as `trust_processes`. When the file declares processes
+/// the site does not already trust and `interactive` is set, every process is
+/// shown in full (name, kind, mode, working directory and the whole command
+/// on its own line, never truncated) before asking. A decline, a
+/// non-interactive run or an already trusted file returns `None`; the daemon
+/// then applies the rest of the file and, unless trusted, warns that the
+/// processes were skipped.
+///
+/// # Errors
+/// The prompter's I/O error, including `UnexpectedEof` when input ends.
+pub fn confirm_processes(
+    p: &mut dyn Prompter,
+    draft: &DraftInfo,
+    interactive: bool,
+) -> io::Result<Option<String>> {
+    if draft.processes.is_empty() || draft.processes_trusted || !interactive {
+        return Ok(None);
+    }
+    let Some(digest) = &draft.processes_digest else {
+        return Ok(None);
+    };
+    p.say(&format!(
+        "{PROJECT_FILE_NAME} defines {} command(s) that Yerd will run for this site as you:",
+        draft.processes.len()
+    ))?;
+    for process in &draft.processes {
+        p.say("")?;
+        p.say(&format!(
+            "  {} ({}, {}, in {})",
+            process.name,
+            process.kind.as_str(),
+            process.mode.as_str(),
+            process.cwd.as_deref().unwrap_or("the site root")
+        ))?;
+        p.say(&format!("    {}", process.command))?;
+    }
+    p.say("")?;
+    if p.confirm("Allow these commands to run for this site?", false)? {
+        Ok(Some(digest.clone()))
+    } else {
+        Ok(None)
     }
 }
 
@@ -206,6 +291,7 @@ impl WizardResult {
         Request::ApplyProjectConfig {
             path: dir,
             contents: Some(self.contents),
+            trust_processes: None,
         }
     }
 }
@@ -657,6 +743,7 @@ mod tests {
             Request::ApplyProjectConfig {
                 path: PathBuf::from("/p/acme"),
                 contents: Some("php = \"8.4\"\n".to_owned()),
+                trust_processes: None,
             }
         );
     }
@@ -720,6 +807,111 @@ mod tests {
         );
     }
 
+    fn spec(name: &str, command: &str) -> SiteProcessSpec {
+        SiteProcessSpec {
+            name: name.to_owned(),
+            command: command.to_owned(),
+            cwd: None,
+            kind: yerd_ipc::types::ProcessKind::Daemon,
+            mode: yerd_ipc::types::ProcessMode::OnRequest,
+            readiness: None,
+            stop_signal: yerd_ipc::types::StopSignal::Term,
+            stop_grace_secs: None,
+        }
+    }
+
+    fn info(processes: Vec<SiteProcessSpec>, trusted: bool) -> DraftInfo {
+        DraftInfo {
+            file: PathBuf::from("/p/.yerd.toml"),
+            exists: true,
+            contents: String::new(),
+            processes,
+            processes_digest: Some("sha256:abc".to_owned()),
+            processes_trusted: trusted,
+        }
+    }
+
+    #[test]
+    fn confirm_processes_shows_every_command_in_full() {
+        let long = format!("php artisan {}", "x".repeat(300));
+        let mut migrate = spec("migrate", "php artisan migrate --force");
+        migrate.kind = yerd_ipc::types::ProcessKind::Run;
+        migrate.cwd = Some("backend".to_owned());
+        let draft = info(vec![migrate, spec("long", &long)], false);
+        let mut p = Scripted::new(&["y"]);
+        let got = confirm_processes(&mut p, &draft, true).unwrap();
+        assert_eq!(got.as_deref(), Some("sha256:abc"));
+        assert!(
+            p.said
+                .contains(&"    php artisan migrate --force".to_owned()),
+            "{:?}",
+            p.said
+        );
+        assert!(p.said.contains(&format!("    {long}")), "{:?}", p.said);
+        assert!(
+            p.said
+                .contains(&"  migrate (run, on_request, in backend)".to_owned()),
+            "{:?}",
+            p.said
+        );
+        assert!(
+            p.said
+                .contains(&"  long (daemon, on_request, in the site root)".to_owned()),
+            "{:?}",
+            p.said
+        );
+        assert_eq!(
+            p.asked,
+            vec!["Allow these commands to run for this site?".to_owned()]
+        );
+    }
+
+    #[test]
+    fn confirm_processes_returns_none_without_consent() {
+        let cases: Vec<(DraftInfo, bool, &[&'static str], bool)> = vec![
+            (
+                info(vec![spec("vite", "npm run dev")], false),
+                true,
+                &["n"],
+                true,
+            ),
+            (
+                info(vec![spec("vite", "npm run dev")], false),
+                true,
+                &[""],
+                true,
+            ),
+            (
+                info(vec![spec("vite", "npm run dev")], false),
+                false,
+                &[],
+                false,
+            ),
+            (
+                info(vec![spec("vite", "npm run dev")], true),
+                true,
+                &[],
+                false,
+            ),
+            (info(vec![], false), true, &[], false),
+        ];
+        for (draft, interactive, answers, prompted) in cases {
+            let mut p = Scripted::new(answers);
+            let got = confirm_processes(&mut p, &draft, interactive).unwrap();
+            assert_eq!(got, None, "{draft:?} interactive={interactive}");
+            assert_eq!(!p.asked.is_empty(), prompted, "{draft:?}");
+            assert_eq!(!p.said.is_empty(), prompted, "{draft:?}");
+        }
+    }
+
+    #[test]
+    fn confirm_processes_end_of_input_aborts() {
+        let mut p = Scripted::new(&[]);
+        let draft = info(vec![spec("vite", "npm run dev")], false);
+        let err = confirm_processes(&mut p, &draft, true).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+    }
+
     #[test]
     fn draft_reply_maps_each_failure_to_a_message_and_exit_code() {
         let ok = draft_reply(Ok(Response::ProjectConfig {
@@ -728,14 +920,22 @@ mod tests {
             site: None,
             name: None,
             contents: "php = \"8.4\"\n".to_owned(),
+            project_processes: Box::new(yerd_ipc::ProjectProcesses {
+                processes: vec![spec("vite", "npm run dev")],
+                processes_digest: Some("sha256:abc".to_owned()),
+                processes_trusted: true,
+            }),
         }));
         assert_eq!(
             ok,
-            Ok((
-                PathBuf::from("/p/.yerd.toml"),
-                true,
-                "php = \"8.4\"\n".to_owned()
-            ))
+            Ok(DraftInfo {
+                file: PathBuf::from("/p/.yerd.toml"),
+                exists: true,
+                contents: "php = \"8.4\"\n".to_owned(),
+                processes: vec![spec("vite", "npm run dev")],
+                processes_digest: Some("sha256:abc".to_owned()),
+                processes_trusted: true,
+            })
         );
         let cases: Vec<(Result<Response, crate::ClientError>, &str, u8)> = vec![
             (

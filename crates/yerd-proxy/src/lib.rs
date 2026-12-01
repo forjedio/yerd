@@ -9,6 +9,7 @@
 // pervasive in proxy docs; backticking every occurrence adds noise.
 #![allow(clippy::doc_markdown)]
 
+pub mod admission;
 pub mod backend;
 pub mod client_tls;
 pub mod error;
@@ -19,6 +20,7 @@ pub mod server;
 pub mod tls;
 pub mod traits;
 
+pub use admission::{ActivityLease, Admission, AdmitRequest};
 pub use backend::Backend;
 pub use client_tls::ProxyClientTls;
 pub use error::ProxyError;

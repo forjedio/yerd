@@ -3580,6 +3580,412 @@ async fn upload_rejected_before_stdin_is_read_still_reaches_the_client() {
     let _ = tokio::time::timeout(HARNESS_TIMEOUT, fake_task).await;
 }
 
+// ─── Site-process admission gate ────────────────────────────────────
+
+type MakeAdmission = Box<dyn Fn() -> yerd_proxy::Admission + Send + Sync>;
+
+/// A resolver whose `admit` answers with whatever `make` builds, recording
+/// every [`yerd_proxy::AdmitRequest`] it sees.
+struct AdmitResolver {
+    backend: Backend,
+    make: MakeAdmission,
+    seen: std::sync::Mutex<Vec<yerd_proxy::AdmitRequest>>,
+}
+
+impl AdmitResolver {
+    fn new(backend: Backend, make: MakeAdmission) -> Arc<Self> {
+        Arc::new(Self {
+            backend,
+            make,
+            seen: std::sync::Mutex::new(Vec::new()),
+        })
+    }
+
+    fn seen(&self) -> Vec<yerd_proxy::AdmitRequest> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+#[async_trait]
+impl BackendResolver for AdmitResolver {
+    async fn backend_for(&self, _site: &Site) -> Result<Backend, ProxyError> {
+        Ok(self.backend.clone())
+    }
+
+    async fn admit(
+        &self,
+        _site: &Site,
+        request: yerd_proxy::AdmitRequest,
+    ) -> yerd_proxy::Admission {
+        self.seen.lock().unwrap().push(request);
+        (self.make)()
+    }
+}
+
+/// Counts drops, standing in for the daemon's lease guard.
+struct DropCounter(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for DropCounter {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn warming() -> MakeAdmission {
+    Box::new(|| yerd_proxy::Admission::WarmingUp {
+        retry_after: std::time::Duration::from_secs(2),
+    })
+}
+
+fn failed() -> MakeAdmission {
+    Box::new(|| yerd_proxy::Admission::Failed {
+        process: "vite".to_owned(),
+        message: "exited with 1".to_owned(),
+        log_tail: vec!["Error: <boom>".to_owned()],
+        retry_after: std::time::Duration::from_secs(10),
+    })
+}
+
+async fn gated_request(
+    addr: SocketAddr,
+    method: &str,
+    host: &str,
+    path: &str,
+    accept: &str,
+) -> (u16, hyper::HeaderMap, String) {
+    gated_request_with(addr, method, host, path, accept, &[]).await
+}
+
+async fn gated_request_with(
+    addr: SocketAddr,
+    method: &str,
+    host: &str,
+    path: &str,
+    accept: &str,
+    extra: &[(&str, &str)],
+) -> (u16, hyper::HeaderMap, String) {
+    let stream = TcpStream::connect(addr).await.unwrap();
+    let (mut sender, conn) =
+        hyper::client::conn::http1::handshake::<_, Empty<Bytes>>(TokioIo::new(stream))
+            .await
+            .unwrap();
+    tokio::spawn(async move {
+        let _ = conn.await;
+    });
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("Host", host)
+        .header("Accept", accept);
+    for (name, value) in extra {
+        builder = builder.header(*name, *value);
+    }
+    let req = builder.body(Empty::<Bytes>::new()).unwrap();
+    let resp = sender.send_request(req).await.unwrap();
+    let status = resp.status().as_u16();
+    let headers = resp.headers().clone();
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+fn cached_site_router(docroot: &std::path::Path) -> SiteRouter {
+    router_with_headers(
+        docroot,
+        vec![
+            header("Cache-Control", "public, max-age=600"),
+            header("X-Site", "yes"),
+        ],
+    )
+}
+
+/// A navigation during warm-up gets the self-refreshing loading page as a
+/// `503`, with the site's headers applied but `Cache-Control: no-store` winning
+/// over the site's own `Cache-Control`. The backend is never reached.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_warming_navigation_gets_loading_page_and_no_store() {
+    let docroot = tempfile::tempdir().unwrap();
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), warming());
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        cached_site_router(docroot.path()),
+        resolver.clone(),
+    );
+
+    let (status, headers, body) = gated_request(
+        proxy_addr,
+        "GET",
+        "portal.test",
+        "/",
+        "text/html,application/xhtml+xml",
+    )
+    .await;
+    assert_eq!(status, 503);
+    assert_single_header(&headers, "retry-after", "2");
+    assert_single_header(&headers, "cache-control", "no-store");
+    assert_single_header(&headers, "x-site", "yes");
+    assert_single_header(&headers, "content-type", "text/html; charset=utf-8");
+    assert!(body.contains("http-equiv=\"refresh\""), "{body}");
+    assert!(body.contains("portal.test"), "{body}");
+    assert_eq!(
+        resolver.seen(),
+        vec![yerd_proxy::AdmitRequest {
+            origin: yerd_core::site_process::RequestOrigin::Local,
+            navigation: true,
+        }]
+    );
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
+/// A non-navigation during warm-up (an API call, a POST) gets a short text
+/// `503` with `Retry-After`, never the HTML loading page.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_warming_api_request_gets_text_503() {
+    let docroot = tempfile::tempdir().unwrap();
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), warming());
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        cached_site_router(docroot.path()),
+        resolver.clone(),
+    );
+
+    for (method, accept) in [("GET", "application/json"), ("POST", "text/html")] {
+        let (status, headers, body) =
+            gated_request(proxy_addr, method, "portal.test", "/api", accept).await;
+        assert_eq!(status, 503, "{method}");
+        assert_single_header(&headers, "retry-after", "2");
+        assert_single_header(&headers, "cache-control", "no-store");
+        assert_single_header(&headers, "content-type", "text/plain; charset=utf-8");
+        assert!(!body.contains("<html"), "{body}");
+        assert!(body.contains("starting"), "{body}");
+    }
+    assert!(resolver.seen().iter().all(|r| !r.navigation));
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
+/// A local request to a site whose processes failed sees the process name,
+/// message and escaped log tail, as HTML for a navigation and text otherwise,
+/// and the failure is never cacheable.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_failed_local_request_shows_details_and_no_store() {
+    let docroot = tempfile::tempdir().unwrap();
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), failed());
+    let (tx_shutdown, proxy_task) =
+        spawn_route_proxy(proxy_listener, cached_site_router(docroot.path()), resolver);
+
+    let (status, headers, body) =
+        gated_request(proxy_addr, "GET", "portal.test", "/", "text/html").await;
+    assert_eq!(status, 503);
+    assert_single_header(&headers, "retry-after", "10");
+    assert_single_header(&headers, "cache-control", "no-store");
+    assert!(body.contains("<code>vite</code>"), "{body}");
+    assert!(body.contains("Error: &lt;boom&gt;"), "{body}");
+
+    let (status, headers, body) =
+        gated_request(proxy_addr, "GET", "portal.test", "/x", "application/json").await;
+    assert_eq!(status, 503);
+    assert_single_header(&headers, "cache-control", "no-store");
+    assert_eq!(
+        body,
+        "Site process vite failed to start: exited with 1\nError: <boom>\n"
+    );
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
+/// A loopback request carrying a forwarding header came through a user-run
+/// tunnel agent (`ngrok http 80`), so it is classified as `Tunnel` and its
+/// failure response carries neither the process name nor the log tail.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_failed_loopback_request_with_forwarding_header_hides_details() {
+    let docroot = tempfile::tempdir().unwrap();
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), failed());
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        cached_site_router(docroot.path()),
+        resolver.clone(),
+    );
+
+    for (header, accept) in [
+        ("X-Forwarded-For", "text/html"),
+        ("X-Forwarded-For", "application/json"),
+        ("ngrok-skip-browser-warning", "text/html"),
+    ] {
+        let (status, headers, body) = gated_request_with(
+            proxy_addr,
+            "GET",
+            "portal.test",
+            "/",
+            accept,
+            &[(header, "203.0.113.9")],
+        )
+        .await;
+        assert_eq!(status, 503, "{header}");
+        assert_single_header(&headers, "cache-control", "no-store");
+        let markup = body
+            .rsplit_once("</style>")
+            .map_or(body.as_str(), |(_, rest)| rest);
+        for secret in ["vite", "boom", "exited with 1"] {
+            assert!(!markup.contains(secret), "{header} {accept}: {markup}");
+        }
+    }
+    assert!(resolver
+        .seen()
+        .iter()
+        .all(|r| r.origin == yerd_core::site_process::RequestOrigin::Tunnel));
+    assert_eq!(resolver.seen().len(), 3);
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
+/// `Ready` serves the request normally, and the lease travelling with it is
+/// released once the request is done.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_ready_reaches_backend_and_releases_lease() {
+    let docroot = tempfile::tempdir().unwrap();
+    std::fs::write(docroot.path().join("index.php"), b"<?php").unwrap();
+    let fcgi_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let fcgi_addr = fcgi_listener.local_addr().unwrap();
+    let fake_task = tokio::spawn(run_fake_fcgi(
+        fcgi_listener,
+        b"Status: 200 OK\r\nContent-Type: text/plain\r\n\r\nwarm".to_vec(),
+        Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+    ));
+    let drops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = drops.clone();
+    let resolver = AdmitResolver::new(
+        Backend::PhpFpmTcp { addr: fcgi_addr },
+        Box::new(move || {
+            yerd_proxy::Admission::Ready(Some(yerd_proxy::ActivityLease::new(DropCounter(
+                counter.clone(),
+            ))))
+        }),
+    );
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let (tx_shutdown, proxy_task) =
+        spawn_route_proxy(proxy_listener, cached_site_router(docroot.path()), resolver);
+
+    let (status, headers, body) =
+        gated_request(proxy_addr, "GET", "portal.test", "/", "text/html").await;
+    assert_eq!(status, 200);
+    assert_eq!(body, "warm");
+    assert_single_header(&headers, "cache-control", "public, max-age=600");
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while drops.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the lease is released after the request");
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+    let _ = fake_task.await;
+}
+
+/// The loading page's poll is answered by the proxy itself once the site is
+/// ready (`204`, `x-yerd-gate: ready`), so it never reaches the app or the
+/// Insights tap, while a poll during warm-up still gets the `503`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_poll_is_answered_by_the_proxy_once_ready() {
+    let docroot = tempfile::tempdir().unwrap();
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let ready = AdmitResolver::new(
+        unreachable_backend(),
+        Box::new(|| yerd_proxy::Admission::Ready(None)),
+    );
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        cached_site_router(docroot.path()),
+        ready.clone(),
+    );
+    let (status, headers, body) = gated_request_with(
+        proxy_addr,
+        "HEAD",
+        "portal.test",
+        "/",
+        "*/*",
+        &[("X-Yerd-Gate-Poll", "1")],
+    )
+    .await;
+    assert_eq!(status, 204);
+    assert_single_header(&headers, "x-yerd-gate", "ready");
+    assert_single_header(&headers, "cache-control", "no-store");
+    assert!(body.is_empty());
+    assert_eq!(ready.seen().len(), 1);
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), warming());
+    let (tx_shutdown, proxy_task) =
+        spawn_route_proxy(proxy_listener, cached_site_router(docroot.path()), resolver);
+    let (status, headers, _) = gated_request_with(
+        proxy_addr,
+        "HEAD",
+        "portal.test",
+        "/",
+        "*/*",
+        &[("X-Yerd-Gate-Poll", "1")],
+    )
+    .await;
+    assert_eq!(status, 503);
+    assert_single_header(&headers, "x-yerd-gate", "starting");
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
+/// A request matching a path-prefix proxy rule passes the gate too: while the
+/// site warms up it gets the `503`, not a forward to the upstream.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_applies_to_proxy_rule_requests() {
+    let docroot = tempfile::tempdir().unwrap();
+    let mut router = router_with_route_rules(docroot.path(), vec![]);
+    router.set_proxy_rules(
+        "portal",
+        vec![yerd_core::ProxyRule::new(
+            "/api",
+            yerd_core::UpstreamTarget::from_url_str("http://127.0.0.1:1").unwrap(),
+        )
+        .unwrap()],
+    );
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), warming());
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(proxy_listener, router, resolver.clone());
+
+    let (status, headers, _) = gated_request(
+        proxy_addr,
+        "GET",
+        "portal.test",
+        "/api/x",
+        "application/json",
+    )
+    .await;
+    assert_eq!(status, 503);
+    assert_single_header(&headers, "cache-control", "no-store");
+    assert_eq!(resolver.seen().len(), 1);
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
 // ─── Insights request tap ───────────────────────────────────────────
 
 /// Resolver that hands the proxy an Insights [`RequestTap`].

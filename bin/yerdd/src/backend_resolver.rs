@@ -23,6 +23,8 @@ pub struct DaemonBackendResolver {
     /// so a site's front-controller default is resolved correctly (WordPress,
     /// any layout, defaults to direct script execution).
     pub wordpress_sites: Arc<RwLock<HashMap<String, bool>>>,
+    /// The daemon state, for the site-process admission gate.
+    pub state: Arc<crate::state::DaemonState>,
     /// The Insights request tap (see [`crate::insights::Insights::tap`]),
     /// handed to the proxy through [`BackendResolver::request_tap`].
     pub tap: Arc<RequestTap>,
@@ -31,15 +33,23 @@ pub struct DaemonBackendResolver {
 #[async_trait]
 impl BackendResolver for DaemonBackendResolver {
     async fn backend_for(&self, site: &yerd_core::Site) -> Result<Backend, ProxyError> {
-        let listen = {
+        let (listen, master) = {
             let mut mgr = self.php_manager.lock().await;
-            mgr.ensure(site.php())
+            let listen = mgr
+                .ensure(site.php())
                 .await
                 .map_err(|e| ProxyError::BackendResolver {
                     host: site.name().to_owned(),
                     source: Box::new(e),
-                })?
+                })?;
+            (listen, mgr.master_pid(site.php()))
         };
+        if let Some(pid) = master {
+            self.state
+                .insights
+                .observe_pool(&site.php().to_string(), pid)
+                .await;
+        }
         match listen {
             yerd_php::Listen::UnixSocket(p) => Ok(Backend::PhpFpm { socket: p }),
             yerd_php::Listen::TcpLoopback(a) => Ok(Backend::PhpFpmTcp { addr: a }),
@@ -49,6 +59,17 @@ impl BackendResolver for DaemonBackendResolver {
     async fn allows_direct_script_execution(&self, site: &yerd_core::Site) -> bool {
         let is_wordpress = self.is_wordpress(site).await;
         !site.uses_front_controller(is_wordpress)
+    }
+
+    async fn admit(
+        &self,
+        site: &yerd_core::Site,
+        request: yerd_proxy::AdmitRequest,
+    ) -> yerd_proxy::Admission {
+        self.state
+            .site_processes
+            .admit(&self.state, site.name(), request)
+            .await
     }
 
     async fn is_wordpress(&self, site: &yerd_core::Site) -> bool {
@@ -73,11 +94,12 @@ mod tests {
 
     fn resolver(wordpress_sites: HashMap<String, bool>) -> DaemonBackendResolver {
         let tmp = tempfile::tempdir().unwrap();
-        let state = crate::test_support::state_in(tmp.path());
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
         DaemonBackendResolver {
             php_manager: state.php_manager.clone(),
             wordpress_sites: Arc::new(RwLock::new(wordpress_sites)),
             tap: state.insights.tap.clone(),
+            state,
         }
     }
 

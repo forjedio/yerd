@@ -517,6 +517,16 @@ where
         }
     }
 
+    /// The FPM master pid of the pool for `v`, if it is running. A new pid
+    /// after a previous one means the pool was restarted.
+    #[must_use]
+    pub fn master_pid(&self, v: PhpVersion) -> Option<u32> {
+        match self.pools.get(&v)?.state {
+            PoolState::Running { pid } => Some(pid),
+            _ => None,
+        }
+    }
+
     /// Report a live snapshot of every supervised pool.
     ///
     /// Read-only intent, but takes `&mut self` because liveness uses

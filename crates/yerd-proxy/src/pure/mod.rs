@@ -11,3 +11,4 @@ pub mod route_rules;
 pub mod try_files;
 pub mod tunnel;
 pub mod unbound;
+pub mod warmup;

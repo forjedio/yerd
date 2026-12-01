@@ -225,6 +225,8 @@ yerd php pool unset 8.4 max_children
 The default is **16** and the accepted range is **1 to 1024**. Yerd runs each
 pool in FPM's `ondemand` mode, so workers are spawned as requests arrive rather
 than preallocated: raising the ceiling costs nothing while the pool is idle.
+An idle worker is kept for ten minutes before it exits, so pages reloaded during
+a working session reuse a warm worker.
 Raise it when requests start queueing behind long-running work - queue workers,
 parallel test runs, or many open browser tabs against the same site.
 

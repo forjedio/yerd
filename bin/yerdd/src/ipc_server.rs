@@ -114,9 +114,11 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
             crate::insights::set_enabled(state, &site, enabled).await
         }
         Request::JobCancel { job_id } => state.jobs.cancel(&job_id).await,
-        Request::ApplyProjectConfig { path, contents } => {
-            crate::project_file::start_apply(path, contents, state.clone()).await
-        }
+        Request::ApplyProjectConfig {
+            path,
+            contents,
+            trust_processes,
+        } => crate::project_file::start_apply(path, contents, trust_processes, state.clone()).await,
         other => {
             let target = crate::project_file::sync_target(&other);
             let resp = dispatch(other, state).await;
@@ -218,7 +220,35 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         | Request::AddRouteRule { .. }
         | Request::RemoveRouteRule { .. }
         | Request::SetResponseHeader { .. }
-        | Request::RemoveResponseHeader { .. } => handle_mutation(req, state).await,
+        | Request::RemoveResponseHeader { .. }
+        | Request::AddSiteProcess { .. }
+        | Request::UpdateSiteProcess { .. }
+        | Request::RemoveSiteProcess { .. }
+        | Request::SetSiteProcessSettings { .. } => handle_mutation(req, state).await,
+        Request::SetSiteProcessDefaults { .. } => match handle_mutation(req, state).await {
+            Response::Ok => site_process_defaults(state).await,
+            other => other,
+        },
+        Request::GetSiteProcessDefaults => site_process_defaults(state).await,
+        Request::ListSiteProcesses => state.site_processes.list().await,
+        Request::StartSiteProcesses { site, name } => {
+            state
+                .site_processes
+                .start(state, &site, name.as_deref())
+                .await
+        }
+        Request::StopSiteProcesses { site, name } => {
+            state
+                .site_processes
+                .stop(state, &site, name.as_deref())
+                .await
+        }
+        Request::RestartSiteProcess { site, name } => {
+            state.site_processes.restart(state, &site, &name).await
+        }
+        Request::SiteProcessLogs { site, name, lines } => {
+            state.site_processes.logs(state, &site, &name, lines).await
+        }
         Request::AddProxy { .. }
         | Request::AddProxyRule { .. }
         | Request::UpdateProxy { .. }
@@ -3286,6 +3316,7 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     *state.framework_sites.write().await = candidate_framework;
     drop(cfg_guard);
     crate::tunnel::rebuild_routes(state).await;
+    crate::site_processes::reconcile(state, crate::site_processes::Launch::Now).await;
 
     state.watch_dirty.notify_one();
 
@@ -3297,6 +3328,15 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
 
     tracing::info!(summary = %applied.summary, "applied mutation");
     Response::Ok
+}
+
+/// The global site-process defaults in effect, with the built-in values.
+async fn site_process_defaults(state: &DaemonState) -> Response {
+    let defaults = state.config.lock().await.site_process_defaults;
+    Response::SiteProcessDefaults {
+        defaults,
+        built_in: yerd_ipc::SiteProcessDefaults::default(),
+    }
 }
 
 /// The candidate routing for a mutated config, with a duplicate site name
@@ -4949,6 +4989,165 @@ Subject: Captured\r\n\r\nhi\r\n";
                 .map(|r| r.site.as_str()),
             Some("blog")
         );
+    }
+
+    #[allow(clippy::too_many_lines)]
+    #[tokio::test]
+    async fn site_process_requests_mutate_config_and_reach_the_registry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let docroot = tmp.path().join("blog");
+        std::fs::create_dir_all(&docroot).unwrap();
+        let state = state_in(tmp.path());
+        let linked = dispatch(
+            Request::Link {
+                name: "blog".into(),
+                path: docroot,
+            },
+            &state,
+        )
+        .await;
+        assert!(matches!(linked, Response::Ok), "got {linked:?}");
+        let vite = yerd_ipc::SiteProcessSpec {
+            name: "vite".into(),
+            command: "npm run dev".into(),
+            cwd: None,
+            kind: yerd_ipc::types::ProcessKind::Daemon,
+            mode: yerd_ipc::types::ProcessMode::OnRequest,
+            readiness: Some(yerd_ipc::types::Readiness::Tcp(5173)),
+            stop_signal: yerd_ipc::types::StopSignal::Term,
+            stop_grace_secs: None,
+        };
+        let added = dispatch(
+            Request::AddSiteProcess {
+                site: "blog".into(),
+                process: vite.clone(),
+            },
+            &state,
+        )
+        .await;
+        assert!(matches!(added, Response::Ok), "got {added:?}");
+
+        let Response::SiteProcesses { sites } = dispatch(Request::ListSiteProcesses, &state).await
+        else {
+            panic!("expected SiteProcesses");
+        };
+        assert_eq!(sites.len(), 1);
+        assert_eq!(sites[0].site, "blog");
+        assert_eq!(sites[0].processes[0].spec, vite);
+        assert_eq!(sites[0].idle_timeout_minutes, 15);
+
+        let set = dispatch(
+            Request::SetSiteProcessDefaults {
+                idle_minutes: Some(3),
+                hold_secs: None,
+                failure_cooldown_secs: None,
+                run_timeout_secs: None,
+                alive_secs: None,
+                stop_grace_secs: None,
+                wake_on_shared: None,
+                log_max_mb: None,
+                reset: Vec::new(),
+            },
+            &state,
+        )
+        .await;
+        let Response::SiteProcessDefaults { defaults, built_in } = set else {
+            panic!("expected SiteProcessDefaults, got {set:?}");
+        };
+        assert_eq!(defaults.idle_minutes, 3);
+        assert_eq!(built_in, yerd_ipc::SiteProcessDefaults::default());
+        assert!(matches!(
+            dispatch(Request::GetSiteProcessDefaults, &state).await,
+            Response::SiteProcessDefaults { defaults, .. } if defaults.idle_minutes == 3
+        ));
+        let Response::SiteProcesses { sites } = dispatch(Request::ListSiteProcesses, &state).await
+        else {
+            panic!("expected SiteProcesses");
+        };
+        assert_eq!(sites[0].idle_timeout_minutes, 3);
+        assert_eq!(sites[0].idle_timeout_override, None);
+
+        assert!(matches!(
+            dispatch(
+                Request::SetSiteProcessSettings {
+                    site: "blog".into(),
+                    idle_timeout_minutes: Some(0),
+                    wake_on_shared: None,
+                    reset_idle_timeout: false,
+                    reset_wake_on_shared: false,
+                },
+                &state,
+            )
+            .await,
+            Response::Error {
+                code: ErrorCode::InvalidSetting,
+                ..
+            }
+        ));
+        assert!(matches!(
+            dispatch(
+                Request::SetSiteProcessDefaults {
+                    idle_minutes: None,
+                    hold_secs: Some(0),
+                    failure_cooldown_secs: None,
+                    run_timeout_secs: None,
+                    alive_secs: None,
+                    stop_grace_secs: None,
+                    wake_on_shared: None,
+                    log_max_mb: None,
+                    reset: Vec::new(),
+                },
+                &state,
+            )
+            .await,
+            Response::Error {
+                code: ErrorCode::InvalidSetting,
+                ..
+            }
+        ));
+
+        assert!(matches!(
+            dispatch(
+                Request::SiteProcessLogs {
+                    site: "blog".into(),
+                    name: "vite".into(),
+                    lines: 10,
+                },
+                &state,
+            )
+            .await,
+            Response::SiteProcessLogs { lines } if lines.is_empty()
+        ));
+        assert!(matches!(
+            dispatch(
+                Request::StartSiteProcesses {
+                    site: "ghost".into(),
+                    name: None,
+                },
+                &state,
+            )
+            .await,
+            Response::Error {
+                code: ErrorCode::NotFound,
+                ..
+            }
+        ));
+
+        let removed = dispatch(
+            Request::RemoveSiteProcess {
+                site: "blog".into(),
+                name: "vite".into(),
+            },
+            &state,
+        )
+        .await;
+        assert!(matches!(removed, Response::Ok), "got {removed:?}");
+        let Response::SiteProcesses { sites } = dispatch(Request::ListSiteProcesses, &state).await
+        else {
+            panic!("expected SiteProcesses");
+        };
+        assert!(sites.is_empty());
+        state.site_processes.shutdown().await;
     }
 
     #[tokio::test]

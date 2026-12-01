@@ -166,6 +166,26 @@ describe("useInsights", () => {
     expect(i.pausedSites.value).toEqual([]);
   });
 
+  it("keeps a resumed site paused until the status shows it recording", async () => {
+    const i = await setup();
+    await i.pause();
+    const stub = invokeMock.getMockImplementation();
+    let releaseStatus: () => void = () => {};
+    invokeMock.mockImplementation((cmd: string, args?: { site: string; enabled: boolean }) => {
+      if (cmd !== "insights_status") return stub?.(cmd, args);
+      return new Promise((resolve) => {
+        releaseStatus = () => resolve(stub?.(cmd, args));
+      });
+    });
+    const resuming = i.setEnabled(true);
+    await flushPromises();
+    expect(i.pausedSites.value).toEqual(["blog"]);
+    releaseStatus();
+    await resuming;
+    expect(i.pausedSites.value).toEqual([]);
+    expect(i.recording()).toBe(true);
+  });
+
   it("keeps polling while the open site is paused", async () => {
     const i = await setup();
     await i.pause();

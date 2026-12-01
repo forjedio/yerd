@@ -13,12 +13,23 @@ vi.mock("@tauri-apps/api/path", () => ({
 import {
   addDomain,
   addRouteRule,
+  addSiteProcess,
   bucketStats,
   createBucket,
   dropBucket,
   listBuckets,
   s3Credentials,
   applyProjectConfig,
+  getSiteProcessDefaults,
+  listSiteProcesses,
+  removeSiteProcess,
+  setSiteProcessDefaults,
+  setSiteProcessSettings,
+  siteProcessLogs,
+  startSiteProcesses,
+  stopSiteProcesses,
+  restartSiteProcess,
+  updateSiteProcess,
   exportProjectConfig,
   projectConfigDraft,
   suggestSiteName,
@@ -434,10 +445,47 @@ describe("project file commands", () => {
     contents: 'name = "acme"\n',
   };
 
+  const noProcesses = { processes: [], processes_digest: null, processes_trusted: false };
+
   it("projectConfigDraft sends the path and unwraps the reply", async () => {
     invokeMock.mockResolvedValue({ type: "project_config", ...config });
-    await expect(projectConfigDraft("/code/acme")).resolves.toEqual(config);
+    await expect(projectConfigDraft("/code/acme")).resolves.toEqual({ ...config, ...noProcesses });
     expect(invokeMock).toHaveBeenCalledWith("project_config_draft", { path: "/code/acme" });
+  });
+
+  it("projectConfigDraft copies the file's processes and trust", async () => {
+    const processes = [
+      {
+        name: "vite",
+        command: "npm run dev",
+        kind: "daemon",
+        mode: "on_request",
+        readiness: { tcp: 5173 },
+        stop_signal: "term",
+      },
+    ];
+    invokeMock.mockResolvedValue({
+      type: "project_config",
+      ...config,
+      processes,
+      processes_digest: "sha256:abc",
+      processes_trusted: true,
+    });
+    await expect(projectConfigDraft("/code/acme")).resolves.toEqual({
+      ...config,
+      processes,
+      processes_digest: "sha256:abc",
+      processes_trusted: true,
+    });
+  });
+
+  it("applyProjectConfig passes the confirmed digest", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j9" });
+    await applyProjectConfig("/code/acme", "sha256:abc");
+    expect(invokeMock).toHaveBeenCalledWith("apply_project_config", {
+      path: "/code/acme",
+      trustProcesses: "sha256:abc",
+    });
   });
 
   it("suggestSiteName sends the folder name and returns the reply", async () => {
@@ -449,12 +497,12 @@ describe("project file commands", () => {
   it("applyProjectConfig returns the job id", async () => {
     invokeMock.mockResolvedValue({ type: "job_started", job_id: "j9" });
     await expect(applyProjectConfig("/code/acme")).resolves.toBe("j9");
-    expect(invokeMock).toHaveBeenCalledWith("apply_project_config", { path: "/code/acme" });
+    expect(invokeMock.mock.calls[0]).toEqual(["apply_project_config", { path: "/code/acme" }]);
   });
 
   it("exportProjectConfig sends the site name", async () => {
     invokeMock.mockResolvedValue({ type: "project_config", ...config });
-    await expect(exportProjectConfig("acme")).resolves.toEqual(config);
+    await expect(exportProjectConfig("acme")).resolves.toEqual({ ...config, ...noProcesses });
     expect(invokeMock).toHaveBeenCalledWith("export_project_config", { site: "acme" });
   });
 
@@ -468,6 +516,138 @@ describe("project file commands", () => {
   it("rejects an unexpected reply", async () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await expect(applyProjectConfig("/code/acme")).rejects.toBeInstanceOf(IpcError);
+  });
+});
+
+describe("site process commands", () => {
+  const spec = {
+    name: "vite",
+    command: "npm run dev",
+    kind: "daemon" as const,
+    mode: "on_request" as const,
+    readiness: { tcp: 5173 },
+    stop_signal: "term" as const,
+  };
+  const defaults = {
+    idle_minutes: 15,
+    hold_secs: 30,
+    failure_cooldown_secs: 10,
+    run_timeout_secs: 600,
+    alive_secs: 3,
+    stop_grace_secs: 10,
+    wake_on_shared: true,
+    log_max_mb: 10,
+  };
+
+  it("listSiteProcesses unwraps the sites", async () => {
+    const entry = {
+      site: "acme",
+      idle_timeout_minutes: 15,
+      wake_on_shared: true,
+      phase: "cold",
+      processes: [],
+    };
+    invokeMock.mockResolvedValue({ type: "site_processes", sites: [entry] });
+    await expect(listSiteProcesses()).resolves.toEqual([entry]);
+    expect(invokeMock).toHaveBeenCalledWith("list_site_processes", undefined);
+  });
+
+  it("start and stop send the site and an optional name", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await startSiteProcesses("acme");
+    await startSiteProcesses("acme", "vite");
+    await stopSiteProcesses("acme");
+    await stopSiteProcesses("acme", "vite");
+    expect(invokeMock.mock.calls).toEqual([
+      ["start_site_processes", { site: "acme", name: null }],
+      ["start_site_processes", { site: "acme", name: "vite" }],
+      ["stop_site_processes", { site: "acme", name: null }],
+      ["stop_site_processes", { site: "acme", name: "vite" }],
+    ]);
+  });
+
+  it("restart sends the site and process name", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await restartSiteProcess("acme", "horizon");
+    expect(invokeMock).toHaveBeenCalledWith("restart_site_process", { site: "acme", name: "horizon" });
+  });
+
+  it("start surfaces process_start_failed", async () => {
+    invokeMock.mockResolvedValue({ type: "error", code: "process_start_failed", message: "vite exited" });
+    await expect(startSiteProcesses("acme")).rejects.toMatchObject({ code: "process_start_failed" });
+  });
+
+  it("siteProcessLogs unwraps the lines", async () => {
+    invokeMock.mockResolvedValue({ type: "site_process_logs", lines: ["a", "b"] });
+    await expect(siteProcessLogs("acme", "vite", 200)).resolves.toEqual(["a", "b"]);
+    expect(invokeMock).toHaveBeenCalledWith("site_process_logs", { site: "acme", name: "vite", lines: 200 });
+  });
+
+  it("add, update and remove send the definition", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await addSiteProcess("acme", spec);
+    await updateSiteProcess("acme", "vite", { ...spec, name: "web" });
+    await removeSiteProcess("acme", "web");
+    expect(invokeMock.mock.calls).toEqual([
+      ["add_site_process", { site: "acme", process: spec }],
+      ["update_site_process", { site: "acme", name: "vite", process: { ...spec, name: "web" } }],
+      ["remove_site_process", { site: "acme", name: "web" }],
+    ]);
+  });
+
+  it("setSiteProcessSettings sends values and reset flags", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setSiteProcessSettings("acme", { idleTimeoutMinutes: 5 });
+    await setSiteProcessSettings("acme", { resetWakeOnShared: true });
+    expect(invokeMock.mock.calls).toEqual([
+      [
+        "set_site_process_settings",
+        {
+          site: "acme",
+          idleTimeoutMinutes: 5,
+          wakeOnShared: null,
+          resetIdleTimeout: false,
+          resetWakeOnShared: false,
+        },
+      ],
+      [
+        "set_site_process_settings",
+        {
+          site: "acme",
+          idleTimeoutMinutes: null,
+          wakeOnShared: null,
+          resetIdleTimeout: false,
+          resetWakeOnShared: true,
+        },
+      ],
+    ]);
+  });
+
+  it("getSiteProcessDefaults unwraps defaults and built-ins", async () => {
+    invokeMock.mockResolvedValue({ type: "site_process_defaults", defaults, built_in: defaults });
+    await expect(getSiteProcessDefaults()).resolves.toEqual({ defaults, built_in: defaults });
+    expect(invokeMock).toHaveBeenCalledWith("get_site_process_defaults", undefined);
+  });
+
+  it("setSiteProcessDefaults sends the patch and the reset list", async () => {
+    invokeMock.mockResolvedValue({ type: "site_process_defaults", defaults, built_in: defaults });
+    await setSiteProcessDefaults({ idle_minutes: 20, wake_on_shared: false, log_max_mb: 25 }, ["hold_secs"]);
+    expect(invokeMock).toHaveBeenCalledWith("set_site_process_defaults", {
+      idleMinutes: 20,
+      holdSecs: null,
+      failureCooldownSecs: null,
+      runTimeoutSecs: null,
+      aliveSecs: null,
+      stopGraceSecs: null,
+      wakeOnShared: false,
+      logMaxMb: 25,
+      reset: ["hold_secs"],
+    });
+  });
+
+  it("setSiteProcessDefaults rejects an unexpected reply", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(setSiteProcessDefaults({})).rejects.toBeInstanceOf(IpcError);
   });
 });
 

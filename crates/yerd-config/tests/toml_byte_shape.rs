@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 35\n"),
-        "expected first line `version = 35`; got: {s}"
+        s.starts_with("version = 36\n"),
+        "expected first line `version = 36`; got: {s}"
     );
 }
 
@@ -974,6 +974,124 @@ fn populated_parked_claims_emit_under_parked_and_round_trip() {
     assert_eq!(Config::from_toml(&s).unwrap(), c);
 }
 
+fn site_process(
+    name: &str,
+    command: &str,
+    kind: yerd_core::site_process::ProcessKind,
+    readiness: Option<yerd_core::site_process::Readiness>,
+) -> yerd_core::site_process::SiteProcess {
+    yerd_core::site_process::SiteProcess::new(
+        name,
+        command,
+        None,
+        kind,
+        yerd_core::site_process::ProcessMode::OnRequest,
+        readiness,
+        yerd_core::site_process::StopSignal::Term,
+        None,
+    )
+    .unwrap()
+}
+
+#[test]
+fn default_config_emits_no_site_process_tables() {
+    let s = Config::default().to_toml().unwrap();
+    assert!(!s.contains("site_process"), "got: {s}");
+}
+
+#[test]
+fn populated_site_processes_emit_last_with_defaults_omitted() {
+    use yerd_config::SiteProcessesConfigEntry;
+    use yerd_core::site_process::{
+        ProcessKind, ProcessMode, Readiness, SiteProcess, SiteProcessSet, StopSignal,
+    };
+    let mut c = Config::default();
+    c.linked
+        .push(Site::linked("app", "/srv/app", PhpVersion::new(8, 3)).unwrap());
+    c.favourites.sites.insert("app".to_string());
+    let vite = SiteProcess::new(
+        "vite",
+        "npm run dev",
+        Some("frontend"),
+        ProcessKind::Daemon,
+        ProcessMode::Always,
+        Some(Readiness::Tcp(5173)),
+        StopSignal::Int,
+        Some(5),
+    )
+    .unwrap();
+    c.site_processes.linked.insert(
+        "app".to_string(),
+        SiteProcessesConfigEntry {
+            set: SiteProcessSet::new(
+                Some(5),
+                Some(false),
+                vec![
+                    site_process("migrate", "php artisan migrate", ProcessKind::Run, None),
+                    vite,
+                ],
+            )
+            .unwrap(),
+            project_trust: Some("sha256:abc".to_string()),
+        },
+    );
+    c.site_processes.parked.insert(
+        "/srv/blog".to_string(),
+        SiteProcessesConfigEntry {
+            set: SiteProcessSet::new(
+                None,
+                None,
+                vec![site_process(
+                    "horizon",
+                    "php artisan horizon",
+                    ProcessKind::Daemon,
+                    None,
+                )],
+            )
+            .unwrap(),
+            project_trust: None,
+        },
+    );
+    c.site_processes.parked.insert(
+        "/srv/empty".to_string(),
+        SiteProcessesConfigEntry::default(),
+    );
+    let s = c.to_toml().unwrap();
+    let favourites_at = s.find("\n[favourites]\n").expect("[favourites] present");
+    let processes_at = s
+        .find("\n[site_processes.linked.app]\n")
+        .expect("[site_processes] present");
+    assert!(favourites_at < processes_at, "got: {s}");
+    assert!(!s.contains("/srv/empty"), "empty entry pruned: {s}");
+    assert!(
+        s.ends_with(concat!(
+            "\n[site_processes.linked.app]\n",
+            "idle_timeout = 5\n",
+            "wake_on_shared = false\n",
+            "project_trust = \"sha256:abc\"\n",
+            "\n[[site_processes.linked.app.processes]]\n",
+            "name = \"migrate\"\n",
+            "command = \"php artisan migrate\"\n",
+            "kind = \"run\"\n",
+            "\n[[site_processes.linked.app.processes]]\n",
+            "name = \"vite\"\n",
+            "command = \"npm run dev\"\n",
+            "cwd = \"frontend\"\n",
+            "mode = \"always\"\n",
+            "stop_signal = \"int\"\n",
+            "stop_grace = 5\n",
+            "\n[site_processes.linked.app.processes.ready]\n",
+            "tcp = 5173\n",
+            "\n[[site_processes.parked.\"/srv/blog\".processes]]\n",
+            "name = \"horizon\"\n",
+            "command = \"php artisan horizon\"\n",
+        )),
+        "got: {s}"
+    );
+    c.site_processes.parked.remove("/srv/empty");
+    assert_eq!(Config::from_toml(&s).unwrap(), c);
+}
+
 #[test]
 fn default_config_emits_no_dumps_or_insights_table() {
     let s = Config::default().to_toml().unwrap();
@@ -991,6 +1109,33 @@ fn dumps_capture_off_emits_explicit_false() {
         "got: {s}"
     );
     assert_eq!(Config::from_toml(&s).unwrap(), c);
+}
+
+#[test]
+fn site_process_defaults_emit_only_changed_keys() {
+    use yerd_core::site_process::SiteProcessDefaults;
+    let mut c = Config::default();
+    c.site_process_defaults = SiteProcessDefaults::default();
+    assert!(!c.to_toml().unwrap().contains("site_process_defaults"));
+    c.site_process_defaults.hold_secs = 45;
+    c.site_process_defaults.wake_on_shared = false;
+    c.site_process_defaults.log_max_mb = 50;
+    let s = c.to_toml().unwrap();
+    assert!(
+        s.ends_with(
+            "\n[site_process_defaults]\nhold_secs = 45\nwake_on_shared = false\nlog_max_mb = 50\n"
+        ),
+        "got: {s}"
+    );
+    assert_eq!(Config::from_toml(&s).unwrap(), c);
+    c.site_process_defaults.hold_secs = 30;
+    c.site_process_defaults.wake_on_shared = true;
+    c.site_process_defaults.log_max_mb = 10;
+    assert_eq!(
+        c.to_toml().unwrap(),
+        Config::default().to_toml().unwrap(),
+        "resetting every default returns to a byte-identical config"
+    );
 }
 
 #[test]

@@ -597,3 +597,106 @@ async fn static_file_under_the_served_root_is_served() {
     assert!(h.captured.lock().await.is_empty());
     h.stop().await;
 }
+
+type MakeAdmission = Box<dyn Fn() -> yerd_proxy::Admission + Send + Sync>;
+
+/// A resolver whose `admit` answers with whatever `make` builds, recording
+/// every request it sees.
+struct AdmitResolver {
+    make: MakeAdmission,
+    seen: std::sync::Mutex<Vec<yerd_proxy::AdmitRequest>>,
+}
+
+#[async_trait]
+impl BackendResolver for AdmitResolver {
+    async fn backend_for(&self, _site: &Site) -> Result<Backend, ProxyError> {
+        Ok(Backend::PhpFpmTcp {
+            addr: "127.0.0.1:1".parse().unwrap(),
+        })
+    }
+
+    async fn admit(
+        &self,
+        _site: &Site,
+        request: yerd_proxy::AdmitRequest,
+    ) -> yerd_proxy::Admission {
+        self.seen.lock().unwrap().push(request);
+        (self.make)()
+    }
+}
+
+async fn start_gated_tunnel(
+    site: Site,
+    resolver: Arc<AdmitResolver>,
+) -> (SocketAddr, oneshot::Sender<()>, tokio::task::JoinHandle<()>) {
+    let mut router = SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()));
+    let site_name = site.name().to_owned();
+    router.insert(site).unwrap();
+    let router = Arc::new(tokio::sync::RwLock::new(router));
+    let route_map: SharedTunnelRoutes = Arc::new(tokio::sync::RwLock::new(HashMap::from([(
+        PUBLIC_HOST.to_owned(),
+        TunnelRoute {
+            site: site_name,
+            password: None,
+        },
+    )])));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let binding = TunnelBinding {
+        listener,
+        routes: route_map,
+        public_url_prepend: None,
+    };
+    let (tx, rx) = oneshot::channel::<()>();
+    let task = tokio::spawn(async move {
+        let _ = ProxyServer::serve_tunnel(
+            binding,
+            router,
+            resolver,
+            Arc::new(AtomicBool::new(true)),
+            test_client_tls(),
+            async move {
+                let _ = rx.await;
+            },
+        )
+        .await;
+    });
+    (addr, tx, task)
+}
+
+/// Tunnelled requests reach the gate as `RequestOrigin::Tunnel`, and a failed
+/// warm-up answers them with a generic `503` that carries neither the process
+/// name nor any log line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tunnel_gate_uses_tunnel_origin_and_hides_failure_details() {
+    let root = tempfile::tempdir().unwrap();
+    let resolver = Arc::new(AdmitResolver {
+        make: Box::new(|| yerd_proxy::Admission::Failed {
+            process: "horizon-worker".to_owned(),
+            message: "exited with 1".to_owned(),
+            log_tail: vec!["SQLSTATE secret-dsn".to_owned()],
+            retry_after: std::time::Duration::from_secs(10),
+        }),
+        seen: std::sync::Mutex::new(Vec::new()),
+    });
+    let (addr, tx, task) =
+        start_gated_tunnel(site("app", root.path().to_path_buf()), resolver.clone()).await;
+
+    let reply = get(addr, PUBLIC_HOST, "/", None).await;
+    assert_eq!(reply.status, 503);
+    assert_eq!(reply.headers["cache-control"], "no-store");
+    assert_eq!(reply.headers["retry-after"], "10");
+    let body = String::from_utf8_lossy(&reply.body);
+    for secret in ["horizon-worker", "SQLSTATE", "secret-dsn", "exited with 1"] {
+        assert!(!body.contains(secret), "{body}");
+    }
+    let seen = resolver.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(
+        seen[0].origin,
+        yerd_core::site_process::RequestOrigin::Tunnel
+    );
+
+    let _ = tx.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;
+}
