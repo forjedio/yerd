@@ -5075,6 +5075,17 @@ fn request_start_stop_site_processes_byte_shape() {
 }
 
 #[test]
+fn request_restart_site_process_byte_shape() {
+    assert_request_shape(
+        &Request::RestartSiteProcess {
+            site: "app".into(),
+            name: "horizon".into(),
+        },
+        r#"{"type":"restart_site_process","site":"app","name":"horizon"}"#,
+    );
+}
+
+#[test]
 fn request_site_process_logs_byte_shape() {
     assert_request_shape(
         &Request::SiteProcessLogs {

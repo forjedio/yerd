@@ -5,6 +5,7 @@ import type {
   ProcessRunState,
   Readiness,
   SiteProcessPhase,
+  SiteProcessSpec,
   StopSignal,
 } from "@/ipc/types";
 
@@ -91,3 +92,41 @@ export function readinessLabel(readiness: Readiness | undefined): string | null 
   if ("file" in readiness) return `file ${readiness.file}`;
   return `after ${readiness.delay}s`;
 }
+
+/** A common process the add dialog offers as a starting point. */
+export interface ProcessPreset {
+  id: string;
+  label: string;
+  spec: SiteProcessSpec;
+}
+
+/**
+ * Starting points for the add dialog. Picking one fills the form, and every
+ * field stays editable. Vite waits for `public/hot`, which Laravel's Vite
+ * plugin writes once the dev server is listening.
+ *
+ * Horizon and `queue:work` treat SIGTERM as "finish the current job, then
+ * exit", and Horizon waits up to its longest supervisor `timeout` for that.
+ * Both default to 60 seconds, so their stop grace covers it with some margin
+ * rather than killing a job part way through. An idle worker still exits at
+ * once.
+ */
+function preset(id: string, label: string, command: string, extra: Partial<SiteProcessSpec> = {}): ProcessPreset {
+  return {
+    id,
+    label,
+    spec: { name: id, command, kind: "daemon", mode: "on_request", stop_signal: "term", ...extra },
+  };
+}
+
+/** Stop grace for queue workers: Laravel's 60-second default job timeout plus margin. */
+export const QUEUE_STOP_GRACE_SECS = 70;
+
+export const PROCESS_PRESETS: readonly ProcessPreset[] = [
+  preset("vite", "Vite", "npm run dev", { readiness: { file: "public/hot" } }),
+  preset("horizon", "Horizon", "php artisan horizon", { stop_grace_secs: QUEUE_STOP_GRACE_SECS }),
+  preset("queue", "Queue worker", "php artisan queue:work", { stop_grace_secs: QUEUE_STOP_GRACE_SECS }),
+  preset("schedule", "Scheduler", "php artisan schedule:work"),
+  preset("reverb", "Reverb", "php artisan reverb:start"),
+  preset("migrate", "Migrations", "php artisan migrate --force", { kind: "run" }),
+];

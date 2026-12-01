@@ -143,7 +143,7 @@ pub struct ExtSummary {
     pub duration_us: u64,
     /// FPM worker pid.
     pub worker_pid: u64,
-    /// Requests this worker has handled, this one included; `1` is a cold start.
+    /// Requests this worker has handled, this one included.
     pub worker_requests: u64,
     /// Matched route.
     pub route: Option<ExtRoute>,

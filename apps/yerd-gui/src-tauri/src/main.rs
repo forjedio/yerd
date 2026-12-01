@@ -100,6 +100,7 @@ fn main() {
             commands::list_site_processes,
             commands::start_site_processes,
             commands::stop_site_processes,
+            commands::restart_site_process,
             commands::site_process_logs,
             commands::add_site_process,
             commands::update_site_process,

@@ -394,6 +394,7 @@ fn detail_is_capped() {
 #[test]
 fn cold_request_is_listed_but_not_in_latency() {
     let mut a = Aggregator::new();
+    a.note_pool_started("8.3");
     a.on_sample(sample("cold", true, 900_000), T0);
     a.on_frame(summary("cold", 1, 1, 1), T0);
     a.on_sample(sample("warm", true, 10_000), T0);
@@ -406,6 +407,41 @@ fn cold_request_is_listed_but_not_in_latency() {
     assert!(p50 < 20.0, "{p50}");
     let summary = rows.iter().find(|r| r.id == "cold").unwrap().to_summary();
     assert!(summary.cold);
+}
+
+#[test]
+fn only_the_first_request_after_a_pool_start_is_cold() {
+    let cases: [(&str, Option<&str>, u64, bool); 4] = [
+        ("fresh worker, no pool start", None, 1, false),
+        ("fresh worker after pool start", Some("8.3"), 1, true),
+        ("reused worker after pool start", Some("8.3"), 4, false),
+        ("other version's pool started", Some("8.4"), 1, false),
+    ];
+    for (name, started, worker_requests, cold) in cases {
+        let mut a = Aggregator::new();
+        if let Some(php) = started {
+            a.note_pool_started(php);
+        }
+        a.on_sample(sample("r", true, 10_000), T0);
+        a.on_frame(summary("r", 1, 1, worker_requests), T0);
+        assert_eq!(only(&a, T0).cold, cold, "{name}");
+    }
+}
+
+#[test]
+fn a_pool_start_marks_one_request_cold() {
+    let mut a = Aggregator::new();
+    a.note_pool_started("8.3");
+    a.on_sample(sample("untraced", false, 10_000), T0);
+    for id in ["first", "second"] {
+        a.on_sample(sample(id, true, 10_000), T0);
+        a.on_frame(summary(id, 1, 1, 1), T0);
+    }
+    let rows = listed(&a, T0);
+    let cold = |id: &str| rows.iter().find(|r| r.id == id).unwrap().cold;
+    assert!(!cold("untraced"));
+    assert!(cold("first"));
+    assert!(!cold("second"));
 }
 
 #[test]

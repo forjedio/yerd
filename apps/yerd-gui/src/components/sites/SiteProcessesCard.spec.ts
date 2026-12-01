@@ -7,6 +7,7 @@ const stopSiteProcesses = vi.fn();
 const addSiteProcess = vi.fn();
 const updateSiteProcess = vi.fn();
 const removeSiteProcess = vi.fn();
+const restartSiteProcess = vi.fn();
 const setSiteProcessSettings = vi.fn();
 const siteProcessLogs = vi.fn();
 vi.mock("@/ipc/client", () => ({
@@ -16,6 +17,7 @@ vi.mock("@/ipc/client", () => ({
   addSiteProcess: (...a: unknown[]) => addSiteProcess(...a),
   updateSiteProcess: (...a: unknown[]) => updateSiteProcess(...a),
   removeSiteProcess: (...a: unknown[]) => removeSiteProcess(...a),
+  restartSiteProcess: (...a: unknown[]) => restartSiteProcess(...a),
   setSiteProcessSettings: (...a: unknown[]) => setSiteProcessSettings(...a),
   siteProcessLogs: (...a: unknown[]) => siteProcessLogs(...a),
   IpcError: class IpcError extends Error {},
@@ -29,6 +31,7 @@ vi.mock("@/composables/useToast", () => ({
 
 import ProcessDialog from "./ProcessDialog.vue";
 import ProcessLogsDialog from "./ProcessLogsDialog.vue";
+import ProcessSettingsDialog from "./ProcessSettingsDialog.vue";
 import SiteProcessesCard from "./SiteProcessesCard.vue";
 import type { SiteProcessesEntry, SiteProcessSpec, SiteProcessStatus } from "@/ipc/types";
 
@@ -98,6 +101,7 @@ beforeEach(() => {
     addSiteProcess,
     updateSiteProcess,
     removeSiteProcess,
+    restartSiteProcess,
     setSiteProcessSettings,
   ]) {
     fn.mockReset().mockResolvedValue(undefined);
@@ -135,16 +139,56 @@ describe("SiteProcessesCard", () => {
     expect(w.find('[data-testid="processes-idle"]').exists()).toBe(false);
   });
 
-  it("stops a running process and starts a stopped one by name", async () => {
+  it("gives on request rows no start or stop of their own", async () => {
     const w = await mountCard();
-    await w.get('[aria-label="Stop vite"]').trigger("click");
+    expect(w.find('[aria-label="Stop vite"]').exists()).toBe(false);
+    expect(w.find('[aria-label="Start vite"]').exists()).toBe(false);
+    expect(w.find('[aria-label="Logs for vite"]').exists()).toBe(true);
+    expect(w.find('[aria-label="Edit vite"]').exists()).toBe(true);
+    expect(w.find('[aria-label="Remove vite"]').exists()).toBe(true);
+  });
+
+  it("restarts a running daemon on its own and offers no restart for a stopped one", async () => {
+    const w = await mountCard();
+    expect(w.find('[aria-label="Restart horizon"]').exists()).toBe(false);
+    await w.get('[aria-label="Restart vite"]').trigger("click");
     await flushPromises();
+    expect(restartSiteProcess).toHaveBeenCalledWith("acme", "vite");
+    expect(stopSiteProcesses).not.toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalledWith("Restarted vite");
+  });
+
+  it("toasts the daemon's message when a restart fails", async () => {
+    restartSiteProcess.mockRejectedValueOnce(new Error("horizon exited with 1"));
+    const w = await mountCard();
+    await w.get('[aria-label="Restart vite"]').trigger("click");
+    await flushPromises();
+    expect(toastError).toHaveBeenCalledWith("Couldn't restart vite", "horizon exited with 1");
+  });
+
+  it("offers no restart for a run process", async () => {
+    const migrate: SiteProcessSpec = { ...vite, name: "migrate", kind: "run" };
+    listSiteProcesses.mockResolvedValue([
+      entry("acme", { phase: "ready", processes: [status(migrate, { state: "running", pid: 9 })] }),
+    ]);
+    const w = await mountCard();
+    expect(w.find('[aria-label="Restart migrate"]').exists()).toBe(false);
+  });
+
+  it("starts and stops always and manual processes by name", async () => {
+    const queue: SiteProcessSpec = { ...horizon, name: "queue", mode: "manual" };
+    listSiteProcesses.mockResolvedValue([
+      entry("acme", { processes: [status(horizon), status(queue, { state: "running", pid: 7 })] }),
+    ]);
+    const w = await mountCard();
     await w.get('[aria-label="Start horizon"]').trigger("click");
     await flushPromises();
-    expect(stopSiteProcesses).toHaveBeenCalledWith("acme", "vite");
+    await w.get('[aria-label="Stop queue"]').trigger("click");
+    await flushPromises();
     expect(startSiteProcesses).toHaveBeenCalledWith("acme", "horizon");
-    expect(toastSuccess).toHaveBeenCalledWith("Stopped vite");
+    expect(stopSiteProcesses).toHaveBeenCalledWith("acme", "queue");
     expect(toastSuccess).toHaveBeenCalledWith("Started horizon");
+    expect(toastSuccess).toHaveBeenCalledWith("Stopped queue");
   });
 
   it("shows a pending start and still allows Stop all", async () => {
@@ -239,52 +283,30 @@ describe("SiteProcessesCard", () => {
     expect(logs.props("name")).toBe("vite");
   });
 
-  it("shows the global idle default and saves an override on Enter", async () => {
+  it("keeps settings out of the card and saves them from the settings dialog", async () => {
     const w = await mountCard();
-    const input = w.get("#processes-idle-input");
-    expect(input.attributes("placeholder")).toBe("15 (default)");
-    await input.setValue("30");
-    await input.trigger("keydown", { key: "Enter" });
+    expect(w.find("#processes-idle-input").exists()).toBe(false);
+    const dialog = w.getComponent(ProcessSettingsDialog);
+    expect(dialog.props("open")).toBe(false);
+    await w.get('[data-testid="processes-settings"]').trigger("click");
+    expect(dialog.props("open")).toBe(true);
+    expect(dialog.props("entry")?.site).toBe("acme");
+    dialog.vm.$emit("submit", { idleTimeoutMinutes: 30 });
     await flushPromises();
     expect(setSiteProcessSettings).toHaveBeenCalledWith("acme", { idleTimeoutMinutes: 30 });
+    expect(toastSuccess).toHaveBeenCalledWith("Saved process settings for acme");
+    expect(dialog.props("open")).toBe(false);
   });
 
-  it("clears the idle override with Use default", async () => {
-    listSiteProcesses.mockResolvedValue([
-      entry("acme", { idle_timeout_minutes: 30, idle_timeout_override: 30, processes: [status(vite)] }),
-    ]);
+  it("keeps the settings dialog open when saving fails", async () => {
+    setSiteProcessSettings.mockRejectedValueOnce(new Error("nope"));
     const w = await mountCard();
-    expect((w.get("#processes-idle-input").element as HTMLInputElement).value).toBe("30");
-    await w.get('[data-testid="processes-idle-reset"]').trigger("click");
+    await w.get('[data-testid="processes-settings"]').trigger("click");
+    const dialog = w.getComponent(ProcessSettingsDialog);
+    dialog.vm.$emit("submit", { wakeOnShared: false });
     await flushPromises();
-    expect(setSiteProcessSettings).toHaveBeenCalledWith("acme", { resetIdleTimeout: true });
-  });
-
-  it("rejects an idle timeout that is not a whole number", async () => {
-    const w = await mountCard();
-    const input = w.get("#processes-idle-input");
-    await input.setValue("0");
-    await input.trigger("blur");
-    expect(setSiteProcessSettings).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalled();
-  });
-
-  it("toggles wake from shares and clears its override", async () => {
-    const w = await mountCard();
-    expect(w.get('[data-testid="processes-wake"]').text()).toContain("Using the default (on)");
-    await w.get('[aria-label="Wake from shares and LAN"]').trigger("click");
-    await flushPromises();
-    expect(setSiteProcessSettings).toHaveBeenCalledWith("acme", { wakeOnShared: false });
-
-    listSiteProcesses.mockResolvedValue([
-      entry("acme", { wake_on_shared: false, wake_on_shared_override: false, processes: [status(vite)] }),
-    ]);
-    await w.setProps({ site: { name: "acme2" } });
-    await w.setProps({ site: { name: "acme" } });
-    await flushPromises();
-    await w.get('[data-testid="processes-wake-reset"]').trigger("click");
-    await flushPromises();
-    expect(setSiteProcessSettings).toHaveBeenLastCalledWith("acme", { resetWakeOnShared: true });
+    expect(toastError).toHaveBeenCalledWith("Couldn't save settings", "nope");
+    expect(dialog.props("open")).toBe(true);
   });
 
   it("polls for status while mounted", async () => {

@@ -243,6 +243,9 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                 .stop(state, &site, name.as_deref())
                 .await
         }
+        Request::RestartSiteProcess { site, name } => {
+            state.site_processes.restart(state, &site, &name).await
+        }
         Request::SiteProcessLogs { site, name, lines } => {
             state.site_processes.logs(state, &site, &name, lines).await
         }

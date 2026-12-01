@@ -157,6 +157,13 @@ pub fn processes_request(action: &ProcessesAction) -> Result<Request, ClientErro
                 name: name.clone(),
             }
         }
+        ProcessesAction::Restart { site, name } => {
+            validate_site_and_process(site, Some(name))?;
+            Request::RestartSiteProcess {
+                site: site.clone(),
+                name: name.clone(),
+            }
+        }
         ProcessesAction::Logs { site, name, lines } => {
             validate_site_and_process(site, Some(name))?;
             Request::SiteProcessLogs {
@@ -722,6 +729,12 @@ pub async fn run(action: &ProcessesAction, json: bool) -> ExitCode {
             }
             exchange_and_print(&req, json).await
         }
+        ProcessesAction::Restart { site, name } => {
+            if !json {
+                eprintln!("restarting {name} for {site}; waiting until it is ready...");
+            }
+            exchange_and_print(&req, json).await
+        }
         _ => exchange_and_print(&req, json).await,
     }
 }
@@ -908,6 +921,27 @@ mod tests {
             Ok(ResetArg::Field(SiteProcessDefaultField::LogMaxMb))
         );
         assert!(parse_reset("bogus").unwrap_err().contains("idle_minutes"));
+    }
+
+    #[test]
+    fn maps_restart() {
+        let req = processes_request(&ProcessesAction::Restart {
+            site: "blog".into(),
+            name: "horizon".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            req,
+            Request::RestartSiteProcess {
+                site: "blog".into(),
+                name: "horizon".into(),
+            }
+        );
+        assert!(processes_request(&ProcessesAction::Restart {
+            site: "blog".into(),
+            name: "Bad Name".into(),
+        })
+        .is_err());
     }
 
     #[test]

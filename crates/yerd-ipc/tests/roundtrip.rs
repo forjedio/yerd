@@ -582,6 +582,10 @@ fn site_process_variants_roundtrip() {
             ],
         }],
     });
+    assert_request_roundtrips(Request::RestartSiteProcess {
+        site: "app".into(),
+        name: "horizon".into(),
+    });
     assert_request_roundtrips(Request::UpdateSiteProcess {
         site: "app".into(),
         name: "web".into(),

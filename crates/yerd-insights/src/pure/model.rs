@@ -99,7 +99,7 @@ pub struct FinalRequest {
     /// Response content type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
-    /// First request of a fresh worker.
+    /// First request after its PHP-FPM pool started, with an empty opcode cache.
     #[serde(default)]
     pub cold: bool,
     /// Client went away early.

@@ -117,8 +117,12 @@ What apply does, in order:
    `admin.acme.test`. A path rule whose prefix the site already has with a
    different upstream is repointed.
 3. **Node.** The `node` selector becomes the site's saved Node preference.
-4. **Services.** Each service is installed and started as needed.
-5. **Extensions.** Each extension is checked against the site's PHP version.
+4. **Processes.** Each `[[processes]]` entry is added to the site, or replaces
+   the same-named process, and `idle_timeout` is set. Because these are commands
+   that will run on your machine, apply first shows every one in full and asks;
+   see [Site Processes](./site-processes#sharing-processes-with-your-team).
+5. **Services.** Each service is installed and started as needed.
+6. **Extensions.** Each extension is checked against the site's PHP version.
 
 Apply only **adds and updates**. Nothing missing from the file is removed: a
 domain, header or path rule you added locally stays.
@@ -182,8 +186,9 @@ or in the desktop app writes the change back into the file:
 Only the key that changed is touched. The file is only updated when it already
 exists (Yerd never creates one on its own), and it is rewritten only when its
 content actually changes. Making a new domain primary adds it to `domains`
-(which domain is primary is not stored in the file). Services and extensions
-are not written back.
+(which domain is primary is not stored in the file). Services, extensions,
+processes and the idle timeout are not written back; exporting the site from the
+desktop app includes its processes.
 
 ::: warning Comments are not preserved
 When Yerd rewrites the file it renders it fresh: keys in a fixed order, arrays

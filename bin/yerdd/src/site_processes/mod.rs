@@ -1274,6 +1274,72 @@ where
         }
     }
 
+    /// Restart one `daemon` process (see `Request::RestartSiteProcess`) by
+    /// giving its slot a new driver: the old process is stopped and the new
+    /// one starts once it has exited, while the rest of the site keeps
+    /// running. Only the slot's current driver can fail the site, so the old
+    /// one exiting never does. A process that is not running is started as
+    /// [`Self::start`] would. An `on_request` process restarts only while the
+    /// site is ready, so a restart never races a warm-up or a stop. Waits up
+    /// to 120 s for the new process to be ready.
+    pub async fn restart(
+        self: &Arc<Self>,
+        state: &DaemonState,
+        site: &str,
+        name: &str,
+    ) -> Response {
+        let site = site.to_ascii_lowercase();
+        let Some(rt) = self.live_runtime(&site).await else {
+            return self.unknown_site(state, &site).await;
+        };
+        if self.shared.is_shutting_down() {
+            return start_failed("Yerd is shutting down");
+        }
+        self.refresh_launch(state).await;
+        rt.touch(self.now());
+        let rx = {
+            let mut core = lock(&rt.core);
+            let Some(process) = core.set.get(name).cloned() else {
+                return not_found(format!("site {site} has no process named {name}"));
+            };
+            if process.kind() == ProcessKind::Run {
+                return Response::Error {
+                    code: ErrorCode::InvalidSetting,
+                    message: format!("{name} runs once, so there is nothing to restart"),
+                };
+            }
+            if core.slots.get(name).and_then(Slot::live).is_none() {
+                None
+            } else if process.mode() == ProcessMode::OnRequest && core.phase != SitePhase::Ready {
+                return start_failed(format!(
+                    "{site}'s processes are starting or stopping; restart {name} once they are running"
+                ));
+            } else {
+                core.slots
+                    .entry(name.to_owned())
+                    .or_default()
+                    .manually_stopped = false;
+                Some(self.start_driver(&rt, &mut core, &process, false))
+            }
+        };
+        let Some(rx) = rx else {
+            return self.start(state, &site, Some(name)).await;
+        };
+        let outcome =
+            tokio::time::timeout(START_WAIT, await_all_settled(vec![(name.to_owned(), rx)])).await;
+        rt.touch(self.now());
+        match outcome {
+            Ok(Ok(())) => Response::Ok,
+            Ok(Err((name, snapshot))) => {
+                start_failed(Failure::from_snapshot(&name, snapshot.as_ref()).describe())
+            }
+            Err(_) => start_failed(format!(
+                "{name} is still starting after {} s; check yerd processes list",
+                START_WAIT.as_secs()
+            )),
+        }
+    }
+
     /// Every site's processes with their status, by site name.
     pub async fn list(&self) -> Response {
         let defaults = self.shared.defaults();

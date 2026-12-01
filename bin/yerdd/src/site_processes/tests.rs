@@ -1727,3 +1727,82 @@ async fn rotate_logs_applies_the_global_limit_and_logs_read_through_it() {
     h.reg.rotate_logs().await;
     assert_eq!(std::fs::read_to_string(&log).unwrap(), big);
 }
+
+#[tokio::test(start_paused = true)]
+async fn restarting_an_on_request_daemon_replaces_only_that_process() {
+    let h = harness(vec![daemon("vite", "vite"), daemon("horizon", "horizon")]).await;
+    assert!(is_ready(&h.local().await));
+    let old = h.spawner.pids("horizon");
+    assert_eq!(old.len(), 1);
+    assert_eq!(
+        h.reg.restart(&h.state, "app", "horizon").await,
+        Response::Ok
+    );
+    let pids = h.spawner.pids("horizon");
+    assert_eq!(pids.len(), 2);
+    assert_eq!(h.spawner.live_of("horizon"), 1);
+    assert_eq!(h.spawner.pids("vite").len(), 1);
+    assert_eq!(h.spawner.live_of("vite"), 1);
+    assert_eq!(h.phase().await, SitePhase::Ready);
+}
+
+#[tokio::test(start_paused = true)]
+async fn restarting_an_always_process_starts_a_new_one() {
+    let h = harness(vec![always("worker", "worker")]).await;
+    until("worker", || h.spawner.live_of("worker") == 1).await;
+    assert_eq!(h.reg.restart(&h.state, "app", "worker").await, Response::Ok);
+    assert_eq!(h.spawner.pids("worker").len(), 2);
+    assert_eq!(h.spawner.live_of("worker"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn restarting_a_stopped_process_starts_it() {
+    let h = harness(vec![daemon("vite", "vite")]).await;
+    assert_eq!(h.phase().await, SitePhase::Cold);
+    assert_eq!(h.reg.restart(&h.state, "app", "vite").await, Response::Ok);
+    assert_eq!(h.phase().await, SitePhase::Ready);
+    assert_eq!(h.spawner.live_of("vite"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn restart_rejects_run_processes_and_unknown_names() {
+    let h = harness(vec![run("migrate", "migrate"), daemon("vite", "vite")]).await;
+    let cases = [
+        ("migrate", ErrorCode::InvalidSetting),
+        ("nope", ErrorCode::NotFound),
+    ];
+    for (name, want) in cases {
+        match h.reg.restart(&h.state, "app", name).await {
+            Response::Error { code, .. } => assert_eq!(code, want, "{name}"),
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    assert!(matches!(
+        h.reg.restart(&h.state, "ghost", "vite").await,
+        Response::Error {
+            code: ErrorCode::NotFound,
+            ..
+        }
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restarted_on_request_process_that_fails_fails_the_site() {
+    let h = harness(vec![daemon("vite", "vite")]).await;
+    assert!(is_ready(&h.local().await));
+    h.spawner.behave(
+        "vite",
+        Behaviour::Exit {
+            after: Duration::ZERO,
+            code: 1,
+        },
+    );
+    assert!(matches!(
+        h.reg.restart(&h.state, "app", "vite").await,
+        Response::Error {
+            code: ErrorCode::ProcessStartFailed,
+            ..
+        }
+    ));
+    until_phase(&h, SitePhase::Failed).await;
+}

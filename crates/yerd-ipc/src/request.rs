@@ -1172,6 +1172,16 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
     },
+    /// Restart one running `daemon` process on its own, without stopping the
+    /// rest of the site's set (for a worker such as Horizon that must reload
+    /// changed code). A process that is not running is started instead.
+    /// Replies [`crate::Response::Ok`] once the new process is ready.
+    RestartSiteProcess {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+    },
     /// Read the tail of one process's log. Replies
     /// [`crate::Response::SiteProcessLogs`].
     SiteProcessLogs {
@@ -1451,6 +1461,7 @@ mod variant_name_pinning {
             Request::ListSiteProcesses => {}
             Request::StartSiteProcesses { .. } => {}
             Request::StopSiteProcesses { .. } => {}
+            Request::RestartSiteProcess { .. } => {}
             Request::SiteProcessLogs { .. } => {}
             Request::AddSiteProcess { .. } => {}
             Request::UpdateSiteProcess { .. } => {}
@@ -1911,6 +1922,10 @@ mod variant_name_pinning {
         pin(Request::StopSiteProcesses {
             site: "app".into(),
             name: Some("vite".into()),
+        });
+        pin(Request::RestartSiteProcess {
+            site: "app".into(),
+            name: "horizon".into(),
         });
         pin(Request::SiteProcessLogs {
             site: "app".into(),

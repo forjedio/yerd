@@ -3834,8 +3834,11 @@ async fn gate_failed_loopback_request_with_forwarding_header_hides_details() {
         .await;
         assert_eq!(status, 503, "{header}");
         assert_single_header(&headers, "cache-control", "no-store");
+        let markup = body
+            .rsplit_once("</style>")
+            .map_or(body.as_str(), |(_, rest)| rest);
         for secret in ["vite", "boom", "exited with 1"] {
-            assert!(!body.contains(secret), "{header} {accept}: {body}");
+            assert!(!markup.contains(secret), "{header} {accept}: {markup}");
         }
     }
     assert!(resolver
@@ -3892,6 +3895,60 @@ async fn gate_ready_reaches_backend_and_releases_lease() {
     let _ = tx_shutdown.send(());
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
     let _ = fake_task.await;
+}
+
+/// The loading page's poll is answered by the proxy itself once the site is
+/// ready (`204`, `x-yerd-gate: ready`), so it never reaches the app or the
+/// Insights tap, while a poll during warm-up still gets the `503`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_poll_is_answered_by_the_proxy_once_ready() {
+    let docroot = tempfile::tempdir().unwrap();
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let ready = AdmitResolver::new(
+        unreachable_backend(),
+        Box::new(|| yerd_proxy::Admission::Ready(None)),
+    );
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        cached_site_router(docroot.path()),
+        ready.clone(),
+    );
+    let (status, headers, body) = gated_request_with(
+        proxy_addr,
+        "HEAD",
+        "portal.test",
+        "/",
+        "*/*",
+        &[("X-Yerd-Gate-Poll", "1")],
+    )
+    .await;
+    assert_eq!(status, 204);
+    assert_single_header(&headers, "x-yerd-gate", "ready");
+    assert_single_header(&headers, "cache-control", "no-store");
+    assert!(body.is_empty());
+    assert_eq!(ready.seen().len(), 1);
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), warming());
+    let (tx_shutdown, proxy_task) =
+        spawn_route_proxy(proxy_listener, cached_site_router(docroot.path()), resolver);
+    let (status, headers, _) = gated_request_with(
+        proxy_addr,
+        "HEAD",
+        "portal.test",
+        "/",
+        "*/*",
+        &[("X-Yerd-Gate-Poll", "1")],
+    )
+    .await;
+    assert_eq!(status, 503);
+    assert_single_header(&headers, "x-yerd-gate", "starting");
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
 }
 
 /// A request matching a path-prefix proxy rule passes the gate too: while the

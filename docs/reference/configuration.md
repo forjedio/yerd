@@ -773,6 +773,67 @@ ignored, and removing a proxy drops its key.
 Manage these with [`yerd header`](cli/headers), or the **Response headers** card
 in the desktop app's site and proxy inspectors.
 
+### `[site_processes]`
+
+Per-site [process](../guide/site-processes) definitions and overrides (schema
+v36). **Omitted** until a site has a process or an override. Split by site class
+like `[route_rules]`: linked sites key by name, parked sites by byte-exact
+document root.
+
+| Key | TOML type | Meaning |
+| --- | --- | --- |
+| `idle_timeout` | integer | The site's idle timeout in minutes, overriding `[site_process_defaults].idle_minutes`. Absent follows the default. |
+| `wake_on_shared` | boolean | Whether share and LAN requests may start the site's processes, overriding the default. Absent follows the default. |
+| `project_trust` | string | `sha256:<hex>` of the `.yerd.toml` `[[processes]]` block you last approved. Written by Yerd. |
+| `[[...processes]]` | array of tables | The definitions, in order. Same keys as the [project file's `[[processes]]`](./project-file#processes): `name`, `command`, `cwd`, `kind`, `mode`, `ready`, `stop_signal`, `stop_grace`. Defaults are omitted. |
+
+```toml
+[site_processes.linked.acme-shop]
+idle_timeout = 60
+
+[[site_processes.linked.acme-shop.processes]]
+name = "vite"
+command = "npm run dev"
+ready = { file = "public/hot" }
+
+[[site_processes.linked.acme-shop.processes]]
+name = "horizon"
+command = "php artisan horizon"
+stop_grace = 70
+```
+
+Definitions are validated at load (name, command, working directory and
+readiness); one that fails is a hard parse error. Removing a site's
+last process and override drops its key. Manage these with
+[`yerd processes`](cli/processes) or the **Processes** card in the desktop app's
+site inspector.
+
+### `[site_process_defaults]`
+
+The global defaults every site's processes use unless the site overrides them
+(schema v36). **Omitted** while every value is built-in, and each key is written
+only when it differs from its built-in value. Every number must be at least 1.
+
+| Key | TOML type | Meaning | Built-in |
+| --- | --- | --- | --- |
+| `idle_minutes` | integer | Minutes without a request before `on_request` processes stop. | `15` |
+| `hold_secs` | integer | Seconds a non-page request is held while processes start, before a `503`. | `30` |
+| `failure_cooldown_secs` | integer | Seconds a failed start shows its error before the next request retries. | `10` |
+| `run_timeout_secs` | integer | Seconds one `run` process may take. | `600` |
+| `alive_secs` | integer | Seconds a daemon with no readiness check must stay up to count as ready. | `3` |
+| `stop_grace_secs` | integer | Seconds between the stop signal and a forced kill. | `10` |
+| `wake_on_shared` | boolean | Whether share and LAN requests may start processes. | `true` |
+| `log_max_mb` | integer | MiB a process log may reach before it is rotated to `<name>.log.1`. | `10` |
+
+```toml
+[site_process_defaults]
+idle_minutes = 30
+stop_grace_secs = 20
+```
+
+Manage these with [`yerd processes defaults`](cli/processes#defaults) or the
+**Site processes** card in the desktop app's General settings.
+
 ### `[network]`
 
 The outbound HTTP proxy (schema v28) Yerd uses for its own downloads, update

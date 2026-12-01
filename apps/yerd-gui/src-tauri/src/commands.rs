@@ -327,6 +327,13 @@ pub async fn stop_site_processes(site: String, name: Option<String>) -> Result<R
     finish(exchange(&Request::StopSiteProcesses { site, name }).await?)
 }
 
+/// Restart one of `site`'s running processes on its own. The daemon replies
+/// once the new process is ready or failed.
+#[tauri::command]
+pub async fn restart_site_process(site: String, name: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::RestartSiteProcess { site, name }).await?)
+}
+
 /// The trailing `lines` lines of one process's log.
 #[tauri::command]
 pub async fn site_process_logs(

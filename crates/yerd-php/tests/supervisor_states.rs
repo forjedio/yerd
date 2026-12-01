@@ -524,6 +524,7 @@ async fn stop_kills_running_pool() {
 
     mgr.ensure(v).await.unwrap();
     mgr.stop(v).await.unwrap();
+    assert_eq!(mgr.master_pid(v), None);
 
     let kills_now = kills.lock().await;
     assert!(
@@ -577,15 +578,18 @@ async fn restart_stops_then_starts_with_fresh_pid() {
         },
     ]);
     let mut mgr = make_manager(spawner, FakeProbe::always_ok(), v);
+    assert_eq!(mgr.master_pid(v), None);
 
     mgr.ensure(v).await.unwrap();
     assert_eq!(mgr.snapshots()[0].pid, Some(201));
+    assert_eq!(mgr.master_pid(v), Some(201));
 
     mgr.restart(v).await.unwrap();
     let snaps = mgr.snapshots();
     assert_eq!(snaps.len(), 1);
     assert_eq!(snaps[0].state, PoolRunState::Running);
     assert_eq!(snaps[0].pid, Some(202));
+    assert_eq!(mgr.master_pid(v), Some(202));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

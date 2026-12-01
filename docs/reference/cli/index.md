@@ -40,6 +40,7 @@ The exceptions are the two passthrough commands. Anything after [`coverage`](./c
 | [Proxies](./proxies) | `proxy add`, `proxy edit`, `proxy remove`, `proxy list` |
 | [Routing rules](./routes) | `route add`, `route remove`, `route list` |
 | [Response headers](./headers) | `header set`, `header remove`, `header list` |
+| [Processes](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
 | [HTTPS](./https) | `secure`, `unsecure` |
 | [PHP](./php) | `use`, `install php`, `uninstall php`, `update php`, `restart php`, `list php`, `list parked`, `set php`, `unset php`, `php ext add`/`remove`/`list`, `php ini set`/`unset`/`list`, `php pool set`/`unset`/`list`, [`coverage`](./coverage) |
 | [Xdebug](./xdebug) | `xdebug on`, `xdebug off`, `xdebug status`, plus the `phpdebug` / `php<version>debug` shims |

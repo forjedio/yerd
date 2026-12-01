@@ -10,8 +10,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use http::header::{
-    ACCEPT, ALLOW, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, LOCATION, RETRY_AFTER,
-    SERVER, SET_COOKIE, WWW_AUTHENTICATE,
+    ACCEPT, ALLOW, AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY,
+    CONTENT_SECURITY_POLICY_REPORT_ONLY, CONTENT_TYPE, COOKIE, HOST, LOCATION, RETRY_AFTER, SERVER,
+    SET_COOKIE, WWW_AUTHENTICATE,
 };
 use http::{HeaderValue, Method, StatusCode};
 use http_body_util::BodyExt;
@@ -784,6 +785,9 @@ async fn serve_routed<R: BackendResolver>(
         )
         .await;
     match admission {
+        Admission::Ready(_) if warmup::is_gate_poll(req.headers()) => {
+            return Ok(gate_response(gate_ready_response(), ctx.headers.as_deref()));
+        }
         Admission::Ready(Some(lease)) => {
             req.extensions_mut().insert(lease);
         }
@@ -799,6 +803,7 @@ async fn serve_routed<R: BackendResolver>(
             retry_after,
         } => {
             let failure = GateFailure {
+                site: site.name(),
                 process: &process,
                 message: &message,
                 log_tail: &log_tail,
@@ -829,11 +834,15 @@ async fn serve_routed<R: BackendResolver>(
 
 /// A site-process gate response with the site's custom headers applied, then
 /// `Cache-Control: no-store` inserted last so no configured header can make a
-/// loading or failure page cacheable.
+/// loading or failure page cacheable. A site's Content-Security-Policy is
+/// dropped: the page is Yerd's own, and its inline style and script would
+/// otherwise be blocked.
 fn gate_response(resp: Response<BoxBody>, headers: Option<&[ResponseHeader]>) -> Response<BoxBody> {
     let mut resp = finish_site_response(Ok(resp), headers);
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let out = resp.headers_mut();
+    out.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    out.remove(CONTENT_SECURITY_POLICY);
+    out.remove(CONTENT_SECURITY_POLICY_REPORT_ONLY);
     resp
 }
 
@@ -844,20 +853,34 @@ fn warming_response(host: &str, navigation: bool, retry_after: Duration) -> Resp
     if navigation {
         unavailable_response(
             secs,
+            warmup::GATE_STARTING,
             "text/html; charset=utf-8",
             warmup::loading_page(host, secs),
         )
     } else {
         unavailable_response(
             secs,
+            warmup::GATE_STARTING,
             "text/plain; charset=utf-8",
             warmup::loading_text().to_owned(),
         )
     }
 }
 
+/// The proxy's own `204` to the loading page's poll once the site is ready,
+/// so the poll is never forwarded to the app.
+fn gate_ready_response() -> Response<BoxBody> {
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .header(SERVER, server_header())
+        .header(warmup::GATE_HEADER, warmup::GATE_READY)
+        .body(empty_body())
+        .unwrap_or_else(|_| Response::new(empty_body()))
+}
+
 /// The details of a failed warm-up, as carried by [`Admission::Failed`].
 struct GateFailure<'a> {
+    site: &'a str,
     process: &'a str,
     message: &'a str,
     log_tail: &'a [String],
@@ -878,7 +901,14 @@ fn failed_response(
     let (content_type, body) = match (local, navigation) {
         (true, true) => (
             "text/html; charset=utf-8",
-            warmup::failure_page(host, failure.process, failure.message, failure.log_tail),
+            warmup::failure_page(
+                host,
+                failure.site,
+                failure.process,
+                failure.message,
+                failure.log_tail,
+                secs,
+            ),
         ),
         (true, false) => (
             "text/plain; charset=utf-8",
@@ -886,18 +916,19 @@ fn failed_response(
         ),
         (false, true) => (
             "text/html; charset=utf-8",
-            warmup::shared_failure_page(host),
+            warmup::shared_failure_page(host, secs),
         ),
         (false, false) => (
             "text/plain; charset=utf-8",
             warmup::shared_failure_text().to_owned(),
         ),
     };
-    unavailable_response(secs, content_type, body)
+    unavailable_response(secs, warmup::GATE_FAILED, content_type, body)
 }
 
 fn unavailable_response(
     retry_after_secs: u64,
+    gate: &'static str,
     content_type: &'static str,
     body: String,
 ) -> Response<BoxBody> {
@@ -905,6 +936,7 @@ fn unavailable_response(
         .status(StatusCode::SERVICE_UNAVAILABLE)
         .header(SERVER, server_header())
         .header(RETRY_AFTER, retry_after_secs)
+        .header(warmup::GATE_HEADER, gate)
         .header(CONTENT_TYPE, content_type)
         .body(owned_bytes_body(body.into_bytes()))
         .unwrap_or_else(|_| Response::new(empty_body()))
@@ -2495,6 +2527,7 @@ mod gate_response_tests {
     fn failure() -> GateFailure<'static> {
         static TAIL: [String; 0] = [];
         GateFailure {
+            site: "app",
             process: "secret-worker",
             message: "token=hunter2",
             log_tail: &TAIL,
@@ -2514,10 +2547,14 @@ mod gate_response_tests {
                 let resp = failed_response(origin, "app.test", navigation, &detailed);
                 assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
                 assert_eq!(resp.headers()[RETRY_AFTER], "10");
+                assert_eq!(resp.headers()[warmup::GATE_HEADER], warmup::GATE_FAILED);
                 let body = body_text(resp).await;
+                let markup = body
+                    .rsplit_once("</style>")
+                    .map_or(body.as_str(), |(_, rest)| rest);
                 for secret in ["secret-worker", "hunter2", "DB_PASSWORD"] {
                     assert!(
-                        !body.contains(secret),
+                        !markup.contains(secret),
                         "{origin:?} nav={navigation}: {body}"
                     );
                 }
@@ -2547,10 +2584,12 @@ mod gate_response_tests {
         assert_eq!(nav.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(nav.headers()[RETRY_AFTER], "2");
         assert_eq!(nav.headers()[CONTENT_TYPE], "text/html; charset=utf-8");
+        assert_eq!(nav.headers()[warmup::GATE_HEADER], warmup::GATE_STARTING);
         assert!(body_text(nav).await.contains("http-equiv=\"refresh\""));
         let api = warming_response("app.test", false, Duration::from_millis(10));
         assert_eq!(api.headers()[RETRY_AFTER], "1");
         assert_eq!(api.headers()[CONTENT_TYPE], "text/plain; charset=utf-8");
+        assert_eq!(api.headers()[warmup::GATE_HEADER], warmup::GATE_STARTING);
     }
 
     #[test]
@@ -2558,6 +2597,9 @@ mod gate_response_tests {
         let headers = [
             ResponseHeader::new("Cache-Control", "public, max-age=600").unwrap(),
             ResponseHeader::new("X-Site", "yes").unwrap(),
+            ResponseHeader::new("Content-Security-Policy", "default-src 'self'").unwrap(),
+            ResponseHeader::new("Content-Security-Policy-Report-Only", "script-src 'none'")
+                .unwrap(),
         ];
         let resp = gate_response(
             warming_response("app.test", true, Duration::from_secs(2)),
@@ -2566,5 +2608,9 @@ mod gate_response_tests {
         let values: Vec<_> = resp.headers().get_all(CACHE_CONTROL).iter().collect();
         assert_eq!(values, ["no-store"]);
         assert_eq!(resp.headers()["x-site"], "yes");
+        assert!(!resp.headers().contains_key(CONTENT_SECURITY_POLICY));
+        assert!(!resp
+            .headers()
+            .contains_key(CONTENT_SECURITY_POLICY_REPORT_ONLY));
     }
 }

@@ -28,6 +28,7 @@ import {
   siteProcessLogs,
   startSiteProcesses,
   stopSiteProcesses,
+  restartSiteProcess,
   updateSiteProcess,
   exportProjectConfig,
   projectConfigDraft,
@@ -563,6 +564,12 @@ describe("site process commands", () => {
       ["stop_site_processes", { site: "acme", name: null }],
       ["stop_site_processes", { site: "acme", name: "vite" }],
     ]);
+  });
+
+  it("restart sends the site and process name", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await restartSiteProcess("acme", "horizon");
+    expect(invokeMock).toHaveBeenCalledWith("restart_site_process", { site: "acme", name: "horizon" });
   });
 
   it("start surfaces process_start_failed", async () => {

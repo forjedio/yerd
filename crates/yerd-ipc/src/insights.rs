@@ -392,7 +392,8 @@ pub struct InsightsRequestSummary {
     /// Response content type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
-    /// Served by a freshly spawned worker, so excluded from statistics.
+    /// The first request after its PHP-FPM pool started, so excluded from
+    /// statistics.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cold: bool,
     /// The client went away before the response finished.

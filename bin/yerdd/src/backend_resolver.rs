@@ -33,15 +33,23 @@ pub struct DaemonBackendResolver {
 #[async_trait]
 impl BackendResolver for DaemonBackendResolver {
     async fn backend_for(&self, site: &yerd_core::Site) -> Result<Backend, ProxyError> {
-        let listen = {
+        let (listen, master) = {
             let mut mgr = self.php_manager.lock().await;
-            mgr.ensure(site.php())
+            let listen = mgr
+                .ensure(site.php())
                 .await
                 .map_err(|e| ProxyError::BackendResolver {
                     host: site.name().to_owned(),
                     source: Box::new(e),
-                })?
+                })?;
+            (listen, mgr.master_pid(site.php()))
         };
+        if let Some(pid) = master {
+            self.state
+                .insights
+                .observe_pool(&site.php().to_string(), pid)
+                .await;
+        }
         match listen {
             yerd_php::Listen::UnixSocket(p) => Ok(Backend::PhpFpm { socket: p }),
             yerd_php::Listen::TcpLoopback(a) => Ok(Backend::PhpFpmTcp { addr: a }),

@@ -8,7 +8,8 @@
 //!   (we supervise in the foreground; `--nodaemonize` is **not** also
 //!   passed on the CLI - single source of truth).
 //! - `[yerd-<version>]` pool block with `listen`, `pm`, `pm.max_children`,
-//!   `clear_env = no`, `catch_workers_output = yes`.
+//!   `pm.process_idle_timeout` (ondemand only), `clear_env = no`,
+//!   `catch_workers_output = yes`.
 //!
 //! `clear_env = no` is deliberate: it lets the manager pre-scrub the env
 //! via [`crate::pure::env_scrub::allowlist`] before spawn instead of FPM
@@ -16,6 +17,12 @@
 //! boundary - see `env_scrub` rustdoc for the retained keys.
 
 use std::fmt::Write;
+
+/// How long an idle `ondemand` worker lives. FPM's own default is 10 s, which
+/// on a dev machine means nearly every page after a short pause forks a new
+/// worker, and Insights then reports it as a cold start. Ten minutes keeps the
+/// few workers a dev session uses warm at a small memory cost.
+pub const ONDEMAND_IDLE_TIMEOUT: &str = "10m";
 
 use crate::listen::Listen;
 use crate::pool::{PoolConfig, ProcessManagerMode};
@@ -37,6 +44,9 @@ pub fn render_fpm_conf(cfg: &PoolConfig) -> String {
     let _ = writeln!(out, "listen = {listen}");
     let _ = writeln!(out, "pm = {pm}");
     let _ = writeln!(out, "pm.max_children = {}", cfg.max_children);
+    if cfg.pm == ProcessManagerMode::OnDemand {
+        let _ = writeln!(out, "pm.process_idle_timeout = {ONDEMAND_IDLE_TIMEOUT}");
+    }
     let _ = writeln!(out, "clear_env = no");
     let _ = writeln!(out, "catch_workers_output = yes");
 
@@ -151,6 +161,7 @@ daemonize = no
 listen = /run/fpm-8.3-1.sock
 pm = ondemand
 pm.max_children = 16
+pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
 ";
@@ -164,12 +175,14 @@ catch_workers_output = yes
     fn unix_static_renders_static_mode() {
         let s = render_fpm_conf(&cfg_unix(ProcessManagerMode::Static));
         assert!(s.contains("pm = static\n"), "got: {s}");
+        assert!(!s.contains("process_idle_timeout"), "got: {s}");
     }
 
     #[test]
     fn unix_dynamic_renders_dynamic_mode() {
         let s = render_fpm_conf(&cfg_unix(ProcessManagerMode::Dynamic));
         assert!(s.contains("pm = dynamic\n"), "got: {s}");
+        assert!(!s.contains("process_idle_timeout"), "got: {s}");
     }
 
     #[test]

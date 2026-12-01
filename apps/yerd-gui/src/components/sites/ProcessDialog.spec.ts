@@ -7,10 +7,10 @@ import type { SiteProcessSpec } from "@/ipc/types";
 const Pass = { template: "<div><slot /></div>" };
 const mounted: VueWrapper[] = [];
 
-async function mountDialog(editing: SiteProcessSpec | null = null) {
+async function mountDialog(editing: SiteProcessSpec | null = null, takenNames: string[] = []) {
   const w = mount(ProcessDialog, {
     attachTo: document.body,
-    props: { open: true, editing },
+    props: { open: true, editing, takenNames },
     global: { stubs: { DialogPortal: Pass } },
   });
   mounted.push(w);
@@ -39,6 +39,15 @@ function saveButton(): HTMLButtonElement {
 async function pickRun() {
   const run = [...document.querySelectorAll('[role="radio"]')].find((r) => r.textContent?.includes("Run once"));
   (run as HTMLElement).click();
+  await flushPromises();
+}
+
+function preset(id: string): HTMLButtonElement {
+  return document.querySelector(`[data-preset="${id}"]`) as HTMLButtonElement;
+}
+
+async function pick(id: string) {
+  preset(id).click();
   await flushPromises();
 }
 
@@ -136,5 +145,80 @@ describe("ProcessDialog", () => {
         },
       ],
     ]);
+  });
+
+  it("fills the form from a preset and emits its spec", async () => {
+    const w = await mountDialog();
+    await pick("vite");
+    expect(preset("vite").getAttribute("aria-pressed")).toBe("true");
+    expect(input("process-name").value).toBe("vite");
+    expect(input("process-command").value).toBe("npm run dev");
+    expect(select("Readiness check").value).toBe("file");
+    expect(input("process-readiness-value").value).toBe("public/hot");
+    saveButton().click();
+    expect(w.emitted("submit")).toEqual([
+      [
+        {
+          name: "vite",
+          command: "npm run dev",
+          kind: "daemon",
+          mode: "on_request",
+          readiness: { file: "public/hot" },
+          stop_signal: "term",
+        },
+      ],
+    ]);
+  });
+
+  it("keeps preset fields editable and resets them when another preset is picked", async () => {
+    const w = await mountDialog();
+    await pick("vite");
+    await type(input("process-cwd"), "frontend");
+    await pick("horizon");
+    expect(input("process-cwd").value).toBe("");
+    expect(document.querySelector('select[aria-label="Readiness check"]')).not.toBeNull();
+    expect(select("Readiness check").value).toBe("default");
+    await type(input("process-command"), "php artisan horizon --quiet");
+    saveButton().click();
+    expect(w.emitted("submit")).toEqual([
+      [
+        {
+          name: "horizon",
+          command: "php artisan horizon --quiet",
+          kind: "daemon",
+          mode: "on_request",
+          stop_signal: "term",
+          stop_grace_secs: 70,
+        },
+      ],
+    ]);
+  });
+
+  it.each(["horizon", "queue"])("gives the %s preset a stop grace long enough to finish a job", async (id) => {
+    await mountDialog();
+    await pick(id);
+    expect(select("Stop signal").value).toBe("term");
+    expect(input("process-stop-grace").value).toBe("70");
+  });
+
+  it("fills a run preset without a readiness check", async () => {
+    const w = await mountDialog();
+    await pick("migrate");
+    expect(document.querySelector('select[aria-label="Readiness check"]')).toBeNull();
+    saveButton().click();
+    expect(w.emitted("submit")).toEqual([
+      [{ name: "migrate", command: "php artisan migrate --force", kind: "run", mode: "on_request", stop_signal: "term" }],
+    ]);
+  });
+
+  it("disables presets the site already uses", async () => {
+    await mountDialog(null, ["vite"]);
+    expect(preset("vite").disabled).toBe(true);
+    expect(preset("horizon").disabled).toBe(false);
+  });
+
+  it("hides presets when editing", async () => {
+    await mountDialog({ name: "vite", command: "npm run dev", kind: "daemon", mode: "on_request", stop_signal: "term" });
+    expect(preset("vite")).toBeNull();
   });
 });

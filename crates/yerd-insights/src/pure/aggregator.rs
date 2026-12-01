@@ -257,6 +257,7 @@ pub struct Aggregator {
     recently_finalised: HashSet<String>,
     finalised_order: VecDeque<String>,
     thresholds: Thresholds,
+    cold_pools: HashSet<String>,
 }
 
 fn approx_size(v: &Value) -> usize {
@@ -342,6 +343,14 @@ impl Aggregator {
         let p = self.pending.remove(id)?;
         self.pending_bytes = self.pending_bytes.saturating_sub(p.bytes);
         Some(p)
+    }
+
+    /// Record that the PHP-FPM pool for `php` (`"8.3"`) has just started, so
+    /// its opcode cache is empty. The next summarised request on that version,
+    /// if it is also its worker's first, is the one counted as a cold start; a
+    /// worker spawned later by an already-warm pool is not.
+    pub fn note_pool_started(&mut self, php: &str) {
+        self.cold_pools.insert(php.to_owned());
     }
 
     /// Ingest a proxy sample.
@@ -630,6 +639,9 @@ impl Aggregator {
 
         let hits = detect(&queries, &self.thresholds);
         let has_summary = summary.is_some();
+        let cold = has_summary
+            && self.cold_pools.remove(&s.php)
+            && summary.as_ref().is_some_and(|sm| sm.worker_requests == 1);
         let wait_us = summary
             .as_ref()
             .map(|sm| sm.start_us.saturating_sub(s.start_us));
@@ -661,7 +673,7 @@ impl Aggregator {
             lifecycle: summary.as_ref().and_then(|sm| sm.lifecycle),
             bytes: s.bytes,
             content_type,
-            cold: summary.as_ref().is_some_and(|sm| sm.worker_requests == 1),
+            cold,
             aborted: s.aborted,
             proxy_error: s.proxy_error,
             traced: s.traced,

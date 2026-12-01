@@ -623,6 +623,15 @@ pub enum ProcessesAction {
         /// Process name; omit to stop every process on the site.
         name: Option<String>,
     },
+    /// Restart one running process on its own, leaving the rest of the site
+    /// running (for example Horizon, to pick up changed code). A stopped
+    /// process is started instead. Waits until the new process is ready.
+    Restart {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+    },
     /// Print the tail of a process's log.
     Logs {
         /// Site name.

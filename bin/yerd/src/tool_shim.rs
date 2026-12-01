@@ -69,11 +69,10 @@ pub(crate) fn resolve_target(
     };
     match kind {
         TargetKind::Node => {
-            let configured = yerd_config::Config::load(&dirs.config.join("yerd.toml"))
-                .ok()
-                .and_then(|c| c.node.default);
+            let loaded = yerd_config::Config::load(&dirs.config.join("yerd.toml"));
+            let configured = loaded.as_ref().ok().and_then(|c| c.node.default.clone());
             let selector = yerd_platform::node::default_selector(dirs, configured.as_deref())
-                .ok_or_else(|| "no default Node version is set".to_owned())?;
+                .ok_or_else(|| no_default_reason(loaded.err().as_ref()))?;
             let installed = yerd_platform::node::resolve(dirs, &selector)?;
             Ok(installed.bin.join(name))
         }
@@ -81,6 +80,24 @@ pub(crate) fn resolve_target(
         TargetKind::Bun => Ok(root("bun")?.join("bun")),
         TargetKind::Ngrok => binary("ngrok", "ngrok"),
         TargetKind::Zrok => binary("zrok", "zrok2"),
+    }
+}
+
+/// Why no Node default could be found: the config's own error when it exists
+/// but could not be read, since "no default is set" would then be misleading.
+fn no_default_reason(load_error: Option<&yerd_config::ConfigError>) -> String {
+    match load_error {
+        None => "no default Node version is set".to_owned(),
+        Some(yerd_config::ConfigError::Io { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            "no default Node version is set".to_owned()
+        }
+        Some(yerd_config::ConfigError::UnsupportedVersion { found, current }) => format!(
+            "yerd.toml was written by a newer Yerd (config schema v{found}, this yerd reads v{current}); \
+update Yerd so its CLI matches the daemon"
+        ),
+        Some(e) => format!("could not read yerd.toml: {e}"),
     }
 }
 
@@ -122,6 +139,39 @@ fn run(name: &str, kind: TargetKind) -> ExitCode {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_default_reason_table() {
+        use yerd_config::ConfigError;
+        let missing = ConfigError::Io {
+            path: "/x/yerd.toml".into(),
+            source: std::io::Error::from(std::io::ErrorKind::NotFound),
+        };
+        let denied = ConfigError::Io {
+            path: "/x/yerd.toml".into(),
+            source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        };
+        let newer = ConfigError::UnsupportedVersion {
+            found: 36,
+            current: 35,
+        };
+        let cases: [(Option<&ConfigError>, &str); 4] = [
+            (None, "no default Node version is set"),
+            (Some(&missing), "no default Node version is set"),
+            (
+                Some(&denied),
+                "could not read yerd.toml: config I/O failed at /x/yerd.toml",
+            ),
+            (
+                Some(&newer),
+                "written by a newer Yerd (config schema v36, this yerd reads v35)",
+            ),
+        ];
+        for (error, want) in cases {
+            let got = no_default_reason(error);
+            assert!(got.contains(want), "{error:?}: {got}");
+        }
+    }
 
     #[test]
     fn target_kind_table() {

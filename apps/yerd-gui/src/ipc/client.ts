@@ -422,6 +422,12 @@ export async function stopSiteProcesses(site: string, name?: string): Promise<vo
   ensureOk(await call<Response>("stop_site_processes", { site, name: name ?? null }));
 }
 
+/** Restart one running process on its own, leaving the rest of the site
+ *  running. The daemon replies once the new process is ready or failed. */
+export async function restartSiteProcess(site: string, name: string): Promise<void> {
+  ensureOk(await call<Response>("restart_site_process", { site, name }));
+}
+
 /** The last `lines` lines of one process's log, oldest first. */
 export async function siteProcessLogs(site: string, name: string, lines: number): Promise<string[]> {
   const r = ensureOk(await call<Response>("site_process_logs", { site, name, lines }));
