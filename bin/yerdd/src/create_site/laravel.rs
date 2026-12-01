@@ -105,6 +105,7 @@ pub(super) async fn run(
         node.as_ref().map(|n| n.bin.as_path()),
         &data_bin,
         &user_dirs,
+        tools::rustup::cargo_bin_if_present().as_deref(),
     );
     let composer_home = tools::laravel::composer_home(dirs);
 

@@ -1246,6 +1246,7 @@ mod variant_name_pinning {
                 external: false,
                 external_path: None,
                 update_available: None,
+                components: Vec::new(),
             }],
         });
         pin_response(Response::NodeVersions {

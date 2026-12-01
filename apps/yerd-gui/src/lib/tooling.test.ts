@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   commandList,
+  componentLabel,
+  installedNote,
+  isSelfManaged,
   needsComposer,
   NODE_TOOL,
   onPathNote,
@@ -94,6 +97,40 @@ describe("command copy", () => {
   });
 });
 
+describe("isSelfManaged", () => {
+  it.each([
+    ["rustup", true],
+    ["composer", false],
+    ["bun", false],
+    ["cloudflared", false],
+  ])("%s is %s", (id, expected) => {
+    expect(isSelfManaged(tool(id, { installed: true }))).toBe(expected);
+  });
+});
+
+describe("componentLabel", () => {
+  it.each([
+    [{ name: "cargo", version: "1.96.0" }, "cargo 1.96.0"],
+    [{ name: "rustc", version: "1.99.0-nightly" }, "rustc 1.99.0-nightly"],
+    [{ name: "rustc", version: null }, "rustc -"],
+  ])("%j is %j", (c, expected) => {
+    expect(componentLabel(c)).toBe(expected);
+  });
+});
+
+describe("installedNote", () => {
+  it.each([
+    [
+      tool("rustup", { binaries: ["rustup", "cargo", "rustc"] }),
+      "Open a new terminal to use rustup, cargo and rustc",
+    ],
+    [tool("composer"), "composer is on your PATH"],
+    [tool("bun", { binaries: ["bun", "bunx"] }), "bun and bunx are on your PATH"],
+  ])("$id", (t, expected) => {
+    expect(installedNote(t)).toBe(expected);
+  });
+});
+
 describe("toolDescription", () => {
   it.each([
     ["composer", "PHP dependency manager"],
@@ -102,6 +139,7 @@ describe("toolDescription", () => {
     ["cloudflared", "Cloudflare Tunnel connector - used by Share"],
     ["ngrok", "ngrok agent - public tunnels to your local sites"],
     ["zrok", "zrok (zrok2) - open-source public tunnels to your local sites"],
+    ["rustup", "Rust toolchain installer - provides cargo and rustc in ~/.cargo"],
     ["unknown", ""],
   ])("%s", (id, expected) => {
     expect(toolDescription(id)).toBe(expected);

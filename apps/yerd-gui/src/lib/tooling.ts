@@ -1,4 +1,4 @@
-import type { ToolStatus } from "@/ipc/types";
+import type { ToolComponent, ToolStatus } from "@/ipc/types";
 import { joinWithAnd } from "@/lib/utils";
 
 /**
@@ -18,6 +18,7 @@ const DESCRIPTIONS: Record<string, string> = {
   cloudflared: "Cloudflare Tunnel connector - used by Share",
   ngrok: "ngrok agent - public tunnels to your local sites",
   zrok: "zrok (zrok2) - open-source public tunnels to your local sites",
+  rustup: "Rust toolchain installer - provides cargo and rustc in ~/.cargo",
 };
 
 /** The short description shown for a tool, keyed by wire id; empty for unknown ids. */
@@ -47,6 +48,19 @@ export function needsComposer(t: ToolStatus, tools: ToolStatus[]): boolean {
   return !tools.some((c) => c.id === "composer" && c.installed);
 }
 
+/** rustup lives in ~/.cargo and manages itself, so Yerd neither updates nor uninstalls it. */
+const SELF_MANAGED_TOOL = "rustup";
+
+/** True when Yerd offers no Update or Uninstall for `t` (currently only rustup). */
+export function isSelfManaged(t: ToolStatus): boolean {
+  return t.id === SELF_MANAGED_TOOL;
+}
+
+/** A bundled command's chip text, e.g. "cargo 1.96.0", or "cargo -" without a version. */
+export function componentLabel(c: ToolComponent): string {
+  return `${c.name} ${c.version ?? "-"}`;
+}
+
 /** Joins command names for prose: `a`, `a and b`, `a, b and c`. */
 export function commandList(bins: string[]): string {
   return joinWithAnd(bins);
@@ -55,6 +69,15 @@ export function commandList(bins: string[]): string {
 /** The success toast detail, e.g. "bun and bunx are on your PATH". */
 export function onPathNote(bins: string[]): string {
   return `${commandList(bins)} ${bins.length > 1 ? "are" : "is"} on your PATH`;
+}
+
+/**
+ * The install success toast detail. rustup-init edits shell profiles rather
+ * than linking into Yerd's PATH folder, so its commands need a new terminal.
+ */
+export function installedNote(t: ToolStatus): string {
+  if (t.id === "rustup") return "Open a new terminal to use rustup, cargo and rustc";
+  return onPathNote(t.binaries);
 }
 
 const ASCII_BAR = /\[[=>\-.#\s]*\]/g;

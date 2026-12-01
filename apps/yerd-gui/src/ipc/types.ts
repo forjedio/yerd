@@ -1051,6 +1051,19 @@ export interface ToolStatus {
   external_path?: string;
   /** Newer published version of a managed, installed tool; absent otherwise. */
   update_available?: string;
+  /**
+   * Versions of the other commands a tool bundles (e.g. `cargo` and `rustc`
+   * for rustup). Empty for most tools and skipped on the wire (hence optional).
+   */
+  components?: ToolComponent[];
+}
+
+/** crates/yerd-ipc/src/status.rs - ToolComponent. A command bundled with a tool. */
+export interface ToolComponent {
+  /** The command name, e.g. `cargo`. */
+  name: string;
+  /** Its reported version, or null when it couldn't be read. */
+  version: string | null;
 }
 
 // ── node versions (crates/yerd-ipc/src/node.rs, crates/yerd-core/src/node.rs) ──

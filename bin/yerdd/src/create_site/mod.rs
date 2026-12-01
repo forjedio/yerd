@@ -468,20 +468,28 @@ fn resolve_composer(
         .map(Composer::External)
 }
 
-/// Compose `PATH` = `<per-job bin> : [<node bin>] : <{data}/bin> : <user PATH> : <inherited>`.
-/// The user's resolved PATH is appended so externally-installed
-/// composer/node/bun/git/laravel are findable, while the per-job bin (managed
-/// `php`), a chosen Node release's `bin`, and Yerd shims keep precedence.
+/// Compose `PATH` = `<per-job bin> : [<node bin>] : <{data}/bin> : <user PATH> :
+/// [<~/.cargo/bin>] : <inherited>`. The user's resolved PATH is appended so
+/// externally-installed composer/node/bun/git/laravel are findable, while the
+/// per-job bin (managed `php`), a chosen Node release's `bin`, and Yerd shims
+/// keep precedence. `cargo_bin` makes cargo findable even when neither the
+/// login PATH nor the daemon's own PATH lists it.
 fn composed_path(
     job_bin: &Path,
     node_bin: Option<&Path>,
     data_bin: &Path,
     user_dirs: &[PathBuf],
+    cargo_bin: Option<&Path>,
 ) -> std::ffi::OsString {
     let mut entries = vec![job_bin.to_path_buf()];
     entries.extend(node_bin.map(Path::to_path_buf));
     entries.push(data_bin.to_path_buf());
     entries.extend(user_dirs.iter().cloned());
+    entries.extend(
+        cargo_bin
+            .filter(|p| std::env::join_paths([p]).is_ok())
+            .map(Path::to_path_buf),
+    );
     if let Some(existing) = std::env::var_os("PATH") {
         entries.extend(std::env::split_paths(&existing));
     }
@@ -786,7 +794,7 @@ mod tests {
         let job_bin = Path::new("/jobs/abc/bin");
         let data_bin = Path::new("/data/bin");
         let user = vec![PathBuf::from("/opt/homebrew/bin")];
-        let composed = composed_path(job_bin, None, data_bin, &user);
+        let composed = composed_path(job_bin, None, data_bin, &user, None);
         let entries: Vec<PathBuf> = std::env::split_paths(&composed).collect();
         assert_eq!(entries.first().unwrap(), job_bin);
         assert_eq!(entries.get(1).unwrap(), data_bin);
@@ -799,11 +807,54 @@ mod tests {
         let job_bin = Path::new("/jobs/abc/bin");
         let node_bin = Path::new("/data/tools/node-versions/22.12.0/node-v22.12.0/bin");
         let data_bin = Path::new("/data/bin");
-        let composed = composed_path(job_bin, Some(node_bin), data_bin, &[]);
+        let composed = composed_path(job_bin, Some(node_bin), data_bin, &[], None);
         let entries: Vec<PathBuf> = std::env::split_paths(&composed).collect();
         assert_eq!(entries.first().unwrap(), job_bin);
         assert_eq!(entries.get(1).unwrap(), node_bin);
         assert_eq!(entries.get(2).unwrap(), data_bin);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn composed_path_puts_cargo_bin_after_user_dirs_before_inherited() {
+        let job_bin = Path::new("/jobs/abc/bin");
+        let data_bin = Path::new("/data/bin");
+        let cargo_bin = Path::new("/home/u/.cargo/bin");
+        let user = vec![PathBuf::from("/opt/homebrew/bin")];
+        let composed = composed_path(job_bin, None, data_bin, &user, Some(cargo_bin));
+        let entries: Vec<PathBuf> = std::env::split_paths(&composed).collect();
+        assert_eq!(entries.get(2).unwrap(), Path::new("/opt/homebrew/bin"));
+        assert_eq!(entries.get(3).unwrap(), cargo_bin);
+        let inherited = std::env::var_os("PATH").map_or(0, |p| std::env::split_paths(&p).count());
+        assert_eq!(entries.len(), 4 + inherited);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn composed_path_without_cargo_bin_adds_nothing() {
+        let job_bin = Path::new("/jobs/abc/bin");
+        let data_bin = Path::new("/data/bin");
+        let user = vec![PathBuf::from("/opt/homebrew/bin")];
+        let with = composed_path(job_bin, None, data_bin, &user, Some(Path::new("/c/bin")));
+        let without = composed_path(job_bin, None, data_bin, &user, None);
+        assert_eq!(
+            std::env::split_paths(&with).count(),
+            std::env::split_paths(&without).count() + 1
+        );
+        assert!(!std::env::split_paths(&without).any(|p| p == Path::new("/c/bin")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn composed_path_skips_an_unjoinable_cargo_bin_and_keeps_the_rest() {
+        let job_bin = Path::new("/jobs/abc/bin");
+        let data_bin = Path::new("/data/bin");
+        let user = vec![PathBuf::from("/opt/homebrew/bin")];
+        let cargo_bin = Path::new("/home/dev:work/.cargo/bin");
+        let with = composed_path(job_bin, None, data_bin, &user, Some(cargo_bin));
+        let without = composed_path(job_bin, None, data_bin, &user, None);
+        assert_eq!(with, without);
+        assert!(std::env::split_paths(&with).any(|p| p == Path::new("/opt/homebrew/bin")));
     }
 
     #[cfg(unix)]

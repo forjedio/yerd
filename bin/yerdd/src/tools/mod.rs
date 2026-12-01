@@ -1,7 +1,7 @@
 //! Dev-tool installer subsystem - Composer, Node (node/npm/npx), Bun (bun/bunx),
 //! pnpm (pnpm/pnpx), the Laravel installer, WP-CLI, cloudflared (the
-//! Cloudflare Tunnel connector Share uses), and the ngrok and zrok (`zrok2`)
-//! tunnel agents.
+//! Cloudflare Tunnel connector Share uses), the ngrok and zrok (`zrok2`)
+//! tunnel agents, and rustup.
 //!
 //! Most tools ship as a self-contained, relocatable binary (no global install):
 //! Node's tarball, Bun's zip, pnpm's tarball, Composer's phar. yerd downloads + sha256-verifies
@@ -10,7 +10,9 @@
 //! as `php_install`/`ext_install`: a `Downloader` trait is injected; the pure
 //! resolution bits are inline + unit-tested. The Laravel installer and WP-CLI
 //! are instead Composer packages, built via the managed Composer (see
-//! `laravel`/`wp_cli`).
+//! `laravel`/`wp_cli`). rustup is the exception to the marker model: it lives
+//! in `~/.cargo`, is detected rather than tracked (see `rustup`), and Yerd
+//! never uninstalls or updates it.
 
 pub mod bun;
 pub mod cloudflared;
@@ -20,6 +22,7 @@ pub mod laravel;
 pub mod ngrok;
 pub mod node;
 pub mod pnpm;
+pub mod rustup;
 pub mod wp_cli;
 pub mod zrok;
 
@@ -58,6 +61,10 @@ pub enum Tool {
     /// zrok - the open-source zrok v2 agent, whose binary is `zrok2`, from the
     /// openziti/zrok GitHub releases.
     Zrok,
+    /// rustup - the Rust toolchain installer, providing `cargo` and `rustc`.
+    /// It lives in `~/.cargo`, is detected rather than marker-tracked, and is
+    /// never uninstalled or updated by Yerd.
+    Rustup,
 }
 
 /// Filename of the installed-version marker inside a tool's dir.
@@ -65,7 +72,7 @@ const VERSION_MARKER: &str = ".version";
 
 impl Tool {
     /// Every tool, for `list_status` / reconcile.
-    pub const ALL: [Tool; 9] = [
+    pub const ALL: [Tool; 10] = [
         Tool::Composer,
         Tool::Node,
         Tool::Bun,
@@ -75,6 +82,7 @@ impl Tool {
         Tool::Cloudflared,
         Tool::Ngrok,
         Tool::Zrok,
+        Tool::Rustup,
     ];
 
     /// Stable id used on the wire and as the on-disk dir name.
@@ -90,6 +98,7 @@ impl Tool {
             Tool::Cloudflared => "cloudflared",
             Tool::Ngrok => "ngrok",
             Tool::Zrok => "zrok",
+            Tool::Rustup => "rustup",
         }
     }
 
@@ -106,6 +115,7 @@ impl Tool {
             Tool::Cloudflared => "cloudflared",
             Tool::Ngrok => "ngrok",
             Tool::Zrok => "zrok",
+            Tool::Rustup => "rustup",
         }
     }
 
@@ -123,6 +133,7 @@ impl Tool {
             Tool::Cloudflared => "cloudflared",
             Tool::Ngrok => "ngrok",
             Tool::Zrok => "zrok2",
+            Tool::Rustup => "rustup",
         }
     }
 
@@ -139,6 +150,7 @@ impl Tool {
             Tool::Cloudflared => &["cloudflared"],
             Tool::Ngrok => &["ngrok"],
             Tool::Zrok => &["zrok2"],
+            Tool::Rustup => &["rustup", "cargo", "rustc"],
         }
     }
 
@@ -155,6 +167,9 @@ impl Tool {
     /// one wrongly did, the WordPress wizard called the toolchain ready and a
     /// site create reached `wp core download`, then failed spawning a
     /// `boot-fs.php` that was never installed (issue #150).
+    ///
+    /// False for rustup too: it is reported as installed via
+    /// [`rustup::locate`] when found, and is never tagged external.
     #[must_use]
     pub const fn accepts_external(self) -> bool {
         match self {
@@ -166,7 +181,7 @@ impl Tool {
             | Tool::Cloudflared
             | Tool::Ngrok
             | Tool::Zrok => true,
-            Tool::WpCli => false,
+            Tool::WpCli | Tool::Rustup => false,
         }
     }
 
@@ -254,6 +269,7 @@ pub fn status(dirs: &PlatformDirs, tool: Tool, node_default: Option<&str>) -> To
         external: false,
         external_path: None,
         update_available: None,
+        components: Vec::new(),
     }
 }
 
@@ -309,15 +325,15 @@ pub(crate) async fn fetch_packagist_latest(
 }
 
 /// The latest published version of `tool`, for the notify-only update poll.
-/// `Ok(None)` for Node, whose updates `node_updates` already tracks. Installs
-/// nothing.
+/// `Ok(None)` for Node, whose updates `node_updates` already tracks, and for
+/// rustup, which Yerd never updates. Installs nothing.
 pub(crate) async fn latest(
     tool: Tool,
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
 ) -> Result<Option<String>, ToolError> {
     let version = match tool {
-        Tool::Node => return Ok(None),
+        Tool::Node | Tool::Rustup => return Ok(None),
         Tool::Composer => composer::latest(dirs, dl).await?,
         Tool::Bun => bun::latest(dl).await?,
         Tool::Pnpm => pnpm::latest(dl).await?,
@@ -359,7 +375,8 @@ fn note(progress: Option<&ProgressTx>, msg: impl Into<String>) {
 /// staging + atomic swap). Best-effort integrity is sha256-verified per asset.
 /// When `progress` is set, coarse status (and, for the Laravel installer, the
 /// live Composer output) is streamed to it. `proxy_env` is applied to the
-/// Composer subprocess that builds the Laravel installer and WP-CLI.
+/// Composer subprocess that builds the Laravel installer and WP-CLI, and to
+/// `rustup-init`.
 pub async fn install(
     tool: Tool,
     dirs: &PlatformDirs,
@@ -378,6 +395,7 @@ pub async fn install(
         Tool::Cloudflared => cloudflared::install(dirs, dl, progress).await,
         Tool::Ngrok => ngrok::install(dirs, dl, progress).await,
         Tool::Zrok => zrok::install(dirs, dl, progress).await,
+        Tool::Rustup => rustup::install(dirs, dl, proxy_env, progress).await,
     };
     match &result {
         Ok(()) => note(progress, format!("Installed {}", tool.display_name())),
@@ -439,6 +457,7 @@ fn shim_links(
         Tool::Cloudflared => cloudflared_links(dirs),
         Tool::Ngrok => vec![("ngrok".to_owned(), yerd_bin.to_path_buf())],
         Tool::Zrok => vec![("zrok2".to_owned(), yerd_bin.to_path_buf())],
+        Tool::Rustup => Vec::new(),
     }
 }
 
@@ -498,7 +517,9 @@ pub fn reconcile_cloudflared_shim(_dirs: &PlatformDirs) -> Result<(), ToolError>
 /// dangling link after uninstall is still removed. Every tool is attempted even
 /// when an earlier one fails; the first error is returned. Callers must hold the
 /// shared `shim_reconcile` mutex (this writes the same dir as
-/// `php_install::reconcile_shims`). Unix-only; no-op elsewhere.
+/// `php_install::reconcile_shims`). rustup is skipped: it lives in `~/.cargo`,
+/// so Yerd never creates or prunes `rustup`, `cargo` or `rustc` in `{data}/bin`.
+/// Unix-only; no-op elsewhere.
 #[cfg(unix)]
 pub fn reconcile_tool_shims(
     dirs: &PlatformDirs,
@@ -510,6 +531,9 @@ pub fn reconcile_tool_shims(
 
     let mut first_err = None;
     for &tool in &Tool::ALL {
+        if tool == Tool::Rustup {
+            continue;
+        }
         let result = reconcile_tool(dirs, &bin, tool, node_default, || {
             shim_links(dirs, tool, yerd_bin, node_default)
         });
@@ -873,6 +897,7 @@ mod tests {
             (Tool::Ngrok, Some("3.39.13")),
             (Tool::Zrok, Some("v2.0.11")),
             (Tool::Node, None),
+            (Tool::Rustup, None),
         ];
         for (tool, want) in cases {
             assert_eq!(
@@ -923,6 +948,7 @@ mod tests {
         assert_eq!(Tool::Laravel.display_name(), "Laravel Installer");
         assert_eq!(Tool::Zrok.exposed_bins(), &["zrok2"]);
         assert_eq!(Tool::Ngrok.primary_bin(), "ngrok");
+        assert_eq!(Tool::Rustup.exposed_bins(), &["rustup", "cargo", "rustc"]);
     }
 
     #[test]
@@ -1022,8 +1048,9 @@ mod tests {
     #[test]
     fn wp_cli_never_accepts_an_external_copy() {
         assert!(!Tool::WpCli.accepts_external());
+        assert!(!Tool::Rustup.accepts_external());
         for t in Tool::ALL {
-            if t != Tool::WpCli {
+            if t != Tool::WpCli && t != Tool::Rustup {
                 assert!(t.accepts_external(), "{t:?} should accept an external copy");
             }
         }
@@ -1176,8 +1203,11 @@ mod tests {
 
         std::fs::create_dir_all(&bin).unwrap();
         std::os::unix::fs::symlink(&yerd_bin, bin.join("bun")).unwrap();
+        std::os::unix::fs::symlink(&yerd_bin, bin.join("cargo")).unwrap();
 
         reconcile_tool_shims(&dirs, &yerd_bin, None).unwrap();
+
+        assert!(std::fs::symlink_metadata(bin.join("cargo")).is_ok());
 
         for name in ["node", "npm", "npx", "composer"] {
             assert_eq!(

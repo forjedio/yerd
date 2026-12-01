@@ -368,6 +368,10 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 `ToolStatus` (in `Response::Tools`) gained `update_available: Option<String>` (last field, skipped when `None`): the newer published version of a Yerd-managed, installed tool, matching `PhpPoolStatus::update_available`. Separately, the `cloudflared` status carried by `Response::Tunnels` (`CloudflaredStatus`) gained the same `update_available` field, set only for the Yerd-managed binary; a `cloudflared` found on `PATH` always omits it. Both are served from a daemon cache that a notify-only poll refreshes every 12 hours, so `ListTools` and `TunnelStatus` never touch the network. Same additive, no-bump pattern as `external_path`.
 :::
 
+::: info Bundled command versions on `ToolStatus`
+`ToolStatus` gained `components: Vec<ToolComponent>` (last field, skipped when empty): the versions of the other commands a tool bundles, each a `ToolComponent { name, version }` with `version` `null` when it could not be read. Only `rustup` sets it today, listing `cargo` and `rustc`. Same additive, no-bump pattern as `update_available`; no `PROTOCOL_VERSION` bump.
+:::
+
 ::: info The mail payloads gained read/unread fields additively
 For read/unread tracking, `MailSummary` gained a `read: bool` (last field) and `MailStatus` gained an `unread: u32` (last field), both `#[serde(default)]`. A missing key decodes to `false`/`0`, so old daemons and old clients interoperate without a `PROTOCOL_VERSION` bump; the goldens grew a `,"read":false` / `,"unread":0` suffix. The matching mutator is the additive `Request::MarkMailsRead { ids }`.
 :::

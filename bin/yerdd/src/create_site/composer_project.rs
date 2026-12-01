@@ -91,7 +91,9 @@ pub(super) async fn run(
         Ok(b) => b,
         Err(msg) => return Outcome::Failed(msg),
     };
-    let path_env = super::composed_path(&job_bin, None, &data_bin, &user_dirs);
+    let cargo_bin = tools::rustup::cargo_bin_if_present();
+    let path_env =
+        super::composed_path(&job_bin, None, &data_bin, &user_dirs, cargo_bin.as_deref());
     let composer_home = tools::laravel::composer_home(dirs);
 
     state.jobs.set_phase(id, "Scaffolding").await;
