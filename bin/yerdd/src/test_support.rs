@@ -99,15 +99,8 @@ pub fn state_in(tmp: &Path) -> DaemonState {
     let dirs = dirs_in(tmp);
     let router = SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()));
     let ca_path = dirs.data.join("ca.cert.pem");
-    let php_manager = Arc::new(Mutex::new(yerd_php::PhpManager::new(
-        yerd_php::TokioProcessSpawner,
-        yerd_php::SystemClock,
-        yerd_php::io::FastCgiProbe,
-        dirs.clone(),
-        yerd_platform::ActivePortBinder::new(),
-        std::process::id(),
-        std::collections::BTreeMap::new(),
-    )));
+    let insights_root = crate::insights::Insights::store_root(&dirs.state);
+    let php_manager = php_manager_in(&dirs);
     DaemonState {
         config: Mutex::new(yerd_config::Config::default()),
         router: Arc::new(RwLock::new(router)),
@@ -159,6 +152,11 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         watch_dirty: tokio::sync::Notify::new(),
         config_unsaved: std::sync::atomic::AtomicBool::new(false),
         dumps: Arc::new(crate::dump_server::DumpStore::new()),
+        insights: Arc::new(crate::insights::Insights::new(
+            yerd_insights::Store::new(insights_root),
+            1,
+            &yerd_config::Config::default(),
+        )),
         shim_reconcile: Mutex::new(()),
         tunnel_manager: Arc::new(Mutex::new(crate::tunnel::new_manager())),
         site_processes: Arc::new(crate::site_processes::new_registry()),
@@ -191,6 +189,18 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         remote_setup_code: tokio::sync::Mutex::new(None),
         lan_setup_script_sha256: tokio::sync::Mutex::new(None),
     }
+}
+
+fn php_manager_in(dirs: &PlatformDirs) -> Arc<Mutex<crate::backend_resolver::DaemonPhpManager>> {
+    Arc::new(Mutex::new(yerd_php::PhpManager::new(
+        yerd_php::TokioProcessSpawner,
+        yerd_php::SystemClock,
+        yerd_php::io::FastCgiProbe,
+        dirs.clone(),
+        yerd_platform::ActivePortBinder::new(),
+        std::process::id(),
+        std::collections::BTreeMap::new(),
+    )))
 }
 
 /// A `php.json` body plus its detached minisign signature and the public key it

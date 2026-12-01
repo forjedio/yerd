@@ -110,6 +110,9 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
             confirm_legacy,
         } => install_php_streamed(version, confirm_legacy, state.clone()).await,
         Request::JobStatus { job_id, cursor } => state.jobs.poll(&job_id, cursor).await,
+        Request::SetInsightsEnabled { site, enabled } => {
+            crate::insights::set_enabled(state, &site, enabled).await
+        }
         Request::JobCancel { job_id } => state.jobs.cancel(&job_id).await,
         Request::ApplyProjectConfig {
             path,
@@ -444,6 +447,13 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             name,
             path,
         } => crate::db_admin::restore(&service, &name, &path, state).await,
+        Request::ListBuckets => crate::s3_admin::list(state).await,
+        Request::CreateBucket { name } => crate::s3_admin::create(&name, state).await,
+        Request::DropBucket { name } => crate::s3_admin::drop(&name, state).await,
+        Request::BucketStats { name } => crate::s3_admin::stats(&name, state).await,
+        Request::S3Credentials { show_secret } => {
+            crate::s3_admin::credentials(show_secret, state).await
+        }
         Request::ChangeServiceVersion { service, version } => {
             let dl = crate::network::downloader(state).await;
             let response =
@@ -465,6 +475,31 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             crate::dump_server::set_persist(state, persist).await
         }
         Request::DumpsStatus => crate::dump_server::status(state).await,
+        Request::InsightsStatus => crate::insights::status(state).await,
+        Request::SetInsightsThresholds { thresholds } => {
+            crate::insights::set_thresholds(state, &thresholds).await
+        }
+        Request::InsightsOverview { site, range } => {
+            crate::insights::overview(state, &site, range).await
+        }
+        Request::ListInsightsRequests {
+            site,
+            range,
+            query,
+            sort,
+            limit,
+        } => crate::insights::list_requests(state, &site, range, query, sort, limit).await,
+        Request::GetInsightsRequest {
+            site,
+            request_id,
+            ts_ms,
+        } => crate::insights::get_request(state, &site, &request_id, ts_ms).await,
+        Request::DismissInsightsIssue {
+            site,
+            key,
+            dismissed,
+        } => crate::insights::dismiss(state, &site, &key, dismissed).await,
+        Request::ClearInsights { site } => crate::insights::clear(state, &site).await,
         Request::ListMails => Response::Mails {
             mails: state.mail_store.list().await,
         },
@@ -3200,8 +3235,7 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
         return internal(format!("config save failed: {e}"));
     }
 
-    *state.site_added.write().await = new.added.clone();
-    *state.favourite_sites.write().await = new.favourites.sites.clone();
+    startup::publish_name_mirrors(state, &new).await;
     *cfg_guard = new;
     let site_after = site_needing_url_sync(&req, &candidate);
     *state.router.write().await = candidate;
@@ -4305,6 +4339,19 @@ mod tests {
             &router
         )
         .is_none());
+    }
+
+    #[tokio::test]
+    async fn dispatch_list_buckets_without_install_is_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        assert!(matches!(
+            dispatch(Request::ListBuckets, &state).await,
+            Response::Error {
+                code: ErrorCode::NotFound,
+                ..
+            }
+        ));
     }
 
     #[tokio::test]
@@ -8579,6 +8626,102 @@ Subject: Captured\r\n\r\nhi\r\n";
         ));
         assert!(matches!(
             dispatch(Request::DeleteDump { id: 42 }, &state).await,
+            Response::Ok
+        ));
+    }
+
+    #[tokio::test]
+    async fn dispatch_insights_requests_reach_their_handlers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        assert!(matches!(
+            respond(
+                Request::SetInsightsEnabled {
+                    site: "blog".into(),
+                    enabled: true,
+                },
+                &state,
+            )
+            .await,
+            Response::Ok
+        ));
+        match dispatch(Request::InsightsStatus, &state).await {
+            Response::InsightsStatus { sites, .. } => assert_eq!(sites, vec!["blog".to_owned()]),
+            other => panic!("expected InsightsStatus, got {other:?}"),
+        }
+        let thresholds = yerd_ipc::InsightsThresholds {
+            duplicate_min: 1,
+            ..Default::default()
+        };
+        assert!(matches!(
+            dispatch(Request::SetInsightsThresholds { thresholds }, &state).await,
+            Response::Error {
+                code: ErrorCode::InvalidSetting,
+                ..
+            }
+        ));
+        match dispatch(
+            Request::InsightsOverview {
+                site: "blog".into(),
+                range: yerd_ipc::InsightsRange::OneHour,
+            },
+            &state,
+        )
+        .await
+        {
+            Response::InsightsOverview { overview } => assert_eq!(overview.kpis.requests, 0),
+            other => panic!("expected InsightsOverview, got {other:?}"),
+        }
+        match dispatch(
+            Request::ListInsightsRequests {
+                site: "blog".into(),
+                range: yerd_ipc::InsightsRange::OneDay,
+                query: None,
+                sort: yerd_ipc::InsightsSort::Slowest,
+                limit: 10,
+            },
+            &state,
+        )
+        .await
+        {
+            Response::InsightsRequests { requests } => assert!(requests.is_empty()),
+            other => panic!("expected InsightsRequests, got {other:?}"),
+        }
+        assert!(matches!(
+            dispatch(
+                Request::GetInsightsRequest {
+                    site: "blog".into(),
+                    request_id: "0".repeat(32),
+                    ts_ms: 1,
+                },
+                &state,
+            )
+            .await,
+            Response::Error {
+                code: ErrorCode::NotFound,
+                ..
+            }
+        ));
+        assert!(matches!(
+            dispatch(
+                Request::DismissInsightsIssue {
+                    site: "blog".into(),
+                    key: "00000000000000ff".into(),
+                    dismissed: true,
+                },
+                &state,
+            )
+            .await,
+            Response::Ok
+        ));
+        assert!(matches!(
+            dispatch(
+                Request::ClearInsights {
+                    site: "blog".into()
+                },
+                &state
+            )
+            .await,
             Response::Ok
         ));
     }

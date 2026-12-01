@@ -13,9 +13,9 @@ use yerd_core::{PhpVersion, Site, SiteFramework, XdebugSettings};
 
 use crate::dump::{DumpCounts, DumpEvent, DumpExtStatus};
 use crate::status::{
-    AddableServiceType, CloudflaredStatus, DatabaseSummary, Diagnosis, FixReport, MailDetail,
-    MailSummary, NamedTunnelMeta, ServiceAvailability, ServiceStatus, SiteHostname, StatusReport,
-    ToolStatus, TunnelInfo, TunnelProviderStatus, WordPressVersionInfo,
+    AddableServiceType, BucketSummary, CloudflaredStatus, DatabaseSummary, Diagnosis, FixReport,
+    MailDetail, MailSummary, NamedTunnelMeta, ServiceAvailability, ServiceStatus, SiteHostname,
+    StatusReport, ToolStatus, TunnelInfo, TunnelProviderStatus, WordPressVersionInfo,
 };
 
 // Same rule: no per-field serde renames.
@@ -275,6 +275,33 @@ pub enum Response {
         /// One entry per database, sorted by name.
         databases: Vec<DatabaseSummary>,
     },
+    /// Reply to [`crate::Request::ListBuckets`]. Additive.
+    Buckets {
+        /// One entry per bucket, sorted by name.
+        buckets: Vec<BucketSummary>,
+    },
+    /// Reply to [`crate::Request::BucketStats`]. Additive.
+    BucketStats {
+        /// Number of objects in the bucket.
+        objects: u64,
+        /// Total size of those objects in bytes.
+        bytes: u64,
+    },
+    /// Reply to [`crate::Request::DropBucket`]. Additive.
+    BucketDropped {
+        /// How many objects were deleted before the bucket itself.
+        objects_removed: u64,
+    },
+    /// Reply to [`crate::Request::S3Credentials`]. Additive.
+    S3Credentials {
+        /// The gateway endpoint, e.g. `http://127.0.0.1:7070`.
+        endpoint: String,
+        /// The root access key id.
+        access_key: String,
+        /// The root secret key, present only when `show_secret` was requested.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret_key: Option<String>,
+    },
     /// Reply to [`crate::Request::ListDumps`] - events newer than the client's
     /// cursor, the ids removed since then, the per-category counts, and the
     /// newest id currently buffered.
@@ -313,6 +340,34 @@ pub enum Response {
         /// Resolved per-feature capture flags (every key present; absent in
         /// config means on). `BTreeMap` for stable order.
         features: BTreeMap<String, bool>,
+    },
+    /// Reply to [`crate::Request::InsightsStatus`].
+    InsightsStatus {
+        /// Lowercased names of the sites with recording on.
+        sites: Vec<String>,
+        /// The issue-detection thresholds.
+        thresholds: crate::InsightsThresholds,
+        /// The global extension-capture switch (`[dumps] enabled`).
+        capture_enabled: bool,
+        /// Open (undismissed) issues across the recording sites in the last 24h.
+        open_issues: u32,
+    },
+    /// Reply to [`crate::Request::InsightsOverview`]. Boxed to keep
+    /// `Response` small; `Box<T>` serialises transparently.
+    InsightsOverview {
+        /// The overview.
+        overview: Box<crate::InsightsOverview>,
+    },
+    /// Reply to [`crate::Request::ListInsightsRequests`].
+    InsightsRequests {
+        /// The matching requests, in the requested order.
+        requests: Vec<crate::InsightsRequestSummary>,
+    },
+    /// Reply to [`crate::Request::GetInsightsRequest`]. Boxed like
+    /// [`Self::InsightsOverview`].
+    InsightsRequest {
+        /// The request's drill-in.
+        request: Box<crate::InsightsRequestDetail>,
     },
     /// Reply to [`crate::Request::ListMails`] - captured email metadata, newest first.
     Mails {
@@ -895,8 +950,16 @@ mod variant_name_pinning {
             Response::ServiceOverrides { .. } => {}
             Response::ServiceLogs { .. } => {}
             Response::Databases { .. } => {}
+            Response::Buckets { .. } => {}
+            Response::BucketStats { .. } => {}
+            Response::BucketDropped { .. } => {}
+            Response::S3Credentials { .. } => {}
             Response::Dumps { .. } => {}
             Response::DumpsStatus { .. } => {}
+            Response::InsightsStatus { .. } => {}
+            Response::InsightsOverview { .. } => {}
+            Response::InsightsRequests { .. } => {}
+            Response::InsightsRequest { .. } => {}
             Response::Mails { .. } => {}
             Response::Mail { .. } => {}
             Response::Tools { .. } => {}
@@ -1106,6 +1169,21 @@ mod variant_name_pinning {
         pin_response(Response::Databases {
             databases: vec![DatabaseSummary { name: "app".into() }],
         });
+        pin_response(Response::Buckets {
+            buckets: vec![BucketSummary {
+                name: "assets".into(),
+            }],
+        });
+        pin_response(Response::BucketStats {
+            objects: 1,
+            bytes: 2,
+        });
+        pin_response(Response::BucketDropped { objects_removed: 3 });
+        pin_response(Response::S3Credentials {
+            endpoint: "http://127.0.0.1:7070".into(),
+            access_key: "yerd_x".into(),
+            secret_key: None,
+        });
         pin_response(Response::Dumps {
             events: vec![],
             removed_ids: vec![],
@@ -1121,6 +1199,51 @@ mod variant_name_pinning {
             extensions: vec![],
             counts: DumpCounts::default(),
             features: BTreeMap::new(),
+        });
+        pin_response(Response::InsightsStatus {
+            sites: vec!["blog".into()],
+            thresholds: crate::InsightsThresholds::default(),
+            capture_enabled: true,
+            open_issues: 0,
+        });
+        pin_response(Response::InsightsOverview {
+            overview: Box::new(crate::InsightsOverview::empty(
+                crate::InsightsRange::OneHour,
+            )),
+        });
+        pin_response(Response::InsightsRequests { requests: vec![] });
+        pin_response(Response::InsightsRequest {
+            request: Box::new(crate::InsightsRequestDetail {
+                summary: crate::InsightsRequestSummary {
+                    id: "0".repeat(32),
+                    ts_ms: 1,
+                    method: "GET".into(),
+                    path: "/".into(),
+                    route_label: "/".into(),
+                    route_name: None,
+                    route_action: None,
+                    status: 200,
+                    duration_ms: 1.0,
+                    ext_duration_ms: None,
+                    bytes: 0,
+                    content_type: None,
+                    cold: false,
+                    aborted: false,
+                    traced: false,
+                    queries: 0,
+                    dumps: 0,
+                    logs: 0,
+                    issue_kinds: vec![],
+                    db_ms: None,
+                    http_ms: None,
+                    wait_ms: None,
+                    app_ms: None,
+                },
+                events: vec![],
+                issues: vec![],
+                truncated: false,
+                lifecycle: None,
+            }),
         });
         pin_response(Response::Mails {
             mails: vec![crate::status::MailSummary {

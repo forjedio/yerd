@@ -14,6 +14,11 @@ import {
   addDomain,
   addRouteRule,
   addSiteProcess,
+  bucketStats,
+  createBucket,
+  dropBucket,
+  listBuckets,
+  s3Credentials,
   applyProjectConfig,
   getSiteProcessDefaults,
   listSiteProcesses,
@@ -34,7 +39,15 @@ import {
   deleteMails,
   getMail,
   homeDirectory,
+  clearInsights,
+  dismissInsightsIssue,
+  getInsightsRequest,
+  insightsOverview,
+  insightsStatus,
   IpcError,
+  listInsightsRequests,
+  setInsightsEnabled,
+  setInsightsThresholds,
   installNodeStreamed,
   installNodeWithProgress,
   listMails,
@@ -646,6 +659,77 @@ describe("error handling", () => {
 
 });
 
+describe("insights commands", () => {
+  const thresholds = {
+    n_plus_one_min: 5,
+    duplicate_min: 2,
+    slow_query_ms: 100,
+    large_read_rows: 1000,
+    max_queries: 50,
+  };
+
+  it("insightsStatus returns the status variant", async () => {
+    const r = { type: "insights_status", sites: ["blog"], thresholds, capture_enabled: true, open_issues: 2 };
+    invokeMock.mockResolvedValue(r);
+    await expect(insightsStatus()).resolves.toEqual(r);
+    expect(invokeMock).toHaveBeenCalledWith("insights_status", undefined);
+  });
+
+  it("insightsOverview unwraps the overview", async () => {
+    const overview = { range: "1h", kpis: { requests: 3 } };
+    invokeMock.mockResolvedValue({ type: "insights_overview", overview });
+    await expect(insightsOverview("blog", "1h")).resolves.toBe(overview);
+    expect(invokeMock).toHaveBeenCalledWith("insights_overview", { site: "blog", range: "1h" });
+  });
+
+  it("listInsightsRequests sends a null query when blank", async () => {
+    invokeMock.mockResolvedValue({ type: "insights_requests", requests: [] });
+    await expect(listInsightsRequests("blog", "5m", "slowest", 10, "  ")).resolves.toEqual([]);
+    expect(invokeMock).toHaveBeenCalledWith("list_insights_requests", {
+      site: "blog",
+      range: "5m",
+      query: null,
+      sort: "slowest",
+      limit: 10,
+    });
+  });
+
+  it("listInsightsRequests trims a query", async () => {
+    invokeMock.mockResolvedValue({ type: "insights_requests", requests: [] });
+    await listInsightsRequests("blog", "24h", "recent", 100, " orders ");
+    expect(invokeMock).toHaveBeenCalledWith(
+      "list_insights_requests",
+      expect.objectContaining({ query: "orders", range: "24h", sort: "recent" }),
+    );
+  });
+
+  it("getInsightsRequest passes the id and start time", async () => {
+    const request = { summary: { id: "ab" }, events: [], issues: [] };
+    invokeMock.mockResolvedValue({ type: "insights_request", request });
+    await expect(getInsightsRequest("blog", "ab", 17)).resolves.toBe(request);
+    expect(invokeMock).toHaveBeenCalledWith("get_insights_request", { site: "blog", requestId: "ab", tsMs: 17 });
+  });
+
+  it("getInsightsRequest rejects an unexpected variant", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(getInsightsRequest("blog", "ab", 1)).rejects.toBeInstanceOf(IpcError);
+  });
+
+  it("mutations map onto their commands", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setInsightsEnabled("blog", true);
+    await setInsightsThresholds(thresholds);
+    await dismissInsightsIssue("blog", "00000000000000ff", true);
+    await clearInsights("blog");
+    expect(invokeMock.mock.calls).toEqual([
+      ["set_insights_enabled", { site: "blog", enabled: true }],
+      ["set_insights_thresholds", { thresholds }],
+      ["dismiss_insights_issue", { site: "blog", key: "00000000000000ff", dismissed: true }],
+      ["clear_insights", { site: "blog" }],
+    ]);
+  });
+});
+
 describe("node commands", () => {
   const release = {
     version: "22.12.0",
@@ -821,6 +905,62 @@ describe("node commands", () => {
   it("listNode rejects an unexpected response type", async () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await expect(listNode()).rejects.toBeInstanceOf(IpcError);
+  });
+});
+
+describe("S3 bucket commands", () => {
+  it("listBuckets unwraps bucket names", async () => {
+    invokeMock.mockResolvedValue({ type: "buckets", buckets: [{ name: "avatars" }, { name: "backups" }] });
+    await expect(listBuckets()).resolves.toEqual(["avatars", "backups"]);
+    expect(invokeMock).toHaveBeenCalledWith("list_buckets", undefined);
+  });
+
+  it("createBucket sends the name", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await createBucket("media");
+    expect(invokeMock).toHaveBeenCalledWith("create_bucket", { name: "media" });
+  });
+
+  it("dropBucket returns the removed object count", async () => {
+    invokeMock.mockResolvedValue({ type: "bucket_dropped", objects_removed: 241 });
+    await expect(dropBucket("media")).resolves.toBe(241);
+    expect(invokeMock).toHaveBeenCalledWith("drop_bucket", { name: "media" });
+  });
+
+  it("bucketStats returns objects and bytes", async () => {
+    invokeMock.mockResolvedValue({ type: "bucket_stats", objects: 12, bytes: 2048 });
+    await expect(bucketStats("media")).resolves.toEqual({ objects: 12, bytes: 2048 });
+    expect(invokeMock).toHaveBeenCalledWith("bucket_stats", { name: "media" });
+  });
+
+  it("s3Credentials omits the secret when it is not returned", async () => {
+    invokeMock.mockResolvedValue({
+      type: "s3_credentials",
+      endpoint: "http://127.0.0.1:7070",
+      access_key: "yerd_x",
+    });
+    await expect(s3Credentials(false)).resolves.toEqual({
+      endpoint: "http://127.0.0.1:7070",
+      access_key: "yerd_x",
+    });
+    expect(invokeMock).toHaveBeenCalledWith("s3_credentials", { showSecret: false });
+  });
+
+  it("s3Credentials passes the secret through when requested", async () => {
+    invokeMock.mockResolvedValue({
+      type: "s3_credentials",
+      endpoint: "http://127.0.0.1:7070",
+      access_key: "yerd_x",
+      secret_key: "s3cr3t",
+    });
+    const r = await s3Credentials(true);
+    expect(r.secret_key).toBe("s3cr3t");
+    expect(invokeMock).toHaveBeenCalledWith("s3_credentials", { showSecret: true });
+  });
+
+  it("dropBucket rejects an unexpected response type", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(dropBucket("media")).rejects.toBeInstanceOf(IpcError);
   });
 });
 

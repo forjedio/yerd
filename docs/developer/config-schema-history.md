@@ -28,7 +28,7 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v35 (current)
+### v36 (current)
 
 **Added:** two optional tables for on-demand site processes. `[site_processes]` holds per-site process definitions, keyed like `[route_rules]`: `[site_processes.linked.<name>]` by site name and `[site_processes.parked."<docroot>"]` by byte-exact document root. Each entry may override the global `idle_timeout` (minutes) and `wake_on_shared`, may carry the `project_trust` digest of a confirmed `.yerd.toml` `[[processes]]` block, and lists its processes as an array of tables in start order. `[site_process_defaults]` holds the global defaults (`idle_minutes`, `hold_secs`, `failure_cooldown_secs`, `run_timeout_secs`, `alive_secs`, `stop_grace_secs`, `wake_on_shared`, and `log_max_mb`, the size in MiB at which a process log is rotated to `<name>.log.1`); a key left out uses the built-in value. Defaults are omitted on write, so an entry with nothing set, and a defaults table with only built-in values, are never written.
 
@@ -52,9 +52,31 @@ hold_secs = 60
 
 Yerd writes a readiness check as a `[site_processes.linked.app.processes.ready]` sub-table; the inline form above is equivalent and also accepted.
 
-**Migration from v34:** bare version bump - both tables default when absent, so a v34 file needs no other change.
+**Migration from v35:** bare version bump - both tables default when absent, so a v35 file needs no other change.
 
-**To downgrade to v34:** change `version = 35` to `version = 34` and delete the `[site_processes]` table with all its sub-tables, and the `[site_process_defaults]` table (a v34 daemon rejects the unknown tables under `deny_unknown_fields`). The process definitions and the custom defaults are lost.
+**To downgrade to v35:** change `version = 36` to `version = 35` and delete the `[site_processes]` table with all its sub-tables, and the `[site_process_defaults]` table (a v35 daemon rejects the unknown tables under `deny_unknown_fields`). The process definitions and the custom defaults are lost.
+
+### v35
+
+**Added:** the optional `[insights]` table - the sites with [Insights](../guide/laravel-dumps) recording on (`sites`, lowercased names) and the issue-detection thresholds (`[insights.thresholds]`: `n_plus_one_min`, `duplicate_min`, `slow_query_ms`, `large_read_rows`, `max_queries`). Every key defaults when absent, the whole table is omitted while no site records and the thresholds are the defaults, and `[insights.thresholds]` is omitted while every value is the default. Validation rejects a threshold of `0` and a `duplicate_min` below `2`.
+
+**Changed:** `[dumps] enabled` is now the global extension-capture switch and **defaults to `true`** (it was `false`). A v35 file with no `[dumps]` table, or a `[dumps]` table with no `enabled` key, therefore has capture on, and a default config still omits `[dumps]` entirely. Which sites are actually recorded is chosen per site in `[insights] sites`.
+
+```toml
+[insights]
+sites = ["blog"]
+
+[insights.thresholds]
+n_plus_one_min = 5
+duplicate_min = 2
+slow_query_ms = 250
+large_read_rows = 1000
+max_queries = 50
+```
+
+**Migration from v34:** structural but small - the migration sets `[dumps] enabled = true`, creating the `[dumps]` table when absent and leaving its other keys alone. An older explicit `enabled = false` meant "no dumps anywhere", which v35 expresses by leaving every Insights site off, so it is overridden once on upgrade. `[insights]` defaults to empty, so nothing else changes.
+
+**To downgrade to v34:** change `version = 35` to `version = 34` and delete the `[insights]` table and its `[insights.thresholds]` sub-table (a v34 daemon rejects the unknown table under `deny_unknown_fields`). If you want the old Laravel Dumps antenna on under v34, make sure `[dumps]` contains `enabled = true`, since v34 defaults an absent key to `false`. The recorded Insights data under the state directory's `insights/` folder is ignored by older builds and can be deleted.
 
 ### v34
 

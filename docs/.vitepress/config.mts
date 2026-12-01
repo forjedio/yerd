@@ -199,7 +199,7 @@ export default withMermaid({
             { text: 'Tooling', link: '/guide/tooling' },
             { text: 'Services & Databases', link: '/guide/services' },
             { text: 'Mail Capture', link: '/guide/mail' },
-            { text: 'Laravel Dumps', link: '/guide/laravel-dumps' },
+            { text: 'Insights', link: '/guide/laravel-dumps' },
             { text: 'AI Agents', link: '/guide/ai-agents' },
             { text: 'Sharing Sites', link: '/guide/sharing' },
             { text: 'HTTPS & Certificates', link: '/guide/https' },
@@ -232,6 +232,7 @@ export default withMermaid({
             { text: 'Tooling', link: '/reference/cli/tooling' },
             { text: 'Services', link: '/reference/cli/services' },
             { text: 'Databases', link: '/reference/cli/db' },
+            { text: 'S3 storage', link: '/reference/cli/s3' },
             { text: 'Mail', link: '/reference/cli/mail' },
             { text: 'MCP', link: '/reference/cli/mcp' },
             { text: 'LAN sharing', link: '/reference/cli/lan' },
@@ -285,6 +286,7 @@ export default withMermaid({
             { text: 'yerd-supervise', link: '/developer/crates/yerd-supervise' },
             { text: 'yerd-php', link: '/developer/crates/yerd-php' },
             { text: 'yerd-mail', link: '/developer/crates/yerd-mail' },
+            { text: 'yerd-insights', link: '/developer/crates/yerd-insights' },
             { text: 'yerd-mcp', link: '/developer/crates/yerd-mcp' },
             { text: 'yerd-tunnel', link: '/developer/crates/yerd-tunnel' },
             { text: 'yerd-services', link: '/developer/crates/yerd-services' },
@@ -309,6 +311,12 @@ export default withMermaid({
               text: 'yerd-forward (macOS ports)',
               link: '/developer/binaries/yerd-forward',
             },
+          ],
+        },
+        {
+          text: 'PHP Extension',
+          items: [
+            { text: 'yerd-php-ext (yerd-dump)', link: '/developer/yerd-php-ext' },
           ],
         },
         {

@@ -249,6 +249,9 @@ pub enum ValidateErrorReason {
     /// A `[response_headers.linked.<name>]` key names a linked site that does
     /// not exist; the headers would silently never apply.
     ResponseHeaderUnknownSite,
+    /// An `[insights.thresholds]` value was zero, or `duplicate_min` was below
+    /// 2 (a single query is never a duplicate).
+    InsightsThresholdInvalid,
     /// A `[site_processes.linked.<name>]` key names a linked site that does not
     /// exist; its processes would silently never run.
     SiteProcessUnknownSite,
@@ -330,6 +333,9 @@ impl fmt::Display for ValidateErrorReason {
             }
             Self::ResponseHeaderUnknownSite => {
                 "a response header references a linked site that does not exist"
+            }
+            Self::InsightsThresholdInvalid => {
+                "insights thresholds must be at least 1, and duplicate_min at least 2"
             }
             Self::SiteProcessUnknownSite => {
                 "a site process references a linked site that does not exist"
@@ -422,6 +428,7 @@ mod tests {
             ValidateErrorReason::ProxyRuleDuplicatePrefix,
             ValidateErrorReason::ProxyTargetLoop,
             ValidateErrorReason::ProxyRuleUnknownSite,
+            ValidateErrorReason::InsightsThresholdInvalid,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");

@@ -186,7 +186,7 @@ fn node_preferences_round_trip_and_old_configs_default_to_none() {
 }
 
 const SITE_PROCESSES: &str = r#"
-version = 35
+version = 36
 
 [[linked]]
 name = "app"
@@ -257,7 +257,7 @@ fn site_processes_error(toml: &str) -> yerd_config::ConfigError {
 fn site_processes_parse_errors() {
     use yerd_config::{ConfigError, ValidateErrorReason};
     use yerd_core::{CoreError, SiteProcessErrorReason};
-    let linked = "version = 35\n[[linked]]\nname = \"app\"\ndocument_root = \"/srv/app\"\nphp = \"8.3\"\nsecure = false\nkind = \"linked\"\n";
+    let linked = "version = 36\n[[linked]]\nname = \"app\"\ndocument_root = \"/srv/app\"\nphp = \"8.3\"\nsecure = false\nkind = \"linked\"\n";
     let cases: [(&str, String, Option<SiteProcessErrorReason>); 6] = [
         (
             "duplicate name",
@@ -308,15 +308,28 @@ fn site_processes_parse_errors() {
 }
 
 #[test]
-fn v34_config_migrates_to_v35_unchanged_otherwise() {
-    let v34 = "version = 34\ntld = \"test\"\n\n[ports]\nhttp = 8080\nhttps = 8443\n";
-    let v35 = v34.replace("version = 34", "version = 35");
-    let migrated = Config::from_toml(v34).unwrap();
-    assert_eq!(migrated, Config::from_toml(&v35).unwrap());
+fn v35_config_migrates_to_v36_unchanged_otherwise() {
+    let v35 = "version = 35\ntld = \"test\"\n\n[ports]\nhttp = 8080\nhttps = 8443\n";
+    let v36 = v35.replace("version = 35", "version = 36");
+    let migrated = Config::from_toml(v35).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v36).unwrap());
     assert!(migrated.site_processes.is_empty());
     assert_eq!(
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 35\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 36\n"));
+}
+
+#[test]
+fn insights_sites_and_thresholds_round_trip() {
+    let mut c = Config::default();
+    c.insights.sites.insert("api".to_string());
+    c.insights.sites.insert("blog".to_string());
+    c.insights.thresholds.duplicate_min = 3;
+    c.insights.thresholds.max_queries = 80;
+    c.validate().unwrap();
+    let s = c.to_toml().unwrap();
+    let back = Config::from_toml(&s).unwrap();
+    assert_eq!(back, c);
 }

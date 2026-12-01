@@ -573,6 +573,7 @@ mod tests {
                 php_manager: daemon.php_manager.clone(),
                 wordpress_sites: daemon.state.wordpress_sites.clone(),
                 state: daemon.state.clone(),
+                tap: daemon.state.insights.tap.clone(),
             });
             let https = yerd_proxy::HttpsBinding {
                 listener: daemon
@@ -610,6 +611,7 @@ mod tests {
                 php_manager: daemon.php_manager.clone(),
                 wordpress_sites: daemon.state.wordpress_sites.clone(),
                 state: daemon.state.clone(),
+                tap: daemon.state.insights.tap.clone(),
             });
             let binding = yerd_proxy::TunnelBinding {
                 listener,
