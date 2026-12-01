@@ -55,6 +55,16 @@ describe("ProcessSettingsDialog", () => {
     expect(saveButton().disabled).toBe(true);
   });
 
+  it("ignores overrides another client sets while it is open", async () => {
+    const w = await mountDialog(entry());
+    await w.setProps({ entry: entry({ idle_timeout_override: 45, wake_on_shared_override: false }) });
+    await flushPromises();
+    expect(saveButton().disabled).toBe(true);
+    await type(idle(), "20");
+    saveButton().click();
+    expect(w.emitted("submit")).toEqual([[{ idleTimeoutMinutes: 20 }]]);
+  });
+
   it("emits only the changed overrides", async () => {
     const w = await mountDialog(entry());
     await type(idle(), "30");

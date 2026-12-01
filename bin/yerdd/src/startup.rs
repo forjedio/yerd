@@ -418,6 +418,7 @@ pub async fn bring_up_with_dirs(
         crate::insights::boot_nonce(),
         &config,
     ));
+    let site_process_shell = crate::site_processes::resolve_shell().await;
     let state = Arc::new(DaemonState {
         config: Mutex::new(config),
         router,
@@ -438,7 +439,7 @@ pub async fn bring_up_with_dirs(
         php_manager: php_manager.clone(),
         service_manager,
         tunnel_manager,
-        site_processes: Arc::new(crate::site_processes::new_registry()),
+        site_processes: Arc::new(crate::site_processes::new_registry(site_process_shell)),
         cloudflared_resolution: tokio::sync::RwLock::new(None),
         tunnel_origin_port,
         tunnel_routes: Arc::new(RwLock::new(std::collections::HashMap::new())),

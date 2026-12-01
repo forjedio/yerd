@@ -35,6 +35,69 @@ impl yerd_php::CommandRunner for NoFfiRunner {
     }
 }
 
+/// A fixed, login-only `/bin/sh` for site processes, so tests never resolve
+/// the real user's shell.
+pub fn test_shell() -> crate::site_processes::spawn::LaunchShell {
+    crate::site_processes::spawn::LaunchShell {
+        path: "/bin/sh".to_owned(),
+        interactive: false,
+    }
+}
+
+/// A [`yerd_platform::FakeProcessTable`] whose chosen groups survive even a
+/// forced signal, for cleanup paths that cannot finish.
+pub struct UnkillableTable {
+    fake: yerd_platform::FakeProcessTable,
+    unkillable: std::sync::Mutex<std::collections::HashSet<u32>>,
+}
+
+impl UnkillableTable {
+    /// Wrap `fake` with no unkillable groups.
+    pub fn wrap(fake: yerd_platform::FakeProcessTable) -> Self {
+        Self {
+            fake,
+            unkillable: std::sync::Mutex::new(std::collections::HashSet::new()),
+        }
+    }
+
+    /// Make the group `pgid` survive every signal (`true`), or let it follow
+    /// the fake again (`false`).
+    pub fn set_unkillable(&self, pgid: u32, unkillable: bool) {
+        let mut set = self.unkillable.lock().unwrap();
+        if unkillable {
+            set.insert(pgid);
+        } else {
+            set.remove(&pgid);
+        }
+    }
+}
+
+impl std::ops::Deref for UnkillableTable {
+    type Target = yerd_platform::FakeProcessTable;
+
+    fn deref(&self) -> &Self::Target {
+        &self.fake
+    }
+}
+
+impl yerd_platform::ProcessTable for UnkillableTable {
+    fn command_line(&self, pid: u32) -> Option<String> {
+        self.fake.command_line(pid)
+    }
+
+    fn signal_group(&self, pid: u32, force: bool) {
+        self.fake.signal_group(pid, force);
+    }
+
+    fn is_alive(&self, pid: u32) -> bool {
+        self.fake.is_alive(pid)
+    }
+
+    fn group_alive(&self, pgid: u32) -> bool {
+        self.unkillable.lock().unwrap().contains(&pgid) || self.fake.group_alive(pgid)
+    }
+}
+
 /// A [`yerd_php::Downloader`] serving fixed bodies by exact URL. Any other URL
 /// fails like an offline network.
 #[derive(Default)]
@@ -159,7 +222,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         )),
         shim_reconcile: Mutex::new(()),
         tunnel_manager: Arc::new(Mutex::new(crate::tunnel::new_manager())),
-        site_processes: Arc::new(crate::site_processes::new_registry()),
+        site_processes: Arc::new(crate::site_processes::new_registry(test_shell())),
         cloudflared_resolution: RwLock::new(None),
         tunnel_origin_port: None,
         tunnel_routes: Arc::new(RwLock::new(std::collections::HashMap::new())),

@@ -41,26 +41,57 @@ fn pidfiles(dirs: &PlatformDirs) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Wait up to `grace` for every group in `pgids` to go.
+fn wait_gone(table: &dyn ProcessTable, pgids: &[u32], grace: Duration) {
+    let deadline = Instant::now() + grace;
+    while pgids.iter().any(|pgid| table.group_alive(*pgid)) && Instant::now() < deadline {
+        std::thread::sleep(REAP_POLL);
+    }
+}
+
 /// Reap orphans through `table`: SIGTERM every group whose leader still runs
 /// the recorded marker, wait up to `grace` for those groups to go, SIGKILL any
-/// that remain, and delete every pidfile. Blocking. Returns the signalled
-/// process-group ids.
+/// that remain and wait up to `grace` again. A pidfile is deleted once its
+/// group is gone; one whose group is still alive is kept (and logged) for the
+/// next startup, whether it survived SIGKILL or its leader is gone so it
+/// could not be verified and was left alone. Malformed pidfiles, and those
+/// whose PID now runs something else (so the old group is gone), are deleted.
+/// Blocking. Returns the signalled process-group ids.
 pub fn reap_with(table: &dyn ProcessTable, dirs: &PlatformDirs, grace: Duration) -> Vec<u32> {
     let mut owned = Vec::new();
+    let mut records = Vec::new();
     for path in pidfiles(dirs) {
         let parsed = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| parse_pidfile(&text));
-        if let Some((pgid, marker)) = parsed {
-            let ours = yerd_platform::pure::process_signal::signal_target(pgid).is_some()
-                && table
-                    .command_line(pgid)
-                    .is_some_and(|cmdline| cmdline.contains(&marker));
-            if ours && !owned.contains(&pgid) {
-                owned.push(pgid);
-            }
+        let Some((pgid, marker)) = parsed else {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        };
+        if yerd_platform::pure::process_signal::signal_target(pgid).is_none() {
+            let _ = std::fs::remove_file(&path);
+            continue;
         }
-        let _ = std::fs::remove_file(&path);
+        match table.command_line(pgid) {
+            Some(cmdline) if cmdline.contains(&marker) => {
+                if !owned.contains(&pgid) {
+                    owned.push(pgid);
+                }
+            }
+            Some(_) => {
+                let _ = std::fs::remove_file(&path);
+                continue;
+            }
+            None if table.group_alive(pgid) => {
+                tracing::warn!(
+                    pgid,
+                    path = %path.display(),
+                    "a site process group from a previous daemon run outlived its leader, so it cannot be verified; leaving it running"
+                );
+            }
+            None => {}
+        }
+        records.push((pgid, path));
     }
     for pgid in &owned {
         tracing::info!(
@@ -69,16 +100,28 @@ pub fn reap_with(table: &dyn ProcessTable, dirs: &PlatformDirs, grace: Duration)
         );
         table.signal_group(*pgid, false);
     }
-    let deadline = Instant::now() + grace;
-    while owned.iter().any(|pgid| table.group_alive(*pgid)) && Instant::now() < deadline {
-        std::thread::sleep(REAP_POLL);
-    }
-    for pgid in owned.iter().filter(|pgid| table.group_alive(**pgid)) {
+    wait_gone(table, &owned, grace);
+    let stubborn: Vec<u32> = owned
+        .iter()
+        .copied()
+        .filter(|pgid| table.group_alive(*pgid))
+        .collect();
+    for pgid in &stubborn {
         tracing::warn!(
             pgid,
             "orphaned site process ignored its stop signal; killing it"
         );
         table.signal_group(*pgid, true);
+    }
+    wait_gone(table, &stubborn, grace);
+    for (pgid, path) in records {
+        if table.group_alive(pgid) {
+            if stubborn.contains(&pgid) {
+                tracing::warn!(pgid, path = %path.display(), "orphaned site process survived SIGKILL; keeping its pidfile");
+            }
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
     }
     owned
 }
@@ -114,7 +157,7 @@ pub fn remove_dead_pidfiles(table: &dyn ProcessTable, dirs: &PlatformDirs) {
 mod tests {
     use super::*;
     use crate::site_processes::spawn::{pid_path, write_pidfile};
-    use crate::test_support::dirs_in;
+    use crate::test_support::{dirs_in, UnkillableTable};
     use yerd_platform::{FakeProcessTable, RecordedSignal};
 
     const MARKER: &str = "yerd-site-process:app/vite:7";
@@ -186,6 +229,38 @@ mod tests {
         assert!(reaped.is_empty());
         assert!(table.signals().is_empty());
         assert!(pidfiles(&dirs).is_empty());
+    }
+
+    #[test]
+    fn a_group_that_survives_sigkill_keeps_its_pidfile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        write_pidfile(&pid_path(&dirs, "app", "vite"), 4006, MARKER).unwrap();
+        let table =
+            UnkillableTable::wrap(FakeProcessTable::new().with_stubborn_process(4006, &cmdline()));
+        table.set_unkillable(4006, true);
+
+        let reaped = reap_with(&table, &dirs, Duration::from_millis(50));
+
+        assert_eq!(reaped, vec![4006]);
+        assert_eq!(table.signals(), vec![sig(4006, false), sig(4006, true)]);
+        assert_eq!(pidfiles(&dirs), vec![pid_path(&dirs, "app", "vite")]);
+    }
+
+    #[test]
+    fn an_unverifiable_group_is_left_alone_and_its_pidfile_kept_while_alive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        write_pidfile(&pid_path(&dirs, "app", "live"), 4007, MARKER).unwrap();
+        write_pidfile(&pid_path(&dirs, "app", "dead"), 4008, MARKER).unwrap();
+        let table = FakeProcessTable::new();
+        table.set_group_alive(4007, true);
+
+        let reaped = reap_with(&table, &dirs, Duration::from_millis(50));
+
+        assert!(reaped.is_empty());
+        assert!(table.signals().is_empty());
+        assert_eq!(pidfiles(&dirs), vec![pid_path(&dirs, "app", "live")]);
     }
 
     #[test]

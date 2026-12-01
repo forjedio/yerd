@@ -17,7 +17,8 @@
 //! data plus `Arc`s. The global [`SiteProcessDefaults`] and the launch context
 //! (proxy environment, directories) are refreshed by every reconcile and entry
 //! point and read at each decision, so a change applies to the next decision
-//! without a restart. The user's shell is resolved once per daemon run.
+//! without a restart. The user's shell is resolved once per daemon run, off
+//! the async executor, and handed to the registry (see [`resolve_shell`]).
 
 pub mod driver;
 pub mod orphans;
@@ -30,7 +31,7 @@ mod tests;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{watch, RwLock};
@@ -58,8 +59,12 @@ use spawn::LaunchShell;
 /// How long an explicit start waits before replying that it is still going.
 const START_WAIT: Duration = Duration::from_secs(120);
 
-/// How long an explicit stop waits for the processes to go before replying.
+/// The least an explicit stop waits for the processes to go before replying.
 const STOP_WAIT: Duration = Duration::from_secs(60);
+
+/// Slack an explicit stop allows past the longest stop grace and the SIGKILL
+/// wait, for polling and group teardown.
+const STOP_MARGIN: Duration = Duration::from_secs(5);
 
 /// How long shutdown waits for every process to stop before SIGKILLing.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(30);
@@ -70,16 +75,29 @@ pub const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 /// The registry the daemon runs.
 pub type DaemonSiteProcesses = SiteProcesses<TokioProcessSpawner, SystemClock, RealReadyProbe>;
 
-/// The production registry over the OS process table.
+/// The production registry over the OS process table, launching through
+/// `shell`.
 #[must_use]
-pub fn new_registry() -> DaemonSiteProcesses {
-    let _ = launch_shell();
+pub fn new_registry(shell: LaunchShell) -> DaemonSiteProcesses {
     SiteProcesses::new(
         TokioProcessSpawner,
         SystemClock,
         RealReadyProbe,
         Arc::new(yerd_platform::ActiveProcessTable::new()),
+        shell,
     )
+}
+
+/// Resolve the user's shell for site processes on the blocking pool, since
+/// resolving may block on a passwd lookup and a `/dev/tty` open. Falls back to
+/// a login-only `/bin/sh` if the blocking task fails.
+pub async fn resolve_shell() -> LaunchShell {
+    tokio::task::spawn_blocking(LaunchShell::resolve)
+        .await
+        .unwrap_or_else(|_| LaunchShell {
+            path: "/bin/sh".to_owned(),
+            interactive: false,
+        })
 }
 
 /// Everything a spawn needs from the daemon, captured with no lock held.
@@ -93,30 +111,22 @@ pub struct LaunchCtx {
     pub boot_id: String,
     /// Yerd's shim directory, put first on `PATH`.
     pub shim_dir: PathBuf,
-    /// The user's shell, resolved once per daemon run (see [`launch_shell`]).
+    /// The user's shell, resolved once per daemon run (see [`resolve_shell`]).
     pub shell: LaunchShell,
 }
 
 impl LaunchCtx {
-    /// Capture the launch context. Must not be called while holding
-    /// `state.config`.
-    pub async fn build(state: &DaemonState) -> Self {
+    /// Capture the launch context with the registry's `shell`. Must not be
+    /// called while holding `state.config`.
+    pub async fn build(state: &DaemonState, shell: LaunchShell) -> Self {
         Self {
             plan: crate::network::child_env_plan(state).await,
             dirs: state.dirs.clone(),
             boot_id: state.boot_id.to_string(),
             shim_dir: crate::php_install::shim_dir(&state.dirs),
-            shell: launch_shell(),
+            shell,
         }
     }
-}
-
-/// The user's shell for site processes, resolved on first use and cached for
-/// the daemon's life: resolving may block on a passwd lookup, and
-/// [`LaunchCtx::build`] runs on every request to a site that is not ready.
-pub fn launch_shell() -> LaunchShell {
-    static SHELL: OnceLock<LaunchShell> = OnceLock::new();
-    SHELL.get_or_init(LaunchShell::resolve).clone()
 }
 
 /// When `always` drivers registered by a reconcile may spawn.
@@ -146,6 +156,7 @@ pub(crate) struct Shared<S, C, P> {
     pub(crate) probe: P,
     pub(crate) table: Arc<dyn ProcessTable + Send + Sync>,
     pub(crate) gate: watch::Sender<LaunchGate>,
+    shell: LaunchShell,
     launch: Mutex<Option<LaunchCtx>>,
     defaults: Mutex<SiteProcessDefaults>,
     shutting_down: AtomicBool,
@@ -220,6 +231,7 @@ struct PhaseSnapshot {
 /// must outwait, and that shutdown may have to force-kill.
 #[derive(Clone)]
 struct Inherited {
+    process: SiteProcess,
     done: watch::Receiver<bool>,
     snapshot: watch::Receiver<ProcessSnapshot>,
 }
@@ -227,6 +239,7 @@ struct Inherited {
 impl Inherited {
     fn of(handle: &DriverHandle) -> Self {
         Self {
+            process: handle.process.clone(),
             done: handle.done.clone(),
             snapshot: handle.snapshot.clone(),
         }
@@ -385,7 +398,9 @@ impl SiteRuntime {
 }
 
 /// Releases an activity lease when the last clone of the request's
-/// [`ActivityLease`] drops.
+/// [`ActivityLease`] drops. The activity time is bumped before the count
+/// falls, and [`SiteProcesses::sweep`] reads the count first, so a sweep that
+/// sees no open lease always sees the release time too.
 struct LeaseGuard<S, C: Clock, P> {
     runtime: Arc<SiteRuntime>,
     shared: Arc<Shared<S, C, P>>,
@@ -393,8 +408,8 @@ struct LeaseGuard<S, C: Clock, P> {
 
 impl<S, C: Clock, P> Drop for LeaseGuard<S, C, P> {
     fn drop(&mut self) {
-        self.runtime.active.fetch_sub(1, Ordering::SeqCst);
         self.runtime.touch(self.shared.clock.now());
+        self.runtime.active.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -519,9 +534,15 @@ where
     C: Clock,
     P: ReadyProbe,
 {
-    /// A registry over these side effects, with built-in defaults and the
-    /// launch gate closed.
-    pub fn new(spawner: S, clock: C, probe: P, table: Arc<dyn ProcessTable + Send + Sync>) -> Self {
+    /// A registry over these side effects, launching through `shell`, with
+    /// built-in defaults and the launch gate closed.
+    pub fn new(
+        spawner: S,
+        clock: C,
+        probe: P,
+        table: Arc<dyn ProcessTable + Send + Sync>,
+        shell: LaunchShell,
+    ) -> Self {
         Self {
             shared: Arc::new(Shared {
                 spawner,
@@ -529,6 +550,7 @@ where
                 probe,
                 table,
                 gate: watch::channel(LaunchGate::Closed).0,
+                shell,
                 launch: Mutex::new(None),
                 defaults: Mutex::new(SiteProcessDefaults::default()),
                 shutting_down: AtomicBool::new(false),
@@ -544,7 +566,7 @@ where
     }
 
     async fn refresh_launch(&self, state: &DaemonState) {
-        let ctx = LaunchCtx::build(state).await;
+        let ctx = LaunchCtx::build(state, self.shared.shell.clone()).await;
         *lock(&self.shared.launch) = Some(ctx);
     }
 
@@ -757,7 +779,12 @@ where
             Ok(()) => {
                 rt.touch(self.now());
                 let mut core = lock(&rt.core);
-                if core.generation == generation && core.phase == SitePhase::WarmingUp {
+                if core.generation != generation || core.phase != SitePhase::WarmingUp {
+                    return;
+                }
+                if let Some(failure) = Self::daemon_gone(&core, &on_request) {
+                    self.fail_warmup(&rt, &mut core, failure);
+                } else {
                     core.warmup = None;
                     self.apply(&rt, &mut core, SiteEvent::WarmupSucceeded);
                 }
@@ -769,15 +796,39 @@ where
         }
     }
 
+    /// The first `on_request` daemon whose current driver has given up or
+    /// ended since it reported ready. Its gave-up hook only acts on a `Ready`
+    /// site, so a warm-up must recheck before publishing `Ready`.
+    fn daemon_gone(core: &Core, on_request: &[&SiteProcess]) -> Option<Failure> {
+        on_request
+            .iter()
+            .filter(|p| p.kind() == ProcessKind::Daemon)
+            .find_map(|p| {
+                let handle = core.slots.get(p.name()).and_then(|s| s.current.as_ref());
+                match handle {
+                    None => Some(Failure::from_snapshot(p.name(), None)),
+                    Some(h) => {
+                        let snapshot = h.snapshot.borrow();
+                        (!h.is_live() || snapshot.state == ProcessRunState::Failed)
+                            .then(|| Failure::from_snapshot(p.name(), Some(&*snapshot)))
+                    }
+                }
+            })
+    }
+
     fn warmup_failed(self: &Arc<Self>, rt: &Arc<SiteRuntime>, generation: u64, failure: Failure) {
         let mut core = lock(&rt.core);
         if core.generation != generation || core.phase != SitePhase::WarmingUp {
             return;
         }
-        let _ = Self::stop_on_request(&mut core);
+        self.fail_warmup(rt, &mut core, failure);
+    }
+
+    fn fail_warmup(self: &Arc<Self>, rt: &Arc<SiteRuntime>, core: &mut Core, failure: Failure) {
+        let _ = Self::stop_on_request(core);
         core.warmup = None;
         core.failure = Some(failure);
-        self.apply(rt, &mut core, SiteEvent::WarmupFailed);
+        self.apply(rt, core, SiteEvent::WarmupFailed);
     }
 
     /// Cancel and await the warm-up, stop every `on_request` driver (retired
@@ -882,12 +933,13 @@ where
         let runtimes: Vec<Arc<SiteRuntime>> = self.sites.read().await.values().cloned().collect();
         for rt in runtimes {
             let mut core = lock(&rt.core);
+            let active = rt.active.load(Ordering::SeqCst);
             let idle_for = self
                 .now()
                 .saturating_duration_since(*lock(&rt.last_activity));
             if idle_expired(
                 core.phase,
-                rt.active.load(Ordering::SeqCst),
+                active,
                 idle_for,
                 core.set.effective_idle_timeout(&defaults),
             ) {
@@ -960,7 +1012,7 @@ where
     /// changed. Registers everything synchronously; the drivers and stops run
     /// as tasks, so this never waits out a stop grace.
     pub async fn reconcile(self: &Arc<Self>, state: &DaemonState, launch: Launch) {
-        let ctx = LaunchCtx::build(state).await;
+        let ctx = LaunchCtx::build(state, self.shared.shell.clone()).await;
         let mut applied = self.applied.lock().await;
         let (desired, defaults) = {
             let cfg = state.config.lock().await;
@@ -1087,6 +1139,39 @@ where
             .filter(|rt| !lock(&rt.core).removed)
     }
 
+    /// Start every `manual`/`always` process in `targets` that is not already
+    /// running its current definition, clearing any manual stop, and return
+    /// the snapshots to wait on.
+    fn start_named(
+        self: &Arc<Self>,
+        rt: &Arc<SiteRuntime>,
+        core: &mut Core,
+        targets: &[SiteProcess],
+    ) -> Vec<(String, watch::Receiver<ProcessSnapshot>)> {
+        let mut waits = Vec::new();
+        for process in targets
+            .iter()
+            .filter(|p| p.mode() != ProcessMode::OnRequest)
+        {
+            let live = core
+                .slots
+                .get(process.name())
+                .and_then(Slot::live)
+                .filter(|h| h.process == *process)
+                .map(|h| h.snapshot.clone());
+            let rx = match live {
+                Some(rx) => rx,
+                None => self.start_driver(rt, core, process, false, Vec::new()),
+            };
+            core.slots
+                .entry(process.name().to_owned())
+                .or_default()
+                .manually_stopped = false;
+            waits.push((process.name().to_owned(), rx));
+        }
+        waits
+    }
+
     /// Start a site's processes (see `Request::StartSiteProcesses`): with no
     /// name, warm the `on_request` set and start every `manual`/`always`
     /// process; a named `on_request` process warms the whole set; a named
@@ -1107,50 +1192,36 @@ where
         }
         self.refresh_launch(state).await;
         rt.touch(self.now());
-        let (phase_rx, waits) = {
+        let started = {
             let mut core = lock(&rt.core);
             if self.shared.is_shutting_down() {
                 return start_failed("Yerd is shutting down");
             }
-            let targets: Vec<SiteProcess> = match name {
-                None => core.set.processes().to_vec(),
-                Some(n) => match core.set.get(n) {
-                    Some(p) => vec![p.clone()],
-                    None => return not_found(format!("site {site} has no process named {n}")),
-                },
-            };
-            let wake = targets.iter().any(|p| p.mode() == ProcessMode::OnRequest);
-            let phase_rx = wake.then(|| {
-                if matches!(
-                    core.phase,
-                    SitePhase::Cold | SitePhase::Failed | SitePhase::Stopping { .. }
-                ) {
-                    self.apply(&rt, &mut core, SiteEvent::Wake);
-                }
-                rt.phase_tx.subscribe()
-            });
-            let mut waits = Vec::new();
-            for process in targets
-                .iter()
-                .filter(|p| p.mode() != ProcessMode::OnRequest)
-            {
-                let live = core
-                    .slots
-                    .get(process.name())
-                    .and_then(Slot::live)
-                    .filter(|h| h.process == *process)
-                    .map(|h| h.snapshot.clone());
-                let rx = match live {
-                    Some(rx) => rx,
-                    None => self.start_driver(&rt, &mut core, process, false, Vec::new()),
+            if core.removed {
+                None
+            } else {
+                let targets: Vec<SiteProcess> = match name {
+                    None => core.set.processes().to_vec(),
+                    Some(n) => match core.set.get(n) {
+                        Some(p) => vec![p.clone()],
+                        None => return not_found(format!("site {site} has no process named {n}")),
+                    },
                 };
-                core.slots
-                    .entry(process.name().to_owned())
-                    .or_default()
-                    .manually_stopped = false;
-                waits.push((process.name().to_owned(), rx));
+                let wake = targets.iter().any(|p| p.mode() == ProcessMode::OnRequest);
+                let phase_rx = wake.then(|| {
+                    if matches!(
+                        core.phase,
+                        SitePhase::Cold | SitePhase::Failed | SitePhase::Stopping { .. }
+                    ) {
+                        self.apply(&rt, &mut core, SiteEvent::Wake);
+                    }
+                    rt.phase_tx.subscribe()
+                });
+                Some((phase_rx, self.start_named(&rt, &mut core, &targets)))
             }
-            (phase_rx, waits)
+        };
+        let Some((phase_rx, waits)) = started else {
+            return self.unknown_site(state, &site).await;
         };
         let outcome = tokio::time::timeout(START_WAIT, async {
             if let Some(mut rx) = phase_rx {
@@ -1206,9 +1277,11 @@ where
     /// Stop a site's processes (see `Request::StopSiteProcesses`): with no
     /// name, everything; a named `on_request` process stops the whole
     /// `on_request` set; a named `manual`/`always` process stops alone, and an
-    /// `always` one stays stopped until started again. Waits up to 60 s and
-    /// answers `Internal`, naming the processes still stopping, if they have
-    /// not all exited by then.
+    /// `always` one stays stopped until started again. A named stop also waits
+    /// for a same-named driver inherited from a removed runtime. Waits for the
+    /// longest stop grace plus the SIGKILL wait (at least 60 s) and answers
+    /// `Internal`, naming the processes still stopping, if they have not all
+    /// exited by then.
     pub async fn stop(
         self: &Arc<Self>,
         state: &DaemonState,
@@ -1219,7 +1292,7 @@ where
         let Some(rt) = self.live_runtime(&site).await else {
             return self.unknown_site(state, &site).await;
         };
-        let (mut phase_rx, dones, stopping) = {
+        let (mut phase_rx, dones, stopping, wait) = {
             let mut core = lock(&rt.core);
             let targets: Vec<SiteProcess> = match name {
                 None => core.set.processes().to_vec(),
@@ -1251,12 +1324,21 @@ where
                 if let Some(slot) = core.slots.get_mut(process.name()) {
                     slot.retire_current();
                     slot.manually_stopped = process.mode() == ProcessMode::Always;
-                    dones.extend(slot.retired.iter().map(|h| h.done.clone()));
+                    dones.extend(slot.predecessors());
                 }
             }
-            (rt.phase_tx.subscribe(), dones, stopping)
+            let defaults = self.shared.defaults();
+            let grace = stopping
+                .iter()
+                .filter_map(|n| core.slots.get(n))
+                .flat_map(Slot::drivers)
+                .map(|d| d.process.effective_stop_grace(&defaults))
+                .max()
+                .unwrap_or_default();
+            let wait = STOP_WAIT.max(grace + driver::KILL_WAIT + STOP_MARGIN);
+            (rt.phase_tx.subscribe(), dones, stopping, wait)
         };
-        let waited = tokio::time::timeout(STOP_WAIT, async {
+        let waited = tokio::time::timeout(wait, async {
             let _ = phase_rx
                 .wait_for(|s| !matches!(s.phase, SitePhase::Stopping { .. }))
                 .await;
@@ -1282,7 +1364,7 @@ where
             code: ErrorCode::Internal,
             message: format!(
                 "site {site}: still stopping after {} s: {}",
-                STOP_WAIT.as_secs(),
+                wait.as_secs(),
                 still.join(", ")
             ),
         }
@@ -1322,7 +1404,7 @@ where
                     message: format!("{name} runs once, so there is nothing to restart"),
                 };
             }
-            if core.slots.get(name).and_then(Slot::live).is_none() {
+            if core.removed || core.slots.get(name).and_then(Slot::live).is_none() {
                 None
             } else if process.mode() == ProcessMode::OnRequest && core.phase != SitePhase::Ready {
                 return start_failed(format!(
@@ -1391,7 +1473,7 @@ where
         Response::SiteProcesses { sites }
     }
 
-    /// The last `lines` lines of one process's log.
+    /// The last `lines` lines of one process's log, read on the blocking pool.
     pub async fn logs(&self, state: &DaemonState, site: &str, name: &str, lines: u32) -> Response {
         let site = site.to_ascii_lowercase();
         let Some(rt) = self.live_runtime(&site).await else {
@@ -1406,9 +1488,10 @@ where
         }
         let path = spawn::log_path(&state.dirs, &site, name);
         let lines = usize::try_from(lines).unwrap_or(usize::MAX);
-        Response::SiteProcessLogs {
-            lines: spawn::read_log_tail(&path, lines),
-        }
+        let lines = tokio::task::spawn_blocking(move || spawn::read_log_tail(&path, lines))
+            .await
+            .unwrap_or_default();
+        Response::SiteProcessLogs { lines }
     }
 
     /// Stop everything for daemon shutdown: block new starts, cancel the
@@ -1510,7 +1593,9 @@ fn process_status(
         }
         snapshot
     });
-    let stopping = slot.is_some_and(|s| s.retired.iter().any(|h| !h.is_done()));
+    let stopping = slot.is_some_and(|s| {
+        s.retired.iter().any(|h| !h.is_done()) || s.inherited.iter().any(|d| !d.is_done())
+    });
     let state = match &snapshot {
         Some(s) => s.state,
         None if stopping => ProcessRunState::Stopping,

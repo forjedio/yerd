@@ -48,13 +48,31 @@ function emptyInputs(): Record<NumericField, string> {
   };
 }
 
-function apply(s: SiteProcessDefaultsState, keepInputs = false): void {
-  state.value = s;
-  if (keepInputs) return;
+function inputsFor(s: SiteProcessDefaultsState): Record<NumericField, string> {
   const next = emptyInputs();
   for (const f of FIELDS) {
     next[f.key] = s.defaults[f.key] === s.built_in[f.key] ? "" : String(s.defaults[f.key]);
   }
+  return next;
+}
+
+/** The inputs as last loaded, to tell a field the user edited from one they
+ *  left alone. */
+let loaded = emptyInputs();
+
+/** Show `s`. With `keepEdits`, a field the user has edited since the last
+ *  load keeps its text and every other field takes the new value, so a value
+ *  another client changed is never read as an untouched blank to reset. */
+function apply(s: SiteProcessDefaultsState, keepEdits = false): void {
+  state.value = s;
+  const fresh = inputsFor(s);
+  const next = { ...fresh };
+  if (keepEdits) {
+    for (const f of FIELDS) {
+      if (inputs.value[f.key] !== loaded[f.key]) next[f.key] = inputs.value[f.key];
+    }
+  }
+  loaded = fresh;
   inputs.value = next;
 }
 

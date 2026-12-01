@@ -291,8 +291,10 @@ pub fn read_log_tail(path: &Path, lines: usize) -> Vec<String> {
     out
 }
 
-/// The last `lines` lines of the file at `path`, reading at most the final
-/// 64 KiB as lossy UTF-8. A missing file reads as empty.
+/// The last `lines` lines of the file at `path`, as lossy UTF-8, keeping only
+/// lines that lie wholly within its final 64 KiB. One extra byte before that
+/// window is read so a line starting exactly at the window's edge is kept
+/// while a line cut by it is dropped. A missing file reads as empty.
 #[must_use]
 pub fn read_tail(path: &Path, lines: usize) -> Vec<String> {
     use std::io::{Read, Seek, SeekFrom};
@@ -300,12 +302,12 @@ pub fn read_tail(path: &Path, lines: usize) -> Vec<String> {
         return Vec::new();
     };
     let len = file.metadata().map_or(0, |m| m.len());
-    let start = len.saturating_sub(TAIL_BYTES);
+    let start = len.saturating_sub(TAIL_BYTES + 1);
     if file.seek(SeekFrom::Start(start)).is_err() {
         return Vec::new();
     }
     let mut bytes = Vec::new();
-    if file.take(TAIL_BYTES).read_to_end(&mut bytes).is_err() {
+    if file.take(TAIL_BYTES + 1).read_to_end(&mut bytes).is_err() {
         return Vec::new();
     }
     let text = String::from_utf8_lossy(&bytes);
@@ -504,6 +506,26 @@ mod tests {
         std::fs::write(&path, big).unwrap();
         assert_eq!(read_tail(&path, 1), vec!["line 19999"]);
         assert!(read_tail(&path, 100_000).len() < 20_000);
+    }
+
+    #[test]
+    fn read_tail_keeps_a_line_starting_at_the_window_edge() {
+        let window = usize::try_from(TAIL_BYTES).unwrap();
+        let cases: [(&str, &str, &[&str]); 4] = [
+            ("old\n", "keep\n", &["keep"]),
+            ("old\n", "\nkeep\n", &["", "keep"]),
+            ("old\ncut", "off\nkeep\n", &["keep"]),
+            ("", "keep\n", &["keep"]),
+        ];
+        for (before, head, want) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let path = tmp.path().join("x.log");
+            let filler = "z".repeat(window - head.len() - 1);
+            std::fs::write(&path, format!("{before}{head}{filler}\n")).unwrap();
+            let got = read_tail(&path, usize::MAX);
+            assert_eq!(got.last(), Some(&filler), "{before:?} {head:?}");
+            assert_eq!(&got[..got.len() - 1], want, "{before:?} {head:?}");
+        }
     }
 
     #[test]

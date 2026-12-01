@@ -3055,7 +3055,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = Arc::new(state_in(tmp.path()));
         let dir = project(tmp.path(), "acme", Some(seed));
-        for text in [seed.to_owned(), format!("{migrate}\n{seed}")] {
+        for text in [
+            seed.to_owned(),
+            format!("{migrate}\n{seed}"),
+            format!("{seed}\n{migrate}"),
+        ] {
             std::fs::write(dir.join(PROJECT_FILE_NAME), &text).unwrap();
             let (_, digest, _) = trust_of(draft(&dir, &state).await);
             let (job, log, _) = apply_trusting(&state, &dir, digest).await;
@@ -3068,7 +3072,7 @@ mod tests {
             .iter()
             .map(SiteProcess::name)
             .collect();
-        assert_eq!(names, ["migrate", "seed"]);
+        assert_eq!(names, ["seed", "migrate"]);
     }
 
     #[tokio::test]

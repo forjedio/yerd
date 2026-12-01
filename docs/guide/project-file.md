@@ -81,8 +81,10 @@ To write the file from a site's current settings without any questions, use
 
 ## Applying one
 
-With a `.yerd.toml` present, `yerd init` applies it without asking anything and
-prints one line per item:
+With a `.yerd.toml` present, `yerd init` applies it and prints one line per
+item. The only question it asks is whether to run the file's
+[`[[processes]]`](./site-processes#sharing-processes-with-your-team), and only
+when they declare commands you haven't approved yet:
 
 ```text
 $ yerd init

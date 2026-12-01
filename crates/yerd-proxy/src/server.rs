@@ -28,7 +28,7 @@ use yerd_core::{
     match_rule, ResponseHeader, Route, RouteRule, Site, SiteKind, SiteRouter, UpstreamTarget,
 };
 
-use crate::admission::{Admission, AdmitRequest};
+use crate::admission::{hold_lease, Admission, AdmitRequest};
 use crate::backend::Backend;
 use crate::client_tls::ProxyClientTls;
 use crate::error::ProxyError;
@@ -784,12 +784,14 @@ async fn serve_routed<R: BackendResolver>(
             },
         )
         .await;
+    let mut held = None;
     match admission {
         Admission::Ready(_) if warmup::is_gate_poll(req.headers()) => {
             return Ok(gate_response(gate_ready_response(), ctx.headers.as_deref()));
         }
         Admission::Ready(Some(lease)) => {
-            req.extensions_mut().insert(lease);
+            req.extensions_mut().insert(lease.clone());
+            held = Some(lease);
         }
         Admission::Ready(None) => {}
         Admission::WarmingUp { retry_after } => {
@@ -824,22 +826,30 @@ async fn serve_routed<R: BackendResolver>(
             ctx.https,
             ctx.host,
         )
-        .await;
+        .await
+        .map(|resp| hold_lease(resp, held));
     }
 
     let headers = ctx.headers.clone();
     let result = serve_site(req, site, route, ctx).await;
-    Ok(finish_site_response(result, headers.as_deref()))
+    Ok(hold_lease(
+        finish_site_response(result, headers.as_deref()),
+        held,
+    ))
 }
 
 /// A site-process gate response with the site's custom headers applied, then
-/// `Cache-Control: no-store` inserted last so no configured header can make a
-/// loading or failure page cacheable. A site's Content-Security-Policy is
+/// its own `Content-Type` restored and `Cache-Control: no-store` inserted last,
+/// so no configured header can retype or cache a loading or failure page. A site's Content-Security-Policy is
 /// dropped: the page is Yerd's own, and its inline style and script would
 /// otherwise be blocked.
 fn gate_response(resp: Response<BoxBody>, headers: Option<&[ResponseHeader]>) -> Response<BoxBody> {
+    let content_type = resp.headers().get(CONTENT_TYPE).cloned();
     let mut resp = finish_site_response(Ok(resp), headers);
     let out = resp.headers_mut();
+    if let Some(content_type) = content_type {
+        out.insert(CONTENT_TYPE, content_type);
+    }
     out.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     out.remove(CONTENT_SECURITY_POLICY);
     out.remove(CONTENT_SECURITY_POLICY_REPORT_ONLY);
@@ -2600,6 +2610,7 @@ mod gate_response_tests {
             ResponseHeader::new("Content-Security-Policy", "default-src 'self'").unwrap(),
             ResponseHeader::new("Content-Security-Policy-Report-Only", "script-src 'none'")
                 .unwrap(),
+            ResponseHeader::new("Content-Type", "application/json").unwrap(),
         ];
         let resp = gate_response(
             warming_response("app.test", true, Duration::from_secs(2)),
@@ -2608,6 +2619,7 @@ mod gate_response_tests {
         let values: Vec<_> = resp.headers().get_all(CACHE_CONTROL).iter().collect();
         assert_eq!(values, ["no-store"]);
         assert_eq!(resp.headers()["x-site"], "yes");
+        assert_eq!(resp.headers()[CONTENT_TYPE], "text/html; charset=utf-8");
         assert!(!resp.headers().contains_key(CONTENT_SECURITY_POLICY));
         assert!(!resp
             .headers()

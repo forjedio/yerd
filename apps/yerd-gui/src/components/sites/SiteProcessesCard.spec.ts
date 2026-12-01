@@ -298,6 +298,23 @@ describe("SiteProcessesCard", () => {
     expect(dialog.props("open")).toBe(false);
   });
 
+  it("leaves a dialog opened for another site open when an earlier save finishes", async () => {
+    const save = deferred();
+    addSiteProcess.mockReturnValueOnce(save.promise);
+    const w = await mountCard();
+    await w.get("button:last-of-type").trigger("click");
+    const dialog = w.getComponent(ProcessDialog);
+    dialog.vm.$emit("submit", { name: "queue", command: "php artisan queue:work", kind: "daemon", mode: "on_request", stop_signal: "term" });
+    await flushPromises();
+    await w.setProps({ site: { name: "other" } });
+    await w.findAll("button").filter((b) => b.text().includes("Add process"))[0].trigger("click");
+    expect(dialog.props("open")).toBe(true);
+    save.resolve();
+    await flushPromises();
+    expect(addSiteProcess).toHaveBeenCalledWith("acme", expect.objectContaining({ name: "queue" }));
+    expect(dialog.props("open")).toBe(true);
+  });
+
   it("keeps the settings dialog open when saving fails", async () => {
     setSiteProcessSettings.mockRejectedValueOnce(new Error("nope"));
     const w = await mountCard();

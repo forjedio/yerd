@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
@@ -14,8 +14,10 @@ import { wholeNumber } from "@/lib/siteProcesses";
  * A site's process settings: the idle timeout and whether shares and LAN can
  * wake its processes. Each either overrides the global default or follows it;
  * an empty timeout and the "Default" wake choice mean "follow the default".
- * Saving emits only what changed, so an untouched field keeps following the
- * default even if the default later changes.
+ * Saving emits only what changed against the entry as it was when the dialog
+ * opened, so an untouched field keeps following the default even if the
+ * default later changes, and an override another client sets meanwhile is not
+ * undone by a field the user never touched.
  */
 const props = defineProps<{
   open: boolean;
@@ -29,12 +31,14 @@ type WakeChoice = "default" | "on" | "off";
 
 const idleText = ref("");
 const wake = ref<WakeChoice>("default");
+const opened = shallowRef<SiteProcessesEntry | null>(null);
 
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
     const e = props.entry;
+    opened.value = e;
     idleText.value = e?.idle_timeout_override === undefined ? "" : String(e.idle_timeout_override);
     wake.value = e?.wake_on_shared_override === undefined ? "default" : e.wake_on_shared_override ? "on" : "off";
   },
@@ -61,7 +65,7 @@ const wakeOptions = computed(() => {
 const idleValid = computed(() => idleText.value.trim() === "" || wholeNumber(idleText.value) !== null);
 
 const patch = computed<SiteProcessSettingsPatch>(() => {
-  const e = props.entry;
+  const e = opened.value;
   const out: SiteProcessSettingsPatch = {};
   if (!e) return out;
   const text = idleText.value.trim();

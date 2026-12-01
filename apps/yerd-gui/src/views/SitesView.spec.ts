@@ -970,6 +970,17 @@ describe("SitesView .yerd.toml", () => {
     expect(useOperations().isRunning("project-apply:/code/acme")).toBe(false);
   });
 
+  it("cancels a pending confirmation when the view unmounts", async () => {
+    processWorld({ processes: [vite], processes_digest: "sha256:abc" });
+    const w = await mountSites();
+    await applyFromInspector(w);
+    expect(useOperations().isRunning("project-apply:/code/acme")).toBe(true);
+    w.unmount();
+    await flushPromises();
+    expect(calls("apply_project_config")).toEqual([]);
+    expect(useOperations().isRunning("project-apply:/code/acme")).toBe(false);
+  });
+
   it("skips the dialog when the site already trusts the processes", async () => {
     processWorld({ processes: [vite], processes_digest: "sha256:abc", processes_trusted: true });
     const w = await mountSites();

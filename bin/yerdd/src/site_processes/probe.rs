@@ -3,7 +3,7 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 
@@ -16,26 +16,24 @@ pub trait ReadyProbe: Send + Sync + 'static {
     /// Whether a TCP connection to `port` on loopback succeeds.
     async fn tcp(&self, port: u16) -> bool;
 
-    /// Whether `path` exists and was modified at or after `since` (see
-    /// [`fresh_since`]), so a file left behind by an earlier, killed run of
-    /// the process does not count.
-    async fn file(&self, path: &Path, since: SystemTime) -> bool;
-
-    /// The wall-clock time a process is spawned at, compared against a
-    /// readiness file's modification time.
-    fn wall_now(&self) -> SystemTime;
+    /// The modification time of the regular file at `path`, following
+    /// symlinks; `None` when it is missing or not a regular file. Read once
+    /// before a spawn and again while waiting (see [`file_ready`]).
+    async fn file_mtime(&self, path: &Path) -> Option<SystemTime>;
 }
 
-/// Whether a file modified at `modified` is fresh relative to a spawn at
-/// `since`. `since` is rounded down to the whole second first because some
-/// filesystems (HFS+, for one) keep only whole-second modification times, and
-/// a file written just after the spawn must still count.
+/// Whether a readiness file counts as written by the current run: it exists
+/// now and either did not exist before the spawn (`baseline` is `None`) or its
+/// modification time has changed since. Comparing against the file's own
+/// earlier state rather than the spawn time keeps a file left by an earlier,
+/// killed run from counting, even on filesystems with whole-second times.
 #[must_use]
-pub fn fresh_since(modified: SystemTime, since: SystemTime) -> bool {
-    let floor = since
-        .duration_since(UNIX_EPOCH)
-        .map_or(since, |d| UNIX_EPOCH + Duration::from_secs(d.as_secs()));
-    modified >= floor
+pub fn file_ready(baseline: Option<SystemTime>, current: Option<SystemTime>) -> bool {
+    match (baseline, current) {
+        (_, None) => false,
+        (None, Some(_)) => true,
+        (Some(before), Some(now)) => now != before,
+    }
 }
 
 /// The production probe.
@@ -62,15 +60,12 @@ impl ReadyProbe for RealReadyProbe {
         false
     }
 
-    async fn file(&self, path: &Path, since: SystemTime) -> bool {
+    async fn file_mtime(&self, path: &Path) -> Option<SystemTime> {
         tokio::fs::metadata(path)
             .await
-            .and_then(|m| m.modified())
-            .is_ok_and(|modified| fresh_since(modified, since))
-    }
-
-    fn wall_now(&self) -> SystemTime {
-        SystemTime::now()
+            .ok()
+            .filter(std::fs::Metadata::is_file)
+            .and_then(|m| m.modified().ok())
     }
 }
 
@@ -78,9 +73,10 @@ impl ReadyProbe for RealReadyProbe {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use std::time::UNIX_EPOCH;
 
     #[tokio::test]
-    async fn real_probe_sees_an_open_port_and_an_existing_file() {
+    async fn real_probe_sees_an_open_port_and_only_regular_files() {
         let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .await
             .unwrap();
@@ -90,30 +86,44 @@ mod tests {
 
         let tmp = tempfile::tempdir().unwrap();
         let hot = tmp.path().join("hot");
-        let spawned = RealReadyProbe.wall_now();
-        assert!(!RealReadyProbe.file(&hot, spawned).await);
+        assert_eq!(RealReadyProbe.file_mtime(&hot).await, None);
         std::fs::write(&hot, b"x").unwrap();
-        assert!(RealReadyProbe.file(&hot, spawned).await);
-        let later = spawned + Duration::from_secs(3600);
-        assert!(!RealReadyProbe.file(&hot, later).await);
+        assert!(RealReadyProbe.file_mtime(&hot).await.is_some());
+        let dir = tmp.path().join("dir");
+        std::fs::create_dir(&dir).unwrap();
+        assert_eq!(RealReadyProbe.file_mtime(&dir).await, None);
+        #[cfg(unix)]
+        {
+            let link = tmp.path().join("link");
+            std::os::unix::fs::symlink(&hot, &link).unwrap();
+            assert!(RealReadyProbe.file_mtime(&link).await.is_some());
+            let dangling = tmp.path().join("dangling");
+            std::os::unix::fs::symlink(tmp.path().join("missing"), &dangling).unwrap();
+            assert_eq!(RealReadyProbe.file_mtime(&dangling).await, None);
+        }
     }
 
     #[test]
-    fn fresh_since_table() {
+    fn file_ready_table() {
         let at = |secs: u64, millis: u64| {
-            UNIX_EPOCH + Duration::from_secs(secs) + Duration::from_millis(millis)
+            Some(UNIX_EPOCH + Duration::from_secs(secs) + Duration::from_millis(millis))
         };
         let cases = [
-            (at(100, 0), at(100, 0), true),
-            (at(100, 500), at(100, 0), true),
-            (at(100, 0), at(100, 700), true),
-            (at(101, 0), at(100, 700), true),
-            (at(99, 999), at(100, 700), false),
-            (at(50, 0), at(100, 0), false),
-            (at(0, 0), at(0, 0), true),
+            (None, None, false),
+            (None, at(100, 0), true),
+            (at(100, 0), None, false),
+            (at(100, 0), at(100, 0), false),
+            (at(100, 300), at(100, 300), false),
+            (at(100, 0), at(101, 0), true),
+            (at(100, 300), at(100, 800), true),
+            (at(100, 0), at(99, 0), true),
         ];
-        for (modified, since, want) in cases {
-            assert_eq!(fresh_since(modified, since), want, "{modified:?} {since:?}");
+        for (baseline, current, want) in cases {
+            assert_eq!(
+                file_ready(baseline, current),
+                want,
+                "{baseline:?} {current:?}"
+            );
         }
     }
 }

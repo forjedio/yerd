@@ -249,24 +249,20 @@ fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
     }
 }
 
-/// True when `docroot` is `root` itself or a path directly beneath it. Pure
-/// string containment (no filesystem): a parked site's document root is
-/// `<root>/<dir>`, so `docroot == root` or `docroot` starts with `root` plus a
-/// path separator.
+/// True when `docroot` is `root` itself or a path beneath it. Compares path
+/// components without touching the filesystem, so `/srv-backup/app` is not
+/// under `/srv` and everything is under `/`.
 fn is_under_root(docroot: &str, root: &str) -> bool {
-    if docroot == root {
-        return true;
-    }
-    let sep = std::path::MAIN_SEPARATOR;
-    docroot
-        .strip_prefix(root)
-        .is_some_and(|rest| rest.starts_with(sep))
+    docroot == root || std::path::Path::new(docroot).starts_with(root)
 }
 
 /// Unlinks `name`. Its linked-side domain delta is migrated back to the parked
 /// side (keyed by document-root) when the directory is still an immediate child
 /// of a parked root and will thus re-appear as a parked site - the reverse of
 /// `apply_link`'s promotion; otherwise the site vanishes and the delta is dropped.
+/// Site processes move back the same way, except that an entry the parked site
+/// already has (added while a link aliased its folder) is kept rather than
+/// overwritten.
 fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<Applied, MutateError> {
     let name_lc = name.to_ascii_lowercase();
     let Some(site) = cfg.linked.iter().find(|s| s.name() == name_lc) else {
@@ -305,7 +301,10 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
     }
     if let Some(entry) = cfg.site_processes.linked.remove(&name_lc) {
         if reparks {
-            cfg.site_processes.parked.insert(docroot_key.clone(), entry);
+            cfg.site_processes
+                .parked
+                .entry(docroot_key.clone())
+                .or_insert(entry);
         }
     }
     let added_at = cfg.added.linked.remove(&name_lc);
@@ -2071,6 +2070,21 @@ mod tests {
     }
 
     #[test]
+    fn is_under_root_compares_whole_components() {
+        let cases = [
+            ("/srv", "/srv", true),
+            ("/srv/blog", "/srv", true),
+            ("/srv/a/b", "/srv", true),
+            ("/srv-backup/app", "/srv", false),
+            ("/workspace", "/", true),
+            ("/other/blog", "/srv", false),
+        ];
+        for (docroot, root, want) in cases {
+            assert_eq!(is_under_root(docroot, root), want, "{docroot} under {root}");
+        }
+    }
+
+    #[test]
     fn unpark_drops_proxy_rules_under_root() {
         let mut cfg = Config::default();
         let rule = yerd_core::ProxyRule::new(
@@ -2572,6 +2586,58 @@ mod tests {
         assert_eq!(
             cfg.site_process_defaults.log_max_mb,
             SiteProcessDefaults::default().log_max_mb
+        );
+    }
+
+    #[test]
+    fn unlinking_an_alias_keeps_the_parked_sites_own_processes() {
+        let process = |name: &str| SiteProcessesConfigEntry {
+            set: SiteProcessSet::new(
+                None,
+                None,
+                vec![SiteProcess::new(
+                    name,
+                    "x",
+                    None,
+                    yerd_core::site_process::ProcessKind::Daemon,
+                    yerd_core::site_process::ProcessMode::OnRequest,
+                    None,
+                    yerd_core::site_process::StopSignal::Term,
+                    None,
+                )
+                .unwrap()],
+            )
+            .unwrap(),
+            project_trust: None,
+        };
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        cfg.linked
+            .push(Site::linked("alias", "/srv/blog", v(8, 3)).unwrap());
+        cfg.site_processes
+            .linked
+            .insert("alias".to_string(), process("alias-proc"));
+        cfg.site_processes
+            .parked
+            .insert("/srv/blog".to_string(), process("blog-proc"));
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("alias", "/srv/blog", v(8, 3)).unwrap())
+            .unwrap();
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink {
+                name: "alias".into(),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.site_processes.linked.is_empty());
+        assert_eq!(
+            cfg.site_processes.parked.get("/srv/blog"),
+            Some(&process("blog-proc"))
         );
     }
 

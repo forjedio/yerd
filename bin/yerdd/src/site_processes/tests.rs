@@ -20,7 +20,7 @@ use yerd_platform::{FakeProcessTable, RecordedSignal};
 use yerd_supervise::{ChildHandle, ExitReason, KillSignal, StopProtocol};
 
 use super::*;
-use crate::test_support::state_in;
+use crate::test_support::{state_in, test_shell, UnkillableTable};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Behaviour {
@@ -237,7 +237,8 @@ impl ProcessSpawner for FakeSpawner {
     }
 }
 
-/// Wall-clock seconds since the epoch the fake probe reports as now.
+/// Wall-clock seconds since the epoch the fake readiness files are stamped
+/// around.
 const WALL_NOW: u64 = 1_000_000;
 
 fn wall(secs: u64) -> SystemTime {
@@ -256,14 +257,8 @@ impl ReadyProbe for FakeProbe {
         lock(&self.ports).contains(&port)
     }
 
-    async fn file(&self, path: &Path, since: SystemTime) -> bool {
-        lock(&self.files)
-            .get(path)
-            .is_some_and(|modified| probe::fresh_since(wall(*modified), since))
-    }
-
-    fn wall_now(&self) -> SystemTime {
-        wall(WALL_NOW)
+    async fn file_mtime(&self, path: &Path) -> Option<SystemTime> {
+        lock(&self.files).get(path).map(|modified| wall(*modified))
     }
 }
 
@@ -295,7 +290,7 @@ struct Harness {
     state: Arc<DaemonState>,
     spawner: FakeSpawner,
     probe: FakeProbe,
-    table: Arc<FakeProcessTable>,
+    table: Arc<UnkillableTable>,
     tmp: tempfile::TempDir,
 }
 
@@ -390,12 +385,13 @@ async fn harness_with(
     }
     let spawner = FakeSpawner::default();
     let probe = FakeProbe::default();
-    let table = Arc::new(FakeProcessTable::new());
+    let table = Arc::new(UnkillableTable::wrap(FakeProcessTable::new()));
     let reg = Arc::new(SiteProcesses::new(
         spawner.clone(),
         TestClock::new(),
         probe.clone(),
         Arc::clone(&table) as Arc<dyn ProcessTable + Send + Sync>,
+        test_shell(),
     ));
     let state = Arc::new(state);
     reg.reconcile(&state, Launch::Now).await;
@@ -510,7 +506,6 @@ async fn driver_reaches_running_on_each_readiness_kind() {
     let h = harness(Vec::new()).await;
     lock(&h.probe.ports).insert(5173);
     let hot = h.tmp.path().join("app").join("public").join("hot");
-    lock(&h.probe.files).insert(hot, WALL_NOW);
     for process in [
         daemon("plain", "plain"),
         with_readiness("tcp", "tcp", Readiness::Tcp(5173)),
@@ -519,6 +514,10 @@ async fn driver_reaches_running_on_each_readiness_kind() {
     ] {
         let started = tokio::time::Instant::now();
         let handle = h.driver(process.clone());
+        if process.name() == "file" {
+            until("file spawned", || h.spawner.spawned("file") == 1).await;
+            lock(&h.probe.files).insert(hot.clone(), WALL_NOW);
+        }
         let snapshot = settled(&handle).await;
         assert_eq!(
             snapshot.state,
@@ -539,10 +538,10 @@ async fn driver_reaches_running_on_each_readiness_kind() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_readiness_file_older_than_the_spawn_does_not_count() {
+async fn a_readiness_file_left_from_before_the_spawn_does_not_count() {
     let h = harness(Vec::new()).await;
     let hot = h.tmp.path().join("app").join("public").join("hot");
-    lock(&h.probe.files).insert(hot.clone(), WALL_NOW - 60);
+    lock(&h.probe.files).insert(hot.clone(), WALL_NOW);
     let handle = h.driver(with_readiness(
         "vite",
         "vite",
@@ -551,7 +550,7 @@ async fn a_readiness_file_older_than_the_spawn_does_not_count() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert_eq!(handle.snapshot.borrow().state, ProcessRunState::Starting);
 
-    lock(&h.probe.files).insert(hot, WALL_NOW);
+    lock(&h.probe.files).insert(hot, WALL_NOW + 1);
     let snapshot = settled(&handle).await;
     assert_eq!(snapshot.state, ProcessRunState::Running);
     handle.request_stop();
@@ -787,7 +786,7 @@ async fn a_real_run_process_logs_its_output_and_exit_code() {
     let dirs = crate::test_support::dirs_in(tmp.path());
     let root = tmp.path().join("app");
     std::fs::create_dir_all(&root).unwrap();
-    let reg = Arc::new(new_registry());
+    let reg = Arc::new(new_registry(test_shell()));
     *lock(&reg.shared.launch) = Some(LaunchCtx {
         plan: ChildEnvPlan::default(),
         dirs: dirs.clone(),
@@ -1199,9 +1198,22 @@ async fn reconcile_never_waits_out_a_stop_grace() {
     h.reg.stop(&h.state, "app", Some("horizon")).await;
     h.reg.start(&h.state, "app", Some("horizon")).await;
     until("horizon", || h.spawner.live_of("horizon") == 1).await;
+    let pid = *h.spawner.pids("horizon").last().unwrap();
     let started = tokio::time::Instant::now();
     h.set_processes(Vec::new()).await;
     assert!(tokio::time::Instant::now() - started < Duration::from_secs(1));
+
+    until("stop signal", || {
+        h.spawner
+            .signals(pid)
+            .iter()
+            .any(|(signal, _)| *signal == KillSignal::Term)
+    })
+    .await;
+    assert!(tokio::time::Instant::now() - started < Duration::from_secs(1));
+    assert_eq!(h.spawner.live_of("horizon"), 1);
+    until("horizon killed", || h.spawner.live_of("horizon") == 0).await;
+    assert!(tokio::time::Instant::now() - started >= Duration::from_secs(10));
 }
 
 #[tokio::test(start_paused = true)]
@@ -1563,17 +1575,53 @@ async fn a_stop_that_outlasts_the_wait_names_the_processes_still_stopping() {
     h.spawner.behave("stubborn", Behaviour::Stubborn);
     assert!(is_ready(&h.local().await));
     assert_eq!(h.spawner.live(), 2);
+    let pid = h.spawner.pids("stubborn")[0];
+    h.table.set_unkillable(pid, true);
 
+    let started = tokio::time::Instant::now();
     let Response::Error { code, message } = h.reg.stop(&h.state, "app", None).await else {
         panic!("expected an error");
     };
+    assert!(tokio::time::Instant::now() - started >= Duration::from_secs(120));
     assert_eq!(code, ErrorCode::Internal);
     assert!(message.contains("still stopping"), "{message}");
     assert!(message.contains("worker"), "{message}");
     assert!(!message.contains("vite"), "{message}");
-    assert_eq!(h.spawner.live_of("stubborn"), 1);
+    assert!(spawn::pid_path(&h.state.dirs, "app", "worker").exists());
 
-    until("worker stopped", || h.spawner.live() == 0).await;
+    h.table.set_unkillable(pid, false);
+    let rt = h.rt().await;
+    until("worker done", || {
+        !lock(&rt.core).slots.values().any(Slot::is_running)
+    })
+    .await;
+    assert!(!spawn::pid_path(&h.state.dirs, "app", "worker").exists());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_waits_out_a_stop_grace_longer_than_a_minute() {
+    let h = harness(vec![SiteProcess::new(
+        "horizon",
+        "stubborn",
+        None,
+        ProcessKind::Daemon,
+        ProcessMode::Always,
+        None,
+        StopSignal::Term,
+        Some(70),
+    )
+    .unwrap()])
+    .await;
+    h.spawner.behave("stubborn", Behaviour::Stubborn);
+    until("horizon", || h.spawner.live_of("stubborn") == 1).await;
+    let started = tokio::time::Instant::now();
+
+    assert_eq!(
+        h.reg.stop(&h.state, "app", Some("horizon")).await,
+        Response::Ok
+    );
+    assert!(tokio::time::Instant::now() - started >= Duration::from_secs(70));
+    assert_eq!(h.spawner.live_of("stubborn"), 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1821,4 +1869,202 @@ async fn a_restarted_on_request_process_that_fails_fails_the_site() {
         }
     ));
     until_phase(&h, SitePhase::Failed).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_daemon_that_gives_up_during_warm_up_fails_it() {
+    let h = harness(vec![
+        daemon("vite", "vite"),
+        with_readiness("api", "api", Readiness::Tcp(8000)),
+    ])
+    .await;
+    assert!(matches!(
+        h.admit(RequestOrigin::Local, true).await,
+        Admission::WarmingUp { .. }
+    ));
+    let rt = h.rt().await;
+    let vite = || {
+        lock(&rt.core)
+            .slots
+            .get("vite")
+            .and_then(|s| s.current.as_ref())
+            .map(|h| h.snapshot.borrow().state)
+    };
+    until("vite ready", || vite() == Some(ProcessRunState::Running)).await;
+    h.spawner.behave(
+        "vite",
+        Behaviour::Exit {
+            after: Duration::ZERO,
+            code: 1,
+        },
+    );
+    h.spawner
+        .crash(h.spawner.pids("vite")[0], ExitReason::Code(1));
+    until("vite gave up", || vite() == Some(ProcessRunState::Failed)).await;
+    assert_eq!(h.phase().await, SitePhase::WarmingUp);
+
+    lock(&h.probe.ports).insert(8000);
+    until("warm-up settled", || {
+        matches!(rt.phase(), SitePhase::Failed | SitePhase::Ready)
+    })
+    .await;
+    assert_eq!(rt.phase(), SitePhase::Failed);
+    assert!(matches!(h.local().await, Admission::Failed { process, .. } if process == "vite"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_racing_a_site_removal_registers_nothing() {
+    let h = harness(vec![process(
+        "queue",
+        "queue",
+        ProcessKind::Daemon,
+        ProcessMode::Manual,
+    )])
+    .await;
+    let rt = h.rt().await;
+    let config = h.state.config.lock().await;
+    h.state.network.invalidate();
+    let reg = Arc::clone(&h.reg);
+    let state = Arc::clone(&h.state);
+    let start = tokio::spawn(async move { reg.start(&state, "app", Some("queue")).await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!start.is_finished());
+    h.reg.retire_runtime(&rt);
+    drop(config);
+
+    assert!(matches!(
+        start.await.unwrap(),
+        Response::Error {
+            code: ErrorCode::NotFound,
+            ..
+        }
+    ));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(h.spawner.spawned("queue"), 0);
+    assert!(lock(&rt.core).slots.values().all(|s| s.current.is_none()));
+}
+
+fn always_with_grace(name: &str, command: &str, mode: ProcessMode, grace: u32) -> SiteProcess {
+    SiteProcess::new(
+        name,
+        command,
+        None,
+        ProcessKind::Daemon,
+        mode,
+        None,
+        StopSignal::Term,
+        Some(grace),
+    )
+    .unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_named_stop_waits_for_a_driver_inherited_from_a_removed_runtime() {
+    let h = harness(Vec::new()).await;
+    h.spawner.behave("stubborn", Behaviour::Stubborn);
+    let worker = || always_with_grace("worker", "stubborn", ProcessMode::Always, 30);
+    h.set_processes(vec![worker()]).await;
+    until("worker", || h.spawner.live_of("stubborn") == 1).await;
+
+    h.edit(|cfg| cfg.site_processes.linked.clear()).await;
+    h.set_processes(vec![worker()]).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(h.spawner.live_of("stubborn"), 1);
+
+    assert_eq!(
+        h.reg.stop(&h.state, "app", Some("worker")).await,
+        Response::Ok
+    );
+    assert_eq!(h.spawner.live_of("stubborn"), 0);
+    assert_eq!(h.spawner.spawned("stubborn"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn list_shows_an_inherited_driver_as_stopping() {
+    let h = harness(Vec::new()).await;
+    h.spawner.behave("stubborn", Behaviour::Stubborn);
+    h.set_processes(vec![always_with_grace(
+        "worker",
+        "stubborn",
+        ProcessMode::Always,
+        30,
+    )])
+    .await;
+    until("worker", || h.spawner.live_of("stubborn") == 1).await;
+
+    h.edit(|cfg| cfg.site_processes.linked.clear()).await;
+    h.set_processes(vec![always_with_grace(
+        "worker",
+        "stubborn",
+        ProcessMode::Manual,
+        30,
+    )])
+    .await;
+    let state = || async {
+        let Response::SiteProcesses { sites } = h.reg.list().await else {
+            panic!("expected SiteProcesses");
+        };
+        sites[0].processes[0].state
+    };
+    assert_eq!(state().await, ProcessRunState::Stopping);
+
+    until("old worker killed", || h.spawner.live_of("stubborn") == 0).await;
+    let rt = h.rt().await;
+    until("inherited done", || {
+        !lock(&rt.core).slots.values().any(Slot::is_running)
+    })
+    .await;
+    assert_eq!(state().await, ProcessRunState::Stopped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_whose_strays_survive_sigkill_fails_and_holds_its_slot() {
+    let h = harness(Vec::new()).await;
+    h.spawner.behave(
+        "build",
+        Behaviour::Exit {
+            after: Duration::from_millis(200),
+            code: 0,
+        },
+    );
+    let handle = h.driver(run("build", "build"));
+    until("spawn", || h.spawner.spawned("build") == 1).await;
+    let pid = h.spawner.pids("build")[0];
+    h.table.set_unkillable(pid, true);
+
+    let snapshot = settled(&handle).await;
+    assert_eq!(snapshot.state, ProcessRunState::Failed);
+    assert!(snapshot.last_error.unwrap().contains("survived SIGKILL"));
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(!handle.is_done());
+    assert!(spawn::pid_path(&h.state.dirs, "app", "build").exists());
+
+    h.table.set_unkillable(pid, false);
+    done(&handle).await;
+    assert!(!spawn::pid_path(&h.state.dirs, "app", "build").exists());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_crashed_daemon_whose_group_survives_sigkill_is_not_respawned() {
+    let h = harness(Vec::new()).await;
+    let handle = h.driver(daemon("vite", "vite"));
+    settled(&handle).await;
+    let pid = h.spawner.pids("vite")[0];
+    h.table.set_unkillable(pid, true);
+
+    h.spawner.crash(pid, ExitReason::Code(1));
+    let mut rx = handle.snapshot.clone();
+    let snapshot = rx
+        .wait_for(|s| s.state == ProcessRunState::Failed)
+        .await
+        .unwrap()
+        .clone();
+    assert!(snapshot.last_error.unwrap().contains("survived SIGKILL"));
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_eq!(h.spawner.spawned("vite"), 1);
+    assert!(!handle.is_done());
+
+    h.table.set_unkillable(pid, false);
+    done(&handle).await;
+    assert_eq!(h.spawner.spawned("vite"), 1);
 }

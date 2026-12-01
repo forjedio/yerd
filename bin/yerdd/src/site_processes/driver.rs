@@ -13,7 +13,10 @@
 //! startup launch gate; both waits end early, without spawning, on a stop or
 //! a cancelled gate. Every spawn reads the registry's latest launch context.
 //! The driver publishes its state on a `watch` channel and sets its `done`
-//! flag when it ends, however it ends.
+//! flag when it ends, however it ends. A group that survives SIGKILL is never
+//! reported as a success or respawned over: the driver fails, keeps the
+//! pidfile, and holds `done` back until the group is gone, so a successor in
+//! the same slot never overlaps it.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,7 +33,7 @@ use yerd_supervise::{
     PoolState, ProcessSpawner, StopProtocol, SupervisorPolicy,
 };
 
-use super::probe::ReadyProbe;
+use super::probe::{file_ready, ReadyProbe};
 use super::spawn;
 use super::{LaunchGate, Shared};
 
@@ -39,7 +42,11 @@ const POLL: Duration = Duration::from_millis(100);
 
 /// How long to wait for a group to vanish after SIGKILL before giving up on it
 /// (the pidfile is then kept for the next startup's orphan reaper).
-const KILL_WAIT: Duration = Duration::from_secs(5);
+pub(crate) const KILL_WAIT: Duration = Duration::from_secs(5);
+
+/// How often a driver whose group survived SIGKILL re-checks it before
+/// reporting itself done.
+const LINGER_POLL: Duration = Duration::from_secs(1);
 
 /// The minimum readiness window; raised to cover a long `delay` readiness.
 const MIN_READY_WINDOW: Duration = Duration::from_secs(60);
@@ -191,6 +198,7 @@ where
         snap: snap_tx,
         on_gave_up,
         restarts: 0,
+        stray: None,
     };
     tokio::spawn(async move {
         let _done = DoneGuard(done_tx);
@@ -219,6 +227,7 @@ struct Driver<S: ProcessSpawner, C: Clock, P: ReadyProbe> {
     snap: watch::Sender<ProcessSnapshot>,
     on_gave_up: Option<GaveUpHook>,
     restarts: u32,
+    stray: Option<u32>,
 }
 
 /// Resolves once `stop` is `true` or its sender is gone.
@@ -267,6 +276,29 @@ where
             ProcessKind::Run => self.run_once().await,
             ProcessKind::Daemon => self.supervise().await,
         }
+        self.linger().await;
+    }
+
+    /// Hold the driver open while a group that survived SIGKILL is still
+    /// alive, then drop its pidfile.
+    async fn linger(&self) {
+        let Some(pgid) = self.stray else {
+            return;
+        };
+        while self.shared.table.group_alive(pgid) {
+            tokio::time::sleep(LINGER_POLL).await;
+        }
+        self.remove_pidfile().await;
+    }
+
+    /// Record how cleaning up `pgid` ended: drop the pidfile once the group is
+    /// gone, or remember the group so [`Self::linger`] waits it out.
+    async fn cleaned(&mut self, pgid: u32, gone: bool) {
+        if gone {
+            self.remove_pidfile().await;
+        } else {
+            self.stray = Some(pgid);
+        }
     }
 
     fn now(&self) -> Instant {
@@ -296,13 +328,14 @@ where
         });
     }
 
-    fn failure_tail(&self) -> Vec<String> {
-        self.shared.launch_dirs().map_or_else(Vec::new, |dirs| {
-            spawn::read_tail(
-                &spawn::log_path(&dirs, &self.spec.site, self.spec.process.name()),
-                FAILURE_TAIL_LINES,
-            )
-        })
+    async fn failure_tail(&self) -> Vec<String> {
+        let Some(dirs) = self.shared.launch_dirs() else {
+            return Vec::new();
+        };
+        let path = spawn::log_path(&dirs, &self.spec.site, self.spec.process.name());
+        tokio::task::spawn_blocking(move || spawn::read_tail(&path, FAILURE_TAIL_LINES))
+            .await
+            .unwrap_or_default()
     }
 
     fn pid_path(&self) -> Option<PathBuf> {
@@ -311,9 +344,9 @@ where
             .map(|dirs| spawn::pid_path(&dirs, &self.spec.site, self.spec.process.name()))
     }
 
-    fn remove_pidfile(&self) {
+    async fn remove_pidfile(&self) {
         if let Some(path) = self.pid_path() {
-            let _ = std::fs::remove_file(path);
+            let _ = tokio::task::spawn_blocking(move || std::fs::remove_file(path)).await;
         }
     }
 
@@ -342,16 +375,17 @@ where
         !self.stop_flag() && !self.shared.is_shutting_down()
     }
 
-    /// Spawn the child and write its pidfile. `fresh` moves the previous log
-    /// to `<name>.log.1` and starts a new one.
-    fn spawn_child(&self, fresh: bool) -> Result<S::Child, String> {
+    /// Spawn the child and write its pidfile, with the log and pidfile work on
+    /// the blocking pool. `fresh` moves the previous log to `<name>.log.1` and
+    /// starts a new one.
+    async fn spawn_child(&self, fresh: bool) -> Result<S::Child, String> {
         let ctx = self
             .shared
             .launch_ctx()
             .ok_or_else(|| "no launch environment is available yet".to_owned())?;
         let name = self.spec.process.name();
         let marker = process_marker(&self.spec.site, name, &ctx.boot_id);
-        let mut cmd = spawn::build_command(
+        let cmd = spawn::build_command(
             &ctx.shell,
             &self.spec.root,
             &self.spec.process,
@@ -360,11 +394,13 @@ where
             &ctx.plan,
         )
         .map_err(|e| format!("could not build the command: {e}"))?;
-        spawn::attach_log(
-            &mut cmd,
-            &spawn::log_path(&ctx.dirs, &self.spec.site, name),
-            fresh,
-        )
+        let log = spawn::log_path(&ctx.dirs, &self.spec.site, name);
+        let cmd = tokio::task::spawn_blocking(move || {
+            let mut cmd = cmd;
+            spawn::attach_log(&mut cmd, &log, fresh).map(|()| cmd)
+        })
+        .await
+        .map_err(|e| format!("could not open the log file: {e}"))?
         .map_err(|e| format!("could not open the log file: {e}"))?;
         let child = self
             .shared
@@ -372,7 +408,12 @@ where
             .spawn(cmd)
             .map_err(|e| format!("could not start: {e}"))?;
         let pidfile = spawn::pid_path(&ctx.dirs, &self.spec.site, name);
-        if let Err(e) = spawn::write_pidfile(&pidfile, child.id(), &marker) {
+        let pgid = child.id();
+        let written = {
+            let pidfile = pidfile.clone();
+            tokio::task::spawn_blocking(move || spawn::write_pidfile(&pidfile, pgid, &marker)).await
+        };
+        if let Ok(Err(e)) = written {
             tracing::warn!(path = %pidfile.display(), error = %e, "could not write a site process pidfile");
         }
         Ok(child)
@@ -461,8 +502,8 @@ where
         true
     }
 
-    fn give_up(&mut self, message: String) {
-        let tail = self.failure_tail();
+    async fn give_up(&mut self, message: String) {
+        let tail = self.failure_tail().await;
         self.publish(|s| {
             s.state = ProcessRunState::Failed;
             s.pid = None;
@@ -481,10 +522,10 @@ where
             self.publish_stopped();
             return;
         }
-        let mut child = match self.spawn_child(true) {
+        let mut child = match self.spawn_child(true).await {
             Ok(child) => child,
             Err(message) => {
-                self.give_up(message);
+                self.give_up(message).await;
                 return;
             }
         };
@@ -503,30 +544,33 @@ where
         match outcome {
             Ok(reason) => {
                 let gone = self.reap_strays(pgid).await;
-                if gone {
-                    self.remove_pidfile();
-                }
+                self.cleaned(pgid, gone).await;
                 self.publish(|s| s.exit_code = exit_code(reason));
-                if reason == ExitReason::Code(0) {
+                let name = self.spec.process.name().to_owned();
+                if !gone {
+                    self.give_up(format!(
+                        "{name} left processes behind that survived SIGKILL"
+                    ))
+                    .await;
+                } else if reason == ExitReason::Code(0) {
                     self.publish(|s| {
                         s.state = ProcessRunState::Exited;
                         s.pid = None;
                     });
                 } else {
-                    self.give_up(format!("{} failed ({reason})", self.spec.process.name()));
+                    self.give_up(format!("{name} failed ({reason})")).await;
                 }
             }
             Err(timed_out) => {
                 let ended = self.terminate(&mut child, grace).await;
-                if ended.gone {
-                    self.remove_pidfile();
-                }
+                self.cleaned(pgid, ended.gone).await;
                 if timed_out {
                     self.give_up(format!(
                         "{} did not finish within {} s",
                         self.spec.process.name(),
                         timeout.as_secs()
-                    ));
+                    ))
+                    .await;
                 } else {
                     self.publish_stopped();
                 }
@@ -556,7 +600,7 @@ where
         let mut action = step(&mut fsm, Event::EnsureRequested, &policy);
         let mut child: Option<S::Child> = None;
         let mut started = self.now();
-        let mut spawned_at = self.shared.probe.wall_now();
+        let mut baseline = None;
         let mut first = true;
         loop {
             match action {
@@ -569,8 +613,8 @@ where
                         self.restarts += 1;
                     }
                     let restarts = self.restarts;
-                    spawned_at = self.shared.probe.wall_now();
-                    let spawned = self.spawn_child(first);
+                    baseline = self.readiness_file_state().await;
+                    let spawned = self.spawn_child(first).await;
                     first = false;
                     started = self.now();
                     match spawned {
@@ -611,10 +655,14 @@ where
                         );
                         continue;
                     };
-                    let event = self.health_check(c, started, spawned_at, &defaults).await;
+                    let event = self.health_check(c, started, baseline, &defaults).await;
                     if let Event::Crashed { reason } = event {
-                        self.on_crash(c.id(), reason).await;
+                        let pgid = c.id();
                         child = None;
+                        if !self.on_crash(pgid, reason).await {
+                            self.give_up_on_stray().await;
+                            return;
+                        }
                     }
                     action = step(&mut fsm, event, &policy);
                 }
@@ -630,9 +678,7 @@ where
                         self.publish(|s| s.state = ProcessRunState::Stopping);
                     }
                     let ended = self.terminate(&mut c, policy.stop_grace).await;
-                    if ended.gone {
-                        self.remove_pidfile();
-                    }
+                    self.cleaned(c.id(), ended.gone).await;
                     if stopping {
                         if ended.killed {
                             let _ = step(
@@ -649,6 +695,10 @@ where
                             s.pid = None;
                             s.exit_code = ended.reason.and_then(exit_code);
                         });
+                        return;
+                    }
+                    if !ended.gone {
+                        self.give_up_on_stray().await;
                         return;
                     }
                     let reason = ended.reason.unwrap_or(ExitReason::Unknown);
@@ -683,7 +733,7 @@ where
                         self.snap.borrow().last_error.clone().unwrap_or_else(|| {
                             format!("{} kept failing", self.spec.process.name())
                         });
-                    self.give_up(message);
+                    self.give_up(message).await;
                     return;
                 }
                 Action::None => {
@@ -710,8 +760,12 @@ where
                         () = stop_signalled(&mut self.stop) => Event::StopRequested,
                     };
                     if let Event::Crashed { reason } = event {
-                        self.on_crash(c.id(), reason).await;
+                        let pgid = c.id();
                         child = None;
+                        if !self.on_crash(pgid, reason).await {
+                            self.give_up_on_stray().await;
+                            return;
+                        }
                     }
                     action = step(&mut fsm, event, &policy);
                 }
@@ -719,14 +773,41 @@ where
         }
     }
 
+    /// Fail for good because the last group survived SIGKILL: respawning
+    /// would run a second copy beside it.
+    async fn give_up_on_stray(&mut self) {
+        let name = self.spec.process.name().to_owned();
+        self.give_up(format!(
+            "{name} could not be restarted: its old processes survived SIGKILL"
+        ))
+        .await;
+    }
+
+    /// The readiness file's modification time just before a spawn, when the
+    /// process waits on one. `None` when it has no file readiness or the file
+    /// is absent.
+    async fn readiness_file_state(&self) -> Option<SystemTime> {
+        let yerd_core::site_process::Readiness::File(path) = self.spec.process.readiness()? else {
+            return None;
+        };
+        self.shared
+            .probe
+            .file_mtime(&self.work_dir().join(path))
+            .await
+    }
+
+    fn work_dir(&self) -> PathBuf {
+        self.spec.root.join(self.spec.process.cwd().unwrap_or(""))
+    }
+
     /// One readiness step: the event to feed for `child`, racing its exit and
-    /// a stop. A readiness file only counts once modified at or after
-    /// `spawned_at`, the wall-clock spawn time.
+    /// a stop. A readiness file only counts once it differs from `baseline`,
+    /// its state just before the spawn (see [`super::probe::file_ready`]).
     async fn health_check(
         &mut self,
         child: &mut S::Child,
         started: Instant,
-        spawned_at: SystemTime,
+        baseline: Option<SystemTime>,
         defaults: &SiteProcessDefaults,
     ) -> Event {
         let elapsed = self.since(started);
@@ -737,13 +818,15 @@ where
             defaults.alive(),
         );
         let probe = Arc::clone(&self.shared);
-        let cwd = self.spec.root.join(self.spec.process.cwd().unwrap_or(""));
+        let cwd = self.work_dir();
         let ready = async move {
             match check {
                 ReadyCheck::Ready => true,
                 ReadyCheck::NotYet => false,
                 ReadyCheck::ProbeTcp(port) => probe.probe.tcp(port).await,
-                ReadyCheck::ProbeFile(path) => probe.probe.file(&cwd.join(path), spawned_at).await,
+                ReadyCheck::ProbeFile(path) => {
+                    file_ready(baseline, probe.probe.file_mtime(&cwd.join(path)).await)
+                }
             }
         };
         let ready = tokio::select! {
@@ -764,12 +847,11 @@ where
     }
 
     /// An unrequested exit: SIGKILL the rest of the group before any respawn
-    /// and record why.
-    async fn on_crash(&mut self, pgid: u32, reason: ExitReason) {
-        if self.reap_strays(pgid).await {
-            self.remove_pidfile();
-        }
-        let tail = self.failure_tail();
+    /// and record why. `false` when the group survived SIGKILL.
+    async fn on_crash(&mut self, pgid: u32, reason: ExitReason) -> bool {
+        let gone = self.reap_strays(pgid).await;
+        self.cleaned(pgid, gone).await;
+        let tail = self.failure_tail().await;
         let name = self.spec.process.name().to_owned();
         self.publish(|s| {
             s.pid = None;
@@ -777,6 +859,7 @@ where
             s.last_error = Some(format!("{name} exited ({reason})"));
             s.log_tail = tail;
         });
+        gone
     }
 }
 

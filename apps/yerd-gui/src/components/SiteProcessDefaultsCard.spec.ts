@@ -123,6 +123,21 @@ describe("SiteProcessDefaultsCard", () => {
     expect((w.get('[data-testid="spd-alive_secs"]').element as HTMLInputElement).value).toBe("7");
   });
 
+  it("takes values another client changed when the wake switch saves", async () => {
+    setSiteProcessDefaults.mockImplementation(async (patch: Partial<SiteProcessDefaults>) =>
+      reply({ wake_on_shared: false, idle_minutes: 45, ...patch }),
+    );
+    const w = await mountCard();
+    await w.get('[data-testid="spd-alive_secs"]').setValue("7");
+    await w.get('[aria-label="Wake from shares and LAN by default"]').trigger("click");
+    await flushPromises();
+    expect((w.get('[data-testid="spd-idle_minutes"]').element as HTMLInputElement).value).toBe("45");
+    expect((w.get('[data-testid="spd-alive_secs"]').element as HTMLInputElement).value).toBe("7");
+    await w.get('[data-testid="spd-save"]').trigger("click");
+    await flushPromises();
+    expect(setSiteProcessDefaults).toHaveBeenLastCalledWith({ alive_secs: 7 }, []);
+  });
+
   it("shows a daemon error", async () => {
     setSiteProcessDefaults.mockRejectedValue(new Error("hold_secs must be greater than zero"));
     const w = await mountCard();

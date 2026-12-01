@@ -279,8 +279,9 @@ pub async fn project_config_draft(path: String) -> Result<Response, GuiError> {
 
 /// Apply the existing `.yerd.toml` in `path` as a background job; replies
 /// `JobStarted` for the client to poll via `job_status`. `trust_processes` is
-/// the draft's `processes_digest` the user confirmed, or `None` to skip the
-/// file's processes.
+/// the draft's `processes_digest` the user confirmed. `None` gives no new
+/// confirmation: the daemon still imports processes the site already trusts
+/// (an approved digest, or definitions it already runs) and skips the rest.
 #[tauri::command]
 pub async fn apply_project_config(
     path: String,

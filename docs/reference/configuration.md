@@ -864,14 +864,14 @@ the desktop app's General settings.
 
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `35`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `36`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (35)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (35)   →  parse directly
-found  < CURRENT (35)   →  walk forward migration steps, then parse
+found  > CURRENT (36)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (36)   →  parse directly
+found  < CURRENT (36)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:

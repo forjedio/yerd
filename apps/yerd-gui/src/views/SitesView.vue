@@ -659,10 +659,13 @@ function stripPrefix(line: string, prefix: string): string {
 const trustDraft = ref<ProjectConfig | null>(null);
 const trustOpen = ref(false);
 let trustResolve: ((choice: ProcessTrustChoice) => void) | null = null;
+let unmounted = false;
 
-/** Show the file's untrusted processes and wait for the user's answer. */
+/** Show the file's untrusted processes and wait for the user's answer. After
+ *  the view has gone there is nobody to ask, so the answer is Cancel. */
 function askProcessTrust(draft: ProjectConfig): Promise<ProcessTrustChoice> {
   trustResolve?.("cancel");
+  if (unmounted) return Promise.resolve("cancel");
   trustDraft.value = draft;
   trustOpen.value = true;
   return new Promise((resolve) => {
@@ -797,6 +800,11 @@ function openCreate(opts?: { name?: string }): void {
 async function onCreated(): Promise<void> {
   await reload();
 }
+
+onUnmounted(() => {
+  unmounted = true;
+  onTrustDecide("cancel");
+});
 
 onUnmounted(
   registerViewActions({

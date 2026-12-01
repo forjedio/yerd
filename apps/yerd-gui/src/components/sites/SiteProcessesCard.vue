@@ -71,6 +71,10 @@ const editing = ref<SiteProcessSpec | null>(null);
 const logsOpen = ref(false);
 const logsFor = ref<string | null>(null);
 const settingsOpen = ref(false);
+/** Bumped each time a dialog opens, so a save that finishes after the user
+ *  has moved on (another site, another dialog) does not close the new one. */
+let dialogGen = 0;
+let settingsGen = 0;
 
 watch(
   () => props.site.name,
@@ -149,12 +153,19 @@ function rowBusy(name: string): boolean {
 
 function openAdd(): void {
   editing.value = null;
+  dialogGen += 1;
   dialogOpen.value = true;
 }
 
 function openEdit(p: SiteProcessStatus): void {
   editing.value = p.spec;
+  dialogGen += 1;
   dialogOpen.value = true;
+}
+
+function openSettings(): void {
+  settingsGen += 1;
+  settingsOpen.value = true;
 }
 
 function openLogs(name: string): void {
@@ -165,6 +176,7 @@ function openLogs(name: string): void {
 async function submit(spec: SiteProcessSpec): Promise<void> {
   const site = props.site.name;
   const old = editing.value;
+  const gen = dialogGen;
   const done = await run(
     site,
     "save",
@@ -172,11 +184,12 @@ async function submit(spec: SiteProcessSpec): Promise<void> {
     old ? `Updated ${spec.name}` : `Added ${spec.name}`,
     "Couldn't save process",
   );
-  if (done) dialogOpen.value = false;
+  if (done && gen === dialogGen) dialogOpen.value = false;
 }
 
 async function saveSettings(patch: SiteProcessSettingsPatch): Promise<void> {
   const site = props.site.name;
+  const gen = settingsGen;
   const done = await run(
     site,
     "settings",
@@ -184,7 +197,7 @@ async function saveSettings(patch: SiteProcessSettingsPatch): Promise<void> {
     `Saved process settings for ${site}`,
     "Couldn't save settings",
   );
-  if (done) settingsOpen.value = false;
+  if (done && gen === settingsGen) settingsOpen.value = false;
 }
 
 /** `always` and `manual` processes start and stop on their own; `on_request`
@@ -216,7 +229,7 @@ const defaultStopGrace = computed(
           class="flex items-center gap-1 text-[11px] font-medium text-faint transition-colors hover:text-foreground disabled:opacity-50"
           :disabled="isPending('settings')"
           data-testid="processes-settings"
-          @click="settingsOpen = true"
+          @click="openSettings"
         >
           <Settings2 class="size-3" aria-hidden="true" /> Settings
         </button>
