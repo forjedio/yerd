@@ -596,6 +596,15 @@ export interface InsightsRequestIssue {
   file?: string;
   line?: number;
   hint: string;
+  /** Whether the site's issue with this key is dismissed. Absent means false. */
+  dismissed?: boolean;
+}
+
+/** crates/yerd-ipc/src/insights.rs - InsightsLifecycle. Microseconds from PHP request start. */
+export interface InsightsLifecycle {
+  booted_us?: number;
+  controller_us?: number;
+  handled_us?: number;
 }
 
 /** crates/yerd-ipc/src/insights.rs - InsightsRequestDetail. */
@@ -604,6 +613,7 @@ export interface InsightsRequestDetail {
   events: InsightsEvent[];
   issues: InsightsRequestIssue[];
   truncated?: boolean;
+  lifecycle?: InsightsLifecycle;
 }
 
 // ── site creation (create.rs) ───────────────────────────────────────────────

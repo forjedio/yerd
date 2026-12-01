@@ -22,7 +22,7 @@ pub mod pure;
 pub use error::InsightsError;
 pub use io::{LoadedSite, Store};
 pub use pure::aggregator::{Aggregator, FlushBatch, HourBatch, TickOutcome};
-pub use pure::contract::{ExtFrame, ExtRoute, ExtSummary, ProxySample};
+pub use pure::contract::{ExtFrame, ExtLifecycle, ExtRoute, ExtSummary, ProxySample};
 pub use pure::dict::{Dict, DictEntry};
 pub use pure::hist::LatencyHist;
 pub use pure::issues::{IssueHit, IssueKind, QueryEvent, Thresholds};

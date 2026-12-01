@@ -436,6 +436,23 @@ pub struct InsightsRequestDetail {
     /// True when the detail hit its size cap and events were cut.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub truncated: bool,
+    /// Laravel lifecycle milestones, when the extension sent them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<InsightsLifecycle>,
+}
+
+/// Laravel lifecycle milestones, in microseconds from PHP request start.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InsightsLifecycle {
+    /// Service providers booted; ends the Boot phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub booted_us: Option<u64>,
+    /// Controller or route closure started; ends the Middleware phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller_us: Option<u64>,
+    /// Response built; ends the Controller phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handled_us: Option<u64>,
 }
 
 /// One timeline event.
@@ -476,6 +493,9 @@ pub struct InsightsRequestIssue {
     pub line: Option<u32>,
     /// A short fix hint.
     pub hint: String,
+    /// Whether the site's issue with this key is dismissed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dismissed: bool,
 }
 
 #[cfg(test)]

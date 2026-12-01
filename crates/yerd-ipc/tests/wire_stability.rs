@@ -21,15 +21,15 @@ use yerd_ipc::{
     AddableServiceType, BucketSummary, CaStatus, Channel, CloudflaredSource, CloudflaredStatus,
     Contributor, DatabaseSummary, Diagnosis, DiagnosisCode, DumpCategory, DumpCounts, DumpEvent,
     DumpExtStatus, ErrorCode, FixReport, FixResult, InsightsEvent, InsightsIssue,
-    InsightsIssueKind, InsightsKpis, InsightsOverview, InsightsPoint, InsightsQuery, InsightsRange,
-    InsightsRequestDetail, InsightsRequestIssue, InsightsRequestSummary, InsightsRoute,
-    InsightsRouteKind, InsightsSlice, InsightsSort, InsightsThresholds, InsightsTimePart,
-    MailAttachment, MailDetail, MailHeader, MailStatus, MailSummary, NamedTunnelMeta,
-    NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry, PhpPoolStatus, PoolRunState,
-    PortRedirectTargets, PortStatus, ProxyEntry, ProxyRuleEntry, ReleaseNoteItem,
-    ReleaseNotesEntry, Request, Response, ServiceAvailability, ServiceRunState, ServiceStatus,
-    Severity, SiteCounts, SiteHostname, StagedArtifact, StatusReport, ToolStatus, TunnelInfo,
-    TunnelKind, TunnelProviderStatus, TunnelRunState, UpdateSource,
+    InsightsIssueKind, InsightsKpis, InsightsLifecycle, InsightsOverview, InsightsPoint,
+    InsightsQuery, InsightsRange, InsightsRequestDetail, InsightsRequestIssue,
+    InsightsRequestSummary, InsightsRoute, InsightsRouteKind, InsightsSlice, InsightsSort,
+    InsightsThresholds, InsightsTimePart, MailAttachment, MailDetail, MailHeader, MailStatus,
+    MailSummary, NamedTunnelMeta, NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry,
+    PhpPoolStatus, PoolRunState, PortRedirectTargets, PortStatus, ProxyEntry, ProxyRuleEntry,
+    ReleaseNoteItem, ReleaseNotesEntry, Request, Response, ServiceAvailability, ServiceRunState,
+    ServiceStatus, Severity, SiteCounts, SiteHostname, StagedArtifact, StatusReport, ToolStatus,
+    TunnelInfo, TunnelKind, TunnelProviderStatus, TunnelRunState, UpdateSource,
 };
 
 // ---------- Request ----------
@@ -2694,13 +2694,52 @@ fn response_insights_request_byte_shape() {
                 file: None,
                 line: None,
                 hint: "Cache it".into(),
+                dismissed: false,
             }],
             truncated: true,
+            lifecycle: None,
         }),
     };
     assert_response_pin(
         &r,
         r#"{"type":"insights_request","request":{"summary":{"id":"0123456789abcdef0000000000000001","ts_ms":1700000000000,"method":"GET","path":"/orders/1042","route_label":"/orders/{order}","route_action":"OrderController@show","status":200,"duration_ms":48.5,"bytes":1024,"content_type":"text/html","cold":true,"traced":true,"queries":2,"dumps":0,"logs":1,"db_ms":1.5,"wait_ms":0.0,"app_ms":47.0},"events":[{"idx":0,"category":"query","t_us":150,"dur_us":500,"payload":{"sql":"select 1"}}],"issues":[{"kind":"duplicate","key":"00000000000000ff","event_indices":[0,1],"count":2,"time_ms":1.0,"hint":"Cache it"}],"truncated":true}}"#,
+    );
+}
+
+#[test]
+fn response_insights_request_lifecycle_and_dismissed_byte_shape() {
+    let r = Response::InsightsRequest {
+        request: Box::new(InsightsRequestDetail {
+            summary: insights_summary_fixture(),
+            events: vec![InsightsEvent {
+                idx: 0,
+                category: DumpCategory::Query,
+                t_us: Some(150),
+                dur_us: Some(500),
+                payload: serde_json::json!({ "sql": "select 1" }),
+            }],
+            issues: vec![InsightsRequestIssue {
+                kind: InsightsIssueKind::Duplicate,
+                key: "00000000000000ff".into(),
+                event_indices: vec![0, 1],
+                count: 2,
+                time_ms: 1.0,
+                file: None,
+                line: None,
+                hint: "Cache it".into(),
+                dismissed: true,
+            }],
+            truncated: true,
+            lifecycle: Some(InsightsLifecycle {
+                booted_us: Some(21843),
+                controller_us: None,
+                handled_us: Some(41020),
+            }),
+        }),
+    };
+    assert_response_pin(
+        &r,
+        r#"{"type":"insights_request","request":{"summary":{"id":"0123456789abcdef0000000000000001","ts_ms":1700000000000,"method":"GET","path":"/orders/1042","route_label":"/orders/{order}","route_action":"OrderController@show","status":200,"duration_ms":48.5,"bytes":1024,"content_type":"text/html","cold":true,"traced":true,"queries":2,"dumps":0,"logs":1,"db_ms":1.5,"wait_ms":0.0,"app_ms":47.0},"events":[{"idx":0,"category":"query","t_us":150,"dur_us":500,"payload":{"sql":"select 1"}}],"issues":[{"kind":"duplicate","key":"00000000000000ff","event_indices":[0,1],"count":2,"time_ms":1.0,"hint":"Cache it","dismissed":true}],"truncated":true,"lifecycle":{"booted_us":21843,"handled_us":41020}}}"#,
     );
 }
 

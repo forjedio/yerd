@@ -1,5 +1,5 @@
-import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import InsightsIssueList from "./InsightsIssueList.vue";
 import { issuesFixture } from "./fixtures";
@@ -10,6 +10,13 @@ function render(filter: IssueChipKey = "all", limit?: number) {
     props: { issues: issuesFixture(), busy: null, filter, limit, "onUpdate:filter": () => undefined },
   });
 }
+
+const writeText = vi.fn((_text: string) => Promise.resolve());
+
+beforeEach(() => {
+  writeText.mockClear();
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+});
 
 describe("InsightsIssueList", () => {
   it("lists the open issues with the open count", () => {
@@ -51,5 +58,26 @@ describe("InsightsIssueList", () => {
     const w = render("all", 3);
     expect(w.findAll("[data-issue]")).toHaveLength(3);
     expect(w.text()).toContain("2 more in the Issues tab");
+  });
+
+  it("copies one AI prompt covering every open issue on the Issues tab", async () => {
+    const w = render();
+    await w.get('[data-testid="copy-all-ai-prompt"]').trigger("click");
+    await flushPromises();
+    const prompt = writeText.mock.calls[0]?.[0] ?? "";
+    expect(prompt).toContain("Yerd Insights has identified the following potential performance issues");
+    expect(prompt.match(/^- .* · .*:\d+/gm)?.length).toBeGreaterThanOrEqual(4);
+    expect(prompt).not.toContain(`"teams"`);
+  });
+
+  it("hides the copy-all button on the capped Overview card", () => {
+    expect(render("all", 3).find('[data-testid="copy-all-ai-prompt"]').exists()).toBe(false);
+  });
+
+  it("copies an AI prompt for a single issue", async () => {
+    const w = render();
+    await w.get('[data-issue="0000000000000001"] [data-testid="copy-ai-prompt"]').trigger("click");
+    await flushPromises();
+    expect(writeText.mock.calls[0]?.[0]).toContain("Location: app/Http/Controllers/OrderController.php:42");
   });
 });

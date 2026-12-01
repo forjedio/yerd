@@ -22,6 +22,7 @@ vi.stubGlobal("localStorage", {
 });
 
 import InsightsView from "./InsightsView.vue";
+import InsightsToolbar from "@/components/insights/InsightsToolbar.vue";
 import { detailFixture, overviewFixture, requestsFixture } from "@/components/insights/fixtures";
 import { resetResourceCache } from "@/composables/useResource";
 import type { InsightsOverview } from "@/ipc/types";
@@ -35,8 +36,11 @@ let recordingSites: string[] = ["acme"];
 let overview: InsightsOverview = overviewFixture();
 
 function stubIpc(): void {
-  invokeMock.mockImplementation((cmd: string) => {
+  invokeMock.mockImplementation((cmd: string, args?: { site: string; enabled: boolean }) => {
     switch (cmd) {
+      case "set_insights_enabled":
+        if (args) recordingSites = args.enabled ? [...recordingSites, args.site] : recordingSites.filter((n) => n !== args.site);
+        return Promise.resolve({ type: "ok" });
       case "list_sites":
         return Promise.resolve({ type: "sites", sites: SITES });
       case "list_parked":
@@ -110,32 +114,97 @@ describe("InsightsView", () => {
   it("picks the recording site and renders the overview", async () => {
     const w = await mountView();
     expect(storage.get("yerd.insights.site")).toBe("acme");
-    expect(w.get('[data-testid="site-picker"]').text()).toContain("acme.test");
-    expect(w.get('[data-testid="recording-pill"]').text()).toContain("Recording · this site");
+    expect(w.get('[data-site-tab="acme"]').attributes("aria-selected")).toBe("true");
+    expect(w.find('[data-testid="recording-pill"]').exists()).toBe(false);
     expect(w.get('[data-kpi="requests"]').text()).toContain("1,846");
     expect(w.get('[data-kpi="queries"]').text()).toContain("avg");
     expect(w.get('[data-testid="time-breakdown"]').text()).toContain("Average warm request");
     expect(w.findAll("[data-issue]")).toHaveLength(5);
   });
 
-  it("puts the toolbar in its own bar and labels the tabs", async () => {
+  it("puts the site tabs in their own bar, the controls in the header, and labels the tabs", async () => {
     const w = await mountView();
     expect(w.get("header").find('[data-testid="insights-toolbar"]').exists()).toBe(false);
     expect(w.find('[data-testid="insights-toolbar-bar"] [data-testid="insights-toolbar"]').exists()).toBe(true);
+    expect(w.get("header").find('[data-testid="insights-actions"]').exists()).toBe(true);
     expect(w.get('nav [data-tab="live"]').text()).toBe("Live Feed");
     const pill = w.get('[data-testid="issues-tab-count"]');
     expect(pill.text()).toBe("5");
     expect(pill.classes()).toContain("rounded-full");
   });
 
-  it("offers Start recording for a site that is off", async () => {
+  it("says nothing is recorded and opens the add-site picker when no site has a tab", async () => {
     recordingSites = [];
     overview = { ...overviewFixture(), kpis: { ...overviewFixture().kpis, requests: 0 } };
     const w = await mountView();
-    expect(w.find('[data-testid="start-recording"]').exists()).toBe(true);
+    expect(w.get('[data-testid="start-recording"]').text()).toContain("No sites are being recorded");
+    expect(w.find('nav[aria-label="Insights sections"]').exists()).toBe(false);
+    await w.get('[data-testid="start-add-site"]').trigger("click");
+    await flushPromises();
+    expect(w.get('[data-testid="site-picker"]').attributes("aria-expanded")).toBe("true");
+  });
+
+  it("tells a paused site with no data that it is paused and resumes it", async () => {
+    recordingSites = [];
+    storage.set("yerd.insights.paused", '["acme"]');
+    overview = { ...overviewFixture(), kpis: { ...overviewFixture().kpis, requests: 0 } };
+    const w = await mountView();
+    expect(w.find('[data-testid="waiting"]').exists()).toBe(false);
+    expect(w.get('[data-testid="paused-empty"]').text()).toContain("Recording is paused");
+    await w.get('[data-testid="resume-recording"]').trigger("click");
+    await flushPromises();
+    expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "acme", enabled: true });
+  });
+
+  it("keeps the sections for a stopped site that still has history, even on Live Feed", async () => {
+    recordingSites = [];
+    const w = await mountView();
+    expect(w.find('[data-testid="start-recording"]').exists()).toBe(false);
+    await w.get('nav [data-tab="live"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="live-feed"]').exists()).toBe(true);
+    expect(w.find('nav[aria-label="Insights sections"]').exists()).toBe(true);
+  });
+
+  it("offers to record the open site when other sites have tabs", async () => {
+    recordingSites = ["blog"];
+    storage.set("yerd.insights.site", "acme");
+    overview = { ...overviewFixture(), kpis: { ...overviewFixture().kpis, requests: 0 } };
+    const w = await mountView();
+    expect(w.get('[data-testid="start-recording"]').text()).toContain("acme.test isn't being recorded");
     await w.get('[data-testid="start-recording-button"]').trigger("click");
     await flushPromises();
     expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "acme", enabled: true });
+  });
+
+  it("adds a site from the + picker, starting recording only when it is off", async () => {
+    const w = await mountView();
+    w.getComponent(InsightsToolbar).vm.$emit("add", "acme");
+    await flushPromises();
+    expect(calls("set_insights_enabled")).toHaveLength(0);
+    w.getComponent(InsightsToolbar).vm.$emit("add", "blog");
+    await flushPromises();
+    expect(storage.get("yerd.insights.site")).toBe("blog");
+    expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "blog", enabled: true });
+  });
+
+  it("closes a background tab by stopping its recording without switching", async () => {
+    recordingSites = ["acme", "blog"];
+    const w = await mountView();
+    w.getComponent(InsightsToolbar).vm.$emit("remove", "blog", "acme");
+    await flushPromises();
+    expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "blog", enabled: false });
+    expect(storage.get("yerd.insights.site")).toBe("acme");
+  });
+
+  it("closes the open tab by stopping it and opening the next one", async () => {
+    recordingSites = ["acme", "blog"];
+    const w = await mountView();
+    recordingSites = ["blog"];
+    w.getComponent(InsightsToolbar).vm.$emit("remove", "acme", "blog");
+    await flushPromises();
+    expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "acme", enabled: false });
+    expect(storage.get("yerd.insights.site")).toBe("blog");
   });
 
   it("shows the timing-only hint without extension data", async () => {
@@ -177,20 +246,15 @@ describe("InsightsView", () => {
     expect(w.get('[data-testid="requests-tab"]').attributes("data-layout")).toBe("compact");
   });
 
-  it("holds the Live Feed while paused", async () => {
+  it("pauses recording from the header and resumes it, keeping the tab", async () => {
     const w = await mountView();
-    await w.get('nav [data-tab="live"]').trigger("click");
+    await w.get('[aria-label="Pause recording"]').trigger("click");
     await flushPromises();
-    expect(w.find('[data-testid="live-feed"]').exists()).toBe(true);
-    await w.get('[aria-label="Pause updates"]').trigger("click");
+    expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "acme", enabled: false });
+    expect(w.find('[data-site-tab="acme"]').exists()).toBe(true);
+    await w.get('[aria-label="Resume recording"]').trigger("click");
     await flushPromises();
-    const before = calls("list_dumps").length;
-    await vi.advanceTimersByTimeAsync(3000);
-    await flushPromises();
-    expect(calls("list_dumps")).toHaveLength(before);
-    await w.get('[aria-label="Resume updates"]').trigger("click");
-    await flushPromises();
-    expect(calls("list_dumps").length).toBeGreaterThan(before);
+    expect(calls("set_insights_enabled")[1]?.[1]).toEqual({ site: "acme", enabled: true });
   });
 
   it("clears after confirming", async () => {

@@ -29,13 +29,19 @@ const OVERVIEW: InsightsOverview = {
   issues: [],
 };
 
+let recordingNow: string[] = ["blog"];
+
 function stubIpc(): void {
-  invokeMock.mockImplementation((cmd: string) => {
+  recordingNow = ["blog"];
+  invokeMock.mockImplementation((cmd: string, args?: { site: string; enabled: boolean }) => {
     switch (cmd) {
+      case "set_insights_enabled":
+        if (args) recordingNow = args.enabled ? [...recordingNow, args.site] : recordingNow.filter((n) => n !== args.site);
+        return Promise.resolve({ type: "ok" });
       case "insights_status":
         return Promise.resolve({
           type: "insights_status",
-          sites: ["blog"],
+          sites: recordingNow,
           thresholds: { n_plus_one_min: 5, duplicate_min: 2, slow_query_ms: 100, large_read_rows: 1000, max_queries: 50 },
           capture_enabled: true,
           open_issues: 0,
@@ -120,7 +126,7 @@ describe("useInsights", () => {
     await flushPromises();
     const before = calls("insights_overview").length;
     expect(calls("list_insights_requests")).toHaveLength(1);
-    expect(calls("list_insights_requests")[0]?.[1]).toMatchObject({ site: "blog", sort: "slowest" });
+    expect(calls("list_insights_requests")[0]?.[1]).toMatchObject({ site: "blog", sort: "recent" });
     await advance();
     expect(calls("list_insights_requests")).toHaveLength(2);
     expect(calls("insights_overview")).toHaveLength(before);
@@ -145,19 +151,56 @@ describe("useInsights", () => {
     expect(invokeMock.mock.calls.map((c) => c[0])).toEqual(["insights_status"]);
   });
 
-  it("stops polling while paused and resumes after", async () => {
+  it("pauses recording but remembers the site, and resuming or stopping forgets it", async () => {
     const i = await setup();
-    i.paused.value = true;
-    await nextTick();
+    await i.pause();
+    expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "blog", enabled: false });
+    expect(i.paused.value).toBe(true);
+    expect(i.pausedSites.value).toEqual(["blog"]);
+    expect(localStorage.getItem("yerd.insights.paused")).toBe('["blog"]');
+    await i.setEnabled(true);
+    expect(i.paused.value).toBe(false);
+    expect(i.pausedSites.value).toEqual([]);
+    await i.pause();
+    await i.setEnabled(false, "blog");
+    expect(i.pausedSites.value).toEqual([]);
+  });
+
+  it("keeps polling while the open site is paused", async () => {
+    const i = await setup();
+    await i.pause();
     invokeMock.mockClear();
     await advance();
-    await advance();
-    expect(invokeMock).not.toHaveBeenCalled();
-    expect(i.overview.value).toEqual(OVERVIEW);
-    i.paused.value = false;
-    await nextTick();
-    await flushPromises();
     expect(calls("insights_overview")).toHaveLength(1);
+  });
+
+  it("restores paused sites and forgets one that records again", async () => {
+    localStorage.setItem("yerd.insights.paused", '["blog","shop",7]');
+    const i = await setup();
+    expect(i.pausedSites.value).toEqual(["shop"]);
+    expect(i.paused.value).toBe(false);
+    expect(localStorage.getItem("yerd.insights.paused")).toBe('["shop"]');
+  });
+
+  it("keeps a pause when a status read from before the pause still shows the site recording", async () => {
+    const i = await setup();
+    const base = invokeMock.getMockImplementation();
+    const gate: { release?: () => void } = {};
+    invokeMock.mockImplementation((cmd: string, args: unknown) =>
+      cmd === "insights_status" && !gate.release
+        ? new Promise((resolve) => {
+            const stale = base?.(cmd, args);
+            gate.release = () => resolve(stale);
+          })
+        : base?.(cmd, args),
+    );
+    const poll = i.refresh();
+    await flushPromises();
+    await i.pause();
+    gate.release?.();
+    await poll;
+    await flushPromises();
+    expect(i.pausedSites.value).toEqual(["blog"]);
   });
 
   it("a site change resets the selection, persists and emits", async () => {
@@ -172,8 +215,23 @@ describe("useInsights", () => {
     expect(localStorage.getItem(INSIGHTS_SITE_KEY)).toBe("shop");
     expect(emitMock).toHaveBeenCalledWith(INSIGHTS_SITE_EVENT, "shop");
     await flushPromises();
-    expect(calls("insights_overview").slice(-1)[0]?.[1]).toEqual({ site: "shop", range: "1h" });
+    expect(calls("insights_overview").map((c) => c[1])).toContainEqual({ site: "shop", range: "1h" });
     expect(i.recording()).toBe(false);
+  });
+
+  it("checks once whether an untracked site has anything stored, on any tab", async () => {
+    const i = await setup();
+    expect(i.hasHistory.value).toBeNull();
+    i.tab.value = "live";
+    i.setSite("shop");
+    await flushPromises();
+    expect(calls("insights_overview").map((c) => c[1])).toContainEqual({ site: "shop", range: "24h" });
+    expect(i.hasHistory.value).toBe(OVERVIEW.kpis.requests > 0);
+    const before = calls("insights_overview").length;
+    await advance();
+    expect(calls("insights_overview")).toHaveLength(before);
+    await i.setEnabled(true);
+    expect(i.hasHistory.value).toBeNull();
   });
 
   it("actions call the client for the selected site", async () => {
@@ -184,6 +242,28 @@ describe("useInsights", () => {
     expect(calls("set_insights_enabled")[0]?.[1]).toEqual({ site: "blog", enabled: false });
     expect(calls("dismiss_insights_issue")[0]?.[1]).toEqual({ site: "blog", key: "00000000000000ff", dismissed: true });
     expect(calls("clear_insights")[0]?.[1]).toEqual({ site: "blog" });
+  });
+
+  it("flags a dismissed or restored issue on the loaded request detail", async () => {
+    const base = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation((cmd: string, args: unknown) =>
+      cmd === "get_insights_request"
+        ? Promise.resolve({
+            type: "insights_request",
+            request: { summary: { id: "r1" }, events: [], issues: [{ key: "00000000000000aa" }, { key: "00000000000000bb", dismissed: true }] },
+          })
+        : base?.(cmd, args),
+    );
+    const i = await setup();
+    await i.select({ id: "r1", ts_ms: 5 });
+    await i.dismiss("00000000000000aa", true);
+    await i.dismiss("00000000000000bb", false);
+    expect(i.detail.value?.issues.map((x) => [x.key, !!x.dismissed])).toEqual([
+      ["00000000000000aa", true],
+      ["00000000000000bb", false],
+    ]);
+    await i.dismiss("00000000000000cc", true);
+    expect(i.detail.value?.issues).toHaveLength(2);
   });
 
   it("clearing the selection while a detail loads drops the loading flag", async () => {

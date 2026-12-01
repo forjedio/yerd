@@ -96,6 +96,35 @@ pub struct ExtRoute {
     pub action: Option<String>,
 }
 
+/// Laravel lifecycle milestones from a request summary, each in microseconds
+/// from PHP request start (the same clock as frame `t_us`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtLifecycle {
+    /// Service providers booted (`bootstrapped: BootProviders`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub booted_us: Option<u64>,
+    /// Controller or route closure started (`Route::run`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller_us: Option<u64>,
+    /// Response built (`RequestHandled`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handled_us: Option<u64>,
+}
+
+impl ExtLifecycle {
+    /// Parse a summary's `lifecycle` value. `None` when it is not an object
+    /// or none of the milestone keys is a non-negative integer.
+    fn from_value(v: &Value) -> Option<Self> {
+        v.as_object()?;
+        let lifecycle = Self {
+            booted_us: v.get("booted_us").and_then(Value::as_u64),
+            controller_us: v.get("controller_us").and_then(Value::as_u64),
+            handled_us: v.get("handled_us").and_then(Value::as_u64),
+        };
+        Some(lifecycle).filter(|l| *l != Self::default())
+    }
+}
+
 /// The extension's request summary (C4). Every field defaults when missing or
 /// mistyped.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -122,6 +151,8 @@ pub struct ExtSummary {
     pub frames: u32,
     /// Frames built but not written.
     pub frames_unsent: u32,
+    /// Laravel lifecycle milestones, when any fired.
+    pub lifecycle: Option<ExtLifecycle>,
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -164,6 +195,7 @@ impl ExtSummary {
             route,
             frames: u32::try_from(u64_field(payload, "frames")).unwrap_or(u32::MAX),
             frames_unsent: u32::try_from(u64_field(payload, "frames_unsent")).unwrap_or(u32::MAX),
+            lifecycle: payload.get("lifecycle").and_then(ExtLifecycle::from_value),
         })
     }
 }
@@ -240,7 +272,8 @@ mod tests {
             "start_us": 1_700_000_000_000_000u64, "duration_us": 12_500, "worker_pid": 4242,
             "worker_requests": 1,
             "route": {"uri": "orders/{order}", "name": "orders.show", "action": "OrderController@show"},
-            "frames": 7, "frames_unsent": 1
+            "frames": 7, "frames_unsent": 1,
+            "lifecycle": {"booted_us": 21_843, "controller_us": 29_711, "handled_us": 41_020}
         });
         let s = ExtSummary::from_payload(&p).unwrap();
         assert_eq!(s.method, "GET");
@@ -261,6 +294,64 @@ mod tests {
         );
         assert_eq!(s.frames, 7);
         assert_eq!(s.frames_unsent, 1);
+        assert_eq!(
+            s.lifecycle,
+            Some(ExtLifecycle {
+                booted_us: Some(21_843),
+                controller_us: Some(29_711),
+                handled_us: Some(41_020),
+            })
+        );
+    }
+
+    #[test]
+    fn lifecycle_parsing() {
+        let cases = [
+            (json!({}), None),
+            (json!({"lifecycle": null}), None),
+            (json!({"lifecycle": "x"}), None),
+            (json!({"lifecycle": {}}), None),
+            (
+                json!({"lifecycle": {"booted_us": 5}}),
+                Some(ExtLifecycle {
+                    booted_us: Some(5),
+                    ..ExtLifecycle::default()
+                }),
+            ),
+            (
+                json!({"lifecycle": {"booted_us": -1, "handled_us": "9", "controller_us": 7}}),
+                Some(ExtLifecycle {
+                    controller_us: Some(7),
+                    ..ExtLifecycle::default()
+                }),
+            ),
+            (
+                json!({"lifecycle": {"booted_us": 1, "future_us": 2}}),
+                Some(ExtLifecycle {
+                    booted_us: Some(1),
+                    ..ExtLifecycle::default()
+                }),
+            ),
+        ];
+        for (p, want) in cases {
+            assert_eq!(ExtSummary::from_payload(&p).unwrap().lifecycle, want, "{p}");
+        }
+    }
+
+    #[test]
+    fn unknown_top_level_keys_are_ignored() {
+        let base = json!({
+            "method": "GET", "uri": "/", "status": 200, "duration_ms": 1.0,
+            "start_us": 10, "duration_us": 1_000, "worker_pid": 1, "worker_requests": 2,
+            "route": null, "frames": 1, "frames_unsent": 0,
+            "lifecycle": {"booted_us": 100}
+        });
+        let mut extended = base.clone();
+        extended["something_new"] = json!({"nested": [1, 2, 3]});
+        assert_eq!(
+            ExtSummary::from_payload(&extended),
+            ExtSummary::from_payload(&base)
+        );
     }
 
     #[test]

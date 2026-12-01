@@ -12,12 +12,15 @@ import type {
   InsightsIssueKind,
   InsightsOverview,
   InsightsPoint,
+  InsightsQuery,
   InsightsRange,
   InsightsRequestDetail,
   InsightsRequestIssue,
   InsightsRequestSummary,
+  InsightsRoute,
   InsightsThresholds,
   InsightsTimePart,
+  SiteEntry,
 } from "@/ipc/types";
 import { basename, CATEGORY_LABEL, formatClock, projectRelative, rowBody, statusTone } from "@/lib/dumps";
 import { type ChipTone, plural } from "@/lib/utils";
@@ -223,6 +226,7 @@ export function kpiTiles(o: InsightsOverview, maxQueries = 50): KpiTile[] {
 
 function formatRate(perMinute: number): string {
   if (!Number.isFinite(perMinute) || perMinute <= 0) return "0";
+  if (perMinute < 1) return "<1";
   return perMinute < 10 ? perMinute.toFixed(1).replace(/\.0$/, "") : formatCount(perMinute);
 }
 
@@ -254,9 +258,17 @@ export interface ChartGeometry {
   p50: string;
   /** The filled area under the p95 line. */
   p95: string;
+  /** Dashed p50 segments bridging minutes with no warm requests. */
+  p50Gaps: string;
+  /** Muted areas under the p95 line across the same gaps. */
+  p95Gaps: string;
+  /** p50 points with no neighbours, which a line can't show. */
+  dots: { x: number; y: number }[];
+  /** p95 values of points with no neighbours, which an area can't show. */
+  p95Ticks: { x: number; y: number }[];
   errors: { x: number; y: number; count: number }[];
-  /** The x of the p95 spike marker, if any. */
-  spikeX: number | null;
+  /** The p95 spike marker: its position at the spike's p95 value, and hover text. */
+  spike: { x: number; y: number; label: string } | null;
   /** Dashed gridline ys. */
   grid: number[];
   ticks: { x: number; label: string }[];
@@ -276,7 +288,9 @@ function niceCeil(v: number): number {
  * The latency chart's paths in a `width` x `height` box: the p50 line, the area
  * under p95, a dot near the top for every point with errors, the spike marker,
  * three gridlines and five time ticks. Points without warm data break the line
- * and the area rather than dropping to zero.
+ * and the area rather than dropping to zero; the gaps between runs are bridged
+ * by a dashed line and a muted area, and a lone point gets a p50 dot and a p95
+ * tick instead of a zero-width area.
  */
 export function chartGeometry(
   series: readonly InsightsPoint[],
@@ -308,10 +322,33 @@ export function chartGeometry(
     return out;
   };
 
-  const p50 = runs((p) => p.p50_ms)
-    .map((run) => run.map((p, i) => `${i ? "L" : "M"}${r(x(p.t_ms))},${r(y(p.p50_ms ?? 0))}`).join(""))
+  const p50Runs = runs((p) => p.p50_ms);
+  const p95Runs = runs((p) => p.p95_ms);
+  const at50 = (p: InsightsPoint): string => `${r(x(p.t_ms))},${r(y(p.p50_ms ?? 0))}`;
+  const at95 = (p: InsightsPoint): string => `${r(x(p.t_ms))},${r(y(p.p95_ms ?? 0))}`;
+  const bridges = (rs: InsightsPoint[][]): [InsightsPoint, InsightsPoint][] =>
+    rs.slice(1).flatMap((run, i) => {
+      const prev = rs[i] ?? [];
+      const from = prev[prev.length - 1];
+      const to = run[0];
+      return from && to ? [[from, to] as [InsightsPoint, InsightsPoint]] : [];
+    });
+
+  const p50 = p50Runs.map((run) => run.map((p, i) => `${i ? "L" : "M"}${at50(p)}`).join("")).join("");
+  const p50Gaps = bridges(p50Runs)
+    .map(([a, b]) => `M${at50(a)}L${at50(b)}`)
     .join("");
-  const p95 = runs((p) => p.p95_ms)
+  const p95Gaps = bridges(p95Runs)
+    .map(([a, b]) => `M${at95(a)}L${at95(b)}L${r(x(b.t_ms))},${height}L${r(x(a.t_ms))},${height}Z`)
+    .join("");
+  const dots = p50Runs
+    .filter((run) => run.length === 1)
+    .flatMap((run) => run.map((p) => ({ x: r(x(p.t_ms)), y: r(y(p.p50_ms ?? 0)) })));
+  const p95Ticks = p95Runs
+    .filter((run) => run.length === 1)
+    .flatMap((run) => run.map((p) => ({ x: r(x(p.t_ms)), y: r(y(p.p95_ms ?? 0)) })));
+  const p95 = p95Runs
+    .filter((run) => run.length > 1)
     .map((run) => {
       const line = run.map((p, i) => `${i ? "L" : "M"}${r(x(p.t_ms))},${r(y(p.p95_ms ?? 0))}`).join("");
       const end = run[run.length - 1]?.t_ms ?? 0;
@@ -324,16 +361,99 @@ export function chartGeometry(
     .filter((p) => p.errors > 0)
     .map((p) => ({ x: r(x(p.t_ms)), y: r(plotTop / 2), count: p.errors }));
 
-  const spikeX =
-    spikeAtMs != null && pts.length > 0 && spikeAtMs >= first && spikeAtMs <= last ? r(x(spikeAtMs)) : null;
+  const spikePoint = spikeAtMs == null ? undefined : pts.find((p) => p.t_ms === spikeAtMs && p.p95_ms != null);
+  const spike = spikePoint
+    ? {
+        x: r(x(spikePoint.t_ms)),
+        y: r(y(spikePoint.p95_ms ?? 0)),
+        label: `p95 spike: ${formatMs(spikePoint.p95_ms ?? 0)} at ${formatHourMinute(spikePoint.t_ms)}`,
+      }
+    : null;
 
   const grid = [0.25, 0.5, 0.75].map((f) => r(plotTop + (height - plotTop) * f));
   const ticks = pts.length
     ? [0, 0.25, 0.5, 0.75, 1].map((f) => ({ x: r(f * width), label: formatHourMinute(first + span * f) }))
     : [];
 
-  return { width, height, p50, p95, errors, spikeX, grid, ticks, yMax };
+  return { width, height, p50, p95, p50Gaps, p95Gaps, dots, p95Ticks, errors, spike, grid, ticks, yMax };
 }
+
+/** A sortable table column and its direction. */
+export interface ColumnSort<K extends string> {
+  key: K;
+  dir: "asc" | "desc";
+}
+
+/** The accessible name of a sort button: its column and, when active, the direction. */
+export function sortButtonLabel<K extends string>(sort: ColumnSort<K>, key: K, label: string): string {
+  if (sort.key !== key) return `Sort by ${label.toLowerCase()}`;
+  return `${label}, sorted ${sort.dir === "asc" ? "ascending" : "descending"}`;
+}
+
+/** The sort after clicking `key`'s header: the same column flips, a new one starts at `first`. */
+export function nextSort<K extends string>(
+  current: ColumnSort<K>,
+  key: K,
+  first: ColumnSort<K>["dir"] = "desc",
+): ColumnSort<K> {
+  if (current.key !== key) return { key, dir: first };
+  return { key, dir: current.dir === "desc" ? "asc" : "desc" };
+}
+
+/** A sorted copy of `rows` by a column; strings compare by locale, ties keep their original order. */
+export function sortRows<T, K extends string>(
+  rows: readonly T[],
+  columns: Record<K, (row: T) => number | string>,
+  sort: ColumnSort<K>,
+): T[] {
+  const value = columns[sort.key];
+  const sign = sort.dir === "desc" ? -1 : 1;
+  return rows
+    .map((row, i) => ({ row, i, v: value(row) }))
+    .sort((a, b) => {
+      const cmp =
+        typeof a.v === "string" && typeof b.v === "string" ? a.v.localeCompare(b.v) : Number(a.v) - Number(b.v);
+      return cmp === 0 ? a.i - b.i : cmp * sign;
+    })
+    .map((e) => e.row);
+}
+
+/** The Routes table's sortable columns. */
+export type RouteSortKey = "route" | "method" | "requests" | "latency" | "queries" | "share";
+
+/** How many routes and queries the overview carries at most: `TOP_ROWS` in
+ *  crates/yerd-insights/src/pure/rollup.rs, picked by total time. */
+export const INSIGHTS_TOP_ROWS = 50;
+
+/** How each Routes column sorts. */
+export const ROUTE_SORT: Record<RouteSortKey, (r: InsightsRoute) => number | string> = {
+  route: (r) => r.label,
+  method: (r) => r.method,
+  requests: (r) => r.requests,
+  latency: (r) => r.p50_ms ?? -1,
+  queries: (r) => r.queries_per_request ?? -1,
+  share: (r) => r.share,
+};
+
+/** The Queries table's sortable columns. */
+export type QuerySortKey = "runs" | "total" | "mean";
+
+/** How each Queries column sorts. */
+export const QUERY_SORT: Record<QuerySortKey, (q: InsightsQuery) => number> = {
+  runs: (q) => q.count,
+  total: (q) => q.total_ms,
+  mean: (q) => q.mean_ms,
+};
+
+/** The slowest-requests table's sortable columns. */
+export type RequestSortKey = "status" | "time" | "queries";
+
+/** How each slowest-requests column sorts. */
+export const REQUEST_SORT: Record<RequestSortKey, (r: InsightsRequestSummary) => number> = {
+  status: (r) => r.status,
+  time: (r) => r.duration_ms,
+  queries: (r) => r.queries,
+};
 
 /** Display names of the time breakdown parts, in bar order. */
 export const PART_LABEL: Record<InsightsTimePart, string> = {
@@ -446,6 +566,18 @@ export function issueChips(
   return ISSUE_CHIP_ORDER.map((c) => ({ ...c, count: issueFilter(issues, c.key).length })).filter(
     (c) => c.key === "all" || c.key === "dismissed" || c.count > 0 || c.key === active,
   );
+}
+
+/** The site picker's rows: favourites first, then the rest, each by name. */
+export function sitePickerGroups(sites: readonly SiteEntry[]): {
+  favourites: SiteEntry[];
+  others: SiteEntry[];
+} {
+  const sorted = [...sites].sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    favourites: sorted.filter((s) => s.favourite === true),
+    others: sorted.filter((s) => s.favourite !== true),
+  };
 }
 
 /** A project-relative `file:line`, or "" without a file. */
@@ -615,10 +747,31 @@ export function eventText(e: InsightsEvent): string {
   return rowBody(asDumpEvent(e)).replace(/\s+/g, " ");
 }
 
+/** When PHP finished, in ms from PHP start: the extension's own duration when
+ *  it traced the request, else the proxy's. */
+export function phpEndMs(s: InsightsRequestSummary): number {
+  return s.ext_duration_ms ?? s.duration_ms;
+}
+
+/** The drill-in track's length in ms: PHP's end, stretched to any event that
+ *  ends later. */
+export function timelineEndMs(detail: InsightsRequestDetail): number {
+  const ends = detail.events.map((e) => ((e.t_us ?? 0) + (e.dur_us ?? 0)) / 1000);
+  return Math.max(phpEndMs(detail.summary), ...ends, 1);
+}
+
+/** The done row's hover label. Time before PHP started is in the breakdown
+ *  bar's Queue wait, so it is only mentioned here, not drawn. */
+export function doneLabel(s: InsightsRequestSummary): string {
+  const end = phpEndMs(s).toFixed(1);
+  const base = s.ext_duration_ms != null ? `PHP finished at +${end} ms` : `Response sent at +${end} ms`;
+  return s.wait_ms != null && s.wait_ms > 0 ? `${base} · waited ${formatMs(s.wait_ms)} before PHP started` : base;
+}
+
 /**
  * The drill-in timeline: every event in time order except the `request`
  * summary, with each N+1 issue's events collapsed into one group row at the
- * first event's place, then a synthesised `done` row at the request's end.
+ * first event's place, then a synthesised `done` row where PHP finished.
  */
 export function groupTimeline(detail: InsightsRequestDetail): TimelineRow[] {
   const groupOf = new Map<number, InsightsRequestIssue>();
@@ -665,9 +818,198 @@ export function groupTimeline(detail: InsightsRequestDetail): TimelineRow[] {
     key: "done",
     tag: "DONE",
     text: [statusText(s.status), formatBytes(s.bytes), s.content_type?.split(";")[0] ?? ""].filter(Boolean).join(" · "),
-    offsetMs: s.duration_ms,
+    offsetMs: phpEndMs(s),
   });
   return rows;
+}
+
+/** How a timeline row marks its event on the request-wide track: `instant`
+ *  for an event without a duration, `point` when the duration is too short
+ *  to draw, `span` for a drawable bar. `left`/`right` are fractions of the
+ *  request. */
+export interface TimelineMarker {
+  kind: "instant" | "point" | "span";
+  left: number;
+  right: number;
+}
+
+/** The narrowest span drawn as a bar, as a fraction of the track (about 4px
+ *  on the drill-in's bar column). */
+export const MIN_SPAN = 0.03;
+
+/** A row's marker on a track of `totalMs`, or null without a start time. */
+export function timelineMarker(offsetMs: number | null, durMs: number | null, totalMs: number): TimelineMarker | null {
+  if (offsetMs == null) return null;
+  const total = Math.max(totalMs, 1e-9);
+  const left = Math.min(1, Math.max(0, offsetMs / total));
+  if (durMs == null) return { kind: "instant", left, right: left };
+  const right = Math.min(1, Math.max(left, (offsetMs + durMs) / total));
+  return { kind: right - left >= MIN_SPAN ? "span" : "point", left, right };
+}
+
+function ms1(ms: number): string {
+  return ms >= 100 ? ms.toFixed(0) : ms.toFixed(1);
+}
+
+/** The marker's hover label, e.g. `+30.6 → +30.8 ms · 0.2 ms` or `at +35.5 ms`. */
+export function markerLabel(offsetMs: number | null, durMs: number | null): string {
+  if (offsetMs == null) return "";
+  if (durMs == null) return `at +${ms1(offsetMs)} ms`;
+  return `+${ms1(offsetMs)} → +${ms1(offsetMs + durMs)} ms · ${durMs < 0.1 ? "<0.1" : ms1(durMs)} ms`;
+}
+
+/** A Laravel lifecycle phase. `startup` stands in for `boot` when the boot
+ *  milestone is missing. */
+export type LifecyclePhaseKey = "startup" | "boot" | "middleware" | "controller" | "terminate";
+
+/** One lifecycle phase, in ms from PHP start. */
+export interface LifecyclePhase {
+  key: LifecyclePhaseKey;
+  label: string;
+  hint: string;
+  fill: string;
+  startMs: number;
+  endMs: number;
+  ms: number;
+}
+
+/** A phase's span on a track, as fractions 0..1. */
+export interface TrackSegment {
+  left: number;
+  right: number;
+  fill: string;
+}
+
+const PHASE_LABEL: Record<LifecyclePhaseKey, string> = {
+  startup: "Startup",
+  boot: "Boot",
+  middleware: "Middleware",
+  controller: "Controller",
+  terminate: "Terminate",
+};
+
+const PHASE_HINT: Record<LifecyclePhaseKey, string> = {
+  startup: "From PHP start to the first recorded Laravel milestone",
+  boot: "Framework boot: autoload, config, service providers and routes",
+  middleware: "Routing and middleware, before the controller runs",
+  controller: "The controller or route closure, until the response is built",
+  terminate: "Sending the response, then terminate work the client does not wait for",
+};
+
+const PHASE_FILL: Record<LifecyclePhaseKey, string> = {
+  startup: "bg-muted-foreground/50",
+  boot: "bg-muted-foreground/50",
+  middleware: "bg-sky-500/70",
+  controller: "bg-brand",
+  terminate: "bg-muted-foreground/25",
+};
+
+/**
+ * The request's Laravel phases from its lifecycle milestones, contiguous from
+ * PHP start to `endMs` (the track end). A missing milestone merges two phases;
+ * milestones past the end are clamped to it and empty phases are dropped.
+ * Empty without milestones.
+ */
+export function lifecyclePhases(detail: InsightsRequestDetail, endMs: number): LifecyclePhase[] {
+  const lc = detail.lifecycle;
+  if (!lc) return [];
+  const marks: { key: LifecyclePhaseKey; us: number | undefined }[] = [
+    { key: "middleware", us: lc.booted_us },
+    { key: "controller", us: lc.controller_us },
+    { key: "terminate", us: lc.handled_us },
+  ];
+  const opened = marks.flatMap((m) => (m.us == null ? [] : [{ key: m.key, startMs: Math.min(Math.max(0, m.us / 1000), endMs) }]));
+  if (!opened.length) return [];
+  const bounds = [{ key: (lc.booted_us != null ? "boot" : "startup") as LifecyclePhaseKey, startMs: 0 }, ...opened];
+  return bounds.flatMap((b, i) => {
+    const end = bounds[i + 1]?.startMs ?? endMs;
+    const ms = end - b.startMs;
+    if (ms <= 0) return [];
+    return [{ key: b.key, label: PHASE_LABEL[b.key], hint: PHASE_HINT[b.key], fill: PHASE_FILL[b.key], startMs: b.startMs, endMs: end, ms }];
+  });
+}
+
+/** The phases placed on a track of `totalMs`. */
+export function phaseSegments(phases: readonly LifecyclePhase[], totalMs: number): TrackSegment[] {
+  const total = Math.max(totalMs, 1e-9);
+  const frac = (ms: number) => Math.min(1, Math.max(0, ms / total));
+  return phases.map((p) => ({ left: frac(p.startMs), right: frac(p.endMs), fill: p.fill }));
+}
+
+/** A lifecycle phase's header row in the grouped timeline. `count` is the
+ *  events under it, each query of an N+1 group included, but not the response row. */
+export interface TimelinePhaseRow {
+  type: "phase";
+  key: string;
+  phase: LifecyclePhase;
+  count: number;
+  collapsed: boolean;
+}
+
+/** A row of the grouped timeline: a phase header or a timeline row. */
+export type TimelineItem = TimelineRow | TimelinePhaseRow;
+
+/**
+ * The timeline grouped under its lifecycle phases, in time order: each phase's
+ * header, then (unless collapsed) the rows that start inside it. A row without
+ * a start time stays with the row before it; the response row closes the last
+ * phase. Phases with no rows are kept only when `showEmpty`. Without phases
+ * the rows are returned as they are.
+ */
+export function phaseTimeline(
+  rows: readonly TimelineRow[],
+  phases: readonly LifecyclePhase[],
+  collapsed: ReadonlySet<LifecyclePhaseKey>,
+  showEmpty: boolean,
+): TimelineItem[] {
+  if (!phases.length) return [...rows];
+  const buckets: TimelineRow[][] = phases.map(() => []);
+  let at = 0;
+  for (const r of rows) {
+    if (r.type === "done") at = phases.length - 1;
+    else if (r.offsetMs != null) {
+      const offset = r.offsetMs;
+      const found = phases.findIndex((p) => offset < p.endMs);
+      at = found < 0 ? phases.length - 1 : found;
+    }
+    buckets[at]?.push(r);
+  }
+  return phases.flatMap((phase, i) => {
+    const inPhase = buckets[i] ?? [];
+    const count = inPhase.reduce((n, r) => n + (r.type === "group" ? r.children.length : r.type === "done" ? 0 : 1), 0);
+    if (!count && !showEmpty && !inPhase.length) return [];
+    const isCollapsed = collapsed.has(phase.key);
+    const header: TimelinePhaseRow = { type: "phase", key: `p-${phase.key}`, phase, count, collapsed: isCollapsed };
+    return [header, ...(isCollapsed ? inPhase.filter((r) => r.type === "done") : inPhase)];
+  });
+}
+
+const SHORT_TAG: Record<DumpCategory, { short: string; label: string }> = {
+  query: { short: "Q", label: "Query" },
+  cache: { short: "C", label: "Cache" },
+  dump: { short: "D", label: "Dump" },
+  log: { short: "L", label: "Log" },
+  http: { short: "H", label: "Outgoing HTTP" },
+  job: { short: "J", label: "Job" },
+  view: { short: "V", label: "View" },
+  request: { short: "R", label: "Request" },
+};
+
+/** A timeline row's one-character tag and its hover label. */
+export function timelineTag(r: TimelineRow): { short: string; label: string } {
+  if (r.type === "done") return { short: "✓", label: `Done: the response (${r.text})` };
+  if (r.type === "group") return { short: "N+1", label: `N+1: the same query ran ${r.issue.count}× with different bindings` };
+  return SHORT_TAG[r.event.category];
+}
+
+/** What a row's copy button copies: a query's raw SQL (with its bindings when
+ *  captured), otherwise the row text. */
+export function rowCopyText(r: TimelineRow): string {
+  const e = r.type === "event" ? r.event : r.type === "group" ? r.children[0]?.event : undefined;
+  const sql = e?.payload.sql;
+  if (typeof sql !== "string") return r.text;
+  const b = r.type === "event" ? e?.payload.bindings : undefined;
+  return Array.isArray(b) && b.length > 0 ? `${sql}\n-- bindings: ${JSON.stringify(b)}` : sql;
 }
 
 /** The rows a timeline chip keeps: everything for All, else the category's

@@ -1,7 +1,7 @@
 # Insights
 
 **Insights** shows how a site's requests perform and where its database work goes
-wrong. Pick a site, start recording, and Yerd times every PHP request it serves,
+wrong. Add a site, and Yerd times every PHP request it serves,
 groups them by route, and flags query problems such as N+1s, duplicate queries,
 slow queries and oversized reads. Alongside the numbers you get the **Live Feed**:
 `dump()` / `dd()` output, queries, jobs, views, logs, cache events and outgoing
@@ -28,23 +28,47 @@ normalised URL path, or by script for sites that run `.php` files directly.
 
 ## Start recording
 
-1. Open **Insights** and choose a site from the **site picker** at the left of
-   the toolbar. Sites that are recording show a green dot in the picker.
-2. Click **Start recording** (or the pill next to the picker). The pill turns
-   green and reads **Recording · this site**; click it again to stop.
+1. Open **Insights**. Until a site is being recorded, the page says **No sites
+   are being recorded**; click **Add a site** (or the **+ Add a site** tab in
+   the bar under the page header).
+2. Pick a site from the searchable list (favourites first). Yerd starts recording
+   it straight away and gives it a tab.
 3. Load any page on the site. Static files (CSS, JS, images) are skipped and
    counted separately; the first PHP request appears within a couple of seconds.
 
-<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="The Insights page for acme-shop.test, which is not recording: the toolbar shows Not recording and the page offers a Start recording button" />
+<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="The Insights page with no sites being recorded: the site bar shows only + Add a site, and the page explains Insights with an Add a site button" />
 
-The rest of the toolbar:
+### Site tabs
+
+Every site you are recording, or have paused, gets a tab in the bar under the
+page header, favourites first. Click a tab to switch site; the bar scrolls when
+there are many. A green dot means the site is recording and a grey one that it
+is paused.
+
+- **+** opens the site picker to add another site. Sites that already have a tab
+  are greyed out.
+- **×** on a tab stops recording that site and closes the tab. Its data stays
+  on disk until it ages out (see [Storage](#storage)).
+
+If you open a site that has no tab (for example from a site's **⋯ ▸ Insights**
+menu), you see what was recorded for it in the last 24 hours, or, when there is
+nothing, a **Start recording** button. A paused site with nothing recorded yet
+offers **Resume recording**.
+
+### Page controls
+
+The right of the page header holds:
 
 - **5m / 1h / 24h** picks the time range every tab shows.
-- **Pause** freezes the view so you can read it without it updating. It only
-  affects what you see: recording carries on.
+- **Pause** stops recording the open site but keeps its tab and everything
+  recorded, so you can keep reading it without new requests coming in. Press it
+  again to resume. Use **×** on the tab instead when you are done with a site.
 - The **trash** button clears everything recorded for the site (requests, chart
-  points and dismissed issues). Recording stays on or off as it was.
+  points and dismissed issues). Recording stays on, paused or off as it was.
 - The **sliders** button opens [Insights settings](#thresholds-and-capture-settings).
+
+Which sites are recording is saved in Yerd's config, so it survives restarts.
+Which sites are paused is remembered by the desktop app on this machine.
 
 The page has four tabs: **Overview**, **Requests**, **Issues** and **Live Feed**.
 
@@ -63,16 +87,21 @@ The Overview summarises the selected range:
   whether anything was dropped ("Every request recorded, 0 samples dropped", or
   how many requests and extension frames were lost).
 - **Latency over time:** the p50 line, the p95 band and error dots across the
-  range.
+  range. Minutes with no warm requests are bridged by a dashed line and a muted
+  band, and an amber dot marks the p95 spike (hover it for the time and value).
 - **Where the time goes:** an average warm request split into **PHP /
   application**, **Database**, **Outgoing HTTP** and **Waiting for a worker**.
 - **Detected issues:** the top issues in the range (see [Issues](#issues)).
-- **Routes / Requests / Queries:** routes sorted by total time spent (requests,
-  p50, p95, time share, queries per request and issue types), the slowest 10
-  requests in the range, and the most expensive query shapes with their run
-  count, total and mean time.
+- **Routes / Requests / Queries:** routes with their method, issue types,
+  request count, latency (p50, with p95 beneath), queries per request and share
+  of the total time; the slowest 10 requests in the range; and the most
+  expensive query shapes with their run count, total and mean time. Click a
+  column header to sort by it, and again to reverse it. Routes start sorted by
+  route, A to Z; sort by **Time share** to put the heaviest first. Routes and
+  queries are the top 50 by total time, and the caption says so when a site has
+  more.
 
-<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="The Insights Overview for acme.test over the last hour while recording: KPI tiles for P50, P95, requests, failed and queries per request, the cold-request status line, the latency chart with a p95 spike, where the time goes, and the detected issues list" />
+<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="The Insights Overview for acme.test over the last hour, with site tabs for acme, crm, acme-api, a paused invoicing and portal: KPI tiles for P50, P95, requests, failed and queries per request, the cold-request status line, the latency chart with a few empty minutes bridged and an amber p95 spike dot, where the time goes, and the detected issues list" />
 
 The time is the proxy's: what the browser actually waited for. Work your app does
 after the response has been sent (for example Laravel's terminate middleware) is
@@ -84,15 +113,29 @@ The **Requests** tab lists recorded requests with their method, path, status,
 time, query and dump counts. Filter by path, status or route, and switch between
 **Slow first** and **Recent**.
 
-Pick a request to see where its time went: a header with the route and status, a
-breakdown bar, a callout for each issue it triggered with **Open in editor** for
-the code that caused it, and the **event timeline** of its queries, dumps, cache,
-log, HTTP, job and view events. Chips filter the timeline by type, and the
-repeated queries of an N+1 are grouped into one row you can expand to see each
-binding. In a narrow window the list becomes a table and the request opens in a
-drawer.
+Pick a request to see where its time went:
 
-<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="The Requests tab sorted Slow first, with a cold-start request at the top and GET /orders/1042 selected: its time breakdown bar, an N+1 callout with Open in editor, and the event timeline with the 48 repeated queries grouped into one row" />
+- **Header and breakdown:** the route, status and time, and a bar splitting the
+  request into application, database, HTTP and queue-wait time.
+- **Issues:** each issue the request triggered, with icon buttons to **open the
+  code in your editor**, **copy an AI prompt** that asks a coding agent to
+  investigate and fix it, and **dismiss** it. Two or more issues share one
+  warning box that starts collapsed to a count ("3 issues identified"); click it
+  to expand. A dismissed issue shrinks to a one-line note with **Restore**.
+- **Event timeline:** the request's queries, dumps, cache, log, HTTP, job and
+  view events, each with a short type tag (hover for the name), a copy button,
+  and a track showing where in the request it started and ended. Chips filter
+  the timeline by type, and the repeated queries of an N+1 are grouped into one
+  row you can expand to see each binding.
+- **Laravel phases:** for Laravel apps the timeline is grouped into **Boot**,
+  **Middleware**, **Controller** and **Terminate**, in order, each with its
+  start, duration and event count. Click a phase to collapse or expand it.
+  Phases need the [updated PHP extension](#the-php-extension); other apps get a
+  flat timeline.
+
+In a narrow window the list becomes a table and the request opens in a drawer.
+
+<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="The Requests tab with GET /orders/1042 selected: its time breakdown bar, a collapsed box reading 3 issues identified, and the event timeline grouped into Boot, Middleware and Controller phases with the 48 repeated queries in one row" />
 
 ## Issues
 
@@ -109,7 +152,9 @@ Insights checks the queries of every request against five rules:
 The numbers are the defaults; change them in
 [the settings](#thresholds-and-capture-settings). The **Issues** tab lists every
 issue in the range with how often it happened, how many requests it affected and
-the time it cost, and chips narrow the list to one type. **Dismiss** an issue you
+the time it cost, and chips narrow the list to one type. Each issue can copy an
+AI prompt for a coding agent, and **Copy AI prompt** above the list copies one
+prompt covering every issue shown. **Dismiss** an issue you
 don't intend to fix; it moves under the **Dismissed** chip and stops counting
 toward the badge next to **Insights** in the sidebar, which shows the open
 issues across your recording sites.

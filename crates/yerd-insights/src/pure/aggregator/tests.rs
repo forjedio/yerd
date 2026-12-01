@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 
 use super::*;
+use crate::pure::contract::ExtLifecycle;
 
 const T0: u64 = 1_700_000_000_000;
 const SITE: &str = "blog";
@@ -587,6 +588,30 @@ fn clear_resets_the_site_and_its_pending_joins() {
 }
 
 #[test]
+fn mark_dismissed_flags_only_the_dismissed_issues_of_the_site() {
+    let mut a = Aggregator::new();
+    a.on_sample(sample("r", true, 10_000), T0);
+    for seq in 1..=5 {
+        a.on_frame(query("r", seq, u64::from(seq), u64::from(seq)), T0);
+    }
+    a.on_frame(summary("r", 6, 6, 2), T0);
+    let mut d = a.recent_detail(SITE, "r").unwrap();
+    assert_eq!(d.issues.len(), 1);
+    let key = crate::pure::model::parse_key_hex(&d.issues[0].key).unwrap();
+
+    a.mark_dismissed(SITE, &mut d);
+    assert!(!d.issues[0].dismissed);
+    assert!(a.dismiss(SITE, key, true));
+    a.mark_dismissed(SITE, &mut d);
+    assert!(d.issues[0].dismissed);
+    a.mark_dismissed("other", &mut d);
+    assert!(d.issues[0].dismissed);
+    assert!(a.dismiss(SITE, key, false));
+    a.mark_dismissed(SITE, &mut d);
+    assert!(!d.issues[0].dismissed);
+}
+
+#[test]
 fn load_site_requires_an_empty_site() {
     let mut a = Aggregator::new();
     a.on_sample(sample("r", false, 1_000), T0);
@@ -778,4 +803,45 @@ fn request_selection_filters_sorts_and_limits() {
         )),
         vec!["r1"]
     );
+}
+
+#[test]
+fn lifecycle_reaches_the_drill_in() {
+    let with_lifecycle = |id: &str, seq: u32, frames: u32| {
+        let mut f = summary(id, seq, frames, 3);
+        f.payload["lifecycle"] = json!({"booted_us": 100, "controller_us": 200, "handled_us": 300});
+        f
+    };
+    let want = ExtLifecycle {
+        booted_us: Some(100),
+        controller_us: Some(200),
+        handled_us: Some(300),
+    };
+    let cases: [(ExtFrame, bool, Option<ExtLifecycle>); 4] = [
+        (with_lifecycle("r1", 2, 2), true, Some(want)),
+        (with_lifecycle("r1", 1, 1), false, Some(want)),
+        (summary("r1", 2, 2, 3), true, None),
+        (summary("r1", 1, 1, 3), false, None),
+    ];
+    for (summary_frame, with_event, expected) in cases {
+        let mut a = Aggregator::new();
+        a.on_sample(sample("r1", true, 10_000), T0);
+        if with_event {
+            a.on_frame(query("r1", 1, 100, 1), T0);
+        }
+        a.on_frame(summary_frame, T0);
+        let r = only(&a, T0);
+        assert_eq!(r.lifecycle, expected);
+        assert_eq!(r.has_detail, with_event);
+        let d = a.recent_detail(SITE, "r1").unwrap();
+        assert_eq!(d.events.len(), usize::from(with_event));
+        assert_eq!(
+            d.lifecycle,
+            expected.map(|l| yerd_ipc::InsightsLifecycle {
+                booted_us: l.booted_us,
+                controller_us: l.controller_us,
+                handled_us: l.handled_us,
+            })
+        );
+    }
 }

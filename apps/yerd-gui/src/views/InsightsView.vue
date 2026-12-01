@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Activity, Gauge, Play, Trash2 } from "lucide-vue-next";
+import { Activity, Gauge, Pause, Play, Trash2 } from "lucide-vue-next";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
@@ -10,6 +10,8 @@ import InsightsLiveFeed from "@/components/insights/InsightsLiveFeed.vue";
 import InsightsRequestDetail from "@/components/insights/InsightsRequestDetail.vue";
 import InsightsRequestList from "@/components/insights/InsightsRequestList.vue";
 import InsightsRoutesPanel from "@/components/insights/InsightsRoutesPanel.vue";
+import InsightsActions from "@/components/insights/InsightsActions.vue";
+import InsightsStartPanel from "@/components/insights/InsightsStartPanel.vue";
 import InsightsSettingsDialog from "@/components/insights/InsightsSettingsDialog.vue";
 import InsightsTimeBreakdown from "@/components/insights/InsightsTimeBreakdown.vue";
 import InsightsToolbar from "@/components/insights/InsightsToolbar.vue";
@@ -46,6 +48,8 @@ const {
   detailLoading,
   overview,
   paused,
+  pausedSites,
+  hasHistory,
   query,
   range,
   requests,
@@ -68,6 +72,18 @@ onUnmounted(
 );
 
 const recordingSites = computed(() => status.value?.sites ?? []);
+const toolbar = ref<InstanceType<typeof InsightsToolbar> | null>(null);
+const hasTabs = computed(() =>
+  sites.value.some((s) => {
+    const name = s.name.toLowerCase();
+    return recordingSites.value.includes(name) || pausedSites.value.includes(name);
+  }),
+);
+const choosing = computed(() => !!status.value && !tracked.value && hasHistory.value === false);
+const tracked = computed(() => {
+  const name = site.value?.toLowerCase();
+  return !!name && (recordingSites.value.includes(name) || paused.value);
+});
 const recording = computed(() => insights.recording());
 const issueFilterKey = ref<IssueChipKey>("all");
 const openIssues = computed(() => (overview.value ? issueFilter(overview.value.issues, "all").length : 0));
@@ -129,8 +145,20 @@ function openIssue(i: InsightsIssue): void {
 
 const confirmClear = ref(false);
 
+async function addSite(name: string): Promise<void> {
+  if (busy.value) return;
+  insights.setSite(name);
+  if (!recordingSites.value.includes(name.toLowerCase())) await insights.setEnabled(true);
+}
+
+async function removeSite(name: string, next: string | null): Promise<void> {
+  if (busy.value) return;
+  await insights.setEnabled(false, name);
+  if (name === site.value && next && !recordingSites.value.includes(name.toLowerCase())) insights.setSite(next);
+}
+
 function togglePause(): void {
-  paused.value = !paused.value;
+  void (paused.value ? insights.setEnabled(true) : insights.pause());
 }
 
 const settingsOpen = ref(false);
@@ -147,30 +175,39 @@ function changePort(): void {
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Insights" />
+    <PageHeader title="Insights">
+      <template #actions>
+        <InsightsActions
+          :site="site"
+          :tracked="tracked"
+          :range="range"
+          :paused="paused"
+          :busy="busy"
+          @update:range="range = $event"
+          @toggle-pause="togglePause"
+          @clear="confirmClear = true"
+          @settings="settingsOpen = true"
+        />
+      </template>
+    </PageHeader>
 
     <div class="flex h-12 shrink-0 items-center border-b px-6" data-testid="insights-toolbar-bar">
       <InsightsToolbar
+        ref="toolbar"
         class="w-full"
         :sites="sites"
         :site="site"
         :tld="tld"
         :recording-sites="recordingSites"
-        :status-loaded="!!status"
-        :range="range"
-        :paused="paused"
+        :paused-sites="pausedSites"
         :busy="busy"
-        :wide="wide"
         @update:site="insights.setSite"
-        @update:range="range = $event"
-        @toggle-recording="insights.setEnabled"
-        @toggle-pause="togglePause"
-        @clear="confirmClear = true"
-        @settings="settingsOpen = true"
+        @add="addSite"
+        @remove="removeSite"
       />
     </div>
 
-    <nav class="flex h-12 shrink-0 items-end gap-7 border-b px-6" aria-label="Insights sections">
+    <nav v-if="!choosing" class="flex h-12 shrink-0 items-end gap-7 border-b px-6" aria-label="Insights sections">
       <button
         v-for="t in TABS"
         :key="t.key"
@@ -206,22 +243,31 @@ function changePort(): void {
       <EmptyState :icon="Gauge" title="No sites yet" description="Link or park a PHP site, then record its requests here." />
     </div>
 
+    <InsightsStartPanel
+      v-else-if="choosing"
+      :domain="site ? `${site}.${tld}` : null"
+      :has-tabs="hasTabs"
+      :busy="busy"
+      @add="toolbar?.openPicker()"
+      @record="insights.setEnabled(true)"
+    />
+
     <InsightsLiveFeed v-else-if="tab === 'live'" ref="live" :site="site" :tld="tld" :wide="wide" :paused="paused" />
 
     <div v-else-if="!status || (!overview && tab !== 'requests')" class="flex flex-1 items-center justify-center">
       <Spinner />
     </div>
 
-    <div v-else-if="!recording && !hasData && tab !== 'requests'" class="p-6" data-testid="start-recording">
+    <div v-else-if="tab === 'overview' && overview && !hasData && paused" class="p-6" data-testid="paused-empty">
       <EmptyState
-        :icon="Activity"
-        title="Insights is off for this site"
-        description="Record every request's timing, queries and problems like N+1s. Other sites are unaffected."
+        :icon="Pause"
+        title="Recording is paused"
+        :description="`Nothing was recorded for ${site}.${tld} before the pause. Resume to collect its requests.`"
       >
-        <Button :disabled="busy === 'enabled'" data-testid="start-recording-button" @click="insights.setEnabled(true)">
+        <Button :disabled="busy !== null" data-testid="resume-recording" @click="insights.setEnabled(true)">
           <Spinner v-if="busy === 'enabled'" class="text-current" />
           <Play v-else />
-          Start recording
+          Resume recording
         </Button>
       </EmptyState>
     </div>
@@ -239,7 +285,10 @@ function changePort(): void {
         <InfoBanner v-if="timingOnly(overview)" data-testid="timing-only">
           Timing only: install or update the Yerd PHP extension to see queries, dumps and cold starts.
         </InfoBanner>
-        <InfoBanner v-if="!recording" variant="warning">
+        <InfoBanner v-if="paused" variant="warning" data-testid="paused-banner">
+          Recording is paused for this site. You are looking at what was recorded before the pause.
+        </InfoBanner>
+        <InfoBanner v-else-if="!recording" variant="warning">
           Recording is off for this site. You are looking at what was recorded before.
         </InfoBanner>
         <InsightsKpiTiles :overview="overview" :max-queries="maxQueries" :compact="!wide" />
@@ -302,7 +351,9 @@ function changePort(): void {
             :loading="detailLoading"
             :error="detailError"
             :closable="!wide"
+            :busy="busy"
             @close="drawerOpen = false"
+            @dismiss="insights.dismiss"
           />
         </InspectorFrame>
       </div>

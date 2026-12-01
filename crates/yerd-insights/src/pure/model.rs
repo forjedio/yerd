@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use yerd_ipc::DumpCategory;
 
+use crate::pure::contract::ExtLifecycle;
 use crate::pure::issues::{hint, IssueHit, IssueKind};
 use crate::pure::route::RouteKind;
 
@@ -90,6 +91,9 @@ pub struct FinalRequest {
     /// Extension-measured duration in microseconds, for display only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ext_duration_us: Option<u64>,
+    /// Laravel lifecycle milestones, when the extension sent them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<ExtLifecycle>,
     /// Response body bytes.
     pub bytes: u64,
     /// Response content type.
@@ -295,9 +299,15 @@ impl RequestDetail {
                     file: h.file.clone(),
                     line: h.line,
                     hint: hint(h.kind).to_owned(),
+                    dismissed: false,
                 })
                 .collect(),
             truncated: self.truncated,
+            lifecycle: summary.lifecycle.map(|l| yerd_ipc::InsightsLifecycle {
+                booted_us: l.booted_us,
+                controller_us: l.controller_us,
+                handled_us: l.handled_us,
+            }),
         }
     }
 }
@@ -343,6 +353,7 @@ pub(crate) mod tests {
             status: 200,
             duration_us,
             ext_duration_us: None,
+            lifecycle: None,
             bytes: 10,
             content_type: None,
             cold: false,
@@ -422,6 +433,43 @@ pub(crate) mod tests {
         ];
         for (q, want) in cases {
             assert_eq!(r.matches(q), *want, "{q}");
+        }
+    }
+
+    #[test]
+    fn detail_carries_lifecycle() {
+        let detail = RequestDetail::empty("a");
+        let cases = [
+            (None, None),
+            (
+                Some(ExtLifecycle {
+                    booted_us: Some(1),
+                    controller_us: Some(2),
+                    handled_us: Some(3),
+                }),
+                Some(yerd_ipc::InsightsLifecycle {
+                    booted_us: Some(1),
+                    controller_us: Some(2),
+                    handled_us: Some(3),
+                }),
+            ),
+            (
+                Some(ExtLifecycle {
+                    booted_us: None,
+                    controller_us: Some(9),
+                    handled_us: None,
+                }),
+                Some(yerd_ipc::InsightsLifecycle {
+                    booted_us: None,
+                    controller_us: Some(9),
+                    handled_us: None,
+                }),
+            ),
+        ];
+        for (lifecycle, want) in cases {
+            let mut r = request("a", 1, 1);
+            r.lifecycle = lifecycle;
+            assert_eq!(detail.to_ipc(&r).lifecycle, want);
         }
     }
 

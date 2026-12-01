@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, RotateCcw, X } from "lucide-vue-next";
+import { ChevronRight, RotateCcw, Sparkles, X } from "lucide-vue-next";
 import { computed } from "vue";
 
 import FilterChips from "@/components/ui/FilterChips.vue";
@@ -19,13 +19,17 @@ import {
   methodTone,
   type IssueChipKey,
 } from "@/lib/insights";
+import { issuePrompt, issuesPrompt } from "@/lib/insightsPrompts";
+import { copyWithToast } from "@/lib/toastActions";
 import { CHIP_TONE, cn } from "@/lib/utils";
 
 /**
  * The detected issues: a card with a count, type chips (All, each kind with
  * open issues, Dismissed) filtered client-side, and one row per issue with its
  * SQL, what happened and where, the route and the time it costs. A row opens
- * the latest affected request; the hover action dismisses or restores it.
+ * the latest affected request; the hover actions copy an AI prompt for it and
+ * dismiss or restore it. Without a row cap (the Issues tab) the header also
+ * copies one AI prompt covering every issue the current filter shows.
  */
 const props = defineProps<{
   issues: readonly InsightsIssue[];
@@ -49,7 +53,22 @@ const shown = computed(() => {
 });
 const hidden = computed(() => issueFilter(props.issues, filter.value).length - shown.value.length);
 
-const COLS = "grid grid-cols-[112px_minmax(0,1fr)_minmax(0,200px)_72px_56px] items-center gap-x-4";
+const all = computed(() => issueFilter(props.issues, filter.value));
+
+async function copyOne(i: InsightsIssue): Promise<void> {
+  await copyWithToast(issuePrompt(i), { title: "AI prompt copied", detail: "Paste it into your coding agent." });
+}
+
+async function copyAll(): Promise<void> {
+  await copyWithToast(issuesPrompt(all.value), {
+    title: "AI prompt copied",
+    detail: `${all.value.length} ${all.value.length === 1 ? "issue" : "issues"}. Paste it into your coding agent.`,
+  });
+}
+
+const COLS = "grid grid-cols-[112px_minmax(0,1fr)_minmax(0,200px)_72px_84px] items-center gap-x-4";
+const ROW_ACTION =
+  "flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring group-hover:opacity-100";
 </script>
 
 <template>
@@ -68,6 +87,18 @@ const COLS = "grid grid-cols-[112px_minmax(0,1fr)_minmax(0,200px)_72px_56px] ite
         {{ open }}
       </span>
       <FilterChips v-model="filter" class="ml-auto" :chips="chips" label="Filter issues" />
+      <button
+        v-if="!limit"
+        type="button"
+        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+        :disabled="all.length === 0"
+        title="Copy a prompt asking an AI coding agent to investigate every issue listed"
+        data-testid="copy-all-ai-prompt"
+        @click="copyAll"
+      >
+        <Sparkles class="size-3.5" aria-hidden="true" />
+        Copy AI prompt
+      </button>
     </header>
 
     <p v-if="shown.length === 0" class="px-5 py-8 text-center text-[13px] text-muted-foreground" data-testid="issues-empty">
@@ -113,7 +144,17 @@ const COLS = "grid grid-cols-[112px_minmax(0,1fr)_minmax(0,200px)_72px_56px] ite
         <span class="flex items-center justify-end gap-1">
           <button
             type="button"
-            class="flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring group-hover:opacity-100"
+            :class="ROW_ACTION"
+            aria-label="Copy AI prompt"
+            title="Copy a prompt asking an AI coding agent to investigate this"
+            data-testid="copy-ai-prompt"
+            @click="copyOne(i)"
+          >
+            <Sparkles class="size-3.5" />
+          </button>
+          <button
+            type="button"
+            :class="ROW_ACTION"
             :aria-label="i.dismissed ? 'Restore issue' : 'Dismiss issue'"
             :title="i.dismissed ? 'Restore' : 'Dismiss'"
             :disabled="busy === `dismiss:${i.key}`"

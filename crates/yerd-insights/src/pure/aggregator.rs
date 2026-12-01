@@ -39,7 +39,9 @@ use crate::error::InsightsError;
 use crate::pure::contract::{ExtFrame, ExtSummary, ProxySample};
 use crate::pure::dict::{Dict, DictEntry, SAMPLE_SQL_MAX};
 use crate::pure::issues::{detect, QueryEvent, Thresholds};
-use crate::pure::model::{DetailEvent, FinalRequest, FpUse, RequestDetail, RequestIssue};
+use crate::pure::model::{
+    parse_key_hex, DetailEvent, FinalRequest, FpUse, RequestDetail, RequestIssue,
+};
 use crate::pure::num::round_u64;
 use crate::pure::retention::{hour_of, HOUR_MS, RETENTION_MS};
 use crate::pure::rollup::{
@@ -656,6 +658,7 @@ impl Aggregator {
             status: s.status,
             duration_us: s.duration_us,
             ext_duration_us: summary.as_ref().map(|sm| sm.duration_us),
+            lifecycle: summary.as_ref().and_then(|sm| sm.lifecycle),
             bytes: s.bytes,
             content_type,
             cold: summary.as_ref().is_some_and(|sm| sm.worker_requests == 1),
@@ -916,6 +919,16 @@ impl Aggregator {
             Some(d) => Some(d.to_ipc(&e.req)),
             None if !e.req.has_detail => Some(RequestDetail::empty(id).to_ipc(&e.req)),
             None => None,
+        }
+    }
+
+    /// Flag the issues of `detail` that are dismissed for `site`.
+    pub fn mark_dismissed(&self, site: &str, detail: &mut yerd_ipc::InsightsRequestDetail) {
+        let Some(st) = self.sites.get(site) else {
+            return;
+        };
+        for issue in &mut detail.issues {
+            issue.dismissed = parse_key_hex(&issue.key).is_some_and(|k| st.dismissed.contains(&k));
         }
     }
 

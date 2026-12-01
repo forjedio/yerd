@@ -140,6 +140,7 @@ mod tests {
     use yerd_ipc::DumpCategory;
 
     use super::*;
+    use crate::pure::contract::ExtLifecycle;
     use crate::pure::issues::IssueKind;
     use crate::pure::model::tests::request;
     use crate::pure::model::DetailEvent;
@@ -200,15 +201,42 @@ mod tests {
 
     #[test]
     fn req_lines_round_trip() {
-        let r = request("abc", 5, 1);
+        let plain = request("abc", 5, 1);
+        let mut with_lifecycle = request("abc", 5, 1);
+        with_lifecycle.lifecycle = Some(ExtLifecycle {
+            booted_us: Some(100),
+            controller_us: None,
+            handled_us: Some(300),
+        });
         let loc = Some(DetailLoc {
             offset: 10,
             len: 20,
         });
-        for l in [None, loc] {
-            let line = encode_req_line(&r, l).unwrap();
-            assert_eq!(decode_req_line(&line).unwrap(), (r.clone(), l));
+        for r in [plain, with_lifecycle] {
+            for l in [None, loc] {
+                let line = encode_req_line(&r, l).unwrap();
+                assert_eq!(decode_req_line(&line).unwrap(), (r.clone(), l));
+            }
         }
+    }
+
+    #[test]
+    fn legacy_req_line_without_lifecycle_decodes() {
+        let r = request("a", 1, 1);
+        let line = encode_req_line(&r, None).unwrap();
+        assert!(!line.contains("\"lifecycle\""), "{line}");
+        let (decoded, loc) = decode_req_line(&line).unwrap();
+        assert_eq!(decoded.lifecycle, None);
+        assert_eq!((decoded, loc), (r, None));
+    }
+
+    #[test]
+    fn req_line_with_unknown_field_decodes() {
+        let r = request("a", 1, 1);
+        let mut v: Value = serde_json::from_str(&encode_req_line(&r, None).unwrap()).unwrap();
+        v["r"]["future"] = json!(1);
+        let (decoded, _) = decode_req_line(&v.to_string()).unwrap();
+        assert_eq!(decoded, r);
     }
 
     #[test]

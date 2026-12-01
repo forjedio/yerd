@@ -17,7 +17,7 @@ import {
 import { CHIP_TONE, cn } from "@/lib/utils";
 
 /**
- * The recorded requests with a filter box and "Slow first" / "Recent" order.
+ * The recorded requests with a filter box and "Recent" / "Slow first" order.
  * `list` is the column beside the drill-in (wide windows); `table` spans the
  * page (compact) with one column per figure. Cold requests are labelled "cold
  * start, not in stats" and their time is greyed, since statistics skip them.
@@ -36,8 +36,8 @@ const sort = defineModel<InsightsSort>("sort", { required: true });
 const emit = defineEmits<{ select: [request: InsightsRequestSummary] }>();
 
 const SORTS: readonly { value: InsightsSort; label: string }[] = [
-  { value: "slowest", label: "Slow first" },
   { value: "recent", label: "Recent" },
+  { value: "slowest", label: "Slow first" },
 ];
 
 const draft = ref(query.value);

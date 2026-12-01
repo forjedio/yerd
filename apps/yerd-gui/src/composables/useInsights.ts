@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import { onMounted, onUnmounted, ref, shallowRef, watch, type Ref, type ShallowRef } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
 
 import { useToast } from "@/composables/useToast";
 import {
@@ -31,6 +31,7 @@ export const INSIGHTS_SITE_KEY = "yerd.insights.site";
 export const INSIGHTS_SITE_EVENT = "yerd:insights-site-changed";
 
 const RANGE_KEY = "yerd.insights.range";
+const PAUSED_KEY = "yerd.insights.paused";
 
 /** How often the visible tab's data is polled. */
 export const INSIGHTS_POLL_MS = 2000;
@@ -75,6 +76,15 @@ function storedRange(): InsightsRange {
   return "1h";
 }
 
+function storedPaused(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(PAUSED_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((n): n is string => typeof n === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 function store(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
@@ -89,7 +99,13 @@ export interface Insights {
   range: Ref<InsightsRange>;
   tab: Ref<InsightsTab>;
   routesTab: Ref<RoutesTab>;
-  paused: Ref<boolean>;
+  /** Whether the open site's recording is paused. */
+  paused: ComputedRef<boolean>;
+  /** Lowercased names of the paused sites: not recording, but kept as tabs. */
+  pausedSites: Ref<string[]>;
+  /** For an open site that is neither recording nor paused: whether anything
+   *  is stored for it in the last 24 hours. Null until known or when tracked. */
+  hasHistory: Ref<boolean | null>;
   status: ShallowRef<InsightsStatusResponse | null>;
   overview: ShallowRef<InsightsOverview | null>;
   requests: ShallowRef<InsightsRequestSummary[]>;
@@ -108,7 +124,10 @@ export interface Insights {
   recording: () => boolean;
   setSite: (name: string) => void;
   select: (request: { id: string; ts_ms: number } | null) => Promise<void>;
-  setEnabled: (next: boolean) => Promise<void>;
+  /** Start or stop recording `name`, the open site by default; either clears its pause. */
+  setEnabled: (next: boolean, name?: string) => Promise<void>;
+  /** Pause the open site's recording, keeping its tab and data. */
+  pause: () => Promise<void>;
   clear: () => Promise<void>;
   dismiss: (key: string, dismissed: boolean) => Promise<void>;
   /** Save the thresholds; resolves whether the daemon accepted them. */
@@ -120,8 +139,11 @@ export interface Insights {
  * The Insights page's state. Every 2s it polls the status plus whatever the
  * visible tab shows: the overview on Overview and Issues (and the slowest ten
  * when the Overview's Requests panel is open), the request list on Requests.
- * The Live feed tab polls nothing here (the dumps stream does its own). `paused`
- * is view-only: it stops polling and holds the data. Polling also stops while
+ * The Live feed tab polls nothing here (the dumps stream does its own). A
+ * paused site has recording turned off in the daemon but is remembered here,
+ * so it keeps its tab; resuming or stopping clears that, and so does seeing it
+ * recording again (say, from the CLI). Pausing refreshes, which discards any
+ * status read still in flight from before the pause. Polling stops while
  * the window is hidden. The site is persisted and broadcast so the Dumps window
  * follows it; changing it drops the selection, the held data and any detail
  * still loading. A refresh hands the poll to its own tick, so a superseded tick
@@ -133,14 +155,20 @@ export function useInsights(): Insights {
   const range = ref<InsightsRange>(storedRange());
   const tab = ref<InsightsTab>("overview");
   const routesTab = ref<RoutesTab>("routes");
-  const paused = ref(false);
+  const pausedSites = ref<string[]>(storedPaused());
+  const hasHistory = ref<boolean | null>(null);
+  let historyFor: string | null = null;
+  const paused = computed(() => {
+    const name = site.value?.toLowerCase();
+    return !!name && pausedSites.value.includes(name) && !status.value?.sites.includes(name);
+  });
   const status = shallowRef<InsightsStatusResponse | null>(null);
   const overview = shallowRef<InsightsOverview | null>(null);
   const requests = shallowRef<InsightsRequestSummary[]>([]);
   const requestsLoaded = ref(false);
   const slowest = shallowRef<InsightsRequestSummary[]>([]);
   const query = ref("");
-  const sort = ref<InsightsSort>("slowest");
+  const sort = ref<InsightsSort>("recent");
   const selectedId = ref<string | null>(null);
   const detail = shallowRef<InsightsRequestDetail | null>(null);
   const detailLoading = ref(false);
@@ -164,8 +192,19 @@ export function useInsights(): Insights {
     const name = site.value;
     const gen = generation;
     const [st, data] = await Promise.all([insightsStatus(), name ? loadTab(name) : Promise.resolve(null)]);
+    const key = name?.toLowerCase();
+    const untracked = !!key && !st.sites.includes(key) && !pausedSites.value.includes(key);
+    const history = untracked && historyFor !== name && name ? (await insightsOverview(name, "24h")).kpis.requests > 0 : null;
     if (gen !== generation) return;
     status.value = st;
+    for (const n of pausedSites.value.filter((p) => st.sites.includes(p))) markPaused(n, false);
+    if (!untracked) {
+      hasHistory.value = null;
+      historyFor = null;
+    } else if (history !== null) {
+      hasHistory.value = history;
+      historyFor = name;
+    }
     data?.();
   }
 
@@ -194,7 +233,7 @@ export function useInsights(): Insights {
 
   async function tick(): Promise<void> {
     if (inFlight || disposed) return;
-    if (paused.value || document.visibilityState === "hidden") {
+    if (document.visibilityState === "hidden") {
       schedule();
       return;
     }
@@ -244,6 +283,8 @@ export function useInsights(): Insights {
 
   function resetData(): void {
     generation += 1;
+    hasHistory.value = null;
+    historyFor = null;
     selectToken += 1;
     detailLoading.value = false;
     overview.value = null;
@@ -282,9 +323,12 @@ export function useInsights(): Insights {
     void refresh();
   });
 
-  watch(paused, (p) => {
-    if (!p) void refresh();
-  });
+  function markPaused(name: string, on: boolean): void {
+    const key = name.toLowerCase();
+    const rest = pausedSites.value.filter((n) => n !== key);
+    pausedSites.value = on ? [...rest, key] : rest;
+    store(PAUSED_KEY, JSON.stringify(pausedSites.value));
+  }
 
   async function select(request: { id: string; ts_ms: number } | null): Promise<void> {
     const token = ++selectToken;
@@ -321,11 +365,21 @@ export function useInsights(): Insights {
     }
   }
 
-  function setEnabled(next: boolean): Promise<void> {
-    const name = site.value;
+  function setEnabled(next: boolean, name: string | null = site.value): Promise<void> {
     if (!name) return Promise.resolve();
     return run("enabled", next ? "Couldn't start recording" : "Couldn't stop recording", async () => {
       await setInsightsEnabled(name, next);
+      markPaused(name, false);
+      await refresh();
+    });
+  }
+
+  function pause(): Promise<void> {
+    const name = site.value;
+    if (!name) return Promise.resolve();
+    return run("enabled", "Couldn't pause recording", async () => {
+      await setInsightsEnabled(name, false);
+      markPaused(name, true);
       await refresh();
     });
   }
@@ -345,6 +399,10 @@ export function useInsights(): Insights {
     if (!name) return Promise.resolve();
     return run(`dismiss:${key}`, dismissed ? "Couldn't dismiss the issue" : "Couldn't restore the issue", async () => {
       await dismissInsightsIssue(name, key, dismissed);
+      const d = detail.value;
+      if (site.value === name && d?.issues.some((i) => i.key === key)) {
+        detail.value = { ...d, issues: d.issues.map((i) => (i.key === key ? { ...i, dismissed } : i)) };
+      }
       await refresh();
     });
   }
@@ -365,6 +423,8 @@ export function useInsights(): Insights {
     tab,
     routesTab,
     paused,
+    pausedSites,
+    hasHistory,
     status,
     overview,
     requests,
@@ -382,6 +442,7 @@ export function useInsights(): Insights {
     setSite,
     select,
     setEnabled,
+    pause,
     clear,
     dismiss,
     setThresholds,

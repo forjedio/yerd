@@ -1206,6 +1206,7 @@ mod variant_name_pinning {
                 events: vec![],
                 issues: vec![],
                 truncated: false,
+                lifecycle: None,
             }),
         });
         pin_response(Response::Mails {

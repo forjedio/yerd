@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * "Latency over time": the warm p50 line over the shaded area under p95, a red
- * dot above every point with failed requests and a marker at the p95 spike.
+ * dot above every point with failed requests and a marker rising to an amber
+ * pip at the p95 spike.
+ * Minutes with no warm requests are bridged by dashed, muted versions of both.
  * Hand-rolled SVG sized to the card's measured width.
  */
 const props = defineProps<{
@@ -47,6 +49,7 @@ const empty = computed(() => !props.series.some((p) => p.p50_ms != null || p.err
         <span class="inline-flex items-center gap-1.5"><span class="h-[3px] w-3 rounded bg-brand" />p50</span>
         <span class="inline-flex items-center gap-1.5"><span class="h-2 w-3 rounded-sm bg-brand/35" />p95</span>
         <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-destructive" />errors</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-warning" />p95 spike</span>
       </span>
     </header>
     <div ref="box" class="relative mt-3 w-full" :style="{ height: `${HEIGHT}px` }">
@@ -68,17 +71,55 @@ const empty = computed(() => !props.series.some((p) => p.p50_ms != null || p.err
           class="stroke-border"
           stroke-dasharray="3 4"
         />
-        <path :d="geo.p95" class="fill-brand/20 stroke-brand/40" stroke-width="1" data-series="p95" />
-        <line
-          v-if="geo.spikeX !== null"
-          :x1="geo.spikeX"
-          :x2="geo.spikeX"
-          y1="18"
-          :y2="geo.height"
-          class="stroke-muted-foreground/50"
+        <path
+          :d="geo.p95Gaps"
+          class="fill-brand/[0.07] stroke-brand/25"
           stroke-width="1"
+          stroke-dasharray="3 3"
+          data-series="p95-gap"
+        />
+        <path :d="geo.p95" class="fill-brand/20 stroke-brand/40" stroke-width="1" data-series="p95" />
+        <path
+          :d="geo.p50Gaps"
+          class="fill-none stroke-brand/50"
+          stroke-width="1.5"
+          stroke-dasharray="4 4"
+          data-series="p50-gap"
         />
         <path :d="geo.p50" class="fill-none stroke-brand" stroke-width="2" stroke-linejoin="round" data-series="p50" />
+        <line
+          v-for="t in geo.p95Ticks"
+          :key="`t${t.x}`"
+          :x1="t.x - 4"
+          :x2="t.x + 4"
+          :y1="t.y"
+          :y2="t.y"
+          class="stroke-brand/60"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          data-series="p95-tick"
+        />
+        <circle v-for="d in geo.dots" :key="d.x" :cx="d.x" :cy="d.y" r="2.5" class="fill-brand" data-series="p50-dot" />
+        <g v-if="geo.spike" data-series="spike">
+          <title>{{ geo.spike.label }}</title>
+          <line
+            :x1="geo.spike.x"
+            :x2="geo.spike.x"
+            :y1="geo.spike.y"
+            :y2="geo.height"
+            class="stroke-muted-foreground/50"
+            stroke-width="1"
+          />
+          <line
+            :x1="geo.spike.x"
+            :x2="geo.spike.x"
+            :y1="geo.spike.y - 6"
+            :y2="geo.height"
+            class="stroke-transparent"
+            stroke-width="8"
+          />
+          <circle :cx="geo.spike.x" :cy="geo.spike.y" r="3.5" class="fill-warning stroke-card" stroke-width="1.5" />
+        </g>
         <circle
           v-for="e in geo.errors"
           :key="e.x"

@@ -594,21 +594,29 @@ pub async fn list_requests(
 }
 
 /// `GetInsightsRequest`: memory first, then the store's hour file for
-/// `ts_ms`. An unknown id is `NotFound`.
+/// `ts_ms`, with the site's dismissed issues flagged. An unknown id is `NotFound`.
 pub async fn get_request(state: &DaemonState, site: &str, id: &str, ts_ms: u64) -> Response {
-    if let Some(d) = state.insights.agg.lock().await.recent_detail(site, id) {
-        return Response::InsightsRequest {
-            request: Box::new(d),
-        };
+    {
+        let agg = state.insights.agg.lock().await;
+        if let Some(mut d) = agg.recent_detail(site, id) {
+            agg.mark_dismissed(site, &mut d);
+            return Response::InsightsRequest {
+                request: Box::new(d),
+            };
+        }
     }
     let store = state.insights.store.clone();
     let (owned_site, owned_id) = (site.to_owned(), id.to_owned());
     match tokio::task::spawn_blocking(move || store.find_detail(&owned_site, &owned_id, ts_ms))
         .await
     {
-        Ok(Ok(Some((req, detail)))) => Response::InsightsRequest {
-            request: Box::new(detail.to_ipc(&req)),
-        },
+        Ok(Ok(Some((req, detail)))) => {
+            let mut d = detail.to_ipc(&req);
+            state.insights.agg.lock().await.mark_dismissed(site, &mut d);
+            Response::InsightsRequest {
+                request: Box::new(d),
+            }
+        }
         Ok(Ok(None)) => error(ErrorCode::NotFound, format!("no recorded request {id}")),
         Ok(Err(e)) => error(ErrorCode::Internal, format!("insights read failed: {e}")),
         Err(e) => error(
