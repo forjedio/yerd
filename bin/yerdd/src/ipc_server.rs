@@ -3328,7 +3328,7 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     startup::reconcile_parked_added(&mut new, &candidate, crate::self_update::now_epoch(), |p| {
         std::path::Path::new(p).is_dir()
     });
-    crate::laravel_rust::reconcile_ports(
+    let new_laravel_rust = crate::laravel_rust::reconcile_ports(
         &mut new,
         &candidate,
         &candidate_framework,
@@ -3360,6 +3360,7 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
         crate::laravel_rust::sync_app_url(&site, state).await;
     }
     startup::sync_renamed_site_urls(state, &startup::renamed_sites(&renames)).await;
+    crate::laravel_rust::sync_new_sites(state, &new_laravel_rust).await;
 
     tracing::info!(summary = %applied.summary, "applied mutation");
     Response::Ok
@@ -9901,6 +9902,41 @@ mod laravel_rust_tests {
             .read()
             .await
             .contains_key("plain"));
+    }
+
+    #[tokio::test]
+    async fn linking_a_detected_site_syncs_app_url() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("api");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"api\"\n\n[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(".env"),
+            "APP_NAME=Api\nAPP_URL=http://localhost:8000\n",
+        )
+        .unwrap();
+        let state = state_in(tmp.path());
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "api".into(),
+                    path: root.clone()
+                },
+                &state
+            )
+            .await,
+            Response::Ok
+        ));
+        let env = std::fs::read_to_string(root.join(".env")).unwrap();
+        assert!(
+            env.starts_with("APP_NAME=Api\nAPP_URL=http://api.test"),
+            "{env}"
+        );
+        assert!(!env.contains("localhost:8000"), "{env}");
     }
 
     #[tokio::test]

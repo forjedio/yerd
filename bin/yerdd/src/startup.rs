@@ -108,6 +108,9 @@ pub struct Daemon {
     /// needs its one-time sync (claims with `url_synced = false`), run once the
     /// autostarted services are up.
     pub renamed_sites: Vec<RenamedSite>,
+    /// Laravel Rust sites first detected at startup, whose `APP_URL` is synced
+    /// alongside [`Self::renamed_sites`].
+    pub new_laravel_rust_sites: Vec<String>,
 }
 
 /// Top-level startup: resolve platform dirs, then run the shared
@@ -182,13 +185,13 @@ pub async fn bring_up_with_dirs(
         reconcile_parked_added(&mut config, &router, crate::self_update::now_epoch(), |p| {
             Path::new(p).is_dir()
         });
-    let ported = crate::laravel_rust::reconcile_ports(
+    let new_laravel_rust = crate::laravel_rust::reconcile_ports(
         &mut config,
         &router,
         &framework_sites,
         crate::laravel_rust::port_is_free,
     );
-    let startup_save_failed = (migrated || claimed || stamped || ported)
+    let startup_save_failed = (migrated || claimed || stamped || !new_laravel_rust.is_empty())
         && config.save(&config_path).map_or_else(
             |e| {
                 tracing::warn!(error = %e, "could not persist parked site names; the watcher retries");
@@ -540,6 +543,7 @@ pub async fn bring_up_with_dirs(
         tunnel_listener,
         tunnel_wp_prepend,
         renamed_sites,
+        new_laravel_rust_sites: new_laravel_rust,
     })
 }
 

@@ -126,13 +126,13 @@ async fn recompute(state: &DaemonState, unsaved: &mut bool) -> Option<HashSet<Pa
         crate::self_update::now_epoch(),
         |p| std::path::Path::new(p).is_dir(),
     );
-    let ported = crate::laravel_rust::reconcile_ports(
+    let new_laravel_rust = crate::laravel_rust::reconcile_ports(
         &mut next,
         &routing.0,
         &routing.3,
         crate::laravel_rust::port_is_free,
     );
-    if moved || claimed || stamped || ported {
+    if moved || claimed || stamped || !new_laravel_rust.is_empty() {
         startup::publish_name_mirrors(state, &next).await;
         *guard = next;
         *unsaved = true;
@@ -161,6 +161,7 @@ async fn recompute(state: &DaemonState, unsaved: &mut bool) -> Option<HashSet<Pa
     crate::tunnel::rebuild_routes(state).await;
     crate::site_processes::reconcile(state, crate::site_processes::Launch::Now).await;
     startup::sync_renamed_site_urls(state, &startup::renamed_sites(&renames)).await;
+    crate::laravel_rust::sync_new_sites(state, &new_laravel_rust).await;
     Some(desired)
 }
 

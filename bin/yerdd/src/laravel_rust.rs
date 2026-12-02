@@ -106,19 +106,20 @@ fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
 /// other sites' processes wait on, ports
 /// given out earlier in this pass and ports `is_free` reports busy, and add the
 /// managed server to it ([`add_managed_server`]). Existing ports are never
-/// changed or pruned, so a server turned off stays off. Returns whether `cfg`
-/// changed.
+/// changed or pruned, so a server turned off stays off. Returns the names of
+/// the sites given a port, for [`sync_new_sites`]; empty means `cfg` is
+/// unchanged.
 pub(crate) fn reconcile_ports(
     cfg: &mut Config,
     router: &SiteRouter,
     frameworks: &FrameworkSites,
     is_free: impl Fn(u16) -> bool,
-) -> bool {
+) -> Vec<String> {
     let mut taken: BTreeSet<u16> = crate::services::reserved_ports(cfg);
     taken.insert(cfg.lan_setup_port);
     taken.extend(local_proxy_ports(cfg));
     taken.extend(process_ready_ports(cfg));
-    let mut changed = false;
+    let mut added = Vec::new();
     for name in laravel_rust_sites(router, frameworks) {
         let Some((linked, key)) = crate::mutate::site_rule_key(router, name) else {
             continue;
@@ -138,9 +139,20 @@ pub(crate) fn reconcile_ports(
         map.insert(key.clone(), port);
         taken.insert(port);
         add_managed_server(cfg, linked, key, port, name);
-        changed = true;
+        added.push(name.to_owned());
     }
-    changed
+    added
+}
+
+/// Point each newly detected site's `APP_URL` at its `.test` URL (see
+/// [`sync_app_url`]), once the router that serves it is published.
+pub(crate) async fn sync_new_sites(state: &DaemonState, names: &[String]) {
+    for name in names {
+        let site = state.router.read().await.get(name).cloned();
+        if let Some(site) = site {
+            sync_app_url(&site, state).await;
+        }
+    }
 }
 
 /// Add the managed server process to a newly detected site so it is served
@@ -500,7 +512,8 @@ mod tests {
             for (name, port) in case.existing_linked {
                 cfg.laravel_rust.linked.insert((*name).to_owned(), *port);
             }
-            let changed = reconcile_ports(&mut cfg, &r, &fw, |p| !case.busy.contains(&p));
+            let changed =
+                !reconcile_ports(&mut cfg, &r, &fw, |p| !case.busy.contains(&p)).is_empty();
             assert_eq!(changed, case.changed, "{}", case.label);
             let linked: Vec<(&str, u16)> = cfg
                 .laravel_rust
@@ -537,7 +550,7 @@ mod tests {
         let r = router(&["api"], &["app"]);
         let fw = frameworks(&["api", "app"], &[]);
         let mut cfg = Config::default();
-        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         for (linked, key) in [(true, "api"), (false, "/parked/app")] {
             let server = server_of(&cfg, linked, key).unwrap();
             assert!(lr::is_managed_server(server), "{key}");
@@ -552,7 +565,7 @@ mod tests {
         cfg.laravel_rust
             .parked
             .insert("/parked/app".to_owned(), 8100);
-        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         assert!(server_of(&cfg, false, "/parked/app").is_none());
         assert!(cfg.site_processes.parked.is_empty());
     }
@@ -579,7 +592,7 @@ mod tests {
             .or_default()
             .set =
             yerd_core::site_process::SiteProcessSet::new(None, None, vec![mine.clone()]).unwrap();
-        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         assert_eq!(server_of(&cfg, true, "api"), Some(&mine));
     }
 
@@ -604,7 +617,7 @@ mod tests {
             .entry("api".to_owned())
             .or_default()
             .set = yerd_core::site_process::SiteProcessSet::new(None, None, vec![reverb]).unwrap();
-        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         assert_eq!(cfg.laravel_rust.parked.get("/parked/app"), Some(&8101));
     }
 
@@ -613,9 +626,9 @@ mod tests {
         let r = router(&["api"], &["app"]);
         let fw = frameworks(&["api", "app"], &[]);
         let mut cfg = Config::default();
-        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         let first = cfg.laravel_rust.clone();
-        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| false));
+        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| false).is_empty());
         assert_eq!(cfg.laravel_rust, first);
     }
 
@@ -625,7 +638,7 @@ mod tests {
         let fw = frameworks(&["app"], &[]);
         let mut cfg = Config::default();
         cfg.ports.http = 8100;
-        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         assert_eq!(cfg.laravel_rust.parked.get("/parked/app"), Some(&8101));
     }
 
@@ -647,7 +660,7 @@ mod tests {
             "/parked/x".to_owned(),
             vec![yerd_core::ProxyRule::new("/v6", target("http://[::1]:8102")).unwrap()],
         );
-        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         assert_eq!(cfg.laravel_rust.parked.get("/parked/app"), Some(&8103));
     }
 
