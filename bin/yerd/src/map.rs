@@ -365,7 +365,45 @@ fn laravel_rust_request(action: &crate::cli::LaravelRustAction) -> Result<Reques
             validate_name(site)?;
             Request::LaravelRustStatus { site: site.clone() }
         }
+        LaravelRustAction::New { .. } => {
+            return Err(ClientError::Usage(
+                "laravel-rust new is handled locally, not over IPC".to_owned(),
+            ));
+        }
     })
+}
+
+/// The PHP version sent in a Laravel Rust `CreateSite`. The daemon ignores it
+/// for that framework and registers the site with the configured default PHP,
+/// so the CLI needs no status round-trip to learn the default.
+pub const LARAVEL_RUST_UNUSED_PHP: PhpVersion = PhpVersion::new(8, 4);
+
+/// The `CreateSite` request for `yerd laravel-rust new`, creating `name`
+/// inside `parent_dir`.
+#[must_use]
+pub fn laravel_rust_create_request(
+    name: &str,
+    parent_dir: std::path::PathBuf,
+    database: crate::cli::DatabaseArg,
+    secure: bool,
+) -> Request {
+    use crate::cli::DatabaseArg;
+    let database = match database {
+        DatabaseArg::Sqlite => yerd_ipc::LaravelRustDatabase::Sqlite,
+        DatabaseArg::Postgres => yerd_ipc::LaravelRustDatabase::Postgres,
+        DatabaseArg::Mysql => yerd_ipc::LaravelRustDatabase::Mysql,
+    };
+    Request::CreateSite {
+        spec: yerd_ipc::CreateSiteSpec {
+            name: name.to_owned(),
+            parent_dir,
+            php: LARAVEL_RUST_UNUSED_PHP,
+            secure,
+            framework: yerd_ipc::Framework::LaravelRust {
+                options: yerd_ipc::LaravelRustOptions { database },
+            },
+        },
+    }
 }
 
 /// Map a `yerd xdebug <action>` to its wire request. `status` reads the state
@@ -5160,6 +5198,54 @@ mod tests {
             },
         })
         .is_err());
+    }
+
+    #[test]
+    fn laravel_rust_new_is_local_and_builds_the_create_request() {
+        use crate::cli::{DatabaseArg, LaravelRustAction};
+        let err = to_request(&Command::LaravelRust {
+            action: LaravelRustAction::New {
+                name: "blog".into(),
+                path: None,
+                database: DatabaseArg::Sqlite,
+                secure: false,
+            },
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("handled locally"), "{err}");
+
+        let cases = [
+            (DatabaseArg::Sqlite, yerd_ipc::LaravelRustDatabase::Sqlite),
+            (
+                DatabaseArg::Postgres,
+                yerd_ipc::LaravelRustDatabase::Postgres,
+            ),
+            (DatabaseArg::Mysql, yerd_ipc::LaravelRustDatabase::Mysql),
+        ];
+        for (arg, database) in cases {
+            for secure in [false, true] {
+                assert_eq!(
+                    laravel_rust_create_request(
+                        "blog",
+                        std::path::PathBuf::from("/srv/sites"),
+                        arg,
+                        secure
+                    ),
+                    Request::CreateSite {
+                        spec: yerd_ipc::CreateSiteSpec {
+                            name: "blog".into(),
+                            parent_dir: std::path::PathBuf::from("/srv/sites"),
+                            php: LARAVEL_RUST_UNUSED_PHP,
+                            secure,
+                            framework: yerd_ipc::Framework::LaravelRust {
+                                options: yerd_ipc::LaravelRustOptions { database },
+                            },
+                        },
+                    },
+                    "{arg:?} {secure}"
+                );
+            }
+        }
     }
 
     fn laravel_rust_status(managed: bool, hint: bool) -> Response {

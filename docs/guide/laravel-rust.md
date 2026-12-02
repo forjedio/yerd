@@ -6,6 +6,47 @@ domains, response headers, sharing and LAN access. It forwards the site's
 requests to the app on a local port instead of to PHP-FPM, and can start the app
 for you when you open the site.
 
+## Create a new Laravel Rust site
+
+Yerd can create a new Laravel Rust app for you with the official Laravel CLI
+(`laravel new <name> --rust`), register it, and serve it straight away.
+
+- **Desktop app:** **New site** on the **Sites** page, then the **Laravel Rust**
+  tile. There is no PHP picker, since the app runs its own server. **Options**
+  asks only for the database.
+- **CLI:** `yerd laravel-rust new <name>` creates the app in the current
+  directory; `--path <dir>` picks another folder, `--database` picks the
+  database and `--secure` serves it over HTTPS. See
+  [`yerd laravel-rust new`](../reference/cli/laravel-rust#create-a-site).
+
+```sh
+yerd laravel-rust new storefront --path ~/Sites --database postgres
+```
+
+The **database** is **SQLite** by default: a file inside the project, nothing to
+run. **PostgreSQL** and **MySQL** use Yerd's own service, installing and
+starting it when needed, and create a database named after the site (hyphens
+become underscores). Yerd switches the app's `laravel-rust` Cargo feature and
+the `DB_CONNECTION` and `DATABASE_URL` lines in `.env` to match, then runs
+`laravel migrate` so the first page works.
+
+Creating an app needs **Rust 1.99 or newer**. Yerd checks first and stops with a
+message when Rust is missing or older: install rustup from
+[Tooling](./tooling), or run `rustup update stable`. Yerd installs Node when it
+is missing and downloads the Laravel CLI into its own data folder on first use;
+it is not added to your `PATH` and leaves a Composer-installed `laravel` alone.
+
+The first create downloads the starter app, runs `npm install` and compiles it,
+silently, so it can take a few minutes. When it's done the site is detected as
+Laravel Rust, gets its port and the `laravel-rust` process, and `APP_URL` and
+`APP_KEY` are set. If a step before registering fails or is cancelled, Yerd
+removes the new folder and drops a database it created.
+
+Building needs a C toolchain: on macOS the Xcode Command Line Tools
+(`xcode-select --install`), on Linux a C linker (`cc`, for example from
+`build-essential`) plus `curl` and `tar`. The Laravel CLI keeps a small update
+check cache in `~/.laravel/latest-version`.
+
 ## Detection
 
 A parked or linked folder is a Laravel Rust site when its `Cargo.toml` lists
@@ -153,5 +194,6 @@ changing the primary domain, or turning **Run with Yerd** on rewrites it to
 ## See also
 
 - [`yerd laravel-rust`](../reference/cli/laravel-rust) - the command reference.
+- [Create a new site](./sites#create-a-new-site) - the New site dialog.
 - [Site Processes](./site-processes) - how on-demand processes start, wait and stop.
 - [Configuration Reference](../reference/configuration#laravel-rust) - the `[laravel_rust]` table.

@@ -14,6 +14,7 @@ import { computed, onUnmounted, reactive, ref, watch } from "vue";
 
 import CreateProgress from "@/components/site-create/CreateProgress.vue";
 import LaravelOptionsStep from "@/components/site-create/LaravelOptionsStep.vue";
+import LaravelRustOptionsStep from "@/components/site-create/LaravelRustOptionsStep.vue";
 import MissingToolsPanel from "@/components/site-create/MissingToolsPanel.vue";
 import ProjectStep from "@/components/site-create/ProjectStep.vue";
 import WordPressOptionsStep from "@/components/site-create/WordPressOptionsStep.vue";
@@ -21,6 +22,7 @@ import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import { useCreateSiteJob } from "@/composables/useCreateSiteJob";
+import { useLaravelRustStarter } from "@/composables/useLaravelRustStarter";
 import { useLaravelStarter } from "@/composables/useLaravelStarter";
 import { usePlatform } from "@/composables/usePlatform";
 import { type SiteBasicsForm, useSiteBasics } from "@/composables/useSiteBasics";
@@ -88,6 +90,7 @@ const ctx: StarterContext = {
 };
 
 const laravel = reactive(useLaravelStarter(basics, ctx));
+const laravelRust = reactive(useLaravelRustStarter(basics, ctx));
 const wordpress = reactive(useWordPressStarter(basics, ctx));
 const composer = (framework: ComposerFramework) =>
   reactive(useComposerStarter(framework, basics, ctx));
@@ -98,6 +101,7 @@ const composerModels = {
 };
 const models: Record<StarterId, ActiveStarter> = {
   laravel,
+  laravel_rust: laravelRust,
   wordpress,
   ...composerModels,
 };
@@ -343,6 +347,7 @@ const currentStepNumber = computed(() => (step.value === "options" ? 2 : 1));
 
     <template v-else-if="step === 'options'">
       <LaravelOptionsStep v-if="starter === 'laravel'" :starter="laravel" />
+      <LaravelRustOptionsStep v-else-if="starter === 'laravel_rust'" :starter="laravelRust" />
       <WordPressOptionsStep v-else-if="starter === 'wordpress'" :starter="wordpress" />
       <p v-else class="text-[13px] text-muted-foreground" data-testid="ns-composer-note">
         Scaffolds <code class="font-mono text-foreground">{{ composerPkg }}</code> with

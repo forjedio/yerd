@@ -65,6 +65,17 @@ pub async fn run(cli: Cli) -> ExitCode {
         Command::Daemon { action } => return daemon_cmd::run(*action),
         Command::Mcp => return mcp_cmd::run().await,
         Command::Init => return init_cmd::run(cli.json).await,
+        Command::LaravelRust {
+            action:
+                crate::cli::LaravelRustAction::New {
+                    name,
+                    path,
+                    database,
+                    secure,
+                },
+        } => {
+            return run_laravel_rust_new(name, path.as_deref(), *database, *secure, cli.json).await
+        }
         #[cfg(unix)]
         Command::Node {
             action: crate::cli::NodeAction::List,
@@ -1056,6 +1067,35 @@ fn absolutise(path: &std::path::Path) -> Result<std::path::PathBuf, ClientError>
     let cwd = std::env::current_dir()
         .map_err(|e| ClientError::Usage(format!("cannot resolve current directory: {e}")))?;
     Ok(cwd.join(path))
+}
+
+/// `yerd laravel-rust new`: create the site inside `path` (default: the
+/// current directory) and follow the daemon job's log to the end.
+async fn run_laravel_rust_new(
+    name: &str,
+    path: Option<&std::path::Path>,
+    database: crate::cli::DatabaseArg,
+    secure: bool,
+    json: bool,
+) -> ExitCode {
+    let parent = match path {
+        Some(p) => absolutise(p),
+        None => std::env::current_dir()
+            .map_err(|e| ClientError::Usage(format!("cannot resolve current directory: {e}"))),
+    };
+    let parent = match parent {
+        Ok(parent) => parent,
+        Err(e) => return init_cmd::fail(json, &[], &e.to_string(), 2),
+    };
+    if !json {
+        println!(
+            "Creating {} in {}",
+            name.to_ascii_lowercase(),
+            parent.display()
+        );
+    }
+    let request = map::laravel_rust_create_request(name, parent, database, secure);
+    init_cmd::follow(request, json, "create").await
 }
 
 /// Whether a single positional argument to `yerd link` should be treated as

@@ -409,7 +409,7 @@ fn wp_step_invocation(
 /// the project directory, and drop the database **only if this job itself
 /// created it** - a name collision with a pre-existing database never sets
 /// `db_created`, so an unrelated database is never touched.
-async fn rollback(
+pub(super) async fn rollback(
     project_dir: &Path,
     db_created: bool,
     def: &Arc<dyn ServiceDefinition>,
@@ -430,7 +430,7 @@ async fn rollback(
 /// dev tools). Installing/starting the engine is never rolled back on
 /// failure - a database engine is shared, persistent infrastructure, not a
 /// per-site artifact.
-async fn ensure_database_engine(
+pub(super) async fn ensure_database_engine(
     id: &str,
     def: &Arc<dyn ServiceDefinition>,
     state: &Arc<DaemonState>,
@@ -505,7 +505,10 @@ async fn resolve_and_install_latest(
 
 /// The configured (or default) port for `def` - used to build
 /// `wp config create --dbhost`.
-async fn service_port(def: &Arc<dyn ServiceDefinition>, state: &Arc<DaemonState>) -> u16 {
+pub(super) async fn service_port(
+    def: &Arc<dyn ServiceDefinition>,
+    state: &Arc<DaemonState>,
+) -> u16 {
     let cfg = state.config.lock().await;
     cfg.services
         .instances

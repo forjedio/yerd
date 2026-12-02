@@ -3,8 +3,10 @@
 //! A Laravel Rust project (a root `Cargo.toml` depending on [`PACKAGE`]) is
 //! served by its own HTTP server on a loopback port, never by PHP. This module
 //! owns the port allocation rule, the server command Yerd runs (or shows), the
-//! managed process definition and the `trust_proxies` source scan. It does no
-//! I/O: the port probe arrives as a closure.
+//! managed process definition, the `trust_proxies` source scan and the rules
+//! for creating a new app (Rust version floor, app names, the `Cargo.toml`
+//! database feature and `.env` edits). It does no I/O: the port probe arrives
+//! as a closure.
 
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
@@ -98,6 +100,104 @@ pub fn is_managed_server(process: &SiteProcess) -> bool {
 #[must_use]
 pub fn trust_proxies_configured(app_rs: &str) -> bool {
     strip_comments(app_rs).contains("trust_proxies(")
+}
+
+/// The oldest Rust toolchain, as `(major, minor)`, that builds a new Laravel
+/// Rust app (the starter's `rust-version`).
+pub const MIN_RUST: (u32, u32) = (1, 99);
+
+/// Whether a `rustc` version such as `1.100.1` or `1.99.0-nightly` meets
+/// [`MIN_RUST`]. Unparsable input is unsupported.
+#[must_use]
+pub fn rust_version_supported(version: &str) -> bool {
+    let core = version.trim().split(['-', '+']).next().unwrap_or_default();
+    let mut parts = core.split('.');
+    let (Some(major), Some(minor)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    let (Ok(major), Ok(minor)) = (major.parse::<u32>(), minor.parse::<u32>()) else {
+        return false;
+    };
+    if let Some(patch) = parts.next() {
+        if patch.parse::<u32>().is_err() {
+            return false;
+        }
+    }
+    if parts.next().is_some() {
+        return false;
+    }
+    (major, minor) >= MIN_RUST
+}
+
+/// Whether `name` is accepted by `laravel new --rust`: an ASCII letter
+/// followed by ASCII letters, digits or `-`, which also fits Yerd site names.
+#[must_use]
+pub fn valid_app_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// The starter's default database feature on its [`PACKAGE`] dependency.
+const STARTER_DATABASE_FEATURE: &str = "\"database-postgres\"";
+
+/// `cargo_toml` with the [`PACKAGE`] dependency's `database-postgres` feature
+/// swapped for `feature`, on the first line that starts with [`PACKAGE`] and
+/// names that feature. Every other byte is kept. `None` when no such line
+/// exists, so a changed starter fails loudly rather than silently.
+#[must_use]
+pub fn set_database_feature(cargo_toml: &str, feature: &str) -> Option<String> {
+    let mut out = String::with_capacity(cargo_toml.len() + feature.len());
+    let mut done = false;
+    for line in cargo_toml.split_inclusive('\n') {
+        if !done
+            && line.trim_start().starts_with(PACKAGE)
+            && line.contains(STARTER_DATABASE_FEATURE)
+        {
+            out.push_str(&line.replacen(STARTER_DATABASE_FEATURE, &format!("\"{feature}\""), 1));
+            done = true;
+        } else {
+            out.push_str(line);
+        }
+    }
+    done.then_some(out)
+}
+
+/// `env` with each `(key, value)` written as `KEY=value`: the first active
+/// (not `#` commented) `KEY=` line is replaced, keeping its line ending, and an
+/// absent key is appended on a new line.
+#[must_use]
+pub fn set_env_values(env: &str, pairs: &[(&str, &str)]) -> String {
+    let mut lines: Vec<String> = env.split_inclusive('\n').map(str::to_owned).collect();
+    for (key, value) in pairs {
+        let prefix = format!("{key}=");
+        let found = lines
+            .iter_mut()
+            .find(|line| line.trim_start().starts_with(&prefix));
+        if let Some(line) = found {
+            let ending = if line.ends_with("\r\n") {
+                "\r\n"
+            } else if line.ends_with('\n') {
+                "\n"
+            } else {
+                ""
+            };
+            *line = format!("{key}={value}{ending}");
+        } else {
+            let newline = if lines.iter().any(|l| l.ends_with("\r\n")) {
+                "\r\n"
+            } else {
+                "\n"
+            };
+            if let Some(last) = lines.last_mut() {
+                if !last.ends_with('\n') {
+                    last.push_str(newline);
+                }
+            }
+            lines.push(format!("{key}={value}{newline}"));
+        }
+    }
+    lines.concat()
 }
 
 /// `source` with `//` line comments and `/* */` block comments removed. String
@@ -256,6 +356,145 @@ mod tests {
         ];
         for (name, src, want) in cases {
             assert_eq!(trust_proxies_configured(src), *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn rust_version_supported_table() {
+        let cases: &[(&str, bool)] = &[
+            ("1.98.9", false),
+            ("1.99.0", true),
+            ("1.99", true),
+            ("1.100.1", true),
+            ("1.99.0-nightly", true),
+            ("1.98.0-nightly", false),
+            ("2.0.0", true),
+            ("0.200.0", false),
+            ("garbage", false),
+            ("", false),
+            ("1", false),
+            ("1.x.0", false),
+            ("1.99.x", false),
+            ("1.99.0.1", false),
+        ];
+        for (version, want) in cases {
+            assert_eq!(rust_version_supported(version), *want, "{version}");
+        }
+    }
+
+    #[test]
+    fn valid_app_name_table() {
+        let cases: &[(&str, bool)] = &[
+            ("blog", true),
+            ("Blog2", true),
+            ("my_app", false),
+            ("my-app", true),
+            ("3d-shop", false),
+            ("_app", false),
+            ("a.b", false),
+            ("a b", false),
+            ("", false),
+        ];
+        for (name, want) in cases {
+            assert_eq!(valid_app_name(name), *want, "{name}");
+        }
+    }
+
+    const SKELETON_CARGO: &str = "[package]\nname = \"blog\"\nrust-version = \"1.99\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\", features = [\"database-postgres\", \"redis\", \"sqs\"] }\nserde = \"1\"\n";
+
+    #[test]
+    fn set_database_feature_table() {
+        let cases: &[(&str, &str)] = &[
+            ("database-sqlite", "\"database-sqlite\", \"redis\""),
+            ("database-mysql", "\"database-mysql\", \"redis\""),
+            ("database-postgres", "\"database-postgres\", \"redis\""),
+        ];
+        for (feature, want) in cases {
+            let got = set_database_feature(SKELETON_CARGO, feature).unwrap();
+            assert!(got.contains(want), "{feature}: {got}");
+            assert_eq!(
+                got.replace(feature, "database-postgres"),
+                SKELETON_CARGO,
+                "{feature}"
+            );
+            assert!(got.ends_with("serde = \"1\"\n"), "{feature}");
+        }
+        assert_eq!(
+            set_database_feature(SKELETON_CARGO, "database-postgres").as_deref(),
+            Some(SKELETON_CARGO)
+        );
+    }
+
+    #[test]
+    fn set_database_feature_requires_the_dependency_line() {
+        assert_eq!(
+            set_database_feature("[dependencies]\nserde = \"1\"\n", "database-sqlite"),
+            None
+        );
+        let commented = "# laravel-rust = { features = [\"database-postgres\"] }\n";
+        assert_eq!(set_database_feature(commented, "database-sqlite"), None);
+        let both = format!("{commented}{SKELETON_CARGO}");
+        let got = set_database_feature(&both, "database-sqlite").unwrap();
+        assert!(got.starts_with(commented));
+        assert!(got.contains("[\"database-sqlite\", \"redis\""));
+    }
+
+    #[test]
+    fn set_env_values_table() {
+        type Case<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)], &'a str);
+        let cases: &[Case] = &[
+            (
+                "replace",
+                "APP_NAME=x\nDB_CONNECTION=postgres\n",
+                &[("DB_CONNECTION", "sqlite")],
+                "APP_NAME=x\nDB_CONNECTION=sqlite\n",
+            ),
+            (
+                "append",
+                "APP_NAME=x\n",
+                &[("DATABASE_URL", "sqlite://db")],
+                "APP_NAME=x\nDATABASE_URL=sqlite://db\n",
+            ),
+            (
+                "append after a missing final newline",
+                "APP_NAME=x",
+                &[("A", "1")],
+                "APP_NAME=x\nA=1\n",
+            ),
+            (
+                "missing final newline kept on replace",
+                "A=0\nB=0",
+                &[("B", "1")],
+                "A=0\nB=1",
+            ),
+            (
+                "crlf preserved",
+                "A=0\r\nB=0\r\n",
+                &[("A", "1"), ("C", "2")],
+                "A=1\r\nB=0\r\nC=2\r\n",
+            ),
+            (
+                "commented line skipped",
+                "# DB_CONNECTION=mysql\nDB_CONNECTION=postgres\n",
+                &[("DB_CONNECTION", "sqlite")],
+                "# DB_CONNECTION=mysql\nDB_CONNECTION=sqlite\n",
+            ),
+            (
+                "only commented line appends",
+                "#A=0\n",
+                &[("A", "1")],
+                "#A=0\nA=1\n",
+            ),
+            (
+                "prefix key not confused",
+                "DB=x\nDB_CONNECTION=y\n",
+                &[("DB", "z")],
+                "DB=z\nDB_CONNECTION=y\n",
+            ),
+            ("empty", "", &[("A", "1")], "A=1\n"),
+        ];
+        for (name, env, pairs, want) in cases {
+            assert_eq!(set_env_values(env, pairs), *want, "{name}");
         }
     }
 }

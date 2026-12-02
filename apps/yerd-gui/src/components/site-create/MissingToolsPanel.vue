@@ -27,6 +27,11 @@ const title = computed(() => {
   return `${props.model.label} needs ${count} more ${n === 1 ? "tool" : "tools"}`;
 });
 
+/** rustup edits shell profiles itself, so the usual promise doesn't hold for it. */
+const installsRustup = computed(() =>
+  props.model.prereqRows.some((r) => r.id === "rustup" && !r.ok && !r.blockedReason),
+);
+
 const showLog = ref(false);
 const logBox = useAutoScroll(() => props.prereqs.installLog.length);
 </script>
@@ -41,7 +46,11 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
       </span>
       <div class="min-w-0 pt-0.5">
         <p class="text-[15px] font-semibold">{{ title }}</p>
-        <p class="mt-1 text-[13px] text-muted-foreground">
+        <p v-if="installsRustup" class="mt-1 text-[13px] text-muted-foreground" data-testid="ns-rustup-note">
+          Yerd installs them for you, once. rustup installs Rust into ~/.cargo and adds it to your
+          shell profile.
+        </p>
+        <p v-else class="mt-1 text-[13px] text-muted-foreground">
           Yerd installs them for you, once. Nothing is added to your shell profile.
         </p>
         <p class="mt-1 text-xs text-faint">{{ model.prereqSummary }}</p>
