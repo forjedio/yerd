@@ -86,10 +86,28 @@ fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
         .collect()
 }
 
+/// Ports that site processes wait on (`Readiness::Tcp`), so a new Laravel
+/// Rust site never shares one with a process that is just not running yet.
+fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
+    cfg.site_processes
+        .linked
+        .values()
+        .chain(cfg.site_processes.parked.values())
+        .flat_map(|entry| entry.set.processes())
+        .filter_map(|p| match p.readiness() {
+            Some(yerd_core::site_process::Readiness::Tcp(port)) => Some(*port),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Give every routed Laravel Rust site without a port one, avoiding every
 /// configured Yerd port, `lan_setup_port`, local proxy upstream ports, ports
-/// given out earlier in this pass and ports `is_free` reports busy. Existing ports are never changed or
-/// pruned. Returns whether `cfg` changed.
+/// other sites' processes wait on, ports
+/// given out earlier in this pass and ports `is_free` reports busy, and add the
+/// managed server to it ([`add_managed_server`]). Existing ports are never
+/// changed or pruned, so a server turned off stays off. Returns whether `cfg`
+/// changed.
 pub(crate) fn reconcile_ports(
     cfg: &mut Config,
     router: &SiteRouter,
@@ -99,6 +117,7 @@ pub(crate) fn reconcile_ports(
     let mut taken: BTreeSet<u16> = crate::services::reserved_ports(cfg);
     taken.insert(cfg.lan_setup_port);
     taken.extend(local_proxy_ports(cfg));
+    taken.extend(process_ready_ports(cfg));
     let mut changed = false;
     for name in laravel_rust_sites(router, frameworks) {
         let Some((linked, key)) = crate::mutate::site_rule_key(router, name) else {
@@ -116,11 +135,46 @@ pub(crate) fn reconcile_ports(
             tracing::warn!(site = %name, "no free port left for a Laravel Rust site");
             continue;
         };
-        map.insert(key, port);
+        map.insert(key.clone(), port);
         taken.insert(port);
+        add_managed_server(cfg, linked, key, port, name);
         changed = true;
     }
     changed
+}
+
+/// Add the managed server process to a newly detected site so it is served
+/// without any setup. A site that already defines a process with the reserved
+/// name, or one waiting on `port`, is left alone.
+fn add_managed_server(cfg: &mut Config, linked: bool, key: String, port: u16, name: &str) {
+    let map = if linked {
+        &mut cfg.site_processes.linked
+    } else {
+        &mut cfg.site_processes.parked
+    };
+    let entry = map.entry(key).or_default();
+    let tcp = yerd_core::site_process::Readiness::Tcp(port);
+    if entry
+        .set
+        .processes()
+        .iter()
+        .any(|p| p.name() == lr::SERVER_PROCESS || p.readiness() == Some(&tcp))
+    {
+        return;
+    }
+    let built = lr::server_process(port).and_then(|server| {
+        let mut processes = entry.set.processes().to_vec();
+        processes.push(server);
+        yerd_core::site_process::SiteProcessSet::new(
+            entry.set.idle_timeout_minutes(),
+            entry.set.wake_on_shared(),
+            processes,
+        )
+    });
+    match built {
+        Ok(set) => entry.set = set,
+        Err(e) => tracing::warn!(site = %name, error = %e, "couldn't add the Laravel Rust server"),
+    }
 }
 
 /// Site name to port for every routed Laravel Rust site that has a port.
@@ -463,6 +517,95 @@ mod tests {
             assert_eq!(linked, case.want_linked, "{}", case.label);
             assert_eq!(parked, case.want_parked, "{}", case.label);
         }
+    }
+
+    fn server_of<'a>(
+        cfg: &'a Config,
+        linked: bool,
+        key: &str,
+    ) -> Option<&'a yerd_core::site_process::SiteProcess> {
+        let map = if linked {
+            &cfg.site_processes.linked
+        } else {
+            &cfg.site_processes.parked
+        };
+        map.get(key).and_then(|e| e.set.get(lr::SERVER_PROCESS))
+    }
+
+    #[test]
+    fn reconcile_ports_adds_the_managed_server_to_new_sites() {
+        let r = router(&["api"], &["app"]);
+        let fw = frameworks(&["api", "app"], &[]);
+        let mut cfg = Config::default();
+        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        for (linked, key) in [(true, "api"), (false, "/parked/app")] {
+            let server = server_of(&cfg, linked, key).unwrap();
+            assert!(lr::is_managed_server(server), "{key}");
+        }
+    }
+
+    #[test]
+    fn reconcile_ports_leaves_a_turned_off_server_off() {
+        let r = router(&[], &["app"]);
+        let fw = frameworks(&["app"], &[]);
+        let mut cfg = Config::default();
+        cfg.laravel_rust
+            .parked
+            .insert("/parked/app".to_owned(), 8100);
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert!(server_of(&cfg, false, "/parked/app").is_none());
+        assert!(cfg.site_processes.parked.is_empty());
+    }
+
+    #[test]
+    fn reconcile_ports_keeps_a_user_process_with_the_reserved_name() {
+        let r = router(&["api"], &[]);
+        let fw = frameworks(&["api"], &[]);
+        let mut cfg = Config::default();
+        let mine = yerd_core::site_process::SiteProcess::new(
+            lr::SERVER_PROCESS,
+            "cargo run",
+            None,
+            yerd_core::site_process::ProcessKind::Daemon,
+            yerd_core::site_process::ProcessMode::OnRequest,
+            None,
+            yerd_core::site_process::StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        cfg.site_processes
+            .linked
+            .entry("api".to_owned())
+            .or_default()
+            .set =
+            yerd_core::site_process::SiteProcessSet::new(None, None, vec![mine.clone()]).unwrap();
+        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert_eq!(server_of(&cfg, true, "api"), Some(&mine));
+    }
+
+    #[test]
+    fn reconcile_ports_skips_ports_other_processes_wait_on() {
+        let r = router(&["api"], &["app"]);
+        let fw = frameworks(&["app"], &["api"]);
+        let mut cfg = Config::default();
+        let reverb = yerd_core::site_process::SiteProcess::new(
+            "reverb",
+            "php artisan reverb:start",
+            None,
+            yerd_core::site_process::ProcessKind::Daemon,
+            yerd_core::site_process::ProcessMode::OnRequest,
+            Some(yerd_core::site_process::Readiness::Tcp(8100)),
+            yerd_core::site_process::StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        cfg.site_processes
+            .linked
+            .entry("api".to_owned())
+            .or_default()
+            .set = yerd_core::site_process::SiteProcessSet::new(None, None, vec![reverb]).unwrap();
+        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true));
+        assert_eq!(cfg.laravel_rust.parked.get("/parked/app"), Some(&8101));
     }
 
     #[test]

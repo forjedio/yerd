@@ -391,10 +391,23 @@ impl SiteProcessSet {
     }
 
     /// The idle timeout in effect, in minutes: the site override, else the
-    /// global default.
+    /// global default, raised to [`crate::laravel_rust::MIN_IDLE_MINUTES`]
+    /// when the set runs the managed Laravel Rust server.
     #[must_use]
     pub fn effective_idle_minutes(&self, defaults: &SiteProcessDefaults) -> u32 {
-        self.idle_timeout_minutes.unwrap_or(defaults.idle_minutes)
+        self.idle_timeout_minutes.unwrap_or_else(|| {
+            if self
+                .processes
+                .iter()
+                .any(crate::laravel_rust::is_managed_server)
+            {
+                defaults
+                    .idle_minutes
+                    .max(crate::laravel_rust::MIN_IDLE_MINUTES)
+            } else {
+                defaults.idle_minutes
+            }
+        })
     }
 
     /// The idle timeout in effect.
@@ -1383,7 +1396,29 @@ mod tests {
         let p_default = daemon("web", "x", ProcessMode::OnRequest);
         let with = SiteProcessSet::new(Some(2), Some(true), vec![]).unwrap();
         let without = SiteProcessSet::default();
-        let cases: [(&str, u64, u64); 6] = [
+        let server = || crate::laravel_rust::server_process(8100).unwrap();
+        let rust = SiteProcessSet::new(None, None, vec![server()]).unwrap();
+        let rust_override = SiteProcessSet::new(Some(5), None, vec![server()]).unwrap();
+        let long = SiteProcessDefaults {
+            idle_minutes: 45,
+            ..SiteProcessDefaults::default()
+        };
+        let cases: [(&str, u64, u64); 9] = [
+            (
+                "laravel rust server raises the default idle",
+                u64::from(rust.effective_idle_minutes(&SiteProcessDefaults::default())),
+                u64::from(crate::laravel_rust::MIN_IDLE_MINUTES),
+            ),
+            (
+                "a longer global default still wins for laravel rust",
+                u64::from(rust.effective_idle_minutes(&long)),
+                45,
+            ),
+            (
+                "a site override wins for laravel rust",
+                u64::from(rust_override.effective_idle_minutes(&long)),
+                5,
+            ),
             (
                 "override idle",
                 with.effective_idle_timeout(&custom).as_secs(),
@@ -2082,7 +2117,7 @@ mod tests {
             .unwrap()
         };
         let with = |name: &str, readiness: Option<Readiness>| with_command(name, "x", readiness);
-        let managed = crate::laravel_rust::server_command(8100);
+        let managed = crate::laravel_rust::managed_command(8100);
         let cases: &[(&str, SiteProcess, Duration)] = &[
             ("no readiness", with("vite", None), Duration::from_secs(63)),
             (

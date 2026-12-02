@@ -386,3 +386,47 @@ h1 .host {
     padding: 16px 20px 20px;
   }
 }
+
+.output {
+  margin: 20px 0 0;
+  text-align: left;
+}
+
+.output summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  list-style: none;
+}
+
+.output summary::-webkit-details-marker {
+  display: none;
+}
+
+.output summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.12s;
+}
+
+.output[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.output summary:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.output .terminal {
+  margin-top: 12px;
+}

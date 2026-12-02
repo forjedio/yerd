@@ -61,20 +61,48 @@ pub fn is_gate_poll(headers: &HeaderMap) -> bool {
     headers.contains_key(GATE_POLL_HEADER)
 }
 
+/// Request header the loading page sets when it fetches the site's process
+/// output. The proxy answers it itself, before the gate, and only for local
+/// requests.
+pub const GATE_LOG_HEADER: &str = "x-yerd-gate-log";
+
+/// Whether `headers` mark the loading page's output fetch.
+#[must_use]
+pub fn is_gate_log(headers: &HeaderMap) -> bool {
+    headers.contains_key(GATE_LOG_HEADER)
+}
+
+/// The body of an output fetch: `lines` with ANSI codes stripped, one per
+/// line.
+#[must_use]
+pub fn gate_log_text(lines: &[String]) -> String {
+    let mut out = String::new();
+    for line in lines {
+        let _ = writeln!(out, "{}", strip_ansi(line));
+    }
+    out
+}
+
 /// The page shown to a navigation while the site warms up: a spinner and an
 /// elapsed timer. A script long-polls the same URL with `HEAD` (the daemon
 /// holds non-navigation requests until the site settles) and reloads once
 /// the response is no longer [`GATE_STARTING`]; without script, a
-/// `<noscript>` meta refresh reloads every `retry_after_secs`.
+/// `<noscript>` meta refresh reloads every `retry_after_secs`. With
+/// `show_output` (local requests only) the page also has a collapsed
+/// "Show output" panel that, while open, fetches the current run's output
+/// every second ([`GATE_LOG_HEADER`]) and stays scrolled to the newest line
+/// unless the reader scrolls up.
 #[must_use]
-pub fn loading_page(site_label: &str, retry_after_secs: u64) -> String {
+pub fn loading_page(site_label: &str, retry_after_secs: u64, show_output: bool) -> String {
     let site = html_escape(site_label);
+    let output = if show_output { OUTPUT_PANEL } else { "" };
     let card = format!(
         "<div class=\"mark\">{RING}{LOGO}</div>\
 <h1>Starting <span class=\"host\">{site}</span></h1>\
 <p class=\"lead\">Yerd is starting this site's processes. The page carries on by itself as soon as they are ready.</p>\
 <div class=\"status\" role=\"status\"><span class=\"dot\"></span>Starting processes\
 <span class=\"elapsed\" id=\"elapsed\">0:00</span></div>\
+{output}\
 <div class=\"why\"><h2>Why am I seeing this?</h2>\
 <p>This site has background processes, such as a Vite dev server or a queue worker, that Yerd runs only while you are using \
 the site. They start on the first request and stop again after the site has been idle for a while, so they use no memory \
@@ -87,7 +115,7 @@ under <strong>Sites</strong>, <strong>Processes</strong>.</p></div>"
         &format!(
             "<noscript><meta http-equiv=\"refresh\" content=\"{retry_after_secs}\"></noscript>"
         ),
-        "card",
+        if show_output { "card wide" } else { "card" },
         &card,
         LOADING_SCRIPT,
     )
@@ -263,7 +291,22 @@ const LOADING_SCRIPT: &str = "(function(){var t=Date.now(),e=document.getElement
 setInterval(function(){var s=Math.floor((Date.now()-t)/1e3);e.textContent=Math.floor(s/60)+\":\"+(\"0\"+s%60).slice(-2)},1e3);\
 function poll(){fetch(location.href,{method:\"HEAD\",cache:\"no-store\",credentials:\"same-origin\",headers:{\"X-Yerd-Gate-Poll\":\"1\"}}).then(function(r){\
 if(r.headers.get(\"x-yerd-gate\")===\"starting\"){setTimeout(poll,500)}else{location.reload()}},\
-function(){setTimeout(poll,2e3)})}setTimeout(poll,500)})();";
+function(){setTimeout(poll,2e3)})}setTimeout(poll,500);\
+var d=document.getElementById(\"output\");if(!d)return;var o=document.getElementById(\"log\"),n=document.getElementById(\"lines\"),f=false,l=null;\
+function fetchLog(){if(!d.open||f)return;f=true;fetch(location.href,{cache:\"no-store\",credentials:\"same-origin\",headers:{\"X-Yerd-Gate-Log\":\"1\"}}).then(function(r){\
+return r.status===200?r.text():r.status===204?false:null}).then(function(t){f=false;if(t===null||t===l)return;l=t;\
+if(t===false){o.textContent=\"Yerd isn't running any processes for this site.\";n.textContent=\"\";return}\
+var b=o.scrollHeight-o.scrollTop-o.clientHeight<24;o.textContent=t||\"No output yet.\";\
+var c=t?t.replace(/\\n$/,\"\").split(\"\\n\").length:0;n.textContent=c?c+(c===1?\" line\":\" lines\"):\"\";if(b)o.scrollTop=o.scrollHeight},\
+function(){f=false})}\
+var k=\"yerd-gate-output\";try{if(sessionStorage.getItem(k)===\"1\")d.open=true}catch(x){}\
+d.addEventListener(\"toggle\",function(){try{sessionStorage.setItem(k,d.open?\"1\":\"0\")}catch(x){}if(d.open){l=null;fetchLog();o.scrollTop=o.scrollHeight}});\
+setInterval(fetchLog,1e3)})();";
+
+/// The collapsed output panel on the local loading page; see [`loading_page`].
+const OUTPUT_PANEL: &str = "<details class=\"output\" id=\"output\"><summary>Show output</summary>\
+<div class=\"terminal\"><div class=\"bar\"><span><strong>Process output</strong> from this run</span>\
+<span id=\"lines\"></span></div><pre id=\"log\" aria-live=\"off\">Loading output\u{2026}</pre></div></details>";
 
 /// The Yerd logo: the white "Y" on the indigo gradient squircle.
 const LOGO: &str = "<svg class=\"logo\" viewBox=\"0 0 256 256\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"Yerd\">\
@@ -355,8 +398,36 @@ mod tests {
     }
 
     #[test]
+    fn loading_page_shows_the_output_panel_only_when_asked() {
+        let local = loading_page("app.test", 2, true);
+        assert!(local.contains("<details class=\"output\" id=\"output\">"));
+        assert!(local.contains("X-Yerd-Gate-Log"));
+        assert!(local.contains("Yerd isn't running any processes for this site."));
+        assert!(local.contains("class=\"card wide\""));
+        let shared = loading_page("app.test", 2, false);
+        assert!(!shared.contains("id=\"output\""));
+        assert!(shared.contains("class=\"card\""));
+    }
+
+    #[test]
+    fn gate_log_text_strips_ansi_and_ends_lines() {
+        let lines = vec![
+            "\u{1b}[32mCompiling\u{1b}[0m app".to_owned(),
+            "ready".to_owned(),
+        ];
+        assert_eq!(gate_log_text(&lines), "Compiling app\nready\n");
+        assert_eq!(gate_log_text(&[]), "");
+    }
+
+    #[test]
+    fn is_gate_log_reads_the_header() {
+        assert!(is_gate_log(&headers(&[("x-yerd-gate-log", "1")])));
+        assert!(!is_gate_log(&headers(&[("x-yerd-gate-poll", "1")])));
+    }
+
+    #[test]
     fn loading_page_refreshes_and_escapes() {
-        let page = loading_page("<b>app</b>.test", 2);
+        let page = loading_page("<b>app</b>.test", 2, false);
         assert!(page.contains("<noscript><meta http-equiv=\"refresh\" content=\"2\"></noscript>"));
         assert!(page.contains("&lt;b&gt;app&lt;/b&gt;.test"));
         assert!(!page.contains("<b>app"));
@@ -364,7 +435,7 @@ mod tests {
 
     #[test]
     fn loading_page_polls_for_the_gate_header() {
-        let page = loading_page("app.test", 2);
+        let page = loading_page("app.test", 2, false);
         for needle in [
             "class=\"ring\"",
             "id=\"elapsed\"",
@@ -379,7 +450,7 @@ mod tests {
     #[test]
     fn pages_are_self_contained() {
         for page in [
-            loading_page("app.test", 2),
+            loading_page("app.test", 2, true),
             failure_page("app.test", "app", "vite", "x", &["a".to_owned()], 10),
             shared_failure_page("app.test", 10),
         ] {

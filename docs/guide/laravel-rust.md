@@ -37,25 +37,33 @@ yerd laravel-rust status my-app
 
 ## Running the app
 
-### Let Yerd run it
+### Yerd runs it for you
+
+There is nothing to set up. When Yerd first detects a Laravel Rust site it adds a
+[site process](./site-processes) named `laravel-rust` that runs
 
 ```sh
-yerd laravel-rust on my-app
+[ -d node_modules ] || npm install && SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev
 ```
 
-or switch on **Run with Yerd** in the site's **Laravel Rust** card in the desktop
-app. Yerd adds a [site process](./site-processes) named `laravel-rust` that runs
+in the site folder on the first request, so a fresh clone gets its `npm install`
+once and an installed one starts straight away. Yerd shows the loading page while
+the app builds and starts, keeps it running while you use the site, and stops it
+after 30 idle minutes (or the global idle timeout when that is longer), since a
+cold restart can mean a slow `cargo build`. A per-site idle timeout set on the
+site's **Processes** card wins over both.
+
+To run the app yourself instead, turn it off:
 
 ```sh
-SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev
+yerd laravel-rust off my-app
 ```
 
-in the site folder on the first request, shows the loading page while it starts,
-and stops it after the site has been idle, like any other on-request process.
-`yerd laravel-rust off my-app` removes it.
-
-Yerd does not install anything for you: run `npm install` in the project once
-before the first start.
+or switch off **Run with Yerd** in the site's **Laravel Rust** card in the desktop
+app. Yerd remembers the choice: the process is not added back on a rescan or
+restart. Removing the site (unlinking it, or unparking its folder) forgets it, so
+adding the site again turns the server back on. `yerd laravel-rust on my-app`
+turns it back on.
 
 ### Run it yourself
 
@@ -70,7 +78,8 @@ SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev
 
 A cold `cargo build` can take several minutes, so the managed `laravel-rust`
 process gets up to 20 minutes to start listening on its port, instead of the
-usual minute. While the app is compiling, or restarting after you save a file,
+usual minute. Open **Show output** on the loading page to watch the build as it
+happens. While the app is compiling, or restarting after you save a file,
 nothing listens on the port. Yerd shows the self-refreshing loading page to a
 browser in that gap, and a `503` with `Retry-After` to anything else, instead of
 an error, and carries on to your page once the app is back.

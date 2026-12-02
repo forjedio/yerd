@@ -72,6 +72,9 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(30);
 /// How often the idle sweeper runs.
 pub const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 
+/// Lines of each process's output the loading page shows.
+pub const GATE_LOG_LINES: usize = 200;
+
 /// The registry the daemon runs.
 pub type DaemonSiteProcesses = SiteProcesses<TokioProcessSpawner, SystemClock, RealReadyProbe>;
 
@@ -1577,6 +1580,51 @@ where
             .await
             .unwrap_or_default();
         Response::SiteProcessLogs { lines }
+    }
+
+    /// The current run's output of `site`'s on-request processes, for the
+    /// loading page: the last [`GATE_LOG_LINES`] lines of each live log (a
+    /// fresh start moves the previous run's log aside), prefixed with the
+    /// process name when the site has more than one. `None` when the site has
+    /// no on-request processes.
+    pub async fn gate_log(&self, state: &DaemonState, site: &str) -> Option<Vec<String>> {
+        let rt = self.live_runtime(&site.to_ascii_lowercase()).await?;
+        let names: Vec<String> = lock(&rt.core)
+            .set
+            .processes()
+            .iter()
+            .filter(|p| p.mode() == ProcessMode::OnRequest)
+            .map(|p| p.name().to_owned())
+            .collect();
+        if names.is_empty() {
+            return None;
+        }
+        let paths: Vec<(String, PathBuf)> = names
+            .into_iter()
+            .map(|name| {
+                let path = spawn::log_path(&state.dirs, &rt.name, &name);
+                (name, path)
+            })
+            .collect();
+        tokio::task::spawn_blocking(move || {
+            let prefixed = paths.len() > 1;
+            paths
+                .iter()
+                .flat_map(|(name, path)| {
+                    spawn::read_tail(path, GATE_LOG_LINES)
+                        .into_iter()
+                        .map(move |line| {
+                            if prefixed {
+                                format!("[{name}] {line}")
+                            } else {
+                                line
+                            }
+                        })
+                })
+                .collect()
+        })
+        .await
+        .ok()
     }
 
     /// Stop everything for daemon shutdown: block new starts, cancel the

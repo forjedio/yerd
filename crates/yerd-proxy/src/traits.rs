@@ -81,6 +81,14 @@ pub trait BackendResolver: Send + Sync + 'static {
         Admission::Ready(None)
     }
 
+    /// The output of `site`'s processes from their current run, for the
+    /// loading page's "Show output" panel. Only asked for local requests.
+    /// `None` when the site has no processes. Defaults to `None`.
+    async fn gate_log(&self, site: &yerd_core::Site) -> Option<Vec<String>> {
+        let _ = site;
+        None
+    }
+
     /// The loopback port of the app that serves `site` itself, or `None` for
     /// a PHP site. A site with a port (a Laravel Rust site) is reverse-proxied
     /// to `127.0.0.1:<port>` and never reaches PHP. Defaults to `None`.

@@ -1955,8 +1955,11 @@ fn format_laravel_rust_status(status: &yerd_ipc::LaravelRustStatus) -> String {
     if status.managed {
         let _ = write!(
             out,
-            "Yerd runs `npm run dev` on the first request (process {}).",
-            yerd_core::laravel_rust::SERVER_PROCESS
+            "Yerd runs `npm run dev` on the first request (process {}), after a one-time \
+             `npm install` when node_modules is missing. Run it yourself instead: \
+             yerd laravel-rust off {}",
+            yerd_core::laravel_rust::SERVER_PROCESS,
+            status.site
         );
     } else {
         let _ = write!(
@@ -5192,6 +5195,9 @@ mod tests {
             managed.stdout
         );
         assert!(!managed.stdout.contains("warning"), "{}", managed.stdout);
+        for needle in ["npm install", "yerd laravel-rust off rusty"] {
+            assert!(managed.stdout.contains(needle), "{}", managed.stdout);
+        }
 
         let manual = render(&laravel_rust_status(false, true), false);
         assert!(

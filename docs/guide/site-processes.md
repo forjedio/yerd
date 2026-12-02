@@ -41,6 +41,12 @@ processes and shows a loading page until they are ready. The page polls quietly
 in the background and carries on to your page by itself, so there is nothing to
 click.
 
+**Show output** on the page expands a live view of what the site's on-request
+processes have printed since they started (the last 200 lines of each, labelled
+with the process name when there are several). It follows the newest line as it
+arrives, unless you scroll up to read something. The panel only appears on this
+machine: LAN devices and share visitors never see process output.
+
 <ThemedImage light="/images/site-process-loading-light.png" dark="/images/site-process-loading-dark.png" alt="The loading page for acme-shop.test: the Yerd logo inside a spinning ring, 'Starting acme-shop.test', a 'Starting processes 0:04' status pill, and a 'Why am I seeing this?' section explaining that the site's processes start on the first request and stop when idle" />
 
 Requests that are not page loads (`fetch()` calls, API clients, form posts, asset

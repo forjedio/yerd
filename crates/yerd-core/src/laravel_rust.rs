@@ -26,6 +26,11 @@ pub const PORT_RANGE: RangeInclusive<u16> = 8100..=8999;
 /// `cargo build` of the app and its dependencies.
 pub const COLD_BUILD_READY_WINDOW: Duration = Duration::from_secs(20 * 60);
 
+/// The shortest idle timeout, in minutes, for a site running the managed
+/// server, since restarting it can mean a slow `cargo build`. A per-site
+/// override still wins.
+pub const MIN_IDLE_MINUTES: u32 = 30;
+
 /// The line that tells a Laravel Rust app to trust Yerd's proxy headers.
 pub const TRUST_PROXIES_SNIPPET: &str = r#"middleware.trust_proxies(["127.0.0.1", "::1"]);"#;
 
@@ -45,8 +50,18 @@ pub fn server_command(port: u16) -> String {
     format!("SERVER_HOST=127.0.0.1 SERVER_PORT={port} npm run dev")
 }
 
+/// The command the managed process runs: [`server_command`], after a one-time
+/// `npm install` when the site has no `node_modules` yet.
+#[must_use]
+pub fn managed_command(port: u16) -> String {
+    format!(
+        "[ -d node_modules ] || npm install && {}",
+        server_command(port)
+    )
+}
+
 /// The managed process definition: an on-request daemon running
-/// [`server_command`] in the site root, ready once `port` accepts connections.
+/// [`managed_command`] in the site root, ready once `port` accepts connections.
 ///
 /// # Errors
 ///
@@ -54,7 +69,7 @@ pub fn server_command(port: u16) -> String {
 pub fn server_process(port: u16) -> Result<SiteProcess, CoreError> {
     SiteProcess::new(
         SERVER_PROCESS,
-        &server_command(port),
+        &managed_command(port),
         None,
         ProcessKind::Daemon,
         ProcessMode::OnRequest,
@@ -66,13 +81,13 @@ pub fn server_process(port: u16) -> Result<SiteProcess, CoreError> {
 
 /// Whether `process` is the managed server definition: named
 /// [`SERVER_PROCESS`], ready on a TCP port and running exactly
-/// [`server_command`] for that port. A user process that merely shares the
+/// [`managed_command`] for that port. A user process that merely shares the
 /// name does not qualify.
 #[must_use]
 pub fn is_managed_server(process: &SiteProcess) -> bool {
     match process.readiness() {
         Some(Readiness::Tcp(port)) => {
-            process.name() == SERVER_PROCESS && process.command() == server_command(*port)
+            process.name() == SERVER_PROCESS && process.command() == managed_command(*port)
         }
         _ => false,
     }
@@ -162,10 +177,18 @@ mod tests {
     }
 
     #[test]
+    fn managed_command_shape() {
+        assert_eq!(
+            managed_command(8123),
+            "[ -d node_modules ] || npm install && SERVER_HOST=127.0.0.1 SERVER_PORT=8123 npm run dev"
+        );
+    }
+
+    #[test]
     fn server_process_shape() {
         let p = server_process(8100).unwrap();
         assert_eq!(p.name(), SERVER_PROCESS);
-        assert_eq!(p.command(), server_command(8100));
+        assert_eq!(p.command(), managed_command(8100));
         assert_eq!(p.cwd(), None);
         assert_eq!(p.kind(), ProcessKind::Daemon);
         assert_eq!(p.mode(), ProcessMode::OnRequest);

@@ -631,6 +631,10 @@ impl BackendResolver for AdmitResolver {
         self.seen.lock().unwrap().push(request);
         (self.make)()
     }
+
+    async fn gate_log(&self, _site: &Site) -> Option<Vec<String>> {
+        Some(vec!["SQLSTATE secret-dsn".to_owned()])
+    }
 }
 
 async fn start_gated_tunnel(
@@ -704,6 +708,54 @@ async fn tunnel_gate_uses_tunnel_origin_and_hides_failure_details() {
         seen[0].origin,
         yerd_core::site_process::RequestOrigin::Tunnel
     );
+
+    let _ = tx.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;
+}
+
+/// Tunnel requests never get the process output: the output-fetch header is
+/// ignored, so the request goes through the gate like any other, and the
+/// loading page has no output panel.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tunnel_never_serves_process_output() {
+    let root = tempfile::tempdir().unwrap();
+    let resolver = Arc::new(AdmitResolver {
+        make: Box::new(|| yerd_proxy::Admission::WarmingUp {
+            retry_after: std::time::Duration::from_secs(2),
+        }),
+        seen: std::sync::Mutex::new(Vec::new()),
+    });
+    let (addr, tx, task) =
+        start_gated_tunnel(site("app", root.path().to_path_buf()), resolver.clone()).await;
+
+    for (accept, log) in [("*/*", true), ("text/html", false)] {
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut sender, conn) =
+            hyper::client::conn::http1::handshake::<_, Empty<Bytes>>(TokioIo::new(stream))
+                .await
+                .unwrap();
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        let mut builder = Request::builder()
+            .method("GET")
+            .uri("/")
+            .header("Host", PUBLIC_HOST)
+            .header("Accept", accept);
+        if log {
+            builder = builder.header("X-Yerd-Gate-Log", "1");
+        }
+        let resp = sender
+            .send_request(builder.body(Empty::<Bytes>::new()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 503);
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8_lossy(&body);
+        assert!(!body.contains("secret-dsn"), "{body}");
+        assert!(!body.contains("id=\"output\""), "{body}");
+    }
+    assert_eq!(resolver.seen.lock().unwrap().len(), 2);
 
     let _ = tx.send(());
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;

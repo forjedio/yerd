@@ -383,7 +383,7 @@ pub enum Command {
 #[derive(clap::Subcommand, Debug, Clone, PartialEq, Eq)]
 pub enum LaravelRustAction {
     /// Let Yerd run the site's `npm run dev` on its port when the site is
-    /// first requested.
+    /// first requested (the default for a newly detected site).
     On {
         /// Site name.
         site: String,

@@ -2,7 +2,8 @@
 
 `yerd laravel-rust` controls how Yerd serves a [Laravel Rust](../../guide/laravel-rust)
 site: whether Yerd runs the app's dev server for you, and what the site's port and
-setup look like.
+setup look like. Yerd runs it by default for every detected site, so `off` is only
+needed to run the app yourself.
 
 ## Synopsis
 
@@ -14,8 +15,8 @@ yerd laravel-rust status <SITE>
 
 | Command | Description |
 | --- | --- |
-| `yerd laravel-rust on <SITE>` | Add the site's `laravel-rust` process, which runs `SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev` in the site folder on the first request. Also brings an active `APP_URL=` in the site's `.env` in step. |
-| `yerd laravel-rust off <SITE>` | Remove the `laravel-rust` process (stopping it). Run the app yourself afterwards. |
+| `yerd laravel-rust on <SITE>` | Add the site's `laravel-rust` process back, which runs `npm install` when `node_modules` is missing and then `SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev` in the site folder on the first request. Also brings an active `APP_URL=` in the site's `.env` in step. |
+| `yerd laravel-rust off <SITE>` | Remove the `laravel-rust` process (stopping it) and keep it off across rescans and restarts. Run the app yourself afterwards. |
 | `yerd laravel-rust status <SITE>` | Show the site's port, whether Yerd runs the app, the manual command, and a warning when `src/app.rs` has no `trust_proxies` call. |
 
 `on` replaces an existing `laravel-rust` process with the current port, so

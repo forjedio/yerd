@@ -9800,7 +9800,7 @@ mod laravel_rust_tests {
     use crate::test_support::state_in;
 
     struct Fixture {
-        _tmp: tempfile::TempDir,
+        tmp: tempfile::TempDir,
         state: DaemonState,
         root: PathBuf,
         port: u16,
@@ -9832,7 +9832,7 @@ mod laravel_rust_tests {
             .to_path_buf();
         let port = *state.laravel_rust_ports.read().await.get("rusty").unwrap();
         Fixture {
-            _tmp: tmp,
+            tmp,
             state,
             root,
             port,
@@ -9904,11 +9904,45 @@ mod laravel_rust_tests {
     }
 
     #[tokio::test]
+    async fn detection_turns_the_server_on_and_a_rescan_keeps_it_off() {
+        let f = fixture().await;
+        assert!(status_of(&f).await.managed);
+        let saved = yerd_config::Config::load(&f.state.config_path).unwrap();
+        let entry = saved
+            .site_processes
+            .parked
+            .get(f.root.to_string_lossy().as_ref())
+            .unwrap();
+        assert!(lr::is_managed_server(
+            entry.set.get(lr::SERVER_PROCESS).unwrap()
+        ));
+
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
+        let other = f.tmp.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "other".into(),
+                    path: other
+                },
+                &f.state
+            )
+            .await,
+            Response::Ok
+        ));
+        assert!(server_process(&f).await.is_none());
+        assert!(!status_of(&f).await.managed);
+    }
+
+    #[tokio::test]
     async fn on_writes_the_managed_process_and_off_removes_it() {
         let f = fixture().await;
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
+        assert!(server_process(&f).await.is_none());
         assert!(matches!(set(&f, "Rusty", true).await, Response::Ok));
         let process = server_process(&f).await.unwrap();
-        assert_eq!(process.command(), lr::server_command(f.port));
+        assert_eq!(process.command(), lr::managed_command(f.port));
         assert_eq!(process.readiness(), Some(&Readiness::Tcp(f.port)));
         assert_eq!(process.mode(), ProcessMode::OnRequest);
         match f.state.site_processes.list().await {
@@ -9943,12 +9977,13 @@ mod laravel_rust_tests {
     #[tokio::test]
     async fn on_refuses_while_another_process_waits_on_the_port() {
         let f = fixture().await;
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
         let resp = dispatch(
             Request::AddSiteProcess {
                 site: "rusty".into(),
                 process: yerd_ipc::SiteProcessSpec {
                     name: "server".into(),
-                    command: lr::server_command(f.port),
+                    command: lr::managed_command(f.port),
                     cwd: None,
                     kind: yerd_core::site_process::ProcessKind::Daemon,
                     mode: ProcessMode::OnRequest,
@@ -9983,7 +10018,7 @@ mod laravel_rust_tests {
         let status = status_of(&f).await;
         assert_eq!(status.site, "rusty");
         assert_eq!(status.port, f.port);
-        assert!(!status.managed);
+        assert!(status.managed);
         assert_eq!(status.manual_command, lr::server_command(f.port));
         assert_eq!(status.trust_proxies_hint, None);
 

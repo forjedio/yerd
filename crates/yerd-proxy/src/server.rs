@@ -775,6 +775,14 @@ async fn serve_routed<R: BackendResolver>(
     route: Option<RouteRule>,
     ctx: RoutedCtx<'_, R>,
 ) -> Result<Response<BoxBody>, ProxyError> {
+    let local = ctx.origin == RequestOrigin::Local;
+    if local && warmup::is_gate_log(req.headers()) {
+        let lines = ctx.resolver.gate_log(site).await;
+        return Ok(gate_response(
+            gate_log_response(lines.as_deref()),
+            ctx.headers.as_deref(),
+        ));
+    }
     let navigation = warmup::is_navigation(req.method(), req.headers());
     let admission = ctx
         .resolver
@@ -792,7 +800,7 @@ async fn serve_routed<R: BackendResolver>(
         Admission::Ready(_) if warmup::is_gate_poll(req.headers()) => {
             let resp = match app_port {
                 Some(port) if !proxy_fwd::loopback_listening(port).await => {
-                    warming_response(ctx.host, false, LOADING_RETRY_AFTER)
+                    warming_response(ctx.host, false, local, LOADING_RETRY_AFTER)
                 }
                 _ => gate_ready_response(),
             };
@@ -804,7 +812,7 @@ async fn serve_routed<R: BackendResolver>(
         }
         Admission::Ready(None) => {}
         Admission::WarmingUp { retry_after } => {
-            let resp = warming_response(ctx.host, navigation, retry_after);
+            let resp = warming_response(ctx.host, navigation, local, retry_after);
             return Ok(gate_response(resp, ctx.headers.as_deref()));
         }
         Admission::Failed {
@@ -848,7 +856,7 @@ async fn serve_routed<R: BackendResolver>(
                 hold_lease(finish_site_response(Ok(resp), headers.as_deref()), held)
             }
             proxy_fwd::Forwarded::Refused => gate_response(
-                warming_response(ctx.host, navigation, LOADING_RETRY_AFTER),
+                warming_response(ctx.host, navigation, local, LOADING_RETRY_AFTER),
                 headers.as_deref(),
             ),
         });
@@ -879,15 +887,21 @@ fn gate_response(resp: Response<BoxBody>, headers: Option<&[ResponseHeader]>) ->
 }
 
 /// The `503` for a site whose processes are warming up: the self-refreshing
-/// loading page for a navigation, a short text body otherwise.
-fn warming_response(host: &str, navigation: bool, retry_after: Duration) -> Response<BoxBody> {
+/// loading page for a navigation (with the output panel for a `local` one), a
+/// short text body otherwise.
+fn warming_response(
+    host: &str,
+    navigation: bool,
+    local: bool,
+    retry_after: Duration,
+) -> Response<BoxBody> {
     let secs = retry_after.as_secs().max(1);
     if navigation {
         unavailable_response(
             secs,
             warmup::GATE_STARTING,
             "text/html; charset=utf-8",
-            warmup::loading_page(host, secs),
+            warmup::loading_page(host, secs, local),
         )
     } else {
         unavailable_response(
@@ -897,6 +911,24 @@ fn warming_response(host: &str, navigation: bool, retry_after: Duration) -> Resp
             warmup::loading_text().to_owned(),
         )
     }
+}
+
+/// The proxy's own answer to the loading page's output fetch: `200` with the
+/// lines as text, or `204` when the site has no processes.
+fn gate_log_response(lines: Option<&[String]>) -> Response<BoxBody> {
+    let (status, body) = match lines {
+        Some(lines) => (
+            StatusCode::OK,
+            owned_bytes_body(warmup::gate_log_text(lines).into_bytes()),
+        ),
+        None => (StatusCode::NO_CONTENT, empty_body()),
+    };
+    Response::builder()
+        .status(status)
+        .header(SERVER, server_header())
+        .header(CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(body)
+        .unwrap_or_else(|_| Response::new(empty_body()))
 }
 
 /// The proxy's own `204` to the loading page's poll once the site is ready,
@@ -2612,16 +2644,34 @@ mod gate_response_tests {
 
     #[tokio::test]
     async fn warming_response_shapes() {
-        let nav = warming_response("app.test", true, Duration::from_secs(2));
+        let nav = warming_response("app.test", true, true, Duration::from_secs(2));
         assert_eq!(nav.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(nav.headers()[RETRY_AFTER], "2");
         assert_eq!(nav.headers()[CONTENT_TYPE], "text/html; charset=utf-8");
         assert_eq!(nav.headers()[warmup::GATE_HEADER], warmup::GATE_STARTING);
         assert!(body_text(nav).await.contains("http-equiv=\"refresh\""));
-        let api = warming_response("app.test", false, Duration::from_millis(10));
+        let api = warming_response("app.test", false, true, Duration::from_millis(10));
         assert_eq!(api.headers()[RETRY_AFTER], "1");
         assert_eq!(api.headers()[CONTENT_TYPE], "text/plain; charset=utf-8");
         assert_eq!(api.headers()[warmup::GATE_HEADER], warmup::GATE_STARTING);
+    }
+
+    #[tokio::test]
+    async fn warming_page_offers_output_only_locally() {
+        let local = warming_response("app.test", true, true, Duration::from_secs(2));
+        assert!(body_text(local).await.contains("id=\"output\""));
+        let shared = warming_response("app.test", true, false, Duration::from_secs(2));
+        assert!(!body_text(shared).await.contains("id=\"output\""));
+    }
+
+    #[tokio::test]
+    async fn gate_log_response_shapes() {
+        let lines = vec!["\u{1b}[1mbuilding\u{1b}[0m".to_owned()];
+        let resp = gate_log_response(Some(&lines));
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(resp.headers()[CONTENT_TYPE], "text/plain; charset=utf-8");
+        assert_eq!(body_text(resp).await, "building\n");
+        assert_eq!(gate_log_response(None).status(), StatusCode::NO_CONTENT);
     }
 
     #[test]
@@ -2635,7 +2685,7 @@ mod gate_response_tests {
             ResponseHeader::new("Content-Type", "application/json").unwrap(),
         ];
         let resp = gate_response(
-            warming_response("app.test", true, Duration::from_secs(2)),
+            warming_response("app.test", true, true, Duration::from_secs(2)),
             Some(&headers),
         );
         let values: Vec<_> = resp.headers().get_all(CACHE_CONTROL).iter().collect();

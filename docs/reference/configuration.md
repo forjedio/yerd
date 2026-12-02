@@ -842,7 +842,10 @@ v37). **Omitted** until Yerd detects a Laravel Rust site. Split by site class li
 `[site_processes]`: linked sites key by name, parked sites by byte-exact document
 root. Yerd assigns a port from `8100`-`8999` the first time it sees the site and
 never changes it; requests to the site's domains are forwarded to
-`127.0.0.1:<port>`.
+`127.0.0.1:<port>`. At the same time Yerd adds the site's managed `laravel-rust`
+process to `[site_processes]`, so the app starts on the first request. A port
+that is already here marks a site Yerd has seen, so removing that process
+(`yerd laravel-rust off`) is not undone on the next scan.
 
 ```toml
 # Laravel Rust app ports, assigned by Yerd.

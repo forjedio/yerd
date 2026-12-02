@@ -82,6 +82,13 @@ impl BackendResolver for DaemonBackendResolver {
             .await
     }
 
+    async fn gate_log(&self, site: &yerd_core::Site) -> Option<Vec<String>> {
+        self.state
+            .site_processes
+            .gate_log(&self.state, site.name())
+            .await
+    }
+
     async fn app_port(&self, site: &yerd_core::Site) -> Option<u16> {
         self.state
             .laravel_rust_ports

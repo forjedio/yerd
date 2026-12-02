@@ -3620,6 +3620,10 @@ impl BackendResolver for AdmitResolver {
         self.seen.lock().unwrap().push(request);
         (self.make)()
     }
+
+    async fn gate_log(&self, _site: &Site) -> Option<Vec<String>> {
+        Some(vec!["\u{1b}[32mCompiling\u{1b}[0m app".to_owned()])
+    }
 }
 
 /// Counts drops, standing in for the daemon's lease guard.
@@ -3735,6 +3739,43 @@ async fn gate_warming_navigation_gets_loading_page_and_no_store() {
             navigation: true,
         }]
     );
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
+/// The loading page's output fetch is answered by the proxy itself with the
+/// resolver's lines, ANSI-stripped and never cached, without asking for
+/// admission, and the local loading page offers the output panel.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gate_log_fetch_is_answered_without_admission() {
+    let docroot = tempfile::tempdir().unwrap();
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let resolver = AdmitResolver::new(unreachable_backend(), warming());
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        cached_site_router(docroot.path()),
+        resolver.clone(),
+    );
+
+    let (status, headers, body) = gated_request_with(
+        proxy_addr,
+        "GET",
+        "portal.test",
+        "/",
+        "*/*",
+        &[("X-Yerd-Gate-Log", "1")],
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_single_header(&headers, "cache-control", "no-store");
+    assert_single_header(&headers, "content-type", "text/plain; charset=utf-8");
+    assert_eq!(body, "Compiling app\n");
+    assert!(resolver.seen().is_empty());
+
+    let (_, _, page) = gated_request(proxy_addr, "GET", "portal.test", "/", "text/html").await;
+    assert!(page.contains("id=\"output\""), "{page}");
 
     let _ = tx_shutdown.send(());
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
