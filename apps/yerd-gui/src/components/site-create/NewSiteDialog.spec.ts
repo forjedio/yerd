@@ -640,6 +640,27 @@ describe("NewSiteDialog job lifetime", () => {
     });
   });
 
+  it("keeps a Laravel Rust job's database phase when remounted", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.100.1")]);
+    jobStatus.mockResolvedValue(status("running"));
+    const w = await openDialog();
+    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await toOptions(w, "orders");
+    await w
+      .get('[aria-label="Database"]')
+      .findAll('[role="radio"]')
+      .find((r) => r.text() === "PostgreSQL")
+      ?.trigger("click");
+    await flushPromises();
+    await click(w, "Create site");
+    w.unmount();
+    const again = await openDialog();
+    expect(again.text()).toContain("Creating orders.test");
+    expect(again.text()).toContain("Provisioning database");
+    await click(again, "Cancel");
+    again.unmount();
+  });
+
   it("never starts a second create while one runs", async () => {
     jobStatus.mockResolvedValue(status("running"));
     const w = await openDialog();

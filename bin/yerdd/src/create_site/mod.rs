@@ -265,6 +265,13 @@ async fn install_tool_inline(id: &str, tool: Tool, state: &Arc<DaemonState>) -> 
     Ok(())
 }
 
+/// Best-effort recursive delete of a rolled-back project on the blocking pool,
+/// since a half-built project can hold large `node_modules` and `target` trees.
+async fn remove_tree(dir: &Path) {
+    let dir = dir.to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
+}
+
 /// Outcome of a streamed subprocess run via [`run_command_streamed`].
 enum StreamedOutcome {
     Ok,
@@ -387,20 +394,29 @@ async fn run_command_streamed(
         readers.push(spawn_reader(state.clone(), id.to_owned(), err));
     }
 
+    let deadline = tokio::time::Instant::now() + timeout;
+    let aborts: Vec<_> = readers
+        .iter()
+        .map(tokio::task::JoinHandle::abort_handle)
+        .collect();
+    let stop = |aborts: &[tokio::task::AbortHandle]| {
+        aborts.iter().for_each(tokio::task::AbortHandle::abort);
+    };
+
     let result = tokio::select! {
         changed = cancel_rx.changed() => {
             let cancelled = changed.is_ok() && *cancel_rx.borrow();
-            for r in &readers { r.abort(); }
+            stop(&aborts);
             terminate_group(pgid, &mut child).await;
             if cancelled { StreamedOutcome::Cancelled } else { StreamedOutcome::Failed("cancel channel closed".to_owned()) }
         }
-        timed = tokio::time::timeout(timeout, child.wait()) => {
+        timed = tokio::time::timeout_at(deadline, child.wait()) => {
             match timed {
                 Ok(Ok(status)) if status.success() => StreamedOutcome::Ok,
                 Ok(Ok(status)) => StreamedOutcome::Failed(format!("{label} exited with {status}")),
                 Ok(Err(e)) => StreamedOutcome::Failed(format!("waiting for {label}: {e}")),
                 Err(_) => {
-                    for r in &readers { r.abort(); }
+                    stop(&aborts);
                     terminate_group(pgid, &mut child).await;
                     StreamedOutcome::Failed(format!("{label} timed out"))
                 }
@@ -408,10 +424,25 @@ async fn run_command_streamed(
         }
     };
 
-    for r in readers {
-        let _ = r.await;
+    let drain = async {
+        for r in &mut readers {
+            let _ = r.await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = drain => result,
+        changed = cancel_rx.changed() => {
+            stop(&aborts);
+            kill_leftovers(pgid);
+            if changed.is_ok() && *cancel_rx.borrow() { StreamedOutcome::Cancelled } else { result }
+        }
+        () = tokio::time::sleep_until(deadline) => {
+            stop(&aborts);
+            kill_leftovers(pgid);
+            StreamedOutcome::Failed(format!("{label} timed out"))
+        }
     }
-    result
 }
 
 /// Read a child pipe line-by-line into the job log.
@@ -446,6 +477,15 @@ async fn terminate_group(pgid: Option<u32>, child: &mut tokio::process::Child) {
         let _ = child.start_kill();
         let _ = child.wait().await;
     }
+}
+
+/// Kill what is left of the process group once its leader has exited, for a
+/// descendant that still holds the log pipes open.
+fn kill_leftovers(pgid: Option<u32>) {
+    #[cfg(unix)]
+    kill_group(pgid, nix::sys::signal::Signal::SIGKILL);
+    #[cfg(not(unix))]
+    let _ = pgid;
 }
 
 #[cfg(unix)]
@@ -750,6 +790,45 @@ mod tests {
         let log = job_log(&state, &id).await;
         assert!(log.iter().any(|l| l == "a"), "{log:?}");
         assert!(log.iter().any(|l| l == "b"), "{log:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_command_streamed_stops_a_descendant_holding_the_pipes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
+        let (id, _job_rx) = state.jobs.create().await;
+        let (tx, mut rx) = watch::channel(false);
+        let canceller = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = tx.send(true);
+            tx
+        });
+        let mut cmd = tokio::process::Command::new("/bin/sh");
+        cmd.args(["-c", "sleep 30 & echo started"]);
+        let started = std::time::Instant::now();
+        let out = run_command_streamed(&id, cmd, "sh", None, STEP_TIMEOUT, &state, &mut rx).await;
+        assert!(matches!(out, StreamedOutcome::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(job_log(&state, &id).await.iter().any(|l| l == "started"));
+        drop(canceller.await.unwrap());
+
+        let (_tx, mut rx) = watch::channel(false);
+        let mut cmd = tokio::process::Command::new("/bin/sh");
+        cmd.args(["-c", "sleep 30 & exit 0"]);
+        let started = std::time::Instant::now();
+        let out = run_command_streamed(
+            &id,
+            cmd,
+            "sh",
+            None,
+            Duration::from_millis(300),
+            &state,
+            &mut rx,
+        )
+        .await;
+        assert!(matches!(out, StreamedOutcome::Failed(ref m) if m.contains("timed out")));
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[cfg(unix)]

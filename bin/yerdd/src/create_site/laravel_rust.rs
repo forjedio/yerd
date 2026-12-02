@@ -325,9 +325,7 @@ async fn drop_created(db: Option<&Provisioned>, state: &Arc<DaemonState>) {
 async fn rollback_owned(project_dir: &Path, db: Option<&Provisioned>, state: &Arc<DaemonState>) {
     match db {
         Some(db) => wordpress::rollback(project_dir, db.created, &db.def, &db.name, state).await,
-        None => {
-            let _ = std::fs::remove_dir_all(project_dir);
-        }
+        None => super::remove_tree(project_dir).await,
     }
 }
 

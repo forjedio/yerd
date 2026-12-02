@@ -48,7 +48,7 @@ function setDatabase(v: string): void {
     </div>
 
     <p v-if="!starter.optionsValid" class="mt-3 text-xs text-destructive" data-testid="ns-lr-name">
-      Laravel Rust app names must start with a letter and use only letters, numbers, - or _.
+      Laravel Rust app names must start with a letter and use only letters, numbers or hyphens.
     </p>
 
     <div class="mt-4 rounded-[10px] border bg-background px-3.5 py-3" data-testid="ns-command">

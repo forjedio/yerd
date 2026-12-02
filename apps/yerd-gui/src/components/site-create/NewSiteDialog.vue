@@ -223,6 +223,7 @@ function create(): void {
     secure: basics.secure,
     domain: domain.value,
     doneSummary: active.value.doneSummary,
+    phases: [...active.value.phases],
   });
 }
 
@@ -357,7 +358,7 @@ const currentStepNumber = computed(() => (step.value === "options" ? 2 : 1));
 
     <CreateProgress
       v-else
-      :phases="active.phases"
+      :phases="snapshot?.phases ?? active.phases"
       :phase="phase"
       :state="state"
       :log="log"

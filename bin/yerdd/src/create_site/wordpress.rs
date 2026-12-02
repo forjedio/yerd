@@ -416,7 +416,7 @@ pub(super) async fn rollback(
     db_name: &str,
     state: &Arc<DaemonState>,
 ) {
-    let _ = std::fs::remove_dir_all(project_dir);
+    super::remove_tree(project_dir).await;
     if db_created {
         let _ = crate::db_admin::drop(def.id(), db_name, state).await;
     }

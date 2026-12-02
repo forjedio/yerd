@@ -150,12 +150,21 @@ async fn stage(
         .download(&url)
         .await
         .map_err(|e| ToolError::Download(format!("{}: {e}", asset.file)))?;
-    verify_sha256(&bytes, asset.sha256, asset.file)?;
-    let exe = extract_file_from_tar_xz(&bytes, asset.member, asset.file)?;
+    let dir = partial.to_path_buf();
+    tokio::task::spawn_blocking(move || unpack(&bytes, asset, &dir))
+        .await
+        .map_err(|e| ToolError::Io(format!("unpacking the Laravel CLI: {e}")))??;
+    probe(&partial.join(BIN_NAME), proxy_plan).await
+}
+
+/// Verify `bytes` against the pinned sha256, then decompress the CLI and write
+/// it into `partial`. CPU and disk bound, so it runs on the blocking pool.
+fn unpack(bytes: &[u8], asset: Asset, partial: &Path) -> Result<(), ToolError> {
+    verify_sha256(bytes, asset.sha256, asset.file)?;
+    let exe = extract_file_from_tar_xz(bytes, asset.member, asset.file)?;
     std::fs::create_dir_all(partial)
         .map_err(|e| ToolError::Io(format!("{}: {e}", partial.display())))?;
-    write_executable(partial, BIN_NAME, &exe)?;
-    probe(&partial.join(BIN_NAME), proxy_plan).await
+    write_executable(partial, BIN_NAME, &exe)
 }
 
 /// Run `laravel --version` and require a line starting with `Laravel CLI`.

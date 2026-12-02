@@ -93,8 +93,10 @@ the `DB_CONNECTION` and `DATABASE_URL` lines in `.env` to match, then runs
 
 Building and migrating get up to an hour, for slow first compiles. If a step
 before registering fails or is cancelled, Yerd removes the new folder and drops
-a database it created. A folder that already existed is never touched: Yerd
-refuses to create into an existing folder. The Laravel CLI keeps a small update
+a database it created. Yerd refuses to create into a folder that already has
+files in it. An existing empty folder is replaced: it is removed before the
+Laravel CLI recreates it, and is not put back if the create fails. The Laravel
+CLI keeps a small update
 check cache in `~/.laravel/latest-version`.
 
 ## Detection
@@ -202,9 +204,11 @@ or **Logs** on the `laravel-rust` row of the site's **Processes** card.
 ## cargo and node
 
 The process runs through your login shell like every site process. Yerd's
-managed `node` and `npm` come first on `PATH`, and `~/.cargo/bin` (where rustup
-installs `cargo`) is added at the end when it exists, so a `cargo` already on
-your login `PATH` wins. You can install rustup from the desktop app's
+managed `node` and `npm` come first on `PATH`, then `~/.cargo/bin` (where rustup
+installs `cargo`) when it exists, then your login `PATH`. So the app builds with
+rustup's toolchain, the same one Yerd checks when creating an app, even when a
+Homebrew or distro Rust comes earlier on your login `PATH`. Other site processes
+keep `~/.cargo/bin` at the end. You can install rustup from the desktop app's
 [Tooling](./tooling) page.
 
 ## Trusting Yerd's proxy headers

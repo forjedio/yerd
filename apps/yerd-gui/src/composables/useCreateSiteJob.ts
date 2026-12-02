@@ -45,6 +45,9 @@ export interface CreateSiteSnapshot {
   domain: string;
   /** The Done screen's one-line summary, as it read when the create started. */
   doneSummary: string;
+  /** The progress phases, as they read when the create started (Laravel
+   *  Rust's depend on the database chosen). */
+  phases: string[];
 }
 
 export interface CreateSiteJobOptions {
