@@ -46,6 +46,7 @@ fn test_client_tls() -> Arc<ProxyClientTls> {
 struct TestResolver {
     backend: Backend,
     wordpress: bool,
+    app_port: Option<u16>,
 }
 
 #[async_trait]
@@ -60,6 +61,10 @@ impl BackendResolver for TestResolver {
 
     async fn is_wordpress(&self, _site: &Site) -> bool {
         self.wordpress
+    }
+
+    async fn app_port(&self, _site: &Site) -> Option<u16> {
+        self.app_port
     }
 }
 
@@ -165,6 +170,7 @@ struct Setup {
     wordpress: bool,
     prepend: Option<PathBuf>,
     headers: Vec<ResponseHeader>,
+    app_port: Option<u16>,
 }
 
 impl Setup {
@@ -182,6 +188,7 @@ impl Setup {
             wordpress: false,
             prepend: Some(PathBuf::from(PREPEND)),
             headers: Vec::new(),
+            app_port: None,
         }
     }
 
@@ -200,6 +207,7 @@ impl Setup {
         let resolver = Arc::new(TestResolver {
             backend: Backend::PhpFpmTcp { addr: fcgi_addr },
             wordpress: self.wordpress,
+            app_port: self.app_port,
         });
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -623,6 +631,10 @@ impl BackendResolver for AdmitResolver {
         self.seen.lock().unwrap().push(request);
         (self.make)()
     }
+
+    async fn gate_log(&self, _site: &Site) -> Option<Vec<String>> {
+        Some(vec!["SQLSTATE secret-dsn".to_owned()])
+    }
 }
 
 async fn start_gated_tunnel(
@@ -699,4 +711,92 @@ async fn tunnel_gate_uses_tunnel_origin_and_hides_failure_details() {
 
     let _ = tx.send(());
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;
+}
+
+/// Tunnel requests never get the process output: the output-fetch header is
+/// ignored, so the request goes through the gate like any other, and the
+/// loading page has no output panel.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tunnel_never_serves_process_output() {
+    let root = tempfile::tempdir().unwrap();
+    let resolver = Arc::new(AdmitResolver {
+        make: Box::new(|| yerd_proxy::Admission::WarmingUp {
+            retry_after: std::time::Duration::from_secs(2),
+        }),
+        seen: std::sync::Mutex::new(Vec::new()),
+    });
+    let (addr, tx, task) =
+        start_gated_tunnel(site("app", root.path().to_path_buf()), resolver.clone()).await;
+
+    for (accept, log) in [("*/*", true), ("text/html", true), ("text/html", false)] {
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut sender, conn) =
+            hyper::client::conn::http1::handshake::<_, Empty<Bytes>>(TokioIo::new(stream))
+                .await
+                .unwrap();
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        let mut builder = Request::builder()
+            .method("GET")
+            .uri("/")
+            .header("Host", PUBLIC_HOST)
+            .header("Accept", accept);
+        if log {
+            builder = builder.header("X-Yerd-Gate-Log", "1");
+        }
+        let resp = sender
+            .send_request(builder.body(Empty::<Bytes>::new()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 503);
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8_lossy(&body);
+        assert!(!body.contains("secret-dsn"), "{body}");
+        assert!(!body.contains("id=\"output\""), "{body}");
+    }
+    assert_eq!(resolver.seen.lock().unwrap().len(), 3);
+
+    let _ = tx.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;
+}
+
+/// A shared app site (Laravel Rust) is forwarded to its loopback port through
+/// the tunnel's shared dispatch, with the public host kept and HTTPS reported.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn app_site_is_forwarded_to_its_port_over_the_tunnel() {
+    let app = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = app.local_addr().unwrap().port();
+    let head: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let seen = head.clone();
+    tokio::spawn(async move {
+        let Ok((mut stream, _)) = app.accept().await else {
+            return;
+        };
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 1024];
+        while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            match stream.read(&mut chunk).await {
+                Ok(0) | Err(_) => return,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            }
+        }
+        *seen.lock().await = String::from_utf8_lossy(&buf).to_ascii_lowercase();
+        let resp = "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\napp";
+        let _ = stream.write_all(resp.as_bytes()).await;
+        let _ = stream.shutdown().await;
+    });
+    let mut setup = Setup::new(site("app", PathBuf::from("/srv/www/app")));
+    setup.app_port = Some(port);
+    let h = setup.start().await;
+
+    let reply = get(h.addr, PUBLIC_HOST, "/hello", None).await;
+
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.body, b"app");
+    let head = head.lock().await.clone();
+    assert!(head.contains("\r\nhost: app.example.com\r\n"), "{head}");
+    assert!(head.contains("\r\nx-forwarded-proto: https\r\n"), "{head}");
+    assert!(h.captured.lock().await.is_empty(), "PHP is never reached");
+    h.stop().await;
 }

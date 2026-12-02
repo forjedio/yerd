@@ -18,6 +18,8 @@ hex         = { workspace = true }
 pem         = { workspace = true }
 x509-parser = { workspace = true }
 serde_json  = { workspace = true }
+# Reading a project's `Cargo.toml` for Laravel Rust detection.
+toml        = { workspace = true }
 
 # `killpg`/`kill` for `ProcessTable` (orphan reaping).
 [target.'cfg(unix)'.dependencies]

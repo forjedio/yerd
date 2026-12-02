@@ -21,6 +21,8 @@ import {
   s3Credentials,
   applyProjectConfig,
   getSiteProcessDefaults,
+  laravelRustStatus,
+  setLaravelRustServer,
   listSiteProcesses,
   removeSiteProcess,
   setSiteProcessDefaults,
@@ -648,6 +650,31 @@ describe("site process commands", () => {
   it("setSiteProcessDefaults rejects an unexpected reply", async () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await expect(setSiteProcessDefaults({})).rejects.toBeInstanceOf(IpcError);
+  });
+});
+
+describe("laravel rust", () => {
+  it("setLaravelRustServer sends the site and the flag", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setLaravelRustServer("app", true);
+    expect(invokeMock).toHaveBeenCalledWith("set_laravel_rust_server", { site: "app", enabled: true });
+  });
+
+  it("laravelRustStatus unwraps the status", async () => {
+    const status = {
+      site: "app",
+      port: 8100,
+      managed: false,
+      manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev",
+    };
+    invokeMock.mockResolvedValue({ type: "laravel_rust_status", status });
+    await expect(laravelRustStatus("app")).resolves.toEqual(status);
+    expect(invokeMock).toHaveBeenCalledWith("laravel_rust_status", { site: "app" });
+  });
+
+  it("laravelRustStatus rejects an unexpected reply", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(laravelRustStatus("app")).rejects.toBeInstanceOf(IpcError);
   });
 });
 

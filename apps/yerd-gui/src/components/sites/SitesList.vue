@@ -369,6 +369,7 @@ function groupIndex(name: string): number {
               <Lock v-if="s.secure" class="size-3.5 shrink-0 text-success" aria-label="HTTPS" />
               <Spinner v-if="busy(s.name)" class="size-3.5" />
               <span
+                v-if="s.framework !== 'laravel_rust'"
                 :class="
                   cn(
                     'flex h-5 w-9 shrink-0 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium',
@@ -428,6 +429,7 @@ function groupIndex(name: string): number {
               </div>
               <span class="flex items-center gap-1.5">
                 <span
+                  v-if="s.framework !== 'laravel_rust'"
                   :class="
                     cn(
                       'flex h-5 w-9 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium',

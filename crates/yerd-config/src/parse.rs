@@ -169,6 +169,21 @@ struct Wire {
     site_processes: SiteProcessesSectionWire,
     #[serde(default)]
     site_process_defaults: SiteProcessDefaultsWire,
+    // v37: optional `[laravel_rust]` table; absent in v36 and earlier → empty.
+    #[serde(default)]
+    laravel_rust: LaravelRustSectionWire,
+}
+
+/// The `[laravel_rust]` table: site key to loopback port. Both maps default
+/// to empty, so an absent table parses to
+/// [`crate::schema::LaravelRustSection::default`].
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LaravelRustSectionWire {
+    #[serde(default)]
+    linked: BTreeMap<String, u16>,
+    #[serde(default)]
+    parked: BTreeMap<String, u16>,
 }
 
 /// The `[site_processes]` table. Both maps default to empty, so an absent
@@ -966,6 +981,10 @@ impl TryFrom<Wire> for Config {
             },
             site_processes,
             site_process_defaults: w.site_process_defaults.into(),
+            laravel_rust: crate::schema::LaravelRustSection {
+                linked: w.laravel_rust.linked,
+                parked: w.laravel_rust.parked,
+            },
         })
     }
 }
@@ -1358,6 +1377,7 @@ pub(crate) fn validate(c: &Config) -> Result<(), ConfigError> {
         return Err(ve(ValidateErrorReason::InsightsThresholdInvalid));
     }
     validate_site_processes(c)?;
+    validate_laravel_rust(c)?;
     c.site_process_defaults.validate()?;
     if c.network.mode == yerd_core::network::OutboundProxyMode::Manual
         && c.network.http_proxy.is_none()
@@ -1445,6 +1465,35 @@ fn validate_site_processes(c: &Config) -> Result<(), ConfigError> {
         .any(|site| !linked_names.contains(site.as_str()))
     {
         return Err(ve(ValidateErrorReason::SiteProcessUnknownSite));
+    }
+    Ok(())
+}
+
+/// `[laravel_rust]` ports are non-zero and unique across both maps, and linked
+/// keys name a `[[linked]]` site. Parked keys are document roots and can't be
+/// checked here, exactly as for `[site_processes]`.
+fn validate_laravel_rust(c: &Config) -> Result<(), ConfigError> {
+    let linked_names: BTreeSet<&str> = c.linked.iter().map(yerd_core::Site::name).collect();
+    if c.laravel_rust
+        .linked
+        .keys()
+        .any(|site| !linked_names.contains(site.as_str()))
+    {
+        return Err(ve(ValidateErrorReason::LaravelRustUnknownSite));
+    }
+    let mut seen: BTreeSet<u16> = BTreeSet::new();
+    for port in c
+        .laravel_rust
+        .linked
+        .values()
+        .chain(c.laravel_rust.parked.values())
+    {
+        if *port == 0 {
+            return Err(ve(ValidateErrorReason::LaravelRustPortZero));
+        }
+        if !seen.insert(*port) {
+            return Err(ve(ValidateErrorReason::LaravelRustDuplicatePort));
+        }
     }
     Ok(())
 }
@@ -1935,7 +1984,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 36,
+                current: 37,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

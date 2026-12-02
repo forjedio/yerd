@@ -217,7 +217,6 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         | Request::ResetDomains { .. }
         | Request::RemoveProxy { .. }
         | Request::RemoveProxyRule { .. }
-        | Request::AddRouteRule { .. }
         | Request::RemoveRouteRule { .. }
         | Request::SetResponseHeader { .. }
         | Request::RemoveResponseHeader { .. }
@@ -230,6 +229,32 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             other => other,
         },
         Request::GetSiteProcessDefaults => site_process_defaults(state).await,
+        Request::AddRouteRule { ref site, .. } => {
+            let name_lc = site.to_ascii_lowercase();
+            if state.laravel_rust_ports.read().await.contains_key(&name_lc) {
+                crate::laravel_rust::route_rules_unsupported(&name_lc)
+            } else {
+                handle_mutation(req, state).await
+            }
+        }
+        Request::SetLaravelRustServer { ref site, enabled } => {
+            let name_lc = site.to_ascii_lowercase();
+            let detected = state.laravel_rust_ports.read().await.contains_key(&name_lc);
+            let leftover = !enabled && {
+                let cfg = state.config.lock().await;
+                crate::laravel_rust::has_leftover_config(
+                    &cfg,
+                    &*state.router.read().await,
+                    &name_lc,
+                )
+            };
+            if detected || leftover {
+                handle_mutation(req, state).await
+            } else {
+                crate::laravel_rust::not_laravel_rust(&name_lc)
+            }
+        }
+        Request::LaravelRustStatus { site } => crate::laravel_rust::status(state, &site).await,
         Request::ListSiteProcesses => state.site_processes.list().await,
         Request::StartSiteProcesses { site, name } => {
             state
@@ -2254,12 +2279,17 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
     let default = state.config.lock().await.php.default;
     let (sites_using, total_sites) = {
         let router = state.router.read().await;
-        let using: Vec<String> = router
+        let frameworks = state.framework_sites.read().await;
+        let php_sites: Vec<&yerd_core::Site> = router
+            .iter()
+            .filter(|s| frameworks.get(s.name()) != Some(&yerd_core::SiteFramework::LaravelRust))
+            .collect();
+        let using: Vec<String> = php_sites
             .iter()
             .filter(|s| s.php() == version)
             .map(|s| s.name().to_owned())
             .collect();
-        (using, router.iter().count())
+        (using, php_sites.len())
     };
 
     if !sites_using.is_empty() {
@@ -3220,6 +3250,7 @@ fn php_error_code(e: &yerd_php::PhpError) -> ErrorCode {
 /// detection scan runs here, before `state.config` is locked, so a slow or
 /// network-mounted project directory can't stall other mutating requests
 /// that share the lock.
+#[allow(clippy::too_many_lines)]
 pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Response {
     let canonical = match &req {
         Request::Park { path } | Request::Link { path, .. } => match canonicalize_dir(path) {
@@ -3302,6 +3333,12 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     startup::reconcile_parked_added(&mut new, &candidate, crate::self_update::now_epoch(), |p| {
         std::path::Path::new(p).is_dir()
     });
+    let new_laravel_rust = crate::laravel_rust::reconcile_ports(
+        &mut new,
+        &candidate,
+        &candidate_framework,
+        crate::laravel_rust::port_is_free,
+    );
 
     if let Err(e) = new.save(&state.config_path) {
         return internal(format!("config save failed: {e}"));
@@ -3310,6 +3347,8 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     startup::publish_name_mirrors(state, &new).await;
     *cfg_guard = new;
     let site_after = site_needing_url_sync(&req, &candidate);
+    *state.laravel_rust_ports.write().await =
+        crate::laravel_rust::ports_map(&cfg_guard, &candidate, &candidate_framework);
     *state.router.write().await = candidate;
     *state.wordpress_sites.write().await = candidate_wordpress;
     *state.laravel_sites.write().await = candidate_laravel;
@@ -3323,8 +3362,10 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     if let Some(site) = site_after {
         crate::wordpress_url_sync::sync_site_url(&site, state).await;
         crate::codeigniter_url_sync::sync_base_url(&site, state).await;
+        crate::laravel_rust::sync_app_url(&site, state).await;
     }
     startup::sync_renamed_site_urls(state, &startup::renamed_sites(&renames)).await;
+    crate::laravel_rust::sync_new_sites(state, &new_laravel_rust).await;
 
     tracing::info!(summary = %applied.summary, "applied mutation");
     Response::Ok
@@ -3362,10 +3403,12 @@ fn rebuild_for_mutation(
     })
 }
 
-/// The post-mutation site to run [`crate::wordpress_url_sync::sync_site_url`]
-/// and [`crate::codeigniter_url_sync::sync_base_url`] against: `SetSecure`
-/// (which flips the scheme) plus every domain mutation (each of which can
-/// change the primary domain a WordPress install should advertise).
+/// The post-mutation site to run [`crate::wordpress_url_sync::sync_site_url`],
+/// [`crate::codeigniter_url_sync::sync_base_url`] and
+/// [`crate::laravel_rust::sync_app_url`] against: `SetSecure` (which flips the
+/// scheme), every domain mutation (each of which can change the primary domain
+/// a WordPress install should advertise), and `SetLaravelRustServer`, so
+/// turning managed serving on also brings `APP_URL` in step.
 /// `AddDomain` is included, not just `SetPrimaryDomain`/`ResetDomains`
 /// /`RemoveDomain`: re-adding a previously-suppressed apex when the delta holds no
 /// stored primary flips the derived primary back to the apex (`choose_primary`
@@ -3381,6 +3424,9 @@ fn site_needing_url_sync(
     req: &Request,
     candidate: &yerd_core::SiteRouter,
 ) -> Option<yerd_core::Site> {
+    if let Request::SetLaravelRustServer { site, .. } = req {
+        return candidate.get(&site.to_ascii_lowercase()).cloned();
+    }
     let (Request::SetSecure { name, .. }
     | Request::AddDomain { name, .. }
     | Request::RemoveDomain { name, .. }
@@ -6160,6 +6206,44 @@ Subject: Captured\r\n\r\nhi\r\n";
                 assert!(message.contains("app"), "{message}");
             }
             other => panic!("expected InvalidPath (in use), got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn uninstall_php_ignores_laravel_rust_sites() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        fake_install(&state.dirs, PhpVersion::new(8, 5));
+        let app_dir = tmp.path().join("rusty");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::write(
+            app_dir.join("Cargo.toml"),
+            "[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "rusty".into(),
+                    path: app_dir,
+                },
+                &state,
+            )
+            .await,
+            Response::Ok
+        ));
+        match dispatch(
+            Request::UninstallPhp {
+                version: PhpVersion::new(8, 5),
+            },
+            &state,
+        )
+        .await
+        {
+            Response::PhpVersions { installed, .. } => {
+                assert!(!installed.contains(&PhpVersion::new(8, 5)), "{installed:?}");
+            }
+            other => panic!("expected PhpVersions, got {other:?}"),
         }
     }
 
@@ -9742,5 +9826,363 @@ mod node_tests {
         ));
         let cfg = yerd_config::Config::load(&state.config_path).unwrap();
         assert_eq!(cfg.node.default.as_deref(), Some("22.12.0"));
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod laravel_rust_tests {
+    use super::*;
+    use yerd_core::laravel_rust as lr;
+    use yerd_core::site_process::{ProcessMode, Readiness};
+
+    use crate::test_support::state_in;
+
+    struct Fixture {
+        tmp: tempfile::TempDir,
+        state: DaemonState,
+        root: PathBuf,
+        port: u16,
+    }
+
+    async fn fixture() -> Fixture {
+        let tmp = tempfile::tempdir().unwrap();
+        let sites = tmp.path().join("sites");
+        let root = sites.join("rusty");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"rusty\"\n\n[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(sites.join("plain")).unwrap();
+        let state = state_in(tmp.path());
+        assert!(matches!(
+            dispatch(Request::Park { path: sites }, &state).await,
+            Response::Ok
+        ));
+        let root = state
+            .router
+            .read()
+            .await
+            .get("rusty")
+            .unwrap()
+            .document_root()
+            .to_path_buf();
+        let port = *state.laravel_rust_ports.read().await.get("rusty").unwrap();
+        Fixture {
+            tmp,
+            state,
+            root,
+            port,
+        }
+    }
+
+    async fn server_process(f: &Fixture) -> Option<yerd_core::site_process::SiteProcess> {
+        let cfg = f.state.config.lock().await;
+        cfg.site_processes
+            .parked
+            .get(f.root.to_string_lossy().as_ref())
+            .and_then(|e| e.set.get(lr::SERVER_PROCESS).cloned())
+    }
+
+    async fn set(f: &Fixture, site: &str, enabled: bool) -> Response {
+        dispatch(
+            Request::SetLaravelRustServer {
+                site: site.into(),
+                enabled,
+            },
+            &f.state,
+        )
+        .await
+    }
+
+    async fn status_of(f: &Fixture) -> yerd_ipc::LaravelRustStatus {
+        match dispatch(
+            Request::LaravelRustStatus {
+                site: "rusty".into(),
+            },
+            &f.state,
+        )
+        .await
+        {
+            Response::LaravelRustStatus { status } => status,
+            other => panic!("expected LaravelRustStatus, got {other:?}"),
+        }
+    }
+
+    fn code(resp: &Response) -> ErrorCode {
+        match resp {
+            Response::Error { code, .. } => *code,
+            other => panic!("expected an error, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn detected_site_gets_a_persisted_port_and_the_framework_label() {
+        let f = fixture().await;
+        assert!(lr::PORT_RANGE.contains(&f.port));
+        let saved = yerd_config::Config::load(&f.state.config_path).unwrap();
+        assert_eq!(
+            saved
+                .laravel_rust
+                .parked
+                .get(f.root.to_string_lossy().as_ref()),
+            Some(&f.port)
+        );
+        assert_eq!(
+            f.state.framework_sites.read().await.get("rusty"),
+            Some(&yerd_core::SiteFramework::LaravelRust)
+        );
+        assert!(!f
+            .state
+            .laravel_rust_ports
+            .read()
+            .await
+            .contains_key("plain"));
+    }
+
+    #[tokio::test]
+    async fn linking_a_detected_site_syncs_app_url() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("api");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"api\"\n\n[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(".env"),
+            "APP_NAME=Api\nAPP_URL=http://localhost:8000\n",
+        )
+        .unwrap();
+        let state = state_in(tmp.path());
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "api".into(),
+                    path: root.clone()
+                },
+                &state
+            )
+            .await,
+            Response::Ok
+        ));
+        let env = std::fs::read_to_string(root.join(".env")).unwrap();
+        assert!(
+            env.starts_with("APP_NAME=Api\nAPP_URL=http://api.test"),
+            "{env}"
+        );
+        assert!(!env.contains("localhost:8000"), "{env}");
+    }
+
+    #[tokio::test]
+    async fn detection_turns_the_server_on_and_a_rescan_keeps_it_off() {
+        let f = fixture().await;
+        assert!(status_of(&f).await.managed);
+        let saved = yerd_config::Config::load(&f.state.config_path).unwrap();
+        let entry = saved
+            .site_processes
+            .parked
+            .get(f.root.to_string_lossy().as_ref())
+            .unwrap();
+        assert!(lr::is_managed_server(
+            entry.set.get(lr::SERVER_PROCESS).unwrap()
+        ));
+
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
+        let other = f.tmp.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "other".into(),
+                    path: other
+                },
+                &f.state
+            )
+            .await,
+            Response::Ok
+        ));
+        assert!(server_process(&f).await.is_none());
+        assert!(!status_of(&f).await.managed);
+    }
+
+    #[tokio::test]
+    async fn on_writes_the_managed_process_and_off_removes_it() {
+        let f = fixture().await;
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
+        assert!(server_process(&f).await.is_none());
+        assert!(matches!(set(&f, "Rusty", true).await, Response::Ok));
+        let process = server_process(&f).await.unwrap();
+        assert_eq!(process.command(), lr::managed_command(f.port));
+        assert_eq!(process.readiness(), Some(&Readiness::Tcp(f.port)));
+        assert_eq!(process.mode(), ProcessMode::OnRequest);
+        match f.state.site_processes.list().await {
+            Response::SiteProcesses { sites } => {
+                assert!(sites.iter().any(|s| s.site == "rusty"), "{sites:?}");
+            }
+            other => panic!("expected SiteProcesses, got {other:?}"),
+        }
+        assert!(status_of(&f).await.managed);
+
+        assert!(matches!(set(&f, "rusty", true).await, Response::Ok));
+        assert_eq!(
+            f.state
+                .config
+                .lock()
+                .await
+                .site_processes
+                .parked
+                .values()
+                .map(|e| e.set.processes().len())
+                .sum::<usize>(),
+            1
+        );
+
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
+        assert!(server_process(&f).await.is_none());
+        assert!(f.state.config.lock().await.site_processes.parked.is_empty());
+        assert!(!status_of(&f).await.managed);
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
+    }
+
+    #[tokio::test]
+    async fn on_refuses_while_another_process_waits_on_the_port() {
+        let f = fixture().await;
+        assert!(matches!(set(&f, "rusty", false).await, Response::Ok));
+        let resp = dispatch(
+            Request::AddSiteProcess {
+                site: "rusty".into(),
+                process: yerd_ipc::SiteProcessSpec {
+                    name: "server".into(),
+                    command: lr::managed_command(f.port),
+                    cwd: None,
+                    kind: yerd_core::site_process::ProcessKind::Daemon,
+                    mode: ProcessMode::OnRequest,
+                    readiness: Some(Readiness::Tcp(f.port)),
+                    stop_signal: yerd_core::site_process::StopSignal::Term,
+                    stop_grace_secs: None,
+                },
+            },
+            &f.state,
+        )
+        .await;
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        let resp = set(&f, "rusty", true).await;
+        assert_eq!(code(&resp), ErrorCode::InvalidPath);
+        assert!(format!("{resp:?}").contains("server"), "{resp:?}");
+        assert!(server_process(&f).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_site_that_is_not_laravel_rust_is_not_found() {
+        let f = fixture().await;
+        for site in ["plain", "missing"] {
+            assert_eq!(code(&set(&f, site, true).await), ErrorCode::NotFound);
+            let resp = dispatch(Request::LaravelRustStatus { site: site.into() }, &f.state).await;
+            assert_eq!(code(&resp), ErrorCode::NotFound);
+        }
+    }
+
+    #[tokio::test]
+    async fn status_reports_the_port_command_and_trust_proxies_hint() {
+        let f = fixture().await;
+        let status = status_of(&f).await;
+        assert_eq!(status.site, "rusty");
+        assert_eq!(status.port, f.port);
+        assert!(status.managed);
+        assert_eq!(status.manual_command, lr::server_command(f.port));
+        assert_eq!(status.trust_proxies_hint, None);
+
+        std::fs::create_dir_all(f.root.join("src")).unwrap();
+        std::fs::write(f.root.join("src/app.rs"), "pub fn app() {}\n").unwrap();
+        assert_eq!(
+            status_of(&f).await.trust_proxies_hint.as_deref(),
+            Some(lr::TRUST_PROXIES_SNIPPET)
+        );
+
+        std::fs::write(
+            f.root.join("src/app.rs"),
+            "pub fn app(m: M) {\n    m.trust_proxies([\"127.0.0.1\"]);\n}\n",
+        )
+        .unwrap();
+        assert_eq!(status_of(&f).await.trust_proxies_hint, None);
+    }
+
+    #[tokio::test]
+    async fn set_secure_rewrites_app_url() {
+        let f = fixture().await;
+        std::fs::write(
+            f.root.join(".env"),
+            "APP_NAME=rusty\nAPP_URL=http://rusty.test\n",
+        )
+        .unwrap();
+        let resp = dispatch(
+            Request::SetSecure {
+                name: "rusty".into(),
+                secure: true,
+            },
+            &f.state,
+        )
+        .await;
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        let env = std::fs::read_to_string(f.root.join(".env")).unwrap();
+        assert!(
+            env.starts_with("APP_NAME=rusty\nAPP_URL=https://rusty.test"),
+            "{env}"
+        );
+    }
+
+    #[tokio::test]
+    async fn disabling_is_allowed_after_the_site_stops_being_laravel_rust() {
+        let f = fixture().await;
+        assert!(matches!(set(&f, "rusty", true).await, Response::Ok));
+        f.state.laravel_rust_ports.write().await.remove("rusty");
+        assert_eq!(code(&set(&f, "rusty", true).await), ErrorCode::NotFound);
+        let resp = set(&f, "rusty", false).await;
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        assert!(server_process(&f).await.is_none());
+        assert_eq!(code(&set(&f, "plain", false).await), ErrorCode::NotFound);
+    }
+
+    #[tokio::test]
+    async fn route_rules_are_refused_on_a_laravel_rust_site() {
+        let f = fixture().await;
+        let add = |site: &str| Request::AddRouteRule {
+            site: site.into(),
+            prefix: "/admin".into(),
+            target: "admin".into(),
+        };
+        let resp = dispatch(add("Rusty"), &f.state).await;
+        assert_eq!(code(&resp), ErrorCode::InvalidSetting);
+        assert!(f.state.config.lock().await.route_rules.is_empty());
+    }
+
+    #[test]
+    fn enabling_the_server_triggers_the_url_sync() {
+        let mut router = yerd_core::SiteRouter::new(yerd_core::RouterConfig::with_tld(
+            yerd_core::Tld::new("test").unwrap(),
+        ));
+        router
+            .insert(
+                yerd_core::Site::linked("rusty", "/srv/rusty", yerd_core::PhpVersion::new(8, 3))
+                    .unwrap(),
+            )
+            .unwrap();
+        let req = Request::SetLaravelRustServer {
+            site: "Rusty".into(),
+            enabled: true,
+        };
+        assert_eq!(
+            site_needing_url_sync(&req, &router).map(|s| s.name().to_owned()),
+            Some("rusty".to_owned())
+        );
     }
 }

@@ -13,6 +13,7 @@ pub mod detect;
 mod domain;
 mod error;
 mod host;
+pub mod laravel_rust;
 mod net;
 pub mod network;
 mod php;

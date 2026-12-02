@@ -576,6 +576,24 @@ async fn a_tcp_check_that_never_opens_times_out_and_retries() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_laravel_rust_server_gets_the_cold_build_window() {
+    let h = harness(Vec::new()).await;
+    let command = yerd_core::laravel_rust::managed_command(8100);
+    let handle = h.driver(yerd_core::laravel_rust::server_process(8100).unwrap());
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    assert_eq!(h.spawner.spawned(&command), 1);
+    assert_eq!(handle.snapshot.borrow().state, ProcessRunState::Starting);
+    assert!(handle.snapshot.borrow().last_error.is_none());
+
+    lock(&h.probe.ports).insert(8100);
+    let snapshot = settled(&handle).await;
+    assert_eq!(snapshot.state, ProcessRunState::Running);
+    assert_eq!(h.spawner.spawned(&command), 1);
+    handle.request_stop();
+    done(&handle).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_crash_after_running_restarts_with_backoff_after_killing_the_group() {
     let h = harness(Vec::new()).await;
     let handle = h.driver(daemon("vite", "vite"));
@@ -792,6 +810,7 @@ async fn a_real_run_process_logs_its_output_and_exit_code() {
         dirs: dirs.clone(),
         boot_id: "1".to_owned(),
         shim_dir: tmp.path().join("bin"),
+        cargo_bin: None,
         shell: spawn::LaunchShell {
             path: "/bin/sh".to_owned(),
             interactive: false,
@@ -2359,4 +2378,47 @@ async fn a_stop_ends_the_wait_for_an_old_group_without_spawning() {
     done(&handle).await;
     assert_eq!(handle.snapshot.borrow().state, ProcessRunState::Stopped);
     assert_eq!(h.spawner.spawned("horizon"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn gate_log_reads_the_current_run_of_on_request_processes() {
+    let h = harness(vec![daemon("vite", "vite")]).await;
+    std::fs::create_dir_all(h.log("vite").parent().unwrap()).unwrap();
+    std::fs::write(h.log("vite"), "compiling\nready\n").unwrap();
+    std::fs::write(spawn::rotated_path(&h.log("vite")), "old run\n").unwrap();
+    assert_eq!(
+        h.reg.gate_log(&h.state, "APP").await,
+        Some(vec!["compiling".to_owned(), "ready".to_owned()])
+    );
+    assert_eq!(h.reg.gate_log(&h.state, "ghost").await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn gate_log_prefixes_several_processes_and_skips_manual_ones() {
+    let h = harness(vec![
+        daemon("vite", "vite"),
+        daemon("server", "server"),
+        process("queue", "queue", ProcessKind::Daemon, ProcessMode::Manual),
+    ])
+    .await;
+    std::fs::create_dir_all(h.log("vite").parent().unwrap()).unwrap();
+    std::fs::write(h.log("vite"), "v1\n").unwrap();
+    std::fs::write(h.log("server"), "s1\n").unwrap();
+    std::fs::write(h.log("queue"), "q1\n").unwrap();
+    assert_eq!(
+        h.reg.gate_log(&h.state, "app").await,
+        Some(vec!["[vite] v1".to_owned(), "[server] s1".to_owned()])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn gate_log_is_none_without_on_request_processes() {
+    let h = harness(vec![process(
+        "queue",
+        "queue",
+        ProcessKind::Daemon,
+        ProcessMode::Manual,
+    )])
+    .await;
+    assert_eq!(h.reg.gate_log(&h.state, "app").await, None);
 }

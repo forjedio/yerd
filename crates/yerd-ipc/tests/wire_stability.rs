@@ -5350,3 +5350,56 @@ fn response_site_process_defaults_byte_shape() {
         r#"{"type":"site_process_defaults","defaults":{"idle_minutes":15,"hold_secs":45,"failure_cooldown_secs":10,"run_timeout_secs":600,"alive_secs":3,"stop_grace_secs":10,"wake_on_shared":true,"log_max_mb":10},"built_in":{"idle_minutes":15,"hold_secs":30,"failure_cooldown_secs":10,"run_timeout_secs":600,"alive_secs":3,"stop_grace_secs":10,"wake_on_shared":true,"log_max_mb":10}}"#,
     );
 }
+
+#[test]
+fn request_laravel_rust_byte_shape() {
+    assert_request_shape(
+        &Request::SetLaravelRustServer {
+            site: "app".into(),
+            enabled: true,
+        },
+        r#"{"type":"set_laravel_rust_server","site":"app","enabled":true}"#,
+    );
+    assert_request_shape(
+        &Request::LaravelRustStatus { site: "app".into() },
+        r#"{"type":"laravel_rust_status","site":"app"}"#,
+    );
+}
+
+#[test]
+fn response_laravel_rust_status_byte_shape() {
+    assert_response_shape(
+        &Response::LaravelRustStatus {
+            status: yerd_ipc::LaravelRustStatus {
+                site: "app".into(),
+                port: 8100,
+                managed: false,
+                manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev".into(),
+                trust_proxies_hint: Some(
+                    r#"middleware.trust_proxies(["127.0.0.1", "::1"]);"#.into(),
+                ),
+            },
+        },
+        r#"{"type":"laravel_rust_status","status":{"site":"app","port":8100,"managed":false,"manual_command":"SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev","trust_proxies_hint":"middleware.trust_proxies([\"127.0.0.1\", \"::1\"]);"}}"#,
+    );
+    assert_response_shape(
+        &Response::LaravelRustStatus {
+            status: yerd_ipc::LaravelRustStatus {
+                site: "app".into(),
+                port: 8100,
+                managed: true,
+                manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev".into(),
+                trust_proxies_hint: None,
+            },
+        },
+        r#"{"type":"laravel_rust_status","status":{"site":"app","port":8100,"managed":true,"manual_command":"SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev"}}"#,
+    );
+}
+
+#[test]
+fn site_framework_laravel_rust_byte_shape() {
+    assert_eq!(
+        serde_json::to_string(&yerd_ipc::types::SiteFramework::LaravelRust).unwrap(),
+        r#""laravel_rust""#
+    );
+}

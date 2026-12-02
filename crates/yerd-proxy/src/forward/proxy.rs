@@ -5,8 +5,13 @@
 //! `Connection: Upgrade` websockets (via [`crate::forward::upgrade::tunnel_over`]).
 //! A dead or unreachable upstream yields `Ok(502 Bad Gateway)` - never an `Err`,
 //! which `handle_request` would map to a 500.
+//!
+//! [`forward_loopback`] is the same forwarder aimed at an app listening on a
+//! loopback port (a Laravel Rust site); it reports a refused connection
+//! distinctly so the caller can show the loading page instead of a 502.
 
-use std::net::IpAddr;
+use std::io::ErrorKind;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 use http::header::{CONTENT_TYPE, SERVER};
@@ -29,6 +34,99 @@ use crate::forward::{bytes_body, empty_body, BoxBody};
 /// response-header wait or the body stream, so a legitimately slow-first-byte or
 /// long-lived streaming upstream is never cut off.
 const UPSTREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Cap on the [`loopback_listening`] probe.
+const LOOPBACK_PROBE_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Client-supplied forwarding headers [`forward_loopback`] drops before adding
+/// its own. The app is told to trust `127.0.0.1`, so a client must not be able
+/// to smuggle these through it.
+const UNTRUSTED_FORWARDING: [&str; 3] = ["forwarded", "x-forwarded-port", "x-forwarded-prefix"];
+
+/// The outcome of [`forward_loopback`].
+pub enum Forwarded {
+    /// The app answered (or the connection failed in a way that maps to 502).
+    Response(Response<BoxBody>),
+    /// Nothing is listening on the port: the app is down or rebuilding.
+    Refused,
+}
+
+/// Forward `req` to an app on loopback `port` (see [`connect_loopback`]), keeping `Host`, adding
+/// `X-Forwarded-*` and passing WebSocket upgrades through. A plain request's
+/// hop-by-hop headers are dropped before the forwarding headers are added, so a
+/// client's `Connection: x-forwarded-for` can't remove Yerd's own. A refused
+/// connection yields [`Forwarded::Refused`]; any other connect failure or a
+/// timeout yields a 502 response.
+pub async fn forward_loopback(
+    mut req: Request<Incoming>,
+    port: u16,
+    peer: IpAddr,
+    https: bool,
+    client_host: &str,
+) -> Result<Forwarded, ProxyError> {
+    strip_untrusted_forwarding(req.headers_mut());
+    let is_upgrade = upgrade::is_upgrade(req.headers());
+    if !is_upgrade {
+        upgrade::strip_hop_by_hop_only(req.headers_mut());
+    }
+    add_forwarded_headers(req.headers_mut(), peer, https, client_host);
+    let connect = connect_loopback(port);
+    let tcp = match tokio::time::timeout(UPSTREAM_CONNECT_TIMEOUT, connect).await {
+        Ok(Ok(t)) => t,
+        Ok(Err(e)) if e.kind() == ErrorKind::ConnectionRefused => return Ok(Forwarded::Refused),
+        Ok(Err(e)) => {
+            tracing::debug!(
+                target: "yerd_proxy::proxy",
+                error = %e,
+                port,
+                "app connect failed"
+            );
+            return Ok(Forwarded::Response(bad_gateway_response()));
+        }
+        Err(_) => {
+            tracing::debug!(
+                target: "yerd_proxy::proxy",
+                port,
+                timeout_secs = UPSTREAM_CONNECT_TIMEOUT.as_secs(),
+                "app connect timed out"
+            );
+            return Ok(Forwarded::Response(bad_gateway_response()));
+        }
+    };
+    run(req, TokioIo::new(tcp), is_upgrade)
+        .await
+        .map(Forwarded::Response)
+}
+
+/// Whether something accepts TCP connections on loopback `port` (see
+/// [`connect_loopback`]) within a short timeout.
+pub async fn loopback_listening(port: u16) -> bool {
+    let connect = connect_loopback(port);
+    matches!(
+        tokio::time::timeout(LOOPBACK_PROBE_TIMEOUT, connect).await,
+        Ok(Ok(_))
+    )
+}
+
+/// Connect to loopback `port` on `127.0.0.1`, then on `[::1]` when IPv4
+/// refuses, matching the site-process readiness probe. If `[::1]` fails too,
+/// the IPv4 refusal is returned so callers still see `ConnectionRefused`.
+async fn connect_loopback(port: u16) -> std::io::Result<TcpStream> {
+    match TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await {
+        Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
+            TcpStream::connect((Ipv6Addr::LOCALHOST, port))
+                .await
+                .map_err(|_| e)
+        }
+        other => other,
+    }
+}
+
+fn strip_untrusted_forwarding(headers: &mut HeaderMap) {
+    for name in UNTRUSTED_FORWARDING {
+        headers.remove(name);
+    }
+}
 
 /// Forward `req` to `target`. `peer`/`https`/`client_host` seed the
 /// `X-Forwarded-*` headers; `client_tls`/`tld` choose the upstream TLS policy.
@@ -240,6 +338,60 @@ mod tests {
         );
         assert_eq!(headers.get("x-forwarded-for").unwrap(), "198.51.100.2");
         assert_eq!(headers.get("x-forwarded-proto").unwrap(), "http");
+    }
+
+    #[test]
+    fn untrusted_forwarding_headers_are_stripped() {
+        let mut headers = HeaderMap::new();
+        for (name, value) in [
+            ("forwarded", "for=203.0.113.7;proto=https"),
+            ("x-forwarded-port", "443"),
+            ("x-forwarded-prefix", "/evil"),
+            ("x-forwarded-for", "203.0.113.7"),
+            ("accept", "text/html"),
+        ] {
+            headers.insert(
+                HeaderName::from_static(name),
+                HeaderValue::from_static(value),
+            );
+        }
+        strip_untrusted_forwarding(&mut headers);
+        assert!(headers.get("forwarded").is_none());
+        assert!(headers.get("x-forwarded-port").is_none());
+        assert!(headers.get("x-forwarded-prefix").is_none());
+        assert_eq!(headers.get("x-forwarded-for").unwrap(), "203.0.113.7");
+        assert_eq!(headers.get("accept").unwrap(), "text/html");
+    }
+
+    #[tokio::test]
+    async fn loopback_listening_tracks_a_bound_listener() {
+        let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        assert!(loopback_listening(port).await);
+        drop(listener);
+        assert!(!loopback_listening(port).await);
+    }
+
+    #[tokio::test]
+    async fn loopback_connect_falls_back_to_ipv6() {
+        let Ok(listener) = tokio::net::TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).await else {
+            return;
+        };
+        let port = listener.local_addr().unwrap().port();
+        if std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_err() {
+            return;
+        }
+        let stream = connect_loopback(port).await.unwrap();
+        assert!(stream.peer_addr().unwrap().is_ipv6());
+        assert!(loopback_listening(port).await);
+        drop(listener);
+        assert_eq!(
+            connect_loopback(port).await.unwrap_err().kind(),
+            ErrorKind::ConnectionRefused
+        );
+        assert!(!loopback_listening(port).await);
     }
 
     #[test]

@@ -125,6 +125,18 @@ struct WireSer<'a> {
     site_processes: Option<SiteProcessesSectionSer<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     site_process_defaults: Option<SiteProcessDefaultsSer>,
+    // v37: optional `[laravel_rust]` table, emitted last so an existing
+    // config's byte shape is untouched. `None` (skipped) when empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    laravel_rust: Option<LaravelRustSectionSer<'a>>,
+}
+
+#[derive(Serialize)]
+struct LaravelRustSectionSer<'a> {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    linked: &'a BTreeMap<String, u16>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    parked: &'a BTreeMap<String, u16>,
 }
 
 #[derive(Serialize)]
@@ -807,6 +819,10 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
             }
         },
         site_process_defaults: SiteProcessDefaultsSer::from_defaults(&c.site_process_defaults),
+        laravel_rust: (!c.laravel_rust.is_empty()).then_some(LaravelRustSectionSer {
+            linked: &c.laravel_rust.linked,
+            parked: &c.laravel_rust.parked,
+        }),
     };
     toml::to_string_pretty(&w).map_err(Into::into)
 }
@@ -947,8 +963,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 36\n"),
-            "expected `version = 36` first line; got: {s}"
+            s.starts_with("version = 37\n"),
+            "expected `version = 37` first line; got: {s}"
         );
     }
 

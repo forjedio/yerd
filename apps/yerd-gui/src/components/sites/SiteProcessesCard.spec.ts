@@ -244,6 +244,7 @@ describe("SiteProcessesCard", () => {
     await flushPromises();
     expect(removeSiteProcess).toHaveBeenCalledWith("acme", "horizon");
     expect(listSiteProcesses.mock.calls.length).toBeGreaterThan(before);
+    expect(w.emitted("processesChanged")).toHaveLength(1);
   });
 
   it("adds and edits through the dialog", async () => {
@@ -262,6 +263,7 @@ describe("SiteProcessesCard", () => {
     dialog.vm.$emit("submit", { ...vite, name: "web" });
     await flushPromises();
     expect(updateSiteProcess).toHaveBeenCalledWith("acme", "vite", { ...vite, name: "web" });
+    expect(w.emitted("processesChanged")).toHaveLength(2);
   });
 
   it("keeps the dialog open when the daemon rejects the definition", async () => {
@@ -273,6 +275,7 @@ describe("SiteProcessesCard", () => {
     await flushPromises();
     expect(toastError).toHaveBeenCalledWith("Couldn't save process", "duplicate process name");
     expect(dialog.props("open")).toBe(true);
+    expect(w.emitted("processesChanged")).toBeUndefined();
   });
 
   it("opens the logs dialog for a process", async () => {

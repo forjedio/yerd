@@ -5,13 +5,14 @@
 //! *and* every filesystem-watcher tick, so without a cache an unrelated
 //! `yerd use`/`yerd secure` would re-read every project. This cache keys the
 //! gathered [`ProjectSignals`] on a cheap freshness
-//! stamp - the newest of the project-root dir, `composer.json` and `bin/` dir
-//! mtimes - so a rescan that finds nothing changed reuses the previous result
+//! stamp - the newest of the project-root dir, `composer.json`, `Cargo.toml`
+//! and `bin/` dir mtimes - so a rescan that finds nothing changed reuses the previous result
 //! after a few `stat`s.
 //!
 //! The stamp captures the ways a project's signals can change: adding or
 //! removing a top-level entry (e.g. cloning in `public/`) bumps the directory
-//! mtime; editing `composer.json` in place bumps that file's mtime; adding a
+//! mtime; editing `composer.json` or `Cargo.toml` in place bumps that file's
+//! mtime; adding a
 //! nested marker such as `bin/console` bumps the `bin/` dir mtime.
 
 use std::collections::HashMap;
@@ -72,12 +73,14 @@ impl DetectCache {
     }
 }
 
-/// The newest of the project-root dir, `composer.json` and `bin/` dir mtimes,
+/// The newest of the project-root dir, `composer.json`, `Cargo.toml` and
+/// `bin/` dir mtimes,
 /// or `None` if none is stat-able (forces a fresh, uncached detection).
 fn freshness_stamp(root: &Path) -> Option<SystemTime> {
     [
         root.to_path_buf(),
         root.join("composer.json"),
+        root.join("Cargo.toml"),
         root.join("bin"),
     ]
     .iter()
@@ -140,6 +143,37 @@ mod tests {
             .set_modified(past)
             .unwrap();
         assert!(cache.signals(dir.path()).markers.contains("bin/console"));
+    }
+
+    #[test]
+    fn cargo_toml_edit_refreshes_cached_signals() {
+        let dir = TempDir::new().unwrap();
+        let manifest = dir.path().join("Cargo.toml");
+        fs::write(&manifest, b"[dependencies]\nserde = \"1\"\n").unwrap();
+        let past = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        for p in [dir.path(), manifest.as_path()] {
+            fs::File::open(p).unwrap().set_modified(past).unwrap();
+        }
+        let cache = DetectCache::new();
+        assert!(!cache
+            .signals(dir.path())
+            .cargo_dependencies
+            .contains("laravel-rust"));
+        fs::write(
+            &manifest,
+            b"[dependencies]\nserde = \"1\"\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        fs::File::open(dir.path())
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+        let sig = cache.signals(dir.path());
+        assert!(sig.cargo_dependencies.contains("laravel-rust"));
+        assert_eq!(
+            yerd_core::detect_framework(&sig),
+            Some(yerd_core::SiteFramework::LaravelRust)
+        );
     }
 
     #[test]

@@ -108,6 +108,8 @@ fn main() {
             commands::set_site_process_settings,
             commands::get_site_process_defaults,
             commands::set_site_process_defaults,
+            commands::set_laravel_rust_server,
+            commands::laravel_rust_status,
             commands::list_groups,
             commands::create_group,
             commands::delete_group,

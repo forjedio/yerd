@@ -33,6 +33,16 @@ pub struct DaemonBackendResolver {
 #[async_trait]
 impl BackendResolver for DaemonBackendResolver {
     async fn backend_for(&self, site: &yerd_core::Site) -> Result<Backend, ProxyError> {
+        if self.state.framework_sites.read().await.get(site.name())
+            == Some(&yerd_core::SiteFramework::LaravelRust)
+        {
+            return Err(ProxyError::BackendResolver {
+                host: site.name().to_owned(),
+                source: Box::new(std::io::Error::other(
+                    "this Laravel Rust site has no port assigned yet",
+                )),
+            });
+        }
         let (listen, master) = {
             let mut mgr = self.php_manager.lock().await;
             let listen = mgr
@@ -70,6 +80,22 @@ impl BackendResolver for DaemonBackendResolver {
             .site_processes
             .admit(&self.state, site.name(), request)
             .await
+    }
+
+    async fn gate_log(&self, site: &yerd_core::Site) -> Option<Vec<String>> {
+        self.state
+            .site_processes
+            .gate_log(&self.state, site.name())
+            .await
+    }
+
+    async fn app_port(&self, site: &yerd_core::Site) -> Option<u16> {
+        self.state
+            .laravel_rust_ports
+            .read()
+            .await
+            .get(site.name())
+            .copied()
     }
 
     async fn is_wordpress(&self, site: &yerd_core::Site) -> bool {
@@ -141,6 +167,40 @@ mod tests {
         assert!(r.is_wordpress(&site("blog", "", None)).await);
         assert!(!r.is_wordpress(&site("shop", "", None)).await);
         assert!(!r.is_wordpress(&site("other", "", None)).await);
+    }
+
+    #[tokio::test]
+    async fn app_port_reads_the_laravel_rust_port_map() {
+        let r = resolver(HashMap::new());
+        r.state
+            .laravel_rust_ports
+            .write()
+            .await
+            .insert("rusty".to_owned(), 8100);
+        assert_eq!(r.app_port(&site("rusty", "", None)).await, Some(8100));
+        assert_eq!(r.app_port(&site("plain", "", None)).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_laravel_rust_site_without_a_port_never_reaches_fpm() {
+        let r = resolver(HashMap::new());
+        r.state
+            .framework_sites
+            .write()
+            .await
+            .insert("rusty".to_owned(), yerd_core::SiteFramework::LaravelRust);
+        let err = r.backend_for(&site("rusty", "", None)).await.unwrap_err();
+        assert!(
+            format!("{err} {:?}", std::error::Error::source(&err)).contains("no port assigned"),
+            "{err:?}"
+        );
+        assert!(r
+            .state
+            .php_manager
+            .lock()
+            .await
+            .master_pid(PhpVersion::new(8, 3))
+            .is_none());
     }
 
     #[tokio::test]

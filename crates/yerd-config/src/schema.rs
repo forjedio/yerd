@@ -128,6 +128,9 @@ pub struct Config {
     /// Global defaults for site processes (idle timeout, hold time, ...).
     /// Built-in values by default, and then the table is not written.
     pub site_process_defaults: SiteProcessDefaults,
+    /// Loopback ports assigned to Laravel Rust sites, split by site class.
+    /// Empty by default.
+    pub laravel_rust: LaravelRustSection,
 }
 
 impl Default for Config {
@@ -163,7 +166,30 @@ impl Default for Config {
             insights: InsightsSection::default(),
             site_processes: SiteProcessesSection::default(),
             site_process_defaults: SiteProcessDefaults::default(),
+            laravel_rust: LaravelRustSection::default(),
         }
+    }
+}
+
+/// Loopback ports of Laravel Rust sites (see [`Config::laravel_rust`]).
+///
+/// Keyed exactly like [`SiteProcessesSection`]: **linked** entries by site
+/// name, **parked** entries by document-root string (byte-exact). A port is
+/// assigned once and kept, so it survives daemon restarts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LaravelRustSection {
+    /// Linked-site ports, keyed by site name.
+    pub linked: BTreeMap<String, u16>,
+    /// Parked-site ports, keyed by document-root string.
+    pub parked: BTreeMap<String, u16>,
+}
+
+impl LaravelRustSection {
+    /// True when no site has a port, matching the serialiser, which then omits
+    /// the table.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.linked.is_empty() && self.parked.is_empty()
     }
 }
 

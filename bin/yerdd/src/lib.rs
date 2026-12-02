@@ -29,6 +29,7 @@ pub mod ipc_server;
 pub mod jobs;
 pub mod lan_setup;
 pub mod laravel_detect;
+pub mod laravel_rust;
 pub mod mail_site;
 pub mod mutate;
 pub mod network;
@@ -396,9 +397,11 @@ async fn run_until_shutdown(
     let _autostart = {
         let state = daemon.state.clone();
         let renamed = daemon.renamed_sites;
+        let new_laravel_rust = daemon.new_laravel_rust_sites;
         tokio::spawn(async move {
             crate::services::auto_start_installed(state.clone()).await;
             crate::startup::sync_renamed_site_urls(&state, &renamed).await;
+            crate::laravel_rust::sync_new_sites(&state, &new_laravel_rust).await;
         })
     };
     let _tunnel_resume = tokio::spawn(crate::tunnel::supervise::resume(

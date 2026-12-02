@@ -28,7 +28,23 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v36 (current)
+### v37 (current)
+
+**Added:** the optional `[laravel_rust]` table: the loopback port of each [Laravel Rust](../guide/laravel-rust) site, keyed like `[site_processes]` (`[laravel_rust.linked]` by site name, `[laravel_rust.parked]` by byte-exact document root). Validation rejects a port of `0`, a port used twice across both maps, and a linked key that names no `[[linked]]` site. The table is omitted while it is empty.
+
+```toml
+[laravel_rust.linked]
+my-app = 8100
+
+[laravel_rust.parked]
+"/Users/you/Sites/shop" = 8101
+```
+
+**Migration from v36:** bare version bump - the table defaults to empty when absent, so a v36 file needs no other change.
+
+**To downgrade to v36:** change `version = 37` to `version = 36` and delete the `[laravel_rust]` table with its sub-tables (a v36 daemon rejects the unknown table under `deny_unknown_fields`). The sites' ports are lost; a v36 build serves those folders as plain PHP sites. Any `laravel-rust` process left in `[site_processes]` is a valid v36 definition and keeps working as an ordinary process, or remove it with `yerd processes remove <site> laravel-rust`.
+
+### v36
 
 **Added:** two optional tables for on-demand site processes. `[site_processes]` holds per-site process definitions, keyed like `[route_rules]`: `[site_processes.linked.<name>]` by site name and `[site_processes.parked."<docroot>"]` by byte-exact document root. Each entry may override the global `idle_timeout` (minutes) and `wake_on_shared`, may carry the `project_trust` digest of a confirmed `.yerd.toml` `[[processes]]` block, and lists its processes as an array of tables in start order. `[site_process_defaults]` holds the global defaults (`idle_minutes`, `hold_secs`, `failure_cooldown_secs`, `run_timeout_secs`, `alive_secs`, `stop_grace_secs`, `wake_on_shared`, and `log_max_mb`, the size in MiB at which a process log is rotated to `<name>.log.1`); a key left out uses the built-in value. Defaults are omitted on write, so an entry with nothing set, and a defaults table with only built-in values, are never written.
 

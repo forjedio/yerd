@@ -121,11 +121,22 @@ pub fn outer_invocation(shell: &str, interactive: bool, script: &str) -> (String
     (shell.to_owned(), args)
 }
 
+/// The directory appended to a process's `PATH` (`YERD_PATH_APPEND`):
+/// `cargo_bin` when given and usable in a `PATH` (no `:`), otherwise
+/// `shim_dir` again, so the appended entry is never empty.
+#[must_use]
+pub fn path_append<'a>(cargo_bin: Option<&'a Path>, shim_dir: &'a Path) -> &'a Path {
+    cargo_bin
+        .filter(|p| std::env::join_paths([p]).is_ok())
+        .unwrap_or(shim_dir)
+}
+
 /// The command that launches `process` for a site rooted at `site_root`, in its
 /// own process group, with stdin from `/dev/null` and the proxy environment
 /// from `plan`. The working directory is resolved once and used both as the
 /// child's `current_dir` and as `YERD_PROCESS_CWD`, so it must be absolute: a
-/// relative one would be applied twice.
+/// relative one would be applied twice. `path_append` (see [`path_append`]) is
+/// appended to the command's `PATH`.
 /// Output is attached separately with [`attach_log`].
 ///
 /// # Errors
@@ -138,11 +149,12 @@ pub fn build_command(
     process: &SiteProcess,
     marker: &str,
     shim_dir: &Path,
+    path_append: &Path,
     plan: &ChildEnvPlan,
 ) -> io::Result<std::process::Command> {
     use std::os::unix::process::CommandExt;
     use yerd_core::site_process::{
-        launch_script, LAUNCH_COMMAND_ENV, LAUNCH_CWD_ENV, LAUNCH_SHIM_ENV,
+        launch_script, LAUNCH_COMMAND_ENV, LAUNCH_CWD_ENV, LAUNCH_PATH_APPEND_ENV, LAUNCH_SHIM_ENV,
     };
     if !site_root.is_absolute() {
         return Err(io::Error::new(
@@ -161,6 +173,7 @@ pub fn build_command(
         .env(LAUNCH_CWD_ENV, &cwd)
         .env(LAUNCH_COMMAND_ENV, process.command())
         .env(LAUNCH_SHIM_ENV, shim_dir)
+        .env(LAUNCH_PATH_APPEND_ENV, path_append)
         .stdin(std::process::Stdio::null())
         .process_group(0);
     crate::network::apply_plan_std(&mut cmd, plan);
@@ -179,6 +192,7 @@ pub fn build_command(
     _process: &SiteProcess,
     _marker: &str,
     _shim_dir: &Path,
+    _path_append: &Path,
     _plan: &ChildEnvPlan,
 ) -> io::Result<std::process::Command> {
     Err(io::Error::new(
@@ -425,6 +439,7 @@ mod tests {
                 &vite(),
                 "yerd-site-process:app/vite:7",
                 Path::new("/d/bin"),
+                Path::new("/d/bin"),
                 &plan,
             )
             .unwrap();
@@ -481,6 +496,7 @@ mod tests {
             Path::new("/srv/app"),
             &vite(),
             "m",
+            Path::new("/d/bin"),
             Path::new("/d/bin"),
             &plan,
         )
@@ -566,6 +582,101 @@ mod tests {
         }
     }
 
+    #[test]
+    fn path_append_table() {
+        let shim = Path::new("/d/bin");
+        let cases: &[(&str, Option<&str>, &str)] = &[
+            (
+                "cargo bin given",
+                Some("/home/u/.cargo/bin"),
+                "/home/u/.cargo/bin",
+            ),
+            ("no cargo bin", None, "/d/bin"),
+            ("home with a colon", Some("/home/a:b/.cargo/bin"), "/d/bin"),
+        ];
+        for (name, cargo, want) in cases {
+            assert_eq!(
+                path_append(cargo.map(Path::new), shim),
+                Path::new(want),
+                "{name}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn build_command_sets_the_path_append_env() {
+        let shell = LaunchShell {
+            path: "/bin/sh".to_owned(),
+            interactive: false,
+        };
+        let cases: &[(Option<&str>, &str)] = &[
+            (Some("/home/u/.cargo/bin"), "/home/u/.cargo/bin"),
+            (None, "/d/bin"),
+            (Some("/home/a:b/.cargo/bin"), "/d/bin"),
+        ];
+        for (cargo, want) in cases {
+            let shim = Path::new("/d/bin");
+            let cmd = build_command(
+                &shell,
+                Path::new("/srv/app"),
+                &vite(),
+                "m",
+                shim,
+                path_append(cargo.map(Path::new), shim),
+                &ChildEnvPlan::default(),
+            )
+            .unwrap();
+            let got = cmd
+                .get_envs()
+                .find(|(k, _)| *k == "YERD_PATH_APPEND")
+                .and_then(|(_, v)| v)
+                .map(|v| v.to_string_lossy().into_owned());
+            assert_eq!(got.as_deref(), Some(*want), "{cargo:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn launched_path_is_shim_then_login_path_then_cargo_bin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("app");
+        std::fs::create_dir_all(&root).unwrap();
+        let shim = tmp.path().join("shims");
+        let cargo = tmp.path().join("cargo-bin");
+        let process = SiteProcess::new(
+            "path",
+            "printf %s \"$PATH\"",
+            None,
+            ProcessKind::Run,
+            ProcessMode::OnRequest,
+            None,
+            StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        let mut cmd = build_command(
+            &LaunchShell {
+                path: "/bin/sh".to_owned(),
+                interactive: false,
+            },
+            &root,
+            &process,
+            "m",
+            &shim,
+            &cargo,
+            &ChildEnvPlan::default(),
+        )
+        .unwrap();
+        cmd.env("PATH", "/usr/bin:/bin");
+        let out = cmd.output().unwrap();
+        let path = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
+            path,
+            format!("{}:/usr/bin:/bin:{}", shim.display(), cargo.display())
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn build_command_rejects_a_relative_site_root() {
@@ -579,6 +690,7 @@ mod tests {
                 Path::new(root),
                 &vite(),
                 "m",
+                Path::new("/d/bin"),
                 Path::new("/d/bin"),
                 &ChildEnvPlan::default(),
             )

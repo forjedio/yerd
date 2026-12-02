@@ -44,7 +44,15 @@ export interface Site {
 }
 
 /** crates/yerd-core/src/detect.rs - SiteFramework. */
-export type SiteFramework = "laravel" | "wordpress" | "symfony" | "statamic" | "craft" | "drupal" | "other";
+export type SiteFramework =
+  | "laravel"
+  | "laravel_rust"
+  | "wordpress"
+  | "symfony"
+  | "statamic"
+  | "craft"
+  | "drupal"
+  | "other";
 
 /**
  * One entry in `Response::Sites` - `Site` plus a WordPress-detection flag
@@ -906,6 +914,19 @@ export interface SiteProcessDefaultsState {
   built_in: SiteProcessDefaults;
 }
 
+/** A Laravel Rust site's serving state (mirrors `yerd_ipc::LaravelRustStatus`). */
+export interface LaravelRustStatus {
+  site: string;
+  /** The loopback port Yerd proxies the site to. */
+  port: number;
+  /** Whether the site has the Yerd-managed `laravel-rust` process. */
+  managed: boolean;
+  /** The command that serves the site on its port when run by hand. */
+  manual_command: string;
+  /** Present when `src/app.rs` has no `trust_proxies` call: the line to add. */
+  trust_proxies_hint?: string;
+}
+
 /**
  * Response is internally tagged on `type`. The bridge returns the decoded
  * Response directly; helpers below narrow it. A `Response::Error` is converted
@@ -924,6 +945,7 @@ export type Response =
   | { type: "site_processes"; sites: SiteProcessesEntry[] }
   | { type: "site_process_logs"; lines: string[] }
   | ({ type: "site_process_defaults" } & SiteProcessDefaultsState)
+  | { type: "laravel_rust_status"; status: LaravelRustStatus }
   | {
       type: "info";
       dns_addr: string;

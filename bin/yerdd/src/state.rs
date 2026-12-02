@@ -288,6 +288,10 @@ pub struct DaemonState {
     /// framework, recognised sites only), refreshed on the same router-rebuild
     /// hook as `wordpress_sites`.
     pub framework_sites: Arc<RwLock<HashMap<String, yerd_core::SiteFramework>>>,
+    /// Loopback port of each routed Laravel Rust site (site name → port),
+    /// published with `framework_sites` from the `[laravel_rust]` config table
+    /// (see [`crate::laravel_rust`]).
+    pub laravel_rust_ports: Arc<RwLock<HashMap<String, u16>>>,
     /// Favourite (starred) site names, lowercased: a copy of the config's
     /// `[favourites]` refreshed after each `SetSiteFavourite` save, so
     /// `ListSites` never takes the config mutex.

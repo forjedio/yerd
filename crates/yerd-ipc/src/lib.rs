@@ -61,8 +61,8 @@ pub use network::{EffectiveProxy, NetworkSettings, NetworkTestResult};
 pub use node::{NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry};
 pub use request::Request;
 pub use response::{
-    ErrorCode, PhpExtInfo, PhpUpdate, ProxyEntry, ProxyRuleEntry, Response, ResponseHeaderEntry,
-    RouteRuleEntry, SiteEntry, WordPressAdminUser,
+    ErrorCode, LaravelRustStatus, PhpExtInfo, PhpUpdate, ProxyEntry, ProxyRuleEntry, Response,
+    ResponseHeaderEntry, RouteRuleEntry, SiteEntry, WordPressAdminUser,
 };
 pub use site_process::{
     ProcessRunState, ProjectProcesses, SiteProcessDefaultField, SiteProcessDefaults,

@@ -255,6 +255,14 @@ pub enum ValidateErrorReason {
     /// A `[site_processes.linked.<name>]` key names a linked site that does not
     /// exist; its processes would silently never run.
     SiteProcessUnknownSite,
+    /// A `[laravel_rust.linked.<name>]` key names a linked site that does not
+    /// exist.
+    LaravelRustUnknownSite,
+    /// A `[laravel_rust]` port is zero.
+    LaravelRustPortZero,
+    /// Two `[laravel_rust]` entries share a port, so both sites would be
+    /// forwarded to the same app.
+    LaravelRustDuplicatePort,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -340,6 +348,11 @@ impl fmt::Display for ValidateErrorReason {
             Self::SiteProcessUnknownSite => {
                 "a site process references a linked site that does not exist"
             }
+            Self::LaravelRustUnknownSite => {
+                "a laravel_rust port references a linked site that does not exist"
+            }
+            Self::LaravelRustPortZero => "a laravel_rust port must be non-zero",
+            Self::LaravelRustDuplicatePort => "two laravel_rust sites share a port",
         };
         f.write_str(msg)
     }
@@ -429,6 +442,9 @@ mod tests {
             ValidateErrorReason::ProxyTargetLoop,
             ValidateErrorReason::ProxyRuleUnknownSite,
             ValidateErrorReason::InsightsThresholdInvalid,
+            ValidateErrorReason::LaravelRustUnknownSite,
+            ValidateErrorReason::LaravelRustPortZero,
+            ValidateErrorReason::LaravelRustDuplicatePort,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");

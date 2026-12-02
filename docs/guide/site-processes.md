@@ -6,6 +6,9 @@ processes let Yerd run those commands for you. Each one belongs to a site, start
 when you open that site, and stops again once you have left it alone for a
 while, so a project you are not working on costs no memory or CPU.
 
+A [Laravel Rust](./laravel-rust) site gets its server process, `laravel-rust`,
+added automatically; you don't need to add it here.
+
 ```sh
 yerd processes add acme-shop vite "npm run dev" --ready file:public/hot
 yerd processes add acme-shop horizon "php artisan horizon"
@@ -40,6 +43,12 @@ When an on-request site is cold, the first browser page load starts its
 processes and shows a loading page until they are ready. The page polls quietly
 in the background and carries on to your page by itself, so there is nothing to
 click.
+
+**Show output** on the page expands a live view of what the site's on-request
+processes have printed since they started (the last 200 lines of each, labelled
+with the process name when there are several). It follows the newest line as it
+arrives, unless you scroll up to read something. The panel only appears on this
+machine: LAN devices and share visitors never see process output.
 
 <ThemedImage light="/images/site-process-loading-light.png" dark="/images/site-process-loading-dark.png" alt="The loading page for acme-shop.test: the Yerd logo inside a spinning ring, 'Starting acme-shop.test', a 'Starting processes 0:04' status pill, and a 'Why am I seeing this?' section explaining that the site's processes start on the first request and stop when idle" />
 

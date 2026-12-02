@@ -43,6 +43,7 @@ pub fn gather_project_signals(project_root: &Path) -> ProjectSignals {
     let mut signals = ProjectSignals::default();
 
     gather_composer_requires(project_root, &mut signals);
+    gather_cargo_dependencies(project_root, &mut signals);
 
     for marker in ROOT_MARKERS {
         if project_root.join(marker).exists() {
@@ -77,6 +78,38 @@ fn gather_composer_requires(project_root: &Path, signals: &mut ProjectSignals) {
             signals.composer_requires.insert(key.to_ascii_lowercase());
         }
     }
+}
+
+/// Collect the crate names of `project_root/Cargo.toml`'s `[dependencies]`
+/// into `signals` (see [`cargo_dependency_names`]). Best-effort: a missing
+/// file contributes nothing.
+fn gather_cargo_dependencies(project_root: &Path, signals: &mut ProjectSignals) {
+    let Ok(text) = std::fs::read_to_string(project_root.join("Cargo.toml")) else {
+        return;
+    };
+    signals
+        .cargo_dependencies
+        .extend(cargo_dependency_names(&text));
+}
+
+/// The lowercased crate names a `Cargo.toml` lists under `[dependencies]`: a
+/// renamed dependency's `package`, otherwise its key. Malformed TOML yields
+/// none.
+fn cargo_dependency_names(manifest: &str) -> Vec<String> {
+    let Ok(table) = manifest.parse::<toml::Table>() else {
+        return Vec::new();
+    };
+    let Some(deps) = table.get("dependencies").and_then(toml::Value::as_table) else {
+        return Vec::new();
+    };
+    deps.iter()
+        .map(|(key, spec)| {
+            spec.get("package")
+                .and_then(toml::Value::as_str)
+                .unwrap_or(key)
+                .to_ascii_lowercase()
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -120,6 +153,59 @@ mod tests {
         let d = detect(&sig);
         assert_eq!(d.subpath, PathBuf::from("public"));
         assert!(d.resolved);
+    }
+
+    #[test]
+    fn cargo_dependency_names_table() {
+        let cases: &[(&str, &str, &[&str])] = &[
+            (
+                "inline table dependency",
+                "[package]\nname = \"app\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\" }\nSerde = \"1\"\n",
+                &["laravel-rust", "serde"],
+            ),
+            (
+                "dotted dependency table",
+                "[dependencies.laravel-rust]\nversion = \"0.1\"\n",
+                &["laravel-rust"],
+            ),
+            (
+                "renamed dependency uses its package",
+                "[dependencies]\nlaravel_rust = { package = \"laravel-rust\", version = \"0.1\" }\n",
+                &["laravel-rust"],
+            ),
+            (
+                "renamed dotted dependency",
+                "[dependencies.framework]\npackage = \"Laravel-Rust\"\nversion = \"0.1\"\n",
+                &["laravel-rust"],
+            ),
+            ("malformed file", "[dependencies\nlaravel-rust = ", &[]),
+            (
+                "dev dependency only",
+                "[dev-dependencies]\nlaravel-rust = \"0.1\"\n",
+                &[],
+            ),
+        ];
+        for (name, manifest, want) in cases {
+            let mut got = cargo_dependency_names(manifest);
+            got.sort();
+            assert_eq!(got, *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn cargo_dependencies_are_read_from_the_manifest() {
+        let dir = TempDir::new().unwrap();
+        assert!(gather_project_signals(dir.path())
+            .cargo_dependencies
+            .is_empty());
+        fs::write(
+            dir.path().join("Cargo.toml"),
+            "[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        assert!(gather_project_signals(dir.path())
+            .cargo_dependencies
+            .contains("laravel-rust"));
     }
 
     #[test]

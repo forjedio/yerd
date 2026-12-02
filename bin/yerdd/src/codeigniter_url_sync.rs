@@ -65,7 +65,7 @@ pub async fn sync_base_url(site: &Site, state: &DaemonState) -> UrlSyncOutcome {
 /// the original's permissions, then rename it over the target (resolving a
 /// symlinked `.env` first so the link survives). On failure the original is
 /// untouched and the temporary file is removed.
-async fn replace_file(path: &Path, contents: &str) -> std::io::Result<()> {
+pub(crate) async fn replace_file(path: &Path, contents: &str) -> std::io::Result<()> {
     let target = tokio::fs::canonicalize(path).await?;
     let permissions = tokio::fs::metadata(&target).await?.permissions();
     let mut tmp_name = target.file_name().unwrap_or_default().to_os_string();
@@ -89,7 +89,7 @@ async fn replace_file(path: &Path, contents: &str) -> std::io::Result<()> {
 /// its primary FQDN routes to a different site (a shadowed apex leaves it
 /// wildcard-only): no concrete host reaches it, so the `.env` is left alone.
 /// Same guard as `tunnel::resolve_site`.
-fn advertised_host(router: &SiteRouter, name: &str) -> Option<(String, bool)> {
+pub(crate) fn advertised_host(router: &SiteRouter, name: &str) -> Option<(String, bool)> {
     let secure = router.get(name)?.secure();
     let host = router.primary_fqdn(name);
     (router.resolve(&host).map(Site::name) == Some(name)).then_some((host, secure))
