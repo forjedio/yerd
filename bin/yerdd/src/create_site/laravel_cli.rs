@@ -167,7 +167,13 @@ async fn probe(bin: &Path, proxy_plan: &yerd_core::network::ChildEnvPlan) -> Res
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     crate::network::apply_plan(&mut cmd, proxy_plan);
-    let out = match tokio::time::timeout(PROBE_TIMEOUT, cmd.output()).await {
+    let run = async {
+        spawn_retrying_busy(&mut cmd)
+            .await?
+            .wait_with_output()
+            .await
+    };
+    let out = match tokio::time::timeout(PROBE_TIMEOUT, run).await {
         Ok(Ok(out)) => out,
         Ok(Err(e)) => {
             return Err(ToolError::Io(format!(
@@ -189,6 +195,38 @@ async fn probe(bin: &Path, proxy_plan: &yerd_core::network::ChildEnvPlan) -> Res
         "the downloaded Laravel CLI failed its --version check: {}",
         stderr.trim()
     )))
+}
+
+/// Spawn `cmd`, retrying while Linux reports `ETXTBSY`. The CLI is run
+/// straight after it is written, and a fork on another daemon thread can
+/// briefly inherit the writer's fd until that child execs; the same race
+/// `yerd_supervise` handles for site processes.
+async fn spawn_retrying_busy(
+    cmd: &mut tokio::process::Command,
+) -> std::io::Result<tokio::process::Child> {
+    const ATTEMPTS: u32 = 20;
+    let mut attempt = 1;
+    loop {
+        match cmd.spawn() {
+            Err(e) if is_text_file_busy(&e) && attempt < ATTEMPTS => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Whether `e` is `ETXTBSY`, matched on the raw errno to stay within the
+/// MSRV clippy checks against (`ErrorKind::ExecutableFileBusy` is 1.83).
+#[cfg(unix)]
+fn is_text_file_busy(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(nix::libc::ETXTBSY)
+}
+
+#[cfg(not(unix))]
+fn is_text_file_busy(_e: &std::io::Error) -> bool {
+    false
 }
 
 fn remove_dir_if_present(dir: &Path) -> Result<(), ToolError> {
@@ -386,6 +424,35 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, ToolError::Unpack(_)), "{err}");
         t.nothing_left();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spawn_retrying_busy_waits_for_a_writer_to_close() {
+        use std::os::unix::fs::OpenOptionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bin = tmp.path().join("busy");
+        let mut writer = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o755)
+            .open(&bin)
+            .unwrap();
+        std::io::Write::write_all(&mut writer, b"#!/bin/sh\nexit 0\n").unwrap();
+        let closer = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            drop(writer);
+        });
+        let mut cmd = tokio::process::Command::new(&bin);
+        let status = spawn_retrying_busy(&mut cmd)
+            .await
+            .unwrap()
+            .wait()
+            .await
+            .unwrap();
+        assert!(status.success());
+        closer.await.unwrap();
     }
 
     #[cfg(unix)]

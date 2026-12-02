@@ -59,7 +59,9 @@ cannot be read.
 
 `yerd laravel-rust new <NAME>` runs `laravel new <NAME> --rust` in the target
 folder, wires the app to the chosen database, runs `laravel migrate`, and
-registers the site. It prints the job's log as it runs.
+registers the site. It prints the job's log as it runs. `<NAME>` is the app and
+site name: a letter, then letters, digits or `-`; it is lowercased, so `Blog`
+creates `blog`. The build and migrate steps each get up to an hour.
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -77,8 +79,10 @@ $ laravel migrate --no-interaction
 serving http://storefront.test
 ```
 
-`--json` prints one object, `{"state", "log", "error"}`, when the job ends. The
-command exits `0` when the site is created and `1` when the job fails.
+`--json` prints one object, `{"state", "log", "error"}`, when the job ends, and
+the same shape when the folder can't be resolved. The command exits `0` when the
+site is created, `1` when the job fails and `2` when the folder can't be
+resolved.
 
 ## Errors
 
@@ -89,6 +93,7 @@ command exits `0` when the site is created and `1` when the job fails.
 | An invalid site name | Usage error (exit code `2`), before contacting the daemon. |
 | `new` with a name that doesn't start with a letter, or uses characters other than letters, digits and `-` | "Laravel Rust app names must start with a letter ..." |
 | `new` with Rust missing or older than 1.99 | "Laravel Rust needs Rust 1.99 or newer (found `<version>`): run `rustup update stable`" (or how to install rustup). |
+| `new` when `rustc` is there but won't run (rustup with no default toolchain, or a pinned toolchain that isn't installed) | "rustc didn't run (`<rustc's message>`): run `rustup default stable` or install the toolchain it names". |
 | `new` with `postgres`/`mysql` when a database with the site's name already exists | The database error; nothing is created. |
 | `new` with a name a site already uses, or a non-empty target folder | "a site named ... already exists" or "... already exists and is not empty". |
 

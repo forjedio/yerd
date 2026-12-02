@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   ChevronsUpDown,
-  CircleCheck,
   Cog,
   Feather,
   Folder,
@@ -126,20 +125,17 @@ async function changeLocation(value: string): Promise<void> {
         :aria-pressed="starter === t.id"
         :class="
           cn(
-            'flex h-[58px] min-w-0 items-center gap-2.5 rounded-[10px] border px-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            'flex min-w-0 flex-col items-start gap-2 rounded-[10px] border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
             starter === t.id ? 'border-brand bg-brand/10 ring-1 ring-brand' : 'bg-background hover:border-brand/40',
           )
         "
         @click="starter = t.id"
       >
-        <span :class="cn('flex size-8 shrink-0 items-center justify-center rounded-lg', t.tone)">
+        <span :class="cn('flex size-7 shrink-0 items-center justify-center rounded-lg', t.tone)">
           <component :is="t.icon" class="size-4" aria-hidden="true" />
         </span>
-        <span class="min-w-0">
-          <span class="flex items-center gap-1.5 text-sm font-semibold">
-            {{ t.label }}
-            <CircleCheck v-if="starter === t.id" class="size-3.5 text-brand" aria-hidden="true" />
-          </span>
+        <span class="w-full min-w-0">
+          <span class="block truncate whitespace-nowrap text-sm font-semibold">{{ t.label }}</span>
           <span class="block truncate text-[11px] text-muted-foreground">{{ t.hint }}</span>
         </span>
       </button>

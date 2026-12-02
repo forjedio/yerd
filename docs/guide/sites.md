@@ -84,7 +84,7 @@ Beyond registering folders you already have, the app can **scaffold a brand-new 
 
 <ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="The New site dialog's Project step with Laravel selected, the project name storefront, the ~/Sites location, PHP 8.4 and HTTPS on" />
 
-**Next** checks the starter's toolchain. If something is missing, a **Missing tools** step lists each tool and **Install missing tools** installs them (once, without touching your shell profile), then continues to **Options**. Tools you already have [installed externally](./tooling#external-tools), such as a global Composer, count.
+**Next** checks the starter's toolchain. If something is missing, a **Missing tools** step lists each tool and **Install missing tools** installs them (once, without touching your shell profile; rustup, needed for Laravel Rust, is the exception and adds `~/.cargo/bin` to it), then continues to **Options**. Tools you already have [installed externally](./tooling#external-tools), such as a global Composer, count.
 
 **Create site** switches the dialog to a progress view: each phase ticks off with the installer's latest output under the running one, and **Hide log** / **Show log** toggles the full log. You can close the dialog, or leave the Sites page, while it runs - creation keeps going in the background, shows in the sidebar's activity indicator, and a notification announces when it finishes or fails - and reopening **New site** shows its progress. Only one site is created at a time. Likewise, closing the dialog while **Install missing tools** runs leaves the install going, and reopening shows it. When it's done, the dialog shows the URL and a summary, with **Open in editor**, **Finder** and **Open site**. If it fails, **Back** returns to Options with your choices kept.
 
@@ -144,7 +144,11 @@ Yerd provisions the database as part of creating the site, installing/starting t
 Creating a Laravel Rust site needs **rustup** with **Rust 1.99 or newer**. Yerd installs Node when it's missing and downloads the Laravel CLI on first use.
 :::
 
-**Options** for Laravel Rust is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**, the last two using Yerd's service and a database named after the site. The name must start with a letter. The phases are **Preflight → Provisioning database → Scaffolding → Configuring → Migrating → Registering with Yerd → Ready**. See [Create a new Laravel Rust site](./laravel-rust#create-a-new-laravel-rust-site).
+Pick **Laravel Rust** under **Start from**. The Project step drops the PHP picker, since the app runs its own server, and the name must start with a letter and use only letters, digits and `-`.
+
+<ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel Rust tile selected, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+
+**Options** for Laravel Rust is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**, the last two using Yerd's service and a database named after the site. The phases are **Preflight → Provisioning database** (PostgreSQL and MySQL only) **→ Scaffolding → Configuring → Migrating → Registering with Yerd → Ready**. The full walkthrough, with what each step does, is in [Create a new Laravel Rust site](./laravel-rust#create-a-new-laravel-rust-site).
 
 ### CodeIgniter, CakePHP and Slim
 
