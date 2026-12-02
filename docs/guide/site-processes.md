@@ -6,6 +6,9 @@ processes let Yerd run those commands for you. Each one belongs to a site, start
 when you open that site, and stops again once you have left it alone for a
 while, so a project you are not working on costs no memory or CPU.
 
+A [Laravel Rust](./laravel-rust) site gets its server process, `laravel-rust`,
+added automatically; you don't need to add it here.
+
 ```sh
 yerd processes add acme-shop vite "npm run dev" --ready file:public/hot
 yerd processes add acme-shop horizon "php artisan horizon"

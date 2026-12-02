@@ -25,6 +25,8 @@ per-site preferences: see [Node.js](./node).
 | zrok | `zrok` | `zrok2` | github.com/openziti/zrok |
 | rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (official `rustup-init`, installs to `~/.cargo`) |
 
+rustup provides the `cargo` that [Laravel Rust](./laravel-rust) sites build with.
+
 ::: tip Why bundle these?
 A fresh machine that has Yerd shouldn't also need Homebrew, `nvm`, or a global
 Composer just to run a Laravel app with a Vite front-end. Yerd keeps these tools

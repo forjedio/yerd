@@ -9,6 +9,10 @@ You register sites two ways:
 
 Both route identically; only the registration differs.
 
+A [Laravel Rust](./laravel-rust) project is a site too, but it has no PHP version or
+web root: Yerd forwards its requests to the app's own server and runs that server
+for you.
+
 ## In the desktop app
 
 The **Sites** page (under **Environment** in the sidebar) is the home base for managing your sites. It lists every `.test` site in grouped sections beside an inspector for the selected site, with **Park folder**, **New group** and **New site** in the toolbar. Most day-to-day site work happens here without touching the terminal.

@@ -19,6 +19,14 @@ A renamed dependency (`framework = { package = "laravel-rust", ... }`) counts
 too. A dependency declared only through `[workspace.dependencies]` is not
 detected.
 
+In the desktop app, select the site on the **Sites** page. The inspector shows the
+framework as **Laravel Rust** and hides the PHP-only settings. Its **Laravel Rust**
+card shows the address Yerd forwards to, the **Run with Yerd** switch, and a
+warning when the app doesn't trust Yerd's proxy yet (see
+[Trusting Yerd's proxy headers](#trusting-yerd-s-proxy-headers)).
+
+<ThemedImage light="/images/laravel-rust-site-light.png" dark="/images/laravel-rust-site-dark.png" alt="The Sites page with storefront.test selected: the list labels it Laravel Rust with no PHP version, and the inspector shows Framework 'Laravel Rust, served by its own server', then a Laravel Rust card with the address 127.0.0.1:8100, the Run with Yerd switch turned on, and a 'Proxy not trusted' warning with the trust_proxies line to copy" />
+
 ## The port
 
 Each Laravel Rust site gets its own loopback port from the range `8100`-`8999`.
@@ -85,6 +93,12 @@ nothing listens on the port. Yerd shows the self-refreshing loading page to a
 browser in that gap, and a `503` with `Retry-After` to anything else, instead of
 an error, and carries on to your page once the app is back.
 
+<ThemedImage light="/images/laravel-rust-loading-light.png" dark="/images/laravel-rust-loading-dark.png" alt="The loading page for storefront.test: 'Starting processes 1:05', with Show output expanded to a panel of the current run's output: the server's cargo build compiling crates, labelled [server], and the Vite dev server's ready lines, labelled [vite]" />
+
+The output panel follows the newest line as it arrives, unless you scroll up to
+read something. It shows only on requests from this machine: a phone on your LAN
+or a visitor to a shared link sees the loading page without it.
+
 The loading page also appears when you run the app yourself and it is not
 running. If it never goes away, check the build output:
 
@@ -118,9 +132,9 @@ Yerd never edits your source.
 ## APP_URL
 
 When the site's `.env` has an active `APP_URL=` line, Yerd keeps it in step with
-the site's address: turning HTTPS on or off, changing the primary domain, or
-turning **Run with Yerd** on rewrites it to `https://my-app.test` (or the
-current scheme and domain). A commented-out or missing `APP_URL` is left alone.
+the site's address: Yerd first detecting the site, turning HTTPS on or off,
+changing the primary domain, or turning **Run with Yerd** on rewrites it to
+`https://my-app.test` (or the current scheme and domain). A commented-out or missing `APP_URL` is left alone.
 
 ## Good to know
 
