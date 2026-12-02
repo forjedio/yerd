@@ -96,8 +96,11 @@ before registering fails or is cancelled, Yerd removes the new folder and drops
 a database it created. Yerd refuses to create into a folder that already has
 files in it. An existing empty folder is replaced: it is removed before the
 Laravel CLI recreates it, and is not put back if the create fails. The Laravel
-CLI keeps a small update
-check cache in `~/.laravel/latest-version`.
+CLI may keep a small update check cache in `~/.laravel/`.
+
+With the CLI, Ctrl-C cancels the create the same way: Yerd stops the build,
+removes the new folder and drops a database it created. Press Ctrl-C again to
+stop waiting for that.
 
 ## Detection
 

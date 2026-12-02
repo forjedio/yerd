@@ -513,6 +513,8 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
     };
     let mut cursor = 0u64;
     let mut collected: Vec<String> = Vec::new();
+    let mut last_line: Option<String> = None;
+    let mut cancel_sent = false;
     loop {
         let poll = Request::JobStatus {
             job_id: job_id.clone(),
@@ -544,15 +546,30 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
             for line in &log {
                 println!("{line}");
             }
+            if let Some(line) = log.last() {
+                last_line = Some(line.clone());
+            }
         }
         if state == JobState::Running {
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_millis(400)) => {}
+                interrupted = tokio::signal::ctrl_c() => {
+                    if interrupted.is_err() || cancel_sent {
+                        return ExitCode::from(130);
+                    }
+                    cancel_sent = true;
+                    eprintln!("yerd: cancelling the {what} (Ctrl-C again to stop waiting)");
+                    let _ = transport::exchange(&Request::JobCancel { job_id: job_id.clone() }).await;
+                }
+            }
             continue;
         }
         if json {
             println!("{}", summary_json(state, &collected, error.as_deref()));
         } else if let Some(e) = &error {
-            eprintln!("yerd: {e}");
+            if !already_logged(last_line.as_deref(), e) {
+                eprintln!("yerd: {e}");
+            }
         } else if state == JobState::Cancelled {
             eprintln!("yerd: {what} cancelled");
         }
@@ -562,6 +579,12 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
             ExitCode::from(1)
         };
     }
+}
+
+/// Whether the job log's last line already reported `error`, as jobs push
+/// `error: <message>` before they fail, so it isn't printed twice.
+fn already_logged(last_line: Option<&str>, error: &str) -> bool {
+    last_line.and_then(|l| l.strip_prefix("error: ")) == Some(error)
 }
 
 /// The `--json` summary of a finished apply job.
@@ -754,6 +777,19 @@ mod tests {
                 trust_processes: None,
             }
         );
+    }
+
+    #[test]
+    fn already_logged_matches_only_the_jobs_own_error_line() {
+        let cases: &[(Option<&str>, &str, bool)] = &[
+            (Some("error: boom"), "boom", true),
+            (Some("error: boom"), "other", false),
+            (Some("boom"), "boom", false),
+            (None, "boom", false),
+        ];
+        for (last, error, want) in cases {
+            assert_eq!(already_logged(*last, error), *want, "{last:?} {error}");
+        }
     }
 
     #[test]

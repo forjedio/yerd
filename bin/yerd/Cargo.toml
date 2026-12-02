@@ -25,7 +25,7 @@ yerd-update    = { path = "../../crates/yerd-update" }
 yerd-service-ctl = { path = "../../crates/yerd-service-ctl" }
 yerd-services  = { path = "../../crates/yerd-services" }
 clap           = { workspace = true }
-tokio          = { workspace = true, features = ["rt", "io-util", "net", "time"] }
+tokio          = { workspace = true, features = ["rt", "io-util", "net", "time", "signal", "macros"] }
 interprocess   = { workspace = true }
 serde_json     = { workspace = true }
 thiserror      = { workspace = true }
