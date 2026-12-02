@@ -5,15 +5,18 @@
 //! *and* every filesystem-watcher tick, so without a cache an unrelated
 //! `yerd use`/`yerd secure` would re-read every project. This cache keys the
 //! gathered [`ProjectSignals`] on a cheap freshness
-//! stamp - the newest of the project-root dir, `composer.json`, `Cargo.toml`
-//! and `bin/` dir mtimes - so a rescan that finds nothing changed reuses the previous result
-//! after a few `stat`s.
+//! stamp - the mtimes of the project-root dir, `composer.json`, `Cargo.toml`
+//! and `bin/` dir, each `None` when missing - so a rescan that finds nothing
+//! changed reuses the previous result after a few `stat`s.
 //!
 //! The stamp captures the ways a project's signals can change: adding or
 //! removing a top-level entry (e.g. cloning in `public/`) bumps the directory
 //! mtime; editing `composer.json` or `Cargo.toml` in place bumps that file's
 //! mtime; adding a
-//! nested marker such as `bin/console` bumps the `bin/` dir mtime.
+//! nested marker such as `bin/console` bumps the `bin/` dir mtime. Keeping
+//! each mtime (rather than only the newest) means a file appearing or
+//! vanishing always changes the stamp, even within one tick of the
+//! filesystem's coarse timestamp clock.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,7 +32,7 @@ use yerd_platform::gather_project_signals;
 /// map lookup/insert with no `.await`; `scan_sites` is synchronous.
 #[derive(Default)]
 pub struct DetectCache {
-    inner: Mutex<HashMap<PathBuf, (SystemTime, ProjectSignals)>>,
+    inner: Mutex<HashMap<PathBuf, (Stamp, ProjectSignals)>>,
 }
 
 impl DetectCache {
@@ -65,7 +68,7 @@ impl DetectCache {
     /// Lock helper that recovers from a poisoned mutex rather than panicking
     /// (the crate forbids `unwrap`/`expect`). A poisoned detection cache is
     /// harmless - the worst case is stale-but-valid signals.
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, (SystemTime, ProjectSignals)>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, (Stamp, ProjectSignals)>> {
         match self.inner.lock() {
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),
@@ -73,19 +76,21 @@ impl DetectCache {
     }
 }
 
-/// The newest of the project-root dir, `composer.json`, `Cargo.toml` and
-/// `bin/` dir mtimes,
-/// or `None` if none is stat-able (forces a fresh, uncached detection).
-fn freshness_stamp(root: &Path) -> Option<SystemTime> {
-    [
-        root.to_path_buf(),
-        root.join("composer.json"),
-        root.join("Cargo.toml"),
-        root.join("bin"),
-    ]
-    .iter()
-    .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
-    .max()
+/// The mtimes of the project-root dir, `composer.json`, `Cargo.toml` and
+/// `bin/` dir, each `None` when missing.
+type Stamp = [Option<SystemTime>; 4];
+
+/// The project's [`Stamp`], or `None` if nothing is stat-able (forces a
+/// fresh, uncached detection).
+fn freshness_stamp(root: &Path) -> Option<Stamp> {
+    let mtime = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let stamp = [
+        mtime(root.to_path_buf()),
+        mtime(root.join("composer.json")),
+        mtime(root.join("Cargo.toml")),
+        mtime(root.join("bin")),
+    ];
+    stamp.iter().any(Option::is_some).then_some(stamp)
 }
 
 #[cfg(test)]
@@ -174,6 +179,24 @@ mod tests {
             yerd_core::detect_framework(&sig),
             Some(yerd_core::SiteFramework::LaravelRust)
         );
+    }
+
+    #[test]
+    fn a_manifest_appearing_in_the_same_tick_refreshes_cached_signals() {
+        let dir = TempDir::new().unwrap();
+        let past = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        let pin = |p: &Path| fs::File::open(p).unwrap().set_modified(past).unwrap();
+        pin(dir.path());
+        let cache = DetectCache::new();
+        assert!(cache.signals(dir.path()).cargo_dependencies.is_empty());
+        let manifest = dir.path().join("Cargo.toml");
+        fs::write(&manifest, b"[dependencies]\nlaravel-rust = \"0.1\"\n").unwrap();
+        pin(&manifest);
+        pin(dir.path());
+        assert!(cache
+            .signals(dir.path())
+            .cargo_dependencies
+            .contains("laravel-rust"));
     }
 
     #[test]
