@@ -57,6 +57,18 @@ describe("SiteLaravelRustCard", () => {
     expect(clipboardWriteText).toHaveBeenCalledWith(COMMAND);
   });
 
+  it("offers a retry when the first status load fails", async () => {
+    laravelRustStatus.mockRejectedValueOnce(new Error("daemon not running"));
+    const w = await mountCard();
+    expect(toastError).toHaveBeenCalledWith("Could not load Laravel Rust status", "daemon not running");
+    expect(w.get('[data-testid="laravel-rust-error"]').text()).toContain("daemon not running");
+    await w.get('[data-testid="laravel-rust-error"] button').trigger("click");
+    await flushPromises();
+    expect(laravelRustStatus).toHaveBeenCalledTimes(2);
+    expect(w.find('[data-testid="laravel-rust-error"]').exists()).toBe(false);
+    expect(w.get('[data-testid="laravel-rust-address"]').text()).toBe("127.0.0.1:8100");
+  });
+
   it("hides the manual command when Yerd manages the process", async () => {
     laravelRustStatus.mockResolvedValue(status({ managed: true }));
     const w = await mountCard();

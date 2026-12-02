@@ -323,30 +323,26 @@ pub async fn sync_app_url(site: &Site, state: &DaemonState) -> UrlSyncOutcome {
     UrlSyncOutcome::Done
 }
 
-/// Replace the first active `APP_URL=` line with `APP_URL=<url>`. Pure: `None`
-/// when there is no active line or it already matches.
+/// Replace the first active `APP_URL=` line with `APP_URL=<url>`, keeping
+/// every line ending as it was (CRLF or LF, and a missing final newline).
+/// Pure: `None` when there is no active line or it already matches.
 fn rewrite_app_url(env: &str, url: &str) -> Option<String> {
     let wanted = format!("APP_URL={url}");
+    let mut out = String::with_capacity(env.len() + url.len());
     let mut replaced = false;
     let mut changed = false;
-    let mut lines: Vec<&str> = Vec::new();
-    for line in env.lines() {
+    for segment in env.split_inclusive('\n') {
+        let line = segment.trim_end_matches(['\n', '\r']);
         if !replaced && is_active_app_url(line) {
             replaced = true;
             changed = line.trim() != wanted;
-            lines.push(&wanted);
+            out.push_str(&wanted);
+            out.push_str(segment.get(line.len()..).unwrap_or_default());
         } else {
-            lines.push(line);
+            out.push_str(segment);
         }
     }
-    if !changed {
-        return None;
-    }
-    let mut out = lines.join("\n");
-    if env.ends_with('\n') {
-        out.push('\n');
-    }
-    Some(out)
+    changed.then_some(out)
 }
 
 fn is_active_app_url(line: &str) -> bool {
@@ -731,6 +727,17 @@ mod tests {
                 None,
             ),
             ("empty", "", None),
+            (
+                "crlf endings kept",
+                "APP_NAME=app\r\nAPP_URL=http://app.test\r\nAPP_ENV=local\r\n",
+                Some("APP_NAME=app\r\nAPP_URL=https://app.test\r\nAPP_ENV=local\r\n"),
+            ),
+            (
+                "crlf without a final newline",
+                "APP_NAME=app\r\nAPP_URL=http://app.test",
+                Some("APP_NAME=app\r\nAPP_URL=https://app.test"),
+            ),
+            ("crlf unchanged", "APP_URL=https://app.test\r\n", None),
         ];
         for (label, env, want) in cases {
             assert_eq!(

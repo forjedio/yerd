@@ -15,8 +15,9 @@ serves it with PHP. A new folder in a parked directory is picked up as soon as i
 appears; a linked site, or a parked site Yerd already knows, is re-detected on the
 next site change, rescan or daemon restart.
 
-A dependency declared only through `[workspace.dependencies]`, or renamed with
-`package = "laravel-rust"`, is not detected.
+A renamed dependency (`framework = { package = "laravel-rust", ... }`) counts
+too. A dependency declared only through `[workspace.dependencies]` is not
+detected.
 
 ## The port
 

@@ -2279,12 +2279,17 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
     let default = state.config.lock().await.php.default;
     let (sites_using, total_sites) = {
         let router = state.router.read().await;
-        let using: Vec<String> = router
+        let frameworks = state.framework_sites.read().await;
+        let php_sites: Vec<&yerd_core::Site> = router
+            .iter()
+            .filter(|s| frameworks.get(s.name()) != Some(&yerd_core::SiteFramework::LaravelRust))
+            .collect();
+        let using: Vec<String> = php_sites
             .iter()
             .filter(|s| s.php() == version)
             .map(|s| s.name().to_owned())
             .collect();
-        (using, router.iter().count())
+        (using, php_sites.len())
     };
 
     if !sites_using.is_empty() {
@@ -6201,6 +6206,44 @@ Subject: Captured\r\n\r\nhi\r\n";
                 assert!(message.contains("app"), "{message}");
             }
             other => panic!("expected InvalidPath (in use), got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn uninstall_php_ignores_laravel_rust_sites() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        fake_install(&state.dirs, PhpVersion::new(8, 5));
+        let app_dir = tmp.path().join("rusty");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::write(
+            app_dir.join("Cargo.toml"),
+            "[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "rusty".into(),
+                    path: app_dir,
+                },
+                &state,
+            )
+            .await,
+            Response::Ok
+        ));
+        match dispatch(
+            Request::UninstallPhp {
+                version: PhpVersion::new(8, 5),
+            },
+            &state,
+        )
+        .await
+        {
+            Response::PhpVersions { installed, .. } => {
+                assert!(!installed.contains(&PhpVersion::new(8, 5)), "{installed:?}");
+            }
+            other => panic!("expected PhpVersions, got {other:?}"),
         }
     }
 

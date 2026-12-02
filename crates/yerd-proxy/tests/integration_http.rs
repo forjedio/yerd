@@ -4434,6 +4434,49 @@ async fn app_site_request_reaches_the_app_with_forwarding_headers() {
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
 }
 
+/// A client's `Connection` header can't nominate Yerd's forwarding headers as
+/// hop-by-hop and so strip them before the app sees them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn app_site_keeps_forwarding_headers_a_client_nominates_as_hop_by_hop() {
+    let docroot = tempfile::tempdir().unwrap();
+    let (port, heads) = spawn_app_upstream().await;
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        app_router(docroot.path()),
+        Arc::new(AppResolver { port: Some(port) }),
+    );
+
+    let (status, _, _) = gated_request_with(
+        proxy_addr,
+        "GET",
+        "portal.test",
+        "/",
+        "text/html",
+        &[(
+            "Connection",
+            "x-forwarded-for, x-forwarded-proto, x-forwarded-host",
+        )],
+    )
+    .await;
+    assert_eq!(status, 200);
+    let heads = heads.lock().await.clone();
+    let head = &heads[0];
+    assert!(head.contains("\r\nx-forwarded-proto: http\r\n"), "{head}");
+    assert!(
+        head.contains("\r\nx-forwarded-for: 127.0.0.1\r\n"),
+        "{head}"
+    );
+    assert!(
+        head.contains("\r\nx-forwarded-host: portal.test\r\n"),
+        "{head}"
+    );
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
 /// A WebSocket upgrade to an app site round-trips bytes through the app.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn app_site_websocket_upgrade_round_trips() {

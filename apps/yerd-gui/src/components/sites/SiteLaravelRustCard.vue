@@ -34,6 +34,8 @@ const toast = useToast();
 
 const status = ref<LaravelRustStatus | null>(null);
 const loading = ref(false);
+/** Why the last load failed, so a card that never loaded can offer a retry. */
+const loadError = ref<string | null>(null);
 const toggling = ref(false);
 
 /** Monotonic id of the latest `reload`, so a slow earlier response can't land after a site switch. */
@@ -45,9 +47,15 @@ async function reload(): Promise<void> {
   loading.value = true;
   try {
     const next = await laravelRustStatus(site);
-    if (id === reloadId) status.value = next;
+    if (id === reloadId) {
+      status.value = next;
+      loadError.value = null;
+    }
   } catch (e) {
-    if (id === reloadId) toast.error("Could not load Laravel Rust status", (e as IpcError).message);
+    if (id === reloadId) {
+      loadError.value = (e as IpcError).message;
+      toast.error("Could not load Laravel Rust status", loadError.value);
+    }
   } finally {
     if (id === reloadId) loading.value = false;
   }
@@ -57,6 +65,7 @@ watch(
   () => props.site.name,
   () => {
     status.value = null;
+    loadError.value = null;
     void reload();
   },
   { immediate: true },
@@ -96,6 +105,17 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
       <div v-if="status === null && loading" class="flex h-11 items-center justify-center">
         <Spinner class="size-4" />
       </div>
+      <p
+        v-if="status === null && !loading && loadError !== null"
+        class="flex items-center justify-between gap-4 px-4 py-3 text-xs text-destructive"
+        role="alert"
+        data-testid="laravel-rust-error"
+      >
+        <span class="min-w-0 truncate" :title="loadError">Couldn't load Laravel Rust status: {{ loadError }}</span>
+        <button type="button" class="shrink-0 font-medium text-brand hover:underline" @click="reload">
+          Retry
+        </button>
+      </p>
       <template v-if="status">
         <div :class="ROW">
           <div class="min-w-0">

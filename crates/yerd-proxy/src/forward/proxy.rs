@@ -52,7 +52,9 @@ pub enum Forwarded {
 }
 
 /// Forward `req` to an app on loopback `port` (see [`connect_loopback`]), keeping `Host`, adding
-/// `X-Forwarded-*` and passing WebSocket upgrades through. A refused
+/// `X-Forwarded-*` and passing WebSocket upgrades through. A plain request's
+/// hop-by-hop headers are dropped before the forwarding headers are added, so a
+/// client's `Connection: x-forwarded-for` can't remove Yerd's own. A refused
 /// connection yields [`Forwarded::Refused`]; any other connect failure or a
 /// timeout yields a 502 response.
 pub async fn forward_loopback(
@@ -63,8 +65,11 @@ pub async fn forward_loopback(
     client_host: &str,
 ) -> Result<Forwarded, ProxyError> {
     strip_untrusted_forwarding(req.headers_mut());
-    add_forwarded_headers(req.headers_mut(), peer, https, client_host);
     let is_upgrade = upgrade::is_upgrade(req.headers());
+    if !is_upgrade {
+        upgrade::strip_hop_by_hop_only(req.headers_mut());
+    }
+    add_forwarded_headers(req.headers_mut(), peer, https, client_host);
     let connect = connect_loopback(port);
     let tcp = match tokio::time::timeout(UPSTREAM_CONNECT_TIMEOUT, connect).await {
         Ok(Ok(t)) => t,

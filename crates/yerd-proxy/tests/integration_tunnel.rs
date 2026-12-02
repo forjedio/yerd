@@ -728,7 +728,7 @@ async fn tunnel_never_serves_process_output() {
     let (addr, tx, task) =
         start_gated_tunnel(site("app", root.path().to_path_buf()), resolver.clone()).await;
 
-    for (accept, log) in [("*/*", true), ("text/html", false)] {
+    for (accept, log) in [("*/*", true), ("text/html", true), ("text/html", false)] {
         let stream = TcpStream::connect(addr).await.unwrap();
         let (mut sender, conn) =
             hyper::client::conn::http1::handshake::<_, Empty<Bytes>>(TokioIo::new(stream))
@@ -755,7 +755,7 @@ async fn tunnel_never_serves_process_output() {
         assert!(!body.contains("secret-dsn"), "{body}");
         assert!(!body.contains("id=\"output\""), "{body}");
     }
-    assert_eq!(resolver.seen.lock().unwrap().len(), 2);
+    assert_eq!(resolver.seen.lock().unwrap().len(), 3);
 
     let _ = tx.send(());
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;
