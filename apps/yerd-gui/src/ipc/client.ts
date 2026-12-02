@@ -50,6 +50,7 @@ import type {
   PhpExtInfo,
   PhpVersion,
   PhpVersionsResponse,
+  LaravelRustStatus,
   ProjectConfig,
   ProxyEntry,
   ProxyRuleEntry,
@@ -513,6 +514,22 @@ export async function setSiteProcessDefaults(
     ),
     "set_site_process_defaults",
   );
+}
+
+// ── laravel rust ─────────────────────────────────────────────────────────────
+
+/** Turn Yerd-managed serving of a Laravel Rust site on or off. Throws
+ *  `not_found` for a site that isn't Laravel Rust, and `invalid_path` when
+ *  turning on while another process already waits on the site's port. */
+export async function setLaravelRustServer(site: string, enabled: boolean): Promise<void> {
+  ensureOk(await call<Response>("set_laravel_rust_server", { site, enabled }));
+}
+
+/** A Laravel Rust site's port, managed state, manual command and hint. */
+export async function laravelRustStatus(site: string): Promise<LaravelRustStatus> {
+  const r = ensureOk(await call<Response>("laravel_rust_status", { site }));
+  if (r.type !== "laravel_rust_status") throw new IpcError("unexpected response to laravel_rust_status");
+  return r.status;
 }
 
 // ── php versions ───────────────────────────────────────────────────────────

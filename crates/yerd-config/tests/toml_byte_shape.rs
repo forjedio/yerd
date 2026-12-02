@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 36\n"),
-        "expected first line `version = 36`; got: {s}"
+        s.starts_with("version = 37\n"),
+        "expected first line `version = 37`; got: {s}"
     );
 }
 
@@ -1090,6 +1090,33 @@ fn populated_site_processes_emit_last_with_defaults_omitted() {
     );
     c.site_processes.parked.remove("/srv/empty");
     assert_eq!(Config::from_toml(&s).unwrap(), c);
+}
+
+#[test]
+fn populated_laravel_rust_emits_last() {
+    let mut c = Config::default();
+    c.linked
+        .push(Site::linked("app", "/srv/app", PhpVersion::new(8, 3)).unwrap());
+    c.favourites.sites.insert("app".to_string());
+    c.laravel_rust.linked.insert("app".to_string(), 8100);
+    c.laravel_rust.parked.insert("/srv/blog".to_string(), 8101);
+    let s = c.to_toml().unwrap();
+    assert!(
+        s.ends_with(concat!(
+            "\n[laravel_rust.linked]\n",
+            "app = 8100\n",
+            "\n[laravel_rust.parked]\n",
+            "\"/srv/blog\" = 8101\n",
+        )),
+        "got: {s}"
+    );
+    assert_eq!(Config::from_toml(&s).unwrap(), c);
+}
+
+#[test]
+fn default_config_emits_no_laravel_rust_table() {
+    let s = Config::default().to_toml().unwrap();
+    assert!(!s.contains("laravel_rust"), "got: {s}");
 }
 
 #[test]

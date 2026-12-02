@@ -49,6 +49,11 @@ const props = defineProps<{
   site: { name: string };
 }>();
 
+const emit = defineEmits<{
+  /** A process definition was added, edited or removed. */
+  processesChanged: [];
+}>();
+
 const toast = useToast();
 const poll = usePoll(listSiteProcesses);
 
@@ -142,9 +147,10 @@ function restart(name: string): void {
   void run(site, `restart:${name}`, () => restartSiteProcess(site, name), `Restarted ${name}`, `Couldn't restart ${name}`);
 }
 
-function remove(name: string): void {
+async function remove(name: string): Promise<void> {
   const site = props.site.name;
-  void run(site, `remove:${name}`, () => removeSiteProcess(site, name), `Removed ${name}`, "Couldn't remove process");
+  const done = await run(site, `remove:${name}`, () => removeSiteProcess(site, name), `Removed ${name}`, "Couldn't remove process");
+  if (done) emit("processesChanged");
 }
 
 function rowBusy(name: string): boolean {
@@ -184,6 +190,7 @@ async function submit(spec: SiteProcessSpec): Promise<void> {
     old ? `Updated ${spec.name}` : `Added ${spec.name}`,
     "Couldn't save process",
   );
+  if (done) emit("processesChanged");
   if (done && gen === dialogGen) dialogOpen.value = false;
 }
 
@@ -210,6 +217,8 @@ function individuallyControlled(mode: ProcessMode): boolean {
 const defaultStopGrace = computed(
   () => processes.value.find((p) => p.spec.stop_grace_secs === undefined)?.stop_grace_secs,
 );
+
+defineExpose({ refresh: poll.refresh });
 
 </script>
 

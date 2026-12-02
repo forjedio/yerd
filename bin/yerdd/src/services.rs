@@ -1209,8 +1209,9 @@ async fn start_one(wire: &str, state: &DaemonState) -> Result<(), ServiceError> 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
 /// Every port already spoken for by config: each service instance's configured
-/// or default port, plus mail / dumps / DNS / HTTP(S) and their fallbacks.
-fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
+/// or default port, plus mail / dumps / DNS / HTTP(S) and their fallbacks, and
+/// every Laravel Rust site's port.
+pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     let reg = registry();
     let mut r = BTreeSet::new();
     for (wire, inst) in &cfg.services.instances {
@@ -1225,6 +1226,8 @@ fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     r.insert(cfg.ports.https);
     r.insert(cfg.ports.fallback_http);
     r.insert(cfg.ports.fallback_https);
+    r.extend(cfg.laravel_rust.linked.values());
+    r.extend(cfg.laravel_rust.parked.values());
     r.remove(&0);
     r
 }
@@ -1605,6 +1608,16 @@ mod tests {
         assert!(r.contains(&6379), "redis default port reserved: {r:?}");
         assert!(r.contains(&cfg.dns_port));
         assert!(r.contains(&cfg.ports.http));
+    }
+
+    #[test]
+    fn reserved_ports_includes_laravel_rust_ports() {
+        let mut cfg = Config::default();
+        cfg.laravel_rust.parked.insert("/srv/app".to_string(), 8100);
+        cfg.laravel_rust.linked.insert("api".to_string(), 8101);
+        let r = reserved_ports(&cfg);
+        assert!(r.contains(&8100), "{r:?}");
+        assert!(r.contains(&8101), "{r:?}");
     }
 
     #[test]

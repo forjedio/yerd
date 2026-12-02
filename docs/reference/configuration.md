@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `35` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `37` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -60,16 +60,17 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `favourites` | table              | Sites starred in the desktop app.                                 | empty          |
 | `added`     | table                | When each site was added, for the desktop app's Recently added list. | empty       |
 | `insights`  | table                | Sites with Insights recording on, and the issue-detection thresholds. | empty / see below |
+| `laravel_rust` | table             | Loopback ports of Laravel Rust sites.                             | empty          |
 
 ::: warning Unknown keys are rejected
-The parser uses `deny_unknown_fields` at every level. A typo'd or stray key (top-level, or inside `[ports]`, `[php]`, `[parked]`, a `[parked.claims."<docroot>"]` entry, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, a `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` entry, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, a `[[proxies]]` entry, a `[services.<id>]` table, a `[[linked]]` entry, an `[[overrides]]` entry, or a `[[php.extensions.<version>]]` entry) is a hard parse error - the daemon will refuse to load the file rather than silently ignore it.
+The parser uses `deny_unknown_fields` at every level. A typo'd or stray key (top-level, or inside `[ports]`, `[php]`, `[parked]`, a `[parked.claims."<docroot>"]` entry, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, a `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` entry, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, a `[[proxies]]` entry, a `[services.<id>]` table, a `[[linked]]` entry, an `[[overrides]]` entry, or a `[[php.extensions.<version>]]` entry) is a hard parse error - the daemon will refuse to load the file rather than silently ignore it.
 
 The free-form maps are the exception, because their keys *are* the data. `[services.<id>.overrides]` (like `[php.directives."<version>"]`) takes arbitrary directive names, so `deny_unknown_fields` does not apply *inside* it - the keys are shape-checked instead, and a bad one is dropped rather than failing the load. It still applies to the enclosing `[services.<id>]` table.
 :::
 
 ### `version`
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `36`, and Yerd always writes `version = 36`. Older `version = 1` through `version = 35` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `37`, and Yerd always writes `version = 37`. Older `version = 1` through `version = 36` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
 
 ### `tld`
 
@@ -834,6 +835,31 @@ stop_grace_secs = 20
 Manage these with [`yerd processes defaults`](cli/processes#defaults) or the
 **Site processes** card in the desktop app's General settings.
 
+### `[laravel_rust]`
+
+The loopback port of each [Laravel Rust](../guide/laravel-rust) site (schema
+v37). **Omitted** until Yerd detects a Laravel Rust site. Split by site class like
+`[site_processes]`: linked sites key by name, parked sites by byte-exact document
+root. Yerd assigns a port from `8100`-`8999` the first time it sees the site and
+never changes it; requests to the site's domains are forwarded to
+`127.0.0.1:<port>`.
+
+```toml
+# Laravel Rust app ports, assigned by Yerd.
+[laravel_rust.linked]
+my-app = 8100
+
+[laravel_rust.parked]
+"/Users/you/Sites/shop" = 8101
+```
+
+Ports must be non-zero and unique across both maps, and a linked key must name a
+`[[linked]]` site; anything else fails validation. Entries are kept when a folder
+is deleted, and linking, unlinking and unparking carry them along like
+`[site_processes]`. Whether Yerd runs the app is not stored here: it is the
+site's `laravel-rust` process in `[site_processes]`, managed with
+[`yerd laravel-rust`](cli/laravel-rust).
+
 ### `[network]`
 
 The outbound HTTP proxy (schema v28) Yerd uses for its own downloads, update
@@ -864,14 +890,14 @@ the desktop app's General settings.
 
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `36`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `37`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (36)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (36)   →  parse directly
-found  < CURRENT (36)   →  walk forward migration steps, then parse
+found  > CURRENT (37)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (37)   →  parse directly
+found  < CURRENT (37)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:
@@ -911,6 +937,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v33 → v34`** is a small *structural* migration: v34 **added** the optional `[added]` table (per-site added times), and the migration copies the parked roots into `[added] baseline_pending` so the daemon records the parked sites that already exist as undated instead of recently added.
 - **`v34 → v35`** is a small *structural* migration: v35 **added** the optional `[insights]` table (recording sites and thresholds) and made `[dumps] enabled` the global extension-capture switch, on by default. The migration sets `[dumps] enabled = true` once (creating `[dumps]` when absent), because an older explicit `false` meant "no dumps anywhere", which v35 expresses by leaving every Insights site off.
 - **`v35 → v36`** is a bare version bump: v36 **added** the optional `[site_processes]` table (per-site on-demand process definitions) and the optional `[site_process_defaults]` table (global defaults for them). Both default when absent.
+- **`v36 → v37`** is a bare version bump: v37 **added** the optional `[laravel_rust]` table (Laravel Rust site ports), which defaults to empty when absent.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 

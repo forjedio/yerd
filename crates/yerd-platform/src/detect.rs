@@ -43,6 +43,7 @@ pub fn gather_project_signals(project_root: &Path) -> ProjectSignals {
     let mut signals = ProjectSignals::default();
 
     gather_composer_requires(project_root, &mut signals);
+    gather_cargo_dependencies(project_root, &mut signals);
 
     for marker in ROOT_MARKERS {
         if project_root.join(marker).exists() {
@@ -76,6 +77,24 @@ fn gather_composer_requires(project_root: &Path, signals: &mut ProjectSignals) {
         for key in map.keys() {
             signals.composer_requires.insert(key.to_ascii_lowercase());
         }
+    }
+}
+
+/// Collect lowercased `[dependencies]` crate names from
+/// `project_root/Cargo.toml` into `signals`. Best-effort: a missing or
+/// malformed file contributes nothing.
+fn gather_cargo_dependencies(project_root: &Path, signals: &mut ProjectSignals) {
+    let Ok(text) = std::fs::read_to_string(project_root.join("Cargo.toml")) else {
+        return;
+    };
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return;
+    };
+    let Some(deps) = table.get("dependencies").and_then(toml::Value::as_table) else {
+        return;
+    };
+    for key in deps.keys() {
+        signals.cargo_dependencies.insert(key.to_ascii_lowercase());
     }
 }
 
@@ -120,6 +139,41 @@ mod tests {
         let d = detect(&sig);
         assert_eq!(d.subpath, PathBuf::from("public"));
         assert!(d.resolved);
+    }
+
+    #[test]
+    fn cargo_dependencies_table() {
+        let cases: &[(&str, Option<&str>, &[&str])] = &[
+            (
+                "inline table dependency",
+                Some(
+                    "[package]\nname = \"app\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\" }\nSerde = \"1\"\n",
+                ),
+                &["laravel-rust", "serde"],
+            ),
+            (
+                "dotted dependency table",
+                Some("[dependencies.laravel-rust]\nversion = \"0.1\"\n"),
+                &["laravel-rust"],
+            ),
+            ("malformed file", Some("[dependencies\nlaravel-rust = "), &[]),
+            (
+                "dev dependency only",
+                Some("[dev-dependencies]\nlaravel-rust = \"0.1\"\n"),
+                &[],
+            ),
+            ("no file", None, &[]),
+        ];
+        for (name, contents, want) in cases {
+            let dir = TempDir::new().unwrap();
+            if let Some(text) = contents {
+                fs::write(dir.path().join("Cargo.toml"), text).unwrap();
+            }
+            let sig = gather_project_signals(dir.path());
+            let want: std::collections::BTreeSet<String> =
+                want.iter().map(|s| (*s).to_string()).collect();
+            assert_eq!(sig.cargo_dependencies, want, "{name}");
+        }
     }
 
     #[test]

@@ -160,6 +160,9 @@ pub fn apply(
         | Request::RemoveSiteProcess { .. }
         | Request::SetSiteProcessSettings { .. }
         | Request::SetSiteProcessDefaults { .. } => apply_site_process(cfg, router, req),
+        Request::SetLaravelRustServer { site, enabled } => {
+            apply_set_laravel_rust_server(cfg, router, site, *enabled)
+        }
         _ => Err(MutateError::Invalid("unsupported request".into())),
     }
 }
@@ -211,6 +214,9 @@ fn apply_link(
     if let Some(entry) = cfg.site_processes.parked.remove(&docroot_key) {
         cfg.site_processes.linked.insert(name_lc.clone(), entry);
     }
+    if let Some(port) = cfg.laravel_rust.parked.remove(&docroot_key) {
+        cfg.laravel_rust.linked.insert(name_lc.clone(), port);
+    }
     if let Some(at) = cfg.added.parked.get(&docroot_key).copied() {
         cfg.added.linked.insert(name_lc.clone(), at);
     }
@@ -237,6 +243,7 @@ fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
     cfg.proxy_rules.parked.retain(|docroot, _| keep(docroot));
     cfg.route_rules.parked.retain(|docroot, _| keep(docroot));
     cfg.site_processes.parked.retain(|docroot, _| keep(docroot));
+    cfg.laravel_rust.parked.retain(|docroot, _| keep(docroot));
     cfg.response_headers
         .parked
         .retain(|docroot, _| keep(docroot));
@@ -260,9 +267,9 @@ fn is_under_root(docroot: &str, root: &str) -> bool {
 /// side (keyed by document-root) when the directory is still an immediate child
 /// of a parked root and will thus re-appear as a parked site - the reverse of
 /// `apply_link`'s promotion; otherwise the site vanishes and the delta is dropped.
-/// Site processes move back the same way, except that an entry the parked site
-/// already has (added while a link aliased its folder) is kept rather than
-/// overwritten.
+/// Site processes and the Laravel Rust port move back the same way, except
+/// that an entry the parked site already has (added while a link aliased its
+/// folder) is kept rather than overwritten.
 fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<Applied, MutateError> {
     let name_lc = name.to_ascii_lowercase();
     let Some(site) = cfg.linked.iter().find(|s| s.name() == name_lc) else {
@@ -299,12 +306,19 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
                 .insert(docroot_key.clone(), headers);
         }
     }
-    if let Some(entry) = cfg.site_processes.linked.remove(&name_lc) {
+    if let Some(port) = cfg.laravel_rust.linked.remove(&name_lc) {
         if reparks {
-            cfg.site_processes
+            cfg.laravel_rust
                 .parked
                 .entry(docroot_key.clone())
-                .or_insert(entry);
+                .or_insert(port);
+        }
+    }
+    if let Some(entry) = cfg.site_processes.linked.remove(&name_lc) {
+        if reparks && !cfg.site_processes.parked.contains_key(&docroot_key) {
+            let twin_port = cfg.laravel_rust.parked.get(&docroot_key).copied();
+            let entry = retarget_laravel_rust_server(entry, twin_port)?;
+            cfg.site_processes.parked.insert(docroot_key.clone(), entry);
         }
     }
     let added_at = cfg.added.linked.remove(&name_lc);
@@ -317,6 +331,42 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
     Ok(Applied {
         summary: format!("unlinked {name_lc}"),
     })
+}
+
+/// Point a `laravel-rust` process carried over by an unlink at the parked
+/// twin's own port, so the moved process never waits on the released linked
+/// port. Left alone when the twin has no port or the process already matches.
+fn retarget_laravel_rust_server(
+    mut entry: SiteProcessesConfigEntry,
+    port: Option<u16>,
+) -> Result<SiteProcessesConfigEntry, MutateError> {
+    let Some(port) = port else {
+        return Ok(entry);
+    };
+    let tcp = yerd_core::site_process::Readiness::Tcp(port);
+    let stale = entry
+        .set
+        .get(yerd_core::laravel_rust::SERVER_PROCESS)
+        .is_some_and(|p| p.readiness() != Some(&tcp));
+    if !stale {
+        return Ok(entry);
+    }
+    let wanted = yerd_core::laravel_rust::server_process(port)
+        .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))?;
+    let processes = entry
+        .set
+        .processes()
+        .iter()
+        .map(|p| {
+            if p.name() == yerd_core::laravel_rust::SERVER_PROCESS {
+                wanted.clone()
+            } else {
+                p.clone()
+            }
+        })
+        .collect();
+    replace_processes(&mut entry, processes)?;
+    Ok(entry)
 }
 
 /// True when `docroot`'s immediate parent is a parked root, so unlinking the
@@ -919,6 +969,59 @@ fn apply_remove_site_process(
     }
     Ok(Applied {
         summary: format!("removed process {name} from {name_lc}"),
+    })
+}
+
+/// Turn Yerd-managed serving of a Laravel Rust site on (upsert the
+/// `laravel-rust` process for the site's port, keeping its position) or off
+/// (remove it). On is refused while a differently named process already waits
+/// on the port, so a renamed managed process is never duplicated.
+fn apply_set_laravel_rust_server(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    site: &str,
+    enabled: bool,
+) -> Result<Applied, MutateError> {
+    let name_lc = site.to_ascii_lowercase();
+    let server = yerd_core::laravel_rust::SERVER_PROCESS;
+    let port = crate::laravel_rust::configured_port(cfg, router, &name_lc);
+    if enabled {
+        let port = port.ok_or_else(|| {
+            MutateError::NotFound(format!("{name_lc} is not a Laravel Rust site"))
+        })?;
+        let entry = site_process_entry(cfg, router, &name_lc)?;
+        let mut processes = entry.set.processes().to_vec();
+        let wanted = yerd_core::laravel_rust::server_process(port)
+            .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))?;
+        let tcp = yerd_core::site_process::Readiness::Tcp(port);
+        if let Some(other) = processes
+            .iter()
+            .find(|p| p.name() != server && p.readiness() == Some(&tcp))
+        {
+            return Err(MutateError::Invalid(format!(
+                "process {} already waits on port {port}; remove it or rename it back to {server}",
+                other.name()
+            )));
+        }
+        match processes.iter_mut().find(|p| p.name() == server) {
+            Some(slot) => *slot = wanted,
+            None => processes.push(wanted),
+        }
+        replace_processes(entry, processes)?;
+        return Ok(Applied {
+            summary: format!("Yerd now serves {name_lc} on port {port}"),
+        });
+    }
+    let entry = site_process_entry(cfg, router, &name_lc)?;
+    let mut processes = entry.set.processes().to_vec();
+    let before = processes.len();
+    processes.retain(|p| p.name() != server);
+    if processes.len() != before {
+        replace_processes(entry, processes)?;
+    }
+    prune_site_process_entry(cfg, router, &name_lc);
+    Ok(Applied {
+        summary: format!("Yerd no longer serves {name_lc}"),
     })
 }
 
@@ -2708,6 +2811,182 @@ mod tests {
         )
         .unwrap();
         assert!(cfg.site_processes.parked.is_empty());
+    }
+
+    #[test]
+    fn link_unlink_and_unpark_migrate_laravel_rust_ports() {
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        cfg.laravel_rust.parked.insert("/srv/app".to_string(), 8100);
+
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Link {
+                name: "app".into(),
+                path: PathBuf::from("/ignored"),
+            },
+            Some(PathBuf::from("/srv/app")),
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.laravel_rust.parked.is_empty());
+        assert_eq!(cfg.laravel_rust.linked.get("app"), Some(&8100));
+
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("app", "/srv/app", v(8, 3)).unwrap())
+            .unwrap();
+        cfg.laravel_rust.parked.insert("/srv/app".to_string(), 8105);
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink { name: "app".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.laravel_rust.linked.is_empty());
+        assert_eq!(
+            cfg.laravel_rust.parked.get("/srv/app"),
+            Some(&8105),
+            "a parked twin's own port wins"
+        );
+
+        cfg.laravel_rust
+            .parked
+            .insert("/elsewhere/x".to_string(), 8106);
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Unpark {
+                path: "/srv".into(),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert_eq!(cfg.laravel_rust.parked.len(), 1);
+        assert_eq!(cfg.laravel_rust.parked.get("/elsewhere/x"), Some(&8106));
+    }
+
+    #[test]
+    fn unlink_retargets_the_moved_laravel_rust_server_to_the_twin_port() {
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        cfg.laravel_rust.parked.insert("/srv/app".to_string(), 8100);
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Link {
+                name: "app".into(),
+                path: PathBuf::from("/ignored"),
+            },
+            Some(PathBuf::from("/srv/app")),
+            v(8, 3),
+        )
+        .unwrap();
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("app", "/srv/app", v(8, 3)).unwrap())
+            .unwrap();
+        apply(
+            &mut cfg,
+            &router,
+            &Request::SetLaravelRustServer {
+                site: "app".into(),
+                enabled: true,
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        cfg.laravel_rust.parked.insert("/srv/app".to_string(), 8105);
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink { name: "app".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.laravel_rust.linked.is_empty());
+        assert!(cfg.site_processes.linked.is_empty());
+        assert_eq!(cfg.laravel_rust.parked.get("/srv/app"), Some(&8105));
+        let moved = cfg
+            .site_processes
+            .parked
+            .get("/srv/app")
+            .and_then(|e| e.set.get(yerd_core::laravel_rust::SERVER_PROCESS))
+            .unwrap();
+        assert_eq!(
+            moved,
+            &yerd_core::laravel_rust::server_process(8105).unwrap()
+        );
+    }
+
+    #[test]
+    fn unlink_keeps_the_moved_laravel_rust_server_when_the_port_moves_too() {
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("app", "/srv/app", v(8, 3)).unwrap())
+            .unwrap();
+        cfg.linked
+            .push(Site::linked("app", "/srv/app", v(8, 3)).unwrap());
+        cfg.laravel_rust.linked.insert("app".to_string(), 8100);
+        apply(
+            &mut cfg,
+            &router,
+            &Request::SetLaravelRustServer {
+                site: "app".into(),
+                enabled: true,
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink { name: "app".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert_eq!(cfg.laravel_rust.parked.get("/srv/app"), Some(&8100));
+        let moved = cfg
+            .site_processes
+            .parked
+            .get("/srv/app")
+            .and_then(|e| e.set.get(yerd_core::laravel_rust::SERVER_PROCESS))
+            .unwrap();
+        assert_eq!(
+            moved,
+            &yerd_core::laravel_rust::server_process(8100).unwrap()
+        );
+    }
+
+    #[test]
+    fn unlink_outside_a_parked_root_drops_the_laravel_rust_port() {
+        let mut cfg = Config::default();
+        cfg.linked
+            .push(Site::linked("app", "/opt/app", v(8, 3)).unwrap());
+        cfg.laravel_rust.linked.insert("app".to_string(), 8100);
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("app", "/opt/app", v(8, 3)).unwrap())
+            .unwrap();
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink { name: "app".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.laravel_rust.is_empty());
     }
 
     fn set_header(

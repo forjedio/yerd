@@ -1,0 +1,133 @@
+# Laravel Rust
+
+Laravel Rust apps are not PHP: each one
+runs its own HTTP server. Yerd still gives them a `.test` domain, HTTPS, extra
+domains, response headers, sharing and LAN access. It forwards the site's
+requests to the app on a local port instead of to PHP-FPM, and can start the app
+for you when you open the site.
+
+## Detection
+
+A parked or linked folder is a Laravel Rust site when its `Cargo.toml` lists
+`laravel-rust` under `[dependencies]`. Yerd labels the site **Laravel Rust** in
+the desktop app and `laravel-rust` in the PHP column of `yerd sites`, and never
+serves it with PHP. A new folder in a parked directory is picked up as soon as it
+appears; a linked site, or a parked site Yerd already knows, is re-detected on the
+next site change, rescan or daemon restart.
+
+A dependency declared only through `[workspace.dependencies]`, or renamed with
+`package = "laravel-rust"`, is not detected.
+
+## The port
+
+Each Laravel Rust site gets its own loopback port from the range `8100`-`8999`.
+Yerd picks a port that is free and that no other Yerd setting (services, mail,
+web, DNS or LAN setup ports, or a local proxy target) uses, saves it in its config, and keeps it: the
+site gets the same port after a restart. Every request to the site's domains,
+over HTTP or HTTPS, is forwarded to `127.0.0.1:<port>` (or `[::1]:<port>` when
+the app listens only on IPv6) with its `Host` header
+intact, `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` added, and
+WebSocket upgrades passed through.
+
+See the port with:
+
+```sh
+yerd laravel-rust status my-app
+```
+
+## Running the app
+
+### Let Yerd run it
+
+```sh
+yerd laravel-rust on my-app
+```
+
+or switch on **Run with Yerd** in the site's **Laravel Rust** card in the desktop
+app. Yerd adds a [site process](./site-processes) named `laravel-rust` that runs
+
+```sh
+SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev
+```
+
+in the site folder on the first request, shows the loading page while it starts,
+and stops it after the site has been idle, like any other on-request process.
+`yerd laravel-rust off my-app` removes it.
+
+Yerd does not install anything for you: run `npm install` in the project once
+before the first start.
+
+### Run it yourself
+
+While Yerd is not running it, `yerd laravel-rust status` and the desktop app show
+the command to run in the site folder, with the site's port filled in:
+
+```sh
+SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev
+```
+
+## The first build and rebuilds
+
+A cold `cargo build` can take several minutes, so the managed `laravel-rust`
+process gets up to 20 minutes to start listening on its port, instead of the
+usual minute. While the app is compiling, or restarting after you save a file,
+nothing listens on the port. Yerd shows the self-refreshing loading page to a
+browser in that gap, and a `503` with `Retry-After` to anything else, instead of
+an error, and carries on to your page once the app is back.
+
+The loading page also appears when you run the app yourself and it is not
+running. If it never goes away, check the build output:
+
+```sh
+yerd processes logs my-app laravel-rust
+```
+
+or **Logs** on the `laravel-rust` row of the site's **Processes** card.
+
+## cargo and node
+
+The process runs through your login shell like every site process. Yerd's
+managed `node` and `npm` come first on `PATH`, and `~/.cargo/bin` (where rustup
+installs `cargo`) is added at the end when it exists, so a `cargo` already on
+your login `PATH` wins. You can install rustup from the desktop app's
+[Tooling](./tooling) page.
+
+## Trusting Yerd's proxy headers
+
+The app only believes the `X-Forwarded-*` headers when it is told to trust the
+proxy. Without that it builds `http://` links on an HTTPS site. When
+`src/app.rs` has no `trust_proxies` call, `yerd laravel-rust status` and the
+desktop app show a warning with the line to add to your middleware setup:
+
+```rust
+middleware.trust_proxies(["127.0.0.1", "::1"]);
+```
+
+Yerd never edits your source.
+
+## APP_URL
+
+When the site's `.env` has an active `APP_URL=` line, Yerd keeps it in step with
+the site's address: turning HTTPS on or off, changing the primary domain, or
+turning **Run with Yerd** on rewrites it to `https://my-app.test` (or the
+current scheme and domain). A commented-out or missing `APP_URL` is left alone.
+
+## Good to know
+
+- Renaming the `laravel-rust` process with `yerd processes edit` turns it into an
+  ordinary process: it loses the 20-minute start allowance and the switch reads
+  as off. `yerd laravel-rust on` then refuses while that process waits on the
+  site's port; remove it or rename it back to `laravel-rust`.
+- A process you named `laravel-rust` yourself is replaced by `on` and removed by
+  `off`. Only the exact command Yerd writes gets the 20-minute start allowance.
+- Route rules (`yerd route add`) are refused on a Laravel Rust site: its own server
+  does all routing.
+- The `laravel-rust` process is never written to a [project file](./project-file)
+  export, because its command contains this machine's port.
+- PHP settings, Xdebug and Insights do not apply to Laravel Rust sites.
+
+## See also
+
+- [`yerd laravel-rust`](../reference/cli/laravel-rust) - the command reference.
+- [Site Processes](./site-processes) - how on-demand processes start, wait and stop.
+- [Configuration Reference](../reference/configuration#laravel-rust) - the `[laravel_rust]` table.

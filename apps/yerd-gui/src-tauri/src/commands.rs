@@ -436,6 +436,20 @@ pub async fn set_site_process_defaults(
     )
 }
 
+// ── laravel rust ───────────────────────────────────────────────────────────
+
+/// Turn Yerd-managed serving of the Laravel Rust site `site` on or off.
+#[tauri::command]
+pub async fn set_laravel_rust_server(site: String, enabled: bool) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SetLaravelRustServer { site, enabled }).await?)
+}
+
+/// The Laravel Rust site `site`'s port, managed state and hints.
+#[tauri::command]
+pub async fn laravel_rust_status(site: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::LaravelRustStatus { site }).await?)
+}
+
 // ── site groups ────────────────────────────────────────────────────────────
 
 #[tauri::command]

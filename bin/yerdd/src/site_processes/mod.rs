@@ -111,6 +111,9 @@ pub struct LaunchCtx {
     pub boot_id: String,
     /// Yerd's shim directory, put first on `PATH`.
     pub shim_dir: PathBuf,
+    /// `~/.cargo/bin` when it exists, appended to `PATH` so Laravel Rust
+    /// processes can find `cargo`.
+    pub cargo_bin: Option<PathBuf>,
     /// The user's shell, resolved once per daemon run (see [`resolve_shell`]).
     pub shell: LaunchShell,
 }
@@ -124,6 +127,7 @@ impl LaunchCtx {
             dirs: state.dirs.clone(),
             boot_id: state.boot_id.to_string(),
             shim_dir: crate::php_install::shim_dir(&state.dirs),
+            cargo_bin: crate::tools::rustup::cargo_bin_if_present(),
             shell,
         }
     }

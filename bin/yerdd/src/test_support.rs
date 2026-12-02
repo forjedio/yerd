@@ -245,6 +245,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         wordpress_sites: Arc::new(RwLock::new(std::collections::HashMap::new())),
         laravel_sites: Arc::new(RwLock::new(std::collections::HashMap::new())),
         framework_sites: Arc::new(RwLock::new(std::collections::HashMap::new())),
+        laravel_rust_ports: Arc::new(RwLock::new(std::collections::HashMap::new())),
         favourite_sites: RwLock::new(std::collections::BTreeSet::new()),
         site_added: RwLock::new(yerd_config::AddedSection::default()),
         lan_ip: None,

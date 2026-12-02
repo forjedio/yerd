@@ -301,6 +301,7 @@ describe("labels", () => {
     [{ framework: "laravel", uses_front_controller: true, web_subpath: "public" }, "Detected · front controller at /public"],
     [{ framework: "laravel", uses_front_controller: false }, "Detected · runs .php files directly"],
     [{ framework: "laravel" }, "Detected"],
+    [{ framework: "laravel_rust", uses_front_controller: true, web_subpath: "public" }, "Detected · served by its own server"],
     [{ uses_front_controller: true }, "Front controller at /"],
     [{ uses_front_controller: false }, "Runs .php files directly"],
     [{}, ""],

@@ -23,7 +23,9 @@ use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 use tokio_rustls::TlsAcceptor;
-use yerd_core::site_process::{has_forwarding_header, request_origin, RequestOrigin};
+use yerd_core::site_process::{
+    has_forwarding_header, request_origin, RequestOrigin, LOADING_RETRY_AFTER,
+};
 use yerd_core::{
     match_rule, ResponseHeader, Route, RouteRule, Site, SiteKind, SiteRouter, UpstreamTarget,
 };
@@ -784,10 +786,17 @@ async fn serve_routed<R: BackendResolver>(
             },
         )
         .await;
+    let app_port = ctx.resolver.app_port(site).await;
     let mut held = None;
     match admission {
         Admission::Ready(_) if warmup::is_gate_poll(req.headers()) => {
-            return Ok(gate_response(gate_ready_response(), ctx.headers.as_deref()));
+            let resp = match app_port {
+                Some(port) if !proxy_fwd::loopback_listening(port).await => {
+                    warming_response(ctx.host, false, LOADING_RETRY_AFTER)
+                }
+                _ => gate_ready_response(),
+            };
+            return Ok(gate_response(resp, ctx.headers.as_deref()));
         }
         Admission::Ready(Some(lease)) => {
             req.extensions_mut().insert(lease.clone());
@@ -831,6 +840,19 @@ async fn serve_routed<R: BackendResolver>(
     }
 
     let headers = ctx.headers.clone();
+    if let Some(port) = app_port {
+        let forwarded =
+            proxy_fwd::forward_loopback(req, port, ctx.peer_addr.ip(), ctx.https, ctx.host).await?;
+        return Ok(match forwarded {
+            proxy_fwd::Forwarded::Response(resp) => {
+                hold_lease(finish_site_response(Ok(resp), headers.as_deref()), held)
+            }
+            proxy_fwd::Forwarded::Refused => gate_response(
+                warming_response(ctx.host, navigation, LOADING_RETRY_AFTER),
+                headers.as_deref(),
+            ),
+        });
+    }
     let result = serve_site(req, site, route, ctx).await;
     Ok(hold_lease(
         finish_site_response(result, headers.as_deref()),

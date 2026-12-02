@@ -54,8 +54,15 @@ pub const LOADING_RETRY_AFTER: Duration = Duration::from_secs(2);
 pub const MAX_NAME_LEN: usize = 32;
 /// Environment variable carrying the user's command to [`launch_script`].
 pub const LAUNCH_COMMAND_ENV: &str = "YERD_PROCESS_COMMAND";
-/// Environment variable carrying Yerd's shim directory to [`launch_script`].
+/// Environment variable carrying Yerd's shim directory to [`launch_script`],
+/// which puts it first on `PATH`.
 pub const LAUNCH_SHIM_ENV: &str = "YERD_SHIM_DIR";
+/// Environment variable carrying one directory [`launch_script`] appends to
+/// `PATH` (`~/.cargo/bin` when present). The daemon never leaves it empty, so
+/// `PATH` never gains a trailing `:` (which would mean the current directory).
+pub const LAUNCH_PATH_APPEND_ENV: &str = "YERD_PATH_APPEND";
+/// The least time a process gets to become ready.
+pub const MIN_READY_WINDOW: Duration = Duration::from_secs(60);
 /// Environment variable carrying the process's working directory to
 /// [`launch_script`].
 pub const LAUNCH_CWD_ENV: &str = "YERD_PROCESS_CWD";
@@ -973,7 +980,8 @@ pub fn in_declared_order(current: &[SiteProcess], declared: &[&str]) -> Vec<Site
 /// profile may `cd` elsewhere, and the user's command, read from
 /// [`LAUNCH_COMMAND_ENV`], runs under a plain `/bin/sh -c`, which reads no rc
 /// file, with [`LAUNCH_SHIM_ENV`] re-prepended to `PATH` after the profile
-/// ran. The command does not run at all if that directory is gone. The
+/// ran and [`LAUNCH_PATH_APPEND_ENV`] appended, so a tool on the login `PATH`
+/// wins over the appended one. The command does not run at all if that directory is gone. The
 /// leading `true <marker>` keeps the marker in the outer shell's argv, and the
 /// trailing `exit` stops bash, zsh and fish from exec-replacing that shell, so
 /// the group leader keeps the marker for the process's whole life. Only syntax
@@ -981,8 +989,27 @@ pub fn in_declared_order(current: &[SiteProcess], declared: &[&str]) -> Vec<Site
 #[must_use]
 pub fn launch_script(marker: &str) -> String {
     format!(
-        "true {marker}; cd \"${LAUNCH_CWD_ENV}\" && env PATH=\"${LAUNCH_SHIM_ENV}:$PATH\" /bin/sh -c \"${LAUNCH_COMMAND_ENV}\"; exit"
+        "true {marker}; cd \"${LAUNCH_CWD_ENV}\" && env PATH=\"${LAUNCH_SHIM_ENV}:$PATH:${LAUNCH_PATH_APPEND_ENV}\" /bin/sh -c \"${LAUNCH_COMMAND_ENV}\"; exit"
     )
+}
+
+/// How long `process` may take to become ready once spawned.
+///
+/// A `delay` readiness gets its delay plus [`MIN_READY_WINDOW`]; the managed
+/// Laravel Rust server (see
+/// [`is_managed_server`](crate::laravel_rust::is_managed_server)) gets
+/// [`COLD_BUILD_READY_WINDOW`](crate::laravel_rust::COLD_BUILD_READY_WINDOW)
+/// for a cold `cargo build`; anything else gets `alive` plus
+/// [`MIN_READY_WINDOW`].
+#[must_use]
+pub fn ready_window(process: &SiteProcess, alive: Duration) -> Duration {
+    if let Some(Readiness::Delay(s)) = process.readiness() {
+        secs(*s) + MIN_READY_WINDOW
+    } else if crate::laravel_rust::is_managed_server(process) {
+        crate::laravel_rust::COLD_BUILD_READY_WINDOW
+    } else {
+        alive + MIN_READY_WINDOW
+    }
 }
 
 fn secs(value: u32) -> Duration {
@@ -2039,6 +2066,72 @@ mod tests {
     }
 
     #[test]
+    fn ready_window_table() {
+        let alive = Duration::from_secs(3);
+        let with_command = |name: &str, command: &str, readiness: Option<Readiness>| {
+            SiteProcess::new(
+                name,
+                command,
+                None,
+                ProcessKind::Daemon,
+                ProcessMode::OnRequest,
+                readiness,
+                StopSignal::Term,
+                None,
+            )
+            .unwrap()
+        };
+        let with = |name: &str, readiness: Option<Readiness>| with_command(name, "x", readiness);
+        let managed = crate::laravel_rust::server_command(8100);
+        let cases: &[(&str, SiteProcess, Duration)] = &[
+            ("no readiness", with("vite", None), Duration::from_secs(63)),
+            (
+                "tcp readiness",
+                with("vite", Some(Readiness::Tcp(5173))),
+                Duration::from_secs(63),
+            ),
+            (
+                "delay readiness",
+                with("vite", Some(Readiness::Delay(120))),
+                Duration::from_secs(180),
+            ),
+            (
+                "laravel rust server",
+                with_command("laravel-rust", &managed, Some(Readiness::Tcp(8100))),
+                crate::laravel_rust::COLD_BUILD_READY_WINDOW,
+            ),
+            (
+                "same-named user process with another command",
+                with("laravel-rust", Some(Readiness::Tcp(8100))),
+                Duration::from_secs(63),
+            ),
+            (
+                "managed command on a different readiness port",
+                with_command("laravel-rust", &managed, Some(Readiness::Tcp(8101))),
+                Duration::from_secs(63),
+            ),
+            (
+                "managed command without readiness",
+                with_command("laravel-rust", &managed, None),
+                Duration::from_secs(63),
+            ),
+            (
+                "managed command under another name",
+                with_command("server", &managed, Some(Readiness::Tcp(8100))),
+                Duration::from_secs(63),
+            ),
+            (
+                "laravel rust name with a delay keeps the delay rule",
+                with("laravel-rust", Some(Readiness::Delay(5))),
+                Duration::from_secs(65),
+            ),
+        ];
+        for (name, process, want) in cases {
+            assert_eq!(ready_window(process, alive), *want, "{name}");
+        }
+    }
+
+    #[test]
     fn launch_script_shape() {
         let marker = process_marker("app", "vite", "boot");
         let script = launch_script(&marker);
@@ -2048,14 +2141,14 @@ mod tests {
             "{script}"
         );
         assert!(
-            script.contains("env PATH=\"$YERD_SHIM_DIR:$PATH\""),
+            script.contains("env PATH=\"$YERD_SHIM_DIR:$PATH:$YERD_PATH_APPEND\""),
             "{script}"
         );
         assert!(script.contains("cd \"$YERD_PROCESS_CWD\" && "), "{script}");
         assert!(script.ends_with("; exit"), "{script}");
         assert_eq!(
             script,
-            "true yerd-site-process:app/vite:boot; cd \"$YERD_PROCESS_CWD\" && env PATH=\"$YERD_SHIM_DIR:$PATH\" /bin/sh -c \"$YERD_PROCESS_COMMAND\"; exit"
+            "true yerd-site-process:app/vite:boot; cd \"$YERD_PROCESS_CWD\" && env PATH=\"$YERD_SHIM_DIR:$PATH:$YERD_PATH_APPEND\" /bin/sh -c \"$YERD_PROCESS_COMMAND\"; exit"
         );
     }
 }

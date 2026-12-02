@@ -31,10 +31,11 @@ pub use project::{
 };
 pub use schema::{
     AddedSection, Config, DomainDelta, DomainsSection, DumpsSection, ExtEntry, FavouritesSection,
-    GroupsSection, InsightsSection, InsightsThresholds, MailSection, NetworkSection, NgrokSettings,
-    NodeSection, ParkedClaim, ParkedSection, PhpSection, Ports, ResponseHeadersSection,
-    ServiceInstance, ServicesSection, SiteOverride, SiteProcessesConfigEntry, SiteProcessesSection,
-    TunnelSection, DEFAULT_DNS_PORT, DEFAULT_DUMP_PORT, DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
+    GroupsSection, InsightsSection, InsightsThresholds, LaravelRustSection, MailSection,
+    NetworkSection, NgrokSettings, NodeSection, ParkedClaim, ParkedSection, PhpSection, Ports,
+    ResponseHeadersSection, ServiceInstance, ServicesSection, SiteOverride,
+    SiteProcessesConfigEntry, SiteProcessesSection, TunnelSection, DEFAULT_DNS_PORT,
+    DEFAULT_DUMP_PORT, DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
 };
 
 /// The on-disk schema version this crate writes. Bumped together with a new
@@ -151,6 +152,10 @@ pub use schema::{
 /// user-tunable global defaults. Both default when absent, so v35→v36 is a bare
 /// bump.
 ///
+/// v37 added the optional `[laravel_rust]` table ([`Config::laravel_rust`]) of
+/// per-site loopback ports for Laravel Rust sites. It defaults to empty when
+/// absent, so v36→v37 is a bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 36;
+pub const CURRENT_VERSION: u32 = 37;

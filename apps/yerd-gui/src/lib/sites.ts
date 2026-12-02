@@ -298,8 +298,9 @@ export function frameworkRecognised(site: SiteEntry): boolean {
   return frameworkLabel(site) !== UNRECOGNISED;
 }
 
-/** The Framework row's subtitle: how requests reach PHP, prefixed when detected. */
+/** The Framework row's subtitle: how requests reach PHP, prefixed when detected. A Laravel Rust site is never served by PHP. */
 export function frameworkDetail(site: SiteEntry): string {
+  if (site.framework === "laravel_rust") return "Detected · served by its own server";
   const detected = frameworkRecognised(site);
   let how = "";
   if (site.uses_front_controller === true) {

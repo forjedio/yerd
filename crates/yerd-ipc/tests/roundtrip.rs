@@ -609,6 +609,26 @@ fn site_process_variants_roundtrip() {
 }
 
 #[test]
+fn laravel_rust_variants_roundtrip() {
+    assert_request_roundtrips(Request::SetLaravelRustServer {
+        site: "app".into(),
+        enabled: false,
+    });
+    assert_request_roundtrips(Request::LaravelRustStatus { site: "app".into() });
+    for hint in [None, Some("middleware.trust_proxies([]);".to_owned())] {
+        assert_response_roundtrips(Response::LaravelRustStatus {
+            status: yerd_ipc::LaravelRustStatus {
+                site: "app".into(),
+                port: 8123,
+                managed: hint.is_none(),
+                manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8123 npm run dev".into(),
+                trust_proxies_hint: hint,
+            },
+        });
+    }
+}
+
+#[test]
 fn insights_variants_roundtrip() {
     assert_request_roundtrips(Request::InsightsStatus);
     assert_request_roundtrips(Request::SetInsightsEnabled {

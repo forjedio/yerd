@@ -29,8 +29,8 @@
 //! On either wake the task rebuilds the router from the *current* config under
 //! the config lock (same lock order as the mutation path: config → router), so
 //! it never races a concurrent mutation. It saves config only when the parked
-//! name claims, a renamed site's settings or the parked added times changed
-//! (or an earlier save failed);
+//! name claims, a renamed site's settings or the parked added times changed,
+//! or a Laravel Rust site was given a port (or an earlier save failed);
 //! the config file lives outside the watched directories, so a save never
 //! feeds back into its own fs events.
 
@@ -92,8 +92,10 @@ pub async fn run(state: Arc<DaemonState>, mut shutdown_rx: watch::Receiver<bool>
 /// Rebuild the router from the current config and return the desired watch set
 /// (every parked root + every unresolved project root). A parked site renamed
 /// by the rebuild (see [`startup::live_parked_renames`]) has its name-keyed
-/// settings moved to the new name and its app-side URL synced, and the parked
-/// name claims and first-seen times are brought in line with the new router.
+/// settings moved to the new name and its app-side URL synced, the parked
+/// name claims and first-seen times are brought in line with the new router,
+/// and a newly detected Laravel Rust site gets a port
+/// ([`crate::laravel_rust::reconcile_ports`]).
 /// Config is saved when any of them changed, or when an earlier save failed
 /// (`unsaved`, cleared only by a successful save). The tunnel route map is then rebuilt (after the config
 /// lock is released), so a shared site that just appeared becomes routable.
@@ -124,7 +126,13 @@ async fn recompute(state: &DaemonState, unsaved: &mut bool) -> Option<HashSet<Pa
         crate::self_update::now_epoch(),
         |p| std::path::Path::new(p).is_dir(),
     );
-    if moved || claimed || stamped {
+    let ported = crate::laravel_rust::reconcile_ports(
+        &mut next,
+        &routing.0,
+        &routing.3,
+        crate::laravel_rust::port_is_free,
+    );
+    if moved || claimed || stamped || ported {
         startup::publish_name_mirrors(state, &next).await;
         *guard = next;
         *unsaved = true;
@@ -138,6 +146,8 @@ async fn recompute(state: &DaemonState, unsaved: &mut bool) -> Option<HashSet<Pa
         }
     }
     let (router, wordpress_sites, laravel_sites, framework_sites, watch_roots) = routing;
+    *state.laravel_rust_ports.write().await =
+        crate::laravel_rust::ports_map(&guard, &router, &framework_sites);
     *state.router.write().await = router;
     *state.wordpress_sites.write().await = wordpress_sites;
     *state.laravel_sites.write().await = laravel_sites;
@@ -255,6 +265,40 @@ mod tests {
         let claim = cfg.parked.claims.get(&root).unwrap();
         assert_eq!(claim.name, "laravel");
         assert!(claim.url_synced);
+    }
+
+    #[tokio::test]
+    async fn recompute_assigns_a_port_to_a_folder_that_becomes_laravel_rust() {
+        let tmp = tempfile::tempdir().unwrap();
+        let parked = tmp.path().join("Sites");
+        std::fs::create_dir_all(parked.join("rusty")).unwrap();
+        let state = state_in(tmp.path());
+        {
+            let mut cfg = state.config.lock().await;
+            cfg.parked
+                .paths
+                .insert(parked.to_string_lossy().into_owned());
+        }
+        recompute(&state, &mut false).await.unwrap();
+        assert!(state.laravel_rust_ports.read().await.is_empty());
+
+        std::fs::write(
+            parked.join("rusty").join("Cargo.toml"),
+            b"[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        recompute(&state, &mut false).await.unwrap();
+
+        let port = *state.laravel_rust_ports.read().await.get("rusty").unwrap();
+        let saved = yerd_config::Config::load(&state.config_path).unwrap();
+        let root = parked.join("rusty").to_string_lossy().into_owned();
+        assert_eq!(saved.laravel_rust.parked.get(&root), Some(&port));
+
+        recompute(&state, &mut false).await.unwrap();
+        assert_eq!(
+            state.laravel_rust_ports.read().await.get("rusty"),
+            Some(&port)
+        );
     }
 
     #[tokio::test]

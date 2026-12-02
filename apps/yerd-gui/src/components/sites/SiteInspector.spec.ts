@@ -26,6 +26,8 @@ const removeRouteRule = vi.fn();
 const listResponseHeaders = vi.fn();
 const setResponseHeader = vi.fn();
 const removeResponseHeader = vi.fn();
+const laravelRustStatus = vi.fn();
+const setLaravelRustServer = vi.fn();
 const clipboardWriteText = vi.fn();
 vi.mock("@/ipc/client", () => ({
   openInBrowser: (...args: unknown[]) => openInBrowser(...args),
@@ -50,6 +52,8 @@ vi.mock("@/ipc/client", () => ({
   listResponseHeaders: (...args: unknown[]) => listResponseHeaders(...args),
   setResponseHeader: (...args: unknown[]) => setResponseHeader(...args),
   removeResponseHeader: (...args: unknown[]) => removeResponseHeader(...args),
+  laravelRustStatus: (...args: unknown[]) => laravelRustStatus(...args),
+  setLaravelRustServer: (...args: unknown[]) => setLaravelRustServer(...args),
   IpcError: class IpcError extends Error {},
 }));
 
@@ -111,6 +115,10 @@ function wpSite(overrides: Partial<SiteEntry> = {}): SiteEntry {
   });
 }
 
+function rustSite(overrides: Partial<SiteEntry> = {}): SiteEntry {
+  return site({ is_laravel: false, framework: "laravel_rust", ...overrides });
+}
+
 function report(overrides: Partial<StatusReport> = {}): StatusReport {
   return {
     tld: "test",
@@ -127,7 +135,10 @@ const GROUPS: GroupsState = { order: ["Client work", "Personal"], members: {} };
 const Pass = { template: "<div><slot /></div>" };
 const stubs = {
   teleport: true,
-  SiteProcessesCard: true,
+  SiteProcessesCard: {
+    emits: ["processesChanged"],
+    template: '<i data-testid="processes-stub" @click="$emit(\'processesChanged\')"></i>',
+  },
   SiteNodePanel: {
     emits: ["changed"],
     template: '<button data-testid="node-stub" @click="$emit(\'changed\')">node</button>',
@@ -219,6 +230,12 @@ beforeEach(() => {
   removeRouteRule.mockResolvedValue(undefined);
   listResponseHeaders.mockResolvedValue([]);
   removeResponseHeader.mockResolvedValue(undefined);
+  laravelRustStatus.mockResolvedValue({
+    site: "blog",
+    port: 8100,
+    managed: false,
+    manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev",
+  });
   clipboardWriteText.mockResolvedValue(undefined);
   hostPlatform.value = "linux";
   resetIdes();
@@ -347,6 +364,31 @@ describe("SiteInspector environment", () => {
     expect(w.text()).toContain("Parked in ~/Herd, served automatically");
   });
 
+  it("shows the Laravel Rust card and no PHP version for a Laravel Rust site", async () => {
+    const w = mountInspector(rustSite());
+    await flushPromises();
+    expect(w.find('[data-testid="php-version-row"]').exists()).toBe(false);
+    expect(w.get('[data-testid="framework-label"]').text()).toBe("Laravel Rust");
+    expect(w.get('[data-testid="laravel-rust-address"]').text()).toBe("127.0.0.1:8100");
+    expect(laravelRustStatus).toHaveBeenCalledWith("blog");
+  });
+
+  it("refetches the Laravel Rust status when the Processes card changes processes", async () => {
+    const w = mountInspector(rustSite());
+    await flushPromises();
+    expect(laravelRustStatus).toHaveBeenCalledTimes(1);
+    await w.get('[data-testid="processes-stub"]').trigger("click");
+    await flushPromises();
+    expect(laravelRustStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the PHP version and no Laravel Rust card for a PHP site", () => {
+    const w = mountInspector();
+    expect(w.find('[data-testid="php-version-row"]').exists()).toBe(true);
+    expect(w.find('[data-testid="laravel-rust-card"]').exists()).toBe(false);
+    expect(laravelRustStatus).not.toHaveBeenCalled();
+  });
+
   it("forwards a Node change", async () => {
     const w = mountInspector();
     await w.get('[data-testid="node-stub"]').trigger("click");
@@ -392,6 +434,11 @@ describe("SiteInspector menu", () => {
     const items = menuItems(mountInspector(wpSite()));
     expect(items.some((t) => t.includes("WP Admin"))).toBe(true);
     expect(items.some((t) => t.includes("Insights"))).toBe(false);
+    expect(items.some((t) => t.includes("Change web root"))).toBe(false);
+  });
+
+  it("offers no web root for a Laravel Rust site", () => {
+    const items = menuItems(mountInspector(rustSite()));
     expect(items.some((t) => t.includes("Change web root"))).toBe(false);
   });
 
@@ -555,6 +602,13 @@ describe("SiteInspector routing and headers", () => {
   it("hides the front-controller switch for WordPress", async () => {
     const w = mountInspector(wpSite({ uses_front_controller: true }));
     await pick(w, "Routing rules");
+    expect(w.find('[aria-label="Route through front controller"]').exists()).toBe(false);
+  });
+
+  it("offers no routing rules or front-controller switch for a Laravel Rust site", async () => {
+    const w = mountInspector(rustSite());
+    await flushPromises();
+    expect(menuItems(w).some((t) => t.includes("Routing rules"))).toBe(false);
     expect(w.find('[aria-label="Route through front controller"]').exists()).toBe(false);
   });
 

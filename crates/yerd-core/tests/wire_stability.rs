@@ -42,6 +42,7 @@ fn site_framework_serialises_as_snake_case_string() {
         (SiteFramework::Statamic, r#""statamic""#),
         (SiteFramework::Craft, r#""craft""#),
         (SiteFramework::Drupal, r#""drupal""#),
+        (SiteFramework::LaravelRust, r#""laravel_rust""#),
         (SiteFramework::Other, r#""other""#),
     ];
     for (f, want) in cases {

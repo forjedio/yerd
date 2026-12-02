@@ -29,6 +29,7 @@ pub mod ipc_server;
 pub mod jobs;
 pub mod lan_setup;
 pub mod laravel_detect;
+pub mod laravel_rust;
 pub mod mail_site;
 pub mod mutate;
 pub mod network;

@@ -369,6 +369,35 @@ pub enum Command {
         #[command(subcommand)]
         action: XdebugAction,
     },
+    /// Serve a Laravel Rust site with Yerd: turn on running its `npm run dev`
+    /// on the first request, turn it off, or show its port and the manual
+    /// command.
+    LaravelRust {
+        /// What to do.
+        #[command(subcommand)]
+        action: LaravelRustAction,
+    },
+}
+
+/// `yerd laravel-rust <action>`.
+#[derive(clap::Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum LaravelRustAction {
+    /// Let Yerd run the site's `npm run dev` on its port when the site is
+    /// first requested.
+    On {
+        /// Site name.
+        site: String,
+    },
+    /// Stop Yerd running the site's dev server; run it yourself instead.
+    Off {
+        /// Site name.
+        site: String,
+    },
+    /// Show the site's port, whether Yerd runs it, and any setup hint.
+    Status {
+        /// Site name.
+        site: String,
+    },
 }
 
 /// `yerd xdebug <action>`.
@@ -1533,6 +1562,39 @@ mod tests {
 
     fn parse(args: &[&str]) -> Cli {
         Cli::try_parse_from(args).unwrap()
+    }
+
+    #[test]
+    fn parses_laravel_rust_subcommands() {
+        let cases = [
+            (
+                "on",
+                LaravelRustAction::On {
+                    site: "rusty".into(),
+                },
+            ),
+            (
+                "off",
+                LaravelRustAction::Off {
+                    site: "rusty".into(),
+                },
+            ),
+            (
+                "status",
+                LaravelRustAction::Status {
+                    site: "rusty".into(),
+                },
+            ),
+        ];
+        for (verb, want) in cases {
+            let Command::LaravelRust { action } =
+                parse(&["yerd", "laravel-rust", verb, "rusty"]).command
+            else {
+                panic!("expected laravel-rust {verb}");
+            };
+            assert_eq!(action, want, "{verb}");
+        }
+        assert!(Cli::try_parse_from(["yerd", "laravel-rust", "on"]).is_err());
     }
 
     #[test]

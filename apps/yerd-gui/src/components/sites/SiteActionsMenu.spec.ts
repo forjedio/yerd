@@ -34,13 +34,13 @@ const layer = ref(false);
 const shown = ref(true);
 const mounted: VueWrapper[] = [];
 
-function mountMenu() {
+function mountMenu(site: SiteEntry = SITE) {
   const Host = defineComponent({
     setup() {
       return () =>
         shown.value
           ? h(SiteActionsMenu, {
-              site: SITE,
+              site,
               report: null,
               tld: "test",
               home: null,
@@ -130,6 +130,17 @@ describe("SiteActionsMenu with real reka components", () => {
     byText('[role="menuitem"]', label).click();
     await settle();
     expect(w.findComponent(SiteActionsMenu).emitted(event)).toEqual([[SITE]]);
+  });
+
+  it.each([
+    ["a PHP site", SITE, true],
+    ["a Laravel Rust site", { ...SITE, framework: "laravel_rust" } as SiteEntry, false],
+  ])("offers Change web root and Routing rules only when they apply: %s", async (_label, site, offered) => {
+    mountMenu(site);
+    await openMenu();
+    const items = Array.from(document.querySelectorAll('[role="menuitem"]')).map((e) => e.textContent ?? "");
+    expect(items.some((t) => t.includes("Change web root"))).toBe(offered);
+    expect(items.some((t) => t.includes("Routing rules"))).toBe(offered);
   });
 
   it("clears layerOpen when unmounted while the menu is open", async () => {

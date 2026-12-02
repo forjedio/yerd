@@ -81,6 +81,14 @@ pub trait BackendResolver: Send + Sync + 'static {
         Admission::Ready(None)
     }
 
+    /// The loopback port of the app that serves `site` itself, or `None` for
+    /// a PHP site. A site with a port (a Laravel Rust site) is reverse-proxied
+    /// to `127.0.0.1:<port>` and never reaches PHP. Defaults to `None`.
+    async fn app_port(&self, site: &yerd_core::Site) -> Option<u16> {
+        let _ = site;
+        None
+    }
+
     /// The Insights request tap, or `None` to record nothing. Synchronous
     /// and called once per site request, so an impl should return a stored
     /// reference. Defaults to `None`.

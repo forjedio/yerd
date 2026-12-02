@@ -182,7 +182,13 @@ pub async fn bring_up_with_dirs(
         reconcile_parked_added(&mut config, &router, crate::self_update::now_epoch(), |p| {
             Path::new(p).is_dir()
         });
-    let startup_save_failed = (migrated || claimed || stamped)
+    let ported = crate::laravel_rust::reconcile_ports(
+        &mut config,
+        &router,
+        &framework_sites,
+        crate::laravel_rust::port_is_free,
+    );
+    let startup_save_failed = (migrated || claimed || stamped || ported)
         && config.save(&config_path).map_or_else(
             |e| {
                 tracing::warn!(error = %e, "could not persist parked site names; the watcher retries");
@@ -194,6 +200,11 @@ pub async fn bring_up_with_dirs(
     if router.is_empty() {
         tracing::info!("no sites configured - every request will 404 until a site is added");
     }
+    let laravel_rust_ports = Arc::new(RwLock::new(crate::laravel_rust::ports_map(
+        &config,
+        &router,
+        &framework_sites,
+    )));
     let router = Arc::new(RwLock::new(router));
     let wordpress_sites = Arc::new(RwLock::new(wordpress_sites));
     let laravel_sites = Arc::new(RwLock::new(laravel_sites));
@@ -493,6 +504,7 @@ pub async fn bring_up_with_dirs(
         wordpress_sites,
         laravel_sites,
         framework_sites,
+        laravel_rust_ports,
         favourite_sites,
         site_added,
         lan_ip,
@@ -568,7 +580,8 @@ pub(crate) fn build_router(
 /// file is only ever stat'd on a mutation or a filesystem-watcher tick, no
 /// matter how often the GUI polls. See `crate::wordpress_detect`. The framework
 /// map is built the same way from the [`DetectCache`]'s cached signals, with the
-/// `WordPress` fact taking precedence.
+/// `WordPress` fact taking precedence over everything but Laravel Rust (such a
+/// project is never served by PHP, whatever PHP files it carries).
 pub(crate) fn build_routing(
     cfg: &yerd_config::Config,
     dirs: &PlatformDirs,
@@ -585,12 +598,25 @@ pub(crate) fn build_routing(
 > {
     let (sites, watch_roots) = scan_sites(cfg, cfg.php.default, dirs, detect_cache)?;
     let router = crate::site_domains::build(cfg, sites);
+    let detected: HashMap<String, Option<yerd_core::SiteFramework>> = router
+        .iter()
+        .map(|site| {
+            (
+                site.name().to_owned(),
+                yerd_core::detect_framework(&detect_cache.signals(site.document_root())),
+            )
+        })
+        .collect();
+    let is_laravel_rust = |name: &str| {
+        detected.get(name).copied().flatten() == Some(yerd_core::SiteFramework::LaravelRust)
+    };
     let wordpress_sites: WordpressSites = router
         .iter()
         .map(|site| {
             (
                 site.name().to_owned(),
-                crate::wordpress_detect::is_wordpress(&site.served_root()),
+                !is_laravel_rust(site.name())
+                    && crate::wordpress_detect::is_wordpress(&site.served_root()),
             )
         })
         .collect();
@@ -606,10 +632,11 @@ pub(crate) fn build_routing(
     let framework_sites = router
         .iter()
         .filter_map(|site| {
+            let detected = detected.get(site.name()).copied().flatten();
             let framework = if wordpress_sites.get(site.name()).copied().unwrap_or(false) {
                 Some(yerd_core::SiteFramework::Wordpress)
             } else {
-                yerd_core::detect_framework(&detect_cache.signals(site.document_root()))
+                detected
             };
             framework.map(|f| (site.name().to_owned(), f))
         })
@@ -1439,7 +1466,10 @@ pub(crate) async fn sync_renamed_site_urls(state: &DaemonState, renamed: &[Renam
         };
         let wordpress = crate::wordpress_url_sync::sync_site_url(&site, state).await;
         let codeigniter = crate::codeigniter_url_sync::sync_base_url(&site, state).await;
-        if [wordpress, codeigniter].contains(&crate::public_url::UrlSyncOutcome::Failed) {
+        let laravel_rust = crate::laravel_rust::sync_app_url(&site, state).await;
+        if [wordpress, codeigniter, laravel_rust]
+            .contains(&crate::public_url::UrlSyncOutcome::Failed)
+        {
             continue;
         }
         mark_url_synced(state, renamed_site).await;
@@ -1947,13 +1977,22 @@ mod tests {
         std::fs::create_dir_all(parked_root.join("blog")).unwrap();
         std::fs::write(parked_root.join("blog").join("wp-config.php"), b"<?php").unwrap();
         std::fs::create_dir_all(parked_root.join("plain")).unwrap();
+        std::fs::create_dir_all(parked_root.join("rusty")).unwrap();
+        std::fs::write(
+            parked_root.join("rusty").join("Cargo.toml"),
+            b"[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        std::fs::write(parked_root.join("rusty").join("wp-config.php"), b"<?php").unwrap();
         let mut cfg = yerd_config::Config::default();
         cfg.parked
             .paths
             .insert(parked_root.to_string_lossy().into_owned());
         let dirs = make_dirs(tmp.path());
-        let (_router, _wordpress_sites, _laravel_sites, framework_sites, _watch_roots) =
+        let (_router, wordpress_sites, _laravel_sites, framework_sites, _watch_roots) =
             build_routing(&cfg, &dirs, &DetectCache::new()).unwrap();
+        assert_eq!(wordpress_sites.get("rusty"), Some(&false));
+        assert_eq!(wordpress_sites.get("blog"), Some(&true));
         assert_eq!(
             framework_sites.get("cms"),
             Some(&yerd_core::SiteFramework::Statamic)
@@ -1963,6 +2002,10 @@ mod tests {
             Some(&yerd_core::SiteFramework::Wordpress)
         );
         assert_eq!(framework_sites.get("plain"), None);
+        assert_eq!(
+            framework_sites.get("rusty"),
+            Some(&yerd_core::SiteFramework::LaravelRust)
+        );
     }
 
     #[test]

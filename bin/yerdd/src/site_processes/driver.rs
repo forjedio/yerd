@@ -59,9 +59,6 @@ const LINGER_POLL: Duration = Duration::from_secs(1);
 /// failing.
 pub(crate) const OLD_GROUP_WAIT: Duration = Duration::from_secs(30);
 
-/// The minimum readiness window; raised to cover a long `delay` readiness.
-const MIN_READY_WINDOW: Duration = Duration::from_secs(60);
-
 /// Log lines carried with a failure.
 pub const FAILURE_TAIL_LINES: usize = 20;
 
@@ -506,6 +503,7 @@ where
             &self.spec.process,
             &marker,
             &ctx.shim_dir,
+            spawn::path_append(ctx.cargo_bin.as_deref(), &ctx.shim_dir),
             &ctx.plan,
         )
         .map_err(|e| format!("could not build the command: {e}"))?;
@@ -702,12 +700,8 @@ where
     }
 
     fn policy(&self, defaults: &SiteProcessDefaults) -> SupervisorPolicy {
-        let ready_window = match self.spec.process.readiness() {
-            Some(yerd_core::site_process::Readiness::Delay(secs)) => {
-                Duration::from_secs(u64::from(*secs)) + MIN_READY_WINDOW
-            }
-            _ => defaults.alive() + MIN_READY_WINDOW,
-        };
+        let ready_window =
+            yerd_core::site_process::ready_window(&self.spec.process, defaults.alive());
         SupervisorPolicy {
             health_check_window: ready_window,
             stop_grace: self.stop_grace,

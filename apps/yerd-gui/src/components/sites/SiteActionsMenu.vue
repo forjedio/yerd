@@ -181,7 +181,10 @@ function openInsights(): void {
             Share publicly…
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem v-if="!site.is_wordpress" @select="later(() => (webRootOpen = true))">
+          <DropdownMenuItem
+            v-if="!site.is_wordpress && site.framework !== 'laravel_rust'"
+            @select="later(() => (webRootOpen = true))"
+          >
             <FolderTree class="size-4" /> Change web root…
           </DropdownMenuItem>
           <DropdownMenuSub>
@@ -208,7 +211,10 @@ function openInsights(): void {
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuItem @select="later(() => (routingOpen = true))">
+          <DropdownMenuItem
+            v-if="site.framework !== 'laravel_rust'"
+            @select="later(() => (routingOpen = true))"
+          >
             <Route class="size-4" /> Routing rules…
           </DropdownMenuItem>
           <DropdownMenuItem @select="emit('applyProjectFile', site)">
@@ -293,7 +299,9 @@ function openInsights(): void {
   />
 
   <Modal v-model:open="routingOpen" :title="`Routing rules · ${host}`" size="lg">
-    <template v-if="!site.is_wordpress && site.uses_front_controller !== undefined">
+    <template
+      v-if="!site.is_wordpress && site.framework !== 'laravel_rust' && site.uses_front_controller !== undefined"
+    >
       <div class="rounded-lg border px-3 py-3">
         <div class="flex items-center justify-between gap-4">
           <div>

@@ -625,6 +625,29 @@ pub enum Response {
         /// customised and what a reset restores.
         built_in: crate::SiteProcessDefaults,
     },
+    /// Reply to [`crate::Request::LaravelRustStatus`].
+    LaravelRustStatus {
+        /// The site's Laravel Rust serving state.
+        status: LaravelRustStatus,
+    },
+}
+
+/// A Laravel Rust site's serving state (see [`Response::LaravelRustStatus`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaravelRustStatus {
+    /// Site name.
+    pub site: String,
+    /// The loopback port Yerd forwards the site's domains to.
+    pub port: u16,
+    /// Whether Yerd runs the app's dev server (the site has a `laravel-rust`
+    /// process).
+    pub managed: bool,
+    /// The command to run in the site folder when Yerd does not run it.
+    pub manual_command: String,
+    /// The line to add to `src/app.rs` when it has no `trust_proxies` call;
+    /// `None` when it has one or the file could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust_proxies_hint: Option<String>,
 }
 
 /// One registered custom PHP extension (see [`Response::PhpExtensions`]).
@@ -987,6 +1010,7 @@ mod variant_name_pinning {
             Response::SiteProcesses { .. } => {}
             Response::SiteProcessLogs { .. } => {}
             Response::SiteProcessDefaults { .. } => {}
+            Response::LaravelRustStatus { .. } => {}
         }
     }
 
@@ -1472,6 +1496,15 @@ mod variant_name_pinning {
         pin_response(Response::SiteProcessDefaults {
             defaults: crate::SiteProcessDefaults::default(),
             built_in: crate::SiteProcessDefaults::default(),
+        });
+        pin_response(Response::LaravelRustStatus {
+            status: LaravelRustStatus {
+                site: "app".into(),
+                port: 8100,
+                managed: false,
+                manual_command: "npm run dev".into(),
+                trust_proxies_hint: None,
+            },
         });
         for c in [
             ErrorCode::NotFound,

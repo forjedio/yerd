@@ -346,6 +346,25 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
             action: crate::cli::NetworkAction::Proxy { action },
         } => network_proxy_request(action),
         Command::Xdebug { action } => xdebug_request(action)?,
+        Command::LaravelRust { action } => laravel_rust_request(action)?,
+    })
+}
+
+/// Map a `yerd laravel-rust <action>` to its wire request.
+fn laravel_rust_request(action: &crate::cli::LaravelRustAction) -> Result<Request, ClientError> {
+    use crate::cli::LaravelRustAction;
+    Ok(match action {
+        LaravelRustAction::On { site } | LaravelRustAction::Off { site } => {
+            validate_name(site)?;
+            Request::SetLaravelRustServer {
+                site: site.clone(),
+                enabled: matches!(action, LaravelRustAction::On { .. }),
+            }
+        }
+        LaravelRustAction::Status { site } => {
+            validate_name(site)?;
+            Request::LaravelRustStatus { site: site.clone() }
+        }
     })
 }
 
@@ -1620,6 +1639,7 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
         Response::SiteProcessDefaults { defaults, built_in } => {
             Rendered::ok(crate::processes_cmd::format_defaults(defaults, built_in))
         }
+        Response::LaravelRustStatus { status } => Rendered::ok(format_laravel_rust_status(status)),
         _ => Rendered::err("unexpected response from daemon".to_owned()),
     }
 }
@@ -1878,22 +1898,32 @@ fn format_sites(sites: &[SiteEntry]) -> String {
             SiteKind::Parked => "parked",
             SiteKind::Linked => "linked",
         };
-        let served = if s.web_subpath().as_os_str().is_empty() {
+        let laravel_rust = entry.framework == Some(yerd_core::SiteFramework::LaravelRust);
+        let served = if laravel_rust {
+            "-".to_owned()
+        } else if s.web_subpath().as_os_str().is_empty() {
             "/".to_owned()
         } else {
             s.web_subpath().display().to_string()
         };
-        let front = if entry.uses_front_controller {
+        let front = if laravel_rust {
+            "-"
+        } else if entry.uses_front_controller {
             "index.php"
         } else {
             "direct"
+        };
+        let php = if laravel_rust {
+            "laravel-rust".to_owned()
+        } else {
+            s.php().to_string()
         };
         let _ = write!(
             out,
             "\n{}\t{}\t{}\t{}\t{}\t{}\t{}",
             s.name(),
             kind,
-            s.php(),
+            php,
             s.secure(),
             served,
             s.document_root().display(),
@@ -1911,6 +1941,37 @@ fn format_sites(sites: &[SiteEntry]) -> String {
             let wp = if entry.is_wordpress { "yes" } else { "-" };
             let _ = write!(out, "\t{wp}");
         }
+    }
+    out
+}
+
+/// Renders `yerd laravel-rust status`: the port, who runs the app, and the
+/// `trust_proxies` warning when `src/app.rs` lacks the call.
+fn format_laravel_rust_status(status: &yerd_ipc::LaravelRustStatus) -> String {
+    let mut out = format!(
+        "{}: Laravel Rust app on 127.0.0.1:{}\n",
+        status.site, status.port
+    );
+    if status.managed {
+        let _ = write!(
+            out,
+            "Yerd runs `npm run dev` on the first request (process {}).",
+            yerd_core::laravel_rust::SERVER_PROCESS
+        );
+    } else {
+        let _ = write!(
+            out,
+            "Yerd does not run it. Start it in the site folder with:\n  {}\n\
+             or let Yerd run it: yerd laravel-rust on {}",
+            status.manual_command, status.site
+        );
+    }
+    if let Some(snippet) = &status.trust_proxies_hint {
+        let _ = write!(
+            out,
+            "\n\nwarning: src/app.rs has no trust_proxies call, so the app will not trust \
+             Yerd's X-Forwarded-* headers (HTTPS and host). Add:\n  {snippet}"
+        );
     }
     out
 }
@@ -5054,6 +5115,142 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&err.stdout).unwrap();
         assert_eq!(v["type"], "error");
         assert_eq!(err.code, 1);
+    }
+
+    #[test]
+    fn maps_laravel_rust_commands() {
+        use crate::cli::LaravelRustAction;
+        let cases = [
+            (
+                LaravelRustAction::On {
+                    site: "rusty".into(),
+                },
+                Request::SetLaravelRustServer {
+                    site: "rusty".into(),
+                    enabled: true,
+                },
+            ),
+            (
+                LaravelRustAction::Off {
+                    site: "rusty".into(),
+                },
+                Request::SetLaravelRustServer {
+                    site: "rusty".into(),
+                    enabled: false,
+                },
+            ),
+            (
+                LaravelRustAction::Status {
+                    site: "rusty".into(),
+                },
+                Request::LaravelRustStatus {
+                    site: "rusty".into(),
+                },
+            ),
+        ];
+        for (action, want) in cases {
+            assert_eq!(to_request(&Command::LaravelRust { action }).unwrap(), want);
+        }
+        assert!(to_request(&Command::LaravelRust {
+            action: LaravelRustAction::On {
+                site: "bad name".into(),
+            },
+        })
+        .is_err());
+    }
+
+    fn laravel_rust_status(managed: bool, hint: bool) -> Response {
+        Response::LaravelRustStatus {
+            status: yerd_ipc::LaravelRustStatus {
+                site: "rusty".into(),
+                port: 8100,
+                managed,
+                manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev".into(),
+                trust_proxies_hint: hint
+                    .then(|| yerd_core::laravel_rust::TRUST_PROXIES_SNIPPET.to_owned()),
+            },
+        }
+    }
+
+    #[test]
+    fn renders_laravel_rust_status() {
+        let managed = render(&laravel_rust_status(true, false), false);
+        assert_eq!(managed.code, 0);
+        assert!(
+            managed.stdout.contains("127.0.0.1:8100"),
+            "{}",
+            managed.stdout
+        );
+        assert!(
+            managed.stdout.contains("process laravel-rust"),
+            "{}",
+            managed.stdout
+        );
+        assert!(
+            !managed.stdout.contains("SERVER_PORT"),
+            "{}",
+            managed.stdout
+        );
+        assert!(!managed.stdout.contains("warning"), "{}", managed.stdout);
+
+        let manual = render(&laravel_rust_status(false, true), false);
+        assert!(
+            manual
+                .stdout
+                .contains("  SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev"),
+            "{}",
+            manual.stdout
+        );
+        assert!(
+            manual.stdout.contains("yerd laravel-rust on rusty"),
+            "{}",
+            manual.stdout
+        );
+        assert!(
+            manual.stdout.contains("warning: src/app.rs"),
+            "{}",
+            manual.stdout
+        );
+        assert!(
+            manual
+                .stdout
+                .contains(yerd_core::laravel_rust::TRUST_PROXIES_SNIPPET),
+            "{}",
+            manual.stdout
+        );
+
+        let json = render(&laravel_rust_status(false, true), true);
+        let v: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+        assert_eq!(v["type"], "laravel_rust_status");
+        assert_eq!(v["status"]["port"], 8100);
+        assert_eq!(v["status"]["managed"], false);
+    }
+
+    #[test]
+    fn sites_table_labels_a_laravel_rust_site() {
+        let site = Site::parked("rusty", "/srv/rusty", PhpVersion::new(8, 3)).unwrap();
+        let out = render(
+            &Response::Sites {
+                sites: vec![SiteEntry {
+                    site,
+                    is_wordpress: false,
+                    primary_domain: None,
+                    domains: vec![],
+                    apex_shadowed_by: None,
+                    uses_front_controller: true,
+                    is_laravel: false,
+                    favourite: false,
+                    framework: Some(yerd_core::SiteFramework::LaravelRust),
+                    added_at: None,
+                }],
+            },
+            false,
+        )
+        .stdout;
+        assert!(
+            out.contains("\nrusty\tparked\tlaravel-rust\tfalse\t-\t/srv/rusty\t-"),
+            "{out}"
+        );
     }
 
     #[test]

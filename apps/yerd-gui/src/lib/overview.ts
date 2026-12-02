@@ -55,6 +55,7 @@ export interface SetupStep {
 /** Display names for the frameworks the daemon recognises (`other` has none). */
 export const FRAMEWORK_LABELS: Partial<Record<SiteFramework, string>> = {
   laravel: "Laravel",
+  laravel_rust: "Laravel Rust",
   wordpress: "WordPress",
   symfony: "Symfony",
   statamic: "Statamic",

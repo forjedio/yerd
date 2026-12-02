@@ -1273,6 +1273,24 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         reset: Vec<crate::SiteProcessDefaultField>,
     },
+    /// Turn Yerd-managed serving of a Laravel Rust site on or off. On writes
+    /// the site's `laravel-rust` process (`npm run dev` on the site's port,
+    /// started on the first request); off removes it. Replies
+    /// [`crate::Response::Ok`], or `not_found` for a site that is not a
+    /// Laravel Rust site.
+    SetLaravelRustServer {
+        /// Site name.
+        site: String,
+        /// Whether Yerd runs the app's dev server.
+        enabled: bool,
+    },
+    /// Read a Laravel Rust site's port, whether Yerd runs it, the manual
+    /// command and any `trust_proxies` hint. Replies
+    /// [`crate::Response::LaravelRustStatus`].
+    LaravelRustStatus {
+        /// Site name.
+        site: String,
+    },
 }
 
 #[cfg(test)]
@@ -1469,6 +1487,8 @@ mod variant_name_pinning {
             Request::SetSiteProcessSettings { .. } => {}
             Request::GetSiteProcessDefaults => {}
             Request::SetSiteProcessDefaults { .. } => {}
+            Request::SetLaravelRustServer { .. } => {}
+            Request::LaravelRustStatus { .. } => {}
         }
     }
 
@@ -1964,6 +1984,11 @@ mod variant_name_pinning {
             log_max_mb: None,
             reset: vec![],
         });
+        pin(Request::SetLaravelRustServer {
+            site: "app".into(),
+            enabled: true,
+        });
+        pin(Request::LaravelRustStatus { site: "app".into() });
     }
 
     fn laravel_options_fixture() -> crate::LaravelOptions {

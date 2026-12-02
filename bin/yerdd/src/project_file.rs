@@ -3236,6 +3236,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn export_leaves_out_the_managed_laravel_rust_process() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", None);
+        link_site(&state, "acme", &dir).await;
+        let spec = |name: &str, command: &str| yerd_ipc::SiteProcessSpec {
+            name: name.into(),
+            command: command.into(),
+            cwd: None,
+            kind: yerd_core::site_process::ProcessKind::Daemon,
+            mode: yerd_core::site_process::ProcessMode::OnRequest,
+            readiness: None,
+            stop_signal: yerd_core::site_process::StopSignal::Term,
+            stop_grace_secs: None,
+        };
+        for process in [
+            spec(
+                yerd_core::laravel_rust::SERVER_PROCESS,
+                "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev",
+            ),
+            spec("queue", "cargo run --bin worker"),
+        ] {
+            ok(handle_mutation(
+                Request::AddSiteProcess {
+                    site: "acme".into(),
+                    process,
+                },
+                &state,
+            )
+            .await);
+        }
+        let (_, _, _, contents) = contents_of(export("acme", &state).await);
+        assert!(!contents.contains("SERVER_PORT"), "{contents}");
+        assert!(!contents.contains("laravel-rust"), "{contents}");
+        assert!(!contents.contains("[[processes]]"), "{contents}");
+    }
+
+    #[tokio::test]
     async fn export_keeps_the_files_processes() {
         let tmp = tempfile::tempdir().unwrap();
         let state = Arc::new(state_in(tmp.path()));

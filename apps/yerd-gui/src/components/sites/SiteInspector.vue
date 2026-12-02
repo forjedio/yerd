@@ -17,6 +17,7 @@ import { computed, onMounted, ref } from "vue";
 import SiteActionsMenu from "@/components/sites/SiteActionsMenu.vue";
 import SiteDomainsCard from "@/components/sites/SiteDomainsCard.vue";
 import SiteHeadersCard from "@/components/sites/SiteHeadersCard.vue";
+import SiteLaravelRustCard from "@/components/sites/SiteLaravelRustCard.vue";
 import SiteProcessesCard from "@/components/sites/SiteProcessesCard.vue";
 import SiteEnvironmentCard from "@/components/sites/SiteEnvironmentCard.vue";
 import Button from "@/components/ui/Button.vue";
@@ -34,8 +35,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The selected site's inspector: title, status, the action row, the URL, the
- * Environment, Domains, Headers and Processes cards and the unpark/remove
- * link. In `panel` mode it is a plain column beside the list (wide windows); in
+ * Environment, Laravel Rust (Laravel Rust sites only), Domains, Headers and
+ * Processes cards and the unpark/remove link. In `panel` mode it is a plain column beside the list (wide windows); in
  * `drawer` mode it slides over the window from the right with a backdrop,
  * closing on Escape, the backdrop or its X. Every write goes up as an event;
  * the Sites view owns the mutations.
@@ -88,6 +89,18 @@ const shownSite = computed(() => (shown.value ? props.site : null));
 const editor = useSiteEditor(() => shownSite.value);
 
 const layerOpen = ref(false);
+
+const processesCard = ref<InstanceType<typeof SiteProcessesCard> | null>(null);
+
+function refreshProcesses(): void {
+  void processesCard.value?.refresh();
+}
+
+const laravelRustCard = ref<InstanceType<typeof SiteLaravelRustCard> | null>(null);
+
+function refreshLaravelRust(): void {
+  void laravelRustCard.value?.refresh();
+}
 
 function isLayerOpen(): boolean {
   return layerOpen.value;
@@ -276,9 +289,15 @@ onMounted(() => {
             @change-wp-auto-login="(s, on, user) => emit('changeWpAutoLogin', s, on, user)"
             @node-changed="emit('nodeChanged')"
           />
+          <SiteLaravelRustCard
+            v-if="site.framework === 'laravel_rust'"
+            ref="laravelRustCard"
+            :site="site"
+            @processes-changed="refreshProcesses"
+          />
           <SiteDomainsCard :site="site" :tld="tld" @domains-changed="emit('domainsChanged')" />
           <SiteHeadersCard :site="site" />
-          <SiteProcessesCard :site="site" />
+          <SiteProcessesCard ref="processesCard" :site="site" @processes-changed="refreshLaravelRust" />
         </div>
 
         <InspectorFooter v-if="(site.kind === 'parked' && parentDir) || site.kind === 'linked'">

@@ -318,7 +318,77 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 36\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 37\n"));
+}
+
+#[test]
+fn v36_config_migrates_to_v37_unchanged_otherwise() {
+    let v36 = "version = 36\ntld = \"test\"\n\n[ports]\nhttp = 8080\nhttps = 8443\n";
+    let v37 = v36.replace("version = 36", "version = 37");
+    let migrated = Config::from_toml(v36).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v37).unwrap());
+    assert!(migrated.laravel_rust.is_empty());
+    assert!(migrated.to_toml().unwrap().starts_with("version = 37\n"));
+}
+
+const LARAVEL_RUST: &str = r#"
+version = 37
+
+[[linked]]
+name = "app"
+document_root = "/srv/app"
+php = "8.3"
+secure = false
+kind = "linked"
+
+[laravel_rust.linked]
+app = 8100
+
+[laravel_rust.parked]
+"/srv/blog" = 8101
+"#;
+
+#[test]
+fn laravel_rust_round_trip_linked_and_parked() {
+    let parsed = Config::from_toml(LARAVEL_RUST).unwrap();
+    assert_eq!(parsed.laravel_rust.linked["app"], 8100);
+    assert_eq!(parsed.laravel_rust.parked["/srv/blog"], 8101);
+    let s = parsed.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&s).unwrap(), parsed);
+}
+
+#[test]
+fn laravel_rust_validation_errors() {
+    use yerd_config::{ConfigError, ValidateErrorReason};
+    let cases: [(&str, String, ValidateErrorReason); 4] = [
+        (
+            "duplicate port across maps",
+            LARAVEL_RUST.replace("= 8101", "= 8100"),
+            ValidateErrorReason::LaravelRustDuplicatePort,
+        ),
+        (
+            "duplicate port within parked",
+            format!("{LARAVEL_RUST}\"/srv/other\" = 8101\n"),
+            ValidateErrorReason::LaravelRustDuplicatePort,
+        ),
+        (
+            "zero port",
+            LARAVEL_RUST.replace("= 8101", "= 0"),
+            ValidateErrorReason::LaravelRustPortZero,
+        ),
+        (
+            "unknown linked site",
+            LARAVEL_RUST.replace("app = 8100", "nope = 8100"),
+            ValidateErrorReason::LaravelRustUnknownSite,
+        ),
+    ];
+    for (label, toml, want) in cases {
+        match Config::from_toml(&toml) {
+            Err(ConfigError::Validate { reason }) => assert_eq!(reason, want, "{label}"),
+            other => panic!("{label}: unexpected {other:?}"),
+        }
+    }
+    assert!(Config::from_toml(&format!("{LARAVEL_RUST}\n[laravel_rust.other]\nx = 1\n")).is_err());
 }
 
 #[test]
