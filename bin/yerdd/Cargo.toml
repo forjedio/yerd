@@ -71,6 +71,8 @@ time           = { workspace = true }
 reqwest        = { workspace = true }
 flate2         = { workspace = true }
 tar            = { workspace = true }
+# The Laravel CLI (create Laravel Rust sites) ships only as `.tar.xz`.
+lzma-rs        = { workspace = true }
 # Bun ships only a .zip. `deflate` selects flate2's pure-Rust `rust_backend`
 # (miniz_oxide) and also pulls `zopfli` (a compressor we don't use); both are
 # pure-Rust so there are no bzip2/zstd/lzma C deps. A decompress-only path that

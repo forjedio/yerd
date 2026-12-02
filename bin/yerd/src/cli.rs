@@ -398,6 +398,36 @@ pub enum LaravelRustAction {
         /// Site name.
         site: String,
     },
+    /// Create a new Laravel Rust site with the official Laravel CLI
+    /// (`laravel new <name> --rust`), wired to the chosen database. Needs
+    /// Rust 1.99 or newer.
+    New {
+        /// The app and site name: a letter, then letters, digits or `-`.
+        name: String,
+        /// The folder to create the project in (defaults to the current
+        /// directory). A parked folder serves it automatically; any other
+        /// folder links it.
+        #[arg(long)]
+        path: Option<PathBuf>,
+        /// The database to use. `postgres` and `mysql` use Yerd's service and
+        /// create a database named after the site.
+        #[arg(long, value_enum, default_value = "sqlite")]
+        database: DatabaseArg,
+        /// Serve the new site over HTTPS.
+        #[arg(long)]
+        secure: bool,
+    },
+}
+
+/// A database for `yerd laravel-rust new --database`.
+#[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatabaseArg {
+    /// `SQLite`, a file inside the project.
+    Sqlite,
+    /// `PostgreSQL`, via Yerd's service.
+    Postgres,
+    /// `MySQL`, via Yerd's service.
+    Mysql,
 }
 
 /// `yerd xdebug <action>`.
@@ -1595,6 +1625,72 @@ mod tests {
             assert_eq!(action, want, "{verb}");
         }
         assert!(Cli::try_parse_from(["yerd", "laravel-rust", "on"]).is_err());
+    }
+
+    #[test]
+    fn parses_laravel_rust_new() {
+        let cases: [(&[&str], LaravelRustAction); 3] = [
+            (
+                &["yerd", "laravel-rust", "new", "blog"],
+                LaravelRustAction::New {
+                    name: "blog".into(),
+                    path: None,
+                    database: DatabaseArg::Sqlite,
+                    secure: false,
+                },
+            ),
+            (
+                &[
+                    "yerd",
+                    "laravel-rust",
+                    "new",
+                    "blog",
+                    "--database",
+                    "postgres",
+                ],
+                LaravelRustAction::New {
+                    name: "blog".into(),
+                    path: None,
+                    database: DatabaseArg::Postgres,
+                    secure: false,
+                },
+            ),
+            (
+                &[
+                    "yerd",
+                    "laravel-rust",
+                    "new",
+                    "blog",
+                    "--path",
+                    "/x",
+                    "--secure",
+                    "--database",
+                    "mysql",
+                ],
+                LaravelRustAction::New {
+                    name: "blog".into(),
+                    path: Some(PathBuf::from("/x")),
+                    database: DatabaseArg::Mysql,
+                    secure: true,
+                },
+            ),
+        ];
+        for (args, want) in cases {
+            let Command::LaravelRust { action } = parse(args).command else {
+                panic!("expected laravel-rust new for {args:?}");
+            };
+            assert_eq!(action, want, "{args:?}");
+        }
+        assert!(Cli::try_parse_from([
+            "yerd",
+            "laravel-rust",
+            "new",
+            "blog",
+            "--database",
+            "mariadb"
+        ])
+        .is_err());
+        assert!(Cli::try_parse_from(["yerd", "laravel-rust", "new"]).is_err());
     }
 
     #[test]

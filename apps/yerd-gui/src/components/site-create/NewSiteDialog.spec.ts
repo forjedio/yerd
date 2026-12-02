@@ -502,6 +502,69 @@ describe("NewSiteDialog options and create", () => {
   });
 });
 
+function rustupTool(rustc: string): ToolStatus {
+  return tool("rustup", {
+    installed: false,
+    external: true,
+    components: [{ name: "rustc", version: rustc }],
+  });
+}
+
+describe("NewSiteDialog Laravel Rust", () => {
+  it("shows four tiles including Laravel Rust and hides PHP for it", async () => {
+    const w = await openDialog();
+    const tiles = w.findAll("[data-starter]").map((t) => t.attributes("data-starter"));
+    expect(tiles).toEqual(["laravel", "laravel_rust", "wordpress", "slim"]);
+    expect(w.find('[data-testid="ns-php-column"]').exists()).toBe(true);
+    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="ns-php-column"]').exists()).toBe(false);
+    expect(w.find('[aria-label="Serve over HTTPS"]').exists()).toBe(true);
+  });
+
+  it("asks for rustup with the shell-profile wording when it is missing", async () => {
+    const w = await openDialog();
+    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await toOptions(w);
+    expect(w.find('[data-tool="rustup"]').exists()).toBe(true);
+    expect(w.get('[data-testid="ns-rustup-note"]').text()).toContain(
+      "adds it to your shell profile",
+    );
+  });
+
+  it("drops the rustup install note when rustup is present but Rust is too old", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.95.0")]);
+    const w = await openDialog();
+    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await toOptions(w);
+    expect(w.find('[data-tool="rustup"]').exists()).toBe(true);
+    expect(w.find('[data-testid="ns-rustup-note"]').exists()).toBe(false);
+  });
+
+  it("defaults to SQLite and creates with the chosen database", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.100.1")]);
+    const w = await openDialog();
+    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await toOptions(w);
+    expect(w.text()).toContain("New Laravel Rust site");
+    const database = w.get('[aria-label="Database"]');
+    expect(database.find('[aria-checked="true"]').text()).toBe("SQLite");
+    await database
+      .findAll('[role="radio"]')
+      .find((r) => r.text() === "MySQL")
+      ?.trigger("click");
+    await flushPromises();
+    await click(w, "Create site");
+    expect(spec()).toEqual({
+      name: "blog",
+      parent_dir: "/srv",
+      php: "8.4",
+      secure: false,
+      framework: { framework: "laravel_rust", options: { database: "mysql" } },
+    });
+  });
+});
+
 describe("NewSiteDialog job lifetime", () => {
   it("keeps polling while closed, announces the result and resumes on reopen", async () => {
     jobStatus
@@ -575,6 +638,27 @@ describe("NewSiteDialog job lifetime", () => {
     await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("shop.test is ready"), {
       timeout: 2000,
     });
+  });
+
+  it("keeps a Laravel Rust job's database phase when remounted", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.100.1")]);
+    jobStatus.mockResolvedValue(status("running"));
+    const w = await openDialog();
+    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await toOptions(w, "orders");
+    await w
+      .get('[aria-label="Database"]')
+      .findAll('[role="radio"]')
+      .find((r) => r.text() === "PostgreSQL")
+      ?.trigger("click");
+    await flushPromises();
+    await click(w, "Create site");
+    w.unmount();
+    const again = await openDialog();
+    expect(again.text()).toContain("Creating orders.test");
+    expect(again.text()).toContain("Provisioning database");
+    await click(again, "Cancel");
+    again.unmount();
   });
 
   it("never starts a second create while one runs", async () => {

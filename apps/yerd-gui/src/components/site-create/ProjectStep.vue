@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   ChevronsUpDown,
-  CircleCheck,
+  Cog,
   Feather,
   Folder,
   FolderInput,
@@ -25,7 +25,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Step 1 of New site: what to start from, the project's name, where it goes, its
- * PHP version and HTTPS. The form lives in the dialog; this step only binds it.
+ * PHP version (hidden for starters that don't run on PHP) and HTTPS. The form
+ * lives in the dialog; this step only binds it.
  */
 const props = defineProps<{
   /** The starter currently picked, for its PHP window and labels. */
@@ -55,6 +56,13 @@ const secure = defineModel<boolean>("secure", { required: true });
 
 const TILES: { id: StarterId; label: string; hint: string; icon: Component; tone: string }[] = [
   { id: "laravel", label: "Laravel", hint: "Kits, auth, Pest", icon: Rocket, tone: "bg-red-500/15 text-red-500" },
+  {
+    id: "laravel_rust",
+    label: "Laravel Rust",
+    hint: "laravel new --rust",
+    icon: Cog,
+    tone: "bg-orange-500/15 text-orange-500",
+  },
   {
     id: "wordpress",
     label: "WordPress",
@@ -108,7 +116,7 @@ async function changeLocation(value: string): Promise<void> {
 <template>
   <div>
     <h3 class="text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">Start from</h3>
-    <div class="mt-2.5 grid grid-cols-3 gap-2.5">
+    <div class="mt-2.5 grid grid-cols-4 gap-2.5">
       <button
         v-for="t in TILES"
         :key="t.id"
@@ -117,20 +125,17 @@ async function changeLocation(value: string): Promise<void> {
         :aria-pressed="starter === t.id"
         :class="
           cn(
-            'flex h-[58px] min-w-0 items-center gap-2.5 rounded-[10px] border px-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            'flex min-w-0 flex-col items-start gap-2 rounded-[10px] border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
             starter === t.id ? 'border-brand bg-brand/10 ring-1 ring-brand' : 'bg-background hover:border-brand/40',
           )
         "
         @click="starter = t.id"
       >
-        <span :class="cn('flex size-8 shrink-0 items-center justify-center rounded-lg', t.tone)">
+        <span :class="cn('flex size-7 shrink-0 items-center justify-center rounded-lg', t.tone)">
           <component :is="t.icon" class="size-4" aria-hidden="true" />
         </span>
-        <span class="min-w-0">
-          <span class="flex items-center gap-1.5 text-sm font-semibold">
-            {{ t.label }}
-            <CircleCheck v-if="starter === t.id" class="size-3.5 text-brand" aria-hidden="true" />
-          </span>
+        <span class="w-full min-w-0">
+          <span class="block truncate whitespace-nowrap text-sm font-semibold">{{ t.label }}</span>
           <span class="block truncate text-[11px] text-muted-foreground">{{ t.hint }}</span>
         </span>
       </button>
@@ -199,7 +204,7 @@ async function changeLocation(value: string): Promise<void> {
     </div>
 
     <div class="mt-5 grid grid-cols-2 gap-6">
-      <div class="min-w-0">
+      <div v-if="model.usesPhp !== false" class="min-w-0" data-testid="ns-php-column">
         <p class="text-[13px] font-semibold" :title="model.phpHint(php)">PHP version</p>
         <div class="mt-2" :title="model.phpHint(php)">
           <SegmentedControl

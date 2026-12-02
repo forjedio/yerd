@@ -6,7 +6,7 @@ import { comparePhpVersions } from "@/lib/phpVersion";
 import type { ComposerFramework, CreateSiteSpec, StatusReport } from "@/ipc/types";
 
 /** Which starter the New site dialog creates from. */
-export type StarterId = "laravel" | "wordpress" | ComposerFramework;
+export type StarterId = "laravel" | "laravel_rust" | "wordpress" | ComposerFramework;
 
 /** What every starter reads from the New site dialog. */
 export interface StarterContext {
@@ -26,6 +26,8 @@ export interface StarterContext {
 export interface StarterModel {
   id: StarterId;
   label: string;
+  /** Whether the site runs on PHP, so the dialog shows the PHP picker. Absent means true. */
+  usesPhp?: boolean;
   /** The daemon's phase names for this starter's job, in order. */
   phases: string[];
   supportsPhp(v: string): boolean;

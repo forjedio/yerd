@@ -65,6 +65,7 @@ const SNAP: CreateSiteSnapshot = {
   secure: false,
   domain: "blog.test",
   doneSummary: "Slim · PHP 8.4",
+  phases: ["Preflight", "Scaffolding", "Registering", "Done"],
 };
 
 function status(state: JobState) {

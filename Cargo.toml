@@ -27,6 +27,8 @@ hmac             = "0.12"
 quick-xml        = { version = "0.38", default-features = false }
 flate2           = { version = "1" }
 tar              = { version = "0.4" }
+# Pure-Rust, decode-side use only: the Laravel CLI ships only `.tar.xz` archives.
+lzma-rs          = { version = "0.3" }
 zip              = { version = "2", default-features = false }
 time             = { version = "=0.3.36", default-features = false, features = ["std"] }
 x509-parser      = { version = "0.16", default-features = false }

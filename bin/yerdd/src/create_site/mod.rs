@@ -1,5 +1,5 @@
-//! `CreateSite` - scaffold a new project (`laravel new`, WP-CLI or
-//! `composer create-project`) then register it.
+//! `CreateSite` - scaffold a new project (`laravel new`, `laravel new --rust`,
+//! WP-CLI or `composer create-project`) then register it.
 //!
 //! Scaffolding runs far longer than one request/response round-trip and streams
 //! output, so this runs as a background [job](crate::jobs): [`start`] spawns the
@@ -8,12 +8,15 @@
 //!
 //! This module holds the framework-agnostic job orchestration (name
 //! reservation, the per-job scratch dir, `JobRegistry` wiring, the streamed-
-//! process runner, registration); [`laravel`], [`wordpress`] and
-//! [`composer_project`] hold each framework's own scaffolding body, dispatched
-//! on `spec.framework` from [`run_inner`].
+//! process runner, registration); [`laravel`], [`wordpress`],
+//! [`composer_project`] and [`laravel_rust`] hold each framework's own
+//! scaffolding body, dispatched on `spec.framework` from [`run_inner`].
+//! [`laravel_cli`] fetches the pinned Laravel CLI the Laravel Rust body runs.
 
 mod composer_project;
 mod laravel;
+mod laravel_cli;
+mod laravel_rust;
 mod registration;
 mod wordpress;
 
@@ -41,6 +44,7 @@ pub async fn start(spec: CreateSiteSpec, state: Arc<DaemonState>) -> Response {
     // future variants.
     match &spec.framework {
         Framework::Laravel { .. }
+        | Framework::LaravelRust { .. }
         | Framework::Wordpress { .. }
         | Framework::Codeigniter
         | Framework::Cakephp
@@ -126,6 +130,9 @@ async fn run_inner(
         }
         Framework::Wordpress { options } => {
             wordpress::run(id, name, spec, options, state, cancel_rx).await
+        }
+        Framework::LaravelRust { options } => {
+            laravel_rust::run(id, name, spec, options, job_dir, state, cancel_rx).await
         }
         framework => match composer_project::Template::from_framework(framework) {
             Some(template) => {
@@ -258,29 +265,26 @@ async fn install_tool_inline(id: &str, tool: Tool, state: &Arc<DaemonState>) -> 
     Ok(())
 }
 
-/// Outcome of a streamed subprocess run via [`run_streamed`].
+/// Best-effort recursive delete of a rolled-back project on the blocking pool,
+/// since a half-built project can hold large `node_modules` and `target` trees.
+async fn remove_tree(dir: &Path) {
+    let dir = dir.to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
+}
+
+/// Outcome of a streamed subprocess run via [`run_command_streamed`].
 enum StreamedOutcome {
     Ok,
     Failed(String),
     Cancelled,
 }
 
-/// Spawn `php <entry_point> <args…>`, stream both pipes into the job log, and
-/// wait - killing the whole process group on cancel or timeout. Shared by
-/// Laravel's `laravel new` (with a per-job `PATH`/`COMPOSER_HOME` so its
-/// nested `composer create-project` uses the right runtime) and WordPress's
-/// `wp core download`/`config create`/`core install` (which need neither,
-/// since WP-CLI's own subcommands don't shell out to Composer or rely on
-/// PATH-resolved tools).
-///
-/// Forces `NO_COLOR=1` + `TERM=dumb` on the child: stdout/stderr are pipes (not a
-/// tty), but Symfony Console / Laravel Prompts / WP-CLI still emit ANSI colour
-/// and cursor-control (spinner redraws) from the inherited TERM. The job log is
-/// shown in a plain `<pre>` with no terminal emulator, so those escapes render
-/// literally and spinner frames stack as duplicate lines; the two env vars push
-/// most tools toward undecorated, single-line output, and
-/// `crate::jobs::JobRegistry::push_log` strips whatever colour/cursor escapes
-/// still get through (some spinners write them unconditionally).
+/// Spawn `php <entry_point> <args…>` and run it through
+/// [`run_command_streamed`]. Shared by Laravel's `laravel new` (with a per-job
+/// `PATH`/`COMPOSER_HOME` so its nested `composer create-project` uses the
+/// right runtime) and WordPress's `wp core download`/`config create`/`core
+/// install` (which need neither, since WP-CLI's own subcommands don't shell out
+/// to Composer or rely on PATH-resolved tools).
 ///
 /// `stdin_data`, if given, is written to the child's stdin (with a trailing
 /// newline) and the pipe is then closed. This is how the admin password
@@ -307,16 +311,7 @@ async fn run_streamed(
     cmd.args(php_flags)
         .arg(entry_point)
         .args(args)
-        .current_dir(cwd)
-        .env("NO_COLOR", "1")
-        .env("TERM", "dumb")
-        .stdin(if stdin_data.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .current_dir(cwd);
     if let Some(p) = path_env {
         cmd.env("PATH", p);
     }
@@ -335,18 +330,51 @@ async fn run_streamed(
             );
         }
     }
+    let label = entry_point.display().to_string();
+    run_command_streamed(id, cmd, &label, stdin_data, STEP_TIMEOUT, state, cancel_rx).await
+}
+
+/// Run `cmd`, stream both pipes into the job log line by line, and wait,
+/// killing the whole process group on cancel or after `timeout`.
+/// `label` names the program in failure messages.
+///
+/// Forces `NO_COLOR=1` + `TERM=dumb` on the child: stdout/stderr are pipes (not a
+/// tty), but Symfony Console / Laravel Prompts / WP-CLI still emit ANSI colour
+/// and cursor-control (spinner redraws) from the inherited TERM. The job log is
+/// shown in a plain `<pre>` with no terminal emulator, so those escapes render
+/// literally and spinner frames stack as duplicate lines; the two env vars push
+/// most tools toward undecorated, single-line output, and
+/// `crate::jobs::JobRegistry::push_log` strips whatever colour/cursor escapes
+/// still get through (some spinners write them unconditionally). The configured
+/// outbound proxy is applied too, since every step may reach the network.
+///
+/// `stdin_data`, if given, is written to the child's stdin with a trailing
+/// newline and the pipe is then closed; with `None`, stdin is `/dev/null`.
+async fn run_command_streamed(
+    id: &str,
+    mut cmd: tokio::process::Command,
+    label: &str,
+    stdin_data: Option<&str>,
+    timeout: Duration,
+    state: &Arc<DaemonState>,
+    cancel_rx: &mut watch::Receiver<bool>,
+) -> StreamedOutcome {
+    cmd.env("NO_COLOR", "1")
+        .env("TERM", "dumb")
+        .stdin(if stdin_data.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     crate::network::apply_child_env(&mut cmd, state).await;
     #[cfg(unix)]
     cmd.process_group(0);
 
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(e) => {
-            return StreamedOutcome::Failed(format!(
-                "failed to start {}: {e}",
-                entry_point.display()
-            ))
-        }
+        Err(e) => return StreamedOutcome::Failed(format!("failed to start {label}: {e}")),
     };
     let pgid = child.id();
 
@@ -366,31 +394,55 @@ async fn run_streamed(
         readers.push(spawn_reader(state.clone(), id.to_owned(), err));
     }
 
+    let deadline = tokio::time::Instant::now() + timeout;
+    let aborts: Vec<_> = readers
+        .iter()
+        .map(tokio::task::JoinHandle::abort_handle)
+        .collect();
+    let stop = |aborts: &[tokio::task::AbortHandle]| {
+        aborts.iter().for_each(tokio::task::AbortHandle::abort);
+    };
+
     let result = tokio::select! {
         changed = cancel_rx.changed() => {
             let cancelled = changed.is_ok() && *cancel_rx.borrow();
-            for r in &readers { r.abort(); }
+            stop(&aborts);
             terminate_group(pgid, &mut child).await;
             if cancelled { StreamedOutcome::Cancelled } else { StreamedOutcome::Failed("cancel channel closed".to_owned()) }
         }
-        timed = tokio::time::timeout(STEP_TIMEOUT, child.wait()) => {
+        timed = tokio::time::timeout_at(deadline, child.wait()) => {
             match timed {
                 Ok(Ok(status)) if status.success() => StreamedOutcome::Ok,
-                Ok(Ok(status)) => StreamedOutcome::Failed(format!("{} exited with {status}", entry_point.display())),
-                Ok(Err(e)) => StreamedOutcome::Failed(format!("waiting for {}: {e}", entry_point.display())),
+                Ok(Ok(status)) => StreamedOutcome::Failed(format!("{label} exited with {status}")),
+                Ok(Err(e)) => StreamedOutcome::Failed(format!("waiting for {label}: {e}")),
                 Err(_) => {
-                    for r in &readers { r.abort(); }
+                    stop(&aborts);
                     terminate_group(pgid, &mut child).await;
-                    StreamedOutcome::Failed(format!("{} timed out", entry_point.display()))
+                    StreamedOutcome::Failed(format!("{label} timed out"))
                 }
             }
         }
     };
 
-    for r in readers {
-        let _ = r.await;
+    let drain = async {
+        for r in &mut readers {
+            let _ = r.await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = drain => result,
+        changed = cancel_rx.changed() => {
+            stop(&aborts);
+            kill_leftovers(pgid);
+            if changed.is_ok() && *cancel_rx.borrow() { StreamedOutcome::Cancelled } else { result }
+        }
+        () = tokio::time::sleep_until(deadline) => {
+            stop(&aborts);
+            kill_leftovers(pgid);
+            StreamedOutcome::Failed(format!("{label} timed out"))
+        }
     }
-    result
 }
 
 /// Read a child pipe line-by-line into the job log.
@@ -425,6 +477,15 @@ async fn terminate_group(pgid: Option<u32>, child: &mut tokio::process::Child) {
         let _ = child.start_kill();
         let _ = child.wait().await;
     }
+}
+
+/// Kill what is left of the process group once its leader has exited, for a
+/// descendant that still holds the log pipes open.
+fn kill_leftovers(pgid: Option<u32>) {
+    #[cfg(unix)]
+    kill_group(pgid, nix::sys::signal::Signal::SIGKILL);
+    #[cfg(not(unix))]
+    let _ = pgid;
 }
 
 #[cfg(unix)]
@@ -705,6 +766,91 @@ mod tests {
         assert!(!is_cancelled(&rx));
         let _ = tx.send(true);
         assert!(is_cancelled(&rx));
+    }
+
+    #[cfg(unix)]
+    async fn job_log(state: &DaemonState, id: &str) -> Vec<String> {
+        match state.jobs.poll(id, 0).await {
+            Response::JobProgress { log, .. } => log,
+            other => panic!("expected JobProgress, got {other:?}"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_command_streamed_logs_both_pipes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
+        let (id, _job_rx) = state.jobs.create().await;
+        let (_tx, mut rx) = watch::channel(false);
+        let mut cmd = tokio::process::Command::new("/bin/sh");
+        cmd.args(["-c", "echo a; echo b >&2"]);
+        let out = run_command_streamed(&id, cmd, "sh", None, STEP_TIMEOUT, &state, &mut rx).await;
+        assert!(matches!(out, StreamedOutcome::Ok));
+        let log = job_log(&state, &id).await;
+        assert!(log.iter().any(|l| l == "a"), "{log:?}");
+        assert!(log.iter().any(|l| l == "b"), "{log:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_command_streamed_stops_a_descendant_holding_the_pipes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
+        let (id, _job_rx) = state.jobs.create().await;
+        let (tx, mut rx) = watch::channel(false);
+        let canceller = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = tx.send(true);
+            tx
+        });
+        let mut cmd = tokio::process::Command::new("/bin/sh");
+        cmd.args(["-c", "sleep 30 & echo started"]);
+        let started = std::time::Instant::now();
+        let out = run_command_streamed(&id, cmd, "sh", None, STEP_TIMEOUT, &state, &mut rx).await;
+        assert!(matches!(out, StreamedOutcome::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(job_log(&state, &id).await.iter().any(|l| l == "started"));
+        drop(canceller.await.unwrap());
+
+        let (_tx, mut rx) = watch::channel(false);
+        let mut cmd = tokio::process::Command::new("/bin/sh");
+        cmd.args(["-c", "sleep 30 & exit 0"]);
+        let started = std::time::Instant::now();
+        let out = run_command_streamed(
+            &id,
+            cmd,
+            "sh",
+            None,
+            Duration::from_millis(300),
+            &state,
+            &mut rx,
+        )
+        .await;
+        assert!(matches!(out, StreamedOutcome::Failed(ref m) if m.contains("timed out")));
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_command_streamed_kills_the_child_on_cancel() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
+        let (id, _job_rx) = state.jobs.create().await;
+        let (tx, mut rx) = watch::channel(false);
+        let canceller = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let _ = tx.send(true);
+            tx
+        });
+        let mut cmd = tokio::process::Command::new("sleep");
+        cmd.arg("30");
+        let started = std::time::Instant::now();
+        let out =
+            run_command_streamed(&id, cmd, "sleep", None, STEP_TIMEOUT, &state, &mut rx).await;
+        assert!(matches!(out, StreamedOutcome::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(20));
+        drop(canceller.await.unwrap());
     }
 
     #[tokio::test]

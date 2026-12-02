@@ -131,6 +131,21 @@ pub fn path_append<'a>(cargo_bin: Option<&'a Path>, shim_dir: &'a Path) -> &'a P
         .unwrap_or(shim_dir)
 }
 
+/// The `PATH` entries put ahead of the login `PATH`: `shim_dir`, then, for the
+/// managed Laravel Rust server only, `path_append` (rustup's `~/.cargo/bin`),
+/// so the server builds with the same toolchain Yerd checked when creating the
+/// app rather than an older Homebrew or distro Rust listed first. Every other
+/// process keeps `~/.cargo/bin` after the login `PATH`.
+#[cfg(unix)]
+fn front_path(process: &SiteProcess, shim_dir: &Path, path_append: &Path) -> std::ffi::OsString {
+    if yerd_core::laravel_rust::is_managed_server(process) && path_append != shim_dir {
+        if let Ok(joined) = std::env::join_paths([shim_dir, path_append]) {
+            return joined;
+        }
+    }
+    shim_dir.as_os_str().to_owned()
+}
+
 /// The command that launches `process` for a site rooted at `site_root`, in its
 /// own process group, with stdin from `/dev/null` and the proxy environment
 /// from `plan`. The working directory is resolved once and used both as the
@@ -167,12 +182,13 @@ pub fn build_command(
     }
     let (program, args) = outer_invocation(&shell.path, shell.interactive, &launch_script(marker));
     let cwd = site_root.join(process.cwd().unwrap_or(""));
+    let front = front_path(process, shim_dir, path_append);
     let mut cmd = std::process::Command::new(program);
     cmd.args(args)
         .current_dir(&cwd)
         .env(LAUNCH_CWD_ENV, &cwd)
         .env(LAUNCH_COMMAND_ENV, process.command())
-        .env(LAUNCH_SHIM_ENV, shim_dir)
+        .env(LAUNCH_SHIM_ENV, front)
         .env(LAUNCH_PATH_APPEND_ENV, path_append)
         .stdin(std::process::Stdio::null())
         .process_group(0);
@@ -580,6 +596,20 @@ mod tests {
             assert_eq!(got.last(), Some(&filler), "{head:?} +{extra}");
             assert_eq!(got.iter().any(|l| l == "head"), kept, "{head:?} +{extra}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn front_path_puts_cargo_bin_first_only_for_the_managed_server() {
+        let shim = Path::new("/d/bin");
+        let cargo = Path::new("/home/u/.cargo/bin");
+        let server = yerd_core::laravel_rust::server_process(8100).unwrap();
+        assert_eq!(
+            front_path(&server, shim, cargo),
+            "/d/bin:/home/u/.cargo/bin"
+        );
+        assert_eq!(front_path(&server, shim, shim), "/d/bin");
+        assert_eq!(front_path(&vite(), shim, cargo), "/d/bin");
     }
 
     #[test]

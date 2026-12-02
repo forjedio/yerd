@@ -682,7 +682,16 @@ export interface WordPressOptions {
 export type Framework =
   | { framework: "laravel"; options: LaravelOptions }
   | { framework: "wordpress"; options: WordPressOptions }
+  | { framework: "laravel_rust"; options: LaravelRustOptions }
   | { framework: ComposerFramework };
+
+/** crates/yerd-ipc/src/create.rs - LaravelRustDatabase. */
+export type LaravelRustDatabase = "sqlite" | "postgres" | "mysql";
+
+/** crates/yerd-ipc/src/create.rs - LaravelRustOptions. */
+export interface LaravelRustOptions {
+  database: LaravelRustDatabase;
+}
 
 /** Frameworks scaffolded with `composer create-project`, which take no options. */
 export type ComposerFramework = "codeigniter" | "cakephp" | "slim";

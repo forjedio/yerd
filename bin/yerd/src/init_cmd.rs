@@ -127,6 +127,7 @@ pub async fn run(json: bool) -> ExitCode {
                 trust_processes,
             },
             json,
+            "apply",
         )
         .await;
     }
@@ -149,7 +150,7 @@ pub async fn run(json: bool) -> ExitCode {
     let note = node_pin_note(&cwd);
     let tld = daemon_tld().await;
     match wizard(&mut StdPrompter, draft, note.as_deref(), tld.as_deref()) {
-        Ok(Some(request)) => follow(request.into_request(cwd), json).await,
+        Ok(Some(request)) => follow(request.into_request(cwd), json, "apply").await,
         Ok(None) => {
             println!("Nothing written.");
             ExitCode::from(1)
@@ -483,7 +484,7 @@ pub fn failure_output(json: bool, collected: &[String], message: &str) -> (Optio
     )
 }
 
-fn fail(json: bool, collected: &[String], message: &str, code: u8) -> ExitCode {
+pub(crate) fn fail(json: bool, collected: &[String], message: &str, code: u8) -> ExitCode {
     let (stdout, stderr) = failure_output(json, collected, message);
     if let Some(line) = stdout {
         println!("{line}");
@@ -492,15 +493,22 @@ fn fail(json: bool, collected: &[String], message: &str, code: u8) -> ExitCode {
     ExitCode::from(code)
 }
 
-/// Start the apply job with `start` and follow it to the end. Human mode
-/// prints each outcome line as it arrives; `--json` prints one object
+/// Start the job with `start` and follow it to the end. Human mode prints each
+/// log line as it arrives; `--json` prints one object
 /// `{ "state", "log", "error" }` once the job ends, or when starting or
-/// polling it fails.
-async fn follow(start: Request, json: bool) -> ExitCode {
+/// polling it fails. `what` names the job in messages (`apply`, `create`).
+pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
     let job_id = match transport::exchange(&start).await {
         Ok(Response::JobStarted { job_id }) => job_id,
         Ok(Response::Error { message, .. }) => return fail(json, &[], &message, 1),
-        Ok(_) => return fail(json, &[], "unexpected response starting the apply", 74),
+        Ok(_) => {
+            return fail(
+                json,
+                &[],
+                &format!("unexpected response starting the {what}"),
+                74,
+            )
+        }
         Err(e) => return fail(json, &[], &e.to_string(), transport_code(&e)),
     };
     let mut cursor = 0u64;
@@ -523,7 +531,7 @@ async fn follow(start: Request, json: bool) -> ExitCode {
                 return fail(
                     json,
                     &collected,
-                    "unexpected response polling the apply",
+                    &format!("unexpected response polling the {what}"),
                     74,
                 )
             }
@@ -546,7 +554,7 @@ async fn follow(start: Request, json: bool) -> ExitCode {
         } else if let Some(e) = &error {
             eprintln!("yerd: {e}");
         } else if state == JobState::Cancelled {
-            eprintln!("yerd: apply cancelled");
+            eprintln!("yerd: {what} cancelled");
         }
         return if state == JobState::Succeeded {
             ExitCode::SUCCESS
