@@ -461,6 +461,7 @@ async fn run_until_shutdown(
     let _tool_shims = {
         let state = daemon.state.clone();
         tokio::spawn(async move {
+            crate::ipc_server::prune_superseded_node(&state).await;
             crate::ipc_server::reconcile_tool_shims_now(&state).await;
             crate::ipc_server::reconcile_client_shims_now(&state).await;
         })

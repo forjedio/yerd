@@ -172,11 +172,11 @@ function submit(): void {
           <p v-else class="text-[13px] text-muted-foreground" data-testid="node-install-none">
             <template v-if="hasEolLines">
               Every supported release line is already installed. Show end-of-life versions, or use
-              an exact version to add an older patch.
+              an exact version to install a specific patch.
             </template>
             <template v-else>
-              Every listed release line is already installed. Use an exact version to add an older
-              patch.
+              Every listed release line is already installed. Use an exact version to install a
+              specific patch.
             </template>
           </p>
         </div>

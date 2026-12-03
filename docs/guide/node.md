@@ -43,10 +43,12 @@ Open the **Node** page from the sidebar (under **Environment**):
 - Installs run in the background with a live log; **Hide** closes it while the
   install keeps going, and the operations indicator keeps tracking it. Other version actions are disabled until the
   install finishes. The first install becomes the global default.
-- **Update** installs the newest patch of that major alongside the old one. The
-  global default moves to it only when the default currently resolves to an
-  older patch of that major. Saved site preferences are never changed, and the
-  old patch stays installed.
+- **Update** installs the newest patch of that major and replaces the old one:
+  the global default and saved site preferences that named the old version move
+  to the new patch, then the old patch is uninstalled. A project `.nvmrc` or
+  `.node-version` pinning the old exact version shows the usual install hint.
+  The first time Yerd starts after upgrading, it clears duplicates left by
+  earlier Updates the same way, keeping the newest patch of each major.
 - **Uninstall** removes a single release. While other releases are installed, a
   release can't be removed if the global default would then resolve to nothing
   (for example an exact default naming it) - set another default first. Removing the last release is allowed and clears the default. Saved site
