@@ -7,7 +7,8 @@ when you open that site, and stops again once you have left it alone for a
 while, so a project you are not working on costs no memory or CPU.
 
 A [Laravel Rust](./laravel-rust) site gets its server process, `laravel-rust`,
-added automatically; you don't need to add it here.
+added automatically, and a [Laravel Go](./laravel-go) site gets `laravel-go`; you
+don't need to add them here.
 
 ```sh
 yerd processes add acme-shop vite "npm run dev" --ready file:public/hot

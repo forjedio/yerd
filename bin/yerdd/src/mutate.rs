@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use yerd_config::{Config, DomainDelta, SiteProcessesConfigEntry};
+use yerd_core::laravel_app::AppFramework;
 use yerd_core::site_process::{SiteProcess, SiteProcessDefaultField, SiteProcessSet};
 use yerd_core::{
     Domain, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
@@ -161,7 +162,10 @@ pub fn apply(
         | Request::SetSiteProcessSettings { .. }
         | Request::SetSiteProcessDefaults { .. } => apply_site_process(cfg, router, req),
         Request::SetLaravelRustServer { site, enabled } => {
-            apply_set_laravel_rust_server(cfg, router, site, *enabled)
+            apply_set_app_server(cfg, router, site, *enabled, AppFramework::Rust)
+        }
+        Request::SetLaravelGoServer { site, enabled } => {
+            apply_set_app_server(cfg, router, site, *enabled, AppFramework::Go)
         }
         _ => Err(MutateError::Invalid("unsupported request".into())),
     }
@@ -217,6 +221,9 @@ fn apply_link(
     if let Some(port) = cfg.laravel_rust.parked.remove(&docroot_key) {
         cfg.laravel_rust.linked.insert(name_lc.clone(), port);
     }
+    if let Some(port) = cfg.laravel_go.parked.remove(&docroot_key) {
+        cfg.laravel_go.linked.insert(name_lc.clone(), port);
+    }
     if let Some(at) = cfg.added.parked.get(&docroot_key).copied() {
         cfg.added.linked.insert(name_lc.clone(), at);
     }
@@ -244,6 +251,7 @@ fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
     cfg.route_rules.parked.retain(|docroot, _| keep(docroot));
     cfg.site_processes.parked.retain(|docroot, _| keep(docroot));
     cfg.laravel_rust.parked.retain(|docroot, _| keep(docroot));
+    cfg.laravel_go.parked.retain(|docroot, _| keep(docroot));
     cfg.response_headers
         .parked
         .retain(|docroot, _| keep(docroot));
@@ -267,7 +275,7 @@ fn is_under_root(docroot: &str, root: &str) -> bool {
 /// side (keyed by document-root) when the directory is still an immediate child
 /// of a parked root and will thus re-appear as a parked site - the reverse of
 /// `apply_link`'s promotion; otherwise the site vanishes and the delta is dropped.
-/// Site processes and the Laravel Rust port move back the same way, except
+/// Site processes and the Laravel Rust and Laravel Go ports move back the same way, except
 /// that an entry the parked site already has (added while a link aliased its
 /// folder) is kept rather than overwritten.
 fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<Applied, MutateError> {
@@ -314,10 +322,20 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
                 .or_insert(port);
         }
     }
+    if let Some(port) = cfg.laravel_go.linked.remove(&name_lc) {
+        if reparks {
+            cfg.laravel_go
+                .parked
+                .entry(docroot_key.clone())
+                .or_insert(port);
+        }
+    }
     if let Some(entry) = cfg.site_processes.linked.remove(&name_lc) {
         if reparks && !cfg.site_processes.parked.contains_key(&docroot_key) {
-            let twin_port = cfg.laravel_rust.parked.get(&docroot_key).copied();
-            let entry = retarget_laravel_rust_server(entry, twin_port)?;
+            let rust_twin = cfg.laravel_rust.parked.get(&docroot_key).copied();
+            let go_twin = cfg.laravel_go.parked.get(&docroot_key).copied();
+            let entry = retarget_app_server(entry, AppFramework::Rust, rust_twin)?;
+            let entry = retarget_app_server(entry, AppFramework::Go, go_twin)?;
             cfg.site_processes.parked.insert(docroot_key.clone(), entry);
         }
     }
@@ -333,11 +351,13 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
     })
 }
 
-/// Point a `laravel-rust` process carried over by an unlink at the parked
-/// twin's own port, so the moved process never waits on the released linked
-/// port. Left alone when the twin has no port or the process already matches.
-fn retarget_laravel_rust_server(
+/// Point `framework`'s managed server process carried over by an unlink at
+/// the parked twin's own port in that framework's table, so the moved process
+/// never waits on the released linked port. Left alone when the twin has no
+/// port or the process already matches.
+fn retarget_app_server(
     mut entry: SiteProcessesConfigEntry,
+    framework: AppFramework,
     port: Option<u16>,
 ) -> Result<SiteProcessesConfigEntry, MutateError> {
     let Some(port) = port else {
@@ -346,19 +366,19 @@ fn retarget_laravel_rust_server(
     let tcp = yerd_core::site_process::Readiness::Tcp(port);
     let stale = entry
         .set
-        .get(yerd_core::laravel_rust::SERVER_PROCESS)
+        .get(framework.server_process_name())
         .is_some_and(|p| p.readiness() != Some(&tcp));
     if !stale {
         return Ok(entry);
     }
-    let wanted = yerd_core::laravel_rust::server_process(port)
+    let wanted = yerd_core::laravel_app::server_process(framework, port)
         .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))?;
     let processes = entry
         .set
         .processes()
         .iter()
         .map(|p| {
-            if p.name() == yerd_core::laravel_rust::SERVER_PROCESS {
+            if p.name() == framework.server_process_name() {
                 wanted.clone()
             } else {
                 p.clone()
@@ -972,26 +992,27 @@ fn apply_remove_site_process(
     })
 }
 
-/// Turn Yerd-managed serving of a Laravel Rust site on (upsert the
-/// `laravel-rust` process for the site's port, keeping its position) or off
-/// (remove it). On is refused while a differently named process already waits
-/// on the port, so a renamed managed process is never duplicated.
-fn apply_set_laravel_rust_server(
+/// Turn Yerd-managed serving of a `framework` site on (upsert its managed
+/// server process for the site's port, keeping its position) or off (remove
+/// it). On is refused while a differently named process already waits on the
+/// port, so a renamed managed process is never duplicated.
+fn apply_set_app_server(
     cfg: &mut Config,
     router: &SiteRouter,
     site: &str,
     enabled: bool,
+    framework: AppFramework,
 ) -> Result<Applied, MutateError> {
     let name_lc = site.to_ascii_lowercase();
-    let server = yerd_core::laravel_rust::SERVER_PROCESS;
-    let port = crate::laravel_rust::configured_port(cfg, router, &name_lc);
+    let server = framework.server_process_name();
+    let port = crate::laravel_app::configured_port(cfg, router, &name_lc, framework);
     if enabled {
         let port = port.ok_or_else(|| {
-            MutateError::NotFound(format!("{name_lc} is not a Laravel Rust site"))
+            MutateError::NotFound(format!("{name_lc} is not a {} site", framework.label()))
         })?;
         let entry = site_process_entry(cfg, router, &name_lc)?;
         let mut processes = entry.set.processes().to_vec();
-        let wanted = yerd_core::laravel_rust::server_process(port)
+        let wanted = yerd_core::laravel_app::server_process(framework, port)
             .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))?;
         let tcp = yerd_core::site_process::Readiness::Tcp(port);
         if let Some(other) = processes
@@ -2987,6 +3008,175 @@ mod tests {
         )
         .unwrap();
         assert!(cfg.laravel_rust.is_empty());
+    }
+
+    fn go_server(port: u16) -> SiteProcess {
+        yerd_core::laravel_app::server_process(AppFramework::Go, port).unwrap()
+    }
+
+    fn set_go(
+        cfg: &mut Config,
+        router: &SiteRouter,
+        enabled: bool,
+    ) -> Result<Applied, MutateError> {
+        apply(
+            cfg,
+            router,
+            &Request::SetLaravelGoServer {
+                site: "shop".into(),
+                enabled,
+            },
+            None,
+            v(8, 3),
+        )
+    }
+
+    fn linked_shop_router() -> SiteRouter {
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("shop", "/srv/shop", v(8, 3)).unwrap())
+            .unwrap();
+        router
+    }
+
+    #[test]
+    fn link_unlink_and_unpark_migrate_laravel_go_ports() {
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        cfg.laravel_go.parked.insert("/srv/shop".to_string(), 8100);
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Link {
+                name: "shop".into(),
+                path: PathBuf::from("/ignored"),
+            },
+            Some(PathBuf::from("/srv/shop")),
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.laravel_go.parked.is_empty());
+        assert_eq!(cfg.laravel_go.linked.get("shop"), Some(&8100));
+        assert!(cfg.laravel_rust.is_empty());
+
+        apply(
+            &mut cfg,
+            &linked_shop_router(),
+            &Request::Unlink {
+                name: "shop".into(),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.laravel_go.linked.is_empty());
+        assert_eq!(cfg.laravel_go.parked.get("/srv/shop"), Some(&8100));
+
+        cfg.laravel_go
+            .parked
+            .insert("/elsewhere/x".to_string(), 8106);
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Unpark {
+                path: "/srv".into(),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert_eq!(cfg.laravel_go.parked.len(), 1);
+        assert_eq!(cfg.laravel_go.parked.get("/elsewhere/x"), Some(&8106));
+    }
+
+    #[test]
+    fn unlink_retargets_the_moved_laravel_go_server_to_the_twin_port() {
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        cfg.linked
+            .push(Site::linked("shop", "/srv/shop", v(8, 3)).unwrap());
+        cfg.laravel_go.linked.insert("shop".to_string(), 8100);
+        let router = linked_shop_router();
+        set_go(&mut cfg, &router, true).unwrap();
+        cfg.laravel_go.parked.insert("/srv/shop".to_string(), 8105);
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink {
+                name: "shop".into(),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.laravel_go.linked.is_empty());
+        assert_eq!(cfg.laravel_go.parked.get("/srv/shop"), Some(&8105));
+        let moved = cfg
+            .site_processes
+            .parked
+            .get("/srv/shop")
+            .and_then(|e| e.set.get("laravel-go"))
+            .unwrap();
+        assert_eq!(moved, &go_server(8105));
+    }
+
+    #[test]
+    fn set_laravel_go_server_adds_and_removes_the_go_process() {
+        let mut cfg = Config::default();
+        cfg.linked
+            .push(Site::linked("shop", "/srv/shop", v(8, 3)).unwrap());
+        cfg.laravel_go.linked.insert("shop".to_string(), 8101);
+        let router = linked_shop_router();
+        set_go(&mut cfg, &router, true).unwrap();
+        let entry = cfg.site_processes.linked.get("shop").unwrap();
+        assert_eq!(entry.set.get("laravel-go"), Some(&go_server(8101)));
+        assert!(entry.set.get("laravel-rust").is_none());
+
+        set_go(&mut cfg, &router, false).unwrap();
+        assert!(!cfg.site_processes.linked.contains_key("shop"));
+    }
+
+    #[test]
+    fn set_laravel_go_server_refuses_a_port_another_process_waits_on() {
+        let mut cfg = Config::default();
+        cfg.linked
+            .push(Site::linked("shop", "/srv/shop", v(8, 3)).unwrap());
+        cfg.laravel_go.linked.insert("shop".to_string(), 8101);
+        let other = SiteProcess::new(
+            "renamed",
+            "npm run dev",
+            None,
+            yerd_core::site_process::ProcessKind::Daemon,
+            yerd_core::site_process::ProcessMode::OnRequest,
+            Some(yerd_core::site_process::Readiness::Tcp(8101)),
+            yerd_core::site_process::StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        cfg.site_processes
+            .linked
+            .entry("shop".to_owned())
+            .or_default()
+            .set = SiteProcessSet::new(None, None, vec![other]).unwrap();
+        let err = set_go(&mut cfg, &linked_shop_router(), true).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("process renamed already waits on port 8101"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn set_laravel_go_server_without_a_go_port_is_not_found() {
+        let mut cfg = Config::default();
+        cfg.linked
+            .push(Site::linked("shop", "/srv/shop", v(8, 3)).unwrap());
+        cfg.laravel_rust.linked.insert("shop".to_string(), 8101);
+        let err = set_go(&mut cfg, &linked_shop_router(), true).unwrap_err();
+        assert!(
+            err.to_string().contains("shop is not a Laravel Go site"),
+            "{err}"
+        );
     }
 
     fn set_header(

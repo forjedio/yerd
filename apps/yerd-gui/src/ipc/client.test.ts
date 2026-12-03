@@ -23,6 +23,8 @@ import {
   getSiteProcessDefaults,
   laravelRustStatus,
   setLaravelRustServer,
+  laravelGoStatus,
+  setLaravelGoServer,
   listSiteProcesses,
   removeSiteProcess,
   setSiteProcessDefaults,
@@ -675,6 +677,32 @@ describe("laravel rust", () => {
   it("laravelRustStatus rejects an unexpected reply", async () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await expect(laravelRustStatus("app")).rejects.toBeInstanceOf(IpcError);
+  });
+});
+
+describe("laravel go", () => {
+  it("setLaravelGoServer sends the site and the flag", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setLaravelGoServer("shop", false);
+    expect(invokeMock).toHaveBeenCalledWith("set_laravel_go_server", { site: "shop", enabled: false });
+  });
+
+  it("laravelGoStatus unwraps the status", async () => {
+    const status = {
+      site: "shop",
+      port: 8101,
+      managed: true,
+      manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev",
+      go_problem: "Go isn't installed.",
+    };
+    invokeMock.mockResolvedValue({ type: "laravel_go_status", status });
+    await expect(laravelGoStatus("shop")).resolves.toEqual(status);
+    expect(invokeMock).toHaveBeenCalledWith("laravel_go_status", { site: "shop" });
+  });
+
+  it("laravelGoStatus rejects an unexpected reply", async () => {
+    invokeMock.mockResolvedValue({ type: "laravel_rust_status", status: {} });
+    await expect(laravelGoStatus("shop")).rejects.toBeInstanceOf(IpcError);
   });
 });
 

@@ -131,6 +131,9 @@ pub struct Config {
     /// Loopback ports assigned to Laravel Rust sites, split by site class.
     /// Empty by default.
     pub laravel_rust: LaravelRustSection,
+    /// Loopback ports assigned to Laravel Go sites, split by site class.
+    /// Empty by default.
+    pub laravel_go: LaravelRustSection,
 }
 
 impl Default for Config {
@@ -167,11 +170,13 @@ impl Default for Config {
             site_processes: SiteProcessesSection::default(),
             site_process_defaults: SiteProcessDefaults::default(),
             laravel_rust: LaravelRustSection::default(),
+            laravel_go: LaravelRustSection::default(),
         }
     }
 }
 
-/// Loopback ports of Laravel Rust sites (see [`Config::laravel_rust`]).
+/// Loopback ports of Laravel Rust sites (see [`Config::laravel_rust`]). The
+/// same shape also holds Laravel Go ports ([`Config::laravel_go`]).
 ///
 /// Keyed exactly like [`SiteProcessesSection`]: **linked** entries by site
 /// name, **parked** entries by document-root string (byte-exact). A port is

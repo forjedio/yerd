@@ -47,6 +47,7 @@ export interface Site {
 export type SiteFramework =
   | "laravel"
   | "laravel_rust"
+  | "laravel_go"
   | "wordpress"
   | "symfony"
   | "statamic"
@@ -936,6 +937,22 @@ export interface LaravelRustStatus {
   trust_proxies_hint?: string;
 }
 
+/** A Laravel Go site's serving state (mirrors `yerd_ipc::LaravelGoStatus`). */
+export interface LaravelGoStatus {
+  site: string;
+  /** The loopback port Yerd proxies the site to. */
+  port: number;
+  /** Whether the site has the Yerd-managed `laravel-go` process. */
+  managed: boolean;
+  /** The command that serves the site on its port when run by hand. */
+  manual_command: string;
+  /** Present when `bootstrap/app.go` sets no `m.Proxies`: the line to add. */
+  trust_proxies_hint?: string;
+  /** Present when the Go the server would run is missing, too old or
+   *  unknown: the daemon's message, with the fix. */
+  go_problem?: string;
+}
+
 /**
  * Response is internally tagged on `type`. The bridge returns the decoded
  * Response directly; helpers below narrow it. A `Response::Error` is converted
@@ -955,6 +972,7 @@ export type Response =
   | { type: "site_process_logs"; lines: string[] }
   | ({ type: "site_process_defaults" } & SiteProcessDefaultsState)
   | { type: "laravel_rust_status"; status: LaravelRustStatus }
+  | { type: "laravel_go_status"; status: LaravelGoStatus }
   | {
       type: "info";
       dns_addr: string;

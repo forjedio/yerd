@@ -1,12 +1,14 @@
-//! Laravel Rust sites: port assignment, the runtime port map, the status
-//! reply and the `APP_URL` sync.
+//! Laravel Rust and Laravel Go sites: port assignment, the runtime port map,
+//! the status replies and the `APP_URL` sync.
 //!
-//! A Laravel Rust site stays an ordinary routed site; it just has a stable
-//! loopback port (persisted in `[laravel_rust]`) that the proxy forwards its
-//! domains to through [`crate::backend_resolver`]'s `app_port`. Ports are
-//! assigned at every config commit point ([`reconcile_ports`]) and published to
-//! [`DaemonState::laravel_rust_ports`] ([`ports_map`]). The pure decisions live
-//! in [`yerd_core::laravel_rust`].
+//! An app site stays an ordinary routed site; it just has a stable loopback
+//! port (persisted in `[laravel_rust]` or `[laravel_go]`) that the proxy
+//! forwards its domains to through [`crate::backend_resolver`]'s `app_port`.
+//! Ports are assigned at every config commit point ([`reconcile_ports`]) and
+//! published to [`DaemonState::app_ports`] ([`ports_map`]). That map holds both
+//! frameworks; which one a site is comes from `framework_sites`. The pure
+//! decisions live in [`yerd_core::laravel_app`], [`yerd_core::laravel_rust`]
+//! and [`yerd_core::laravel_go`].
 //!
 //! The `APP_URL` sync mirrors [`crate::codeigniter_url_sync`]: only an active
 //! `APP_URL=` line in the site's `.env` is rewritten; a commented-out or missing
@@ -14,11 +16,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::time::Duration;
 
-use yerd_config::Config;
+use yerd_config::{Config, LaravelRustSection};
+use yerd_core::laravel_app::{self as app, AppFramework};
+use yerd_core::laravel_go as lg;
 use yerd_core::laravel_rust as lr;
-use yerd_core::{Site, SiteFramework, SiteRouter};
+use yerd_core::{Site, SiteRouter};
 use yerd_ipc::{ErrorCode, Response};
 
 use crate::codeigniter_url_sync::{advertised_host, replace_file};
@@ -44,25 +49,53 @@ pub(crate) fn port_is_free(port: u16) -> bool {
         .is_err()
 }
 
-/// Names of the routed sites detected as Laravel Rust, sorted so port
-/// assignment is deterministic.
-fn laravel_rust_sites<'a>(router: &'a SiteRouter, frameworks: &FrameworkSites) -> Vec<&'a str> {
-    let mut names: Vec<&str> = router
+/// The routed sites detected as an app framework, with that framework,
+/// sorted by name so port assignment is deterministic.
+fn app_sites<'a>(
+    router: &'a SiteRouter,
+    frameworks: &FrameworkSites,
+) -> Vec<(&'a str, AppFramework)> {
+    let mut sites: Vec<(&str, AppFramework)> = router
         .iter()
         .map(Site::name)
-        .filter(|name| frameworks.get(*name) == Some(&SiteFramework::LaravelRust))
+        .filter_map(|name| {
+            frameworks
+                .get(name)
+                .and_then(|f| AppFramework::of(*f))
+                .map(|fw| (name, fw))
+        })
         .collect();
-    names.sort_unstable();
-    names
+    sites.sort_unstable_by_key(|(name, _)| *name);
+    sites
 }
 
-/// The site's port in `cfg`, keyed like every per-site table.
-pub(crate) fn configured_port(cfg: &Config, router: &SiteRouter, name_lc: &str) -> Option<u16> {
+fn ports(cfg: &Config, framework: AppFramework) -> &LaravelRustSection {
+    match framework {
+        AppFramework::Rust => &cfg.laravel_rust,
+        AppFramework::Go => &cfg.laravel_go,
+    }
+}
+
+fn ports_mut(cfg: &mut Config, framework: AppFramework) -> &mut LaravelRustSection {
+    match framework {
+        AppFramework::Rust => &mut cfg.laravel_rust,
+        AppFramework::Go => &mut cfg.laravel_go,
+    }
+}
+
+/// The site's port in `framework`'s table, keyed like every per-site table.
+pub(crate) fn configured_port(
+    cfg: &Config,
+    router: &SiteRouter,
+    name_lc: &str,
+    framework: AppFramework,
+) -> Option<u16> {
     let (linked, key) = crate::mutate::site_rule_key(router, name_lc)?;
+    let section = ports(cfg, framework);
     let map = if linked {
-        &cfg.laravel_rust.linked
+        &section.linked
     } else {
-        &cfg.laravel_rust.parked
+        &section.parked
     };
     map.get(&key).copied()
 }
@@ -86,8 +119,8 @@ fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
         .collect()
 }
 
-/// Ports that site processes wait on (`Readiness::Tcp`), so a new Laravel
-/// Rust site never shares one with a process that is just not running yet.
+/// Ports that site processes wait on (`Readiness::Tcp`), so a new app site
+/// never shares one with a process that is just not running yet.
 fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
     cfg.site_processes
         .linked
@@ -101,14 +134,16 @@ fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
         .collect()
 }
 
-/// Give every routed Laravel Rust site without a port one, avoiding every
-/// configured Yerd port, `lan_setup_port`, local proxy upstream ports, ports
-/// other sites' processes wait on, ports
-/// given out earlier in this pass and ports `is_free` reports busy, and add the
-/// managed server to it ([`add_managed_server`]). Existing ports are never
-/// changed or pruned, so a server turned off stays off. Returns the names of
-/// the sites given a port, for [`sync_new_sites`]; empty means `cfg` is
-/// unchanged.
+/// Give every routed Laravel Rust or Laravel Go site without a port one,
+/// avoiding every configured Yerd port (both app tables included),
+/// `lan_setup_port`, local proxy upstream ports, ports other sites' processes
+/// wait on, ports given out earlier in this pass and ports `is_free` reports
+/// busy, and add the managed server to it ([`add_managed_server`]). Existing
+/// ports are never changed or pruned, so a server turned off stays off. A site
+/// that switched framework drops the other framework's port and managed server
+/// first ([`drop_other_framework`]), so one folder never runs two dev servers.
+/// Returns the names of the sites given a port, for [`sync_new_sites`]; empty
+/// means `cfg` is unchanged.
 pub(crate) fn reconcile_ports(
     cfg: &mut Config,
     router: &SiteRouter,
@@ -120,25 +155,27 @@ pub(crate) fn reconcile_ports(
     taken.extend(local_proxy_ports(cfg));
     taken.extend(process_ready_ports(cfg));
     let mut added = Vec::new();
-    for name in laravel_rust_sites(router, frameworks) {
+    for (name, framework) in app_sites(router, frameworks) {
         let Some((linked, key)) = crate::mutate::site_rule_key(router, name) else {
             continue;
         };
+        let section = ports_mut(cfg, framework);
         let map = if linked {
-            &mut cfg.laravel_rust.linked
+            &mut section.linked
         } else {
-            &mut cfg.laravel_rust.parked
+            &mut section.parked
         };
         if map.contains_key(&key) {
             continue;
         }
-        let Some(port) = lr::allocate_port(&taken, &is_free) else {
-            tracing::warn!(site = %name, "no free port left for a Laravel Rust site");
+        let Some(port) = app::allocate_port(&taken, &is_free) else {
+            tracing::warn!(site = %name, "no free port left for a {} site", framework.label());
             continue;
         };
         map.insert(key.clone(), port);
         taken.insert(port);
-        add_managed_server(cfg, linked, key, port, name);
+        drop_other_framework(cfg, linked, &key, framework);
+        add_managed_server(cfg, linked, key, port, name, framework);
         added.push(name.to_owned());
     }
     added
@@ -155,10 +192,68 @@ pub(crate) async fn sync_new_sites(state: &DaemonState, names: &[String]) {
     }
 }
 
+/// Forget what the other app framework left on a site that now detects as
+/// `framework`: its port in the other framework's table and its managed server
+/// process. A process the user defined under the reserved name is kept.
+fn drop_other_framework(cfg: &mut Config, linked: bool, key: &str, framework: AppFramework) {
+    let other = match framework {
+        AppFramework::Rust => AppFramework::Go,
+        AppFramework::Go => AppFramework::Rust,
+    };
+    let section = ports_mut(cfg, other);
+    if linked {
+        section.linked.remove(key);
+    } else {
+        section.parked.remove(key);
+    }
+    let map = if linked {
+        &mut cfg.site_processes.linked
+    } else {
+        &mut cfg.site_processes.parked
+    };
+    let Some(entry) = map.get_mut(key) else {
+        return;
+    };
+    let kept: Vec<_> = entry
+        .set
+        .processes()
+        .iter()
+        .filter(|p| app::managed_server_of(p) != Some(other))
+        .cloned()
+        .collect();
+    if kept.len() == entry.set.processes().len() {
+        return;
+    }
+    if kept.is_empty() {
+        map.remove(key);
+        return;
+    }
+    match yerd_core::site_process::SiteProcessSet::new(
+        entry.set.idle_timeout_minutes(),
+        entry.set.wake_on_shared(),
+        kept,
+    ) {
+        Ok(set) => entry.set = set,
+        Err(e) => tracing::warn!(
+            key = %key,
+            error = %e,
+            "couldn't remove the {} server",
+            other.label()
+        ),
+    }
+}
+
 /// Add the managed server process to a newly detected site so it is served
 /// without any setup. A site that already defines a process with the reserved
 /// name, or one waiting on `port`, is left alone.
-fn add_managed_server(cfg: &mut Config, linked: bool, key: String, port: u16, name: &str) {
+fn add_managed_server(
+    cfg: &mut Config,
+    linked: bool,
+    key: String,
+    port: u16,
+    name: &str,
+    framework: AppFramework,
+) {
     let map = if linked {
         &mut cfg.site_processes.linked
     } else {
@@ -170,11 +265,11 @@ fn add_managed_server(cfg: &mut Config, linked: bool, key: String, port: u16, na
         .set
         .processes()
         .iter()
-        .any(|p| p.name() == lr::SERVER_PROCESS || p.readiness() == Some(&tcp))
+        .any(|p| p.name() == framework.server_process_name() || p.readiness() == Some(&tcp))
     {
         return;
     }
-    let built = lr::server_process(port).and_then(|server| {
+    let built = app::server_process(framework, port).and_then(|server| {
         let mut processes = entry.set.processes().to_vec();
         processes.push(server);
         yerd_core::site_process::SiteProcessSet::new(
@@ -185,45 +280,78 @@ fn add_managed_server(cfg: &mut Config, linked: bool, key: String, port: u16, na
     });
     match built {
         Ok(set) => entry.set = set,
-        Err(e) => tracing::warn!(site = %name, error = %e, "couldn't add the Laravel Rust server"),
+        Err(e) => tracing::warn!(
+            site = %name,
+            error = %e,
+            "couldn't add the {} server",
+            framework.label()
+        ),
     }
 }
 
-/// Site name to port for every routed Laravel Rust site that has a port.
+/// Site name to port for every routed app site that has a port in its
+/// framework's table.
 pub(crate) fn ports_map(
     cfg: &Config,
     router: &SiteRouter,
     frameworks: &FrameworkSites,
 ) -> HashMap<String, u16> {
-    laravel_rust_sites(router, frameworks)
+    app_sites(router, frameworks)
         .into_iter()
-        .filter_map(|name| configured_port(cfg, router, name).map(|p| (name.to_owned(), p)))
+        .filter_map(|(name, framework)| {
+            configured_port(cfg, router, name, framework).map(|p| (name.to_owned(), p))
+        })
         .collect()
+}
+
+/// The app framework a routed site is, read from `framework_sites`.
+pub(crate) async fn framework_of(state: &DaemonState, name_lc: &str) -> Option<AppFramework> {
+    state
+        .framework_sites
+        .read()
+        .await
+        .get(name_lc)
+        .and_then(|f| AppFramework::of(*f))
+}
+
+/// The shared part of a status reply: the site's port, whether its managed
+/// server is configured, and its document root. `Err` is the `not_found`
+/// reply when `site` is not a `framework` site with a port.
+async fn app_status_base(
+    state: &DaemonState,
+    name_lc: &str,
+    framework: AppFramework,
+) -> Result<(u16, bool, PathBuf), Response> {
+    if framework_of(state, name_lc).await != Some(framework) {
+        return Err(not_app(name_lc, framework));
+    }
+    let Some(port) = state.app_ports.read().await.get(name_lc).copied() else {
+        return Err(not_app(name_lc, framework));
+    };
+    let cfg = state.config.lock().await;
+    let router = state.router.read().await;
+    let Some(found) = router.get(name_lc) else {
+        return Err(not_app(name_lc, framework));
+    };
+    let managed = crate::mutate::site_rule_key(&router, name_lc)
+        .and_then(|(linked, key)| {
+            if linked {
+                cfg.site_processes.linked.get(&key)
+            } else {
+                cfg.site_processes.parked.get(&key)
+            }
+        })
+        .is_some_and(|entry| entry.set.get(framework.server_process_name()).is_some());
+    Ok((port, managed, found.document_root().to_path_buf()))
 }
 
 /// The [`Response::LaravelRustStatus`] reply for `site`. `src/app.rs` is read
 /// here, on demand, never on the `ListSites` poll path.
-pub(crate) async fn status(state: &DaemonState, site: &str) -> Response {
+pub(crate) async fn laravel_rust_status(state: &DaemonState, site: &str) -> Response {
     let name_lc = site.to_ascii_lowercase();
-    let Some(port) = state.laravel_rust_ports.read().await.get(&name_lc).copied() else {
-        return not_laravel_rust(&name_lc);
-    };
-    let (managed, root) = {
-        let cfg = state.config.lock().await;
-        let router = state.router.read().await;
-        let Some(found) = router.get(&name_lc) else {
-            return not_laravel_rust(&name_lc);
-        };
-        let managed = crate::mutate::site_rule_key(&router, &name_lc)
-            .and_then(|(linked, key)| {
-                if linked {
-                    cfg.site_processes.linked.get(&key)
-                } else {
-                    cfg.site_processes.parked.get(&key)
-                }
-            })
-            .is_some_and(|entry| entry.set.get(lr::SERVER_PROCESS).is_some());
-        (managed, found.document_root().to_path_buf())
+    let (port, managed, root) = match app_status_base(state, &name_lc, AppFramework::Rust).await {
+        Ok(base) => base,
+        Err(resp) => return resp,
     };
     let trust_proxies_hint = match tokio::fs::read_to_string(root.join("src").join("app.rs")).await
     {
@@ -243,52 +371,97 @@ pub(crate) async fn status(state: &DaemonState, site: &str) -> Response {
     }
 }
 
-/// Whether `cfg` still holds a `[laravel_rust]` port or a `laravel-rust`
-/// process for `name_lc`, so the server can be turned off after the site
-/// stopped being detected as Laravel Rust.
-pub(crate) fn has_leftover_config(cfg: &Config, router: &SiteRouter, name_lc: &str) -> bool {
+/// The [`Response::LaravelGoStatus`] reply for `site`. `bootstrap/app.go` is
+/// read and the Go check ([`crate::tools::go::runtime_check`]) run here, on
+/// demand, never on the `ListSites` poll path.
+pub(crate) async fn laravel_go_status(state: &DaemonState, site: &str) -> Response {
+    let name_lc = site.to_ascii_lowercase();
+    let (port, managed, root) = match app_status_base(state, &name_lc, AppFramework::Go).await {
+        Ok(base) => base,
+        Err(resp) => return resp,
+    };
+    let trust_proxies_hint = match tokio::fs::read_to_string(root.join(lg::APP_FILE)).await {
+        Ok(source) if !lg::proxies_configured(&source) => {
+            Some(lg::TRUST_PROXIES_SNIPPET.to_owned())
+        }
+        _ => None,
+    };
+    let check = crate::tools::go::runtime_check(
+        &crate::tools::bin_dir(&state.dirs),
+        &state.dirs.data,
+        &root,
+    )
+    .await;
+    let go_problem = match crate::tools::go::go_verdict(&check) {
+        crate::tools::go::GoVerdict::Ok => None,
+        crate::tools::go::GoVerdict::Block(message)
+        | crate::tools::go::GoVerdict::Unsure(message) => Some(message),
+    };
+    Response::LaravelGoStatus {
+        status: yerd_ipc::LaravelGoStatus {
+            site: name_lc,
+            port,
+            managed,
+            manual_command: app::server_command(port),
+            trust_proxies_hint,
+            go_problem,
+        },
+    }
+}
+
+/// Whether `cfg` still holds a port in `framework`'s table or a managed
+/// server process for `name_lc`, so the server can be turned off after the
+/// site stopped being detected as that framework.
+pub(crate) fn has_leftover_config(
+    cfg: &Config,
+    router: &SiteRouter,
+    name_lc: &str,
+    framework: AppFramework,
+) -> bool {
     let Some((linked, key)) = crate::mutate::site_rule_key(router, name_lc) else {
         return false;
     };
+    let section = ports(cfg, framework);
     let (ports, processes) = if linked {
-        (&cfg.laravel_rust.linked, &cfg.site_processes.linked)
+        (&section.linked, &cfg.site_processes.linked)
     } else {
-        (&cfg.laravel_rust.parked, &cfg.site_processes.parked)
+        (&section.parked, &cfg.site_processes.parked)
     };
     ports.contains_key(&key)
         || processes
             .get(&key)
-            .is_some_and(|entry| entry.set.get(lr::SERVER_PROCESS).is_some())
+            .is_some_and(|entry| entry.set.get(framework.server_process_name()).is_some())
 }
 
-/// The refusal for a route rule on a Laravel Rust site: its own server does
-/// all routing, so a rule would be silently ignored.
-pub(crate) fn route_rules_unsupported(name_lc: &str) -> Response {
+/// The refusal for a route rule on an app site: its own server does all
+/// routing, so a rule would be silently ignored.
+pub(crate) fn route_rules_unsupported(name_lc: &str, framework: AppFramework) -> Response {
     Response::Error {
         code: ErrorCode::InvalidSetting,
         message: format!(
-            "{name_lc} is a Laravel Rust site; its own server handles routing, so route rules don't apply"
+            "{name_lc} is a {} site; its own server handles routing, so route rules don't apply",
+            framework.label()
         ),
     }
 }
 
-/// The `not_found` reply for a site that is not a Laravel Rust site.
-pub(crate) fn not_laravel_rust(name_lc: &str) -> Response {
+/// The `not_found` reply for a site that is not a `framework` site.
+pub(crate) fn not_app(name_lc: &str, framework: AppFramework) -> Response {
     Response::Error {
         code: ErrorCode::NotFound,
-        message: format!("{name_lc} is not a Laravel Rust site"),
+        message: format!("{name_lc} is not a {} site", framework.label()),
     }
 }
 
 /// Post-mutation hook (also run for a site renamed on upgrade): if `site` is a
-/// Laravel Rust site with an active `APP_URL=` line in its `.env`, point it at
-/// the site's current URL. `Failed` when the site has no concrete host right
-/// now or the write failed; `NotApplicable` when it is not such a site, has no
-/// `.env`, or the line is absent or already matches.
+/// Laravel Rust or Laravel Go site with an active `APP_URL=` line in its
+/// `.env`, point it at the site's current URL. `Failed` when the site has no
+/// concrete host right now or the write failed; `NotApplicable` when it is not
+/// such a site, has no `.env`, or the line is absent or already matches.
 pub async fn sync_app_url(site: &Site, state: &DaemonState) -> UrlSyncOutcome {
-    if state.framework_sites.read().await.get(site.name()) != Some(&SiteFramework::LaravelRust) {
+    let Some(framework) = framework_of(state, site.name()).await else {
         return UrlSyncOutcome::NotApplicable;
-    }
+    };
     let dotenv = site.document_root().join(".env");
     let _serial = state.url_sync.lock().await;
     let current = match tokio::fs::read_to_string(&dotenv).await {
@@ -300,7 +473,8 @@ pub async fn sync_app_url(site: &Site, state: &DaemonState) -> UrlSyncOutcome {
             tracing::warn!(
                 site = %site.name(),
                 error = %e,
-                "couldn't read Laravel Rust .env to sync APP_URL"
+                "couldn't read {} .env to sync APP_URL",
+                framework.label()
             );
             return UrlSyncOutcome::Failed;
         }
@@ -316,7 +490,8 @@ pub async fn sync_app_url(site: &Site, state: &DaemonState) -> UrlSyncOutcome {
         tracing::warn!(
             site = %site.name(),
             error = %e,
-            "couldn't sync Laravel Rust APP_URL after a site change"
+            "couldn't sync {} APP_URL after a site change",
+            framework.label()
         );
         return UrlSyncOutcome::Failed;
     }
@@ -362,7 +537,7 @@ fn is_active_app_url(line: &str) -> bool {
 )]
 mod tests {
     use super::*;
-    use yerd_core::{PhpVersion, RouterConfig, Tld};
+    use yerd_core::{PhpVersion, RouterConfig, SiteFramework, Tld};
 
     fn router(linked: &[&str], parked: &[&str]) -> SiteRouter {
         let mut r = SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()));
@@ -554,6 +729,30 @@ mod tests {
     }
 
     #[test]
+    fn reconcile_ports_replaces_the_other_frameworks_server_on_a_switch() {
+        let r = router(&[], &["app"]);
+        let mut cfg = Config::default();
+        assert!(!reconcile_ports(&mut cfg, &r, &frameworks(&["app"], &[]), |_| true).is_empty());
+        let rust_port = cfg.laravel_rust.parked["/parked/app"];
+
+        let go: FrameworkSites = [("app".to_owned(), SiteFramework::LaravelGo)]
+            .into_iter()
+            .collect();
+        assert!(!reconcile_ports(&mut cfg, &r, &go, |_| true).is_empty());
+
+        assert!(cfg.laravel_rust.parked.is_empty());
+        let go_port = cfg.laravel_go.parked["/parked/app"];
+        assert_ne!(go_port, rust_port);
+        let set = &cfg.site_processes.parked["/parked/app"].set;
+        let managed: Vec<_> = set
+            .processes()
+            .iter()
+            .filter_map(app::managed_server_of)
+            .collect();
+        assert_eq!(managed, vec![AppFramework::Go]);
+    }
+
+    #[test]
     fn reconcile_ports_leaves_a_turned_off_server_off() {
         let r = router(&[], &["app"]);
         let fw = frameworks(&["app"], &[]);
@@ -693,6 +892,143 @@ mod tests {
         let map = ports_map(&cfg, &r, &fw);
         assert_eq!(map.len(), 1);
         assert_eq!(map.get("api"), Some(&8100));
+    }
+
+    fn go_frameworks(go: &[&str], rust: &[&str]) -> FrameworkSites {
+        go.iter()
+            .map(|n| ((*n).to_owned(), SiteFramework::LaravelGo))
+            .chain(
+                rust.iter()
+                    .map(|n| ((*n).to_owned(), SiteFramework::LaravelRust)),
+            )
+            .collect()
+    }
+
+    fn process_of<'a>(
+        cfg: &'a Config,
+        linked: bool,
+        key: &str,
+        name: &str,
+    ) -> Option<&'a yerd_core::site_process::SiteProcess> {
+        let map = if linked {
+            &cfg.site_processes.linked
+        } else {
+            &cfg.site_processes.parked
+        };
+        map.get(key).and_then(|e| e.set.get(name))
+    }
+
+    #[test]
+    fn reconcile_ports_gives_a_new_go_site_a_port_and_the_go_server() {
+        let r = router(&[], &["shop"]);
+        let fw = go_frameworks(&["shop"], &[]);
+        let mut cfg = Config::default();
+        assert_eq!(
+            reconcile_ports(&mut cfg, &r, &fw, |_| true),
+            vec!["shop".to_owned()]
+        );
+        assert_eq!(cfg.laravel_go.parked.get("/parked/shop"), Some(&8100));
+        assert!(cfg.laravel_rust.is_empty());
+        let server = process_of(&cfg, false, "/parked/shop", "laravel-go").unwrap();
+        assert_eq!(app::managed_server_of(server), Some(AppFramework::Go));
+        assert!(process_of(&cfg, false, "/parked/shop", "laravel-rust").is_none());
+        assert_eq!(ports_map(&cfg, &r, &fw).get("shop"), Some(&8100));
+    }
+
+    #[test]
+    fn reconcile_ports_shares_one_pool_across_frameworks() {
+        let r = router(&[], &["blog", "shop"]);
+        let fw = go_frameworks(&["shop"], &["blog"]);
+        let mut cfg = Config::default();
+        assert_eq!(reconcile_ports(&mut cfg, &r, &fw, |_| true).len(), 2);
+        assert_eq!(cfg.laravel_rust.parked.get("/parked/blog"), Some(&8100));
+        assert_eq!(cfg.laravel_go.parked.get("/parked/shop"), Some(&8101));
+        let map = ports_map(&cfg, &r, &fw);
+        assert_eq!(map.get("blog"), Some(&8100));
+        assert_eq!(map.get("shop"), Some(&8101));
+    }
+
+    #[test]
+    fn reconcile_ports_leaves_a_turned_off_go_server_off() {
+        let r = router(&["shop"], &[]);
+        let fw = go_frameworks(&["shop"], &[]);
+        let mut cfg = Config::default();
+        cfg.laravel_go.linked.insert("shop".to_owned(), 8100);
+        assert!(reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
+        assert!(cfg.site_processes.linked.is_empty());
+    }
+
+    #[test]
+    fn go_ports_skip_rust_ports_and_process_ports() {
+        let r = router(&["api"], &["shop"]);
+        let fw = go_frameworks(&["shop"], &[]);
+        let mut cfg = Config::default();
+        cfg.laravel_rust
+            .parked
+            .insert("/parked/other".to_owned(), 8100);
+        let reverb = yerd_core::site_process::SiteProcess::new(
+            "reverb",
+            "php artisan reverb:start",
+            None,
+            yerd_core::site_process::ProcessKind::Daemon,
+            yerd_core::site_process::ProcessMode::OnRequest,
+            Some(yerd_core::site_process::Readiness::Tcp(8101)),
+            yerd_core::site_process::StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        cfg.site_processes
+            .linked
+            .entry("api".to_owned())
+            .or_default()
+            .set = yerd_core::site_process::SiteProcessSet::new(None, None, vec![reverb]).unwrap();
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
+        assert_eq!(cfg.laravel_go.parked.get("/parked/shop"), Some(&8102));
+    }
+
+    #[test]
+    fn rust_ports_skip_persisted_go_ports() {
+        let r = router(&[], &["blog"]);
+        let fw = go_frameworks(&[], &["blog"]);
+        let mut cfg = Config::default();
+        cfg.laravel_go
+            .parked
+            .insert("/parked/gone".to_owned(), 8100);
+        assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
+        assert_eq!(cfg.laravel_rust.parked.get("/parked/blog"), Some(&8101));
+    }
+
+    #[test]
+    fn has_leftover_config_reads_the_framework_table() {
+        let r = router(&["shop"], &[]);
+        let mut cfg = Config::default();
+        cfg.laravel_go.linked.insert("shop".to_owned(), 8100);
+        assert!(has_leftover_config(&cfg, &r, "shop", AppFramework::Go));
+        assert!(!has_leftover_config(&cfg, &r, "shop", AppFramework::Rust));
+    }
+
+    #[test]
+    fn messages_name_the_framework() {
+        let cases = [
+            (
+                not_app("shop", AppFramework::Go),
+                "shop is not a Laravel Go site",
+            ),
+            (
+                not_app("blog", AppFramework::Rust),
+                "blog is not a Laravel Rust site",
+            ),
+            (
+                route_rules_unsupported("shop", AppFramework::Go),
+                "shop is a Laravel Go site; its own server handles routing, so route rules don't apply",
+            ),
+        ];
+        for (resp, want) in cases {
+            match resp {
+                Response::Error { message, .. } => assert_eq!(message, want),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
     }
 
     #[test]

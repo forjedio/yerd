@@ -27,7 +27,7 @@ per-site preferences: see [Node.js](./node).
 | Go | `go` | `go`, `gofmt` | go.dev (official release tarball) |
 
 rustup provides the `cargo` that [Laravel Rust](./laravel-rust) sites build with.
-Go is what Laravel for Go needs, at version 1.27 or newer.
+Go is what [Laravel Go](./laravel-go) sites need, at version 1.27 or newer. Yerd's Go comes first on the `PATH` of the `laravel-go` process, ahead of any other Go you have.
 
 ::: tip Why bundle these?
 A fresh machine that has Yerd shouldn't also need Homebrew, `nvm`, or a global

@@ -5,14 +5,14 @@
 //! *and* every filesystem-watcher tick, so without a cache an unrelated
 //! `yerd use`/`yerd secure` would re-read every project. This cache keys the
 //! gathered [`ProjectSignals`] on a cheap freshness
-//! stamp - the mtimes of the project-root dir, `composer.json`, `Cargo.toml`
-//! and `bin/` dir, each `None` when missing - so a rescan that finds nothing
-//! changed reuses the previous result after a few `stat`s.
+//! stamp - the mtimes of the project-root dir, `composer.json`, `Cargo.toml`,
+//! `go.mod` and `bin/` dir, each `None` when missing - so a rescan that finds
+//! nothing changed reuses the previous result after a few `stat`s.
 //!
 //! The stamp captures the ways a project's signals can change: adding or
 //! removing a top-level entry (e.g. cloning in `public/`) bumps the directory
-//! mtime; editing `composer.json` or `Cargo.toml` in place bumps that file's
-//! mtime; adding a
+//! mtime; editing `composer.json`, `Cargo.toml` or `go.mod` in place bumps
+//! that file's mtime; adding a
 //! nested marker such as `bin/console` bumps the `bin/` dir mtime. Keeping
 //! each mtime (rather than only the newest) means a file appearing or
 //! vanishing always changes the stamp, even within one tick of the
@@ -76,9 +76,9 @@ impl DetectCache {
     }
 }
 
-/// The mtimes of the project-root dir, `composer.json`, `Cargo.toml` and
-/// `bin/` dir, each `None` when missing.
-type Stamp = [Option<SystemTime>; 4];
+/// The mtimes of the project-root dir, `composer.json`, `Cargo.toml`, `go.mod`
+/// and `bin/` dir, each `None` when missing.
+type Stamp = [Option<SystemTime>; 5];
 
 /// The project's [`Stamp`], or `None` if nothing is stat-able (forces a
 /// fresh, uncached detection).
@@ -88,6 +88,7 @@ fn freshness_stamp(root: &Path) -> Option<Stamp> {
         mtime(root.to_path_buf()),
         mtime(root.join("composer.json")),
         mtime(root.join("Cargo.toml")),
+        mtime(root.join("go.mod")),
         mtime(root.join("bin")),
     ];
     stamp.iter().any(Option::is_some).then_some(stamp)
@@ -178,6 +179,34 @@ mod tests {
         assert_eq!(
             yerd_core::detect_framework(&sig),
             Some(yerd_core::SiteFramework::LaravelRust)
+        );
+    }
+
+    #[test]
+    fn go_mod_edit_refreshes_cached_signals() {
+        let dir = TempDir::new().unwrap();
+        let go_mod = dir.path().join("go.mod");
+        fs::write(&go_mod, b"module app\n\ngo 1.27\n").unwrap();
+        let past = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        for p in [dir.path(), go_mod.as_path()] {
+            fs::File::open(p).unwrap().set_modified(past).unwrap();
+        }
+        let cache = DetectCache::new();
+        assert!(cache.signals(dir.path()).go_requires.is_empty());
+        fs::write(
+            &go_mod,
+            b"module app\n\ngo 1.27\n\nrequire go.laravel.com v0.1.1\n",
+        )
+        .unwrap();
+        fs::File::open(dir.path())
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+        let sig = cache.signals(dir.path());
+        assert!(sig.go_requires.contains("go.laravel.com"));
+        assert_eq!(
+            yerd_core::detect_framework(&sig),
+            Some(yerd_core::SiteFramework::LaravelGo)
         );
     }
 

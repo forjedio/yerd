@@ -263,6 +263,14 @@ pub enum ValidateErrorReason {
     /// Two `[laravel_rust]` entries share a port, so both sites would be
     /// forwarded to the same app.
     LaravelRustDuplicatePort,
+    /// A `[laravel_go.linked.<name>]` key names a linked site that does not
+    /// exist.
+    LaravelGoUnknownSite,
+    /// A `[laravel_go]` port is zero.
+    LaravelGoPortZero,
+    /// A `[laravel_go]` port is shared with another Laravel Go or Laravel Rust
+    /// site, so both would be forwarded to the same app.
+    LaravelGoDuplicatePort,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -353,6 +361,13 @@ impl fmt::Display for ValidateErrorReason {
             }
             Self::LaravelRustPortZero => "a laravel_rust port must be non-zero",
             Self::LaravelRustDuplicatePort => "two laravel_rust sites share a port",
+            Self::LaravelGoUnknownSite => {
+                "a laravel_go port references a linked site that does not exist"
+            }
+            Self::LaravelGoPortZero => "a laravel_go port must be non-zero",
+            Self::LaravelGoDuplicatePort => {
+                "a laravel_go port is shared with another Laravel Go or Laravel Rust site"
+            }
         };
         f.write_str(msg)
     }
@@ -445,6 +460,9 @@ mod tests {
             ValidateErrorReason::LaravelRustUnknownSite,
             ValidateErrorReason::LaravelRustPortZero,
             ValidateErrorReason::LaravelRustDuplicatePort,
+            ValidateErrorReason::LaravelGoUnknownSite,
+            ValidateErrorReason::LaravelGoPortZero,
+            ValidateErrorReason::LaravelGoDuplicatePort,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");

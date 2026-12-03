@@ -7,6 +7,7 @@ import {
   frameworkLabel,
   groupNameAvailable,
   httpsDetail,
+  isAppSite,
   matchesChip,
   memberGroup,
   normalizeDomain,
@@ -290,6 +291,7 @@ describe("siteWarnings", () => {
 describe("labels", () => {
   it.each([
     [{ framework: "symfony" }, "Symfony"],
+    [{ framework: "laravel_go" }, "Laravel Go"],
     [{ framework: "other", is_laravel: true }, "Laravel"],
     [{ is_wordpress: true }, "WordPress"],
     [{}, "PHP site"],
@@ -302,11 +304,21 @@ describe("labels", () => {
     [{ framework: "laravel", uses_front_controller: false }, "Detected · runs .php files directly"],
     [{ framework: "laravel" }, "Detected"],
     [{ framework: "laravel_rust", uses_front_controller: true, web_subpath: "public" }, "Detected · served by its own server"],
+    [{ framework: "laravel_go", uses_front_controller: true, web_subpath: "public" }, "Detected · served by its own server"],
     [{ uses_front_controller: true }, "Front controller at /"],
     [{ uses_front_controller: false }, "Runs .php files directly"],
     [{}, ""],
   ] as const)("frameworkDetail(%o) is %s", (overrides, expected) => {
     expect(frameworkDetail(site("x", overrides as Partial<SiteEntry>))).toBe(expected);
+  });
+
+  it.each([
+    ["laravel_rust", true],
+    ["laravel_go", true],
+    ["laravel", false],
+    [undefined, false],
+  ] as const)("isAppSite for %s is %s", (framework, expected) => {
+    expect(isAppSite(site("x", { framework }))).toBe(expected);
   });
 
   it("counts aliases beyond the primary", () => {

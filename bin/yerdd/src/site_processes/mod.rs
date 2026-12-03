@@ -29,7 +29,7 @@ pub mod spawn;
 mod tests;
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -87,8 +87,22 @@ pub fn new_registry(shell: LaunchShell) -> DaemonSiteProcesses {
         SystemClock,
         RealReadyProbe,
         Arc::new(yerd_platform::ActiveProcessTable::new()),
+        Arc::new(crate::tools::go::RuntimePreflight),
         shell,
     )
+}
+
+/// The Go check run just before the managed Laravel Go server spawns. It
+/// finds the `go` that process would run (Yerd's `{data}/bin/go` first, then
+/// the user's login `PATH`) and returns why it must not start: Go is missing
+/// or its known version is older than Laravel Go needs. A Go whose version or
+/// location can't be determined returns `None`, so the server still starts
+/// and any real failure shows in its output. No other process is checked.
+#[async_trait::async_trait]
+pub trait GoPreflight: Send + Sync {
+    /// The message, with its fix, that stops the spawn; `None` to go ahead.
+    /// `site_root` is the server's working directory, where the check runs.
+    async fn block_reason(&self, dirs: &PlatformDirs, site_root: &Path) -> Option<String>;
 }
 
 /// Resolve the user's shell for site processes on the blocking pool, since
@@ -162,6 +176,7 @@ pub(crate) struct Shared<S, C, P> {
     pub(crate) clock: C,
     pub(crate) probe: P,
     pub(crate) table: Arc<dyn ProcessTable + Send + Sync>,
+    pub(crate) go_preflight: Arc<dyn GoPreflight>,
     pub(crate) gate: watch::Sender<LaunchGate>,
     shell: LaunchShell,
     launch: Mutex<Option<LaunchCtx>>,
@@ -598,6 +613,7 @@ where
         clock: C,
         probe: P,
         table: Arc<dyn ProcessTable + Send + Sync>,
+        go_preflight: Arc<dyn GoPreflight>,
         shell: LaunchShell,
     ) -> Self {
         Self {
@@ -606,6 +622,7 @@ where
                 clock,
                 probe,
                 table,
+                go_preflight,
                 gate: watch::channel(LaunchGate::Closed).0,
                 shell,
                 launch: Mutex::new(None),

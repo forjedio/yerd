@@ -646,7 +646,7 @@ fn error(code: ErrorCode, message: String) -> Response {
 /// before it runs (the downloaded Laravel CLI) can be briefly busy, because a
 /// fork on another daemon thread inherits the writer's fd until that child
 /// execs; the same race `yerd_supervise` handles for site processes.
-pub(super) async fn spawn_retrying_busy(
+pub(crate) async fn spawn_retrying_busy(
     cmd: &mut tokio::process::Command,
 ) -> std::io::Result<tokio::process::Child> {
     const ATTEMPTS: u32 = 20;

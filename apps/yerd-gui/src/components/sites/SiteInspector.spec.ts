@@ -28,6 +28,8 @@ const setResponseHeader = vi.fn();
 const removeResponseHeader = vi.fn();
 const laravelRustStatus = vi.fn();
 const setLaravelRustServer = vi.fn();
+const laravelGoStatus = vi.fn();
+const setLaravelGoServer = vi.fn();
 const clipboardWriteText = vi.fn();
 vi.mock("@/ipc/client", () => ({
   openInBrowser: (...args: unknown[]) => openInBrowser(...args),
@@ -54,6 +56,8 @@ vi.mock("@/ipc/client", () => ({
   removeResponseHeader: (...args: unknown[]) => removeResponseHeader(...args),
   laravelRustStatus: (...args: unknown[]) => laravelRustStatus(...args),
   setLaravelRustServer: (...args: unknown[]) => setLaravelRustServer(...args),
+  laravelGoStatus: (...args: unknown[]) => laravelGoStatus(...args),
+  setLaravelGoServer: (...args: unknown[]) => setLaravelGoServer(...args),
   IpcError: class IpcError extends Error {},
 }));
 
@@ -117,6 +121,10 @@ function wpSite(overrides: Partial<SiteEntry> = {}): SiteEntry {
 
 function rustSite(overrides: Partial<SiteEntry> = {}): SiteEntry {
   return site({ is_laravel: false, framework: "laravel_rust", ...overrides });
+}
+
+function goSite(overrides: Partial<SiteEntry> = {}): SiteEntry {
+  return site({ is_laravel: false, framework: "laravel_go", ...overrides });
 }
 
 function report(overrides: Partial<StatusReport> = {}): StatusReport {
@@ -235,6 +243,12 @@ beforeEach(() => {
     port: 8100,
     managed: false,
     manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev",
+  });
+  laravelGoStatus.mockResolvedValue({
+    site: "blog",
+    port: 8101,
+    managed: true,
+    manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev",
   });
   clipboardWriteText.mockResolvedValue(undefined);
   hostPlatform.value = "linux";
@@ -380,6 +394,27 @@ describe("SiteInspector environment", () => {
     await w.get('[data-testid="processes-stub"]').trigger("click");
     await flushPromises();
     expect(laravelRustStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the Laravel Go card and no PHP version for a Laravel Go site", async () => {
+    const w = mountInspector(goSite());
+    await flushPromises();
+    expect(w.find('[data-testid="php-version-row"]').exists()).toBe(false);
+    expect(w.get('[data-testid="framework-label"]').text()).toBe("Laravel Go");
+    expect(w.text()).toContain("Detected · served by its own server");
+    expect(w.get('[data-testid="laravel-go-address"]').text()).toBe("127.0.0.1:8101");
+    expect(w.find('[data-testid="laravel-rust-card"]').exists()).toBe(false);
+    expect(laravelGoStatus).toHaveBeenCalledWith("blog");
+    expect(laravelRustStatus).not.toHaveBeenCalled();
+  });
+
+  it("refetches the Laravel Go status when the Processes card changes processes", async () => {
+    const w = mountInspector(goSite());
+    await flushPromises();
+    expect(laravelGoStatus).toHaveBeenCalledTimes(1);
+    await w.get('[data-testid="processes-stub"]').trigger("click");
+    await flushPromises();
+    expect(laravelGoStatus).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the PHP version and no Laravel Rust card for a PHP site", () => {

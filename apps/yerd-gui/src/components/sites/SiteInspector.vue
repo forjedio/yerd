@@ -17,7 +17,7 @@ import { computed, onMounted, ref } from "vue";
 import SiteActionsMenu from "@/components/sites/SiteActionsMenu.vue";
 import SiteDomainsCard from "@/components/sites/SiteDomainsCard.vue";
 import SiteHeadersCard from "@/components/sites/SiteHeadersCard.vue";
-import SiteLaravelRustCard from "@/components/sites/SiteLaravelRustCard.vue";
+import SiteLaravelAppCard from "@/components/sites/SiteLaravelAppCard.vue";
 import SiteProcessesCard from "@/components/sites/SiteProcessesCard.vue";
 import SiteEnvironmentCard from "@/components/sites/SiteEnvironmentCard.vue";
 import Button from "@/components/ui/Button.vue";
@@ -96,10 +96,10 @@ function refreshProcesses(): void {
   void processesCard.value?.refresh();
 }
 
-const laravelRustCard = ref<InstanceType<typeof SiteLaravelRustCard> | null>(null);
+const laravelAppCard = ref<InstanceType<typeof SiteLaravelAppCard> | null>(null);
 
-function refreshLaravelRust(): void {
-  void laravelRustCard.value?.refresh();
+function refreshLaravelApp(): void {
+  void laravelAppCard.value?.refresh();
 }
 
 function isLayerOpen(): boolean {
@@ -289,15 +289,16 @@ onMounted(() => {
             @change-wp-auto-login="(s, on, user) => emit('changeWpAutoLogin', s, on, user)"
             @node-changed="emit('nodeChanged')"
           />
-          <SiteLaravelRustCard
-            v-if="site.framework === 'laravel_rust'"
-            ref="laravelRustCard"
+          <SiteLaravelAppCard
+            v-if="site.framework === 'laravel_rust' || site.framework === 'laravel_go'"
+            ref="laravelAppCard"
             :site="site"
+            :framework="site.framework"
             @processes-changed="refreshProcesses"
           />
           <SiteDomainsCard :site="site" :tld="tld" @domains-changed="emit('domainsChanged')" />
           <SiteHeadersCard :site="site" />
-          <SiteProcessesCard ref="processesCard" :site="site" @processes-changed="refreshLaravelRust" />
+          <SiteProcessesCard ref="processesCard" :site="site" @processes-changed="refreshLaravelApp" />
         </div>
 
         <InspectorFooter v-if="(site.kind === 'parked' && parentDir) || site.kind === 'linked'">

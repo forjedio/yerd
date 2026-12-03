@@ -23,7 +23,11 @@ function mountList(layout: "list" | "table") {
           key: ":linked",
           kind: "linked",
           label: "Linked",
-          sites: [site("shop", { framework: "laravel" }), site("storefront", { framework: "laravel_rust" })],
+          sites: [
+            site("shop", { framework: "laravel" }),
+            site("storefront", { framework: "laravel_rust" }),
+            site("gopher", { framework: "laravel_go" }),
+          ],
         },
       ],
       layout,
@@ -45,5 +49,10 @@ describe("SitesList", () => {
     const w = mountList(layout);
     expect(w.get('[data-site="shop"]').find('[data-testid="row-php"]').text()).toBe("8.4");
     expect(w.get('[data-site="storefront"]').find('[data-testid="row-php"]').exists()).toBe(false);
+  });
+
+  it.each(["list", "table"] as const)("shows no PHP badge for a Laravel Go site (%s)", (layout) => {
+    const w = mountList(layout);
+    expect(w.get('[data-site="gopher"]').find('[data-testid="row-php"]').exists()).toBe(false);
   });
 });

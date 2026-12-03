@@ -196,7 +196,7 @@ pub(super) async fn run(
     }
     let site = state.router.read().await.get(name).cloned();
     if let Some(site) = site {
-        if crate::laravel_rust::sync_app_url(&site, state).await == UrlSyncOutcome::Failed {
+        if crate::laravel_app::sync_app_url(&site, state).await == UrlSyncOutcome::Failed {
             tracing::warn!(site = %name, "couldn't sync APP_URL for a new Laravel Rust site");
             state
                 .jobs

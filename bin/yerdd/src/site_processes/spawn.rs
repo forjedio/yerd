@@ -135,7 +135,9 @@ pub fn path_append<'a>(cargo_bin: Option<&'a Path>, shim_dir: &'a Path) -> &'a P
 /// managed Laravel Rust server only, `path_append` (rustup's `~/.cargo/bin`),
 /// so the server builds with the same toolchain Yerd checked when creating the
 /// app rather than an older Homebrew or distro Rust listed first. Every other
-/// process keeps `~/.cargo/bin` after the login `PATH`.
+/// process keeps `~/.cargo/bin` after the login `PATH`. That includes the
+/// managed Laravel Go server, whose `go` is Yerd's own in `shim_dir` when
+/// installed, ahead of any older Go on the login `PATH`.
 #[cfg(unix)]
 fn front_path(process: &SiteProcess, shim_dir: &Path, path_append: &Path) -> std::ffi::OsString {
     if yerd_core::laravel_rust::is_managed_server(process) && path_append != shim_dir {
@@ -610,6 +612,80 @@ mod tests {
         );
         assert_eq!(front_path(&server, shim, shim), "/d/bin");
         assert_eq!(front_path(&vite(), shim, cargo), "/d/bin");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_laravel_go_server_gets_only_the_shim_dir_in_front() {
+        let shim = Path::new("/d/bin");
+        let cargo = Path::new("/home/u/.cargo/bin");
+        let server =
+            yerd_core::laravel_app::server_process(yerd_core::laravel_app::AppFramework::Go, 8100)
+                .unwrap();
+        assert_eq!(front_path(&server, shim, cargo), "/d/bin");
+        let cmd = build_command(
+            &LaunchShell {
+                path: "/bin/sh".to_owned(),
+                interactive: false,
+            },
+            Path::new("/srv/shop"),
+            &server,
+            "m",
+            shim,
+            cargo,
+            &ChildEnvPlan::default(),
+        )
+        .unwrap();
+        let got = cmd
+            .get_envs()
+            .find(|(k, _)| *k == "YERD_SHIM_DIR")
+            .and_then(|(_, v)| v)
+            .map(|v| v.to_string_lossy().into_owned());
+        assert_eq!(got.as_deref(), Some("/d/bin"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_go_in_the_shim_dir_wins_over_one_on_the_login_path() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("app");
+        std::fs::create_dir_all(&root).unwrap();
+        let shim = tmp.path().join("shims");
+        let login = tmp.path().join("login");
+        for (dir, says) in [(&shim, "yerd"), (&login, "login")] {
+            std::fs::create_dir_all(dir).unwrap();
+            let go = dir.join("go");
+            std::fs::write(&go, format!("#!/bin/sh\nprintf {says}\n")).unwrap();
+            std::fs::set_permissions(&go, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let process = SiteProcess::new(
+            "which-go",
+            "go version",
+            None,
+            ProcessKind::Run,
+            ProcessMode::OnRequest,
+            None,
+            StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        let mut cmd = build_command(
+            &LaunchShell {
+                path: "/bin/sh".to_owned(),
+                interactive: false,
+            },
+            &root,
+            &process,
+            "m",
+            &shim,
+            &shim,
+            &ChildEnvPlan::default(),
+        )
+        .unwrap();
+        cmd.env("PATH", format!("{}:/usr/bin:/bin", login.display()));
+        let out = cmd.output().unwrap();
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), "yerd");
     }
 
     #[test]

@@ -450,6 +450,20 @@ pub async fn laravel_rust_status(site: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::LaravelRustStatus { site }).await?)
 }
 
+// ── laravel go ─────────────────────────────────────────────────────────────
+
+/// Turn Yerd-managed serving of the Laravel Go site `site` on or off.
+#[tauri::command]
+pub async fn set_laravel_go_server(site: String, enabled: bool) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SetLaravelGoServer { site, enabled }).await?)
+}
+
+/// The Laravel Go site `site`'s port, managed state, hints and Go problem.
+#[tauri::command]
+pub async fn laravel_go_status(site: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::LaravelGoStatus { site }).await?)
+}
+
 // ── site groups ────────────────────────────────────────────────────────────
 
 #[tauri::command]

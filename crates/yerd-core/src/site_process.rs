@@ -391,19 +391,19 @@ impl SiteProcessSet {
     }
 
     /// The idle timeout in effect, in minutes: the site override, else the
-    /// global default, raised to [`crate::laravel_rust::MIN_IDLE_MINUTES`]
-    /// when the set runs the managed Laravel Rust server.
+    /// global default, raised to [`crate::laravel_app::MIN_IDLE_MINUTES`]
+    /// when the set runs a managed Laravel Rust or Laravel Go server.
     #[must_use]
     pub fn effective_idle_minutes(&self, defaults: &SiteProcessDefaults) -> u32 {
         self.idle_timeout_minutes.unwrap_or_else(|| {
             if self
                 .processes
                 .iter()
-                .any(crate::laravel_rust::is_managed_server)
+                .any(|p| crate::laravel_app::managed_server_of(p).is_some())
             {
                 defaults
                     .idle_minutes
-                    .max(crate::laravel_rust::MIN_IDLE_MINUTES)
+                    .max(crate::laravel_app::MIN_IDLE_MINUTES)
             } else {
                 defaults.idle_minutes
             }
@@ -1008,18 +1008,18 @@ pub fn launch_script(marker: &str) -> String {
 
 /// How long `process` may take to become ready once spawned.
 ///
-/// A `delay` readiness gets its delay plus [`MIN_READY_WINDOW`]; the managed
-/// Laravel Rust server (see
-/// [`is_managed_server`](crate::laravel_rust::is_managed_server)) gets
-/// [`COLD_BUILD_READY_WINDOW`](crate::laravel_rust::COLD_BUILD_READY_WINDOW)
-/// for a cold `cargo build`; anything else gets `alive` plus
+/// A `delay` readiness gets its delay plus [`MIN_READY_WINDOW`]; a managed
+/// Laravel Rust or Laravel Go server (see
+/// [`managed_server_of`](crate::laravel_app::managed_server_of)) gets
+/// [`COLD_BUILD_READY_WINDOW`](crate::laravel_app::COLD_BUILD_READY_WINDOW)
+/// for a cold build; anything else gets `alive` plus
 /// [`MIN_READY_WINDOW`].
 #[must_use]
 pub fn ready_window(process: &SiteProcess, alive: Duration) -> Duration {
     if let Some(Readiness::Delay(s)) = process.readiness() {
         secs(*s) + MIN_READY_WINDOW
-    } else if crate::laravel_rust::is_managed_server(process) {
-        crate::laravel_rust::COLD_BUILD_READY_WINDOW
+    } else if crate::laravel_app::managed_server_of(process).is_some() {
+        crate::laravel_app::COLD_BUILD_READY_WINDOW
     } else {
         alive + MIN_READY_WINDOW
     }
@@ -1399,15 +1399,29 @@ mod tests {
         let server = || crate::laravel_rust::server_process(8100).unwrap();
         let rust = SiteProcessSet::new(None, None, vec![server()]).unwrap();
         let rust_override = SiteProcessSet::new(Some(5), None, vec![server()]).unwrap();
+        let go = SiteProcessSet::new(
+            None,
+            None,
+            vec![
+                crate::laravel_app::server_process(crate::laravel_app::AppFramework::Go, 8100)
+                    .unwrap(),
+            ],
+        )
+        .unwrap();
         let long = SiteProcessDefaults {
             idle_minutes: 45,
             ..SiteProcessDefaults::default()
         };
-        let cases: [(&str, u64, u64); 9] = [
+        let cases: [(&str, u64, u64); 10] = [
             (
                 "laravel rust server raises the default idle",
                 u64::from(rust.effective_idle_minutes(&SiteProcessDefaults::default())),
                 u64::from(crate::laravel_rust::MIN_IDLE_MINUTES),
+            ),
+            (
+                "laravel go server raises the default idle",
+                u64::from(go.effective_idle_minutes(&SiteProcessDefaults::default())),
+                u64::from(crate::laravel_app::MIN_IDLE_MINUTES),
             ),
             (
                 "a longer global default still wins for laravel rust",
@@ -2134,6 +2148,17 @@ mod tests {
                 "laravel rust server",
                 with_command("laravel-rust", &managed, Some(Readiness::Tcp(8100))),
                 crate::laravel_rust::COLD_BUILD_READY_WINDOW,
+            ),
+            (
+                "laravel go server",
+                crate::laravel_app::server_process(crate::laravel_app::AppFramework::Go, 8100)
+                    .unwrap(),
+                crate::laravel_app::COLD_BUILD_READY_WINDOW,
+            ),
+            (
+                "same-named go user process with another command",
+                with("laravel-go", Some(Readiness::Tcp(8100))),
+                Duration::from_secs(63),
             ),
             (
                 "same-named user process with another command",

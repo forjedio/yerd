@@ -1,105 +1,55 @@
 //! Pure decisions for Laravel Rust sites.
 //!
 //! A Laravel Rust project (a root `Cargo.toml` depending on [`PACKAGE`]) is
-//! served by its own HTTP server on a loopback port, never by PHP. This module
-//! owns the port allocation rule, the server command Yerd runs (or shows), the
-//! managed process definition, the `trust_proxies` source scan and the rules
-//! for creating a new app (Rust version floor, app names, the `Cargo.toml`
-//! database feature and `.env` edits). It does no I/O: the port probe arrives
-//! as a closure.
-
-use std::collections::BTreeSet;
-use std::ops::RangeInclusive;
-use std::time::Duration;
+//! served by its own HTTP server on a loopback port, never by PHP. The port
+//! pool, server command and managed process rules are shared with Laravel Go
+//! and live in [`crate::laravel_app`], re-exported here. This module owns the
+//! `trust_proxies` source scan and the rules for creating a new app (Rust
+//! version floor, app names, the `Cargo.toml` database feature and `.env`
+//! edits). It does no I/O.
 
 use crate::error::CoreError;
-use crate::site_process::{ProcessKind, ProcessMode, Readiness, SiteProcess, StopSignal};
+use crate::laravel_app::{managed_server_of, AppFramework};
+use crate::site_process::SiteProcess;
+
+pub use crate::laravel_app::{
+    allocate_port, managed_command, server_command, COLD_BUILD_READY_WINDOW, MIN_IDLE_MINUTES,
+    PORT_RANGE,
+};
 
 /// The crate name whose presence in `[dependencies]` marks a Laravel Rust site.
 pub const PACKAGE: &str = "laravel-rust";
 
 /// The reserved name of the site process that runs the app's dev server.
-pub const SERVER_PROCESS: &str = "laravel-rust";
-
-/// Loopback ports handed out to Laravel Rust sites.
-pub const PORT_RANGE: RangeInclusive<u16> = 8100..=8999;
-
-/// Readiness allowance for the managed server, long enough for a cold
-/// `cargo build` of the app and its dependencies.
-pub const COLD_BUILD_READY_WINDOW: Duration = Duration::from_secs(20 * 60);
-
-/// The shortest idle timeout, in minutes, for a site running the managed
-/// server, since restarting it can mean a slow `cargo build`. A per-site
-/// override still wins.
-pub const MIN_IDLE_MINUTES: u32 = 30;
+pub const SERVER_PROCESS: &str = AppFramework::Rust.server_process_name();
 
 /// The line that tells a Laravel Rust app to trust Yerd's proxy headers.
 pub const TRUST_PROXIES_SNIPPET: &str = r#"middleware.trust_proxies(["127.0.0.1", "::1"]);"#;
 
-/// The first port in [`PORT_RANGE`] that is neither in `taken` nor reported
-/// busy by `is_free`. `None` when the range is exhausted.
-#[must_use]
-pub fn allocate_port(taken: &BTreeSet<u16>, is_free: impl Fn(u16) -> bool) -> Option<u16> {
-    PORT_RANGE
-        .into_iter()
-        .find(|p| !taken.contains(p) && is_free(*p))
-}
-
-/// The shell command that serves the app on `port`, used both for the managed
-/// process and as the manual command shown to the user.
-#[must_use]
-pub fn server_command(port: u16) -> String {
-    format!("SERVER_HOST=127.0.0.1 SERVER_PORT={port} npm run dev")
-}
-
-/// The command the managed process runs: [`server_command`], after a one-time
-/// `npm install` when the site has no `node_modules` yet.
-#[must_use]
-pub fn managed_command(port: u16) -> String {
-    format!(
-        "[ -d node_modules ] || npm install && {}",
-        server_command(port)
-    )
-}
-
-/// The managed process definition: an on-request daemon running
-/// [`managed_command`] in the site root, ready once `port` accepts connections.
+/// The managed Laravel Rust process definition; see
+/// [`crate::laravel_app::server_process`].
 ///
 /// # Errors
 ///
 /// Returns [`CoreError::InvalidSiteProcess`] when `port` is `0`.
 pub fn server_process(port: u16) -> Result<SiteProcess, CoreError> {
-    SiteProcess::new(
-        SERVER_PROCESS,
-        &managed_command(port),
-        None,
-        ProcessKind::Daemon,
-        ProcessMode::OnRequest,
-        Some(Readiness::Tcp(port)),
-        StopSignal::Term,
-        None,
-    )
+    crate::laravel_app::server_process(AppFramework::Rust, port)
 }
 
-/// Whether `process` is the managed server definition: named
+/// Whether `process` is the managed Laravel Rust server definition: named
 /// [`SERVER_PROCESS`], ready on a TCP port and running exactly
 /// [`managed_command`] for that port. A user process that merely shares the
 /// name does not qualify.
 #[must_use]
 pub fn is_managed_server(process: &SiteProcess) -> bool {
-    match process.readiness() {
-        Some(Readiness::Tcp(port)) => {
-            process.name() == SERVER_PROCESS && process.command() == managed_command(*port)
-        }
-        _ => false,
-    }
+    managed_server_of(process) == Some(AppFramework::Rust)
 }
 
 /// Whether `app_rs` (the contents of `src/app.rs`) calls `trust_proxies(`
 /// outside a `//` line comment or a `/* */` block comment.
 #[must_use]
 pub fn trust_proxies_configured(app_rs: &str) -> bool {
-    strip_comments(app_rs).contains("trust_proxies(")
+    crate::laravel_app::strip_comments(app_rs).contains("trust_proxies(")
 }
 
 /// The oldest Rust toolchain, as `(major, minor)`, that builds a new Laravel
@@ -221,44 +171,12 @@ pub fn set_env_values(env: &str, pairs: &[(&str, &str)]) -> String {
     lines.concat()
 }
 
-/// `source` with `//` line comments and `/* */` block comments removed. String
-/// literals are not tracked, so a comment marker inside one is treated as a
-/// comment, which at worst shows the hint needlessly.
-fn strip_comments(source: &str) -> String {
-    let mut out = String::with_capacity(source.len());
-    let mut rest = source;
-    loop {
-        let next = match (rest.find("//"), rest.find("/*")) {
-            (Some(line), Some(block)) if block < line => Some((block, true)),
-            (Some(line), _) => Some((line, false)),
-            (None, Some(block)) => Some((block, true)),
-            (None, None) => None,
-        };
-        let Some((at, is_block)) = next else {
-            out.push_str(rest);
-            return out;
-        };
-        out.push_str(rest.get(..at).unwrap_or_default());
-        let after = if is_block {
-            out.push(' ');
-            rest.get(at + 2..)
-                .and_then(|tail| tail.find("*/").map(|end| at + 2 + end + 2))
-        } else {
-            rest.get(at..)
-                .and_then(|tail| tail.find('\n'))
-                .map(|nl| at + nl)
-        };
-        match after {
-            Some(after) => rest = rest.get(after..).unwrap_or_default(),
-            None => return out,
-        }
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::site_process::{ProcessKind, ProcessMode, Readiness, StopSignal};
+    use std::collections::BTreeSet;
 
     #[test]
     fn allocate_port_table() {

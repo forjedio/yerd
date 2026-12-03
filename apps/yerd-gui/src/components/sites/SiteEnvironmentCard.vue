@@ -9,10 +9,10 @@ import { useToast } from "@/composables/useToast";
 import { IpcError, wordpressAdminUsers } from "@/ipc/client";
 import type { SiteEntry, StatusReport } from "@/ipc/types";
 import { comparePhpVersions } from "@/lib/phpVersion";
-import { frameworkDetail, frameworkLabel, httpsDetail, sourceDetail } from "@/lib/sites";
+import { frameworkDetail, frameworkLabel, httpsDetail, isAppSite, sourceDetail } from "@/lib/sites";
 
 /**
- * The inspector's ENVIRONMENT card: PHP (not for Laravel Rust sites, which
+ * The inspector's ENVIRONMENT card: PHP (not for Laravel Rust or Laravel Go sites, which
  * PHP doesn't serve) and Node versions, HTTPS, WordPress auto-login (WordPress
  * only), the detected framework and where the site comes from. Writes go up as events; the parent owns the mutations.
  */
@@ -167,7 +167,7 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
       Environment
     </h3>
     <div class="divide-y rounded-[10px] border bg-card" data-testid="environment-card">
-      <div v-if="site.framework !== 'laravel_rust'" :class="ROW" data-testid="php-version-row">
+      <div v-if="!isAppSite(site)" :class="ROW" data-testid="php-version-row">
         <div class="min-w-0">
           <p class="text-[13px] font-semibold">PHP version</p>
           <p class="truncate text-[11px] text-faint">{{ phpSubtitle }}</p>

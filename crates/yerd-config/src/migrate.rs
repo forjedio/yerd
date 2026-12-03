@@ -61,6 +61,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v34_to_v35,
     migrate_v35_to_v36,
     migrate_v36_to_v37,
+    migrate_v37_to_v38,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -391,6 +392,12 @@ fn migrate_v36_to_v37(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 37)
 }
 
+/// `v37 → v38`: bump the version. v38 added the optional `[laravel_go]`
+/// table, empty when absent.
+fn migrate_v37_to_v38(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 38)
+}
+
 /// Set the top-level `version` key, erroring if the root is not a table.
 fn set_version(value: &mut Value, n: i64) -> Result<(), ConfigError> {
     let table = value.as_table_mut().ok_or(ConfigError::Migration {
@@ -460,7 +467,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 37);
+        assert_eq!(crate::CURRENT_VERSION, 38);
     }
 
     #[test]

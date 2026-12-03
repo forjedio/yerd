@@ -1291,6 +1291,23 @@ pub enum Request {
         /// Site name.
         site: String,
     },
+    /// Turn Yerd-managed serving of a Laravel Go site on or off. On writes the
+    /// site's `laravel-go` process (`npm run dev` on the site's port, started
+    /// on the first request); off removes it. Replies [`crate::Response::Ok`],
+    /// or `not_found` for a site that is not a Laravel Go site.
+    SetLaravelGoServer {
+        /// Site name.
+        site: String,
+        /// Whether Yerd runs the app's dev server.
+        enabled: bool,
+    },
+    /// Read a Laravel Go site's port, whether Yerd runs it, the manual
+    /// command, any `m.Proxies` hint and any Go availability problem. Replies
+    /// [`crate::Response::LaravelGoStatus`].
+    LaravelGoStatus {
+        /// Site name.
+        site: String,
+    },
 }
 
 #[cfg(test)]
@@ -1489,6 +1506,8 @@ mod variant_name_pinning {
             Request::SetSiteProcessDefaults { .. } => {}
             Request::SetLaravelRustServer { .. } => {}
             Request::LaravelRustStatus { .. } => {}
+            Request::SetLaravelGoServer { .. } => {}
+            Request::LaravelGoStatus { .. } => {}
         }
     }
 
@@ -1989,6 +2008,11 @@ mod variant_name_pinning {
             enabled: true,
         });
         pin(Request::LaravelRustStatus { site: "app".into() });
+        pin(Request::SetLaravelGoServer {
+            site: "app".into(),
+            enabled: true,
+        });
+        pin(Request::LaravelGoStatus { site: "app".into() });
     }
 
     fn laravel_options_fixture() -> crate::LaravelOptions {

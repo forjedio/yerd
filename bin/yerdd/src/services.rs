@@ -1228,6 +1228,8 @@ pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     r.insert(cfg.ports.fallback_https);
     r.extend(cfg.laravel_rust.linked.values());
     r.extend(cfg.laravel_rust.parked.values());
+    r.extend(cfg.laravel_go.linked.values());
+    r.extend(cfg.laravel_go.parked.values());
     r.remove(&0);
     r
 }
@@ -1618,6 +1620,16 @@ mod tests {
         let r = reserved_ports(&cfg);
         assert!(r.contains(&8100), "{r:?}");
         assert!(r.contains(&8101), "{r:?}");
+    }
+
+    #[test]
+    fn reserved_ports_includes_laravel_go_ports() {
+        let mut cfg = Config::default();
+        cfg.laravel_go.parked.insert("/srv/shop".to_string(), 8102);
+        cfg.laravel_go.linked.insert("api".to_string(), 8103);
+        let r = reserved_ports(&cfg);
+        assert!(r.contains(&8102), "{r:?}");
+        assert!(r.contains(&8103), "{r:?}");
     }
 
     #[test]
