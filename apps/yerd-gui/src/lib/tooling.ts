@@ -83,12 +83,23 @@ export function needsComposer(t: ToolStatus, tools: ToolStatus[]): boolean {
   return !tools.some((c) => c.id === "composer" && c.installed);
 }
 
-/** rustup lives in ~/.cargo and manages itself, so Yerd neither updates nor uninstalls it. */
+/** rustup lives in ~/.cargo, so Yerd never uninstalls it and its Update runs rustup itself. */
 const SELF_MANAGED_TOOL = "rustup";
 
-/** True when Yerd offers no Update or Uninstall for `t` (currently only rustup). */
+/**
+ * True for rustup: Yerd offers no Uninstall, and Update runs rustup's
+ * stable-toolchain update, so it is always offered.
+ */
 export function isSelfManaged(t: ToolStatus): boolean {
   return t.id === SELF_MANAGED_TOOL;
+}
+
+/** The version an update moved to: the default `rustc` for rustup (not rustup's own), else the tool's. */
+export function updatedVersion(t: ToolStatus): string | undefined {
+  if (t.id === SELF_MANAGED_TOOL) {
+    return t.components?.find((c) => c.name === "rustc")?.version ?? undefined;
+  }
+  return t.version ?? undefined;
 }
 
 /** A bundled command's chip text, e.g. "cargo 1.96.0", or "cargo -" without a version. */

@@ -27,9 +27,11 @@ const title = computed(() => {
   return `${props.model.label} needs ${count} more ${n === 1 ? "tool" : "tools"}`;
 });
 
-/** rustup edits shell profiles itself, so the usual promise doesn't hold for it. */
+/** A fresh rustup install edits shell profiles itself, so the usual promise doesn't hold for it. */
 const installsRustup = computed(() =>
-  props.model.prereqRows.some((r) => r.id === "rustup" && !r.ok && !r.blockedReason),
+  props.model.prereqRows.some(
+    (r) => r.id === "rustup" && !r.ok && !r.blockedReason && !r.actionLabel,
+  ),
 );
 
 const showLog = ref(false);
@@ -75,7 +77,7 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
           v-else-if="prereqs.installingTool === row.id"
           class="flex shrink-0 items-center gap-1.5 text-xs text-brand"
         >
-          <Spinner class="size-3.5" /> Installing
+          <Spinner class="size-3.5" /> {{ row.busyLabel ?? "Installing" }}
         </span>
         <span v-else-if="prereqs.installingAll" class="shrink-0 text-xs text-faint">Queued</span>
         <Button
@@ -86,7 +88,7 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
           :title="row.blockedReason ?? ''"
           @click="row.install()"
         >
-          Install
+          {{ row.actionLabel ?? "Install" }}
         </Button>
       </div>
     </div>

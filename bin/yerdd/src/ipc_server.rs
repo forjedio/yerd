@@ -1867,10 +1867,11 @@ pub(crate) async fn reconcile_client_shims_now(state: &DaemonState) {
 /// `PATH` is probed with `go version`: its path and version are reported either
 /// way, but it is tagged `external` only at Go 1.27 or newer, see
 /// [`crate::tools::go`].
+/// Update availability is filled last, so rustup is compared once it is
+/// detected.
 async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStatus> {
     let node_default = state.config.lock().await.node.default.clone();
     let mut tools = crate::tools::list_status(&state.dirs, node_default.as_deref());
-    crate::tool_updates::fill_update_available(state, &mut tools).await;
     let taggable = |t: &yerd_ipc::ToolStatus| {
         !t.installed
             && crate::tools::Tool::parse(&t.id).is_some_and(crate::tools::Tool::accepts_external)
@@ -1915,6 +1916,7 @@ async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStat
         t.external = found.is_some();
         t.external_path = found.map(|p| p.display().to_string());
     }
+    crate::tool_updates::fill_update_available(state, &mut tools).await;
     tools
 }
 
@@ -1932,46 +1934,14 @@ async fn install_tool(tool: &str, state: &DaemonState) -> Response {
     install_tool_with(t, state, &dl).await
 }
 
-/// The `AlreadyExists` refusal for installing rustup when `found` is a usable
-/// rustup, else `None`. A rustup without a working toolchain, such as one a
-/// failed or cancelled install left behind, may be installed over.
-fn rustup_install_refusal(
-    found: Option<(&Path, &crate::tools::rustup::RustupVersions)>,
-) -> Option<Response> {
-    let (path, _) = found.filter(|(_, versions)| versions.is_usable())?;
-    Some(Response::Error {
-        code: ErrorCode::AlreadyExists,
-        message: format!(
-            "rustup is already installed at {}; manage it with rustup",
-            path.display()
-        ),
-    })
-}
-
-/// [`rustup_install_refusal`] for the rustup detected on this machine.
-async fn existing_rustup_refusal(state: &DaemonState) -> Option<Response> {
-    let home = crate::tools::rustup::user_home();
-    let found = crate::tools::rustup::detect(
-        home.as_deref(),
-        &crate::tools::bin_dir(&state.dirs),
-        &state.dirs.data,
-    )
-    .await;
-    rustup_install_refusal(found.as_ref().map(|(path, v)| (path.as_path(), v)))
-}
-
 /// Injectable core of [`install_tool`]. The caller holds `tool_mutate`, so the
-/// rustup refusal checked here can't race another install.
+/// rustup update-or-install decision made inside [`crate::tools::install`]
+/// can't race another install.
 async fn install_tool_with(
     t: crate::tools::Tool,
     state: &DaemonState,
     dl: &dyn yerd_php::Downloader,
 ) -> Response {
-    if t == crate::tools::Tool::Rustup {
-        if let Some(refusal) = existing_rustup_refusal(state).await {
-            return refusal;
-        }
-    }
     let previous = node_default_before_install(t, state).await;
     let proxy_env = crate::network::child_env_plan(state).await;
     match crate::tools::install(t, &state.dirs, dl, &proxy_env, None).await {
@@ -2034,11 +2004,6 @@ pub(crate) async fn install_tool_streamed(tool: String, state: Arc<DaemonState>)
             message: format!("unknown tool {tool:?}"),
         };
     };
-    if t == crate::tools::Tool::Rustup {
-        if let Some(refusal) = existing_rustup_refusal(&state).await {
-            return refusal;
-        }
-    }
     let (job_id, mut cancel) = state.jobs.create().await;
     let id = job_id.clone();
     tokio::spawn(async move {
@@ -2059,17 +2024,6 @@ pub(crate) async fn install_tool_streamed(tool: String, state: Arc<DaemonState>)
             .await;
         let dl = crate::network::downloader(&state).await;
         let _guard = state.tool_mutate.lock().await;
-        if t == crate::tools::Tool::Rustup {
-            if let Some(Response::Error { message, .. }) = existing_rustup_refusal(&state).await {
-                drop(tx);
-                let _ = drain.await;
-                state
-                    .jobs
-                    .finish(&id, yerd_ipc::JobState::Failed, Some(message))
-                    .await;
-                return;
-            }
-        }
         let previous = node_default_before_install(t, &state).await;
         let proxy_env = crate::network::child_env_plan(&state).await;
         let result = tokio::select! {
@@ -6133,46 +6087,6 @@ Subject: Captured\r\n\r\nhi\r\n";
             }
             other => panic!("expected NotFound, got {other:?}"),
         }
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn rustup_install_refusal_cases() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let write_script = |path: &Path, body: &str| {
-            std::fs::write(path, body).unwrap();
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        };
-        let tmp = tempfile::tempdir().unwrap();
-        let data = tmp.path().join("data");
-        let data_bin = data.join("bin");
-        let home = tmp.path().join("home");
-        let bin = crate::tools::rustup::cargo_bin_dir(&home);
-        std::fs::create_dir_all(&bin).unwrap();
-        let rustup = bin.join("rustup");
-        write_script(&rustup, "#!/bin/sh\necho 'rustup 1.29.0 (x 2026-03-05)'\n");
-        write_script(
-            &bin.join("cargo"),
-            "#!/bin/sh\necho 'cargo 1.96.0 (x 2026-05-25)'\n",
-        );
-
-        assert!(rustup_install_refusal(None).is_none());
-
-        let found = crate::tools::rustup::detect(Some(&home), &data_bin, &data).await;
-        let found = found.as_ref().map(|(p, v)| (p.as_path(), v));
-        match rustup_install_refusal(found) {
-            Some(Response::Error { code, message }) => {
-                assert_eq!(code, ErrorCode::AlreadyExists);
-                assert!(message.contains(&rustup.display().to_string()), "{message}");
-            }
-            other => panic!("expected AlreadyExists, got {other:?}"),
-        }
-
-        write_script(&bin.join("cargo"), "#!/bin/sh\nexit 1\n");
-        let found = crate::tools::rustup::detect(Some(&home), &data_bin, &data).await;
-        assert!(found.is_some());
-        let found = found.as_ref().map(|(p, v)| (p.as_path(), v));
-        assert!(rustup_install_refusal(found).is_none());
     }
 
     #[tokio::test]

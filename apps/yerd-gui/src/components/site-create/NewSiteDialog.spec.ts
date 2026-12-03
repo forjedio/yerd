@@ -541,6 +541,21 @@ describe("NewSiteDialog Laravel Rust", () => {
     expect(w.find('[data-testid="ns-rustup-note"]').exists()).toBe(false);
   });
 
+  it("offers Update Rust when Rust is too old and runs it from Install missing tools", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.95.0")]);
+    installToolStreamed.mockResolvedValue("job-1");
+    pollJobToEnd.mockResolvedValue({ state: "succeeded", error: null });
+    const w = await openDialog();
+    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await toOptions(w);
+    const row = w.get('[data-tool="rustup"]');
+    expect(row.text()).toContain("Rust 1.95.0 installed, needs 1.99 or newer");
+    const button = row.findAll("button").find((b) => b.text() === "Update Rust");
+    expect(button?.attributes("disabled")).toBeUndefined();
+    await click(w, "Install missing tools");
+    expect(installToolStreamed).toHaveBeenCalledWith("rustup");
+  });
+
   it("defaults to SQLite and creates with the chosen database", async () => {
     listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.100.1")]);
     const w = await openDialog();

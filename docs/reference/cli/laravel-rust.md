@@ -99,8 +99,8 @@ folder and database, and the command exits `0`. A second Ctrl-C stops waiting
 | `on` while another process of the site already waits on its port | `invalid_path` - "process `<name>` already waits on port `<port>`; remove it or rename it back to laravel-rust". |
 | An invalid site name | Usage error (exit code `2`), before contacting the daemon. |
 | `new` with a name that doesn't start with a letter, or uses characters other than letters, digits and `-` | Usage error (exit code `2`), before contacting the daemon: "Laravel Rust app names must start with a letter ...". |
-| `new` with Rust missing or older than 1.99 | "Laravel Rust needs Rust 1.99 or newer (found `<version>`): run `rustup update stable`" (or how to install rustup). |
-| `new` when `rustc` is there but won't run (rustup with no default toolchain, or a pinned toolchain that isn't installed) | "rustc didn't run (`<rustc's message>`): run `rustup default stable` or install the toolchain it names". |
+| `new` with Rust missing or older than 1.99 | "Laravel Rust needs Rust 1.99 or newer (found `<version>`): update it with Update on the rustup row in Tooling, or run `yerd install tool rustup`; if your default toolchain is pinned, then run `rustup default stable`" (or how to install rustup). |
+| `new` when `rustc` is there but won't run (rustup with no default toolchain, or a pinned toolchain that isn't installed) | "rustc didn't run (`<rustc's message>`): set up the stable toolchain with the rustup row in Tooling or `yerd install tool rustup`, or install the toolchain it names". |
 | `new` with `postgres`/`mysql` when a database with the site's name already exists | The database error; nothing is created. |
 | `new` with a name a site already uses, or a non-empty target folder | "a site named ... already exists" or "... already exists and is not empty". |
 

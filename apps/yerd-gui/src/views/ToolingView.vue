@@ -31,6 +31,7 @@ import {
   installedNote,
   isSelfManaged,
   needsComposer,
+  updatedVersion,
   splitTools,
   statusText,
   toolDescription,
@@ -112,7 +113,8 @@ const COMPOSER_REQUIRED_HINT =
 
 function updateTitle(t: ToolStatus): string {
   if (needsComposer(t, all.value)) return COMPOSER_REQUIRED_HINT;
-  return t.update_available ? `Update to ${t.update_available}` : "Up to date";
+  if (t.update_available) return `Update to ${t.update_available}`;
+  return isSelfManaged(t) ? "Update the stable Rust toolchain" : "Up to date";
 }
 
 /**
@@ -125,7 +127,10 @@ async function install(t: ToolStatus, update: boolean): Promise<void> {
   if (locked.value) return;
   const id = t.id;
   const opId = OP_PREFIX + id;
-  const label = `${update ? "Updating" : "Installing"} ${t.display_name}`;
+  const rustUpdate = update && isSelfManaged(t);
+  const label = rustUpdate
+    ? "Updating Rust toolchain"
+    : `${update ? "Updating" : "Installing"} ${t.display_name}`;
   operations.begin({ id: opId, kind: "tool-install", label });
   failures.value = Object.fromEntries(
     Object.entries(failures.value).filter(([k]) => k !== id),
@@ -154,15 +159,28 @@ async function install(t: ToolStatus, update: boolean): Promise<void> {
       throw new IpcError(final.error || `install ${final.state}`);
     }
     await reload({ force: true });
-    const version = all.value.find((x) => x.id === id)?.version;
-    toast.success(
-      `${update ? "Updated" : "Installed"} ${t.display_name}${version ? ` ${version}` : ""}`,
-      installedNote(t),
-    );
+    const fresh = all.value.find((x) => x.id === id);
+    if (rustUpdate) {
+      const rust = fresh ? updatedVersion(fresh) : undefined;
+      if (rust && fresh?.update_available) {
+        toast.success(
+          "Updated the stable Rust toolchain",
+          `Rust ${rust} is still your default: run \`rustup default stable\``,
+        );
+      } else {
+        toast.success(`Updated Rust${rust ? ` to ${rust}` : ""}`);
+      }
+    } else {
+      const version = fresh?.version;
+      toast.success(
+        `${update ? "Updated" : "Installed"} ${t.display_name}${version ? ` ${version}` : ""}`,
+        installedNote(t),
+      );
+    }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     failures.value = { ...failures.value, [id]: message };
-    toast.error(`Install of ${t.display_name} failed`, message);
+    toast.error(rustUpdate ? "Couldn't update Rust" : `Install of ${t.display_name} failed`, message);
   } finally {
     operations.end(opId);
     await Promise.all([reload({ force: true }), refreshDaemon(), refreshShare(id)]);
@@ -284,11 +302,11 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                   <code v-for="b in t.binaries" :key="b" :class="CMD">{{ b }}</code>
                 </div>
               </div>
-              <div v-if="!isSelfManaged(t)" class="flex shrink-0 items-center gap-2">
+              <div class="flex shrink-0 items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
-                  :disabled="locked || needsComposer(t, all) || !t.update_available"
+                  :disabled="locked || needsComposer(t, all) || (!t.update_available && !isSelfManaged(t))"
                   :title="updateTitle(t)"
                   @click="install(t, true)"
                 >
@@ -296,6 +314,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                   <RefreshCw v-else /> Update
                 </Button>
                 <Button
+                  v-if="!isSelfManaged(t)"
                   variant="outline"
                   size="icon"
                   class="size-8"
