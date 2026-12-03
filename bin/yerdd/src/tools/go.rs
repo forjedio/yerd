@@ -231,15 +231,29 @@ pub async fn install(
         .download(&format!("{DL_BASE}/{filename}"))
         .await
         .map_err(|e| ToolError::Download(format!("{filename}: {e}")))?;
-    verify_and_place(dirs, &version, &filename, &bytes, &want_sha)?;
+    off_executor(|| verify_and_place(dirs, &version, &filename, &bytes, &want_sha))?;
     tracing::info!(version = %version, "installed Go");
     Ok(())
 }
 
+/// Run blocking `work` without tying up an async worker: through
+/// [`tokio::task::block_in_place`] on a multi-thread runtime, inline otherwise.
+/// Unlike `spawn_blocking`, the work can't outlive the awaiting task, so it
+/// finishes while the caller still holds `tool_mutate` even if the install job
+/// is cancelled.
+fn off_executor<T>(work: impl FnOnce() -> T) -> T {
+    let multi_thread = tokio::runtime::Handle::try_current()
+        .is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
+    if multi_thread {
+        tokio::task::block_in_place(work)
+    } else {
+        work()
+    }
+}
+
 /// Verify the downloaded tarball and stage it into `{data}/tools/go/`.
-/// Deliberately synchronous for the same reason as pnpm's: a cancelled install
-/// job drops the future while `tool_mutate` is held, and a detached blocking
-/// worker would keep placing files after the job reported cancelled.
+/// Synchronous so it runs to completion under `tool_mutate`; see
+/// [`off_executor`].
 fn verify_and_place(
     dirs: &PlatformDirs,
     version: &str,
