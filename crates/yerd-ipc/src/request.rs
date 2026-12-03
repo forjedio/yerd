@@ -723,8 +723,9 @@ pub enum Request {
         /// Major, minor, exact numeric selector, `node`, `lts/*`, or
         /// `lts/<codename>`.
         version: String,
-        /// An Update: move the global default to the new patch when it is on an
-        /// older patch of the same major. A plain install never moves it.
+        /// An Update: replace the older installed patches of the new patch's
+        /// major, moving the global default and site preferences that named
+        /// them to the new patch. A plain install never removes or moves anything.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         update: bool,
     },
@@ -756,6 +757,8 @@ pub enum Request {
     Contributors,
     /// Download + install a dev tool's latest release into yerd's data dir and
     /// expose its commands on `PATH`. Idempotent (reinstalls/updates to latest).
+    /// For a usable rustup already on the machine this runs
+    /// `rustup update stable --no-self-update` instead of `rustup-init`.
     InstallTool {
         /// Tool id (`"composer"`, `"node"`, `"bun"`, `"pnpm"`).
         tool: String,
@@ -768,7 +771,7 @@ pub enum Request {
     /// Install a dev tool, streaming its output as a background job. Returns
     /// [`super::Response::JobStarted`] immediately; progress (and the install's
     /// stdout/stderr) is polled via [`Self::JobStatus`]. The streaming sibling of
-    /// [`Self::InstallTool`].
+    /// [`Self::InstallTool`], with the same rustup behaviour.
     InstallToolStreamed {
         /// Tool id (`"composer"`, `"node"`, `"bun"`, `"pnpm"`, `"laravel"`).
         tool: String,

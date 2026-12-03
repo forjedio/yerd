@@ -78,7 +78,7 @@ yerd uninstall tool bun       # remove bun and prune its shims
 `<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, or `go`. An unknown
 id returns a `not_found` error.
 
-`yerd install tool rustup` errors with `already_exists` when rustup is already on your machine, and `yerd uninstall tool rustup` is refused (use `rustup self uninstall`).
+For a rustup already on your machine, `yerd install tool rustup` runs `rustup update stable --no-self-update` to update the stable Rust toolchain, and `yerd uninstall tool rustup` is refused (use `rustup self uninstall`).
 
 ::: warning Composer requires PHP
 `composer` runs under Yerd's managed PHP, so install at least one

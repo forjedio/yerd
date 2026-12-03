@@ -645,7 +645,8 @@ fn error(code: ErrorCode, message: String) -> Response {
 /// Spawn `cmd`, retrying while Linux reports `ETXTBSY`. A program written just
 /// before it runs (the downloaded Laravel CLI) can be briefly busy, because a
 /// fork on another daemon thread inherits the writer's fd until that child
-/// execs; the same race `yerd_supervise` handles for site processes.
+/// execs; the same race `yerd_supervise` handles for site processes. `rustup-init`
+/// is run the same way, see [`crate::tools::rustup`].
 pub(crate) async fn spawn_retrying_busy(
     cmd: &mut tokio::process::Command,
 ) -> std::io::Result<tokio::process::Child> {

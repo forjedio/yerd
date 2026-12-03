@@ -1532,6 +1532,9 @@ pub enum InstallTarget {
     },
     /// Install a dev tool (`composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
     /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`) at its latest release.
+    ///
+    /// Run it again to update a tool. For a rustup already on your machine it
+    /// updates the stable Rust toolchain (`rustup update stable`).
     Tool {
         /// Tool id: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
         /// `cloudflared`, `ngrok`, `zrok`, `rustup`, or `go`.

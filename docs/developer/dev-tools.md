@@ -188,6 +188,12 @@ resolves a selector against `index.json` and unpacks into
   and keeps `DaemonState::node_update_count` (served on `Status` as
   `node_updates`) in step via `recount`, which `reconcile_tool_shims_now` also
   calls after any install or uninstall.
+- **Patch replacement.** An Update (`after_node_install` with `update`) and the
+  one-time startup prune (`prune_superseded_node`, guarded by
+  `{data}/.node-patches-pruned`, before the startup shim reconcile) both run
+  `replace_superseded_node`: the pure `plan_update`/`plan_prune` pick the
+  superseded patches and repoint pins that would otherwise resolve to nothing,
+  config is saved first, then each patch goes through `uninstall_version`.
 - **Create-site Node.** A Laravel create with `LaravelOptions.node` set (and
   frontend dependencies not skipped) resolves that installed release in
   preflight, puts its `bin` right after the per-job bin in the job `PATH`

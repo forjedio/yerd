@@ -98,10 +98,10 @@ fn check_rust(probe: &RustProbe) -> Result<(), String> {
                 .to_owned(),
         ),
         RustProbe::Broken(detail) => Err(format!(
-            "rustc didn't run ({detail}): run `rustup default stable` or install the toolchain it names"
+            "rustc didn't run ({detail}): set up the stable toolchain with the rustup row in Tooling or `yerd install tool rustup`, or install the toolchain it names"
         )),
         RustProbe::Found(v) if !lr::rust_version_supported(v) => Err(format!(
-            "Laravel Rust needs Rust {}.{} or newer (found {v}): run `rustup update stable`",
+            "Laravel Rust needs Rust {}.{} or newer (found {v}): update it with Update on the rustup row in Tooling, or run `yerd install tool rustup`; if your default toolchain is pinned, then run `rustup default stable`",
             lr::MIN_RUST.0,
             lr::MIN_RUST.1
         )),
@@ -528,12 +528,25 @@ mod tests {
         assert!(check_rust(&RustProbe::Found("1.100.1".into())).is_ok());
         let old = check_rust(&RustProbe::Found("1.95.0".into())).unwrap_err();
         assert!(old.contains("found 1.95.0"), "{old}");
-        assert!(old.contains("rustup update stable"), "{old}");
+        assert!(old.contains("Update on the rustup row in Tooling"), "{old}");
+        assert!(old.contains("yerd install tool rustup"), "{old}");
+        assert!(old.contains("rustup default stable"), "{old}");
         let missing = check_rust(&RustProbe::Missing).unwrap_err();
         assert!(missing.contains("Rust isn't installed"), "{missing}");
         let broken = check_rust(&RustProbe::Broken("no default toolchain".into())).unwrap_err();
-        assert!(broken.contains("no default toolchain"), "{broken}");
-        assert!(broken.contains("rustup default stable"), "{broken}");
+        assert!(
+            broken.contains("rustc didn't run (no default toolchain)"),
+            "{broken}"
+        );
+        assert!(
+            broken.contains("set up the stable toolchain with the rustup row in Tooling"),
+            "{broken}"
+        );
+        assert!(broken.contains("yerd install tool rustup"), "{broken}");
+        assert!(
+            broken.contains("install the toolchain it names"),
+            "{broken}"
+        );
         assert!(!broken.contains("isn't installed"), "{broken}");
     }
 
@@ -911,7 +924,7 @@ mod tests {
         })
         .await;
         let msg = failed(f.run("rusty").await);
-        assert!(msg.contains("rustup update stable"), "{msg}");
+        assert!(msg.contains("yerd install tool rustup"), "{msg}");
         assert!(f.cli_calls().is_empty());
         assert!(!f.parent.join("rusty").exists());
     }
