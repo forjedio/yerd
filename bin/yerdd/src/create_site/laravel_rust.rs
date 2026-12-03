@@ -252,7 +252,13 @@ async fn rustc_version(path_env: &OsStr, cwd: &Path) -> RustProbe {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let out = match tokio::time::timeout(RUSTC_PROBE_TIMEOUT, cmd.output()).await {
+    let output = async {
+        super::spawn_retrying_busy(&mut cmd)
+            .await?
+            .wait_with_output()
+            .await
+    };
+    let out = match tokio::time::timeout(RUSTC_PROBE_TIMEOUT, output).await {
         Ok(Ok(out)) => out,
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => return RustProbe::Missing,
         Ok(Err(e)) => return RustProbe::Broken(e.to_string()),
@@ -741,7 +747,11 @@ mod tests {
     #[tokio::test]
     async fn sqlite_create_scaffolds_configures_and_registers() {
         let f = Fixture::new(Script::default()).await;
-        assert!(matches!(f.run("rusty").await, Outcome::Succeeded));
+        match f.run("rusty").await {
+            Outcome::Succeeded => {}
+            Outcome::Failed(msg) => panic!("create failed: {msg}"),
+            Outcome::Cancelled => panic!("create was cancelled"),
+        }
         let project = f.parent.join("rusty");
 
         let cargo = std::fs::read_to_string(project.join("Cargo.toml")).unwrap();
