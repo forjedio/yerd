@@ -136,6 +136,13 @@ describe("useLaravelRustStarter spec", () => {
     expect((await setup([rustup("1.100.1")], "my_app")).starter.optionsValid).toBe(false);
   });
 
+  it("rejects names Yerd can't use as a site name", async () => {
+    expect((await setup([rustup("1.100.1")], "blog-")).starter.optionsValid).toBe(false);
+    expect((await setup([rustup("1.100.1")], `a${"b".repeat(63)}`)).starter.optionsValid).toBe(false);
+    expect((await setup([rustup("1.100.1")], `a${"b".repeat(62)}`)).starter.optionsValid).toBe(true);
+    expect((await setup([rustup("1.100.1")], "Blog-2")).starter.optionsValid).toBe(true);
+  });
+
   it("notes the Node install only when Node is missing", async () => {
     const without = await setup([rustup("1.100.1")]);
     expect(without.starter.note).toBe("Installs Node, downloads the Laravel CLI on first use");

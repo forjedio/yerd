@@ -92,15 +92,18 @@ the `DB_CONNECTION` and `DATABASE_URL` lines in `.env` to match, then runs
 | Registering with Yerd | Serves the folder as a site. It is detected as Laravel Rust, gets its port and the `laravel-rust` process, and `APP_URL` is set to its address. |
 
 Building and migrating get up to an hour, for slow first compiles. If a step
-before registering fails or is cancelled, Yerd removes the new folder and drops
-a database it created. Yerd refuses to create into a folder that already has
+up to and including migrating fails or is cancelled, Yerd removes the new folder
+and drops a database it created. Once migrating has finished, a cancel is too
+late: Yerd still registers the site and sets `APP_URL`, and keeps the folder and
+database. Yerd refuses to create into a folder that already has
 files in it. An existing empty folder is replaced: it is removed before the
 Laravel CLI recreates it, and is not put back if the create fails. The Laravel
 CLI may keep a small update check cache in `~/.laravel/`.
 
-With the CLI, Ctrl-C cancels the create the same way: Yerd stops the build,
-removes the new folder and drops a database it created. Press Ctrl-C again to
-stop waiting for that.
+With the CLI, Ctrl-C cancels the create the same way: before migrating has
+finished, Yerd stops the build, removes the new folder and drops a database it
+created; after that the create completes as normal. Press Ctrl-C again to stop
+waiting.
 
 ## Detection
 

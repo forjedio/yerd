@@ -220,11 +220,8 @@ async fn preflight(
     job_dir: &Path,
     state: &Arc<DaemonState>,
 ) -> Result<OsString, String> {
-    if !lr::valid_app_name(name) {
-        return Err(
-            "Laravel Rust app names must start with a letter and use only letters, digits and -"
-                .to_owned(),
-        );
+    if let Some(message) = lr::app_name_error(name) {
+        return Err(message);
     }
     if state.router.read().await.get(name).is_some() {
         return Err(format!("a site named \"{name}\" already exists"));

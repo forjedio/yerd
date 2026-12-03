@@ -84,9 +84,12 @@ the same shape when the name is invalid or the folder can't be resolved. The
 command exits `0` when the site is created, `1` when the job fails or is
 cancelled, and `2` when the name is invalid or the folder can't be resolved.
 
-Ctrl-C asks Yerd to cancel the create and keeps following it until the new
-folder and any database it created are removed. A second Ctrl-C stops waiting
-(exit `130`); the cancel still finishes in the background.
+Ctrl-C asks Yerd to cancel the create and keeps following it. Cancelled before
+`laravel migrate` has finished, the create stops and the new folder and any
+database it created are removed (exit `1`). Once migrating has finished the
+cancel is too late: Yerd still registers the site and sets `APP_URL`, keeps the
+folder and database, and the command exits `0`. A second Ctrl-C stops waiting
+(exit `130`); the create carries on in the background either way.
 
 ## Errors
 

@@ -7,11 +7,14 @@
 //! `yerd_config::ProjectFile` rules before the file is sent.
 
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
 use std::time::Duration;
+
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use yerd_config::{ProjectFile, ANY_SERVICE_VERSION, PROJECT_FILE_NAME};
 use yerd_core::{Domain, PhpVersion};
@@ -497,6 +500,10 @@ pub(crate) fn fail(json: bool, collected: &[String], message: &str, code: u8) ->
 /// log line as it arrives; `--json` prints one object
 /// `{ "state", "log", "error" }` once the job ends, or when starting or
 /// polling it fails. `what` names the job in messages (`apply`, `create`).
+///
+/// The first Ctrl-C asks the daemon to cancel the job and keeps following it;
+/// a second exits `130`. Both are honoured while a request to the daemon is in
+/// flight, not only between polls.
 pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
     let job_id = match transport::exchange(&start).await {
         Ok(Response::JobStarted { job_id }) => job_id,
@@ -511,6 +518,7 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
         }
         Err(e) => return fail(json, &[], &e.to_string(), transport_code(&e)),
     };
+    let mut interrupts = ctrl_c_presses();
     let mut cursor = 0u64;
     let mut collected: Vec<String> = Vec::new();
     let mut last_line: Option<String> = None;
@@ -520,7 +528,13 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
             job_id: job_id.clone(),
             cursor,
         };
-        let (state, log, next_cursor, error) = match transport::exchange(&poll).await {
+        let Some(reply) = interruptible(transport::exchange(&poll), &mut interrupts).await else {
+            if !request_cancel(&job_id, what, &mut cancel_sent, &mut interrupts).await {
+                return ExitCode::from(130);
+            }
+            continue;
+        };
+        let (state, log, next_cursor, error) = match reply {
             Ok(Response::JobProgress {
                 state,
                 log,
@@ -551,16 +565,11 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
             }
         }
         if state == JobState::Running {
-            tokio::select! {
-                () = tokio::time::sleep(Duration::from_millis(400)) => {}
-                interrupted = tokio::signal::ctrl_c() => {
-                    if interrupted.is_err() || cancel_sent {
-                        return ExitCode::from(130);
-                    }
-                    cancel_sent = true;
-                    eprintln!("yerd: cancelling the {what} (Ctrl-C again to stop waiting)");
-                    let _ = transport::exchange(&Request::JobCancel { job_id: job_id.clone() }).await;
-                }
+            let pause = tokio::time::sleep(Duration::from_millis(400));
+            if interruptible(pause, &mut interrupts).await.is_none()
+                && !request_cancel(&job_id, what, &mut cancel_sent, &mut interrupts).await
+            {
+                return ExitCode::from(130);
             }
             continue;
         }
@@ -579,6 +588,54 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
             ExitCode::from(1)
         };
     }
+}
+
+/// Every Ctrl-C press from now on, one message each. The channel closes if
+/// the handler can't be installed, which [`interruptible`] treats as a press.
+fn ctrl_c_presses() -> UnboundedReceiver<()> {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while tokio::signal::ctrl_c().await.is_ok() {
+            if tx.send(()).is_err() {
+                break;
+            }
+        }
+    });
+    rx
+}
+
+/// `work`'s output, or `None` when a Ctrl-C arrives (or the press channel
+/// closes) first.
+async fn interruptible<T>(
+    work: impl Future<Output = T>,
+    interrupts: &mut UnboundedReceiver<()>,
+) -> Option<T> {
+    tokio::select! {
+        value = work => Some(value),
+        _ = interrupts.recv() => None,
+    }
+}
+
+/// Handle a Ctrl-C: the first sends `JobCancel` and returns `true` to keep
+/// following; a repeat, or a Ctrl-C while the cancel is in flight, returns
+/// `false` so the caller exits `130`.
+async fn request_cancel(
+    job_id: &yerd_ipc::JobId,
+    what: &str,
+    cancel_sent: &mut bool,
+    interrupts: &mut UnboundedReceiver<()>,
+) -> bool {
+    if *cancel_sent {
+        return false;
+    }
+    *cancel_sent = true;
+    eprintln!("yerd: cancelling the {what} (Ctrl-C again to stop waiting)");
+    let cancel = Request::JobCancel {
+        job_id: job_id.clone(),
+    };
+    interruptible(transport::exchange(&cancel), interrupts)
+        .await
+        .is_some()
 }
 
 /// Whether the job log's last line already reported `error`, as jobs push
@@ -777,6 +834,33 @@ mod tests {
                 trust_processes: None,
             }
         );
+    }
+
+    #[tokio::test]
+    async fn interruptible_returns_the_work_or_stops_on_a_press() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        assert_eq!(interruptible(async { 7 }, &mut rx).await, Some(7));
+
+        tx.send(()).unwrap();
+        assert_eq!(
+            interruptible(std::future::pending::<u8>(), &mut rx).await,
+            None
+        );
+
+        drop(tx);
+        assert_eq!(
+            interruptible(std::future::pending::<u8>(), &mut rx).await,
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn a_repeat_interrupt_stops_following_without_another_cancel() {
+        let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut cancel_sent = true;
+        let job_id: yerd_ipc::JobId = "job-1".to_owned();
+        assert!(!request_cancel(&job_id, "create", &mut cancel_sent, &mut rx).await);
+        assert!(cancel_sent);
     }
 
     #[test]

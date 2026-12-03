@@ -382,10 +382,8 @@ pub const LARAVEL_RUST_UNUSED_PHP: PhpVersion = PhpVersion::new(8, 4);
 /// would refuse, so it is reported before anything is sent to the daemon.
 /// The wording matches the daemon's own check.
 #[must_use]
-pub fn laravel_rust_name_error(name: &str) -> Option<&'static str> {
-    (!yerd_core::laravel_rust::valid_app_name(name)).then_some(
-        "Laravel Rust app names must start with a letter and use only letters, digits and -",
-    )
+pub fn laravel_rust_name_error(name: &str) -> Option<String> {
+    yerd_core::laravel_rust::app_name_error(name)
 }
 
 /// The `CreateSite` request for `yerd laravel-rust new`, creating `name`
@@ -5230,9 +5228,14 @@ mod tests {
             ("my_app", false),
             ("3d", false),
             ("", false),
+            ("blog-", false),
         ] {
             assert_eq!(laravel_rust_name_error(name).is_none(), ok, "{name}");
         }
+        assert_eq!(
+            laravel_rust_name_error(&format!("a{}", "b".repeat(63))).as_deref(),
+            Some("site name exceeds 63 bytes")
+        );
 
         let cases = [
             (DatabaseArg::Sqlite, yerd_ipc::LaravelRustDatabase::Sqlite),
