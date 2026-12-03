@@ -19,11 +19,33 @@ const DESCRIPTIONS: Record<string, string> = {
   ngrok: "ngrok agent - public tunnels to your local sites",
   zrok: "zrok (zrok2) - open-source public tunnels to your local sites",
   rustup: "Rust toolchain installer - provides cargo and rustc in ~/.cargo",
+  go: "The Go toolchain (go, gofmt). Laravel for Go needs Go 1.27 or newer.",
+};
+
+/** The oldest version a copy on the user's PATH must have to count, keyed by wire id. */
+const MIN_VERSIONS: Record<string, string> = {
+  go: "1.27",
 };
 
 /** The short description shown for a tool, keyed by wire id; empty for unknown ids. */
 export function toolDescription(id: string): string {
   return DESCRIPTIONS[id] ?? "";
+}
+
+/**
+ * True when the daemon found a copy of `t` on the user's PATH that does not
+ * count (currently only a Go older than 1.27), so Yerd's copy is still needed.
+ */
+export function foundButUnusable(t: ToolStatus): boolean {
+  return !t.installed && !t.external && !!t.external_path;
+}
+
+/** The line shown for a found-but-unusable copy, e.g. "Found Go 1.26.1 at /usr/local/go/bin/go, needs 1.27 or newer". */
+export function foundNote(t: ToolStatus): string {
+  const version = t.external_version ?? "(version unknown)";
+  const min = MIN_VERSIONS[t.id];
+  const needs = min ? `, needs ${min} or newer` : "";
+  return `Found ${t.display_name} ${version} at ${t.external_path ?? ""}${needs}`;
 }
 
 /** Splits the tool list into installed and available, dropping Node and keeping daemon order. */

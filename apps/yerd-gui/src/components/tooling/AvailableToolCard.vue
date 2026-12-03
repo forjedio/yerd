@@ -11,7 +11,7 @@ import {
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { ToolStatus } from "@/ipc/types";
-import { toolDescription } from "@/lib/tooling";
+import { foundButUnusable, foundNote, toolDescription } from "@/lib/tooling";
 
 /**
  * One tool in the Tooling screen's Available column: idle (Install, or Install
@@ -66,6 +66,7 @@ const CMD =
       </span>
       <span v-else-if="tool.external" :class="[CHIP, 'bg-warning/15 text-warning']">
         <ExternalLink class="size-3" aria-hidden="true" /> External
+        <template v-if="tool.external_version">{{ tool.external_version }}</template>
       </span>
     </div>
 
@@ -111,7 +112,7 @@ const CMD =
         </div>
       </template>
 
-      <template v-else-if="tool.external">
+      <template v-else-if="tool.external || foundButUnusable(tool)">
         <div
           v-if="tool.external_path"
           class="mt-3 flex items-center gap-2 rounded-md border bg-background px-2.5 py-2"
@@ -121,11 +122,20 @@ const CMD =
               Location
             </div>
             <div
+              v-if="tool.external"
               class="truncate font-mono text-xs"
               :title="tool.external_path"
               data-testid="tool-card-location"
             >
               {{ tool.external_path }}
+            </div>
+            <div
+              v-else
+              class="break-words text-xs"
+              :title="tool.external_path"
+              data-testid="tool-card-found"
+            >
+              {{ foundNote(tool) }}
             </div>
           </div>
           <Button
@@ -138,7 +148,11 @@ const CMD =
             <FolderOpen class="!size-3.5" />
           </Button>
         </div>
-        <p class="mt-2.5 text-[11px] leading-relaxed text-faint" data-testid="tool-card-note">
+        <p
+          v-if="tool.external"
+          class="mt-2.5 text-[11px] leading-relaxed text-faint"
+          data-testid="tool-card-note"
+        >
           This is the {{ tool.binaries[0] ?? tool.display_name }} your terminal runs now. Yerd's
           copy would go ahead of it on your PATH.
         </p>

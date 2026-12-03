@@ -3,10 +3,10 @@
 Yerd installs developer tools - **Composer**, **Node.js** (`node`/`npm`/`npx`),
 **Bun** (`bun`/`bunx`), **pnpm** (`pnpm`/`pnpx`), the **Laravel installer** (`laravel`), **WP-CLI**
 (`wp`), **cloudflared** (the Cloudflare Tunnel connector used by
-[sharing](../../guide/sharing)), and the **ngrok** (`ngrok`) and **zrok**
-(`zrok2`) tunnel agents - as self-contained binaries on your `PATH`. Each
-is identified by a short `id`: `composer`, `node`, `bun`, `pnpm`, `laravel`,
-`wp-cli`, `cloudflared`, `ngrok`, or `zrok`. The
+[sharing](../../guide/sharing)), the **ngrok** (`ngrok`) and **zrok**
+(`zrok2`) tunnel agents, and **Go** (`go`/`gofmt`) - as self-contained binaries
+on your `PATH`. Each is identified by a short `id`: `composer`, `node`, `bun`,
+`pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, or `go`. The
 [Tooling guide](../../guide/tooling) covers the model in depth; this page is the
 command reference.
 
@@ -36,12 +36,18 @@ cloudflared  2025.11.1                            cloudflared         -
 ngrok        not installed                        ngrok               -
 zrok         not installed                        zrok2               -
 rustup       1.29.0 (cargo 1.96.0, rustc 1.96.0)  rustup,cargo,rustc  -
+go           external 1.27.4                      go,gofmt            /usr/local/go/bin/go
 ```
 
-`LOCATION` is only populated for `external` tools - ones already on your
+`LOCATION` is populated for `external` tools - ones already on your
 `PATH` from somewhere other than Yerd (Homebrew, `nvm`/`fnm`, a global
-Composer, …). See the [Tooling guide](../../guide/tooling#external-tools) for
+Composer, …) - and for a `go` that was found but is too old. See the [Tooling guide](../../guide/tooling#external-tools) for
 what that means and why there's no install/update action for them.
+
+A `go` on your `PATH` counts as `external` only at Go 1.27 or newer, and its
+status shows the version it reports (`external 1.27.4`). An older one shows as
+`not installed (found 1.26.1)`, with its location, and Yerd's copy is the one to
+install.
 
 Add `--json` for machine-readable output.
 
@@ -49,7 +55,7 @@ Add `--json` for machine-readable output.
 
 | Command | Description | Example |
 | --- | --- | --- |
-| `yerd install tool <ID>` | Install the tool's latest version, then expose its commands on `PATH` - a **verified release download** for `node` / `bun` / `pnpm` / `composer` / `cloudflared` / `ngrok` / `zrok`, or a **Composer build** (`create-project`) for `laravel` / `wp-cli`. **Idempotent** - run again to update to the current latest. For `node` the new release is installed beside the old one and an existing default is kept, so select it with `yerd node use <version>` to move the `node`/`npm`/`npx` shims. | `yerd install tool node` |
+| `yerd install tool <ID>` | Install the tool's latest version, then expose its commands on `PATH` - a **verified release download** for `node` / `bun` / `pnpm` / `composer` / `cloudflared` / `ngrok` / `zrok` / `go`, or a **Composer build** (`create-project`) for `laravel` / `wp-cli`. **Idempotent** - run again to update to the current latest. For `node` the new release is installed beside the old one and an existing default is kept, so select it with `yerd node use <version>` to move the `node`/`npm`/`npx` shims. | `yerd install tool node` |
 | `yerd uninstall tool <ID>` | Remove the tool's files and its `PATH` commands. `cloudflared` is refused while any tunnel is running, and keeps your Cloudflare login and tunnels. | `yerd uninstall tool bun` |
 
 ```sh
@@ -62,12 +68,13 @@ yerd install tool wp-cli      # the wp command for WordPress (needs Composer)
 yerd install tool cloudflared # the Cloudflare Tunnel connector for sharing
 yerd install tool ngrok       # the ngrok agent
 yerd install tool zrok        # the zrok agent (zrok2)
+yerd install tool go          # go + gofmt (run again to update)
 yerd install tool node        # run again to add the newest LTS beside the old one
 yerd node use 24              # then select it; the default isn't moved for you
 yerd uninstall tool bun       # remove bun and prune its shims
 ```
 
-`<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, or `rustup`. An unknown
+`<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, or `go`. An unknown
 id returns a `not_found` error.
 
 `yerd install tool rustup` errors with `already_exists` when rustup is already on your machine, and `yerd uninstall tool rustup` is refused (use `rustup self uninstall`).

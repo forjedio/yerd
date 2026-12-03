@@ -1182,8 +1182,9 @@ export interface ToolStatus {
   external?: boolean;
   /**
    * Where the external tool was found on the user's PATH (e.g.
-   * `/opt/homebrew/bin/node`), when `external` is true. Not guaranteed to be
-   * absolute. Skipped on the wire (key absent, not null) when there's nothing
+   * `/opt/homebrew/bin/node`), when `external` is true. Also set when a copy
+   * older than the tool's minimum was found (then `external` is false and
+   * `external_version` says what was found). Not guaranteed to be absolute. Skipped on the wire (key absent, not null) when there's nothing
    * to report.
    */
   external_path?: string;
@@ -1194,6 +1195,12 @@ export interface ToolStatus {
    * for rustup). Empty for most tools and skipped on the wire (hence optional).
    */
   components?: ToolComponent[];
+  /**
+   * Version of a copy found on the user's PATH, set only for tools whose
+   * version Yerd checks (only `go` today). Present with `external` false when
+   * the copy is older than the tool's minimum. Absent otherwise.
+   */
+  external_version?: string;
 }
 
 /** crates/yerd-ipc/src/status.rs - ToolComponent. A command bundled with a tool. */
