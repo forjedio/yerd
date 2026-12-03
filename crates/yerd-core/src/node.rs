@@ -384,34 +384,109 @@ struct Line {
     codename: Option<(Vec<u32>, String)>,
 }
 
-/// The new global default after an Update installed `new_exact`, if it moves.
+/// Installs and config changes that replace superseded patches of a major.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PatchReplacement {
+    /// Exact versions to uninstall, in installed order.
+    pub removed: Vec<String>,
+    /// The default selector to persist.
+    pub default: Option<String>,
+    /// Site preferences after repointing, keyed by project root.
+    pub prefs: BTreeMap<String, String>,
+}
+
+/// Decide what an Update to `new_exact` replaces: the older installed patches
+/// of its major, when `new_exact` is now the newest installed patch there.
 ///
-/// It moves only when `default` resolved to an older patch of the same major
-/// before the update and does not already resolve to `new_exact` now (a
-/// selector like `"22"` follows the newest patch on its own).
+/// A pin that resolves to a removed patch now and to nothing afterwards (an
+/// exact `22.9.0`, or a minor `22.9`) moves to `new_exact`. Any other selector,
+/// such as `22` or `lts/*`, still resolves and is kept as written.
 #[must_use]
-pub fn moved_default<'a, R: Copy + Into<Candidate<'a>>>(
-    default: Option<&str>,
-    installed_after: &[R],
+pub fn plan_update<'a, R: Copy + Into<Candidate<'a>>>(
+    installed: &[R],
     new_exact: &str,
-) -> Option<String> {
-    let default = default?;
+    default: Option<&str>,
+    prefs: &BTreeMap<String, String>,
+) -> PatchReplacement {
     let new_exact = strip_v(new_exact);
-    let new_parts = exact_parts(new_exact)?;
-    if select_release(default, installed_after.iter().copied()).ok()? == new_exact {
-        return None;
+    let superseded = superseded(installed)
+        .into_iter()
+        .filter(|(_, newest)| newest == new_exact)
+        .collect();
+    replace(installed, &superseded, default, prefs)
+}
+
+/// Decide which installed patches to prune so each major keeps only its
+/// newest installed patch, repointing exact pins the same way as
+/// [`plan_update`].
+#[must_use]
+pub fn plan_prune<'a, R: Copy + Into<Candidate<'a>>>(
+    installed: &[R],
+    default: Option<&str>,
+    prefs: &BTreeMap<String, String>,
+) -> PatchReplacement {
+    replace(installed, &superseded(installed), default, prefs)
+}
+
+/// Each installed exact version older than the newest installed patch of its
+/// major, mapped to that newest patch.
+fn superseded<'a, R: Copy + Into<Candidate<'a>>>(installed: &[R]) -> BTreeMap<String, String> {
+    let exact = |r: &R| {
+        let version = strip_v((*r).into().version);
+        exact_parts(version).map(|parts| (parts, version))
+    };
+    let mut newest: BTreeMap<u32, (Vec<u32>, &str)> = BTreeMap::new();
+    for (parts, version) in installed.iter().filter_map(exact) {
+        let Some(&major) = parts.first() else {
+            continue;
+        };
+        if newest.get(&major).map_or(true, |(best, _)| *best < parts) {
+            newest.insert(major, (parts, version));
+        }
     }
-    let before = select_release(
-        default,
-        installed_after
+    installed
+        .iter()
+        .filter_map(exact)
+        .filter_map(|(parts, version)| {
+            let (best, best_version) = newest.get(parts.first()?)?;
+            (parts < *best).then(|| (version.to_owned(), (*best_version).to_owned()))
+        })
+        .collect()
+}
+
+fn replace<'a, R: Copy + Into<Candidate<'a>>>(
+    installed: &[R],
+    superseded: &BTreeMap<String, String>,
+    default: Option<&str>,
+    prefs: &BTreeMap<String, String>,
+) -> PatchReplacement {
+    let after: Vec<R> = installed
+        .iter()
+        .copied()
+        .filter(|r| !superseded.contains_key(strip_v((*r).into().version)))
+        .collect();
+    let repoint = |selector: &str| {
+        select_release(selector, after.iter().copied())
+            .is_err()
+            .then(|| select_release(selector, installed.iter().copied()).ok())
+            .flatten()
+            .and_then(|before| superseded.get(&before).cloned())
+            .unwrap_or_else(|| selector.to_owned())
+    };
+    let mut removed: Vec<String> = Vec::new();
+    for version in installed.iter().map(|r| strip_v((*r).into().version)) {
+        if superseded.contains_key(version) && !removed.iter().any(|v| v == version) {
+            removed.push(version.to_owned());
+        }
+    }
+    PatchReplacement {
+        removed,
+        default: default.map(repoint),
+        prefs: prefs
             .iter()
-            .copied()
-            .filter(|r| strip_v((*r).into().version) != new_exact),
-    )
-    .ok()?;
-    let before_parts = exact_parts(&before)?;
-    (before_parts.first() == new_parts.first() && before_parts < new_parts)
-        .then(|| new_exact.to_owned())
+            .map(|(root, selector)| (root.clone(), repoint(selector)))
+            .collect(),
+    }
 }
 
 /// Why a release cannot be uninstalled.
@@ -829,23 +904,142 @@ mod tests {
     }
 
     #[test]
-    fn moved_default_only_moves_older_patches_of_the_major() {
-        let installed = [("22.9.0", true), ("22.12.0", true), ("24.1.0", false)];
-        for (default, expected) in [
-            (Some("22"), None),
-            (Some("22.9.0"), Some("22.12.0")),
-            (Some("22.9"), Some("22.12.0")),
-            (Some("24.1.0"), None),
-            (Some("node"), None),
-            (Some("99"), None),
-            (None, None),
-        ] {
+    #[allow(clippy::type_complexity)]
+    fn plan_prune_keeps_the_newest_patch_per_major_and_repoints_dangling_pins() {
+        let prefs = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect()
+        };
+        let cases: [(
+            &[Candidate<'_>],
+            Option<&str>,
+            BTreeMap<String, String>,
+            PatchReplacement,
+        ); 5] = [
+            (
+                &[
+                    ("20.1.0", true).into(),
+                    ("22.9.0", true).into(),
+                    ("22.11.0", true).into(),
+                    ("22.12.0", true).into(),
+                    ("24.1.0", true).into(),
+                    ("24.3.0", true).into(),
+                ],
+                Some("22.9.0"),
+                prefs(&[
+                    ("/a", "24.1.0"),
+                    ("/b", "v22.11.0"),
+                    ("/c", "22"),
+                    ("/d", "lts/*"),
+                    ("/e", "20.1.0"),
+                ]),
+                PatchReplacement {
+                    removed: vec!["22.9.0".into(), "22.11.0".into(), "24.1.0".into()],
+                    default: Some("22.12.0".into()),
+                    prefs: prefs(&[
+                        ("/a", "24.3.0"),
+                        ("/b", "22.12.0"),
+                        ("/c", "22"),
+                        ("/d", "lts/*"),
+                        ("/e", "20.1.0"),
+                    ]),
+                },
+            ),
+            (
+                &[("22.9.0", true).into(), ("24.1.0", true).into()],
+                Some("22.9.0"),
+                prefs(&[("/a", "24.1.0")]),
+                PatchReplacement {
+                    removed: vec![],
+                    default: Some("22.9.0".into()),
+                    prefs: prefs(&[("/a", "24.1.0")]),
+                },
+            ),
+            (
+                &[("22.9.0", true).into(), ("22.12.0", true).into()],
+                None,
+                BTreeMap::new(),
+                PatchReplacement {
+                    removed: vec!["22.9.0".into()],
+                    default: None,
+                    prefs: BTreeMap::new(),
+                },
+            ),
+            (
+                &[
+                    Candidate {
+                        version: "22.9.0",
+                        lts: true,
+                        codename: Some("Jod"),
+                    },
+                    Candidate {
+                        version: "22.12.0",
+                        lts: true,
+                        codename: Some("Jod"),
+                    },
+                ],
+                Some("lts/jod"),
+                BTreeMap::new(),
+                PatchReplacement {
+                    removed: vec!["22.9.0".into()],
+                    default: Some("lts/jod".into()),
+                    prefs: BTreeMap::new(),
+                },
+            ),
+            (
+                &[("22.9.0", true).into(), ("22.12.0", true).into()],
+                Some("22.9"),
+                BTreeMap::new(),
+                PatchReplacement {
+                    removed: vec!["22.9.0".into()],
+                    default: Some("22.12.0".into()),
+                    prefs: BTreeMap::new(),
+                },
+            ),
+        ];
+        for (installed, default, prefs, expected) in cases {
             assert_eq!(
-                moved_default(default, &installed, "22.12.0").as_deref(),
+                plan_prune(installed, default, &prefs),
                 expected,
-                "{default:?}"
+                "{installed:?}"
             );
         }
+    }
+
+    #[test]
+    fn plan_update_only_replaces_older_patches_of_the_new_major() {
+        let installed = [
+            ("22.9.0", true),
+            ("22.12.0", true),
+            ("24.1.0", false),
+            ("24.3.0", false),
+        ];
+        let prefs = BTreeMap::from([
+            ("/a".to_owned(), "22.9.0".to_owned()),
+            ("/b".to_owned(), "24.1.0".to_owned()),
+        ]);
+        assert_eq!(
+            plan_update(&installed, "v22.12.0", Some("22.9.0"), &prefs),
+            PatchReplacement {
+                removed: vec!["22.9.0".into()],
+                default: Some("22.12.0".into()),
+                prefs: BTreeMap::from([
+                    ("/a".to_owned(), "22.12.0".to_owned()),
+                    ("/b".to_owned(), "24.1.0".to_owned()),
+                ]),
+            }
+        );
+        let newer = [("22.12.0", true), ("22.14.0", true)];
+        assert_eq!(
+            plan_update(&newer, "22.12.0", Some("22.12.0"), &BTreeMap::new()),
+            PatchReplacement {
+                removed: vec![],
+                default: Some("22.12.0".into()),
+                prefs: BTreeMap::new(),
+            }
+        );
     }
 
     #[test]

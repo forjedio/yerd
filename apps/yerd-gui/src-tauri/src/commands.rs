@@ -1354,7 +1354,7 @@ pub async fn available_node() -> Result<Response, GuiError> {
     finish(exchange(&Request::AvailableNode).await?)
 }
 
-/// Install a Node release as a background job; `update` may move the global default.
+/// Install a Node release as a background job; `update` replaces the older patch.
 #[tauri::command]
 pub async fn install_node_streamed(version: String, update: bool) -> Result<Response, GuiError> {
     finish(exchange(&Request::InstallNodeStreamed { version, update }).await?)

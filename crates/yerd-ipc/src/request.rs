@@ -723,8 +723,9 @@ pub enum Request {
         /// Major, minor, exact numeric selector, `node`, `lts/*`, or
         /// `lts/<codename>`.
         version: String,
-        /// An Update: move the global default to the new patch when it is on an
-        /// older patch of the same major. A plain install never moves it.
+        /// An Update: replace the older installed patches of the new patch's
+        /// major, moving the global default and site preferences that named
+        /// them to the new patch. A plain install never removes or moves anything.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         update: bool,
     },

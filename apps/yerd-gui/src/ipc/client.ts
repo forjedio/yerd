@@ -846,8 +846,8 @@ export async function availableNode(): Promise<MajorLine[]> {
 
 /**
  * Start a streamed Node install of `version` (a major, or an exact version) and
- * return the job id. `update` moves the global default onto the new patch when
- * it currently resolves to an older patch of the same major.
+ * return the job id. `update` replaces the older patches of that major, moving
+ * the global default and site preferences that named them onto the new patch.
  */
 export async function installNodeStreamed(version: string, update: boolean): Promise<string> {
   const r = ensureOk(await call<Response>("install_node_streamed", { version, update }));

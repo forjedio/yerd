@@ -3881,41 +3881,125 @@ pub(crate) async fn install_node_streamed(
 }
 
 /// Config follow-up after a Node install, shared by the blocking and streamed
-/// paths. The caller holds `tool_mutate`. The first install becomes the default;
-/// an Update moves the effective default (config value or legacy pointer) to
-/// `exact` only when it was on an older patch of that major. Site preferences
-/// are never touched. The config guard is dropped before the shim reconcile,
-/// which takes the config lock itself.
+/// paths. The caller holds `tool_mutate`. The first install becomes the default.
+/// An Update then replaces the older installed patches of the major through
+/// [`replace_superseded_node`], moving pins that named them to `exact`. The
+/// config guard is dropped before the shim reconcile, which takes the config
+/// lock itself, and the reconcile runs even when the replacement fails because
+/// the new patch is already installed.
 async fn after_node_install(
     state: &DaemonState,
     exact: &str,
     had_default: bool,
     update: bool,
 ) -> Response {
+    if !had_default {
+        let mut guard = state.config.lock().await;
+        let mut new = guard.clone();
+        new.node.default = Some(exact.to_owned());
+        if let Err(e) = new.save(&state.config_path) {
+            return internal(format!("config save failed: {e}"));
+        }
+        *guard = new;
+    }
+    let replaced = if update {
+        replace_superseded_node(state, Some(exact)).await
+    } else {
+        Ok(())
+    };
+    reconcile_tool_shims_now(state).await;
+    match replaced {
+        Ok(()) => Response::Ok,
+        Err(message) => internal(message),
+    }
+}
+
+/// Uninstall installed Node patches superseded by a newer patch of the same
+/// major: only those `update_to` supersedes after an Update, or every one
+/// when `None`. The caller holds `tool_mutate` and reconciles shims after.
+///
+/// Config is saved before any removal, persisting the effective default so a
+/// legacy pointer inside a removed root survives. Nothing is written when
+/// nothing is superseded. The removals run on the blocking pool and the caller
+/// keeps `tool_mutate` until they finish. Every removal is attempted; failures
+/// are returned together once the rest are done.
+async fn replace_superseded_node(
+    state: &DaemonState,
+    update_to: Option<&str>,
+) -> Result<(), String> {
     let installed = yerd_platform::node::installed(&state.dirs);
     let pairs = node_pairs(&installed);
-    {
+    let removed = {
         let mut guard = state.config.lock().await;
-        let effective =
+        let default =
             yerd_platform::node::default_selector(&state.dirs, guard.node.default.as_deref());
-        let next = if had_default {
-            update
-                .then(|| yerd_core::node::moved_default(effective.as_deref(), &pairs, exact))
-                .flatten()
-        } else {
-            Some(exact.to_owned())
-        };
-        if let Some(next) = next {
-            let mut new = guard.clone();
-            new.node.default = Some(next);
-            if let Err(e) = new.save(&state.config_path) {
-                return internal(format!("config save failed: {e}"));
+        let plan = match update_to {
+            Some(exact) => {
+                yerd_core::node::plan_update(&pairs, exact, default.as_deref(), &guard.node.sites)
             }
+            None => yerd_core::node::plan_prune(&pairs, default.as_deref(), &guard.node.sites),
+        };
+        if plan.removed.is_empty() {
+            return Ok(());
+        }
+        let mut new = guard.clone();
+        new.node.default = plan.default;
+        new.node.sites = plan.prefs;
+        if new != *guard {
+            new.save(&state.config_path)
+                .map_err(|e| format!("config save failed: {e}"))?;
             *guard = new;
         }
+        plan.removed
+    };
+    let releases: Vec<_> = installed
+        .into_iter()
+        .filter(|n| removed.contains(&n.version))
+        .collect();
+    let dirs = state.dirs.clone();
+    let failures: Vec<String> = tokio::task::spawn_blocking(move || {
+        releases
+            .iter()
+            .filter_map(|release| {
+                crate::tools::node::uninstall_version(&dirs, release, false)
+                    .err()
+                    .map(|e| format!("removing Node {} failed: {e}", release.version))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_else(|e| vec![format!("removing superseded Node patches failed: {e}")]);
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
     }
-    reconcile_tool_shims_now(state).await;
-    Response::Ok
+}
+
+/// Marker recording that the one-time prune of superseded Node patches ran.
+fn node_prune_marker(state: &DaemonState) -> std::path::PathBuf {
+    state.dirs.data.join(".node-patches-pruned")
+}
+
+/// One-time startup migration: keep only the newest installed patch of each
+/// Node major, clearing duplicates left by Updates from older Yerd versions.
+/// Patches installed on purpose afterwards are left alone. A failed run
+/// leaves no marker, so the next start tries again.
+pub(crate) async fn prune_superseded_node(state: &DaemonState) {
+    let marker = node_prune_marker(state);
+    if marker.exists() {
+        return;
+    }
+    let _mutate = state.tool_mutate.lock().await;
+    if let Err(message) = replace_superseded_node(state, None).await {
+        tracing::warn!(%message, "pruning superseded Node patches failed");
+        return;
+    }
+    if let Err(e) =
+        std::fs::create_dir_all(&state.dirs.data).and_then(|()| std::fs::write(&marker, ""))
+    {
+        tracing::warn!(error = %e, path = %marker.display(), "writing the Node prune marker failed");
+    }
 }
 
 fn node_pairs(
@@ -9726,35 +9810,105 @@ mod node_tests {
         );
     }
 
+    fn installed_versions(state: &DaemonState) -> Vec<String> {
+        yerd_platform::node::installed(&state.dirs)
+            .into_iter()
+            .map(|n| n.version)
+            .collect()
+    }
+
+    fn legacy_release(state: &DaemonState, version: &str) {
+        let root = state.dirs.data.join("tools/node");
+        let bin = root.join(format!("node-v{version}-test/bin"));
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(root.join(".version"), version).unwrap();
+        for name in ["node", "npm", "npx"] {
+            std::fs::write(bin.join(name), "fake").unwrap();
+        }
+    }
+
     #[tokio::test]
-    async fn after_node_install_moves_only_an_older_patch_default() {
-        let tmp = tempfile::tempdir().unwrap();
-        let state = crate::test_support::state_in(tmp.path());
-        release(&state, "22.9.0", None);
-        release(&state, "22.12.0", None);
-        for (default, had_default, update, expected) in [
-            (Some("22.9.0"), true, true, Some("22.12.0")),
-            (Some("22"), true, true, Some("22")),
-            (Some("22.9.0"), true, false, Some("22.9.0")),
-            (None, false, false, Some("22.12.0")),
-        ] {
-            set_node_config(&state, default, &[("/srv/a", "22.9.0")]).await;
+    #[allow(clippy::type_complexity)]
+    async fn after_node_install_update_replaces_the_older_patch() {
+        let prefs = [("/srv/a", "22.9.0"), ("/srv/b", "22"), ("/srv/c", "24.1.0")];
+        let cases: [(Option<&str>, bool, bool, &[&str], Option<&str>, &str); 4] = [
+            (
+                Some("22.9.0"),
+                true,
+                true,
+                &["22.12.0", "24.1.0"],
+                Some("22.12.0"),
+                "22.12.0",
+            ),
+            (
+                Some("22"),
+                true,
+                true,
+                &["22.12.0", "24.1.0"],
+                Some("22"),
+                "22.12.0",
+            ),
+            (
+                Some("22.9.0"),
+                true,
+                false,
+                &["22.9.0", "22.12.0", "24.1.0"],
+                Some("22.9.0"),
+                "22.9.0",
+            ),
+            (
+                None,
+                false,
+                false,
+                &["22.9.0", "22.12.0", "24.1.0"],
+                Some("22.12.0"),
+                "22.9.0",
+            ),
+        ];
+        for (default, had_default, update, remaining, expected, site_a) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = crate::test_support::state_in(tmp.path());
+            release(&state, "22.9.0", None);
+            release(&state, "22.12.0", None);
+            release(&state, "24.1.0", None);
+            set_node_config(&state, default, &prefs).await;
             assert!(matches!(
                 after_node_install(&state, "22.12.0", had_default, update).await,
                 Response::Ok
             ));
-            let cfg = state.config.lock().await;
             assert_eq!(
-                cfg.node.default.as_deref(),
-                expected,
+                installed_versions(&state),
+                remaining,
                 "{default:?} {update}"
             );
-            assert_eq!(
-                cfg.node.sites.get("/srv/a").map(String::as_str),
-                Some("22.9.0")
-            );
+            let live = state.config.lock().await.clone();
+            let saved = if had_default && !update {
+                live.clone()
+            } else {
+                yerd_config::Config::load(&state.config_path).unwrap()
+            };
+            for cfg in [&live, &saved] {
+                assert_eq!(
+                    cfg.node.default.as_deref(),
+                    expected,
+                    "{default:?} {update}"
+                );
+                assert_eq!(
+                    cfg.node.sites.get("/srv/a").map(String::as_str),
+                    Some(site_a)
+                );
+                assert_eq!(cfg.node.sites.get("/srv/b").map(String::as_str), Some("22"));
+                assert_eq!(
+                    cfg.node.sites.get("/srv/c").map(String::as_str),
+                    Some("24.1.0")
+                );
+            }
         }
-        set_node_config(&state, None, &[]).await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state = crate::test_support::state_in(tmp.path());
+        release(&state, "22.9.0", None);
+        release(&state, "22.12.0", None);
         let legacy = state.dirs.data.join("tools/node");
         std::fs::create_dir_all(&legacy).unwrap();
         std::fs::write(legacy.join(".default"), "22.9.0").unwrap();
@@ -9764,6 +9918,78 @@ mod node_tests {
         ));
         let cfg = yerd_config::Config::load(&state.config_path).unwrap();
         assert_eq!(cfg.node.default.as_deref(), Some("22.12.0"));
+        assert!(!legacy.join(".default").exists());
+        assert_eq!(installed_versions(&state), ["22.12.0"]);
+    }
+
+    #[tokio::test]
+    async fn prune_superseded_node_runs_once_keeping_the_newest_patch_and_the_default() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = crate::test_support::state_in(tmp.path());
+        release(&state, "20.3.0", None);
+        release(&state, "22.9.0", None);
+        release(&state, "22.12.0", None);
+        release(&state, "24.1.0", None);
+        legacy_release(&state, "20.1.0");
+        let legacy = state.dirs.data.join("tools/node");
+        std::fs::write(legacy.join(".default"), "24.1.0").unwrap();
+        set_node_config(&state, None, &[("/srv/a", "20.1.0"), ("/srv/b", "22.9.0")]).await;
+
+        prune_superseded_node(&state).await;
+
+        assert_eq!(installed_versions(&state), ["20.3.0", "22.12.0", "24.1.0"]);
+        assert!(node_prune_marker(&state).exists());
+        assert!(!legacy.exists());
+        let cfg = yerd_config::Config::load(&state.config_path).unwrap();
+        assert_eq!(cfg.node.default.as_deref(), Some("24.1.0"));
+        assert_eq!(
+            cfg.node.sites.get("/srv/a").map(String::as_str),
+            Some("20.3.0")
+        );
+        assert_eq!(
+            cfg.node.sites.get("/srv/b").map(String::as_str),
+            Some("22.12.0")
+        );
+
+        state
+            .node_updates
+            .write()
+            .await
+            .insert(22, "22.14.0".to_owned());
+        reconcile_tool_shims_now(&state).await;
+        assert_eq!(build_status_report(&state).await.node_updates, 1);
+        assert_eq!(
+            listed_updates(node_versions_response(&state).await),
+            [
+                ("24.1.0".to_owned(), None),
+                ("22.12.0".to_owned(), Some("22.14.0".to_owned())),
+                ("20.3.0".to_owned(), None),
+            ]
+        );
+
+        release(&state, "22.9.0", None);
+        prune_superseded_node(&state).await;
+        assert_eq!(
+            installed_versions(&state),
+            ["20.3.0", "22.9.0", "22.12.0", "24.1.0"]
+        );
+    }
+
+    #[tokio::test]
+    async fn prune_superseded_node_is_a_no_op_without_duplicates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = crate::test_support::state_in(tmp.path());
+        release(&state, "22.12.0", None);
+        legacy_release(&state, "24.1.0");
+        let legacy = state.dirs.data.join("tools/node");
+        std::fs::write(legacy.join(".default"), "24.1.0").unwrap();
+
+        prune_superseded_node(&state).await;
+
+        assert_eq!(installed_versions(&state), ["22.12.0", "24.1.0"]);
+        assert!(legacy.join(".default").exists());
+        assert_eq!(state.config.lock().await.node.default, None);
+        assert!(!state.config_path.exists());
     }
 }
 
