@@ -174,7 +174,7 @@ fn link_pnpx(root: &Path, label: &str) -> Result<(), ToolError> {
 /// resolves their targets inside `dest` instead of the process working
 /// directory. Member names are validated against traversal; the sha256 check
 /// above is the integrity boundary.
-fn unpack_tar_gz(gz_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolError> {
+pub(super) fn unpack_tar_gz(gz_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolError> {
     let decoder = flate2::read::GzDecoder::new(gz_bytes);
     let mut archive = tar::Archive::new(decoder);
     archive.set_preserve_permissions(true);

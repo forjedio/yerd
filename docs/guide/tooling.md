@@ -3,7 +3,7 @@
 Yerd can install the **developer tools** a typical PHP/Laravel/WordPress project
 reaches for - [Composer](https://getcomposer.org), [Bun](https://bun.sh), [pnpm](https://pnpm.io), the **Laravel installer**,
 **WP-CLI**, **cloudflared** (the Cloudflare Tunnel connector used for
-[sharing](./sharing)), and the **ngrok** and **zrok** tunnel agents - the same way it installs [PHP versions](./php-versions):
+[sharing](./sharing)), the **ngrok** and **zrok** tunnel agents, and **Go** - the same way it installs [PHP versions](./php-versions):
 self-contained binaries fetched on demand (the Laravel installer and WP-CLI are
 built via Composer) and dropped onto your `PATH`. No system package manager, no
 global install, nothing to uninstall by hand. Already have one installed
@@ -24,8 +24,10 @@ per-site preferences: see [Node.js](./node).
 | ngrok | `ngrok` | `ngrok` | ngrok.com (official download archive) |
 | zrok | `zrok` | `zrok2` | github.com/openziti/zrok |
 | rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (official `rustup-init`, installs to `~/.cargo`) |
+| Go | `go` | `go`, `gofmt` | go.dev (official release tarball) |
 
 rustup provides the `cargo` that [Laravel Rust](./laravel-rust) sites build with.
+Go is what Laravel for Go needs, at version 1.27 or newer.
 
 ::: tip Why bundle these?
 A fresh machine that has Yerd shouldn't also need Homebrew, `nvm`, or a global
@@ -42,7 +44,7 @@ lists the developer tools Yerd manages in two groups:
 <ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="The Tooling page: Composer (with an update to 2.9.1), the Laravel installer, WP-CLI, cloudflared, ngrok and zrok installed, and Bun (found externally in /opt/homebrew/bin) and pnpm available" />
 
 - **Installed** lists each installed tool (**Composer**, **Bun**, **pnpm**, the
-  **Laravel installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**) with its version and the commands it
+  **Laravel installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**) with its version and the commands it
   provides. When Yerd knows a newer version exists, an amber **↑** chip shows it
   beside the version and **Update** installs it; otherwise **Update** is
   disabled. Yerd checks for tool updates every 12 hours, and
@@ -74,6 +76,7 @@ yerd install tool bun
 yerd install tool composer
 yerd install tool laravel       # build the Laravel installer (needs Composer)
 yerd install tool wp-cli        # build WP-CLI (needs Composer)
+yerd install tool go            # go + gofmt
 yerd uninstall tool bun         # remove a tool and its PATH commands
 ```
 
@@ -95,11 +98,21 @@ not `ngrok update`: ngrok's self-update rewrites Yerd's managed binary behind
 its back, so Tooling would keep showing the old version.
 :::
 
+::: tip Go
+Yerd installs one Go, the latest stable release, and sets no `GOPATH`,
+`GOMODCACHE`, `GOTOOLCHAIN` or `GOPROXY`. Modules and downloaded toolchains go
+to `~/go` as usual, and a project whose `go.mod` asks for a newer Go makes `go`
+fetch that toolchain itself. Update Yerd's Go with **Update** on the Tooling
+page or `yerd install tool go`, not by replacing its files. Yerd's `go` and
+`gofmt` ignore a `GOROOT` set in your shell, so an old `export GOROOT=...` from
+another Go install can't point them at the wrong standard library.
+:::
+
 ## External tools
 
 You don't have to let Yerd manage most of these tools. If you already have
-`composer`, `node`, `bun`, `pnpm`, the `laravel` installer, `ngrok`, or `zrok2`
-available on your `PATH` -
+`composer`, `node`, `bun`, `pnpm`, the `laravel` installer, `ngrok`, `zrok2`, or
+`go` available on your `PATH` -
 via Homebrew, `nvm`/`fnm`, a global `composer require`, etc. - Yerd **detects**
 it and treats it as already available:
 
@@ -131,6 +144,14 @@ A couple of things to know:
   until you install Yerd's Composer. For the Laravel installer you can skip that
   entirely and keep using your external copy; WP-CLI has no such fallback, per
   the exception above.
+- **An external Go counts only at 1.27 or newer.** Yerd runs your `go version`
+  to read it. An older Go isn't shown as *External*: its card says "Go 1.26.1
+  installed at …, needs 1.27 or newer" and offers **Install Go**, or run
+  `yerd install tool go`. Yerd's Go goes ahead of yours on your `PATH`, so your
+  terminal's `go` becomes the new one; yours is left in place to update or
+  remove yourself. This also applies when your `go env -w GOTOOLCHAIN` would
+  select a newer toolchain: Yerd judges the `go` binary itself. `yerd tools`
+  shows it as `not installed (found 1.26.1, needs 1.27+)`.
 - **zrok is detected as `zrok2`.** zrok v2's official binary is `zrok2`, and
   that's the name Yerd looks for. Homebrew's `zrok` formula installs it as
   `zrok`, which isn't detected as External; install Yerd's copy to get `zrok2`.
@@ -147,11 +168,12 @@ mistaken for an external install.
 The model mirrors [PHP versions](./php-versions) and [services](./services):
 
 - **Self-contained binaries.** Each tool is a relocatable build - Bun, cloudflared, ngrok and zrok are single binaries, pnpm is a native
-  binary with its bundled `dist/`, Composer is a phar run
+  binary with its bundled `dist/`, Go is the official toolchain tree, Composer is a phar run
   by Yerd's managed PHP. Nothing is compiled and nothing touches system paths.
 - **Verified downloads.** Every artifact is checked against the publisher's
   `SHASUMS256.txt` (Bun), the GitHub release `digest` (pnpm, cloudflared, zrok),
-  the SHA256 listed on ngrok's official download archive (ngrok), or
+  the SHA256 listed on ngrok's official download archive (ngrok), the sha256
+  in go.dev's download feed (Go), or
   `composer.phar.sha256sum` (Composer) before it
   is installed. A missing checksum refuses the install.
 - **Installed under Yerd's data dir.** Tools live in `{data}/tools/<id>/`
@@ -162,7 +184,7 @@ The model mirrors [PHP versions](./php-versions) and [services](./services):
   `PATH` once (see below) and `composer`, `node`, `npm`, `bun`, … just work.
 - **Proxy-aware.** Each command runs through Yerd, which fills in the
   [outbound proxy](./corporate-networks) when your shell doesn't name a proxy
-  of its own; that includes `ngrok` and `zrok2`. `cloudflared` is the exception: Yerd downloads it through the
+  of its own; that includes `ngrok`, `zrok2` and `go`. `cloudflared` is the exception: Yerd downloads it through the
   proxy, but its command links straight to the binary and tunnels run without
   proxy settings.
 - **Rootless.** Everything runs as your user, no elevation.
@@ -232,7 +254,8 @@ extension list.
 | `{data}/tools/cloudflared/cloudflared` | The cloudflared binary. |
 | `{data}/tools/ngrok/ngrok` | The ngrok binary. |
 | `{data}/tools/zrok/zrok2` | The zrok binary. |
-| `{data}/bin/{composer,bun,bunx,pnpm,pnpx,laravel,wp,cloudflared,ngrok,zrok2}` | The `PATH` shims (Node's are on the [Node.js](./node#where-things-live) page). `cloudflared` links straight to the managed binary. |
+| `{data}/tools/go/go/bin/{go,gofmt}` | The Go toolchain. |
+| `{data}/bin/{composer,bun,bunx,pnpm,pnpx,laravel,wp,cloudflared,ngrok,zrok2,go,gofmt}` | The `PATH` shims (Node's are on the [Node.js](./node#where-things-live) page). `cloudflared` links straight to the managed binary. |
 | `{data}/bin/{mysql,mysqldump,mariadb,mariadb-dump,psql,pg_dump,pg_dumpall,pg_restore,createdb,valkey-cli}` | Service client commands, present while the engine is installed. See [Services & Databases](./services#client-commands-on-your-path). |
 
 `{data}` is Yerd's per-user data directory (`yerd status` and

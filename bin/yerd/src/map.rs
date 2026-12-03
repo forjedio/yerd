@@ -2139,6 +2139,12 @@ fn format_services(services: &[ServiceStatus]) -> String {
     out
 }
 
+/// The oldest version of a tool that counts when found on the user's `PATH`,
+/// mirroring the daemon's check (`yerdd::tools::go::MIN_VERSION`).
+fn tool_min_version(id: &str) -> Option<&'static str> {
+    (id == "go").then_some("1.27")
+}
+
 /// Render `yerd tools` as a tab-separated table (tool, status, commands, location).
 fn format_tools(tools: &[ToolStatus]) -> String {
     if tools.is_empty() {
@@ -2147,11 +2153,22 @@ fn format_tools(tools: &[ToolStatus]) -> String {
     let mut out = String::from("TOOL\tSTATUS\tCOMMANDS\tLOCATION");
     for t in tools {
         let base = if t.installed {
-            t.version.as_deref().unwrap_or("installed")
+            t.version.as_deref().unwrap_or("installed").to_owned()
         } else if t.external {
-            "external"
+            t.external_version
+                .as_deref()
+                .map_or_else(|| "external".to_owned(), |v| format!("external {v}"))
+        } else if t.external_path.is_some() {
+            let found = t
+                .external_version
+                .as_deref()
+                .map_or_else(|| "found".to_owned(), |v| format!("found {v}"));
+            match tool_min_version(&t.id) {
+                Some(min) => format!("not installed ({found}, needs {min}+)"),
+                None => format!("not installed ({found})"),
+            }
         } else {
-            "not installed"
+            "not installed".to_owned()
         };
         let status = if t.installed && !t.components.is_empty() {
             let parts: Vec<String> = t
@@ -2161,7 +2178,7 @@ fn format_tools(tools: &[ToolStatus]) -> String {
                 .collect();
             format!("{base} ({})", parts.join(", "))
         } else {
-            base.to_owned()
+            base
         };
         let location = t.external_path.as_deref().unwrap_or("-");
         let _ = write!(
@@ -4197,6 +4214,7 @@ mod tests {
                         external_path: None,
                         update_available: None,
                         components: Vec::new(),
+                        external_version: None,
                     },
                     ToolStatus {
                         id: "bun".into(),
@@ -4208,6 +4226,7 @@ mod tests {
                         external_path: Some("/opt/homebrew/bin/bun".into()),
                         update_available: None,
                         components: Vec::new(),
+                        external_version: None,
                     },
                     ToolStatus {
                         id: "rustup".into(),
@@ -4228,6 +4247,43 @@ mod tests {
                                 version: None,
                             },
                         ],
+                        external_version: None,
+                    },
+                    ToolStatus {
+                        id: "go".into(),
+                        display_name: "Go".into(),
+                        installed: false,
+                        version: None,
+                        binaries: vec!["go".into(), "gofmt".into()],
+                        external: true,
+                        external_path: Some("/usr/local/go/bin/go".into()),
+                        update_available: None,
+                        components: Vec::new(),
+                        external_version: Some("1.27.4".into()),
+                    },
+                    ToolStatus {
+                        id: "go".into(),
+                        display_name: "Go".into(),
+                        installed: false,
+                        version: None,
+                        binaries: vec!["go".into(), "gofmt".into()],
+                        external: false,
+                        external_path: Some("/opt/go/bin/go".into()),
+                        update_available: None,
+                        components: Vec::new(),
+                        external_version: Some("1.26.1".into()),
+                    },
+                    ToolStatus {
+                        id: "go".into(),
+                        display_name: "Go".into(),
+                        installed: false,
+                        version: None,
+                        binaries: vec!["go".into(), "gofmt".into()],
+                        external: false,
+                        external_path: Some("/srv/go/bin/go".into()),
+                        update_available: None,
+                        components: Vec::new(),
+                        external_version: None,
                     },
                 ],
             },
@@ -4242,6 +4298,18 @@ mod tests {
             .stdout
             .contains("rustup\t1.29.0 (cargo 1.96.0, rustc -)\trustup,cargo,rustc\t-"));
         assert!(tools.stdout.contains("node\tv24.17.0\tnode,npm,npx\t-"));
+        assert!(tools
+            .stdout
+            .contains("bun\texternal\tbun,bunx\t/opt/homebrew/bin/bun\n"));
+        assert!(tools
+            .stdout
+            .contains("go\texternal 1.27.4\tgo,gofmt\t/usr/local/go/bin/go"));
+        assert!(tools
+            .stdout
+            .contains("go\tnot installed (found 1.26.1, needs 1.27+)\tgo,gofmt\t/opt/go/bin/go"));
+        assert!(tools
+            .stdout
+            .contains("go\tnot installed (found, needs 1.27+)\tgo,gofmt\t/srv/go/bin/go"));
         assert_eq!(tools.code, 0);
 
         let site = Site::linked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap();
