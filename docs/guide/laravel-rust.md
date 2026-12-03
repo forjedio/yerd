@@ -17,8 +17,9 @@ starts the app (see [Running the app](#running-the-app)).
 
 - **Rust 1.99 or newer, through rustup.** Yerd checks before it creates
   anything and stops with a message when Rust is missing, too old, or rustup has
-  no usable toolchain: install rustup from [Tooling](./tooling), or run
-  `rustup update stable`. Yerd uses rustup's own `rustc` in `~/.cargo/bin`, even
+  no usable toolchain. Install or update it from the rustup row in
+  [Tooling](./tooling), or run `yerd install tool rustup`, which runs
+  `rustup update stable` when rustup is already there. Yerd uses rustup's own `rustc` in `~/.cargo/bin`, even
   when a Homebrew or distro Rust comes earlier on your `PATH`.
 - **A C toolchain** to build the app: on macOS the Xcode Command Line Tools
   (`xcode-select --install`), on Linux a C linker (`cc`, for example from
@@ -39,8 +40,12 @@ starts the app (see [Running the app](#running-the-app)).
    <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel Rust tile selected, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
 
    If rustup is missing, a **Missing tools** step offers to install it first.
-   When rustup is there but Rust is older than 1.99, its **Install** button is
-   disabled and its tooltip says to run `rustup update stable`.
+   When rustup is there but Rust is older than 1.99, the row says which version
+   you have and offers **Update Rust**, which runs `rustup update stable`
+   (**Install missing tools** does the same). The CLI equivalent is
+   `yerd install tool rustup`. If your default toolchain is pinned or a nightly,
+   updating stable doesn't change it: the row then tells you to run
+   `rustup default stable`.
 
 2. **Options** asks only for the **Database**. The **What Yerd will do** strip
    shows the commands the job runs. Click **Create site**.

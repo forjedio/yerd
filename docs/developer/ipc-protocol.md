@@ -376,6 +376,10 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 `ToolStatus` gained `external_version: Option<String>` (last field, skipped when `None`): the version of a copy found on the user's `PATH`, set only for tools whose version Yerd checks. Only `go` sets it today: a Go found on `PATH` is tagged `external` only when it is 1.27 or newer, and an older one keeps `external: false` but still carries `external_path` and `external_version`, so clients can show what was found. Same additive, no-bump pattern as `components`; no `PROTOCOL_VERSION` bump.
 :::
 
+::: info rustup updates through `InstallTool`
+`InstallTool` / `InstallToolStreamed` with `tool: "rustup"` no longer fail with `already_exists` when a usable rustup is on the machine: they run `rustup update stable --no-self-update` instead, and still run `rustup-init` when there is none. For `rustup`, `update_available` is the latest stable Rust (read from rustup's stable channel manifest) when the default `rustc` component is older. Only the documented meaning changed; the wire shapes are unchanged and there is no `PROTOCOL_VERSION` bump.
+:::
+
 ::: info The mail payloads gained read/unread fields additively
 For read/unread tracking, `MailSummary` gained a `read: bool` (last field) and `MailStatus` gained an `unread: u32` (last field), both `#[serde(default)]`. A missing key decodes to `false`/`0`, so old daemons and old clients interoperate without a `PROTOCOL_VERSION` bump; the goldens grew a `,"read":false` / `,"unread":0` suffix. The matching mutator is the additive `Request::MarkMailsRead { ids }`.
 :::
