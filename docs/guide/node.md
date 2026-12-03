@@ -47,8 +47,10 @@ Open the **Node** page from the sidebar (under **Environment**):
   the global default and saved site preferences that named the old version move
   to the new patch, then the old patch is uninstalled. A project `.nvmrc` or
   `.node-version` pinning the old exact version shows the usual install hint.
-  The first time Yerd starts after upgrading, it clears duplicates left by
-  earlier Updates the same way, keeping the newest patch of each major.
+  The first time Yerd starts after upgrading, it keeps only the newest
+  installed patch of each major, removing every older side-by-side patch (not
+  only ones left by earlier Updates); saved preferences that named a removed
+  patch move to the kept one.
 - **Uninstall** removes a single release. While other releases are installed, a
   release can't be removed if the global default would then resolve to nothing
   (for example an exact default naming it) - set another default first. Removing the last release is allowed and clears the default. Saved site

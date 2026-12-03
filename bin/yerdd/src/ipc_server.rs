@@ -3966,8 +3966,9 @@ async fn after_node_install(
 ///
 /// Config is saved before any removal, persisting the effective default so a
 /// legacy pointer inside a removed root survives. Nothing is written when
-/// nothing is superseded. Every removal is attempted; failures are returned
-/// together once the rest are done.
+/// nothing is superseded. The removals run on the blocking pool and the caller
+/// keeps `tool_mutate` until they finish. Every removal is attempted; failures
+/// are returned together once the rest are done.
 async fn replace_superseded_node(
     state: &DaemonState,
     update_to: Option<&str>,
@@ -3997,15 +3998,23 @@ async fn replace_superseded_node(
         }
         plan.removed
     };
-    let failures: Vec<String> = removed
-        .iter()
-        .filter_map(|version| {
-            let release = installed.iter().find(|n| &n.version == version)?;
-            crate::tools::node::uninstall_version(&state.dirs, release, false)
-                .err()
-                .map(|e| format!("removing Node {version} failed: {e}"))
-        })
+    let releases: Vec<_> = installed
+        .into_iter()
+        .filter(|n| removed.contains(&n.version))
         .collect();
+    let dirs = state.dirs.clone();
+    let failures: Vec<String> = tokio::task::spawn_blocking(move || {
+        releases
+            .iter()
+            .filter_map(|release| {
+                crate::tools::node::uninstall_version(&dirs, release, false)
+                    .err()
+                    .map(|e| format!("removing Node {} failed: {e}", release.version))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_else(|e| vec![format!("removing superseded Node patches failed: {e}")]);
     if failures.is_empty() {
         Ok(())
     } else {

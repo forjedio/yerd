@@ -979,8 +979,9 @@ remain, refuses to remove a release when `default` would then resolve to nothing
 node` removes every release and clears both `default` and all of `[node.sites]`.
 An Update replaces the older patches of that major: `default` and preferences
 that would resolve only to a removed patch move to the new patch, other
-selectors are kept. The first start after upgrading clears older duplicates the
-same way. A plain `yerd install tool node` sets
+selectors are kept. The first start after upgrading keeps only the newest
+installed patch of each major, removing every older side-by-side patch, and
+repoints `default` and preferences that named a removed patch to the kept one. A plain `yerd install tool node` sets
 `default` only when none exists. See [Node resolution](./cli/exec#node-resolution).
 
 ## Atomic saves
