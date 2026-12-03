@@ -46,8 +46,9 @@ what that means and why there's no install/update action for them.
 
 A `go` on your `PATH` counts as `external` only at Go 1.27 or newer, and its
 status shows the version it reports (`external 1.27.4`). An older one shows as
-`not installed (found 1.26.1)`, with its location, and Yerd's copy is the one to
-install.
+`not installed (found 1.26.1, needs 1.27+)`, with its location; run
+`yerd install tool go` to install Yerd's copy, which goes ahead of it on your
+`PATH`. Run the same command again to update Yerd's Go to the latest release.
 
 Add `--json` for machine-readable output.
 

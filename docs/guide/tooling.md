@@ -145,11 +145,13 @@ A couple of things to know:
   entirely and keep using your external copy; WP-CLI has no such fallback, per
   the exception above.
 - **An external Go counts only at 1.27 or newer.** Yerd runs your `go version`
-  to read it. An older Go is shown with its version and location but not as
-  *External*, and Yerd offers its own copy with a plain **Install**. This also
-  applies when your `go env -w GOTOOLCHAIN` would select a newer toolchain: Yerd
-  judges the `go` binary itself. `yerd tools` shows it as
-  `not installed (found 1.26.1)`.
+  to read it. An older Go isn't shown as *External*: its card says "Go 1.26.1
+  installed at …, needs 1.27 or newer" and offers **Install Go**, or run
+  `yerd install tool go`. Yerd's Go goes ahead of yours on your `PATH`, so your
+  terminal's `go` becomes the new one; yours is left in place to update or
+  remove yourself. This also applies when your `go env -w GOTOOLCHAIN` would
+  select a newer toolchain: Yerd judges the `go` binary itself. `yerd tools`
+  shows it as `not installed (found 1.26.1, needs 1.27+)`.
 - **zrok is detected as `zrok2`.** zrok v2's official binary is `zrok2`, and
   that's the name Yerd looks for. Homebrew's `zrok` formula installs it as
   `zrok`, which isn't detected as External; install Yerd's copy to get `zrok2`.

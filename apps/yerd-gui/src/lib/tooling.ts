@@ -40,12 +40,25 @@ export function foundButUnusable(t: ToolStatus): boolean {
   return !t.installed && !t.external && !!t.external_path;
 }
 
-/** The line shown for a found-but-unusable copy, e.g. "Found Go 1.26.1 at /usr/local/go/bin/go, needs 1.27 or newer". */
+/**
+ * The line shown for a found-but-unusable copy, e.g. "Go 1.26.1 installed at
+ * /usr/local/go/bin/go, needs 1.27 or newer. Install Yerd's Go, which goes
+ * ahead of it on your PATH, or run `yerd install tool go`."
+ */
 export function foundNote(t: ToolStatus): string {
-  const version = t.external_version ?? "(version unknown)";
+  const version = t.external_version ? ` ${t.external_version}` : " (version unknown)";
   const min = MIN_VERSIONS[t.id];
   const needs = min ? `, needs ${min} or newer` : "";
-  return `Found ${t.display_name} ${version} at ${t.external_path ?? ""}${needs}`;
+  return (
+    `${t.display_name}${version} installed at ${t.external_path ?? ""}${needs}. ` +
+    `Install Yerd's ${t.display_name}, which goes ahead of it on your PATH, or run ` +
+    `\`yerd install tool ${t.id}\`.`
+  );
+}
+
+/** The install button label for an available tool: "Install Go" when an unusable copy was found. */
+export function installLabel(t: ToolStatus): string {
+  return foundButUnusable(t) ? `Install ${t.display_name}` : "Install";
 }
 
 /** Splits the tool list into installed and available, dropping Node and keeping daemon order. */

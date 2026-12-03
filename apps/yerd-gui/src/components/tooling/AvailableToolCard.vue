@@ -11,7 +11,7 @@ import {
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { ToolStatus } from "@/ipc/types";
-import { foundButUnusable, foundNote, toolDescription } from "@/lib/tooling";
+import { foundButUnusable, foundNote, installLabel, toolDescription } from "@/lib/tooling";
 
 /**
  * One tool in the Tooling screen's Available column: idle (Install, or Install
@@ -192,7 +192,7 @@ const CMD =
           :disabled="locked || blocked"
           @click="emit('install')"
         >
-          <Download /> Install
+          <Download /> {{ installLabel(tool) }}
         </Button>
       </template>
     </template>

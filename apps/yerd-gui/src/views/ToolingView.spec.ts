@@ -466,7 +466,7 @@ describe("ToolingView", () => {
     expect(buttonIn(wrapper, "tool-card-go", "Install Yerd's copy").exists()).toBe(true);
   });
 
-  it("shows an outdated Go's version and location with a plain Install", async () => {
+  it("shows an outdated Go's version, location and fix with Install Go", async () => {
     stubIpc({
       tools: [
         tool("go", { external_path: "/usr/local/go/bin/go", external_version: "1.26.1" }),
@@ -477,10 +477,10 @@ describe("ToolingView", () => {
     const card = wrapper.get('[data-testid="tool-card-go"]');
     expect(card.text()).not.toContain("External");
     expect(card.get('[data-testid="tool-card-found"]').text()).toBe(
-      "Found Go 1.26.1 at /usr/local/go/bin/go, needs 1.27 or newer",
+      "Go 1.26.1 installed at /usr/local/go/bin/go, needs 1.27 or newer. Install Yerd's Go, which goes ahead of it on your PATH, or run `yerd install tool go`.",
     );
     expect(card.find('[data-testid="tool-card-note"]').exists()).toBe(false);
-    await buttonIn(wrapper, "tool-card-go", "Install").trigger("click");
+    await buttonIn(wrapper, "tool-card-go", "Install Go").trigger("click");
     await flushPromises();
     expect(callsOf("install_tool_streamed")[0]?.[1]).toEqual({ tool: "go" });
     await finishJob({ state: "succeeded" }, "Installed Go 1.27.4");

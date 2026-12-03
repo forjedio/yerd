@@ -2139,6 +2139,12 @@ fn format_services(services: &[ServiceStatus]) -> String {
     out
 }
 
+/// The oldest version of a tool that counts when found on the user's `PATH`,
+/// mirroring the daemon's check (`yerdd::tools::go::MIN_VERSION`).
+fn tool_min_version(id: &str) -> Option<&'static str> {
+    (id == "go").then_some("1.27")
+}
+
 /// Render `yerd tools` as a tab-separated table (tool, status, commands, location).
 fn format_tools(tools: &[ToolStatus]) -> String {
     if tools.is_empty() {
@@ -2153,10 +2159,14 @@ fn format_tools(tools: &[ToolStatus]) -> String {
                 .as_deref()
                 .map_or_else(|| "external".to_owned(), |v| format!("external {v}"))
         } else if t.external_path.is_some() {
-            t.external_version.as_deref().map_or_else(
-                || "not installed (found)".to_owned(),
-                |v| format!("not installed (found {v})"),
-            )
+            let found = t
+                .external_version
+                .as_deref()
+                .map_or_else(|| "found".to_owned(), |v| format!("found {v}"));
+            match tool_min_version(&t.id) {
+                Some(min) => format!("not installed ({found}, needs {min}+)"),
+                None => format!("not installed ({found})"),
+            }
         } else {
             "not installed".to_owned()
         };
@@ -4296,10 +4306,10 @@ mod tests {
             .contains("go\texternal 1.27.4\tgo,gofmt\t/usr/local/go/bin/go"));
         assert!(tools
             .stdout
-            .contains("go\tnot installed (found 1.26.1)\tgo,gofmt\t/opt/go/bin/go"));
+            .contains("go\tnot installed (found 1.26.1, needs 1.27+)\tgo,gofmt\t/opt/go/bin/go"));
         assert!(tools
             .stdout
-            .contains("go\tnot installed (found)\tgo,gofmt\t/srv/go/bin/go"));
+            .contains("go\tnot installed (found, needs 1.27+)\tgo,gofmt\t/srv/go/bin/go"));
         assert_eq!(tools.code, 0);
 
         let site = Site::linked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap();
