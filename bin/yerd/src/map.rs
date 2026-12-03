@@ -378,6 +378,14 @@ fn laravel_rust_request(action: &crate::cli::LaravelRustAction) -> Result<Reques
 /// so the CLI needs no status round-trip to learn the default.
 pub const LARAVEL_RUST_UNUSED_PHP: PhpVersion = PhpVersion::new(8, 4);
 
+/// The usage error for a `yerd laravel-rust new` name the Laravel CLI or Yerd
+/// would refuse, so it is reported before anything is sent to the daemon.
+/// The wording matches the daemon's own check.
+#[must_use]
+pub fn laravel_rust_name_error(name: &str) -> Option<String> {
+    yerd_core::laravel_rust::app_name_error(name)
+}
+
 /// The `CreateSite` request for `yerd laravel-rust new`, creating `name`
 /// inside `parent_dir`.
 #[must_use]
@@ -5213,6 +5221,21 @@ mod tests {
         })
         .unwrap_err();
         assert!(err.to_string().contains("handled locally"), "{err}");
+
+        for (name, ok) in [
+            ("blog", true),
+            ("Blog-2", true),
+            ("my_app", false),
+            ("3d", false),
+            ("", false),
+            ("blog-", false),
+        ] {
+            assert_eq!(laravel_rust_name_error(name).is_none(), ok, "{name}");
+        }
+        assert_eq!(
+            laravel_rust_name_error(&format!("a{}", "b".repeat(63))).as_deref(),
+            Some("site name exceeds 63 bytes")
+        );
 
         let cases = [
             (DatabaseArg::Sqlite, yerd_ipc::LaravelRustDatabase::Sqlite),

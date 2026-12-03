@@ -129,13 +129,34 @@ pub fn rust_version_supported(version: &str) -> bool {
     (major, minor) >= MIN_RUST
 }
 
-/// Whether `name` is accepted by `laravel new --rust`: an ASCII letter
-/// followed by ASCII letters, digits or `-`, which also fits Yerd site names.
+/// Why `name` can't be a new Laravel Rust app, or `None` when it can. It must
+/// be accepted by `laravel new --rust` (an ASCII letter followed by ASCII
+/// letters, digits or `-`) and be a valid Yerd site name (no trailing `-`, at
+/// most 63 bytes), so a bad name fails before the build rather than at
+/// registration.
+#[must_use]
+pub fn app_name_error(name: &str) -> Option<String> {
+    let mut chars = name.chars();
+    let laravel_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !laravel_ok {
+        return Some(
+            "Laravel Rust app names must start with a letter and use only letters, digits and -"
+                .to_owned(),
+        );
+    }
+    crate::site::validate_and_lowercase_name(name)
+        .err()
+        .map(|e| match e {
+            CoreError::InvalidSiteName { reason, .. } => reason.to_string(),
+            other => other.to_string(),
+        })
+}
+
+/// Whether `name` can be a new Laravel Rust app; see [`app_name_error`].
 #[must_use]
 pub fn valid_app_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-')
+    app_name_error(name).is_none()
 }
 
 /// The starter's default database feature on its [`PACKAGE`] dependency.
@@ -394,10 +415,24 @@ mod tests {
             ("a.b", false),
             ("a b", false),
             ("", false),
+            ("blog-", false),
+            ("Blog-2", true),
         ];
         for (name, want) in cases {
             assert_eq!(valid_app_name(name), *want, "{name}");
         }
+        let longest = format!("a{}", "b".repeat(62));
+        assert!(valid_app_name(&longest));
+        assert_eq!(
+            app_name_error(&format!("{longest}c")).as_deref(),
+            Some("site name exceeds 63 bytes")
+        );
+        assert_eq!(
+            app_name_error("blog-").as_deref(),
+            Some("site name must not start or end with '-'")
+        );
+        assert!(app_name_error("my_app")
+            .is_some_and(|e| e.starts_with("Laravel Rust app names must start with a letter")));
     }
 
     const SKELETON_CARGO: &str = "[package]\nname = \"blog\"\nrust-version = \"1.99\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\", features = [\"database-postgres\", \"redis\", \"sqs\"] }\nserde = \"1\"\n";

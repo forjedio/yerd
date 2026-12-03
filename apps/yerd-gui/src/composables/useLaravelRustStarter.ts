@@ -23,7 +23,7 @@ export const LARAVEL_RUST_DATABASE_LABELS: Record<LaravelRustDatabase, string> =
 };
 
 /** The Laravel CLI's app-name rule: a letter, then letters, digits or `-` (Yerd site names allow no `_`). */
-const APP_NAME = /^[a-z][a-z0-9-]*$/i;
+const APP_NAME = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 /** Whether a `rustc` version such as `1.100.1` or `1.99.0-nightly` is 1.99 or newer. */
 export function rustAtLeast199(version: string | null | undefined): boolean {

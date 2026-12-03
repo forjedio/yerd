@@ -80,9 +80,16 @@ serving http://storefront.test
 ```
 
 `--json` prints one object, `{"state", "log", "error"}`, when the job ends, and
-the same shape when the folder can't be resolved. The command exits `0` when the
-site is created, `1` when the job fails and `2` when the folder can't be
-resolved.
+the same shape when the name is invalid or the folder can't be resolved. The
+command exits `0` when the site is created, `1` when the job fails or is
+cancelled, and `2` when the name is invalid or the folder can't be resolved.
+
+Ctrl-C asks Yerd to cancel the create and keeps following it. Cancelled before
+`laravel migrate` has finished, the create stops and the new folder and any
+database it created are removed (exit `1`). Once migrating has finished the
+cancel is too late: Yerd still registers the site and sets `APP_URL`, keeps the
+folder and database, and the command exits `0`. A second Ctrl-C stops waiting
+(exit `130`); the create carries on in the background either way.
 
 ## Errors
 
@@ -91,7 +98,7 @@ resolved.
 | The site does not exist or is not a Laravel Rust site | `not_found` - "`<site>` is not a Laravel Rust site". |
 | `on` while another process of the site already waits on its port | `invalid_path` - "process `<name>` already waits on port `<port>`; remove it or rename it back to laravel-rust". |
 | An invalid site name | Usage error (exit code `2`), before contacting the daemon. |
-| `new` with a name that doesn't start with a letter, or uses characters other than letters, digits and `-` | "Laravel Rust app names must start with a letter ..." |
+| `new` with a name that doesn't start with a letter, or uses characters other than letters, digits and `-` | Usage error (exit code `2`), before contacting the daemon: "Laravel Rust app names must start with a letter ...". |
 | `new` with Rust missing or older than 1.99 | "Laravel Rust needs Rust 1.99 or newer (found `<version>`): run `rustup update stable`" (or how to install rustup). |
 | `new` when `rustc` is there but won't run (rustup with no default toolchain, or a pinned toolchain that isn't installed) | "rustc didn't run (`<rustc's message>`): run `rustup default stable` or install the toolchain it names". |
 | `new` with `postgres`/`mysql` when a database with the site's name already exists | The database error; nothing is created. |

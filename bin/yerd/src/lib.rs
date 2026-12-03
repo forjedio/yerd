@@ -1078,6 +1078,9 @@ async fn run_laravel_rust_new(
     secure: bool,
     json: bool,
 ) -> ExitCode {
+    if let Some(message) = map::laravel_rust_name_error(name) {
+        return init_cmd::fail(json, &[], &message, 2);
+    }
     let parent = match path {
         Some(p) => absolutise(p),
         None => std::env::current_dir()
