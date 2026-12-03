@@ -62,6 +62,9 @@ pub async fn resolve_user_path() -> Option<Vec<PathBuf>> {
 /// Find an executable named `bin` on `dirs`, skipping `exclude_dir` (Yerd's
 /// `{data}/bin` shim dir) and rejecting any hit that canonicalises under
 /// `data_root` (e.g. a user symlink into `{data}` - that's managed, not external).
+/// A hit in a relative `PATH` entry is made absolute against the daemon's
+/// working directory, where it was found, so probes that run from another
+/// directory still reach it. Symlinks are kept as they are.
 #[must_use]
 pub fn find_in_path(
     dirs: &[PathBuf],
@@ -81,6 +84,11 @@ pub fn find_in_path(
         let canon = std::fs::canonicalize(&cand).unwrap_or_else(|_| cand.clone());
         if canon.starts_with(&data_canon) {
             continue;
+        }
+        if cand.is_relative() {
+            if let Ok(cwd) = std::env::current_dir() {
+                return Some(cwd.join(cand));
+            }
         }
         return Some(cand);
     }
@@ -325,6 +333,21 @@ mod tests {
         std::os::unix::fs::symlink(&managed, userbin.join("node")).unwrap();
 
         assert!(find_in_path(&[userbin], "node", &data_bin, &data).is_none());
+    }
+
+    #[test]
+    fn find_in_path_makes_a_relative_entry_absolute() {
+        let tmp = tempfile::tempdir_in(".").unwrap();
+        let rel = Path::new(".").join(tmp.path().file_name().unwrap());
+        assert!(rel.is_relative());
+        touch_exec(&rel, "go");
+        let data = tmp.path().join("data");
+
+        let found =
+            find_in_path(std::slice::from_ref(&rel), "go", &data.join("bin"), &data).unwrap();
+        assert!(found.is_absolute(), "{found:?}");
+        assert_eq!(found, std::env::current_dir().unwrap().join(rel.join("go")));
+        assert!(is_executable(&found));
     }
 
     #[test]

@@ -177,7 +177,7 @@ async fn probe(bin: &Path, proxy_plan: &yerd_core::network::ChildEnvPlan) -> Res
         .kill_on_drop(true);
     crate::network::apply_plan(&mut cmd, proxy_plan);
     let run = async {
-        spawn_retrying_busy(&mut cmd)
+        super::spawn_retrying_busy(&mut cmd)
             .await?
             .wait_with_output()
             .await
@@ -204,38 +204,6 @@ async fn probe(bin: &Path, proxy_plan: &yerd_core::network::ChildEnvPlan) -> Res
         "the downloaded Laravel CLI failed its --version check: {}",
         stderr.trim()
     )))
-}
-
-/// Spawn `cmd`, retrying while Linux reports `ETXTBSY`. The CLI is run
-/// straight after it is written, and a fork on another daemon thread can
-/// briefly inherit the writer's fd until that child execs; the same race
-/// `yerd_supervise` handles for site processes.
-async fn spawn_retrying_busy(
-    cmd: &mut tokio::process::Command,
-) -> std::io::Result<tokio::process::Child> {
-    const ATTEMPTS: u32 = 20;
-    let mut attempt = 1;
-    loop {
-        match cmd.spawn() {
-            Err(e) if is_text_file_busy(&e) && attempt < ATTEMPTS => {
-                attempt += 1;
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            result => return result,
-        }
-    }
-}
-
-/// Whether `e` is `ETXTBSY`, matched on the raw errno to stay within the
-/// MSRV clippy checks against (`ErrorKind::ExecutableFileBusy` is 1.83).
-#[cfg(unix)]
-fn is_text_file_busy(e: &std::io::Error) -> bool {
-    e.raw_os_error() == Some(nix::libc::ETXTBSY)
-}
-
-#[cfg(not(unix))]
-fn is_text_file_busy(_e: &std::io::Error) -> bool {
-    false
 }
 
 fn remove_dir_if_present(dir: &Path) -> Result<(), ToolError> {
@@ -454,7 +422,7 @@ mod tests {
             drop(writer);
         });
         let mut cmd = tokio::process::Command::new(&bin);
-        let status = spawn_retrying_busy(&mut cmd)
+        let status = super::super::spawn_retrying_busy(&mut cmd)
             .await
             .unwrap()
             .wait()
