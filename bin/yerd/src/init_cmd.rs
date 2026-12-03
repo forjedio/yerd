@@ -503,8 +503,10 @@ pub(crate) fn fail(json: bool, collected: &[String], message: &str, code: u8) ->
 ///
 /// The first Ctrl-C asks the daemon to cancel the job and keeps following it;
 /// a second exits `130`. Both are honoured while a request to the daemon is in
-/// flight, not only between polls.
+/// flight, not only between polls. The handler is installed before the job is
+/// started, so a Ctrl-C while it starts cancels it once its id is known.
 pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
+    let mut interrupts = ctrl_c_presses().await;
     let job_id = match transport::exchange(&start).await {
         Ok(Response::JobStarted { job_id }) => job_id,
         Ok(Response::Error { message, .. }) => return fail(json, &[], &message, 1),
@@ -518,7 +520,6 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
         }
         Err(e) => return fail(json, &[], &e.to_string(), transport_code(&e)),
     };
-    let mut interrupts = ctrl_c_presses();
     let mut cursor = 0u64;
     let mut collected: Vec<String> = Vec::new();
     let mut last_line: Option<String> = None;
@@ -592,7 +593,9 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
 
 /// Every Ctrl-C press from now on, one message each. The channel closes if
 /// the handler can't be installed, which [`interruptible`] treats as a press.
-fn ctrl_c_presses() -> UnboundedReceiver<()> {
+/// The yield lets the listener (on the CLI's current-thread runtime) reach
+/// `ctrl_c()`, which installs the handler, before this returns.
+async fn ctrl_c_presses() -> UnboundedReceiver<()> {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(async move {
         while tokio::signal::ctrl_c().await.is_ok() {
@@ -601,24 +604,28 @@ fn ctrl_c_presses() -> UnboundedReceiver<()> {
             }
         }
     });
+    tokio::task::yield_now().await;
     rx
 }
 
 /// `work`'s output, or `None` when a Ctrl-C arrives (or the press channel
-/// closes) first.
+/// closes) first. A finished `work` wins over a pending press, which stays
+/// queued for the next wait.
 async fn interruptible<T>(
     work: impl Future<Output = T>,
     interrupts: &mut UnboundedReceiver<()>,
 ) -> Option<T> {
     tokio::select! {
+        biased;
         value = work => Some(value),
         _ = interrupts.recv() => None,
     }
 }
 
 /// Handle a Ctrl-C: the first sends `JobCancel` and returns `true` to keep
-/// following; a repeat, or a Ctrl-C while the cancel is in flight, returns
-/// `false` so the caller exits `130`.
+/// following, reporting a refused or failed cancel; a repeat, or a new Ctrl-C
+/// while the cancel is in flight, returns `false` so the caller exits `130`.
+/// Presses already queued when the cancel starts count as the same press.
 async fn request_cancel(
     job_id: &yerd_ipc::JobId,
     what: &str,
@@ -629,13 +636,28 @@ async fn request_cancel(
         return false;
     }
     *cancel_sent = true;
+    while interrupts.try_recv().is_ok() {}
     eprintln!("yerd: cancelling the {what} (Ctrl-C again to stop waiting)");
     let cancel = Request::JobCancel {
         job_id: job_id.clone(),
     };
-    interruptible(transport::exchange(&cancel), interrupts)
-        .await
-        .is_some()
+    let Some(reply) = interruptible(transport::exchange(&cancel), interrupts).await else {
+        return false;
+    };
+    if let Some(problem) = cancel_problem(reply) {
+        eprintln!("yerd: couldn't cancel the {what}: {problem}");
+    }
+    true
+}
+
+/// Why a `JobCancel` didn't go through, or `None` when the daemon accepted it.
+fn cancel_problem(reply: Result<Response, crate::ClientError>) -> Option<String> {
+    match reply {
+        Ok(Response::Ok) => None,
+        Ok(Response::Error { message, .. }) => Some(message),
+        Ok(_) => Some("unexpected response".to_owned()),
+        Err(e) => Some(e.to_string()),
+    }
 }
 
 /// Whether the job log's last line already reported `error`, as jobs push
@@ -852,6 +874,40 @@ mod tests {
             interruptible(std::future::pending::<u8>(), &mut rx).await,
             None
         );
+    }
+
+    #[tokio::test]
+    async fn a_finished_request_wins_over_a_queued_press() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        tx.send(()).unwrap();
+        assert_eq!(interruptible(async { 7 }, &mut rx).await, Some(7));
+        assert_eq!(rx.try_recv(), Ok(()));
+    }
+
+    #[test]
+    fn cancel_problem_reports_refused_and_failed_cancels() {
+        let cases: Vec<(Result<Response, crate::ClientError>, Option<&str>)> = vec![
+            (Ok(Response::Ok), None),
+            (
+                Ok(Response::Error {
+                    code: yerd_ipc::ErrorCode::NotFound,
+                    message: "no such job".to_owned(),
+                }),
+                Some("no such job"),
+            ),
+            (Ok(Response::Pong), Some("unexpected response")),
+            (
+                Err(crate::ClientError::DaemonUnreachable("refused".to_owned())),
+                Some("daemon not running"),
+            ),
+        ];
+        for (reply, want) in cases {
+            let got = cancel_problem(reply);
+            match want {
+                None => assert_eq!(got, None),
+                Some(want) => assert!(got.as_deref().is_some_and(|g| g.contains(want)), "{got:?}"),
+            }
+        }
     }
 
     #[tokio::test]
