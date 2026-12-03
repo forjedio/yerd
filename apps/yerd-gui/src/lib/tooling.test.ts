@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   commandList,
   componentLabel,
+  foundButUnusable,
+  foundNote,
+  installLabel,
   installedNote,
   isSelfManaged,
   needsComposer,
@@ -156,9 +159,54 @@ describe("toolDescription", () => {
     ["ngrok", "ngrok agent - public tunnels to your local sites"],
     ["zrok", "zrok (zrok2) - open-source public tunnels to your local sites"],
     ["rustup", "Rust toolchain installer - provides cargo and rustc in ~/.cargo"],
+    ["go", "The Go toolchain (go, gofmt). Laravel for Go needs Go 1.27 or newer."],
     ["unknown", ""],
   ])("%s", (id, expected) => {
     expect(toolDescription(id)).toBe(expected);
+  });
+});
+
+describe("foundButUnusable", () => {
+  it.each([
+    { name: "found too old", extra: { external_path: "/usr/local/go/bin/go" }, expected: true },
+    {
+      name: "found, satisfying",
+      extra: { external: true, external_path: "/usr/local/go/bin/go" },
+      expected: false,
+    },
+    {
+      name: "installed",
+      extra: { installed: true, version: "1.27.4", external_path: "/usr/local/go/bin/go" },
+      expected: false,
+    },
+    { name: "nothing found", extra: {}, expected: false },
+  ])("$name is $expected", ({ extra, expected }) => {
+    expect(foundButUnusable(tool("go", extra))).toBe(expected);
+  });
+});
+
+describe("installLabel", () => {
+  it.each([
+    { name: "an outdated Go", t: tool("go", { display_name: "Go", external_path: "/usr/local/go/bin/go", external_version: "1.26.1" }), expected: "Install Go" },
+    { name: "a missing Go", t: tool("go", { display_name: "Go" }), expected: "Install" },
+    { name: "an external Composer", t: tool("composer", { display_name: "Composer", external: true, external_path: "/opt/homebrew/bin/composer" }), expected: "Install" },
+  ])("$name reads $expected", ({ t, expected }) => {
+    expect(installLabel(t)).toBe(expected);
+  });
+});
+
+describe("foundNote", () => {
+  it.each([
+    [
+      tool("go", { display_name: "Go", external_path: "/usr/local/go/bin/go", external_version: "1.26.1" }),
+      "Go 1.26.1 installed at /usr/local/go/bin/go, needs 1.27 or newer. Install Yerd's Go, which goes ahead of it on your PATH, or run `yerd install tool go`.",
+    ],
+    [
+      tool("go", { display_name: "Go", external_path: "/opt/go/bin/go" }),
+      "Go (version unknown) installed at /opt/go/bin/go, needs 1.27 or newer. Install Yerd's Go, which goes ahead of it on your PATH, or run `yerd install tool go`.",
+    ],
+  ])("%#", (t, expected) => {
+    expect(foundNote(t)).toBe(expected);
   });
 });
 

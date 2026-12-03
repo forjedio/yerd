@@ -15,7 +15,7 @@
 
 mod composer_project;
 mod laravel;
-pub(crate) mod laravel_cli;
+mod laravel_cli;
 mod laravel_rust;
 mod registration;
 mod wordpress;
@@ -372,7 +372,7 @@ async fn run_command_streamed(
     #[cfg(unix)]
     cmd.process_group(0);
 
-    let mut child = match cmd.spawn() {
+    let mut child = match spawn_retrying_busy(&mut cmd).await {
         Ok(c) => c,
         Err(e) => return StreamedOutcome::Failed(format!("failed to start {label}: {e}")),
     };
@@ -640,6 +640,39 @@ fn write_pnpm_wrapper(_job_bin: &Path, _real_pnpm: &Path) -> Result<(), String> 
 
 fn error(code: ErrorCode, message: String) -> Response {
     Response::Error { code, message }
+}
+
+/// Spawn `cmd`, retrying while Linux reports `ETXTBSY`. A program written just
+/// before it runs (the downloaded Laravel CLI) can be briefly busy, because a
+/// fork on another daemon thread inherits the writer's fd until that child
+/// execs; the same race `yerd_supervise` handles for site processes. `rustup-init`
+/// is run the same way, see [`crate::tools::rustup`].
+pub(crate) async fn spawn_retrying_busy(
+    cmd: &mut tokio::process::Command,
+) -> std::io::Result<tokio::process::Child> {
+    const ATTEMPTS: u32 = 20;
+    let mut attempt = 1;
+    loop {
+        match cmd.spawn() {
+            Err(e) if is_text_file_busy(&e) && attempt < ATTEMPTS => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Whether `e` is `ETXTBSY`, matched on the raw errno to stay within the
+/// MSRV clippy checks against (`ErrorKind::ExecutableFileBusy` is 1.83).
+#[cfg(unix)]
+fn is_text_file_busy(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(nix::libc::ETXTBSY)
+}
+
+#[cfg(not(unix))]
+fn is_text_file_busy(_e: &std::io::Error) -> bool {
+    false
 }
 
 #[cfg(test)]

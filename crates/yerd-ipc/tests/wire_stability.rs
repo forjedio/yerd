@@ -3179,6 +3179,7 @@ fn response_tools_byte_shape() {
             external_path: None,
             update_available: None,
             components: Vec::new(),
+            external_version: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3200,6 +3201,7 @@ fn response_tools_external_byte_shape() {
             external_path: Some("/opt/homebrew/bin/node".into()),
             update_available: None,
             components: Vec::new(),
+            external_version: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3221,6 +3223,7 @@ fn response_tools_update_available_byte_shape() {
             external_path: None,
             update_available: Some("2.8.12".into()),
             components: Vec::new(),
+            external_version: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3251,6 +3254,7 @@ fn response_tools_components_byte_shape() {
                     version: None,
                 },
             ],
+            external_version: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3263,6 +3267,34 @@ fn response_tools_components_byte_shape() {
         panic!("expected tools");
     };
     assert!(tools[0].components.is_empty());
+}
+
+#[test]
+fn response_tools_external_version_byte_shape() {
+    let r = Response::Tools {
+        tools: vec![ToolStatus {
+            id: "go".into(),
+            display_name: "Go".into(),
+            installed: false,
+            version: None,
+            binaries: vec!["go".into(), "gofmt".into()],
+            external: true,
+            external_path: Some("/usr/local/go/bin/go".into()),
+            update_available: None,
+            components: Vec::new(),
+            external_version: Some("1.27.4".into()),
+        }],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    let expected = r#"{"type":"tools","tools":[{"id":"go","display_name":"Go","installed":false,"version":null,"binaries":["go","gofmt"],"external":true,"external_path":"/usr/local/go/bin/go","external_version":"1.27.4"}]}"#;
+    assert_eq!(s, expected);
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+
+    let legacy = r#"{"type":"tools","tools":[{"id":"node","display_name":"Node.js","installed":false,"version":null,"binaries":["node"],"external":true,"external_path":"/opt/homebrew/bin/node"}]}"#;
+    let Response::Tools { tools } = serde_json::from_str::<Response>(legacy).unwrap() else {
+        panic!("expected tools");
+    };
+    assert_eq!(tools[0].external_version, None);
 }
 
 // ---------- CreateSite / job model ----------

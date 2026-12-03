@@ -30,6 +30,7 @@ const NAMES: Record<string, string> = {
   laravel: "Laravel Installer",
   "wp-cli": "WP-CLI",
   rustup: "rustup",
+  go: "Go",
 };
 
 const BINS: Record<string, string[]> = {
@@ -40,6 +41,7 @@ const BINS: Record<string, string[]> = {
   laravel: ["laravel"],
   "wp-cli": ["wp"],
   rustup: ["rustup", "cargo", "rustc"],
+  go: ["go", "gofmt"],
 };
 
 function tool(id: string, extra: Partial<ToolStatus> = {}): ToolStatus {
@@ -444,6 +446,59 @@ describe("ToolingView", () => {
     const card = wrapper.get('[data-testid="tool-card-pnpm"]');
     expect(card.find('[data-testid="tool-card-location"]').exists()).toBe(false);
     expect(card.find('[data-testid="tool-card-note"]').exists()).toBe(true);
+  });
+
+  it("shows a satisfying external Go with its version and offers Yerd's copy", async () => {
+    stubIpc({
+      tools: [
+        tool("go", {
+          external: true,
+          external_path: "/usr/local/go/bin/go",
+          external_version: "1.27.4",
+        }),
+      ],
+    });
+    const wrapper = await mountView();
+    const card = wrapper.get('[data-testid="tool-card-go"]');
+    expect(card.text()).toContain("External 1.27.4");
+    expect(card.get('[data-testid="tool-card-location"]').text()).toBe("/usr/local/go/bin/go");
+    expect(card.find('[data-testid="tool-card-found"]').exists()).toBe(false);
+    expect(buttonIn(wrapper, "tool-card-go", "Install Yerd's copy").exists()).toBe(true);
+  });
+
+  it("shows an outdated Go's version, location and fix with Install Go", async () => {
+    stubIpc({
+      tools: [
+        tool("go", { external_path: "/usr/local/go/bin/go", external_version: "1.26.1" }),
+      ],
+      after: [installed("go", "1.27.4")],
+    });
+    const wrapper = await mountView();
+    const card = wrapper.get('[data-testid="tool-card-go"]');
+    expect(card.text()).not.toContain("External");
+    expect(card.get('[data-testid="tool-card-found"]').text()).toBe(
+      "Go 1.26.1 installed at /usr/local/go/bin/go, needs 1.27 or newer. Install Yerd's Go, which goes ahead of it on your PATH, or run `yerd install tool go`.",
+    );
+    expect(card.find('[data-testid="tool-card-note"]').exists()).toBe(false);
+    await buttonIn(wrapper, "tool-card-go", "Install Go").trigger("click");
+    await flushPromises();
+    expect(callsOf("install_tool_streamed")[0]?.[1]).toEqual({ tool: "go" });
+    await finishJob({ state: "succeeded" }, "Installed Go 1.27.4");
+  });
+
+  it("offers Update for a managed Go with a newer release", async () => {
+    stubIpc({
+      tools: [installed("go", "1.27.4", { update_available: "1.27.5" })],
+      after: [installed("go", "1.27.5")],
+    });
+    const wrapper = await mountView();
+    expect(wrapper.get('[data-testid="tool-update-go"]').text()).toBe("↑ 1.27.5");
+    const update = buttonIn(wrapper, "tool-row-go", "Update");
+    expect(update.attributes("disabled")).toBeUndefined();
+    await update.trigger("click");
+    await flushPromises();
+    expect(callsOf("install_tool_streamed")[0]?.[1]).toEqual({ tool: "go" });
+    await finishJob({ state: "succeeded" }, "Updated Go 1.27.5");
   });
 
   it("shows rustup's component versions with Update and no Uninstall", async () => {

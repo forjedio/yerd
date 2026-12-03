@@ -470,7 +470,7 @@ async fn run_streamed(
     label: &str,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
-    let mut child = crate::create_site::laravel_cli::spawn_retrying_busy(&mut cmd)
+    let mut child = crate::create_site::spawn_retrying_busy(&mut cmd)
         .await
         .map_err(|e| ToolError::Io(format!("spawn {label}: {e}")))?;
 
@@ -584,6 +584,7 @@ mod tests {
             external_path: None,
             update_available: None,
             components: Vec::new(),
+            external_version: None,
         }
     }
 

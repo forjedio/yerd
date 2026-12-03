@@ -1,7 +1,7 @@
 //! Dev-tool installer subsystem - Composer, Node (node/npm/npx), Bun (bun/bunx),
 //! pnpm (pnpm/pnpx), the Laravel installer, WP-CLI, cloudflared (the
 //! Cloudflare Tunnel connector Share uses), the ngrok and zrok (`zrok2`)
-//! tunnel agents, and rustup.
+//! tunnel agents, rustup, and Go (go/gofmt).
 //!
 //! Most tools ship as a self-contained, relocatable binary (no global install):
 //! Node's tarball, Bun's zip, pnpm's tarball, Composer's phar. yerd downloads + sha256-verifies
@@ -19,6 +19,7 @@ pub mod bun;
 pub mod cloudflared;
 pub mod composer;
 pub mod external;
+pub mod go;
 pub mod laravel;
 pub mod ngrok;
 pub mod node;
@@ -67,6 +68,9 @@ pub enum Tool {
     /// never uninstalled by Yerd. Installing it when a usable one is already
     /// there runs `rustup update stable` instead.
     Rustup,
+    /// The Go toolchain - `go` and `gofmt`, one managed version from go.dev's
+    /// official release tarball.
+    Go,
 }
 
 /// Filename of the installed-version marker inside a tool's dir.
@@ -74,7 +78,7 @@ const VERSION_MARKER: &str = ".version";
 
 impl Tool {
     /// Every tool, for `list_status` / reconcile.
-    pub const ALL: [Tool; 10] = [
+    pub const ALL: [Tool; 11] = [
         Tool::Composer,
         Tool::Node,
         Tool::Bun,
@@ -85,6 +89,7 @@ impl Tool {
         Tool::Ngrok,
         Tool::Zrok,
         Tool::Rustup,
+        Tool::Go,
     ];
 
     /// Stable id used on the wire and as the on-disk dir name.
@@ -101,6 +106,7 @@ impl Tool {
             Tool::Ngrok => "ngrok",
             Tool::Zrok => "zrok",
             Tool::Rustup => "rustup",
+            Tool::Go => "go",
         }
     }
 
@@ -118,6 +124,7 @@ impl Tool {
             Tool::Ngrok => "ngrok",
             Tool::Zrok => "zrok",
             Tool::Rustup => "rustup",
+            Tool::Go => "Go",
         }
     }
 
@@ -136,6 +143,7 @@ impl Tool {
             Tool::Ngrok => "ngrok",
             Tool::Zrok => "zrok2",
             Tool::Rustup => "rustup",
+            Tool::Go => "go",
         }
     }
 
@@ -153,6 +161,7 @@ impl Tool {
             Tool::Ngrok => &["ngrok"],
             Tool::Zrok => &["zrok2"],
             Tool::Rustup => &["rustup", "cargo", "rustc"],
+            Tool::Go => &["go", "gofmt"],
         }
     }
 
@@ -172,6 +181,9 @@ impl Tool {
     ///
     /// False for rustup too: it is reported as installed via
     /// [`rustup::locate`] when found, and is never tagged external.
+    ///
+    /// True for Go, but an external Go counts only at 1.27 or newer: see
+    /// [`go::apply_external`].
     #[must_use]
     pub const fn accepts_external(self) -> bool {
         match self {
@@ -182,7 +194,8 @@ impl Tool {
             | Tool::Laravel
             | Tool::Cloudflared
             | Tool::Ngrok
-            | Tool::Zrok => true,
+            | Tool::Zrok
+            | Tool::Go => true,
             Tool::WpCli | Tool::Rustup => false,
         }
     }
@@ -272,6 +285,7 @@ pub fn status(dirs: &PlatformDirs, tool: Tool, node_default: Option<&str>) -> To
         external_path: None,
         update_available: None,
         components: Vec::new(),
+        external_version: None,
     }
 }
 
@@ -345,6 +359,7 @@ pub(crate) async fn latest(
         Tool::Ngrok => ngrok::latest(dl).await?,
         Tool::Zrok => zrok::latest(dl).await?,
         Tool::Rustup => rustup::latest(dl).await?,
+        Tool::Go => go::latest(dl).await?,
     };
     Ok(Some(version))
 }
@@ -406,6 +421,7 @@ pub async fn install(
         Tool::Ngrok => ngrok::install(dirs, dl, progress).await,
         Tool::Zrok => zrok::install(dirs, dl, progress).await,
         Tool::Rustup => rustup::install(dirs, dl, proxy_env, progress).await,
+        Tool::Go => go::install(dirs, dl, progress).await,
     };
     match &result {
         Ok(()) => note(progress, format!("Installed {}", tool.display_name())),
@@ -430,7 +446,7 @@ pub fn uninstall(dirs: &PlatformDirs, tool: Tool) -> Result<(), ToolError> {
     Ok(())
 }
 
-/// Point every resolvable command of a Node, pnpm, or Bun install at the yerd
+/// Point every resolvable command of a Node, pnpm, Bun, or Go install at the yerd
 /// multi-call binary. The module-level `shim_links` still decides *which*
 /// names get a link (none when the root or the Node default can't be
 /// resolved); the CLI's `tool_shim` then resolves the same target at run time
@@ -468,6 +484,7 @@ fn shim_links(
         Tool::Ngrok => vec![("ngrok".to_owned(), yerd_bin.to_path_buf())],
         Tool::Zrok => vec![("zrok2".to_owned(), yerd_bin.to_path_buf())],
         Tool::Rustup => Vec::new(),
+        Tool::Go => via_yerd(go::shim_links(dirs), yerd_bin),
     }
 }
 
@@ -898,7 +915,8 @@ mod tests {
                 "https://api.github.com/repos/openziti/zrok/releases?per_page=30",
                 zrok::RELEASES_FIXTURE,
             )
-            .with(rustup::CHANNEL_URL, rustup::CHANNEL_FIXTURE);
+            .with(rustup::CHANNEL_URL, rustup::CHANNEL_FIXTURE)
+            .with(go::FEED_URL, &go::fixtures::feed(&"0".repeat(64)));
         let cases: &[(Tool, Option<&str>)] = &[
             (Tool::Composer, Some("2.8.12")),
             (Tool::Bun, Some("v1.3.15")),
@@ -907,6 +925,7 @@ mod tests {
             (Tool::Cloudflared, Some("2025.11.1")),
             (Tool::Ngrok, Some("3.39.13")),
             (Tool::Zrok, Some("v2.0.11")),
+            (Tool::Go, Some("1.27.4")),
             (Tool::Node, None),
             (Tool::Rustup, Some("1.100.1")),
         ];
@@ -960,6 +979,7 @@ mod tests {
         assert_eq!(Tool::Zrok.exposed_bins(), &["zrok2"]);
         assert_eq!(Tool::Ngrok.primary_bin(), "ngrok");
         assert_eq!(Tool::Rustup.exposed_bins(), &["rustup", "cargo", "rustc"]);
+        assert_eq!(Tool::Go.exposed_bins(), &["go", "gofmt"]);
     }
 
     #[test]

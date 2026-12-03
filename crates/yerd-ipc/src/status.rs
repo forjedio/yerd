@@ -613,11 +613,13 @@ pub struct ToolStatus {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub external: bool,
     /// Where the external tool was found on the user's `PATH` (e.g.
-    /// `/opt/homebrew/bin/node`), when `external` is `true`. Not guaranteed to
-    /// be absolute - it mirrors whatever `PATH` entry matched, which is
-    /// conventionally but not necessarily absolute. `None` when managed or not
-    /// installed. `#[serde(default, skip_serializing_if)]` keeps the wire
-    /// additive for older clients/daemons.
+    /// `/opt/homebrew/bin/node`), when `external` is `true`. Also set when a
+    /// copy was found that does not meet the tool's minimum version: then
+    /// `external` is `false` and `external_version` says what was found. Not
+    /// guaranteed to be absolute - it mirrors whatever `PATH` entry matched,
+    /// which is conventionally but not necessarily absolute. `None` when
+    /// managed or not installed. `#[serde(default, skip_serializing_if)]` keeps
+    /// the wire additive for older clients/daemons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_path: Option<String>,
     /// The newer published version of a Yerd-managed install, matching
@@ -629,6 +631,11 @@ pub struct ToolStatus {
     /// for rustup). Empty for most tools and skipped on the wire when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<ToolComponent>,
+    /// The version of a copy found on the user's `PATH`, set only for tools
+    /// whose version Yerd checks (only `go` today). Skipped on the wire when
+    /// `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_version: Option<String>,
 }
 
 /// One bundled command of a tool and its version, for [`ToolStatus::components`].

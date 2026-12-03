@@ -1863,8 +1863,12 @@ pub(crate) async fn reconcile_client_shims_now(state: &DaemonState) {
 /// when the login-shell `PATH` cannot be resolved. rustup has no marker: it is
 /// looked for in `~/.cargo/bin` first, and the login-shell `PATH` is resolved
 /// for it only when it isn't there. A usable one is reported as installed with
-/// its `cargo`/`rustc` versions, see [`crate::tools::rustup`]. Update
-/// availability is filled last, so rustup is compared once it is detected.
+/// its `cargo`/`rustc` versions, see [`crate::tools::rustup`]. A `go` found on
+/// `PATH` is probed with `go version`: its path and version are reported either
+/// way, but it is tagged `external` only at Go 1.27 or newer, see
+/// [`crate::tools::go`].
+/// Update availability is filled last, so rustup is compared once it is
+/// detected.
 async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStatus> {
     let node_default = state.config.lock().await.node.default.clone();
     let mut tools = crate::tools::list_status(&state.dirs, node_default.as_deref());
@@ -1905,6 +1909,10 @@ async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStat
         } else {
             continue;
         };
+        if let (crate::tools::Tool::Go, Some(path)) = (tool, &found) {
+            crate::tools::go::tag_external(t, path, dirs.as_deref()).await;
+            continue;
+        }
         t.external = found.is_some();
         t.external_path = found.map(|p| p.display().to_string());
     }
@@ -6049,6 +6057,23 @@ Subject: Captured\r\n\r\nhi\r\n";
             Response::Error { code, .. } => assert_eq!(code, ErrorCode::NotFound),
             other => panic!("expected NotFound, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn install_go_through_the_dispatch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let tgz = crate::tools::go::fixtures::go_tarball();
+        let dl = crate::tools::go::fixtures::online(&crate::ext_install::sha256_hex(&tgz), tgz);
+        let tool = crate::tools::Tool::parse("go").unwrap();
+        assert!(matches!(
+            install_tool_with(tool, &state, &dl).await,
+            Response::Ok
+        ));
+        let status = crate::tools::status(&state.dirs, tool, None);
+        assert!(status.installed);
+        assert_eq!(status.version.as_deref(), Some("1.27.4"));
+        assert_eq!(status.binaries, vec!["go", "gofmt"]);
     }
 
     #[tokio::test]

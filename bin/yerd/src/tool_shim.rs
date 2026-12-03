@@ -1,12 +1,13 @@
-//! `node`, `npm`, `npx`, `pnpm`, `pnpx`, `bun`, `bunx`, `ngrok` and `zrok2`
-//! multi-call shims.
+//! `node`, `npm`, `npx`, `pnpm`, `pnpx`, `bun`, `bunx`, `ngrok`, `zrok2`, `go`
+//! and `gofmt` multi-call shims.
 //!
 //! `{data}/bin/<name>` is a symlink to *this* `yerd` binary. Invoked under one
 //! of those names, yerd resolves the same target the daemon used to link
-//! directly (the global default Node's `bin/<name>`, the pnpm/Bun root, or the
-//! ngrok/zrok binary), fills in the outbound proxy environment from
+//! directly (the global default Node's `bin/<name>`, the pnpm/Bun root, the
+//! ngrok/zrok binary, or the managed Go root's `bin/<name>`), fills in the outbound proxy environment from
 //! `{data}/network.env` when the caller has none, then `exec`s the real binary
-//! with `argv[0]` preserved (pnpx and bunx dispatch on it). Unix-only.
+//! with `argv[0]` preserved (pnpx and bunx dispatch on it). No Go variables
+//! are set, so `GOPATH` and friends keep Go's defaults. Unix-only.
 
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -29,6 +30,8 @@ pub(crate) enum TargetKind {
     Ngrok,
     /// `zrok2`: the managed zrok v2 agent.
     Zrok,
+    /// `go`, `gofmt`: the managed Go root.
+    Go,
 }
 
 /// The tool a shim name dispatches to, or `None` for any other name.
@@ -40,6 +43,7 @@ pub(crate) fn target_kind(name: &str) -> Option<TargetKind> {
         "bun" | "bunx" => Some(TargetKind::Bun),
         "ngrok" => Some(TargetKind::Ngrok),
         "zrok2" => Some(TargetKind::Zrok),
+        "go" | "gofmt" => Some(TargetKind::Go),
         _ => None,
     }
 }
@@ -80,6 +84,7 @@ pub(crate) fn resolve_target(
         TargetKind::Bun => Ok(root("bun")?.join("bun")),
         TargetKind::Ngrok => binary("ngrok", "ngrok"),
         TargetKind::Zrok => binary("zrok", "zrok2"),
+        TargetKind::Go => Ok(root("go")?.join("bin").join(name)),
     }
 }
 
@@ -101,7 +106,7 @@ update Yerd so its CLI matches the daemon"
     }
 }
 
-/// If `argv[0]` names a Node, pnpm, Bun, ngrok, or zrok command, exec the
+/// If `argv[0]` names a Node, pnpm, Bun, ngrok, zrok, or Go command, exec the
 /// managed tool and return its exit code on failure (on success `exec` never
 /// returns); otherwise `None`, so `main` falls through to the next shim / CLI.
 #[must_use]
@@ -128,6 +133,9 @@ fn run(name: &str, kind: TargetKind) -> ExitCode {
     let mut cmd = Command::new(&target);
     cmd.arg0(name).args(std::env::args_os().skip(1));
     crate::shim::apply_network_env(&mut cmd, &dirs);
+    if kind == TargetKind::Go {
+        cmd.env_remove("GOROOT");
+    }
     let err = cmd.exec();
     fail(format!(
         "failed to exec {} ({err}) — reinstall {name} from the Tooling page",
@@ -185,6 +193,9 @@ mod tests {
             ("bunx", Some(TargetKind::Bun)),
             ("ngrok", Some(TargetKind::Ngrok)),
             ("zrok2", Some(TargetKind::Zrok)),
+            ("go", Some(TargetKind::Go)),
+            ("gofmt", Some(TargetKind::Go)),
+            ("golang", None),
             ("zrok", None),
             ("composer", None),
             ("php", None),
@@ -235,6 +246,10 @@ mod tests {
         touch(&ngrok);
         let zrok2 = dirs.data.join("tools/zrok/zrok2");
         touch(&zrok2);
+        let go_bin = dirs.data.join("tools/go/go/bin");
+        touch(&go_bin.join("go"));
+        touch(&go_bin.join("gofmt"));
+        std::fs::write(dirs.data.join("tools/go/.version"), "1.27.4").unwrap();
 
         for (name, expected) in [
             ("node", dist_bin.join("node")),
@@ -246,6 +261,8 @@ mod tests {
             ("bunx", bun_root.join("bun")),
             ("ngrok", ngrok),
             ("zrok2", zrok2),
+            ("go", go_bin.join("go")),
+            ("gofmt", go_bin.join("gofmt")),
         ] {
             let kind = target_kind(name).unwrap();
             assert_eq!(
@@ -278,7 +295,7 @@ mod tests {
     fn missing_tools_are_errors() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_at(tmp.path());
-        for name in ["node", "pnpm", "bunx", "ngrok", "zrok2"] {
+        for name in ["node", "pnpm", "bunx", "ngrok", "zrok2", "go"] {
             assert!(resolve_target(&dirs, name, target_kind(name).unwrap()).is_err());
         }
     }

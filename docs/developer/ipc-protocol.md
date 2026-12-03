@@ -372,6 +372,10 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 `ToolStatus` gained `components: Vec<ToolComponent>` (last field, skipped when empty): the versions of the other commands a tool bundles, each a `ToolComponent { name, version }` with `version` `null` when it could not be read. Only `rustup` sets it today, listing `cargo` and `rustc`. Same additive, no-bump pattern as `update_available`; no `PROTOCOL_VERSION` bump.
 :::
 
+::: info External version on `ToolStatus`
+`ToolStatus` gained `external_version: Option<String>` (last field, skipped when `None`): the version of a copy found on the user's `PATH`, set only for tools whose version Yerd checks. Only `go` sets it today: a Go found on `PATH` is tagged `external` only when it is 1.27 or newer, and an older one keeps `external: false` but still carries `external_path` and `external_version`, so clients can show what was found. Same additive, no-bump pattern as `components`; no `PROTOCOL_VERSION` bump.
+:::
+
 ::: info rustup updates through `InstallTool`
 `InstallTool` / `InstallToolStreamed` with `tool: "rustup"` no longer fail with `already_exists` when a usable rustup is on the machine: they run `rustup update stable --no-self-update` instead, and still run `rustup-init` when there is none. For `rustup`, `update_available` is the latest stable Rust (read from rustup's stable channel manifest) when the default `rustc` component is older. Only the documented meaning changed; the wire shapes are unchanged and there is no `PROTOCOL_VERSION` bump.
 :::
