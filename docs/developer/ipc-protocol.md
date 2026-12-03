@@ -372,6 +372,10 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 `ToolStatus` gained `components: Vec<ToolComponent>` (last field, skipped when empty): the versions of the other commands a tool bundles, each a `ToolComponent { name, version }` with `version` `null` when it could not be read. Only `rustup` sets it today, listing `cargo` and `rustc`. Same additive, no-bump pattern as `update_available`; no `PROTOCOL_VERSION` bump.
 :::
 
+::: info rustup updates through `InstallTool`
+`InstallTool` / `InstallToolStreamed` with `tool: "rustup"` no longer fail with `already_exists` when a usable rustup is on the machine: they run `rustup update stable --no-self-update` instead, and still run `rustup-init` when there is none. For `rustup`, `update_available` is the latest stable Rust (read from rustup's stable channel manifest) when the default `rustc` component is older. Only the documented meaning changed; the wire shapes are unchanged and there is no `PROTOCOL_VERSION` bump.
+:::
+
 ::: info The mail payloads gained read/unread fields additively
 For read/unread tracking, `MailSummary` gained a `read: bool` (last field) and `MailStatus` gained an `unread: u32` (last field), both `#[serde(default)]`. A missing key decodes to `false`/`0`, so old daemons and old clients interoperate without a `PROTOCOL_VERSION` bump; the goldens grew a `,"read":false` / `,"unread":0` suffix. The matching mutator is the additive `Request::MarkMailsRead { ids }`.
 :::

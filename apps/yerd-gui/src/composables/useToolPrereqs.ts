@@ -21,6 +21,10 @@ export interface PrereqRow {
   install: () => Promise<boolean>;
   /** Set when the row can't be installed yet; disables Install and becomes its tooltip. */
   blockedReason?: string;
+  /** The action button's text, "Install" when unset. */
+  actionLabel?: string;
+  /** The text beside the spinner while the action runs, "Installing" when unset. */
+  busyLabel?: string;
 }
 
 /**
@@ -68,8 +72,9 @@ export function useToolPrereqs(isOpen: () => boolean) {
   /**
    * Install a managed tool, streaming its output into the install log. A job
    * still `running` when the poll returns means the dialog closed, not a failure.
+   * `failTitle` titles the error toast.
    */
-  async function installTool(id: string): Promise<boolean> {
+  async function installTool(id: string, failTitle = `Couldn't install ${id}`): Promise<boolean> {
     installingTool.value = id;
     installLog.value = [];
     try {
@@ -78,12 +83,12 @@ export function useToolPrereqs(isOpen: () => boolean) {
       await refresh();
       if (final.state === "running") return false;
       if (final.state !== "succeeded") {
-        toast.error(`Couldn't install ${id}`, final.error ?? "install failed");
+        toast.error(failTitle, final.error ?? "install failed");
         return false;
       }
       return true;
     } catch (e) {
-      toast.error(`Couldn't install ${id}`, (e as IpcError).message);
+      toast.error(failTitle, (e as IpcError).message);
       return false;
     } finally {
       installingTool.value = null;

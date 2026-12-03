@@ -49,6 +49,12 @@ lists the developer tools Yerd manages in two groups:
   `yerd install tool <id>` always fetches the latest release. The trash button
   uninstalls the tool after a confirmation; `cloudflared` can't be uninstalled
   while a tunnel is running.
+- **rustup** lives in `~/.cargo`, so its row shows the `cargo` and `rustc`
+  versions and has no trash button. Its **Update** is available whenever
+  rustup is installed and runs `rustup update stable --no-self-update`; the
+  **↑** chip shows the latest stable Rust from the 12-hour check when your
+  default `rustc` is older. Yerd never updates rustup itself and never
+  uninstalls it.
 - **Available** shows a card for each tool you haven't installed, with an
   **Install** button that fetches the latest release.
 - A tool you've installed yourself shows an **External** chip, where it was
@@ -87,6 +93,12 @@ Because Yerd's `wp-cli` is a Composer install rather than a phar, WP-CLI's own
 error - use `yerd install tool wp-cli` (or **Update** on the Tooling page)
 instead, the same way you wouldn't run `composer self-update` on Yerd's managed
 Composer.
+:::
+
+::: tip Updating Rust
+Click **Update** on the rustup row, or run `yerd install tool rustup`, to bring
+the stable Rust toolchain up to date. If your default toolchain is pinned or a
+nightly, switch it with `rustup default stable` afterwards.
 :::
 
 ::: tip Updating ngrok

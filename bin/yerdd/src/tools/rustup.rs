@@ -6,8 +6,13 @@
 //! downloads the official `rustup-init` for the host, checks it against the
 //! published `.sha256`, and runs it non-interactively. That installs into the
 //! standard `~/.cargo` and `~/.rustup` and edits shell profiles the way a normal
-//! rustup install does. Yerd never uninstalls or updates rustup; rustup manages
-//! itself.
+//! rustup install does. When a usable rustup is already there, installing it
+//! again instead runs `rustup update stable --no-self-update`, so the stable
+//! toolchain is brought up to date on request. That update never changes the
+//! default toolchain; only `rustup-init`, run over a rustup with no usable
+//! default, sets it to stable. Yerd never updates rustup itself, never updates
+//! on its own, and never uninstalls it. The latest stable Rust is read from the
+//! channel manifest `rustup update` itself uses, for the notify-only update poll.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -38,6 +43,14 @@ const INIT_ARGS: [&str; 5] = [
     "--profile",
     "default",
 ];
+
+/// Brings the stable toolchain up to date without touching rustup itself,
+/// which package-manager builds refuse to self-update anyway.
+const UPDATE_ARGS: [&str; 3] = ["update", "stable", "--no-self-update"];
+
+/// The stable channel manifest `rustup update stable` installs from, so the
+/// version read from it is always one an update can actually install.
+pub(crate) const CHANNEL_URL: &str = "https://static.rust-lang.org/dist/channel-rust-stable.toml";
 
 /// rustup-init downloads a whole toolchain, so a slow link needs a long budget.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
@@ -163,23 +176,6 @@ pub(crate) fn locate(
     })
 }
 
-/// Locate rustup and probe it. `home/.cargo/bin` is checked first, so the
-/// login-shell `PATH` is only resolved when rustup isn't there.
-pub(crate) async fn detect(
-    home: Option<&Path>,
-    data_bin: &Path,
-    data_root: &Path,
-) -> Option<(PathBuf, RustupVersions)> {
-    let rustup = if let Some(found) = locate(home, None, data_bin, data_root) {
-        found
-    } else {
-        let user_path = external::resolve_user_path().await;
-        locate(None, user_path.as_deref(), data_bin, data_root)?
-    };
-    let versions = probe(&rustup, home).await;
-    Some((rustup, versions))
-}
-
 /// Read the versions of a located `rustup` and of the `cargo`/`rustc` beside
 /// it, concurrently. Each probe runs from `/` with `RUSTUP_AUTO_INSTALL=0`, so
 /// it reports the default toolchain and never triggers a download. Any
@@ -236,8 +232,28 @@ async fn probe_one(bin: Option<PathBuf>, program: &str, standard: bool) -> Optio
     parse_version(&String::from_utf8_lossy(&out.stdout), program)
 }
 
+/// What installing rustup does on this machine.
+#[derive(Debug, PartialEq, Eq)]
+enum RustupAction {
+    /// No usable rustup: run `rustup-init`.
+    Init,
+    /// A usable rustup at this path: update its stable toolchain.
+    Update(PathBuf),
+}
+
+/// [`RustupAction::Update`] for a usable rustup, else [`RustupAction::Init`].
+/// A rustup without a default toolchain has no working `cargo`, so it is not
+/// usable and `rustup-init` (with `--default-toolchain stable`) sets one up.
+fn action_for(found: Option<(PathBuf, RustupVersions)>) -> RustupAction {
+    match found {
+        Some((rustup, versions)) if versions.is_usable() => RustupAction::Update(rustup),
+        _ => RustupAction::Init,
+    }
+}
+
 /// Install rustup with the official `rustup-init` for this host, into the
-/// standard `~/.cargo` and `~/.rustup`. `proxy_env` is applied to the child.
+/// standard `~/.cargo` and `~/.rustup`, or update the stable toolchain of a
+/// usable rustup already on this machine. `proxy_env` is applied to the child.
 pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
@@ -248,17 +264,121 @@ pub async fn install(
     let home = user_home()
         .ok_or_else(|| ToolError::Io("cannot determine your home directory".to_owned()))?;
     let login = external::resolve_user_path().await;
-    let path_env = child_path(login.as_deref(), std::env::var_os("PATH").as_deref());
-    install_with(
+    install_in(
         host_target(os, arch),
         &home,
-        path_env.as_deref(),
+        login.as_deref(),
         dirs,
         dl,
         proxy_env,
         progress,
     )
     .await
+}
+
+/// Injectable core of [`install`] once `home` and the login-shell `PATH` are
+/// known: locate and probe an existing rustup, then update or install.
+pub(crate) async fn install_in(
+    target: &str,
+    home: &Path,
+    login: Option<&[PathBuf]>,
+    dirs: &PlatformDirs,
+    dl: &dyn Downloader,
+    proxy_env: &yerd_core::network::ChildEnvPlan,
+    progress: Option<&ProgressTx>,
+) -> Result<(), ToolError> {
+    let data_bin = super::bin_dir(dirs);
+    let found = match locate(Some(home), login, &data_bin, &dirs.data) {
+        Some(rustup) => {
+            let versions = probe(&rustup, Some(home)).await;
+            Some((rustup, versions))
+        }
+        None => None,
+    };
+    match action_for(found) {
+        RustupAction::Update(rustup) => {
+            update_toolchain(&rustup, Some(home), proxy_env, progress).await
+        }
+        RustupAction::Init => {
+            let path_env = child_path(login, std::env::var_os("PATH").as_deref());
+            install_with(
+                target,
+                home,
+                path_env.as_deref(),
+                dirs,
+                dl,
+                proxy_env,
+                progress,
+            )
+            .await
+        }
+    }
+}
+
+/// Run `rustup update stable --no-self-update` with `rustup`, from `/` so no
+/// `rust-toolchain.toml` applies. Never runs `rustup default`, so a pinned or
+/// nightly default stays as the user set it.
+pub(crate) async fn update_toolchain(
+    rustup: &Path,
+    home: Option<&Path>,
+    proxy_env: &yerd_core::network::ChildEnvPlan,
+    progress: Option<&ProgressTx>,
+) -> Result<(), ToolError> {
+    note(
+        progress,
+        format!(
+            "Updating the stable Rust toolchain with {}…",
+            rustup.display()
+        ),
+    );
+    let mut cmd = tokio::process::Command::new(rustup);
+    if in_standard_location(rustup, home) {
+        cmd.env_remove("CARGO_HOME").env_remove("RUSTUP_HOME");
+    }
+    cmd.args(UPDATE_ARGS)
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    crate::network::apply_plan(&mut cmd, proxy_env);
+    run_streamed(cmd, "rustup update", progress).await
+}
+
+/// Whether a rustup is on this machine, in `~/.cargo/bin` or on the login-shell
+/// `PATH` (resolved only when `~/.cargo/bin` has none). Spawns no probes.
+pub(crate) async fn present(dirs: &PlatformDirs) -> bool {
+    let data_bin = super::bin_dir(dirs);
+    let home = user_home();
+    if locate(home.as_deref(), None, &data_bin, &dirs.data).is_some() {
+        return true;
+    }
+    let user_path = external::resolve_user_path().await;
+    locate(None, user_path.as_deref(), &data_bin, &dirs.data).is_some()
+}
+
+/// The stable Rust version in a channel manifest: the first `version` of its
+/// `[pkg.rust]` table (`"1.100.1 (20ddd0171 2026-11-25)"` gives `1.100.1`).
+/// A line scan, since only this one value is needed from a large file.
+pub(crate) fn stable_version(manifest: &str) -> Option<String> {
+    let mut lines = manifest.lines().map(str::trim);
+    lines.find(|line| *line == "[pkg.rust]")?;
+    let (_, value) = lines
+        .take_while(|line| !line.starts_with('['))
+        .filter_map(|line| line.split_once('='))
+        .find(|(key, _)| key.trim() == "version")?;
+    let version = value.trim().trim_matches('"').split_whitespace().next()?;
+    yerd_update::parse_tag(version).map(|_| version.to_owned())
+}
+
+/// The latest stable Rust, from [`CHANNEL_URL`], for the update poll.
+pub(crate) async fn latest(dl: &dyn Downloader) -> Result<String, ToolError> {
+    let bytes = dl
+        .download(CHANNEL_URL)
+        .await
+        .map_err(|e| ToolError::Download(format!("rust channel manifest: {e}")))?;
+    stable_version(&String::from_utf8_lossy(&bytes))
+        .ok_or_else(|| ToolError::Download("rust channel manifest: no stable version".to_owned()))
 }
 
 /// Injectable core of [`install`]. The scratch dir `{cache}/rustup-init` is
@@ -338,9 +458,21 @@ async fn download_and_run(
         cmd.env("PATH", path);
     }
     crate::network::apply_plan(&mut cmd, proxy_env);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| ToolError::Io(format!("spawn rustup-init: {e}")))?;
+    run_streamed(cmd, INIT_NAME, progress).await
+}
+
+/// Spawn `cmd` (stdout and stderr piped), stream its output into `progress`,
+/// and wait up to [`INSTALL_TIMEOUT`] for a successful exit. `label` names the
+/// command in errors. The spawn retries Linux `ETXTBSY`, since `rustup-init`
+/// runs straight after it is written.
+async fn run_streamed(
+    mut cmd: tokio::process::Command,
+    label: &str,
+    progress: Option<&ProgressTx>,
+) -> Result<(), ToolError> {
+    let mut child = crate::create_site::laravel_cli::spawn_retrying_busy(&mut cmd)
+        .await
+        .map_err(|e| ToolError::Io(format!("spawn {label}: {e}")))?;
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -353,16 +485,38 @@ async fn download_and_run(
     })
     .await;
     let Ok(((), (), status)) = joined else {
-        return Err(ToolError::Download("rustup-init timed out".to_owned()));
+        return Err(ToolError::Download(format!("{label} timed out")));
     };
-    let status = status.map_err(|e| ToolError::Io(format!("await rustup-init: {e}")))?;
+    let status = status.map_err(|e| ToolError::Io(format!("await {label}: {e}")))?;
     if !status.success() {
         return Err(ToolError::Download(format!(
-            "rustup-init failed (exit {status})"
+            "{label} failed (exit {status})"
         )));
     }
     Ok(())
 }
+
+/// A trimmed channel manifest: `[pkg.cargo]` comes first with its own
+/// `version`, as in the real file.
+#[cfg(test)]
+pub(crate) const CHANNEL_FIXTURE: &str = r#"manifest-version = "2"
+date = "2026-11-25"
+
+[pkg.cargo]
+version = "0.101.0 (30a34c682 2026-11-20)"
+
+[pkg.cargo.target.aarch64-apple-darwin]
+available = true
+
+[pkg.rust]
+version = "1.100.1 (20ddd0171 2026-11-25)"
+
+[pkg.rust.target.aarch64-apple-darwin]
+available = true
+
+[pkg.rust-src]
+version = "1.100.1 (20ddd0171 2026-11-25)"
+"#;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -776,5 +930,208 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
             "{:?}",
             run.result
         );
+    }
+
+    #[test]
+    fn action_for_cases() {
+        let rustup = PathBuf::from("/home/u/.cargo/bin/rustup");
+        let versions = |cargo: Option<&str>, rustc: Option<&str>| RustupVersions {
+            rustup: Some("1.29.0".into()),
+            cargo: cargo.map(str::to_owned),
+            rustc: rustc.map(str::to_owned),
+        };
+        let cases = [
+            (None, RustupAction::Init),
+            (
+                Some((rustup.clone(), versions(None, None))),
+                RustupAction::Init,
+            ),
+            (
+                Some((rustup.clone(), versions(Some("1.95.0"), Some("1.95.0")))),
+                RustupAction::Update(rustup.clone()),
+            ),
+            (
+                Some((rustup.clone(), versions(Some("1.95.0"), None))),
+                RustupAction::Update(rustup.clone()),
+            ),
+        ];
+        for (found, want) in cases {
+            let label = format!("{found:?}");
+            assert_eq!(action_for(found), want, "{label}");
+        }
+    }
+
+    #[test]
+    fn stable_version_cases() {
+        let crlf = CHANNEL_FIXTURE.replace('\n', "\r\n");
+        let cases: &[(&str, Option<&str>)] = &[
+            (CHANNEL_FIXTURE, Some("1.100.1")),
+            (&crlf, Some("1.100.1")),
+            ("[pkg.cargo]\nversion = \"0.101.0\"\n", None),
+            (
+                "[pkg.rust]\navailable = true\n[pkg.rust-src]\nversion = \"1.100.1\"\n",
+                None,
+            ),
+            ("[pkg.rust]\nversion = \"not a version\"\n", None),
+            (
+                "[pkg.rust-src]\nversion = \"1.100.1 (x 2026-11-25)\"\n",
+                None,
+            ),
+            ("[pkg.rust]\nversion = \"1.100.1\"\n", Some("1.100.1")),
+            ("", None),
+        ];
+        for (manifest, want) in cases {
+            assert_eq!(stable_version(manifest).as_deref(), *want, "{manifest:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn latest_reads_the_channel() {
+        let dl = crate::test_support::UrlDl::default().with(CHANNEL_URL, CHANNEL_FIXTURE);
+        assert_eq!(latest(&dl).await.unwrap(), "1.100.1");
+        assert!(matches!(
+            latest(&crate::test_support::UrlDl::default()).await,
+            Err(ToolError::Download(_))
+        ));
+    }
+
+    /// A fake rustup that answers `--version` and records every other call
+    /// (args, proxy, `CARGO_HOME` and working dir) under `log`.
+    #[cfg(unix)]
+    fn recording_rustup(log: &Path, exit: u8) -> String {
+        let log = log.display();
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'rustup 1.29.0 (28d1352db 2026-03-05)'; exit 0; fi\necho \"$@\" >> '{log}/args'\necho \"${{https_proxy-unset}}\" > '{log}/proxy'\necho \"${{CARGO_HOME-unset}}\" > '{log}/cargo_home'\npwd > '{log}/pwd'\necho 'info: syncing channel updates for stable'\necho 'update note' >&2\nexit {exit}\n"
+        )
+    }
+
+    #[cfg(unix)]
+    fn proxy_plan() -> yerd_core::network::ChildEnvPlan {
+        yerd_core::network::ChildEnvPlan {
+            set: vec![(
+                "https_proxy".to_owned(),
+                "http://proxy.test:3128".to_owned(),
+            )],
+            remove: Vec::new(),
+        }
+    }
+
+    #[cfg(unix)]
+    async fn collect(mut rx: tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<String> {
+        let mut lines = Vec::new();
+        while let Some(line) = rx.recv().await {
+            lines.push(line);
+        }
+        lines
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn update_toolchain_runs_rustup_update() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let log = tmp.path().join("log");
+        std::fs::create_dir_all(&log).unwrap();
+        let rustup = cargo_bin_dir(&home).join("rustup");
+        executable(&rustup, &recording_rustup(&log, 0));
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        update_toolchain(&rustup, Some(&home), &proxy_plan(), Some(&tx))
+            .await
+            .unwrap();
+        drop(tx);
+        let lines = collect(rx).await;
+        let read = |name: &str| std::fs::read_to_string(log.join(name)).unwrap();
+        assert_eq!(read("args"), "update stable --no-self-update\n");
+        assert_eq!(read("proxy").trim(), "http://proxy.test:3128");
+        assert_eq!(read("cargo_home").trim(), "unset");
+        assert_eq!(read("pwd").trim(), "/");
+        for want in [
+            format!(
+                "Updating the stable Rust toolchain with {}…",
+                rustup.display()
+            ),
+            "info: syncing channel updates for stable".to_owned(),
+            "update note".to_owned(),
+        ] {
+            assert!(lines.contains(&want), "{want}: {lines:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn update_toolchain_failure() {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = tmp.path().join("log");
+        std::fs::create_dir_all(&log).unwrap();
+        let rustup = tmp.path().join("bin").join("rustup");
+        executable(&rustup, &recording_rustup(&log, 1));
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let result = update_toolchain(&rustup, None, &proxy_plan(), Some(&tx)).await;
+        drop(tx);
+        assert!(matches!(result, Err(ToolError::Download(_))), "{result:?}");
+        let lines = collect(rx).await;
+        assert!(lines.iter().any(|l| l == "update note"), "{lines:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn install_in_updates_an_existing_rustup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = crate::test_support::dirs_in(tmp.path());
+        let home = tmp.path().join("home");
+        let log = tmp.path().join("log");
+        std::fs::create_dir_all(&log).unwrap();
+        let bin = cargo_bin_dir(&home);
+        executable(&bin.join("rustup"), &recording_rustup(&log, 0));
+        executable(
+            &bin.join("cargo"),
+            "#!/bin/sh\necho 'cargo 1.95.0 (30a34c682 2026-03-25)'\n",
+        );
+        executable(
+            &bin.join("rustc"),
+            "#!/bin/sh\necho 'rustc 1.95.0 (ac68faa20 2026-03-25)'\n",
+        );
+        install_in(
+            "x86_64-unknown-linux-gnu",
+            &home,
+            None,
+            &dirs,
+            &crate::test_support::UrlDl::default(),
+            &proxy_plan(),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(log.join("args")).unwrap(),
+            "update stable --no-self-update\n"
+        );
+        assert!(!dirs.cache.join(INIT_NAME).exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn install_in_runs_rustup_init_without_a_usable_rustup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = crate::test_support::dirs_in(tmp.path());
+        let home = tmp.path().join("home");
+        let log = tmp.path().join("log");
+        std::fs::create_dir_all(&log).unwrap();
+        executable(
+            &cargo_bin_dir(&home).join("rustup"),
+            &recording_rustup(&log, 0),
+        );
+        let result = install_in(
+            "x86_64-unknown-linux-gnu",
+            &home,
+            None,
+            &dirs,
+            &crate::test_support::UrlDl::default(),
+            &proxy_plan(),
+            None,
+        )
+        .await;
+        assert!(matches!(result, Err(ToolError::Download(_))), "{result:?}");
+        assert!(!log.join("args").exists());
     }
 }

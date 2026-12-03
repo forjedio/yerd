@@ -163,26 +163,47 @@ describe("useLaravelRustStarter prerequisites", () => {
     const { starter } = await setup([]);
     expect(starter.ready).toBe(false);
     expect(starter.prereqRows[0]?.blockedReason).toBeUndefined();
+    expect(starter.prereqRows[0]?.actionLabel).toBeUndefined();
     installToolStreamed.mockResolvedValue("job-1");
     pollJobToEnd.mockResolvedValue({ state: "succeeded" });
     await starter.installAll();
     expect(installToolStreamed).toHaveBeenCalledWith("rustup");
   });
 
-  it("is not ready with Rust 1.95 and installs nothing", async () => {
+  it("offers Update Rust for Rust 1.95 and becomes ready after the update", async () => {
     const { starter } = await setup([rustup("1.95.0")]);
     expect(starter.ready).toBe(false);
-    expect(starter.prereqRows[0]?.blockedReason).toBe(
-      "Rust 1.95.0 is older than 1.99: run `rustup update stable`",
-    );
+    const row = starter.prereqRows[0];
+    expect(row?.sub).toBe("Rust 1.95.0 installed, needs 1.99 or newer");
+    expect(row?.actionLabel).toBe("Update Rust");
+    expect(row?.busyLabel).toBe("Updating");
+    expect(row?.blockedReason).toBeUndefined();
+    installToolStreamed.mockResolvedValue("job-1");
+    pollJobToEnd.mockResolvedValue({ state: "succeeded" });
+    listTools.mockResolvedValue([rustup("1.100.1")]);
     await starter.installAll();
-    expect(installToolStreamed).not.toHaveBeenCalled();
+    expect(installToolStreamed).toHaveBeenCalledWith("rustup");
+    expect(starter.ready).toBe(true);
+    expect(starter.prereqRows[0]?.sub).toBe("rustup, Rust 1.99+");
+  });
+
+  it("points at rustup default when Rust is still old after updating stable", async () => {
+    const { starter } = await setup([rustup("1.95.0")]);
+    installToolStreamed.mockResolvedValue("job-1");
+    pollJobToEnd.mockResolvedValue({ state: "succeeded" });
+    await starter.prereqRows[0]?.install();
+    expect(starter.ready).toBe(false);
+    expect(starter.prereqRows[0]?.sub).toBe(
+      "Rust 1.95.0 is still your default after updating stable: run `rustup default stable`",
+    );
+    starter.reset();
+    expect(starter.prereqRows[0]?.sub).toBe("Rust 1.95.0 installed, needs 1.99 or newer");
   });
 
   it("explains a rustup without a default toolchain", async () => {
     const { starter } = await setup([rustup(null)]);
     expect(starter.ready).toBe(false);
-    expect(starter.prereqRows[0]?.blockedReason).toBe(
+    expect(starter.prereqRows[0]?.sub).toBe(
       "rustup has no default toolchain: run `rustup default stable`",
     );
   });

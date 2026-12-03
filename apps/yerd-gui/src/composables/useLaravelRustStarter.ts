@@ -1,4 +1,4 @@
-import { computed, reactive } from "vue";
+import { computed, reactive, ref } from "vue";
 
 import type { SiteBasicsForm } from "@/composables/useSiteBasics";
 import type { StarterContext, StarterModel } from "@/composables/useSiteStarters";
@@ -39,7 +39,8 @@ export function rustAtLeast199(version: string | null | undefined): boolean {
  * CLI (the daemon downloads it on first use), wired to SQLite, PostgreSQL or
  * MySQL. The site runs its own Rust server, so there is no PHP choice; the only
  * prerequisite is rustup with Rust 1.99 or newer, and Node is installed by the
- * job when missing.
+ * job when missing. An older Rust is updated in place with
+ * `rustup update stable`, through the same tool install the daemon runs.
  */
 export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContext) {
   const prereqs = ctx.prereqs;
@@ -51,33 +52,42 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
     () => rustup.value?.components?.find((c) => c.name === "rustc")?.version ?? null,
   );
   const ready = computed(() => hasRustup.value && rustAtLeast199(rustcVersion.value));
+  const needsUpdate = computed(() => hasRustup.value && !ready.value);
+  /** Set once an update succeeded in this dialog, so a Rust still too old points at the default. */
+  const updated = ref(false);
 
-  const blockedReason = computed(() => {
-    if (!hasRustup.value) return undefined;
-    if (!rustcVersion.value) return "rustup has no default toolchain: run `rustup default stable`";
-    if (!rustAtLeast199(rustcVersion.value)) {
-      return `Rust ${rustcVersion.value} is older than 1.99: run \`rustup update stable\``;
+  const sub = computed(() => {
+    const version = rustcVersion.value;
+    if (!hasRustup.value || ready.value) return "rustup, Rust 1.99+";
+    if (!version) return "rustup has no default toolchain: run `rustup default stable`";
+    if (updated.value) {
+      return `Rust ${version} is still your default after updating stable: run \`rustup default stable\``;
     }
-    return undefined;
+    return `Rust ${version} installed, needs 1.99 or newer`;
   });
+
+  /** Installs rustup when it is missing, else updates its stable toolchain. */
+  async function installRust(): Promise<boolean> {
+    const updating = needsUpdate.value;
+    const ok = await prereqs.installTool("rustup", updating ? "Couldn't update Rust" : undefined);
+    if (ok && updating) updated.value = true;
+    return ok && ready.value;
+  }
 
   const prereqRows = computed<PrereqRow[]>(() => [
     {
       id: "rustup",
       label: "Rust",
-      sub: "rustup, Rust 1.99+",
+      sub: sub.value,
       ok: ready.value,
-      install: () => prereqs.installTool("rustup"),
-      blockedReason: blockedReason.value,
+      install: installRust,
+      actionLabel: needsUpdate.value ? "Update Rust" : undefined,
+      busyLabel: needsUpdate.value ? "Updating" : undefined,
     },
   ]);
 
-  /** Installs rustup only when it is missing; an old Rust is the user's to update. */
   function installAll(): Promise<void> {
-    return prereqs.installAll(async () => {
-      if (hasRustup.value) return ready.value;
-      return prereqs.installTool("rustup");
-    });
+    return prereqs.installAll(async () => ready.value || installRust());
   }
 
   const optionsValid = computed(() => APP_NAME.test(basics.name.trim()));
@@ -109,6 +119,7 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
 
   function reset(): void {
     form.database = "sqlite";
+    updated.value = false;
   }
 
   const model: StarterModel = {

@@ -15,7 +15,7 @@
 
 mod composer_project;
 mod laravel;
-mod laravel_cli;
+pub(crate) mod laravel_cli;
 mod laravel_rust;
 mod registration;
 mod wordpress;

@@ -11,6 +11,7 @@ import {
   splitTools,
   statusText,
   toolDescription,
+  updatedVersion,
 } from "./tooling";
 import type { ToolStatus } from "@/ipc/types";
 
@@ -105,6 +106,21 @@ describe("isSelfManaged", () => {
     ["cloudflared", false],
   ])("%s is %s", (id, expected) => {
     expect(isSelfManaged(tool(id, { installed: true }))).toBe(expected);
+  });
+});
+
+describe("updatedVersion", () => {
+  it.each([
+    [
+      tool("rustup", { version: "1.29.0", components: [{ name: "rustc", version: "1.100.1" }] }),
+      "1.100.1",
+    ],
+    [tool("rustup", { version: "1.29.0", components: [{ name: "rustc", version: null }] }), undefined],
+    [tool("rustup", { version: "1.29.0" }), undefined],
+    [tool("composer", { version: "2.8.4" }), "2.8.4"],
+    [tool("composer"), undefined],
+  ])("%j gives %s", (t, expected) => {
+    expect(updatedVersion(t)).toBe(expected);
   });
 });
 

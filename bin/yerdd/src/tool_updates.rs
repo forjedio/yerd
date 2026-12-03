@@ -6,6 +6,9 @@
 //! compare it to what is installed without touching the network. Node is not
 //! cached here: its updates come from `node_updates`. `cloudflared` is a tool
 //! like any other, so `TunnelStatus` reads its entry under its tool id.
+//! rustup has no marker, so it is polled whenever one is found on this
+//! machine, and its entry is the latest stable Rust, compared with the default
+//! `rustc`.
 //!
 //! Notify-only: nothing is installed or updated by the poll.
 
@@ -18,9 +21,20 @@ use crate::tools::Tool;
 /// cache. Uninstalled tools (including a `PATH`-only `cloudflared`) are never
 /// fetched. A failed lookup keeps that tool's previous entry.
 pub async fn poll_and_refresh(state: &DaemonState, dl: &dyn Downloader) {
+    let rustup_present = crate::tools::rustup::present(&state.dirs).await;
+    poll_with(state, dl, rustup_present).await;
+}
+
+/// Injectable core of [`poll_and_refresh`]: rustup is polled only when
+/// `rustup_present`, every other tool when its marker exists.
+async fn poll_with(state: &DaemonState, dl: &dyn Downloader, rustup_present: bool) {
     for tool in Tool::ALL {
-        if tool == Tool::Node || crate::tools::installed_version(&state.dirs, tool, None).is_none()
-        {
+        let polled = match tool {
+            Tool::Node => false,
+            Tool::Rustup => rustup_present,
+            _ => crate::tools::installed_version(&state.dirs, tool, None).is_some(),
+        };
+        if !polled {
             continue;
         }
         match crate::tools::latest(tool, &state.dirs, dl).await {
@@ -61,8 +75,7 @@ pub async fn fill_update_available(state: &DaemonState, tools: &mut [yerd_ipc::T
         status.update_available = if tool == Tool::Node {
             node_update(state, status.version.as_deref()).await
         } else {
-            let installed =
-                crate::tools::comparable_version(&state.dirs, tool, status.version.as_deref());
+            let installed = crate::tools::comparable_version(&state.dirs, tool, status);
             installed
                 .zip(cache.get(tool.id()))
                 .and_then(|(installed, latest)| crate::tools::newer_version(&installed, latest))
@@ -130,7 +143,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         mark_installed(&state, Tool::Composer, "2.8.1");
-        poll_and_refresh(&state, &online()).await;
+        poll_with(&state, &online(), false).await;
 
         assert_eq!(cached(&state, "composer").await.as_deref(), Some("2.8.12"));
         assert_eq!(cached(&state, "laravel").await, None);
@@ -154,7 +167,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         mark_installed(&state, Tool::Laravel, "installed");
-        poll_and_refresh(&state, &online()).await;
+        poll_with(&state, &online(), false).await;
         assert_eq!(
             by_id(&listed(&state).await, "laravel").update_available,
             None
@@ -186,8 +199,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         mark_installed(&state, Tool::Composer, "2.8.1");
-        poll_and_refresh(&state, &online()).await;
-        poll_and_refresh(&state, &UrlDl::default()).await;
+        poll_with(&state, &online(), false).await;
+        poll_with(&state, &UrlDl::default(), false).await;
         assert_eq!(cached(&state, "composer").await.as_deref(), Some("2.8.12"));
         assert_eq!(
             by_id(&listed(&state).await, "composer")
@@ -202,7 +215,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         crate::tools::cloudflared::install_binary_for_test(&state.dirs, "2024.6.1", b"bin");
-        poll_and_refresh(&state, &online()).await;
+        poll_with(&state, &online(), false).await;
         assert_eq!(
             cached(&state, "cloudflared").await.as_deref(),
             Some("2025.11.1")
@@ -223,7 +236,7 @@ mod tests {
         let state = state_in(tmp.path());
         mark_installed(&state, Tool::Ngrok, "3.39.12");
         mark_installed(&state, Tool::Zrok, "v2.0.10");
-        poll_and_refresh(&state, &online()).await;
+        poll_with(&state, &online(), false).await;
         let tools = listed(&state).await;
         for (id, want) in [("ngrok", "3.39.13"), ("zrok", "v2.0.11")] {
             assert_eq!(cached(&state, id).await.as_deref(), Some(want), "{id}");
@@ -239,9 +252,72 @@ mod tests {
     async fn no_managed_cloudflared_is_never_fetched() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        poll_and_refresh(&state, &online()).await;
+        poll_with(&state, &online(), false).await;
         assert_eq!(cached(&state, "cloudflared").await, None);
         let status = crate::tunnel::cloudflared_status(&state).await;
         assert_eq!(status.update_available, None);
+    }
+
+    fn rustup_status(rustc: Option<&str>) -> yerd_ipc::ToolStatus {
+        yerd_ipc::ToolStatus {
+            id: "rustup".to_owned(),
+            display_name: "rustup".to_owned(),
+            installed: true,
+            version: Some("1.29.0".to_owned()),
+            binaries: vec!["rustup".to_owned()],
+            external: false,
+            external_path: None,
+            update_available: None,
+            components: vec![yerd_ipc::ToolComponent {
+                name: "rustc".to_owned(),
+                version: rustc.map(str::to_owned),
+            }],
+        }
+    }
+
+    async fn rustup_update(state: &DaemonState, rustc: Option<&str>) -> Option<String> {
+        let mut tools = vec![rustup_status(rustc)];
+        fill_update_available(state, &mut tools).await;
+        tools.into_iter().next().and_then(|t| t.update_available)
+    }
+
+    #[tokio::test]
+    async fn rustup_reports_a_newer_stable_rust() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = online().with(
+            crate::tools::rustup::CHANNEL_URL,
+            crate::tools::rustup::CHANNEL_FIXTURE,
+        );
+        poll_with(&state, &dl, true).await;
+        assert_eq!(cached(&state, "rustup").await.as_deref(), Some("1.100.1"));
+        let cases = [
+            (Some("1.95.0"), Some("1.100.1")),
+            (Some("1.100.1"), None),
+            (Some("1.101.0-nightly"), None),
+            (None, None),
+        ];
+        for (rustc, want) in cases {
+            assert_eq!(
+                rustup_update(&state, rustc).await.as_deref(),
+                want,
+                "{rustc:?}"
+            );
+        }
+
+        poll_with(&state, &UrlDl::default(), true).await;
+        assert_eq!(cached(&state, "rustup").await.as_deref(), Some("1.100.1"));
+    }
+
+    #[tokio::test]
+    async fn absent_rustup_is_never_fetched() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = online().with(
+            crate::tools::rustup::CHANNEL_URL,
+            crate::tools::rustup::CHANNEL_FIXTURE,
+        );
+        poll_with(&state, &dl, false).await;
+        assert_eq!(cached(&state, "rustup").await, None);
     }
 }

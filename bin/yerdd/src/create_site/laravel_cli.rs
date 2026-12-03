@@ -209,8 +209,9 @@ async fn probe(bin: &Path, proxy_plan: &yerd_core::network::ChildEnvPlan) -> Res
 /// Spawn `cmd`, retrying while Linux reports `ETXTBSY`. The CLI is run
 /// straight after it is written, and a fork on another daemon thread can
 /// briefly inherit the writer's fd until that child execs; the same race
-/// `yerd_supervise` handles for site processes.
-async fn spawn_retrying_busy(
+/// `yerd_supervise` handles for site processes. `rustup-init` is run the same
+/// way, see [`crate::tools::rustup`].
+pub(crate) async fn spawn_retrying_busy(
     cmd: &mut tokio::process::Command,
 ) -> std::io::Result<tokio::process::Child> {
     const ATTEMPTS: u32 = 20;

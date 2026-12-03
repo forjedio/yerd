@@ -11,8 +11,9 @@
 //! resolution bits are inline + unit-tested. The Laravel installer and WP-CLI
 //! are instead Composer packages, built via the managed Composer (see
 //! `laravel`/`wp_cli`). rustup is the exception to the marker model: it lives
-//! in `~/.cargo`, is detected rather than tracked (see `rustup`), and Yerd
-//! never uninstalls or updates it.
+//! in `~/.cargo` and is detected rather than tracked (see `rustup`). Yerd
+//! never uninstalls it, and installing it when it is already there updates its
+//! stable toolchain instead.
 
 pub mod bun;
 pub mod cloudflared;
@@ -63,7 +64,8 @@ pub enum Tool {
     Zrok,
     /// rustup - the Rust toolchain installer, providing `cargo` and `rustc`.
     /// It lives in `~/.cargo`, is detected rather than marker-tracked, and is
-    /// never uninstalled or updated by Yerd.
+    /// never uninstalled by Yerd. Installing it when a usable one is already
+    /// there runs `rustup update stable` instead.
     Rustup,
 }
 
@@ -325,15 +327,15 @@ pub(crate) async fn fetch_packagist_latest(
 }
 
 /// The latest published version of `tool`, for the notify-only update poll.
-/// `Ok(None)` for Node, whose updates `node_updates` already tracks, and for
-/// rustup, which Yerd never updates. Installs nothing.
+/// `Ok(None)` for Node, whose updates `node_updates` already tracks. For
+/// rustup it is the latest stable Rust. Installs nothing.
 pub(crate) async fn latest(
     tool: Tool,
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
 ) -> Result<Option<String>, ToolError> {
     let version = match tool {
-        Tool::Node | Tool::Rustup => return Ok(None),
+        Tool::Node => return Ok(None),
         Tool::Composer => composer::latest(dirs, dl).await?,
         Tool::Bun => bun::latest(dl).await?,
         Tool::Pnpm => pnpm::latest(dl).await?,
@@ -342,21 +344,28 @@ pub(crate) async fn latest(
         Tool::Cloudflared => cloudflared::latest(dl).await?,
         Tool::Ngrok => ngrok::latest(dl).await?,
         Tool::Zrok => zrok::latest(dl).await?,
+        Tool::Rustup => rustup::latest(dl).await?,
     };
     Ok(Some(version))
 }
 
 /// The installed version to compare against the latest one. The Laravel
 /// installer's marker is always `installed`, so its real version comes from
-/// Composer's `installed.php`; every other tool uses its marker.
+/// Composer's `installed.php`. rustup is compared by its default `rustc`, the
+/// Rust version, not by rustup's own. Every other tool uses its marker.
 pub(crate) fn comparable_version(
     dirs: &PlatformDirs,
     tool: Tool,
-    marker: Option<&str>,
+    status: &ToolStatus,
 ) -> Option<String> {
     match tool {
         Tool::Laravel => laravel::installed_installer_version(dirs),
-        _ => marker.map(str::to_owned),
+        Tool::Rustup => status
+            .components
+            .iter()
+            .find(|c| c.name == "rustc")
+            .and_then(|c| c.version.clone()),
+        _ => status.version.clone(),
     }
 }
 
@@ -376,7 +385,8 @@ fn note(progress: Option<&ProgressTx>, msg: impl Into<String>) {
 /// When `progress` is set, coarse status (and, for the Laravel installer, the
 /// live Composer output) is streamed to it. `proxy_env` is applied to the
 /// Composer subprocess that builds the Laravel installer and WP-CLI, and to
-/// `rustup-init`.
+/// `rustup-init` or `rustup update`. For rustup already on this machine this
+/// updates its stable toolchain, see [`rustup::install`].
 pub async fn install(
     tool: Tool,
     dirs: &PlatformDirs,
@@ -887,7 +897,8 @@ mod tests {
             .with(
                 "https://api.github.com/repos/openziti/zrok/releases?per_page=30",
                 zrok::RELEASES_FIXTURE,
-            );
+            )
+            .with(rustup::CHANNEL_URL, rustup::CHANNEL_FIXTURE);
         let cases: &[(Tool, Option<&str>)] = &[
             (Tool::Composer, Some("2.8.12")),
             (Tool::Bun, Some("v1.3.15")),
@@ -897,7 +908,7 @@ mod tests {
             (Tool::Ngrok, Some("3.39.13")),
             (Tool::Zrok, Some("v2.0.11")),
             (Tool::Node, None),
-            (Tool::Rustup, None),
+            (Tool::Rustup, Some("1.100.1")),
         ];
         for (tool, want) in cases {
             assert_eq!(
