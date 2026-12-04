@@ -725,7 +725,7 @@ where
         let dirs = self.shared.launch_dirs()?;
         self.shared
             .go_preflight
-            .block_reason(&dirs, &self.spec.root)
+            .block_reason(&dirs, &self.work_dir())
             .await
     }
 

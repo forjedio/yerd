@@ -12,9 +12,10 @@ the official tools, then park or link its folder.
 ## Detection
 
 A parked or linked folder is a Laravel Go site when its root `go.mod` requires
-`go.laravel.com`, in a single-line `require` or a `require ( ... )` block. A
-module that only starts with that path (such as `go.laravel.com/inertia`), a
-`replace` line, or a `go.work` workspace doesn't count. Yerd labels the site
+`go.laravel.com`, or a major version of it such as `go.laravel.com/v2`, in a
+single-line `require` or a `require ( ... )` block. Another module under that
+path (such as `go.laravel.com/inertia`), a `replace` line, or a `go.work`
+workspace doesn't count. Yerd labels the site
 **Laravel Go** in the desktop app and `laravel-go` in the PHP column of
 `yerd sites`, and never serves it with PHP. A new folder in a parked directory
 is picked up as soon as it appears, and editing `go.mod` is noticed on the next

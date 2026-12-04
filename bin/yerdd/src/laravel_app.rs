@@ -224,16 +224,17 @@ fn drop_other_framework(cfg: &mut Config, linked: bool, key: &str, framework: Ap
     if kept.len() == entry.set.processes().len() {
         return;
     }
-    if kept.is_empty() {
-        map.remove(key);
-        return;
-    }
     match yerd_core::site_process::SiteProcessSet::new(
         entry.set.idle_timeout_minutes(),
         entry.set.wake_on_shared(),
         kept,
     ) {
-        Ok(set) => entry.set = set,
+        Ok(set) => {
+            entry.set = set;
+            if entry.is_empty() {
+                map.remove(key);
+            }
+        }
         Err(e) => tracing::warn!(
             key = %key,
             error = %e,
@@ -734,6 +735,14 @@ mod tests {
         let mut cfg = Config::default();
         assert!(!reconcile_ports(&mut cfg, &r, &frameworks(&["app"], &[]), |_| true).is_empty());
         let rust_port = cfg.laravel_rust.parked["/parked/app"];
+        let entry = cfg.site_processes.parked.get_mut("/parked/app").unwrap();
+        entry.set = yerd_core::site_process::SiteProcessSet::new(
+            Some(45),
+            Some(true),
+            entry.set.processes().to_vec(),
+        )
+        .unwrap();
+        entry.project_trust = Some("sha256:abc".to_owned());
 
         let go: FrameworkSites = [("app".to_owned(), SiteFramework::LaravelGo)]
             .into_iter()
@@ -743,8 +752,12 @@ mod tests {
         assert!(cfg.laravel_rust.parked.is_empty());
         let go_port = cfg.laravel_go.parked["/parked/app"];
         assert_ne!(go_port, rust_port);
-        let set = &cfg.site_processes.parked["/parked/app"].set;
-        let managed: Vec<_> = set
+        let entry = &cfg.site_processes.parked["/parked/app"];
+        assert_eq!(entry.project_trust.as_deref(), Some("sha256:abc"));
+        assert_eq!(entry.set.idle_timeout_minutes(), Some(45));
+        assert_eq!(entry.set.wake_on_shared(), Some(true));
+        let managed: Vec<_> = entry
+            .set
             .processes()
             .iter()
             .filter_map(app::managed_server_of)
