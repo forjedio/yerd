@@ -6196,6 +6196,35 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert_eq!(status.binaries, vec!["go", "gofmt"]);
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn install_laravel_cli_through_the_dispatch_reinstalls_and_lists_no_commands() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl =
+            crate::tools::laravel_cli::fixtures::online("#!/bin/sh\necho 'Laravel CLI 0.5.0'\n");
+        let tool = crate::tools::Tool::parse("laravel-cli").unwrap();
+        for _ in 0..2 {
+            assert!(matches!(
+                install_tool_with(tool, &state, &dl).await,
+                Response::Ok
+            ));
+        }
+        let status = crate::tools::list_status(&state.dirs, None)
+            .into_iter()
+            .find(|t| t.id == "laravel-cli")
+            .unwrap();
+        assert!(status.installed);
+        assert_eq!(status.version.as_deref(), Some("0.5.0"));
+        assert!(status.binaries.is_empty());
+        assert!(!status.external);
+        assert!(!tool.accepts_external());
+        assert!(crate::tools::laravel_cli::bin_path(&state.dirs).is_file());
+        assert!(
+            std::fs::symlink_metadata(crate::tools::bin_dir(&state.dirs).join("laravel")).is_err()
+        );
+    }
+
     #[tokio::test]
     async fn uninstall_rustup_is_refused_with_not_found() {
         let tmp = tempfile::tempdir().unwrap();

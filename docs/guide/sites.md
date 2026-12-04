@@ -76,15 +76,16 @@ Beyond registering folders you already have, the app can **scaffold a brand-new 
 
 **Project** asks for:
 
-- **Start from** - **Laravel**, **Laravel Rust**, **WordPress** or **Slim**, or **Another starter** (CodeIgniter, CakePHP) from a searchable list. **Existing folder** links a folder you already have instead. Switching starters keeps everything else you've typed.
+- **Start from** - **Laravel** (PHP, Rust or Go), **WordPress** or **Slim**, or **Another starter** (CodeIgniter, CakePHP) from a searchable list. **Existing folder** links a folder you already have instead. Switching starters keeps everything else you've typed.
+- **Language** - shown under the tiles when **Laravel** is picked: **PHP** (the default), **Rust** for a [Laravel Rust](#laravel-rust) app or **Go** for a [Laravel Go](#laravel-go) app. Clicking the Laravel tile again keeps your choice; coming back to it from another starter picks PHP.
 - **Project name** - the site is served at `<name>.test`; the line under it shows the URL and the folder that will be created. A name an existing site already uses (linked or parked, in any letter case) is refused.
 - **Location** - pick the parent folder. If it's a [parked](#parking-a-directory) root the new site is served automatically; **Choose another folder…** picks any other folder, and the site is [linked](#linking-a-directory) there under the project name.
-- **PHP version** - the version the site (and the installer) runs on. Only versions the starter supports are offered. Laravel Rust has no PHP picker, since the app runs its own server.
+- **PHP version** - the version the site (and the installer) runs on. Only versions the starter supports are offered. Laravel Rust and Laravel Go have no PHP picker, since the app runs its own server.
 - **HTTPS** - serve it over TLS from day one (you can toggle this later too).
 
 <ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="The New site dialog's Project step with Laravel selected, the project name storefront, the ~/Sites location, PHP 8.4 and HTTPS on" />
 
-**Next** checks the starter's toolchain. If something is missing, a **Missing tools** step lists each tool and **Install missing tools** installs them (once, without touching your shell profile; rustup, needed for Laravel Rust, is the exception and adds `~/.cargo/bin` to it), then continues to **Options**. Tools you already have [installed externally](./tooling#external-tools), such as a global Composer, count.
+**Next** checks the starter's toolchain. If something is missing, a **Missing tools** step lists each tool and **Install missing tools** installs them (once, without touching your shell profile; rustup, needed for Laravel Rust, is the exception and adds `~/.cargo/bin` to it). For Laravel Go it lists Go, offering **Install Go**, or **Update Go** when Yerd's Go is older than 1.27, and **Update Laravel CLI** when the installed Laravel CLI is older than 0.5.0, then continues to **Options**. Tools you already have [installed externally](./tooling#external-tools), such as a global Composer, count.
 
 **Create site** switches the dialog to a progress view: each phase ticks off with the installer's latest output under the running one, and **Hide log** / **Show log** toggles the full log. You can close the dialog, or leave the Sites page, while it runs - creation keeps going in the background, shows in the sidebar's activity indicator, and a notification announces when it finishes or fails - and reopening **New site** shows its progress. Only one site is created at a time. Likewise, closing the dialog while **Install missing tools** runs leaves the install going, and reopening shows it. When it's done, the dialog shows the URL and a summary, with **Open in editor**, **Finder** and **Open site**. If it fails, **Back** returns to Options with your choices kept.
 
@@ -144,11 +145,19 @@ Yerd provisions the database as part of creating the site, installing/starting t
 Creating a Laravel Rust site needs **rustup** with **Rust 1.99 or newer**. Yerd installs Node when it's missing and downloads the Laravel CLI on first use.
 :::
 
-Pick **Laravel Rust** under **Start from**. The Project step drops the PHP picker, since the app runs its own server, and the name must start with a letter and use only letters, digits and `-`.
+Pick **Laravel** under **Start from**, then **Rust** under **Language**. The Project step drops the PHP picker, since the app runs its own server, and the name must start with a letter and use only letters, digits and `-`.
 
 <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel Rust tile selected, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
 
 **Options** for Laravel Rust is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**, the last two using Yerd's service and a database named after the site. The phases are **Preflight → Provisioning database** (PostgreSQL and MySQL only) **→ Scaffolding → Configuring → Migrating → Registering with Yerd → Ready**. The full walkthrough, with what each step does, is in [Create a new Laravel Rust site](./laravel-rust#create-a-new-laravel-rust-site).
+
+### Laravel Go
+
+::: tip Prerequisites
+Creating a Laravel Go site needs **Go 1.27 or newer** and, once one is installed, a **Laravel CLI** of 0.5.0 or newer. Yerd installs Node when it's missing and downloads the latest Laravel CLI on first use.
+:::
+
+Pick **Laravel** under **Start from**, then **Go** under **Language**. As for Laravel Rust, there is no PHP picker, and the name must start with a letter and use only letters, digits and `-`. **Options** is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**. The full walkthrough is in [Create a new Laravel Go site](./laravel-go#create-a-new-laravel-go-site).
 
 ### CodeIgniter, CakePHP and Slim
 

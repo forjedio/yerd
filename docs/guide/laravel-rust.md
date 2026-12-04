@@ -31,7 +31,8 @@ starts the app (see [Running the app](#running-the-app)).
 
 ### In the desktop app
 
-1. On the **Sites** page, click **New site** and pick the **Laravel Rust** tile.
+1. On the **Sites** page, click **New site**, pick the **Laravel** tile, then
+   **Rust** under **Language**.
    Type the **Project name**: it must start with a letter and use only letters,
    digits and `-`. There is no PHP picker, since the app runs its own server.
    Choose the **Location** and whether to serve it over **HTTPS**, then

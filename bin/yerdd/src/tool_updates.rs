@@ -271,6 +271,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn managed_laravel_cli_reports_a_newer_release() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        mark_installed(&state, Tool::LaravelCli, "0.4.2");
+        let dl = online().with(
+            crate::tools::laravel_cli::fixtures::LATEST_URL,
+            &crate::tools::laravel_cli::fixtures::release("v0.5.0", None),
+        );
+        poll_and_refresh(&state, &dl).await;
+        assert_eq!(
+            cached(&state, "laravel-cli").await.as_deref(),
+            Some("0.5.0")
+        );
+        assert_eq!(
+            by_id(&listed(&state).await, "laravel-cli")
+                .update_available
+                .as_deref(),
+            Some("0.5.0")
+        );
+
+        mark_installed(&state, Tool::LaravelCli, "0.5.0");
+        assert_eq!(
+            by_id(&listed(&state).await, "laravel-cli").update_available,
+            None
+        );
+    }
+
+    #[tokio::test]
     async fn no_managed_cloudflared_is_never_fetched() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());

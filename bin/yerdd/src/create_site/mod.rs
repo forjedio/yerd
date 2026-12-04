@@ -1,5 +1,5 @@
 //! `CreateSite` - scaffold a new project (`laravel new`, `laravel new --rust`,
-//! WP-CLI or `composer create-project`) then register it.
+//! `laravel new --go`, WP-CLI or `composer create-project`) then register it.
 //!
 //! Scaffolding runs far longer than one request/response round-trip and streams
 //! output, so this runs as a background [job](crate::jobs): [`start`] spawns the
@@ -9,13 +9,14 @@
 //! This module holds the framework-agnostic job orchestration (name
 //! reservation, the per-job scratch dir, `JobRegistry` wiring, the streamed-
 //! process runner, registration); [`laravel`], [`wordpress`],
-//! [`composer_project`] and [`laravel_rust`] hold each framework's own
-//! scaffolding body, dispatched on `spec.framework` from [`run_inner`].
-//! [`laravel_cli`] fetches the pinned Laravel CLI the Laravel Rust body runs.
+//! [`composer_project`], [`laravel_rust`] and [`laravel_go`] hold each
+//! framework's own scaffolding body, dispatched on `spec.framework` from
+//! [`run_inner`]. The Laravel Rust and Laravel Go bodies run the managed
+//! Laravel CLI ([`crate::tools::laravel_cli`]).
 
 mod composer_project;
 mod laravel;
-mod laravel_cli;
+mod laravel_go;
 mod laravel_rust;
 mod registration;
 mod wordpress;
@@ -45,6 +46,7 @@ pub async fn start(spec: CreateSiteSpec, state: Arc<DaemonState>) -> Response {
     match &spec.framework {
         Framework::Laravel { .. }
         | Framework::LaravelRust { .. }
+        | Framework::LaravelGo { .. }
         | Framework::Wordpress { .. }
         | Framework::Codeigniter
         | Framework::Cakephp
@@ -133,6 +135,9 @@ async fn run_inner(
         }
         Framework::LaravelRust { options } => {
             laravel_rust::run(id, name, spec, options, job_dir, state, cancel_rx).await
+        }
+        Framework::LaravelGo { options } => {
+            laravel_go::run(id, name, spec, options, job_dir, state, cancel_rx).await
         }
         framework => match composer_project::Template::from_framework(framework) {
             Some(template) => {

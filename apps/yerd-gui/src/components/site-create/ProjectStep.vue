@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   ChevronsUpDown,
-  Cog,
   Feather,
   Folder,
   FolderInput,
@@ -17,7 +16,12 @@ import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import Select from "@/components/ui/Select.vue";
 import SuffixInput from "@/components/ui/SuffixInput.vue";
 import Switch from "@/components/ui/Switch.vue";
-import type { ActiveStarter, StarterId } from "@/composables/useSiteStarters";
+import {
+  isLaravelStarter,
+  LARAVEL_LANGUAGES,
+  type ActiveStarter,
+  type StarterId,
+} from "@/composables/useSiteStarters";
 import { pickDirectory } from "@/ipc/client";
 import { comparePhpVersions } from "@/lib/phpVersion";
 import { tildify } from "@/lib/sites";
@@ -55,14 +59,7 @@ const php = defineModel<string>("php", { required: true });
 const secure = defineModel<boolean>("secure", { required: true });
 
 const TILES: { id: StarterId; label: string; hint: string; icon: Component; tone: string }[] = [
-  { id: "laravel", label: "Laravel", hint: "Kits, auth, Pest", icon: Rocket, tone: "bg-red-500/15 text-red-500" },
-  {
-    id: "laravel_rust",
-    label: "Laravel Rust",
-    hint: "laravel new --rust",
-    icon: Cog,
-    tone: "bg-orange-500/15 text-orange-500",
-  },
+  { id: "laravel", label: "Laravel", hint: "PHP, Rust or Go", icon: Rocket, tone: "bg-red-500/15 text-red-500" },
   {
     id: "wordpress",
     label: "WordPress",
@@ -72,6 +69,26 @@ const TILES: { id: StarterId; label: string; hint: string; icon: Component; tone
   },
   { id: "slim", label: "Slim", hint: "Micro framework", icon: Feather, tone: "bg-green-500/15 text-green-500" },
 ];
+
+const laravelPicked = computed(() => isLaravelStarter(starter.value));
+
+/** The Laravel tile stands for all three languages, so it is pressed for any of them. */
+function pressed(id: StarterId): boolean {
+  return id === "laravel" ? laravelPicked.value : starter.value === id;
+}
+
+/** Clicking the Laravel tile keeps the language already chosen; from elsewhere it picks PHP. */
+function pick(id: StarterId): void {
+  if (id === "laravel" && laravelPicked.value) return;
+  starter.value = id;
+}
+
+const languageOptions = LARAVEL_LANGUAGES.map((l) => ({ value: l.value, label: l.label }));
+
+function setLanguage(v: string): void {
+  const language = LARAVEL_LANGUAGES.find((l) => l.value === v);
+  if (language) starter.value = language.value;
+}
 
 /** Above this many versions the segmented control would overflow its column. */
 const SEGMENTED_MAX = 6;
@@ -116,20 +133,20 @@ async function changeLocation(value: string): Promise<void> {
 <template>
   <div>
     <h3 class="text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">Start from</h3>
-    <div class="mt-2.5 grid grid-cols-4 gap-2.5">
+    <div class="mt-2.5 grid grid-cols-3 gap-2.5">
       <button
         v-for="t in TILES"
         :key="t.id"
         type="button"
         :data-starter="t.id"
-        :aria-pressed="starter === t.id"
+        :aria-pressed="pressed(t.id)"
         :class="
           cn(
             'flex min-w-0 flex-col items-start gap-2 rounded-[10px] border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-            starter === t.id ? 'border-brand bg-brand/10 ring-1 ring-brand' : 'bg-background hover:border-brand/40',
+            pressed(t.id) ? 'border-brand bg-brand/10 ring-1 ring-brand' : 'bg-background hover:border-brand/40',
           )
         "
-        @click="starter = t.id"
+        @click="pick(t.id)"
       >
         <span :class="cn('flex size-7 shrink-0 items-center justify-center rounded-lg', t.tone)">
           <component :is="t.icon" class="size-4" aria-hidden="true" />
@@ -139,6 +156,19 @@ async function changeLocation(value: string): Promise<void> {
           <span class="block truncate text-[11px] text-muted-foreground">{{ t.hint }}</span>
         </span>
       </button>
+    </div>
+    <div
+      v-if="laravelPicked"
+      class="mt-2.5 flex items-center gap-3"
+      data-testid="ns-laravel-language"
+    >
+      <p class="text-[13px] font-semibold">Language</p>
+      <SegmentedControl
+        :model-value="starter"
+        :options="languageOptions"
+        aria-label="Laravel language"
+        @update:model-value="setLanguage"
+      />
     </div>
     <div class="mt-2.5 grid grid-cols-3 gap-2.5">
       <div class="col-span-2 min-w-0">
