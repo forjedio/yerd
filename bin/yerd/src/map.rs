@@ -1152,6 +1152,67 @@ pub(crate) fn license_notice(cmd: &Command) -> Option<&'static str> {
         .and_then(|d| d.license_notice())
 }
 
+/// Whether `service change-version` on `service` needs the version it replaces
+/// to word its note: engines whose data lives per release line.
+#[must_use]
+pub(crate) fn change_version_needs_previous(service: &str) -> bool {
+    yerd_services::ServiceRegistry::builtin()
+        .get(service)
+        .is_some_and(|d| d.datadir_scope() == yerd_services::DatadirScope::ReleaseLine)
+}
+
+/// The version a `service change-version` replaces, read from a
+/// `ListServices` reply: the selected version, else the newest installed.
+#[must_use]
+pub(crate) fn current_service_version(resp: &Response, service: &str) -> Option<String> {
+    let Response::Services { services } = resp else {
+        return None;
+    };
+    let status = services.iter().find(|s| s.service == service)?;
+    status.selected_version.clone().or_else(|| {
+        status
+            .installed_versions
+            .iter()
+            .filter_map(|v| v.parse::<yerd_services::ServiceVersion>().ok())
+            .max()
+            .map(|v| v.as_str().to_owned())
+    })
+}
+
+/// The note printed after a successful `service change-version` of `service`
+/// from `previous` to `target`: Meilisearch's index warning, or, for an engine
+/// with a data directory per release line, where the old line's data went when
+/// the switch crosses lines. `None` when there is nothing to say.
+#[must_use]
+pub(crate) fn change_version_note(
+    service: &str,
+    previous: Option<&str>,
+    target: &str,
+) -> Option<String> {
+    if service == "meilisearch" {
+        return Some(
+            "warning: Meilisearch indexes do not transfer between versions; \
+             rebuild them with Laravel Scout (scout:sync-index-settings and scout:import). \
+             The previous version's data is retained until uninstall --purge."
+                .to_owned(),
+        );
+    }
+    if !change_version_needs_previous(service) {
+        return None;
+    }
+    let def = yerd_services::ServiceRegistry::builtin().get(service)?;
+    let old: yerd_services::ServiceVersion = previous?.parse().ok()?;
+    let new: yerd_services::ServiceVersion = target.parse().ok()?;
+    let (old, new) = (old.release_line(), new.release_line());
+    (old != new).then(|| {
+        format!(
+            "note: {name} {new} starts with an empty data directory; your {old} data stays in \
+             data-{old} and comes back if you switch back to {old}.",
+            name = def.display_name()
+        )
+    })
+}
+
 /// The request for a token-taking tunnel action given its token, whether it
 /// came from argv or stdin.
 ///
@@ -6895,6 +6956,105 @@ mod tests {
         )
         .stdout
         .contains("redis\tfailed"));
+    }
+
+    #[test]
+    fn change_version_note_per_engine() {
+        let cases: &[(&str, Option<&str>, &str, Option<&str>)] = &[
+            (
+                "mongodb",
+                Some("8.0.38"),
+                "8.2.1",
+                Some(
+                    "note: MongoDB 8.2 starts with an empty data directory; your 8.0 data stays \
+                     in data-8.0 and comes back if you switch back to 8.0.",
+                ),
+            ),
+            (
+                "mongodb",
+                Some("8.2.1"),
+                "7.0.48",
+                Some(
+                    "note: MongoDB 7.0 starts with an empty data directory; your 8.2 data stays \
+                     in data-8.2 and comes back if you switch back to 8.2.",
+                ),
+            ),
+            ("mongodb", Some("8.0.38"), "8.0.40", None),
+            ("mongodb", None, "8.2.1", None),
+            ("mongodb", Some("not a version!"), "8.2.1", None),
+            ("postgres", Some("17.6"), "18.4", None),
+            ("redis", Some("7.4.0"), "8.0.0", None),
+        ];
+        for (service, previous, target, want) in cases {
+            assert_eq!(
+                change_version_note(service, *previous, target).as_deref(),
+                *want,
+                "{service} {previous:?} -> {target}"
+            );
+        }
+        assert!(change_version_note("meilisearch", None, "1.11.0")
+            .unwrap()
+            .contains("Meilisearch indexes do not transfer"));
+    }
+
+    #[test]
+    fn change_version_needs_previous_only_for_release_line_engines() {
+        for (service, want) in [
+            ("mongodb", true),
+            ("postgres", false),
+            ("meilisearch", false),
+            ("nope", false),
+        ] {
+            assert_eq!(change_version_needs_previous(service), want, "{service}");
+        }
+    }
+
+    #[test]
+    fn current_service_version_prefers_selected_then_newest_installed() {
+        let status = |installed: &[&str], selected: Option<&str>| {
+            let mut s = service_status(installed.iter().map(|v| (*v).to_owned()).collect());
+            s.service = "mongodb".into();
+            s.selected_version = selected.map(str::to_owned);
+            s
+        };
+        let cases: &[(Response, &str, Option<&str>)] = &[
+            (
+                Response::Services {
+                    services: vec![status(&["8.0.38", "8.2.1"], Some("8.0.38"))],
+                },
+                "mongodb",
+                Some("8.0.38"),
+            ),
+            (
+                Response::Services {
+                    services: vec![status(&["8.0.38", "8.10.1", "8.2.1"], None)],
+                },
+                "mongodb",
+                Some("8.10.1"),
+            ),
+            (
+                Response::Services {
+                    services: vec![status(&[], None)],
+                },
+                "mongodb",
+                None,
+            ),
+            (
+                Response::Services {
+                    services: vec![status(&["8.0.38"], None)],
+                },
+                "redis",
+                None,
+            ),
+            (Response::Ok, "mongodb", None),
+        ];
+        for (resp, service, want) in cases {
+            assert_eq!(
+                current_service_version(resp, service).as_deref(),
+                *want,
+                "{service} {resp:?}"
+            );
+        }
     }
 
     #[test]

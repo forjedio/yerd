@@ -9,7 +9,7 @@
 //! with `crate::network::downloader`, so the outbound proxy applies.
 
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use yerd_php::is_safe_member;
 use yerd_platform::PlatformDirs;
@@ -61,14 +61,16 @@ fn read_os_release() -> Option<OsRelease> {
     None
 }
 
-/// Every `MongoDB` version installable on this host, ascending.
+/// Every `MongoDB` version installable on `host`, ascending.
 ///
 /// # Errors
-/// An unsupported platform, or the feed download failing.
-pub(crate) async fn available(dl: &dyn Downloader) -> Result<Vec<ServiceVersion>, ServiceError> {
-    let host = host()?;
+/// The feed download failing.
+pub(crate) async fn available(
+    dl: &dyn Downloader,
+    host: &MongoHost,
+) -> Result<Vec<ServiceVersion>, ServiceError> {
     let feed = dl.download(MONGODB_FEED_URL).await?;
-    Ok(mongodb::server_versions(&feed, &host))
+    Ok(mongodb::server_versions(&feed, host))
 }
 
 /// Install `MongoDB` `version` for `host` into
@@ -114,8 +116,9 @@ async fn fetch_verified(
 }
 
 /// Download the first of `candidates` (newest first, at most
-/// [`SHELL_ATTEMPTS`]) whose bytes match its published digest. Only a digest
-/// mismatch moves on to the next candidate; any other failure is returned.
+/// [`SHELL_ATTEMPTS`]) whose bytes match its published digest. A digest
+/// mismatch or a failed download moves on to the next candidate; when every
+/// attempt fails, the last error is returned.
 async fn fetch_first_verified<'a>(
     dl: &dyn Downloader,
     candidates: &'a [MongoDownload],
@@ -124,11 +127,10 @@ async fn fetch_first_verified<'a>(
     for candidate in candidates.iter().take(SHELL_ATTEMPTS) {
         match fetch_verified(dl, candidate).await {
             Ok(bytes) => return Ok((candidate, bytes)),
-            Err(e @ ServiceError::Integrity { .. }) => {
-                tracing::warn!(url = %candidate.url, "mongosh digest mismatch, trying an older release");
+            Err(e) => {
+                tracing::warn!(url = %candidate.url, error = %e, "mongosh download failed, trying an older release");
                 last = Some(e);
             }
-            Err(e) => return Err(e),
         }
     }
     match last {
@@ -148,10 +150,11 @@ fn unpack(
     staging: &Path,
     keep: fn(&str) -> bool,
 ) -> Result<(), ServiceError> {
-    let map = |name: &str| {
-        mongodb::strip_archive_root(name)
+    let map = |name: &Path| {
+        name.to_str()
+            .and_then(mongodb::strip_archive_root)
             .filter(|rel| keep(rel))
-            .map(str::to_owned)
+            .map(PathBuf::from)
     };
     match download.kind {
         ArchiveKind::TarGz => extract_tar_gz(bytes, staging, &download.url, &map),
@@ -167,7 +170,7 @@ fn extract_zip(
     zip_bytes: &[u8],
     dest: &Path,
     what: &str,
-    map: &dyn Fn(&str) -> Option<String>,
+    map: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Result<(), ServiceError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes))
         .map_err(|e| extract_msg(what, e.to_string()))?;
@@ -185,10 +188,10 @@ fn extract_zip(
         if !is_safe_member(&name) {
             return Err(extract_msg(what, format!("unsafe archive member {name:?}")));
         }
-        let Some(rel) = map(&name) else {
+        let Some(rel) = map(&enclosed) else {
             continue;
         };
-        if !is_safe_member(&rel) {
+        if !is_safe_member(&rel.to_string_lossy()) {
             return Err(extract_msg(what, format!("unsafe archive member {name:?}")));
         }
         let out = dest.join(&rel);
@@ -496,41 +499,86 @@ mod tests {
         }
     }
 
-    /// MongoDB's feed has published a wrong digest for its newest `mongosh`
-    /// (2.14.3); the install must fall back to the next older release whose
-    /// digest does match, never skip the check.
+    /// A two-release `mongosh` feed: 2.14.3 at [`SHELL_LINUX_URL`] with
+    /// `newest_sha`, then 2.14.2 at [`OLDER_SHELL_URL`] with `older_sha`.
+    fn two_shell_feed(newest_sha: &str, older_sha: &str) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "versions": [
+                {"version": "2.14.3", "downloads": [
+                    {"arch": "x86_64", "distro": "linux",
+                     "archive": {"type": "tgz", "url": SHELL_LINUX_URL, "sha256": newest_sha}}
+                ]},
+                {"version": "2.14.2", "downloads": [
+                    {"arch": "x86_64", "distro": "linux",
+                     "archive": {"type": "tgz", "url": OLDER_SHELL_URL, "sha256": older_sha}}
+                ]}
+            ]
+        }))
+        .unwrap()
+    }
+
+    const OLDER_SHELL_URL: &str =
+        "https://downloads.mongodb.com/compass/mongosh-2.14.2-linux-x64.tgz";
+
+    /// When the newest `mongosh` fails, by a wrong published digest (as
+    /// MongoDB's feed has shipped for 2.14.3) or a failed download, the install
+    /// falls back to the next older release that verifies, never skipping the
+    /// digest check.
     #[tokio::test]
-    async fn a_bad_newest_shell_digest_falls_back_to_an_older_release() {
-        const OLDER_SHELL_URL: &str =
-            "https://downloads.mongodb.com/compass/mongosh-2.14.2-linux-x64.tgz";
+    async fn a_failing_newest_shell_falls_back_to_an_older_release() {
+        let shell = shell_tgz();
+        let good = sha256_hex(&shell);
+        let cases: &[(&str, &str, bool)] = &[
+            ("wrong digest", "00", true),
+            ("download error", good.as_str(), false),
+        ];
+        for (label, newest_sha, newest_served) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let dirs = dirs_in(tmp.path());
+            let mut dl = linux_routes(server_tgz(), shell.clone());
+            dl.routes.insert(
+                MONGOSH_FEED_URL.to_owned(),
+                two_shell_feed(newest_sha, &good),
+            );
+            if !newest_served {
+                dl.routes.remove(SHELL_LINUX_URL);
+            }
+            dl.routes.insert(OLDER_SHELL_URL.to_owned(), shell.clone());
+
+            install(&ver("8.0.38"), &dirs, &dl, &linux_host())
+                .await
+                .unwrap_or_else(|e| panic!("{label}: {e}"));
+
+            let root = version::install_dir(&dirs, SERVICE_ID, &ver("8.0.38"));
+            assert_eq!(
+                std::fs::read(root.join("bin/mongosh")).unwrap(),
+                b"mongosh",
+                "{label}"
+            );
+        }
+    }
+
+    /// When every `mongosh` candidate fails, the last failure is reported and
+    /// nothing is installed.
+    #[tokio::test]
+    async fn every_shell_failing_returns_the_last_error() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
-        let shell = shell_tgz();
-        let mut dl = linux_routes(server_tgz(), shell.clone());
-        dl.routes.insert(
-            MONGOSH_FEED_URL.to_owned(),
-            serde_json::to_vec(&serde_json::json!({
-                "versions": [
-                    {"version": "2.14.3", "downloads": [
-                        {"arch": "x86_64", "distro": "linux",
-                         "archive": {"type": "tgz", "url": SHELL_LINUX_URL, "sha256": "00"}}
-                    ]},
-                    {"version": "2.14.2", "downloads": [
-                        {"arch": "x86_64", "distro": "linux",
-                         "archive": {"type": "tgz", "url": OLDER_SHELL_URL, "sha256": sha256_hex(&shell)}}
-                    ]}
-                ]
-            }))
-            .unwrap(),
-        );
-        dl.routes.insert(OLDER_SHELL_URL.to_owned(), shell);
+        let mut dl = linux_routes(server_tgz(), shell_tgz());
+        dl.routes
+            .insert(MONGOSH_FEED_URL.to_owned(), two_shell_feed("00", "00"));
+        dl.routes.remove(SHELL_LINUX_URL);
+        dl.routes.insert(OLDER_SHELL_URL.to_owned(), shell_tgz());
 
-        install(&ver("8.0.38"), &dirs, &dl, &linux_host())
+        let err = install(&ver("8.0.38"), &dirs, &dl, &linux_host())
             .await
-            .unwrap();
+            .unwrap_err();
 
-        let root = version::install_dir(&dirs, SERVICE_ID, &ver("8.0.38"));
-        assert_eq!(std::fs::read(root.join("bin/mongosh")).unwrap(), b"mongosh");
+        assert!(
+            matches!(&err, ServiceError::Integrity { what, .. } if what == OLDER_SHELL_URL),
+            "expected the older release's digest error, got {err:?}"
+        );
+        assert_nothing_installed(&dirs);
     }
 
     #[tokio::test]

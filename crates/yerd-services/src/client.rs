@@ -32,10 +32,13 @@ const MONGODB_URI_SCHEMES: [&str; 2] = ["mongodb://", "mongodb+srv://"];
 /// Flags that tell `mongosh` where to connect, so the shim adds no `--port`.
 const MONGOSH_TARGET_FLAGS: [&str; 2] = ["--host", "--port"];
 
-/// `mongosh` flags whose next argument is their value (from `mongosh --help`),
-/// so a script, file path or password containing `:` or `/` is never read as a
-/// positional server address.
-const MONGOSH_VALUE_FLAGS: [&str; 25] = [
+/// `mongosh` flags whose next argument is their value (from `mongosh --help`,
+/// plus the deprecated `--ssl*` aliases and other options it accepts but does
+/// not list), so a script, file path or password containing `:` or `/` is
+/// never read as a positional server address. Flags documented only as
+/// `--flag[=value]` (`--json`, `--oidcFlows`, ...) take their value through `=`
+/// and are not listed.
+const MONGOSH_VALUE_FLAGS: &[&str] = &[
     "-f",
     "--file",
     "--eval",
@@ -47,6 +50,7 @@ const MONGOSH_VALUE_FLAGS: [&str; 25] = [
     "--authenticationMechanism",
     "--awsIamSessionToken",
     "--gssapiServiceName",
+    "--gssapiHostName",
     "--sspiHostnameCanonicalization",
     "--sspiRealmOverride",
     "--tlsCertificateKeyFile",
@@ -55,13 +59,28 @@ const MONGOSH_VALUE_FLAGS: [&str; 25] = [
     "--tlsCertificateSelector",
     "--tlsCRLFile",
     "--tlsDisabledProtocols",
+    "--sslPEMKeyFile",
+    "--sslPEMKeyPassword",
+    "--sslCAFile",
+    "--sslCertificateSelector",
+    "--sslCRLFile",
+    "--sslDisabledProtocols",
     "--apiVersion",
     "--awsAccessKeyId",
     "--awsSecretAccessKey",
     "--awsSessionToken",
     "--keyVaultNamespace",
     "--kmsURL",
+    "--cryptSharedLibPath",
+    "--csfleLibraryPath",
+    "--browser",
+    "--db",
+    "--locale",
+    "--jsContext",
 ];
+
+/// File name endings `mongosh` runs as scripts rather than reading as an address.
+const MONGOSH_SCRIPT_SUFFIXES: [&str; 2] = [".js", ".mongodb"];
 
 /// URI schemes libpq accepts as a connection string.
 const POSTGRES_URI_SCHEMES: [&str; 2] = ["postgresql://", "postgres://"];
@@ -192,43 +211,56 @@ pub fn connection_plan(
 }
 
 /// Whether `mongosh` arguments name the server, or ask for no server
-/// (`--nodb`). The value after a [`MONGOSH_VALUE_FLAGS`] flag is skipped, so
-/// `--eval 'db.t.find({a: 1})'` still gets Yerd's port.
+/// (`--nodb`): a `--host`/`--port` flag (bare or `=` form), or a first
+/// positional that is an address. The value after a [`MONGOSH_VALUE_FLAGS`]
+/// flag is skipped, so `--eval 'db.t.find({a: 1})'` still gets Yerd's port,
+/// and script files (`.js`, `.mongodb`) are never addresses.
 fn mongosh_names_target(args: &[OsString]) -> bool {
     let mut after_value_flag = false;
+    let mut first_positional = None;
     for arg in args {
         if after_value_flag {
             after_value_flag = false;
             continue;
         }
-        if arg.to_str() == Some("--nodb") || names_mongosh_target(arg) {
-            return true;
+        let text = arg.to_str();
+        if text.is_some_and(|a| a.starts_with('-')) {
+            if text.is_some_and(|a| a == "--nodb" || is_mongosh_target_flag(a)) {
+                return true;
+            }
+            after_value_flag = text.is_some_and(|a| MONGOSH_VALUE_FLAGS.contains(&a));
+            continue;
         }
-        after_value_flag = arg
-            .to_str()
-            .is_some_and(|a| MONGOSH_VALUE_FLAGS.contains(&a));
+        if text.is_some_and(is_mongosh_script) {
+            continue;
+        }
+        first_positional.get_or_insert(text);
     }
-    false
+    first_positional.flatten().is_some_and(is_mongosh_address)
 }
 
-/// Whether one `mongosh` argument names the server: `--host`/`--port` (bare or
-/// `=` form), a `mongodb://` or `mongodb+srv://` URI, or a positional
-/// `host:port/db` style address (a non-flag argument containing `:` or `/`).
-fn names_mongosh_target(arg: &OsString) -> bool {
-    let Some(arg) = arg.to_str() else {
-        return false;
-    };
-    let flagged = MONGOSH_TARGET_FLAGS.iter().any(|flag| {
+/// `--host`/`--port`, bare or in `=` form.
+fn is_mongosh_target_flag(arg: &str) -> bool {
+    MONGOSH_TARGET_FLAGS.iter().any(|flag| {
         arg == *flag
             || arg
                 .strip_prefix(flag)
                 .is_some_and(|rest| rest.starts_with('='))
-    });
-    let uri = MONGODB_URI_SCHEMES
+    })
+}
+
+fn is_mongosh_script(arg: &str) -> bool {
+    MONGOSH_SCRIPT_SUFFIXES
         .iter()
-        .any(|scheme| arg.starts_with(scheme));
-    let address = !arg.starts_with('-') && arg.contains([':', '/']);
-    flagged || uri || address
+        .any(|suffix| arg.ends_with(suffix))
+}
+
+/// A `mongodb://`/`mongodb+srv://` URI or a `host:port/db` style address.
+fn is_mongosh_address(arg: &str) -> bool {
+    MONGODB_URI_SCHEMES
+        .iter()
+        .any(|scheme| arg.starts_with(scheme))
+        || arg.contains([':', '/'])
 }
 
 /// Whether a Postgres client argument names the server host: `-h`/`--host`, a
@@ -509,6 +541,28 @@ mod tests {
             (27018, &["-p", "pa:ss/word", "app"], p(&["--port", "27018"])),
             (27018, &["--eval", "1", "localhost:27019/app"], vec![]),
             (27018, &["--nodb"], vec![]),
+            (27018, &["scripts/seed.js"], p(&["--port", "27018"])),
+            (27018, &["./seed.js"], p(&["--port", "27018"])),
+            (27018, &["queries/report.mongodb"], p(&["--port", "27018"])),
+            (27018, &["app", "migrations/x.js"], p(&["--port", "27018"])),
+            (
+                27018,
+                &["--cryptSharedLibPath", "/opt/x.so"],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["--sslPEMKeyFile", "/etc/ssl/client.pem", "app"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["--json=relaxed", "app"], p(&["--port", "27018"])),
+            (27018, &["seed.js", "localhost:27019/app"], vec![]),
+            (
+                27018,
+                &["app", "localhost:27019/other"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["app", "--host", "10.0.0.1"], vec![]),
         ];
         for (port, a, want) in cases {
             let plan = connection_plan(

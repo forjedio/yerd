@@ -10,7 +10,7 @@
 //! [`crate::mongodb_install`], which verifies each archive's SHA-256 and reuses
 //! [`place_install`] and [`extract_tar_gz`] here.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use yerd_php::is_safe_member;
 use yerd_supervise::Downloader;
@@ -62,7 +62,7 @@ pub async fn install(
 
     place_install(service_id, version, dirs, |staging| {
         extract_tar_gz(&bytes, staging, &artifact.url, &|name| {
-            Some(name.to_owned())
+            Some(name.to_path_buf())
         })?;
         require_file(staging, &format!("bin/{server_binary}"), &artifact.url)?;
         write_version_marker(staging)
@@ -192,14 +192,15 @@ fn purge_version_datadirs(
 
 /// Unpack a `.tar.gz` into `dest`, rejecting unsafe member names (zip-slip /
 /// traversal / absolute) and preserving Unix permission bits (so the server
-/// binary stays executable). `map` turns each member name into its path under
+/// binary stays executable). `map` turns each member path into its path under
 /// `dest`, or `None` to skip it; the safety check runs on the original name and
-/// again on the mapped one. `what` names the archive in errors.
+/// again on the mapped one. Paths stay [`Path`]s so a non-UTF-8 member name is
+/// unpacked under its own bytes. `what` names the archive in errors.
 pub(crate) fn extract_tar_gz(
     gz_bytes: &[u8],
     dest: &Path,
     what: &str,
-    map: &dyn Fn(&str) -> Option<String>,
+    map: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Result<(), ServiceError> {
     let decoder = flate2::read::GzDecoder::new(gz_bytes);
     let mut archive = tar::Archive::new(decoder);
@@ -215,10 +216,10 @@ pub(crate) fn extract_tar_gz(
         if !is_safe_member(&name) {
             return Err(extract_msg(what, format!("unsafe archive member {name:?}")));
         }
-        let Some(mapped) = map(&name) else {
+        let Some(mapped) = map(&path) else {
             continue;
         };
-        if !is_safe_member(&mapped) {
+        if !is_safe_member(&mapped.to_string_lossy()) {
             return Err(extract_msg(what, format!("unsafe archive member {name:?}")));
         }
         let out = dest.join(&mapped);
@@ -432,9 +433,9 @@ mod tests {
             (b"root/bin/drop-me", b"x"),
             (b"root/LICENSE", b"text"),
         ]);
-        let map = |name: &str| {
-            let rel = name.strip_prefix("root/")?;
-            (rel != "bin/drop-me").then(|| rel.to_owned())
+        let map = |name: &Path| {
+            let rel = name.strip_prefix("root").ok()?;
+            (rel != Path::new("bin/drop-me")).then(|| rel.to_path_buf())
         };
 
         extract_tar_gz(&bytes, tmp.path(), "a.tgz", &map).unwrap();
@@ -453,13 +454,36 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let bytes = tar_gz_raw(&[(b"root/../../escape", b"x")]);
 
-        let err = extract_tar_gz(&bytes, tmp.path(), "a.tgz", &|_| Some("safe".to_owned()));
+        let err = extract_tar_gz(&bytes, tmp.path(), "a.tgz", &|_| {
+            Some(PathBuf::from("safe"))
+        });
 
         assert!(
             matches!(&err, Err(ServiceError::Extract { detail, .. }) if detail.contains("unsafe")),
             "{err:?}"
         );
         assert!(!tmp.path().join("safe").exists());
+    }
+
+    /// The mapper sees a non-UTF-8 member name byte for byte, so the identity
+    /// mapping of the services.json install path keeps it unchanged.
+    #[cfg(unix)]
+    #[test]
+    fn extract_tar_gz_hands_the_mapper_non_utf8_names_unchanged() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let raw: &[u8] = b"root/caf\xe9.txt";
+        let bytes = tar_gz_raw(&[(raw, b"x")]);
+        let seen = std::cell::RefCell::new(Vec::new());
+        let map = |name: &Path| {
+            seen.borrow_mut().push(name.as_os_str().as_bytes().to_vec());
+            None
+        };
+
+        extract_tar_gz(&bytes, tmp.path(), "a.tgz", &map).unwrap();
+
+        assert_eq!(seen.into_inner(), vec![raw.to_vec()]);
     }
 
     #[test]
@@ -476,6 +500,40 @@ mod tests {
         assert!(err.is_err());
         let root = version::service_root(&dirs, "mongodb");
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+    }
+
+    /// A release-line scoped uninstall keeps or purges only its own line's
+    /// `data-<major>.<minor>`; other lines' data is never touched.
+    #[test]
+    fn release_line_scoped_uninstall_touches_only_its_line() {
+        for purge in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dirs = dirs_in(tmp.path());
+            let root = version::service_root(&dirs, "mongodb");
+            for name in ["8.0.38", "data-8.0", "data-8.2", "data-7.0"] {
+                std::fs::create_dir_all(root.join(name)).unwrap();
+            }
+
+            let kept = uninstall(
+                "mongodb",
+                Some("mongod"),
+                DatadirScope::ReleaseLine,
+                &"8.0.38".parse().unwrap(),
+                &dirs,
+                purge,
+            )
+            .unwrap();
+
+            assert!(!root.join("8.0.38").exists(), "purge {purge}");
+            assert_eq!(root.join("data-8.0").exists(), !purge, "purge {purge}");
+            assert_eq!(
+                kept,
+                (!purge).then(|| root.join("data-8.0")),
+                "purge {purge}"
+            );
+            assert!(root.join("data-8.2").is_dir(), "purge {purge}");
+            assert!(root.join("data-7.0").is_dir(), "purge {purge}");
+        }
     }
 
     #[test]

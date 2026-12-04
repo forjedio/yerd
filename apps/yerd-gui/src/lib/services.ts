@@ -45,10 +45,10 @@ export function compareServiceVersions(a: string, b: string): number {
 }
 
 /** The engines whose stored data an older version can't open (MySQL and
- *  MariaDB keep one shared datadir; PostgreSQL clusters and MongoDB data
- *  directories are per major and an older version can't read a newer one), so
- *  the GUI never switches them down. */
-const NO_DOWNGRADE = new Set(["mysql", "mariadb", "postgres", "mongodb"]);
+ *  MariaDB keep one shared datadir; PostgreSQL clusters are per major and an
+ *  older version can't read a newer one), so the GUI never switches them down.
+ *  MongoDB keeps a data directory per release line, so switching down is safe. */
+const NO_DOWNGRADE = new Set(["mysql", "mariadb", "postgres"]);
 
 /** Whether switching this engine to an older version is refused. */
 export function blocksDowngrade(typeId: string): boolean {
@@ -97,6 +97,12 @@ function major(version: string): string {
   return version.split(".")[0] ?? version;
 }
 
+/** The `major.minor` release line of a version (`8.0.38` is `8.0`), or the
+ *  major alone when there is no minor. */
+function releaseLine(version: string): string {
+  return version.split("-")[0]?.split(".").slice(0, 2).join(".") ?? version;
+}
+
 /** The note under the Change version picker, matching what the daemon does to
  *  the engine's data for this switch. */
 export function changeVersionNote(
@@ -132,9 +138,10 @@ export function changeVersionNote(
       blocked: false,
     };
   }
-  if (typeId === "mongodb" && current !== null && major(current) !== major(target)) {
+  if (typeId === "mongodb" && current !== null && releaseLine(current) !== releaseLine(target)) {
+    const from = releaseLine(current);
     return {
-      text: `Installs v${target}, restarts ${name} onto it, and removes v${current}. MongoDB ${major(target)} starts with an empty data directory: your MongoDB ${major(current)} data stays on disk and comes back if you switch back to a ${major(current)}.x version.`,
+      text: `Installs v${target}, restarts ${name} onto it, and removes v${current}. MongoDB ${releaseLine(target)} starts with an empty data directory: your MongoDB ${from} data stays on disk and comes back if you switch back to ${from}.`,
       blocked: false,
     };
   }

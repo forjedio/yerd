@@ -127,6 +127,17 @@ impl ServiceVersion {
         self.0.split(['.', '-']).next().unwrap_or(&self.0)
     }
 
+    /// The `major.minor` release line (`"8.0.38"` gives `"8.0"`), or the major
+    /// alone when there is no minor (`"8"`). A variant suffix is ignored.
+    #[must_use]
+    pub fn release_line(&self) -> &str {
+        let numeric = self.0.split('-').next().unwrap_or(&self.0);
+        match numeric.match_indices('.').nth(1) {
+            Some((end, _)) => numeric.get(..end).unwrap_or(numeric),
+            None => numeric,
+        }
+    }
+
     /// Whether this label carries a variant suffix (`"17-full"` yes, `"17.10"` no).
     /// The numeric version part never contains a hyphen, so a hyphen marks a variant.
     #[must_use]
@@ -211,6 +222,7 @@ pub fn datadir(
         DatadirScope::Shared => root.join("data"),
         DatadirScope::Major => root.join(format!("data-{}", version.major())),
         DatadirScope::Version => root.join(format!("data-{}", version.as_str())),
+        DatadirScope::ReleaseLine => root.join(format!("data-{}", version.release_line())),
     }
 }
 
@@ -502,6 +514,45 @@ mod tests {
             datadir(&dirs, "meilisearch", DatadirScope::Version, &v),
             PathBuf::from("/tmp/x/d/services/meilisearch/data-16.2")
         );
+    }
+
+    #[test]
+    fn release_line_is_major_dot_minor_or_major() {
+        let cases = [
+            ("8.0.38", "8.0"),
+            ("8.2.1", "8.2"),
+            ("8.2", "8.2"),
+            ("8", "8"),
+            ("10.12.3.4", "10.12"),
+            ("8.0.1-rc1", "8.0"),
+            ("17-full", "17"),
+        ];
+        for (label, want) in cases {
+            assert_eq!(
+                ServiceVersion::from_str(label).unwrap().release_line(),
+                want,
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn datadir_release_line_scope_is_per_major_minor() {
+        let dirs = dirs_in(std::path::Path::new("/tmp/x"));
+        let cases = [
+            ("8.0.38", "data-8.0"),
+            ("8.0.40", "data-8.0"),
+            ("8.2.1", "data-8.2"),
+            ("8", "data-8"),
+        ];
+        for (label, want) in cases {
+            let v = ServiceVersion::from_str(label).unwrap();
+            assert_eq!(
+                datadir(&dirs, "mongodb", DatadirScope::ReleaseLine, &v),
+                PathBuf::from("/tmp/x/d/services/mongodb").join(want),
+                "{label}"
+            );
+        }
     }
 
     /// Base and any variant of the same major resolve to one shared datadir, so a

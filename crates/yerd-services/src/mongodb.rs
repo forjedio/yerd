@@ -36,9 +36,17 @@ pub const SERVER_ARCHIVE_PREFIX: &str = "https://fastdl.mongodb.org/";
 /// The only URL prefix a `mongosh` archive may be downloaded from.
 pub const SHELL_ARCHIVE_PREFIX: &str = "https://downloads.mongodb.com/compass/";
 
-/// The oldest Ubuntu build used as the fallback for unrecognised Linux hosts:
-/// the OpenSSL 3 baseline with the oldest glibc.
+/// The oldest Ubuntu build used as the fallback for hosts with no build of
+/// their own: the OpenSSL 3 baseline with the oldest glibc.
 const UBUNTU_FALLBACK_FLOOR: u32 = 2204;
+
+/// The oldest Ubuntu release (`major`, `minor`) that may run the fallback build.
+const UBUNTU_FALLBACK_HOST_FLOOR: (u32, u32) = (22, 4);
+
+/// The oldest Debian release that may run the fallback build: Debian 12 has
+/// glibc 2.36 and OpenSSL 3, and the `ubuntu2204` `aarch64` build is known to
+/// run on it.
+const DEBIAN_FALLBACK_HOST_FLOOR: (u32, u32) = (12, 0);
 
 /// The fields of an `os-release` file that pick a Linux build. Values are
 /// lowercased; a missing key is empty.
@@ -366,12 +374,55 @@ fn pick_build<'a>(downloads: &'a [ServerBuild], host: &MongoHost) -> Option<&'a 
                 .iter()
                 .filter(|b| b.edition == "targeted" && b.arch == arch.as_str() && eligible(b))
                 .collect();
-            os_release
-                .as_ref()
-                .and_then(|os| distro_build(&candidates, os))
-                .or_else(|| ubuntu_fallback(&candidates))
+            match os_release.as_ref() {
+                Some(os) => match host_family(os) {
+                    Some(family) => distro_build(&candidates, os, family).or_else(|| {
+                        fallback_runs_on(family, os)
+                            .then(|| ubuntu_fallback(&candidates))
+                            .flatten()
+                    }),
+                    None => ubuntu_fallback(&candidates),
+                },
+                None => ubuntu_fallback(&candidates),
+            }
         }
     }
+}
+
+/// Whether a recognised host with no build of its own can run the Ubuntu
+/// fallback: Ubuntu 22.04+ and Debian 12+ only, since both ship glibc 2.35+
+/// and OpenSSL 3. The RHEL family, Amazon Linux and SUSE never fall back.
+///
+/// The release check applies only when `ID` names the family itself; a
+/// derivative found through `ID_LIKE` (Linux Mint, Pop!_OS) numbers its own
+/// releases, so it gets the fallback as an unrecognised distro does. Debian
+/// testing and unstable publish no `VERSION_ID` and are newer than any stable
+/// release, so an empty one passes on Debian.
+fn fallback_runs_on(family: Family, os: &OsRelease) -> bool {
+    let floor = match family {
+        Family::Ubuntu => UBUNTU_FALLBACK_HOST_FLOOR,
+        Family::Debian => DEBIAN_FALLBACK_HOST_FLOOR,
+        Family::Rhel | Family::Amazon | Family::Suse => return false,
+    };
+    if family_of(&os.id) != Some(family) {
+        return true;
+    }
+    if family == Family::Debian && os.version_id.is_empty() {
+        return true;
+    }
+    release_number(&os.version_id).is_some_and(|release| release >= floor)
+}
+
+/// `VERSION_ID` as (`major`, `minor`), the minor `0` when absent; `None`
+/// unless both parts are plain numbers.
+fn release_number(version_id: &str) -> Option<(u32, u32)> {
+    let mut parts = version_id.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = match parts.next() {
+        Some(minor) => minor.parse().ok()?,
+        None => 0,
+    };
+    Some((major, minor))
 }
 
 fn eligible(build: &ServerBuild) -> bool {
@@ -386,8 +437,11 @@ fn find_target<'a>(candidates: &[&'a ServerBuild], target: &str) -> Option<&'a S
     candidates.iter().copied().find(|b| b.target == target)
 }
 
-fn distro_build<'a>(candidates: &[&'a ServerBuild], os: &OsRelease) -> Option<&'a ServerBuild> {
-    let family = host_family(os)?;
+fn distro_build<'a>(
+    candidates: &[&'a ServerBuild],
+    os: &OsRelease,
+    family: Family,
+) -> Option<&'a ServerBuild> {
     let digits = version_digits(&os.version_id)?;
     let major = os.version_id.split('.').next().unwrap_or_default();
     match family {
@@ -679,11 +733,27 @@ mod tests {
                 "ubuntu2204",
             ),
             (&["ubuntu2404", "ubuntu2204"], None, "ubuntu2204"),
+            (
+                &["ubuntu2204", "debian12"],
+                Some(os("debian", &[], "")),
+                "ubuntu2204",
+            ),
+            (
+                &["ubuntu2204", "ubuntu2404"],
+                Some(os("linuxmint", &["ubuntu", "debian"], "21.3")),
+                "ubuntu2204",
+            ),
+            (&["ubuntu2204"], Some(os("debian", &[], "12")), "ubuntu2204"),
+            (
+                &["ubuntu2204"],
+                Some(os("ubuntu", &["debian"], "22.10")),
+                "ubuntu2204",
+            ),
         ]);
     }
 
     /// RHEL clones pick the highest `rhel{M}{d}` not above the host minor, else the
-    /// lowest of the host major, and only then the Ubuntu fallback.
+    /// lowest of the host major, and never the Ubuntu fallback.
     #[test]
     fn rhel_family_target_choice_ranks_minors() {
         assert_picks(&[
@@ -739,11 +809,6 @@ mod tests {
             ),
             (
                 &["ubuntu2204", "rhel93"],
-                Some(os("almalinux", &["rhel"], "8.9")),
-                "ubuntu2204",
-            ),
-            (
-                &["ubuntu2204", "rhel93"],
                 Some(os("nobara", &["rhel", "fedora"], "9.4")),
                 "rhel93",
             ),
@@ -756,6 +821,24 @@ mod tests {
             (&["ubuntu2004", "debian11"], Some(os("arch", &[], ""))),
             (&["rhel93"], None),
             (&[], Some(os("ubuntu", &[], "24.04"))),
+            (
+                &["ubuntu2204", "rhel93"],
+                Some(os("almalinux", &["rhel"], "8.9")),
+            ),
+            (&["ubuntu2204"], Some(os("rhel", &["fedora"], "9.4"))),
+            (
+                &["ubuntu2204"],
+                Some(os("nobara", &["rhel", "fedora"], "9.4")),
+            ),
+            (
+                &["ubuntu2204", "amazon2023"],
+                Some(os("amzn", &["centos", "rhel", "fedora"], "2")),
+            ),
+            (&["ubuntu2204"], Some(os("sles", &[], "15.5"))),
+            (&["ubuntu2204"], Some(os("ubuntu", &["debian"], "20.04"))),
+            (&["ubuntu2204"], Some(os("ubuntu", &["debian"], ""))),
+            (&["ubuntu2204"], Some(os("debian", &[], "11"))),
+            (&["ubuntu2204"], Some(os("debian", &[], "11.9"))),
         ];
         for (targets, os_release) in cases {
             let bytes = linux_targets("8.0.38", targets);
@@ -765,11 +848,11 @@ mod tests {
                     resolve_server(&bytes, &ver("8.0.38"), &host),
                     Err(ServiceError::VersionUnavailable { .. })
                 ),
-                "targets {targets:?}"
+                "targets {targets:?} os {os_release:?}"
             );
             assert!(
                 server_versions(&bytes, &host).is_empty(),
-                "targets {targets:?}"
+                "targets {targets:?} os {os_release:?}"
             );
         }
     }

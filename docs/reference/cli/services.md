@@ -30,7 +30,7 @@ yerd service available    # what you could install
 | Command | Description | Example |
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Download and install a service build, then start and enable it. | `yerd service install redis 8` |
-| `yerd service change-version <SVC> <VERSION>` | Switch an installed service to a different version. The data directory is kept, except across PostgreSQL and MongoDB majors: each major has its own, so a new major starts empty and the old one stays on disk for switching back. Engines can't open data written by a newer version, so don't downgrade MySQL, MariaDB, PostgreSQL or MongoDB. | `yerd service change-version postgres 16.2` |
+| `yerd service change-version <SVC> <VERSION>` | Switch an installed service to a different version. The data directory is kept, except across PostgreSQL majors and MongoDB release lines: each PostgreSQL major and each MongoDB release line (`8.0`, `8.2`) has its own, so a new one starts empty and the old one stays on disk for switching back (the CLI prints a note when a MongoDB switch crosses release lines). Engines can't open data written by a newer version, so don't downgrade MySQL, MariaDB or PostgreSQL. | `yerd service change-version postgres 16.2` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | Remove an installed version. Add `--purge` to also delete the engine's stored data (destructive). | `yerd service uninstall mysql 8.4 --purge` |
 
 ```sh
@@ -51,9 +51,11 @@ keys, so a reinstall gets new ones.
 `mongodb` installs MongoDB Community Server straight from MongoDB's servers;
 Yerd hosts nothing for it. `install`, `change-version` and `add --type mongodb`
 print a one-line SSPL licence notice to stderr before the download (stderr, so
-`--json` output stays clean). Only the current patch of each release line is
-installable, so pin a prefix (`8`, `8.0`) rather than an exact patch in
-scripts. The install also puts `mongosh` on your PATH. See
+`--json` output stays clean). Only the current patch of each release line
+exists, and `install`, `change-version` and `add` take an exact version from
+`yerd service available` (a prefix such as `8` is not resolved on the CLI). To
+pin a release line in a project, use `.yerd.toml`: `[services] mongodb = "8"`
+resolves to the newest matching version. The install also puts `mongosh` on your PATH. See
 [MongoDB](../../guide/services#mongodb) for build selection on Linux and the
 system libraries it needs.
 :::

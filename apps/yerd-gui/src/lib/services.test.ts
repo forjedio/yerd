@@ -457,9 +457,11 @@ describe("version changes", () => {
     ["postgres", "17.2", "17.6", false, "Your stored data is kept"],
     ["postgres", "17.6", "18.4", false, "PostgreSQL 18 starts with an empty cluster"],
     ["meilisearch", "1.10.0", "1.11.0", false, "rebuild indexes"],
-    ["mongodb", "8.2.12", "8.0.38", true, "can't move to an older version"],
-    ["mongodb", "8.0.38", "8.2.12", false, "Your stored data is kept"],
-    ["mongodb", "7.0.48", "8.0.38", false, "MongoDB 8 starts with an empty data directory"],
+    ["mongodb", "8.2.12", "8.0.38", false, "MongoDB 8.0 starts with an empty data directory"],
+    ["mongodb", "8.0.38", "8.2.12", false, "MongoDB 8.2 starts with an empty data directory"],
+    ["mongodb", "8.0.38", "8.0.40", false, "Your stored data is kept"],
+    ["mongodb", "8.0", "8.0.40", false, "Your stored data is kept"],
+    ["mongodb", "7.0.48", "8.0.38", false, "MongoDB 8.0 starts with an empty data directory"],
     ["mysql", "9.7.1", "", true, "can't move to an older version"],
     ["redis", "9.1.0", "", true, "Pick one to move to it"],
   ])("changeVersionNote(%j, %j -> %j)", (type, current, target, blocked, text) => {
@@ -474,9 +476,9 @@ describe("version changes", () => {
     );
   });
 
-  it("says a MongoDB major change keeps the old data on disk", () => {
-    expect(changeVersionNote("mongodb", "MongoDB", "7.0.48", "8.0.38").text).toContain(
-      "your MongoDB 7 data stays on disk and comes back if you switch back to a 7.x version",
+  it("says a MongoDB release-line change keeps the old data on disk", () => {
+    expect(changeVersionNote("mongodb", "MongoDB", "8.0.38", "8.2.12").text).toContain(
+      "MongoDB 8.2 starts with an empty data directory: your MongoDB 8.0 data stays on disk and comes back if you switch back to 8.0.",
     );
   });
 
@@ -484,7 +486,7 @@ describe("version changes", () => {
     ["mysql", true],
     ["mariadb", true],
     ["postgres", true],
-    ["mongodb", true],
+    ["mongodb", false],
     ["redis", false],
     ["meilisearch", false],
   ])("blocksDowngrade(%j)", (type, expected) => {

@@ -87,8 +87,8 @@ On apply, for each service:
 
 MongoDB's available versions are only the current patch of each release line
 (see [MongoDB](../guide/services#mongodb)), so pin a major or minor (`"8"`,
-`"8.0"`) rather than a full patch, which stops matching once MongoDB ships the
-next one. Installing MongoDB adds its SSPL licence notice to the apply output.
+`"8.0"`), which resolves to the newest matching version, rather than a full
+patch, which stops matching once MongoDB ships the next one. Installing MongoDB adds its SSPL licence notice to the apply output.
 
 ### Processes
 

@@ -27,7 +27,10 @@ argv-driven too and accepts no overrides. It is the one engine whose builds do
 not come from Yerd's own listing: its `release_source()` is
 `ReleaseSource::MongoDbFeed`, and the pure [`mongodb.rs`](#mongodb-rs-mongodb-s-own-feeds-pure)
 module reads MongoDB's downloads feeds instead. Its datadir is
-`DatadirScope::Major` (`data-<major>`), readiness is a TCP connect, and the
+`DatadirScope::ReleaseLine` (`data-<major>.<minor>`, for example `data-8.0`;
+`data-<major>` for a label with no minor), one per release line, because mongod
+only opens data whose `featureCompatibilityVersion` its own or the previous
+release line wrote. Readiness is a TCP connect, and the
 install bundles the official `mongosh` into the same `bin/` so the client-shim
 machinery links it like any other engine's client. `ServiceKind::Document`
 exists so it never claims the SQL `Database` surface (`as_database()` is `None`,
@@ -233,8 +236,14 @@ unpacks; this module only parses and decides:
 Build choice: macOS takes the `base` `macos` build for the host arch. Linux takes
 the `targeted` build for the distro family found by `ID`, then `ID_LIKE`
 (Ubuntu, Debian, RHEL and rebuilds, Amazon Linux, SUSE), with RHEL hosts using
-the highest `rhel{M}{d}` not above their minor; anything else falls back to the
-lowest `ubuntuNNNN` at or above `ubuntu2204`. Enterprise and subscription
+the highest `rhel{M}{d}` not above their minor. When the host has no build of
+its own, the fallback is the lowest `ubuntuNNNN` at or above `ubuntu2204`, but
+only where it can run: an unrecognised distro (or no `os-release`), Ubuntu
+22.04 or later, Debian 12 or later (or Debian testing/unstable, which have no
+`VERSION_ID`), and Ubuntu or Debian derivatives found through `ID_LIKE` (their
+`VERSION_ID` is their own numbering). The RHEL family, Amazon Linux, SUSE and
+older Ubuntu or Debian releases never fall back, so a release line without
+their build is not listed and resolves `VersionUnavailable`. Enterprise and subscription
 editions are never picked, and an entry is only eligible when it carries a
 SHA-256 and its URL is on `SERVER_ARCHIVE_PREFIX` (or `SHELL_ARCHIVE_PREFIX`
 for the shell), so a feed entry can never point an install at another host.
@@ -260,7 +269,7 @@ resolve their runtime data. The on-disk layout under `PlatformDirs`:
 
 ```text
 {data}/services/<id>/<version>/bin/<server_binary>   # the install (per version/label)
-{data}/services/<id>/data                  (or data-<major> for Postgres) # shared datadir
+{data}/services/<id>/data                  (data-<major> for Postgres, data-<major>.<minor> for MongoDB) # datadir
 {state}/services/<id>/<id>.conf            # rendered config
 {state}/services/<id>/<id>.log             # captured stdout/stderr
 {state}/services/<id>/conf.d/10-yerd.<ext> # rendered overrides (rewritten every start)

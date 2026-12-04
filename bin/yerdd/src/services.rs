@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::watch;
 use yerd_config::{Config, ServiceInstance};
@@ -99,23 +100,33 @@ pub async fn list_services(state: &DaemonState) -> Response {
     }
 }
 
+/// How long a listing waits for `MongoDB`'s downloads feed before giving up on
+/// it, so a slow `MongoDB` host never stalls the whole services listing.
+const MONGODB_FEED_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// `available services` - installable vs installed versions per *versioned*
 /// engine (version-less app servers are excluded; they have no download).
+///
+/// Yerd's listing and `MongoDB`'s feed are fetched concurrently, and either
+/// failing only empties its own engines' versions (logged). The response is an
+/// error only when both fail, so an offline CLI still says why.
 pub async fn available_services(state: &DaemonState, dl: &dyn Downloader) -> Response {
     let (os, arch) = match current_os_arch() {
         Ok(p) => p,
         Err(e) => return service_error_response(&e),
     };
-    let listing = match dl.download(&listing_url()).await {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(e) => {
-            return Response::Error {
-                code: ErrorCode::Internal,
-                message: format!("couldn't reach the services distribution: {e}"),
-            }
-        }
-    };
-    let mongodb = mongodb_versions(dl).await;
+    let (listing, mongodb) = tokio::join!(
+        fetch_listing(dl),
+        mongodb_feed_versions(dl, MONGODB_FEED_TIMEOUT)
+    );
+    if let (Err(listing_err), Err(mongodb_err)) = (&listing, &mongodb) {
+        return Response::Error {
+            code: ErrorCode::Internal,
+            message: format!("{listing_err}; {mongodb_err}"),
+        };
+    }
+    let listing = listing_or_empty(listing);
+    let mongodb = mongodb_or_empty(mongodb);
     let reg = registry();
     let services = reg
         .iter()
@@ -141,17 +152,10 @@ pub(crate) async fn available_labels(
     dl: &dyn Downloader,
 ) -> Result<Vec<String>, String> {
     if registry().get(type_id).map(|d| d.release_source()) == Some(ReleaseSource::MongoDbFeed) {
-        return crate::mongodb_install::available(dl)
-            .await
-            .map(|versions| versions.iter().map(ToString::to_string).collect())
-            .map_err(|e| format!("couldn't reach MongoDB's downloads feed: {e}"));
+        return mongodb_feed_versions(dl, MONGODB_FEED_TIMEOUT).await;
     }
     let (os, arch) = current_os_arch().map_err(|e| e.to_string())?;
-    let bytes = dl
-        .download(&listing_url())
-        .await
-        .map_err(|e| format!("couldn't reach the services distribution: {e}"))?;
-    let listing = String::from_utf8_lossy(&bytes);
+    let listing = fetch_listing(dl).await?;
     Ok(available_versions(&listing, type_id, os, arch)
         .iter()
         .map(ToString::to_string)
@@ -161,13 +165,15 @@ pub(crate) async fn available_labels(
 /// `addable-service-types` - the "Add Service" dialog catalog: per-type
 /// multiplicity, install state, versions, and a suggested next-free port.
 pub async fn addable_service_types(state: &DaemonState, dl: &dyn Downloader) -> Response {
-    let listing = match current_os_arch() {
-        Ok(_) => dl
-            .download(&listing_url())
-            .await
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default(),
-        Err(_) => String::new(),
+    let (listing, mongodb) = match current_os_arch() {
+        Ok(_) => {
+            let (listing, mongodb) = tokio::join!(
+                fetch_listing(dl),
+                mongodb_feed_versions(dl, MONGODB_FEED_TIMEOUT)
+            );
+            (listing_or_empty(listing), mongodb_or_empty(mongodb))
+        }
+        Err(_) => (String::new(), Vec::new()),
     };
     let (os, arch) =
         current_os_arch().unwrap_or((yerd_services::Os::Linux, yerd_services::Arch::X86_64));
@@ -177,7 +183,6 @@ pub async fn addable_service_types(state: &DaemonState, dl: &dyn Downloader) -> 
         reserved_ports(&cfg)
     };
 
-    let mongodb = mongodb_versions(dl).await;
     let reg = registry();
     let types = reg
         .iter()
@@ -211,15 +216,43 @@ pub async fn addable_service_types(state: &DaemonState, dl: &dyn Downloader) -> 
     Response::AddableServices { types }
 }
 
-/// `MongoDB`'s installable versions for this host, or empty (logged) when its
-/// feed is unreachable, so one engine's feed never fails a whole listing.
-async fn mongodb_versions(dl: &dyn Downloader) -> Vec<String> {
-    match crate::mongodb_install::available(dl).await {
-        Ok(versions) => versions.iter().map(ToString::to_string).collect(),
-        Err(e) => {
-            tracing::warn!(error = %e, "couldn't list MongoDB versions");
-            Vec::new()
-        }
+/// Yerd's `services.json`, or a message naming the distribution as unreachable.
+async fn fetch_listing(dl: &dyn Downloader) -> Result<String, String> {
+    dl.download(&listing_url())
+        .await
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_err(|e| format!("couldn't reach the services distribution: {e}"))
+}
+
+fn listing_or_empty(listing: Result<String, String>) -> String {
+    listing.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "couldn't list Yerd-hosted service versions");
+        String::new()
+    })
+}
+
+fn mongodb_or_empty(versions: Result<Vec<String>, String>) -> Vec<String> {
+    versions.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "couldn't list MongoDB versions");
+        Vec::new()
+    })
+}
+
+/// `MongoDB`'s installable version labels for this host, waiting at most
+/// `timeout` for its feed. The message says whether the platform is
+/// unsupported or the feed couldn't be reached.
+async fn mongodb_feed_versions(
+    dl: &dyn Downloader,
+    timeout: Duration,
+) -> Result<Vec<String>, String> {
+    let host = crate::mongodb_install::host().map_err(|e| e.to_string())?;
+    match tokio::time::timeout(timeout, crate::mongodb_install::available(dl, &host)).await {
+        Ok(Ok(versions)) => Ok(versions.iter().map(ToString::to_string).collect()),
+        Ok(Err(e)) => Err(format!("couldn't reach MongoDB's downloads feed: {e}")),
+        Err(_) => Err(format!(
+            "couldn't reach MongoDB's downloads feed: no answer within {}s",
+            timeout.as_secs()
+        )),
     }
 }
 
@@ -1753,7 +1786,8 @@ mod tests {
     }
 
     /// A feed whose builds fit every CI host: macOS on both CPUs directly, and
-    /// any Linux through the `ubuntu2204` fallback.
+    /// Linux (Ubuntu 22.04+, Debian 12+ or an unrecognised distro) through the
+    /// `ubuntu2204` fallback.
     fn mongodb_feed_fixture() -> Vec<u8> {
         let builds = |v: &str| {
             let mut out = Vec::new();
@@ -1814,6 +1848,152 @@ mod tests {
                     }
                 }
                 assert!(types.iter().any(|t| t.type_id == "mongodb"));
+            }
+            other => panic!("expected AddableServices, got {other:?}"),
+        }
+    }
+
+    /// How a [`SplitDownloader`] answers one URL.
+    #[derive(Clone)]
+    enum Reply {
+        Body(Vec<u8>),
+        Offline,
+        Hang,
+    }
+
+    /// Answers `MongoDB`'s feed URL with `mongodb_feed` and every other URL
+    /// (Yerd's listing) with `other`.
+    struct SplitDownloader {
+        mongodb_feed: Reply,
+        other: Reply,
+    }
+
+    #[async_trait::async_trait]
+    impl Downloader for SplitDownloader {
+        async fn download(&self, url: &str) -> Result<Vec<u8>, yerd_supervise::DownloadError> {
+            let reply = if url == yerd_services::mongodb::MONGODB_FEED_URL {
+                &self.mongodb_feed
+            } else {
+                &self.other
+            };
+            match reply {
+                Reply::Body(body) => Ok(body.clone()),
+                Reply::Offline => Err(yerd_supervise::DownloadError::Transport {
+                    url: url.to_owned(),
+                    reason: "offline".into(),
+                }),
+                Reply::Hang => std::future::pending().await,
+            }
+        }
+    }
+
+    fn empty_listing() -> Reply {
+        Reply::Body(b"{\"schema\":1,\"services\":{}}".to_vec())
+    }
+
+    /// Each source failing (or hanging past the timeout) only empties its own
+    /// engines; both failing is an error naming both.
+    #[tokio::test(start_paused = true)]
+    async fn available_services_keeps_each_source_independent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let feed = || Reply::Body(mongodb_feed_fixture());
+        let cases: Vec<(&str, SplitDownloader, Option<Vec<&str>>)> = vec![
+            (
+                "both reachable",
+                SplitDownloader {
+                    mongodb_feed: feed(),
+                    other: empty_listing(),
+                },
+                Some(vec!["7.0.48", "8.0.38"]),
+            ),
+            (
+                "listing offline",
+                SplitDownloader {
+                    mongodb_feed: feed(),
+                    other: Reply::Offline,
+                },
+                Some(vec!["7.0.48", "8.0.38"]),
+            ),
+            (
+                "mongodb offline",
+                SplitDownloader {
+                    mongodb_feed: Reply::Offline,
+                    other: empty_listing(),
+                },
+                Some(vec![]),
+            ),
+            (
+                "mongodb hangs",
+                SplitDownloader {
+                    mongodb_feed: Reply::Hang,
+                    other: empty_listing(),
+                },
+                Some(vec![]),
+            ),
+            (
+                "both offline",
+                SplitDownloader {
+                    mongodb_feed: Reply::Offline,
+                    other: Reply::Offline,
+                },
+                None,
+            ),
+        ];
+        for (label, dl, want) in cases {
+            match (available_services(&state, &dl).await, want) {
+                (Response::AvailableServices { services }, Some(want)) => {
+                    let mongodb = services.iter().find(|s| s.service == "mongodb").unwrap();
+                    assert_eq!(mongodb.available, want, "{label}");
+                    assert!(
+                        services
+                            .iter()
+                            .filter(|s| s.service != "mongodb")
+                            .all(|s| s.available.is_empty()),
+                        "{label}"
+                    );
+                }
+                (Response::Error { message, .. }, None) => {
+                    assert!(
+                        message.contains("services distribution"),
+                        "{label}: {message}"
+                    );
+                    assert!(
+                        message.contains("MongoDB's downloads feed"),
+                        "{label}: {message}"
+                    );
+                }
+                (other, want) => panic!("{label}: got {other:?}, wanted {want:?}"),
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn mongodb_feed_versions_gives_up_after_the_timeout() {
+        let dl = SplitDownloader {
+            mongodb_feed: Reply::Hang,
+            other: empty_listing(),
+        };
+        let started = tokio::time::Instant::now();
+        let err = mongodb_feed_versions(&dl, MONGODB_FEED_TIMEOUT)
+            .await
+            .unwrap_err();
+        assert!(err.contains("no answer within 10s"), "{err}");
+        assert_eq!(started.elapsed(), MONGODB_FEED_TIMEOUT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn addable_service_types_survives_a_hanging_mongodb_feed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = SplitDownloader {
+            mongodb_feed: Reply::Hang,
+            other: empty_listing(),
+        };
+        match addable_service_types(&state, &dl).await {
+            Response::AddableServices { types } => {
+                let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
+                assert!(mongodb.available_versions.is_empty());
             }
             other => panic!("expected AddableServices, got {other:?}"),
         }

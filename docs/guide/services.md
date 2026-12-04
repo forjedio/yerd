@@ -91,8 +91,10 @@ buckets. Selecting one opens its inspector:
   the change, as does PostgreSQL within one major. A new PostgreSQL major starts
   with an empty cluster: the old major's databases stay on disk (each major has
   its own data directory) and come back if you switch back to that major.
-  MongoDB works the same way per major, and **Change** won't move it to an
-  older version either. Meilisearch indexes don't carry over; rebuild them with
+  MongoDB works the same way per release line (`8.0`, `8.2`, ...): a new
+  release line starts with an empty data directory, and the old line's data
+  comes back if you switch back to it, so **Change** can move MongoDB to an
+  older release line too. Meilisearch indexes don't carry over; rebuild them with
   Laravel Scout.
 
   <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="The Change MySQL version dialog, preselecting a newer version" />
@@ -304,8 +306,12 @@ The clients connect to Yerd's instance by default:
   case none of them is added.
 - **Valkey** gets `-p <port>` when the service is not on the default 6379.
 - **mongosh** gets `--port <port>` when the service is not on the default
-  27017, unless you name a server yourself (`--host`, `--port`, a
-  `mongodb://` or `mongodb+srv://` URI, or a `host:port/db` address). It also
+  27017, unless you name a server yourself (`--host`, `--port`, or a
+  `mongodb://` URI, `mongodb+srv://` URI or `host:port/db` address as the
+  first argument that isn't a flag or a `.js`/`.mongodb` script). The
+  value after a flag such as `--eval`, `--file` or `--password` is never read
+  as an address, so `mongosh --eval 'db.t.find({a: 1})'` still reaches Yerd's
+  port. `--nodb` also turns the port off. It also
   gets Yerd's [outbound proxy](./corporate-networks) settings, since it can reach
   remote servers.
 
@@ -538,20 +544,27 @@ Yerd hosts and redistributes nothing for it: every install downloads MongoDB's
 official, unmodified archives directly from MongoDB's servers
 (`fastdl.mongodb.org` for the server, `downloads.mongodb.com` for `mongosh`),
 through Yerd's [outbound proxy](./corporate-networks) settings, and checks each
-one against the SHA-256 MongoDB publishes before unpacking it. A one-line
+one against the SHA-256 MongoDB publishes before unpacking it. If the newest
+`mongosh` fails that check (MongoDB's feed has listed a wrong digest for a new
+release before), Yerd tries up to two older `mongosh` releases instead of
+skipping the check; a server archive that fails it stops the install. A one-line
 notice says so when you install MongoDB: the CLI prints it for `install`,
 `change-version` and `add`, the desktop app shows it in the **Add service**
 dialog, and `yerd init` adds it to the apply output.
 :::
+
+<ThemedImage light="/images/services-add-mongodb-light.png" dark="/images/services-add-mongodb-dark.png" alt="The Add a service dialog with MongoDB picked, version 8.0.38, port 27017, Start with Yerd on and the SSPL licence notice below" />
 
 ### Versions
 
 The version list comes from MongoDB's downloads feed, which lists only the
 **current patch of each release line** (for example `8.0.38`, `7.0.48`). A
 superseded patch can't be installed or pinned: once MongoDB ships `8.0.39`,
-`8.0.38` is no longer offered. Pin a prefix instead, such as `8` or `8.0` in
-[`.yerd.toml`](./project-file), and it resolves to whatever the current patch
-is. Release lines without a build for your platform are left out (for example,
+`8.0.38` is no longer offered. On the CLI, `install`, `change-version` and `add`
+take an exact version from `yerd service available`; a prefix such as `8` is
+not resolved there. In [`.yerd.toml`](./project-file), pin a prefix instead
+(`[services] mongodb = "8"` or `"8.0"`), and it resolves to the newest matching
+version the feed offers. Release lines without a build for your platform are left out (for example,
 MongoDB 6.0 has no macOS build in the feed).
 
 ### Which build Yerd picks
@@ -561,10 +574,14 @@ MongoDB 6.0 has no macOS build in the feed).
   distribution and release when the feed has one: Ubuntu, Debian, RHEL and its
   rebuilds (CentOS, Rocky, AlmaLinux, Oracle Linux), Amazon Linux and SUSE.
   For RHEL-family hosts it picks the closest `rhel` build that isn't newer than
-  your minor release. On any other distribution (Arch, Fedora, derivatives
-  such as Linux Mint, or a release MongoDB doesn't build for), it falls back to
-  the **Ubuntu 22.04 build**, or the oldest newer Ubuntu build the release line
-  offers.
+  your minor release. On Ubuntu 22.04 or later and Debian 12 or later with no
+  build of their own, on derivatives such as Linux Mint, and on any other
+  distribution (Arch, Fedora, ...), it falls back to the **Ubuntu 22.04
+  build**, or the oldest newer Ubuntu build the release line offers.
+- **No fallback**: RHEL and its rebuilds, Amazon Linux, SUSE, Ubuntu before
+  22.04 and Debian before 12 never get the Ubuntu build, since it needs a newer
+  glibc and OpenSSL 3 than they ship. A release line MongoDB doesn't build for
+  your release is simply not offered.
 
 ::: warning The Ubuntu fallback needs OpenSSL 3 and libcurl
 MongoDB's Linux builds link against the system's OpenSSL and libcurl. The
@@ -581,18 +598,18 @@ server build was picked.
 
 ### Data and version changes
 
-Data lives in one directory per major version (`data-8`, `data-7`, ... under
-`<data>/services/mongodb/`), because a MongoDB data directory is tied to its
-release line. Switching to a new major starts with an empty data directory; the
-old major's data stays on disk and comes back if you switch back to that major.
-Yerd doesn't migrate data between majors or touch `featureCompatibilityVersion`;
-use `mongodump` and `mongorestore` (MongoDB Database Tools, installed
-separately) to carry data across. Within a major, a newer patch or minor keeps
-the data, but an older one can't open it, so the desktop app won't move MongoDB
-to an older version.
+Data lives in one directory per release line (`data-8.0`, `data-8.2`,
+`data-7.0`, ... under `<data>/services/mongodb/`), because a MongoDB data
+directory is tied to its release line. Switching to another release line, newer
+or older, starts with an empty data directory; the old line's data stays on
+disk and comes back if you switch back to that line, and the CLI and the
+desktop app both say so when you switch. Yerd doesn't migrate data between
+release lines or touch `featureCompatibilityVersion`; use `mongodump` and
+`mongorestore` (MongoDB Database Tools, installed separately) to carry data
+across. A newer patch of the same line keeps the data.
 
 `yerd service uninstall mongodb <version>` keeps the data directory;
-`--purge` deletes it.
+`--purge` deletes that release line's data directory.
 
 MongoDB has no SQL databases, so the `yerd db` commands and the desktop app's
 **Databases** card don't apply to it: MongoDB creates a database the first time
@@ -620,6 +637,8 @@ DB_CONNECTION=mongodb
 MONGODB_URI=mongodb://127.0.0.1:27017
 MONGODB_DATABASE=your_database
 ```
+
+<ThemedImage light="/images/services-mongodb-light.png" dark="/images/services-mongodb-dark.png" alt="MongoDB 8.0.38 selected on the Services page, its inspector showing the address 127.0.0.1:27017 and the Connect card with the laravel-mongodb .env block" />
 
 ## PostgreSQL: base and PostGIS (`full`) builds
 

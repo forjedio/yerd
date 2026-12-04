@@ -76,6 +76,9 @@ pub enum DatadirScope {
     Major,
     /// One datadir per exact version.
     Version,
+    /// One datadir per `major.minor` release line (`data-8.0`), or per major
+    /// when the version has no minor.
+    ReleaseLine,
 }
 
 /// How many instances of a service type may exist at once.
@@ -843,8 +846,9 @@ impl ServiceDefinition for Meilisearch {
 ///
 /// The plan passes `--nounixsocket` so mongod does not leave a
 /// `/tmp/mongodb-<port>.sock` behind, and the datadir is
-/// [`DatadirScope::Major`] because a datadir's `featureCompatibilityVersion` ties
-/// it to its release line.
+/// [`DatadirScope::ReleaseLine`]: mongod only opens data whose
+/// `featureCompatibilityVersion` its own or the previous release line wrote, so
+/// each release line keeps its own data and switching lines never strands it.
 pub struct MongoDb;
 
 impl ServiceDefinition for MongoDb {
@@ -873,7 +877,7 @@ impl ServiceDefinition for MongoDb {
         Some("mongod")
     }
     fn datadir_scope(&self) -> DatadirScope {
-        DatadirScope::Major
+        DatadirScope::ReleaseLine
     }
     fn supervisor_policy(&self) -> SupervisorPolicy {
         SupervisorPolicy::database()
@@ -1493,14 +1497,15 @@ mod tests {
     }
 
     #[test]
-    fn only_postgres_and_mongodb_pin_datadir_to_major() {
-        for id in ["postgres", "mongodb"] {
-            assert_eq!(
-                reg().get(id).unwrap().datadir_scope(),
-                DatadirScope::Major,
-                "{id}"
-            );
-        }
+    fn datadir_scopes_per_engine() {
+        assert_eq!(
+            reg().get("postgres").unwrap().datadir_scope(),
+            DatadirScope::Major
+        );
+        assert_eq!(
+            reg().get("mongodb").unwrap().datadir_scope(),
+            DatadirScope::ReleaseLine
+        );
         assert_eq!(
             reg().get("meilisearch").unwrap().datadir_scope(),
             DatadirScope::Version
@@ -1522,7 +1527,7 @@ mod tests {
         assert_eq!(d.default_port(), 27017);
         assert!(d.requires_version());
         assert_eq!(d.server_binary(), Some("mongod"));
-        assert_eq!(d.datadir_scope(), DatadirScope::Major);
+        assert_eq!(d.datadir_scope(), DatadirScope::ReleaseLine);
         assert_eq!(d.readiness(), ReadinessKind::TcpConnect);
         assert_eq!(d.stop_protocol(), StopProtocol::GroupTerm);
         assert_eq!(
