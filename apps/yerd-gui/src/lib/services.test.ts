@@ -12,6 +12,7 @@ import {
   S3_PURGE_LABEL,
   s3Env,
   s3UninstallCopy,
+  blocksDowngrade,
   canStart,
   canStop,
   changeVersionNote,
@@ -30,10 +31,12 @@ import {
   isValidDbName,
   logLineTone,
   meilisearchEnv,
+  mongodbEnv,
   purgeCopy,
   redisEnv,
   reverbEnv,
   reverbPublic,
+  serviceGroup,
   serviceSections,
   siteDomain,
   sqlEnv,
@@ -74,6 +77,15 @@ const reverb = svc({
   supports_databases: false,
   site: "blog",
   port: 8081,
+});
+const mongo = svc({
+  service: "mongodb",
+  type_id: "mongodb",
+  display_name: "MongoDB",
+  installed_versions: ["8.0.38"],
+  selected_version: "8.0.38",
+  supports_databases: false,
+  port: 27017,
 });
 const unknown = svc({ service: "s3", display_name: "S3", supports_databases: false });
 const s3 = svc({
@@ -146,6 +158,23 @@ describe("serviceSections", () => {
     expect(isS3(s3)).toBe(true);
     expect(isS3(svc({ service: "versitygw", type_id: undefined }))).toBe(true);
     expect(isS3(unknown)).toBe(false);
+  });
+
+  it.each([
+    [mongo, "databases"],
+    [svc({ service: "mongodb", type_id: undefined, supports_databases: false }), "databases"],
+    [redis, "cache"],
+    [svc(), "databases"],
+  ])("serviceGroup %#", (s, expected) => {
+    expect(serviceGroup(s)).toBe(expected);
+  });
+
+  it("lists MongoDB under Databases", () => {
+    const sections = serviceSections([redis, mongo, svc()]);
+    expect(sections.map((s) => [s.group, s.items.map((i) => i.service)])).toEqual([
+      ["databases", ["mongodb", "mysql"]],
+      ["cache", ["redis"]],
+    ]);
   });
 
   it("omits empty groups", () => {
@@ -280,6 +309,14 @@ describe(".env snippets", () => {
     expect(envText(meilisearchEnv(7700, prefix))).toBe(expected);
   });
 
+  it("matches the MongoDB block with the database as the line to edit", () => {
+    const env = mongodbEnv(27018);
+    expect(envText(env)).toBe(
+      "DB_CONNECTION=mongodb\nMONGODB_URI=mongodb://127.0.0.1:27018\nMONGODB_DATABASE=your_database",
+    );
+    expect(env.filter((l) => l.strong).map((l) => l.text)).toEqual(["MONGODB_DATABASE=your_database"]);
+  });
+
   function reverbText(host: string, port: number, scheme: string): string {
     return [
       "# Reverb server - Yerd supervises this on localhost",
@@ -321,6 +358,7 @@ describe("connectKind", () => {
     [postgres, "sql"],
     [redis, "redis"],
     [meili, "meilisearch"],
+    [mongo, "mongodb"],
     [s3, "s3"],
     [reverb, "site"],
     [unknown, "none"],
@@ -419,6 +457,9 @@ describe("version changes", () => {
     ["postgres", "17.2", "17.6", false, "Your stored data is kept"],
     ["postgres", "17.6", "18.4", false, "PostgreSQL 18 starts with an empty cluster"],
     ["meilisearch", "1.10.0", "1.11.0", false, "rebuild indexes"],
+    ["mongodb", "8.2.12", "8.0.38", true, "can't move to an older version"],
+    ["mongodb", "8.0.38", "8.2.12", false, "Your stored data is kept"],
+    ["mongodb", "7.0.48", "8.0.38", false, "MongoDB 8 starts with an empty data directory"],
     ["mysql", "9.7.1", "", true, "can't move to an older version"],
     ["redis", "9.1.0", "", true, "Pick one to move to it"],
   ])("changeVersionNote(%j, %j -> %j)", (type, current, target, blocked, text) => {
@@ -431,6 +472,23 @@ describe("version changes", () => {
     expect(changeVersionNote("postgres", "PostgreSQL", "17.6", "18.4").text).toContain(
       "your PostgreSQL 17 databases stay on disk and come back if you switch back to a 17.x version",
     );
+  });
+
+  it("says a MongoDB major change keeps the old data on disk", () => {
+    expect(changeVersionNote("mongodb", "MongoDB", "7.0.48", "8.0.38").text).toContain(
+      "your MongoDB 7 data stays on disk and comes back if you switch back to a 7.x version",
+    );
+  });
+
+  it.each([
+    ["mysql", true],
+    ["mariadb", true],
+    ["postgres", true],
+    ["mongodb", true],
+    ["redis", false],
+    ["meilisearch", false],
+  ])("blocksDowngrade(%j)", (type, expected) => {
+    expect(blocksDowngrade(type)).toBe(expected);
   });
 
   it.each([

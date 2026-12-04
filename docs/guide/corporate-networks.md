@@ -58,14 +58,16 @@ KDE proxy settings are not read; set the proxy manually instead.
 ## What goes through the proxy
 
 - Every download and update check the daemon makes: PHP (including legacy
-  builds and extensions), Node, pnpm, Bun, Composer, service engines,
+  builds and extensions), Node, pnpm, Bun, Composer, service engines
+  (including MongoDB and `mongosh` from MongoDB's own servers and feeds),
   cloudflared, ngrok, zrok, the WordPress version list, Yerd's own self-update, and the
   Cloudflare API calls behind named tunnels.
 - The tools the daemon runs while creating sites or installing tools: Composer,
   the Laravel installer, WP-CLI, npm, pnpm, Bun and git get `HTTP_PROXY`,
   `HTTPS_PROXY`, `NO_PROXY` (both cases) and `NODE_USE_ENV_PROXY=1`.
 - The commands in Yerd's bin directory - `php`, `composer`, `laravel`, `wp`,
-  `node`, `npm`, `npx`, `pnpm`, `pnpx`, `bun`, `bunx`, `ngrok` and `zrok2` -
+  `node`, `npm`, `npx`, `pnpm`, `pnpx`, `bun`, `bunx`, `ngrok`, `zrok2` and
+  `mongosh` -
   when you run them yourself. Yerd writes the resolved proxy to `network.env` in its data
   directory and these commands fill it in, **but only when your shell doesn't
   name a proxy of its own**. If any of `http_proxy`, `https_proxy` or

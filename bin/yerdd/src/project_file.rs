@@ -1142,6 +1142,12 @@ impl Applier<'_> {
             .jobs
             .set_phase(self.id, format!("Installing {engine} {label}"))
             .await;
+        if let Some(notice) = crate::services::registry()
+            .get(engine)
+            .and_then(|d| d.license_notice())
+        {
+            self.line(notice.to_owned()).await;
+        }
         let resp = crate::services::add_service(
             engine,
             None,
@@ -2553,6 +2559,35 @@ mod tests {
         let (job, log, _) = apply(&state, &dir).await;
         assert_eq!(job, JobState::Succeeded, "{log:?}");
         assert!(!log.iter().any(|l| l.contains("web root")), "{log:?}");
+    }
+
+    /// The SSPL line reaches the apply log before a `MongoDB` install is tried,
+    /// and no other engine prints a notice.
+    #[tokio::test]
+    async fn install_service_logs_the_license_notice_for_mongodb_only() {
+        for (engine, expect_notice) in [("mongodb", true), ("redis", false)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = Arc::new(state_in(tmp.path()));
+            let (job_id, _) = state.jobs.create().await;
+            let dl = UrlDl::default();
+            let mut ap = Applier {
+                id: &job_id,
+                state: &state,
+                dl: &dl,
+                counts: Counts::default(),
+                processes_allowed: false,
+                processes_skipped: 0,
+                processes_failed: false,
+            };
+            ap.install_service(engine, "7").await;
+            let Response::JobProgress { log, .. } = state.jobs.poll(&job_id, 0).await else {
+                panic!("expected JobProgress");
+            };
+            let has_notice = log
+                .iter()
+                .any(|l| l == yerd_services::mongodb::MONGODB_LICENSE_NOTICE);
+            assert_eq!(has_notice, expect_notice, "{engine}: {log:?}");
+        }
     }
 
     struct CancellingDl(watch::Sender<bool>);

@@ -45,9 +45,10 @@ export function compareServiceVersions(a: string, b: string): number {
 }
 
 /** The engines whose stored data an older version can't open (MySQL and
- *  MariaDB keep one shared datadir; PostgreSQL clusters are per major and an
- *  older major can't read a newer one), so the GUI never switches them down. */
-const NO_DOWNGRADE = new Set(["mysql", "mariadb", "postgres"]);
+ *  MariaDB keep one shared datadir; PostgreSQL clusters and MongoDB data
+ *  directories are per major and an older version can't read a newer one), so
+ *  the GUI never switches them down. */
+const NO_DOWNGRADE = new Set(["mysql", "mariadb", "postgres", "mongodb"]);
 
 /** Whether switching this engine to an older version is refused. */
 export function blocksDowngrade(typeId: string): boolean {
@@ -131,6 +132,12 @@ export function changeVersionNote(
       blocked: false,
     };
   }
+  if (typeId === "mongodb" && current !== null && major(current) !== major(target)) {
+    return {
+      text: `Installs v${target}, restarts ${name} onto it, and removes v${current}. MongoDB ${major(target)} starts with an empty data directory: your MongoDB ${major(current)} data stays on disk and comes back if you switch back to a ${major(current)}.x version.`,
+      blocked: false,
+    };
+  }
   return {
     text: "Installs the selected version, restarts the service onto it, and removes the current version. Your stored data is kept.",
     blocked: false,
@@ -184,13 +191,18 @@ const GROUP_LABELS: Record<ServiceGroup, string> = {
   site: "Per-site",
 };
 
+/** Whether this is MongoDB, a database engine without SQL databases to list. */
+function isMongoDb(s: ServiceStatus): boolean {
+  return (s.type_id ?? s.service) === "mongodb";
+}
+
 /** The group a service is listed under: per-site instances, S3 storage, SQL
- *  engines, then everything else (caches, search, any kind the GUI doesn't know
- *  yet). */
+ *  engines and MongoDB, then everything else (caches, search, any kind the GUI
+ *  doesn't know yet). */
 export function serviceGroup(s: ServiceStatus): ServiceGroup {
   if (isPerSite(s)) return "site";
   if (isS3(s)) return "storage";
-  return s.supports_databases ? "databases" : "cache";
+  return s.supports_databases || isMongoDb(s) ? "databases" : "cache";
 }
 
 /** Installed services grouped for the list, in daemon order within a group and
@@ -380,6 +392,15 @@ export function meilisearchEnv(port: number, prefix: string): EnvLine[] {
   ]);
 }
 
+/** The `mongodb/laravel-mongodb` block for MongoDB. The database is a fixed
+ *  placeholder: MongoDB creates a database on first write. */
+export function mongodbEnv(port: number): EnvLine[] {
+  return lines(
+    ["DB_CONNECTION=mongodb", `MONGODB_URI=mongodb://127.0.0.1:${port}`, "MONGODB_DATABASE=your_database"],
+    ["MONGODB_DATABASE"],
+  );
+}
+
 /** Where a browser reaches a site: host, scheme and port. */
 export interface SitePublic {
   host: string;
@@ -455,7 +476,7 @@ export function envText(env: EnvLine[] | ReverbEnv): string {
 
 /** Which `.env` block the Connect card shows, or `none` for a kind it has no
  *  snippet for. */
-export type ConnectKind = "sql" | "redis" | "meilisearch" | "s3" | "site" | "none";
+export type ConnectKind = "sql" | "redis" | "meilisearch" | "mongodb" | "s3" | "site" | "none";
 
 /** The Connect card's block for a service. */
 export function connectKind(s: ServiceStatus): ConnectKind {
@@ -464,6 +485,7 @@ export function connectKind(s: ServiceStatus): ConnectKind {
   if (type === "mysql" || type === "mariadb" || type === "postgres") return "sql";
   if (type === "redis") return "redis";
   if (type === "meilisearch") return "meilisearch";
+  if (type === "mongodb") return "mongodb";
   if (type === "versitygw") return "s3";
   return "none";
 }

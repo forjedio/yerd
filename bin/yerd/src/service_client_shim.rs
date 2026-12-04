@@ -6,6 +6,8 @@
 //! (the configured one if installed, else the newest), adds connection defaults
 //! the user has not set (see [`yerd_services::client::connection_plan`]), and
 //! `exec`s the real client from that version's install. No daemon is needed.
+//! `mongosh` can reach remote hosts, so it also gets Yerd's outbound proxy env
+//! via [`crate::shim::apply_network_env`]; the local database clients do not.
 //! Unix-only.
 
 use std::ffi::OsString;
@@ -85,10 +87,11 @@ fn run(
         &|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()),
     );
 
-    let err = Command::new(&bin)
-        .envs(plan.env)
-        .args(plan.leading_args)
-        .args(forward)
-        .exec();
+    let mut cmd = Command::new(&bin);
+    cmd.envs(plan.env).args(plan.leading_args).args(forward);
+    if defaults == ClientDefaults::Mongosh {
+        crate::shim::apply_network_env(&mut cmd, &dirs);
+    }
+    let err = cmd.exec();
     fail(format!("failed to exec {}: {err}", bin.display()))
 }

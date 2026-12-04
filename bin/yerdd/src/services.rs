@@ -25,8 +25,8 @@ use yerd_ipc::{
 use yerd_platform::{ActivePortBinder, PlatformDirs, PortBinder};
 use yerd_services::{
     available_versions, candidate_ports, credentials, current_os_arch, listing_url,
-    version as svc_version, Multiplicity, ServiceDefinition, ServiceError, ServiceManager,
-    ServiceProbes, ServiceRegistry, ServiceRunState as MgrRunState, ServiceVersion,
+    version as svc_version, Multiplicity, ReleaseSource, ServiceDefinition, ServiceError,
+    ServiceManager, ServiceProbes, ServiceRegistry, ServiceRunState as MgrRunState, ServiceVersion,
 };
 use yerd_supervise::{Downloader, SystemClock, TokioProcessSpawner};
 
@@ -115,16 +115,14 @@ pub async fn available_services(state: &DaemonState, dl: &dyn Downloader) -> Res
             }
         }
     };
+    let mongodb = mongodb_versions(dl).await;
     let reg = registry();
     let services = reg
         .iter()
         .filter(|d| d.requires_version())
         .map(|d| ServiceAvailability {
             service: d.id().to_string(),
-            available: available_versions(&listing, d.id(), os, arch)
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
+            available: listed_versions(d.as_ref(), &listing, os, arch, &mongodb),
             installed: installed_versions(d.id(), &state.dirs)
                 .iter()
                 .map(ToString::to_string)
@@ -142,6 +140,12 @@ pub(crate) async fn available_labels(
     type_id: &str,
     dl: &dyn Downloader,
 ) -> Result<Vec<String>, String> {
+    if registry().get(type_id).map(|d| d.release_source()) == Some(ReleaseSource::MongoDbFeed) {
+        return crate::mongodb_install::available(dl)
+            .await
+            .map(|versions| versions.iter().map(ToString::to_string).collect())
+            .map_err(|e| format!("couldn't reach MongoDB's downloads feed: {e}"));
+    }
     let (os, arch) = current_os_arch().map_err(|e| e.to_string())?;
     let bytes = dl
         .download(&listing_url())
@@ -173,15 +177,13 @@ pub async fn addable_service_types(state: &DaemonState, dl: &dyn Downloader) -> 
         reserved_ports(&cfg)
     };
 
+    let mongodb = mongodb_versions(dl).await;
     let reg = registry();
     let types = reg
         .iter()
         .map(|d| {
             let available_versions: Vec<String> = if d.requires_version() {
-                available_versions(&listing, d.id(), os, arch)
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect()
+                listed_versions(d.as_ref(), &listing, os, arch, &mongodb)
             } else {
                 Vec::new()
             };
@@ -202,10 +204,40 @@ pub async fn addable_service_types(state: &DaemonState, dl: &dyn Downloader) -> 
                 available_versions,
                 default_port: d.default_port(),
                 suggested_port,
+                license_notice: d.license_notice().map(str::to_owned),
             }
         })
         .collect();
     Response::AddableServices { types }
+}
+
+/// `MongoDB`'s installable versions for this host, or empty (logged) when its
+/// feed is unreachable, so one engine's feed never fails a whole listing.
+async fn mongodb_versions(dl: &dyn Downloader) -> Vec<String> {
+    match crate::mongodb_install::available(dl).await {
+        Ok(versions) => versions.iter().map(ToString::to_string).collect(),
+        Err(e) => {
+            tracing::warn!(error = %e, "couldn't list MongoDB versions");
+            Vec::new()
+        }
+    }
+}
+
+/// The installable version labels of `def`: from its own release source.
+fn listed_versions(
+    def: &dyn ServiceDefinition,
+    listing: &str,
+    os: yerd_services::Os,
+    arch: yerd_services::Arch,
+    mongodb: &[String],
+) -> Vec<String> {
+    match def.release_source() {
+        ReleaseSource::YerdListing => available_versions(listing, def.id(), os, arch)
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        ReleaseSource::MongoDbFeed => mongodb.to_vec(),
+    }
 }
 
 /// `install service <svc> <version>` - download + unpack (no config lock held),
@@ -1694,12 +1726,110 @@ mod tests {
         match available_services(&state, &dl).await {
             Response::AvailableServices { services } => {
                 assert!(services.iter().all(|s| s.service != "reverb"));
+                let mongodb = services.iter().find(|s| s.service == "mongodb").unwrap();
+                assert!(mongodb.available.is_empty());
                 assert_eq!(
                     services.len(),
                     registry().iter().filter(|d| d.requires_version()).count()
                 );
             }
             other => panic!("expected AvailableServices, got {other:?}"),
+        }
+    }
+
+    /// Serves `MongoDB`'s feed from a fixture and an empty `services.json` for
+    /// every other URL.
+    struct MongoFeedDownloader;
+
+    #[async_trait::async_trait]
+    impl Downloader for MongoFeedDownloader {
+        async fn download(&self, url: &str) -> Result<Vec<u8>, yerd_supervise::DownloadError> {
+            if url == yerd_services::mongodb::MONGODB_FEED_URL {
+                Ok(mongodb_feed_fixture())
+            } else {
+                Ok(b"{\"schema\":1,\"services\":{}}".to_vec())
+            }
+        }
+    }
+
+    /// A feed whose builds fit every CI host: macOS on both CPUs directly, and
+    /// any Linux through the `ubuntu2204` fallback.
+    fn mongodb_feed_fixture() -> Vec<u8> {
+        let builds = |v: &str| {
+            let mut out = Vec::new();
+            for arch in ["arm64", "x86_64"] {
+                out.push(serde_json::json!({
+                    "edition": "base", "target": "macos", "arch": arch,
+                    "archive": {"url": format!("https://fastdl.mongodb.org/osx/m-{arch}-{v}.tgz"), "sha256": "ab"}
+                }));
+            }
+            for arch in ["aarch64", "x86_64"] {
+                out.push(serde_json::json!({
+                    "edition": "targeted", "target": "ubuntu2204", "arch": arch,
+                    "archive": {"url": format!("https://fastdl.mongodb.org/linux/m-{arch}-{v}.tgz"), "sha256": "ab"}
+                }));
+            }
+            out
+        };
+        serde_json::to_vec(&serde_json::json!({
+            "versions": [
+                {"version": "8.0.38", "production_release": true, "downloads": builds("8.0.38")},
+                {"version": "8.3.0-rc1", "production_release": false, "downloads": builds("8.3.0-rc1")},
+                {"version": "7.0.48", "production_release": true, "downloads": builds("7.0.48")}
+            ]
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn available_labels_lists_mongodb_from_its_own_feed() {
+        let labels = available_labels("mongodb", &MongoFeedDownloader)
+            .await
+            .unwrap();
+        assert_eq!(labels, vec!["7.0.48".to_owned(), "8.0.38".to_owned()]);
+    }
+
+    #[tokio::test]
+    async fn available_labels_reports_an_unreachable_mongodb_feed() {
+        let dl = FakeDownloader { body: None };
+        let err = available_labels("mongodb", &dl).await.unwrap_err();
+        assert!(err.contains("MongoDB's downloads feed"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn addable_service_types_carries_mongodb_versions_and_notice() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        match addable_service_types(&state, &MongoFeedDownloader).await {
+            Response::AddableServices { types } => {
+                for t in &types {
+                    if t.type_id == "mongodb" {
+                        assert_eq!(t.available_versions, vec!["7.0.48", "8.0.38"]);
+                        assert_eq!(
+                            t.license_notice.as_deref(),
+                            Some(yerd_services::mongodb::MONGODB_LICENSE_NOTICE)
+                        );
+                    } else {
+                        assert_eq!(t.license_notice, None, "{}", t.type_id);
+                    }
+                }
+                assert!(types.iter().any(|t| t.type_id == "mongodb"));
+            }
+            other => panic!("expected AddableServices, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn addable_service_types_survives_an_unreachable_mongodb_feed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = FakeDownloader { body: None };
+        match addable_service_types(&state, &dl).await {
+            Response::AddableServices { types } => {
+                let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
+                assert!(mongodb.available_versions.is_empty());
+            }
+            other => panic!("expected AddableServices, got {other:?}"),
         }
     }
 

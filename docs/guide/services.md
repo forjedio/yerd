@@ -6,7 +6,7 @@ the same [`yerdd` daemon](./daemon) that already runs your sites, PHP, HTTPS, an
 DNS. No Docker, no containers, no VM. A single `yerd status` shows the whole
 stack.
 
-The six engines:
+The seven engines:
 
 | Service | `id` | Kind | Default port |
 |---|---|---|---|
@@ -14,6 +14,7 @@ The six engines:
 | MySQL | `mysql` | SQL database | 3306 |
 | MariaDB | `mariadb` | SQL database | 3306 |
 | PostgreSQL | `postgres` | SQL database | 5432 |
+| MongoDB | `mongodb` | Document database | 27017 |
 | Meilisearch | `meilisearch` | Search index | 7700 |
 | S3 (versitygw) | `versitygw` | S3-compatible object storage | 7070 |
 
@@ -24,11 +25,12 @@ your Redis clients work unchanged. Yerd shows it as `Redis (Valkey)`.
 :::
 
 ::: tip Engine availability
-All six engines are implemented end-to-end. Whether a specific engine/version
+All seven engines are implemented end-to-end. Whether a specific engine/version
 installs depends on whether a prebuilt build is published for your platform in
-Yerd's hosted distribution - run `yerd service available` to see what you can
-install right now. MySQL/MariaDB share port 3306, so only one can be enabled on it
-at a time.
+Yerd's hosted distribution (or, for MongoDB, in
+[MongoDB's own downloads](#mongodb)) - run `yerd service available` to see what
+you can install right now. MySQL/MariaDB share port 3306, so only one can be
+enabled on it at a time.
 :::
 
 ## How it works
@@ -37,6 +39,8 @@ Service support follows the same model as [PHP versions](./php-versions):
 
 - **Native processes, not Docker.** Prebuilt binaries are downloaded on demand
   from Yerd's own hosted distribution, then run as your user on loopback.
+  MongoDB is the exception: Yerd downloads MongoDB's official builds straight
+  from MongoDB (see [MongoDB](#mongodb)).
 - **Supervised.** `yerdd` runs one process per enabled service, restarts it on
   crash with backoff, and reports health - the same supervision substrate the PHP
   pools use ([`yerd-supervise`](../developer/crates/yerd-supervise)).
@@ -87,7 +91,9 @@ buckets. Selecting one opens its inspector:
   the change, as does PostgreSQL within one major. A new PostgreSQL major starts
   with an empty cluster: the old major's databases stay on disk (each major has
   its own data directory) and come back if you switch back to that major.
-  Meilisearch indexes don't carry over; rebuild them with Laravel Scout.
+  MongoDB works the same way per major, and **Change** won't move it to an
+  older version either. Meilisearch indexes don't carry over; rebuild them with
+  Laravel Scout.
 
   <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="The Change MySQL version dialog, preselecting a newer version" />
 
@@ -101,7 +107,7 @@ buckets. Selecting one opens its inspector:
 
 - **Connect a Laravel app**: the ready-made `.env` block for the engine, with a
   database picker that fills in `DB_DATABASE` for SQL engines, and **Copy for
-  .env**. A Reverb instance shows its server and browser (Echo) halves side by
+  .env**. MongoDB shows a fixed block (see [MongoDB](#mongodb)). A Reverb instance shows its server and browser (Echo) halves side by
   side.
 
   <ThemedImage light="/images/services-reverb-light.png" dark="/images/services-reverb-dark.png" alt="A per-site Reverb instance in the Services inspector, with its server and browser .env blocks side by side" />
@@ -279,6 +285,7 @@ in `{data}/bin`, the same directory as the managed `php` and `composer` commands
 | MariaDB | `mariadb`, `mariadb-dump` |
 | PostgreSQL | `psql`, `pg_dump`, `pg_dumpall`, `pg_restore`, `createdb` |
 | Redis (Valkey) | `valkey-cli` |
+| MongoDB | `mongosh` |
 
 Each command runs the client from the version Yerd runs: the configured version
 if it is installed, otherwise the newest installed version. Changing or
@@ -296,6 +303,11 @@ The clients connect to Yerd's instance by default:
   host, or `PGHOST`/`PGHOSTADDR`/`PGSERVICE` in your environment), in which
   case none of them is added.
 - **Valkey** gets `-p <port>` when the service is not on the default 6379.
+- **mongosh** gets `--port <port>` when the service is not on the default
+  27017, unless you name a server yourself (`--host`, `--port`, a
+  `mongodb://` or `mongodb+srv://` URI, or a `host:port/db` address). It also
+  gets Yerd's [outbound proxy](./corporate-networks) settings, since it can reach
+  remote servers.
 
 Your own settings always win: an explicit `-h`, `-S`, or `--protocol` flag, a
 `[client]` `host` or `socket` in `~/.my.cnf`, a Postgres `-U`/`--username` or
@@ -313,6 +325,7 @@ mysql -u root my_app
 mysqldump -u root my_app > my_app.sql
 psql my_app
 valkey-cli ping
+mongosh --eval 'db.runCommand({ ping: 1 })'
 ```
 
 If you created a Postgres role matching your OS username and relied on
@@ -390,9 +403,9 @@ precedence comes from.
 **Precedence:** `50-local` beats `10-yerd`, which beats Yerd's own defaults.
 
 ::: info Which engines support this
-`mysql`, `mariadb`, `postgres`, and `redis`. Meilisearch and S3 (versitygw) take
-their settings from command-line flags and environment variables rather than a
-config file, so they refuse with `does not support configuration overrides` (the same goes for
+`mysql`, `mariadb`, `postgres`, and `redis`. Meilisearch, MongoDB and S3
+(versitygw) take their settings from command-line flags and environment
+variables rather than a config file, so they refuse with `does not support configuration overrides` (the same goes for
 per-site app servers such as Reverb). In the desktop app the **Config
 overrides** card simply doesn't appear for them.
 :::
@@ -507,6 +520,107 @@ raises a warning per line that names a directive Yerd manages or that isn't a
 directive at all, with the file and line number. It never edits the file - that
 one is yours, which is the whole point of it.
 
+## MongoDB
+
+The `mongodb` service runs **MongoDB Community Server** on `127.0.0.1:27017`,
+with the `mongosh` shell on your PATH.
+
+```sh
+yerd service available               # MongoDB's current patch of each release line
+yerd service install mongodb 8.0.38  # download, verify, install and start
+mongosh                              # connects to Yerd's instance
+```
+
+::: info Licensing: SSPL, downloaded from MongoDB
+MongoDB Community Server is licensed by MongoDB, Inc. under the
+[Server Side Public License (SSPL)](https://www.mongodb.com/legal/licensing/server-side-public-license).
+Yerd hosts and redistributes nothing for it: every install downloads MongoDB's
+official, unmodified archives directly from MongoDB's servers
+(`fastdl.mongodb.org` for the server, `downloads.mongodb.com` for `mongosh`),
+through Yerd's [outbound proxy](./corporate-networks) settings, and checks each
+one against the SHA-256 MongoDB publishes before unpacking it. A one-line
+notice says so when you install MongoDB: the CLI prints it for `install`,
+`change-version` and `add`, the desktop app shows it in the **Add service**
+dialog, and `yerd init` adds it to the apply output.
+:::
+
+### Versions
+
+The version list comes from MongoDB's downloads feed, which lists only the
+**current patch of each release line** (for example `8.0.38`, `7.0.48`). A
+superseded patch can't be installed or pinned: once MongoDB ships `8.0.39`,
+`8.0.38` is no longer offered. Pin a prefix instead, such as `8` or `8.0` in
+[`.yerd.toml`](./project-file), and it resolves to whatever the current patch
+is. Release lines without a build for your platform are left out (for example,
+MongoDB 6.0 has no macOS build in the feed).
+
+### Which build Yerd picks
+
+- **macOS**: the `arm64` or `x86_64` build for your Mac.
+- **Linux**: Yerd reads `/etc/os-release` and uses MongoDB's build for your
+  distribution and release when the feed has one: Ubuntu, Debian, RHEL and its
+  rebuilds (CentOS, Rocky, AlmaLinux, Oracle Linux), Amazon Linux and SUSE.
+  For RHEL-family hosts it picks the closest `rhel` build that isn't newer than
+  your minor release. On any other distribution (Arch, Fedora, derivatives
+  such as Linux Mint, or a release MongoDB doesn't build for), it falls back to
+  the **Ubuntu 22.04 build**, or the oldest newer Ubuntu build the release line
+  offers.
+
+::: warning The Ubuntu fallback needs OpenSSL 3 and libcurl
+MongoDB's Linux builds link against the system's OpenSSL and libcurl. The
+Ubuntu fallback needs **OpenSSL 3** (`libssl.so.3`) and **libcurl** installed.
+If they are missing, the install succeeds but `mongod` fails to start, and
+`yerd service logs mongodb` shows the loader error.
+:::
+
+MongoDB's own hardware requirements apply too: MongoDB 5.0 and later need a CPU
+with AVX on x86_64, and ARMv8.2-A on aarch64 (a Raspberry Pi 4 can't run it).
+
+On Linux the shell is the self-contained `mongosh` build, so it runs whichever
+server build was picked.
+
+### Data and version changes
+
+Data lives in one directory per major version (`data-8`, `data-7`, ... under
+`<data>/services/mongodb/`), because a MongoDB data directory is tied to its
+release line. Switching to a new major starts with an empty data directory; the
+old major's data stays on disk and comes back if you switch back to that major.
+Yerd doesn't migrate data between majors or touch `featureCompatibilityVersion`;
+use `mongodump` and `mongorestore` (MongoDB Database Tools, installed
+separately) to carry data across. Within a major, a newer patch or minor keeps
+the data, but an older one can't open it, so the desktop app won't move MongoDB
+to an older version.
+
+`yerd service uninstall mongodb <version>` keeps the data directory;
+`--purge` deletes it.
+
+MongoDB has no SQL databases, so the `yerd db` commands and the desktop app's
+**Databases** card don't apply to it: MongoDB creates a database the first time
+you write to it. There is no authentication; `mongod` binds to `127.0.0.1`
+only, like every other engine.
+
+### Connect a Laravel app
+
+Laravel talks to MongoDB through the
+[`mongodb/laravel-mongodb`](https://www.mongodb.com/docs/drivers/php/laravel-mongodb/)
+package, which needs the `mongodb` PHP extension. Yerd doesn't bundle that
+extension: build or install `mongodb.so` (for example with PECL) and load it
+into a PHP version with [`yerd php ext add`](./php-versions#custom-extensions):
+
+```sh
+yerd php ext add 8.4 /path/to/mongodb.so
+composer require mongodb/laravel-mongodb
+```
+
+Then point Laravel at Yerd's instance (the desktop app's **Connect** card shows
+this block with your port):
+
+```ini
+DB_CONNECTION=mongodb
+MONGODB_URI=mongodb://127.0.0.1:27017
+MONGODB_DATABASE=your_database
+```
+
 ## PostgreSQL: base and PostGIS (`full`) builds
 
 PostgreSQL ships in **two flavours**, and you choose which one you install by its
@@ -574,8 +688,8 @@ target, because those objects need the PostGIS `.so`.
 ## Windows and Redis licensing
 
 [Windows service support is still on the roadmap](../developer/cross-platform)
-alongside the rest of the Windows platform work. On macOS and Linux all four
-engines run today (subject to a published build for your architecture).
+alongside the rest of the Windows platform work. On macOS and Linux every
+engine runs today (subject to a published build for your architecture).
 
 ## See also
 

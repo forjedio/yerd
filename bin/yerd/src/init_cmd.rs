@@ -797,7 +797,7 @@ mod tests {
 
     #[test]
     fn unknown_service_is_asked_again() {
-        let (contents, p) = run_wizard(&["", "", "", "", "mongodb", "redis@7", "", "", ""], None);
+        let (contents, p) = run_wizard(&["", "", "", "", "couchdb", "redis@7", "", "", ""], None);
         assert!(contents.unwrap().contains("redis = \"7\""));
         assert_eq!(
             p.asked.iter().filter(|l| l.starts_with("Services")).count(),
@@ -824,6 +824,7 @@ mod tests {
             ("", &[]),
             ("none", &[]),
             ("mysql@8.4", &[("mysql", "8.4")]),
+            ("mongodb@7", &[("mongodb", "7")]),
             (
                 " Redis , postgres@17 ",
                 &[("postgres", "17"), ("redis", "*")],

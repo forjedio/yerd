@@ -190,6 +190,9 @@ pub async fn run(cli: Cli) -> ExitCode {
         }
     };
 
+    if let Some(notice) = map::license_notice(&cli.command) {
+        eprintln!("{notice}");
+    }
     match transport::exchange(&req).await {
         Ok(resp) => {
             let r = render_for(&cli.command, &resp, cli.json);

@@ -24,6 +24,7 @@ use crate::client::{ClientDefaults, ClientTools};
 use crate::config_render;
 use crate::credentials::RootCredentials;
 use crate::error::ServiceError;
+use crate::mongodb;
 
 /// The path versitygw answers its health check on (`--health`).
 ///
@@ -36,8 +37,9 @@ pub const VERSITYGW_HEALTH_PATH: &str = "/_yerd/health";
 /// The S3 region the local gateway runs as and requests are signed for.
 pub const S3_REGION: &str = "us-east-1";
 
-/// Whether a service is a cache, a SQL database, or a long-running app server -
-/// gates the "Create Database" action and the version/site UI affordances.
+/// Whether a service is a cache, a SQL database, a document database, or a
+/// long-running app server - gates the "Create Database" action and the
+/// version/site UI affordances.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceKind {
     /// In-memory cache / key-value store (no SQL databases).
@@ -51,6 +53,18 @@ pub enum ServiceKind {
     AppServer,
     /// S3-compatible object storage (versitygw): buckets, no SQL databases.
     ObjectStorage,
+    /// Document database (`MongoDB`): no SQL databases.
+    Document,
+}
+
+/// Where a service type's installable versions and archives come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReleaseSource {
+    /// Yerd's own hosted `services.json` listing (see [`crate::release`]).
+    YerdListing,
+    /// `MongoDB`'s official downloads feeds, read by [`crate::mongodb`]; nothing
+    /// is re-hosted by Yerd.
+    MongoDbFeed,
 }
 
 /// How a service's mutable data is isolated from installed binary versions.
@@ -354,6 +368,17 @@ pub trait ServiceDefinition: Send + Sync + 'static {
         false
     }
 
+    /// Where this type's versions are listed and its archives downloaded from.
+    fn release_source(&self) -> ReleaseSource {
+        ReleaseSource::YerdListing
+    }
+
+    /// A one-line licence notice to show whenever this type is installed, or
+    /// `None` when there is nothing to show.
+    fn license_notice(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Build the server command for this type from the resolved context. Pure:
     /// no stdio or process group is applied here (the manager does that).
     fn plan_launch(&self, ctx: &LaunchContext<'_>) -> Result<LaunchPlan, ServiceError>;
@@ -366,8 +391,8 @@ pub struct ServiceRegistry {
 }
 
 impl ServiceRegistry {
-    /// The built-in registry: the database/cache/search engines, the versitygw S3
-    /// gateway, and the Reverb per-site app server.
+    /// The built-in registry: the database/cache/search engines, `MongoDB`, the
+    /// versitygw S3 gateway, and the Reverb per-site app server.
     #[must_use]
     pub fn builtin() -> Self {
         Self {
@@ -376,6 +401,7 @@ impl ServiceRegistry {
                 Arc::new(MySql),
                 Arc::new(MariaDb),
                 Arc::new(Postgres),
+                Arc::new(MongoDb),
                 Arc::new(Meilisearch),
                 Arc::new(VersityGw),
                 Arc::new(Reverb),
@@ -812,6 +838,79 @@ impl ServiceDefinition for Meilisearch {
     }
 }
 
+/// `MongoDB` Community Server, installed from `MongoDB`'s own official,
+/// unmodified builds (SSPL licensed, never re-hosted by Yerd).
+///
+/// The plan passes `--nounixsocket` so mongod does not leave a
+/// `/tmp/mongodb-<port>.sock` behind, and the datadir is
+/// [`DatadirScope::Major`] because a datadir's `featureCompatibilityVersion` ties
+/// it to its release line.
+pub struct MongoDb;
+
+impl ServiceDefinition for MongoDb {
+    fn id(&self) -> &'static str {
+        "mongodb"
+    }
+    fn display_name(&self) -> &'static str {
+        "MongoDB"
+    }
+    fn kind(&self) -> ServiceKind {
+        ServiceKind::Document
+    }
+    fn multiplicity(&self) -> Multiplicity {
+        Multiplicity::Single
+    }
+    fn default_autostart(&self) -> bool {
+        true
+    }
+    fn default_port(&self) -> u16 {
+        27017
+    }
+    fn requires_version(&self) -> bool {
+        true
+    }
+    fn server_binary(&self) -> Option<&'static str> {
+        Some("mongod")
+    }
+    fn datadir_scope(&self) -> DatadirScope {
+        DatadirScope::Major
+    }
+    fn supervisor_policy(&self) -> SupervisorPolicy {
+        SupervisorPolicy::database()
+    }
+    fn readiness(&self) -> ReadinessKind {
+        ReadinessKind::TcpConnect
+    }
+    fn client_tools(&self) -> Option<ClientTools> {
+        Some(ClientTools {
+            binaries: &["mongosh"],
+            defaults: ClientDefaults::Mongosh,
+        })
+    }
+    fn release_source(&self) -> ReleaseSource {
+        ReleaseSource::MongoDbFeed
+    }
+    fn license_notice(&self) -> Option<&'static str> {
+        Some(mongodb::MONGODB_LICENSE_NOTICE)
+    }
+    /// mongod logs to stdout, so the plan captures output into the instance log.
+    fn plan_launch(&self, ctx: &LaunchContext<'_>) -> Result<LaunchPlan, ServiceError> {
+        let mut command = base_command(ctx);
+        command
+            .arg("--dbpath")
+            .arg(ctx.datadir)
+            .arg("--bind_ip")
+            .arg("127.0.0.1")
+            .arg("--port")
+            .arg(ctx.port.to_string())
+            .arg("--nounixsocket");
+        Ok(LaunchPlan {
+            command,
+            capture_output_to_log: true,
+        })
+    }
+}
+
 /// versitygw: a local S3-compatible gateway on its POSIX backend.
 ///
 /// The POSIX backend maps each bucket to a directory under the datadir and each
@@ -1014,6 +1113,7 @@ mod tests {
             "mysql",
             "mariadb",
             "postgres",
+            "mongodb",
             "meilisearch",
             "versitygw",
             "reverb",
@@ -1024,15 +1124,16 @@ mod tests {
     }
 
     #[test]
-    fn registry_has_six_single_and_one_per_site() {
+    fn registry_has_seven_single_and_one_per_site() {
         let r = reg();
-        assert_eq!(r.iter().count(), 7);
-        assert_eq!(r.single_instance().count(), 6);
+        assert_eq!(r.iter().count(), 8);
+        assert_eq!(r.single_instance().count(), 7);
         for id in [
             "redis",
             "mysql",
             "mariadb",
             "postgres",
+            "mongodb",
             "meilisearch",
             "versitygw",
         ] {
@@ -1392,17 +1493,122 @@ mod tests {
     }
 
     #[test]
-    fn only_postgres_pins_datadir_to_major() {
-        assert_eq!(
-            reg().get("postgres").unwrap().datadir_scope(),
-            DatadirScope::Major
-        );
+    fn only_postgres_and_mongodb_pin_datadir_to_major() {
+        for id in ["postgres", "mongodb"] {
+            assert_eq!(
+                reg().get(id).unwrap().datadir_scope(),
+                DatadirScope::Major,
+                "{id}"
+            );
+        }
         assert_eq!(
             reg().get("meilisearch").unwrap().datadir_scope(),
             DatadirScope::Version
         );
         for id in ["redis", "mysql", "mariadb", "versitygw"] {
             assert_eq!(reg().get(id).unwrap().datadir_scope(), DatadirScope::Shared);
+        }
+    }
+
+    #[test]
+    fn mongodb_metadata() {
+        let d = reg().get("mongodb").unwrap();
+        assert_eq!(d.id(), "mongodb");
+        assert_eq!(d.display_name(), "MongoDB");
+        assert_eq!(d.kind(), ServiceKind::Document);
+        assert!(matches!(d.multiplicity(), Multiplicity::Single));
+        assert!(!d.requires_site());
+        assert!(d.default_autostart());
+        assert_eq!(d.default_port(), 27017);
+        assert!(d.requires_version());
+        assert_eq!(d.server_binary(), Some("mongod"));
+        assert_eq!(d.datadir_scope(), DatadirScope::Major);
+        assert_eq!(d.readiness(), ReadinessKind::TcpConnect);
+        assert_eq!(d.stop_protocol(), StopProtocol::GroupTerm);
+        assert_eq!(
+            d.client_tools(),
+            Some(ClientTools {
+                binaries: &["mongosh"],
+                defaults: ClientDefaults::Mongosh,
+            })
+        );
+        assert_eq!(d.release_source(), ReleaseSource::MongoDbFeed);
+        assert_eq!(d.license_notice(), Some(mongodb::MONGODB_LICENSE_NOTICE));
+        assert!(d.init_binary().is_none());
+        assert!(!d.needs_init());
+        assert!(d.as_database().is_none());
+        assert!(d.override_capability().is_none());
+        assert!(!d.uses_root_credentials());
+        assert!(!d.uses_unix_socket());
+        assert!(d.proxy_path().is_none());
+        assert!(d
+            .render_config(
+                27017,
+                std::path::Path::new("/d"),
+                std::path::Path::new("/s"),
+                std::path::Path::new("/l"),
+                std::path::Path::new("/i"),
+                &[]
+            )
+            .is_none());
+    }
+
+    #[test]
+    fn mongodb_launch_binds_loopback_with_no_unix_socket() {
+        let ctx = LaunchContext {
+            port: 27018,
+            program: std::path::Path::new("/b/mongod"),
+            config_path: std::path::Path::new(""),
+            datadir: std::path::Path::new("/d/data-8"),
+            log_path: std::path::Path::new("/l/mongodb.log"),
+            geo_env: &[],
+            cwd: None,
+            credentials: None,
+        };
+        let plan = MongoDb.plan_launch(&ctx).unwrap();
+        assert_eq!(plan.command.get_program(), "/b/mongod");
+        let args: Vec<String> = plan
+            .command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "--dbpath",
+                "/d/data-8",
+                "--bind_ip",
+                "127.0.0.1",
+                "--port",
+                "27018",
+                "--nounixsocket"
+            ]
+        );
+        assert!(plan.capture_output_to_log);
+        assert_eq!(MongoDb.stop_protocol(), StopProtocol::GroupTerm);
+    }
+
+    #[test]
+    fn only_mongodb_has_a_license_notice() {
+        for d in reg().iter() {
+            assert_eq!(
+                d.license_notice().is_some(),
+                d.id() == "mongodb",
+                "{}",
+                d.id()
+            );
+        }
+    }
+
+    #[test]
+    fn only_mongodb_uses_the_mongodb_feed() {
+        for d in reg().iter() {
+            let want = if d.id() == "mongodb" {
+                ReleaseSource::MongoDbFeed
+            } else {
+                ReleaseSource::YerdListing
+            };
+            assert_eq!(d.release_source(), want, "{}", d.id());
         }
     }
 

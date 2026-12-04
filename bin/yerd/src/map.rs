@@ -1092,6 +1092,26 @@ pub fn stdin_secret_prompt(action: &TunnelAction) -> Option<&'static str> {
     }
 }
 
+/// The licence notice to print before a command that installs a service whose
+/// engine carries one (`MongoDB`'s SSPL line): `service install`,
+/// `service change-version` and `service add`. `None` for everything else.
+#[must_use]
+pub(crate) fn license_notice(cmd: &Command) -> Option<&'static str> {
+    let Command::Service { action } = cmd else {
+        return None;
+    };
+    let id = match action {
+        ServiceAction::Install { service, .. } | ServiceAction::ChangeVersion { service, .. } => {
+            service
+        }
+        ServiceAction::Add { type_id, .. } => type_id,
+        _ => return None,
+    };
+    yerd_services::ServiceRegistry::builtin()
+        .get(id)
+        .and_then(|d| d.license_notice())
+}
+
 /// The request for a token-taking tunnel action given its token, whether it
 /// came from argv or stdin.
 ///
@@ -2820,6 +2840,39 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use yerd_ipc::ErrorCode;
+
+    #[test]
+    fn license_notice_is_only_shown_for_mongodb_installs() {
+        use clap::Parser as _;
+        let notice = Some(yerd_services::mongodb::MONGODB_LICENSE_NOTICE);
+        for (args, want) in [
+            (
+                vec!["yerd", "service", "install", "mongodb", "8.0.38"],
+                notice,
+            ),
+            (
+                vec!["yerd", "service", "change-version", "mongodb", "7.0.48"],
+                notice,
+            ),
+            (vec!["yerd", "service", "add", "--type", "mongodb"], notice),
+            (vec!["yerd", "service", "install", "mysql", "8.4"], None),
+            (
+                vec!["yerd", "service", "change-version", "mysql", "9.1"],
+                None,
+            ),
+            (vec!["yerd", "service", "add", "--type", "mysql"], None),
+            (
+                vec![
+                    "yerd", "service", "add", "--type", "reverb", "--site", "blog",
+                ],
+                None,
+            ),
+            (vec!["yerd", "service", "start", "mongodb"], None),
+        ] {
+            let cli = crate::cli::Cli::try_parse_from(&args).unwrap();
+            assert_eq!(license_notice(&cli.command), want, "{args:?}");
+        }
+    }
 
     #[test]
     fn format_tunnels_renders_each_run_state() {

@@ -169,7 +169,10 @@ any version.
 - Only other versions are installed, or the service is set to run one that
   doesn't match: a warning, and nothing is switched.
 
-The engines are `mysql`, `mariadb`, `postgres`, `redis` and `meilisearch`.
+The engines are `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` and
+`meilisearch`. For `mongodb`, pin a major or minor (`mongodb = "8"`): MongoDB
+only offers the current patch of each release line, so a full patch stops
+matching once the next one ships.
 Apply doesn't create databases; use [`yerd db create`](../reference/cli/db).
 
 ## Keeping the file in sync

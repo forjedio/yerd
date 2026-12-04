@@ -15,6 +15,7 @@ import {
   envText,
   type EnvLine,
   meilisearchEnv,
+  mongodbEnv,
   redisEnv,
   reverbEnv,
   reverbPublic,
@@ -28,7 +29,8 @@ import { cn } from "@/lib/utils";
  * The inspector's Connect card: the `.env` block that points a Laravel app at
  * this service, with Copy for .env. SQL engines pick the database (the
  * inspector owns that choice so a Databases row can set it), Meilisearch picks
- * a Laravel site for the Scout prefix, S3 storage picks the bucket (owned by
+ * a Laravel site for the Scout prefix, MongoDB shows a fixed block with a
+ * placeholder database, S3 storage picks the bucket (owned by
  * the inspector so a Buckets row can set it) and shows its secret masked, and
  * a Reverb instance shows its server and browser halves side by side
  * (`layout="wide"`). For S3, Copy for .env fetches the secret just for the
@@ -82,6 +84,7 @@ const block = computed<EnvLine[]>(() => {
   if (kind.value === "sql") return sqlEnv(typeId.value, s.port, database.value);
   if (kind.value === "redis") return redisEnv(s.port);
   if (kind.value === "meilisearch") return meilisearchEnv(s.port, prefix.value);
+  if (kind.value === "mongodb") return mongodbEnv(s.port);
   if (kind.value === "s3") return s3Env(s3Endpoint.value, props.credentials?.access_key ?? "", null, bucket.value);
   return [];
 });
@@ -246,6 +249,11 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
       <code>php artisan scout:sync-index-settings</code> and
       <code>php artisan scout:import "App\\Models\\YourModel"</code>. Yerd does not change project
       files or run Composer or Artisan for you.
+    </p>
+    <p v-else-if="kind === 'mongodb'" class="mt-3 text-xs leading-relaxed text-muted-foreground">
+      Install <code>mongodb/laravel-mongodb</code>, and load a <code>mongodb.so</code> PHP extension with
+      <code>yerd php ext add &lt;version&gt; &lt;path&gt;</code>. Yerd does not change project files or run
+      Composer for you.
     </p>
 
     <Button
