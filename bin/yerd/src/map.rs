@@ -366,6 +366,11 @@ fn laravel_go_request(action: &crate::cli::LaravelGoAction) -> Result<Request, C
             validate_name(site)?;
             Request::LaravelGoStatus { site: site.clone() }
         }
+        LaravelGoAction::New { .. } => {
+            return Err(ClientError::Usage(
+                "laravel-go new is handled locally, not over IPC".to_owned(),
+            ));
+        }
     })
 }
 
@@ -392,8 +397,8 @@ fn laravel_rust_request(action: &crate::cli::LaravelRustAction) -> Result<Reques
     })
 }
 
-/// The PHP version sent in a Laravel Rust `CreateSite`. The daemon ignores it
-/// for that framework and registers the site with the configured default PHP,
+/// The PHP version sent in a Laravel Rust or Go `CreateSite`. The daemon
+/// ignores it for those frameworks and registers the site with the configured default PHP,
 /// so the CLI needs no status round-trip to learn the default.
 pub const LARAVEL_RUST_UNUSED_PHP: PhpVersion = PhpVersion::new(8, 4);
 
@@ -405,6 +410,46 @@ pub fn laravel_rust_name_error(name: &str) -> Option<String> {
     yerd_core::laravel_rust::app_name_error(name)
 }
 
+/// The usage error for a `yerd laravel-go new` name the Laravel CLI or Yerd
+/// would refuse, matching the daemon's own check.
+#[must_use]
+pub fn laravel_go_name_error(name: &str) -> Option<String> {
+    yerd_core::laravel_go::app_name_error(name)
+}
+
+fn wire_database(database: crate::cli::DatabaseArg) -> yerd_ipc::LaravelRustDatabase {
+    use crate::cli::DatabaseArg;
+    match database {
+        DatabaseArg::Sqlite => yerd_ipc::LaravelRustDatabase::Sqlite,
+        DatabaseArg::Postgres => yerd_ipc::LaravelRustDatabase::Postgres,
+        DatabaseArg::Mysql => yerd_ipc::LaravelRustDatabase::Mysql,
+    }
+}
+
+/// The `CreateSite` request for `yerd laravel-go new`, creating `name` inside
+/// `parent_dir`.
+#[must_use]
+pub fn laravel_go_create_request(
+    name: &str,
+    parent_dir: std::path::PathBuf,
+    database: crate::cli::DatabaseArg,
+    secure: bool,
+) -> Request {
+    Request::CreateSite {
+        spec: yerd_ipc::CreateSiteSpec {
+            name: name.to_owned(),
+            parent_dir,
+            php: LARAVEL_RUST_UNUSED_PHP,
+            secure,
+            framework: yerd_ipc::Framework::LaravelGo {
+                options: yerd_ipc::LaravelGoOptions {
+                    database: wire_database(database),
+                },
+            },
+        },
+    }
+}
+
 /// The `CreateSite` request for `yerd laravel-rust new`, creating `name`
 /// inside `parent_dir`.
 #[must_use]
@@ -414,12 +459,7 @@ pub fn laravel_rust_create_request(
     database: crate::cli::DatabaseArg,
     secure: bool,
 ) -> Request {
-    use crate::cli::DatabaseArg;
-    let database = match database {
-        DatabaseArg::Sqlite => yerd_ipc::LaravelRustDatabase::Sqlite,
-        DatabaseArg::Postgres => yerd_ipc::LaravelRustDatabase::Postgres,
-        DatabaseArg::Mysql => yerd_ipc::LaravelRustDatabase::Mysql,
-    };
+    let database = wire_database(database);
     Request::CreateSite {
         spec: yerd_ipc::CreateSiteSpec {
             name: name.to_owned(),
@@ -2240,14 +2280,12 @@ fn format_tools(tools: &[ToolStatus]) -> String {
             base
         };
         let location = t.external_path.as_deref().unwrap_or("-");
-        let _ = write!(
-            out,
-            "\n{}\t{}\t{}\t{}",
-            t.id,
-            status,
-            t.binaries.join(","),
-            location
-        );
+        let commands = if t.binaries.is_empty() {
+            "-".to_owned()
+        } else {
+            t.binaries.join(",")
+        };
+        let _ = write!(out, "\n{}\t{}\t{}\t{}", t.id, status, commands, location);
     }
     out
 }
@@ -4344,6 +4382,18 @@ mod tests {
                         components: Vec::new(),
                         external_version: None,
                     },
+                    ToolStatus {
+                        id: "laravel-cli".into(),
+                        display_name: "Laravel CLI".into(),
+                        installed: true,
+                        version: Some("0.5.0".into()),
+                        binaries: Vec::new(),
+                        external: false,
+                        external_path: None,
+                        update_available: None,
+                        components: Vec::new(),
+                        external_version: None,
+                    },
                 ],
             },
             false,
@@ -4369,6 +4419,7 @@ mod tests {
         assert!(tools
             .stdout
             .contains("go\tnot installed (found, needs 1.27+)\tgo,gofmt\t/srv/go/bin/go"));
+        assert!(tools.stdout.contains("laravel-cli\t0.5.0\t-\t-"));
         assert_eq!(tools.code, 0);
 
         let site = Site::linked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap();
@@ -5396,6 +5447,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn laravel_go_new_is_local_and_builds_the_create_request() {
+        use crate::cli::{DatabaseArg, LaravelGoAction};
+        let err = to_request(&Command::LaravelGo {
+            action: LaravelGoAction::New {
+                name: "blog".into(),
+                path: None,
+                database: DatabaseArg::Sqlite,
+                secure: false,
+            },
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("handled locally"), "{err}");
+
+        assert!(laravel_go_name_error("blog").is_none());
+        assert!(laravel_go_name_error("3d")
+            .is_some_and(|e| e.starts_with("Laravel Go app names must start with a letter")));
+
+        assert_eq!(
+            laravel_go_create_request(
+                "blog",
+                std::path::PathBuf::from("/srv/sites"),
+                DatabaseArg::Mysql,
+                true
+            ),
+            Request::CreateSite {
+                spec: yerd_ipc::CreateSiteSpec {
+                    name: "blog".into(),
+                    parent_dir: std::path::PathBuf::from("/srv/sites"),
+                    php: LARAVEL_RUST_UNUSED_PHP,
+                    secure: true,
+                    framework: yerd_ipc::Framework::LaravelGo {
+                        options: yerd_ipc::LaravelGoOptions {
+                            database: yerd_ipc::LaravelRustDatabase::Mysql,
+                        },
+                    },
+                },
+            }
+        );
     }
 
     fn laravel_rust_status(managed: bool, hint: bool) -> Response {

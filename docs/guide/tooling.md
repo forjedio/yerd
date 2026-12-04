@@ -25,6 +25,7 @@ per-site preferences: see [Node.js](./node).
 | zrok | `zrok` | `zrok2` | github.com/openziti/zrok |
 | rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (official `rustup-init`, installs to `~/.cargo`) |
 | Go | `go` | `go`, `gofmt` | go.dev (official release tarball) |
+| Laravel CLI | `laravel-cli` | none (not on your `PATH`) | github.com/laravel/cli-releases |
 
 rustup provides the `cargo` that [Laravel Rust](./laravel-rust) sites build with.
 Go is what [Laravel Go](./laravel-go) sites need, at version 1.27 or newer. Yerd's Go comes first on the `PATH` of the `laravel-go` process, ahead of any other Go you have.
@@ -44,7 +45,7 @@ lists the developer tools Yerd manages in two groups:
 <ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="The Tooling page: Composer (with an update to 2.9.1), the Laravel installer, WP-CLI, cloudflared, ngrok and zrok installed, and Bun (found externally in /opt/homebrew/bin) and pnpm available" />
 
 - **Installed** lists each installed tool (**Composer**, **Bun**, **pnpm**, the
-  **Laravel installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**) with its version and the commands it
+  **Laravel installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**) with its version and the commands it
   provides. When Yerd knows a newer version exists, an amber **↑** chip shows it
   beside the version and **Update** installs it; otherwise **Update** is
   disabled. Yerd checks for tool updates every 12 hours, and
@@ -71,8 +72,10 @@ lists the developer tools Yerd manages in two groups:
 
   <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="The Updating Composer log dialog streaming the download, checksum and install steps, with Keeps going if you close this" />
 
-- Each tool is placed on your `PATH` alongside PHP and managed entirely by Yerd,
-  so it won't collide with a system install.
+- Each tool except the Laravel CLI is placed on your `PATH` alongside PHP and
+  managed entirely by Yerd, so it won't collide with a system install. The
+  Laravel CLI has no `PATH` shim: `laravel` in your terminal is the Laravel
+  installer, not this CLI (see [Laravel CLI](#laravel-cli)).
 
 ## From the command line
 
@@ -83,6 +86,7 @@ yerd install tool composer
 yerd install tool laravel       # build the Laravel installer (needs Composer)
 yerd install tool wp-cli        # build WP-CLI (needs Composer)
 yerd install tool go            # go + gofmt
+yerd install tool laravel-cli   # the official Laravel CLI, for New site
 yerd uninstall tool bun         # remove a tool and its PATH commands
 ```
 
@@ -119,6 +123,21 @@ page or `yerd install tool go`, not by replacing its files. Yerd's `go` and
 `gofmt` ignore a `GOROOT` set in your shell, so an old `export GOROOT=...` from
 another Go install can't point them at the wrong standard library.
 :::
+
+## Laravel CLI
+
+The **Laravel CLI** (`laravel-cli`) is the official Laravel command line tool
+that [New site](./sites#create-a-new-site) runs to create
+[Laravel Rust](./laravel-rust) and [Laravel Go](./laravel-go) apps. Yerd
+downloads it on first use, or when you install it here, and checks it against
+the GitHub release `digest` and the release's `sha256.sum` before it is
+installed. It is not put on your `PATH`, so `laravel` stays the
+[Laravel installer](#from-the-command-line) (or your own Composer-installed
+`laravel`); its Tooling row shows no commands and reads *Not on your PATH*.
+Laravel Go needs 0.5.0 or newer: **Update** on its row, **Update Laravel CLI**
+in New site, or `yerd install tool laravel-cli` fetches the latest release.
+Uninstalling it removes it from Yerd's data folder; the next create downloads
+it again.
 
 ## External tools
 
@@ -267,6 +286,7 @@ extension list.
 | `{data}/tools/ngrok/ngrok` | The ngrok binary. |
 | `{data}/tools/zrok/zrok2` | The zrok binary. |
 | `{data}/tools/go/go/bin/{go,gofmt}` | The Go toolchain. |
+| `{data}/tools/laravel-cli/laravel` | The Laravel CLI (no `PATH` shim). |
 | `{data}/bin/{composer,bun,bunx,pnpm,pnpx,laravel,wp,cloudflared,ngrok,zrok2,go,gofmt}` | The `PATH` shims (Node's are on the [Node.js](./node#where-things-live) page). `cloudflared` links straight to the managed binary. |
 | `{data}/bin/{mysql,mysqldump,mariadb,mariadb-dump,psql,pg_dump,pg_dumpall,pg_restore,createdb,valkey-cli}` | Service client commands, present while the engine is installed. See [Services & Databases](./services#client-commands-on-your-path). |
 

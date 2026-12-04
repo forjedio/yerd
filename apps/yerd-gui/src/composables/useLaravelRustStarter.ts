@@ -5,7 +5,8 @@ import type { StarterContext, StarterModel } from "@/composables/useSiteStarters
 import type { PrereqRow } from "@/composables/useToolPrereqs";
 import type { CreateSiteSpec, LaravelRustDatabase } from "@/ipc/types";
 
-const PHASES = [
+/** The daemon's phase names for a Laravel Rust or Go create job, in order. */
+export const PHASES = [
   "Preflight",
   "Provisioning database",
   "Scaffolding",
@@ -23,7 +24,7 @@ export const LARAVEL_RUST_DATABASE_LABELS: Record<LaravelRustDatabase, string> =
 };
 
 /** The Laravel CLI's app-name rule: a letter, then letters, digits or `-` (Yerd site names allow no `_`). */
-const APP_NAME = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+export const APP_NAME = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 /** Whether a `rustc` version such as `1.100.1` or `1.99.0-nightly` is 1.99 or newer. */
 export function rustAtLeast199(version: string | null | undefined): boolean {
@@ -97,10 +98,15 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
     () => `laravel new ${basics.name.trim().toLowerCase() || "name"} --rust`,
   );
 
+  /** Every command the job will run, in order, for the "What Yerd will do" strip. */
+  const commands = computed(() => [command.value, "laravel migrate"]);
+
   const note = computed(() =>
     [
       prereqs.available("node") ? null : "Installs Node",
-      "downloads the Laravel CLI on first use",
+      prereqs.tools.find((t) => t.id === "laravel-cli")?.installed
+        ? null
+        : "downloads the Laravel CLI on first use",
     ]
       .filter((p): p is string => p !== null)
       .join(", ")
@@ -148,7 +154,7 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
     reset,
   };
 
-  return Object.assign(model, { form, command, note });
+  return Object.assign(model, { form, command, commands, note });
 }
 
 /** The Laravel Rust starter as the New site dialog holds it. */

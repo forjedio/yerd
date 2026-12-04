@@ -79,28 +79,11 @@ pub fn rust_version_supported(version: &str) -> bool {
     (major, minor) >= MIN_RUST
 }
 
-/// Why `name` can't be a new Laravel Rust app, or `None` when it can. It must
-/// be accepted by `laravel new --rust` (an ASCII letter followed by ASCII
-/// letters, digits or `-`) and be a valid Yerd site name (no trailing `-`, at
-/// most 63 bytes), so a bad name fails before the build rather than at
-/// registration.
+/// Why `name` can't be a new Laravel Rust app, or `None` when it can; see
+/// [`crate::laravel_app::app_name_error`].
 #[must_use]
 pub fn app_name_error(name: &str) -> Option<String> {
-    let mut chars = name.chars();
-    let laravel_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-');
-    if !laravel_ok {
-        return Some(
-            "Laravel Rust app names must start with a letter and use only letters, digits and -"
-                .to_owned(),
-        );
-    }
-    crate::site::validate_and_lowercase_name(name)
-        .err()
-        .map(|e| match e {
-            CoreError::InvalidSiteName { reason, .. } => reason.to_string(),
-            other => other.to_string(),
-        })
+    crate::laravel_app::app_name_error(AppFramework::Rust, name)
 }
 
 /// Whether `name` can be a new Laravel Rust app; see [`app_name_error`].

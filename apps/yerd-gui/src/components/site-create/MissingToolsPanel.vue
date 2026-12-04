@@ -71,7 +71,7 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
           <p class="text-[11px] text-faint">{{ row.sub }}</p>
         </div>
         <span v-if="row.ok" class="flex shrink-0 items-center gap-1.5 text-xs font-medium text-success">
-          <CircleCheck class="size-3.5" /> Installed
+          <CircleCheck class="size-3.5" /> {{ row.okLabel ?? "Installed" }}
         </span>
         <span
           v-else-if="prereqs.installingTool === row.id"

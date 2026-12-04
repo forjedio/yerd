@@ -44,9 +44,9 @@ pub const PROTOCOL_VERSION: u32 = 1;
 
 pub use about::{Contributor, ReleaseNoteItem, ReleaseNotesEntry};
 pub use create::{
-    AuthProvider, CreateSiteSpec, Database, Framework, JobId, JobState, JsRuntime, LaravelOptions,
-    LaravelRustDatabase, LaravelRustOptions, StarterKit, Testing, WordPressDatabase,
-    WordPressDbEngine, WordPressOptions,
+    AuthProvider, CreateSiteSpec, Database, Framework, JobId, JobState, JsRuntime,
+    LaravelGoOptions, LaravelOptions, LaravelRustDatabase, LaravelRustOptions, StarterKit, Testing,
+    WordPressDatabase, WordPressDbEngine, WordPressOptions,
 };
 pub use dump::{DumpCategory, DumpCounts, DumpEvent, DumpExtStatus};
 pub use error::{FrameError, IpcError, IpcErrorKind};

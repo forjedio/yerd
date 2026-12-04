@@ -31,13 +31,13 @@ starts the app (see [Running the app](#running-the-app)).
 
 ### In the desktop app
 
-1. On the **Sites** page, click **New site** and pick the **Laravel Rust** tile.
+1. On the **Sites** page, click **New site** and pick the **Laravel** tile.
    Type the **Project name**: it must start with a letter and use only letters,
-   digits and `-`. There is no PHP picker, since the app runs its own server.
-   Choose the **Location** and whether to serve it over **HTTPS**, then
+   digits and `-`. Then choose **Rust** under **Language**. There is no PHP
+   picker, since the app runs its own server. Choose the **Location** and whether to serve it over **HTTPS**, then
    **Next: Options**.
 
-   <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel Rust tile selected, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+   <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Rust chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
 
    If rustup is missing, a **Missing tools** step offers to install it first.
    When rustup is there but Rust is older than 1.99, the row says which version

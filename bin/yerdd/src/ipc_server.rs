@@ -816,7 +816,8 @@ async fn available_php_with(
 /// when no tool is installed or PATH is already wired; `None` when
 /// undeterminable (non-Unix, or `$HOME` unset). Computed on demand from the
 /// `Diagnose` handler, not on the per-poll status path. The cover/pcov shims
-/// alone don't count - the gate is an actual installed dev tool.
+/// alone don't count - the gate is an actual installed dev tool with at least
+/// one command (the Laravel CLI has none).
 async fn path_needs_setup(state: &DaemonState) -> Option<bool> {
     #[cfg(not(unix))]
     {
@@ -830,7 +831,7 @@ async fn path_needs_setup(state: &DaemonState) -> Option<bool> {
         let node_default = state.config.lock().await.node.default.clone();
         let any_tool = crate::tools::list_status(&state.dirs, node_default.as_deref())
             .iter()
-            .any(|t| t.installed);
+            .any(|t| t.installed && !t.binaries.is_empty());
         if !any_tool {
             return Some(false);
         }
@@ -6196,6 +6197,35 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert_eq!(status.binaries, vec!["go", "gofmt"]);
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn install_laravel_cli_through_the_dispatch_reinstalls_and_lists_no_commands() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl =
+            crate::tools::laravel_cli::fixtures::online("#!/bin/sh\necho 'Laravel CLI 0.5.0'\n");
+        let tool = crate::tools::Tool::parse("laravel-cli").unwrap();
+        for _ in 0..2 {
+            assert!(matches!(
+                install_tool_with(tool, &state, &dl).await,
+                Response::Ok
+            ));
+        }
+        let status = crate::tools::list_status(&state.dirs, None)
+            .into_iter()
+            .find(|t| t.id == "laravel-cli")
+            .unwrap();
+        assert!(status.installed);
+        assert_eq!(status.version.as_deref(), Some("0.5.0"));
+        assert!(status.binaries.is_empty());
+        assert!(!status.external);
+        assert!(!tool.accepts_external());
+        assert!(crate::tools::laravel_cli::bin_path(&state.dirs).is_file());
+        assert!(
+            std::fs::symlink_metadata(crate::tools::bin_dir(&state.dirs).join("laravel")).is_err()
+        );
+    }
+
     #[tokio::test]
     async fn uninstall_rustup_is_refused_with_not_found() {
         let tmp = tempfile::tempdir().unwrap();
@@ -8748,6 +8778,19 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert_eq!(path_needs_setup(&state).await, Some(false));
         #[cfg(not(unix))]
         assert_eq!(path_needs_setup(&state).await, None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn path_needs_setup_ignores_a_tool_without_commands() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        crate::tools::stage_and_swap(&state.dirs, crate::tools::Tool::LaravelCli, "0.5.0", |s| {
+            std::fs::write(s.join("laravel"), "bin")
+                .map_err(|e| crate::tools::ToolError::Io(e.to_string()))
+        })
+        .unwrap();
+        assert_eq!(path_needs_setup(&state).await, Some(false));
     }
 
     // ---------- additional `dispatch` arms ----------

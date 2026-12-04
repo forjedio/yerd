@@ -22,6 +22,7 @@ import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import { useCreateSiteJob } from "@/composables/useCreateSiteJob";
+import { useLaravelGoStarter } from "@/composables/useLaravelGoStarter";
 import { useLaravelRustStarter } from "@/composables/useLaravelRustStarter";
 import { useLaravelStarter } from "@/composables/useLaravelStarter";
 import { usePlatform } from "@/composables/usePlatform";
@@ -91,6 +92,7 @@ const ctx: StarterContext = {
 
 const laravel = reactive(useLaravelStarter(basics, ctx));
 const laravelRust = reactive(useLaravelRustStarter(basics, ctx));
+const laravelGo = reactive(useLaravelGoStarter(basics, ctx));
 const wordpress = reactive(useWordPressStarter(basics, ctx));
 const composer = (framework: ComposerFramework) =>
   reactive(useComposerStarter(framework, basics, ctx));
@@ -102,6 +104,7 @@ const composerModels = {
 const models: Record<StarterId, ActiveStarter> = {
   laravel,
   laravel_rust: laravelRust,
+  laravel_go: laravelGo,
   wordpress,
   ...composerModels,
 };
@@ -349,6 +352,7 @@ const currentStepNumber = computed(() => (step.value === "options" ? 2 : 1));
     <template v-else-if="step === 'options'">
       <LaravelOptionsStep v-if="starter === 'laravel'" :starter="laravel" />
       <LaravelRustOptionsStep v-else-if="starter === 'laravel_rust'" :starter="laravelRust" />
+      <LaravelRustOptionsStep v-else-if="starter === 'laravel_go'" :starter="laravelGo" />
       <WordPressOptionsStep v-else-if="starter === 'wordpress'" :starter="wordpress" />
       <p v-else class="text-[13px] text-muted-foreground" data-testid="ns-composer-note">
         Scaffolds <code class="font-mono text-foreground">{{ composerPkg }}</code> with

@@ -145,6 +145,7 @@ describe("installedNote", () => {
     ],
     [tool("composer"), "composer is on your PATH"],
     [tool("bun", { binaries: ["bun", "bunx"] }), "bun and bunx are on your PATH"],
+    [tool("laravel-cli", { binaries: [] }), "Used by New site; not on your PATH"],
   ])("$id", (t, expected) => {
     expect(installedNote(t)).toBe(expected);
   });
@@ -160,6 +161,10 @@ describe("toolDescription", () => {
     ["zrok", "zrok (zrok2) - open-source public tunnels to your local sites"],
     ["rustup", "Rust toolchain installer - provides cargo and rustc in ~/.cargo"],
     ["go", "The Go toolchain (go, gofmt). Laravel for Go needs Go 1.27 or newer."],
+    [
+      "laravel-cli",
+      "The official Laravel CLI, used by New site for Laravel Rust and Go. Not on your PATH: laravel stays the Laravel Installer.",
+    ],
     ["unknown", ""],
   ])("%s", (id, expected) => {
     expect(toolDescription(id)).toBe(expected);

@@ -146,6 +146,15 @@ function spec() {
   return createSite.mock.calls[0]?.[0];
 }
 
+async function pickLanguage(w: Dialog, label: "PHP" | "Rust" | "Go") {
+  await w
+    .get('[data-testid="ns-laravel-language"]')
+    .findAll('[role="radio"]')
+    .find((r) => r.text() === label)
+    ?.trigger("click");
+  await flushPromises();
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   resetCreateSiteJob();
@@ -511,20 +520,17 @@ function rustupTool(rustc: string): ToolStatus {
 }
 
 describe("NewSiteDialog Laravel Rust", () => {
-  it("shows four tiles including Laravel Rust and hides PHP for it", async () => {
+  it("hides PHP for Laravel Rust", async () => {
     const w = await openDialog();
-    const tiles = w.findAll("[data-starter]").map((t) => t.attributes("data-starter"));
-    expect(tiles).toEqual(["laravel", "laravel_rust", "wordpress", "slim"]);
     expect(w.find('[data-testid="ns-php-column"]').exists()).toBe(true);
-    await w.get('[data-starter="laravel_rust"]').trigger("click");
-    await flushPromises();
+    await pickLanguage(w, "Rust");
     expect(w.find('[data-testid="ns-php-column"]').exists()).toBe(false);
     expect(w.find('[aria-label="Serve over HTTPS"]').exists()).toBe(true);
   });
 
   it("asks for rustup with the shell-profile wording when it is missing", async () => {
     const w = await openDialog();
-    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await pickLanguage(w, "Rust");
     await toOptions(w);
     expect(w.find('[data-tool="rustup"]').exists()).toBe(true);
     expect(w.get('[data-testid="ns-rustup-note"]').text()).toContain(
@@ -535,7 +541,7 @@ describe("NewSiteDialog Laravel Rust", () => {
   it("drops the rustup install note when rustup is present but Rust is too old", async () => {
     listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.95.0")]);
     const w = await openDialog();
-    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await pickLanguage(w, "Rust");
     await toOptions(w);
     expect(w.find('[data-tool="rustup"]').exists()).toBe(true);
     expect(w.find('[data-testid="ns-rustup-note"]').exists()).toBe(false);
@@ -546,7 +552,7 @@ describe("NewSiteDialog Laravel Rust", () => {
     installToolStreamed.mockResolvedValue("job-1");
     pollJobToEnd.mockResolvedValue({ state: "succeeded", error: null });
     const w = await openDialog();
-    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await pickLanguage(w, "Rust");
     await toOptions(w);
     const row = w.get('[data-tool="rustup"]');
     expect(row.text()).toContain("Rust 1.95.0 installed, needs 1.99 or newer");
@@ -559,7 +565,7 @@ describe("NewSiteDialog Laravel Rust", () => {
   it("defaults to SQLite and creates with the chosen database", async () => {
     listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.100.1")]);
     const w = await openDialog();
-    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await pickLanguage(w, "Rust");
     await toOptions(w);
     expect(w.text()).toContain("New Laravel Rust site");
     const database = w.get('[aria-label="Database"]');
@@ -576,6 +582,131 @@ describe("NewSiteDialog Laravel Rust", () => {
       php: "8.4",
       secure: false,
       framework: { framework: "laravel_rust", options: { database: "mysql" } },
+    });
+  });
+});
+
+function goTool(version: string): ToolStatus {
+  return tool("go", { version, binaries: ["go", "gofmt"] });
+}
+
+function laravelCli(version: string): ToolStatus {
+  return tool("laravel-cli", { version, binaries: [] });
+}
+
+describe("NewSiteDialog Laravel tile", () => {
+  it("shows one Laravel tile for PHP, Rust or Go", async () => {
+    const w = await openDialog();
+    const tiles = w.findAll("[data-starter]").map((t) => t.attributes("data-starter"));
+    expect(tiles).toEqual(["laravel", "wordpress", "slim"]);
+    expect(w.get('[data-starter="laravel"]').text()).toContain("PHP, Rust or Go");
+  });
+
+  it("shows the Language choice only for Laravel, PHP first, and keeps the PHP create", async () => {
+    const w = await openDialog();
+    const language = w.get('[data-testid="ns-laravel-language"]');
+    expect(language.find('[aria-checked="true"]').text()).toBe("PHP");
+    expect(w.find('[data-testid="ns-php-column"]').exists()).toBe(true);
+    await w.get('[data-starter="wordpress"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="ns-laravel-language"]').exists()).toBe(false);
+    await w.get('[data-starter="laravel"]').trigger("click");
+    await flushPromises();
+    await toOptions(w);
+    await click(w, "Create site");
+    expect(spec()?.framework.framework).toBe("laravel");
+  });
+
+  it("hides PHP for Go and keeps the Laravel tile pressed", async () => {
+    const w = await openDialog();
+    await pickLanguage(w, "Go");
+    expect(w.find('[data-testid="ns-php-column"]').exists()).toBe(false);
+    expect(w.get('[data-starter="laravel"]').attributes("aria-pressed")).toBe("true");
+    await w.get('[data-starter="laravel"]').trigger("click");
+    await flushPromises();
+    expect(
+      w.get('[data-testid="ns-laravel-language"]').find('[aria-checked="true"]').text(),
+    ).toBe("Go");
+  });
+
+  it("returns to PHP when the Laravel tile is picked after another starter", async () => {
+    const w = await openDialog();
+    await pickLanguage(w, "Go");
+    await w.get('[data-starter="wordpress"]').trigger("click");
+    await flushPromises();
+    await w.get('[data-starter="laravel"]').trigger("click");
+    await flushPromises();
+    expect(
+      w.get('[data-testid="ns-laravel-language"]').find('[aria-checked="true"]').text(),
+    ).toBe("PHP");
+  });
+});
+
+describe("NewSiteDialog Laravel Go", () => {
+  it("offers Install Go when Go is missing", async () => {
+    const w = await openDialog();
+    await pickLanguage(w, "Go");
+    await toOptions(w);
+    const row = w.get('[data-tool="go"]');
+    expect(row.findAll("button").some((b) => b.text() === "Install Go")).toBe(true);
+  });
+
+  it("offers Update Go for Yerd's Go 1.26.1", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, goTool("1.26.1")]);
+    const w = await openDialog();
+    await pickLanguage(w, "Go");
+    await toOptions(w);
+    const row = w.get('[data-tool="go"]');
+    expect(row.text()).toContain("Go 1.26.1 installed, needs 1.27 or newer");
+    expect(row.findAll("button").some((b) => b.text() === "Update Go")).toBe(true);
+  });
+
+  it("offers Update Laravel CLI for an installed 0.4.2", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, goTool("1.27.4"), laravelCli("0.4.2")]);
+    const w = await openDialog();
+    await pickLanguage(w, "Go");
+    await toOptions(w);
+    const row = w.get('[data-tool="laravel-cli"]');
+    expect(row.text()).toContain("Laravel CLI 0.4.2 installed, needs 0.5.0 or newer");
+    expect(row.findAll("button").some((b) => b.text() === "Update Laravel CLI")).toBe(true);
+  });
+
+  it("doesn't block Laravel Rust on an older Laravel CLI", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.100.1"), laravelCli("0.4.2")]);
+    const w = await openDialog();
+    await pickLanguage(w, "Rust");
+    await toOptions(w);
+    expect(w.find('[data-testid="ns-missing-tools"]').exists()).toBe(false);
+    expect(w.text()).toContain("New Laravel Rust site");
+  });
+
+  it("defaults to SQLite with go mod tidy and creates with the chosen database", async () => {
+    listTools.mockResolvedValue([...ALL_TOOLS, goTool("1.27.4")]);
+    const w = await openDialog();
+    await pickLanguage(w, "Go");
+    await toOptions(w);
+    expect(w.text()).toContain("New Laravel Go site");
+    const database = w.get('[aria-label="Database"]');
+    expect(database.find('[aria-checked="true"]').text()).toBe("SQLite");
+    expect(w.get('[data-testid="ns-command"]').text()).toContain("go mod tidy");
+    const choose = async (label: string) => {
+      await w
+        .get('[aria-label="Database"]')
+        .findAll('[role="radio"]')
+        .find((r) => r.text() === label)
+        ?.trigger("click");
+      await flushPromises();
+    };
+    await choose("PostgreSQL");
+    expect(w.get('[data-testid="ns-command"]').text()).not.toContain("go mod tidy");
+    await choose("MySQL");
+    await click(w, "Create site");
+    expect(spec()).toEqual({
+      name: "blog",
+      parent_dir: "/srv",
+      php: "8.4",
+      secure: false,
+      framework: { framework: "laravel_go", options: { database: "mysql" } },
     });
   });
 });
@@ -659,7 +790,7 @@ describe("NewSiteDialog job lifetime", () => {
     listTools.mockResolvedValue([...ALL_TOOLS, rustupTool("1.100.1")]);
     jobStatus.mockResolvedValue(status("running"));
     const w = await openDialog();
-    await w.get('[data-starter="laravel_rust"]').trigger("click");
+    await pickLanguage(w, "Rust");
     await toOptions(w, "orders");
     await w
       .get('[aria-label="Database"]')
