@@ -248,7 +248,7 @@ pub async fn install(
 /// Unlike `spawn_blocking`, the work can't outlive the awaiting task, so it
 /// finishes while the caller still holds `tool_mutate` even if the install job
 /// is cancelled.
-fn off_executor<T>(work: impl FnOnce() -> T) -> T {
+pub(crate) fn off_executor<T>(work: impl FnOnce() -> T) -> T {
     let multi_thread = tokio::runtime::Handle::try_current()
         .is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
     if multi_thread {
@@ -411,6 +411,43 @@ pub(crate) fn go_verdict(check: &GoCheck) -> GoVerdict {
             path.display()
         )),
         GoCheck::Managed { .. } | GoCheck::External { .. } => GoVerdict::Ok,
+    }
+}
+
+/// Why New site can't create a Laravel Go app with the Go in `check`, or
+/// `None` when its version is known and meets [`MIN_VERSION`]. Unlike
+/// [`go_verdict`], an unknown version or an unreadable login `PATH` blocks too:
+/// creating compiles the app straight away, and an unverified toolchain could
+/// fail or fetch a newer one. Every message names the fix.
+pub(crate) fn create_block(check: &GoCheck) -> Option<String> {
+    let min = min_version_text();
+    let install_fix = "click Install Go in New site or Tooling, or run `yerd install tool go`.";
+    match check {
+        GoCheck::Missing => Some(format!(
+            "Go isn't installed. Laravel Go needs Go {min} or newer: click Install Go in New site or on the Go card in Tooling, or run `yerd install tool go`."
+        )),
+        GoCheck::PathUnknown => Some(format!(
+            "Yerd couldn't read your login shell's PATH to find Go. Laravel Go needs {min} or newer: {install_fix}"
+        )),
+        GoCheck::Managed { path, version: None } | GoCheck::External { path, version: None } => {
+            Some(format!(
+                "Yerd couldn't read the version of the Go at {}. Laravel Go needs {min} or newer: {install_fix}",
+                path.display()
+            ))
+        }
+        GoCheck::Managed {
+            version: Some(v), ..
+        } if !meets_minimum(v) => Some(format!(
+            "Go {v} installed, needs {min} or newer: click Update Go in New site, or use Update on the Go row in Yerd's Tooling, or run `yerd install tool go`."
+        )),
+        GoCheck::External {
+            path,
+            version: Some(v),
+        } if !meets_minimum(v) => Some(format!(
+            "Go {v} installed at {}, needs {min} or newer: click Install Go in New site or Tooling (Yerd's Go goes ahead of it on the PATH), or run `yerd install tool go`.",
+            path.display()
+        )),
+        GoCheck::Managed { .. } | GoCheck::External { .. } => None,
     }
 }
 
@@ -993,6 +1030,74 @@ mod tests {
             };
             assert!(message.contains("`yerd install tool go`"), "{message}");
         }
+    }
+
+    #[test]
+    fn create_block_table() {
+        let go = PathBuf::from("/usr/local/go/bin/go");
+        let managed = PathBuf::from("/data/bin/go");
+        let external = |v: Option<&str>| GoCheck::External {
+            path: go.clone(),
+            version: v.map(str::to_owned),
+        };
+        let yerds = |v: Option<&str>| GoCheck::Managed {
+            path: managed.clone(),
+            version: v.map(str::to_owned),
+        };
+        let cases: Vec<(&str, GoCheck, Option<&str>)> = vec![
+            (
+                "missing",
+                GoCheck::Missing,
+                Some("Go isn't installed. Laravel Go needs Go 1.27 or newer: click Install Go in New site or on the Go card in Tooling, or run `yerd install tool go`."),
+            ),
+            (
+                "path unknown",
+                GoCheck::PathUnknown,
+                Some("Yerd couldn't read your login shell's PATH to find Go. Laravel Go needs 1.27 or newer: click Install Go in New site or Tooling, or run `yerd install tool go`."),
+            ),
+            (
+                "managed unknown version",
+                yerds(None),
+                Some("Yerd couldn't read the version of the Go at /data/bin/go. Laravel Go needs 1.27 or newer: click Install Go in New site or Tooling, or run `yerd install tool go`."),
+            ),
+            (
+                "external unknown version",
+                external(None),
+                Some("Yerd couldn't read the version of the Go at /usr/local/go/bin/go. Laravel Go needs 1.27 or newer: click Install Go in New site or Tooling, or run `yerd install tool go`."),
+            ),
+            (
+                "managed too old",
+                yerds(Some("1.26.1")),
+                Some("Go 1.26.1 installed, needs 1.27 or newer: click Update Go in New site, or use Update on the Go row in Yerd's Tooling, or run `yerd install tool go`."),
+            ),
+            (
+                "managed prerelease of the minimum",
+                yerds(Some("1.27rc1")),
+                Some("Go 1.27rc1 installed, needs 1.27 or newer: click Update Go in New site, or use Update on the Go row in Yerd's Tooling, or run `yerd install tool go`."),
+            ),
+            (
+                "external too old",
+                external(Some("1.26.1")),
+                Some("Go 1.26.1 installed at /usr/local/go/bin/go, needs 1.27 or newer: click Install Go in New site or Tooling (Yerd's Go goes ahead of it on the PATH), or run `yerd install tool go`."),
+            ),
+            ("managed at the minimum", yerds(Some("1.27.0")), None),
+            ("managed newer patch", yerds(Some("1.27.4")), None),
+            ("external at the minimum", external(Some("1.27.0")), None),
+            ("external newer patch", external(Some("1.27.4")), None),
+        ];
+        for (name, check, want) in cases {
+            let got = create_block(&check);
+            assert_eq!(got.as_deref(), want, "{name}");
+            let Some(message) = got else { continue };
+            assert!(message.contains("`yerd install tool go`"), "{name}");
+            assert!(
+                message.contains("Install Go") || message.contains("Update Go"),
+                "{name}"
+            );
+        }
+        assert!(create_block(&yerds(Some("1.26.1")))
+            .unwrap()
+            .contains("Update on the Go row"));
     }
 
     #[cfg(unix)]

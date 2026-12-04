@@ -74,7 +74,32 @@ pub async fn run(cli: Cli) -> ExitCode {
                     secure,
                 },
         } => {
-            return run_laravel_rust_new(name, path.as_deref(), *database, *secure, cli.json).await
+            return run_laravel_app_new(
+                name,
+                path.as_deref(),
+                cli.json,
+                map::laravel_rust_name_error(name),
+                |parent| map::laravel_rust_create_request(name, parent, *database, *secure),
+            )
+            .await
+        }
+        Command::LaravelGo {
+            action:
+                crate::cli::LaravelGoAction::New {
+                    name,
+                    path,
+                    database,
+                    secure,
+                },
+        } => {
+            return run_laravel_app_new(
+                name,
+                path.as_deref(),
+                cli.json,
+                map::laravel_go_name_error(name),
+                |parent| map::laravel_go_create_request(name, parent, *database, *secure),
+            )
+            .await
         }
         #[cfg(unix)]
         Command::Node {
@@ -254,7 +279,7 @@ pub async fn run(cli: Cli) -> ExitCode {
                     &cli.command,
                     Command::Install {
                         target: crate::cli::InstallTarget::Tool { id, .. }
-                    } if id != "rustup"
+                    } if tool_updates_path_block(id)
                 )
             {
                 path_cmd::ensure_installed_after_tool(cli.json);
@@ -754,17 +779,32 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
         })
 }
 
+/// Whether a successful streamed install should write Yerd's PATH block.
+/// Not for rustup, which installs into `~/.cargo` rather than `{data}/bin`,
+/// nor for the Laravel CLI, which is never put on `PATH`.
+fn updates_path_block(start: &yerd_ipc::Request) -> bool {
+    match start {
+        yerd_ipc::Request::InstallToolStreamed { tool } => tool_updates_path_block(tool),
+        _ => true,
+    }
+}
+
+/// Whether installing tool `id` should write Yerd's PATH block: not for
+/// rustup (it edits the profile itself) or the Laravel CLI (kept off PATH).
+fn tool_updates_path_block(id: &str) -> bool {
+    id != "rustup" && id != "laravel-cli"
+}
+
 /// Install a dev tool or a Node release as a streamed job (`start` is an
 /// `InstallToolStreamed` or `InstallNodeStreamed` request), printing its output
 /// line by line until the job reaches a terminal state. Mirrors the GUI's
-/// streamed install. Yerd's PATH block is written on success, except for
-/// rustup, which installs into `~/.cargo` rather than `{data}/bin`.
+/// streamed install. Yerd's PATH block is written on success when
+/// [`updates_path_block`] says so.
 async fn stream_install_tool(start: yerd_ipc::Request, json: bool) -> ExitCode {
     use std::time::Duration;
     use yerd_ipc::{JobState, Request, Response};
 
-    let updates_path_block =
-        !matches!(&start, Request::InstallToolStreamed { tool } if tool == "rustup");
+    let updates_path_block = updates_path_block(&start);
     let job_id = match transport::exchange(&start).await {
         Ok(Response::JobStarted { job_id }) => job_id,
         Ok(Response::Error { message, .. }) => {
@@ -1072,16 +1112,18 @@ fn absolutise(path: &std::path::Path) -> Result<std::path::PathBuf, ClientError>
     Ok(cwd.join(path))
 }
 
-/// `yerd laravel-rust new`: create the site inside `path` (default: the
-/// current directory) and follow the daemon job's log to the end.
-async fn run_laravel_rust_new(
+/// `yerd laravel-rust new` and `yerd laravel-go new`: refuse a bad name
+/// (`name_error`, exit 2), then send `request` for the site inside `path`
+/// (default: the current directory) and follow the daemon job's log to the
+/// end.
+async fn run_laravel_app_new(
     name: &str,
     path: Option<&std::path::Path>,
-    database: crate::cli::DatabaseArg,
-    secure: bool,
     json: bool,
+    name_error: Option<String>,
+    request: impl FnOnce(std::path::PathBuf) -> yerd_ipc::Request,
 ) -> ExitCode {
-    if let Some(message) = map::laravel_rust_name_error(name) {
+    if let Some(message) = name_error {
         return init_cmd::fail(json, &[], &message, 2);
     }
     let parent = match path {
@@ -1100,8 +1142,7 @@ async fn run_laravel_rust_new(
             parent.display()
         );
     }
-    let request = map::laravel_rust_create_request(name, parent, database, secure);
-    init_cmd::follow(request, json, "create").await
+    init_cmd::follow(request(parent), json, "create").await
 }
 
 /// Whether a single positional argument to `yerd link` should be treated as
@@ -1249,6 +1290,22 @@ mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
     use yerd_ipc::Request;
+
+    #[test]
+    fn updates_path_block_skips_tools_kept_off_path() {
+        let cases = [
+            ("go", true),
+            ("node", true),
+            ("rustup", false),
+            ("laravel-cli", false),
+        ];
+        for (tool, want) in cases {
+            let start = Request::InstallToolStreamed {
+                tool: tool.to_owned(),
+            };
+            assert_eq!(updates_path_block(&start), want, "{tool}");
+        }
+    }
 
     #[test]
     fn render_for_uses_the_xdebug_table_only_for_xdebug_commands() {

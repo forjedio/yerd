@@ -25,6 +25,8 @@ export interface PrereqRow {
   actionLabel?: string;
   /** The text beside the spinner while the action runs, "Installing" when unset. */
   busyLabel?: string;
+  /** The text beside the check mark when the row is ok, "Installed" when unset. */
+  okLabel?: string;
 }
 
 /**

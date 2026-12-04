@@ -20,6 +20,8 @@ const DESCRIPTIONS: Record<string, string> = {
   zrok: "zrok (zrok2) - open-source public tunnels to your local sites",
   rustup: "Rust toolchain installer - provides cargo and rustc in ~/.cargo",
   go: "The Go toolchain (go, gofmt). Laravel for Go needs Go 1.27 or newer.",
+  "laravel-cli":
+    "The official Laravel CLI, used by New site for Laravel Rust and Go. Not on your PATH: laravel stays the Laravel Installer.",
 };
 
 /** The oldest version a copy on the user's PATH must have to count, keyed by wire id. */
@@ -119,10 +121,12 @@ export function onPathNote(bins: string[]): string {
 
 /**
  * The install success toast detail. rustup-init edits shell profiles rather
- * than linking into Yerd's PATH folder, so its commands need a new terminal.
+ * than linking into Yerd's PATH folder, so its commands need a new terminal. A
+ * tool with no commands (the Laravel CLI) is kept off PATH.
  */
 export function installedNote(t: ToolStatus): string {
   if (t.id === "rustup") return "Open a new terminal to use rustup, cargo and rustc";
+  if (t.binaries.length === 0) return "Used by New site; not on your PATH";
   return onPathNote(t.binaries);
 }
 

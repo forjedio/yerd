@@ -3520,6 +3520,34 @@ fn request_create_site_laravel_rust_byte_shape() {
 }
 
 #[test]
+fn request_create_site_laravel_go_byte_shape() {
+    use yerd_ipc::{CreateSiteSpec, Framework, LaravelGoOptions, LaravelRustDatabase};
+    for (database, tag) in [
+        (LaravelRustDatabase::Sqlite, "sqlite"),
+        (LaravelRustDatabase::Postgres, "postgres"),
+        (LaravelRustDatabase::Mysql, "mysql"),
+    ] {
+        let r = Request::CreateSite {
+            spec: CreateSiteSpec {
+                name: "blog".into(),
+                parent_dir: PathBuf::from("/srv"),
+                php: PhpVersion::new(8, 4),
+                secure: false,
+                framework: Framework::LaravelGo {
+                    options: LaravelGoOptions { database },
+                },
+            },
+        };
+        let s = serde_json::to_string(&r).unwrap();
+        let expected = format!(
+            r#"{{"type":"create_site","spec":{{"name":"blog","parent_dir":"/srv","php":"8.4","secure":false,"framework":{{"framework":"laravel_go","options":{{"database":"{tag}"}}}}}}}}"#
+        );
+        assert_eq!(s, expected);
+        assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+    }
+}
+
+#[test]
 fn request_job_status_byte_shape() {
     let r = Request::JobStatus {
         job_id: "j1".into(),

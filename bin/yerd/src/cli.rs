@@ -136,7 +136,8 @@ pub enum Command {
     /// List local managed services and their status.
     Services,
     /// List installable dev tools (Composer, Node, Bun, pnpm, Laravel, WP-CLI,
-    /// cloudflared, ngrok, zrok, rustup, Go) and their install status.
+    /// cloudflared, ngrok, zrok, rustup, Go, Laravel CLI) and their install
+    /// status.
     Tools,
     /// Manage installed Node versions and defaults.
     Node {
@@ -407,6 +408,26 @@ pub enum LaravelGoAction {
         /// Site name.
         site: String,
     },
+    /// Create a new Laravel Go site with the official Laravel CLI
+    /// (`laravel new <name> --go`), wired to the chosen database. Needs Go
+    /// 1.27 or newer and Laravel CLI 0.5.0 or newer (`yerd install tool go`,
+    /// `yerd install tool laravel-cli`).
+    New {
+        /// The app and site name: a letter, then letters, digits or `-`.
+        name: String,
+        /// The folder to create the project in (defaults to the current
+        /// directory). A parked folder serves it automatically; any other
+        /// folder links it.
+        #[arg(long)]
+        path: Option<PathBuf>,
+        /// The database to use. `postgres` and `mysql` use Yerd's service and
+        /// create a database named after the site.
+        #[arg(long, value_enum, default_value = "sqlite")]
+        database: DatabaseArg,
+        /// Serve the new site over HTTPS.
+        #[arg(long)]
+        secure: bool,
+    },
 }
 
 /// `yerd laravel-rust <action>`.
@@ -449,7 +470,8 @@ pub enum LaravelRustAction {
     },
 }
 
-/// A database for `yerd laravel-rust new --database`.
+/// A database for `yerd laravel-rust new` and `yerd laravel-go new`
+/// (`--database`).
 #[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DatabaseArg {
     /// `SQLite`, a file inside the project.
@@ -1532,13 +1554,17 @@ pub enum InstallTarget {
         legacy: bool,
     },
     /// Install a dev tool (`composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-    /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`) at its latest release.
+    /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, `laravel-cli`) at its
+    /// latest release.
     ///
     /// Run it again to update a tool. For a rustup already on your machine it
     /// updates the stable Rust toolchain (`rustup update stable`).
+    /// `laravel-cli` is the official Laravel CLI that New site uses for
+    /// Laravel Rust and Go; it is not put on your PATH, where `laravel` stays
+    /// the Laravel Installer.
     Tool {
         /// Tool id: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-        /// `cloudflared`, `ngrok`, `zrok`, `rustup`, or `go`.
+        /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, or `laravel-cli`.
         id: String,
         /// Optional Node release selector, e.g. 24, v24.1.0, lts/* or lts/iron.
         version: Option<String>,
@@ -1692,7 +1718,56 @@ mod tests {
             assert_eq!(action, want, "{verb}");
         }
         assert!(Cli::try_parse_from(["yerd", "laravel-go", "on"]).is_err());
-        assert!(Cli::try_parse_from(["yerd", "laravel-go", "new", "shop"]).is_err());
+        assert!(Cli::try_parse_from(["yerd", "laravel-go", "new"]).is_err());
+    }
+
+    #[test]
+    fn parses_laravel_go_new() {
+        let cases: [(&[&str], LaravelGoAction); 2] = [
+            (
+                &["yerd", "laravel-go", "new", "blog"],
+                LaravelGoAction::New {
+                    name: "blog".into(),
+                    path: None,
+                    database: DatabaseArg::Sqlite,
+                    secure: false,
+                },
+            ),
+            (
+                &[
+                    "yerd",
+                    "laravel-go",
+                    "new",
+                    "blog",
+                    "--database",
+                    "mysql",
+                    "--path",
+                    "/x",
+                    "--secure",
+                ],
+                LaravelGoAction::New {
+                    name: "blog".into(),
+                    path: Some(PathBuf::from("/x")),
+                    database: DatabaseArg::Mysql,
+                    secure: true,
+                },
+            ),
+        ];
+        for (args, want) in cases {
+            let Command::LaravelGo { action } = parse(args).command else {
+                panic!("expected laravel-go new for {args:?}");
+            };
+            assert_eq!(action, want, "{args:?}");
+        }
+        assert!(Cli::try_parse_from([
+            "yerd",
+            "laravel-go",
+            "new",
+            "blog",
+            "--database",
+            "mariadb"
+        ])
+        .is_err());
     }
 
     #[test]

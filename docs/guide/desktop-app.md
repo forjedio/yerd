@@ -98,9 +98,9 @@ Manages your installed [Node.js versions](./node):
 
 The home base for [managing sites](./sites). Polls the daemon every 5 seconds while running, so sites added or changed elsewhere show up without a manual refresh.
 
-The toolbar has **Park folder** (a native directory picker), **New group** and **New site**, which opens one two-step dialog, **Project** then **Options**, for Laravel, Laravel Rust, WordPress, Slim, CodeIgniter or CakePHP, or links an **Existing folder**. It runs one create at a time: closing the dialog or leaving the page leaves it running (it shows in the sidebar footer and a notification announces the result), and reopening **New site** shows its progress. A name an existing site already uses is refused. See [Create a new site](./sites#create-a-new-site).
+The toolbar has **Park folder** (a native directory picker), **New group** and **New site**, which opens one two-step dialog, **Project** then **Options**, for Laravel (PHP, Rust or Go), WordPress, Slim, CodeIgniter or CakePHP, or links an **Existing folder**. It runs one create at a time: closing the dialog or leaving the page leaves it running (it shows in the sidebar footer and a notification announces the result), and reopening **New site** shows its progress. A name an existing site already uses is refused. See [Create a new site](./sites#create-a-new-site).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="The New site dialog's Project step with Laravel selected, the project name storefront, the ~/Sites location, PHP 8.4 and HTTPS on" />
+<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and PHP chosen under Language, the project name bookings, the ~/Sites location, PHP 8.4 and HTTPS on" />
 
 An amber strip under the toolbar flags busy or unforwarded web ports and an untrusted local CA; its action opens the **Doctor** page, where one click runs the fix. See [HTTPS & Certificates](./https).
 

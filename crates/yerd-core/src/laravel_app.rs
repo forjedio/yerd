@@ -58,6 +58,29 @@ impl AppFramework {
 /// Loopback ports handed out to app sites of either framework.
 pub const PORT_RANGE: RangeInclusive<u16> = 8100..=8999;
 
+/// Why `name` can't be a new `framework` app, or `None` when it can. It must
+/// be accepted by `laravel new` (an ASCII letter followed by ASCII letters,
+/// digits or `-`) and be a valid Yerd site name (no trailing `-`, at most 63
+/// bytes), so a bad name fails before the build rather than at registration.
+#[must_use]
+pub fn app_name_error(framework: AppFramework, name: &str) -> Option<String> {
+    let mut chars = name.chars();
+    let laravel_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !laravel_ok {
+        return Some(format!(
+            "{} app names must start with a letter and use only letters, digits and -",
+            framework.label()
+        ));
+    }
+    crate::site::validate_and_lowercase_name(name)
+        .err()
+        .map(|e| match e {
+            CoreError::InvalidSiteName { reason, .. } => reason.to_string(),
+            other => other.to_string(),
+        })
+}
+
 /// Readiness allowance for the managed server, long enough for a cold build
 /// of the app and its dependencies (`cargo build`, or air's `go build`).
 pub const COLD_BUILD_READY_WINDOW: Duration = Duration::from_secs(20 * 60);

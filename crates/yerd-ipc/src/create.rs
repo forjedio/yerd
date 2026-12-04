@@ -81,12 +81,28 @@ pub enum Framework {
         /// Laravel Rust-specific options.
         options: LaravelRustOptions,
     },
+    /// Scaffold a Laravel Go app via the official Laravel CLI
+    /// (`laravel new <name> --go`), wired to the chosen database. The site is
+    /// served by its own Go server, so [`CreateSiteSpec::php`] is ignored: it
+    /// registers with the configured default PHP.
+    LaravelGo {
+        /// Laravel Go-specific options.
+        options: LaravelGoOptions,
+    },
 }
 
 /// Options for a new Laravel Rust app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaravelRustOptions {
     /// The database the app's Cargo feature and `.env` are switched to.
+    pub database: LaravelRustDatabase,
+}
+
+/// Options for a new Laravel Go app. The database choices are the same as for
+/// Laravel Rust, so [`LaravelRustDatabase`] is reused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaravelGoOptions {
+    /// The database the app's driver and `.env` are switched to.
     pub database: LaravelRustDatabase,
 }
 

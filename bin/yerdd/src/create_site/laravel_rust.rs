@@ -2,8 +2,8 @@
 //! Rust-specific body of the create-site job.
 //!
 //! Preflight checks the name, the target folder, Rust (>= 1.99) and Node, and
-//! fetches the pinned Laravel CLI ([`super::laravel_cli`]) without creating
-//! anything. Provisioning database creates a per-site `PostgreSQL`/`MySQL`
+//! installs the managed Laravel CLI ([`crate::tools::laravel_cli`]) on first
+//! use, without creating anything. Provisioning database creates a per-site `PostgreSQL`/`MySQL`
 //! database through the same helpers as WordPress. Scaffolding runs the CLI in
 //! the parent folder, Configuring switches the Cargo feature and `.env` to the
 //! chosen database, and Migrating runs `laravel migrate`. Registering reuses
@@ -27,7 +27,7 @@ use yerd_services::{database, ServiceDefinition, ServiceRegistry};
 
 use yerd_ipc::{CreateSiteSpec, LaravelRustDatabase, LaravelRustOptions};
 
-use super::{laravel_cli, wordpress, Outcome, StreamedOutcome};
+use super::{wordpress, Outcome, StreamedOutcome};
 use crate::public_url::UrlSyncOutcome;
 use crate::state::DaemonState;
 use crate::tools::{self, Tool};
@@ -74,10 +74,10 @@ fn database_url(db: LaravelRustDatabase, port: u16, db_name: &str) -> String {
     }
 }
 
-/// Budget for `laravel new --rust` and `laravel migrate`: the first includes
-/// `npm install` and a cold compile of the whole dependency tree, and the
-/// second may rebuild after the database feature switch.
-const BUILD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+/// Budget for `laravel new` and `laravel migrate` (and Laravel Go's
+/// `go mod tidy`): the first includes `npm install` and a cold compile of the
+/// whole dependency tree, and the second may rebuild after the database switch.
+pub(super) const BUILD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// What `rustc --version` reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,11 +117,11 @@ fn rust_first(cargo_bin: Option<PathBuf>, user_dirs: Vec<PathBuf>) -> Vec<PathBu
 }
 
 /// A database this job provisioned on a Yerd service.
-struct Provisioned {
-    def: Arc<dyn ServiceDefinition>,
-    name: String,
-    port: u16,
-    created: bool,
+pub(super) struct Provisioned {
+    pub(super) def: Arc<dyn ServiceDefinition>,
+    pub(super) name: String,
+    pub(super) port: u16,
+    pub(super) created: bool,
 }
 
 /// Every phase of a Laravel Rust create, from Preflight to Registering.
@@ -141,7 +141,7 @@ pub(super) async fn run(
         Ok(path_env) => path_env,
         Err(msg) => return Outcome::Failed(msg),
     };
-    let cli = match laravel_cli::ensure(id, state).await {
+    let cli = match tools::laravel_cli::ensure(id, state).await {
         Ok(cli) => cli,
         Err(msg) => return Outcome::Failed(msg),
     };
@@ -182,6 +182,21 @@ pub(super) async fn run(
         return outcome;
     }
 
+    register_app(id, name, spec, &project_dir, "Laravel Rust", state).await
+}
+
+/// The Registering phase shared by the Laravel Rust and Laravel Go bodies:
+/// register the site with the default PHP (its own server serves it), sync
+/// `APP_URL` explicitly, and log the URL. `label` names the framework in the
+/// log's warning.
+pub(super) async fn register_app(
+    id: &str,
+    name: &str,
+    spec: &CreateSiteSpec,
+    project_dir: &Path,
+    label: &str,
+    state: &Arc<DaemonState>,
+) -> Outcome {
     state.jobs.set_phase(id, "Registering").await;
     let default_php = state.config.lock().await.php.default;
     let register_spec = CreateSiteSpec {
@@ -189,7 +204,7 @@ pub(super) async fn run(
         ..spec.clone()
     };
     if let Err(msg) =
-        super::registration::register(name, &spec.parent_dir, &project_dir, &register_spec, state)
+        super::registration::register(name, &spec.parent_dir, project_dir, &register_spec, state)
             .await
     {
         return Outcome::Failed(format!("scaffolded, but registration failed: {msg}"));
@@ -197,7 +212,7 @@ pub(super) async fn run(
     let site = state.router.read().await.get(name).cloned();
     if let Some(site) = site {
         if crate::laravel_app::sync_app_url(&site, state).await == UrlSyncOutcome::Failed {
-            tracing::warn!(site = %name, "couldn't sync APP_URL for a new Laravel Rust site");
+            tracing::warn!(site = %name, "couldn't sync APP_URL for a new {label} site");
             state
                 .jobs
                 .push_log(id, "warning: couldn't set APP_URL in .env".to_owned())
@@ -277,7 +292,7 @@ async fn rustc_version(path_env: &OsStr, cwd: &Path) -> RustProbe {
 
 /// Ensure the service is running and create the site's database. A failure
 /// drops only a database this job created.
-async fn provision(
+pub(super) async fn provision(
     id: &str,
     name: &str,
     service: &str,
@@ -317,7 +332,7 @@ async fn provision(
     Ok(db)
 }
 
-async fn drop_created(db: Option<&Provisioned>, state: &Arc<DaemonState>) {
+pub(super) async fn drop_created(db: Option<&Provisioned>, state: &Arc<DaemonState>) {
     if let Some(db) = db.filter(|db| db.created) {
         let _ = crate::db_admin::drop(db.def.id(), &db.name, state).await;
     }
@@ -325,7 +340,11 @@ async fn drop_created(db: Option<&Provisioned>, state: &Arc<DaemonState>) {
 
 /// Undo a failure after the job took ownership of `project_dir`: remove it,
 /// and drop the database only if this job created it.
-async fn rollback_owned(project_dir: &Path, db: Option<&Provisioned>, state: &Arc<DaemonState>) {
+pub(super) async fn rollback_owned(
+    project_dir: &Path,
+    db: Option<&Provisioned>,
+    state: &Arc<DaemonState>,
+) {
     match db {
         Some(db) => wordpress::rollback(project_dir, db.created, &db.def, &db.name, state).await,
         None => super::remove_tree(project_dir).await,
@@ -461,7 +480,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use yerd_core::{PhpVersion, SiteFramework};
-    use yerd_ipc::{Framework, Request, Response};
+    use yerd_ipc::{Framework, Response};
 
     const SKELETON_CARGO: &str = "[package]\nname = \"app\"\nrust-version = \"1.99\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\", features = [\"database-postgres\", \"redis\", \"sqs\"] }\n";
     const SKELETON_ENV: &str = "APP_NAME=app\nAPP_URL=http://localhost:8000\nDB_CONNECTION=postgres\nDATABASE_URL=postgres://postgres@127.0.0.1/laravel\n";
@@ -590,17 +609,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn quote(p: &Path) -> String {
-        super::super::sh_quote(p)
-    }
-
-    #[cfg(unix)]
-    fn executable(path: &Path, body: &str) {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, body).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    use super::test_fixture::{self, executable, quote};
 
     /// Scripted behaviour for the fake `rustc` and Laravel CLI. `{parent}` and
     /// `{config}` in a body are replaced by the quoted project parent and
@@ -609,6 +618,7 @@ mod tests {
     struct Script {
         rustc_version: Option<&'static str>,
         rustc_extra: String,
+        cli_version: Option<&'static str>,
         new_body: Option<String>,
         migrate_body: Option<String>,
     }
@@ -628,15 +638,7 @@ mod tests {
         async fn new(script: Script) -> Self {
             let tmp = tempfile::tempdir().unwrap();
             let state = crate::test_support::state_in(tmp.path());
-            let root = yerd_platform::node::versions_dir(&state.dirs).join("22.12.0");
-            let node_bin = root.join("node-v22.12.0-test/bin");
-            std::fs::create_dir_all(&node_bin).unwrap();
-            std::fs::write(root.join(".version"), "22.12.0").unwrap();
-            for tool in ["node", "npm", "npx"] {
-                std::fs::write(node_bin.join(tool), "fake").unwrap();
-            }
-            state.config.lock().await.node.default = Some("22.12.0".to_owned());
-            std::fs::create_dir_all(&state.dirs.config).unwrap();
+            test_fixture::fake_node(&state).await;
 
             let parent = tmp.path().join("projects");
             std::fs::create_dir_all(&parent).unwrap();
@@ -665,12 +667,12 @@ mod tests {
             let migrate_body = fill(&script.migrate_body.unwrap_or_else(|| {
                 "mkdir -p storage/app && touch storage/app/database.sqlite".to_owned()
             }));
-            executable(
-                &laravel_cli::bin_path(&state.dirs),
-                &format!(
-                    "#!/bin/sh\necho \"$@\" >> {}\ncase \"$1\" in\nnew)\n{new_body}\n;;\nmigrate)\n{migrate_body}\n;;\nesac\n",
-                    quote(&calls)
-                ),
+            test_fixture::fake_cli(
+                &state,
+                &calls,
+                script.cli_version.unwrap_or(test_fixture::CLI_VERSION),
+                &new_body,
+                &migrate_body,
             );
             let job_id = state.jobs.create().await.0;
             Self {
@@ -720,40 +722,20 @@ mod tests {
         }
 
         async fn log(&self) -> String {
-            match self.state.jobs.poll(&self.job_id, 0).await {
-                Response::JobProgress { log, .. } => log.join("\n"),
-                other => panic!("expected JobProgress, got {other:?}"),
-            }
+            test_fixture::job_log(&self.state, &self.job_id).await
         }
 
         async fn link(&self, name: &str, path: &Path) {
-            std::fs::create_dir_all(path).unwrap();
-            let resp = crate::ipc_server::handle_mutation(
-                Request::Link {
-                    name: name.to_owned(),
-                    path: path.to_path_buf(),
-                },
-                &self.state,
-            )
-            .await;
-            assert!(matches!(resp, Response::Ok), "{resp:?}");
+            test_fixture::link(&self.state, name, path).await;
         }
     }
 
     #[cfg(unix)]
-    fn failed(outcome: Outcome) -> String {
-        match outcome {
-            Outcome::Failed(msg) => msg,
-            Outcome::Succeeded => panic!("expected failure, got success"),
-            Outcome::Cancelled => panic!("expected failure, got cancelled"),
-        }
-    }
+    use super::test_fixture::failed;
 
     #[cfg(unix)]
     async fn assert_app_url(f: &Fixture, project: &Path, name: &str) {
-        let env = std::fs::read_to_string(project.join(".env")).unwrap();
-        let url = crate::public_url::site_url(&f.state, &format!("{name}.test"), false).await;
-        assert!(env.contains(&format!("APP_URL={url}\n")), "{env}");
+        test_fixture::assert_app_url(&f.state, project, name).await;
     }
 
     #[cfg(unix)]
@@ -931,10 +913,118 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn an_older_laravel_cli_still_creates_a_rust_app() {
+        let f = Fixture::new(Script {
+            cli_version: Some("0.4.2"),
+            ..Script::default()
+        })
+        .await;
+        assert!(matches!(f.run("rusty").await, Outcome::Succeeded));
+        assert!(f.cli_calls().contains("new rusty --rust"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn a_name_starting_with_a_digit_fails_preflight() {
         let f = Fixture::new(Script::default()).await;
         let msg = failed(f.run("3d-shop").await);
         assert!(msg.contains("must start with a letter"), "{msg}");
         assert!(f.cli_calls().is_empty());
+    }
+}
+
+/// Fakes shared by the Laravel Rust and Laravel Go job tests.
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used, clippy::panic)]
+pub(super) mod test_fixture {
+    use std::path::Path;
+
+    use yerd_ipc::{Request, Response};
+
+    use super::super::Outcome;
+    use crate::state::DaemonState;
+
+    /// The version the fake Laravel CLI reports unless a test overrides it.
+    pub(crate) const CLI_VERSION: &str = "0.5.0";
+
+    pub(crate) fn quote(p: &Path) -> String {
+        super::super::sh_quote(p)
+    }
+
+    pub(crate) fn executable(path: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A managed Node 22.12.0 set as the default, and the config dir.
+    pub(crate) async fn fake_node(state: &DaemonState) {
+        let root = yerd_platform::node::versions_dir(&state.dirs).join("22.12.0");
+        let node_bin = root.join("node-v22.12.0-test/bin");
+        std::fs::create_dir_all(&node_bin).unwrap();
+        std::fs::write(root.join(".version"), "22.12.0").unwrap();
+        for tool in ["node", "npm", "npx"] {
+            std::fs::write(node_bin.join(tool), "fake").unwrap();
+        }
+        state.config.lock().await.node.default = Some("22.12.0".to_owned());
+        std::fs::create_dir_all(&state.dirs.config).unwrap();
+    }
+
+    /// A fake managed Laravel CLI: `--version` prints `Laravel CLI <version>`;
+    /// every other call is appended to `calls`, then `new` and `migrate` run
+    /// their scripted bodies.
+    pub(crate) fn fake_cli(
+        state: &DaemonState,
+        calls: &Path,
+        version: &str,
+        new_body: &str,
+        migrate_body: &str,
+    ) {
+        executable(
+            &crate::tools::laravel_cli::bin_path(&state.dirs),
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'Laravel CLI {version}'; exit 0; fi\necho \"$@\" >> {}\ncase \"$1\" in\nnew)\n{new_body}\n;;\nmigrate)\n{migrate_body}\n;;\nesac\n",
+                quote(calls)
+            ),
+        );
+    }
+
+    pub(crate) async fn job_log(state: &DaemonState, id: &str) -> String {
+        match state.jobs.poll(id, 0).await {
+            Response::JobProgress { log, .. } => log.join("\n"),
+            other => panic!("expected JobProgress, got {other:?}"),
+        }
+    }
+
+    pub(crate) async fn link(state: &DaemonState, name: &str, path: &Path) {
+        std::fs::create_dir_all(path).unwrap();
+        let resp = crate::ipc_server::handle_mutation(
+            Request::Link {
+                name: name.to_owned(),
+                path: path.to_path_buf(),
+            },
+            state,
+        )
+        .await;
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+    }
+
+    pub(crate) fn failed(outcome: Outcome) -> String {
+        match outcome {
+            Outcome::Failed(msg) => msg,
+            Outcome::Succeeded => panic!("expected failure, got success"),
+            Outcome::Cancelled => panic!("expected failure, got cancelled"),
+        }
+    }
+
+    pub(crate) async fn assert_app_url(
+        state: &std::sync::Arc<DaemonState>,
+        project: &Path,
+        name: &str,
+    ) {
+        let env = std::fs::read_to_string(project.join(".env")).unwrap();
+        let url = crate::public_url::site_url(state, &format!("{name}.test"), false).await;
+        assert!(env.contains(&format!("APP_URL={url}\n")), "{env}");
     }
 }

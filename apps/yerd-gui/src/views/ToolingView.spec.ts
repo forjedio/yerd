@@ -31,6 +31,7 @@ const NAMES: Record<string, string> = {
   "wp-cli": "WP-CLI",
   rustup: "rustup",
   go: "Go",
+  "laravel-cli": "Laravel CLI",
 };
 
 const BINS: Record<string, string[]> = {
@@ -42,6 +43,7 @@ const BINS: Record<string, string[]> = {
   "wp-cli": ["wp"],
   rustup: ["rustup", "cargo", "rustc"],
   go: ["go", "gofmt"],
+  "laravel-cli": [],
 };
 
 function tool(id: string, extra: Partial<ToolStatus> = {}): ToolStatus {
@@ -631,6 +633,35 @@ describe("ToolingView", () => {
       detail: "Its commands are off your PATH",
     });
     expect(wrapper.find('[data-testid="tool-card-bun"]').exists()).toBe(true);
+  });
+
+  it("lists the Laravel CLI with no commands, off PATH, and lets it update", async () => {
+    stubIpc({ tools: [installed("laravel-cli", "0.4.2", { update_available: "0.5.0" })] });
+    const wrapper = await mountView();
+    const row = wrapper.get('[data-testid="tool-row-laravel-cli"]');
+    expect(row.findAll("code")).toHaveLength(0);
+    expect(row.text()).toContain("Not on your PATH");
+    expect(row.get('[data-testid="tool-update-laravel-cli"]').text()).toContain("0.5.0");
+    expect(buttonIn(wrapper, "tool-row-laravel-cli", "Update").attributes("disabled")).toBeUndefined();
+  });
+
+  it("words the Laravel CLI uninstall for a tool with no commands", async () => {
+    stubIpc({
+      tools: [installed("laravel-cli", "0.5.0")],
+      after: [tool("laravel-cli")],
+    });
+    const wrapper = await mountView();
+    await wrapper.get('[aria-label="Uninstall Laravel CLI"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="tool-uninstall-body"]').text()).toContain(
+      "Removes the Laravel CLI from Yerd's data folder. Your projects aren't touched, and you can reinstall it any time.",
+    );
+    await confirmButton(wrapper, "Uninstall").trigger("click");
+    await flushPromises();
+    expect(toasts()).toContainEqual({
+      title: "Removed Laravel CLI",
+      detail: "Removed from Yerd's data folder",
+    });
   });
 
   it("shows the empty states", async () => {

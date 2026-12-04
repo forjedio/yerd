@@ -5,8 +5,10 @@ Yerd installs developer tools - **Composer**, **Node.js** (`node`/`npm`/`npx`),
 (`wp`), **cloudflared** (the Cloudflare Tunnel connector used by
 [sharing](../../guide/sharing)), the **ngrok** (`ngrok`) and **zrok**
 (`zrok2`) tunnel agents, and **Go** (`go`/`gofmt`) - as self-contained binaries
-on your `PATH`. Each is identified by a short `id`: `composer`, `node`, `bun`,
-`pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, or `go`. The
+on your `PATH`, plus the official **Laravel CLI**, which New site uses for
+Laravel Rust and Go and which is kept off your `PATH`. Each is identified by a
+short `id`: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
+`cloudflared`, `ngrok`, `zrok`, `go`, or `laravel-cli`. The
 [Tooling guide](../../guide/tooling) covers the model in depth; this page is the
 command reference.
 
@@ -37,7 +39,10 @@ ngrok        not installed                        ngrok               -
 zrok         not installed                        zrok2               -
 rustup       1.29.0 (cargo 1.96.0, rustc 1.96.0)  rustup,cargo,rustc  -
 go           external 1.27.4                      go,gofmt            /usr/local/go/bin/go
+laravel-cli  0.5.0                                -                   -
 ```
+
+`laravel-cli` provides no commands, so `COMMANDS` shows `-`.
 
 `LOCATION` is populated for `external` tools - ones already on your
 `PATH` from somewhere other than Yerd (Homebrew, `nvm`/`fnm`, a global
@@ -75,8 +80,13 @@ yerd node use 24              # then select it; the default isn't moved for you
 yerd uninstall tool bun       # remove bun and prune its shims
 ```
 
-`<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, or `go`. An unknown
+`<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, or `laravel-cli`. An unknown
 id returns a `not_found` error.
+
+`yerd install tool laravel-cli` downloads the latest official Laravel CLI
+release (verified against its GitHub `digest` and `sha256.sum`) into Yerd's
+data folder without adding anything to your `PATH`; `laravel` stays the
+Laravel installer. Laravel Go needs 0.5.0 or newer.
 
 For a rustup already on your machine, `yerd install tool rustup` runs `rustup update stable --no-self-update` to update the stable Rust toolchain, and `yerd uninstall tool rustup` is refused (use `rustup self uninstall`).
 
