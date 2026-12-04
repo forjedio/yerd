@@ -33,14 +33,13 @@ pub struct DaemonBackendResolver {
 #[async_trait]
 impl BackendResolver for DaemonBackendResolver {
     async fn backend_for(&self, site: &yerd_core::Site) -> Result<Backend, ProxyError> {
-        if self.state.framework_sites.read().await.get(site.name())
-            == Some(&yerd_core::SiteFramework::LaravelRust)
-        {
+        if let Some(framework) = crate::laravel_app::framework_of(&self.state, site.name()).await {
             return Err(ProxyError::BackendResolver {
                 host: site.name().to_owned(),
-                source: Box::new(std::io::Error::other(
-                    "this Laravel Rust site has no port assigned yet",
-                )),
+                source: Box::new(std::io::Error::other(format!(
+                    "this {} site has no port assigned yet",
+                    framework.label()
+                ))),
             });
         }
         let (listen, master) = {
@@ -90,12 +89,7 @@ impl BackendResolver for DaemonBackendResolver {
     }
 
     async fn app_port(&self, site: &yerd_core::Site) -> Option<u16> {
-        self.state
-            .laravel_rust_ports
-            .read()
-            .await
-            .get(site.name())
-            .copied()
+        self.state.app_ports.read().await.get(site.name()).copied()
     }
 
     async fn is_wordpress(&self, site: &yerd_core::Site) -> bool {
@@ -170,14 +164,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn app_port_reads_the_laravel_rust_port_map() {
+    async fn app_port_reads_the_app_port_map() {
         let r = resolver(HashMap::new());
         r.state
-            .laravel_rust_ports
+            .app_ports
             .write()
             .await
             .insert("rusty".to_owned(), 8100);
+        r.state
+            .app_ports
+            .write()
+            .await
+            .insert("shop".to_owned(), 8101);
         assert_eq!(r.app_port(&site("rusty", "", None)).await, Some(8100));
+        assert_eq!(r.app_port(&site("shop", "", None)).await, Some(8101));
         assert_eq!(r.app_port(&site("plain", "", None)).await, None);
     }
 
@@ -192,6 +192,29 @@ mod tests {
         let err = r.backend_for(&site("rusty", "", None)).await.unwrap_err();
         assert!(
             format!("{err} {:?}", std::error::Error::source(&err)).contains("no port assigned"),
+            "{err:?}"
+        );
+        assert!(r
+            .state
+            .php_manager
+            .lock()
+            .await
+            .master_pid(PhpVersion::new(8, 3))
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn a_laravel_go_site_without_a_port_never_reaches_fpm() {
+        let r = resolver(HashMap::new());
+        r.state
+            .framework_sites
+            .write()
+            .await
+            .insert("shop".to_owned(), yerd_core::SiteFramework::LaravelGo);
+        let err = r.backend_for(&site("shop", "", None)).await.unwrap_err();
+        let text = format!("{err} {:?}", std::error::Error::source(&err));
+        assert!(
+            text.contains("this Laravel Go site has no port assigned"),
             "{err:?}"
         );
         assert!(r

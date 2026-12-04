@@ -41,7 +41,7 @@ import { rememberInsightsSite } from "@/composables/useInsights";
 import type { GroupsState, SiteEntry, StatusReport } from "@/ipc/types";
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
-import { groupNameAvailable, tildify } from "@/lib/sites";
+import { groupNameAvailable, isAppSite, tildify } from "@/lib/sites";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
 import { copyUrlWithToast } from "@/lib/toastActions";
 import { openWpAdmin } from "@/lib/wpAdmin";
@@ -182,7 +182,7 @@ function openInsights(): void {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            v-if="!site.is_wordpress && site.framework !== 'laravel_rust'"
+            v-if="!site.is_wordpress && !isAppSite(site)"
             @select="later(() => (webRootOpen = true))"
           >
             <FolderTree class="size-4" /> Change web root…
@@ -212,7 +212,7 @@ function openInsights(): void {
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuItem
-            v-if="site.framework !== 'laravel_rust'"
+            v-if="!isAppSite(site)"
             @select="later(() => (routingOpen = true))"
           >
             <Route class="size-4" /> Routing rules…
@@ -300,7 +300,7 @@ function openInsights(): void {
 
   <Modal v-model:open="routingOpen" :title="`Routing rules · ${host}`" size="lg">
     <template
-      v-if="!site.is_wordpress && site.framework !== 'laravel_rust' && site.uses_front_controller !== undefined"
+      v-if="!site.is_wordpress && !isAppSite(site) && site.uses_front_controller !== undefined"
     >
       <div class="rounded-lg border px-3 py-3">
         <div class="flex items-center justify-between gap-4">

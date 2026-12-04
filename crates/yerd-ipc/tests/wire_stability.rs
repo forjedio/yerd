@@ -5457,6 +5457,61 @@ fn response_laravel_rust_status_byte_shape() {
 }
 
 #[test]
+fn request_laravel_go_byte_shape() {
+    assert_request_shape(
+        &Request::SetLaravelGoServer {
+            site: "shop".into(),
+            enabled: true,
+        },
+        r#"{"type":"set_laravel_go_server","site":"shop","enabled":true}"#,
+    );
+    assert_request_shape(
+        &Request::LaravelGoStatus {
+            site: "shop".into(),
+        },
+        r#"{"type":"laravel_go_status","site":"shop"}"#,
+    );
+}
+
+#[test]
+fn response_laravel_go_status_byte_shape() {
+    assert_response_shape(
+        &Response::LaravelGoStatus {
+            status: yerd_ipc::LaravelGoStatus {
+                site: "shop".into(),
+                port: 8101,
+                managed: true,
+                manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev".into(),
+                trust_proxies_hint: Some(r#"m.Proxies = []string{"127.0.0.1", "::1"}"#.into()),
+                go_problem: Some("Go isn't installed.".into()),
+            },
+        },
+        r#"{"type":"laravel_go_status","status":{"site":"shop","port":8101,"managed":true,"manual_command":"SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev","trust_proxies_hint":"m.Proxies = []string{\"127.0.0.1\", \"::1\"}","go_problem":"Go isn't installed."}}"#,
+    );
+    assert_response_shape(
+        &Response::LaravelGoStatus {
+            status: yerd_ipc::LaravelGoStatus {
+                site: "shop".into(),
+                port: 8101,
+                managed: false,
+                manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev".into(),
+                trust_proxies_hint: None,
+                go_problem: None,
+            },
+        },
+        r#"{"type":"laravel_go_status","status":{"site":"shop","port":8101,"managed":false,"manual_command":"SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev"}}"#,
+    );
+}
+
+#[test]
+fn site_framework_laravel_go_byte_shape() {
+    assert_eq!(
+        serde_json::to_string(&yerd_ipc::types::SiteFramework::LaravelGo).unwrap(),
+        r#""laravel_go""#
+    );
+}
+
+#[test]
 fn site_framework_laravel_rust_byte_shape() {
     assert_eq!(
         serde_json::to_string(&yerd_ipc::types::SiteFramework::LaravelRust).unwrap(),

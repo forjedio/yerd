@@ -44,6 +44,7 @@ pub fn gather_project_signals(project_root: &Path) -> ProjectSignals {
 
     gather_composer_requires(project_root, &mut signals);
     gather_cargo_dependencies(project_root, &mut signals);
+    gather_go_requires(project_root, &mut signals);
 
     for marker in ROOT_MARKERS {
         if project_root.join(marker).exists() {
@@ -110,6 +111,57 @@ fn cargo_dependency_names(manifest: &str) -> Vec<String> {
                 .to_ascii_lowercase()
         })
         .collect()
+}
+
+/// Collect the module paths `project_root/go.mod` requires into `signals`
+/// (see [`go_mod_requires`]). Best-effort: a missing file contributes nothing.
+fn gather_go_requires(project_root: &Path, signals: &mut ProjectSignals) {
+    let Ok(text) = std::fs::read_to_string(project_root.join("go.mod")) else {
+        return;
+    };
+    signals.go_requires.extend(go_mod_requires(&text));
+}
+
+/// The module paths a `go.mod` names in `require` directives, both the
+/// single-line form and `require ( ... )` blocks, unquoted and with `//`
+/// comments ignored. Every other directive (`replace`, `exclude`, ...) is
+/// skipped, and text that isn't a `go.mod` simply yields nothing.
+fn go_mod_requires(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut in_block = false;
+    for raw in text.lines() {
+        let line = raw.split("//").next().unwrap_or_default().trim();
+        if in_block {
+            if line.starts_with(')') {
+                in_block = false;
+            } else if let Some(module) = first_module(line) {
+                out.push(module);
+            }
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("require") else {
+            continue;
+        };
+        if let Some(inner) = rest.trim_start().strip_prefix('(') {
+            in_block = !inner.trim_start().starts_with(')');
+        } else if rest.starts_with(char::is_whitespace) {
+            if let Some(module) = first_module(rest) {
+                out.push(module);
+            }
+        }
+    }
+    out
+}
+
+/// The first whitespace-separated token of `line`, with surrounding `"` or
+/// backtick quotes removed.
+fn first_module(line: &str) -> Option<String> {
+    let token = line.split_whitespace().next()?;
+    let unquoted = ['"', '`']
+        .into_iter()
+        .find_map(|q| token.strip_prefix(q).and_then(|t| t.strip_suffix(q)))
+        .unwrap_or(token);
+    (!unquoted.is_empty()).then(|| unquoted.to_owned())
 }
 
 #[cfg(test)]
@@ -190,6 +242,74 @@ mod tests {
             got.sort();
             assert_eq!(got, *want, "{name}");
         }
+    }
+
+    const SKELETON_GO_MOD: &str = "module app\n\ngo 1.27\n\nignore ./node_modules\n\nrequire go.laravel.com v0.1.1\n\nrequire (\n\tgithub.com/air-verse/air v1.67.4 // indirect\n\tgithub.com/jackc/pgx/v5 v5.7.1 // indirect\n)\n";
+
+    #[test]
+    fn go_mod_requires_table() {
+        let cases: &[(&str, &str, &[&str])] = &[
+            (
+                "skeleton",
+                SKELETON_GO_MOD,
+                &[
+                    "github.com/air-verse/air",
+                    "github.com/jackc/pgx/v5",
+                    "go.laravel.com",
+                ],
+            ),
+            (
+                "block form",
+                "module app\n\nrequire (\n\tgo.laravel.com v0.1.1\n\tgithub.com/x/y v1.0.0\n)\n",
+                &["github.com/x/y", "go.laravel.com"],
+            ),
+            (
+                "quoted single line",
+                "require \"go.laravel.com\" v0.1.1\n",
+                &["go.laravel.com"],
+            ),
+            (
+                "quoted inside a block",
+                "require (\n\t\"go.laravel.com\" v0.1.1\n)\n",
+                &["go.laravel.com"],
+            ),
+            (
+                "commented-out require",
+                "module app\n// require go.laravel.com v0.1.1\n",
+                &[],
+            ),
+            (
+                "replace only",
+                "module app\n\nreplace go.laravel.com => ../fw\n",
+                &[],
+            ),
+            (
+                "replace block is not a require block",
+                "replace (\n\tgo.laravel.com => ../fw\n)\nrequire github.com/x/y v1.0.0\n",
+                &["github.com/x/y"],
+            ),
+            ("empty block", "require ()\nrequire a.b/c v1\n", &["a.b/c"]),
+            ("malformed", "{{ not a go.mod ))\nrequirement x\n", &[]),
+            ("empty", "", &[]),
+        ];
+        for (name, text, want) in cases {
+            let mut got = go_mod_requires(text);
+            got.sort();
+            assert_eq!(got, *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn go_requires_are_read_from_go_mod() {
+        let dir = TempDir::new().unwrap();
+        assert!(gather_project_signals(dir.path()).go_requires.is_empty());
+        fs::write(dir.path().join("go.mod"), SKELETON_GO_MOD).unwrap();
+        let sig = gather_project_signals(dir.path());
+        assert!(sig.go_requires.contains("go.laravel.com"));
+        assert_eq!(
+            yerd_core::detect::detect_framework(&sig),
+            Some(yerd_core::detect::SiteFramework::LaravelGo)
+        );
     }
 
     #[test]

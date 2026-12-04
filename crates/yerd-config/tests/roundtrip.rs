@@ -318,7 +318,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 37\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 38\n"));
 }
 
 #[test]
@@ -328,7 +328,87 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 37\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 38\n"));
+}
+
+#[test]
+fn v37_config_migrates_to_v38_unchanged_otherwise() {
+    let v37 = "version = 37\ntld = \"test\"\n\n[laravel_rust.parked]\n\"/srv/blog\" = 8100\n";
+    let v38 = v37.replace("version = 37", "version = 38");
+    let migrated = Config::from_toml(v37).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v38).unwrap());
+    assert!(migrated.laravel_go.is_empty());
+    assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
+    assert!(migrated.to_toml().unwrap().starts_with("version = 38\n"));
+}
+
+const LARAVEL_GO: &str = r#"
+version = 38
+
+[[linked]]
+name = "app"
+document_root = "/srv/app"
+php = "8.3"
+secure = false
+kind = "linked"
+
+[laravel_rust.parked]
+"/srv/blog" = 8100
+
+[laravel_go.linked]
+app = 8101
+
+[laravel_go.parked]
+"/srv/shop" = 8102
+"#;
+
+#[test]
+fn laravel_go_round_trip_linked_and_parked() {
+    let parsed = Config::from_toml(LARAVEL_GO).unwrap();
+    assert_eq!(parsed.laravel_go.linked["app"], 8101);
+    assert_eq!(parsed.laravel_go.parked["/srv/shop"], 8102);
+    assert_eq!(parsed.laravel_rust.parked["/srv/blog"], 8100);
+    let s = parsed.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&s).unwrap(), parsed);
+}
+
+#[test]
+fn laravel_go_validation_errors() {
+    use yerd_config::{ConfigError, ValidateErrorReason};
+    let cases: [(&str, String, ValidateErrorReason); 5] = [
+        (
+            "go and go share a port",
+            LARAVEL_GO.replace("= 8102", "= 8101"),
+            ValidateErrorReason::LaravelGoDuplicatePort,
+        ),
+        (
+            "go shares a port with rust",
+            LARAVEL_GO.replace("= 8102", "= 8100"),
+            ValidateErrorReason::LaravelGoDuplicatePort,
+        ),
+        (
+            "zero port",
+            LARAVEL_GO.replace("= 8102", "= 0"),
+            ValidateErrorReason::LaravelGoPortZero,
+        ),
+        (
+            "unknown linked site",
+            LARAVEL_GO.replace("app = 8101", "nope = 8101"),
+            ValidateErrorReason::LaravelGoUnknownSite,
+        ),
+        (
+            "rust duplicate still reports rust",
+            format!("{LARAVEL_GO}\n[laravel_rust.linked]\napp = 8100\n"),
+            ValidateErrorReason::LaravelRustDuplicatePort,
+        ),
+    ];
+    for (label, toml, want) in cases {
+        match Config::from_toml(&toml) {
+            Err(ConfigError::Validate { reason }) => assert_eq!(reason, want, "{label}"),
+            other => panic!("{label}: unexpected {other:?}"),
+        }
+    }
+    assert!(Config::from_toml(&format!("{LARAVEL_GO}\n[laravel_go.other]\nx = 1\n")).is_err());
 }
 
 const LARAVEL_RUST: &str = r#"

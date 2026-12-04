@@ -377,6 +377,36 @@ pub enum Command {
         #[command(subcommand)]
         action: LaravelRustAction,
     },
+    /// Serve a Laravel Go site with Yerd: turn on running its `npm run dev`
+    /// on the first request, turn it off, or show its port, the manual
+    /// command and whether the Go it needs is available.
+    LaravelGo {
+        /// What to do.
+        #[command(subcommand)]
+        action: LaravelGoAction,
+    },
+}
+
+/// `yerd laravel-go <action>`.
+#[derive(clap::Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum LaravelGoAction {
+    /// Let Yerd run the site's `npm run dev` on its port when the site is
+    /// first requested (the default for a newly detected site).
+    On {
+        /// Site name.
+        site: String,
+    },
+    /// Stop Yerd running the site's dev server; run it yourself instead.
+    Off {
+        /// Site name.
+        site: String,
+    },
+    /// Show the site's port, whether Yerd runs it, any Go problem and any
+    /// setup hint.
+    Status {
+        /// Site name.
+        site: String,
+    },
 }
 
 /// `yerd laravel-rust <action>`.
@@ -1628,6 +1658,40 @@ mod tests {
             assert_eq!(action, want, "{verb}");
         }
         assert!(Cli::try_parse_from(["yerd", "laravel-rust", "on"]).is_err());
+    }
+
+    #[test]
+    fn parses_laravel_go_actions() {
+        let cases = [
+            (
+                "on",
+                LaravelGoAction::On {
+                    site: "shop".into(),
+                },
+            ),
+            (
+                "off",
+                LaravelGoAction::Off {
+                    site: "shop".into(),
+                },
+            ),
+            (
+                "status",
+                LaravelGoAction::Status {
+                    site: "shop".into(),
+                },
+            ),
+        ];
+        for (verb, want) in cases {
+            let Command::LaravelGo { action } =
+                parse(&["yerd", "laravel-go", verb, "shop"]).command
+            else {
+                panic!("expected laravel-go {verb}");
+            };
+            assert_eq!(action, want, "{verb}");
+        }
+        assert!(Cli::try_parse_from(["yerd", "laravel-go", "on"]).is_err());
+        assert!(Cli::try_parse_from(["yerd", "laravel-go", "new", "shop"]).is_err());
     }
 
     #[test]

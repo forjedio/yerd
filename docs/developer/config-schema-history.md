@@ -28,7 +28,23 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v37 (current)
+### v38 (current)
+
+**Added:** the optional `[laravel_go]` table: the loopback port of each [Laravel Go](../guide/laravel-go) site, shaped exactly like `[laravel_rust]` (`[laravel_go.linked]` by site name, `[laravel_go.parked]` by byte-exact document root). Validation rejects a port of `0`, a linked key that names no `[[linked]]` site, and a port used twice anywhere across `[laravel_rust]` and `[laravel_go]`. The table is omitted while it is empty.
+
+```toml
+[laravel_go.linked]
+api = 8102
+
+[laravel_go.parked]
+"/Users/you/Sites/shop" = 8103
+```
+
+**Migration from v37:** bare version bump - the table defaults to empty when absent, so a v37 file needs no other change.
+
+**To downgrade to v37:** change `version = 38` to `version = 37` and delete the `[laravel_go]` table with its sub-tables (a v37 daemon rejects the unknown table under `deny_unknown_fields`). The sites' ports are lost; a v37 build serves those folders as plain PHP sites. Any `laravel-go` process left in `[site_processes]` is a valid v37 definition and keeps working as an ordinary process, or remove it with `yerd processes remove <site> laravel-go`.
+
+### v37
 
 **Added:** the optional `[laravel_rust]` table: the loopback port of each [Laravel Rust](../guide/laravel-rust) site, keyed like `[site_processes]` (`[laravel_rust.linked]` by site name, `[laravel_rust.parked]` by byte-exact document root). Validation rejects a port of `0`, a port used twice across both maps, and a linked key that names no `[[linked]]` site. The table is omitted while it is empty.
 

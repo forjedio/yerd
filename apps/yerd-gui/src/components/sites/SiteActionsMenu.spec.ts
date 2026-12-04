@@ -135,6 +135,7 @@ describe("SiteActionsMenu with real reka components", () => {
   it.each([
     ["a PHP site", SITE, true],
     ["a Laravel Rust site", { ...SITE, framework: "laravel_rust" } as SiteEntry, false],
+    ["a Laravel Go site", { ...SITE, framework: "laravel_go" } as SiteEntry, false],
   ])("offers Change web root and Routing rules only when they apply: %s", async (_label, site, offered) => {
     mountMenu(site);
     await openMenu();

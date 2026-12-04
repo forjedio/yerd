@@ -51,6 +51,7 @@ import type {
   PhpVersion,
   PhpVersionsResponse,
   LaravelRustStatus,
+  LaravelGoStatus,
   ProjectConfig,
   ProxyEntry,
   ProxyRuleEntry,
@@ -529,6 +530,23 @@ export async function setLaravelRustServer(site: string, enabled: boolean): Prom
 export async function laravelRustStatus(site: string): Promise<LaravelRustStatus> {
   const r = ensureOk(await call<Response>("laravel_rust_status", { site }));
   if (r.type !== "laravel_rust_status") throw new IpcError("unexpected response to laravel_rust_status");
+  return r.status;
+}
+
+// ── laravel go ───────────────────────────────────────────────────────────────
+
+/** Turn Yerd-managed serving of a Laravel Go site on or off. Throws
+ *  `not_found` for a site that isn't Laravel Go, and `invalid_path` when
+ *  turning on while another process already waits on the site's port. */
+export async function setLaravelGoServer(site: string, enabled: boolean): Promise<void> {
+  ensureOk(await call<Response>("set_laravel_go_server", { site, enabled }));
+}
+
+/** A Laravel Go site's port, managed state, manual command, hint and any Go
+ *  problem. */
+export async function laravelGoStatus(site: string): Promise<LaravelGoStatus> {
+  const r = ensureOk(await call<Response>("laravel_go_status", { site }));
+  if (r.type !== "laravel_go_status") throw new IpcError("unexpected response to laravel_go_status");
   return r.status;
 }
 

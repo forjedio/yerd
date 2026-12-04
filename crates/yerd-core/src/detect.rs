@@ -49,7 +49,8 @@ pub const ROOT_MARKERS: &[&str] = &[
 /// `web_dirs_with_index` holds the subset of [`WEB_DIR_CANDIDATES`] that contain
 /// an `index.php`; `markers` holds the subset of [`ROOT_MARKERS`] present;
 /// `cargo_dependencies` holds the `[dependencies]` names from a root
-/// `Cargo.toml`.
+/// `Cargo.toml`; `go_requires` holds the module paths a root `go.mod`
+/// requires, case kept since Go module paths are case-sensitive.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectSignals {
     /// Lowercased composer package names (`require` + `require-dev`).
@@ -60,6 +61,8 @@ pub struct ProjectSignals {
     pub web_dirs_with_index: BTreeSet<String>,
     /// Lowercased crate names from the root `Cargo.toml`'s `[dependencies]`.
     pub cargo_dependencies: BTreeSet<String>,
+    /// Module paths from the root `go.mod`'s `require` directives.
+    pub go_requires: BTreeSet<String>,
 }
 
 /// The outcome of [`detect`]: the web subpath to serve (empty = project root)
@@ -227,17 +230,30 @@ pub enum SiteFramework {
     /// Laravel Rust (a root `Cargo.toml` depending on `laravel-rust`). Served
     /// by its own HTTP server, never by PHP.
     LaravelRust,
+    /// Laravel Go (a root `go.mod` requiring `go.laravel.com`). Served by its
+    /// own HTTP server, never by PHP.
+    LaravelGo,
     /// A framework this build doesn't know. Decode-only fallback; detection
     /// never produces it.
     #[serde(other)]
     Other,
 }
 
+impl SiteFramework {
+    /// Whether the framework is served by the app's own dev server (Laravel
+    /// Rust or Laravel Go) rather than by PHP.
+    #[must_use]
+    pub const fn is_app(self) -> bool {
+        matches!(self, Self::LaravelRust | Self::LaravelGo)
+    }
+}
+
 /// Identify the framework a project is built on. Pure; no I/O.
 ///
-/// First match wins: Laravel Rust, Statamic, Craft, Laravel, Drupal, Symfony,
-/// `WordPress`. Laravel Rust comes first because such a project may also carry
-/// PHP-looking files but is never served by PHP. Statamic comes before Laravel because a Statamic site is also a Laravel
+/// First match wins: Laravel Rust, Laravel Go, Statamic, Craft, Laravel,
+/// Drupal, Symfony, `WordPress`. The two app frameworks come first because
+/// such a project may also carry PHP-looking files but is never served by PHP.
+/// Statamic comes before Laravel because a Statamic site is also a Laravel
 /// app, and Drupal comes before Symfony because Drupal pulls in Symfony
 /// components. Unlike [`detect`], no web-root `index.php` is required.
 #[must_use]
@@ -249,6 +265,12 @@ pub fn detect_framework(sig: &ProjectSignals) -> Option<SiteFramework> {
         .contains(crate::laravel_rust::PACKAGE)
     {
         Some(SiteFramework::LaravelRust)
+    } else if sig
+        .go_requires
+        .iter()
+        .any(|m| crate::laravel_go::is_framework_module(m))
+    {
+        Some(SiteFramework::LaravelGo)
     } else if requires("statamic/cms") {
         Some(SiteFramework::Statamic)
     } else if requires("craftcms/cms") {
@@ -289,6 +311,90 @@ mod tests {
         ProjectSignals {
             cargo_dependencies: deps.iter().map(|s| (*s).to_string()).collect(),
             ..signals(reqs, markers, &[])
+        }
+    }
+
+    fn go_signals(modules: &[&str], reqs: &[&str], markers: &[&str]) -> ProjectSignals {
+        ProjectSignals {
+            go_requires: modules.iter().map(|s| (*s).to_string()).collect(),
+            ..signals(reqs, markers, &[])
+        }
+    }
+
+    #[test]
+    fn detect_framework_laravel_go_table() {
+        use SiteFramework as F;
+        type Case<'a> = (
+            &'a str,
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a [&'a str],
+            Option<SiteFramework>,
+        );
+        let cases: &[Case] = &[
+            (
+                "go alone",
+                &["go.laravel.com"],
+                &[],
+                &[],
+                Some(F::LaravelGo),
+            ),
+            (
+                "go beside laravel/framework",
+                &["go.laravel.com", "github.com/x/y"],
+                &["laravel/framework"],
+                &["artisan"],
+                Some(F::LaravelGo),
+            ),
+            (
+                "inertia submodule only",
+                &["go.laravel.com/inertia"],
+                &[],
+                &[],
+                None,
+            ),
+            (
+                "major version suffix",
+                &["go.laravel.com/v2"],
+                &[],
+                &[],
+                Some(F::LaravelGo),
+            ),
+            (
+                "versioned submodule only",
+                &["go.laravel.com/v2/inertia"],
+                &[],
+                &[],
+                None,
+            ),
+            ("other modules", &["github.com/x/y"], &[], &[], None),
+        ];
+        for (name, modules, reqs, markers, want) in cases {
+            assert_eq!(
+                detect_framework(&go_signals(modules, reqs, markers)),
+                *want,
+                "{name}"
+            );
+        }
+        let both = ProjectSignals {
+            cargo_dependencies: std::iter::once("laravel-rust".to_owned()).collect(),
+            ..go_signals(&["go.laravel.com"], &[], &[])
+        };
+        assert_eq!(detect_framework(&both), Some(F::LaravelRust));
+    }
+
+    #[test]
+    fn is_app_table() {
+        use SiteFramework as F;
+        let cases = [
+            (F::LaravelRust, true),
+            (F::LaravelGo, true),
+            (F::Laravel, false),
+            (F::Wordpress, false),
+            (F::Other, false),
+        ];
+        for (f, want) in cases {
+            assert_eq!(f.is_app(), want, "{f:?}");
         }
     }
 

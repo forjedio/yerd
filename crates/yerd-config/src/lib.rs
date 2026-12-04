@@ -156,6 +156,10 @@ pub use schema::{
 /// per-site loopback ports for Laravel Rust sites. It defaults to empty when
 /// absent, so v36→v37 is a bare bump.
 ///
+/// v38 added the optional `[laravel_go]` table ([`Config::laravel_go`]) of
+/// per-site loopback ports for Laravel Go sites. It defaults to empty when
+/// absent, so v37→v38 is a bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 37;
+pub const CURRENT_VERSION: u32 = 38;

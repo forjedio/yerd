@@ -9,6 +9,7 @@ use interprocess::local_socket::traits::tokio::Listener as _;
 use interprocess::local_socket::traits::tokio::Stream as _;
 use tokio::sync::watch;
 
+use yerd_core::laravel_app::AppFramework;
 use yerd_ipc::{
     read_message, write_message, ErrorCode, FrameDecoder, IpcError, Request, Response,
     DEFAULT_MAX_FRAME,
@@ -231,30 +232,30 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::GetSiteProcessDefaults => site_process_defaults(state).await,
         Request::AddRouteRule { ref site, .. } => {
             let name_lc = site.to_ascii_lowercase();
-            if state.laravel_rust_ports.read().await.contains_key(&name_lc) {
-                crate::laravel_rust::route_rules_unsupported(&name_lc)
+            let framework = if state.app_ports.read().await.contains_key(&name_lc) {
+                crate::laravel_app::framework_of(state, &name_lc).await
             } else {
-                handle_mutation(req, state).await
+                None
+            };
+            match framework {
+                Some(framework) => crate::laravel_app::route_rules_unsupported(&name_lc, framework),
+                None => handle_mutation(req, state).await,
             }
         }
         Request::SetLaravelRustServer { ref site, enabled } => {
             let name_lc = site.to_ascii_lowercase();
-            let detected = state.laravel_rust_ports.read().await.contains_key(&name_lc);
-            let leftover = !enabled && {
-                let cfg = state.config.lock().await;
-                crate::laravel_rust::has_leftover_config(
-                    &cfg,
-                    &*state.router.read().await,
-                    &name_lc,
-                )
-            };
-            if detected || leftover {
-                handle_mutation(req, state).await
-            } else {
-                crate::laravel_rust::not_laravel_rust(&name_lc)
-            }
+            set_app_server(req, state, name_lc, enabled, AppFramework::Rust).await
         }
-        Request::LaravelRustStatus { site } => crate::laravel_rust::status(state, &site).await,
+        Request::SetLaravelGoServer { ref site, enabled } => {
+            let name_lc = site.to_ascii_lowercase();
+            set_app_server(req, state, name_lc, enabled, AppFramework::Go).await
+        }
+        Request::LaravelRustStatus { site } => {
+            crate::laravel_app::laravel_rust_status(state, &site).await
+        }
+        Request::LaravelGoStatus { site } => {
+            crate::laravel_app::laravel_go_status(state, &site).await
+        }
         Request::ListSiteProcesses => state.site_processes.list().await,
         Request::StartSiteProcesses { site, name } => {
             state
@@ -2243,7 +2244,11 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
         let frameworks = state.framework_sites.read().await;
         let php_sites: Vec<&yerd_core::Site> = router
             .iter()
-            .filter(|s| frameworks.get(s.name()) != Some(&yerd_core::SiteFramework::LaravelRust))
+            .filter(|s| {
+                !frameworks
+                    .get(s.name())
+                    .is_some_and(|f| yerd_core::SiteFramework::is_app(*f))
+            })
             .collect();
         let using: Vec<String> = php_sites
             .iter()
@@ -3294,11 +3299,11 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     startup::reconcile_parked_added(&mut new, &candidate, crate::self_update::now_epoch(), |p| {
         std::path::Path::new(p).is_dir()
     });
-    let new_laravel_rust = crate::laravel_rust::reconcile_ports(
+    let new_app_sites = crate::laravel_app::reconcile_ports(
         &mut new,
         &candidate,
         &candidate_framework,
-        crate::laravel_rust::port_is_free,
+        crate::laravel_app::port_is_free,
     );
 
     if let Err(e) = new.save(&state.config_path) {
@@ -3308,8 +3313,8 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     startup::publish_name_mirrors(state, &new).await;
     *cfg_guard = new;
     let site_after = site_needing_url_sync(&req, &candidate);
-    *state.laravel_rust_ports.write().await =
-        crate::laravel_rust::ports_map(&cfg_guard, &candidate, &candidate_framework);
+    *state.app_ports.write().await =
+        crate::laravel_app::ports_map(&cfg_guard, &candidate, &candidate_framework);
     *state.router.write().await = candidate;
     *state.wordpress_sites.write().await = candidate_wordpress;
     *state.laravel_sites.write().await = candidate_laravel;
@@ -3323,13 +3328,41 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     if let Some(site) = site_after {
         crate::wordpress_url_sync::sync_site_url(&site, state).await;
         crate::codeigniter_url_sync::sync_base_url(&site, state).await;
-        crate::laravel_rust::sync_app_url(&site, state).await;
+        crate::laravel_app::sync_app_url(&site, state).await;
     }
     startup::sync_renamed_site_urls(state, &startup::renamed_sites(&renames)).await;
-    crate::laravel_rust::sync_new_sites(state, &new_laravel_rust).await;
+    crate::laravel_app::sync_new_sites(state, &new_app_sites).await;
 
     tracing::info!(summary = %applied.summary, "applied mutation");
     Response::Ok
+}
+
+/// Turn `framework`'s managed server on or off for a site that is detected as
+/// that framework (it has a port), or, when turning off, one that still has
+/// leftover config from when it was. Anything else is `not_found`.
+async fn set_app_server(
+    req: Request,
+    state: &DaemonState,
+    name_lc: String,
+    enabled: bool,
+    framework: AppFramework,
+) -> Response {
+    let detected = state.app_ports.read().await.contains_key(&name_lc)
+        && crate::laravel_app::framework_of(state, &name_lc).await == Some(framework);
+    let leftover = !enabled && {
+        let cfg = state.config.lock().await;
+        crate::laravel_app::has_leftover_config(
+            &cfg,
+            &*state.router.read().await,
+            &name_lc,
+            framework,
+        )
+    };
+    if detected || leftover {
+        handle_mutation(req, state).await
+    } else {
+        crate::laravel_app::not_app(&name_lc, framework)
+    }
 }
 
 /// The global site-process defaults in effect, with the built-in values.
@@ -3366,10 +3399,11 @@ fn rebuild_for_mutation(
 
 /// The post-mutation site to run [`crate::wordpress_url_sync::sync_site_url`],
 /// [`crate::codeigniter_url_sync::sync_base_url`] and
-/// [`crate::laravel_rust::sync_app_url`] against: `SetSecure` (which flips the
+/// [`crate::laravel_app::sync_app_url`] against: `SetSecure` (which flips the
 /// scheme), every domain mutation (each of which can change the primary domain
-/// a WordPress install should advertise), and `SetLaravelRustServer`, so
-/// turning managed serving on also brings `APP_URL` in step.
+/// a WordPress install should advertise), and `SetLaravelRustServer` or
+/// `SetLaravelGoServer`, so turning managed serving on also brings `APP_URL`
+/// in step.
 /// `AddDomain` is included, not just `SetPrimaryDomain`/`ResetDomains`
 /// /`RemoveDomain`: re-adding a previously-suppressed apex when the delta holds no
 /// stored primary flips the derived primary back to the apex (`choose_primary`
@@ -3385,7 +3419,9 @@ fn site_needing_url_sync(
     req: &Request,
     candidate: &yerd_core::SiteRouter,
 ) -> Option<yerd_core::Site> {
-    if let Request::SetLaravelRustServer { site, .. } = req {
+    if let Request::SetLaravelRustServer { site, .. } | Request::SetLaravelGoServer { site, .. } =
+        req
+    {
         return candidate.get(&site.to_ascii_lowercase()).cloned();
     }
     let (Request::SetSecure { name, .. }
@@ -10038,7 +10074,7 @@ mod laravel_rust_tests {
             .unwrap()
             .document_root()
             .to_path_buf();
-        let port = *state.laravel_rust_ports.read().await.get("rusty").unwrap();
+        let port = *state.app_ports.read().await.get("rusty").unwrap();
         Fixture {
             tmp,
             state,
@@ -10103,12 +10139,7 @@ mod laravel_rust_tests {
             f.state.framework_sites.read().await.get("rusty"),
             Some(&yerd_core::SiteFramework::LaravelRust)
         );
-        assert!(!f
-            .state
-            .laravel_rust_ports
-            .read()
-            .await
-            .contains_key("plain"));
+        assert!(!f.state.app_ports.read().await.contains_key("plain"));
     }
 
     #[tokio::test]
@@ -10308,7 +10339,7 @@ mod laravel_rust_tests {
     async fn disabling_is_allowed_after_the_site_stops_being_laravel_rust() {
         let f = fixture().await;
         assert!(matches!(set(&f, "rusty", true).await, Response::Ok));
-        f.state.laravel_rust_ports.write().await.remove("rusty");
+        f.state.app_ports.write().await.remove("rusty");
         assert_eq!(code(&set(&f, "rusty", true).await), ErrorCode::NotFound);
         let resp = set(&f, "rusty", false).await;
         assert!(matches!(resp, Response::Ok), "{resp:?}");
@@ -10347,6 +10378,307 @@ mod laravel_rust_tests {
         assert_eq!(
             site_needing_url_sync(&req, &router).map(|s| s.name().to_owned()),
             Some("rusty".to_owned())
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod laravel_go_tests {
+    use super::*;
+    use yerd_core::laravel_app as app;
+    use yerd_core::laravel_go as lg;
+    use yerd_core::site_process::{ProcessMode, Readiness};
+
+    use crate::test_support::state_in;
+
+    const SKELETON_GO_MOD: &str =
+        "module app\n\ngo 1.27\n\nignore ./node_modules\n\nrequire go.laravel.com v0.1.1\n";
+
+    const SKELETON_APP_GO: &str = "package bootstrap\n\nfunc App() *laravel.App {\n\treturn laravel.New(laravel.Options{\n\t\tMiddleware: func(m *laravel.Middleware, cfg *config.Config) {\n\t\t\tm.Web(middleware.EncryptCookies)\n\t\t},\n\t})\n}\n";
+
+    struct Fixture {
+        state: DaemonState,
+        root: PathBuf,
+        port: u16,
+        _tmp: tempfile::TempDir,
+    }
+
+    #[cfg(unix)]
+    fn fake_go(state: &DaemonState, version: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let bin = crate::tools::bin_dir(&state.dirs);
+        std::fs::create_dir_all(&bin).unwrap();
+        let go = bin.join("go");
+        std::fs::write(
+            &go,
+            format!("#!/bin/sh\necho 'go version go{version} darwin/arm64'\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&go, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    async fn fixture() -> Fixture {
+        let tmp = tempfile::tempdir().unwrap();
+        let sites = tmp.path().join("sites");
+        let root = sites.join("shop");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("go.mod"), SKELETON_GO_MOD).unwrap();
+        std::fs::create_dir_all(sites.join("plain")).unwrap();
+        std::fs::create_dir_all(sites.join("rusty")).unwrap();
+        std::fs::write(
+            sites.join("rusty").join("Cargo.toml"),
+            "[dependencies]\nlaravel-rust = \"0.1\"\n",
+        )
+        .unwrap();
+        let state = state_in(tmp.path());
+        #[cfg(unix)]
+        fake_go(&state, "1.27.4");
+        assert!(matches!(
+            dispatch(Request::Park { path: sites }, &state).await,
+            Response::Ok
+        ));
+        let root = state
+            .router
+            .read()
+            .await
+            .get("shop")
+            .unwrap()
+            .document_root()
+            .to_path_buf();
+        let port = *state.app_ports.read().await.get("shop").unwrap();
+        Fixture {
+            state,
+            root,
+            port,
+            _tmp: tmp,
+        }
+    }
+
+    async fn go_process(f: &Fixture) -> Option<yerd_core::site_process::SiteProcess> {
+        let cfg = f.state.config.lock().await;
+        cfg.site_processes
+            .parked
+            .get(f.root.to_string_lossy().as_ref())
+            .and_then(|e| e.set.get("laravel-go").cloned())
+    }
+
+    async fn set(f: &Fixture, site: &str, enabled: bool) -> Response {
+        dispatch(
+            Request::SetLaravelGoServer {
+                site: site.into(),
+                enabled,
+            },
+            &f.state,
+        )
+        .await
+    }
+
+    async fn status_of(f: &Fixture) -> yerd_ipc::LaravelGoStatus {
+        match dispatch(
+            Request::LaravelGoStatus {
+                site: "shop".into(),
+            },
+            &f.state,
+        )
+        .await
+        {
+            Response::LaravelGoStatus { status } => status,
+            other => panic!("expected LaravelGoStatus, got {other:?}"),
+        }
+    }
+
+    fn error(resp: &Response) -> (ErrorCode, String) {
+        match resp {
+            Response::Error { code, message } => (*code, message.clone()),
+            other => panic!("expected an error, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn detected_site_gets_a_go_port_and_the_managed_go_server() {
+        let f = fixture().await;
+        assert!(app::PORT_RANGE.contains(&f.port));
+        let saved = yerd_config::Config::load(&f.state.config_path).unwrap();
+        assert_eq!(
+            saved
+                .laravel_go
+                .parked
+                .get(f.root.to_string_lossy().as_ref()),
+            Some(&f.port)
+        );
+        assert!(!saved.laravel_rust.parked.values().any(|p| *p == f.port));
+        assert_eq!(
+            f.state.framework_sites.read().await.get("shop"),
+            Some(&yerd_core::SiteFramework::LaravelGo)
+        );
+        let process = go_process(&f).await.unwrap();
+        assert_eq!(
+            app::managed_server_of(&process),
+            Some(app::AppFramework::Go)
+        );
+    }
+
+    #[tokio::test]
+    async fn on_writes_the_go_process_and_off_removes_it() {
+        let f = fixture().await;
+        assert!(matches!(set(&f, "shop", false).await, Response::Ok));
+        assert!(go_process(&f).await.is_none());
+        assert!(!f
+            .state
+            .config
+            .lock()
+            .await
+            .site_processes
+            .parked
+            .contains_key(f.root.to_string_lossy().as_ref()));
+        assert!(matches!(set(&f, "Shop", true).await, Response::Ok));
+        let process = go_process(&f).await.unwrap();
+        assert_eq!(process.command(), app::managed_command(f.port));
+        assert_eq!(process.readiness(), Some(&Readiness::Tcp(f.port)));
+        assert_eq!(process.mode(), ProcessMode::OnRequest);
+        assert!(status_of(&f).await.managed);
+        assert!(matches!(set(&f, "shop", false).await, Response::Ok));
+        assert!(!status_of(&f).await.managed);
+    }
+
+    #[tokio::test]
+    async fn sites_of_another_framework_are_not_found() {
+        let f = fixture().await;
+        for site in ["plain", "missing", "rusty"] {
+            let (code, message) = error(&set(&f, site, true).await);
+            assert_eq!(code, ErrorCode::NotFound, "{site}");
+            assert_eq!(message, format!("{site} is not a Laravel Go site"));
+            let resp = dispatch(Request::LaravelGoStatus { site: site.into() }, &f.state).await;
+            assert_eq!(error(&resp).0, ErrorCode::NotFound, "{site}");
+        }
+        let resp = dispatch(
+            Request::SetLaravelRustServer {
+                site: "shop".into(),
+                enabled: true,
+            },
+            &f.state,
+        )
+        .await;
+        let (code, message) = error(&resp);
+        assert_eq!(code, ErrorCode::NotFound);
+        assert_eq!(message, "shop is not a Laravel Rust site");
+        let resp = dispatch(
+            Request::LaravelRustStatus {
+                site: "shop".into(),
+            },
+            &f.state,
+        )
+        .await;
+        assert_eq!(error(&resp).0, ErrorCode::NotFound);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn status_reports_the_port_command_hint_and_go_problem() {
+        let f = fixture().await;
+        let status = status_of(&f).await;
+        assert_eq!(status.site, "shop");
+        assert_eq!(status.port, f.port);
+        assert!(status.managed);
+        assert_eq!(status.manual_command, app::server_command(f.port));
+        assert_eq!(status.trust_proxies_hint, None);
+        assert_eq!(status.go_problem, None);
+
+        std::fs::create_dir_all(f.root.join("bootstrap")).unwrap();
+        std::fs::write(f.root.join(lg::APP_FILE), SKELETON_APP_GO).unwrap();
+        assert_eq!(
+            status_of(&f).await.trust_proxies_hint.as_deref(),
+            Some(lg::TRUST_PROXIES_SNIPPET)
+        );
+
+        std::fs::write(
+            f.root.join(lg::APP_FILE),
+            SKELETON_APP_GO.replace(
+                "\t\t\tm.Web(",
+                &format!("\t\t\t{}\n\t\t\tm.Web(", lg::TRUST_PROXIES_SNIPPET),
+            ),
+        )
+        .unwrap();
+        assert_eq!(status_of(&f).await.trust_proxies_hint, None);
+
+        fake_go(&f.state, "1.26.1");
+        let problem = status_of(&f).await.go_problem.unwrap();
+        assert!(
+            problem.starts_with("Yerd's Go 1.26.1 is older than 1.27"),
+            "{problem}"
+        );
+        assert!(problem.contains("`yerd install tool go`"), "{problem}");
+    }
+
+    #[tokio::test]
+    async fn set_secure_rewrites_app_url() {
+        let f = fixture().await;
+        std::fs::write(
+            f.root.join(".env"),
+            "APP_NAME=shop\nAPP_URL=http://shop.test\n",
+        )
+        .unwrap();
+        let resp = dispatch(
+            Request::SetSecure {
+                name: "shop".into(),
+                secure: true,
+            },
+            &f.state,
+        )
+        .await;
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        let env = std::fs::read_to_string(f.root.join(".env")).unwrap();
+        assert!(
+            env.starts_with("APP_NAME=shop\nAPP_URL=https://shop.test"),
+            "{env}"
+        );
+    }
+
+    #[tokio::test]
+    async fn route_rules_are_refused_on_a_laravel_go_site() {
+        let f = fixture().await;
+        let resp = dispatch(
+            Request::AddRouteRule {
+                site: "Shop".into(),
+                prefix: "/admin".into(),
+                target: "admin".into(),
+            },
+            &f.state,
+        )
+        .await;
+        let (code, message) = error(&resp);
+        assert_eq!(code, ErrorCode::InvalidSetting);
+        assert!(
+            message.starts_with("shop is a Laravel Go site"),
+            "{message}"
+        );
+        assert!(f.state.config.lock().await.route_rules.is_empty());
+    }
+
+    #[test]
+    fn enabling_the_go_server_triggers_the_url_sync() {
+        let mut router = yerd_core::SiteRouter::new(yerd_core::RouterConfig::with_tld(
+            yerd_core::Tld::new("test").unwrap(),
+        ));
+        router
+            .insert(
+                yerd_core::Site::linked("shop", "/srv/shop", yerd_core::PhpVersion::new(8, 3))
+                    .unwrap(),
+            )
+            .unwrap();
+        let req = Request::SetLaravelGoServer {
+            site: "Shop".into(),
+            enabled: true,
+        };
+        assert_eq!(
+            site_needing_url_sync(&req, &router).map(|s| s.name().to_owned()),
+            Some("shop".to_owned())
         );
     }
 }

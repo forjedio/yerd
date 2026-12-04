@@ -172,10 +172,13 @@ struct Wire {
     // v37: optional `[laravel_rust]` table; absent in v36 and earlier → empty.
     #[serde(default)]
     laravel_rust: LaravelRustSectionWire,
+    // v38: optional `[laravel_go]` table; absent in v37 and earlier → empty.
+    #[serde(default)]
+    laravel_go: LaravelRustSectionWire,
 }
 
-/// The `[laravel_rust]` table: site key to loopback port. Both maps default
-/// to empty, so an absent table parses to
+/// The `[laravel_rust]` (and `[laravel_go]`) table: site key to loopback
+/// port. Both maps default to empty, so an absent table parses to
 /// [`crate::schema::LaravelRustSection::default`].
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -985,6 +988,10 @@ impl TryFrom<Wire> for Config {
                 linked: w.laravel_rust.linked,
                 parked: w.laravel_rust.parked,
             },
+            laravel_go: crate::schema::LaravelRustSection {
+                linked: w.laravel_go.linked,
+                parked: w.laravel_go.parked,
+            },
         })
     }
 }
@@ -1469,30 +1476,44 @@ fn validate_site_processes(c: &Config) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// `[laravel_rust]` ports are non-zero and unique across both maps, and linked
-/// keys name a `[[linked]]` site. Parked keys are document roots and can't be
-/// checked here, exactly as for `[site_processes]`.
+/// `[laravel_rust]` and `[laravel_go]` ports are non-zero and unique across
+/// all four maps, and linked keys name a `[[linked]]` site. Parked keys are
+/// document roots and can't be checked here, exactly as for
+/// `[site_processes]`. The Rust table is checked first, so a Go port that
+/// collides with any other app port reports
+/// [`ValidateErrorReason::LaravelGoDuplicatePort`].
 fn validate_laravel_rust(c: &Config) -> Result<(), ConfigError> {
     let linked_names: BTreeSet<&str> = c.linked.iter().map(yerd_core::Site::name).collect();
-    if c.laravel_rust
-        .linked
-        .keys()
-        .any(|site| !linked_names.contains(site.as_str()))
-    {
-        return Err(ve(ValidateErrorReason::LaravelRustUnknownSite));
-    }
     let mut seen: BTreeSet<u16> = BTreeSet::new();
-    for port in c
-        .laravel_rust
-        .linked
-        .values()
-        .chain(c.laravel_rust.parked.values())
-    {
-        if *port == 0 {
-            return Err(ve(ValidateErrorReason::LaravelRustPortZero));
+    let tables = [
+        (
+            &c.laravel_rust,
+            ValidateErrorReason::LaravelRustUnknownSite,
+            ValidateErrorReason::LaravelRustPortZero,
+            ValidateErrorReason::LaravelRustDuplicatePort,
+        ),
+        (
+            &c.laravel_go,
+            ValidateErrorReason::LaravelGoUnknownSite,
+            ValidateErrorReason::LaravelGoPortZero,
+            ValidateErrorReason::LaravelGoDuplicatePort,
+        ),
+    ];
+    for (section, unknown, zero, duplicate) in tables {
+        if section
+            .linked
+            .keys()
+            .any(|site| !linked_names.contains(site.as_str()))
+        {
+            return Err(ve(unknown));
         }
-        if !seen.insert(*port) {
-            return Err(ve(ValidateErrorReason::LaravelRustDuplicatePort));
+        for port in section.linked.values().chain(section.parked.values()) {
+            if *port == 0 {
+                return Err(ve(zero));
+            }
+            if !seen.insert(*port) {
+                return Err(ve(duplicate));
+            }
         }
     }
     Ok(())
@@ -1984,7 +2005,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 37,
+                current: 38,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

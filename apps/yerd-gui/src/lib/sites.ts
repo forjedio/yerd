@@ -298,9 +298,14 @@ export function frameworkRecognised(site: SiteEntry): boolean {
   return frameworkLabel(site) !== UNRECOGNISED;
 }
 
-/** The Framework row's subtitle: how requests reach PHP, prefixed when detected. A Laravel Rust site is never served by PHP. */
+/** Whether the site is a Laravel Rust or Laravel Go app, served by its own dev server and never by PHP. */
+export function isAppSite(site: Pick<SiteEntry, "framework">): boolean {
+  return site.framework === "laravel_rust" || site.framework === "laravel_go";
+}
+
+/** The Framework row's subtitle: how requests reach PHP, prefixed when detected. A Laravel Rust or Laravel Go site is never served by PHP. */
 export function frameworkDetail(site: SiteEntry): string {
-  if (site.framework === "laravel_rust") return "Detected · served by its own server";
+  if (isAppSite(site)) return "Detected · served by its own server";
   const detected = frameworkRecognised(site);
   let how = "";
   if (site.uses_front_controller === true) {

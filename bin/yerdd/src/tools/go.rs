@@ -18,10 +18,17 @@
 //!
 //! A Go found on the user's `PATH` counts as satisfying the requirement only at
 //! [`MIN_VERSION`] or newer (see [`apply_external`]).
+//!
+//! The managed Laravel Go server runs whichever `go` comes first on its
+//! `PATH`: Yerd's `{data}/bin/go`, else the user's. [`runtime_check`] finds
+//! and probes that same binary and [`go_verdict`] turns the result into a
+//! message with a fix. The process inherits `GOTOOLCHAIN` (Yerd never sets
+//! it), but the check compares the local toolchain with [`MIN_VERSION`] and
+//! blocks below it, since whether an older Go would auto-switch depends on its
+//! packaged default, the network and the checksum database, and can't be
+//! predicted without running `go` in the project.
 
-use std::path::Path;
-#[cfg(unix)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -290,22 +297,29 @@ pub(crate) fn shim_links(dirs: &PlatformDirs) -> Vec<(String, PathBuf)> {
     ]
 }
 
-/// Run `<go> version` from `/` with `GOTOOLCHAIN=local`, so the binary reports
+/// Run `<go> version` in `cwd` with `GOTOOLCHAIN=local`, so the binary reports
 /// its own version and never downloads a toolchain, and with `user_path` as
-/// `PATH` when given. `None` on timeout, a non-zero exit or unreadable output.
-async fn probe(go: &Path, user_path: Option<&[PathBuf]>) -> Option<String> {
+/// `PATH` when given. The Tooling check runs from `/`; the Laravel Go check
+/// runs from the site root, so a version-manager shim (asdf, mise, goenv)
+/// picks the Go the project pins, as it will for the server. Spawned through
+/// [`crate::create_site::spawn_retrying_busy`], since Yerd's own `go` may have
+/// just been written. `None` on timeout, a non-zero exit or unreadable output.
+async fn probe(go: &Path, user_path: Option<&[PathBuf]>, cwd: &Path) -> Option<String> {
     let mut cmd = tokio::process::Command::new(go);
     if let Some(joined) = user_path.and_then(|dirs| std::env::join_paths(dirs).ok()) {
         cmd.env("PATH", joined);
     }
     cmd.arg("version")
-        .current_dir("/")
+        .current_dir(cwd)
         .env("GOTOOLCHAIN", "local")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    let out = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
+    let child = crate::create_site::spawn_retrying_busy(&mut cmd)
+        .await
+        .ok()?;
+    let out = tokio::time::timeout(PROBE_TIMEOUT, child.wait_with_output())
         .await
         .ok()?
         .ok()?;
@@ -323,8 +337,134 @@ pub(crate) async fn tag_external(
     found: &Path,
     user_path: Option<&[PathBuf]>,
 ) {
-    let version = probe(found, user_path).await;
+    let version = probe(found, user_path, Path::new("/")).await;
     apply_external(status, found, version.as_deref());
+}
+
+/// Which Go the managed Laravel Go server would run, and its version (`None`
+/// when the probe failed).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum GoCheck {
+    /// Yerd's own Go in `{data}/bin`, which comes first on the process `PATH`.
+    Managed {
+        /// The `go` in `{data}/bin`.
+        path: PathBuf,
+        /// Its version, from `go version`.
+        version: Option<String>,
+    },
+    /// A Go on the user's login `PATH`.
+    External {
+        /// Where it was found.
+        path: PathBuf,
+        /// Its version, from `go version`.
+        version: Option<String>,
+    },
+    /// Neither Yerd's Go nor one on the user's `PATH`.
+    Missing,
+    /// No managed Go, and the user's login `PATH` couldn't be read.
+    PathUnknown,
+}
+
+/// What [`go_verdict`] makes of a [`GoCheck`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum GoVerdict {
+    /// Go is new enough.
+    Ok,
+    /// Go is missing or known to be too old: the managed server won't start.
+    Block(String),
+    /// Yerd couldn't tell; the server still starts, and the message says why.
+    Unsure(String),
+}
+
+/// [`MIN_VERSION`] as text (`1.27`).
+fn min_version_text() -> String {
+    format!("{}.{}", MIN_VERSION.0, MIN_VERSION.1)
+}
+
+/// The verdict on the Go the managed Laravel Go server would run, with a fix
+/// the user can run in every message that isn't [`GoVerdict::Ok`].
+pub(crate) fn go_verdict(check: &GoCheck) -> GoVerdict {
+    let min = min_version_text();
+    match check {
+        GoCheck::Missing => GoVerdict::Block(format!(
+            "Go isn't installed. Laravel Go needs Go {min} or newer: run `yerd install tool go`, or click Install on the Go card in Yerd's Tooling."
+        )),
+        GoCheck::PathUnknown => GoVerdict::Unsure(format!(
+            "Yerd couldn't read your login shell's PATH, so it can't tell which Go the site will use. Laravel Go needs {min} or newer; `yerd install tool go` installs one that always comes first."
+        )),
+        GoCheck::Managed { path, version: None } | GoCheck::External { path, version: None } => {
+            GoVerdict::Unsure(format!(
+                "Yerd couldn't read the version of the Go at {}. Laravel Go needs {min} or newer; if the site doesn't start, run `yerd install tool go`.",
+                path.display()
+            ))
+        }
+        GoCheck::Managed {
+            version: Some(v), ..
+        } if !meets_minimum(v) => GoVerdict::Block(format!(
+            "Yerd's Go {v} is older than {min}, which Laravel Go needs. Run `yerd install tool go` to update it (or use Update on the Go row in Yerd's Tooling once it shows an update)."
+        )),
+        GoCheck::External {
+            path,
+            version: Some(v),
+        } if !meets_minimum(v) => GoVerdict::Block(format!(
+            "Go {v} installed at {}, needs {min} or newer. Run `yerd install tool go`, or click Install Go on the Go card in Yerd's Tooling; Yerd's Go goes ahead of it on the PATH.",
+            path.display()
+        )),
+        GoCheck::Managed { .. } | GoCheck::External { .. } => GoVerdict::Ok,
+    }
+}
+
+/// Find and probe, from the site root `cwd`, the Go the managed Laravel Go
+/// server would run: Yerd's `{data}/bin/go` when it exists (probed without the
+/// user's `PATH`), else the first Go on the user's login `PATH` (see
+/// [`check_with_path`]).
+pub(crate) async fn runtime_check(data_bin: &Path, data_root: &Path, cwd: &Path) -> GoCheck {
+    let managed = data_bin.join("go");
+    if tokio::fs::metadata(&managed)
+        .await
+        .is_ok_and(|m| m.is_file())
+    {
+        let version = probe(&managed, None, cwd).await;
+        return GoCheck::Managed {
+            path: managed,
+            version,
+        };
+    }
+    let user_path = super::external::resolve_user_path().await;
+    check_with_path(user_path.as_deref(), data_bin, data_root, cwd).await
+}
+
+/// The user-`PATH` half of [`runtime_check`]: [`GoCheck::PathUnknown`] when the
+/// `PATH` couldn't be read, [`GoCheck::Missing`] when it has no Go, otherwise
+/// that Go probed with the user's `PATH`.
+async fn check_with_path(
+    user_path: Option<&[PathBuf]>,
+    data_bin: &Path,
+    data_root: &Path,
+    cwd: &Path,
+) -> GoCheck {
+    let Some(dirs) = user_path else {
+        return GoCheck::PathUnknown;
+    };
+    let Some(path) = super::external::external_tool(dirs, Tool::Go, data_bin, data_root) else {
+        return GoCheck::Missing;
+    };
+    let version = probe(&path, Some(dirs), cwd).await;
+    GoCheck::External { path, version }
+}
+
+/// The real [`crate::site_processes::GoPreflight`]: [`runtime_check`] against
+/// `dirs` from the site root, blocking only on a [`GoVerdict::Block`].
+pub(crate) struct RuntimePreflight;
+
+#[async_trait::async_trait]
+impl crate::site_processes::GoPreflight for RuntimePreflight {
+    async fn block_reason(&self, dirs: &PlatformDirs, site_root: &Path) -> Option<String> {
+        match go_verdict(&runtime_check(&super::bin_dir(dirs), &dirs.data, site_root).await) {
+            GoVerdict::Block(message) => Some(message),
+            GoVerdict::Ok | GoVerdict::Unsure(_) => None,
+        }
+    }
 }
 
 /// Feed and tarball fixtures shared with the daemon wiring tests.
@@ -773,5 +913,208 @@ mod tests {
                 "{dir}"
             );
         }
+    }
+
+    #[test]
+    fn go_verdict_table() {
+        let go = PathBuf::from("/usr/local/go/bin/go");
+        let managed = PathBuf::from("/data/bin/go");
+        let external = |v: Option<&str>| GoCheck::External {
+            path: go.clone(),
+            version: v.map(str::to_owned),
+        };
+        let yerds = |v: Option<&str>| GoCheck::Managed {
+            path: managed.clone(),
+            version: v.map(str::to_owned),
+        };
+        let block = |m: &str| GoVerdict::Block(m.to_owned());
+        let unsure = |m: &str| GoVerdict::Unsure(m.to_owned());
+        let cases: Vec<(&str, GoCheck, GoVerdict)> = vec![
+            (
+                "missing",
+                GoCheck::Missing,
+                block("Go isn't installed. Laravel Go needs Go 1.27 or newer: run `yerd install tool go`, or click Install on the Go card in Yerd's Tooling."),
+            ),
+            (
+                "external too old",
+                external(Some("1.26.1")),
+                block("Go 1.26.1 installed at /usr/local/go/bin/go, needs 1.27 or newer. Run `yerd install tool go`, or click Install Go on the Go card in Yerd's Tooling; Yerd's Go goes ahead of it on the PATH."),
+            ),
+            (
+                "external prerelease of the minimum",
+                external(Some("1.27rc1")),
+                block("Go 1.27rc1 installed at /usr/local/go/bin/go, needs 1.27 or newer. Run `yerd install tool go`, or click Install Go on the Go card in Yerd's Tooling; Yerd's Go goes ahead of it on the PATH."),
+            ),
+            (
+                "managed too old",
+                yerds(Some("1.26.1")),
+                block("Yerd's Go 1.26.1 is older than 1.27, which Laravel Go needs. Run `yerd install tool go` to update it (or use Update on the Go row in Yerd's Tooling once it shows an update)."),
+            ),
+            (
+                "external unknown version",
+                external(None),
+                unsure("Yerd couldn't read the version of the Go at /usr/local/go/bin/go. Laravel Go needs 1.27 or newer; if the site doesn't start, run `yerd install tool go`."),
+            ),
+            (
+                "managed unknown version",
+                yerds(None),
+                unsure("Yerd couldn't read the version of the Go at /data/bin/go. Laravel Go needs 1.27 or newer; if the site doesn't start, run `yerd install tool go`."),
+            ),
+            (
+                "path unknown",
+                GoCheck::PathUnknown,
+                unsure("Yerd couldn't read your login shell's PATH, so it can't tell which Go the site will use. Laravel Go needs 1.27 or newer; `yerd install tool go` installs one that always comes first."),
+            ),
+            ("external at the minimum", external(Some("1.27.0")), GoVerdict::Ok),
+            ("external newer", external(Some("1.28.2")), GoVerdict::Ok),
+            ("managed at the minimum", yerds(Some("1.27.4")), GoVerdict::Ok),
+        ];
+        for (name, check, want) in cases {
+            assert_eq!(go_verdict(&check), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn every_block_names_the_fix() {
+        let checks = [
+            GoCheck::Missing,
+            GoCheck::External {
+                path: PathBuf::from("/go"),
+                version: Some("1.20".to_owned()),
+            },
+            GoCheck::Managed {
+                path: PathBuf::from("/go"),
+                version: Some("1.20".to_owned()),
+            },
+        ];
+        for check in checks {
+            let GoVerdict::Block(message) = go_verdict(&check) else {
+                panic!("{check:?} should block");
+            };
+            assert!(message.contains("`yerd install tool go`"), "{message}");
+        }
+    }
+
+    #[cfg(unix)]
+    const PROBE_ENV_CHECK: &str = "#!/bin/sh\nif [ \"$GOTOOLCHAIN\" != local ] || [ \"$(pwd)\" != / ] || [ \"$1\" != version ]; then exit 3; fi\n";
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn runtime_check_probes_yerds_go_first() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let data_bin = data.join("bin");
+        executable(
+            &data_bin.join("go"),
+            &format!("{PROBE_ENV_CHECK}echo 'go version go1.27.4 linux/amd64'\n"),
+        );
+        assert_eq!(
+            runtime_check(&data_bin, &data, Path::new("/")).await,
+            GoCheck::Managed {
+                path: data_bin.join("go"),
+                version: Some("1.27.4".to_owned()),
+            }
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn runtime_check_probes_from_the_site_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let data_bin = data.join("bin");
+        std::fs::create_dir_all(&data_bin).unwrap();
+        let site = std::fs::canonicalize(tmp.path()).unwrap().join("site");
+        std::fs::create_dir_all(&site).unwrap();
+        let shims = tmp.path().join("shims");
+        executable(
+            &shims.join("go"),
+            &format!(
+                "#!/bin/sh\nif [ \"$(pwd -P)\" = \"{}\" ]; then echo 'go version go1.27.4 darwin/arm64'; else echo 'go version go1.26.1 darwin/arm64'; fi\n",
+                site.display()
+            ),
+        );
+        let check =
+            check_with_path(Some(std::slice::from_ref(&shims)), &data_bin, &data, &site).await;
+        assert_eq!(
+            check,
+            GoCheck::External {
+                path: shims.join("go"),
+                version: Some("1.27.4".to_owned()),
+            }
+        );
+        assert_eq!(go_verdict(&check), GoVerdict::Ok);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn check_with_path_table() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let data_bin = data.join("bin");
+        std::fs::create_dir_all(&data_bin).unwrap();
+        let old = tmp.path().join("old");
+        executable(
+            &old.join("go"),
+            &format!("{PROBE_ENV_CHECK}echo 'go version go1.25.0 darwin/arm64'\n"),
+        );
+        let failing = tmp.path().join("failing");
+        executable(&failing.join("go"), "#!/bin/sh\nexit 1\n");
+        let empty = tmp.path().join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        let cases: Vec<(&str, Option<Vec<PathBuf>>, GoCheck)> = vec![
+            (
+                "external old go",
+                Some(vec![empty.clone(), old.clone()]),
+                GoCheck::External {
+                    path: old.join("go"),
+                    version: Some("1.25.0".to_owned()),
+                },
+            ),
+            (
+                "failing go",
+                Some(vec![failing.clone()]),
+                GoCheck::External {
+                    path: failing.join("go"),
+                    version: None,
+                },
+            ),
+            (
+                "no go on the path",
+                Some(vec![empty.clone()]),
+                GoCheck::Missing,
+            ),
+            ("empty path", Some(Vec::new()), GoCheck::Missing),
+            ("unknown path", None, GoCheck::PathUnknown),
+        ];
+        for (name, path, want) in cases {
+            assert_eq!(
+                check_with_path(path.as_deref(), &data_bin, &data, Path::new("/")).await,
+                want,
+                "{name}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn yerds_go_in_the_data_dir_is_never_counted_as_external() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let data_bin = data.join("bin");
+        executable(
+            &data_bin.join("go"),
+            "#!/bin/sh\necho 'go version go1.27.4 linux/amd64'\n",
+        );
+        assert_eq!(
+            check_with_path(
+                Some(std::slice::from_ref(&data_bin)),
+                &data_bin,
+                &data,
+                Path::new("/")
+            )
+            .await,
+            GoCheck::Missing
+        );
     }
 }

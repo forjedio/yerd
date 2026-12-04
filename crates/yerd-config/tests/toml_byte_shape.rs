@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 37\n"),
-        "expected first line `version = 37`; got: {s}"
+        s.starts_with("version = 38\n"),
+        "expected first line `version = 38`; got: {s}"
     );
 }
 
@@ -1117,6 +1117,39 @@ fn populated_laravel_rust_emits_last() {
 fn default_config_emits_no_laravel_rust_table() {
     let s = Config::default().to_toml().unwrap();
     assert!(!s.contains("laravel_rust"), "got: {s}");
+    assert!(!s.contains("laravel_go"), "got: {s}");
+}
+
+#[test]
+fn populated_laravel_go_emits_after_laravel_rust() {
+    let mut c = Config::default();
+    c.linked
+        .push(Site::linked("app", "/srv/app", PhpVersion::new(8, 3)).unwrap());
+    c.laravel_rust.parked.insert("/srv/blog".to_string(), 8100);
+    c.laravel_go.linked.insert("app".to_string(), 8101);
+    c.laravel_go.parked.insert("/srv/shop".to_string(), 8102);
+    let s = c.to_toml().unwrap();
+    assert!(
+        s.ends_with(concat!(
+            "\n[laravel_rust.parked]\n",
+            "\"/srv/blog\" = 8100\n",
+            "\n[laravel_go.linked]\n",
+            "app = 8101\n",
+            "\n[laravel_go.parked]\n",
+            "\"/srv/shop\" = 8102\n",
+        )),
+        "got: {s}"
+    );
+    assert_eq!(Config::from_toml(&s).unwrap(), c);
+}
+
+#[test]
+fn laravel_rust_only_config_emits_no_laravel_go_table() {
+    let mut c = Config::default();
+    c.laravel_rust.parked.insert("/srv/blog".to_string(), 8100);
+    let s = c.to_toml().unwrap();
+    assert!(!s.contains("laravel_go"), "got: {s}");
+    assert_eq!(Config::from_toml(&s).unwrap().to_toml().unwrap(), s);
 }
 
 #[test]

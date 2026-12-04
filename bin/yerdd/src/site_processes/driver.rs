@@ -621,6 +621,11 @@ where
 
     async fn give_up(&mut self, message: String) {
         let tail = self.failure_tail().await;
+        self.fail(message, tail);
+    }
+
+    /// Publish `Failed` with `message` and `tail`, and fire the gave-up hook.
+    fn fail(&mut self, message: String, tail: Vec<String>) {
         self.publish(|s| {
             s.state = ProcessRunState::Failed;
             s.pid = None;
@@ -709,6 +714,21 @@ where
         }
     }
 
+    /// Why the managed Laravel Go server must not spawn now (see
+    /// [`super::GoPreflight`]); `None` for every other process.
+    async fn go_block_reason(&self) -> Option<String> {
+        if yerd_core::laravel_app::managed_server_of(&self.spec.process)
+            != Some(yerd_core::laravel_app::AppFramework::Go)
+        {
+            return None;
+        }
+        let dirs = self.shared.launch_dirs()?;
+        self.shared
+            .go_preflight
+            .block_reason(&dirs, &self.work_dir())
+            .await
+    }
+
     #[allow(clippy::too_many_lines)]
     async fn supervise(&mut self) {
         let defaults = self.shared.defaults();
@@ -724,6 +744,10 @@ where
                 Action::Spawn => {
                     if self.stop_flag() || self.shared.is_shutting_down() {
                         self.publish_stopped();
+                        return;
+                    }
+                    if let Some(message) = self.go_block_reason().await {
+                        self.fail(message, Vec::new());
                         return;
                     }
                     if !first {

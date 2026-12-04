@@ -630,6 +630,11 @@ pub enum Response {
         /// The site's Laravel Rust serving state.
         status: LaravelRustStatus,
     },
+    /// Reply to [`crate::Request::LaravelGoStatus`].
+    LaravelGoStatus {
+        /// The site's Laravel Go serving state.
+        status: LaravelGoStatus,
+    },
 }
 
 /// A Laravel Rust site's serving state (see [`Response::LaravelRustStatus`]).
@@ -648,6 +653,28 @@ pub struct LaravelRustStatus {
     /// `None` when it has one or the file could not be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust_proxies_hint: Option<String>,
+}
+
+/// A Laravel Go site's serving state (see [`Response::LaravelGoStatus`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaravelGoStatus {
+    /// Site name.
+    pub site: String,
+    /// The loopback port Yerd forwards the site's domains to.
+    pub port: u16,
+    /// Whether Yerd runs the app's dev server (the site has a `laravel-go`
+    /// process).
+    pub managed: bool,
+    /// The command to run in the site folder when Yerd does not run it.
+    pub manual_command: String,
+    /// The line to add to `bootstrap/app.go` when it sets no `m.Proxies`;
+    /// `None` when it does or the file could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust_proxies_hint: Option<String>,
+    /// Why the Go the managed server would run is missing, too old or could
+    /// not be checked, with the fix to run; `None` when Go is fine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub go_problem: Option<String>,
 }
 
 /// One registered custom PHP extension (see [`Response::PhpExtensions`]).
@@ -1011,6 +1038,7 @@ mod variant_name_pinning {
             Response::SiteProcessLogs { .. } => {}
             Response::SiteProcessDefaults { .. } => {}
             Response::LaravelRustStatus { .. } => {}
+            Response::LaravelGoStatus { .. } => {}
         }
     }
 
@@ -1505,6 +1533,16 @@ mod variant_name_pinning {
                 managed: false,
                 manual_command: "npm run dev".into(),
                 trust_proxies_hint: None,
+            },
+        });
+        pin_response(Response::LaravelGoStatus {
+            status: LaravelGoStatus {
+                site: "app".into(),
+                port: 8100,
+                managed: false,
+                manual_command: "npm run dev".into(),
+                trust_proxies_hint: None,
+                go_problem: None,
             },
         });
         for c in [

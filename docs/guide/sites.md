@@ -9,7 +9,7 @@ You register sites two ways:
 
 Both route identically; only the registration differs.
 
-A [Laravel Rust](./laravel-rust) project is a site too, but it has no PHP version or
+A [Laravel Rust](./laravel-rust) or [Laravel Go](./laravel-go) project is a site too, but it has no PHP version or
 web root: Yerd forwards its requests to the app's own server and runs that server
 for you.
 

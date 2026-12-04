@@ -347,6 +347,25 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         } => network_proxy_request(action),
         Command::Xdebug { action } => xdebug_request(action)?,
         Command::LaravelRust { action } => laravel_rust_request(action)?,
+        Command::LaravelGo { action } => laravel_go_request(action)?,
+    })
+}
+
+/// Map a `yerd laravel-go <action>` to its wire request.
+fn laravel_go_request(action: &crate::cli::LaravelGoAction) -> Result<Request, ClientError> {
+    use crate::cli::LaravelGoAction;
+    Ok(match action {
+        LaravelGoAction::On { site } | LaravelGoAction::Off { site } => {
+            validate_name(site)?;
+            Request::SetLaravelGoServer {
+                site: site.clone(),
+                enabled: matches!(action, LaravelGoAction::On { .. }),
+            }
+        }
+        LaravelGoAction::Status { site } => {
+            validate_name(site)?;
+            Request::LaravelGoStatus { site: site.clone() }
+        }
     })
 }
 
@@ -1686,6 +1705,7 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
             Rendered::ok(crate::processes_cmd::format_defaults(defaults, built_in))
         }
         Response::LaravelRustStatus { status } => Rendered::ok(format_laravel_rust_status(status)),
+        Response::LaravelGoStatus { status } => Rendered::ok(format_laravel_go_status(status)),
         _ => Rendered::err("unexpected response from daemon".to_owned()),
     }
 }
@@ -1944,25 +1964,26 @@ fn format_sites(sites: &[SiteEntry]) -> String {
             SiteKind::Parked => "parked",
             SiteKind::Linked => "linked",
         };
-        let laravel_rust = entry.framework == Some(yerd_core::SiteFramework::LaravelRust);
-        let served = if laravel_rust {
+        let app = entry
+            .framework
+            .and_then(yerd_core::laravel_app::AppFramework::of);
+        let served = if app.is_some() {
             "-".to_owned()
         } else if s.web_subpath().as_os_str().is_empty() {
             "/".to_owned()
         } else {
             s.web_subpath().display().to_string()
         };
-        let front = if laravel_rust {
+        let front = if app.is_some() {
             "-"
         } else if entry.uses_front_controller {
             "index.php"
         } else {
             "direct"
         };
-        let php = if laravel_rust {
-            "laravel-rust".to_owned()
-        } else {
-            s.php().to_string()
+        let php = match app {
+            Some(framework) => framework.server_process_name().to_owned(),
+            None => s.php().to_string(),
         };
         let _ = write!(
             out,
@@ -2020,6 +2041,44 @@ fn format_laravel_rust_status(status: &yerd_ipc::LaravelRustStatus) -> String {
             out,
             "\n\nwarning: src/app.rs has no trust_proxies call, so the app will not trust \
              Yerd's X-Forwarded-* headers (HTTPS and host). Add:\n  {snippet}"
+        );
+    }
+    out
+}
+
+/// Renders `yerd laravel-go status`: any Go problem first, then the port, who
+/// runs the app, and the `m.Proxies` warning when `bootstrap/app.go` lacks it.
+fn format_laravel_go_status(status: &yerd_ipc::LaravelGoStatus) -> String {
+    let mut out = format!(
+        "{}: Laravel Go app on 127.0.0.1:{}\n",
+        status.site, status.port
+    );
+    if let Some(problem) = &status.go_problem {
+        let _ = writeln!(out, "Go needs attention: {problem}\n");
+    }
+    if status.managed {
+        let _ = write!(
+            out,
+            "Yerd runs `npm run dev` on the first request (process {}), after a one-time \
+             `npm install` when node_modules is missing. Run it yourself instead: \
+             yerd laravel-go off {}",
+            yerd_core::laravel_app::AppFramework::Go.server_process_name(),
+            status.site
+        );
+    } else {
+        let _ = write!(
+            out,
+            "Yerd does not run it. Start it in the site folder with:\n  {}\n\
+             or let Yerd run it: yerd laravel-go on {}",
+            status.manual_command, status.site
+        );
+    }
+    if let Some(snippet) = &status.trust_proxies_hint {
+        let _ = write!(
+            out,
+            "\n\nwarning: bootstrap/app.go doesn't set m.Proxies, so the app ignores \
+             Yerd's X-Forwarded-* headers and builds http:// URLs on HTTPS. Add inside the \
+             Middleware func:\n  {snippet}"
         );
     }
     out
@@ -5432,6 +5491,132 @@ mod tests {
         .stdout;
         assert!(
             out.contains("\nrusty\tparked\tlaravel-rust\tfalse\t-\t/srv/rusty\t-"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn laravel_rust_status_render_is_unchanged() {
+        let managed = render(&laravel_rust_status(true, true), false).stdout;
+        assert_eq!(
+            managed.trim_end(),
+            "rusty: Laravel Rust app on 127.0.0.1:8100\nYerd runs `npm run dev` on the first request (process laravel-rust), after a one-time `npm install` when node_modules is missing. Run it yourself instead: yerd laravel-rust off rusty\n\nwarning: src/app.rs has no trust_proxies call, so the app will not trust Yerd's X-Forwarded-* headers (HTTPS and host). Add:\n  middleware.trust_proxies([\"127.0.0.1\", \"::1\"]);"
+        );
+    }
+
+    #[test]
+    fn maps_laravel_go_commands() {
+        use crate::cli::LaravelGoAction;
+        let cases = [
+            (
+                LaravelGoAction::On {
+                    site: "shop".into(),
+                },
+                Request::SetLaravelGoServer {
+                    site: "shop".into(),
+                    enabled: true,
+                },
+            ),
+            (
+                LaravelGoAction::Off {
+                    site: "shop".into(),
+                },
+                Request::SetLaravelGoServer {
+                    site: "shop".into(),
+                    enabled: false,
+                },
+            ),
+            (
+                LaravelGoAction::Status {
+                    site: "shop".into(),
+                },
+                Request::LaravelGoStatus {
+                    site: "shop".into(),
+                },
+            ),
+        ];
+        for (action, want) in cases {
+            assert_eq!(to_request(&Command::LaravelGo { action }).unwrap(), want);
+        }
+        assert!(to_request(&Command::LaravelGo {
+            action: LaravelGoAction::On {
+                site: "bad name".into(),
+            },
+        })
+        .is_err());
+    }
+
+    fn laravel_go_status(managed: bool, hint: bool, problem: Option<&str>) -> Response {
+        Response::LaravelGoStatus {
+            status: yerd_ipc::LaravelGoStatus {
+                site: "shop".into(),
+                port: 8101,
+                managed,
+                manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev".into(),
+                trust_proxies_hint: hint
+                    .then(|| yerd_core::laravel_go::TRUST_PROXIES_SNIPPET.to_owned()),
+                go_problem: problem.map(str::to_owned),
+            },
+        }
+    }
+
+    #[test]
+    fn renders_laravel_go_status() {
+        let managed = render(&laravel_go_status(true, false, None), false).stdout;
+        assert_eq!(
+            managed.trim_end(),
+            "shop: Laravel Go app on 127.0.0.1:8101\nYerd runs `npm run dev` on the first request (process laravel-go), after a one-time `npm install` when node_modules is missing. Run it yourself instead: yerd laravel-go off shop"
+        );
+
+        let manual = render(&laravel_go_status(false, true, None), false).stdout;
+        assert!(
+            manual.contains("  SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev\nor let Yerd run it: yerd laravel-go on shop"),
+            "{manual}"
+        );
+        assert!(
+            manual.contains("\n\nwarning: bootstrap/app.go doesn't set m.Proxies, so the app ignores Yerd's X-Forwarded-* headers and builds http:// URLs on HTTPS. Add inside the Middleware func:\n  m.Proxies = []string{\"127.0.0.1\", \"::1\"}"),
+            "{manual}"
+        );
+        assert!(!manual.contains("Go needs attention"), "{manual}");
+
+        let problem = "Go 1.26.1 installed at /usr/local/bin/go, needs 1.27 or newer. Run `yerd install tool go`, or click Install Go on the Go card in Yerd's Tooling; Yerd's Go goes ahead of it on the PATH.";
+        let blocked = render(&laravel_go_status(true, false, Some(problem)), false).stdout;
+        let lines: Vec<&str> = blocked.lines().collect();
+        assert_eq!(lines[0], "shop: Laravel Go app on 127.0.0.1:8101");
+        assert_eq!(lines[1], format!("Go needs attention: {problem}"));
+        assert!(lines[1].contains("`yerd install tool go`"));
+        assert_eq!(lines[2], "");
+
+        let json = render(&laravel_go_status(false, true, Some(problem)), true);
+        let v: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+        assert_eq!(v["type"], "laravel_go_status");
+        assert_eq!(v["status"]["port"], 8101);
+        assert_eq!(v["status"]["go_problem"], problem);
+    }
+
+    #[test]
+    fn sites_table_labels_a_laravel_go_site() {
+        let site = Site::parked("shop", "/srv/shop", PhpVersion::new(8, 3)).unwrap();
+        let out = render(
+            &Response::Sites {
+                sites: vec![SiteEntry {
+                    site,
+                    is_wordpress: false,
+                    primary_domain: None,
+                    domains: vec![],
+                    apex_shadowed_by: None,
+                    uses_front_controller: true,
+                    is_laravel: false,
+                    favourite: false,
+                    framework: Some(yerd_core::SiteFramework::LaravelGo),
+                    added_at: None,
+                }],
+            },
+            false,
+        )
+        .stdout;
+        assert!(
+            out.contains("\nshop\tparked\tlaravel-go\tfalse\t-\t/srv/shop\t-"),
             "{out}"
         );
     }

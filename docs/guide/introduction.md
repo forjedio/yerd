@@ -16,7 +16,7 @@ Setting up local PHP the traditional way means stitching together a web server, 
 - **Rootless by design.** After a single one-time setup, nothing runs as administrator - the daemon, CLI, and app all run as you. [Elevation →](./elevation)
 - **Tiny and native.** One small daemon (~16 MB), no containers, no VM, no Electron. PHP builds download only when you ask.
 - **Batteries included.** Databases, caches and search (MySQL, MariaDB, PostgreSQL, Redis via Valkey, Meilisearch), mail capture, live Laravel dump streaming, and one-click public [sharing](./sharing) over Cloudflare Tunnel are built in - not bolt-ons.
-- **Laravel Rust apps too.** A [Laravel Rust](./laravel-rust) project gets the same `.test` domain and HTTPS. Yerd builds and runs the app's own server when you open the site, with no setup. [Laravel Rust →](./laravel-rust)
+- **Laravel Rust apps too.** A [Laravel Rust](./laravel-rust) project gets the same `.test` domain and HTTPS. Yerd builds and runs the app's own server when you open the site, with no setup. [Laravel Rust →](./laravel-rust) [Laravel Go](./laravel-go) apps are served the same way.
 - **Self-diagnosing.** Built-in health checks show what's wrong and repair the safe problems for you. [Diagnostics →](./diagnostics)
 
 ## One tool, two ways to drive it

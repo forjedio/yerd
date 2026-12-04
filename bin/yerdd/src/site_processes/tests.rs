@@ -285,12 +285,37 @@ impl Clock for TestClock {
 
 type Reg = SiteProcesses<FakeSpawner, TestClock, FakeProbe>;
 
+#[derive(Default)]
+struct FakeGoPreflight {
+    block: Mutex<Option<String>>,
+    calls: AtomicU64,
+}
+
+impl FakeGoPreflight {
+    fn block_with(&self, message: Option<&str>) {
+        *lock(&self.block) = message.map(str::to_owned);
+    }
+
+    fn calls(&self) -> u64 {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl GoPreflight for FakeGoPreflight {
+    async fn block_reason(&self, _dirs: &PlatformDirs, _site_root: &Path) -> Option<String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        lock(&self.block).clone()
+    }
+}
+
 struct Harness {
     reg: Arc<Reg>,
     state: Arc<DaemonState>,
     spawner: FakeSpawner,
     probe: FakeProbe,
     table: Arc<UnkillableTable>,
+    preflight: Arc<FakeGoPreflight>,
     tmp: tempfile::TempDir,
 }
 
@@ -386,11 +411,13 @@ async fn harness_with(
     let spawner = FakeSpawner::default();
     let probe = FakeProbe::default();
     let table = Arc::new(UnkillableTable::wrap(FakeProcessTable::new()));
+    let preflight = Arc::new(FakeGoPreflight::default());
     let reg = Arc::new(SiteProcesses::new(
         spawner.clone(),
         TestClock::new(),
         probe.clone(),
         Arc::clone(&table) as Arc<dyn ProcessTable + Send + Sync>,
+        Arc::clone(&preflight) as Arc<dyn GoPreflight>,
         test_shell(),
     ));
     let state = Arc::new(state);
@@ -401,6 +428,7 @@ async fn harness_with(
         spawner,
         probe,
         table,
+        preflight,
         tmp,
     }
 }
@@ -591,6 +619,96 @@ async fn the_laravel_rust_server_gets_the_cold_build_window() {
     assert_eq!(h.spawner.spawned(&command), 1);
     handle.request_stop();
     done(&handle).await;
+}
+
+fn go_server(port: u16) -> SiteProcess {
+    yerd_core::laravel_app::server_process(yerd_core::laravel_app::AppFramework::Go, port).unwrap()
+}
+
+const GO_MISSING: &str = "Go isn't installed. Laravel Go needs Go 1.27 or newer: run `yerd install tool go`, or click Install on the Go card in Yerd's Tooling.";
+
+#[tokio::test(start_paused = true)]
+async fn a_blocked_go_preflight_fails_the_go_server_without_spawning() {
+    let h = harness(Vec::new()).await;
+    h.preflight.block_with(Some(GO_MISSING));
+    std::fs::create_dir_all(h.log("laravel-go").parent().unwrap()).unwrap();
+    std::fs::write(h.log("laravel-go"), "an earlier run's output\n").unwrap();
+    let handle = h.driver(go_server(8100));
+    let snapshot = settled(&handle).await;
+    assert_eq!(snapshot.state, ProcessRunState::Failed);
+    assert_eq!(snapshot.last_error.as_deref(), Some(GO_MISSING));
+    assert!(snapshot.log_tail.is_empty(), "{:?}", snapshot.log_tail);
+    assert_eq!(h.spawner.total(), 0);
+    assert_eq!(h.preflight.calls(), 1);
+    done(&handle).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_go_preflight_is_never_asked_about_other_processes() {
+    let h = harness(Vec::new()).await;
+    h.preflight.block_with(Some(GO_MISSING));
+    let rust_command = yerd_core::laravel_rust::managed_command(8100);
+    let rust = h.driver(yerd_core::laravel_rust::server_process(8100).unwrap());
+    let vite = h.driver(daemon("vite", "vite"));
+    until("both spawned", || {
+        h.spawner.spawned(&rust_command) == 1 && h.spawner.spawned("vite") == 1
+    })
+    .await;
+    assert_eq!(h.preflight.calls(), 0);
+    rust.request_stop();
+    vite.request_stop();
+    done(&rust).await;
+    done(&vite).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_laravel_go_server_gets_the_cold_build_window_when_go_is_fine() {
+    let h = harness(Vec::new()).await;
+    let command = yerd_core::laravel_app::managed_command(8100);
+    let handle = h.driver(go_server(8100));
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    assert_eq!(h.spawner.spawned(&command), 1);
+    assert_eq!(handle.snapshot.borrow().state, ProcessRunState::Starting);
+    assert!(handle.snapshot.borrow().last_error.is_none());
+    assert_eq!(h.preflight.calls(), 1);
+
+    lock(&h.probe.ports).insert(8100);
+    let snapshot = settled(&handle).await;
+    assert_eq!(snapshot.state, ProcessRunState::Running);
+    handle.request_stop();
+    done(&handle).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cold_go_site_blocked_by_the_preflight_serves_the_failure() {
+    let h = harness(vec![go_server(8100)]).await;
+    h.preflight.block_with(Some(GO_MISSING));
+    let reg = Arc::clone(&h.reg);
+    let state = Arc::clone(&h.state);
+    let held = tokio::spawn(async move {
+        reg.admit(
+            &state,
+            "app",
+            AdmitRequest {
+                origin: RequestOrigin::Local,
+                navigation: false,
+            },
+        )
+        .await
+    });
+    let Admission::Failed {
+        process,
+        message,
+        log_tail,
+        ..
+    } = held.await.unwrap()
+    else {
+        panic!("expected Failed");
+    };
+    assert_eq!(process, "laravel-go");
+    assert_eq!(message, GO_MISSING);
+    assert!(log_tail.is_empty());
+    assert_eq!(h.spawner.total(), 0);
 }
 
 #[tokio::test(start_paused = true)]

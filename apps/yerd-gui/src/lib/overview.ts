@@ -56,6 +56,7 @@ export interface SetupStep {
 export const FRAMEWORK_LABELS: Partial<Record<SiteFramework, string>> = {
   laravel: "Laravel",
   laravel_rust: "Laravel Rust",
+  laravel_go: "Laravel Go",
   wordpress: "WordPress",
   symfony: "Symfony",
   statamic: "Statamic",
