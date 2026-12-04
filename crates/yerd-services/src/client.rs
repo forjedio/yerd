@@ -9,6 +9,7 @@
 //!
 //! Pure: no I/O. Environment lookups are injected by the caller.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
@@ -32,12 +33,11 @@ const MONGODB_URI_SCHEMES: [&str; 2] = ["mongodb://", "mongodb+srv://"];
 /// Flags that tell `mongosh` where to connect, so the shim adds no `--port`.
 const MONGOSH_TARGET_FLAGS: [&str; 2] = ["--host", "--port"];
 
-/// `mongosh` flags whose next argument is their value (from `mongosh --help`,
-/// plus the deprecated `--ssl*` aliases and other options it accepts but does
-/// not list), so a script, file path or password containing `:` or `/` is
-/// never read as a positional server address. Flags documented only as
-/// `--flag[=value]` (`--json`, `--oidcFlows`, ...) take their value through `=`
-/// and are not listed.
+/// `mongosh` flags whose next argument is their value (from `mongosh --help`
+/// and mongosh's own option schema, plus the deprecated `--ssl*` aliases), so a
+/// script, file path, URL or password containing `:` or `/` is never read as a
+/// positional server address. Flags that may also be booleans (`--json`,
+/// `--oidcDumpTokens`) take their value through `=` and are not listed.
 const MONGOSH_VALUE_FLAGS: &[&str] = &[
     "-f",
     "--file",
@@ -77,6 +77,9 @@ const MONGOSH_VALUE_FLAGS: &[&str] = &[
     "--db",
     "--locale",
     "--jsContext",
+    "--oidcFlows",
+    "--oidcRedirectUri",
+    "--oidcRedirectUrl",
 ];
 
 /// Value flags whose value `mongosh` lets you leave out (it prompts instead).
@@ -225,7 +228,8 @@ fn mongosh_names_target(args: &[OsString]) -> bool {
     let mut pending_flag: Option<&str> = None;
     let mut first_positional = None;
     for arg in args {
-        let text = arg.to_str();
+        let normalized = arg.to_str().map(long_flag);
+        let text = normalized.as_deref();
         if let Some(flag) = pending_flag.take() {
             let omitted = MONGOSH_OPTIONAL_VALUE_FLAGS.contains(&flag)
                 && text.is_some_and(|a| a.starts_with('-'));
@@ -237,12 +241,26 @@ fn mongosh_names_target(args: &[OsString]) -> bool {
             if text.is_some_and(|a| a == "--nodb" || is_mongosh_target_flag(a)) {
                 return true;
             }
-            pending_flag = text.filter(|a| MONGOSH_VALUE_FLAGS.contains(a));
+            pending_flag = text
+                .and_then(|a| MONGOSH_VALUE_FLAGS.iter().find(|f| **f == a))
+                .copied();
             continue;
         }
-        first_positional.get_or_insert(text);
+        first_positional.get_or_insert(arg.to_str());
     }
     first_positional.flatten().is_some_and(is_mongosh_address)
+}
+
+/// `arg` with a single-dash long option (`-eval`, `-host=x`) spelled with two
+/// dashes, since `mongosh` turns off short-option grouping and reads both the
+/// same. Single-letter flags (`-p`, `-f`) and everything else are unchanged.
+fn long_flag(arg: &str) -> Cow<'_, str> {
+    match arg.strip_prefix('-') {
+        Some(rest) if !rest.starts_with('-') && rest.chars().nth(1).is_some() => {
+            Cow::Owned(format!("--{rest}"))
+        }
+        _ => Cow::Borrowed(arg),
+    }
 }
 
 /// `--host`/`--port`, bare or in `=` form.
@@ -603,6 +621,51 @@ mod tests {
             );
             assert_eq!(&plan.leading_args, want, "port {port} args {a:?}");
             assert!(plan.env.is_empty());
+        }
+    }
+
+    #[test]
+    fn mongosh_reads_single_dash_long_flags_and_oidc_values() {
+        let p = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        let cases: &[(u16, &[&str], Vec<String>)] = &[
+            (
+                27018,
+                &["-eval", "db.t.find({a: 1})"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["-host", "10.0.0.1"], vec![]),
+            (27018, &["-port=27019"], vec![]),
+            (27018, &["-nodb"], vec![]),
+            (
+                27018,
+                &[
+                    "--oidcRedirectUri",
+                    "http://localhost:27097/callback",
+                    "--eval",
+                    "1",
+                ],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["--oidcRedirectUrl", "http://localhost:27097/callback"],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["--oidcFlows", "auth-code,device-auth", "app"],
+                p(&["--port", "27018"]),
+            ),
+        ];
+        for (port, a, want) in cases {
+            let plan = connection_plan(
+                ClientDefaults::Mongosh,
+                *port,
+                &sock(),
+                &args(a),
+                &env_of(&[]),
+            );
+            assert_eq!(&plan.leading_args, want, "port {port} args {a:?}");
         }
     }
 
