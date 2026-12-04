@@ -157,19 +157,6 @@ async function changeLocation(value: string): Promise<void> {
         </span>
       </button>
     </div>
-    <div
-      v-if="laravelPicked"
-      class="mt-2.5 flex items-center gap-3"
-      data-testid="ns-laravel-language"
-    >
-      <p class="text-[13px] font-semibold">Language</p>
-      <SegmentedControl
-        :model-value="starter"
-        :options="languageOptions"
-        aria-label="Laravel language"
-        @update:model-value="setLanguage"
-      />
-    </div>
     <div class="mt-2.5 grid grid-cols-3 gap-2.5">
       <div class="col-span-2 min-w-0">
         <StarterPicker v-model="starter" />
@@ -206,6 +193,17 @@ async function changeLocation(value: string): Promise<void> {
       <span class="truncate font-mono text-muted-foreground">{{ openUrl }}</span>
       <span v-if="projectPath" class="truncate">· created in {{ tildify(projectPath, home) }}</span>
     </p>
+
+    <div v-if="laravelPicked" data-testid="ns-laravel-language">
+      <p class="mt-5 text-[13px] font-semibold">Language</p>
+      <SegmentedControl
+        class="mt-2"
+        :model-value="starter"
+        :options="languageOptions"
+        aria-label="Laravel language"
+        @update:model-value="setLanguage"
+      />
+    </div>
 
     <label class="mt-5 block text-[13px] font-semibold" for="ns-location">Location</label>
     <div
