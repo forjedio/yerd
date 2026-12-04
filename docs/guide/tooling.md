@@ -72,8 +72,10 @@ lists the developer tools Yerd manages in two groups:
 
   <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="The Updating Composer log dialog streaming the download, checksum and install steps, with Keeps going if you close this" />
 
-- Each tool is placed on your `PATH` alongside PHP and managed entirely by Yerd,
-  so it won't collide with a system install.
+- Each tool except the Laravel CLI is placed on your `PATH` alongside PHP and
+  managed entirely by Yerd, so it won't collide with a system install. The
+  Laravel CLI has no `PATH` shim: `laravel` in your terminal is the Laravel
+  installer, not this CLI (see [Laravel CLI](#laravel-cli)).
 
 ## From the command line
 

@@ -816,7 +816,8 @@ async fn available_php_with(
 /// when no tool is installed or PATH is already wired; `None` when
 /// undeterminable (non-Unix, or `$HOME` unset). Computed on demand from the
 /// `Diagnose` handler, not on the per-poll status path. The cover/pcov shims
-/// alone don't count - the gate is an actual installed dev tool.
+/// alone don't count - the gate is an actual installed dev tool with at least
+/// one command (the Laravel CLI has none).
 async fn path_needs_setup(state: &DaemonState) -> Option<bool> {
     #[cfg(not(unix))]
     {
@@ -830,7 +831,7 @@ async fn path_needs_setup(state: &DaemonState) -> Option<bool> {
         let node_default = state.config.lock().await.node.default.clone();
         let any_tool = crate::tools::list_status(&state.dirs, node_default.as_deref())
             .iter()
-            .any(|t| t.installed);
+            .any(|t| t.installed && !t.binaries.is_empty());
         if !any_tool {
             return Some(false);
         }
@@ -8777,6 +8778,19 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert_eq!(path_needs_setup(&state).await, Some(false));
         #[cfg(not(unix))]
         assert_eq!(path_needs_setup(&state).await, None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn path_needs_setup_ignores_a_tool_without_commands() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        crate::tools::stage_and_swap(&state.dirs, crate::tools::Tool::LaravelCli, "0.5.0", |s| {
+            std::fs::write(s.join("laravel"), "bin")
+                .map_err(|e| crate::tools::ToolError::Io(e.to_string()))
+        })
+        .unwrap();
+        assert_eq!(path_needs_setup(&state).await, Some(false));
     }
 
     // ---------- additional `dispatch` arms ----------

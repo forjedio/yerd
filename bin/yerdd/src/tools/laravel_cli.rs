@@ -335,7 +335,7 @@ pub(crate) async fn ensure(id: &str, state: &Arc<DaemonState>) -> Result<PathBuf
 }
 
 /// The verified version an older Yerd cached under `{data}/laravel-cli/<v>/`,
-/// moved into the tool directory with its version as the marker so creates
+/// copied into the tool directory with its version as the marker so creates
 /// that don't need a newer CLI keep working offline after an upgrade. `true`
 /// when one was adopted.
 fn adopt_legacy(dirs: &PlatformDirs) -> bool {
@@ -345,7 +345,8 @@ fn adopt_legacy(dirs: &PlatformDirs) -> bool {
         return false;
     }
     let adopted = stage_and_swap(dirs, Tool::LaravelCli, LEGACY_VERSION, |staging| {
-        std::fs::rename(&legacy, staging.join(BIN_NAME))
+        std::fs::copy(&legacy, staging.join(BIN_NAME))
+            .map(|_| ())
             .map_err(|e| ToolError::Io(format!("{}: {e}", staging.display())))
     });
     match adopted {
