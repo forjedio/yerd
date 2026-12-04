@@ -91,9 +91,9 @@ buckets. Selecting one opens its inspector:
   the change, as does PostgreSQL within one major. A new PostgreSQL major starts
   with an empty cluster: the old major's databases stay on disk (each major has
   its own data directory) and come back if you switch back to that major.
-  MongoDB works the same way per release line (`8.0`, `8.2`, ...): a new
-  release line starts with an empty data directory, and the old line's data
-  comes back if you switch back to it, so **Change** can move MongoDB to an
+  MongoDB works the same way per release line (`8.0`, `8.2`, ...): each line
+  has its own data directory (empty the first time you use that line), and the
+  old line's data comes back if you switch back to it, so **Change** can move MongoDB to an
   older release line too. Meilisearch indexes don't carry over; rebuild them with
   Laravel Scout.
 
@@ -558,13 +558,21 @@ dialog, and `yerd init` adds it to the apply output.
 ### Versions
 
 The version list comes from MongoDB's downloads feed, which lists only the
-**current patch of each release line** (for example `8.0.38`, `7.0.48`). A
-superseded patch can't be installed or pinned: once MongoDB ships `8.0.39`,
-`8.0.38` is no longer offered. On the CLI, `install`, `change-version` and `add`
-take an exact version from `yerd service available`; a prefix such as `8` is
-not resolved there. In [`.yerd.toml`](./project-file), pin a prefix instead
-(`[services] mongodb = "8"` or `"8.0"`), and it resolves to the newest matching
-version the feed offers. Release lines without a build for your platform are left out (for example,
+**current patch of each release line** (for example `8.0.38`, `7.0.48`). Once
+MongoDB ships `8.0.39`, `8.0.38` can no longer be newly installed. A copy you
+already have keeps running, and still satisfies a `.yerd.toml` pin that matches
+it, because installed versions are checked before the feed. On the CLI,
+`install`, `change-version` and `add` take an exact version from
+`yerd service available`; a prefix such as `8` is not resolved there. In
+[`.yerd.toml`](./project-file), pin a prefix instead:
+
+```toml
+[services]
+mongodb = "8"   # or "8.0"
+```
+
+When nothing matching is installed, it resolves to the newest matching version
+the feed offers. Release lines without a build for your platform are left out (for example,
 MongoDB 6.0 has no macOS build in the feed).
 
 ### Which build Yerd picks
@@ -574,7 +582,9 @@ MongoDB 6.0 has no macOS build in the feed).
   distribution and release when the feed has one: Ubuntu, Debian, RHEL and its
   rebuilds (CentOS, Rocky, AlmaLinux, Oracle Linux), Amazon Linux and SUSE.
   For RHEL-family hosts it picks the closest `rhel` build that isn't newer than
-  your minor release. On Ubuntu 22.04 or later and Debian 12 or later with no
+  your minor release. If every `rhel` build for your major is newer than your
+  minor (for example only `rhel93` on a RHEL 9.1 host), it takes the lowest one
+  for that major, which may expect newer system libraries than you have. On Ubuntu 22.04 or later and Debian 12 or later with no
   build of their own, on derivatives such as Linux Mint, and on any other
   distribution (Arch, Fedora, ...), it falls back to the **Ubuntu 22.04
   build**, or the oldest newer Ubuntu build the release line offers.
@@ -601,8 +611,8 @@ server build was picked.
 Data lives in one directory per release line (`data-8.0`, `data-8.2`,
 `data-7.0`, ... under `<data>/services/mongodb/`), because a MongoDB data
 directory is tied to its release line. Switching to another release line, newer
-or older, starts with an empty data directory; the old line's data stays on
-disk and comes back if you switch back to that line, and the CLI and the
+or older, uses that line's own data directory, which is empty unless you have
+run that line before; the old line's data stays on disk and comes back if you switch back to that line, and the CLI and the
 desktop app both say so when you switch. Yerd doesn't migrate data between
 release lines or touch `featureCompatibilityVersion`; use `mongodump` and
 `mongorestore` (MongoDB Database Tools, installed separately) to carry data
@@ -627,6 +637,20 @@ into a PHP version with [`yerd php ext add`](./php-versions#custom-extensions):
 ```sh
 yerd php ext add 8.4 /path/to/mongodb.so
 composer require mongodb/laravel-mongodb
+```
+
+Laravel's default `config/database.php` has no `mongodb` connection, so add
+one that reads the two variables below:
+
+```php
+'connections' => [
+    // ...
+    'mongodb' => [
+        'driver' => 'mongodb',
+        'dsn' => env('MONGODB_URI', 'mongodb://127.0.0.1:27017'),
+        'database' => env('MONGODB_DATABASE', 'laravel'),
+    ],
+],
 ```
 
 Then point Laravel at Yerd's instance (the desktop app's **Connect** card shows

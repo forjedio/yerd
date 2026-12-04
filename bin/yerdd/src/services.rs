@@ -24,6 +24,7 @@ use yerd_ipc::{
     ServiceStatus,
 };
 use yerd_platform::{ActivePortBinder, PlatformDirs, PortBinder};
+use yerd_services::mongodb::MongoHost;
 use yerd_services::{
     available_versions, candidate_ports, credentials, current_os_arch, listing_url,
     version as svc_version, Multiplicity, ReleaseSource, ServiceDefinition, ServiceError,
@@ -111,13 +112,23 @@ const MONGODB_FEED_TIMEOUT: Duration = Duration::from_secs(10);
 /// failing only empties its own engines' versions (logged). The response is an
 /// error only when both fail, so an offline CLI still says why.
 pub async fn available_services(state: &DaemonState, dl: &dyn Downloader) -> Response {
+    available_services_for(state, dl, mongo_host()).await
+}
+
+/// [`available_services`] with the `MongoDB` host given, so tests don't read
+/// the machine's `os-release`.
+async fn available_services_for(
+    state: &DaemonState,
+    dl: &dyn Downloader,
+    mongo_host: Result<MongoHost, String>,
+) -> Response {
     let (os, arch) = match current_os_arch() {
         Ok(p) => p,
         Err(e) => return service_error_response(&e),
     };
     let (listing, mongodb) = tokio::join!(
         fetch_listing(dl),
-        mongodb_feed_versions(dl, MONGODB_FEED_TIMEOUT)
+        mongodb_feed_versions(dl, mongo_host, MONGODB_FEED_TIMEOUT)
     );
     if let (Err(listing_err), Err(mongodb_err)) = (&listing, &mongodb) {
         return Response::Error {
@@ -151,8 +162,17 @@ pub(crate) async fn available_labels(
     type_id: &str,
     dl: &dyn Downloader,
 ) -> Result<Vec<String>, String> {
+    available_labels_for(type_id, dl, mongo_host()).await
+}
+
+/// [`available_labels`] with the `MongoDB` host given.
+async fn available_labels_for(
+    type_id: &str,
+    dl: &dyn Downloader,
+    mongo_host: Result<MongoHost, String>,
+) -> Result<Vec<String>, String> {
     if registry().get(type_id).map(|d| d.release_source()) == Some(ReleaseSource::MongoDbFeed) {
-        return mongodb_feed_versions(dl, MONGODB_FEED_TIMEOUT).await;
+        return mongodb_feed_versions(dl, mongo_host, MONGODB_FEED_TIMEOUT).await;
     }
     let (os, arch) = current_os_arch().map_err(|e| e.to_string())?;
     let listing = fetch_listing(dl).await?;
@@ -165,11 +185,20 @@ pub(crate) async fn available_labels(
 /// `addable-service-types` - the "Add Service" dialog catalog: per-type
 /// multiplicity, install state, versions, and a suggested next-free port.
 pub async fn addable_service_types(state: &DaemonState, dl: &dyn Downloader) -> Response {
+    addable_service_types_for(state, dl, mongo_host()).await
+}
+
+/// [`addable_service_types`] with the `MongoDB` host given.
+async fn addable_service_types_for(
+    state: &DaemonState,
+    dl: &dyn Downloader,
+    mongo_host: Result<MongoHost, String>,
+) -> Response {
     let (listing, mongodb) = match current_os_arch() {
         Ok(_) => {
             let (listing, mongodb) = tokio::join!(
                 fetch_listing(dl),
-                mongodb_feed_versions(dl, MONGODB_FEED_TIMEOUT)
+                mongodb_feed_versions(dl, mongo_host, MONGODB_FEED_TIMEOUT)
             );
             (listing_or_empty(listing), mongodb_or_empty(mongodb))
         }
@@ -243,9 +272,10 @@ fn mongodb_or_empty(versions: Result<Vec<String>, String>) -> Vec<String> {
 /// unsupported or the feed couldn't be reached.
 async fn mongodb_feed_versions(
     dl: &dyn Downloader,
+    host: Result<MongoHost, String>,
     timeout: Duration,
 ) -> Result<Vec<String>, String> {
-    let host = crate::mongodb_install::host().map_err(|e| e.to_string())?;
+    let host = host?;
     match tokio::time::timeout(timeout, crate::mongodb_install::available(dl, &host)).await {
         Ok(Ok(versions)) => Ok(versions.iter().map(ToString::to_string).collect()),
         Ok(Err(e)) => Err(format!("couldn't reach MongoDB's downloads feed: {e}")),
@@ -254,6 +284,11 @@ async fn mongodb_feed_versions(
             timeout.as_secs()
         )),
     }
+}
+
+/// This machine's `MongoDB` build host, or why it has none.
+fn mongo_host() -> Result<MongoHost, String> {
+    crate::mongodb_install::host().map_err(|e| e.to_string())
 }
 
 /// The installable version labels of `def`: from its own release source.
@@ -1756,7 +1791,7 @@ mod tests {
         let dl = FakeDownloader {
             body: Some(b"{\"schema\":1,\"services\":{}}".to_vec()),
         };
-        match available_services(&state, &dl).await {
+        match available_services_for(&state, &dl, Ok(test_host())).await {
             Response::AvailableServices { services } => {
                 assert!(services.iter().all(|s| s.service != "reverb"));
                 let mongodb = services.iter().find(|s| s.service == "mongodb").unwrap();
@@ -1772,6 +1807,17 @@ mod tests {
 
     /// Serves `MongoDB`'s feed from a fixture and an empty `services.json` for
     /// every other URL.
+    /// A fixed Ubuntu 22.04 host, so the MongoDB listing tests never depend on
+    /// the machine's own `os-release`.
+    fn test_host() -> MongoHost {
+        MongoHost::Linux {
+            arch: yerd_services::Arch::X86_64,
+            os_release: Some(yerd_services::mongodb::parse_os_release(
+                "ID=ubuntu\nVERSION_ID=\"22.04\"\n",
+            )),
+        }
+    }
+
     struct MongoFeedDownloader;
 
     #[async_trait::async_trait]
@@ -1817,7 +1863,7 @@ mod tests {
 
     #[tokio::test]
     async fn available_labels_lists_mongodb_from_its_own_feed() {
-        let labels = available_labels("mongodb", &MongoFeedDownloader)
+        let labels = available_labels_for("mongodb", &MongoFeedDownloader, Ok(test_host()))
             .await
             .unwrap();
         assert_eq!(labels, vec!["7.0.48".to_owned(), "8.0.38".to_owned()]);
@@ -1826,7 +1872,9 @@ mod tests {
     #[tokio::test]
     async fn available_labels_reports_an_unreachable_mongodb_feed() {
         let dl = FakeDownloader { body: None };
-        let err = available_labels("mongodb", &dl).await.unwrap_err();
+        let err = available_labels_for("mongodb", &dl, Ok(test_host()))
+            .await
+            .unwrap_err();
         assert!(err.contains("MongoDB's downloads feed"), "{err}");
     }
 
@@ -1834,7 +1882,7 @@ mod tests {
     async fn addable_service_types_carries_mongodb_versions_and_notice() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        match addable_service_types(&state, &MongoFeedDownloader).await {
+        match addable_service_types_for(&state, &MongoFeedDownloader, Ok(test_host())).await {
             Response::AddableServices { types } => {
                 for t in &types {
                     if t.type_id == "mongodb" {
@@ -1941,7 +1989,10 @@ mod tests {
             ),
         ];
         for (label, dl, want) in cases {
-            match (available_services(&state, &dl).await, want) {
+            match (
+                available_services_for(&state, &dl, Ok(test_host())).await,
+                want,
+            ) {
                 (Response::AvailableServices { services }, Some(want)) => {
                     let mongodb = services.iter().find(|s| s.service == "mongodb").unwrap();
                     assert_eq!(mongodb.available, want, "{label}");
@@ -1975,7 +2026,7 @@ mod tests {
             other: empty_listing(),
         };
         let started = tokio::time::Instant::now();
-        let err = mongodb_feed_versions(&dl, MONGODB_FEED_TIMEOUT)
+        let err = mongodb_feed_versions(&dl, Ok(test_host()), MONGODB_FEED_TIMEOUT)
             .await
             .unwrap_err();
         assert!(err.contains("no answer within 10s"), "{err}");
@@ -1990,7 +2041,7 @@ mod tests {
             mongodb_feed: Reply::Hang,
             other: empty_listing(),
         };
-        match addable_service_types(&state, &dl).await {
+        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
             Response::AddableServices { types } => {
                 let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
                 assert!(mongodb.available_versions.is_empty());
@@ -2004,7 +2055,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let dl = FakeDownloader { body: None };
-        match addable_service_types(&state, &dl).await {
+        match addable_service_types_for(&state, &dl, Ok(test_host())).await {
             Response::AddableServices { types } => {
                 let mongodb = types.iter().find(|t| t.type_id == "mongodb").unwrap();
                 assert!(mongodb.available_versions.is_empty());

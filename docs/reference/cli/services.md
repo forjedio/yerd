@@ -54,8 +54,9 @@ print a one-line SSPL licence notice to stderr before the download (stderr, so
 `--json` output stays clean). Only the current patch of each release line
 exists, and `install`, `change-version` and `add` take an exact version from
 `yerd service available` (a prefix such as `8` is not resolved on the CLI). To
-pin a release line in a project, use `.yerd.toml`: `[services] mongodb = "8"`
-resolves to the newest matching version. The install also puts `mongosh` on your PATH. See
+pin a release line in a project, use a `.yerd.toml` `[services]` table with
+`mongodb = "8"`, which resolves to the newest matching version. The install also
+puts `mongosh` on your PATH. See
 [MongoDB](../../guide/services#mongodb) for build selection on Linux and the
 system libraries it needs.
 :::

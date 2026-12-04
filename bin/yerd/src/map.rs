@@ -1206,8 +1206,9 @@ pub(crate) fn change_version_note(
     let (old, new) = (old.release_line(), new.release_line());
     (old != new).then(|| {
         format!(
-            "note: {name} {new} starts with an empty data directory; your {old} data stays in \
-             data-{old} and comes back if you switch back to {old}.",
+            "note: {name} {new} uses its own data directory (empty unless you've run {new} \
+             before); your {old} data stays in data-{old} and comes back if you switch back to \
+             {old}.",
             name = def.display_name()
         )
     })
@@ -6966,8 +6967,9 @@ mod tests {
                 Some("8.0.38"),
                 "8.2.1",
                 Some(
-                    "note: MongoDB 8.2 starts with an empty data directory; your 8.0 data stays \
-                     in data-8.0 and comes back if you switch back to 8.0.",
+                    "note: MongoDB 8.2 uses its own data directory (empty unless you've run 8.2 \
+                     before); your 8.0 data stays in data-8.0 and comes back if you switch back \
+                     to 8.0.",
                 ),
             ),
             (
@@ -6975,8 +6977,9 @@ mod tests {
                 Some("8.2.1"),
                 "7.0.48",
                 Some(
-                    "note: MongoDB 7.0 starts with an empty data directory; your 8.2 data stays \
-                     in data-8.2 and comes back if you switch back to 8.2.",
+                    "note: MongoDB 7.0 uses its own data directory (empty unless you've run 7.0 \
+                     before); your 8.2 data stays in data-8.2 and comes back if you switch back \
+                     to 8.2.",
                 ),
             ),
             ("mongodb", Some("8.0.38"), "8.0.40", None),

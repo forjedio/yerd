@@ -171,8 +171,9 @@ any version.
 
 The engines are `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` and
 `meilisearch`. For `mongodb`, pin a major or minor (`mongodb = "8"`): MongoDB
-only offers the current patch of each release line, so a full patch stops
-matching once the next one ships.
+only offers the current patch of each release line, so a full patch can't be
+newly installed once the next one ships. A matching version that is already
+installed still satisfies the pin, since installed versions are checked first.
 Apply doesn't create databases; use [`yerd db create`](../reference/cli/db).
 
 ## Keeping the file in sync

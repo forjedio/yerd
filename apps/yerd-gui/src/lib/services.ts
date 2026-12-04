@@ -141,7 +141,7 @@ export function changeVersionNote(
   if (typeId === "mongodb" && current !== null && releaseLine(current) !== releaseLine(target)) {
     const from = releaseLine(current);
     return {
-      text: `Installs v${target}, restarts ${name} onto it, and removes v${current}. MongoDB ${releaseLine(target)} starts with an empty data directory: your MongoDB ${from} data stays on disk and comes back if you switch back to ${from}.`,
+      text: `Installs v${target}, restarts ${name} onto it, and removes v${current}. MongoDB ${releaseLine(target)} uses its own data directory, which is empty unless you've run ${releaseLine(target)} before: your MongoDB ${from} data stays on disk and comes back if you switch back to ${from}.`,
       blocked: false,
     };
   }

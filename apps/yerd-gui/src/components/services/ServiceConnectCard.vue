@@ -251,9 +251,11 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
       files or run Composer or Artisan for you.
     </p>
     <p v-else-if="kind === 'mongodb'" class="mt-3 text-xs leading-relaxed text-muted-foreground">
-      Install <code>mongodb/laravel-mongodb</code>, and load a <code>mongodb.so</code> PHP extension with
-      <code>yerd php ext add &lt;version&gt; &lt;path&gt;</code>. Yerd does not change project files or run
-      Composer for you.
+      Install <code>mongodb/laravel-mongodb</code>, add a <code>mongodb</code> connection to
+      <code>config/database.php</code> with its <code>dsn</code> from <code>MONGODB_URI</code> and its
+      <code>database</code> from <code>MONGODB_DATABASE</code>, and load a <code>mongodb.so</code> PHP extension
+      with <code>yerd php ext add &lt;version&gt; &lt;path&gt;</code>. Yerd does not change project files or
+      run Composer for you.
     </p>
 
     <Button

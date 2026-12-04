@@ -79,6 +79,9 @@ const MONGOSH_VALUE_FLAGS: &[&str] = &[
     "--jsContext",
 ];
 
+/// Value flags whose value `mongosh` lets you leave out (it prompts instead).
+const MONGOSH_OPTIONAL_VALUE_FLAGS: [&str; 2] = ["-p", "--password"];
+
 /// File name endings `mongosh` runs as scripts rather than reading as an address.
 const MONGOSH_SCRIPT_SUFFIXES: [&str; 2] = [".js", ".mongodb"];
 
@@ -212,26 +215,29 @@ pub fn connection_plan(
 
 /// Whether `mongosh` arguments name the server, or ask for no server
 /// (`--nodb`): a `--host`/`--port` flag (bare or `=` form), or a first
-/// positional that is an address. The value after a [`MONGOSH_VALUE_FLAGS`]
-/// flag is skipped, so `--eval 'db.t.find({a: 1})'` still gets Yerd's port,
-/// and script files (`.js`, `.mongodb`) are never addresses.
+/// positional that is an address. Like `mongosh` itself, only the first
+/// positional can be the connection target, and a first positional ending in
+/// `.js`/`.mongodb` makes every positional a script. The value after a
+/// [`MONGOSH_VALUE_FLAGS`] flag is skipped, so `--eval 'db.t.find({a: 1})'`
+/// still gets Yerd's port, except that `-p`/`--password` followed by another
+/// flag means the password was left out (`mongosh` prompts for it).
 fn mongosh_names_target(args: &[OsString]) -> bool {
-    let mut after_value_flag = false;
+    let mut pending_flag: Option<&str> = None;
     let mut first_positional = None;
     for arg in args {
-        if after_value_flag {
-            after_value_flag = false;
-            continue;
-        }
         let text = arg.to_str();
+        if let Some(flag) = pending_flag.take() {
+            let omitted = MONGOSH_OPTIONAL_VALUE_FLAGS.contains(&flag)
+                && text.is_some_and(|a| a.starts_with('-'));
+            if !omitted {
+                continue;
+            }
+        }
         if text.is_some_and(|a| a.starts_with('-')) {
             if text.is_some_and(|a| a == "--nodb" || is_mongosh_target_flag(a)) {
                 return true;
             }
-            after_value_flag = text.is_some_and(|a| MONGOSH_VALUE_FLAGS.contains(&a));
-            continue;
-        }
-        if text.is_some_and(is_mongosh_script) {
+            pending_flag = text.filter(|a| MONGOSH_VALUE_FLAGS.contains(a));
             continue;
         }
         first_positional.get_or_insert(text);
@@ -255,12 +261,14 @@ fn is_mongosh_script(arg: &str) -> bool {
         .any(|suffix| arg.ends_with(suffix))
 }
 
-/// A `mongodb://`/`mongodb+srv://` URI or a `host:port/db` style address.
+/// A `mongodb://`/`mongodb+srv://` URI (checked first, so a URI whose query
+/// ends in `.js` still counts), or a `host:port/db` style address that isn't a
+/// script file.
 fn is_mongosh_address(arg: &str) -> bool {
     MONGODB_URI_SCHEMES
         .iter()
         .any(|scheme| arg.starts_with(scheme))
-        || arg.contains([':', '/'])
+        || (!is_mongosh_script(arg) && arg.contains([':', '/']))
 }
 
 /// Whether a Postgres client argument names the server host: `-h`/`--host`, a
@@ -556,7 +564,28 @@ mod tests {
                 p(&["--port", "27018"]),
             ),
             (27018, &["--json=relaxed", "app"], p(&["--port", "27018"])),
-            (27018, &["seed.js", "localhost:27019/app"], vec![]),
+            (
+                27018,
+                &["seed.js", "localhost:27019/app"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["-p", "--host", "10.0.0.1"], vec![]),
+            (27018, &["--password", "--quiet"], p(&["--port", "27018"])),
+            (
+                27018,
+                &["-p", "--eval", "db.t.find({a: 1})"],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["mongodb://db.example.com/app?appName=x.js"],
+                vec![],
+            ),
+            (
+                27018,
+                &["mongodb://db.example.com/app?appName=x.js", "seed.js"],
+                vec![],
+            ),
             (
                 27018,
                 &["app", "localhost:27019/other"],
