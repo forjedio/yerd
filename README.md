@@ -31,7 +31,7 @@
 
 Yerd is a **single desktop app** for macOS and Linux - the daemon, the `yerd`
 CLI, and a privileged one-shot helper are all bundled inside it. The GUI is a
-thin client over a small (~16 MB) native background daemon: park a folder and
+thin client over a small (under 32 MB) native background daemon: park a folder and
 every project in it is live on its own `.test` domain, with one-click control of
 PHP and Node versions, HTTPS, domains, reverse proxies, databases, mail capture,
 live Laravel dumps, and public sharing. A guided
@@ -58,7 +58,7 @@ everything the app does. Running it on a server? The
 - 🧰 **Composer, Node, Bun, pnpm, the Laravel installer, WP-CLI, cloudflared, ngrok, and zrok** installed on demand as standalone binaries - no system package manager.
 - 🤖 **AI agents welcome** - a built-in MCP server lets Claude Code, Cursor and friends manage sites, databases, mail and dumps.
 - 🏢 **Corporate-network friendly** - an outbound HTTP proxy (system, manual, or off) for every download and tool Yerd runs.
-- 🪶 **One ~16 MB daemon** - no containers, no VM, no Electron.
+- 🪶 **One daemon under 32 MB** - no containers, no VM, no Electron.
 - 🛡️ **Rootless** - setup elevates once; daily use never does.
 - 🔌 **Works without admin** - can't route `.test`? Reach any site at `http://localhost:8080/~<name>.test`.
 - 🔍 **Self-diagnosing** with `yerd status`, `yerd doctor`, and one-click fixes in the app.

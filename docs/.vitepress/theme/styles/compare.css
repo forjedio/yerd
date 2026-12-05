@@ -1,0 +1,552 @@
+/**
+ * Comparison pages (layout: CompareLayout) and the home page's compare strip.
+ *
+ * Built on the home page atoms (`y-pill`, `y-btn`, `y-head`, `y-card`,
+ * `y-glow`). The feature table deliberately weights its columns: Yerd's is a
+ * raised, tinted strip with solid brand ticks, while every other tool gets a
+ * thin, muted stroke, so a shared "yes" still reads with Yerd in front.
+ */
+
+.compare-page .VPFooter {
+  background-color: var(--y-canvas);
+}
+.compare-page .VPLocalNav {
+  display: none;
+}
+
+.y-cmp > .y-section {
+  padding-top: 104px;
+}
+
+/* ---- Hero --------------------------------------------------------------- */
+
+.y-cmp-hero {
+  padding: 72px 0 0;
+}
+.y-cmp-hero__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: var(--y-content-width);
+  margin: 0 auto;
+  padding: 0 24px;
+  text-align: center;
+}
+
+/* ---- Verdict ------------------------------------------------------------ */
+
+.y-cmp > .y-cmp-verdict {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 24px;
+  padding-top: 72px;
+}
+.y-cmp-verdict__card {
+  padding: 30px 32px;
+  border: 1px solid var(--y-line);
+  border-radius: 16px;
+  background-color: var(--y-surface);
+}
+.y-cmp-verdict__card.is-primary {
+  border-color: var(--y-blue);
+  box-shadow:
+    0 0 0 1px var(--y-blue),
+    0 18px 44px -18px rgba(58, 99, 238, 0.45);
+}
+.y-cmp-verdict__title {
+  margin: 0 0 16px;
+  font-family: var(--y-sans);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--vp-c-text-1);
+}
+.y-cmp-verdict__card:not(.is-primary) .y-cmp-verdict__title {
+  color: var(--vp-c-text-2);
+}
+.y-cmp-verdict__card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.y-cmp-verdict__card li {
+  position: relative;
+  padding-left: 26px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+.y-cmp-verdict__card li + li {
+  margin-top: 10px;
+}
+.y-cmp-verdict__card li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--y-faint);
+}
+.y-cmp-verdict__card.is-primary li {
+  color: var(--vp-c-text-1);
+}
+.y-cmp-verdict__card.is-primary li::before {
+  border-color: var(--y-blue-bright);
+  background-color: var(--y-blue-bright);
+}
+
+/* ---- Feature table ------------------------------------------------------ */
+
+/* No box and no vertical rules: the rows sit on the page canvas with soft
+ * dividers, and Yerd's column is a single raised card from header to foot. */
+.y-cmp-table {
+  --y-cmp-card: var(--y-surface);
+  --y-cmp-edge: rgba(58, 99, 238, 0.28);
+  --y-cmp-divider: var(--y-line);
+  --y-cmp-hover: rgba(58, 99, 238, 0.045);
+  overflow-x: auto;
+  padding: 0 4px 24px;
+}
+.dark .y-cmp-table {
+  --y-cmp-card: #0e1729;
+  --y-cmp-edge: rgba(92, 134, 255, 0.32);
+  --y-cmp-hover: rgba(92, 134, 255, 0.07);
+}
+.y-cmp-table:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+.y-cmp-table table {
+  display: table;
+  width: 100%;
+  min-width: calc(260px + var(--y-cmp-cols) * 140px);
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--y-prose);
+}
+.y-cmp-table__caption,
+.y-cmp-table__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.y-cmp-table tr {
+  background: none;
+  border: 0;
+}
+.y-cmp-table th,
+.y-cmp-table td {
+  padding: 15px 18px;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+}
+.y-cmp-table .y-cmp-table__row > * {
+  border-top: 1px solid var(--y-cmp-divider);
+}
+/* The hover tint is an overlay image, so it sits evenly on top of whatever
+ * each cell already paints: the canvas, nothing, or Yerd's card. */
+.y-cmp-table .y-cmp-table__row:hover > * {
+  background-image: linear-gradient(var(--y-cmp-hover), var(--y-cmp-hover));
+}
+
+/* Feature column: left-aligned, sticky over the scrolling tools. */
+.y-cmp-table .y-cmp-table__feature {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 40%;
+  text-align: left;
+  background-color: var(--y-canvas);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--vp-c-text-1);
+}
+.y-cmp-table__hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--vp-c-text-3);
+}
+.y-cmp-table .y-cmp-table__group > * {
+  padding-top: 34px;
+  padding-bottom: 8px;
+}
+.y-cmp-table tbody:first-of-type .y-cmp-table__group > * {
+  padding-top: 8px;
+}
+.y-cmp-table__group .y-cmp-table__feature {
+  font-family: var(--y-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.145em;
+  text-transform: uppercase;
+  color: var(--y-blue-bright);
+}
+
+/* Tool columns: centred, the competitor names deliberately quiet. */
+.y-cmp-table__tool,
+.y-cmp-table__cell {
+  text-align: center;
+}
+.y-cmp-table thead th {
+  padding-top: 26px;
+  padding-bottom: 22px;
+  font-family: var(--y-sans);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--vp-c-text-3);
+  white-space: nowrap;
+}
+.y-cmp-table__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Yerd's card: tinted surface, brand edges, rounded ends, a blue cap. */
+.y-cmp-table th.is-primary,
+.y-cmp-table td.is-primary {
+  background-color: var(--y-cmp-card);
+  box-shadow:
+    inset 1px 0 0 var(--y-cmp-edge),
+    inset -1px 0 0 var(--y-cmp-edge);
+}
+.y-cmp-table .y-cmp-table__row > .is-primary {
+  border-top-color: rgba(58, 99, 238, 0.1);
+}
+.y-cmp-table table .y-cmp-table__group + .y-cmp-table__row > * {
+  border-top-color: transparent;
+}
+.y-cmp-table thead th.is-primary {
+  border-radius: 16px 16px 0 0;
+  box-shadow:
+    inset 1px 0 0 var(--y-cmp-edge),
+    inset -1px 0 0 var(--y-cmp-edge),
+    inset 0 3px 0 var(--y-blue);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--vp-c-text-1);
+}
+.y-cmp-table .y-cmp-table__end {
+  height: 18px;
+  padding: 0 !important;
+}
+.y-cmp-table .y-cmp-table__end.is-primary {
+  border-radius: 0 0 16px 16px;
+  box-shadow:
+    inset 1px 0 0 var(--y-cmp-edge),
+    inset -1px 0 0 var(--y-cmp-edge),
+    inset 0 -1px 0 var(--y-cmp-edge);
+}
+.y-cmp-table__logo {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--y-blue-bright);
+  stroke-width: 30;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- Marks -------------------------------------------------------------- */
+
+/* The glyph sits on its own line with any note centred beneath, so every
+ * column keeps a single vertical axis of ticks. */
+.y-mark {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--vp-c-text-3);
+}
+.y-mark__glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+.y-mark__glyph svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--y-faint);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.y-mark--no .y-mark__glyph svg {
+  opacity: 0.5;
+}
+.y-mark--text {
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+
+/* Yerd: a filled brand disc with a heavy white tick. */
+.y-mark.is-primary {
+  color: var(--vp-c-text-2);
+}
+.y-mark.is-primary .y-mark__glyph {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.y-mark--yes.is-primary .y-mark__glyph {
+  background-color: var(--y-blue);
+  box-shadow: 0 4px 14px -4px rgba(58, 99, 238, 0.75);
+}
+.y-mark--yes.is-primary .y-mark__glyph svg {
+  width: 16px;
+  height: 16px;
+  stroke: #fff;
+  stroke-width: 3;
+}
+.y-mark--partial.is-primary .y-mark__glyph {
+  border: 2px solid var(--y-blue-bright);
+}
+.y-mark--partial.is-primary .y-mark__glyph svg {
+  width: 13px;
+  height: 13px;
+  stroke: var(--y-blue-bright);
+  stroke-width: 2.6;
+}
+.y-mark--no.is-primary .y-mark__glyph svg {
+  width: 15px;
+  height: 15px;
+}
+.y-mark--text.is-primary {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+.y-cmp-sources {
+  max-width: 860px;
+  margin: 18px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--vp-c-text-3);
+}
+.y-cmp-sources a {
+  color: var(--vp-c-text-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---- Gains -------------------------------------------------------------- */
+
+.y-cmp-card.y-card__body {
+  min-height: 0;
+}
+.y-cmp-card .y-card__title {
+  margin-top: 0;
+  font-size: 18px;
+}
+.y-cmp-card .y-card__text {
+  margin-bottom: 0;
+}
+
+/* ---- Where the alternative fits better --------------------------------- */
+
+.y-cmp-fits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 48px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.y-cmp-fits__item {
+  padding: 22px 0;
+  border-top: 1px solid var(--y-line);
+}
+.y-cmp-fits__title {
+  margin: 0;
+  font-family: var(--y-sans);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+.y-cmp-fits__text {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
+}
+
+/* ---- Switching ---------------------------------------------------------- */
+
+.y-cmp-switch {
+  padding: 44px 48px;
+  border: 1px solid var(--y-line);
+  border-radius: 20px;
+  background-color: var(--y-surface);
+  box-shadow: var(--y-shadow);
+}
+.y-cmp-switch .y-head {
+  margin-bottom: 18px;
+}
+.y-cmp-switch__text {
+  max-width: 760px;
+  margin: 0 0 28px;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--vp-c-text-2);
+}
+
+/* ---- FAQ ---------------------------------------------------------------- */
+
+.y-cmp-faq {
+  border-top: 1px solid var(--y-line);
+}
+.y-cmp-faq__item {
+  border-bottom: 1px solid var(--y-line);
+}
+.y-cmp-faq__q {
+  position: relative;
+  padding: 22px 40px 22px 0;
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--y-sans);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+.y-cmp-faq__q::-webkit-details-marker {
+  display: none;
+}
+.y-cmp-faq__q::after {
+  content: '+';
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--y-mono);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--y-blue-bright);
+  transition: transform 0.2s;
+}
+.y-cmp-faq__item[open] .y-cmp-faq__q::after {
+  transform: translateY(-50%) rotate(45deg);
+}
+.y-cmp-faq__a {
+  max-width: 820px;
+  margin: 0 0 24px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--vp-c-text-2);
+}
+
+/* ---- Other comparisons (also used on the home page) -------------------- */
+
+.y-cmp-others {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.y-cmp-others--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.y-cmp-others__link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 24px 52px 24px 24px;
+  border: 1px solid var(--y-line);
+  border-radius: 14px;
+  background-color: var(--y-surface);
+  box-shadow: var(--y-shadow);
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
+.y-cmp-others__link:hover {
+  border-color: var(--y-blue);
+  transform: translateY(-2px);
+}
+.y-cmp-others__name {
+  font-family: var(--y-sans);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--vp-c-text-1);
+}
+.y-cmp-others__blurb {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+.y-cmp-others__arrow {
+  position: absolute;
+  right: 22px;
+  top: 22px;
+  color: var(--y-blue-bright);
+  transition: transform 0.2s;
+}
+.y-cmp-others__link:hover .y-cmp-others__arrow {
+  transform: translateX(3px);
+}
+.y-cmp-home__more {
+  margin: 24px 0 0;
+  font-size: 14.5px;
+  color: var(--vp-c-text-2);
+}
+.y-cmp-home__more a {
+  color: var(--y-blue-bright);
+  font-weight: 600;
+}
+
+/* ---- Responsive --------------------------------------------------------- */
+
+@media (max-width: 960px) {
+  .y-cmp > .y-section {
+    padding-top: 80px;
+  }
+  .y-cmp > .y-cmp-verdict,
+  .y-cmp-fits {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .y-cmp-others--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .y-cmp-others,
+  .y-cmp-others--four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .y-cmp-switch {
+    padding: 32px 24px;
+  }
+  .y-cmp-table th,
+  .y-cmp-table td {
+    padding: 13px 12px;
+  }
+  .y-cmp-table__feature {
+    width: auto;
+    min-width: 150px;
+  }
+}

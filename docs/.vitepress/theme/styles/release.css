@@ -739,12 +739,21 @@
   background-color: var(--y-surface);
   box-shadow: var(--y-shadow);
 }
+/* The blue edge that runs along the top border and round the corner, fading
+   out to the right and downwards. */
 .y-extra::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  height: 1px;
-  background-image: linear-gradient(90deg, var(--y-blue-bright), var(--y-glow-none));
+  inset: -1px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--y-blue-bright), var(--y-glow-none) 80%) border-box;
+  mask:
+    linear-gradient(#000, transparent 22px) border-box,
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0) border-box;
+  mask-composite: intersect, exclude;
+  pointer-events: none;
 }
 .y-extra__title,
 .y-fix__title {
