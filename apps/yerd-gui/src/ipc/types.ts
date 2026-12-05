@@ -170,6 +170,9 @@ export interface AddableServiceType {
   available_versions: string[];
   default_port: number;
   suggested_port: number;
+  /** A licence notice to show before installing (MongoDB's SSPL line); absent
+   *  for every other type. */
+  license_notice?: string;
 }
 
 /** crates/yerd-ipc/src/status.rs - WordPressVersionInfo. */

@@ -178,8 +178,10 @@ Notable design decisions, all grounded in the source:
   are stringly-typed here on purpose: the canonical typed `Service` enum lives
   downstream in [`yerd-services`](./yerd-services), and a string key allows
   forward-compatibility with experimental services without a `yerd-config`
-  release. Keys are validated against the private `KNOWN_SERVICES` const in
-  `parse.rs`: `["mysql", "mariadb", "meilisearch", "postgres", "redis"]`.
+  release. Keys are validated against the private `KNOWN_SINGLE_SERVICES` const
+  in `parse.rs`: `["mysql", "mariadb", "meilisearch", "mongodb", "postgres",
+  "redis", "versitygw"]`, plus the per-site `reverb:<site>` form. The same list
+  gates the `[services]` table of a project's `.yerd.toml`.
 - **`MailSection`** (the `[mail]` table, added in schema v4) configures the
   built-in mail-capture SMTP sink. It carries `enabled: bool` (**default
   `true`**) and `port: u16` (the loopback port, default `DEFAULT_MAIL_PORT` =

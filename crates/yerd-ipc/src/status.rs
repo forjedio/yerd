@@ -465,8 +465,8 @@ pub enum ServiceRunState {
 /// the enclosing `Response` keeps its `Eq` derive (no floats on the wire).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServiceStatus {
-    /// Stable service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"meilisearch"`,
-    /// `"versitygw"`).
+    /// Stable service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"mongodb"`,
+    /// `"meilisearch"`, `"versitygw"`).
     pub service: String,
     /// Human-facing label (`"Redis (Valkey)"`, `"PostgreSQL"`, …).
     pub display_name: String,
@@ -534,6 +534,11 @@ pub struct AddableServiceType {
     /// The daemon's suggested next-free port for a new instance (validated again
     /// on submit).
     pub suggested_port: u16,
+    /// A licence notice to show before installing this type (`MongoDB`'s SSPL
+    /// line); `None` for every other type. Additive: skipped on the wire when
+    /// absent and defaulted on decode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_notice: Option<String>,
 }
 
 /// What versions of a service are installed vs installable, returned in

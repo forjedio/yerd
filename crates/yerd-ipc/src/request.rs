@@ -354,8 +354,8 @@ pub enum Request {
     },
     /// Download + install a prebuilt service version into yerd's data dir.
     InstallService {
-        /// Service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"meilisearch"`,
-        /// `"versitygw"`).
+        /// Service id (`"redis"`, `"mysql"`, `"mariadb"`, `"postgres"`, `"mongodb"`,
+        /// `"meilisearch"`, `"versitygw"`).
         service: String,
         /// The version to install.
         version: String,

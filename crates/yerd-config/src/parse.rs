@@ -26,6 +26,7 @@ pub(crate) const KNOWN_SINGLE_SERVICES: &[&str] = &[
     "mysql",
     "mariadb",
     "meilisearch",
+    "mongodb",
     "postgres",
     "redis",
     "versitygw",

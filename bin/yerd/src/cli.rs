@@ -145,7 +145,7 @@ pub enum Command {
         #[command(subcommand)]
         action: NodeAction,
     },
-    /// Manage a local service (redis, mysql, mariadb, postgres, meilisearch, versitygw).
+    /// Manage a local service (redis, mysql, mariadb, postgres, mongodb, meilisearch, versitygw).
     Service {
         /// What to do.
         #[command(subcommand)]
@@ -993,7 +993,8 @@ pub enum ServiceAction {
     Available,
     /// Install a service version (downloads a prebuilt build).
     Install {
-        /// Service id: `redis`, `mysql`, `mariadb`, `postgres`, `meilisearch`, or `versitygw`.
+        /// Service id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`, or
+        /// `versitygw`.
         service: String,
         /// Version to install, e.g. `8` (see `yerd service available`).
         version: String,
@@ -1074,8 +1075,8 @@ pub enum ServiceAction {
     /// Add a new service instance (a DB/cache/search engine, or a per-site app
     /// server like `reverb`).
     Add {
-        /// Service type id: `redis`, `mysql`, `mariadb`, `postgres`, `meilisearch`, `versitygw`,
-        /// or `reverb`.
+        /// Service type id: `redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`,
+        /// `versitygw`, or `reverb`.
         #[arg(long = "type")]
         type_id: String,
         /// Linked site name (required for a per-site type like `reverb`).

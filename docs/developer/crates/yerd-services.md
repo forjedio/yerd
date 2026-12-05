@@ -22,6 +22,20 @@ Meilisearch (`meilisearch`, `Search`) and Laravel Reverb (`reverb:<site>`,
 PHP rather than a downloaded binary). Both are argv/env driven, so both accept
 no [configuration overrides](#configuration-overrides).
 
+MongoDB (`mongodb`, `Document`, port 27017, server binary `mongod`) is
+argv-driven too and accepts no overrides. It is the one engine whose builds do
+not come from Yerd's own listing: its `release_source()` is
+`ReleaseSource::MongoDbFeed`, and the pure [`mongodb.rs`](#mongodb-rs-mongodb-s-own-feeds-pure)
+module reads MongoDB's downloads feeds instead. Its datadir is
+`DatadirScope::ReleaseLine` (`data-<major>.<minor>`, for example `data-8.0`;
+`data-<major>` for a label with no minor), one per release line, because mongod
+only opens data whose `featureCompatibilityVersion` its own or the previous
+release line wrote. Readiness is a TCP connect, and the
+install bundles the official `mongosh` into the same `bin/` so the client-shim
+machinery links it like any other engine's client. `ServiceKind::Document`
+exists so it never claims the SQL `Database` surface (`as_database()` is `None`,
+so `supports_databases` is false).
+
 ::: info Redis is served by Valkey
 The "Redis" slot is filled by **Valkey** - the BSD-licensed fork - because Redis
 7.4+ is SSPL/RSALv2 and not cleanly redistributable. It stays wire-compatible, so
@@ -49,6 +63,7 @@ src/
 ├── database.rs       # pure SQL-admin logic (name validation, quoting, argv)
 ├── config_render.rs  # pure config rendering (redis.conf / my.cnf / postgresql.conf)
 ├── release.rs        # pure artifact resolution from the hosted listing
+├── mongodb.rs        # pure MongoDB feed parsing, build choice, SHA-256 check
 ├── version.rs        # version labels + on-disk path layout; discover_installed
 ├── port.rs           # candidate_ports - free-port selection for a new instance
 ├── health.rs         # readiness probes (Redis PING, MySQL/Postgres handshake)
@@ -56,7 +71,7 @@ src/
 └── error.rs          # ServiceError
 ```
 
-Pure modules: `service`, `database`, `config_render`, `release`, plus the path
+Pure modules: `service`, `database`, `config_render`, `release`, `mongodb`, plus the path
 builders in `version` and `error`. I/O lives in `manager` (spawning, fs, ports),
 `health` (sockets), and `version::discover_installed`.
 
@@ -190,6 +205,49 @@ The daemon performs the actual HTTPS download (via the `Downloader` seam) and
 hands the bytes back; integrity rests on HTTPS to the host (there is no separate
 checksum sidecar for service builds).
 
+### Release sources
+
+Every `ServiceDefinition` names where its builds come from with
+`release_source()`. The default, `ReleaseSource::YerdListing`, is the
+`services.json` path above. `ReleaseSource::MongoDbFeed` (MongoDB only) sends
+the daemon's version listing and install to `bin/yerdd/src/mongodb_install.rs`,
+which uses the pure functions in `mongodb.rs`. A definition can also carry a
+`license_notice()` (MongoDB's SSPL line), which the CLI, the GUI Add Service
+dialog (via `AddableServiceType.license_notice`) and the `.yerd.toml` apply job
+show before an install.
+
+## `mongodb.rs` - MongoDB's own feeds (pure)
+
+Yerd hosts nothing for MongoDB. Versions come from MongoDB's downloads feed
+(`MONGODB_FEED_URL`, `current.json`: the newest patch of each release line) and
+the shell from the `mongosh` feed (`MONGOSH_FEED_URL`). The daemon fetches the
+feeds and archives through `network::downloader`, reads `os-release`, and
+unpacks; this module only parses and decides:
+
+| Function | Purpose |
+| --- | --- |
+| `parse_os_release(text)` | `ID`, `ID_LIKE` and `VERSION_ID`, lowercased, from an `os-release` body. |
+| `server_versions(feed, host)` | Production releases with a community build for `host`, ascending. Empty on a malformed feed. |
+| `resolve_server(feed, version, host)` | The archive URL, SHA-256 and kind for an exact version. Errors `ListingParse` / `VersionUnavailable`. |
+| `shell_candidates(feed, host)` | Stable `mongosh` archives, newest first: a zip on macOS, the self-contained (non `-openssl`) tarball on Linux. The installer takes the first of up to three whose digest matches, because the feed has shipped a wrong digest for its newest release. |
+| `strip_archive_root` / `keep_server_member` / `keep_shell_member` | Map archive members under the install root, dropping `mongos` and `install_compass`. |
+| `verify_sha256(bytes, want, what)` | Errors `ServiceError::Integrity` on a mismatch. |
+
+Build choice: macOS takes the `base` `macos` build for the host arch. Linux takes
+the `targeted` build for the distro family found by `ID`, then `ID_LIKE`
+(Ubuntu, Debian, RHEL and rebuilds, Amazon Linux, SUSE), with RHEL hosts using
+the highest `rhel{M}{d}` not above their minor. When the host has no build of
+its own, the fallback is the lowest `ubuntuNNNN` at or above `ubuntu2204`, but
+only where it can run: an unrecognised distro (or no `os-release`), Ubuntu
+22.04 or later, Debian 12 or later (or Debian testing/unstable, which have no
+`VERSION_ID`), and Ubuntu or Debian derivatives found through `ID_LIKE` (their
+`VERSION_ID` is their own numbering). The RHEL family, Amazon Linux, SUSE and
+older Ubuntu or Debian releases never fall back, so a release line without
+their build is not listed and resolves `VersionUnavailable`. Enterprise and subscription
+editions are never picked, and an entry is only eligible when it carries a
+SHA-256 and its URL is on `SERVER_ARCHIVE_PREFIX` (or `SHELL_ARCHIVE_PREFIX`
+for the shell), so a feed entry can never point an install at another host.
+
 ## `version.rs` - layout & discovery
 
 `ServiceVersion` is an opaque, validated version label (services don't share PHP's
@@ -211,7 +269,7 @@ resolve their runtime data. The on-disk layout under `PlatformDirs`:
 
 ```text
 {data}/services/<id>/<version>/bin/<server_binary>   # the install (per version/label)
-{data}/services/<id>/data                  (or data-<major> for Postgres) # shared datadir
+{data}/services/<id>/data                  (data-<major> for Postgres, data-<major>.<minor> for MongoDB) # datadir
 {state}/services/<id>/<id>.conf            # rendered config
 {state}/services/<id>/<id>.log             # captured stdout/stderr
 {state}/services/<id>/conf.d/10-yerd.<ext> # rendered overrides (rewritten every start)
@@ -291,7 +349,8 @@ See [IPC Protocol](../ipc-protocol) for the full service/database message set.
 `DiscoveryIo`, `Init`, `Spawn`, `ConfigWrite`, `HealthCheckTimedOut`,
 `PermanentFailure`, `PortInUse`, `Bind`, `Kill`, `VersionUnavailable`,
 `UnsupportedPlatform`, `ListingParse`, `UnsupportedListingSchema`,
-`Download(DownloadError)`, and `Extract`.
+`Download(DownloadError)`, `Extract`, and `Integrity` (a downloaded archive's
+SHA-256 doesn't match the one its feed published; MongoDB only).
 
 ::: tip Engine availability is a distribution question, not a code one
 All four engines are implemented end-to-end - supervision, init, config rendering,

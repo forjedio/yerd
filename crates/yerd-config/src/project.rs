@@ -996,7 +996,7 @@ mod tests {
                 "[proxy_rules]\n\"/app\" = \"http://a:1\"\n\"/app/\" = \"http://b:1\"",
                 Some("proxy_rules"),
             ),
-            ("[services]\nmongodb = \"7\"", Some("services")),
+            ("[services]\ncouchdb = \"3\"", Some("services")),
             ("[services]\nreverb = \"*\"", Some("services")),
             ("[services]\nmysql = \"\"", Some("services")),
             ("[services]\nmysql = \"8..4\"", Some("services")),
@@ -1017,6 +1017,12 @@ mod tests {
                 _ => panic!("{input:?} gave unexpected {err:?}"),
             }
         }
+    }
+
+    #[test]
+    fn services_accept_mongodb() {
+        let file = ProjectFile::from_toml("[services]\nmongodb = \"7\"").unwrap();
+        assert_eq!(file.services.get("mongodb").map(String::as_str), Some("7"));
     }
 
     #[test]

@@ -1,16 +1,19 @@
 //! Local database / cache service supervision and version management for Yerd.
 //!
-//! Installs prebuilt service binaries (from yerd's own hosted distribution),
+//! Installs prebuilt service binaries (from yerd's own hosted distribution, or
+//! for `MongoDB` straight from `MongoDB`'s own release feeds),
 //! supervises one instance per engine via the shared `yerd-supervise` state
 //! machine (under the database [`yerd_supervise::supervisor::SupervisorPolicy`]),
 //! and reports their live state. Mirrors `yerd-php` in structure.
 //!
-//! The engines - **Redis (Valkey)**, `MySQL`, `MariaDB`, Postgres,
+//! The engines - **Redis (Valkey)**, `MySQL`, `MariaDB`, Postgres, `MongoDB`,
 //! Meilisearch, and the versitygw S3 gateway - are
 //! implemented end-to-end (supervision, datadir init, config rendering, health
 //! probing, and SQL database administration for the three SQL engines). Whether a
 //! given engine/version installs depends only on whether a prebuilt build is
-//! published in the hosted listing for the platform.
+//! published in the hosted listing for the platform. `MongoDB` is the exception:
+//! its versions and archives come from `MongoDB`'s downloads feed (see
+//! [`mongodb`]), never the hosted listing.
 
 #![forbid(unsafe_code)]
 
@@ -21,6 +24,7 @@ pub mod database;
 pub mod error;
 pub mod health;
 pub mod manager;
+pub mod mongodb;
 pub mod port;
 pub mod release;
 pub mod s3;
@@ -41,9 +45,9 @@ pub use release::{
     resolve_from_listing, Arch, Artifact, Os, LISTING_SCHEMA, SERVICES_BASE_URL,
 };
 pub use service::{
-    DatadirScope, LaunchContext, LaunchPlan, MariaDb, Meilisearch, Multiplicity, MySql, Postgres,
-    ReadinessKind, Redis, Reverb, ServiceDefinition, ServiceKind, ServiceRegistry, SqlEngine,
-    VersityGw, S3_REGION, VERSITYGW_HEALTH_PATH,
+    DatadirScope, LaunchContext, LaunchPlan, MariaDb, Meilisearch, MongoDb, Multiplicity, MySql,
+    Postgres, ReadinessKind, Redis, ReleaseSource, Reverb, ServiceDefinition, ServiceKind,
+    ServiceRegistry, SqlEngine, VersityGw, S3_REGION, VERSITYGW_HEALTH_PATH,
 };
 pub use version::{discover_installed, ServiceVersion};
 

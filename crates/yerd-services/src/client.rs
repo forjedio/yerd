@@ -9,6 +9,7 @@
 //!
 //! Pure: no I/O. Environment lookups are injected by the caller.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
@@ -22,6 +23,70 @@ const VALKEY_DEFAULT_PORT: u16 = 6379;
 
 /// Flags that tell `valkey-cli` where to connect, so the shim adds no `-p`.
 const VALKEY_TARGET_FLAGS: [&str; 4] = ["-h", "-p", "-s", "-u"];
+
+/// `MongoDB`'s default port; the shim leaves `mongosh` argv alone on it.
+const MONGODB_DEFAULT_PORT: u16 = 27017;
+
+/// URI schemes `mongosh` accepts as a connection string.
+const MONGODB_URI_SCHEMES: [&str; 2] = ["mongodb://", "mongodb+srv://"];
+
+/// Flags that tell `mongosh` where to connect, so the shim adds no `--port`.
+const MONGOSH_TARGET_FLAGS: [&str; 2] = ["--host", "--port"];
+
+/// `mongosh` flags whose next argument is their value (from `mongosh --help`
+/// and mongosh's own option schema, plus the deprecated `--ssl*` aliases), so a
+/// script, file path, URL or password containing `:` or `/` is never read as a
+/// positional server address. Flags that may also be booleans (`--json`,
+/// `--oidcDumpTokens`) take their value through `=` and are not listed.
+const MONGOSH_VALUE_FLAGS: &[&str] = &[
+    "-f",
+    "--file",
+    "--eval",
+    "-u",
+    "--username",
+    "-p",
+    "--password",
+    "--authenticationDatabase",
+    "--authenticationMechanism",
+    "--awsIamSessionToken",
+    "--gssapiServiceName",
+    "--gssapiHostName",
+    "--sspiHostnameCanonicalization",
+    "--sspiRealmOverride",
+    "--tlsCertificateKeyFile",
+    "--tlsCertificateKeyFilePassword",
+    "--tlsCAFile",
+    "--tlsCertificateSelector",
+    "--tlsCRLFile",
+    "--tlsDisabledProtocols",
+    "--sslPEMKeyFile",
+    "--sslPEMKeyPassword",
+    "--sslCAFile",
+    "--sslCertificateSelector",
+    "--sslCRLFile",
+    "--sslDisabledProtocols",
+    "--apiVersion",
+    "--awsAccessKeyId",
+    "--awsSecretAccessKey",
+    "--awsSessionToken",
+    "--keyVaultNamespace",
+    "--kmsURL",
+    "--cryptSharedLibPath",
+    "--csfleLibraryPath",
+    "--browser",
+    "--db",
+    "--locale",
+    "--jsContext",
+    "--oidcFlows",
+    "--oidcRedirectUri",
+    "--oidcRedirectUrl",
+];
+
+/// Value flags whose value `mongosh` lets you leave out (it prompts instead).
+const MONGOSH_OPTIONAL_VALUE_FLAGS: [&str; 2] = ["-p", "--password"];
+
+/// File name endings `mongosh` runs as scripts rather than reading as an address.
+const MONGOSH_SCRIPT_SUFFIXES: [&str; 2] = [".js", ".mongodb"];
 
 /// URI schemes libpq accepts as a connection string.
 const POSTGRES_URI_SCHEMES: [&str; 2] = ["postgresql://", "postgres://"];
@@ -40,6 +105,9 @@ pub enum ClientDefaults {
     Postgres,
     /// Valkey: prepend `-p <port>` on a non-default port when no target flag is given.
     Valkey,
+    /// `mongosh`: prepend `--port <port>` on a non-default port when no argument
+    /// names a target.
+    Mongosh,
 }
 
 /// The client binaries an engine exposes and how they default their connection.
@@ -139,8 +207,86 @@ pub fn connection_plan(
                 plan.leading_args = vec!["-p".to_owned(), port.to_string()];
             }
         }
+        ClientDefaults::Mongosh => {
+            if port != MONGODB_DEFAULT_PORT && !mongosh_names_target(args) {
+                plan.leading_args = vec!["--port".to_owned(), port.to_string()];
+            }
+        }
     }
     plan
+}
+
+/// Whether `mongosh` arguments name the server, or ask for no server
+/// (`--nodb`): a `--host`/`--port` flag (bare or `=` form), or a first
+/// positional that is an address. Like `mongosh` itself, only the first
+/// positional can be the connection target, and a first positional ending in
+/// `.js`/`.mongodb` makes every positional a script. The value after a
+/// [`MONGOSH_VALUE_FLAGS`] flag is skipped, so `--eval 'db.t.find({a: 1})'`
+/// still gets Yerd's port, except that `-p`/`--password` followed by another
+/// flag means the password was left out (`mongosh` prompts for it).
+fn mongosh_names_target(args: &[OsString]) -> bool {
+    let mut pending_flag: Option<&str> = None;
+    let mut first_positional = None;
+    for arg in args {
+        let normalized = arg.to_str().map(long_flag);
+        let text = normalized.as_deref();
+        if let Some(flag) = pending_flag.take() {
+            let omitted = MONGOSH_OPTIONAL_VALUE_FLAGS.contains(&flag)
+                && text.is_some_and(|a| a.starts_with('-'));
+            if !omitted {
+                continue;
+            }
+        }
+        if text.is_some_and(|a| a.starts_with('-')) {
+            if text.is_some_and(|a| a == "--nodb" || is_mongosh_target_flag(a)) {
+                return true;
+            }
+            pending_flag = text
+                .and_then(|a| MONGOSH_VALUE_FLAGS.iter().find(|f| **f == a))
+                .copied();
+            continue;
+        }
+        first_positional.get_or_insert(arg.to_str());
+    }
+    first_positional.flatten().is_some_and(is_mongosh_address)
+}
+
+/// `arg` with a single-dash long option (`-eval`, `-host=x`) spelled with two
+/// dashes, since `mongosh` turns off short-option grouping and reads both the
+/// same. Single-letter flags (`-p`, `-f`) and everything else are unchanged.
+fn long_flag(arg: &str) -> Cow<'_, str> {
+    match arg.strip_prefix('-') {
+        Some(rest) if !rest.starts_with('-') && rest.chars().nth(1).is_some() => {
+            Cow::Owned(format!("--{rest}"))
+        }
+        _ => Cow::Borrowed(arg),
+    }
+}
+
+/// `--host`/`--port`, bare or in `=` form.
+fn is_mongosh_target_flag(arg: &str) -> bool {
+    MONGOSH_TARGET_FLAGS.iter().any(|flag| {
+        arg == *flag
+            || arg
+                .strip_prefix(flag)
+                .is_some_and(|rest| rest.starts_with('='))
+    })
+}
+
+fn is_mongosh_script(arg: &str) -> bool {
+    MONGOSH_SCRIPT_SUFFIXES
+        .iter()
+        .any(|suffix| arg.ends_with(suffix))
+}
+
+/// A `mongodb://`/`mongodb+srv://` URI (checked first, so a URI whose query
+/// ends in `.js` still counts), or a `host:port/db` style address that isn't a
+/// script file.
+fn is_mongosh_address(arg: &str) -> bool {
+    MONGODB_URI_SCHEMES
+        .iter()
+        .any(|scheme| arg.starts_with(scheme))
+        || (!is_mongosh_script(arg) && arg.contains([':', '/']))
 }
 
 /// Whether a Postgres client argument names the server host: `-h`/`--host`, a
@@ -389,6 +535,141 @@ mod tests {
     }
 
     #[test]
+    fn mongosh_prepends_port_only_off_default_and_untargeted() {
+        let p = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        let cases: &[(u16, &[&str], Vec<String>)] = &[
+            (27017, &[], vec![]),
+            (27017, &["--eval", "db.version()"], vec![]),
+            (27018, &[], p(&["--port", "27018"])),
+            (27018, &["app"], p(&["--port", "27018"])),
+            (27018, &["--eval", "db.version()"], p(&["--port", "27018"])),
+            (27018, &["--quiet"], p(&["--port", "27018"])),
+            (27018, &["--host", "10.0.0.1"], vec![]),
+            (27018, &["--host=10.0.0.1"], vec![]),
+            (27018, &["--port", "27019"], vec![]),
+            (27018, &["--port=27019"], vec![]),
+            (27018, &["mongodb://db.example.com/app"], vec![]),
+            (27018, &["mongodb+srv://cluster.example.net"], vec![]),
+            (27018, &["localhost:27018/app"], vec![]),
+            (27018, &["db.example.com/app"], vec![]),
+            (27018, &["--hostname"], p(&["--port", "27018"])),
+            (
+                27018,
+                &["--eval", "db.t.find({a: 1})"],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["--quiet", "--eval", "db.adminCommand({ping:1})"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["-f", "scripts/seed.js"], p(&["--port", "27018"])),
+            (27018, &["-p", "pa:ss/word", "app"], p(&["--port", "27018"])),
+            (27018, &["--eval", "1", "localhost:27019/app"], vec![]),
+            (27018, &["--nodb"], vec![]),
+            (27018, &["scripts/seed.js"], p(&["--port", "27018"])),
+            (27018, &["./seed.js"], p(&["--port", "27018"])),
+            (27018, &["queries/report.mongodb"], p(&["--port", "27018"])),
+            (27018, &["app", "migrations/x.js"], p(&["--port", "27018"])),
+            (
+                27018,
+                &["--cryptSharedLibPath", "/opt/x.so"],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["--sslPEMKeyFile", "/etc/ssl/client.pem", "app"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["--json=relaxed", "app"], p(&["--port", "27018"])),
+            (
+                27018,
+                &["seed.js", "localhost:27019/app"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["-p", "--host", "10.0.0.1"], vec![]),
+            (27018, &["--password", "--quiet"], p(&["--port", "27018"])),
+            (
+                27018,
+                &["-p", "--eval", "db.t.find({a: 1})"],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["mongodb://db.example.com/app?appName=x.js"],
+                vec![],
+            ),
+            (
+                27018,
+                &["mongodb://db.example.com/app?appName=x.js", "seed.js"],
+                vec![],
+            ),
+            (
+                27018,
+                &["app", "localhost:27019/other"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["app", "--host", "10.0.0.1"], vec![]),
+        ];
+        for (port, a, want) in cases {
+            let plan = connection_plan(
+                ClientDefaults::Mongosh,
+                *port,
+                &sock(),
+                &args(a),
+                &env_of(&[]),
+            );
+            assert_eq!(&plan.leading_args, want, "port {port} args {a:?}");
+            assert!(plan.env.is_empty());
+        }
+    }
+
+    #[test]
+    fn mongosh_reads_single_dash_long_flags_and_oidc_values() {
+        let p = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        let cases: &[(u16, &[&str], Vec<String>)] = &[
+            (
+                27018,
+                &["-eval", "db.t.find({a: 1})"],
+                p(&["--port", "27018"]),
+            ),
+            (27018, &["-host", "10.0.0.1"], vec![]),
+            (27018, &["-port=27019"], vec![]),
+            (27018, &["-nodb"], vec![]),
+            (
+                27018,
+                &[
+                    "--oidcRedirectUri",
+                    "http://localhost:27097/callback",
+                    "--eval",
+                    "1",
+                ],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["--oidcRedirectUrl", "http://localhost:27097/callback"],
+                p(&["--port", "27018"]),
+            ),
+            (
+                27018,
+                &["--oidcFlows", "auth-code,device-auth", "app"],
+                p(&["--port", "27018"]),
+            ),
+        ];
+        for (port, a, want) in cases {
+            let plan = connection_plan(
+                ClientDefaults::Mongosh,
+                *port,
+                &sock(),
+                &args(a),
+                &env_of(&[]),
+            );
+            assert_eq!(&plan.leading_args, want, "port {port} args {a:?}");
+        }
+    }
+
+    #[test]
     fn select_version_prefers_configured_then_newest() {
         let installed = || vec![ver("8.0.1"), ver("8.4.2"), ver("9.1.0")];
         let cases: &[(Vec<ServiceVersion>, Option<&str>, Option<&str>)] = &[
@@ -442,7 +723,10 @@ mod tests {
         );
         let mut prune = plan.prune.clone();
         prune.sort_unstable();
-        assert_eq!(prune, vec!["mariadb", "mariadb-dump", "valkey-cli"]);
+        assert_eq!(
+            prune,
+            vec!["mariadb", "mariadb-dump", "mongosh", "valkey-cli"]
+        );
     }
 
     #[test]
@@ -547,6 +831,8 @@ mod tests {
             ("psql", Some("postgres")),
             ("pg_restore", Some("postgres")),
             ("valkey-cli", Some("redis")),
+            ("mongosh", Some("mongodb")),
+            ("mongod", None),
             ("mysqld", None),
             ("valkey-server", None),
             ("meilisearch", None),
