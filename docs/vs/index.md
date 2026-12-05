@@ -76,7 +76,7 @@ fits:
   sub: There is no single best tool for everyone. This is our honest take, including where Yerd isn't the answer.
   items:
     - title: Free, open source, macOS and Linux - Yerd
-      text: Native processes from one ~16 MB daemon, a desktop app and a full CLI, with databases, mail and Insights included. MIT-licensed, rootless in daily use.
+      text: Native processes from one daemon under 32 MB, a desktop app and a full CLI, with databases, mail and Insights included. MIT-licensed, rootless in daily use.
     - title: Windows - Herd, Flock or EnvKit
       text: Yerd doesn't run on Windows yet. Herd is the most polished there, Flock is open source and native, and EnvKit is free and closed source.
     - title: Deploying with Forge or Laravel Cloud - Herd
@@ -92,7 +92,7 @@ faq:
     - q: What is the best Laravel Herd alternative for Linux?
       a: Herd has no Linux build. Yerd, Lerd and Flock all run on Linux. Yerd and Flock run natively with no containers; Lerd uses rootless Podman. Yerd is MIT-licensed, ships packages for Debian, Ubuntu, Arch and Fedora on x86-64 and arm64, and includes a desktop app and a full CLI.
     - q: Is there a free alternative to Herd Pro?
-      a: Yes. Yerd, Lerd, Flock and EnvKit are all free. Yerd includes MySQL, MariaDB, PostgreSQL, Redis, Meilisearch, S3 storage, mail capture and Insights with no paid tier.
+      a: Yes. Yerd, Lerd, Flock and EnvKit are all free. Yerd includes MySQL, MariaDB, PostgreSQL, MongoDB, Redis, Meilisearch, S3 storage, mail capture and Insights with no paid tier.
     - q: Which Herd alternatives are open source?
       a: Yerd and Lerd are MIT-licensed, and Flock is AGPL-3.0. Laravel Herd and EnvKit are closed source.
     - q: Which alternatives avoid Docker?

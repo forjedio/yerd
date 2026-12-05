@@ -5,15 +5,15 @@ pageClass: home-page
 # A descriptive <title> for the homepage (the default would just be "Yerd").
 title: Yerd - Local PHP development environment for macOS & Linux
 titleTemplate: false
-description: Serve every project in a folder on its own .test domain over HTTPS, run a different PHP version per site, and manage databases, mail and tooling from one ~16 MB Rust daemon. Free, MIT-licensed, rootless, and Docker-free.
+description: Serve every project in a folder on its own .test domain over HTTPS, run a different PHP version per site, and manage databases, mail and tooling from one Rust daemon under 32 MB. Free, MIT-licensed, rootless, and Docker-free.
 
 hero:
   pill: OPEN SOURCE · ROOTLESS · MIT
   # Shown in place of the pill while set; remove to bring the pill back.
   announce:
     badge: NEW
-    text: YERD 2.1 · SEE WHAT'S NEW
-    link: /releases/v2-1-0
+    text: YERD 2.1.1 · SEE WHAT'S NEW
+    link: /releases/v2-1-1
   lines:
     - LOCAL PHP,
     - WITHOUT THE
@@ -33,7 +33,7 @@ hero:
     alt: The Sites page in the Yerd desktop app, with a site's details open beside the list
 
 stats:
-  - value: 16 MB
+  - value: < 32 MB
     label: ONE RUST DAEMON
   - value: '0'
     label: CONTAINERS OR VMS
@@ -49,8 +49,8 @@ footprint:
   scaleMax: 1600
   ticks: ['0', 400 MB, 800 MB, 1.2 GB, 1.6 GB]
   yerd:
-    label: YERD · ~16 MB
-    mb: 16
+    label: YERD · < 32 MB
+    mb: 32
   middle:
     label: ELECTRON APP · ~180 MB
     mb: 180

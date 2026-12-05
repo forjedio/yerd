@@ -31,7 +31,7 @@ verdict:
     title: Choose EnvKit if
     points:
       - You are on Windows. EnvKit runs there and Yerd doesn't yet.
-      - You need MongoDB, Typesense, Apache or FrankenPHP, or phpMyAdmin and pgAdmin in one click.
+      - You need Typesense, Memcached, Apache or FrankenPHP, or phpMyAdmin and pgAdmin in one click.
       - You want a Git panel and a Tinker REPL inside the app.
       - You are moving from Laragon, XAMPP or WampServer and want an importer.
 
@@ -83,7 +83,9 @@ table:
           cells: [yes, yes]
         - feature: Meilisearch and S3 storage
           cells: [yes, yes]
-        - feature: MongoDB, Typesense, Memcached
+        - feature: MongoDB
+          cells: [yes, yes]
+        - feature: Typesense, Memcached
           cells: [no, yes]
         - feature: phpMyAdmin, pgAdmin
           cells: [no, yes]
@@ -123,7 +125,7 @@ gains:
       text: MIT means you can fork Yerd, patch it for your team, or ship it inside your own tooling. Closed source can't promise that.
       link: https://github.com/forjedio/yerd
     - title: Small and native
-      text: One ~16 MB Rust daemon, with PHP and services downloaded only when you ask for them. No bundled runtimes you never use.
+      text: One Rust daemon under 32 MB, with PHP and services downloaded only when you ask for them. No bundled runtimes you never use.
       link: /guide/introduction
     - title: More ways to share
       text: Cloudflare quick links or a named tunnel on your own domain, ngrok and zrok, plus a one-command setup that lets your phone trust Yerd over the LAN.
@@ -142,8 +144,8 @@ fits:
   items:
     - title: You're on Windows
       text: EnvKit runs on Windows 10 and 11. Yerd is macOS and Linux only for now.
-    - title: You need MongoDB, Typesense or Apache
-      text: EnvKit bundles MongoDB, Typesense and Memcached, and lets you pick nginx, Apache, Caddy or FrankenPHP. Yerd does none of these.
+    - title: You need Typesense or Apache
+      text: EnvKit bundles Typesense and Memcached, and lets you pick nginx, Apache, Caddy or FrankenPHP. Yerd does none of these.
     - title: You want admin UIs built in
       text: phpMyAdmin, pgAdmin and mongo-express are one click away in EnvKit. With Yerd you bring your own database client.
     - title: You're leaving Laragon or XAMPP

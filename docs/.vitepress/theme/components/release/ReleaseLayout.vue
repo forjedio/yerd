@@ -24,7 +24,7 @@ const { frontmatter } = useData()
 const chapters = computed<Chapter[]>(() => frontmatter.value.chapters ?? [])
 
 const navItems = computed(() => [
-  { id: 'contributors', label: 'Contributors' },
+  ...(frontmatter.value.contributors ? [{ id: 'contributors', label: 'Contributors' }] : []),
   ...chapters.value.map((c) => ({ id: c.id, label: c.label, number: c.number })),
   { id: 'fixes', label: 'Fixes' },
   { id: 'upgrade', label: 'Upgrade' },
@@ -63,7 +63,7 @@ onUnmounted(() => {
 
     <ReleaseNav :items="navItems" />
 
-    <ReleaseContributors v-bind="frontmatter.contributors" />
+    <ReleaseContributors v-if="frontmatter.contributors" v-bind="frontmatter.contributors" />
 
     <ReleaseChapter
       v-for="(chapter, i) in chapters"

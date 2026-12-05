@@ -31,7 +31,7 @@ verdict:
     title: Choose Flock if
     points:
       - You are on Windows. Flock runs there natively and Yerd doesn't yet.
-      - You need MongoDB, Typesense, pgvector or TimescaleDB.
+      - You need Typesense, pgvector or TimescaleDB.
       - You use git worktrees and want each branch served automatically.
       - You want FrankenPHP or Octane, or a fully native UI on each OS.
 
@@ -85,7 +85,9 @@ table:
           cells: [yes, yes]
         - feature: PostGIS
           cells: [yes, yes]
-        - feature: MongoDB, Typesense, pgvector, TimescaleDB
+        - feature: MongoDB
+          cells: [yes, yes]
+        - feature: Typesense, pgvector, TimescaleDB
           cells: [no, yes]
         - feature: Mail capture
           cells: [yes, yes]
@@ -145,7 +147,7 @@ fits:
     - title: You're on Windows
       text: Flock runs natively on Windows 10 and 11 with a WinUI app. Yerd is macOS and Linux only for now.
     - title: You need a wider service catalogue
-      text: Flock ships MongoDB, Typesense, pgvector and TimescaleDB. Yerd does not.
+      text: Flock ships Typesense, pgvector and TimescaleDB. Yerd does not.
     - title: You work in git worktrees
       text: Flock serves each worktree at its branch subdomain and sets up dependencies, .env and the database for you.
     - title: You want hardened public shares

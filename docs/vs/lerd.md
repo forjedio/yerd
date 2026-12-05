@@ -146,7 +146,7 @@ fits:
   sub: Lerd is a fast-moving, feature-rich project, and containers buy it real flexibility.
   items:
     - title: You need unusual services
-      text: Lerd's service store covers OpenSearch, Solr, Kafka, LocalStack, Selenium and more, and updates without a Lerd release. Yerd ships six engines.
+      text: Lerd's service store covers OpenSearch, Solr, Kafka, LocalStack, Selenium and more, and updates without a Lerd release. Yerd ships seven engines.
     - title: You live in git worktrees
       text: Lerd serves each worktree on its own branch domain with its own database. Yerd has no worktree support.
     - title: You want FrankenPHP or Octane

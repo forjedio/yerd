@@ -32,7 +32,7 @@ verdict:
     points:
       - You are on Windows. Yerd does not run there yet.
       - You deploy with Forge or Laravel Cloud and want it in the same app.
-      - You need MongoDB, Typesense or a built-in SPX profiler.
+      - You need Typesense or a built-in SPX profiler.
       - You want the tool the Laravel team builds and recommends.
 
 table:
@@ -89,7 +89,9 @@ table:
           cells: ['yes: Free', 'partial: Pro']
         - feature: Laravel Reverb
           cells: ['yes: Free', 'partial: Pro']
-        - feature: MongoDB and Typesense
+        - feature: MongoDB
+          cells: ['yes: Free', 'partial: Pro']
+        - feature: Typesense
           cells: [no, 'partial: Pro']
     - name: Debugging
       rows:
@@ -132,7 +134,7 @@ gains:
       text: Herd has no Linux build. Yerd ships .deb, .rpm and Arch packages for x86-64 and arm64, with the same app and CLI as on the Mac.
       link: /guide/getting-started
     - title: No Pro tier
-      text: Databases, Redis, Meilisearch, S3 storage, Reverb, mail and Insights are all free. Nothing is locked, nothing expires.
+      text: Databases, MongoDB, Redis, Meilisearch, S3 storage, Reverb, mail and Insights are all free. Nothing is locked, nothing expires.
       link: /guide/services
     - title: Rootless by design
       text: One sudo yerd elevate at setup, then the daemon, CLI and app all run as you. Only one tiny helper ever touches the system.
@@ -144,7 +146,7 @@ gains:
       text: Share through Cloudflare, ngrok or zrok, including a named Cloudflare tunnel on your own domain, and open sites on your phone over the LAN.
       link: /guide/sharing
     - title: Small and native
-      text: One ~16 MB Rust daemon, no Electron, no containers. PHP builds download only when you ask for them.
+      text: One Rust daemon under 32 MB, no Electron, no containers. PHP builds download only when you ask for them.
       link: /guide/introduction
 
 fits:
@@ -156,8 +158,8 @@ fits:
       text: Herd runs natively on Windows 10 and 11. Yerd is macOS and Linux only for now.
     - title: You deploy with Forge or Laravel Cloud
       text: Herd can deploy, SSH and sync .env files with Forge, and push to Laravel Cloud, from the same window. Yerd has no deploy integration.
-    - title: You need MongoDB, Typesense or a profiler
-      text: Herd Pro bundles MongoDB and Typesense, and every tier includes an SPX profiler. Yerd offers neither yet.
+    - title: You need Typesense or a profiler
+      text: Herd Pro bundles Typesense, and every tier includes an SPX profiler. Yerd offers neither yet.
     - title: You want an AI workspace and worktree sites
       text: Herd Studio gives agents a chat, diff view and terminal, and Workspaces give each git worktree its own site and database copy.
 
@@ -175,7 +177,7 @@ faq:
     heading: YERD VS HERD, ANSWERED.
   items:
     - q: Is Yerd a free alternative to Laravel Herd Pro?
-      a: Yes. Yerd has no paid tier. MySQL, MariaDB, PostgreSQL, Redis (Valkey), Meilisearch, S3 storage, Reverb, mail capture and Insights, which flags N+1 and slow queries, are all included for free.
+      a: Yes. Yerd has no paid tier. MySQL, MariaDB, PostgreSQL, MongoDB, Redis (Valkey), Meilisearch, S3 storage, Reverb, mail capture and Insights, which flags N+1 and slow queries, are all included for free.
     - q: Does Laravel Herd run on Linux?
       a: Not as of December 2026. Herd's site says Linux support is being worked on but is not ready. Yerd runs on Debian, Ubuntu, Arch and Fedora today, as well as on Apple Silicon Macs.
     - q: Can I run Yerd and Herd on the same Mac?
