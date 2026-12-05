@@ -16,6 +16,8 @@ Because those are single-owner, **two tools can't run at once** without fighting
 **Stop the other tool's services before you `sudo yerd elevate`.** Everything else is detail.
 :::
 
+Still deciding? See how Yerd [compares with Herd, Lerd, Flock and EnvKit](/vs/).
+
 This guide is for switching *machines you already use* for PHP dev. On a clean machine there's nothing to migrate - just follow [Getting Started](./getting-started).
 
 ## Before you start

@@ -9,6 +9,46 @@ const SITE_DESCRIPTION =
 // The query string busts social-platform caches; bump it whenever the card changes.
 const OG_IMAGE = 'https://yerd.app/images/social-card.png?v=2'
 
+// Rich-result data for the "Yerd vs X" pages: their FAQ as an FAQPage, and a
+// breadcrumb trail back through the /vs/ hub.
+function compareStructuredData(
+  pageData: { title: string; frontmatter: Record<string, any> },
+  canonical: string,
+): [string, Record<string, string>, string][] {
+  const ld = (data: object): [string, Record<string, string>, string] => [
+    'script',
+    { type: 'application/ld+json' },
+    JSON.stringify({ '@context': 'https://schema.org', ...data }),
+  ]
+  const crumbs = [
+    { name: 'Yerd', item: 'https://yerd.app/' },
+    { name: 'Compare', item: 'https://yerd.app/vs/' },
+  ]
+  if (canonical !== 'https://yerd.app/vs/') {
+    crumbs.push({ name: pageData.title, item: canonical })
+  }
+  const tags = [
+    ld({
+      '@type': 'BreadcrumbList',
+      itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, ...c })),
+    }),
+  ]
+  const faq: { q: string; a: string }[] = pageData.frontmatter.faq?.items ?? []
+  if (faq.length > 0) {
+    tags.push(
+      ld({
+        '@type': 'FAQPage',
+        mainEntity: faq.map(({ q, a }) => ({
+          '@type': 'Question',
+          name: q,
+          acceptedAnswer: { '@type': 'Answer', text: a },
+        })),
+      }),
+    )
+  }
+  return tags
+}
+
 // Site config for the Yerd documentation (https://yerd.app).
 // Run with `npm run dev` from the `docs/` directory.
 // Wrapped with withMermaid so ```mermaid code blocks render as responsive SVG.
@@ -68,7 +108,7 @@ export default withMermaid({
       {
         name: 'keywords',
         content:
-          'PHP, local development, Laravel, Herd alternative, .test domains, HTTPS, macOS, Linux, rootless, open source, PHP versions',
+          'PHP, local development, Laravel, Herd alternative, Lerd alternative, Herd for Linux, .test domains, HTTPS, macOS, Linux, rootless, open source, PHP versions',
       },
     ],
     // Open Graph + Twitter — the per-page title/description/url are injected by
@@ -127,6 +167,9 @@ export default withMermaid({
       ['meta', { name: 'twitter:title', content: title }],
       ['meta', { name: 'twitter:description', content: description }],
     )
+    if (pageData.frontmatter.layout === 'CompareLayout') {
+      pageData.frontmatter.head.push(...compareStructuredData(pageData, canonical))
+    }
   },
 
   // Render node labels as HTML so long text wraps instead of being clipped,
@@ -154,6 +197,7 @@ export default withMermaid({
     nav: [
       { text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
       { text: 'CLI Reference', link: '/reference/cli/', activeMatch: '/reference/' },
+      { text: 'Compare', link: '/vs/', activeMatch: '/vs/' },
       {
         text: 'Developer',
         link: '/developer/architecture',

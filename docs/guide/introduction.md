@@ -60,3 +60,4 @@ The [Getting Started](./getting-started) guide walks through it from a clean mac
 
 - [Getting Started](./getting-started) - install Yerd and serve your first site.
 - [Features](./desktop-app) - a tour of everything Yerd can do, screen by screen.
+- [Compare](/vs/) - how Yerd stacks up against [Laravel Herd](/vs/laravel-herd), [Lerd](/vs/lerd), [Flock](/vs/flock) and [EnvKit](/vs/envkit).

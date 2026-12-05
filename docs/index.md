@@ -137,6 +137,12 @@ app:
     - Laravel dumps
     - LAN sharing
 
+compare:
+  eyebrow: COMPARE
+  heading: HOW YERD STACKS UP.
+  sub: Honest, side-by-side comparisons with the other local PHP tools, including where they are the better pick.
+  more: See every alternative in one table
+
 closing:
   lines:
     - STOP RUNNING A DATA CENTRE
