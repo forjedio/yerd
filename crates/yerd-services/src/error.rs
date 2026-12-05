@@ -188,4 +188,14 @@ pub enum ServiceError {
         /// Human-readable failure detail.
         detail: String,
     },
+
+    /// A downloaded archive's checksum did not match the one its source
+    /// published, so it was rejected before anything touched the disk.
+    #[error("checksum mismatch for {what}: {detail}")]
+    Integrity {
+        /// What was being verified (e.g. the archive URL).
+        what: String,
+        /// Human-readable detail (expected and actual digests).
+        detail: String,
+    },
 }

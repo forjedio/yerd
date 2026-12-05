@@ -6,7 +6,24 @@ import { comparePhpVersions } from "@/lib/phpVersion";
 import type { ComposerFramework, CreateSiteSpec, StatusReport } from "@/ipc/types";
 
 /** Which starter the New site dialog creates from. */
-export type StarterId = "laravel" | "laravel_rust" | "wordpress" | ComposerFramework;
+export type StarterId =
+  | "laravel"
+  | "laravel_rust"
+  | "laravel_go"
+  | "wordpress"
+  | ComposerFramework;
+
+/** The Laravel tile's Language choice: each language keeps its own starter. */
+export const LARAVEL_LANGUAGES = [
+  { value: "laravel", label: "PHP" },
+  { value: "laravel_rust", label: "Rust" },
+  { value: "laravel_go", label: "Go" },
+] as const;
+
+/** Whether `id` is one of the Laravel tile's starters (PHP, Rust or Go). */
+export function isLaravelStarter(id: StarterId): boolean {
+  return LARAVEL_LANGUAGES.some((l) => l.value === id);
+}
 
 /** What every starter reads from the New site dialog. */
 export interface StarterContext {

@@ -31,6 +31,7 @@ pub mod lan_setup;
 pub mod laravel_app;
 pub mod laravel_detect;
 pub mod mail_site;
+pub mod mongodb_install;
 pub mod mutate;
 pub mod network;
 pub mod node_updates;

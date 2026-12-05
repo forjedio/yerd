@@ -1896,6 +1896,7 @@ fn response_addable_services_byte_shape() {
             available_versions: vec![],
             default_port: 8080,
             suggested_port: 8081,
+            license_notice: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -1904,6 +1905,37 @@ fn response_addable_services_byte_shape() {
         r#"{"type":"addable_services","types":[{"type_id":"reverb","display_name":"Reverb","multiplicity":"per_site","requires_site":true,"requires_version":false,"already_installed":false,"available_versions":[],"default_port":8080,"suggested_port":8081}]}"#
     );
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_addable_services_license_notice_byte_shape() {
+    let r = Response::AddableServices {
+        types: vec![AddableServiceType {
+            type_id: "mongodb".into(),
+            display_name: "MongoDB".into(),
+            multiplicity: "single".into(),
+            requires_site: false,
+            requires_version: true,
+            already_installed: false,
+            available_versions: vec!["8.0.38".into()],
+            default_port: 27017,
+            suggested_port: 27017,
+            license_notice: Some("SSPL notice".into()),
+        }],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"addable_services","types":[{"type_id":"mongodb","display_name":"MongoDB","multiplicity":"single","requires_site":false,"requires_version":true,"already_installed":false,"available_versions":["8.0.38"],"default_port":27017,"suggested_port":27017,"license_notice":"SSPL notice"}]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn addable_service_type_license_notice_defaults_to_none_when_absent() {
+    let json = r#"{"type_id":"redis","display_name":"Redis","multiplicity":"single","requires_site":false,"requires_version":true,"already_installed":false,"available_versions":[],"default_port":6379,"suggested_port":6379}"#;
+    let decoded: AddableServiceType = serde_json::from_str(json).unwrap();
+    assert_eq!(decoded.license_notice, None);
 }
 
 #[test]
@@ -3481,6 +3513,34 @@ fn request_create_site_laravel_rust_byte_shape() {
         let s = serde_json::to_string(&r).unwrap();
         let expected = format!(
             r#"{{"type":"create_site","spec":{{"name":"blog","parent_dir":"/srv","php":"8.4","secure":false,"framework":{{"framework":"laravel_rust","options":{{"database":"{tag}"}}}}}}}}"#
+        );
+        assert_eq!(s, expected);
+        assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+    }
+}
+
+#[test]
+fn request_create_site_laravel_go_byte_shape() {
+    use yerd_ipc::{CreateSiteSpec, Framework, LaravelGoOptions, LaravelRustDatabase};
+    for (database, tag) in [
+        (LaravelRustDatabase::Sqlite, "sqlite"),
+        (LaravelRustDatabase::Postgres, "postgres"),
+        (LaravelRustDatabase::Mysql, "mysql"),
+    ] {
+        let r = Request::CreateSite {
+            spec: CreateSiteSpec {
+                name: "blog".into(),
+                parent_dir: PathBuf::from("/srv"),
+                php: PhpVersion::new(8, 4),
+                secure: false,
+                framework: Framework::LaravelGo {
+                    options: LaravelGoOptions { database },
+                },
+            },
+        };
+        let s = serde_json::to_string(&r).unwrap();
+        let expected = format!(
+            r#"{{"type":"create_site","spec":{{"name":"blog","parent_dir":"/srv","php":"8.4","secure":false,"framework":{{"framework":"laravel_go","options":{{"database":"{tag}"}}}}}}}}"#
         );
         assert_eq!(s, expected);
         assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);

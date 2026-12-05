@@ -226,7 +226,10 @@ async function confirmUninstall(): Promise<void> {
     failures.value = Object.fromEntries(
       Object.entries(failures.value).filter(([k]) => k !== t.id),
     );
-    toast.success(`Removed ${t.display_name}`, "Its commands are off your PATH");
+    toast.success(
+      `Removed ${t.display_name}`,
+      t.binaries.length ? "Its commands are off your PATH" : "Removed from Yerd's data folder",
+    );
     await Promise.all([reload({ force: true }), refreshDaemon()]);
   } catch (e) {
     toast.error(`Uninstall of ${t.display_name} failed`, (e as IpcError).message);
@@ -395,11 +398,15 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
       :icon="Trash2"
       @confirm="confirmUninstall"
     >
-      <span data-testid="tool-uninstall-body">
+      <span v-if="uninstallTarget?.binaries.length" data-testid="tool-uninstall-body">
         <code class="font-mono text-foreground">{{
           commandList(uninstallTarget?.binaries ?? [])
         }}</code>
         {{ (uninstallTarget?.binaries.length ?? 0) > 1 ? "leave" : "leaves" }} your PATH. Your
+        projects aren't touched, and you can reinstall it any time.
+      </span>
+      <span v-else data-testid="tool-uninstall-body">
+        Removes the {{ uninstallTarget?.display_name ?? "tool" }} from Yerd's data folder. Your
         projects aren't touched, and you can reinstall it any time.
       </span>
     </ConfirmDialog>

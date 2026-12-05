@@ -706,6 +706,27 @@ fn insights_variants_roundtrip() {
 }
 
 #[test]
+fn create_site_laravel_go_roundtrips() {
+    for database in [
+        yerd_ipc::LaravelRustDatabase::Sqlite,
+        yerd_ipc::LaravelRustDatabase::Postgres,
+        yerd_ipc::LaravelRustDatabase::Mysql,
+    ] {
+        assert_request_roundtrips(Request::CreateSite {
+            spec: yerd_ipc::CreateSiteSpec {
+                name: "blog".into(),
+                parent_dir: PathBuf::from("/srv"),
+                php: PhpVersion::new(8, 4),
+                secure: true,
+                framework: yerd_ipc::Framework::LaravelGo {
+                    options: yerd_ipc::LaravelGoOptions { database },
+                },
+            },
+        });
+    }
+}
+
+#[test]
 fn create_site_laravel_rust_roundtrips() {
     for database in [
         yerd_ipc::LaravelRustDatabase::Sqlite,

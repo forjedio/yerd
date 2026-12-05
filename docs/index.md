@@ -79,7 +79,7 @@ capabilities:
       link: /guide/php-versions
     - icon: database
       title: Databases & caches
-      details: MySQL, MariaDB, PostgreSQL, Redis and Meilisearch, supervised as native processes and started with the daemon.
+      details: MySQL, MariaDB, PostgreSQL, MongoDB, Redis and Meilisearch, supervised as native processes and started with the daemon.
       command: yerd db create app
       link: /guide/services
     - icon: mail
@@ -127,6 +127,7 @@ app:
     - MySQL
     - MariaDB
     - PostgreSQL
+    - MongoDB
     - Redis
     - Meilisearch
     - SMTP mail

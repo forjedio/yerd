@@ -6,8 +6,102 @@ server. Like [Laravel Rust](./laravel-rust) apps, Yerd still gives them a
 It forwards the site's requests to the app on a local port instead of to
 PHP-FPM, and starts the app for you when you open the site.
 
-Creating a new Laravel Go app from Yerd is not available yet: create it with
-the official tools, then park or link its folder.
+## Create a new Laravel Go site
+
+Yerd can create a new Laravel Go app for you with the official Laravel CLI
+(`laravel new <name> --go`), set up its database, register it and serve it
+straight away. There is nothing to run afterwards: the first visit builds and
+starts the app (see [Running the app](#running-the-app)).
+
+### What you need
+
+- **Go 1.27 or newer.** Yerd checks the Go the create will use (Yerd's own Go
+  first, then the first `go` on your login shell's `PATH`, see
+  [Go 1.27](#go-1-27)) before it creates anything, and stops with a message
+  when Go is missing, too old, or its version can't be read. Click
+  **Install Go** (or **Update Go** for an older Yerd Go) in New site, use the
+  Go row in [Tooling](./tooling), or run `yerd install tool go`.
+- **Node.** Yerd installs it when it's missing.
+- **The Laravel CLI, 0.5.0 or newer.** Yerd downloads the latest release on
+  first use. When an older one is installed, New site shows
+  **Update Laravel CLI**; `yerd install tool laravel-cli` does the same. It is
+  not added to your `PATH`, and a Composer-installed `laravel` is left alone
+  (see [Tooling](./tooling#laravel-cli)).
+
+### In the desktop app
+
+1. On the **Sites** page, click **New site** and pick the **Laravel** tile.
+   Type the **Project name**: it must start with a letter and use only letters,
+   digits and `-`. Then choose **Go** under **Language**. There is no PHP
+   picker, since the app runs its own server. Choose the **Location** and whether to
+   serve it over **HTTPS**, then **Next: Options**.
+
+   <ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Go chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+
+   If Go is missing or too old, or the installed Laravel CLI is older than
+   0.5.0, a **Missing tools** step lists what needs attention with an
+   **Install Go**, **Update Go** or **Update Laravel CLI** button
+   (**Install missing tools** runs them all).
+
+2. **Options** asks only for the **Database**. The **What Yerd will do** strip
+   shows the commands the job runs. Click **Create site**.
+
+   <ThemedImage light="/images/create-laravel-go-2-light.png" dark="/images/create-laravel-go-2-dark.png" alt="The New Laravel Go site Options step: the Database choice with SQLite selected (PostgreSQL and MySQL beside it), and the What Yerd will do strip listing laravel new orders --go, go mod tidy and laravel migrate" />
+
+3. The progress view ticks off each phase with the latest output under the
+   running one. **Scaffolding** downloads the starter app, runs `npm install`
+   and compiles it. You can close the dialog: creating carries on in the
+   background.
+
+   <ThemedImage light="/images/create-laravel-go-3-light.png" dark="/images/create-laravel-go-3-dark.png" alt="The New site dialog creating orders.test after 25 seconds: Preflight done, Scaffolding running with the npm and Go module download output in the log below, then Configuring, Migrating, Registering with Yerd and Ready still to come" />
+
+4. When it's done the dialog shows the site's address with **Open in editor**,
+   **Finder** and **Open site**.
+
+   <ThemedImage light="/images/create-laravel-go-4-light.png" dark="/images/create-laravel-go-4-dark.png" alt="The finished New Laravel Go site dialog: orders.test is ready at https://orders.test, Laravel Go with SQLite, took 48s, with Open in editor, Finder and Open site" />
+
+### From the CLI
+
+```sh
+yerd laravel-go new shop
+yerd laravel-go new storefront --path ~/Sites --database postgres --secure
+```
+
+The app is created in the current directory unless `--path` names another
+folder; `--database` picks the database and `--secure` serves it over HTTPS. The
+command follows the job's output until it finishes. See
+[`yerd laravel-go new`](../reference/cli/laravel-go#create-a-site).
+
+### The database
+
+The **database** is **SQLite** by default: a file in the project's `storage/`
+folder, nothing to run. **PostgreSQL** and **MySQL** use Yerd's own service,
+installing and starting it when needed, and create a database named after the
+site (hyphens become underscores). Yerd sets `DATABASE_URL` in `.env` to match;
+the app picks its database driver from that URL, so there is no
+`DB_CONNECTION`. The starter app is set up for PostgreSQL, so for SQLite and
+MySQL Yerd also switches the driver in `bootstrap/app.go` (the import and the
+`Drivers` entry, as the framework's installation guide describes) and runs
+`go mod tidy`. Then it runs `laravel migrate` so the first page works.
+
+### What happens
+
+| Phase | What Yerd does |
+| --- | --- |
+| Preflight | Checks the name and folder, checks Go, installs Node if needed, and fetches or checks the Laravel CLI. Nothing is created yet. |
+| Provisioning database | PostgreSQL and MySQL only: starts the service and creates the database. |
+| Scaffolding | Runs `laravel new <name> --go`: downloads the starter, runs `npm install`, compiles it and generates `APP_KEY`. |
+| Configuring | Sets `DATABASE_URL`, and for SQLite and MySQL switches the driver in `bootstrap/app.go` and runs `go mod tidy`. |
+| Migrating | Runs `laravel migrate`. |
+| Registering with Yerd | Serves the folder as a site. It is detected as Laravel Go, gets its port and the `laravel-go` process, and `APP_URL` is set to its address. |
+
+`go mod tidy` runs with the same Go that Preflight checked, through Yerd's
+[outbound proxy](./corporate-networks) settings; Yerd sets no `GOTOOLCHAIN` or `GOFLAGS`.
+If a step up to and including migrating fails or is cancelled, Yerd removes the
+new folder and drops a database it created. Once migrating has finished, a
+cancel is too late: Yerd still registers the site and sets `APP_URL`. Yerd
+refuses to create into a folder that already has files in it. With the CLI,
+Ctrl-C cancels the create the same way.
 
 ## Detection
 

@@ -58,6 +58,15 @@ const S3_TYPE = type({
   suggested_port: 7070,
 });
 
+const MONGODB_TYPE = type({
+  type_id: "mongodb",
+  display_name: "MongoDB",
+  available_versions: ["7.0.48", "8.0.38"],
+  default_port: 27017,
+  suggested_port: 27017,
+  license_notice: "MongoDB Community Server is licensed by MongoDB, Inc. under the SSPL.",
+});
+
 function site(name: string, laravel = true): SiteEntry {
   return { name, document_root: `/srv/${name}`, php: "8.4", secure: false, kind: "linked", is_laravel: laravel };
 }
@@ -196,6 +205,17 @@ describe("AddServiceDialog", () => {
       { type_id: "versitygw", site: null, port: 7070, version: "1.7.0", autostart: false },
       "S3 (versitygw)",
     ]);
+  });
+
+  it("shows the licence notice only for a type that carries one", async () => {
+    client.addableServiceTypes.mockResolvedValue([...TYPES, MONGODB_TYPE]);
+    const w = await mountDialog();
+    await pick(w, "mongodb");
+    expect(w.get('[data-testid="license-notice"]').text()).toBe(
+      "MongoDB Community Server is licensed by MongoDB, Inc. under the SSPL.",
+    );
+    await pick(w, "meilisearch");
+    expect(w.find('[data-testid="license-notice"]').exists()).toBe(false);
   });
 
   it("locks every control and ignores dismissal while adding", async () => {

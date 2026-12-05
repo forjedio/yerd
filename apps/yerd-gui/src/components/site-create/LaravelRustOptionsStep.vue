@@ -1,18 +1,24 @@
 <script setup lang="ts">
-import { computed, type UnwrapNestedRefs } from "vue";
+import { computed } from "vue";
 
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
-import {
-  LARAVEL_RUST_DATABASE_LABELS,
-  type LaravelRustStarter,
-} from "@/composables/useLaravelRustStarter";
+import { LARAVEL_RUST_DATABASE_LABELS } from "@/composables/useLaravelRustStarter";
 import type { LaravelRustDatabase } from "@/ipc/types";
 
+/** What this step reads from the Laravel Rust or Laravel Go starter. */
+interface LaravelAppOptions {
+  label: string;
+  form: { database: LaravelRustDatabase };
+  optionsValid: boolean;
+  commands: string[];
+  note: string;
+}
+
 /**
- * Step 2 of New site for Laravel Rust: the database choice and the "What Yerd
- * will do" strip previewing `laravel new --rust` and `laravel migrate`.
+ * Step 2 of New site for Laravel Rust and Laravel Go: the database choice and
+ * the "What Yerd will do" strip previewing the commands the job runs.
  */
-const props = defineProps<{ starter: UnwrapNestedRefs<LaravelRustStarter> }>();
+const props = defineProps<{ starter: LaravelAppOptions }>();
 
 const DATABASE_OPTIONS = (Object.keys(LARAVEL_RUST_DATABASE_LABELS) as LaravelRustDatabase[]).map(
   (d) => ({ value: d, label: LARAVEL_RUST_DATABASE_LABELS[d] }),
@@ -48,13 +54,18 @@ function setDatabase(v: string): void {
     </div>
 
     <p v-if="!starter.optionsValid" class="mt-3 text-xs text-destructive" data-testid="ns-lr-name">
-      Laravel Rust app names must start with a letter, use only letters, numbers or hyphens, not end with a hyphen, and be at most 63 characters.
+      {{ starter.label }} app names must start with a letter, use only letters, numbers or hyphens, not end with a hyphen, and be at most 63 characters.
     </p>
 
     <div class="mt-4 rounded-[10px] border bg-background px-3.5 py-3" data-testid="ns-command">
       <p class="text-[10px] font-semibold uppercase tracking-[0.6px] text-faint">What Yerd will do</p>
-      <p class="mt-1.5 break-words font-mono text-[12.5px]">{{ starter.command }}</p>
-      <p class="mt-1 break-words font-mono text-[12.5px]">laravel migrate</p>
+      <p
+        v-for="(cmd, i) in starter.commands"
+        :key="cmd"
+        :class="['break-words font-mono text-[12.5px]', i === 0 ? 'mt-1.5' : 'mt-1']"
+      >
+        {{ cmd }}
+      </p>
       <p v-if="starter.note" class="mt-1.5 text-xs text-muted-foreground">{{ starter.note }}</p>
     </div>
   </div>

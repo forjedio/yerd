@@ -54,6 +54,59 @@ pub fn proxies_configured(app_go: &str) -> bool {
     })
 }
 
+/// Why `name` can't be a new Laravel Go app, or `None` when it can; see
+/// [`crate::laravel_app::app_name_error`].
+#[must_use]
+pub fn app_name_error(name: &str) -> Option<String> {
+    crate::laravel_app::app_name_error(crate::laravel_app::AppFramework::Go, name)
+}
+
+/// The starter's database driver package, imported by [`APP_FILE`].
+const POSTGRES_IMPORT: &str = "\"go.laravel.com/db/postgres\"";
+
+/// The starter's driver value in the `Drivers:` option of [`APP_FILE`].
+const POSTGRES_DRIVER: &str = "postgres.Driver";
+
+/// `app_go` (the contents of [`APP_FILE`]) switched from the starter's
+/// `PostgreSQL` driver to `driver` (`sqlite`, `mysql` or `postgres`), the switch
+/// the framework's installation guide prescribes: the `go.laravel.com/db/postgres`
+/// import becomes `go.laravel.com/db/<driver>` and `postgres.Driver` in the
+/// `Drivers:` option becomes `<driver>.Driver`. `go mod tidy` must run
+/// afterwards, since `go.sum` only lists the `PostgreSQL` driver's modules.
+///
+/// Only the first import line that is exactly the quoted package and the first
+/// uncommented `Drivers:` line naming `postgres.Driver` change; every other byte,
+/// line endings included, is kept. `"postgres"` returns the input unchanged.
+/// `None` when either line is missing (an aliased import, a changed starter or
+/// a file already switched), so the caller fails loudly.
+#[must_use]
+pub fn set_database_driver(app_go: &str, driver: &str) -> Option<String> {
+    if driver == "postgres" {
+        return Some(app_go.to_owned());
+    }
+    let import = format!("\"go.laravel.com/db/{driver}\"");
+    let value = format!("{driver}.Driver");
+    let mut out = String::with_capacity(app_go.len() + 8);
+    let (mut imported, mut listed) = (false, false);
+    for line in app_go.split_inclusive('\n') {
+        let code = line.trim();
+        if !imported && code == POSTGRES_IMPORT {
+            out.push_str(&line.replacen(POSTGRES_IMPORT, &import, 1));
+            imported = true;
+        } else if !listed
+            && !code.starts_with("//")
+            && code.contains("Drivers:")
+            && code.contains(POSTGRES_DRIVER)
+        {
+            out.push_str(&line.replacen(POSTGRES_DRIVER, &value, 1));
+            listed = true;
+        } else {
+            out.push_str(line);
+        }
+    }
+    (imported && listed).then_some(out)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -126,5 +179,169 @@ mod tests {
             TRUST_PROXIES_SNIPPET,
             "m.Proxies = []string{\"127.0.0.1\", \"::1\"}"
         );
+    }
+
+    #[test]
+    fn app_name_error_table() {
+        let cases = [
+            ("blog", true),
+            ("my-app2", true),
+            ("3d", false),
+            ("my_app", false),
+        ];
+        for (name, ok) in cases {
+            assert_eq!(app_name_error(name).is_none(), ok, "{name}");
+        }
+        assert!(app_name_error("3d")
+            .is_some_and(|e| e.starts_with("Laravel Go app names must start with a letter")));
+    }
+
+    /// `bootstrap/app.go` from the `laravel/go` starter, as `laravel new --go`
+    /// writes it.
+    const STARTER_APP_GO: &str = r#"package bootstrap
+
+import (
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"app/commands"
+	"app/database/migrations"
+	"app/database/schema"
+	"app/database/seeders"
+	"app/jobs"
+	"app/listeners"
+	"app/models"
+	"app/resources"
+	"app/routes"
+	"app/services"
+)
+
+func Options() laravel.Options {
+	return laravel.Options{
+		Routes: laravel.Routes{
+			Web:      routes.Web,
+			API:      routes.API,
+			Channels: routes.Channels,
+			Health:   "/up",
+		},
+		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Web.Append(auth.Session[models.User]{})
+
+			m.Web.Append(inertia.Middleware{
+				Share:     share,
+				ErrorPage: "Error",
+			})
+		},
+		Views: resources.Views,
+
+		Drivers:    []db.Driver{postgres.Driver},
+		Migrations: migrations.All,
+		Schema:     schema.Dumps,
+		Seeders:    seeders.All,
+
+		Commands:  commands.All,
+		Schedule:  commands.Schedule,
+		Listeners: listeners.All,
+		Jobs:      jobs.All,
+
+		Services: laravel.BuildServices(services.New),
+	}
+}
+
+func share(r *web.Request) (inertia.Props, error) {
+	return inertia.Props{
+		"name":   config.From(r).App.Name,
+		"status": r.Session().Get("status"),
+	}, nil
+}
+"#;
+
+    #[test]
+    fn set_database_driver_swaps_import_and_driver_only() {
+        for driver in ["sqlite", "mysql"] {
+            let want = STARTER_APP_GO
+                .replace(
+                    "\t\"go.laravel.com/db/postgres\"\n",
+                    &format!("\t\"go.laravel.com/db/{driver}\"\n"),
+                )
+                .replace(
+                    "[]db.Driver{postgres.Driver}",
+                    &format!("[]db.Driver{{{driver}.Driver}}"),
+                );
+            assert_eq!(
+                set_database_driver(STARTER_APP_GO, driver).as_deref(),
+                Some(want.as_str()),
+                "{driver}"
+            );
+        }
+        assert_eq!(
+            set_database_driver(STARTER_APP_GO, "postgres").as_deref(),
+            Some(STARTER_APP_GO)
+        );
+    }
+
+    #[test]
+    fn set_database_driver_refuses_an_unexpected_file() {
+        let cases = [
+            (
+                "no import",
+                STARTER_APP_GO.replace("\t\"go.laravel.com/db/postgres\"\n", ""),
+            ),
+            (
+                "no Drivers line",
+                STARTER_APP_GO.replace("\t\tDrivers:    []db.Driver{postgres.Driver},\n", ""),
+            ),
+            (
+                "aliased import",
+                STARTER_APP_GO.replace(
+                    "\t\"go.laravel.com/db/postgres\"",
+                    "\tpg \"go.laravel.com/db/postgres\"",
+                ),
+            ),
+            (
+                "already switched",
+                set_database_driver(STARTER_APP_GO, "sqlite").unwrap(),
+            ),
+        ];
+        for (label, app_go) in cases {
+            assert_eq!(set_database_driver(&app_go, "mysql"), None, "{label}");
+        }
+    }
+
+    #[test]
+    fn set_database_driver_skips_commented_lines_and_keeps_crlf() {
+        let commented = STARTER_APP_GO.replace(
+            "\t\tViews: resources.Views,\n",
+            "\t\t// Drivers: []db.Driver{postgres.Driver},\n\t\tViews: resources.Views,\n",
+        );
+        let got = set_database_driver(&commented, "sqlite").unwrap();
+        assert!(
+            got.contains("// Drivers: []db.Driver{postgres.Driver},"),
+            "{got}"
+        );
+        assert!(
+            got.contains("Drivers:    []db.Driver{sqlite.Driver},"),
+            "{got}"
+        );
+        let commented_import = STARTER_APP_GO.replace(
+            "\t\"go.laravel.com/db/postgres\"\n",
+            "\t// \"go.laravel.com/db/postgres\"\n\t\"go.laravel.com/db/postgres\"\n",
+        );
+        let got = set_database_driver(&commented_import, "sqlite").unwrap();
+        assert!(
+            got.contains("\t// \"go.laravel.com/db/postgres\"\n\t\"go.laravel.com/db/sqlite\"\n"),
+            "{got}"
+        );
+
+        let crlf = STARTER_APP_GO.replace('\n', "\r\n");
+        let got = set_database_driver(&crlf, "mysql").unwrap();
+        assert_eq!(got.matches("\r\n").count(), crlf.matches("\r\n").count());
+        assert!(got.contains("\t\"go.laravel.com/db/mysql\"\r\n"), "{got}");
+        assert!(got.contains("{mysql.Driver},\r\n"), "{got}");
     }
 }

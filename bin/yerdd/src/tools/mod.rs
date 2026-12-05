@@ -1,7 +1,7 @@
 //! Dev-tool installer subsystem - Composer, Node (node/npm/npx), Bun (bun/bunx),
 //! pnpm (pnpm/pnpx), the Laravel installer, WP-CLI, cloudflared (the
 //! Cloudflare Tunnel connector Share uses), the ngrok and zrok (`zrok2`)
-//! tunnel agents, rustup, and Go (go/gofmt).
+//! tunnel agents, rustup, Go (go/gofmt), and the official Laravel CLI.
 //!
 //! Most tools ship as a self-contained, relocatable binary (no global install):
 //! Node's tarball, Bun's zip, pnpm's tarball, Composer's phar. yerd downloads + sha256-verifies
@@ -13,7 +13,9 @@
 //! `laravel`/`wp_cli`). rustup is the exception to the marker model: it lives
 //! in `~/.cargo` and is detected rather than tracked (see `rustup`). Yerd
 //! never uninstalls it, and installing it when it is already there updates its
-//! stable toolchain instead.
+//! stable toolchain instead. The Laravel CLI ([`laravel_cli`]) is marker-tracked
+//! but exposes no commands, so it is never on `PATH`: `laravel` there is the
+//! Laravel installer's shim.
 
 pub mod bun;
 pub mod cloudflared;
@@ -21,6 +23,7 @@ pub mod composer;
 pub mod external;
 pub mod go;
 pub mod laravel;
+pub mod laravel_cli;
 pub mod ngrok;
 pub mod node;
 pub mod pnpm;
@@ -71,6 +74,10 @@ pub enum Tool {
     /// The Go toolchain - `go` and `gofmt`, one managed version from go.dev's
     /// official release tarball.
     Go,
+    /// The official Laravel CLI (github.com/laravel/cli), used by New site for
+    /// Laravel Rust and Laravel Go. It exposes no commands and is never on
+    /// `PATH`, because `laravel` there is the Laravel installer's shim.
+    LaravelCli,
 }
 
 /// Filename of the installed-version marker inside a tool's dir.
@@ -78,7 +85,7 @@ const VERSION_MARKER: &str = ".version";
 
 impl Tool {
     /// Every tool, for `list_status` / reconcile.
-    pub const ALL: [Tool; 11] = [
+    pub const ALL: [Tool; 12] = [
         Tool::Composer,
         Tool::Node,
         Tool::Bun,
@@ -90,6 +97,7 @@ impl Tool {
         Tool::Zrok,
         Tool::Rustup,
         Tool::Go,
+        Tool::LaravelCli,
     ];
 
     /// Stable id used on the wire and as the on-disk dir name.
@@ -107,6 +115,7 @@ impl Tool {
             Tool::Zrok => "zrok",
             Tool::Rustup => "rustup",
             Tool::Go => "go",
+            Tool::LaravelCli => "laravel-cli",
         }
     }
 
@@ -125,6 +134,7 @@ impl Tool {
             Tool::Zrok => "zrok",
             Tool::Rustup => "rustup",
             Tool::Go => "Go",
+            Tool::LaravelCli => "Laravel CLI",
         }
     }
 
@@ -137,7 +147,7 @@ impl Tool {
             Tool::Node => "node",
             Tool::Bun => "bun",
             Tool::Pnpm => "pnpm",
-            Tool::Laravel => "laravel",
+            Tool::Laravel | Tool::LaravelCli => "laravel",
             Tool::WpCli => "wp",
             Tool::Cloudflared => "cloudflared",
             Tool::Ngrok => "ngrok",
@@ -147,7 +157,8 @@ impl Tool {
         }
     }
 
-    /// The commands this tool exposes in `{data}/bin`.
+    /// The commands this tool exposes in `{data}/bin`. None for the Laravel
+    /// CLI, which stays off `PATH`.
     #[must_use]
     pub const fn exposed_bins(self) -> &'static [&'static str] {
         match self {
@@ -162,6 +173,7 @@ impl Tool {
             Tool::Zrok => &["zrok2"],
             Tool::Rustup => &["rustup", "cargo", "rustc"],
             Tool::Go => &["go", "gofmt"],
+            Tool::LaravelCli => &[],
         }
     }
 
@@ -182,6 +194,9 @@ impl Tool {
     /// False for rustup too: it is reported as installed via
     /// [`rustup::locate`] when found, and is never tagged external.
     ///
+    /// False for the Laravel CLI: a `laravel` on `PATH` is usually the
+    /// Composer installer, which can't create Laravel Rust or Go apps.
+    ///
     /// True for Go, but an external Go counts only at 1.27 or newer: see
     /// [`go::apply_external`].
     #[must_use]
@@ -196,7 +211,7 @@ impl Tool {
             | Tool::Ngrok
             | Tool::Zrok
             | Tool::Go => true,
-            Tool::WpCli | Tool::Rustup => false,
+            Tool::WpCli | Tool::Rustup | Tool::LaravelCli => false,
         }
     }
 
@@ -360,6 +375,7 @@ pub(crate) async fn latest(
         Tool::Zrok => zrok::latest(dl).await?,
         Tool::Rustup => rustup::latest(dl).await?,
         Tool::Go => go::latest(dl).await?,
+        Tool::LaravelCli => laravel_cli::latest(dl).await?,
     };
     Ok(Some(version))
 }
@@ -400,7 +416,8 @@ fn note(progress: Option<&ProgressTx>, msg: impl Into<String>) {
 /// When `progress` is set, coarse status (and, for the Laravel installer, the
 /// live Composer output) is streamed to it. `proxy_env` is applied to the
 /// Composer subprocess that builds the Laravel installer and WP-CLI, and to
-/// `rustup-init` or `rustup update`. For rustup already on this machine this
+/// `rustup-init` or `rustup update`, and to the Laravel CLI's `--version`
+/// probe. For rustup already on this machine this
 /// updates its stable toolchain, see [`rustup::install`].
 pub async fn install(
     tool: Tool,
@@ -422,6 +439,7 @@ pub async fn install(
         Tool::Zrok => zrok::install(dirs, dl, progress).await,
         Tool::Rustup => rustup::install(dirs, dl, proxy_env, progress).await,
         Tool::Go => go::install(dirs, dl, progress).await,
+        Tool::LaravelCli => laravel_cli::install(dirs, dl, proxy_env, progress).await,
     };
     match &result {
         Ok(()) => note(progress, format!("Installed {}", tool.display_name())),
@@ -483,7 +501,7 @@ fn shim_links(
         Tool::Cloudflared => cloudflared_links(dirs),
         Tool::Ngrok => vec![("ngrok".to_owned(), yerd_bin.to_path_buf())],
         Tool::Zrok => vec![("zrok2".to_owned(), yerd_bin.to_path_buf())],
-        Tool::Rustup => Vec::new(),
+        Tool::Rustup | Tool::LaravelCli => Vec::new(),
         Tool::Go => via_yerd(go::shim_links(dirs), yerd_bin),
     }
 }
@@ -546,6 +564,8 @@ pub fn reconcile_cloudflared_shim(_dirs: &PlatformDirs) -> Result<(), ToolError>
 /// shared `shim_reconcile` mutex (this writes the same dir as
 /// `php_install::reconcile_shims`). rustup is skipped: it lives in `~/.cargo`,
 /// so Yerd never creates or prunes `rustup`, `cargo` or `rustc` in `{data}/bin`.
+/// The Laravel CLI is skipped too, so the installer's `laravel` shim is never
+/// touched on its behalf.
 /// Unix-only; no-op elsewhere.
 #[cfg(unix)]
 pub fn reconcile_tool_shims(
@@ -558,7 +578,7 @@ pub fn reconcile_tool_shims(
 
     let mut first_err = None;
     for &tool in &Tool::ALL {
-        if tool == Tool::Rustup {
+        if matches!(tool, Tool::Rustup | Tool::LaravelCli) {
             continue;
         }
         let result = reconcile_tool(dirs, &bin, tool, node_default, || {
@@ -591,7 +611,7 @@ pub(crate) fn sha_for_asset(sums_text: &str, exact_filename: &str) -> Option<Str
     for raw in sums_text.lines() {
         let line = raw.trim_start_matches('\u{feff}').trim();
         let mut parts = line.split_whitespace();
-        let hex = parts.next()?;
+        let Some(hex) = parts.next() else { continue };
         let Some(name) = parts.last() else { continue };
         let name = name.strip_prefix('*').unwrap_or(name);
         if name == exact_filename && hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -916,7 +936,11 @@ mod tests {
                 zrok::RELEASES_FIXTURE,
             )
             .with(rustup::CHANNEL_URL, rustup::CHANNEL_FIXTURE)
-            .with(go::FEED_URL, &go::fixtures::feed(&"0".repeat(64)));
+            .with(go::FEED_URL, &go::fixtures::feed(&"0".repeat(64)))
+            .with(
+                laravel_cli::fixtures::LATEST_URL,
+                &laravel_cli::fixtures::release("v0.5.0", None),
+            );
         let cases: &[(Tool, Option<&str>)] = &[
             (Tool::Composer, Some("2.8.12")),
             (Tool::Bun, Some("v1.3.15")),
@@ -928,6 +952,7 @@ mod tests {
             (Tool::Go, Some("1.27.4")),
             (Tool::Node, None),
             (Tool::Rustup, Some("1.100.1")),
+            (Tool::LaravelCli, Some("0.5.0")),
         ];
         for (tool, want) in cases {
             assert_eq!(
@@ -958,6 +983,7 @@ mod tests {
         for t in Tool::ALL {
             assert_eq!(Tool::parse(t.id()), Some(t));
         }
+        assert_eq!(Tool::parse("laravel-cli"), Some(Tool::LaravelCli));
         assert_eq!(Tool::parse("yarn"), None);
     }
 
@@ -966,6 +992,9 @@ mod tests {
         for t in Tool::ALL {
             assert!(!t.display_name().is_empty());
             assert!(!t.primary_bin().is_empty());
+            if t == Tool::LaravelCli {
+                continue;
+            }
             assert!(
                 t.exposed_bins().contains(&t.primary_bin()),
                 "{t:?} primary_bin not in exposed_bins",
@@ -980,6 +1009,9 @@ mod tests {
         assert_eq!(Tool::Ngrok.primary_bin(), "ngrok");
         assert_eq!(Tool::Rustup.exposed_bins(), &["rustup", "cargo", "rustc"]);
         assert_eq!(Tool::Go.exposed_bins(), &["go", "gofmt"]);
+        assert!(Tool::LaravelCli.exposed_bins().is_empty());
+        assert_eq!(Tool::LaravelCli.primary_bin(), "laravel");
+        assert_eq!(Tool::LaravelCli.display_name(), "Laravel CLI");
     }
 
     #[test]
@@ -1080,8 +1112,9 @@ mod tests {
     fn wp_cli_never_accepts_an_external_copy() {
         assert!(!Tool::WpCli.accepts_external());
         assert!(!Tool::Rustup.accepts_external());
+        assert!(!Tool::LaravelCli.accepts_external());
         for t in Tool::ALL {
-            if t != Tool::WpCli && t != Tool::Rustup {
+            if !matches!(t, Tool::WpCli | Tool::Rustup | Tool::LaravelCli) {
                 assert!(t.accepts_external(), "{t:?} should accept an external copy");
             }
         }
@@ -1144,6 +1177,13 @@ mod tests {
     fn sha_for_asset_rejects_non_hex() {
         let body = "nothex  node-v1-darwin-arm64.tar.gz\n";
         assert_eq!(sha_for_asset(body, "node-v1-darwin-arm64.tar.gz"), None);
+    }
+
+    #[test]
+    fn sha_for_asset_skips_blank_lines() {
+        let hex = "a".repeat(64);
+        let body = format!("\n   \n{hex}  laravel.tar.xz\n\n");
+        assert_eq!(sha_for_asset(&body, "laravel.tar.xz"), Some(hex));
     }
 
     fn dirs_in(tmp: &std::path::Path) -> PlatformDirs {
@@ -1299,6 +1339,30 @@ mod tests {
         for name in ["ngrok", "zrok2"] {
             assert!(std::fs::symlink_metadata(bin.join(name)).is_err(), "{name}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reconcile_never_links_the_laravel_cli_or_touches_the_installer_shim() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        let yerd_bin = tmp.path().join("yerd");
+        std::fs::write(&yerd_bin, b"#!fake").unwrap();
+        let link = bin_dir(&dirs).join("laravel");
+        stage_and_swap(&dirs, Tool::LaravelCli, "0.5.0", |s| {
+            write_executable(s, "laravel", b"#!/bin/sh\n")
+        })
+        .unwrap();
+
+        reconcile_tool_shims(&dirs, &yerd_bin, None).unwrap();
+        assert!(std::fs::symlink_metadata(&link).is_err());
+
+        stage_and_swap(&dirs, Tool::Laravel, "installed", |_| Ok(())).unwrap();
+        reconcile_tool_shims(&dirs, &yerd_bin, None).unwrap();
+        assert_eq!(std::fs::read_link(&link).unwrap(), yerd_bin);
+        uninstall(&dirs, Tool::LaravelCli).unwrap();
+        reconcile_tool_shims(&dirs, &yerd_bin, None).unwrap();
+        assert_eq!(std::fs::read_link(&link).unwrap(), yerd_bin);
     }
 
     #[cfg(unix)]

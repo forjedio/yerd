@@ -24,7 +24,8 @@ export interface AddServiceRequest {
 /**
  * The one-step Add a service dialog: a tile per service type (installed engines
  * read "Added" and can't be picked), then the version, Laravel site, port and
- * Start with Yerd for the picked type. The add is one blocking daemon call with
+ * Start with Yerd for the picked type, plus its licence notice when the daemon
+ * sends one (MongoDB's SSPL line). The add is one blocking daemon call with
  * nothing to report until it finishes, so while `adding` the dialog stays open
  * with every control disabled and the view closes it when the call settles.
  */
@@ -277,6 +278,14 @@ const LABEL = "mb-1.5 block text-xs font-medium";
           </div>
           <Switch v-model="form.autostart" :disabled="adding" aria-label="Start with Yerd" />
         </div>
+
+        <p
+          v-if="selectedType.license_notice"
+          class="text-[11px] leading-relaxed text-muted-foreground"
+          data-testid="license-notice"
+        >
+          {{ selectedType.license_notice }}
+        </p>
       </div>
     </div>
 

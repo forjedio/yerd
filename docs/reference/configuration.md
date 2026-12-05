@@ -359,7 +359,7 @@ The `path` key is the parked site's document-root string, stored **byte-exact an
 ### `[services.<id>]`
 
 Installed services, one table per engine, keyed by its `id`
-(`mysql`, `mariadb`, `postgres`, `redis`, `meilisearch`, or `versitygw`). An unknown service id fails
+(`mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`, or `versitygw`). An unknown service id fails
 validation (`UnknownService`). See [Services & Databases](../guide/services).
 
 | Key         | TOML type      | Meaning                                            | Default |
@@ -398,8 +398,8 @@ empty. Setting one never restarts anything: it reaches the engine on the next
 start/restart, exactly like `port`.
 
 Only the config-backed engines accept overrides - `mysql`, `mariadb`,
-`postgres`, and `redis`. Meilisearch and Reverb are argv/env driven, so they have
-no config file to override and keep none.
+`postgres`, and `redis`. Meilisearch, MongoDB and Reverb are argv/env driven, so
+they have no config file to override and keep none.
 
 Names must start with a letter or `_` and use only letters, digits, `.`, `_`,
 `-`. Values are ≤ 512 bytes with no control characters, `;`, or `#` (and, outside
@@ -427,7 +427,7 @@ maxmemory-policy = "allkeys-lru"
 Like `[php.directives]`, a hand-edited invalid or reserved entry here never fails
 the load - it is silently dropped while its valid siblings survive, so a bad edit
 can't stop the daemon. An overrides table under a service that accepts none
-(`meilisearch`, `versitygw`, `reverb:<site>`) is inert rather than fatal. Setting a value
+(`meilisearch`, `mongodb`, `versitygw`, `reverb:<site>`) is inert rather than fatal. Setting a value
 through the CLI or desktop app still validates strictly, and refuses a reserved
 directive with a hint naming the command that manages it.
 :::
@@ -1069,7 +1069,7 @@ secure = true
 web_root = "public"
 
 # Installed services, one table per engine.
-# Known ids: mysql, mariadb, postgres, redis, meilisearch, versitygw. Usually managed via `yerd service`.
+# Known ids: mysql, mariadb, postgres, mongodb, redis, meilisearch, versitygw. Usually managed via `yerd service`.
 [services.redis]
 version = "8"
 port = 6379

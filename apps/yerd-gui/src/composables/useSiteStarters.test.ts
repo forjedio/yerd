@@ -20,7 +20,7 @@ vi.mock("@/composables/useToast", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }));
 
-import { preferredPhp, useComposerStarter } from "./useSiteStarters";
+import { isLaravelStarter, preferredPhp, useComposerStarter } from "./useSiteStarters";
 import { useToolPrereqs } from "./useToolPrereqs";
 import type { ComposerFramework, ToolStatus } from "@/ipc/types";
 
@@ -133,5 +133,17 @@ describe("useComposerStarter", () => {
   it("has no options to validate", async () => {
     const { starter } = await setup("slim", ["8.4"]);
     expect(starter.optionsValid).toBe(true);
+  });
+});
+
+describe("isLaravelStarter", () => {
+  it.each([
+    ["laravel", true],
+    ["laravel_rust", true],
+    ["laravel_go", true],
+    ["wordpress", false],
+    ["slim", false],
+  ] as const)("%s is %s", (id, want) => {
+    expect(isLaravelStarter(id)).toBe(want);
   });
 });
