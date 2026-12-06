@@ -487,7 +487,13 @@ pub async fn change_service_version(
 /// With `purge`, a type that
 /// [`uses_root_credentials`](ServiceDefinition::uses_root_credentials) also
 /// loses its stored credentials file, so a purged reinstall gets fresh keys. A
-/// plain uninstall keeps the file beside the retained datadir.
+/// plain uninstall keeps the file beside the retained datadir. A purge is
+/// refused, before anything is stopped or removed, while another installed
+/// version still uses the same datadir; a purge holds the install lock from
+/// that check through the delete so a concurrent install can't slip in
+/// between. The running instance is stopped only when it runs the version
+/// being removed (or, on a purge, shares its datadir), so uninstalling an idle
+/// version leaves the live one serving.
 pub async fn uninstall_service(
     service_id: &str,
     version: &str,
@@ -502,15 +508,48 @@ pub async fn uninstall_service(
         Ok(v) => v,
         Err(e) => return service_error_response(&e),
     };
-    let _ = state.service_manager.lock().await.stop(def.id()).await;
-    match service_install::uninstall(
+    let _install_guard = if purge {
+        let guard = service_install::install_lock().await;
+        if let Err(e) = service_install::check_purge_exclusive(
+            def.id(),
+            def.server_binary(),
+            def.datadir_scope(),
+            &version,
+            &state.dirs,
+        ) {
+            return service_error_response(&e);
+        }
+        Some(guard)
+    } else {
+        None
+    };
+    let mut mgr = state.service_manager.lock().await;
+    let running = mgr
+        .snapshots()
+        .into_iter()
+        .find(|s| s.service == def.id())
+        .map(|s| {
+            let installed = match (&s.version, def.server_binary()) {
+                (Some(v), Some(binary)) => {
+                    svc_version::server_path(&state.dirs, def.id(), binary, v).is_file()
+                }
+                _ => false,
+            };
+            (s.version, installed)
+        });
+    if uninstall_stops_instance(running.as_ref(), &version, purge) {
+        let _ = mgr.stop(def.id()).await;
+    }
+    let outcome = service_install::uninstall(
         def.id(),
         def.server_binary(),
         def.datadir_scope(),
         &version,
         &state.dirs,
         purge,
-    ) {
+    );
+    drop(mgr);
+    match outcome {
         Ok(retained) => {
             if let Some(path) = retained {
                 tracing::info!(service = def.id(), datadir = %path.display(),
@@ -525,6 +564,27 @@ pub async fn uninstall_service(
             Response::Ok
         }
         Err(e) => service_error_response(&e),
+    }
+}
+
+/// Whether uninstalling `target` must stop the supervised instance. `running` is
+/// `None` with no instance, else the instance's version and whether that
+/// version is still installed. An instance of unknown version is stopped to be
+/// safe. Versions match ignoring ASCII case, because on a case-insensitive
+/// filesystem (default macOS) both labels name the same install dir. A purge
+/// also stops an instance whose install has gone: the purge check can't see
+/// it, so its datadir may be the one being deleted.
+fn uninstall_stops_instance(
+    running: Option<&(Option<ServiceVersion>, bool)>,
+    target: &ServiceVersion,
+    purge: bool,
+) -> bool {
+    match running {
+        None => false,
+        Some((None, _)) => true,
+        Some((Some(version), installed)) => {
+            version.as_str().eq_ignore_ascii_case(target.as_str()) || (purge && !installed)
+        }
     }
 }
 
@@ -1558,7 +1618,8 @@ fn service_error_code(e: &ServiceError) -> ErrorCode {
         ServiceError::VersionNotInstalled { .. } => ErrorCode::NotFound,
         ServiceError::VersionUnavailable { .. }
         | ServiceError::UnsupportedPlatform { .. }
-        | ServiceError::Unsupported { .. } => ErrorCode::InvalidPath,
+        | ServiceError::Unsupported { .. }
+        | ServiceError::DatadirShared { .. } => ErrorCode::InvalidPath,
         _ => ErrorCode::Internal,
     }
 }
@@ -2104,6 +2165,79 @@ mod tests {
         assert!(!install.exists());
         assert!(!datadir.exists());
         assert!(!creds.exists());
+    }
+
+    #[tokio::test]
+    async fn uninstall_versitygw_purge_is_refused_while_another_version_is_installed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let (install, datadir, creds) = stage_versitygw(&state.dirs);
+        install_fake(&state.dirs, "versitygw", "1.8.0");
+        match uninstall_service("versitygw", "1.7.0", true, &state).await {
+            Response::Error { code, message } => {
+                assert_eq!(code, ErrorCode::InvalidPath);
+                assert!(message.contains("1.8.0"), "{message}");
+                assert!(message.contains("without deleting its data"), "{message}");
+            }
+            other => panic!("expected refusal, got {other:?}"),
+        }
+        assert!(install.is_dir());
+        assert!(datadir.join("media").is_dir());
+        assert!(creds.is_file());
+    }
+
+    type StopCase<'a> = (Option<(Option<&'a str>, bool)>, &'a str, bool, bool);
+
+    #[test]
+    fn uninstall_stops_only_the_instance_running_the_target() {
+        let v = |s: &str| s.parse::<ServiceVersion>().unwrap();
+        let cases: &[StopCase] = &[
+            (None, "17.2", false, false),
+            (None, "17.2", true, false),
+            (Some((None, true)), "17.2", false, true),
+            (Some((Some("17.2"), true)), "17.2", false, true),
+            (Some((Some("17-full"), true)), "17-FULL", false, true),
+            (Some((Some("17.5"), true)), "17.2", false, false),
+            (Some((Some("17.5"), true)), "17.2", true, false),
+            (Some((Some("17-full"), true)), "17", false, false),
+            (Some((Some("17.5"), false)), "17.2", false, false),
+            (Some((Some("17.5"), false)), "17.2", true, true),
+        ];
+        for (running, target, purge, want) in cases {
+            let running = running.map(|(r, installed)| (r.map(v), installed));
+            assert_eq!(
+                uninstall_stops_instance(running.as_ref(), &v(target), *purge),
+                *want,
+                "{running:?} {target} purge {purge}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn purge_waits_for_an_install_in_progress() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let (install, datadir, _) = stage_versitygw(&state.dirs);
+        let guard = service_install::install_lock().await;
+        let uninstall = uninstall_service("versitygw", "1.7.0", true, &state);
+        tokio::pin!(uninstall);
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), &mut uninstall)
+                .await
+                .is_err()
+        );
+        assert!(install.is_dir());
+        install_fake(&state.dirs, "versitygw", "1.8.0");
+        drop(guard);
+        match uninstall.await {
+            Response::Error { code, message } => {
+                assert_eq!(code, ErrorCode::InvalidPath);
+                assert!(message.contains("1.8.0"), "{message}");
+            }
+            other => panic!("expected refusal, got {other:?}"),
+        }
+        assert!(install.is_dir());
+        assert!(datadir.join("media").is_dir());
     }
 
     #[tokio::test]

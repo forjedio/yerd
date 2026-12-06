@@ -31,7 +31,7 @@ yerd service available    # what you could install
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Download and install a service build, then start and enable it. | `yerd service install redis 8` |
 | `yerd service change-version <SVC> <VERSION>` | Switch an installed service to a different version. The data directory is kept, except across PostgreSQL majors and MongoDB release lines: each PostgreSQL major and each MongoDB release line (`8.0`, `8.2`) has its own, so a new one starts empty and the old one stays on disk for switching back (the CLI prints a note when a MongoDB switch crosses release lines). Engines can't open data written by a newer version, so don't downgrade MySQL, MariaDB or PostgreSQL. | `yerd service change-version postgres 16.2` |
-| `yerd service uninstall <SVC> <VERSION> [--purge]` | Remove an installed version. Add `--purge` to also delete the engine's stored data (destructive). | `yerd service uninstall mysql 8.4 --purge` |
+| `yerd service uninstall <SVC> <VERSION> [--purge]` | Remove an installed version. Add `--purge` to also delete the engine's stored data (destructive); the purge is refused, with nothing changed, while another installed version still uses the same data directory. | `yerd service uninstall mysql 8.4 --purge` |
 
 ```sh
 yerd service install redis 8           # install + start + enable
@@ -44,7 +44,9 @@ yerd service uninstall redis 8 --purge # remove binaries AND data
 Without `--purge`, uninstalling keeps the data directory so a later reinstall
 picks up where you left off. With `--purge` the engine's stored data is deleted -
 there is no undo. For `versitygw`, `--purge` also deletes the generated access
-keys, so a reinstall gets new ones.
+keys, so a reinstall gets new ones. A purge is refused, with nothing changed,
+while another installed version of the service still uses the same data
+directory; uninstall that version first, or uninstall without `--purge`.
 :::
 
 ::: info MongoDB comes from MongoDB, under the SSPL

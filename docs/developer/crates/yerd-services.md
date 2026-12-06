@@ -326,7 +326,8 @@ crate over IPC:
 - **`bin/yerdd/src/services.rs`** handles `ListServices`, `AvailableServices`
   (downloads the listing on demand), `InstallService` (download + unpack, then
   start), `ChangeServiceVersion` (install → restart → remove old,
-  keeping the datadir), `UninstallService` (optional `--purge` deletes data),
+  keeping the datadir), `UninstallService` (optional `--purge` deletes data, refused with
+  `DatadirShared` while another installed version uses the same datadir),
   `StartService` / `StopService` (toggle the status-only `enabled` flag; boot
   auto-start keys on installed versions, not this flag), `RestartService`,
   `SetServicePort`, and `ServiceLogs`. The per-service status reports
@@ -349,8 +350,10 @@ See [IPC Protocol](../ipc-protocol) for the full service/database message set.
 `DiscoveryIo`, `Init`, `Spawn`, `ConfigWrite`, `HealthCheckTimedOut`,
 `PermanentFailure`, `PortInUse`, `Bind`, `Kill`, `VersionUnavailable`,
 `UnsupportedPlatform`, `ListingParse`, `UnsupportedListingSchema`,
-`Download(DownloadError)`, `Extract`, and `Integrity` (a downloaded archive's
-SHA-256 doesn't match the one its feed published; MongoDB only).
+`Download(DownloadError)`, `Extract`, `Integrity` (a downloaded archive's
+SHA-256 doesn't match the one its feed published; MongoDB only), `Credentials`,
+and `DatadirShared` (a purge refused because another installed version still
+uses the same datadir).
 
 ::: tip Engine availability is a distribution question, not a code one
 All four engines are implemented end-to-end - supervision, init, config rendering,

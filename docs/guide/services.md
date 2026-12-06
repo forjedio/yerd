@@ -267,7 +267,9 @@ In the desktop app, the S3 inspector holds three cards:
 removes the binary and keeps your buckets and access keys, so reinstalling picks
 both back up. `--purge` (*Also delete the stored buckets* in the app) also
 deletes every bucket and the `credentials` file; the next install generates new
-keys, so update any `.env` that used the old ones.
+keys, so update any `.env` that used the old ones. If another installed version
+of versitygw still uses the same buckets, the purge is refused and nothing is
+removed.
 
 ::: info Filesystem requirements
 The POSIX backend stores object metadata in extended attributes, so the data
@@ -619,7 +621,9 @@ release lines or touch `featureCompatibilityVersion`; use `mongodump` and
 across. A newer patch of the same line keeps the data.
 
 `yerd service uninstall mongodb <version>` keeps the data directory;
-`--purge` deletes that release line's data directory.
+`--purge` deletes that release line's data directory, unless another installed
+version of the same release line still uses it, in which case the purge is
+refused and nothing is removed.
 
 MongoDB has no SQL databases, so the `yerd db` commands and the desktop app's
 **Databases** card don't apply to it: MongoDB creates a database the first time
@@ -711,8 +715,10 @@ be *used*. The base build still starts against the shared datadir and your regul
 tables are fine, but queries that touch PostGIS types or functions only work while
 `full` is running - so enable `full` before you start using PostGIS.
 
-Uninstalling with `--purge` deletes the shared datadir, so `yerd service uninstall
-postgres <label> --purge` removes the databases for **both** flavours of that major.
+Because both flavours share the datadir, `yerd service uninstall postgres <label>
+--purge` is refused while the other flavour (or another version of that major) is
+still installed, so its databases are never deleted from under it. Uninstall the
+other one first, or uninstall without `--purge` to keep the data.
 
 ::: warning `full` is GPL-encumbered
 The base build stays **100% PostgreSQL License** (permissive). The `full` build
