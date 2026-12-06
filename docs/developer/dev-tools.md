@@ -118,10 +118,16 @@ shared helpers in `mod.rs`:
   `.version` marker, remove any existing `{data}/tools/<id>`, then atomic
   `rename`. So a reinstall/update replaces in place and always leaves exactly one
   versioned child (keeping `extract_root_dir`'s invariant true across updates).
-- **Trust boundary.** The tar/zip unpackers validate member *names* against
-  traversal (`yerd_php::is_safe_member`) and preserve symlinks (Node needs its
-  internal `bin/npm → ../lib/node_modules/npm/bin/npm-cli.js` links); the sha256
-  verification before unpack is the integrity boundary.
+- **Trust boundary.** Node, pnpm and Go unpack through `tools::unpack_tar_gz`,
+  which wraps the daemon's shared `service_install::extract_tar_gz`. Use it for
+  any new full-tree tar tool. It keeps every member inside the staging dir:
+  names can't traverse (`yerd_php::is_safe_member`), nothing is written through
+  a symlink, symlink targets must stay in the tree
+  (`yerd_php::is_safe_link_target`), and hard links must name a regular file
+  already extracted there. In-tree symlinks are kept (Node needs its internal
+  `bin/npm → ../lib/node_modules/npm/bin/npm-cli.js` links). The zip unpacker
+  (Bun) validates names and never creates links. The sha256 verification
+  before unpack is the integrity boundary.
 
 The `reqwest`-backed `ReqwestDownloader` (from `php_install`) is reused; it sets
 a `User-Agent` (the GitHub API used for Bun rejects requests without one).
@@ -133,7 +139,7 @@ a `User-Agent` (the GitHub API used for Bun rejects requests without one).
 | `composer.rs` | `getcomposer.org/versions` → newest stable the installed PHP can run (honours each entry's `min-php` `PHP_VERSION_ID`) | `…/download/<ver>/composer.phar` | `composer.phar.sha256sum` (single line) | `{data}/tools/composer/composer.phar` |
 | `node.rs` | `nodejs.org/dist/index.json` → first entry with a string `lts` (newest LTS) | `node-<ver>-<os>-<arch>.tar.gz` | per-release `SHASUMS256.txt` | unpacked tree under a versioned dir |
 | `bun.rs` | GitHub `releases/latest` → `tag_name` (`bun-v…`) | `bun-<os>-<arch>.zip` (plain, non-baseline) | per-release `SHASUMS256.txt` | `bun-<os>-<arch>/bun` |
-| `pnpm.rs` | GitHub `releases/latest` → `tag_name` (`v…`) | `pnpm-<os>-<arch>.tar.gz` (glibc, non-musl; unpacked with `unpack_in` for its hard-link members) | the release API's per-asset `digest` | `pnpm-<os>-<arch>/{pnpm,pnpx,dist}` |
+| `pnpm.rs` | GitHub `releases/latest` → `tag_name` (`v…`) | `pnpm-<os>-<arch>.tar.gz` (glibc, non-musl; its hard-link members are resolved inside the install) | the release API's per-asset `digest` | `pnpm-<os>-<arch>/{pnpm,pnpx,dist}` |
 | `cloudflared.rs` | GitHub `releases/latest` JSON → `tag_name` (`YYYY.M.N`) | `cloudflared-linux-<amd64\|arm64>` (bare binary) or `cloudflared-darwin-<amd64\|arm64>.tgz` | a compiled-in pinned hash when present, else the release API's per-asset `digest`; fail-closed, and the asset URL must be on a trusted GitHub host | `{data}/tools/cloudflared/cloudflared` |
 | `ngrok.rs` | ngrok's official download archive page (`ngrok_archive`, HTML) → first `<h2>Version X.Y.Z` | `ngrok-v3-<ver>-<darwin\|linux>-<amd64\|arm64>.tar.gz` from `bin.ngrok.com`, single `ngrok` member | the SHA256 listed beside that link in the newest release block; fail-closed, and the link must be `https` on exactly `bin.ngrok.com` | `{data}/tools/ngrok/ngrok` |
 | `zrok.rs` | GitHub `/releases?per_page=30` → highest stable `v2.x.y` tag (not `releases/latest`: v1 maintenance releases interleave) | `zrok_<ver>_<darwin\|linux>_<amd64\|arm64>.tar.gz`, single `zrok2` member | the release API's per-asset `digest`; fail-closed | `{data}/tools/zrok/zrok2` |

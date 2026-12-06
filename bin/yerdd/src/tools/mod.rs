@@ -647,6 +647,15 @@ pub(crate) fn valid_tag(tag: &str) -> bool {
         && !rest.contains("..")
 }
 
+/// Unpack a tool's full `.tar.gz` tree into `dest` with the containment
+/// guarantees of [`crate::service_install::extract_tar_gz`]: in-tree symlinks
+/// (Node's `npm`/`npx`) and hard links (pnpm) are kept, anything that would
+/// reach outside `dest` is refused. `label` names the archive in errors.
+pub(crate) fn unpack_tar_gz(gz_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolError> {
+    crate::service_install::extract_tar_gz(gz_bytes, dest, label, &|p| Some(p.to_path_buf()))
+        .map_err(|e| ToolError::Unpack(e.to_string()))
+}
+
 /// The bytes of the regular file named exactly `member` at the root of a
 /// `.tar.gz` (no directory component, no `./` prefix). Symlinks, directories,
 /// and same-named files in subdirectories are skipped, so the result is always

@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicU64;
 use serde::Deserialize;
 use yerd_core::node::{IndexRelease, MajorLine};
 
-use yerd_php::{current_os_arch, is_safe_member, Arch, Downloader, Os};
+use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
 use yerd_platform::node::InstalledNode;
@@ -189,7 +189,7 @@ pub(crate) async fn install_release(
         &yerd_platform::node::versions_dir(dirs).join(&exact),
         &exact,
         |staging| {
-            unpack_tar_gz(&bytes, staging, &asset)?;
+            super::unpack_tar_gz(&bytes, staging, &asset)?;
             let bin = super::extract_root_dir(staging)?.join("bin");
             if ["node", "npm", "npx"]
                 .iter()
@@ -334,38 +334,6 @@ pub(crate) fn shim_links(dirs: &PlatformDirs, configured: Option<&str>) -> Vec<(
         .collect()
 }
 
-/// Safely unpack a Node `.tar.gz` full tree into `dest`, preserving permissions
-/// and the internal npm/npx symlinks. Member *names* are validated against
-/// traversal; the sha256 verification above is the integrity boundary.
-fn unpack_tar_gz(gz_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolError> {
-    let decoder = flate2::read::GzDecoder::new(gz_bytes);
-    let mut archive = tar::Archive::new(decoder);
-    archive.set_preserve_permissions(true);
-    let entries = archive
-        .entries()
-        .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
-    for entry in entries {
-        let mut entry = entry.map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
-        let path = entry
-            .path()
-            .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?
-            .into_owned();
-        let name = path.to_string_lossy().into_owned();
-        if !is_safe_member(&name) {
-            return Err(ToolError::Unpack(format!("unsafe archive member {name:?}")));
-        }
-        let out = dest.join(&path);
-        if let Some(parent) = out.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| ToolError::Unpack(format!("{}: {e}", parent.display())))?;
-        }
-        entry
-            .unpack(&out)
-            .map_err(|e| ToolError::Unpack(format!("{name}: {e}")))?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
@@ -411,6 +379,44 @@ mod tests {
                 .unwrap();
         }
         tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unpack_keeps_npm_symlinks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut tar = tar::Builder::new(Vec::new());
+        let mut file = tar::Header::new_gnu();
+        file.set_mode(0o644);
+        file.set_size(3);
+        file.set_cksum();
+        tar.append_data(
+            &mut file,
+            "node-v1/lib/node_modules/npm/bin/npm-cli.js",
+            &b"cli"[..],
+        )
+        .unwrap();
+        let mut link = tar::Header::new_gnu();
+        link.set_entry_type(tar::EntryType::Symlink);
+        link.set_mode(0o777);
+        link.set_size(0);
+        tar.append_link(
+            &mut link,
+            "node-v1/bin/npm",
+            "../lib/node_modules/npm/bin/npm-cli.js",
+        )
+        .unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut gz, &tar.into_inner().unwrap()).unwrap();
+
+        super::super::unpack_tar_gz(&gz.finish().unwrap(), tmp.path(), "node.tar.gz").unwrap();
+
+        let npm = tmp.path().join("node-v1/bin/npm");
+        assert_eq!(
+            std::fs::read_link(&npm).unwrap(),
+            Path::new("../lib/node_modules/npm/bin/npm-cli.js")
+        );
+        assert_eq!(std::fs::read(&npm).unwrap(), b"cli");
     }
 
     #[async_trait::async_trait]

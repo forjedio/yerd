@@ -270,7 +270,7 @@ fn verify_and_place(
 ) -> Result<(), ToolError> {
     verify_sha256(bytes, want_sha, filename)?;
     stage_and_swap(dirs, Tool::Go, version, |staging| {
-        super::pnpm::unpack_tar_gz(bytes, staging, filename)?;
+        super::unpack_tar_gz(bytes, staging, filename)?;
         let bin = staging.join("go").join("bin");
         for name in ["go", "gofmt"] {
             if !bin.join(name).is_file() {
