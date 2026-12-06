@@ -97,7 +97,8 @@ pub(crate) async fn install(
     let server_bytes = fetch_verified(dl, &server).await?;
     let (shell, shell_bytes) = fetch_first_verified(dl, &shells).await?;
 
-    place_install(SERVICE_ID, version, dirs, |staging| {
+    let guard = crate::service_install::install_lock().await;
+    place_install(&guard, SERVICE_ID, version, dirs, |staging| {
         unpack(&server_bytes, &server, staging, mongodb::keep_server_member)?;
         unpack(&shell_bytes, shell, staging, mongodb::keep_shell_member)?;
         require_file(staging, "bin/mongod", &server.url)?;

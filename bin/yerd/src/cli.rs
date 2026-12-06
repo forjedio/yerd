@@ -1013,7 +1013,8 @@ pub enum ServiceAction {
         service: String,
         /// Version to remove.
         version: String,
-        /// Also delete the engine's stored data (destructive).
+        /// Also delete the engine's stored data (destructive). Refused while
+        /// another installed version still uses the same data directory.
         #[arg(long)]
         purge: bool,
     },

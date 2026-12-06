@@ -46,6 +46,24 @@ pub enum ServiceError {
         source: io::Error,
     },
 
+    /// A purge was refused because other installed versions still use the
+    /// same datadir, so deleting it would destroy their data.
+    #[error(
+        "not deleting the data for {service} {version}: {} is also used by installed version(s) {}. Uninstall {version} without deleting its data, or uninstall those versions first",
+        datadir.display(),
+        join_versions(others)
+    )]
+    DatadirShared {
+        /// The service being uninstalled.
+        service: String,
+        /// The version whose purge was refused.
+        version: ServiceVersion,
+        /// The shared datadir that was left in place.
+        datadir: PathBuf,
+        /// The other installed versions using `datadir`.
+        others: Vec<ServiceVersion>,
+    },
+
     /// One-time datadir initialisation failed (initdb / `--initialize` / etc.).
     #[error("initialise {service} datadir at {}: {detail}", datadir.display())]
     Init {
@@ -198,4 +216,12 @@ pub enum ServiceError {
         /// Human-readable detail (expected and actual digests).
         detail: String,
     },
+}
+
+fn join_versions(versions: &[ServiceVersion]) -> String {
+    versions
+        .iter()
+        .map(ServiceVersion::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
 }

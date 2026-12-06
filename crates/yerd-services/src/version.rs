@@ -217,13 +217,32 @@ pub fn datadir(
     scope: DatadirScope,
     version: &ServiceVersion,
 ) -> PathBuf {
-    let root = service_root(dirs, service_id);
+    service_root(dirs, service_id).join(datadir_name(scope, version))
+}
+
+fn datadir_name(scope: DatadirScope, version: &ServiceVersion) -> String {
     match scope {
-        DatadirScope::Shared => root.join("data"),
-        DatadirScope::Major => root.join(format!("data-{}", version.major())),
-        DatadirScope::Version => root.join(format!("data-{}", version.as_str())),
-        DatadirScope::ReleaseLine => root.join(format!("data-{}", version.release_line())),
+        DatadirScope::Shared => "data".to_owned(),
+        DatadirScope::Major => format!("data-{}", version.major()),
+        DatadirScope::Version => format!("data-{}", version.as_str()),
+        DatadirScope::ReleaseLine => format!("data-{}", version.release_line()),
     }
+}
+
+/// The versions in `installed`, other than `target`, whose datadir under
+/// `scope` is the same directory as `target`'s, in `installed` order.
+#[must_use]
+pub fn versions_sharing_datadir(
+    scope: DatadirScope,
+    target: &ServiceVersion,
+    installed: &[ServiceVersion],
+) -> Vec<ServiceVersion> {
+    let target_name = datadir_name(scope, target);
+    installed
+        .iter()
+        .filter(|v| *v != target && datadir_name(scope, v) == target_name)
+        .cloned()
+        .collect()
 }
 
 /// The rendered config-file path: `state/services/<id>/<id>.conf`.
@@ -328,6 +347,41 @@ pub fn socket_path(dirs: &PlatformDirs, service_id: &str) -> PathBuf {
         .join(format!("{service_id}.sock"))
 }
 
+/// The installed versions of one service, sorted: the version dirs under
+/// `data/services/<service_id>/` that contain `bin/<server_binary>`. A missing
+/// service root yields an empty list; other I/O errors propagate as
+/// [`ServiceError::DiscoveryIo`].
+pub fn installed_versions(
+    dirs: &PlatformDirs,
+    service_id: &str,
+    server_binary: &str,
+) -> Result<Vec<ServiceVersion>, ServiceError> {
+    let root = service_root(dirs, service_id);
+    let entries = match std::fs::read_dir(&root) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(ServiceError::DiscoveryIo { dir: root, source }),
+    };
+    let mut versions = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|source| ServiceError::DiscoveryIo {
+            dir: root.clone(),
+            source,
+        })?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Ok(version) = ServiceVersion::from_str(&name) else {
+            continue;
+        };
+        if server_path(dirs, service_id, server_binary, &version).is_file() {
+            versions.push(version);
+        }
+    }
+    versions.sort();
+    Ok(versions)
+}
+
 /// Discover every installed `(service id, version)` by scanning
 /// `data/services/<id>/` for version dirs that actually contain the server
 /// binary. Only versioned types in `registry` are scanned. A missing services
@@ -345,32 +399,9 @@ pub fn discover_installed(
         let Some(server_binary) = def.server_binary() else {
             continue;
         };
-        let id = def.id();
-        let root = service_root(dirs, id);
-        let entries = match std::fs::read_dir(&root) {
-            Ok(e) => e,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(source) => return Err(ServiceError::DiscoveryIo { dir: root, source }),
-        };
-        let mut versions = Vec::new();
-        for entry in entries {
-            let entry = entry.map_err(|source| ServiceError::DiscoveryIo {
-                dir: root.clone(),
-                source,
-            })?;
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            let Ok(version) = ServiceVersion::from_str(&name) else {
-                continue;
-            };
-            if server_path(dirs, id, server_binary, &version).is_file() {
-                versions.push(version);
-            }
-        }
+        let versions = installed_versions(dirs, def.id(), server_binary)?;
         if !versions.is_empty() {
-            versions.sort();
-            out.insert(id.to_owned(), versions);
+            out.insert(def.id().to_owned(), versions);
         }
     }
     Ok(out)
@@ -532,6 +563,44 @@ mod tests {
                 ServiceVersion::from_str(label).unwrap().release_line(),
                 want,
                 "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn versions_sharing_datadir_per_scope() {
+        let v = |s: &str| ServiceVersion::from_str(s).unwrap();
+        let vs = |l: &[&str]| l.iter().map(|s| v(s)).collect::<Vec<_>>();
+        let cases: &[(DatadirScope, &str, &[&str], &[&str])] = &[
+            (
+                DatadirScope::Major,
+                "17.2",
+                &["16.4", "17.2", "17.5"],
+                &["17.5"],
+            ),
+            (
+                DatadirScope::Major,
+                "17.5",
+                &["17-full", "17.5"],
+                &["17-full"],
+            ),
+            (DatadirScope::Major, "17.2", &["17.2"], &[]),
+            (DatadirScope::Major, "17.2", &["17.5"], &["17.5"]),
+            (DatadirScope::Major, "17.2", &["16.4", "17.2"], &[]),
+            (
+                DatadirScope::ReleaseLine,
+                "8.0.38",
+                &["8.0.38", "8.0.40", "8.2.1"],
+                &["8.0.40"],
+            ),
+            (DatadirScope::Shared, "8.0", &["8.0", "8.4"], &["8.4"]),
+            (DatadirScope::Version, "1.11", &["1.11", "1.12"], &[]),
+        ];
+        for (scope, target, installed, want) in cases {
+            assert_eq!(
+                versions_sharing_datadir(*scope, &v(target), &vs(installed)),
+                vs(want),
+                "{scope:?} {target} in {installed:?}"
             );
         }
     }

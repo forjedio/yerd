@@ -22,6 +22,24 @@ use yerd_services::{
     ServiceError, ServiceRegistry, ServiceVersion,
 };
 
+/// Serialises placing a new install against a purge's check-then-delete, so a
+/// version that lands mid-purge can never lose a datadir it shares.
+static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Proof that the caller holds the service install lock. [`place_install`]
+/// demands one, so no install can land without taking the lock.
+pub(crate) struct InstallGuard {
+    _held: tokio::sync::MutexGuard<'static, ()>,
+}
+
+/// Take the service install lock. Every install holds it while placing its
+/// files, and a purge holds it from the sharing check through the delete.
+pub(crate) async fn install_lock() -> InstallGuard {
+    InstallGuard {
+        _held: INSTALL_LOCK.lock().await,
+    }
+}
+
 /// Install `service_id` at `version` into `data/services/<id>/<version>/`.
 ///
 /// Resolves the artifact from yerd's services listing, downloads the `.tar.gz`,
@@ -60,7 +78,8 @@ pub async fn install(
     let artifact = resolve_from_listing(&listing, service_id, version, os, arch)?;
     let bytes = dl.download(&artifact.url).await?;
 
-    place_install(service_id, version, dirs, |staging| {
+    let guard = install_lock().await;
+    place_install(&guard, service_id, version, dirs, |staging| {
         extract_tar_gz(&bytes, staging, &artifact.url, &|name| {
             Some(name.to_path_buf())
         })?;
@@ -72,8 +91,10 @@ pub async fn install(
 /// Fill a fresh staging dir with `fill`, then atomically swap it into
 /// `data/services/<id>/<version>/`, replacing any previous install. On any
 /// failure the staging dir is removed and an existing install is left as it
-/// was (unless the failure is in removing that install).
+/// was (unless the failure is in removing that install). `_installing` ties the
+/// placement to the held [`install_lock`].
 pub(crate) fn place_install(
+    _installing: &InstallGuard,
     service_id: &str,
     version: &ServiceVersion,
     dirs: &PlatformDirs,
@@ -145,6 +166,32 @@ pub fn uninstall(
     } else {
         Ok(datadir.exists().then_some(datadir))
     }
+}
+
+/// Refuse a purge of `version` while another installed version of `service_id`
+/// maps to the same datadir. Only this service's root is scanned, and a scan
+/// error is returned as-is, so the check fails closed on this destructive path.
+pub fn check_purge_exclusive(
+    service_id: &str,
+    server_binary: Option<&str>,
+    datadir_scope: DatadirScope,
+    version: &ServiceVersion,
+    dirs: &PlatformDirs,
+) -> Result<(), ServiceError> {
+    let installed = match server_binary {
+        Some(binary) => version::installed_versions(dirs, service_id, binary)?,
+        None => Vec::new(),
+    };
+    let others = version::versions_sharing_datadir(datadir_scope, version, &installed);
+    if others.is_empty() {
+        return Ok(());
+    }
+    Err(ServiceError::DatadirShared {
+        service: service_id.to_owned(),
+        version: version.clone(),
+        datadir: version::datadir(dirs, service_id, datadir_scope, version),
+        others,
+    })
 }
 
 /// Delete only exact-version datadirs under this service root. Install dirs,
@@ -486,13 +533,14 @@ mod tests {
         assert_eq!(seen.into_inner(), vec![raw.to_vec()]);
     }
 
-    #[test]
-    fn place_install_removes_staging_when_fill_fails() {
+    #[tokio::test]
+    async fn place_install_removes_staging_when_fill_fails() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
         let v: ServiceVersion = "8.0".parse().unwrap();
+        let guard = install_lock().await;
 
-        let err = place_install("mongodb", &v, &dirs, |staging| {
+        let err = place_install(&guard, "mongodb", &v, &dirs, |staging| {
             std::fs::write(staging.join("partial"), b"x").unwrap();
             Err(extract_msg("x", "boom".to_owned()))
         });
@@ -500,6 +548,74 @@ mod tests {
         assert!(err.is_err());
         let root = version::service_root(&dirs, "mongodb");
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn purge_check_refuses_postgres_major_shared_with_another_install() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        fake_install(&dirs, "postgres", "postgres", "17.2");
+        fake_install(&dirs, "postgres", "postgres", "17.5");
+        let root = version::service_root(&dirs, "postgres");
+        std::fs::create_dir_all(root.join("data-17")).unwrap();
+        std::fs::write(root.join("data-17/PG_VERSION"), b"17").unwrap();
+
+        let res = check_purge_exclusive(
+            "postgres",
+            Some("postgres"),
+            DatadirScope::Major,
+            &"17.2".parse().unwrap(),
+            &dirs,
+        );
+
+        assert!(matches!(
+            &res,
+            Err(ServiceError::DatadirShared { others, datadir, .. })
+                if others.iter().map(ServiceVersion::as_str).eq(["17.5"])
+                    && *datadir == root.join("data-17")
+        ));
+        let msg = res.unwrap_err().to_string();
+        assert!(msg.contains("17.5") && msg.contains("uninstall"), "{msg}");
+        assert!(root.join("17.2/bin/postgres").is_file());
+        assert!(root.join("data-17/PG_VERSION").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn purge_check_allows_postgres_major_no_other_install_uses() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        fake_install(&dirs, "postgres", "postgres", "17.2");
+        fake_install(&dirs, "postgres", "postgres", "16.4");
+
+        check_purge_exclusive(
+            "postgres",
+            Some("postgres"),
+            DatadirScope::Major,
+            &"17.2".parse().unwrap(),
+            &dirs,
+        )
+        .unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn purge_check_ignores_other_services() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        fake_install(&dirs, "postgres", "postgres", "17.2");
+        std::fs::write(version::service_root(&dirs, "mysql"), b"not a directory").unwrap();
+        assert!(version::discover_installed(&dirs, &ServiceRegistry::builtin()).is_err());
+
+        check_purge_exclusive(
+            "postgres",
+            Some("postgres"),
+            DatadirScope::Major,
+            &"17.2".parse().unwrap(),
+            &dirs,
+        )
+        .unwrap();
     }
 
     /// A release-line scoped uninstall keeps or purges only its own line's
