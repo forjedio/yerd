@@ -125,7 +125,10 @@ shared helpers in `mod.rs`:
   a symlink, symlink targets must stay in the tree
   (`yerd_php::is_safe_link_target`), and hard links must name a regular file
   already extracted there. In-tree symlinks are kept (Node needs its internal
-  `bin/npm → ../lib/node_modules/npm/bin/npm-cli.js` links). The zip unpacker
+  `bin/npm → ../lib/node_modules/npm/bin/npm-cli.js` links), but only when the
+  target's `..` all come first: a target with `..` after a normal component,
+  such as `../lib/../bin/tool-real`, is rejected and the whole archive fails to
+  unpack rather than keeping that link. The zip unpacker
   (Bun) validates names and never creates links. The sha256 verification
   before unpack is the integrity boundary.
 

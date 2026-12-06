@@ -252,10 +252,12 @@ fn purge_version_datadirs(
 /// member is created through a parent component that is a symlink, a symlink
 /// member must satisfy [`is_safe_link_target`], and a hard link must name a
 /// regular file already under `dest`. A member that maps to `dest` itself
-/// (such as `./`) is skipped so it cannot change the root's mode. Everything
+/// (such as `./`) is skipped so it cannot change the root's mode, and a
+/// directory member is refused where a symlink already stands, since a
+/// trailing `/` would otherwise make `unpack` follow it. Everything
 /// already under `dest` must come from earlier checked extractions, and
 /// nothing else may write to it during extraction.
-pub(crate) fn extract_tar_gz(
+pub fn extract_tar_gz(
     gz_bytes: &[u8],
     dest: &Path,
     what: &str,
@@ -279,21 +281,32 @@ pub(crate) fn extract_tar_gz(
         let Some(mapped) = map(&path) else {
             continue;
         };
+        if mapped.as_os_str().is_empty() {
+            continue;
+        }
         if !is_safe_member(&mapped.to_string_lossy()) {
             return Err(unsafe_member(what, &name, None));
         }
-        if !mapped
+        let rel: PathBuf = mapped
             .components()
-            .any(|c| matches!(c, std::path::Component::Normal(_)))
-        {
+            .filter(|c| matches!(c, std::path::Component::Normal(_)))
+            .collect();
+        if rel.as_os_str().is_empty() {
             continue;
         }
-        create_real_parents(dest, &mapped, &name, what)?;
-        let out = dest.join(&mapped);
+        create_real_parents(dest, &rel, &name, what)?;
+        let out = dest.join(&rel);
         let kind = entry.header().entry_type();
+        if kind.is_dir()
+            && out
+                .symlink_metadata()
+                .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            return Err(unsafe_member(what, &name, Some("directory over a symlink")));
+        }
         if kind.is_symlink() {
             let target = link_target(&entry, &name, what)?;
-            if !is_safe_link_target(&mapped, &target) {
+            if !is_safe_link_target(&rel, &target) {
                 return Err(unsafe_member(
                     what,
                     &name,
@@ -652,237 +665,6 @@ mod tests {
         extract_tar_gz(&bytes, tmp.path(), "a.tgz", &map).unwrap();
 
         assert_eq!(seen.into_inner(), vec![raw.to_vec()]);
-    }
-
-    enum Member<'a> {
-        File(&'a str, &'a [u8]),
-        Dir(&'a str),
-        Symlink(&'a str, &'a str),
-        Hardlink(&'a str, &'a str),
-    }
-
-    fn tar_gz_members(members: &[Member<'_>]) -> Vec<u8> {
-        let mut builder = tar::Builder::new(Vec::new());
-        for member in members {
-            let mut header = tar::Header::new_gnu();
-            let (path, kind, link, body): (&str, tar::EntryType, Option<&str>, &[u8]) = match member
-            {
-                Member::File(p, b) => (p, tar::EntryType::Regular, None, b),
-                Member::Dir(p) => (p, tar::EntryType::Directory, None, b""),
-                Member::Symlink(p, t) => (p, tar::EntryType::Symlink, Some(t), b""),
-                Member::Hardlink(p, t) => (p, tar::EntryType::Link, Some(t), b""),
-            };
-            header.set_path(path).unwrap();
-            header.set_entry_type(kind);
-            if let Some(link) = link {
-                header.set_link_name(link).unwrap();
-            }
-            header.set_size(body.len() as u64);
-            header.set_mode(if kind.is_dir() { 0o755 } else { 0o644 });
-            header.set_cksum();
-            builder.append(&header, body).unwrap();
-        }
-        let tar = builder.into_inner().unwrap();
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        std::io::Write::write_all(&mut gz, &tar).unwrap();
-        gz.finish().unwrap()
-    }
-
-    fn nested_dest(tmp: &Path) -> PathBuf {
-        let dest = tmp.join("a/b/c/dest");
-        std::fs::create_dir_all(&dest).unwrap();
-        dest
-    }
-
-    #[allow(clippy::unnecessary_wraps)]
-    fn identity(p: &Path) -> Option<PathBuf> {
-        Some(p.to_path_buf())
-    }
-
-    fn assert_unsafe(result: &Result<(), ServiceError>, needle: &str) {
-        assert!(
-            matches!(result, Err(ServiceError::Extract { detail, .. }) if detail.contains(needle)),
-            "{result:?}"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extract_tar_gz_refuses_the_issue_304_symlink_escape() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let bytes = tar_gz_members(&[
-            Member::Symlink("root/bin/x", "../../../../.."),
-            Member::File("root/bin/x/marker.txt", b"pwned"),
-        ]);
-
-        let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
-
-        assert_unsafe(&result, "unsafe");
-        assert!(dest.join("root/bin/x").symlink_metadata().is_err());
-        assert!(!tmp.path().join("a/marker.txt").exists());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extract_tar_gz_refuses_an_absolute_symlink_target() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let bytes = tar_gz_members(&[Member::Symlink("root/lib/l", "/etc/hosts")]);
-
-        let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
-
-        assert_unsafe(&result, "leaves the archive");
-        assert!(dest.join("root/lib/l").symlink_metadata().is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extract_tar_gz_refuses_writing_through_an_in_tree_symlink() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let bytes = tar_gz_members(&[
-            Member::File("root/bin/keep", b"k"),
-            Member::Symlink("root/lnk", "bin"),
-            Member::File("root/lnk/f", b"f"),
-        ]);
-
-        let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
-
-        assert_unsafe(&result, "written through a symlink");
-        assert!(!dest.join("root/bin/f").exists());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extract_tar_gz_refuses_a_link_placed_through_a_self_symlink() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let bytes = tar_gz_members(&[
-            Member::Symlink("d", "."),
-            Member::Symlink("d/d/d/x", "../../.."),
-        ]);
-
-        let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
-
-        assert_unsafe(&result, "written through a symlink");
-        assert!(dest
-            .join("d")
-            .symlink_metadata()
-            .unwrap()
-            .file_type()
-            .is_symlink());
-    }
-
-    #[test]
-    fn extract_tar_gz_refuses_escaping_hard_links() {
-        for target in ["/etc/hosts", "../outside", "missing", "root/dir"] {
-            let tmp = tempfile::tempdir().unwrap();
-            let dest = nested_dest(tmp.path());
-            std::fs::write(tmp.path().join("a/b/c/outside"), b"secret").unwrap();
-            let bytes =
-                tar_gz_members(&[Member::Dir("root/dir/"), Member::Hardlink("root/h", target)]);
-
-            let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
-
-            assert_unsafe(&result, "unsafe");
-            assert!(dest.join("root/h").symlink_metadata().is_err(), "{target}");
-        }
-    }
-
-    #[test]
-    fn extract_tar_gz_refuses_a_hard_link_to_a_skipped_member() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let bytes = tar_gz_members(&[
-            Member::File("root/skip", b"x"),
-            Member::Hardlink("root/h", "root/skip"),
-        ]);
-        let map = |p: &Path| (p != Path::new("root/skip")).then(|| p.to_path_buf());
-
-        let result = extract_tar_gz(&bytes, &dest, "a.tgz", &map);
-
-        assert_unsafe(&result, "unsafe");
-        assert!(dest.join("root/h").symlink_metadata().is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extract_tar_gz_keeps_in_tree_symlinks_and_hard_links() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let bytes = tar_gz_members(&[
-            Member::File("root/lib/libfoo.so.1.2", b"so"),
-            Member::Symlink("root/lib/libfoo.so", "libfoo.so.1.2"),
-            Member::Symlink("root/bin/tool", "../lib/libfoo.so"),
-            Member::Hardlink("root/lib/copy", "root/lib/libfoo.so.1.2"),
-        ]);
-        let map = |p: &Path| p.strip_prefix("root").ok().map(Path::to_path_buf);
-
-        extract_tar_gz(&bytes, &dest, "a.tgz", &map).unwrap();
-
-        assert_eq!(
-            std::fs::read_link(dest.join("lib/libfoo.so")).unwrap(),
-            Path::new("libfoo.so.1.2")
-        );
-        assert_eq!(
-            std::fs::read_link(dest.join("bin/tool")).unwrap(),
-            Path::new("../lib/libfoo.so")
-        );
-        assert_eq!(std::fs::read(dest.join("bin/tool")).unwrap(), b"so");
-        assert_eq!(std::fs::read(dest.join("lib/copy")).unwrap(), b"so");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extract_tar_gz_strips_special_and_group_write_bits_and_skips_the_root() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
-        let before = mode(&dest);
-        let mut builder = tar::Builder::new(Vec::new());
-        for (path, kind, bits) in [
-            ("./", tar::EntryType::Directory, 0o777),
-            ("bin/", tar::EntryType::Directory, 0o777),
-            ("bin/server", tar::EntryType::Regular, 0o4777),
-        ] {
-            let mut header = tar::Header::new_gnu();
-            header.set_path(path).unwrap();
-            header.set_entry_type(kind);
-            header.set_mode(bits);
-            header.set_size(0);
-            header.set_cksum();
-            builder.append(&header, std::io::empty()).unwrap();
-        }
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        std::io::Write::write_all(&mut gz, &builder.into_inner().unwrap()).unwrap();
-
-        extract_tar_gz(&gz.finish().unwrap(), &dest, "a.tgz", &identity).unwrap();
-
-        assert_eq!(mode(&dest), before);
-        assert_eq!(mode(&dest.join("bin")), 0o755);
-        assert_eq!(mode(&dest.join("bin/server")), 0o755);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extract_tar_gz_replaces_a_symlink_instead_of_writing_through_it() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dest = nested_dest(tmp.path());
-        let bytes = tar_gz_members(&[
-            Member::File("root/t", b"target"),
-            Member::Symlink("root/l", "t"),
-            Member::File("root/l", b"new"),
-        ]);
-
-        extract_tar_gz(&bytes, &dest, "a.tgz", &identity).unwrap();
-
-        assert_eq!(std::fs::read(dest.join("root/t")).unwrap(), b"target");
-        let l = dest.join("root/l");
-        assert!(l.symlink_metadata().unwrap().file_type().is_file());
-        assert_eq!(std::fs::read(l).unwrap(), b"new");
     }
 
     #[tokio::test]

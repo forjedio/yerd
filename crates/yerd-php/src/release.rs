@@ -375,16 +375,19 @@ pub fn is_safe_member(name: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
-/// Link-target guard: whether a symlink member at `member` (relative to the
-/// extraction root) pointing at `target` resolves inside the root.
+/// Link-target guard: a lexical check that a symlink member at `member`
+/// (relative to the extraction root) pointing at `target` stays inside the root.
 ///
 /// Only one shape is accepted: a relative target made of leading `..`
 /// components that never climb above the root (each one consumes a level of
 /// `member`'s parent), followed by plain components, with `.` allowed anywhere.
 /// A `..` after a plain component is refused because that component may itself
-/// be a symlink, which makes lexical resolution unsound. The check is only
-/// sound when every directory on `member`'s parent chain is a real directory,
-/// which the caller must guarantee.
+/// be a symlink, which makes lexical resolution unsound.
+///
+/// This inspects only the two paths and never resolves anything on disk, so it
+/// does not by itself prove containment. It holds only when the root contains
+/// no untrusted existing links and every directory on `member`'s parent chain
+/// is a real directory; the caller must guarantee both.
 #[must_use]
 pub fn is_safe_link_target(member: &Path, target: &Path) -> bool {
     use std::path::Component;
