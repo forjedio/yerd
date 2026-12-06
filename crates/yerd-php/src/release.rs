@@ -32,6 +32,8 @@
 //! consumer. The `schema` field gates compatibility - an unknown schema is
 //! rejected rather than misparsed.
 
+use std::path::Path;
+
 use serde::Deserialize;
 use yerd_core::PhpVersion;
 
@@ -371,6 +373,48 @@ pub fn is_safe_member(name: &str) -> bool {
         && std::path::Path::new(name)
             .components()
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
+/// Link-target guard: a lexical check that a symlink member at `member`
+/// (relative to the extraction root) pointing at `target` stays inside the root.
+///
+/// Only one shape is accepted: a relative target made of leading `..`
+/// components that never climb above the root (each one consumes a level of
+/// `member`'s parent), followed by plain components, with `.` allowed anywhere.
+/// A `..` after a plain component is refused because that component may itself
+/// be a symlink, which makes lexical resolution unsound.
+///
+/// This inspects only the two paths and never resolves anything on disk, so it
+/// does not by itself prove containment. It holds only when the root contains
+/// no untrusted existing links and every directory on `member`'s parent chain
+/// is a real directory; the caller must guarantee both.
+#[must_use]
+pub fn is_safe_link_target(member: &Path, target: &Path) -> bool {
+    use std::path::Component;
+    let mut depth: usize = 0;
+    for c in member.parent().into_iter().flat_map(Path::components) {
+        match c {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            _ => return false,
+        }
+    }
+    if target.as_os_str().is_empty() {
+        return false;
+    }
+    let mut climbing = true;
+    for c in target.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir if climbing => match depth.checked_sub(1) {
+                Some(d) => depth = d,
+                None => return false,
+            },
+            Component::Normal(_) => climbing = false,
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// The patch component of a `"<maj>.<min>.<patch>"` version string.
@@ -730,5 +774,37 @@ mod tests {
         assert!(!is_safe_member("/etc/php"));
         assert!(!is_safe_member("a/../../b"));
         assert!(!is_safe_member(""));
+    }
+
+    #[test]
+    fn is_safe_link_target_table() {
+        let cases = [
+            ("lib/libfoo.so", "libfoo.so.1.2", true),
+            ("bin/npm", "../lib/node_modules/npm/bin/npm-cli.js", true),
+            (
+                "lib/plugin/libssl.3.dylib",
+                "../../lib/libssl.3.dylib",
+                true,
+            ),
+            ("bin/x", "..", true),
+            ("a/b", "./c", true),
+            ("d", ".", true),
+            ("./bin/x", "../y", true),
+            ("x", "..", false),
+            ("bin/x", "../..", false),
+            ("root/bin/x", "../../../../..", false),
+            ("a", "/etc/passwd", false),
+            ("a/b/c", "../x/../../y", false),
+            ("a/b", "c/..", false),
+            ("a", "", false),
+            ("../a", "b", false),
+        ];
+        for (member, target, want) in cases {
+            assert_eq!(
+                is_safe_link_target(Path::new(member), Path::new(target)),
+                want,
+                "{member} -> {target}"
+            );
+        }
     }
 }

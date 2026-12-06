@@ -420,6 +420,7 @@ for the user-facing restrictions this backs.
 | `available_minors(listing, os, arch, channel)` | Every distinct major.minor with a build for the platform whose channel matches, sorted + deduped. Feeds the GUI dropdown / `yerd list php`. |
 | `listing_url(channel)` / `listing_sig_url(channel)` | URLs of the channel's manifest (`Channel::Stable` → `php.json`, `Channel::Legacy` → `php-legacy.json`) and its detached signature. |
 | `is_safe_member(name)` | Zip-slip guard: a tar member is trusted only if relative with no `..`, root, or prefix components. |
+| `is_safe_link_target(member, target)` | Link-target guard: a symlink at `member` may point only at a relative target of leading `..` that never climb above the root, then plain components. Sound only when the link's parent chain is real directories, which the daemon's extractor guarantees. |
 | `is_newer_build` / `patch_of` / `display_build` | Build-level `(patch, revision)` comparison for update checks, and the `<patch>-<revision>` display string. |
 
 `Os` is `Linux | Macos` and `Arch` is `X86_64 | Aarch64` (the `std::env::consts` spellings the manifest uses); `current_os_arch()` errors with `UnsupportedPlatform` on anything else (e.g. Windows, 32-bit) and must be called before any download. The `revision` dimension is what makes a rebuild of an unchanged patch (e.g. the c-ares cutover, `8.5.7-1`) reach an existing install: a pre-cutover install recorded as revision 0 is offered the `-1` rebuild.

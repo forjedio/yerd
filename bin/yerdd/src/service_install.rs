@@ -4,15 +4,18 @@
 //! Mirrors `php_install` (the I/O edge; version resolution + tar-member safety
 //! are pure helpers from `yerd-services` / `yerd-php`). Unlike PHP - a single
 //! binary - a service archive is a small tree (`bin/`, `lib/`, …), so the whole
-//! archive is unpacked (each member zip-slip-guarded) into a staging dir, then
-//! atomically renamed into place. Integrity is TLS-only (no sha pinning), as for
+//! archive is unpacked into a staging dir, then atomically renamed into place.
+//! Every member stays inside the staging dir: names cannot traverse, nothing is
+//! written through a symlink, symlinks must point inside the tree, hard links
+//! must name a regular file already inside it, and setuid/setgid bits and
+//! group/other write bits are stripped. Integrity is TLS-only (no sha pinning), as for
 //! PHP. `MongoDB` is the exception: it comes from `MongoDB`'s own feed via
 //! [`crate::mongodb_install`], which verifies each archive's SHA-256 and reuses
 //! [`place_install`] and [`extract_tar_gz`] here.
 
 use std::path::{Path, PathBuf};
 
-use yerd_php::is_safe_member;
+use yerd_php::{is_safe_link_target, is_safe_member};
 use yerd_supervise::Downloader;
 
 use yerd_platform::PlatformDirs;
@@ -237,13 +240,24 @@ fn purge_version_datadirs(
     Ok(())
 }
 
-/// Unpack a `.tar.gz` into `dest`, rejecting unsafe member names (zip-slip /
-/// traversal / absolute) and preserving Unix permission bits (so the server
-/// binary stays executable). `map` turns each member path into its path under
-/// `dest`, or `None` to skip it; the safety check runs on the original name and
-/// again on the mapped one. Paths stay [`Path`]s so a non-UTF-8 member name is
-/// unpacked under its own bytes. `what` names the archive in errors.
-pub(crate) fn extract_tar_gz(
+/// Unpack a `.tar.gz` into `dest`, preserving Unix permission bits (so the
+/// server binary stays executable) minus setuid/setgid/sticky and group/other
+/// write. `map` turns each member path into its path
+/// under `dest`, or `None` to skip it. Paths stay [`Path`]s so a non-UTF-8
+/// member name is unpacked under its own bytes. `what` names the archive in
+/// errors.
+///
+/// Nothing is written outside `dest`, whatever the archive holds (issue #304):
+/// member names must pass [`is_safe_member`] before and after mapping, no
+/// member is created through a parent component that is a symlink, a symlink
+/// member must satisfy [`is_safe_link_target`], and a hard link must name a
+/// regular file already under `dest`. A member that maps to `dest` itself
+/// (such as `./`) is skipped so it cannot change the root's mode, and a
+/// directory member is refused where a symlink already stands, since a
+/// trailing `/` would otherwise make `unpack` follow it. Everything
+/// already under `dest` must come from earlier checked extractions, and
+/// nothing else may write to it during extraction.
+pub fn extract_tar_gz(
     gz_bytes: &[u8],
     dest: &Path,
     what: &str,
@@ -252,6 +266,7 @@ pub(crate) fn extract_tar_gz(
     let decoder = flate2::read::GzDecoder::new(gz_bytes);
     let mut archive = tar::Archive::new(decoder);
     archive.set_preserve_permissions(true);
+    archive.set_mask(0o7022);
     let entries = archive.entries().map_err(|e| extract_err(what, &e))?;
     for entry in entries {
         let mut entry = entry.map_err(|e| extract_err(what, &e))?;
@@ -261,21 +276,140 @@ pub(crate) fn extract_tar_gz(
             .into_owned();
         let name = path.to_string_lossy().into_owned();
         if !is_safe_member(&name) {
-            return Err(extract_msg(what, format!("unsafe archive member {name:?}")));
+            return Err(unsafe_member(what, &name, None));
         }
         let Some(mapped) = map(&path) else {
             continue;
         };
-        if !is_safe_member(&mapped.to_string_lossy()) {
-            return Err(extract_msg(what, format!("unsafe archive member {name:?}")));
+        if mapped.as_os_str().is_empty() {
+            continue;
         }
-        let out = dest.join(&mapped);
-        if let Some(parent) = out.parent() {
-            fs_ctx(std::fs::create_dir_all(parent), parent)?;
+        if !is_safe_member(&mapped.to_string_lossy()) {
+            return Err(unsafe_member(what, &name, None));
+        }
+        let rel: PathBuf = mapped
+            .components()
+            .filter(|c| matches!(c, std::path::Component::Normal(_)))
+            .collect();
+        if rel.as_os_str().is_empty() {
+            continue;
+        }
+        create_real_parents(dest, &rel, &name, what)?;
+        let out = dest.join(&rel);
+        let kind = entry.header().entry_type();
+        if kind.is_dir()
+            && out
+                .symlink_metadata()
+                .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            return Err(unsafe_member(what, &name, Some("directory over a symlink")));
+        }
+        if kind.is_symlink() {
+            let target = link_target(&entry, &name, what)?;
+            if !is_safe_link_target(&rel, &target) {
+                return Err(unsafe_member(
+                    what,
+                    &name,
+                    Some(&format!(
+                        "link target {} leaves the archive",
+                        target.display()
+                    )),
+                ));
+            }
+        } else if kind.is_hard_link() {
+            let target = link_target(&entry, &name, what)?;
+            let src = hard_link_source(&target, dest, map, &name, what)?;
+            fs_ctx(std::fs::hard_link(&src, &out), &out)?;
+            continue;
         }
         entry.unpack(&out).map_err(|e| extract_err(what, &e))?;
     }
     Ok(())
+}
+
+/// Create the missing parent directories of `rel` under `dest` one component at
+/// a time, refusing a component that is a symlink or not a directory, so no
+/// member can be written through a link planted by an earlier member.
+fn create_real_parents(
+    dest: &Path,
+    rel: &Path,
+    name: &str,
+    what: &str,
+) -> Result<(), ServiceError> {
+    let mut cur = dest.to_path_buf();
+    let parents = rel.parent().into_iter().flat_map(Path::components);
+    for c in parents.filter(|c| matches!(c, std::path::Component::Normal(_))) {
+        cur.push(c);
+        match std::fs::symlink_metadata(&cur) {
+            Ok(m) if m.file_type().is_symlink() => {
+                return Err(unsafe_member(what, name, Some("written through a symlink")));
+            }
+            Ok(m) if m.is_dir() => {}
+            Ok(_) => {
+                return Err(unsafe_member(what, name, Some("parent is not a directory")));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs_ctx(std::fs::create_dir(&cur), &cur)?;
+            }
+            Err(e) => return Err(fs_err(&cur, &e)),
+        }
+    }
+    Ok(())
+}
+
+fn link_target<R: std::io::Read>(
+    entry: &tar::Entry<'_, R>,
+    name: &str,
+    what: &str,
+) -> Result<PathBuf, ServiceError> {
+    entry
+        .link_name()
+        .map_err(|e| extract_err(what, &e))?
+        .map(std::borrow::Cow::into_owned)
+        .ok_or_else(|| unsafe_member(what, name, Some("link without a target")))
+}
+
+/// Resolve a hard-link member's target the way member names are resolved (name
+/// check, `map`, name check) and accept it only when it is a regular file
+/// already extracted under `dest`. `Entry::unpack` would resolve it against the
+/// process working directory instead.
+fn hard_link_source(
+    link: &Path,
+    dest: &Path,
+    map: &dyn Fn(&Path) -> Option<PathBuf>,
+    name: &str,
+    what: &str,
+) -> Result<PathBuf, ServiceError> {
+    let refused = || {
+        unsafe_member(
+            what,
+            name,
+            Some(&format!("hard link target {}", link.display())),
+        )
+    };
+    if !is_safe_member(&link.to_string_lossy()) {
+        return Err(refused());
+    }
+    let rel = map(link).ok_or_else(refused)?;
+    if !is_safe_member(&rel.to_string_lossy()) {
+        return Err(refused());
+    }
+    let joined = dest.join(&rel);
+    let src = joined.canonicalize().map_err(|_| refused())?;
+    let root = fs_ctx(dest.canonicalize(), dest)?;
+    let is_file = std::fs::symlink_metadata(&src).is_ok_and(|m| m.is_file());
+    if !src.starts_with(&root) || !is_file {
+        return Err(refused());
+    }
+    Ok(src)
+}
+
+fn unsafe_member(what: &str, name: &str, why: Option<&str>) -> ServiceError {
+    let detail = match why {
+        Some(why) => format!("unsafe archive member {name:?}: {why}"),
+        None => format!("unsafe archive member {name:?}"),
+    };
+    extract_msg(what, detail)
 }
 
 /// Reconcile the service client shims in `{data}/bin` against what's installed:
