@@ -4,7 +4,7 @@ Yerd betreibt **beliebig viele PHP-Versionen parallel** und lässt dich für jed
 
 ## In der Desktop-App {#in-the-desktop-app}
 
-Am schnellsten verwaltest du PHP auf der Seite **PHP** (in der Gruppe **Umgebung**) der [Desktop-App](./desktop-app#php). Sie zeigt live jede installierte Version samt den Bedienelementen, um sie zu ändern, ganz ohne Befehle, die du dir merken musst.
+Am schnellsten verwaltest du PHP auf der Seite **PHP** der [Desktop-App](./desktop-app#php). Sie zeigt live jede installierte Version samt den Bedienelementen, um sie zu ändern, ganz ohne Befehle, die du dir merken musst.
 
 <ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="Die Seite PHP: Gemeinsame Standards sowie PHP 8.4, 8.3 und 7.4 in der Liste, ein Update-Banner für 8.3 und der Inspektor von PHP 8.4 mit Einstellungsraster, zusätzlichen Erweiterungen, ini-Direktiven und Xdebug-Schalter" />
 

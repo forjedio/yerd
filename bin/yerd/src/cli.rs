@@ -578,6 +578,8 @@ pub enum LanguageArg {
     Fr,
     /// Spanish.
     Es,
+    /// Dutch.
+    Nl,
     /// German.
     De,
 }
@@ -590,6 +592,7 @@ impl LanguageArg {
             Self::En => yerd_core::Language::En,
             Self::Fr => yerd_core::Language::Fr,
             Self::Es => yerd_core::Language::Es,
+            Self::Nl => yerd_core::Language::Nl,
             Self::De => yerd_core::Language::De,
         }
     }

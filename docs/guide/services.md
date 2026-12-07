@@ -54,8 +54,8 @@ Service support follows the same model as [PHP versions](./php-versions):
 
 ## In the desktop app
 
-The [desktop app](./desktop-app) surfaces every engine on its **Services** page,
-under the **Developer** group in the sidebar.
+The [desktop app](./desktop-app) surfaces every engine on its **Services** page
+in the sidebar.
 
 <ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="The Services page in the Yerd desktop app" />
 

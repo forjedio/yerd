@@ -5,6 +5,7 @@ import { defineLoader } from 'vitepress'
 export interface ImageVariants {
   fr: string[]
   es: string[]
+  nl: string[]
   de: string[]
 }
 
@@ -18,6 +19,7 @@ export default defineLoader({
   watch: [
     '../../public/images/fr/*.png',
     '../../public/images/es/*.png',
+    '../../public/images/nl/*.png',
     '../../public/images/de/*.png',
   ],
   load(files: string[]): ImageVariants {
@@ -26,6 +28,6 @@ export default defineLoader({
         .filter((f) => basename(dirname(f)) === locale)
         .map((f) => basename(f))
         .sort()
-    return { fr: names('fr'), es: names('es'), de: names('de') }
+    return { fr: names('fr'), es: names('es'), nl: names('nl'), de: names('de') }
   },
 })

@@ -1167,11 +1167,12 @@ pub fn stdin_secret_prompt(action: &TunnelAction) -> Option<String> {
     }
 }
 
-/// The licence notice to print before a command that installs a service whose
-/// engine carries one (`MongoDB`'s SSPL line): `service install`,
-/// `service change-version` and `service add`. `None` for everything else.
+/// The message id of the licence notice to print before a command that
+/// installs a service whose engine carries one (`MongoDB`'s SSPL line):
+/// `service install`, `service change-version` and `service add`. `None` for
+/// everything else.
 #[must_use]
-pub(crate) fn license_notice(cmd: &Command) -> Option<&'static str> {
+pub(crate) fn license_notice_id(cmd: &Command) -> Option<&'static str> {
     let Command::Service { action } = cmd else {
         return None;
     };
@@ -1184,7 +1185,7 @@ pub(crate) fn license_notice(cmd: &Command) -> Option<&'static str> {
     };
     yerd_services::ServiceRegistry::builtin()
         .get(id)
-        .and_then(|d| d.license_notice())
+        .and_then(|d| d.license_notice_id())
 }
 
 /// Whether `service change-version` on `service` needs the version it replaces
@@ -3274,7 +3275,7 @@ mod tests {
     #[test]
     fn license_notice_is_only_shown_for_mongodb_installs() {
         use clap::Parser as _;
-        let notice = Some(yerd_services::mongodb::MONGODB_LICENSE_NOTICE);
+        let notice = Some(yerd_services::mongodb::MONGODB_LICENSE_NOTICE_ID);
         for (args, want) in [
             (
                 vec!["yerd", "service", "install", "mongodb", "8.0.38"],
@@ -3300,7 +3301,7 @@ mod tests {
             (vec!["yerd", "service", "start", "mongodb"], None),
         ] {
             let cli = crate::cli::Cli::try_parse_from(&args).unwrap();
-            assert_eq!(license_notice(&cli.command), want, "{args:?}");
+            assert_eq!(license_notice_id(&cli.command), want, "{args:?}");
         }
     }
 
@@ -4082,6 +4083,7 @@ mod tests {
             (LanguageArg::En, yerd_core::Language::En),
             (LanguageArg::Fr, yerd_core::Language::Fr),
             (LanguageArg::Es, yerd_core::Language::Es),
+            (LanguageArg::Nl, yerd_core::Language::Nl),
             (LanguageArg::De, yerd_core::Language::De),
         ] {
             let want = Request::SetLanguage { language: expected };

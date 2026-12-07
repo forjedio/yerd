@@ -28,6 +28,7 @@ describe("humaniseAgo", () => {
     ["fr", 172_800, "il y a 2 jours"],
     ["es", 240, "hace 4 minutos"],
     ["es", 86_400, "hace 1 día"],
+    ["nl", 240, "4 minuten geleden"],
     ["de", 60, "vor 1 Minute"],
     ["de", 172_800, "vor 2 Tagen"],
   ] as const)("%s, %i seconds ago", (lang, age, expected) => {
@@ -43,6 +44,7 @@ describe("joinWithAnd", () => {
     ["en", ["a", "b", "c"], "a, b and c"],
     ["fr", ["a", "b"], "a et b"],
     ["es", ["a", "b", "c"], "a, b y c"],
+    ["nl", ["a", "b", "c"], "a, b en c"],
     ["de", ["a", "b"], "a und b"],
   ] as const)("%s %j", (lang, names, expected) => {
     setLocale(lang);

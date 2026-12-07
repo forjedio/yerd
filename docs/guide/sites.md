@@ -15,7 +15,7 @@ for you.
 
 ## In the desktop app
 
-The **Sites** page (under **Environment** in the sidebar) is the home base for managing your sites. It lists every `.test` site in grouped sections beside an inspector for the selected site, with **Park folder**, **New group** and **New site** in the toolbar. Most day-to-day site work happens here without touching the terminal.
+The **Sites** page in the sidebar is the home base for managing your sites. It lists every `.test` site in grouped sections beside an inspector for the selected site, with **Park folder**, **New group** and **New site** in the toolbar. Most day-to-day site work happens here without touching the terminal.
 
 <ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="The Sites page in the Yerd desktop app" />
 

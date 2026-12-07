@@ -212,9 +212,10 @@ Every `ServiceDefinition` names where its builds come from with
 `services.json` path above. `ReleaseSource::MongoDbFeed` (MongoDB only) sends
 the daemon's version listing and install to `bin/yerdd/src/mongodb_install.rs`,
 which uses the pure functions in `mongodb.rs`. A definition can also carry a
-`license_notice()` (MongoDB's SSPL line), which the CLI, the GUI Add Service
-dialog (via `AddableServiceType.license_notice`) and the `.yerd.toml` apply job
-show before an install.
+`license_notice_id()`: the `yerd-i18n` message id of a licence notice
+(MongoDB's SSPL line, `common-mongodb-license-notice`). The CLI, the GUI Add
+Service dialog (via `AddableServiceType.license_notice`) and the `.yerd.toml`
+apply job render it in the user's language and show it before an install.
 
 ## `mongodb.rs` - MongoDB's own feeds (pure)
 

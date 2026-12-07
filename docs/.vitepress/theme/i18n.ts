@@ -3,7 +3,7 @@ import { useData } from 'vitepress'
 import { data as variants } from './images.data'
 
 /** The site's locale keys, as VitePress reports them in `localeIndex`. */
-export type LocaleKey = 'root' | 'fr' | 'es' | 'de'
+export type LocaleKey = 'root' | 'fr' | 'es' | 'nl' | 'de'
 
 /** Text the theme's own components render, outside any page's frontmatter. */
 export interface ThemeStrings {
@@ -38,7 +38,7 @@ export interface ReleaseStrings {
   compareLabel: (before: string, after: string) => string
 }
 
-/** Theme strings per locale. French uses "vous", Spanish uses "tú", German uses "du". */
+/** Theme strings per locale. French uses "vous", Spanish "tú", Dutch "je", German "du". */
 export const STRINGS: Record<LocaleKey, ThemeStrings> = {
   root: {
     enlarge: (alt) => `Enlarge: ${alt}`,
@@ -142,6 +142,40 @@ export const STRINGS: Record<LocaleKey, ThemeStrings> = {
       compareLabel: (before, after) => `Arrastra para comparar ${before} con ${after}`,
     },
   },
+  nl: {
+    enlarge: (alt) => `Vergroten: ${alt}`,
+    enlargeScreenshot: 'Screenshot vergroten',
+    close: 'Sluiten',
+    playVideo: (title) => `Video afspelen: ${title}`,
+    markYes: 'Ja',
+    markNo: 'Nee',
+    markPartly: 'Deels',
+    feature: 'Functie',
+    shortVersion: 'In het kort',
+    sourcesNote:
+      "Prijzen en functies veranderen; de gelinkte pagina's zijn leidend. Zie je iets wat verouderd is?",
+    tellUs: 'Laat het ons weten',
+    allAlternatives: 'Alle alternatieven naast elkaar',
+    allAlternativesBlurb: 'Yerd, Herd, Lerd, Flock en EnvKit in één tabel.',
+    banner: {
+      text: 'Deze pagina is beschikbaar in het Nederlands.',
+      action: 'Lees in het Nederlands',
+      dismiss: 'Nee, bedankt',
+      regionLabel: 'Taalsuggestie',
+    },
+    release: {
+      sectionsLabel: 'Onderdelen van de release',
+      contributors: 'Bijdragers',
+      fixes: 'Oplossingen',
+      upgrade: 'Upgraden',
+      fixTag: 'FIX',
+      readGuide: 'Lees de gids →',
+      creditWith: 'met',
+      firstContribution: 'EERSTE BIJDRAGE',
+      avatarAlt: (name) => `GitHub-avatar van ${name}`,
+      compareLabel: (before, after) => `Sleep om ${before} met ${after} te vergelijken`,
+    },
+  },
   de: {
     enlarge: (alt) => `Vergrößern: ${alt}`,
     enlargeScreenshot: 'Screenshot vergrößern',
@@ -180,7 +214,7 @@ export const STRINGS: Record<LocaleKey, ThemeStrings> = {
 
 /** Narrows VitePress's `localeIndex` to a known locale, defaulting to English. */
 export function toLocaleKey(localeIndex: string): LocaleKey {
-  return localeIndex === 'fr' || localeIndex === 'es' || localeIndex === 'de'
+  return localeIndex === 'fr' || localeIndex === 'es' || localeIndex === 'nl' || localeIndex === 'de'
     ? localeIndex
     : 'root'
 }

@@ -48,3 +48,14 @@ desktop-menu-fullscreen = Vollbildmodus ein/aus
 
 desktop-window-dumps = Yerd Dumps
 desktop-window-mails = E-Mails
+
+## Daemon start diagnostics hints (one actionable line each).
+
+desktop-hint-pending-approval = Erlaube Yerd unter Systemeinstellungen → Anmeldeobjekte; danach verbindet es sich automatisch.
+desktop-hint-translocated = Yerd läuft von einem temporären Ort aus. Verschiebe Yerd.app in deinen Programme-Ordner und versuche es dann erneut.
+desktop-hint-yerdd-missing = Der mitgelieferte Daemon (yerdd) wurde nicht gefunden. Installiere Yerd neu.
+desktop-hint-dns-port = Ein anderer Dienst belegt den DNS-Port. Ändere `dns_port` in yerd.toml oder stoppe den konkurrierenden Resolver.
+desktop-hint-already-running = Ein anderer Yerd-Daemon läuft bereits.
+desktop-hint-older-daemon = Der Hintergrund-Daemon läuft mit einer älteren Yerd-Version und kann die aktuelle Konfiguration nicht lesen; vielleicht ist das Upgrade noch nicht abgeschlossen. Registriere ihn neu (schalte das Anmeldeobjekt des Daemons in den Einstellungen aus und wieder ein) oder entferne alte Kopien von Yerd.app.
+desktop-hint-detached-spawn = systemd --user wurde in dieser Sitzung nicht erkannt, daher wurde der Daemon losgelöst gestartet und startet nicht bei der Anmeldung.
+desktop-hint-start-error = Startfehler: { $error }

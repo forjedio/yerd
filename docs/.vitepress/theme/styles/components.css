@@ -307,7 +307,7 @@ html:not(.dark) .themed-img--dark {
 
 /* ---- Language menus ----
  * English-only pages (the developer docs) have no translation, and
- * the built-in menu would link them to a 404 under /fr/, /es/ or /de/, so hide it.
+ * the built-in menu would link them to a 404 under /fr/, /es/, /nl/ or /de/, so hide it.
  */
 .Layout.y-untranslated .VPNavBarTranslations,
 .Layout.y-untranslated .VPNavScreenTranslations,
@@ -318,6 +318,10 @@ html:not(.dark) .themed-img--dark {
 /* The default theme only localises the "Copied" tooltip for some languages. */
 :lang(fr) {
   --vp-code-copy-copied-text-content: 'Copié';
+}
+
+:lang(nl) {
+  --vp-code-copy-copied-text-content: 'Gekopieerd';
 }
 
 :lang(de) {

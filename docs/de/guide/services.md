@@ -58,8 +58,8 @@ Die Dienste folgen demselben Modell wie [PHP-Versionen](./php-versions):
 
 ## In der Desktop-App {#in-the-desktop-app}
 
-Die [Desktop-App](./desktop-app) zeigt jede Engine auf ihrer Seite **Dienste**,
-in der Gruppe **Entwickler** der Seitenleiste.
+Die [Desktop-App](./desktop-app) zeigt jede Engine auf ihrer Seite **Dienste**
+in der Seitenleiste.
 
 <ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="Die Dienste-Seite in der Yerd-Desktop-App" />
 

@@ -109,7 +109,7 @@ instalar una versión de PHP, indicar a Yerd dónde están tus proyectos y conce
 al sistema operativo los privilegios para HTTPS y los puertos 80/443.
 
 El recorrido se abre en el idioma de tu sistema cuando Yerd lo habla (inglés,
-francés, español o alemán), y la primera pantalla tiene un selector de idioma por si
+francés, español, neerlandés o alemán), y la primera pantalla tiene un selector de idioma por si
 prefieres otro. Tu elección se guarda en cuanto el demonio está en marcha, y la
 CLI `yerd` también la sigue. Puedes cambiarla más tarde en **Ajustes › General ›
 Apariencia › Idioma** (consulta [`yerd language`](../reference/cli/language)).

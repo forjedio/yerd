@@ -4,7 +4,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
 import { useAutoScroll } from "@/composables/useAutoScroll";
-import { phaseStatus } from "@/composables/useCreateSiteJob";
+import { phaseLabel, phaseStatus } from "@/composables/useCreateSiteJob";
 import type { JobState } from "@/ipc/types";
 import { formatDuration } from "@/lib/createSite";
 import { copyUrlWithToast } from "@/lib/toastActions";
@@ -36,36 +36,8 @@ const logBox = useAutoScroll(() => props.log.length);
 
 const latestLine = computed(() => props.log[props.log.length - 1] ?? "");
 
-/**
- * Daemon phase names, worded for the list as drawn. The names are wire tokens
- * matched against the job's phase, so only their display is translated; a name
- * this list doesn't know is shown as the daemon sent it.
- */
 function label(p: string): string {
-  switch (p) {
-    case "Starting":
-      return t("siteCreate.progress.phases.starting");
-    case "Preflight":
-      return t("siteCreate.progress.phases.preflight");
-    case "Provisioning database":
-      return t("siteCreate.progress.phases.provisioningDatabase");
-    case "Scaffolding":
-      return t("siteCreate.progress.phases.scaffolding");
-    case "Downloading WordPress":
-      return t("siteCreate.progress.phases.downloadingWordPress");
-    case "Configuring":
-      return t("siteCreate.progress.phases.configuring");
-    case "Installing":
-      return t("siteCreate.progress.phases.installing");
-    case "Migrating":
-      return t("siteCreate.progress.phases.migrating");
-    case "Registering":
-      return t("siteCreate.progress.phases.registering");
-    case "Done":
-      return t("siteCreate.progress.phases.readyAt", { url: props.openUrl });
-    default:
-      return p;
-  }
+  return phaseLabel(p, props.openUrl);
 }
 
 const took = computed(() =>

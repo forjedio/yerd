@@ -14,8 +14,8 @@ already runs your sites, PHP, HTTPS, and DNS.
 
 <ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="The Mail page: the inbox beside an HTML order confirmation on the Preview tab, with its PDF attachment and one blocked remote image" />
 
-The [desktop app](./desktop-app) surfaces mail capture on its own **Mail** page,
-under the **Developer** group in the sidebar. It's the richest way to drive
+The [desktop app](./desktop-app) surfaces mail capture on its own **Mail** page
+in the sidebar. It's the richest way to drive
 capture and read what's been caught.
 
 - The page is the **inbox**: the captured messages on the left (unread ones

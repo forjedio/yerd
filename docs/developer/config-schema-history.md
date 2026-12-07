@@ -30,14 +30,14 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ### v39 (current)
 
-**Added:** the optional top-level `language` scalar: the interface language the daemon, the `yerd` CLI and the desktop app render in (`"en"`, `"fr"`, `"es"` or `"de"`; `"de"` was added later without a schema bump). It is omitted until the daemon seeds it from the OS locale on its first start, so a file that predates it, or one from a daemon that has never started, carries no `language` key.
+**Added:** the optional top-level `language` scalar: the interface language the daemon, the `yerd` CLI and the desktop app render in (`"en"`, `"fr"`, `"es"`, `"nl"` or `"de"`; `"nl"` and `"de"` were added later without a schema bump, so a v39 build that predates one of them refuses to start on that `language` value until you change it to a language it ships or delete the line). It is omitted until the daemon seeds it from the OS locale on its first start, so a file that predates it, or one from a daemon that has never started, carries no `language` key.
 
 ```toml
 version = 39
 language = "fr"
 ```
 
-**Migration from v38:** bare version bump - the key reads as unset when absent, and the daemon seeds it from the OS locale on its next start. Existing users on a French, Spanish or German OS therefore switch to that language on their first start after upgrading; `yerd language en` switches back.
+**Migration from v38:** bare version bump - the key reads as unset when absent, and the daemon seeds it from the OS locale on its next start. Existing users on a French, Spanish, Dutch or German OS therefore switch to that language on their first start after upgrading; `yerd language en` switches back.
 
 **To downgrade to v38:** stop the daemon, delete the `language = "…"` line and change `version = 39` to `version = 38` (a v38 daemon rejects the unknown key under `deny_unknown_fields`). No other data changes; an older build is English-only.
 

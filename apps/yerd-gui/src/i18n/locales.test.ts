@@ -4,6 +4,7 @@ import de from "./locales/de.json";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
 import fr from "./locales/fr.json";
+import nl from "./locales/nl.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -30,6 +31,7 @@ const english = flatten(en as Tree);
 const others = {
   fr: flatten(fr as Tree),
   es: flatten(es as Tree),
+  nl: flatten(nl as Tree),
   de: flatten(de as Tree),
 };
 

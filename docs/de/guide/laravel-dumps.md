@@ -8,7 +8,7 @@ Lesezugriffe. Neben den Zahlen bekommst du den **Live-Feed**: Ausgaben von
 `dump()` / `dd()`, Abfragen, Jobs, Views, Logs, Cache-Ereignisse und ausgehende
 HTTP-Aufrufe, live gestreamt, während deine App läuft.
 
-All das findest du auf der Seite **Insights** in der Gruppe **Entwickler** der
+All das findest du auf der Seite **Insights** in der
 Seitennavigation der [Desktop-App](./desktop-app). **Deine Anwendung braucht
 keine Änderungen**: kein `composer require`, kein Service Provider, kein
 `auto_prepend_file`.

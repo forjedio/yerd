@@ -15,7 +15,7 @@ pour vous.
 
 ## Dans l'application de bureau {#in-the-desktop-app}
 
-La page **Sites** (sous **Environnement** dans la barre latérale) est le point central de la gestion de vos sites. Elle liste tous les sites `.test` en sections groupées à côté d'un inspecteur pour le site sélectionné, avec **Parquer un dossier**, **Nouveau groupe** et **Nouveau site** dans la barre d'outils. L'essentiel du travail quotidien sur les sites se fait ici sans toucher au terminal.
+La page **Sites** de la barre latérale est le point central de la gestion de vos sites. Elle liste tous les sites `.test` en sections groupées à côté d'un inspecteur pour le site sélectionné, avec **Parquer un dossier**, **Nouveau groupe** et **Nouveau site** dans la barre d'outils. L'essentiel du travail quotidien sur les sites se fait ici sans toucher au terminal.
 
 <ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="La page Sites dans l'application de bureau Yerd" />
 

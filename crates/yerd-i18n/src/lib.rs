@@ -39,6 +39,8 @@ macro_rules! catalogs {
             [$(include_str!(concat!("../locales/fr/", $file, ".ftl"))),*];
         const ES: [&str; CATALOG_FILES.len()] =
             [$(include_str!(concat!("../locales/es/", $file, ".ftl"))),*];
+        const NL: [&str; CATALOG_FILES.len()] =
+            [$(include_str!(concat!("../locales/nl/", $file, ".ftl"))),*];
         const DE: [&str; CATALOG_FILES.len()] =
             [$(include_str!(concat!("../locales/de/", $file, ".ftl"))),*];
     };
@@ -70,6 +72,7 @@ pub fn catalog_sources(lang: Language) -> [&'static str; CATALOG_FILES.len()] {
         Language::En => EN,
         Language::Fr => FR,
         Language::Es => ES,
+        Language::Nl => NL,
         Language::De => DE,
     }
 }
@@ -208,7 +211,8 @@ const fn encode(lang: Language) -> u8 {
         Language::En => 0,
         Language::Fr => 1,
         Language::Es => 2,
-        Language::De => 3,
+        Language::Nl => 3,
+        Language::De => 4,
     }
 }
 
@@ -216,7 +220,8 @@ const fn decode(n: u8) -> Language {
     match n {
         1 => Language::Fr,
         2 => Language::Es,
-        3 => Language::De,
+        3 => Language::Nl,
+        4 => Language::De,
         _ => Language::En,
     }
 }
@@ -228,15 +233,17 @@ struct Bundles {
     en: Bundle,
     fr: Bundle,
     es: Bundle,
+    nl: Bundle,
     de: Bundle,
 }
 
 impl Bundles {
-    fn build(en: &[&str], fr: &[&str], es: &[&str], de: &[&str]) -> Self {
+    fn build(en: &[&str], fr: &[&str], es: &[&str], nl: &[&str], de: &[&str]) -> Self {
         Self {
             en: build_bundle(Language::En, en),
             fr: build_bundle(Language::Fr, fr),
             es: build_bundle(Language::Es, es),
+            nl: build_bundle(Language::Nl, nl),
             de: build_bundle(Language::De, de),
         }
     }
@@ -246,6 +253,7 @@ impl Bundles {
             Language::En => &self.en,
             Language::Fr => &self.fr,
             Language::Es => &self.es,
+            Language::Nl => &self.nl,
             Language::De => &self.de,
         }
     }
@@ -253,7 +261,7 @@ impl Bundles {
 
 fn bundles() -> &'static Bundles {
     static BUNDLES: OnceLock<Bundles> = OnceLock::new();
-    BUNDLES.get_or_init(|| Bundles::build(&EN, &FR, &ES, &DE))
+    BUNDLES.get_or_init(|| Bundles::build(&EN, &FR, &ES, &NL, &DE))
 }
 
 fn langid(lang: Language) -> Result<LanguageIdentifier, I18nError> {
@@ -320,6 +328,7 @@ mod tests {
             &["only-en = English only\nshared = Shared { $name }\n"],
             &["shared = Partagé { $name }\n"],
             &["shared = Compartido { $name }\n"],
+            &["shared = Gedeeld { $name }\n"],
             &["shared = Geteilt { $name }\n"],
         )
     }
@@ -342,6 +351,7 @@ mod tests {
             &[""],
             &[""],
             &[""],
+            &[""],
         );
         assert_eq!(tr_with(&b, Language::En, "a", &[]), "first");
         assert_eq!(tr_with(&b, Language::En, "b", &[]), "still here");
@@ -359,7 +369,7 @@ mod tests {
     fn french_zero_selects_the_singular_variant() {
         let source =
             "n = { $count ->\n    [one] { $count } site\n   *[other] { $count } sites\n}\n";
-        let b = Bundles::build(&[source], &[source], &[source], &[source]);
+        let b = Bundles::build(&[source], &[source], &[source], &[source], &[source]);
         for (lang, count, expected) in [
             (Language::Fr, 0_u32, "0 site"),
             (Language::Fr, 1, "1 site"),
@@ -367,6 +377,8 @@ mod tests {
             (Language::En, 0, "0 sites"),
             (Language::En, 1, "1 site"),
             (Language::Es, 0, "0 sites"),
+            (Language::Nl, 0, "0 sites"),
+            (Language::Nl, 1, "1 site"),
             (Language::De, 0, "0 sites"),
         ] {
             assert_eq!(
@@ -379,7 +391,7 @@ mod tests {
 
     #[test]
     fn numbers_render_without_grouping() {
-        let b = Bundles::build(&["p = port { $port }\n"], &[""], &[""], &[""]);
+        let b = Bundles::build(&["p = port { $port }\n"], &[""], &[""], &[""], &[""]);
         assert_eq!(
             tr_with(&b, Language::En, "p", &[("port", Arg::from(8080_u16))]),
             "port 8080"
@@ -392,6 +404,7 @@ mod tests {
             (Some(Language::Es), Some("fr_FR.UTF-8"), Language::Es),
             (None, Some("fr_FR.UTF-8"), Language::Fr),
             (None, Some("es-419"), Language::Es),
+            (None, Some("nl_NL.UTF-8"), Language::Nl),
             (None, Some("de_DE"), Language::De),
             (None, Some("pt_BR"), Language::En),
             (None, Some("C"), Language::En),

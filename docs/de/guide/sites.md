@@ -15,7 +15,7 @@ für dich.
 
 ## In der Desktop-App {#in-the-desktop-app}
 
-Die Seite **Sites** (unter **Umgebung** in der Seitenleiste) ist die Zentrale für die Verwaltung deiner Sites. Sie listet jede `.test`-Site in gruppierten Abschnitten neben einem Inspektor für die ausgewählte Site, mit **Ordner parken**, **Neue Gruppe** und **Neue Site** in der Werkzeugleiste. Die meiste alltägliche Arbeit an Sites erledigst du hier, ohne das Terminal anzufassen.
+Die Seite **Sites** in der Seitenleiste ist die Zentrale für die Verwaltung deiner Sites. Sie listet jede `.test`-Site in gruppierten Abschnitten neben einem Inspektor für die ausgewählte Site, mit **Ordner parken**, **Neue Gruppe** und **Neue Site** in der Werkzeugleiste. Die meiste alltägliche Arbeit an Sites erledigst du hier, ohne das Terminal anzufassen.
 
 <ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="Die Sites-Seite in der Yerd-Desktop-App" />
 

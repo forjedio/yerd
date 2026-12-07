@@ -10,7 +10,7 @@ messages du démon lui-même.
 | Commande | Description |
 | --- | --- |
 | `yerd language` | Affiche la langue actuelle. Fonctionne démon arrêté. |
-| `yerd language <en\|fr\|es\|de>` | Passe en anglais, en français, en espagnol ou en allemand. Nécessite que le démon tourne. |
+| `yerd language <en\|fr\|es\|nl\|de>` | Passe en anglais, en français, en espagnol, en néerlandais ou en allemand. Nécessite que le démon tourne. |
 
 Les deux acceptent `--json`, qui affiche `{"language":"fr"}`.
 
@@ -20,6 +20,8 @@ Les deux acceptent `--json`, qui affiche `{"language":"fr"}`.
 yerd language          # Language: English (en)
 yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
+yerd language nl       # Taal ingesteld op Nederlands (nl).
+yerd language de       # Sprache auf Deutsch (de) gesetzt.
 ```
 
 La confirmation s'affiche dans la nouvelle langue. L'application de bureau suit
@@ -31,20 +33,20 @@ nouvelle langue.
 - **Après le premier démarrage du démon :** la `language` enregistrée dans
   `yerd.toml`.
 - **Avant cela :** la locale de l'OS. Une locale `fr*` choisit le français,
-  `es*` l'espagnol, `de*` l'allemand, et toute autre l'anglais. Le démon
-  initialise le réglage à partir de la même locale lors de son premier
-  démarrage et l'enregistre, mais seulement si la locale est anglaise,
-  française, espagnole ou allemande : pour toute
+  `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, et toute autre
+  l'anglais. Le démon initialise le réglage à partir de la même locale lors de
+  son premier démarrage et l'enregistre, mais seulement si la locale est
+  anglaise, française, espagnole, néerlandaise ou allemande : pour toute
   autre locale il reste non défini, afin que Yerd adopte la langue plus tard si
   vous passez l'OS dans une langue qu'il fournit. Sous macOS, un `LANG=C` ou
   `LC_ALL=C` neutre dans votre shell renvoie à la langue du système.
 - **Mise à jour depuis une version sans ce réglage :** le premier démarrage
   après la mise à jour compte comme un premier démarrage, donc sur un OS en
-  français, en espagnol ou en allemand, Yerd passe dans cette langue. Il en va
-  de même pour un OS en allemand dont la langue n'avait jamais été définie
-  parce que l'allemand n'était pas encore disponible : le premier démarrage
-  après la mise à jour vers une version qui le propose passe Yerd en allemand.
-  Exécutez `yerd language en` pour revenir en arrière.
+  français, en espagnol, en néerlandais ou en allemand, Yerd passe dans cette
+  langue. Il en va de même pour un OS en allemand dont la langue n'avait jamais
+  été définie parce que l'allemand n'était pas encore disponible : le premier
+  démarrage après la mise à jour vers une version qui le propose passe Yerd en
+  allemand. Exécutez `yerd language en` pour revenir en arrière.
 - **Commandes élevées** (`sudo yerd …`, `pkexec yerd …`) : elles lisent le
   réglage de l'utilisateur qui les lance, pas celui de root.
 

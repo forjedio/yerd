@@ -112,7 +112,7 @@ eine PHP-Version installieren, Yerd auf deine Projekte zeigen lassen und die
 Betriebssystem-Rechte für HTTPS und die Ports 80/443 erteilen.
 
 Das Onboarding startet in der Sprache deines Systems, sofern Yerd sie spricht
-(Englisch, Französisch, Spanisch oder Deutsch), und der erste Bildschirm hat
+(Englisch, Französisch, Spanisch, Niederländisch oder Deutsch), und der erste Bildschirm hat
 eine Sprachauswahl, falls du lieber eine andere nutzt. Deine Wahl wird
 gespeichert, sobald der Daemon läuft, und die `yerd`-CLI folgt ihr ebenfalls.
 Ändern kannst du sie später unter **Einstellungen › Allgemein › Darstellung ›

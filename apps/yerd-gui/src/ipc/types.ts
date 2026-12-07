@@ -339,7 +339,7 @@ export interface StatusReport {
 }
 
 /** An interface language Yerd ships. Mirrors `yerd_core::Language`. */
-export type Language = "en" | "fr" | "es" | "de";
+export type Language = "en" | "fr" | "es" | "nl" | "de";
 
 /** One apex-shadow relationship: `site`'s apex is claimed by `shadowed_by`. */
 export interface DomainShadow {

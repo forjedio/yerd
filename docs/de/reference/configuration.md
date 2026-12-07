@@ -41,7 +41,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `mcp_enabled` | Boolean            | Yerds Werkzeuge über MCP (`yerd mcp`) für lokale KI-Agenten bereitstellen. | `false`        |
 | `lan_enabled` | Boolean            | `.test`-Sites für andere Geräte im LAN freigeben ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | Integer (u16)   | Port für den Bootstrap-Endpunkt entfernter LAN-Geräte.             | `7073`         |
-| `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen |
+| `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen |
 | `ports`     | Tabelle              | HTTP-/HTTPS-Ports zum Lauschen.                                   | `80` / `443`   |
 | `php`       | Tabelle              | PHP-Standards, globale ini-Einstellungen, Überschreibungen pro Version und Pool-Einstellungen. | siehe unten |
 | `parked`    | Tabelle              | Pfade geparkter Verzeichnisse.                                    | leer           |
@@ -108,9 +108,9 @@ Das Flag steuert, ob Werkzeuge *gefunden* werden, nicht den Zugriff. Jeder Proze
 
 ### `language` {#language}
 
-Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray und Menüs) und die eigenen Meldungen des Daemons nutzen: `"en"` (Englisch), `"fr"` (Französisch), `"es"` (Spanisch) oder `"de"` (Deutsch). Du änderst sie mit [`yerd language`](cli/language) oder in der Desktop-App unter **Einstellungen › Allgemein › Darstellung › Sprache**; beides wirkt sofort, und der andere Client zieht nach.
+Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray und Menüs) und die eigenen Meldungen des Daemons nutzen: `"en"` (Englisch), `"fr"` (Französisch), `"es"` (Spanisch), `"nl"` (Niederländisch) oder `"de"` (Deutsch). Du änderst sie mit [`yerd language`](cli/language) oder in der Desktop-App unter **Einstellungen › Allgemein › Darstellung › Sprache**; beides wirkt sofort, und der andere Client zieht nach.
 
-Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `de*` Deutsch, alles andere Englisch. Das gilt auch für bestehende Nutzer, die von einem Release ohne diese Einstellung aktualisieren: Auf einem französischen, spanischen oder deutschen OS stellt der erste Start nach dem Update Yerd auf diese Sprache um. Auf einem deutschen OS blieb der Schlüssel in Releases ohne Deutsch leer, daher setzt ihn der erste Start nach dem Update auf ein Release mit Deutsch auf `"de"`. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
+Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles andere Englisch. Das gilt auch für bestehende Nutzer, die von einem Release ohne diese Einstellung aktualisieren: Auf einem französischen, spanischen, niederländischen oder deutschen OS stellt der erste Start nach dem Update Yerd auf diese Sprache um. Auf einem deutschen OS blieb der Schlüssel in Releases ohne Deutsch leer, daher setzt ihn der erste Start nach dem Update auf ein Release mit Deutsch auf `"de"`. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
 
 Übersetzter Text dient nur der Anzeige. Maschinenlesbare Ausgaben (`--json`, Fehler-`code`s, MCP-Werkzeugnamen) und Protokollzeilen bleiben Englisch, ebenso Meldungen anderer Werkzeuge, die Yerd ausführt.
 

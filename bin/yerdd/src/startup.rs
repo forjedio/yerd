@@ -1693,6 +1693,7 @@ mod tests {
         for (existing, locale, expected, changed) in [
             (None, Some("fr_FR.UTF-8"), Some(Language::Fr), true),
             (None, Some("es_419"), Some(Language::Es), true),
+            (None, Some("nl_NL.UTF-8"), Some(Language::Nl), true),
             (None, Some("de_DE"), Some(Language::De), true),
             (None, Some("pt_BR"), None, false),
             (None, Some("en_US.UTF-8"), Some(Language::En), true),

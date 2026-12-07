@@ -31,6 +31,39 @@ export function phaseStatus(
   return "todo";
 }
 
+const PHASE_KEYS: Record<string, string> = {
+  Starting: "siteCreate.progress.phases.starting",
+  Preflight: "siteCreate.progress.phases.preflight",
+  "Provisioning database": "siteCreate.progress.phases.provisioningDatabase",
+  Scaffolding: "siteCreate.progress.phases.scaffolding",
+  "Downloading WordPress": "siteCreate.progress.phases.downloadingWordPress",
+  "Downloading the Laravel CLI": "siteCreate.progress.phases.downloadingLaravelCli",
+  Configuring: "siteCreate.progress.phases.configuring",
+  Installing: "siteCreate.progress.phases.installing",
+  Migrating: "siteCreate.progress.phases.migrating",
+  Registering: "siteCreate.progress.phases.registering",
+};
+
+const INSTALLING_PREFIX = "Installing ";
+
+/**
+ * A create job's phase, worded for display. Phase names are wire tokens
+ * matched against the job's phase, so only their display is translated:
+ * "Installing <tool>" keeps the tool's product name, and a name this list
+ * doesn't know is shown as the daemon sent it. `url` fills the Done row.
+ */
+export function phaseLabel(p: string, url = ""): string {
+  if (p === "Done") return t("siteCreate.progress.phases.readyAt", { url });
+  const key = PHASE_KEYS[p];
+  if (key) return t(key);
+  if (p.startsWith(INSTALLING_PREFIX)) {
+    return t("siteCreate.progress.phases.installingName", {
+      name: p.slice(INSTALLING_PREFIX.length),
+    });
+  }
+  return p;
+}
+
 /**
  * What the dialog needs to redraw a create it didn't start: a remounted New
  * site dialog restores its form from this and shows the job's progress.
@@ -135,7 +168,7 @@ function poll(): void {
       state.value = r.state;
       error.value = r.error;
       if (r.state === "running") {
-        useOperations().update(OPERATION_ID, { detail: r.phase });
+        useOperations().update(OPERATION_ID, { detail: phaseLabel(r.phase) });
         pollTimer = setTimeout(poll, 600);
         return;
       }

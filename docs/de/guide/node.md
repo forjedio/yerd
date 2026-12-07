@@ -9,7 +9,7 @@ gespeicherten Präferenz pro Site ein anderes anfordern.
 
 ## In der Desktop-App {#in-the-desktop-app}
 
-Öffne die Seite **Node** in der Seitenleiste (unter **Umgebung**):
+Öffne die Seite **Node** in der Seitenleiste:
 
 <ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="Die Node-Seite: Node 24.11.1 (der Standard, LTS Krypton, von 7 Sites genutzt) und Node 22.21.0 (LTS Jod, 2 Sites), die Karte Wie eine Site ihr Node wählt und Sites abseits des Standards mit api.test und crm.test auf Node 22 sowie legacy-app.test mit fehlendem Node 18" />
 

@@ -52,7 +52,7 @@ fn spec(name: &str) -> SiteProcessSpec {
 }
 
 #[test]
-fn init_and_processes_render_in_french_and_spanish() {
+fn init_and_processes_render_in_french_spanish_and_dutch() {
     yerd::i18n::init(Language::Fr);
     let draft = DraftInfo {
         file: ".yerd.toml".into(),
@@ -97,6 +97,15 @@ fn init_and_processes_render_in_french_and_spanish() {
         yerd::processes_cmd::format_logs(&[]),
         "no hay salida de registro"
     );
+
+    yerd::i18n::init(Language::Nl);
+    let mut p = Recorder::default();
+    confirm_processes(&mut p, &two, true).unwrap();
+    assert_eq!(
+        p.said[0],
+        ".yerd.toml definieert 2 opdrachten die Yerd voor deze site onder jouw gebruiker uitvoert:"
+    );
+    assert_eq!(yerd::processes_cmd::format_logs(&[]), "geen loguitvoer");
 
     yerd::i18n::init(Language::De);
     let mut p = Recorder::default();

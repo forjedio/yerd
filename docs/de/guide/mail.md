@@ -17,7 +17,7 @@ betreibt.
 <ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="Die Seite E-Mails: der Posteingang neben einer HTML-Bestellbestätigung im Tab Vorschau, mit ihrem PDF-Anhang und einem blockierten externen Bild" />
 
 Die [Desktop-App](./desktop-app) zeigt die E-Mail-Erfassung auf einer eigenen
-Seite **E-Mails** in der Gruppe **Entwickler** der Seitenleiste. Dort steuerst
+Seite **E-Mails** in der Seitenleiste. Dort steuerst
 du die Erfassung am komfortabelsten und liest, was abgefangen wurde.
 
 - Die Seite ist der **Posteingang**: links die abgefangenen Nachrichten

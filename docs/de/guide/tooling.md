@@ -41,8 +41,7 @@ sauber.
 
 ## In der Desktop-App {#in-the-desktop-app}
 
-Öffne die Seite **Werkzeuge** in der Seitenleiste (in der Gruppe
-**Entwickler**). Sie listet die Entwicklerwerkzeuge, die Yerd verwaltet, in zwei
+Öffne die Seite **Werkzeuge** in der Seitenleiste. Sie listet die Entwicklerwerkzeuge, die Yerd verwaltet, in zwei
 Gruppen:
 
 <ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="Die Werkzeuge-Seite: Composer (mit einem Update auf 2.9.1), der Laravel-Installer, WP-CLI, cloudflared, ngrok und zrok installiert, dazu Bun (extern gefunden in /opt/homebrew/bin) und pnpm verfügbar" />

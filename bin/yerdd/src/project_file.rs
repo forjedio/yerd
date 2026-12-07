@@ -1270,11 +1270,11 @@ impl Applier<'_> {
             .jobs
             .set_phase(self.id, format!("Installing {engine} {label}"))
             .await;
-        if let Some(notice) = crate::services::registry()
+        if let Some(id) = crate::services::registry()
             .get(engine)
-            .and_then(|d| d.license_notice())
+            .and_then(|d| d.license_notice_id())
         {
-            self.line(notice.to_owned()).await;
+            self.line(yerd_i18n::tr(self.state.lang(), id, &[])).await;
         }
         let resp = crate::services::add_service(
             engine,
@@ -2806,9 +2806,8 @@ mod tests {
             let Response::JobProgress { log, .. } = state.jobs.poll(&job_id, 0).await else {
                 panic!("expected JobProgress");
             };
-            let has_notice = log
-                .iter()
-                .any(|l| l == yerd_services::mongodb::MONGODB_LICENSE_NOTICE);
+            let notice = tr!(state.lang(), "common-mongodb-license-notice");
+            let has_notice = log.contains(&notice);
             assert_eq!(has_notice, expect_notice, "{engine}: {log:?}");
         }
     }
