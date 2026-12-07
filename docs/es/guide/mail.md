@@ -14,8 +14,8 @@ ya ejecuta tus sitios, PHP, HTTPS y DNS.
 
 <ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="La página Correo: la bandeja de entrada junto a una confirmación de pedido en HTML en la pestaña Vista previa, con su adjunto PDF y una imagen remota bloqueada" />
 
-La [app de escritorio](./desktop-app) muestra la captura de correo en su propia página **Correo**,
-en el grupo **Desarrollo** de la barra lateral. Es la forma más completa de controlar
+La [app de escritorio](./desktop-app) muestra la captura de correo en su propia página **Correo**
+de la barra lateral. Es la forma más completa de controlar
 la captura y leer lo que se ha atrapado.
 
 - La página es la **bandeja de entrada**: los mensajes capturados a la izquierda (los no leídos

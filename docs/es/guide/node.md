@@ -8,7 +8,7 @@ archivo `.nvmrc` o `.node-version`, o con una preferencia guardada por sitio.
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-Abre la página **Node** desde la barra lateral (en **Entorno**):
+Abre la página **Node** desde la barra lateral:
 
 <ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="La página Node: Node 24.11.1 (la predeterminada, LTS Krypton, usada por 7 sitios) y Node 22.21.0 (LTS Jod, 2 sitios), la tarjeta Cómo elige un sitio su Node, y Sitios fuera de la predeterminada, que lista api.test y crm.test con Node 22 y legacy-app.test con Node 18 sin instalar" />
 

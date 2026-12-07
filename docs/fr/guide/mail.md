@@ -14,8 +14,8 @@ fait déjà tourner vos sites, PHP, le HTTPS et le DNS.
 
 <ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="La page E-mails : la boîte de réception à côté d'une confirmation de commande HTML dans l'onglet Aperçu, avec sa pièce jointe PDF et une image distante bloquée" />
 
-L'[application de bureau](./desktop-app) présente la capture des e-mails sur sa propre page **E-mails**,
-dans le groupe **Développeur** de la barre latérale. C'est la façon la plus complète de piloter
+L'[application de bureau](./desktop-app) présente la capture des e-mails sur sa propre page **E-mails**
+dans la barre latérale. C'est la façon la plus complète de piloter
 la capture et de lire ce qui a été intercepté.
 
 - La page est la **boîte de réception** : les messages capturés à gauche (les non lus

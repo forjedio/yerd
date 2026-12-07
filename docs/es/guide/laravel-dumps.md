@@ -7,7 +7,7 @@ consultas lentas y lecturas demasiado grandes. Junto a las cifras tienes el **Fe
 la salida de `dump()` / `dd()`, consultas, jobs, vistas, logs, eventos de caché y llamadas
 HTTP salientes, transmitidos mientras se ejecuta tu app.
 
-Todo está en la página **Insights**, en el grupo **Desarrollo** de la
+Todo está en la página **Insights** de la
 navegación lateral de la [app de escritorio](./desktop-app). **Tu aplicación no necesita
 cambios**: ni `composer require`, ni service provider, ni `auto_prepend_file`.
 

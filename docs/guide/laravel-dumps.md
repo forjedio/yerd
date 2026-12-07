@@ -7,7 +7,7 @@ slow queries and oversized reads. Alongside the numbers you get the **Live Feed*
 `dump()` / `dd()` output, queries, jobs, views, logs, cache events and outgoing
 HTTP calls, streamed as your app runs.
 
-It all lives on the **Insights** page under the **Developer** group in the
+It all lives on the **Insights** page in the
 [desktop app](./desktop-app)'s side navigation. **Your application needs no
 changes**: no `composer require`, no service provider, no `auto_prepend_file`.
 

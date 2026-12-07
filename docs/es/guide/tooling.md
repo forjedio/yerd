@@ -39,7 +39,7 @@ las elimina limpiamente al desinstalar.
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-Abre la página **Herramientas** desde la barra lateral (en el grupo **Desarrollador**).
+Abre la página **Herramientas** desde la barra lateral.
 Lista las herramientas de desarrollo que gestiona Yerd en dos grupos:
 
 <ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="La página Herramientas: Composer (con una actualización a 2.9.1), el instalador de Laravel, WP-CLI, cloudflared, ngrok y zrok instalados, y Bun (encontrado externamente en /opt/homebrew/bin) y pnpm disponibles" />

@@ -3,7 +3,7 @@
 //!
 //! [`Language`] is the single global setting the daemon owns. Clients render
 //! their own text in it, and [`Language::from_locale_tag`] maps an OS locale
-//! tag (`fr_FR.UTF-8`, `es-419`, `C`) onto it for the first-run default. The
+//! tag (`fr_FR.UTF-8`, `es-419`, `nl_BE`, `C`) onto it for the first-run default. The
 //! module does no I/O: callers read the OS locale and hand the tag in.
 
 use std::str::FromStr;
@@ -23,45 +23,50 @@ pub enum Language {
     Fr,
     /// Spanish.
     Es,
+    /// Dutch.
+    Nl,
 }
 
 impl Language {
     /// Every language, in display order.
-    pub const ALL: [Self; 3] = [Self::En, Self::Fr, Self::Es];
+    pub const ALL: [Self; 4] = [Self::En, Self::Fr, Self::Es, Self::Nl];
 
-    /// The wire and config spelling (`en`, `fr`, `es`).
+    /// The wire and config spelling (`en`, `fr`, `es`, `nl`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::En => "en",
             Self::Fr => "fr",
             Self::Es => "es",
+            Self::Nl => "nl",
         }
     }
 
-    /// The language's own name for itself (`English`, `Français`, `Español`).
+    /// The language's own name for itself (`English`, `Français`, `Español`,
+    /// `Nederlands`).
     #[must_use]
     pub fn native_name(self) -> &'static str {
         match self {
             Self::En => "English",
             Self::Fr => "Français",
             Self::Es => "Español",
+            Self::Nl => "Nederlands",
         }
     }
 
     /// Maps an OS locale tag to a language.
     ///
     /// Only the primary subtag counts: everything from the first `-`, `_`, `.`
-    /// or `@` on is ignored, and case does not matter. `fr` and `es` pick their
-    /// language; anything else, including `C`, `POSIX` and an empty tag, is
+    /// or `@` on is ignored, and case does not matter. `fr`, `es` and `nl` pick
+    /// their language; anything else, including `C`, `POSIX` and an empty tag, is
     /// English.
     #[must_use]
     pub fn from_locale_tag(tag: &str) -> Self {
         Self::matching_locale_tag(tag).unwrap_or(Self::En)
     }
 
-    /// The shipped language an OS locale tag names (`en`, `fr` or `es` as its
-    /// primary subtag, as in [`Self::from_locale_tag`]), or `None` for any
+    /// The shipped language an OS locale tag names (`en`, `fr`, `es` or `nl`
+    /// as its primary subtag, as in [`Self::from_locale_tag`]), or `None` for any
     /// other language and for `C`, `POSIX` or an empty tag.
     #[must_use]
     pub fn matching_locale_tag(tag: &str) -> Option<Self> {
@@ -75,6 +80,7 @@ impl Language {
             "en" => Some(Self::En),
             "fr" => Some(Self::Fr),
             "es" => Some(Self::Es),
+            "nl" => Some(Self::Nl),
             _ => None,
         }
     }
@@ -88,6 +94,7 @@ impl FromStr for Language {
             "en" => Ok(Self::En),
             "fr" => Ok(Self::Fr),
             "es" => Ok(Self::Es),
+            "nl" => Ok(Self::Nl),
             _ => Err(CoreError::InvalidLanguage {
                 input: s.to_owned(),
             }),
@@ -110,6 +117,9 @@ mod tests {
             ("es_419", Language::Es),
             ("ES", Language::Es),
             ("es-ES", Language::Es),
+            ("nl_NL.UTF-8", Language::Nl),
+            ("nl-BE", Language::Nl),
+            ("NL", Language::Nl),
             ("en_GB", Language::En),
             ("en-US", Language::En),
             ("de_DE", Language::En),
@@ -129,6 +139,7 @@ mod tests {
         for (tag, expected) in [
             ("fr_FR.UTF-8", Some(Language::Fr)),
             ("es_419", Some(Language::Es)),
+            ("nl_NL", Some(Language::Nl)),
             ("en_GB", Some(Language::En)),
             ("EN-us", Some(Language::En)),
             ("de_DE", None),
@@ -148,12 +159,16 @@ mod tests {
             (Language::En, "en", "English"),
             (Language::Fr, "fr", "Français"),
             (Language::Es, "es", "Español"),
+            (Language::Nl, "nl", "Nederlands"),
         ] {
             assert_eq!(lang.as_str(), code);
             assert_eq!(lang.native_name(), name);
             assert_eq!(code.parse::<Language>().unwrap(), lang);
         }
-        assert_eq!(Language::ALL, [Language::En, Language::Fr, Language::Es]);
+        assert_eq!(
+            Language::ALL,
+            [Language::En, Language::Fr, Language::Es, Language::Nl]
+        );
         assert_eq!(Language::default(), Language::En);
     }
 

@@ -243,7 +243,7 @@ async fn addable_service_types_for(
                 available_versions,
                 default_port: d.default_port(),
                 suggested_port,
-                license_notice: d.license_notice().map(str::to_owned),
+                license_notice: d.license_notice_id().map(|id| yerd_i18n::tr(lang, id, &[])),
             }
         })
         .collect();
@@ -2055,7 +2055,7 @@ mod tests {
                         assert_eq!(t.available_versions, vec!["7.0.48", "8.0.38"]);
                         assert_eq!(
                             t.license_notice.as_deref(),
-                            Some(yerd_services::mongodb::MONGODB_LICENSE_NOTICE)
+                            Some(tr!(Language::En, "common-mongodb-license-notice").as_str())
                         );
                     } else {
                         assert_eq!(t.license_notice, None, "{}", t.type_id);

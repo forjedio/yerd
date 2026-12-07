@@ -625,8 +625,9 @@ function onBack(): void {
                 <p class="text-sm font-medium">
                   <i18n-t scope="global" keypath="welcome.cli.title" tag="span">
                     <template #yerd><code>yerd</code></template>
-                  </i18n-t>
-                  <span class="text-muted-foreground">{{ $t("welcome.cli.recommended") }}</span>
+                  </i18n-t>{{ " " }}<span class="text-muted-foreground">{{
+                    $t("welcome.cli.recommended")
+                  }}</span>
                 </p>
                 <p class="text-xs text-muted-foreground">
                   {{

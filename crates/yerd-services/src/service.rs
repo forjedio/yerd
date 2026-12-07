@@ -376,9 +376,10 @@ pub trait ServiceDefinition: Send + Sync + 'static {
         ReleaseSource::YerdListing
     }
 
-    /// A one-line licence notice to show whenever this type is installed, or
-    /// `None` when there is nothing to show.
-    fn license_notice(&self) -> Option<&'static str> {
+    /// The message id of a one-line licence notice to show whenever this type
+    /// is installed, or `None` when there is nothing to show. Callers render it
+    /// through `yerd-i18n` in the user's language.
+    fn license_notice_id(&self) -> Option<&'static str> {
         None
     }
 
@@ -894,8 +895,8 @@ impl ServiceDefinition for MongoDb {
     fn release_source(&self) -> ReleaseSource {
         ReleaseSource::MongoDbFeed
     }
-    fn license_notice(&self) -> Option<&'static str> {
-        Some(mongodb::MONGODB_LICENSE_NOTICE)
+    fn license_notice_id(&self) -> Option<&'static str> {
+        Some(mongodb::MONGODB_LICENSE_NOTICE_ID)
     }
     /// mongod logs to stdout, so the plan captures output into the instance log.
     fn plan_launch(&self, ctx: &LaunchContext<'_>) -> Result<LaunchPlan, ServiceError> {
@@ -1538,7 +1539,10 @@ mod tests {
             })
         );
         assert_eq!(d.release_source(), ReleaseSource::MongoDbFeed);
-        assert_eq!(d.license_notice(), Some(mongodb::MONGODB_LICENSE_NOTICE));
+        assert_eq!(
+            d.license_notice_id(),
+            Some(mongodb::MONGODB_LICENSE_NOTICE_ID)
+        );
         assert!(d.init_binary().is_none());
         assert!(!d.needs_init());
         assert!(d.as_database().is_none());
@@ -1597,7 +1601,7 @@ mod tests {
     fn only_mongodb_has_a_license_notice() {
         for d in reg().iter() {
             assert_eq!(
-                d.license_notice().is_some(),
+                d.license_notice_id().is_some(),
                 d.id() == "mongodb",
                 "{}",
                 d.id()

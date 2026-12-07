@@ -1629,8 +1629,10 @@
         "provisioningDatabase": "Creando la base de datos",
         "scaffolding": "Generando el proyecto",
         "downloadingWordPress": "Descargando WordPress",
+        "downloadingLaravelCli": "Descargando la CLI de Laravel",
         "configuring": "Configurando",
         "installing": "Instalando",
+        "installingName": "Instalando {name}",
         "migrating": "Migrando",
         "registering": "Registrando en Yerd",
         "readyAt": "Listo en {url}"

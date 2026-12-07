@@ -9,7 +9,7 @@ ou une préférence enregistrée par site.
 
 ## Dans l'application de bureau {#in-the-desktop-app}
 
-Ouvrez la page **Node** depuis la barre latérale (sous **Environnement**) :
+Ouvrez la page **Node** depuis la barre latérale :
 
 <ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="La page Node : Node 24.11.1 (la version par défaut, LTS Krypton, utilisée par 7 sites) et Node 22.21.0 (LTS Jod, 2 sites), la carte Comment un site choisit son Node, et Sites hors de la version par défaut listant api.test et crm.test sur Node 22 et legacy-app.test avec Node 18 manquant" />
 

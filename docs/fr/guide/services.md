@@ -61,7 +61,7 @@ La prise en charge des services suit le même modèle que les
 ## Dans l'application de bureau {#in-the-desktop-app}
 
 L'[application de bureau](./desktop-app) présente chaque moteur sur sa page
-**Services**, sous le groupe **Développeur** de la barre latérale.
+**Services**, dans la barre latérale.
 
 <ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="La page Services de l'application de bureau Yerd" />
 

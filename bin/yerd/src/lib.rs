@@ -225,8 +225,8 @@ pub async fn run(cli: Cli) -> ExitCode {
         }
     };
 
-    if let Some(notice) = map::license_notice(&cli.command) {
-        eprintln!("{notice}");
+    if let Some(id) = map::license_notice_id(&cli.command) {
+        eprintln!("{}", yerd_i18n::tr(i18n::lang(), id, &[]));
     }
     let previous_version = match &cli.command {
         Command::Service {

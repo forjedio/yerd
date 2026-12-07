@@ -10,7 +10,7 @@ messages du démon lui-même.
 | Commande | Description |
 | --- | --- |
 | `yerd language` | Affiche la langue actuelle. Fonctionne démon arrêté. |
-| `yerd language <en\|fr\|es>` | Passe en anglais, en français ou en espagnol. Nécessite que le démon tourne. |
+| `yerd language <en\|fr\|es\|nl>` | Passe en anglais, en français, en espagnol ou en néerlandais. Nécessite que le démon tourne. |
 
 Les deux acceptent `--json`, qui affiche `{"language":"fr"}`.
 
@@ -20,6 +20,7 @@ Les deux acceptent `--json`, qui affiche `{"language":"fr"}`.
 yerd language          # Language: English (en)
 yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
+yerd language nl       # Taal ingesteld op Nederlands (nl).
 ```
 
 La confirmation s'affiche dans la nouvelle langue. L'application de bureau suit
@@ -31,15 +32,15 @@ nouvelle langue.
 - **Après le premier démarrage du démon :** la `language` enregistrée dans
   `yerd.toml`.
 - **Avant cela :** la locale de l'OS. Une locale `fr*` choisit le français,
-  `es*` l'espagnol, et toute autre l'anglais. Le démon initialise le réglage à
+  `es*` l'espagnol, `nl*` le néerlandais, et toute autre l'anglais. Le démon initialise le réglage à
   partir de la même locale lors de son premier démarrage et l'enregistre, mais
-  seulement si la locale est anglaise, française ou espagnole : pour toute
+  seulement si la locale est anglaise, française, espagnole ou néerlandaise : pour toute
   autre locale il reste non défini, afin que Yerd adopte la langue plus tard si
   vous passez l'OS dans une langue qu'il fournit. Sous macOS, un `LANG=C` ou
   `LC_ALL=C` neutre dans votre shell renvoie à la langue du système.
 - **Mise à jour depuis une version sans ce réglage :** le premier démarrage
   après la mise à jour compte comme un premier démarrage, donc sur un OS en
-  français ou en espagnol, Yerd passe dans cette langue. Exécutez
+  français, en espagnol ou en néerlandais, Yerd passe dans cette langue. Exécutez
   `yerd language en` pour revenir en arrière.
 - **Commandes élevées** (`sudo yerd …`, `pkexec yerd …`) : elles lisent le
   réglage de l'utilisateur qui les lance, pas celui de root.

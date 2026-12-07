@@ -7,7 +7,7 @@ les requêtes lentes et les lectures surdimensionnées. À côté des chiffres, 
 la sortie de `dump()` / `dd()`, les requêtes SQL, jobs, vues, logs, événements de cache et appels
 HTTP sortants, diffusés pendant que votre app s'exécute.
 
-Tout se trouve sur la page **Insights**, dans le groupe **Développeur** de la
+Tout se trouve sur la page **Insights** de la
 navigation latérale de l'[application de bureau](./desktop-app). **Votre application ne nécessite aucune
 modification** : pas de `composer require`, pas de service provider, pas de `auto_prepend_file`.
 

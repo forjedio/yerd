@@ -319,3 +319,7 @@ html:not(.dark) .themed-img--dark {
 :lang(fr) {
   --vp-code-copy-copied-text-content: 'Copié';
 }
+
+:lang(nl) {
+  --vp-code-copy-copied-text-content: 'Gekopieerd';
+}

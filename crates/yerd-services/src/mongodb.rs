@@ -27,8 +27,9 @@ pub const MONGODB_FEED_URL: &str = "https://downloads.mongodb.org/current.json";
 /// `MongoDB`'s `mongosh` downloads feed.
 pub const MONGOSH_FEED_URL: &str = "https://downloads.mongodb.com/compass/mongosh.json";
 
-/// The licence notice shown whenever `MongoDB` is installed.
-pub const MONGODB_LICENSE_NOTICE: &str = "MongoDB Community Server is licensed by MongoDB, Inc. under the SSPL (https://www.mongodb.com/legal/licensing/server-side-public-license); Yerd downloads it directly from MongoDB's official servers and does not redistribute it.";
+/// The message id of the licence notice shown whenever `MongoDB` is
+/// installed. Its text lives in the `yerd-i18n` catalogs (`common.ftl`).
+pub const MONGODB_LICENSE_NOTICE_ID: &str = "common-mongodb-license-notice";
 
 /// The only URL prefix a server archive may be downloaded from.
 pub const SERVER_ARCHIVE_PREFIX: &str = "https://fastdl.mongodb.org/";
@@ -1219,8 +1220,7 @@ mod tests {
 
     #[test]
     fn notice_names_the_sspl_and_mongodb_hosts_are_https() {
-        assert!(MONGODB_LICENSE_NOTICE.contains("SSPL"));
-        assert!(!MONGODB_LICENSE_NOTICE.contains('\n'));
+        assert_eq!(MONGODB_LICENSE_NOTICE_ID, "common-mongodb-license-notice");
         for url in [
             MONGODB_FEED_URL,
             MONGOSH_FEED_URL,

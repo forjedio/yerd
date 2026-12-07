@@ -4,7 +4,7 @@ Yerd ejecuta **tantas versiones de PHP como quieras en paralelo** y te deja eleg
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-La forma más rápida de gestionar PHP es la página **PHP** (en el grupo **Entorno**) de la [app de escritorio](./desktop-app#php). Es una vista en vivo de cada versión instalada y de los controles para cambiarlas, sin comandos que recordar.
+La forma más rápida de gestionar PHP es la página **PHP** de la [app de escritorio](./desktop-app#php). Es una vista en vivo de cada versión instalada y de los controles para cambiarlas, sin comandos que recordar.
 
 <ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="La página PHP: Valores compartidos y PHP 8.4, 8.3 y 7.4 en la lista, un aviso de actualización para 8.3, y el inspector de PHP 8.4 con su cuadrícula de ajustes, extensiones adicionales, directivas ini e interruptor de Xdebug" />
 
