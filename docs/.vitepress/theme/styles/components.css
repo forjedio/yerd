@@ -1,6 +1,6 @@
 /**
  * Shared content components: theme-aware screenshots, the lightbox overlay,
- * Mermaid diagrams, and click-to-load video embeds.
+ * Mermaid diagrams, click-to-load video embeds, and the language banner.
  */
 
 /* ---- Theme-aware screenshots (<ThemedImage>) ----
@@ -239,6 +239,70 @@ html:not(.dark) .themed-img--dark {
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+/* ---- Language suggestion (<LanguageBanner>) ----
+ * A fixed card, so it never shifts the page; it sits above the nav bar but
+ * below the mobile sidebar backdrop and the lightbox.
+ */
+.y-lang-banner {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 45;
+  max-width: min(22rem, calc(100vw - 2.5rem));
+  padding: 1rem 1.125rem;
+  background: var(--vp-c-bg-elv);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  box-shadow: var(--y-shadow-lg);
+}
+.y-lang-banner__text {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--vp-c-text-1);
+}
+.y-lang-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.y-lang-banner__action,
+.y-lang-banner__dismiss {
+  display: inline-flex;
+  align-items: center;
+  height: 2.125rem;
+  padding: 0 0.875rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.y-lang-banner__action {
+  background-color: var(--y-blue);
+  color: #fff;
+}
+.y-lang-banner__action:hover {
+  background-color: #2b4ecc;
+}
+.y-lang-banner__dismiss {
+  background-color: transparent;
+  border-color: var(--vp-c-divider);
+  color: var(--vp-c-text-2);
+  cursor: pointer;
+}
+.y-lang-banner__dismiss:hover {
+  border-color: var(--y-blue);
+  color: var(--vp-c-text-1);
+}
+.y-lang-banner__action:focus-visible,
+.y-lang-banner__dismiss:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
 }
 
 /* ---- Language menus ----

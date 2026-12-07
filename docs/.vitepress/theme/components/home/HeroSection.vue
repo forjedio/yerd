@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useData } from 'vitepress'
+import { localizedImage } from '../../i18n'
 import type { Shot } from './AppSection.vue'
 
 export interface HeroAction {
@@ -17,6 +19,8 @@ defineProps<{
   platforms: string
   shot: Shot
 }>()
+
+const { localeIndex } = useData()
 </script>
 
 <template>
@@ -52,8 +56,8 @@ defineProps<{
 
       <div class="y-hero__demo">
         <div class="y-hero__shot">
-          <img class="themed-img--light" :src="shot.light" :alt="shot.alt" />
-          <img class="themed-img--dark" :src="shot.dark" :alt="shot.alt" />
+          <img class="themed-img--light" :src="localizedImage(shot.light, localeIndex)" :alt="shot.alt" />
+          <img class="themed-img--dark" :src="localizedImage(shot.dark, localeIndex)" :alt="shot.alt" />
         </div>
       </div>
     </div>
