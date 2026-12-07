@@ -1,0 +1,50 @@
+### Desktop app tray, native menus and window titles (keys: desktop-*).
+
+desktop-tray-open = Yerd öffnen
+desktop-tray-update-yerd = Yerd aktualisieren
+desktop-tray-update-php = PHP aktualisieren
+desktop-tray-update-node = Node aktualisieren
+desktop-tray-daemon-running = ● Daemon läuft
+desktop-tray-daemon-stopped = ○ Daemon gestoppt
+desktop-tray-check-updates = Nach Updates suchen
+desktop-tray-start-daemon = Daemon starten
+desktop-tray-restart-daemon = Daemon neu starten
+desktop-tray-stop-daemon = Daemon stoppen
+desktop-tray-default-php = Standard-PHP:
+desktop-tray-new-laravel-site = Neue Laravel-Site…
+desktop-tray-link-site = Ordner verknüpfen
+desktop-tray-park-directory = Ordner parken
+desktop-tray-mail = E-Mails
+desktop-tray-mail-unread = E-Mails ({ $count })
+desktop-tray-mail-unread-many = E-Mails (99+)
+desktop-tray-dumps = Dumps
+desktop-tray-sites = Sites
+desktop-tray-services = Dienste
+desktop-tray-about = Über Yerd
+desktop-tray-quit = Yerd beenden
+desktop-tray-starting = Wird gestartet…
+desktop-tray-restarting = Wird neu gestartet…
+desktop-tray-stopping = Wird gestoppt…
+
+desktop-menu-file = Ablage
+desktop-menu-edit = Bearbeiten
+desktop-menu-view = Darstellung
+desktop-menu-window = Fenster
+desktop-menu-close = Schließen
+desktop-menu-minimize = Im Dock ablegen
+desktop-menu-zoom = Zoomen
+desktop-menu-about = Über { $app }
+desktop-menu-services = Dienste
+desktop-menu-hide = { $app } ausblenden
+desktop-menu-hide-others = Andere ausblenden
+desktop-menu-quit = { $app } beenden
+desktop-menu-undo = Widerrufen
+desktop-menu-redo = Wiederholen
+desktop-menu-cut = Ausschneiden
+desktop-menu-copy = Kopieren
+desktop-menu-paste = Einsetzen
+desktop-menu-select-all = Alles auswählen
+desktop-menu-fullscreen = Vollbildmodus ein/aus
+
+desktop-window-dumps = Yerd Dumps
+desktop-window-mails = E-Mails

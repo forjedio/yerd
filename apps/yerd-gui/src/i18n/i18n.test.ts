@@ -29,10 +29,11 @@ describe("frPlural", () => {
 
 describe("language state", () => {
   it("parses only shipped languages", () => {
-    expect(["en", "fr", "es", "de", "", null, undefined].map(parseLanguage)).toEqual([
+    expect(["en", "fr", "es", "de", "it", "", null, undefined].map(parseLanguage)).toEqual([
       "en",
       "fr",
       "es",
+      "de",
       "en",
       "en",
       "en",

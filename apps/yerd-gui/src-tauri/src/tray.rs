@@ -1194,6 +1194,9 @@ mod tests {
             (Language::Fr, 3, "E-mails (3)"),
             (Language::Es, 3, "Correo (3)"),
             (Language::Es, 100, "Correo (99+)"),
+            (Language::De, 0, "E-Mails"),
+            (Language::De, 3, "E-Mails (3)"),
+            (Language::De, 100, "E-Mails (99+)"),
         ] {
             assert_eq!(mail_label(lang, unread), expected, "{lang:?} {unread}");
         }

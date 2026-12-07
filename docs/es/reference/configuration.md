@@ -41,7 +41,7 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 | `mcp_enabled` | booleano           | Ofrece las herramientas de Yerd a agentes de IA locales por MCP (`yerd mcp`). | `false`        |
 | `lan_enabled` | booleano           | Expone los sitios `.test` a otros dispositivos de la LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | entero (u16)    | Puerto del endpoint de configuración de dispositivos remotos en la LAN. | `7073`         |
-| `language`  | cadena               | Idioma de la interfaz de la CLI y la app de escritorio: `"en"`, `"fr"` o `"es"` ([`yerd language`](cli/language)). | tomado del locale del SO |
+| `language`  | cadena               | Idioma de la interfaz de la CLI y la app de escritorio: `"en"`, `"fr"`, `"es"` o `"de"` ([`yerd language`](cli/language)). | tomado del locale del SO |
 | `ports`     | tabla                | Puertos de escucha HTTP / HTTPS.                                  | `80` / `443`   |
 | `php`       | tabla                | Valores por defecto de PHP, ajustes ini globales, sobrescrituras por versión y ajustes del pool. | ver abajo |
 | `parked`    | tabla                | Rutas de los directorios estacionados.                            | vacío          |
@@ -108,9 +108,9 @@ El indicador controla el *descubrimiento* de las herramientas, no el acceso. Cua
 
 ### `language` {#language}
 
-El idioma de la interfaz que usan la CLI `yerd`, la app de escritorio (ventanas, bandeja y menús) y los mensajes propios del demonio: `"en"` (inglés), `"fr"` (francés) o `"es"` (español). Cámbialo con [`yerd language`](cli/language) o desde la app de escritorio en **Ajustes › General › Apariencia › Idioma**; ambos surten efecto de inmediato y el otro cliente lo sigue.
+El idioma de la interfaz que usan la CLI `yerd`, la app de escritorio (ventanas, bandeja y menús) y los mensajes propios del demonio: `"en"` (inglés), `"fr"` (francés), `"es"` (español) o `"de"` (alemán). Cámbialo con [`yerd language`](cli/language) o desde la app de escritorio en **Ajustes › General › Apariencia › Idioma**; ambos surten efecto de inmediato y el otro cliente lo sigue.
 
-La clave no existe hasta el primer arranque del demonio, que la rellena a partir del locale del SO: un locale `fr*` elige francés, `es*` elige español y cualquier otro, inglés. Eso incluye a los usuarios que actualizan desde una versión sin este ajuste: en un SO en francés o en español, su primer arranque tras la actualización cambia Yerd a ese idioma. Hasta que se rellena, la CLI y la app de escritorio recurren por su cuenta al locale del SO.
+La clave no existe hasta el primer arranque del demonio, que la rellena a partir del locale del SO: un locale `fr*` elige francés, `es*` elige español, `de*` elige alemán y cualquier otro, inglés. Eso incluye a los usuarios que actualizan desde una versión sin este ajuste: en un SO en francés, en español o en alemán, su primer arranque tras la actualización cambia Yerd a ese idioma. En un SO en alemán la clave seguía sin existir en las versiones sin alemán, así que el primer arranque tras actualizar a una versión que lo incluye la rellena con `"de"`. Hasta que se rellena, la CLI y la app de escritorio recurren por su cuenta al locale del SO.
 
 El texto traducido es solo para mostrar. La salida legible por máquinas (`--json`, los `code` de error, los nombres de las herramientas MCP) y las líneas de registro siguen en inglés, igual que los mensajes que vienen de otras herramientas que ejecuta Yerd.
 

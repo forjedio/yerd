@@ -19,6 +19,7 @@ export const comparisons: Comparison[] = [
       root: 'The same .test workflow on Linux too, with no Pro tier and the source in the open.',
       fr: 'Le même flux de travail en .test, sur Linux aussi, sans offre Pro et avec un code source ouvert.',
       es: 'El mismo flujo de trabajo con .test, también en Linux, sin plan Pro y con el código abierto.',
+      de: 'Derselbe .test-Workflow, auch unter Linux, ohne Pro-Abo und mit offenem Quellcode.',
     },
   },
   {
@@ -28,6 +29,7 @@ export const comparisons: Comparison[] = [
       root: 'Both MIT and both on Linux. Native processes instead of Podman containers.',
       fr: 'Tous deux sous licence MIT et sur Linux. Des processus natifs au lieu de conteneurs Podman.',
       es: 'Ambos con licencia MIT y ambos en Linux. Procesos nativos en lugar de contenedores Podman.',
+      de: 'Beide unter MIT-Lizenz und beide unter Linux. Native Prozesse statt Podman-Container.',
     },
   },
   {
@@ -37,6 +39,7 @@ export const comparisons: Comparison[] = [
       root: 'Both native and open source. MIT instead of AGPL, plus workers, LAN and legacy PHP.',
       fr: "Tous deux natifs et open source. MIT au lieu d'AGPL, avec en plus les workers, le LAN et les anciennes versions de PHP.",
       es: 'Ambos nativos y de código abierto. MIT en lugar de AGPL, además de workers, LAN y versiones antiguas de PHP.',
+      de: 'Beide nativ und Open Source. MIT statt AGPL, dazu Worker, LAN und ältere PHP-Versionen.',
     },
   },
   {
@@ -46,6 +49,7 @@ export const comparisons: Comparison[] = [
       root: 'Both free and all-in-one. Only Yerd is open source, with arm64 Linux and headless.',
       fr: 'Tous deux gratuits et tout-en-un. Seul Yerd est open source, avec Linux arm64 et un mode headless.',
       es: 'Ambos gratuitos y todo en uno. Solo Yerd es de código abierto, con Linux arm64 y modo headless.',
+      de: 'Beide kostenlos und All-in-one. Nur Yerd ist Open Source, mit Linux arm64 und Headless-Modus.',
     },
   },
 ]

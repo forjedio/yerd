@@ -1,0 +1,46 @@
+# Sites {#sites}
+
+Ein Verzeichnisbaum wird auf eine von zwei Arten ausgeliefert: **Parke** ein übergeordnetes Verzeichnis, sodass jeder Unterordner automatisch zu einer `<child>.test`-Site wird, oder **verknüpfe** ein einzelnes Verzeichnis unter einem ausdrücklichen Namen. Das vollständige Modell beschreibt die Anleitung [Sites](../../guide/sites).
+
+| Befehl | Beschreibung | Beispiel |
+| --- | --- | --- |
+| `yerd sites` | Alle geparkten und verknüpften Sites auflisten. | `yerd sites` |
+| `yerd park <PATH>` | Ein Verzeichnis parken: Jedes seiner Unterverzeichnisse wird zu einer `.test`-Site. | `yerd park ~/Sites` |
+| `yerd unpark <PATH>` | Ein Verzeichnis nicht mehr parken, sodass seine Unterverzeichnisse nicht mehr ausgeliefert werden. Verknüpfte Sites bleiben unberührt. | `yerd unpark ~/Sites` |
+| `yerd link` | Das aktuelle Verzeichnis unter seinem Ordnernamen verknüpfen. | `yerd link` |
+| `yerd link <NAME>` | Das aktuelle Verzeichnis unter einem ausdrücklichen Namen verknüpfen. | `yerd link blog` |
+| `yerd link <PATH>` | Ein Verzeichnis unter seinem Ordnernamen verknüpfen. | `yerd link ~/code/blog` |
+| `yerd link <NAME> <PATH>` | Ein Verzeichnis unter einem ausdrücklichen Namen verknüpfen. | `yerd link blog ~/code/blog` |
+| `yerd unlink <NAME>` | Eine verknüpfte Site anhand ihres Namens entfernen. | `yerd unlink blog` |
+| `yerd root <NAME> <PATH>` | Das ausgelieferte Verzeichnis (Web-Root) einer Site festlegen, relativ zu ihrem Ordner. | `yerd root blog public` |
+| `yerd root <NAME> --auto` | Eine Site auf automatische Web-Root-Erkennung zurücksetzen. | `yerd root blog --auto` |
+
+```sh
+# Park a folder of projects: every subdirectory is reachable at <name>.test
+yerd park ~/Sites
+
+# Link one project under a specific name (serves https://blog.test once secured)
+yerd link blog ~/code/blog
+
+# Link the current project, named after its folder
+cd ~/code/blog && yerd link
+
+# See everything yerd is serving
+yerd sites
+```
+
+`yerd sites` gibt eine Tabelle mit den Spalten `NAME`, `KIND` (`parked` oder `linked`), `PHP`, `SECURE`, `SERVED` und `DOCROOT` aus. `SERVED` ist der Web-Root relativ zum Document-Root (`/` bedeutet, dass das Projektverzeichnis selbst ausgeliefert wird). Gibt es keine Sites, gibt der Befehl `keine Sites` aus. Eine Spalte `DOMAIN` erscheint nur, wenn mindestens eine Site eine angepasste primäre Domain oder eine verdeckte Apex-Domain hat. Jede Zelle enthält den primären FQDN der Site, oder `Apex verdeckt durch <site>`, wenn eine andere Site ihre Apex-Domain beansprucht, oder `-`. Mit [`yerd domain list`](./domains) siehst du alle Domains einer Site (einschließlich Subdomains und Wildcards).
+
+::: details Wie Site-Namen geprüft werden
+`link`, `unlink`, `secure`, `unsecure` und `root` prüfen den Namen im Client, bevor eine Verbindung aufgebaut wird: Ein Name muss ein einzelnes gültiges DNS-Label sein. Ein ungültiger Name (z. B. `bad name` oder `bad/name`) scheitert sofort mit einem Bedienungsfehler und dem Exit-Code `2`, bevor eine Anfrage den Daemon erreicht.
+
+`link` akzeptiert ein einzelnes Positionsargument als Namen oder als Pfad: Ein Argument mit einem Pfadtrenner (oder `.`/`..`) wird als Verzeichnis behandelt, und der Site-Name wird aus seinem Ordnernamen abgeleitet (ein abschließendes öffentliches Suffix wie `.com` oder `.co.uk` wird entfernt, dann wird alles kleingeschrieben, und Folgen ungültiger Zeichen werden zu einem einzigen `-` zusammengefasst, daher wird `laravel.com` als `laravel` verknüpft). Ein einfaches Wort gilt immer als Name, auch wenn zufällig ein gleichnamiges Unterverzeichnis existiert. Ganz ohne Argumente wird das aktuelle Verzeichnis unter seinem eigenen Ordnernamen verknüpft.
+:::
+
+::: tip Web-Root-Erkennung
+Yerd erkennt automatisch, aus welchem Verzeichnis jede Site ausgeliefert wird (z. B. `public/` für Laravel, das Projektverzeichnis für WordPress). Bei einer **geparkten** Site wird laufend neu erkannt, wenn sich das Projekt ändert. Bei einer **verknüpften** Site läuft die Erkennung einmal, wenn die Site zum ersten Mal verknüpft wird; danach läuft sie nicht automatisch erneut. `yerd root <name> <path>` legt den Web-Root für beide Arten ausdrücklich fest. `yerd root <name> --auto` (oder ohne Pfad) kehrt zur automatischen Erkennung zurück: Bei einer verknüpften Site läuft die einmalige Erkennung sofort erneut und legt das neue Ergebnis fest; bei einer geparkten Site wird die Festlegung gelöscht und die Site wieder der laufenden Erkennung übergeben. Der Pfad muss auf ein Verzeichnis innerhalb des Ordners der Site zeigen. Siehe die Anleitung [Sites](../../guide/sites#web-root-the-served-directory).
+:::
+
+::: warning Zu `unpark`
+Der Daemon speichert geparkte Stammverzeichnisse unter ihrem kanonischen Pfad und vergleicht `unpark` **exakt** mit diesem gespeicherten String. `yerd` versucht, den eingegebenen Pfad zu kanonisieren (Symlinks und relative Pfade werden aufgelöst), damit er passt. Wurde das Verzeichnis von der Festplatte gelöscht, lässt es sich nicht kanonisieren; gib dann den exakt gespeicherten Pfad an. Führe `yerd list parked` aus, um die kanonischen Pfade zu sehen, die der Daemon kennt, einschließlich leerer Stammverzeichnisse, die keine Sites ergeben und deshalb nicht in `yerd sites` erscheinen.
+:::

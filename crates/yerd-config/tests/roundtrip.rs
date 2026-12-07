@@ -370,7 +370,7 @@ fn language_round_trips_for_every_value() {
 
 #[test]
 fn unknown_language_value_is_a_parse_error() {
-    let text = "version = 39\nlanguage = \"de\"\n";
+    let text = "version = 39\nlanguage = \"it\"\n";
     assert!(Config::from_toml(text).is_err());
 }
 

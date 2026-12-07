@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import de from "./locales/de.json";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
 import fr from "./locales/fr.json";
@@ -26,7 +27,11 @@ function pluralForms(message: string): number {
 }
 
 const english = flatten(en as Tree);
-const others = { fr: flatten(fr as Tree), es: flatten(es as Tree) };
+const others = {
+  fr: flatten(fr as Tree),
+  es: flatten(es as Tree),
+  de: flatten(de as Tree),
+};
 
 describe("GUI catalogs", () => {
   for (const [lang, catalog] of Object.entries(others)) {

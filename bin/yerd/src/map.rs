@@ -4082,6 +4082,7 @@ mod tests {
             (LanguageArg::En, yerd_core::Language::En),
             (LanguageArg::Fr, yerd_core::Language::Fr),
             (LanguageArg::Es, yerd_core::Language::Es),
+            (LanguageArg::De, yerd_core::Language::De),
         ] {
             let want = Request::SetLanguage { language: expected };
             assert_eq!(language_request(Some(arg)), Some(want.clone()));

@@ -5,6 +5,7 @@ import { defineLoader } from 'vitepress'
 export interface ImageVariants {
   fr: string[]
   es: string[]
+  de: string[]
 }
 
 declare const data: ImageVariants
@@ -14,13 +15,17 @@ export { data }
 // only ever points at a variant that is really there (a missing directory
 // simply yields an empty list and every image falls back to English).
 export default defineLoader({
-  watch: ['../../public/images/fr/*.png', '../../public/images/es/*.png'],
+  watch: [
+    '../../public/images/fr/*.png',
+    '../../public/images/es/*.png',
+    '../../public/images/de/*.png',
+  ],
   load(files: string[]): ImageVariants {
     const names = (locale: string): string[] =>
       files
         .filter((f) => basename(dirname(f)) === locale)
         .map((f) => basename(f))
         .sort()
-    return { fr: names('fr'), es: names('es') }
+    return { fr: names('fr'), es: names('es'), de: names('de') }
   },
 })
