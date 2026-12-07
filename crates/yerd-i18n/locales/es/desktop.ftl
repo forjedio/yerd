@@ -48,3 +48,14 @@ desktop-menu-fullscreen = Activar/desactivar pantalla completa
 
 desktop-window-dumps = Dumps de Yerd
 desktop-window-mails = Correos
+
+## Daemon start diagnostics hints (one actionable line each).
+
+desktop-hint-pending-approval = Aprueba Yerd en Ajustes del Sistema → Ítems de inicio; se conectará automáticamente.
+desktop-hint-translocated = Yerd se está ejecutando desde una ubicación temporal. Mueve Yerd.app a tu carpeta Aplicaciones y vuelve a intentarlo.
+desktop-hint-yerdd-missing = No se encontró el demonio incluido (yerdd). Reinstala Yerd.
+desktop-hint-dns-port = Otro servicio está usando el puerto DNS. Cambia `dns_port` en yerd.toml o detén el resolvedor en conflicto.
+desktop-hint-already-running = Ya hay otro demonio de Yerd en ejecución.
+desktop-hint-older-daemon = El demonio en segundo plano está ejecutando una versión anterior de Yerd y no puede leer la configuración actual; puede que no haya terminado de actualizarse. Vuelve a registrarlo (desactiva y vuelve a activar el ítem de inicio del demonio en Ajustes) o elimina las copias antiguas de Yerd.app.
+desktop-hint-detached-spawn = No se detectó systemd --user en esta sesión, así que el demonio se inició en modo independiente y no se ejecutará al iniciar sesión.
+desktop-hint-start-error = Error al iniciar: { $error }

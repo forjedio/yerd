@@ -193,6 +193,7 @@ mod tests {
     fn seed_resolution_prefers_config_then_os() {
         for (configured, os, expected) in [
             (Some(Language::Es), Some("fr_FR.UTF-8"), Language::Es),
+            (None, Some("nl_NL.UTF-8"), Language::Nl),
             (None, Some("fr_FR.UTF-8"), Language::Fr),
             (None, Some("C"), Language::En),
             (None, None, Language::En),

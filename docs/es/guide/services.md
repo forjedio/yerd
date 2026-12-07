@@ -54,8 +54,8 @@ El soporte de servicios sigue el mismo modelo que las [versiones de PHP](./php-v
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-La [app de escritorio](./desktop-app) muestra todos los motores en su página **Servicios**,
-en el grupo **Desarrollador** de la barra lateral.
+La [app de escritorio](./desktop-app) muestra todos los motores en su página **Servicios**
+de la barra lateral.
 
 <ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="La página Servicios de la app de escritorio de Yerd" />
 

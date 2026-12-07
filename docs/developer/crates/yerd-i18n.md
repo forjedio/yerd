@@ -36,7 +36,7 @@ machinery, a C dependency, or no plural support.
 | `src/lib.rs` | `tr`, the `tr!` macro, `has_message`, `resolve_language`, `LanguageCell`, `Arg`, the embedded catalogs and the bundle cache. |
 | `src/error.rs` | `I18nError`. |
 | `locales/<lang>/*.ftl` | One file per area: `common`, `daemon` (split into `daemon`, `daemon-sites`, `daemon-services`, `daemon-tools`, `daemon-tunnel`, `daemon-create`), `doctor`, `cli`, `help`, `desktop`. The list is `CATALOG_FILES` in `src/lib.rs`. |
-| `tests/catalogs.rs` | Parse, duplicate, en/fr/es parity and per-message variable parity checks. |
+| `tests/catalogs.rs` | Parse, duplicate, en/fr/es/nl parity and per-message variable parity checks. |
 | `tests/keys_used_exist.rs` | Scans the daemon, CLI, doctor and Tauri sources for `tr!(lang, "…")` / `t!("…")` and checks each id exists in English. |
 
 ## Public API
@@ -67,8 +67,9 @@ writes elsewhere, so the CLI's language lookup does not see it.
 
 1. Pick a key `<area>-<module>-<slug>` (for example `daemon-config-save-failed`)
    and add it to `locales/en/<area>.ftl` with the English text moved verbatim.
-2. Add the French (formal "vous") and Spanish ("tú") translations with the same
-   `$variables` to `locales/fr/<area>.ftl` and `locales/es/<area>.ftl`.
+2. Add the French (formal "vous"), Spanish ("tú") and Dutch (informal "je")
+   translations with the same `$variables` to `locales/fr/<area>.ftl`,
+   `locales/es/<area>.ftl` and `locales/nl/<area>.ftl`.
 3. Call it with a literal key: `tr!(lang, "daemon-config-save-failed", error = e.to_string())`,
    or `t!("cli-…")` inside the CLI.
 4. Run `cargo test -p yerd-i18n`.
@@ -78,7 +79,7 @@ writes elsewhere, so the CLI's language lookup does not see it.
 - Product names, commands, flags, paths, `.test` and code in backticks are
   never translated.
 - French puts an ASCII space before `:`, `?` and `!`; Spanish uses opening `¿`
-  and `¡`.
+  and `¡`; Dutch uses no space before `:`, `?` and `!`.
 - Job-log wire prefixes (`warning:`, `failed:`, `error: `, `{site}: `) are
   parsed by clients, so they stay outside the catalogs; only the text after
   them is translated.

@@ -15,7 +15,7 @@ por ti.
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-La página **Sitios** (bajo **Entorno** en la barra lateral) es la base para gestionar tus sitios. Lista todos los sitios `.test` en secciones agrupadas junto a un inspector del sitio seleccionado, con **Estacionar carpeta**, **Nuevo grupo** y **Nuevo sitio** en la barra de herramientas. La mayor parte del trabajo diario con sitios se hace aquí sin tocar la terminal.
+La página **Sitios** de la barra lateral es la base para gestionar tus sitios. Lista todos los sitios `.test` en secciones agrupadas junto a un inspector del sitio seleccionado, con **Estacionar carpeta**, **Nuevo grupo** y **Nuevo sitio** en la barra de herramientas. La mayor parte del trabajo diario con sitios se hace aquí sin tocar la terminal.
 
 <ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="La página Sitios de la app de escritorio de Yerd" />
 

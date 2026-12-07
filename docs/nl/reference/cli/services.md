@@ -1,0 +1,197 @@
+# Services {#services}
+
+Yerd installeert en bewaakt lokale engines voor databases, cache, zoeken en S3-opslag
+als native processen per gebruiker, zonder Docker. Elke service heeft een korte `id`:
+`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`, `versitygw`, of per site
+`reverb:<site>` (zie [Instanties](#instances)). De [gids Services en
+databases](../../guide/services) behandelt het model uitgebreid; deze pagina is de
+commandoreferentie. Voor het aanmaken en beheren van de databases *in* een SQL-engine, zie
+[Databases](./db); voor de buckets in S3-opslag, zie [S3-opslag](./s3).
+
+::: info Redis is Valkey
+De `redis`-plek wordt ingevuld door **Valkey** (de BSD-gelicentieerde fork die op protocolniveau compatibel is).
+Hij wordt getoond als `Redis (Valkey)` en je clients merken er niets van.
+:::
+
+## Weergeven {#listing}
+
+| Commando | Beschrijving |
+| --- | --- |
+| `yerd services` | Toon elke bekende service: geïnstalleerde versie, status (running / stopped / failed), poort en of de service databases host. |
+| `yerd service available` | Toon de versies die je voor jouw platform kunt installeren uit de gehoste distributie van Yerd (die van MongoDB komen uit de eigen downloadfeed van MongoDB), met een markering bij versies die al geïnstalleerd zijn. |
+
+```sh
+yerd services             # what's installed and running
+yerd service available    # what you could install
+```
+
+## Installeren en versies {#installing-versioning}
+
+| Commando | Beschrijving | Voorbeeld |
+| --- | --- | --- |
+| `yerd service install <SVC> <VERSION>` | Download en installeer een servicebuild, en start en activeer hem daarna. | `yerd service install redis 8` |
+| `yerd service change-version <SVC> <VERSION>` | Zet een geïnstalleerde service over op een andere versie. De datamap blijft behouden, behalve tussen PostgreSQL-majors en MongoDB-releaselijnen: elke PostgreSQL-major en elke MongoDB-releaselijn (`8.0`, `8.2`) heeft een eigen map, dus een nieuwe begint leeg en de oude blijft op schijf staan om terug te kunnen schakelen (de CLI toont een melding als een MongoDB-wissel over releaselijnen heen gaat). Engines kunnen geen data openen die door een nieuwere versie is geschreven, dus downgrade MySQL, MariaDB of PostgreSQL niet. | `yerd service change-version postgres 16.2` |
+| `yerd service uninstall <SVC> <VERSION> [--purge]` | Verwijder een geïnstalleerde versie. Voeg `--purge` toe om ook de opgeslagen data van de engine te wissen (destructief); de purge wordt geweigerd, zonder dat er iets verandert, zolang een andere geïnstalleerde versie dezelfde datamap gebruikt. | `yerd service uninstall mysql 8.4 --purge` |
+
+```sh
+yerd service install redis 8           # install + start + enable
+yerd service change-version redis 8.1  # upgrade in place, keep data
+yerd service uninstall redis 8         # remove binaries, keep data
+yerd service uninstall redis 8 --purge # remove binaries AND data
+```
+
+::: warning `--purge` wist data
+Zonder `--purge` blijft de datamap bij het verwijderen bewaard, zodat een latere herinstallatie
+verdergaat waar je was gebleven. Met `--purge` wordt de opgeslagen data van de engine gewist,
+en dat kun je niet ongedaan maken. Bij `versitygw` wist `--purge` ook de gegenereerde toegangssleutels,
+zodat een herinstallatie nieuwe krijgt. Een purge wordt geweigerd, zonder dat er iets verandert,
+zolang een andere geïnstalleerde versie van de service dezelfde datamap
+gebruikt; verwijder eerst die versie, of verwijder zonder `--purge`.
+:::
+
+::: info MongoDB komt van MongoDB, onder de SSPL
+`mongodb` installeert MongoDB Community Server rechtstreeks van de servers van MongoDB;
+Yerd host er zelf niets voor. `install`, `change-version` en `add --type mongodb`
+tonen vóór de download een licentiemelding van één regel over de SSPL op stderr (stderr, zodat
+`--json`-uitvoer schoon blijft). Alleen de huidige patch van elke releaselijn
+bestaat, en `install`, `change-version` en `add` verwachten een exacte versie uit
+`yerd service available` (een voorvoegsel zoals `8` wordt in de CLI niet geresolveerd). Wil je
+in een project een releaselijn vastzetten, gebruik dan een `[services]`-tabel in `.yerd.toml` met
+`mongodb = "8"`, die resolveert naar de nieuwste overeenkomende versie. De installatie zet ook
+`mongosh` op je PATH. Zie
+[MongoDB](../../guide/services#mongodb) voor de buildkeuze op Linux en de
+systeembibliotheken die nodig zijn.
+:::
+
+::: info PostgreSQL heeft een `full`-variant (PostGIS)
+`postgres` publiceert per major twee builds: de slanke basis (`17`) en een PostGIS-build
+(`17-full`). Installeer een van beide via het label, bijv.
+`yerd service install postgres 17-full`. Het zijn twee aparte installaties die
+**één datamap delen** (vastgezet op de numerieke major), dus `change-version`
+tussen de twee behoudt je databases; zie
+[PostgreSQL: basis- en PostGIS-builds](../../guide/services#postgresql-base-and-postgis-full-builds)
+voor de lijsten met extensies, het gedrag van de gedeelde datamap en de GPL-situatie van
+`full`.
+:::
+
+## Levenscyclus {#lifecycle}
+
+| Commando | Beschrijving |
+| --- | --- |
+| `yerd service start <SVC>` | Start de service nu. |
+| `yerd service stop <SVC>` | Stop de service voor de huidige sessie. Geïnstalleerde engines starten bij de volgende start van de daemon weer automatisch; gebruik `uninstall` om er een uit te houden. |
+| `yerd service restart <SVC>` | Herstart de draaiende service. |
+
+```sh
+yerd service start postgres
+yerd service stop postgres
+yerd service restart postgres
+```
+
+## Configuratie {#configuration}
+
+| Commando | Beschrijving | Voorbeeld |
+| --- | --- | --- |
+| `yerd service set-port <SVC> <PORT>` | Stel de loopbackpoort in waarop de service luistert. Geldt bij de volgende start/herstart. | `yerd service set-port redis 6380` |
+| `yerd service set <SVC> <KEY> <VALUE>` | Stel een vrije configuratiedirective in voor de engine. Geldt bij de volgende start/herstart. | `yerd service set mysql max_allowed_packet 256M` |
+| `yerd service unset <SVC> <KEY>` | Verwijder een directive die Yerd overschrijft, zodat de eigen standaard van de engine weer geldt. | `yerd service unset mysql max_allowed_packet` |
+| `yerd service overrides <SVC>` | Toon de directives die nu voor een service zijn ingesteld (`no overrides` als er geen zijn). | `yerd service overrides mysql` |
+| `yerd service logs <SVC> [--lines <N>]` | Toon het einde van het log van de service. `--lines` is standaard 100. | `yerd service logs mysql --lines 200` |
+
+```sh
+yerd service set-port redis 6380
+yerd service logs mysql              # last 100 lines
+yerd service logs mysql --lines 50
+```
+
+Standaardpoorten: Redis `6379`, MySQL / MariaDB `3306` (ze delen de poort, dus er kan er
+maar één tegelijk op actief zijn), PostgreSQL `5432`, MongoDB `27017`, Meilisearch `7700`.
+
+### Configuratie-overrides {#configuration-overrides}
+
+`set` / `unset` / `overrides` beheren vrije directives voor het *eigen*
+configuratiebestand van de engine, zoals `yerd php ini` dat doet voor een PHP-versie. Yerd zet ze
+in een sidecarbestand dat de engine na de eigen instellingen van Yerd leest, dus een override wint:
+
+```sh
+yerd service set mysql max_allowed_packet 256M
+yerd service set mysql sql_mode STRICT_TRANS_TABLES,NO_ZERO_DATE
+yerd service overrides mysql
+#   max_allowed_packet = 256M
+#   sql_mode = STRICT_TRANS_TABLES,NO_ZERO_DATE
+yerd service unset mysql sql_mode
+yerd service restart mysql           # overrides apply on the next start
+```
+
+Alleen ondersteund door de engines met een configuratiebestand: `mysql`, `mariadb`, `postgres` en
+`redis`. Meilisearch, MongoDB en Reverb worden aangestuurd via argv/env, dus die antwoorden met
+`does not support configuration overrides`.
+
+Namen en waarden worden aan de clientkant op **vorm gevalideerd** voordat er verbinding wordt gemaakt (en nogmaals
+door de daemon), maar niet op betekenis: of de engine een directive accepteert, is
+de zaak van de engine, en een foute komt naar boven bij de volgende start van de service.
+Directives die Yerd via getypeerde paden beheert, worden geweigerd met een verwijzing naar het
+juiste commando: de poort (gebruik `yerd service set-port`), de datamap, de
+socket, het pid-bestand, logging (lees die met `yerd service logs`), de
+`init-file` voor de bootstrap van MySQL/MariaDB, de loopbackbinding en de eigen
+`include`-directives van de engines. De controle is in elk dialect hoofdletterongevoelig, en behandelt `-`/`_` bij
+MySQL/MariaDB als gelijk, dus `Bind_Address` wordt net zo goed geweigerd als `bind-address`.
+
+::: warning Herstarten om toe te passen
+Net als bij `set-port` herstart het instellen van een override nooit iets. Draai
+`yerd service restart <SVC>` als je wilt dat het effect heeft. Weigert de
+engine dan te starten, dan bevat de fout het einde van zijn eigen log plus het
+pad naar het bestand voor handmatige wijzigingen; zie de
+[gids Services en databases](../../guide/services#getting-a-directive-wrong).
+:::
+
+Handmatige wijzigingen die Yerd nooit mag aanraken, horen in plaats daarvan in het bestand `conf.d/50-local.<ext>`
+van de service, dat één keer wordt aangemaakt en nooit wordt herschreven. `yerd doctor` scant het
+en waarschuwt voor gereserveerde of misvormde regels. Zie
+[Configuratie-overrides voor services](../../guide/services#service-configuration-overrides)
+voor het model met twee bestanden, en de [Configuratiereferentie](../configuration#services-id)
+voor hoe overrides worden opgeslagen.
+
+## Instanties {#instances}
+
+De commando's hierboven spreken een service aan via zijn **wire-id**. Voor een engine die altijd maar
+één instantie heeft, is de id gewoon het type (`mysql`, `redis`). Types per site,
+vandaag Laravel Reverb, kunnen één instantie per site hebben, en hun id bevat de
+site: `reverb:blog`.
+
+| Commando | Beschrijving | Voorbeeld |
+| --- | --- | --- |
+| `yerd service add --type <TYPE> [--site <SITE>] [--port <PORT>] [--version <VERSION>] [--autostart on\|off]` | Voeg een nieuwe instantie van een servicetype toe. | `yerd service add --type reverb --site blog` |
+| `yerd service remove <SVC> [--purge]` | Verwijder een instantie per site. Voeg `--purge` toe om ook de opgeslagen status te wissen. | `yerd service remove reverb:blog` |
+| `yerd service set-autostart <SVC> on\|off` | Stel in of de instantie met Yerd meestart. | `yerd service set-autostart redis off` |
+| `yerd service set-site <SVC> <SITE>` | Koppel een instantie per site opnieuw aan een andere site. | `yerd service set-site reverb:blog shop` |
+
+```sh
+yerd service add --type reverb --site blog     # reverb:blog, on the next free port
+yerd service add --type postgres --version 17  # an engine instance, explicit version
+yerd service set-autostart reverb:blog on
+yerd service set-site reverb:blog shop         # becomes reverb:shop
+yerd service remove reverb:blog --purge
+```
+
+- `--type` is een type-id (`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`,
+  `meilisearch`, `versitygw`, `reverb`), geen wire-id.
+- `--site` is **verplicht** voor een type per site, en moet een **gekoppelde Laravel**-site
+  noemen (een site met een `artisan`-bestand). De instantie draait met de PHP en
+  document root van die site, en daarom geldt `--version` er niet voor.
+- `--version` is verplicht voor een type met versies: `add` installeert die versie als
+  onderdeel van de aanroep.
+- `--port` is standaard de volgende vrije loopbackpoort vanaf de standaardpoort van het type.
+  Een expliciete poort die al door een andere instantie is gereserveerd, wordt geweigerd.
+- `--autostart` heeft per type een standaard: engines starten met Yerd, app-servers per site
+  niet.
+- `remove` is voor instanties per site. Een *geïnstalleerde versie* van een engine verwijder je met
+  [`yerd service uninstall`](#installing-versioning).
+
+## Zie ook {#see-also}
+
+- [Gids Services en databases](../../guide/services) - het bewakingsmodel en de uitgangspunten
+- [Databases](./db) - databases in een SQL-engine aanmaken, verwijderen en back-uppen
+- [S3-opslag](./s3) - de buckets in `versitygw` beheren
+- [Configuratiereferentie](../configuration) - de configuratietabellen `[services.<id>]`
+- [yerd-services](/developer/crates/yerd-services) - de crate achter deze commando's

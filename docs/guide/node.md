@@ -8,7 +8,7 @@ One release is the **global default**; a project can ask for another with an
 
 ## In the desktop app
 
-Open the **Node** page from the sidebar (under **Environment**):
+Open the **Node** page from the sidebar:
 
 <ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="The Node page: Node 24.11.1 (the default, LTS Krypton, used by 7 sites) and Node 22.21.0 (LTS Jod, 2 sites), the How a site picks its Node card, and Sites not on the default listing api.test and crm.test on Node 22 and legacy-app.test with Node 18 missing" />
 

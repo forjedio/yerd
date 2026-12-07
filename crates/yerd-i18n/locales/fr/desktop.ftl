@@ -48,3 +48,14 @@ desktop-menu-fullscreen = Activer/désactiver le mode plein écran
 
 desktop-window-dumps = Dumps Yerd
 desktop-window-mails = E-mails
+
+## Daemon start diagnostics hints (one actionable line each).
+
+desktop-hint-pending-approval = Autorisez Yerd dans Réglages Système → Ouverture ; la connexion se fera automatiquement.
+desktop-hint-translocated = Yerd s'exécute depuis un emplacement temporaire. Déplacez Yerd.app dans votre dossier Applications, puis réessayez.
+desktop-hint-yerdd-missing = Le démon intégré (yerdd) est introuvable. Réinstallez Yerd.
+desktop-hint-dns-port = Un autre service occupe le port DNS. Modifiez `dns_port` dans yerd.toml ou arrêtez le résolveur en conflit.
+desktop-hint-already-running = Un autre démon Yerd est déjà en cours d'exécution.
+desktop-hint-older-daemon = Le démon en arrière-plan exécute une ancienne version de Yerd et ne peut pas lire la configuration actuelle ; sa mise à jour n'est peut-être pas terminée. Réenregistrez-le (désactivez puis réactivez l'élément d'ouverture du démon dans Réglages) ou supprimez les anciennes copies de Yerd.app.
+desktop-hint-detached-spawn = systemd --user n'a pas été détecté dans cette session : le démon a été lancé en mode détaché et ne démarrera pas à l'ouverture de session.
+desktop-hint-start-error = Erreur de démarrage : { $error }

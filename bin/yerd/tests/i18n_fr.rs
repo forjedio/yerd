@@ -20,6 +20,10 @@ fn language_messages_follow_the_cell_and_the_new_language() {
         "Idioma cambiado a Español (es)."
     );
     assert_eq!(
+        yerd::language_set_message(Language::Nl),
+        "Taal ingesteld op Nederlands (nl)."
+    );
+    assert_eq!(
         yerd::language_set_message(Language::En),
         "Language set to English (en)."
     );
@@ -37,6 +41,11 @@ fn language_messages_follow_the_cell_and_the_new_language() {
     assert_eq!(
         down.user_message(),
         "el demonio no está en ejecución: inicia `yerdd` (/tmp/yerd.sock: refused)"
+    );
+    yerd::i18n::init(Language::Nl);
+    assert_eq!(
+        down.user_message(),
+        "daemon draait niet: start `yerdd` (/tmp/yerd.sock: refused)"
     );
     yerd::i18n::init(Language::En);
     assert_eq!(yerd::language_current_message(), "Language: English (en)");

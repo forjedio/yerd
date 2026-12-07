@@ -87,7 +87,8 @@ pub fn may_show_help(args: &[OsString]) -> bool {
 }
 
 /// Whether `answer` to a yes/no prompt means yes in `lang`. English `y` and
-/// `yes` are always accepted; French adds `o`/`oui`, Spanish `s`/`sí`/`si`.
+/// `yes` are always accepted; French adds `o`/`oui`, Spanish `s`/`sí`/`si`,
+/// Dutch `j`/`ja`.
 /// Case and surrounding whitespace are ignored.
 #[must_use]
 pub fn is_affirmative(lang: Language, answer: &str) -> bool {
@@ -96,16 +97,22 @@ pub fn is_affirmative(lang: Language, answer: &str) -> bool {
         Language::En => &[],
         Language::Fr => &["o", "oui"],
         Language::Es => &["s", "sí", "si"],
+        Language::Nl => &["j", "ja"],
     };
     matches!(answer.as_str(), "y" | "yes") || localised.contains(&answer.as_str())
 }
 
 /// Whether `answer` to a yes/no prompt means no in `lang`. English `n` and
-/// `no` are always accepted; French adds `non`. Spanish `n`/`no` match English.
+/// `no` are always accepted; French adds `non`, Dutch `nee`. Spanish `n`/`no`
+/// match English.
 #[must_use]
 pub fn is_negative(lang: Language, answer: &str) -> bool {
     let answer = answer.trim().to_lowercase();
-    matches!(answer.as_str(), "n" | "no") || (lang == Language::Fr && answer == "non")
+    matches!(answer.as_str(), "n" | "no")
+        || matches!(
+            (lang, answer.as_str()),
+            (Language::Fr, "non") | (Language::Nl, "nee")
+        )
 }
 
 /// Translates a CLI message into the current language:
@@ -269,7 +276,8 @@ fn help_template(cmd: &clap::Command, lang: Language) -> String {
 
 /// Every `help-*` key the command tree implies, with its English text: one
 /// per visible command's `about` and `long_about` and per visible argument's
-/// `help` and `long_help`. French and Spanish must carry exactly this set.
+/// `help` and `long_help`. French, Spanish and Dutch must carry exactly
+/// this set.
 #[must_use]
 pub fn expected_help_keys(cmd: &clap::Command) -> Vec<(String, String)> {
     let mut keys = Vec::new();
@@ -327,6 +335,7 @@ mod tests {
             (Some(Language::Fr), None, Some(Language::Fr)),
             (None, Some("fr_FR.UTF-8"), Some(Language::Fr)),
             (None, Some("es_419"), Some(Language::Es)),
+            (None, Some("nl_BE"), Some(Language::Nl)),
             (None, Some("de_DE"), Some(Language::En)),
             (None, Some("C"), None),
             (None, Some("POSIX"), None),
@@ -407,6 +416,11 @@ mod tests {
             (Language::Es, "yes", true, false),
             (Language::Es, "no", false, true),
             (Language::Es, "oui", false, false),
+            (Language::Nl, "j", true, false),
+            (Language::Nl, "JA", true, false),
+            (Language::Nl, "nee", false, true),
+            (Language::Nl, "n", false, true),
+            (Language::Nl, "oui", false, false),
         ] {
             assert_eq!(is_affirmative(lang, answer), yes, "{lang:?} {answer:?}");
             assert_eq!(is_negative(lang, answer), no, "{lang:?} {answer:?}");
@@ -430,7 +444,7 @@ mod tests {
         let expected_ids: BTreeSet<String> = expected.iter().map(|(k, _)| k.clone()).collect();
         assert_eq!(expected_ids.len(), expected.len(), "duplicate help keys");
         assert!(catalog_help_ids(Language::En).is_empty());
-        for lang in [Language::Fr, Language::Es] {
+        for lang in [Language::Fr, Language::Es, Language::Nl] {
             let have = catalog_help_ids(lang);
             let missing: Vec<String> = expected
                 .iter()

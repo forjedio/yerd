@@ -21,9 +21,11 @@ vi.mock("@/composables/useToast", () => ({
 
 vi.mock("@/composables/useResource", () => ({ invalidate }));
 
+import { setLocale } from "@/i18n";
 import { useOperations } from "./useOperations";
 import {
   type CreateSiteSnapshot,
+  phaseLabel,
   phaseStatus,
   resetCreateSiteJob,
   useCreateSiteJob,
@@ -46,6 +48,24 @@ describe("phaseStatus", () => {
     ["Starting", "failed", "Preflight", "todo"],
   ])("phase %s while %s marks %s as %s", (current, state, p, expected) => {
     expect(phaseStatus(PHASES, current, state, p)).toBe(expected);
+  });
+});
+
+describe("phaseLabel", () => {
+  afterEach(() => setLocale("en"));
+
+  it.each<["en" | "nl", string, string]>([
+    ["en", "Scaffolding", "Scaffolding"],
+    ["nl", "Scaffolding", "Project opzetten"],
+    ["nl", "Registering", "Registreren bij Yerd"],
+    ["nl", "Downloading the Laravel CLI", "Laravel CLI downloaden"],
+    ["nl", "Installing", "Installeren"],
+    ["nl", "Installing Node", "Node installeren"],
+    ["nl", "Done", "Klaar op https://blog.test"],
+    ["nl", "Something new", "Something new"],
+  ])("%s renders %s as %s", (lang, p, expected) => {
+    setLocale(lang);
+    expect(phaseLabel(p, "https://blog.test")).toBe(expected);
   });
 });
 
@@ -119,6 +139,19 @@ describe("useCreateSiteJob timing", () => {
     await flushPromises();
     expect(job.state.value).toBe("succeeded");
     expect(job.finishedAt.value).toBe(start + 600);
+    w.unmount();
+  });
+
+  it("shows the running phase in the operations sidebar in the UI language", async () => {
+    setLocale("nl");
+    jobStatus.mockResolvedValue(status("running"));
+    const { w, job } = mountJob();
+    void job.start(SPEC, SNAP);
+    await flushPromises();
+    expect(useOperations().active.value.find((o) => o.id === "site-create")?.detail).toBe(
+      "Project opzetten",
+    );
+    setLocale("en");
     w.unmount();
   });
 

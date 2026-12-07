@@ -40,8 +40,7 @@ proprement à la désinstallation.
 
 ## Dans l'application de bureau {#in-the-desktop-app}
 
-Ouvrez la page **Outils** depuis la barre latérale (sous le groupe
-**Développeur**). Elle liste les outils de développement gérés par Yerd en deux
+Ouvrez la page **Outils** depuis la barre latérale. Elle liste les outils de développement gérés par Yerd en deux
 groupes :
 
 <ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="La page Outils : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel, WP-CLI, cloudflared, ngrok et zrok installés, et Bun (trouvé en externe dans /opt/homebrew/bin) et pnpm disponibles" />

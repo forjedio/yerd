@@ -1,0 +1,186 @@
+# Referentie voor het projectbestand (.yerd.toml) {#project-file-reference-yerd-toml}
+
+`.yerd.toml` is het gecommitte projectbestand dat [`yerd init`](./cli/init) en
+de desktop-app lezen. Het staat in de hoofdmap van het project (de map die je
+koppelt, niet de webroot `public/`). Deze pagina beschrijft elke sleutel en
+regel; de [gids over het projectbestand](../guide/project-file) legt de werkwijze uit.
+
+::: tip Niet hetzelfde als `yerd.toml`
+[`yerd.toml`](./configuration) is de eigen status van Yerd per gebruiker, beheerd
+door de daemon. `.yerd.toml` is een klein projectbestand dat je commit. Toepassen
+schrijft naar de status van de site in `yerd.toml`; verzoeken worden altijd
+geserveerd vanuit `yerd.toml`, nooit vanuit het projectbestand.
+:::
+
+## Voorbeeld {#example}
+
+```toml
+# Yerd project file. Commit it, then teammates run `yerd init`.
+# Reference: https://yerd.app/reference/project-file
+
+name = "acme"
+php = "8.4"
+secure = true
+node = "22"
+domains = ["*.acme", "admin.acme"]
+extensions = ["imagick", "redis"]
+
+[headers]
+Access-Control-Allow-Origin = "*"
+
+[proxy_rules]
+"/app" = "http://127.0.0.1:3000"
+
+[services]
+mysql = "8.4"
+redis = "*"
+
+[[processes]]
+name = "vite"
+command = "npm run dev"
+ready = { file = "public/hot" }
+```
+
+## Velden {#fields}
+
+Elke sleutel is optioneel. Een leeg bestand is geldig en koppelt de map onder
+de eigen mapnaam.
+
+| Sleutel | Type | Validatie | Bij toepassen | Teruggeschreven door |
+| --- | --- | --- | --- | --- |
+| `name` | string | Een [sitenaam](../guide/sites#site-name-rules). Die wordt genormaliseerd zoals de naam van een geparkeerde map (kleine letters, andere tekens worden koppeltekens), en een naam waar niets geldigs van overblijft, wordt geweigerd. | Koppelt een nieuwe map onder deze naam; zonder deze sleutel geldt de mapnaam. Een geparkeerde map met een andere naam wordt onder deze naam gekoppeld. Een map die al onder een andere naam gekoppeld is, blijft zoals hij is, met een waarschuwing. | Nooit gewijzigd bij terugschrijven. Exporteren vult hem alleen in als hij ontbreekt. |
+| `php` | string | Een PHP-versie, `"major.minor"` (bijvoorbeeld `"8.3"`). | Installeert de versie als die ontbreekt (geen legacy-versies) en stelt hem daarna in op de site. Zonder deze sleutel blijft de PHP-versie van de site ongemoeid. | `yerd use` |
+| `secure` | boolean | | Zet HTTPS aan of uit. Zonder deze sleutel blijft het zoals het is. | `yerd secure` / `yerd unsecure` |
+| `node` | string | Een Node-selector: een major (`"22"`), een minor of volledige versie (`"22.12.0"`), `"node"` (nieuwste), `"lts/*"` of `"lts/<codename>"`. | Installeert een passende release als er nog geen is, en slaat die op als Node-voorkeur van de site. Zonder deze sleutel beheert Yerd Node niet voor het project. | `yerd node use <v> --site` stelt hem in; `yerd node unset --site` verwijdert hem. |
+| `domains` | array van strings | Domeinen **zonder de TLD**: `"admin.acme"`, `"*.acme"`, `"acme-api"`. Dubbele worden weggelaten. Een domein dat op je TLD eindigt (`"admin.acme.test"`), wordt geweigerd voordat er iets wordt toegepast. | Elk domein wordt aan de site toegevoegd met je TLD erachter. Een domein dat een andere site serveert, geeft een waarschuwing. | `yerd domain add` / `remove` / `reset`; `yerd domain primary` voegt een nieuw domein toe (welk domein primair is, wordt niet opgeslagen) |
+| `extensions` | array van strings | PHP-modulenamen in kleine letters, cijfers en `_`. Dubbele worden weggelaten. | Alleen gecontroleerd, tegen de PHP-versie van de site. Een ontbrekende extensie geeft een waarschuwing. | Niet teruggeschreven. |
+| `[headers]` | tabel, naam = waarde | Elke header moet een geldige [response-header](./cli/headers#validation) zijn; twee namen die alleen in hoofdletters verschillen, worden geweigerd. | Elke header wordt op de site ingesteld en vervangt een header met dezelfde naam. | `yerd header set` / `remove` |
+| `[proxy_rules]` | tabel, padprefix = URL | Een padprefix dat met `/` begint en een `http://`- of `https://`-upstream, zoals bij [`yerd proxy add`](./cli/proxies). Twee regels kunnen geen prefix delen. | Elke regel wordt toegevoegd; een prefix dat de site al heeft met een andere upstream, wordt omgezet. | `yerd proxy add` / `edit` / `remove` op een padregel |
+| `[services]` | tabel, engine = versie | De engine is een van `mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`. De versie is `"*"` of een prefix met punten zoals `"8.4"`. | Zie [Serviceversies](#service-versions). | Niet teruggeschreven. |
+| `idle_timeout` | integer | Minuten, minimaal 1. | Stelt de inactiviteitstimeout van de [processen](../guide/site-processes) van de site in. Zonder deze sleutel blijft die ongemoeid. | Niet teruggeschreven. Exporteren neemt hem mee. |
+| `[[processes]]` | array van tabellen | Zie [Processen](#processes). | Voegt elk proces toe of werkt het bij nadat je de commando's hebt bevestigd, en zet ze daarna in de volgorde van het bestand, omdat `run`-processen in die volgorde draaien. Processen die de site heeft maar het bestand niet, blijven ongemoeid en komen erna. | Niet teruggeschreven. Exporteren neemt ze mee. |
+
+Elke andere sleutel geeft een fout met de naam van die sleutel, dus een typfout
+zoals `phpp` valt direct op in plaats van genegeerd te worden. Er is geen
+sleutel voor een schemaversie.
+
+### Serviceversies {#service-versions}
+
+Een versie wordt **deel voor deel** vergeleken met de exacte gepubliceerde labels
+(`8.4.9`, `17.10`):
+
+| Waarde | Matcht | Matcht niet |
+| --- | --- | --- |
+| `"8.4"` | `8.4.0`, `8.4.9` | `8.40.1`, `8.3.2` |
+| `"8"` | `8.0.2`, `8.4.9` | `9.0.0` |
+| `"*"` | alles | |
+
+Bij toepassen geldt per service:
+
+- er is een passende versie geïnstalleerd: die wordt gestart als hij niet draait;
+- er is niets geïnstalleerd: de nieuwste beschikbare versie die bij de waarde
+  past, wordt geïnstalleerd en gestart;
+- er zijn alleen niet-passende versies geïnstalleerd: een waarschuwing met het
+  commando `yerd service change-version <engine> <version>`, en er verandert niets;
+- de service is ingesteld op een versie die niet past: dezelfde waarschuwing, ook
+  als er ook een passende versie op schijf staat (alleen de versie die draait telt);
+- er is niets geïnstalleerd en er is geen passende beschikbare versie: het item mislukt.
+
+Van MongoDB zijn alleen de actuele patches van elke releaselijn beschikbaar (zie
+[MongoDB](../guide/services#mongodb)). Leg daarom een major of minor vast (`"8"`,
+`"8.0"`), die uitkomt op de nieuwste passende versie, in plaats van een volledige
+patch, die niet meer nieuw te installeren is zodra MongoDB de volgende uitbrengt.
+Een passende versie die al geïnstalleerd is, voldoet nog steeds, want
+geïnstalleerde versies worden vóór de feed gecontroleerd. Bij het installeren
+van MongoDB komt de SSPL-licentiemelding in de uitvoer van het toepassen.
+
+### Processen {#processes}
+
+Elke `[[processes]]`-tabel is één [siteproces](../guide/site-processes), met
+dezelfde velden als [`yerd processes add`](./cli/processes#add-and-edit):
+
+| Sleutel | Type | Verplicht | Betekenis |
+| --- | --- | --- | --- |
+| `name` | string | ja | `[a-z0-9][a-z0-9_-]*`, maximaal 32 tekens, uniek in het bestand. |
+| `command` | string | ja | De opdrachtregel, uitgevoerd via de loginshell van de gebruiker. |
+| `cwd` | string | | Werkmap relatief aan de projectroot. Moet daarbinnen blijven. |
+| `kind` | string | | `"daemon"` (standaard) of `"run"`. |
+| `mode` | string | | `"on_request"` (standaard), `"always"` of `"manual"`. |
+| `ready` | inline-tabel | | `{ tcp = 5173 }`, `{ file = "public/hot" }` of `{ delay = 5 }`. Zonder deze sleutel: draait nog na de globale alive-check. |
+| `stop_signal` | string | | `"term"` (standaard), `"int"` of `"quit"`. |
+| `stop_grace` | integer | | Seconden tussen het stopsignaal en een geforceerde kill. Zonder deze sleutel geldt de globale standaard. |
+
+```toml
+idle_timeout = 30
+
+[[processes]]
+name = "migrate"
+command = "php artisan migrate --force"
+kind = "run"
+
+[[processes]]
+name = "horizon"
+command = "php artisan horizon"
+stop_grace = 70
+```
+
+Elke andere sleutel in een procestabel geeft een fout.
+
+**Bevestiging.** De processen in een projectbestand zijn commando's die draaien
+op de machine van degene die het toepast, dus ze worden nooit stilletjes
+geïmporteerd. `yerd init` toont elk proces volledig (naam, soort, modus, werkmap
+en het hele commando) en vraagt eerst om bevestiging; de desktop-app toont
+dezelfde lijst. Yerd slaat een digest op van het blok dat je hebt goedgekeurd,
+dus bij een latere toepassing van dezelfde processen wordt niet opnieuw gevraagd,
+en bij elke wijziging (een commando, een flag, de volgorde) wel. Weiger je, of
+voer je `yerd init` uit zonder terminal, dan wordt de rest van het bestand
+toegepast en worden de processen met een waarschuwing overgeslagen.
+
+### Extensies {#extensions}
+
+Modulenamen worden hoofdletterongevoelig vergeleken, met spaties als `_` en
+zonder een `zend_` aan het begin, dus `opcache` matcht `Zend OPcache` van PHP.
+Een extensie geldt als beschikbaar als ze in de PHP-build van de site is
+meegecompileerd, een voor die versie geregistreerde [eigen extensie](./cli/php)
+is, `xdebug` is met Xdebug ingeschakeld voor die versie, of `pcov` is met de
+meegeleverde pcov van Yerd aanwezig voor die versie. pcov is alleen voor de CLI:
+het laadt via de commando's `phpcover` / `php<version>cover`, niet in `php` of
+PHP-FPM, en het toepassen meldt dat. Extensies die op een andere manier worden
+geladen (een `extension=`-regel die je zelf aan een `php.ini` hebt toegevoegd),
+worden niet gedetecteerd, omdat de controle PHP zonder ini-bestanden draait.
+Anders waarschuwt het toepassen met de oplossing:
+`yerd xdebug on <version>` voor `xdebug`, of `yerd php ext add <version> <path-to.so>`.
+
+## Hoe Yerd het bestand schrijft {#how-yerd-writes-the-file}
+
+Yerd schrijft `.yerd.toml` als de wizard van `yerd init` klaar is, als je een
+site exporteert vanuit de desktop-app, en als een wijziging aan een site wordt
+teruggeschreven. Elke keer wordt het hele bestand op dezelfde manier opgebouwd:
+
+- de headercommentaar van twee regels;
+- `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, in
+  die volgorde;
+- daarna de tabellen `[headers]`, `[proxy_rules]` en `[services]`, en als laatste
+  de `[[processes]]`-tabellen, in hun opgegeven volgorde;
+- arrays en tabelsleutels gesorteerd, en lege sleutels en tabellen weggelaten.
+
+Je eigen commentaar en opmaak blijven niet behouden. Terugschrijven gebeurt alleen
+als het bestand al bestaat en de geparste inhoud verandert, en alleen de
+gewijzigde sleutel verschilt. Het bestand wordt atomair geschreven (een tijdelijk
+bestand in dezelfde map, daarna een rename) met mode `0644`.
+
+## Geweigerde bestanden {#refused-files}
+
+Yerd leest of schrijft geen `.yerd.toml` die:
+
+- een symlink is of iets anders dan een gewoon bestand;
+- groter is dan 64 KiB;
+- niet geparsed of gevalideerd kan worden (terugschrijven laat zo'n bestand ook ongemoeid).
+
+`yerd init` en de desktop-app melden zo'n bestand als ongeldig, met de reden.
+
+## Zie ook {#see-also}
+
+- [Gids over het projectbestand](../guide/project-file) - werkwijze, synchronisatie en beperkingen.
+- [`yerd init`](./cli/init) - het commando.
+- [Configuratiebestand](./configuration) - de eigen `yerd.toml` van Yerd.
