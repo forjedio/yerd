@@ -1,113 +1,112 @@
-<!-- i18n:seed -->
-# Localhost Access
+# Accès localhost {#localhost-access}
 
-Yerd's "just type `app.test`" experience needs the OS resolver routed to its DNS (`sudo yerd elevate resolver`). On a locked-down machine where you **can't** do that, `*.test` names don't resolve at all - so normally you'd be stuck.
+Le confort de Yerd, où il suffit de « taper `app.test` », nécessite que le résolveur du système soit dirigé vers son DNS (`sudo yerd elevate resolver`). Sur une machine verrouillée où vous **ne pouvez pas** le faire, les noms `*.test` ne se résolvent pas du tout : normalement, vous seriez bloqué.
 
-This page is the way out. Yerd serves **every** site through plain `http://localhost`, and lets you pick which one, so you can keep working without any admin rights.
+Cette page présente l'issue de secours. Yerd sert **chaque** site via un simple `http://localhost` et vous laisse choisir lequel, pour que vous puissiez continuer à travailler sans aucun droit d'administration.
 
-## The short version
+## En bref {#the-short-version}
 
-- `*.test` not resolving? Open **`http://localhost:8080/~app.test`** - Yerd pins that origin to `app.test` and you're in.
-- No URL in mind? Open **`http://localhost:8080/`** and pick a site from the list.
-- Pinned to the wrong site? Open **`http://localhost:8080/~`** to clear the pin and see the picker again.
-- Scripting against it? Send **`X-Yerd-Site: app.test`** and skip the cookie dance.
-- It's **HTTP-only** and **one site per browser at a time** (see [the caveats](#the-caveats)).
+- `*.test` ne se résout pas ? Ouvrez **`http://localhost:8080/~app.test`** : Yerd associe cette origine à `app.test` et le tour est joué.
+- Pas d'URL en tête ? Ouvrez **`http://localhost:8080/`** et choisissez un site dans la liste.
+- Associé au mauvais site ? Ouvrez **`http://localhost:8080/~`** pour supprimer l'association et revoir la liste de choix.
+- Vous scriptez des appels ? Envoyez **`X-Yerd-Site: app.test`** et évitez la gestion des cookies.
+- C'est **en HTTP uniquement** et **un site par navigateur à la fois** (voir [les limites](#the-caveats)).
 
-::: tip This is the fallback, not the default
-If you can install the resolver, do - the `.test` experience is nicer. This page is for when you genuinely can't. (`8080` is the *rootless HTTP port*; it's the default but [configurable](../reference/configuration), so substitute your real port throughout.)
+::: tip C'est la solution de repli, pas celle par défaut
+Si vous pouvez installer le résolveur, faites-le : l'expérience `.test` est plus agréable. Cette page s'adresse aux cas où c'est vraiment impossible. (`8080` est le *port HTTP sans root* ; c'est la valeur par défaut, mais elle est [configurable](../reference/configuration), remplacez-la donc partout par votre port réel.)
 :::
 
-## Why you'd need it
+## Pourquoi vous en auriez besoin {#why-you-d-need-it}
 
-Reaching `app.test` takes two OS-level changes, both needing `sudo` once: routing `.test` to Yerd's DNS, and (optionally) binding ports 80/443. See [Elevation & Privileges](./elevation). If you can't run `sudo yerd elevate resolver` - a managed laptop, a CI box, a container - then:
+Atteindre `app.test` demande deux modifications au niveau du système, chacune nécessitant `sudo` une fois : diriger `.test` vers le DNS de Yerd et (facultativement) écouter sur les ports 80/443. Consultez [Élévation et privilèges](./elevation). Si vous ne pouvez pas lancer `sudo yerd elevate resolver` (un portable géré, une machine de CI, un conteneur), alors :
 
-- The browser can't resolve `app.test`, so the URL bar is a dead end.
-- But the daemon's proxy **is** listening on `127.0.0.1:8080` (the [rootless port](./elevation#the-rootless-fallback)).
-- A request to `http://localhost:8080` arrives with `Host: localhost`, which matches no site - so Yerd needs another way to know *which* site you mean.
+- Le navigateur ne peut pas résoudre `app.test`, la barre d'adresse est donc une impasse.
+- Mais le proxy du démon **écoute bien** sur `127.0.0.1:8080` (le [port sans root](./elevation#the-rootless-fallback)).
+- Une requête vers `http://localhost:8080` arrive avec `Host: localhost`, qui ne correspond à aucun site : Yerd a donc besoin d'un autre moyen de savoir *quel* site vous visez.
 
-That "another way" is the three mechanisms below.
+Cet « autre moyen », ce sont les trois mécanismes ci-dessous.
 
-## Three ways to reach a site
+## Trois façons d'atteindre un site {#three-ways-to-reach-a-site}
 
-### 1. The `/~` switch URL (recommended)
+### 1. L'URL de bascule `/~` (recommandée) {#_1-the-switch-url-recommended}
 
-Open:
+Ouvrez :
 
 ```
 http://localhost:8080/~app.test
 ```
 
-Yerd recognises the `/~<domain>` prefix, **pins** the `localhost:8080` origin to `app.test` (with a cookie), and redirects you to `/`. From then on every `http://localhost:8080/...` request is served by `app.test` - including the app's own absolute links and assets (`/css/app.css`, `redirect('/dashboard')`), because the browser origin genuinely *is* `localhost:8080`.
+Yerd reconnaît le préfixe `/~<domain>`, **associe** l'origine `localhost:8080` à `app.test` (avec un cookie) et vous redirige vers `/`. Dès lors, chaque requête `http://localhost:8080/...` est servie par `app.test`, y compris les liens absolus et les ressources de l'application elle-même (`/css/app.css`, `redirect('/dashboard')`), car l'origine du navigateur *est* réellement `localhost:8080`.
 
-To **switch** to another site, just open its `/~` URL (`http://localhost:8080/~blog.test`); the pin moves. A path after the domain is preserved through the redirect, so `…/~app.test/orders/42` lands you on `/orders/42` of `app.test`.
+Pour **basculer** vers un autre site, ouvrez simplement son URL `/~` (`http://localhost:8080/~blog.test`) ; l'association se déplace. Un chemin placé après le domaine est conservé lors de la redirection : `…/~app.test/orders/42` vous amène donc sur `/orders/42` de `app.test`.
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser
-    participant P as yerdd proxy (127.0.0.1:8080)
+    participant B as Navigateur
+    participant P as proxy yerdd (127.0.0.1:8080)
     B->>P: GET /~app.test/orders/42
     P-->>B: 303 → /orders/42  (Set-Cookie: yerd-site=app)
     B->>P: GET /orders/42  (Cookie: yerd-site=app)
-    P-->>B: 200  (served by app.test)
+    P-->>B: 200  (servi par app.test)
 ```
 
-A **bare label** works too: `http://localhost:8080/~app` pins `app` just like `/~app.test`.
+Un **libellé seul** fonctionne aussi : `http://localhost:8080/~app` associe `app` exactement comme `/~app.test`.
 
-**Back to the picker:** open `http://localhost:8080/~` (no domain) to clear the pin and get redirected to `/`, which shows the picker again.
+**Retour à la liste de choix :** ouvrez `http://localhost:8080/~` (sans domaine) pour supprimer l'association et être redirigé vers `/`, qui affiche de nouveau la liste de choix.
 
-### 2. The site picker
+### 2. La liste de choix des sites {#_2-the-site-picker}
 
-Don't remember the name? Open the bare origin (or any path) in a browser:
+Vous ne vous souvenez plus du nom ? Ouvrez l'origine seule (ou n'importe quel chemin) dans un navigateur :
 
 ```
 http://localhost:8080/
 ```
 
-With no site pinned yet, Yerd returns a small **picker page** listing your sites. Click one and Yerd pins it and forwards you to the path you originally requested. The picker is a normal browser page - it only appears for navigations (HTML requests), so it never interferes with assets or API calls.
+Tant qu'aucun site n'est associé, Yerd renvoie une petite **page de choix** qui liste vos sites. Cliquez sur l'un d'eux : Yerd l'associe et vous renvoie vers le chemin initialement demandé. La page de choix est une page de navigateur ordinaire : elle n'apparaît que lors des navigations (requêtes HTML) et n'interfère donc jamais avec les ressources ni les appels d'API.
 
-### 3. The `X-Yerd-Site` header (for API clients)
+### 3. L'en-tête `X-Yerd-Site` (pour les clients d'API) {#_3-the-x-yerd-site-header-for-api-clients}
 
-Scripts and API clients shouldn't have to follow redirects and carry cookies. Send a header instead:
+Les scripts et les clients d'API ne devraient pas avoir à suivre des redirections ni à transporter des cookies. Envoyez plutôt un en-tête :
 
 ```sh
 curl -H 'X-Yerd-Site: app.test' http://localhost:8080/api/orders
 ```
 
-That request - and only that request - is served by `app.test`. No redirect, no cookie, no state. A bare label (`X-Yerd-Site: app`) and the dash-free alias `X-Yerdsite` both work.
+Cette requête, et elle seule, est servie par `app.test`. Pas de redirection, pas de cookie, pas d'état. Un libellé seul (`X-Yerd-Site: app`) et l'alias sans tiret `X-Yerdsite` fonctionnent tous deux.
 
-## In the desktop app & CLI
+## Dans l'application de bureau et la CLI {#in-the-desktop-app-cli}
 
-You rarely type these URLs by hand. When the resolver isn't installed, Yerd surfaces the right links automatically:
+Vous tapez rarement ces URL à la main. Lorsque le résolveur n'est pas installé, Yerd affiche automatiquement les bons liens :
 
-- The **desktop app** "Open" buttons (Sites, Overview, and the create-site wizard) point at `http://localhost:8080/~<name>.test` instead of `https://<name>.test`, and their tooltips note the http-only caveat.
-- **`yerd status`** prints a hint line: `reach sites at http://localhost:8080/~<name>.test`.
+- Les boutons « Ouvrir » de l'**application de bureau** (Sites, Aperçu et l'assistant de création de site) pointent vers `http://localhost:8080/~<name>.test` au lieu de `https://<name>.test`, et leurs infobulles mentionnent la limite au HTTP seul.
+- **`yerd status`** affiche une ligne d'indication : `reach sites at http://localhost:8080/~<name>.test`.
 
-So the buttons just work; the mechanics above are for when you're driving it by hand or from a script.
+Les boutons fonctionnent donc directement ; les mécanismes ci-dessus servent lorsque vous pilotez les choses à la main ou depuis un script.
 
-## The caveats
+## Les limites {#the-caveats}
 
-::: warning HTTP-only
-There's no TLS certificate for `localhost` (Yerd's certs are per-`.test`-site), so this path is plain `http://` only. The proxy won't redirect a secured site to HTTPS here.
+::: warning HTTP uniquement
+Il n'existe pas de certificat TLS pour `localhost` (les certificats de Yerd sont propres à chaque site `.test`) : ce chemin est donc limité au `http://` simple. Le proxy ne redirigera pas ici un site sécurisé vers HTTPS.
 
-Apps that **pin their own scheme or host** can still misbehave:
+Les applications qui **imposent leur propre schéma ou hôte** peuvent tout de même mal se comporter :
 
-- `URL::forceScheme('https')` or forced-HTTPS middleware will bounce you to an `https://localhost` that isn't listening.
-- A fixed `APP_URL=http://app.test` (used for URL generation, emails, etc.) or absolute URLs stored in a database (WordPress) will point away from `localhost`.
+- `URL::forceScheme('https')` ou un middleware qui force HTTPS vous renverra vers un `https://localhost` sur lequel rien n'écoute.
+- Un `APP_URL=http://app.test` fixe (utilisé pour générer des URL, des e-mails, etc.) ou des URL absolues stockées en base de données (WordPress) pointeront ailleurs que vers `localhost`.
 
-The fix is to point those at the localhost origin (e.g. `APP_URL=http://localhost:8080`) for the duration, or install the resolver.
+La solution consiste à les faire pointer temporairement vers l'origine localhost (par ex. `APP_URL=http://localhost:8080`), ou à installer le résolveur.
 :::
 
-::: warning One site per browser at a time
-The pin is a cookie on the `localhost` origin, so a browser serves **one** pinned site at a time. Switching is one click (another `/~` link or the picker); `http://localhost:8080/~` clears the pin outright and sends you back to the picker. Different sites simultaneously means different browsers/profiles - or installing the resolver. API clients using `X-Yerd-Site` aren't affected; each request stands alone.
+::: warning Un site par navigateur à la fois
+L'association est un cookie sur l'origine `localhost` : un navigateur ne sert donc **qu'un** site associé à la fois. Basculer prend un clic (un autre lien `/~` ou la page de choix) ; `http://localhost:8080/~` supprime directement l'association et vous renvoie à la page de choix. Pour plusieurs sites simultanément, il faut plusieurs navigateurs ou profils, ou installer le résolveur. Les clients d'API qui utilisent `X-Yerd-Site` ne sont pas concernés ; chaque requête est indépendante.
 :::
 
-::: info Nothing serving?
-If `yerd doctor` reports the daemon couldn't bind its web ports at all (another process is squatting them), there's no origin to reach and these links won't help - free the port or change Yerd's [configured port](../reference/configuration) first. See [Diagnostics](./diagnostics).
+::: info Rien n'est servi ?
+Si `yerd doctor` signale que le démon n'a pu s'attacher à aucun de ses ports web (un autre processus les occupe), il n'y a aucune origine à atteindre et ces liens n'aideront pas : libérez le port ou modifiez d'abord le [port configuré](../reference/configuration) de Yerd. Consultez [Diagnostic](./diagnostics).
 :::
 
-## See also
+## Voir aussi {#see-also}
 
-- [DNS & .test Domains](./dns) - how `.test` resolution works when you *can* elevate
-- [Elevation & Privileges](./elevation) - the one-time `sudo` setup and the rootless port fallback
-- [HTTPS & Certificates](./https) - why there's no `localhost` cert
-- [Diagnostics](./diagnostics) - `yerd doctor` and port status
+- [DNS et domaines .test](./dns) : le fonctionnement de la résolution `.test` quand vous *pouvez* élever
+- [Élévation et privilèges](./elevation) : la configuration `sudo` unique et le repli sur le port sans root
+- [HTTPS et certificats](./https) : pourquoi il n'y a pas de certificat `localhost`
+- [Diagnostic](./diagnostics) : `yerd doctor` et l'état des ports

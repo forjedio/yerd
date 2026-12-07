@@ -1,122 +1,121 @@
-<!-- i18n:seed -->
-# DNS & .test Domains
+# DNS et domaines .test {#dns-test-domains}
 
-Open `http://blog.test` and something has to turn that name into an address your machine listens on. Yerd handles this with a small embedded DNS resolver that answers for one TLD (`.test` by default), plus a one-time change that points your OS at it.
+Ouvrez `http://blog.test` : quelque chose doit transformer ce nom en une adresse sur laquelle votre machine écoute. Yerd s'en charge avec un petit résolveur DNS intégré qui répond pour un seul TLD (`.test` par défaut), plus une modification unique qui y dirige votre système.
 
-## The short version
+## En bref {#the-short-version}
 
-- The `yerdd` daemon runs an embedded DNS server. It answers `*.test` with `127.0.0.1` (`A`) and `::1` (`AAAA`).
-- You tell your OS to send `.test` lookups there, once: `sudo yerd elevate resolver`.
-- After that it's automatic. Park or link a project and `<name>.test` resolves to loopback, where Yerd's reverse proxy is waiting.
+- Le démon `yerdd` exécute un serveur DNS intégré. Il répond à `*.test` avec `127.0.0.1` (`A`) et `::1` (`AAAA`).
+- Vous indiquez à votre système, une seule fois, d'y envoyer les requêtes `.test` : `sudo yerd elevate resolver`.
+- Ensuite, tout est automatique. Parquez ou liez un projet et `<name>.test` se résout vers la boucle locale, où le proxy inverse de Yerd attend.
 
 ```mermaid
 flowchart TD
-    B1["browser"] -->|"blog.test?"| OS["OS resolver<br/>(.test routed to Yerd)"]
-    OS --> DNS["yerdd embedded DNS"]
-    DNS -->|answers| IP["A 127.0.0.1 / AAAA ::1"]
-    B2["browser"] -->|HTTP/HTTPS| Proxy["yerdd reverse proxy on 127.0.0.1"]
+    B1["navigateur"] -->|"blog.test?"| OS["résolveur du système<br/>(.test dirigé vers Yerd)"]
+    OS --> DNS["DNS intégré de yerdd"]
+    DNS -->|répond| IP["A 127.0.0.1 / AAAA ::1"]
+    B2["navigateur"] -->|HTTP/HTTPS| Proxy["proxy inverse de yerdd sur 127.0.0.1"]
 ```
 
-::: tip Why `.test`?
-`.test` is reserved (RFC 6761) and can never exist on the public internet, so routing it to your machine can't shadow a real site. The TLD is configurable; see [Configuration Reference](../reference/configuration).
+::: tip Pourquoi `.test` ?
+`.test` est réservé (RFC 6761) et ne peut jamais exister sur l'internet public : le diriger vers votre machine ne peut donc masquer aucun site réel. Le TLD est configurable ; consultez la [Référence de configuration](../reference/configuration).
 :::
 
-## The embedded resolver
+## Le résolveur intégré {#the-embedded-resolver}
 
-The resolver lives in the `yerd-dns` crate, built on `hickory-dns`. It is authoritative for exactly one zone (your TLD) and nothing else: it never forwards, caches, or touches the network.
+Le résolveur se trouve dans la crate `yerd-dns`, construite sur `hickory-dns`. Il fait autorité pour exactement une zone (votre TLD) et rien d'autre : il ne transfère jamais, ne met rien en cache et ne touche jamais au réseau.
 
-| Query | Wire response |
+| Requête | Réponse transmise |
 |---|---|
 | `app.test`, `A` | `NOERROR`, `A 127.0.0.1` |
 | `app.test`, `AAAA` | `NOERROR`, `AAAA ::1` |
-| `app.test`, any other qtype (MX, TXT, …) | `NOERROR`, empty answer |
-| `test` (bare TLD apex) | `NOERROR`, empty answer |
-| malformed in-zone label (`.test`, `app..test`) | authoritative `NXDOMAIN` |
-| outside the zone (`app.com`, `testify`) | `REFUSED`, `AA` bit cleared |
+| `app.test`, tout autre type (MX, TXT, …) | `NOERROR`, réponse vide |
+| `test` (apex du TLD seul) | `NOERROR`, réponse vide |
+| libellé mal formé dans la zone (`.test`, `app..test`) | `NXDOMAIN` faisant autorité |
+| hors de la zone (`app.com`, `testify`) | `REFUSED`, bit `AA` à zéro |
 
-Worth knowing:
+Bon à savoir :
 
-- Any subdomain depth resolves. `a.b.c.app.test` maps to loopback just like `app.test`, and matching is case-insensitive. Resolving a name to loopback is not the same as a site answering it: routing is the reverse proxy's job, and since v2 a site answers only the domains registered for it, so a name that resolves in DNS may still 404 at the proxy until you attach it with `yerd domain add`.
-- Records carry a 60-second TTL (`ANSWER_TTL_SECS`), so resolvers don't cling to stale answers when your setup changes.
-- Out-of-zone queries return `REFUSED` with the `AA` bit cleared. If your OS ever misroutes a non-`.test` query here, the cleared bit tells it to ask elsewhere instead of trusting a bogus answer.
-- No `SOA` is emitted in the authority section of `NXDOMAIN`/`NODATA` replies.
+- Toute profondeur de sous-domaine se résout. `a.b.c.app.test` pointe vers la boucle locale comme `app.test`, et la correspondance ne tient pas compte de la casse. Résoudre un nom vers la boucle locale ne signifie pas qu'un site y répond : le routage est le travail du proxy inverse, et depuis la v2 un site ne répond qu'aux domaines enregistrés pour lui, si bien qu'un nom résolu par le DNS peut encore renvoyer une 404 au niveau du proxy tant que vous ne l'avez pas rattaché avec `yerd domain add`.
+- Les enregistrements ont un TTL de 60 secondes (`ANSWER_TTL_SECS`), pour que les résolveurs ne s'accrochent pas à des réponses obsolètes quand votre configuration change.
+- Les requêtes hors zone renvoient `REFUSED` avec le bit `AA` à zéro. Si votre système envoie un jour ici par erreur une requête autre que `.test`, ce bit à zéro lui indique de demander ailleurs au lieu de se fier à une fausse réponse.
+- Aucun `SOA` n'est émis dans la section d'autorité des réponses `NXDOMAIN`/`NODATA`.
 
-::: info Read-only by design
-The DNS server holds no logic about your sites. It says "that's loopback" for the whole zone; routing to the right project and PHP version happens later in the reverse proxy. See [Sites](./sites) and [The Daemon](./daemon).
+::: info En lecture seule par conception
+Le serveur DNS ne contient aucune logique liée à vos sites. Il répond « c'est la boucle locale » pour toute la zone ; l'acheminement vers le bon projet et la bonne version de PHP se fait plus tard, dans le proxy inverse. Consultez [Sites](./sites) et [Le démon](./daemon).
 :::
 
-### How the daemon binds it
+### Comment le démon l'attache {#how-the-daemon-binds-it}
 
-The daemon binds the resolver on `127.0.0.1` at [`dns_port`](../reference/configuration) from `yerd.toml`. The default is **1053** (`DEFAULT_DNS_PORT`): not the mDNS-contended `5353`, and not privileged `53`, so the unprivileged daemon can bind it.
+Le démon attache le résolveur sur `127.0.0.1` au port [`dns_port`](../reference/configuration) défini dans `yerd.toml`. La valeur par défaut est **1053** (`DEFAULT_DNS_PORT`) : ni le `5353` disputé par mDNS, ni le `53` privilégié, afin que le démon non privilégié puisse l'utiliser.
 
-UDP and TCP both bind on the same address. Set `dns_port = 0` and the kernel picks an ephemeral port, retrying until UDP and TCP match. A fixed port is better, though, since the resolver config your OS stores hard-codes `127.0.0.1:<port>` and a stable port keeps that file valid across restarts.
+UDP et TCP s'attachent tous deux à la même adresse. Avec `dns_port = 0`, le noyau choisit un port éphémère, en réessayant jusqu'à ce qu'UDP et TCP correspondent. Un port fixe reste préférable, car la configuration du résolveur stockée par votre système contient `127.0.0.1:<port>` en dur, et un port stable garde ce fichier valide d'un redémarrage à l'autre.
 
-::: warning Keep the port stable
-If `dns_port` changes (or you used `0`), the config written by `yerd elevate resolver` may point at a port nothing listens on. `yerd doctor` catches this by checking the config against the daemon's current DNS address. Restart Yerd so it binds the configured port, then re-run `sudo yerd elevate resolver`.
+::: warning Gardez le port stable
+Si `dns_port` change (ou si vous avez utilisé `0`), la configuration écrite par `yerd elevate resolver` peut pointer vers un port sur lequel rien n'écoute. `yerd doctor` le détecte en comparant cette configuration à l'adresse DNS actuelle du démon. Redémarrez Yerd pour qu'il s'attache au port configuré, puis relancez `sudo yerd elevate resolver`.
 :::
 
-::: warning A bind failure is non-fatal
-If another process already holds `dns_port`, the daemon does **not** abort - it comes up degraded, with no `*.test` resolution, while the reverse proxy, PHP pools, and IPC server all still work normally. `yerd status` shows `dns       not resolving - couldn't bind port <port> (run yerd doctor)` in place of the bound address, and `yerd doctor` raises a `DnsPortUnbound` warning. Free the port, or change `dns_port` in Settings (Yerd ▸ General), then restart the daemon. See [Diagnostics](./diagnostics).
+::: warning Un échec d'attachement n'est pas fatal
+Si un autre processus occupe déjà `dns_port`, le démon ne s'arrête **pas** : il démarre en mode dégradé, sans résolution de `*.test`, tandis que le proxy inverse, les pools PHP et le serveur IPC fonctionnent normalement. `yerd status` affiche `dns       not resolving - couldn't bind port <port> (run yerd doctor)` à la place de l'adresse attachée, et `yerd doctor` lève un avertissement `DnsPortUnbound`. Libérez le port ou modifiez `dns_port` dans Réglages (Yerd ▸ Général), puis redémarrez le démon. Consultez [Diagnostic](./diagnostics).
 :::
 
-## Pointing the OS at Yerd
+## Diriger le système vers Yerd {#pointing-the-os-at-yerd}
 
-Configuring the OS resolver needs root, so the auditable `yerd-helper` binary does it, once:
+La configuration du résolveur du système nécessite les droits root ; c'est donc le binaire auditable `yerd-helper` qui s'en charge, une seule fois :
 
 ```sh
 sudo yerd elevate resolver
 ```
 
-This is one slice of the one-time setup. The full command also does CA trust and port capability:
+C'est une partie de la configuration unique. La commande complète s'occupe aussi de l'approbation de l'AC et des ports :
 
 ```sh
 sudo yerd elevate            # trust + resolver + ports, in one go
 ```
 
-Daily use never touches root again. To undo it:
+L'utilisation quotidienne ne nécessite plus jamais les droits root. Pour annuler :
 
 ```sh
 sudo yerd unelevate resolver
 ```
 
-On macOS, undo is a **restore**: if a previous resolver was backed up when Yerd took over (see below), `unelevate resolver` puts it back and clears the saved backups; with no backup it removes Yerd's file. On Linux it removes every Yerd-owned resolver snippet, including artifacts from a previously active backend.
+Sur macOS, l'annulation est une **restauration** : si un résolveur précédent a été sauvegardé quand Yerd a pris le relais (voir ci-dessous), `unelevate resolver` le remet en place et supprime les sauvegardes ; sans sauvegarde, il supprime le fichier de Yerd. Sur Linux, elle supprime tous les fragments de résolveur appartenant à Yerd, y compris les restes d'un backend précédemment actif.
 
-Install and uninstall are idempotent: re-installing an already-correct config changes nothing (and writes no backup), and uninstalling something absent succeeds quietly.
+L'installation et la désinstallation sont idempotentes : réinstaller une configuration déjà correcte ne change rien (et n'écrit aucune sauvegarde), et désinstaller quelque chose d'absent réussit sans bruit.
 
-See [Elevation & Privileges](./elevation) for the privilege model and the [CLI Reference](../reference/cli/) for every flag.
+Consultez [Élévation et privilèges](./elevation) pour le modèle de privilèges et la [Référence CLI](../reference/cli/) pour toutes les options.
 
-### Per-platform mechanism
+### Mécanisme par plateforme {#per-platform-mechanism}
 
-| Platform | Mechanism | File written | Reload |
+| Plateforme | Mécanisme | Fichier écrit | Rechargement |
 |---|---|---|---|
-| **macOS** | `resolver(5)` per-TLD file | `/etc/resolver/<tld>` | None (read at next query) |
-| **Linux** (systemd-resolved) | drop-in config | `/etc/systemd/resolved.conf.d/yerd-<tld>.conf` | `systemctl reload-or-restart systemd-resolved` |
-| **Linux** (NetworkManager) | dnsmasq plugin and per-domain route | `/etc/NetworkManager/conf.d/yerd-dnsmasq.conf`, `/etc/NetworkManager/dnsmasq.d/yerd-<tld>.conf` | `nmcli general reload conf,dns-full` |
-| **Linux** (other resolver) | refused | - | - |
-| **Windows** | NRPT rule | - | *planned* |
+| **macOS** | fichier `resolver(5)` par TLD | `/etc/resolver/<tld>` | Aucun (lu à la requête suivante) |
+| **Linux** (systemd-resolved) | configuration drop-in | `/etc/systemd/resolved.conf.d/yerd-<tld>.conf` | `systemctl reload-or-restart systemd-resolved` |
+| **Linux** (NetworkManager) | plugin dnsmasq et route par domaine | `/etc/NetworkManager/conf.d/yerd-dnsmasq.conf`, `/etc/NetworkManager/dnsmasq.d/yerd-<tld>.conf` | `nmcli general reload conf,dns-full` |
+| **Linux** (autre résolveur) | refusé | - | - |
+| **Windows** | règle NRPT | - | *prévu* |
 
-#### macOS
+#### macOS {#macos}
 
-Yerd writes a file named after the TLD (e.g. `/etc/resolver/test`) with two directives:
+Yerd écrit un fichier portant le nom du TLD (par ex. `/etc/resolver/test`) avec deux directives :
 
 ```text
 nameserver 127.0.0.1
 port 1053
 ```
 
-macOS reads it at the next query, so there's nothing to reload.
+macOS le lit à la requête suivante, il n'y a donc rien à recharger.
 
-If a file already exists there (a leftover from Valet, Herd, or older Yerd) and doesn't point at Yerd, the helper backs it up before overwriting. Backups land in `/Library/Application Support/io.yerd.Yerd/resolver-backups/` as `<tld>-<unix-seconds>.conf`, and `yerd doctor` reports the most recent. An already-correct file is left alone.
+Si un fichier existe déjà à cet endroit (un reste de Valet, de Herd ou d'une ancienne version de Yerd) et ne pointe pas vers Yerd, l'assistant le sauvegarde avant de l'écraser. Les sauvegardes sont placées dans `/Library/Application Support/io.yerd.Yerd/resolver-backups/` sous la forme `<tld>-<unix-seconds>.conf`, et `yerd doctor` signale la plus récente. Un fichier déjà correct est laissé tel quel.
 
-`sudo yerd unelevate resolver` reverses this: it restores the most recent backup over `/etc/resolver/<tld>`, then deletes the saved backups. The restore is guarded - the helper only writes back a backup that is root-owned, not a symlink, and parses as a valid resolver file - so a tampered or junk backup is skipped in favour of a plain removal.
+`sudo yerd unelevate resolver` inverse l'opération : il restaure la sauvegarde la plus récente à la place de `/etc/resolver/<tld>`, puis supprime les sauvegardes. La restauration est protégée : l'assistant ne réécrit qu'une sauvegarde appartenant à root, qui n'est pas un lien symbolique et qui s'analyse comme un fichier de résolveur valide. Une sauvegarde altérée ou inutilisable est donc ignorée au profit d'une simple suppression.
 
-::: tip The `port` line is load-bearing
-A bare `nameserver 127.0.0.1` (what Valet/Herd leave) defaults to port `53`, where nothing of Yerd's listens. The `is_installed` probe requires both nameserver and port to match the live daemon, so a stale file reads as "not installed" and gets rewritten on the next elevate.
+::: tip La ligne `port` est indispensable
+Un simple `nameserver 127.0.0.1` (ce que laissent Valet et Herd) utilise par défaut le port `53`, sur lequel Yerd n'écoute pas. La vérification `is_installed` exige que le serveur de noms et le port correspondent tous deux au démon en cours d'exécution ; un fichier obsolète est donc considéré comme « non installé » et réécrit à la prochaine élévation.
 :::
 
-#### Linux - systemd-resolved drop-in
+#### Linux : drop-in systemd-resolved {#linux-systemd-resolved-drop-in}
 
-On systemd-resolved systems Yerd writes `/etc/systemd/resolved.conf.d/yerd-<tld>.conf`:
+Sur les systèmes utilisant systemd-resolved, Yerd écrit `/etc/systemd/resolved.conf.d/yerd-<tld>.conf` :
 
 ```ini
 [Resolve]
@@ -124,29 +123,29 @@ DNS=127.0.0.1:1053
 Domains=~test
 ```
 
-The `~` prefix is systemd's routing-only marker: use this server only for names under `test`, without making Yerd the global resolver. The helper then runs:
+Le préfixe `~` est le marqueur de routage seul de systemd : utiliser ce serveur uniquement pour les noms sous `test`, sans faire de Yerd le résolveur global. L'assistant exécute ensuite :
 
 ```sh
 systemctl reload-or-restart systemd-resolved
 ```
 
-Detection is conservative. Yerd treats systemd-resolved as in charge only if `/run/systemd/resolve` exists, or `/etc/resolv.conf` carries the `systemd-resolved` marker in its first few lines.
+La détection est prudente. Yerd considère que systemd-resolved est aux commandes seulement si `/run/systemd/resolve` existe, ou si `/etc/resolv.conf` porte le marqueur `systemd-resolved` dans ses premières lignes.
 
-The resolved probe preserves its established shape-based contract: a well-formed route for the configured TLD counts as installed. The NetworkManager probe strictly verifies its TLD, address, and port snippets.
+La vérification pour resolved conserve son contrat établi, fondé sur la forme : une route bien formée pour le TLD configuré compte comme installée. La vérification pour NetworkManager contrôle strictement le TLD, l'adresse et le port de ses fragments.
 
-#### Linux - NetworkManager with dnsmasq
+#### Linux : NetworkManager avec dnsmasq {#linux-networkmanager-with-dnsmasq}
 
-When resolved is absent and NetworkManager is detected, Yerd writes a `[main] dns=dnsmasq` override and a narrow rule such as `server=/test/127.0.0.1#1053`. The `dnsmasq` and `nmcli` executables must already be installed; Yerd does not install system packages. After the DNS-only reload, Yerd polls for up to five seconds until NetworkManager's local resolver answers a `.test` probe, while ordinary and VPN upstream DNS continue through NetworkManager.
+Lorsque resolved est absent et que NetworkManager est détecté, Yerd écrit une surcharge `[main] dns=dnsmasq` et une règle ciblée telle que `server=/test/127.0.0.1#1053`. Les exécutables `dnsmasq` et `nmcli` doivent déjà être installés ; Yerd n'installe pas de paquets système. Après le rechargement limité au DNS, Yerd interroge pendant cinq secondes au maximum, jusqu'à ce que le résolveur local de NetworkManager réponde à une requête de test sur `.test`, tandis que le DNS amont ordinaire et celui du VPN continuent de passer par NetworkManager.
 
-If reload fails, the helper restores both previous snippets and attempts to reload the prior configuration. Unelevation removes both Yerd-owned files, restoring NetworkManager's prior DNS mode. Other resolver managers remain unsupported; Yerd never edits `/etc/resolv.conf` directly because it is commonly regenerated.
+Si le rechargement échoue, l'assistant restaure les deux fragments précédents et tente de recharger la configuration antérieure. L'annulation de l'élévation supprime les deux fichiers appartenant à Yerd, ce qui rétablit le mode DNS antérieur de NetworkManager. Les autres gestionnaires de résolveur restent non pris en charge ; Yerd ne modifie jamais directement `/etc/resolv.conf`, car ce fichier est souvent régénéré.
 
-#### Windows - NRPT (planned)
+#### Windows : NRPT (prévu) {#windows-nrpt-planned}
 
-Windows is on the [roadmap](./services). The plan routes `.test` via the Name Resolution Policy Table (NRPT), Windows' native per-suffix mechanism, alongside named-pipe IPC and the system certificate store. Not implemented today; on unsupported platforms the resolver operations return an `Unsupported` error.
+Windows figure sur la [feuille de route](./services). Le plan consiste à diriger `.test` via la Name Resolution Policy Table (NRPT), le mécanisme natif de Windows par suffixe, avec un IPC par canaux nommés et le magasin de certificats du système. Ce n'est pas encore implémenté ; sur les plateformes non prises en charge, les opérations sur le résolveur renvoient une erreur `Unsupported`.
 
-## Verifying it works
+## Vérifier que cela fonctionne {#verifying-it-works}
 
-`yerd status` shows the DNS address the daemon bound and whether the OS points at it:
+`yerd status` affiche l'adresse DNS attachée par le démon et indique si le système pointe vers elle :
 
 ```sh
 yerd status
@@ -154,14 +153,14 @@ yerd status
 # dns       127.0.0.1:1053
 ```
 
-When resolution breaks, `yerd doctor` flags it and names the fix (usually `sudo yerd elevate resolver`):
+Quand la résolution ne fonctionne plus, `yerd doctor` le signale et indique la correction (généralement `sudo yerd elevate resolver`) :
 
 ```sh
 yerd doctor
 yerd doctor fix     # auto-repairs the safe ones
 ```
 
-You can query the resolver directly. It's authoritative for the whole zone, so any `.test` name returns loopback:
+Vous pouvez interroger le résolveur directement. Il fait autorité pour toute la zone, donc n'importe quel nom `.test` renvoie la boucle locale :
 
 ```sh
 # Ask Yerd's resolver on its port:
@@ -172,16 +171,16 @@ dig @127.0.0.1 -p 1053 anything.test AAAA
 #   anything.test.   60   IN   AAAA   ::1
 ```
 
-To confirm the OS routes `.test` (not just Yerd's port): on macOS, `dscacheutil -q host -a name app.test` returns `127.0.0.1`; on Linux with systemd-resolved, `resolvectl query app.test` shows the answer from `127.0.0.1:1053`.
+Pour confirmer que le système dirige bien `.test` (et pas seulement le port de Yerd) : sur macOS, `dscacheutil -q host -a name app.test` renvoie `127.0.0.1` ; sur Linux avec systemd-resolved, `resolvectl query app.test` affiche la réponse provenant de `127.0.0.1:1053`.
 
-## Related
+## Voir aussi {#related}
 
-- [HTTPS & Certificates](./https) - trusting the local CA so `.test` sites go green
-- [Sites](./sites) - parking and linking projects onto `.test` names
-- [Localhost Access](./localhost-access) - reaching sites when `.test` can't be routed
-- [Elevation & Privileges](./elevation) - the one-time `sudo` and what it touches
-- [The Daemon](./daemon) - how `yerdd` binds and supervises the resolver
-- [Configuration Reference](../reference/configuration) - `dns_port` and the TLD
-- Developer deep-dive: [yerd-dns](/developer/crates/yerd-dns) and [yerd-platform](/developer/crates/yerd-platform)
+- [HTTPS et certificats](./https) : approuver l'AC locale pour que les sites `.test` affichent le cadenas
+- [Sites](./sites) : parquer et lier des projets sur des noms `.test`
+- [Accès localhost](./localhost-access) : atteindre les sites quand `.test` ne peut pas être routé
+- [Élévation et privilèges](./elevation) : le `sudo` unique et ce qu'il modifie
+- [Le démon](./daemon) : comment `yerdd` attache et supervise le résolveur
+- [Référence de configuration](../reference/configuration) : `dns_port` et le TLD
+- Plongée pour les développeurs : [yerd-dns](/developer/crates/yerd-dns) et [yerd-platform](/developer/crates/yerd-platform)
 
-Source: [github.com/forjedio/yerd](https://github.com/forjedio/yerd).
+Source : [github.com/forjedio/yerd](https://github.com/forjedio/yerd).

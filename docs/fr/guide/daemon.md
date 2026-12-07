@@ -1,76 +1,75 @@
-<!-- i18n:seed -->
-# The Daemon
+# Le démon {#the-daemon}
 
-`yerdd` is an unprivileged, per-user background process that owns everything Yerd does at runtime: the reverse proxy that answers `.test` requests, the embedded DNS responder for `*.test`, and the supervised PHP-FPM pools. The `yerd` CLI and the desktop app are thin clients that talk to it over a local socket; they never reimplement its logic.
+`yerdd` est un processus d'arrière-plan non privilégié, propre à chaque utilisateur, qui détient tout ce que fait Yerd à l'exécution : le proxy inverse qui répond aux requêtes `.test`, le répondeur DNS intégré pour `*.test` et les pools PHP-FPM supervisés. La CLI `yerd` et l'application de bureau sont des clients légers qui lui parlent via un socket local ; ils ne réimplémentent jamais sa logique.
 
-::: info One source of truth
-The daemon owns the config and the live routing table. When you run `yerd link` or `yerd secure`, the CLI sends a request, the daemon validates it, persists it to `yerd.toml`, and swaps its in-memory router. So the CLI and GUI can't disagree. See [Sites](./sites) and the [IPC Protocol](/developer/ipc-protocol).
+::: info Une seule source de vérité
+Le démon détient la configuration et la table de routage active. Quand vous lancez `yerd link` ou `yerd secure`, la CLI envoie une requête, le démon la valide, l'enregistre dans `yerd.toml` et remplace son routeur en mémoire. La CLI et l'interface graphique ne peuvent donc pas être en désaccord. Consultez [Sites](./sites) et le [protocole IPC](/developer/ipc-protocol).
 :::
 
-For internal architecture (task wiring, shutdown channel, lock ordering) see [yerdd internals](/developer/binaries/yerdd).
+Pour l'architecture interne (câblage des tâches, canal d'arrêt, ordre des verrous), consultez [le fonctionnement interne de yerdd](/developer/binaries/yerdd).
 
-## What the daemon owns
+## Ce que détient le démon {#what-the-daemon-owns}
 
-`yerdd serve` brings up and supervises:
+`yerdd serve` démarre et supervise :
 
-| Subsystem | What it does |
+| Sous-système | Rôle |
 |---|---|
-| Reverse proxy | A `hyper` + `tokio-rustls` proxy on the HTTP/HTTPS ports, routing each `.test` host to its site and PHP pool. See [HTTPS & Certificates](./https). |
-| DNS responder | A loopback-only resolver answering `*.test`. See [DNS & .test Domains](./dns). |
-| PHP-FPM pools | One supervised pool per installed PHP version, started on demand. See [PHP Versions](./php-versions). |
-| IPC server | A Unix-socket listener for the CLI and desktop app. See [the desktop app](./desktop-app). |
-| Update checker | Polls for newer PHP patch releases every 12 hours (and newer Node patches on the same timer, while any Node release is installed), and for newer Yerd releases roughly every 4 hours (checked immediately if stale when the desktop app launches). Notify-only - it never installs anything. |
-| Local CA | Loads (or on first run generates) the local certificate authority used to issue per-site certs. |
+| Proxy inverse | Un proxy `hyper` + `tokio-rustls` sur les ports HTTP/HTTPS, qui achemine chaque hôte `.test` vers son site et son pool PHP. Consultez [HTTPS et certificats](./https). |
+| Répondeur DNS | Un résolveur limité à la boucle locale qui répond à `*.test`. Consultez [DNS et domaines .test](./dns). |
+| Pools PHP-FPM | Un pool supervisé par version de PHP installée, démarré à la demande. Consultez [Versions de PHP](./php-versions). |
+| Serveur IPC | Un écouteur sur socket Unix pour la CLI et l'application de bureau. Consultez [l'application de bureau](./desktop-app). |
+| Vérificateur de mises à jour | Recherche de nouvelles versions correctives de PHP toutes les 12 heures (et de nouvelles versions correctives de Node avec le même minuteur, tant qu'une version de Node est installée), et de nouvelles versions de Yerd environ toutes les 4 heures (vérifiées immédiatement si l'information est périmée au lancement de l'application de bureau). Notification uniquement : il n'installe jamais rien. |
+| AC locale | Charge (ou, au premier lancement, génère) l'autorité de certification locale utilisée pour émettre les certificats de chaque site. |
 
-All of this runs as you, never as root. The only operations needing privilege (trusting the CA, configuring the system resolver, granting the port capability) are handled once by a separate audited helper. See [Elevation & Privileges](./elevation).
+Tout cela s'exécute sous votre utilisateur, jamais en root. Les seules opérations nécessitant des privilèges (approuver l'AC, configurer le résolveur du système, accorder la capacité sur les ports) sont réalisées une fois par un assistant séparé et audité. Consultez [Élévation et privilèges](./elevation).
 
-## Running the daemon
+## Lancer le démon {#running-the-daemon}
 
-There's one command: `serve`, which runs in the foreground.
+Il n'y a qu'une commande : `serve`, qui s'exécute au premier plan.
 
 ```sh
 yerdd serve
 ```
 
-Two flags:
+Deux options :
 
-| Flag | Effect |
+| Option | Effet |
 |---|---|
-| `-v`, `--verbose` | Increase verbosity. `-v` is debug, `-vv` is trace. Repeatable. |
-| `-c`, `--config <PATH>` | Use a config file at a custom path instead of the default `yerd.toml`. |
+| `-v`, `--verbose` | Augmente la verbosité. `-v` correspond à debug, `-vv` à trace. Répétable. |
+| `-c`, `--config <PATH>` | Utilise un fichier de configuration à un chemin personnalisé au lieu du `yerd.toml` par défaut. |
 
 ```sh
 # Debug logging and a custom config
 yerdd serve -v --config ~/my-yerd.toml
 ```
 
-Running `yerdd` with no subcommand equals `yerdd serve` with defaults.
+Lancer `yerdd` sans sous-commande équivaut à `yerdd serve` avec les valeurs par défaut.
 
-::: tip You usually don't run yerdd by hand
-On a typical install, let the app (or your OS service manager) keep it running (below). The bare `yerdd serve &` form is handy for a from-source run and for debugging, where it binds `8080`/`8443`.
+::: tip En général, vous ne lancez pas yerdd à la main
+Sur une installation classique, laissez l'application (ou le gestionnaire de services de votre système) le maintenir en marche (voir ci-dessous). La forme `yerdd serve &` est pratique pour une exécution depuis les sources et pour le débogage ; elle écoute alors sur `8080`/`8443`.
 :::
 
-### The CLI does not auto-start it
+### La CLI ne le démarre pas automatiquement {#the-cli-does-not-auto-start-it}
 
-The `yerd` CLI is a pure client. If the daemon isn't running, commands fail fast instead of silently launching it:
+La CLI `yerd` est un simple client. Si le démon ne tourne pas, les commandes échouent immédiatement au lieu de le lancer en silence :
 
 ```text
 daemon not running - start `yerdd`
 ```
 
-Start `yerdd` (via your service manager or `yerdd serve &`) before using the CLI. `yerd doctor` also flags a stopped daemon. See [Diagnostics](./diagnostics).
+Démarrez `yerdd` (via votre gestionnaire de services ou `yerdd serve &`) avant d'utiliser la CLI. `yerd doctor` signale aussi un démon arrêté. Consultez [Diagnostic](./diagnostics).
 
-## Autostart
+## Démarrage automatique {#autostart}
 
-How autostart is wired depends on your platform, and on whether you installed the desktop app or the [headless install](./headless). The sections below describe the desktop app; a headless install registers the daemon itself with `yerd daemon install` (see [Headless installs](#headless-installs)).
+La mise en place du démarrage automatique dépend de votre plateforme et du fait que vous ayez installé l'application de bureau ou l'[installation sans interface](./headless). Les sections ci-dessous décrivent l'application de bureau ; une installation sans interface enregistre elle-même le démon avec `yerd daemon install` (voir [Installations sans interface](#headless-installs)).
 
-::: tip Starting the daemon from the app is bounded
-When the desktop app starts the daemon - at login or via the tray's Start button - it bounds the underlying service call to 15 seconds. A wedged `launchctl` or `systemctl` call can't hang the app indefinitely; past that, the app reports a timeout instead of spinning forever.
+::: tip Le démarrage du démon depuis l'application est limité dans le temps
+Quand l'application de bureau démarre le démon (à la connexion ou via le bouton Démarrer de la barre d'état), elle limite l'appel au service sous-jacent à 15 secondes. Un appel `launchctl` ou `systemctl` bloqué ne peut pas figer l'application indéfiniment ; au-delà, l'application signale un dépassement de délai au lieu de tourner sans fin.
 :::
 
-### Linux: systemd user service
+### Linux : service utilisateur systemd {#linux-systemd-user-service}
 
-Yerd uses a systemd `--user` unit named `yerd`. The app writes it to `~/.config/systemd/user/yerd.service` when you start the daemon or enable "Run daemon at login" - you don't install it by hand. It looks like:
+Yerd utilise une unité systemd `--user` nommée `yerd`. L'application l'écrit dans `~/.config/systemd/user/yerd.service` quand vous démarrez le démon ou activez « Lancer le démon Yerd à la connexion » : vous ne l'installez pas à la main. Elle ressemble à ceci :
 
 ```ini
 [Unit]
@@ -85,68 +84,68 @@ Restart=on-failure
 WantedBy=default.target
 ```
 
-Enable and start it as your user (never with `sudo`):
+Activez-la et démarrez-la sous votre utilisateur (jamais avec `sudo`) :
 
 ```sh
 systemctl --user daemon-reload      # only for a freshly-dropped unit
 systemctl --user enable --now yerd
 ```
 
-`Restart=on-failure` brings the daemon back after a crash, but not after a clean exit (e.g. a deliberate stop).
+`Restart=on-failure` relance le démon après un plantage, mais pas après un arrêt propre (par ex. un arrêt volontaire).
 
-::: tip Keep it running after logout
-A user service stops when your last session ends unless lingering is enabled:
+::: tip Le garder en marche après la déconnexion
+Un service utilisateur s'arrête à la fin de votre dernière session, sauf si le maintien en vie (lingering) est activé :
 
 ```sh
 loginctl enable-linger "$USER"
 ```
 :::
 
-::: info Binding 80/443 unprivileged
-On a Linux package install (the `.deb`'s post-install, or the Arch package's `.install` scriptlet), the step grants `yerdd` the `cap_net_bind_service` capability so the unprivileged daemon can bind 80/443, and re-applies it on every upgrade (the package manager replaces the binary, wiping file capabilities). Without the capability, the daemon falls back to `8080`/`8443` and `yerd doctor` tells you. See [Elevation & Privileges](./elevation).
+::: info Écouter sur 80/443 sans privilèges
+Lors d'une installation par paquet Linux (le post-install du `.deb` ou le scriptlet `.install` du paquet Arch), cette étape accorde à `yerdd` la capacité `cap_net_bind_service` pour que le démon non privilégié puisse écouter sur 80/443, et la réapplique à chaque mise à jour (le gestionnaire de paquets remplace le binaire, ce qui efface les capacités du fichier). Sans cette capacité, le démon se replie sur `8080`/`8443` et `yerd doctor` vous le signale. Consultez [Élévation et privilèges](./elevation).
 :::
 
-### macOS
+### macOS {#macos}
 
-The app **bundles the daemon** and registers it as a background **`SMAppService`** agent, so it shows up as **Yerd** in System Settings → General → Login Items → Allow in the Background (attributed to the app, with its icon - not to the signing team). Manage it from **Settings → "Run the Yerd daemon at login"** in the app; the tray menu's Start/Stop/Restart control the running process for the current session.
+L'application **embarque le démon** et l'enregistre comme agent d'arrière-plan **`SMAppService`** : il apparaît donc sous le nom **Yerd** dans Réglages Système → Général → Ouverture → Autoriser en arrière-plan (attribué à l'application, avec son icône, et non à l'équipe de signature). Gérez-le depuis **Réglages → « Lancer le démon Yerd à la connexion »** dans l'application ; les options Démarrer/Arrêter/Redémarrer du menu de la barre d'état contrôlent le processus en cours pour la session actuelle.
 
-::: tip First-time approval
-The first time the daemon registers, macOS may ask you to enable Yerd in Login Items. The app shows a banner with a button that takes you straight there. A LaunchAgent runs as your user, matching Yerd's rootless model.
+::: tip Première autorisation
+La première fois que le démon s'enregistre, macOS peut vous demander d'activer Yerd dans Ouverture. L'application affiche un bandeau avec un bouton qui vous y emmène directement. Un LaunchAgent s'exécute sous votre utilisateur, conformément au modèle sans root de Yerd.
 :::
 
-::: info Self-repair after an upgrade
-An in-place or automated app upgrade replaces the whole bundle but doesn't by itself move launchd's registration - left alone, it would keep running the pre-upgrade `yerdd`. So on every launch the app compares its own version against the version that last registered the daemon:
+::: info Réparation automatique après une mise à jour
+Une mise à jour de l'application, sur place ou automatisée, remplace tout le paquet sans pour autant déplacer l'enregistrement de launchd : livré à lui-même, celui-ci continuerait d'exécuter le `yerdd` d'avant la mise à jour. À chaque lancement, l'application compare donc sa propre version à celle qui a enregistré le démon en dernier :
 
-- If the app version has advanced, it forces a fresh `SMAppService` registration pointing at the new bundle (unregister, then re-register), so launchd picks up the upgraded binary.
-- If the registration is already current but launchd has nonetheless dropped the job - `SMAppService` still reports it `.enabled`, but a crash or a manual `bootout` left no live job for it - the app forces the same re-registration even though the version hasn't changed, since a plain kickstart can't recreate a job launchd has lost.
-- If the running app is *older* than the version that registered the daemon, it refuses to reconfigure or unregister it, so a stale or downgraded app build can never regress a newer daemon.
+- Si la version de l'application a avancé, elle force un nouvel enregistrement `SMAppService` pointant vers le nouveau paquet (désenregistrement, puis réenregistrement), pour que launchd prenne en compte le binaire mis à jour.
+- Si l'enregistrement est déjà à jour mais que launchd a malgré tout perdu la tâche (`SMAppService` la signale toujours `.enabled`, mais un plantage ou un `bootout` manuel n'a laissé aucune tâche active), l'application force le même réenregistrement bien que la version n'ait pas changé, car un simple kickstart ne peut pas recréer une tâche perdue par launchd.
+- Si l'application en cours d'exécution est *plus ancienne* que la version qui a enregistré le démon, elle refuse de le reconfigurer ou de le désenregistrer : une version périmée ou rétrogradée de l'application ne peut ainsi jamais faire régresser un démon plus récent.
 
-Self-repair attempts and their outcomes are appended to `{cache}/yerd-gui-repair.log`, which the desktop app's diagnostics panel tails and includes in "Copy diagnostics" alongside the daemon's own logs. See [Diagnostics](./diagnostics).
+Les tentatives de réparation automatique et leurs résultats sont ajoutés à `{cache}/yerd-gui-repair.log`, que le panneau de diagnostic de l'application de bureau affiche en continu et inclut dans « Copier le diagnostic » avec les journaux du démon lui-même. Consultez [Diagnostic](./diagnostics).
 :::
 
-For a from-source / terminal run without the app, start the daemon directly:
+Pour une exécution depuis les sources ou depuis un terminal sans l'application, démarrez directement le démon :
 
 ```sh
 yerdd serve &
 ```
 
-### Headless installs
+### Installations sans interface {#headless-installs}
 
-A [headless install](./headless) has no app to register the daemon, so the CLI does it:
+Une [installation sans interface](./headless) n'a pas d'application pour enregistrer le démon ; c'est donc la CLI qui s'en charge :
 
 ```sh
 yerd daemon install                      # Linux, as your user
 sudo ~/.yerd/bin/yerd daemon install     # macOS
 ```
 
-- **Linux** writes the same `~/.config/systemd/user/yerd.service` unit shown above (pointing at the headless `yerdd`), runs `systemctl --user enable --now yerd`, and enables lingering so it starts at boot with nobody logged in. If your distro only lets an administrator enable lingering, the command prints the `sudo loginctl enable-linger <user>` line to run.
-- **macOS** can't use a LaunchAgent, which only runs once someone logs in at the Mac. Instead `yerd-helper` writes a root-owned LaunchDaemon, `/Library/LaunchDaemons/dev.yerd.daemon.plist`, with `UserName` set to you, so launchd starts it at boot but `yerdd` still runs as your user.
+- **Linux** écrit la même unité `~/.config/systemd/user/yerd.service` que ci-dessus (pointant vers le `yerdd` de l'installation sans interface), lance `systemctl --user enable --now yerd` et active le maintien en vie pour qu'il démarre au boot sans que personne ne soit connecté. Si votre distribution ne permet qu'à un administrateur d'activer le maintien en vie, la commande affiche la ligne `sudo loginctl enable-linger <user>` à exécuter.
+- **macOS** ne peut pas utiliser de LaunchAgent, qui ne s'exécute qu'une fois quelqu'un connecté au Mac. À la place, `yerd-helper` écrit un LaunchDaemon appartenant à root, `/Library/LaunchDaemons/dev.yerd.daemon.plist`, avec `UserName` défini sur vous : launchd le démarre au boot, mais `yerdd` s'exécute toujours sous votre utilisateur.
 
-`yerd daemon start` and `yerd daemon stop` control it afterwards (on macOS, `start` needs `sudo` because the job lives in launchd's system domain). See [Daemon control](../reference/cli/daemon).
+`yerd daemon start` et `yerd daemon stop` le contrôlent ensuite (sur macOS, `start` nécessite `sudo`, car la tâche se trouve dans le domaine système de launchd). Consultez [Contrôle du démon](../reference/cli/daemon).
 
-## Lifecycle: start, stop, restart
+## Cycle de vie : démarrer, arrêter, redémarrer {#lifecycle-start-stop-restart}
 
-Under systemd (Linux):
+Sous systemd (Linux) :
 
 ```sh
 systemctl --user start yerd        # start
@@ -155,7 +154,7 @@ systemctl --user restart yerd      # restart
 systemctl --user status yerd       # is it running?
 ```
 
-Run by hand, the daemon shuts down gracefully on `Ctrl-C` (`SIGINT`) or `SIGTERM`: it broadcasts a shutdown to every subsystem, gives each a brief window to wind down, stops the PHP-FPM pools, releases its lock, and exits.
+Lancé à la main, le démon s'arrête proprement sur `Ctrl-C` (`SIGINT`) ou `SIGTERM` : il diffuse un arrêt à chaque sous-système, laisse à chacun un bref délai pour se terminer, arrête les pools PHP-FPM, libère son verrou et se termine.
 
 ```sh
 # Foreground: press Ctrl-C
@@ -163,103 +162,103 @@ Run by hand, the daemon shuts down gracefully on `Ctrl-C` (`SIGINT`) or `SIGTERM
 kill "$(pgrep -x yerdd)"           # sends SIGTERM
 ```
 
-### Restarting via the CLI
+### Redémarrer via la CLI {#restarting-via-the-cli}
 
-To bounce the daemon without your service manager:
+Pour relancer le démon sans votre gestionnaire de services :
 
 ```sh
 yerd restart daemon
 ```
 
-This briefly interrupts all sites (and the command's own connection). The daemon does a graceful teardown then re-execs itself in place (same PID, same arguments), so it works the same whether or not it's supervised.
+Cela interrompt brièvement tous les sites (ainsi que la connexion de la commande elle-même). Le démon effectue un arrêt propre puis se réexécute sur place (même PID, mêmes arguments) : cela fonctionne donc de la même façon, qu'il soit supervisé ou non.
 
-::: tip Reloading config vs. restarting
-Everyday changes rarely need a full restart. Site, PHP-version, and HTTPS changes go through IPC and take effect immediately as the daemon re-scans parked roots and swaps its router live. Use `yerd restart daemon` when you change something read only at startup, such as `dns_port` (which must stay fixed so an installed resolver config keeps pointing at it). See the [Configuration Reference](../reference/configuration).
+::: tip Recharger la configuration ou redémarrer
+Les modifications courantes nécessitent rarement un redémarrage complet. Les changements de site, de version de PHP et de HTTPS passent par l'IPC et prennent effet immédiatement, car le démon réanalyse les racines parquées et remplace son routeur à chaud. Utilisez `yerd restart daemon` quand vous modifiez un élément lu uniquement au démarrage, comme `dns_port` (qui doit rester fixe pour qu'une configuration de résolveur installée continue de pointer vers lui). Consultez la [Référence de configuration](../reference/configuration).
 :::
 
-## Single-instance protection
+## Protection contre les instances multiples {#single-instance-protection}
 
-Only one `yerdd` runs per user. At startup it hardens its runtime directory to `0o700` and takes an exclusive advisory lock on `<runtime>/yerd.lock` (`flock`-style on Linux/macOS). The lock is held for the daemon's lifetime and released on exit.
+Un seul `yerdd` s'exécute par utilisateur. Au démarrage, il durcit son répertoire d'exécution en `0o700` et prend un verrou consultatif exclusif sur `<runtime>/yerd.lock` (de type `flock` sur Linux/macOS). Le verrou est conservé pendant toute la vie du démon et libéré à sa sortie.
 
-A second instance fails immediately rather than racing for the socket:
+Une seconde instance échoue immédiatement au lieu de se disputer le socket :
 
 ```text
 another yerdd is already running (lock held at …/yerd.lock)
 ```
 
-That's exit code 75 (`EX_TEMPFAIL`). Other startup failures use sysexits-style codes:
+C'est le code de sortie 75 (`EX_TEMPFAIL`). Les autres échecs au démarrage utilisent des codes de style sysexits :
 
-| Code | Meaning | Cause |
+| Code | Signification | Cause |
 |---|---|---|
-| `0` | Success | Clean shutdown |
-| `70` | `EX_SOFTWARE` | Generic failure (DNS/proxy/PHP/IPC) |
-| `71` | `EX_OSERR` | Platform or TLS error |
-| `74` | `EX_IOERR` | Filesystem I/O error |
-| `75` | `EX_TEMPFAIL` | Another `yerdd` is already running |
-| `78` | `EX_CONFIG` | Config or core-validation error |
+| `0` | Succès | Arrêt propre |
+| `70` | `EX_SOFTWARE` | Échec générique (DNS/proxy/PHP/IPC) |
+| `71` | `EX_OSERR` | Erreur de plateforme ou TLS |
+| `74` | `EX_IOERR` | Erreur d'E/S du système de fichiers |
+| `75` | `EX_TEMPFAIL` | Un autre `yerdd` est déjà en cours d'exécution |
+| `78` | `EX_CONFIG` | Erreur de configuration ou de validation |
 
-::: tip "Already running" but nothing's serving?
-An old process is still holding the lock. Check `pgrep -x yerdd`, stop it, then start fresh. The runtime directory also holds the IPC socket (`yerd.sock`), locked to your user as the access boundary.
+::: tip « Déjà en cours d'exécution » mais rien n'est servi ?
+Un ancien processus détient encore le verrou. Vérifiez `pgrep -x yerdd`, arrêtez-le, puis redémarrez proprement. Le répertoire d'exécution contient aussi le socket IPC (`yerd.sock`), réservé à votre utilisateur, qui sert de frontière d'accès.
 :::
 
-## Logging
+## Journalisation {#logging}
 
-`yerdd` uses `tracing` and writes to two sinks at once: a compact stream to stderr, and a durable daily-rolling file at `{cache}/yerdd.<date>.log` (see [Where the daemon keeps its files](#where-the-daemon-keeps-its-files)). The file sink is unconditional - it's written every run, regardless of how the daemon was started or whether anything is capturing stderr. Rotation keeps at most 3 days of files; older ones are pruned automatically. Verbosity maps to the `-v` flags and applies to both sinks:
+`yerdd` utilise `tracing` et écrit simultanément vers deux destinations : un flux compact sur stderr et un fichier durable à rotation quotidienne dans `{cache}/yerdd.<date>.log` (voir [Où le démon conserve ses fichiers](#where-the-daemon-keeps-its-files)). Le fichier est écrit sans condition, à chaque exécution, quelle que soit la manière dont le démon a été démarré et que stderr soit capturé ou non. La rotation conserve au plus 3 jours de fichiers ; les plus anciens sont supprimés automatiquement. La verbosité dépend des options `-v` et s'applique aux deux destinations :
 
-| Flag | Level |
+| Option | Niveau |
 |---|---|
-| (none) | `INFO` |
+| (aucune) | `INFO` |
 | `-v` | `DEBUG` |
 | `-vv` | `TRACE` |
 
-At the default level the DNS server's per-query logging is capped at `WARN`. Otherwise it would log every inbound lookup (including routine `NXDomain` results for non-`.test` names your OS forwards) and flood the log. Raising verbosity lifts that cap so you can watch DNS traffic.
+Au niveau par défaut, la journalisation par requête du serveur DNS est plafonnée à `WARN`. Sinon, il consignerait chaque recherche entrante (y compris les résultats `NXDomain` habituels pour les noms autres que `.test` que votre système transmet) et inonderait le journal. Augmenter la verbosité lève ce plafond pour que vous puissiez observer le trafic DNS.
 
-Where stderr goes depends on how the daemon was started:
+La destination de stderr dépend de la façon dont le démon a été démarré :
 
-- Under systemd (Linux), stderr goes to the journal:
+- Sous systemd (Linux), stderr va dans le journal système :
 
   ```sh
   journalctl --user -u yerd -f
   ```
 
-- Run by hand, stderr prints to your terminal. Redirect for persistence:
+- Lancé à la main, stderr s'affiche dans votre terminal. Redirigez-le pour le conserver :
 
   ```sh
   yerdd serve > ~/yerd.log 2>&1 &
   ```
 
-::: tip The file log survives even when stderr doesn't
-Under launchd or systemd, a start failure can leave nothing useful on stderr. `yerdd.<date>.log` is written regardless, so it's the place to look first - a crash or a startup error (a bad config, a runtime that fails to build) lands there even when nothing was capturing the process's stderr. If the cache directory can't be resolved or created, the daemon degrades to stderr-only rather than failing to start.
+::: tip Le fichier journal subsiste même quand stderr est perdu
+Sous launchd ou systemd, un échec de démarrage peut ne rien laisser d'utile sur stderr. `yerdd.<date>.log` est écrit dans tous les cas : c'est donc le premier endroit à consulter. Un plantage ou une erreur de démarrage (une configuration invalide, un runtime qui ne parvient pas à se construire) y est consigné même si rien ne capturait le stderr du processus. Si le répertoire de cache ne peut être ni résolu ni créé, le démon se rabat sur stderr seul au lieu d'échouer à démarrer.
 :::
 
-::: info Diagnostics over raw logs
-For a quick health picture, prefer `yerd status` (daemon, ports, DNS, CA trust, PHP pools with PID/RAM, load) or `yerd doctor` over reading logs. Both query the running daemon over IPC. See [Diagnostics](./diagnostics).
+::: info Le diagnostic plutôt que les journaux bruts
+Pour un aperçu rapide de l'état, préférez `yerd status` (démon, ports, DNS, approbation de l'AC, pools PHP avec PID/RAM, charge) ou `yerd doctor` à la lecture des journaux. Les deux interrogent le démon en cours d'exécution via l'IPC. Consultez [Diagnostic](./diagnostics).
 :::
 
-## Where the daemon keeps its files
+## Où le démon conserve ses fichiers {#where-the-daemon-keeps-its-files}
 
-`yerdd` resolves a small set of per-user directories at startup (XDG-based on Linux, the equivalents on macOS):
+`yerdd` résout au démarrage un petit ensemble de répertoires propres à l'utilisateur (selon XDG sur Linux, leurs équivalents sur macOS) :
 
-| Directory | Holds |
+| Répertoire | Contenu |
 |---|---|
-| config | `yerd.toml` (the authoritative config) |
-| data | The local CA (`ca.cert.pem`, `ca.key.pem`) and issued leaf certificates |
-| state | Long-lived state |
-| cache | Downloads, other regenerable files, and the rolling `yerdd.<date>.log` |
-| runtime | The IPC socket (`yerd.sock`) and single-instance lock (`yerd.lock`) |
+| config | `yerd.toml` (la configuration de référence) |
+| data | L'AC locale (`ca.cert.pem`, `ca.key.pem`) et les certificats feuilles émis |
+| state | L'état durable |
+| cache | Les téléchargements, d'autres fichiers régénérables et le journal à rotation `yerdd.<date>.log` |
+| runtime | Le socket IPC (`yerd.sock`) et le verrou d'instance unique (`yerd.lock`) |
 
-The runtime directory is security-sensitive: it's forced to `0o700` and the IPC socket is restricted to your user, since directory and socket permissions are the only access control on the socket. The CA private key is locked to its owner; the CA certificate is world-readable but never group/world-writable, so the trust helper accepts it.
+Le répertoire d'exécution est sensible pour la sécurité : il est forcé en `0o700` et le socket IPC est réservé à votre utilisateur, car les droits du répertoire et du socket constituent le seul contrôle d'accès au socket. La clé privée de l'AC est réservée à son propriétaire ; le certificat de l'AC est lisible par tous, mais jamais modifiable par le groupe ou les autres, afin que l'assistant d'approbation l'accepte.
 
-::: warning Never run yerdd as root
-Yerd is rootless by design. Running as root creates root-owned files in your config/data/runtime directories and breaks the privilege boundary. When a command needs privilege, Yerd elevates a tiny audited helper for that one step. See [Elevation & Privileges](./elevation).
+::: warning Ne lancez jamais yerdd en root
+Yerd fonctionne sans root par conception. L'exécuter en root crée des fichiers appartenant à root dans vos répertoires config/data/runtime et brise la frontière de privilèges. Quand une commande a besoin de privilèges, Yerd élève un minuscule assistant audité pour cette seule étape. Consultez [Élévation et privilèges](./elevation).
 :::
 
-## See also
+## Voir aussi {#see-also}
 
-- [Getting Started](./getting-started) - install and first run
-- [Diagnostics](./diagnostics) - `status` and `doctor`
-- [Configuration Reference](../reference/configuration) - every `yerd.toml` key
-- [CLI Reference](../reference/cli/) - the full `yerd` command surface
-- [yerdd internals](/developer/binaries/yerdd) - startup wiring, shutdown channel, lock ordering
-- [IPC Protocol](/developer/ipc-protocol) - how clients talk to the daemon
-- Source: [`bin/yerdd` on GitHub](https://github.com/forjedio/yerd/tree/main/bin/yerdd)
+- [Premiers pas](./getting-started) : installation et premier lancement
+- [Diagnostic](./diagnostics) : `status` et `doctor`
+- [Référence de configuration](../reference/configuration) : toutes les clés de `yerd.toml`
+- [Référence CLI](../reference/cli/) : l'ensemble des commandes `yerd`
+- [Fonctionnement interne de yerdd](/developer/binaries/yerdd) : câblage du démarrage, canal d'arrêt, ordre des verrous
+- [Protocole IPC](/developer/ipc-protocol) : comment les clients communiquent avec le démon
+- Source : [`bin/yerdd` sur GitHub](https://github.com/forjedio/yerd/tree/main/bin/yerdd)
