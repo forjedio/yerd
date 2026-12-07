@@ -54,13 +54,13 @@ const logBox = useAutoScroll(() => props.lines.length);
       v-for="(l, i) in lines"
       :key="i"
       :class="['block', phase === 'running' && i === lines.length - 1 && 'text-brand']"
-    >{{ l }}</span></template><template v-else>Starting…</template></pre>
+    >{{ l }}</span></template><template v-else>{{ $t("tooling.starting") }}</template></pre>
 
     <template #footer-start>
-      <span v-if="phase === 'running'">Keeps going if you close this</span>
+      <span v-if="phase === 'running'">{{ $t("tooling.keepsGoing") }}</span>
     </template>
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Close</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.close") }}</Button>
     </template>
   </DialogFrame>
 </template>

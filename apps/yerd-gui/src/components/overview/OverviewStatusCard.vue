@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CircleCheck, RotateCw, ShieldCheck, Square, TriangleAlert } from "lucide-vue-next";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 
 import Button from "@/components/ui/Button.vue";
@@ -28,8 +29,17 @@ const kind = computed(() => statusKind(props.report, props.siteCount));
 const headline = computed(() => siteHeadline(kind.value, props.siteCount));
 const meta = computed(() => metaSegments(props.report).join(" · "));
 const rows = computed(() => healthRows(props.report));
-const LABELS = { serving: "Serving", "not-serving": "Not serving", ready: "Ready" } as const;
-const label = computed(() => LABELS[kind.value]);
+const { t } = useI18n();
+const label = computed(() => {
+  switch (kind.value) {
+    case "serving":
+      return t("overview.status.serving");
+    case "not-serving":
+      return t("overview.status.notServing");
+    case "ready":
+      return t("overview.status.ready");
+  }
+});
 const bad = computed(() => kind.value === "not-serving");
 
 const CHIP_TONES = {
@@ -129,11 +139,11 @@ const LINK_TONES = {
     <div class="col-start-2 row-start-1 flex shrink-0 items-start gap-2 xl:col-start-4 xl:items-center">
       <Button variant="outline" size="sm" :disabled="busy !== null" @click="emit('restart')">
         <Spinner v-if="busy === 'restart:daemon'" class="!size-3.5" />
-        <RotateCw v-else class="!size-3.5" /> Restart
+        <RotateCw v-else class="!size-3.5" /> {{ $t("common.restart") }}
       </Button>
       <Button variant="outline" size="sm" :disabled="busy !== null" @click="emit('stop')">
         <Spinner v-if="busy === 'daemon'" class="!size-3.5" />
-        <Square v-else class="!size-3" /> Stop
+        <Square v-else class="!size-3" /> {{ $t("common.stop") }}
       </Button>
     </div>
   </section>

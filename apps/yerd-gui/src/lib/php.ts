@@ -4,6 +4,7 @@
  * No I/O; the view and its components feed these the daemon's replies.
  */
 
+import { t } from "@/i18n";
 import type { PhpExtInfo, PhpPoolStatus, PhpUpdate, PhpVersion, PhpVersionsResponse } from "@/ipc/types";
 import { overrideCount } from "@/lib/phpSettings";
 import { comparePhpVersions } from "@/lib/phpVersion";
@@ -48,7 +49,7 @@ export function configuredCount(
  */
 export function statusLine(pool: PhpPoolStatus | undefined, kind: "row" | "inspector"): string {
   const state = poolStateLabel(pool?.state);
-  const word = kind === "inspector" ? `FPM pool ${state}` : state;
+  const word = kind === "inspector" ? t("php.status.fpmPool", { state }) : state;
   return pool?.installed_patch ? `${pool.installed_patch} · ${word}` : word;
 }
 
@@ -65,11 +66,11 @@ export function updateLabel(update: PhpUpdate | undefined, legacy: boolean): Upd
     return {
       kind: "update",
       text: `↑ ${update.latest}`,
-      suffix: `update to ${update.latest} available`,
+      suffix: t("php.update.available", { version: update.latest }),
     };
   }
-  if (legacy) return { kind: "eol", text: "EOL", suffix: "out of support" };
-  return { kind: "current", text: "up to date", suffix: "up to date" };
+  if (legacy) return { kind: "eol", text: t("php.update.eol"), suffix: t("php.update.outOfSupport") };
+  return { kind: "current", text: t("php.update.upToDate"), suffix: t("php.update.upToDate") };
 }
 
 /** The table's XDEBUG cell: on, off, or unavailable when no build exists and it isn't on. */
@@ -85,7 +86,7 @@ export function xdebugCell(
 export interface BannerCopy {
   title: string;
   detail: string;
-  action: "Update" | "Update all";
+  action: string;
   target: PhpVersion | null;
 }
 
@@ -95,17 +96,17 @@ export function bannerCopy(updates: PhpUpdate[]): BannerCopy | null {
   if (!first) return null;
   if (updates.length === 1) {
     return {
-      title: "1 update available",
+      title: t("php.banner.updates", { count: 1 }, 1),
       detail: `PHP ${first.installed} → ${first.latest}`,
-      action: "Update",
+      action: t("common.update"),
       target: first.version,
     };
   }
   const versions = updates.map((u) => u.version).sort((a, b) => comparePhpVersions(b, a));
   return {
-    title: `${updates.length} updates available`,
+    title: t("php.banner.updates", { count: updates.length }, updates.length),
     detail: `PHP ${versions.join(", ")}`,
-    action: "Update all",
+    action: t("php.banner.updateAll"),
     target: null,
   };
 }

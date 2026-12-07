@@ -34,6 +34,8 @@ use yerd_core::site_process::{
     process_marker, readiness_decision, ProcessKind, ReadyCheck, SiteProcess, SiteProcessDefaults,
     StopSignal,
 };
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::ProcessRunState;
 use yerd_supervise::{
     transition, Action, ChildHandle, Clock, Elapsed, Event, ExitReason, GracefulSignal, KillSignal,
@@ -307,17 +309,23 @@ where
             }
             OldGroup::Unreadable(message) => {
                 let name = self.spec.process.name().to_owned();
-                self.give_up(format!(
-                    "{name} could not start: its pidfile from an earlier run is unreadable ({message}); restore read access to it and start {name} again, and only delete it once you are sure that run's processes are gone"
+                self.give_up(tr!(
+                    self.lang(),
+                    "daemon-processes-pidfile-unreadable",
+                    name = name,
+                    message = message
                 ))
                 .await;
                 return;
             }
             OldGroup::Stuck(pgid) => {
                 let name = self.spec.process.name().to_owned();
-                self.give_up(format!(
-                    "{name} could not start: processes from an earlier run (process group {pgid}) are still running after {} s; stop them and start {name} again",
-                    OLD_GROUP_WAIT.as_secs()
+                self.give_up(tr!(
+                    self.lang(),
+                    "daemon-processes-old-group-stuck",
+                    name = name,
+                    pgid = pgid.to_string(),
+                    seconds = OLD_GROUP_WAIT.as_secs().to_string()
                 ))
                 .await;
                 return;
@@ -354,6 +362,19 @@ where
 
     fn now(&self) -> Instant {
         self.shared.clock.now()
+    }
+
+    fn lang(&self) -> Language {
+        self.shared.lang()
+    }
+
+    fn could_not_read(&self, shown: &str, error: &dyn std::fmt::Display) -> String {
+        tr!(
+            self.lang(),
+            "daemon-processes-read-failed",
+            path = shown,
+            error = error.to_string()
+        )
     }
 
     fn since(&self, start: Instant) -> Duration {
@@ -439,11 +460,11 @@ where
         let shown = path.display().to_string();
         let read = tokio::task::spawn_blocking(move || std::fs::read_to_string(path))
             .await
-            .map_err(|e| format!("could not read {shown}: {e}"))?;
+            .map_err(|e| self.could_not_read(&shown, &e))?;
         let text = match read {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(format!("could not read {shown}: {e}")),
+            Err(e) => return Err(self.could_not_read(&shown, &e)),
         };
         let Some((pgid, marker)) = spawn::parse_pidfile(&text) else {
             return Ok(None);
@@ -494,7 +515,7 @@ where
         let ctx = self
             .shared
             .launch_ctx()
-            .ok_or_else(|| "no launch environment is available yet".to_owned())?;
+            .ok_or_else(|| tr!(self.lang(), "daemon-processes-no-launch-env"))?;
         let name = self.spec.process.name();
         let marker = process_marker(&self.spec.site, name, &ctx.boot_id);
         let cmd = spawn::build_command(
@@ -506,23 +527,43 @@ where
             spawn::path_append(ctx.cargo_bin.as_deref(), &ctx.shim_dir),
             &ctx.plan,
         )
-        .map_err(|e| format!("could not build the command: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                self.lang(),
+                "daemon-processes-build-failed",
+                error = e.to_string()
+            )
+        })?;
         let log = spawn::log_path(&ctx.dirs, &self.spec.site, name);
         let cmd = tokio::task::spawn_blocking(move || {
             let mut cmd = cmd;
             spawn::attach_log(&mut cmd, &log, fresh).map(|()| cmd)
         })
         .await
-        .map_err(|e| format!("could not open the log file: {e}"))?
-        .map_err(|e| format!("could not open the log file: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                self.lang(),
+                "daemon-processes-log-failed",
+                error = e.to_string()
+            )
+        })?
+        .map_err(|e| {
+            tr!(
+                self.lang(),
+                "daemon-processes-log-failed",
+                error = e.to_string()
+            )
+        })?;
         if self.stop_flag() || self.shared.is_shutting_down() {
             return Ok(None);
         }
-        let child = self
-            .shared
-            .spawner
-            .spawn(cmd)
-            .map_err(|e| format!("could not start: {e}"))?;
+        let child = self.shared.spawner.spawn(cmd).map_err(|e| {
+            tr!(
+                self.lang(),
+                "daemon-processes-spawn-failed",
+                error = e.to_string()
+            )
+        })?;
         let pidfile = spawn::pid_path(&ctx.dirs, &self.spec.site, name);
         let pgid = child.id();
         self.publish(|s| s.pid = Some(pgid));
@@ -674,8 +715,10 @@ where
                 self.publish(|s| s.exit_code = exit_code(reason));
                 let name = self.spec.process.name().to_owned();
                 if !gone {
-                    self.give_up(format!(
-                        "{name} left processes behind that survived SIGKILL"
+                    self.give_up(tr!(
+                        self.lang(),
+                        "daemon-processes-strays-survived",
+                        name = name.as_str()
                     ))
                     .await;
                 } else if reason == ExitReason::Code(0) {
@@ -684,17 +727,24 @@ where
                         s.pid = None;
                     });
                 } else {
-                    self.give_up(format!("{name} failed ({reason})")).await;
+                    self.give_up(tr!(
+                        self.lang(),
+                        "daemon-processes-failed",
+                        name = name,
+                        reason = reason.to_string()
+                    ))
+                    .await;
                 }
             }
             Err(timed_out) => {
                 let ended = self.terminate(&mut child, grace).await;
                 self.cleaned(pgid, ended.gone).await;
                 if timed_out {
-                    self.give_up(format!(
-                        "{} did not finish within {} s",
-                        self.spec.process.name(),
-                        timeout.as_secs()
+                    self.give_up(tr!(
+                        self.lang(),
+                        "daemon-processes-run-timeout",
+                        name = self.spec.process.name(),
+                        seconds = timeout.as_secs().to_string()
                     ))
                     .await;
                 } else {
@@ -725,7 +775,7 @@ where
         let dirs = self.shared.launch_dirs()?;
         self.shared
             .go_preflight
-            .block_reason(&dirs, &self.work_dir())
+            .block_reason(&dirs, &self.work_dir(), self.lang())
             .await
     }
 
@@ -847,10 +897,14 @@ where
                         return;
                     }
                     let reason = ended.reason.unwrap_or(ExitReason::Unknown);
-                    let window = policy.health_check_window.as_secs();
+                    let message = tr!(
+                        self.lang(),
+                        "daemon-processes-not-ready",
+                        seconds = policy.health_check_window.as_secs().to_string()
+                    );
                     self.publish(|s| {
                         s.pid = None;
-                        s.last_error = Some(format!("not ready within {window} s"));
+                        s.last_error = Some(message);
                     });
                     action = step(&mut fsm, Event::Crashed { reason }, &policy);
                 }
@@ -874,10 +928,13 @@ where
                     };
                 }
                 Action::EmitError(_) => {
-                    let message =
-                        self.snap.borrow().last_error.clone().unwrap_or_else(|| {
-                            format!("{} kept failing", self.spec.process.name())
-                        });
+                    let message = self.snap.borrow().last_error.clone().unwrap_or_else(|| {
+                        tr!(
+                            self.lang(),
+                            "daemon-processes-kept-failing",
+                            name = self.spec.process.name()
+                        )
+                    });
                     self.give_up(message).await;
                     return;
                 }
@@ -922,8 +979,10 @@ where
     /// would run a second copy beside it.
     async fn give_up_on_stray(&mut self) {
         let name = self.spec.process.name().to_owned();
-        self.give_up(format!(
-            "{name} could not be restarted: its old processes survived SIGKILL"
+        self.give_up(tr!(
+            self.lang(),
+            "daemon-processes-restart-strays",
+            name = name
         ))
         .await;
     }
@@ -997,11 +1056,16 @@ where
         let gone = self.reap_strays(pgid).await;
         self.cleaned(pgid, gone).await;
         let tail = self.failure_tail().await;
-        let name = self.spec.process.name().to_owned();
+        let message = tr!(
+            self.lang(),
+            "daemon-processes-exited",
+            name = self.spec.process.name(),
+            reason = reason.to_string()
+        );
         self.publish(|s| {
             s.pid = None;
             s.exit_code = exit_code(reason);
-            s.last_error = Some(format!("{name} exited ({reason})"));
+            s.last_error = Some(message);
             s.log_tail = tail;
         });
         gone

@@ -59,13 +59,13 @@ const CMD =
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-sm font-semibold">{{ tool.display_name }}</span>
       <span v-if="state === 'failed'" :class="[CHIP, 'bg-destructive/15 text-destructive']">
-        <XCircle class="size-3" aria-hidden="true" /> Install failed
+        <XCircle class="size-3" aria-hidden="true" /> {{ $t("tooling.card.installFailed") }}
       </span>
       <span v-else-if="state === 'installing'" :class="[CHIP, 'bg-brand/15 text-brand']">
-        <Spinner class="size-3 text-brand" /> Installing
+        <Spinner class="size-3 text-brand" /> {{ $t("tooling.card.installing") }}
       </span>
       <span v-else-if="tool.external" :class="[CHIP, 'bg-warning/15 text-warning']">
-        <ExternalLink class="size-3" aria-hidden="true" /> External
+        <ExternalLink class="size-3" aria-hidden="true" /> {{ $t("tooling.card.external") }}
         <template v-if="tool.external_version">{{ tool.external_version }}</template>
       </span>
     </div>
@@ -75,9 +75,9 @@ const CMD =
         {{ error }}
       </p>
       <div class="mt-4 grid grid-cols-2 gap-2">
-        <Button variant="outline" size="sm" @click="emit('showLog')">Show log</Button>
+        <Button variant="outline" size="sm" @click="emit('showLog')">{{ $t("tooling.showLog") }}</Button>
         <Button size="sm" :disabled="locked" @click="emit('install')">
-          <RefreshCw /> Try again
+          <RefreshCw /> {{ $t("tooling.card.tryAgain") }}
         </Button>
       </div>
     </template>
@@ -94,20 +94,20 @@ const CMD =
         <div
           class="mt-4 h-1.5 overflow-hidden rounded-full bg-muted"
           role="progressbar"
-          :aria-label="`Installing ${tool.display_name}`"
+          :aria-label="$t('tooling.card.installingName', { name: tool.display_name })"
         >
           <div class="h-full w-1/3 animate-pulse rounded-full bg-brand/60" />
         </div>
         <div class="mt-2 flex items-center gap-2 text-xs">
           <span class="min-w-0 flex-1 truncate text-muted-foreground" data-testid="tool-card-detail">
-            {{ detail || "Starting…" }}
+            {{ detail || $t("tooling.starting") }}
           </span>
           <button
             type="button"
             class="shrink-0 font-medium text-brand hover:underline"
             @click="emit('showLog')"
           >
-            Show log
+            {{ $t("tooling.showLog") }}
           </button>
         </div>
       </template>
@@ -119,7 +119,7 @@ const CMD =
         >
           <div class="min-w-0 flex-1">
             <div class="text-[10px] font-medium uppercase tracking-[0.6px] text-faint">
-              Location
+              {{ $t("tooling.card.location") }}
             </div>
             <div
               v-if="tool.external"
@@ -142,7 +142,7 @@ const CMD =
             variant="ghost"
             size="icon"
             class="size-7 shrink-0 text-muted-foreground"
-            :aria-label="`Reveal ${tool.external_path}`"
+            :aria-label="$t('tooling.card.reveal', { path: tool.external_path })"
             @click="emit('reveal', tool.external_path)"
           >
             <FolderOpen class="!size-3.5" />
@@ -153,8 +153,7 @@ const CMD =
           class="mt-2.5 text-[11px] leading-relaxed text-faint"
           data-testid="tool-card-note"
         >
-          This is the {{ tool.binaries[0] ?? tool.display_name }} your terminal runs now. Yerd's
-          copy would go ahead of it on your PATH.
+          {{ $t("tooling.card.externalNote", { name: tool.binaries[0] ?? tool.display_name }) }}
         </p>
       </template>
 
@@ -165,14 +164,14 @@ const CMD =
           data-testid="tool-card-needs-composer"
         >
           <Link class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>Needs Composer —</span>
+          <span>{{ $t("tooling.card.needsComposer") }}</span>
           <button
             type="button"
             class="font-medium text-brand hover:underline disabled:pointer-events-none disabled:opacity-50"
             :disabled="locked"
             @click="emit('installComposer')"
           >
-            install it first
+            {{ $t("tooling.card.installFirst") }}
           </button>
         </div>
         <Button
@@ -183,7 +182,7 @@ const CMD =
           :disabled="locked || blocked"
           @click="emit('install')"
         >
-          <Download /> Install Yerd's copy
+          <Download /> {{ $t("tooling.card.installYerdCopy") }}
         </Button>
         <Button
           v-else

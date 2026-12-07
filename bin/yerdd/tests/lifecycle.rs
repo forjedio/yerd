@@ -76,7 +76,7 @@ mod tests {
         let sites_root = tmp.path().join("Sites");
         std::fs::create_dir_all(sites_root.join("blog")).unwrap();
 
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone())
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), None)
             .await
             .expect("bring_up_with_dirs");
 
@@ -114,6 +114,85 @@ mod tests {
         let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
     }
 
+    /// A first start with a `language`-less config seeds the language from the
+    /// OS locale, persists it, and reports it in `Status`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn first_start_seeds_language_from_locale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let cfg = valid_config();
+        assert_eq!(cfg.language, None);
+        let cfg_path = dirs.config.join("yerd.toml");
+        let locale = std::sync::Arc::new(yerd_platform::FakeLocaleSource::with("fr_FR.UTF-8"));
+
+        let daemon =
+            yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), Some(locale))
+                .await
+                .expect("bring_up_with_dirs");
+
+        let on_disk = std::fs::read_to_string(&cfg_path).expect("config file written");
+        assert!(on_disk.contains("language = \"fr\"\n"), "got {on_disk}");
+
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let ipc_sock = dirs.runtime.join("yerd.sock");
+        match round_trip(&ipc_sock, &Request::Status).await {
+            Response::Status { report } => {
+                assert_eq!(report.language, Some(yerd_core::Language::Fr));
+            }
+            other => panic!("expected Status, got {other:?}"),
+        }
+
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+    }
+
+    /// A first start with no readable OS locale (or only `C`/`POSIX`) leaves
+    /// `language` unset on disk, so a later start can still seed it, and
+    /// reports the English it renders in.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn first_start_without_a_locale_does_not_persist_a_language() {
+        for tag in [None, Some("C"), Some("POSIX")] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dirs = make_dirs(tmp.path());
+            let cfg = valid_config();
+            let cfg_path = dirs.config.join("yerd.toml");
+            let locale = std::sync::Arc::new(yerd_platform::FakeLocaleSource {
+                locale: tag.map(str::to_owned),
+            });
+
+            let daemon = yerdd::startup::bring_up_with_dirs(
+                dirs.clone(),
+                cfg,
+                cfg_path.clone(),
+                Some(locale),
+            )
+            .await
+            .expect("bring_up_with_dirs");
+
+            let on_disk = std::fs::read_to_string(&cfg_path).unwrap_or_default();
+            assert!(!on_disk.contains("language"), "{tag:?}: got {on_disk}");
+
+            let (shutdown_tx, shutdown_rx) = watch::channel(false);
+            let daemon_task =
+                tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let ipc_sock = dirs.runtime.join("yerd.sock");
+            match round_trip(&ipc_sock, &Request::Status).await {
+                Response::Status { report } => {
+                    assert_eq!(report.language, Some(yerd_core::Language::En), "{tag:?}");
+                }
+                other => panic!("expected Status, got {other:?}"),
+            }
+
+            shutdown_tx.send_replace(true);
+            let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+        }
+    }
+
     /// `SetSecure` over the real socket records a per-site override for the
     /// parked site (keeping it parked), sets the flag, and persists it under an
     /// `[[overrides]]` table on disk.
@@ -127,7 +206,7 @@ mod tests {
         let sites_root = tmp.path().join("Sites");
         std::fs::create_dir_all(sites_root.join("blog")).unwrap();
 
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone())
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), None)
             .await
             .expect("bring_up_with_dirs");
 
@@ -240,7 +319,7 @@ mod tests {
         );
         cfg.save(&cfg_path).unwrap();
 
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone())
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), None)
             .await
             .expect("bring_up_with_dirs");
 
@@ -309,7 +388,7 @@ mod tests {
         let sites_root = tmp.path().join("Sites");
         std::fs::create_dir_all(sites_root.join("blog")).unwrap();
 
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone())
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), None)
             .await
             .expect("bring_up_with_dirs");
         let tunnel_port = daemon
@@ -356,10 +435,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = make_dirs(tmp.path());
         let cfg_path = dirs.config.join("yerd.toml");
-        let daemon =
-            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
-                .await
-                .expect("bring_up_with_dirs");
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            None,
+        )
+        .await
+        .expect("bring_up_with_dirs");
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -421,7 +504,7 @@ mod tests {
             )
             .unwrap(),
         );
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path)
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path, None)
             .await
             .expect("bring_up_with_dirs");
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -513,7 +596,7 @@ mod tests {
         let cfg = default_config();
         let cfg_path = dirs.config.join("yerd.toml");
 
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone())
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), None)
             .await
             .expect("bring_up_with_dirs");
 

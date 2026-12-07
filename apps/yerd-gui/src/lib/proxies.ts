@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { ProxyEntry, ProxyRuleEntry, SiteEntry } from "@/ipc/types";
 import { siteHost, type SiteLike } from "@/lib/siteUrl";
 
@@ -57,15 +58,16 @@ export interface ProxyChip {
   count: number;
 }
 
-/** All, Domains and Paths with their counts; all three always show, as drawn. */
+/** All, Domains and Paths with their counts in the current language; all three
+ *  always show, as drawn. */
 export function proxyChips(
   proxies: readonly ProxyEntry[],
   rules: readonly ProxyRuleEntry[],
 ): ProxyChip[] {
   return [
-    { key: "all", label: "All", count: proxies.length + rules.length },
-    { key: "domains", label: "Domains", count: proxies.length },
-    { key: "paths", label: "Paths", count: rules.length },
+    { key: "all", label: t("proxies.chips.all"), count: proxies.length + rules.length },
+    { key: "domains", label: t("proxies.chips.domains"), count: proxies.length },
+    { key: "paths", label: t("proxies.chips.paths"), count: rules.length },
   ];
 }
 
@@ -104,7 +106,7 @@ export function proxySections(
   if (chip !== "paths" && proxies.length) {
     out.push({
       kind: "proxy",
-      label: "Domains",
+      label: t("proxies.sections.domains"),
       items: [...proxies]
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((proxy) => ({ kind: "proxy", key: proxyKey(proxy.name), proxy })),
@@ -113,7 +115,7 @@ export function proxySections(
   if (chip !== "domains" && rules.length) {
     out.push({
       kind: "rule",
-      label: "Paths on sites",
+      label: t("proxies.sections.paths"),
       items: [...rules]
         .sort((a, b) => a.site.localeCompare(b.site) || a.prefix.localeCompare(b.prefix))
         .map((rule) => ({ kind: "rule", key: ruleKey(rule.site, rule.prefix), rule })),
@@ -159,11 +161,11 @@ export type AddSummaryInput =
  */
 export function addSummary(input: AddSummaryInput): { from: string; to: string } {
   const url = input.url.trim();
-  const to = url ? upstreamLabel(normalizeUpstream(url)) : "upstream";
+  const to = url ? upstreamLabel(normalizeUpstream(url)) : t("proxies.summary.upstream");
   if (input.mode === "domain") {
     const name = proxyNameFromInput(input.name, input.tld);
-    return { from: `${name || "name"}.${input.tld}`, to };
+    return { from: `${name || t("proxies.summary.name")}.${input.tld}`, to };
   }
-  const site = input.site ? `${input.site}.${input.tld}` : `site.${input.tld}`;
+  const site = input.site ? `${input.site}.${input.tld}` : `${t("proxies.summary.site")}.${input.tld}`;
   return { from: `${site}${input.prefix.trim() || "/path"}`, to };
 }

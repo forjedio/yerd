@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { Copy, Minus, Plus, Square, X } from "lucide-vue-next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hostPlatform, setGuiMaximized } from "@/ipc/client";
@@ -29,6 +30,8 @@ withDefaults(defineProps<{ title?: string; variant?: "bar" | "sidebar" }>(), {
   title: "Yerd",
   variant: "bar",
 });
+
+const { t } = useI18n();
 
 // Which control style to draw. Seeded synchronously from the webview user-agent
 // (see `guessPlatform`), then confirmed authoritatively by host_platform.
@@ -239,9 +242,9 @@ const controls = computed<ControlKind[]>(() => {
 });
 
 function controlLabel(kind: ControlKind): string {
-  if (kind === "close") return "Close";
-  if (kind === "minimize") return "Minimize";
-  return maximized.value ? "Restore" : "Maximize";
+  if (kind === "close") return t("titleBar.close");
+  if (kind === "minimize") return t("titleBar.minimize");
+  return maximized.value ? t("titleBar.restore") : t("titleBar.maximize");
 }
 function controlIcon(kind: ControlKind) {
   if (kind === "close") return X;
@@ -298,7 +301,7 @@ function controlButtonClass(kind: ControlKind): string {
       <div v-if="resolved === 'macos'" class="group relative z-[46] flex items-center gap-2">
         <button
           type="button"
-          aria-label="Close"
+          :aria-label="$t('titleBar.close')"
           class="flex size-3 items-center justify-center rounded-full text-black/60 transition-colors"
           :class="focused ? 'bg-[#ff5f57]' : 'bg-[#d3d3d3] dark:bg-[#4a4a4c]'"
           @click="close"
@@ -307,7 +310,7 @@ function controlButtonClass(kind: ControlKind): string {
         </button>
         <button
           type="button"
-          aria-label="Minimize"
+          :aria-label="$t('titleBar.minimize')"
           class="flex size-3 items-center justify-center rounded-full text-black/60 transition-colors"
           :class="focused ? 'bg-[#febc2e]' : 'bg-[#d3d3d3] dark:bg-[#4a4a4c]'"
           @click="minimize"
@@ -316,7 +319,7 @@ function controlButtonClass(kind: ControlKind): string {
         </button>
         <button
           type="button"
-          aria-label="Zoom"
+          :aria-label="$t('titleBar.zoom')"
           class="flex size-3 items-center justify-center rounded-full text-black/60 transition-colors"
           :class="focused ? 'bg-[#28c840]' : 'bg-[#d3d3d3] dark:bg-[#4a4a4c]'"
           @click="toggleMaximize"

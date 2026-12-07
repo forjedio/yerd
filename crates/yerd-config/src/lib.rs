@@ -160,6 +160,10 @@ pub use schema::{
 /// per-site loopback ports for Laravel Go sites. It defaults to empty when
 /// absent, so v37→v38 is a bare bump.
 ///
+/// v39 added the optional top-level `language` scalar ([`Config::language`]),
+/// the user-interface language. It is `None` when absent (the daemon seeds it
+/// from the OS locale on its next start), so v38→v39 is a bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 38;
+pub const CURRENT_VERSION: u32 = 39;

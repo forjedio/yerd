@@ -24,7 +24,9 @@ use std::process::{Command, ExitCode};
 use yerd_core::{php_settings, PhpVersion};
 use yerd_platform::{ActivePaths, Paths, PlatformDirs};
 
-use crate::shim::{cli_binary, fail, resolve_default_php};
+use yerd_i18n::tr;
+
+use crate::shim::{cli_binary, fail, lang, resolve_default_php};
 
 /// Which PHP a cover alias targets.
 enum CoverSpec {
@@ -75,7 +77,13 @@ fn parse_cover_name(name: &str) -> Option<CoverSpec> {
 fn run(spec: &CoverSpec, forward: &[OsString]) -> ExitCode {
     let dirs = match ActivePaths::new().resolve() {
         Ok(d) => d,
-        Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+        Err(e) => {
+            return fail(tr!(
+                lang(),
+                "cli-shims-dirs-unresolved",
+                error = e.to_string()
+            ))
+        }
     };
     let (php_bin, minor) = match resolve_target(&dirs, spec) {
         Ok(t) => t,
@@ -93,12 +101,20 @@ fn run(spec: &CoverSpec, forward: &[OsString]) -> ExitCode {
     crate::shim::apply_network_env(&mut cmd, &dirs);
     let err = cmd.exec();
     if err.kind() == std::io::ErrorKind::NotFound {
-        return fail(format!(
-            "PHP binary not found at {} ({err}) — reinstall with `yerd install php {minor}`",
-            php_bin.display()
+        return fail(tr!(
+            lang(),
+            "cli-shims-php-binary-missing-version",
+            path = php_bin.display().to_string(),
+            error = err.to_string(),
+            version = minor
         ));
     }
-    fail(format!("failed to exec {}: {err}", php_bin.display()))
+    fail(tr!(
+        lang(),
+        "cli-shims-exec-failed",
+        path = php_bin.display().to_string(),
+        error = err.to_string()
+    ))
 }
 
 /// Derive the pcov-enabled ini for `minor` and return its path
@@ -116,14 +132,9 @@ pub(crate) fn prepare_cover_ini(dirs: &PlatformDirs, minor: &str) -> Result<Path
     let pcov = ext_dir.join("pcov.so");
     if !pcov.is_file() {
         return Err(if crate::shim::minor_is_legacy(minor) {
-            format!(
-                "pcov is not built for out-of-support legacy PHP {minor} (< 8.2), so coverage is \
-                 never available there"
-            )
+            tr!(lang(), "cli-shims-cover-pcov-legacy", version = minor)
         } else {
-            format!(
-                "pcov not installed for PHP {minor} — reinstall PHP or wait for the background fetch"
-            )
+            tr!(lang(), "cli-shims-cover-pcov-missing", version = minor)
         });
     }
 
@@ -131,19 +142,31 @@ pub(crate) fn prepare_cover_ini(dirs: &PlatformDirs, minor: &str) -> Result<Path
         Some(ini) => match std::fs::read_to_string(&ini) {
             Ok(s) => s,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(format!("cannot read Yerd's CLI php.ini: {e}")),
+            Err(e) => {
+                return Err(tr!(
+                    lang(),
+                    "cli-shims-cover-read-cli-ini-failed",
+                    error = e.to_string()
+                ))
+            }
         },
         None => String::new(),
     };
     let Some(cover_ini) = php_settings::render_cover_ini(&base, &pcov) else {
-        return Err(format!(
-            "cannot enable pcov: {} isn't safe to use as an ini value (no control characters, `;`, or `#`, and it must be valid UTF-8) - move Yerd's data directory to a path without those",
-            pcov.display()
+        return Err(tr!(
+            lang(),
+            "cli-shims-cover-unsafe-ini-path",
+            path = pcov.display().to_string()
         ));
     };
     let cover_ini_path = ext_dir.join("cover.ini");
     if let Err(e) = atomic_write(&cover_ini_path, cover_ini.as_bytes()) {
-        return Err(format!("cannot write {}: {e}", cover_ini_path.display()));
+        return Err(tr!(
+            lang(),
+            "cli-shims-write-failed",
+            path = cover_ini_path.display().to_string(),
+            error = e.to_string()
+        ));
     }
     Ok(cover_ini_path)
 }
@@ -170,9 +193,10 @@ fn resolve_target(dirs: &PlatformDirs, spec: &CoverSpec) -> Result<(PathBuf, Str
     match spec {
         CoverSpec::Version(maj, min) => {
             if PhpVersion::new(*maj, *min).is_legacy() {
-                return Err(format!(
-                    "code coverage is not available for PHP {maj}.{min}: pcov is not built for \
-                     out-of-support legacy versions (< 8.2). Use a supported PHP version."
+                return Err(tr!(
+                    lang(),
+                    "cli-shims-cover-legacy",
+                    version = format!("{maj}.{min}")
                 ));
             }
             let minor = format!("{maj}.{min}");
@@ -180,9 +204,7 @@ fn resolve_target(dirs: &PlatformDirs, spec: &CoverSpec) -> Result<(PathBuf, Str
             if php.is_file() {
                 Ok((php, minor))
             } else {
-                Err(format!(
-                    "PHP {minor} is not installed — run `yerd install php {minor}`"
-                ))
+                Err(tr!(lang(), "cli-shims-php-not-installed", version = minor))
             }
         }
         CoverSpec::Default => {

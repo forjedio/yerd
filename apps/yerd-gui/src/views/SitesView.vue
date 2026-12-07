@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { FolderMinus, FolderPlus, Layers, Plus, SearchX, Trash2 } from "lucide-vue-next";
 
 import NewSiteDialog from "@/components/site-create/NewSiteDialog.vue";
@@ -36,7 +37,6 @@ import {
 import { useSitesGroupState } from "@/lib/sitesGroupState";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
 import { copyUrlWithToast, toastOnError } from "@/lib/toastActions";
-import { plural } from "@/lib/utils";
 import { useDaemon } from "@/composables/useDaemon";
 import { useOperations } from "@/composables/useOperations";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
@@ -78,8 +78,9 @@ import {
   unpark,
 } from "@/ipc/client";
 import type { GroupsState, ProjectConfig, Site, SiteEntry } from "@/ipc/types";
-import { CLEANUP_UNKNOWN_MESSAGE, checkProviderStart, cleanupFailedMessage, siteShare, unsupportedProviderMessage } from "@/lib/share";
+import { checkProviderStart, cleanupFailedMessage, cleanupUnknownMessage, siteShare, unsupportedProviderMessage } from "@/lib/share";
 
+const { t } = useI18n();
 const toast = useToast();
 const operations = useOperations();
 const { report } = useDaemon();
@@ -254,7 +255,7 @@ function toggleFavouriteByName(name: string): void {
 async function openSite(name: string): Promise<void> {
   const site = siteByName(name);
   if (!site) return;
-  await toastOnError("Couldn't open site", () => openInBrowser(siteUrl(site, report.value)));
+  await toastOnError(t("sites.view.openSiteFailed"), () => openInBrowser(siteUrl(site, report.value)));
 }
 
 function openEditorFor(name: string): void {
@@ -264,7 +265,7 @@ function openEditorFor(name: string): void {
 async function openTerminalFor(name: string): Promise<void> {
   const site = siteByName(name);
   if (!site) return;
-  await toastOnError("Couldn't open terminal", () => openInTerminal(site.document_root));
+  await toastOnError(t("sites.view.openTerminalFailed"), () => openInTerminal(site.document_root));
 }
 
 async function copyUrlOf(name: string): Promise<void> {
@@ -274,7 +275,7 @@ async function copyUrlOf(name: string): Promise<void> {
 }
 
 async function revealDir(dir: string): Promise<void> {
-  await toastOnError("Couldn't reveal folder", () => openPath(dir));
+  await toastOnError(t("sites.view.revealFailed"), () => openPath(dir));
 }
 
 // ── site mutations ──
@@ -285,12 +286,12 @@ async function toggleSecure(site: Site): Promise<void> {
     await setSecure(site.name, next);
     toast.success(
       next
-        ? `HTTPS enabled for ${site.name}.${tld.value}`
-        : `HTTPS disabled for ${site.name}.${tld.value}`,
+        ? t("sites.view.httpsEnabled", { domain: `${site.name}.${tld.value}` })
+        : t("sites.view.httpsDisabled", { domain: `${site.name}.${tld.value}` }),
     );
     await reload();
   } catch (e) {
-    toast.error("Couldn't change HTTPS", (e as IpcError).message);
+    toast.error(t("sites.view.httpsFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -301,10 +302,10 @@ async function changeSitePhp(site: SiteEntry, version: string): Promise<void> {
   rowBusy.value = `edit:${site.name}`;
   try {
     await setPhp(site.name, version);
-    toast.success(`PHP ${version} selected for ${site.name}`);
+    toast.success(t("sites.view.phpSelected", { version, site: site.name }));
     await reload();
   } catch (e) {
-    toast.error("Couldn't change PHP version", (e as IpcError).message);
+    toast.error(t("sites.view.phpFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -316,10 +317,14 @@ async function changeSiteWebRoot(site: SiteEntry, path: string): Promise<void> {
   rowBusy.value = `edit:${site.name}`;
   try {
     await setWebRoot(site.name, path === "" ? null : path);
-    toast.success(path === "" ? `Web root reset for ${site.name}` : `Web root changed for ${site.name}`);
+    toast.success(
+      path === ""
+        ? t("sites.view.webRootReset", { site: site.name })
+        : t("sites.view.webRootChanged", { site: site.name }),
+    );
     await reload();
   } catch (e) {
-    toast.error("Couldn't change web root", (e as IpcError).message);
+    toast.error(t("sites.view.webRootFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -332,12 +337,12 @@ async function toggleFrontController(site: SiteEntry, enabled: boolean): Promise
     await setFrontController(site.name, enabled);
     toast.success(
       enabled
-        ? `Front controller enabled for ${site.name}`
-        : `Front controller disabled for ${site.name}`,
+        ? t("sites.view.frontControllerEnabled", { site: site.name })
+        : t("sites.view.frontControllerDisabled", { site: site.name }),
     );
     await reload();
   } catch (e) {
-    toast.error("Couldn't change front controller", (e as IpcError).message);
+    toast.error(t("sites.view.frontControllerFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -348,10 +353,10 @@ async function toggleFavourite(site: SiteEntry): Promise<void> {
   rowBusy.value = `edit:${site.name}`;
   try {
     await setSiteFavourite(site.name, next);
-    toast.success(next ? `Starred ${site.name}` : `Unstarred ${site.name}`);
+    toast.success(next ? t("sites.view.starred", { site: site.name }) : t("sites.view.unstarred", { site: site.name }));
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't change favourite", (e as IpcError).message);
+    toast.error(t("sites.view.favouriteFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -374,7 +379,7 @@ async function moveGroup(name: string, dir: -1 | 1): Promise<void> {
   try {
     await setGroupOrder(order);
   } catch (e) {
-    toast.error("Couldn't reorder groups", (e as IpcError).message);
+    toast.error(t("sites.view.reorderFailed"), (e as IpcError).message);
   } finally {
     await load({ force: true });
     rowBusy.value = null;
@@ -387,11 +392,13 @@ async function changeSiteGroup(site: SiteEntry, group: string): Promise<void> {
   try {
     await setSiteGroup(site.name, group === "" ? null : group);
     toast.success(
-      group === "" ? `Removed ${site.name} from its group` : `Moved ${site.name} to ${group}`,
+      group === ""
+        ? t("sites.view.removedFromGroup", { site: site.name })
+        : t("sites.view.movedToGroup", { site: site.name, group }),
     );
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't change group", (e as IpcError).message);
+    toast.error(t("sites.view.groupFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -403,15 +410,15 @@ async function createGroupAndMove(site: SiteEntry, name: string): Promise<void> 
   try {
     await createGroup(name);
   } catch (e) {
-    toast.error("Couldn't create group", (e as IpcError).message);
+    toast.error(t("sites.view.createGroupFailed"), (e as IpcError).message);
     rowBusy.value = null;
     return;
   }
   try {
     await setSiteGroup(site.name, name);
-    toast.success(`Moved ${site.name} to ${name}`);
+    toast.success(t("sites.view.movedToGroup", { site: site.name, group: name }));
   } catch (e) {
-    toast.error("Couldn't change group", (e as IpcError).message);
+    toast.error(t("sites.view.groupFailed"), (e as IpcError).message);
   } finally {
     await load({ force: true });
     rowBusy.value = null;
@@ -430,11 +437,13 @@ async function changeWpAutoLogin(
   try {
     await setWordpressAutoLogin(site.name, enabled, user);
     toast.success(
-      enabled ? `Auto-login enabled for ${site.name}` : `Auto-login disabled for ${site.name}`,
+      enabled
+        ? t("sites.view.autoLoginEnabled", { site: site.name })
+        : t("sites.view.autoLoginDisabled", { site: site.name }),
     );
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't change auto-login", (e as IpcError).message);
+    toast.error(t("sites.view.autoLoginFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -462,10 +471,10 @@ async function confirmCreateGroup(close: () => void): Promise<void> {
   rowBusy.value = "group:create";
   try {
     await createGroup(name);
-    toast.success(`Created group ${name}`);
+    toast.success(t("sites.view.groupCreated", { group: name }));
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't create group", (e as IpcError).message);
+    toast.error(t("sites.view.createGroupFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -503,10 +512,10 @@ async function confirmRenameGroup(close: () => void): Promise<void> {
   try {
     await renameGroup(from, to);
     renameCollapse(from, to);
-    toast.success(`Renamed group ${from} to ${to}`);
+    toast.success(t("sites.view.groupRenamed", { from, to }));
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't rename group", (e as IpcError).message);
+    toast.error(t("sites.view.renameGroupFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -519,10 +528,10 @@ async function confirmDeleteGroup(close: () => void): Promise<void> {
   rowBusy.value = `group:${name}`;
   try {
     await deleteGroup(name);
-    toast.success(`Deleted group ${name}`);
+    toast.success(t("sites.view.groupDeleted", { group: name }));
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't delete group", (e as IpcError).message);
+    toast.error(t("sites.view.deleteGroupFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -535,10 +544,10 @@ async function onPark(): Promise<void> {
   rowBusy.value = "park";
   try {
     await park(dir);
-    toast.success("Parked directory", dir);
+    toast.success(t("sites.view.parked"), dir);
     await reload();
   } catch (e) {
-    toast.error("Park failed", (e as IpcError).message);
+    toast.error(t("sites.view.parkFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
@@ -563,16 +572,15 @@ const unparkCount = computed(() =>
 
 const unparkBody = computed(() => {
   const n = unparkCount.value;
-  const rest = "Your files stay where they are, and linked sites aren't affected.";
-  if (n === 0) return `Nothing in this folder is being served yet. ${rest}`;
-  if (n === 1) return `1 site in this folder stops being served. ${rest}`;
-  return `${n} sites in this folder stop being served. ${rest}`;
+  const rest = t("sites.view.unparkRest");
+  if (n === 0) return t("sites.view.unparkNone", { rest });
+  return t("sites.view.unparkSome", { count: n, rest }, n);
 });
 
 const unparkLabel = computed(() => {
   const n = unparkCount.value;
-  if (n === 0) return "Unpark folder";
-  return `Unpark ${plural(n, "site", "sites")}`;
+  if (n === 0) return t("sites.view.unparkFolder");
+  return t("sites.view.unparkSites", { count: n }, n);
 });
 
 async function confirmUnpark(): Promise<void> {
@@ -581,10 +589,10 @@ async function confirmUnpark(): Promise<void> {
   rowBusy.value = `unpark:${folder}`;
   try {
     await unpark(folder);
-    toast.success("Un-parked folder", folder);
+    toast.success(t("sites.view.unparked"), folder);
     await reload();
   } catch (e) {
-    toast.error("Un-park failed", (e as IpcError).message);
+    toast.error(t("sites.view.unparkFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
     unparkTarget.value = null;
@@ -617,10 +625,10 @@ async function onLink(request: LinkRequest): Promise<void> {
     try {
       await link(name, path);
     } catch (e) {
-      toast.error("Link failed", (e as IpcError).message);
+      toast.error(t("sites.view.linkFailed"), (e as IpcError).message);
       return;
     }
-    toast.success(`Linked ${name}`);
+    toast.success(t("sites.view.linked", { site: name }));
     await reload();
     selectedName.value = name;
     const site = siteByName(name);
@@ -631,7 +639,7 @@ async function onLink(request: LinkRequest): Promise<void> {
         await setPhp(name, php);
         changed = true;
       } catch (e) {
-        toast.error("Couldn't change PHP version", (e as IpcError).message);
+        toast.error(t("sites.view.phpFailed"), (e as IpcError).message);
       }
     }
     if (secure !== null && site.secure !== secure) {
@@ -639,7 +647,7 @@ async function onLink(request: LinkRequest): Promise<void> {
         await setSecure(name, secure);
         changed = true;
       } catch (e) {
-        toast.error("Couldn't change HTTPS", (e as IpcError).message);
+        toast.error(t("sites.view.httpsFailed"), (e as IpcError).message);
       }
     }
     if (changed) await reload();
@@ -688,7 +696,7 @@ function onTrustDecide(choice: ProcessTrustChoice): void {
  *  Resolves true when the job succeeded. */
 async function applyProjectFile(path: string, label: string): Promise<boolean> {
   const opId = `project-apply:${path}`;
-  operations.begin({ id: opId, kind: "project-apply", label: `Applying .yerd.toml for ${label}` });
+  operations.begin({ id: opId, kind: "project-apply", label: t("sites.view.applying", { site: label }) });
   const warnings: string[] = [];
   const failures: string[] = [];
   try {
@@ -715,22 +723,22 @@ async function applyProjectFile(path: string, label: string): Promise<boolean> {
       5,
     );
     if (final.state !== "succeeded") {
-      const reason = final.error || `apply ${final.state}`;
-      toast.error("Couldn't apply .yerd.toml", [reason, ...failures].join(". "));
+      const reason = final.error || t("sites.view.applyState", { state: final.state });
+      toast.error(t("sites.view.applyFailed"), [reason, ...failures].join(". "));
       return false;
     }
     if (warnings.length) {
       toast.info(
-        `Applied .yerd.toml for ${label} with ${plural(warnings.length, "warning", "warnings")}`,
+        t("sites.view.appliedWarnings", { site: label, count: warnings.length }, warnings.length),
         warnings.join(". "),
         10000,
       );
     } else {
-      toast.success(`Applied .yerd.toml for ${label}`);
+      toast.success(t("sites.view.applied", { site: label }));
     }
     return true;
   } catch (e) {
-    toast.error("Couldn't apply .yerd.toml", (e as IpcError).message);
+    toast.error(t("sites.view.applyFailed"), (e as IpcError).message);
     return false;
   } finally {
     operations.end(opId);
@@ -750,9 +758,9 @@ async function applySiteProjectFile(site: SiteEntry): Promise<void> {
 async function exportSiteProjectFile(site: SiteEntry): Promise<void> {
   try {
     const written = await exportProjectConfig(site.name);
-    toast.success(`Exported ${site.name} to .yerd.toml`, tildify(written.file, home.value));
+    toast.success(t("sites.view.exported", { site: site.name }), tildify(written.file, home.value));
   } catch (e) {
-    toast.error("Couldn't export .yerd.toml", (e as IpcError).message);
+    toast.error(t("sites.view.exportFailed"), (e as IpcError).message);
   }
 }
 
@@ -773,10 +781,10 @@ async function confirmUnlink(): Promise<void> {
   rowBusy.value = `unlink:${s.name}`;
   try {
     await unlink(s.name);
-    toast.success(`Removed ${s.name}`);
+    toast.success(t("sites.view.removed", { site: s.name }));
     await reload();
   } catch (e) {
-    toast.error("Couldn't remove site", (e as IpcError).message);
+    toast.error(t("sites.view.removeFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
     unlinkTarget.value = null;
@@ -873,9 +881,9 @@ async function shareSitePublicly(s: Site): Promise<void> {
           .catch(() => false)
       : true;
     if (check.unsupported && provider) {
-      toast.error(`Couldn't share ${s.name}`, unsupportedProviderMessage(provider));
-      if (stray && !cleaned) toast.error(`Couldn't stop the Cloudflare share of ${stray}`, cleanupFailedMessage(stray));
-      if (check.cleanupUnknown) toast.error("Check your Cloudflare shares", CLEANUP_UNKNOWN_MESSAGE);
+      toast.error(t("sites.view.shareFailed", { site: s.name }), unsupportedProviderMessage(provider));
+      if (stray && !cleaned) toast.error(t("sites.view.stopStrayFailed", { site: stray }), cleanupFailedMessage(stray));
+      if (check.cleanupUnknown) toast.error(t("sites.view.checkCloudflare"), cleanupUnknownMessage());
       return;
     }
     const entry = provider
@@ -888,24 +896,24 @@ async function shareSitePublicly(s: Site): Promise<void> {
         .then(() => true)
         .catch(() => false);
       toast.success(
-        `Sharing ${s.name}`,
-        copied ? `${url} (copied) - manage in Integrations` : `${url} - manage in Integrations`,
+        t("sites.view.sharing", { site: s.name }),
+        copied ? t("sites.view.shareCopied", { url }) : t("sites.view.shareUrl", { url }),
       );
     } else if (entry?.state === "failed") {
       toast.info(
-        `Sharing ${s.name}`,
+        t("sites.view.sharing", { site: s.name }),
         entry.last_error
-          ? `Retrying: ${entry.last_error} - see Share for status`
-          : "Retrying - see Share for status",
+          ? t("sites.view.shareRetryingError", { error: entry.last_error })
+          : t("sites.view.shareRetrying"),
       );
     } else {
-      toast.success(`Sharing ${s.name}`, "Connecting - see Share for the URL");
+      toast.success(t("sites.view.sharing", { site: s.name }), t("sites.view.shareConnecting"));
     }
     if (entry?.warnings?.length) {
-      toast.info(`Check ${s.name} while it's shared`, entry.warnings.join("\n"), 10000);
+      toast.info(t("sites.view.shareCheck", { site: s.name }), entry.warnings.join("\n"), 10000);
     }
   } catch (e) {
-    toast.error(`Couldn't share ${s.name}`, (e as IpcError).message);
+    toast.error(t("sites.view.shareFailed", { site: s.name }), (e as IpcError).message);
   } finally {
     sharing.value = null;
   }
@@ -931,10 +939,10 @@ const inspectorProps = computed(() => {
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Sites" docs="/guide/sites">
+    <PageHeader :title="$t('nav.sites')" docs="/guide/sites">
       <template #actions>
         <Button variant="outline" size="sm" :disabled="rowBusy === 'park'" @click="onPark">
-          <FolderPlus /> Park folder
+          <FolderPlus /> {{ $t("sites.view.parkFolder") }}
         </Button>
         <Button
           variant="outline"
@@ -942,9 +950,9 @@ const inspectorProps = computed(() => {
           :disabled="rowBusy === 'group:create'"
           @click="openCreateGroup"
         >
-          <Layers /> New group
+          <Layers /> {{ $t("sites.view.newGroup") }}
         </Button>
-        <Button size="sm" @click="openCreate()"><Plus /> New site</Button>
+        <Button size="sm" @click="openCreate()"><Plus /> {{ $t("sites.view.newSite") }}</Button>
       </template>
     </PageHeader>
 
@@ -979,10 +987,14 @@ const inspectorProps = computed(() => {
             >
               <SearchX class="size-5 text-muted-foreground" aria-hidden="true" />
               <p class="mt-3 text-[15px] font-semibold">
-                {{ siteFilter.trim() ? `Nothing matches “${siteFilter.trim()}”` : "No sites match this filter" }}
+                {{
+                  siteFilter.trim()
+                    ? $t("sites.view.nothingMatches", { query: siteFilter.trim() })
+                    : $t("sites.view.noFilterMatch")
+                }}
               </p>
               <p class="mt-1.5 max-w-[220px] text-[13px] text-muted-foreground">
-                Search looks at names, paths and aliases.
+                {{ $t("sites.view.searchHint") }}
               </p>
               <Button
                 v-if="siteFilter.trim() && createSlug"
@@ -991,14 +1003,14 @@ const inspectorProps = computed(() => {
                 class="mt-4"
                 @click="openCreate({ name: createSlug })"
               >
-                <Plus /> Create {{ createSlug }}.{{ tld }}
+                <Plus /> {{ $t("sites.view.createSlug", { domain: `${createSlug}.${tld}` }) }}
               </Button>
               <button
                 type="button"
                 class="mt-3 text-[13px] font-medium text-brand hover:underline"
                 @click="clearFilter"
               >
-                Clear filter
+                {{ $t("sites.view.clearFilter") }}
               </button>
             </div>
 
@@ -1052,7 +1064,7 @@ const inspectorProps = computed(() => {
               @node-changed="refreshNodeColumn"
             />
             <p v-else class="flex h-full items-center justify-center text-[13px] text-faint">
-              Select a site to see its details.
+              {{ $t("sites.view.selectSite") }}
             </p>
           </div>
         </div>
@@ -1114,7 +1126,7 @@ const inspectorProps = computed(() => {
 
     <ConfirmDialog
       v-model:open="unparkOpen"
-      :title="`Unpark ${unparkTarget ? tildify(unparkTarget, home) : ''}?`"
+      :title="$t('sites.view.unparkTitle', { folder: unparkTarget ? tildify(unparkTarget, home) : '' })"
       :confirm-label="unparkLabel"
       tone="danger"
       :icon="FolderMinus"
@@ -1125,40 +1137,44 @@ const inspectorProps = computed(() => {
 
     <ConfirmDialog
       v-model:open="unlinkOpen"
-      :title="`Remove ${unlinkTarget ? siteHost(unlinkTarget, tld) : ''}?`"
-      confirm-label="Remove site"
+      :title="$t('sites.view.removeTitle', { site: unlinkTarget ? siteHost(unlinkTarget, tld) : '' })"
+      :confirm-label="$t('sites.view.removeSite')"
       tone="danger"
       :icon="Trash2"
       @confirm="confirmUnlink"
     >
-      Yerd stops serving it.
-      <span class="font-mono">{{ unlinkTarget ? tildify(unlinkTarget.document_root, home) : "" }}</span>
-      is not deleted.
+      <i18n-t scope="global" keypath="sites.view.removeBody" tag="span">
+        <template #path>
+          <span class="font-mono">{{ unlinkTarget ? tildify(unlinkTarget.document_root, home) : "" }}</span>
+        </template>
+      </i18n-t>
     </ConfirmDialog>
 
     <!-- create an empty group -->
-    <Modal v-model:open="createGroupOpen" title="New group">
-      <label class="text-sm font-medium" for="newgroupname">Group name</label>
+    <Modal v-model:open="createGroupOpen" :title="$t('sites.view.newGroup')">
+      <label class="text-sm font-medium" for="newgroupname">{{ $t("sites.view.groupName") }}</label>
       <Input
         id="newgroupname"
         v-model="createGroupName"
-        placeholder="e.g. Client work"
+        :placeholder="$t('sites.view.groupPlaceholder')"
         class="mt-2"
         @keyup.enter="createGroupValid && confirmCreateGroup(() => (createGroupOpen = false))"
       />
       <p class="mt-1 text-xs text-muted-foreground">
-        Only changes how the list is sorted. Move sites in from their ··· menu.
+        {{ $t("sites.view.groupHint") }}
       </p>
       <template #footer="{ close }">
-        <Button variant="ghost" @click="close">Cancel</Button>
-        <Button :disabled="!createGroupValid" @click="confirmCreateGroup(close)">Create</Button>
+        <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
+        <Button :disabled="!createGroupValid" @click="confirmCreateGroup(close)">
+          {{ $t("sites.view.create") }}
+        </Button>
       </template>
     </Modal>
 
     <!-- edit group: rename, or a second step to delete -->
     <Modal
       v-model:open="renameGroupOpen"
-      :title="renameGroupConfirmingDelete ? 'Delete group' : 'Edit group'"
+      :title="renameGroupConfirmingDelete ? $t('sites.view.deleteGroup') : $t('sites.view.editGroup')"
       @update:open="
         (v: boolean) => {
           if (!v) {
@@ -1169,18 +1185,21 @@ const inspectorProps = computed(() => {
       "
     >
       <template v-if="!renameGroupConfirmingDelete">
-        <label class="text-sm font-medium" for="renamegroupname">Group name</label>
+        <label class="text-sm font-medium" for="renamegroupname">{{ $t("sites.view.groupName") }}</label>
         <Input
           id="renamegroupname"
           v-model="renameGroupName"
-          placeholder="e.g. Client work"
+          :placeholder="$t('sites.view.groupPlaceholder')"
           class="mt-2"
           @keyup.enter="renameGroupValid && confirmRenameGroup(() => (renameGroupOpen = false))"
         />
       </template>
       <p v-else class="text-sm text-muted-foreground">
-        Delete <strong class="text-foreground">{{ renameGroupTarget }}</strong>? Its
-        sites aren't removed - they go back to their folder's section.
+        <i18n-t scope="global" keypath="sites.view.deleteGroupBody" tag="span">
+          <template #group>
+            <strong class="text-foreground">{{ renameGroupTarget }}</strong>
+          </template>
+        </i18n-t>
       </p>
       <template #footer="{ close }">
         <template v-if="!renameGroupConfirmingDelete">
@@ -1189,14 +1208,20 @@ const inspectorProps = computed(() => {
             class="mr-auto text-destructive hover:text-destructive"
             @click="renameGroupConfirmingDelete = true"
           >
-            Delete group
+            {{ $t("sites.view.deleteGroup") }}
           </Button>
-          <Button variant="ghost" @click="close">Cancel</Button>
-          <Button :disabled="!renameGroupValid" @click="confirmRenameGroup(close)">Save</Button>
+          <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
+          <Button :disabled="!renameGroupValid" @click="confirmRenameGroup(close)">
+            {{ $t("common.save") }}
+          </Button>
         </template>
         <template v-else>
-          <Button variant="ghost" @click="renameGroupConfirmingDelete = false">Back</Button>
-          <Button variant="destructive" @click="confirmDeleteGroup(close)">Delete group</Button>
+          <Button variant="ghost" @click="renameGroupConfirmingDelete = false">
+            {{ $t("common.back") }}
+          </Button>
+          <Button variant="destructive" @click="confirmDeleteGroup(close)">
+            {{ $t("sites.view.deleteGroup") }}
+          </Button>
         </template>
       </template>
     </Modal>

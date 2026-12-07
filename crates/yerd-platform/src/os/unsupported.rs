@@ -10,12 +10,14 @@ use std::path::Path;
 use crate::error::ops;
 use crate::ide::{DetectedIde, IdeLauncher};
 use crate::libvips::LibvipsProbe;
+use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
 use crate::port_redirect::PortRedirector;
 use crate::process_table::ProcessTable;
+use crate::pure::locale::locale_from_env;
 use crate::resolver::ResolverInstaller;
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
@@ -315,5 +317,34 @@ impl SystemProxySource for UnsupportedSystemProxySource {
 
     fn read(&self) -> Option<SystemProxy> {
         None
+    }
+}
+
+/// The POSIX locale environment of this process (`LC_ALL`, `LC_MESSAGES`,
+/// `LANG`) resolved by [`locale_from_env`].
+fn env_locale() -> Option<String> {
+    let read = |key: &str| std::env::var(key).ok();
+    locale_from_env(
+        read("LC_ALL").as_deref(),
+        read("LC_MESSAGES").as_deref(),
+        read("LANG").as_deref(),
+    )
+}
+
+/// Locale source for unsupported OSes: the POSIX locale environment only.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct UnsupportedLocaleSource;
+
+impl UnsupportedLocaleSource {
+    /// Construct.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl LocaleSource for UnsupportedLocaleSource {
+    fn preferred_locale(&self) -> Option<String> {
+        env_locale()
     }
 }

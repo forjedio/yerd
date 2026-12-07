@@ -98,10 +98,7 @@ async fn resolve(site: Option<&str>) -> Result<NodeSelection, (String, u8)> {
     )
     .await;
     let Ok(Ok(Response::Sites { sites })) = response else {
-        return Err((
-            "cannot reach the yerd daemon to resolve the Node project — is it running?".to_owned(),
-            69,
-        ));
+        return Err((crate::t!("cli-shims-node-daemon-unreachable"), 69));
     };
     let candidates: Vec<_> = sites
         .iter()
@@ -115,7 +112,7 @@ async fn resolve(site: Option<&str>) -> Result<NodeSelection, (String, u8)> {
             candidates
                 .iter()
                 .find(|(n, _)| *n == name.to_lowercase())
-                .ok_or_else(|| (format!("no site named '{name}' — run `yerd sites`"), 2))?,
+                .ok_or_else(|| (crate::t!("cli-shims-node-no-site", name = name), 2))?,
         )
     } else {
         candidates
@@ -150,10 +147,11 @@ pub fn command(
     let bin = &selection.installed.bin;
     let executable = bin.join(tool);
     if !executable.is_file() {
-        return Err(format!(
-            "missing managed {tool} at {} — reinstall Node {}",
-            executable.display(),
-            selection.installed.version
+        return Err(crate::t!(
+            "cli-shims-node-missing-tool",
+            tool = tool,
+            path = executable.display().to_string(),
+            version = &selection.installed.version
         ));
     }
     let mut cmd = Command::new(bin.join("node"));
@@ -186,7 +184,14 @@ pub async fn run_exec(tool: &str, site: Option<&str>, args: &[OsString]) -> Exit
         crate::shim::apply_network_env(&mut cmd, &dirs);
     }
     let error = cmd.exec();
-    report(&format!("failed to exec managed {tool}: {error}"), 74)
+    report(
+        &crate::t!(
+            "cli-shims-node-exec-failed",
+            tool = tool,
+            error = error.to_string()
+        ),
+        74,
+    )
 }
 
 /// Report the same selection used by exec.
@@ -227,15 +232,14 @@ pub fn list(json: bool) -> ExitCode {
         );
     } else {
         for v in versions {
-            println!(
-                "{}{}",
-                v.version,
-                if exact.as_deref() == Some(&v.version) {
-                    " (default)"
-                } else {
-                    ""
-                }
-            );
+            if exact.as_deref() == Some(&v.version) {
+                println!(
+                    "{}",
+                    crate::t!("cli-shims-node-list-default", version = &v.version)
+                );
+            } else {
+                println!("{}", v.version);
+            }
         }
     }
     ExitCode::SUCCESS

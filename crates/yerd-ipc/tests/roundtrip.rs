@@ -79,6 +79,13 @@ fn set_xdebug_request_roundtrips() {
 }
 
 #[test]
+fn set_language_request_roundtrips_for_every_language() {
+    for language in yerd_core::Language::ALL {
+        assert_request_roundtrips(Request::SetLanguage { language });
+    }
+}
+
+#[test]
 fn encode_then_decode_request_roundtrip() {
     assert_request_roundtrips(Request::Ping);
     assert_request_roundtrips(Request::ListSites);
@@ -349,6 +356,7 @@ fn encode_then_decode_response_roundtrip() {
             lan_redirect_targets: None,
             legacy_pf_redirect: None,
             node_updates: 0,
+            language: Some(yerd_core::Language::En),
         }),
     });
     assert_response_roundtrips(Response::Diagnoses {

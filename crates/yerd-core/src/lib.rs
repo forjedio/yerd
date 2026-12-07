@@ -13,6 +13,7 @@ pub mod detect;
 mod domain;
 mod error;
 mod host;
+pub mod language;
 pub mod laravel_app;
 pub mod laravel_go;
 pub mod laravel_rust;
@@ -61,6 +62,7 @@ pub use error::{
     ProxyRuleErrorReason, ProxyUrlErrorReason, ResponseHeaderErrorReason, RouteRuleErrorReason,
     SiteNameErrorReason, SiteProcessErrorReason, TldErrorReason, UpstreamTargetErrorReason,
 };
+pub use language::Language;
 pub use net::is_lan_source;
 pub use php::{PhpVersion, FIRST_SUPPORTED_MINOR};
 pub use php_directives::{DirectiveError, DirectiveNameErrorReason};

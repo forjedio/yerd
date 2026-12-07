@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { ToolComponent, ToolStatus } from "@/ipc/types";
 import { joinWithAnd } from "@/lib/utils";
 
@@ -9,21 +10,6 @@ import { joinWithAnd } from "@/lib/utils";
 /** Node has its own page (versions, defaults, updates), so Tooling never lists it. */
 export const NODE_TOOL = "node";
 
-const DESCRIPTIONS: Record<string, string> = {
-  composer: "PHP dependency manager",
-  pnpm: "Fast, disk-efficient JavaScript package manager. Needs Node to run scripts.",
-  laravel: "Scaffolds new Laravel apps — used by New site",
-  bun: "Fast JavaScript runtime and package manager",
-  "wp-cli": "The wp command for managing WordPress sites",
-  cloudflared: "Cloudflare Tunnel connector - used by Share",
-  ngrok: "ngrok agent - public tunnels to your local sites",
-  zrok: "zrok (zrok2) - open-source public tunnels to your local sites",
-  rustup: "Rust toolchain installer - provides cargo and rustc in ~/.cargo",
-  go: "The Go toolchain (go, gofmt). Laravel for Go needs Go 1.27 or newer.",
-  "laravel-cli":
-    "The official Laravel CLI, used by New site for Laravel Rust and Go. Not on your PATH: laravel stays the Laravel Installer.",
-};
-
 /** The oldest version a copy on the user's PATH must have to count, keyed by wire id. */
 const MIN_VERSIONS: Record<string, string> = {
   go: "1.27",
@@ -31,7 +17,32 @@ const MIN_VERSIONS: Record<string, string> = {
 
 /** The short description shown for a tool, keyed by wire id; empty for unknown ids. */
 export function toolDescription(id: string): string {
-  return DESCRIPTIONS[id] ?? "";
+  switch (id) {
+    case "composer":
+      return t("tooling.descriptions.composer");
+    case "pnpm":
+      return t("tooling.descriptions.pnpm");
+    case "laravel":
+      return t("tooling.descriptions.laravel");
+    case "bun":
+      return t("tooling.descriptions.bun");
+    case "wp-cli":
+      return t("tooling.descriptions.wpCli");
+    case "cloudflared":
+      return t("tooling.descriptions.cloudflared");
+    case "ngrok":
+      return t("tooling.descriptions.ngrok");
+    case "zrok":
+      return t("tooling.descriptions.zrok");
+    case "rustup":
+      return t("tooling.descriptions.rustup");
+    case "go":
+      return t("tooling.descriptions.go");
+    case "laravel-cli":
+      return t("tooling.descriptions.laravelCli");
+    default:
+      return "";
+  }
 }
 
 /**
@@ -47,20 +58,20 @@ export function foundButUnusable(t: ToolStatus): boolean {
  * /usr/local/go/bin/go, needs 1.27 or newer. Install Yerd's Go, which goes
  * ahead of it on your PATH, or run `yerd install tool go`."
  */
-export function foundNote(t: ToolStatus): string {
-  const version = t.external_version ? ` ${t.external_version}` : " (version unknown)";
-  const min = MIN_VERSIONS[t.id];
-  const needs = min ? `, needs ${min} or newer` : "";
-  return (
-    `${t.display_name}${version} installed at ${t.external_path ?? ""}${needs}. ` +
-    `Install Yerd's ${t.display_name}, which goes ahead of it on your PATH, or run ` +
-    `\`yerd install tool ${t.id}\`.`
-  );
+export function foundNote(tool: ToolStatus): string {
+  const min = MIN_VERSIONS[tool.id];
+  return t("tooling.foundNote", {
+    name: tool.display_name,
+    version: tool.external_version || t("tooling.versionUnknown"),
+    path: tool.external_path ?? "",
+    needs: min ? t("tooling.needsMin", { min }) : "",
+    id: tool.id,
+  });
 }
 
 /** The install button label for an available tool: "Install Go" when an unusable copy was found. */
-export function installLabel(t: ToolStatus): string {
-  return foundButUnusable(t) ? `Install ${t.display_name}` : "Install";
+export function installLabel(tool: ToolStatus): string {
+  return foundButUnusable(tool) ? t("tooling.installName", { name: tool.display_name }) : t("common.install");
 }
 
 /** Splits the tool list into installed and available, dropping Node and keeping daemon order. */
@@ -116,7 +127,7 @@ export function commandList(bins: string[]): string {
 
 /** The success toast detail, e.g. "bun and bunx are on your PATH". */
 export function onPathNote(bins: string[]): string {
-  return `${commandList(bins)} ${bins.length > 1 ? "are" : "is"} on your PATH`;
+  return t("tooling.onPath", { list: commandList(bins) }, bins.length);
 }
 
 /**
@@ -124,10 +135,10 @@ export function onPathNote(bins: string[]): string {
  * than linking into Yerd's PATH folder, so its commands need a new terminal. A
  * tool with no commands (the Laravel CLI) is kept off PATH.
  */
-export function installedNote(t: ToolStatus): string {
-  if (t.id === "rustup") return "Open a new terminal to use rustup, cargo and rustc";
-  if (t.binaries.length === 0) return "Used by New site; not on your PATH";
-  return onPathNote(t.binaries);
+export function installedNote(tool: ToolStatus): string {
+  if (tool.id === "rustup") return t("tooling.rustupNote");
+  if (tool.binaries.length === 0) return t("tooling.offPath");
+  return onPathNote(tool.binaries);
 }
 
 const ASCII_BAR = /\[[=>\-.#\s]*\]/g;

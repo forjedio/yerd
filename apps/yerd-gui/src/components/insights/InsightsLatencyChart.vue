@@ -44,12 +44,12 @@ const empty = computed(() => !props.series.some((p) => p.p50_ms != null || p.err
 <template>
   <section :class="cn(CARD, 'flex min-w-0 flex-col px-5 pb-3 pt-4')" data-testid="latency-chart">
     <header class="flex items-center gap-4">
-      <h3 class="font-mono text-[11px] uppercase tracking-[1.4px] text-faint">Latency over time</h3>
+      <h3 class="font-mono text-[11px] uppercase tracking-[1.4px] text-faint">{{ $t("insights.chart.title") }}</h3>
       <span class="ml-auto flex items-center gap-4 text-xs text-muted-foreground">
         <span class="inline-flex items-center gap-1.5"><span class="h-[3px] w-3 rounded bg-brand" />p50</span>
         <span class="inline-flex items-center gap-1.5"><span class="h-2 w-3 rounded-sm bg-brand/35" />p95</span>
-        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-destructive" />errors</span>
-        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-warning" />p95 spike</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-destructive" />{{ $t("insights.chart.errors") }}</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-warning" />{{ $t("insights.chart.spikeLegend") }}</span>
       </span>
     </header>
     <div ref="box" class="relative mt-3 w-full" :style="{ height: `${HEIGHT}px` }">
@@ -59,7 +59,7 @@ const empty = computed(() => !props.series.some((p) => p.p50_ms != null || p.err
         :viewBox="`0 0 ${geo.width} ${geo.height}`"
         class="block overflow-visible"
         role="img"
-        :aria-label="`Latency chart, scale up to ${formatMs(geo.yMax)}`"
+        :aria-label="$t('insights.chart.aria', { max: formatMs(geo.yMax) })"
       >
         <line
           v-for="y in geo.grid"
@@ -129,11 +129,11 @@ const empty = computed(() => !props.series.some((p) => p.p50_ms != null || p.err
           class="fill-destructive"
           data-series="errors"
         >
-          <title>{{ e.count }} failed</title>
+          <title>{{ $t("insights.chart.failed", { count: e.count }) }}</title>
         </circle>
       </svg>
       <p v-if="empty" class="absolute inset-0 flex items-center justify-center text-[13px] text-faint">
-        No warm requests in this range yet
+        {{ $t("insights.chart.empty") }}
       </p>
     </div>
     <div class="relative mt-2 h-4 font-mono text-[11px] text-faint">

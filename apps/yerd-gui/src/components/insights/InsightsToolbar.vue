@@ -14,6 +14,7 @@ import {
   ComboboxViewport,
 } from "reka-ui";
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import type { InsightsBusy } from "@/composables/useInsights";
 import type { SiteEntry } from "@/ipc/types";
@@ -46,6 +47,8 @@ const emit = defineEmits<{
   remove: [name: string, next: string | null];
 }>();
 
+const { t } = useI18n();
+
 const ordered = computed(() => {
   const { favourites, others } = sitePickerGroups(props.sites);
   return [...favourites, ...others];
@@ -54,8 +57,12 @@ const tabs = computed(() => ordered.value.filter(hasTab));
 const groups = computed(() => {
   const { favourites, others } = sitePickerGroups(props.sites);
   return [
-    { key: "favourites", label: "Favourites", sites: favourites },
-    { key: "others", label: favourites.length > 0 ? "All sites" : "Sites", sites: others },
+    { key: "favourites", label: t("insights.toolbar.favourites"), sites: favourites },
+    {
+      key: "others",
+      label: favourites.length > 0 ? t("insights.toolbar.allSites") : t("insights.toolbar.sites"),
+      sites: others,
+    },
   ].filter((g) => g.sites.length > 0);
 });
 
@@ -74,10 +81,15 @@ watch(
   async (name) => {
     await nextTick();
     const tabsEls = [...(strip.value?.querySelectorAll<HTMLElement>("[data-site-tab]") ?? [])];
-    const el = tabsEls.find((t) => t.dataset.siteTab === name);
+    const el = tabsEls.find((tab) => tab.dataset.siteTab === name);
     el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   },
 );
+
+function tabTitle(s: SiteEntry): string {
+  const base = `${siteHost(s, props.tld)} · ${sub(s)}`;
+  return isRecording(s) ? base : `${base} · ${t("insights.toolbar.pausedSuffix")}`;
+}
 
 function sub(s: SiteEntry): string {
   return `${frameworkLabel(s)} · PHP ${s.php}`;
@@ -109,7 +121,7 @@ function onPick(value: unknown): void {
       ref="strip"
       class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:thin]"
       role="tablist"
-      aria-label="Insights sites"
+      :aria-label="$t('insights.toolbar.tabs')"
     >
       <div
         v-for="s in tabs"
@@ -127,7 +139,7 @@ function onPick(value: unknown): void {
           type="button"
           role="tab"
           :aria-selected="s.name === site"
-          :title="`${siteHost(s, tld)} · ${sub(s)}${isRecording(s) ? '' : ' · paused'}`"
+          :title="tabTitle(s)"
           :class="
             cn(
               'flex h-full items-center gap-2 rounded-[7px] pl-2.5 font-mono text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
@@ -140,16 +152,16 @@ function onPick(value: unknown): void {
         >
           <span
             :class="cn('size-[7px] shrink-0 rounded-full', isRecording(s) ? 'bg-success' : 'bg-faint')"
-            :aria-label="isRecording(s) ? 'Recording' : 'Paused'"
+            :aria-label="isRecording(s) ? $t('insights.toolbar.recording') : $t('insights.toolbar.paused')"
           />
           {{ s.name }}
-          <Star v-if="s.favourite" class="size-3 shrink-0 fill-current text-warning" aria-label="Favourite" />
+          <Star v-if="s.favourite" class="size-3 shrink-0 fill-current text-warning" :aria-label="$t('insights.toolbar.favourite')" />
         </button>
         <button
           type="button"
           class="mr-1 grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
-          :aria-label="`Stop recording ${s.name}`"
-          :title="`Stop recording ${s.name} and close its tab`"
+          :aria-label="$t('insights.toolbar.stop', { name: s.name })"
+          :title="$t('insights.toolbar.stopTitle', { name: s.name })"
           :disabled="busy !== null"
           :data-close-tab="s.name"
           @click="close(s.name)"
@@ -168,12 +180,12 @@ function onPick(value: unknown): void {
               )
             "
             :disabled="busy !== null"
-            aria-label="Add a site to Insights"
-            title="Add a site and start recording it"
+            :aria-label="$t('insights.toolbar.add')"
+            :title="$t('insights.toolbar.addTitle')"
             data-testid="site-picker"
           >
             <Plus class="size-3.5 shrink-0" aria-hidden="true" />
-            <span v-if="tabs.length === 0">Add a site</span>
+            <span v-if="tabs.length === 0">{{ $t("insights.start.addSite") }}</span>
           </ComboboxTrigger>
         </ComboboxAnchor>
 
@@ -189,13 +201,13 @@ function onPick(value: unknown): void {
               <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <ComboboxInput
                 auto-focus
-                placeholder="Search sites"
-                aria-label="Search sites"
+                :placeholder="$t('insights.toolbar.search')"
+                :aria-label="$t('insights.toolbar.search')"
                 class="h-9 w-full bg-transparent text-sm outline-none placeholder:text-faint"
               />
             </div>
             <ComboboxEmpty class="px-3 py-5 text-center text-sm text-muted-foreground">
-              {{ sites.length === 0 ? "No sites yet" : "No matching site." }}
+              {{ sites.length === 0 ? $t("insights.toolbar.noSites") : $t("insights.toolbar.noMatch") }}
             </ComboboxEmpty>
             <ComboboxViewport class="max-h-80 overflow-y-auto p-1.5">
               <ComboboxGroup v-for="g in groups" :key="g.key" :data-group="g.key">
@@ -217,7 +229,7 @@ function onPick(value: unknown): void {
                   <Star
                     v-if="s.favourite"
                     class="size-3 shrink-0 fill-current text-warning"
-                    aria-label="Favourite"
+                    :aria-label="$t('insights.toolbar.favourite')"
                   />
                   <span class="shrink-0 text-xs text-faint">{{ sub(s) }}</span>
                 </ComboboxItem>

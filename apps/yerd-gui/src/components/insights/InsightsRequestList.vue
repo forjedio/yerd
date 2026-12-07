@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Search } from "lucide-vue-next";
-import { onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Select from "@/components/ui/Select.vue";
 import type { InsightsRequestSummary, InsightsSort } from "@/ipc/types";
@@ -35,10 +36,12 @@ const sort = defineModel<InsightsSort>("sort", { required: true });
 
 const emit = defineEmits<{ select: [request: InsightsRequestSummary] }>();
 
-const SORTS: readonly { value: InsightsSort; label: string }[] = [
-  { value: "recent", label: "Recent" },
-  { value: "slowest", label: "Slow first" },
-];
+const { t } = useI18n();
+
+const SORTS = computed<{ value: InsightsSort; label: string }[]>(() => [
+  { value: "recent", label: t("insights.requests.recent") },
+  { value: "slowest", label: t("insights.requests.slowFirst") },
+]);
 
 const draft = ref(query.value);
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -77,19 +80,19 @@ const TABLE_COLS = "grid grid-cols-[64px_minmax(0,1fr)_64px_84px_72px_72px_84px]
         <input
           v-model="draft"
           type="search"
-          placeholder="Filter path, status, route…"
-          aria-label="Filter requests"
+          :placeholder="$t('insights.requests.filterPlaceholder')"
+          :aria-label="$t('insights.requests.filter')"
           class="h-8 w-full rounded-[7px] border bg-muted pl-8 pr-2.5 text-[13px] placeholder:text-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           data-testid="request-filter"
         />
       </label>
-      <Select v-model="sort" :options="SORTS" aria-label="Order" class="w-[120px] bg-muted text-[13px]" />
+      <Select v-model="sort" :options="SORTS" :aria-label="$t('insights.requests.order')" class="w-[120px] bg-muted text-[13px]" />
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto">
-      <p v-if="!loaded" class="px-5 py-10 text-center text-[13px] text-faint">Loading…</p>
+      <p v-if="!loaded" class="px-5 py-10 text-center text-[13px] text-faint">{{ $t("common.loading") }}</p>
       <p v-else-if="requests.length === 0" class="px-5 py-10 text-center text-[13px] text-muted-foreground" data-testid="requests-empty">
-        {{ query.trim() ? `No requests match “${query.trim()}”` : "No requests in this range yet." }}
+        {{ query.trim() ? $t("insights.requests.noMatch", { query: query.trim() }) : $t("insights.requests.emptyRange") }}
       </p>
 
       <template v-else-if="layout === 'list'">
@@ -124,8 +127,11 @@ const TABLE_COLS = "grid grid-cols-[64px_minmax(0,1fr)_64px_84px_72px_72px_84px]
           :class="cn(TABLE_COLS, 'px-5 pb-1.5 pt-3 text-[11px] font-medium uppercase tracking-[0.6px] text-faint')"
           aria-hidden="true"
         >
-          <span>Method</span><span>Path</span><span class="text-right">Status</span><span class="text-right">Time</span>
-          <span class="text-right">Queries</span><span class="text-right">Dumps</span><span class="text-right">At</span>
+          <span>{{ $t("insights.col.method") }}</span><span>{{ $t("insights.col.path") }}</span>
+          <span class="text-right">{{ $t("insights.col.status") }}</span><span class="text-right">{{ $t("insights.col.time") }}</span>
+          <span class="text-right">{{ $t("insights.timelineChip.query") }}</span>
+          <span class="text-right">{{ $t("insights.timelineChip.dump") }}</span>
+          <span class="text-right">{{ $t("insights.col.at") }}</span>
         </div>
         <button
           v-for="r in requests"
@@ -138,7 +144,7 @@ const TABLE_COLS = "grid grid-cols-[64px_minmax(0,1fr)_64px_84px_72px_72px_84px]
           <span :class="cn(TAG, CHIP_TONE[methodTone(r.method)], 'w-fit')">{{ r.method }}</span>
           <span class="min-w-0">
             <span class="block truncate font-mono text-[13px]">{{ r.path }}</span>
-            <span v-if="r.cold" class="block truncate text-xs text-brand" data-testid="request-sub">cold start, not in stats</span>
+            <span v-if="r.cold" class="block truncate text-xs text-brand" data-testid="request-sub">{{ $t("insights.subline.cold") }}</span>
           </span>
           <span :class="cn('text-right font-mono text-[13px]', TONE_TEXT[statusTone(r.status)])">{{ r.status }}</span>
           <span :class="cn('text-right font-mono text-[13px]', timeClass(r))">{{ formatMs(r.duration_ms) }}</span>

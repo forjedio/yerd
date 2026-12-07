@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 
 import Button from "@/components/ui/Button.vue";
@@ -33,6 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: [] }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const router = useRouter();
 const operations = useOperations();
@@ -57,15 +59,16 @@ const installing = computed(() =>
 
 const noneInstalled = computed(() => releases.value !== null && releases.value.length === 0);
 
-const DEFAULT_OPTION = { value: "", label: "Default" };
 
 /** Installed releases, plus the saved preference when it is not one of them
  *  (a partial selector such as `22`, or a release since removed). */
 const options = computed(() => {
   const installed = (releases.value ?? []).map((r) => r.version);
   const pref = status.value?.preference;
-  const saved = pref && !installed.includes(pref) ? [{ value: pref, label: `${pref} (saved)` }] : [];
-  return [DEFAULT_OPTION, ...installed.map((v) => ({ value: v, label: v })), ...saved];
+  const saved = pref && !installed.includes(pref)
+    ? [{ value: pref, label: t("siteNode.savedOption", { version: pref }) }]
+    : [];
+  return [{ value: "", label: t("siteNode.default") }, ...installed.map((v) => ({ value: v, label: v })), ...saved];
 });
 
 const FILE_NAMES: Partial<Record<NodeSource, string>> = {
@@ -103,7 +106,7 @@ async function reload(): Promise<void> {
   } catch (e) {
     if (id !== reloadId) return;
     status.value = null;
-    toast.error("Could not load the site's Node version", (e as IpcError).message);
+    toast.error(t("siteNode.loadFailed"), (e as IpcError).message);
   } finally {
     if (id === reloadId) loading.value = false;
   }
@@ -141,7 +144,7 @@ async function installMissing(): Promise<void> {
   if (!version || busy.value || installing.value) return;
   const opId = `node-install:${version}`;
   const site = props.site.name;
-  operations.begin({ id: opId, kind: "tool-install", label: `Installing Node ${version}` });
+  operations.begin({ id: opId, kind: "tool-install", label: t("siteNode.installing", { version }) });
   installLine.value = null;
   try {
     await installNodeWithProgress(version, false, (lines) => {
@@ -150,10 +153,10 @@ async function installMissing(): Promise<void> {
       installLine.value = { site, line: latest };
       operations.update(opId, { detail: latest });
     });
-    toast.success(`Installed Node ${version}`);
+    toast.success(t("siteNode.installed", { version }));
     emit("changed");
   } catch (e) {
-    toast.error(`Install of Node ${version} failed`, (e as IpcError).message);
+    toast.error(t("siteNode.installFailed", { version }), (e as IpcError).message);
   } finally {
     operations.end(opId);
     installLine.value = null;
@@ -168,16 +171,16 @@ async function change(version: string): Promise<void> {
   try {
     if (version === "") {
       await clearNodeVersion(name);
-      toast.success(`Cleared the Node preference for ${name}`);
+      toast.success(t("siteNode.cleared", { site: name }));
     } else {
       await setNodeVersion(version, name);
-      toast.success(`${name} now prefers Node ${version}`);
+      toast.success(t("siteNode.preferred", { site: name, version }));
     }
     await reload();
     emit("changed");
   } catch (e) {
     selectKey.value += 1;
-    toast.error("Couldn't change the Node version", (e as IpcError).message);
+    toast.error(t("siteNode.changeFailed"), (e as IpcError).message);
   } finally {
     if (busySite.value === name) busySite.value = null;
   }
@@ -204,7 +207,7 @@ const segments = computed(() => {
   const majors = installedVersions.value.map((v) => v.split(".")[0] ?? v);
   const unique = new Set(majors).size === majors.length;
   return [
-    { value: DEFAULT_SEGMENT, label: "Default" },
+    { value: DEFAULT_SEGMENT, label: t("siteNode.default") },
     ...installedVersions.value.map((v, i) => ({ value: v, label: unique ? (majors[i] ?? v) : v })),
   ];
 });
@@ -214,26 +217,24 @@ function changeSegment(value: string): void {
 }
 
 const subtitle = computed(() => {
-  if (noneInstalled.value) return "No Node release installed";
+  if (noneInstalled.value) return t("siteNode.noneInstalled");
   const s = status.value;
   if (!s?.effective) return "";
-  const builds = `builds use Node ${s.effective}`;
-  if (s.source === "site") return `Saved preference · ${builds}`;
+  const version = s.effective;
+  if (s.source === "site") return t("siteNode.subtitleSaved", { version });
   if (s.source === "nvmrc" || s.source === "node-version") {
-    return `Project file ${projectFileName.value} · ${builds}`;
+    return t("siteNode.subtitleProjectFile", { file: projectFileName.value, version });
   }
-  return `Global default · ${builds}`;
+  return t("siteNode.subtitleGlobal", { version });
 });
 
-const HINT =
-  "node and npm use the global default; run yerd exec node … or yerd exec npm … in the project folder to use this site's version.";
 </script>
 
 <template>
   <div class="px-4 py-2.5" data-testid="site-node-panel">
     <div class="flex min-h-9 items-center justify-between gap-4">
-      <div class="min-w-0" :title="HINT" data-testid="site-node-hint">
-        <p class="text-[13px] font-semibold">Node version</p>
+      <div class="min-w-0" :title="$t('siteNode.hint')" data-testid="site-node-hint">
+        <p class="text-[13px] font-semibold">{{ $t("siteNode.title") }}</p>
         <p class="truncate text-[11px] text-faint" data-testid="site-node-subtitle">
           {{ subtitle }}
         </p>
@@ -245,7 +246,7 @@ const HINT =
           :key="selectKey"
           :model-value="status?.preference ?? ''"
           :options="options"
-          aria-label="Site Node version"
+          :aria-label="$t('siteNode.ariaLabel')"
           :disabled="busy || installing || (noneInstalled && !status?.preference)"
           @update:model-value="change"
         />
@@ -254,7 +255,7 @@ const HINT =
           :key="selectKey"
           :model-value="status?.preference || DEFAULT_SEGMENT"
           :options="segments"
-          aria-label="Site Node version"
+          :aria-label="$t('siteNode.ariaLabel')"
           manual-activation
           :disabled="busy || installing || noneInstalled"
           @update:model-value="changeSegment"
@@ -267,8 +268,11 @@ const HINT =
       class="mt-2 space-y-2"
     >
       <InfoBanner v-if="shadowed" variant="warning" data-testid="site-node-precedence">
-        This project's <code>{{ projectFileName }}</code> ({{ status?.project_file?.selector }})
-        takes precedence over the saved preference ({{ status?.preference }}).
+        <i18n-t scope="global" keypath="siteNode.precedence" tag="span">
+          <template #file><code>{{ projectFileName }}</code></template>
+          <template #selector>{{ status?.project_file?.selector }}</template>
+          <template #preference>{{ status?.preference }}</template>
+        </i18n-t>
       </InfoBanner>
 
       <div v-if="status?.error" class="space-y-1" data-testid="site-node-error">
@@ -282,10 +286,10 @@ const HINT =
             @click="installMissing"
           >
             <Spinner v-if="installing" class="size-3.5" />
-            Install Node {{ missingSelector }}
+            {{ $t("siteNode.install", { version: missingSelector }) }}
           </Button>
           <Button variant="link" size="sm" class="h-auto p-0" @click="router.push('/node')">
-            Manage Node versions
+            {{ $t("siteNode.manage") }}
           </Button>
         </div>
         <p v-if="installProgress" class="truncate text-xs text-muted-foreground">

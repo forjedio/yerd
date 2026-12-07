@@ -1,5 +1,6 @@
 import { computed, reactive, ref, watch } from "vue";
 
+import { t } from "@/i18n";
 import { useResource } from "@/composables/useResource";
 import type { SiteBasicsForm } from "@/composables/useSiteBasics";
 import { preferredPhp, type StarterContext, type StarterModel } from "@/composables/useSiteStarters";
@@ -17,18 +18,33 @@ import type {
   Testing,
 } from "@/ipc/types";
 import { laravelCommand } from "@/lib/createSite";
+import { joinWithAnd } from "@/lib/utils";
 import { phpVersionInRange } from "@/lib/phpVersion";
 
 const PHASES = ["Preflight", "Scaffolding", "Registering", "Done"];
 
-/** The starter kit tiles of the Options step. */
+/** The starter kit tiles of the Options step; translated labels are getters, read at render time. */
 export const KIT_OPTIONS: { value: StarterKitTag | "community"; label: string; hint: string }[] = [
-  { value: "none", label: "None", hint: "Plain skeleton" },
+  {
+    value: "none",
+    get label() {
+      return t("siteCreate.laravel.kitNone");
+    },
+    get hint() {
+      return t("siteCreate.laravel.kitNoneHint");
+    },
+  },
   { value: "react", label: "React", hint: "Inertia + TS" },
   { value: "vue", label: "Vue", hint: "Inertia + TS" },
   { value: "livewire", label: "Livewire", hint: "Blade + PHP" },
   { value: "svelte", label: "Svelte", hint: "Inertia + TS" },
-  { value: "community", label: "Community kit", hint: "--using <package>" },
+  {
+    value: "community",
+    get label() {
+      return t("siteCreate.laravel.kitCommunity");
+    },
+    hint: "--using <package>",
+  },
 ];
 
 /** Display names of the Database choices. */
@@ -110,7 +126,12 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
   const nodeOptions = computed(() => {
     const current = nodeReleases.value.find((r) => r.default);
     return [
-      { value: "", label: current ? `Default (Node ${current.version})` : "Default" },
+      {
+        value: "",
+        label: current
+          ? t("siteCreate.laravel.nodeDefaultVersion", { version: current.version })
+          : t("siteCreate.laravel.nodeDefault"),
+      },
       ...nodeReleases.value.map((r) => ({ value: r.version, label: `Node ${r.version}` })),
     ];
   });
@@ -131,8 +152,8 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
   const noSupportedPhp = computed(() => supportedPhpVersions.value.length === 0);
   /** The daemon installs these during the job when missing, so they never block the dialog. */
   const autoInstallLabel = computed(() => {
-    const missing = JS_RUNTIME_TOOLS[form.js].filter((t) => !prereqs.available(t.id));
-    return missing.length ? missing.map((t) => t.name).join(" and ") : null;
+    const missing = JS_RUNTIME_TOOLS[form.js].filter((tool) => !prereqs.available(tool.id));
+    return missing.length ? joinWithAnd(missing.map((tool) => tool.name)) : null;
   });
   const ready = computed(
     () => !noSupportedPhp.value && !needsComposer.value && !needsInstaller.value,
@@ -141,7 +162,7 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
   function installPhp(): Promise<boolean> {
     return prereqs.installPhp(
       supportsPhp,
-      `No installable PHP between ${LARAVEL_MIN_PHP} and ${LARAVEL_MAX_PHP} was found.`,
+      t("siteCreate.php.noneRange", { min: LARAVEL_MIN_PHP, max: LARAVEL_MAX_PHP }),
     );
   }
 
@@ -151,27 +172,27 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
       label: "PHP",
       sub:
         noSupportedPhp.value && ctx.phpVersions().length > 0
-          ? `Installed, but not ${LARAVEL_MIN_PHP}-${LARAVEL_MAX_PHP}`
-          : `Runtime ${LARAVEL_MIN_PHP}-${LARAVEL_MAX_PHP}`,
+          ? t("siteCreate.php.installedNotRange", { min: LARAVEL_MIN_PHP, max: LARAVEL_MAX_PHP })
+          : t("siteCreate.php.runtimeRange", { min: LARAVEL_MIN_PHP, max: LARAVEL_MAX_PHP }),
       ok: !noSupportedPhp.value,
       install: installPhp,
     },
     {
       id: "composer",
       label: "Composer",
-      sub: "Dependency manager",
+      sub: t("siteCreate.composer.dependencyManager"),
       ok: !needsComposer.value,
       install: () => prereqs.installTool("composer"),
     },
     {
       id: "laravel",
-      label: "Laravel installer",
+      label: t("siteCreate.laravel.installer"),
       sub: "laravel new",
       ok: !needsInstaller.value,
       install: () => prereqs.installTool("laravel"),
       blockedReason: managedComposer.value
         ? undefined
-        : "Yerd's own Composer is required to build the Laravel installer",
+        : t("siteCreate.laravel.installerBlocked"),
     },
   ]);
 
@@ -183,8 +204,8 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
       if (needsInstaller.value) {
         if (!managedComposer.value) {
           toast.error(
-            "Can't install the Laravel installer",
-            "Yerd needs its own Composer to build it - install Yerd's Composer, or run `composer global require laravel/installer`.",
+            t("siteCreate.laravel.installerFailed"),
+            t("siteCreate.laravel.installerFailedDetail"),
           );
           return false;
         }
@@ -239,9 +260,11 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
   /** "Installs Node and pnpm, builds with Node 22.11.0, serves on PHP 8.5", minus absent parts. */
   const note = computed(() => {
     const parts = [
-      autoInstallLabel.value ? `installs ${autoInstallLabel.value}` : null,
-      buildNode.value ? `builds with Node ${buildNode.value}` : null,
-      basics.php ? `serves on PHP ${basics.php}` : null,
+      autoInstallLabel.value
+        ? t("siteCreate.laravel.noteInstalls", { tools: autoInstallLabel.value })
+        : null,
+      buildNode.value ? t("siteCreate.laravel.noteBuilds", { version: buildNode.value }) : null,
+      basics.php ? t("siteCreate.laravel.noteServes", { php: basics.php }) : null,
     ].filter((p): p is string => p !== null);
     const text = parts.join(", ");
     return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
@@ -283,10 +306,14 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
     preferredPhp: () => preferredPhp(ctx.phpVersions(), ctx.defaultPhp(), supportsPhp),
     phpLabel: (v) => v,
     phpHint: () =>
-      `The version this site runs on. Laravel needs PHP ${LARAVEL_MIN_PHP} to ${LARAVEL_MAX_PHP}.`,
-    noPhpText: "No supported PHP installed.",
+      t("siteCreate.php.hintRange", { label: "Laravel", min: LARAVEL_MIN_PHP, max: LARAVEL_MAX_PHP }),
+    get noPhpText() {
+      return t("siteCreate.php.noSupported");
+    },
     prereqRows,
-    prereqSummary: "Creating a Laravel site needs PHP, Composer and the Laravel installer.",
+    get prereqSummary() {
+      return t("siteCreate.laravel.summary");
+    },
     ready,
     installAll,
     optionsValid: stackValid,
@@ -295,8 +322,7 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
     reset,
   };
 
-  return {
-    ...model,
+  return Object.assign(model, {
     form,
     kitChoice,
     isJsKit,
@@ -309,7 +335,7 @@ export function useLaravelStarter(basics: SiteBasicsForm, ctx: StarterContext) {
     autoInstallLabel,
     command,
     note,
-  };
+  });
 }
 
 /** The Laravel starter as the New site dialog holds it. */

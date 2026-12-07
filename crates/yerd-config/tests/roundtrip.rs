@@ -318,7 +318,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 38\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 39\n"));
 }
 
 #[test]
@@ -328,7 +328,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 38\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 39\n"));
 }
 
 #[test]
@@ -339,7 +339,39 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 38\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 39\n"));
+}
+
+#[test]
+fn v38_config_without_language_migrates_to_v39_as_none() {
+    let v38 = "version = 38\ntld = \"test\"\n\n[ports]\nhttp = 8080\nhttps = 8443\n";
+    let v39 = v38.replace("version = 38", "version = 39");
+    let migrated = Config::from_toml(v38).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v39).unwrap());
+    assert_eq!(migrated.language, None);
+    let s = migrated.to_toml().unwrap();
+    assert!(s.starts_with("version = 39\n"));
+    assert!(!s.contains("language"), "got: {s}");
+}
+
+#[test]
+fn language_round_trips_for_every_value() {
+    for language in yerd_core::Language::ALL {
+        let mut c = Config::default();
+        c.language = Some(language);
+        let s = c.to_toml().unwrap();
+        assert!(
+            s.contains(&format!("language = \"{}\"\n", language.as_str())),
+            "got: {s}"
+        );
+        assert_eq!(Config::from_toml(&s).unwrap(), c);
+    }
+}
+
+#[test]
+fn unknown_language_value_is_a_parse_error() {
+    let text = "version = 39\nlanguage = \"de\"\n";
+    assert!(Config::from_toml(text).is_err());
 }
 
 const LARAVEL_GO: &str = r#"

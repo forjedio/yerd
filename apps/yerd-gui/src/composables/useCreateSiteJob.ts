@@ -1,5 +1,6 @@
 import { computed, onUnmounted, ref } from "vue";
 
+import { t } from "@/i18n";
 import { useOperations } from "@/composables/useOperations";
 import { invalidate } from "@/composables/useResource";
 import type { StarterId } from "@/composables/useSiteStarters";
@@ -105,15 +106,20 @@ function reset(): void {
 function finish(final: JobState, message: string | null): void {
   if (finishedAt.value === null) finishedAt.value = Date.now();
   useOperations().end(OPERATION_ID);
-  const domain = snapshot.value?.domain ?? "the site";
+  const domain = snapshot.value?.domain ?? t("siteCreate.progress.theSite");
   if (final === "succeeded") {
     if (viewer) viewer.onCreated();
     else void invalidate("sites");
   }
   if (viewer?.isOpen()) return;
   const toast = useToast();
-  if (final === "succeeded") toast.success(`${domain} is ready`);
-  else if (final === "failed") toast.error(`Couldn't create ${domain}`, message ?? "creation failed");
+  if (final === "succeeded") toast.success(t("siteCreate.progress.isReady", { domain }));
+  else if (final === "failed") {
+    toast.error(
+      t("siteCreate.progress.createFailed", { domain }),
+      message ?? t("siteCreate.progress.createFailedDetail"),
+    );
+  }
 }
 
 function poll(): void {
@@ -151,7 +157,11 @@ async function start(spec: CreateSiteSpec, snap: CreateSiteSnapshot): Promise<vo
   started.value = true;
   startedAt.value = Date.now();
   snapshot.value = snap;
-  useOperations().begin({ id: OPERATION_ID, kind: "site-create", label: `Creating ${snap.domain}` });
+  useOperations().begin({
+    id: OPERATION_ID,
+    kind: "site-create",
+    label: t("siteCreate.dialog.creating", { domain: snap.domain }),
+  });
   try {
     const id = await createSite(spec);
     if (gen !== generation) return;

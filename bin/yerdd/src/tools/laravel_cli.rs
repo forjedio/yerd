@@ -24,6 +24,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
@@ -155,6 +157,7 @@ pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let scratch = scratch_dir(dirs);
@@ -162,7 +165,10 @@ pub async fn install(
     let (os, arch) = current_os_arch().map_err(|_| ToolError::UnsupportedHost("Laravel CLI"))?;
     let asset = asset_name(os, arch);
 
-    note(progress, "Fetching Laravel CLI release info…");
+    note(
+        progress,
+        tr!(lang, "daemon-tools-fetching-release", tool = "Laravel CLI"),
+    );
     let (release, version) = fetch_latest(dl).await?;
     let tag = release.tag_name.as_str();
     let digest = asset_digest(&release, asset).ok_or_else(|| {
@@ -171,7 +177,10 @@ pub async fn install(
         ))
     })?;
 
-    note(progress, format!("Downloading {asset}…"));
+    note(
+        progress,
+        tr!(lang, "daemon-tools-downloading", asset = asset),
+    );
     let bytes = dl
         .download(&format!("{RELEASE_BASE}/{tag}/{asset}"))
         .await
@@ -193,6 +202,7 @@ pub async fn install(
         &[&summed, &digest],
         &version,
         proxy_env,
+        lang,
     )
     .await
     .and_then(|()| {
@@ -206,7 +216,15 @@ pub async fn install(
     let _ = std::fs::remove_dir_all(&scratch);
     staged?;
     let _ = std::fs::remove_dir_all(legacy_dir(dirs));
-    note(progress, format!("Installed Laravel CLI {version}"));
+    note(
+        progress,
+        tr!(
+            lang,
+            "daemon-tools-installed-version",
+            tool = "Laravel CLI",
+            version = version.as_str()
+        ),
+    );
     tracing::info!(version = %version, "installed the Laravel CLI");
     Ok(())
 }
@@ -220,14 +238,18 @@ async fn stage_probed(
     checksums: &[&str],
     version: &str,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
 ) -> Result<(), ToolError> {
     super::go::off_executor(|| unpack(bytes, asset, checksums, scratch))?;
     let reported = probe(&scratch.join(BIN_NAME), proxy_env).await?;
     if reported == version {
         return Ok(());
     }
-    Err(ToolError::Io(format!(
-        "the downloaded Laravel CLI reports version {reported}, expected {version}"
+    Err(ToolError::Io(tr!(
+        lang,
+        "daemon-tools-laravel-cli-version-mismatch",
+        reported = reported,
+        version = version
     )))
 }
 
@@ -315,6 +337,7 @@ pub(crate) async fn ensure(id: &str, state: &Arc<DaemonState>) -> Result<PathBuf
     if bin.is_file() {
         return Ok(bin);
     }
+    let lang = state.lang();
     state
         .jobs
         .set_phase(id, "Downloading the Laravel CLI")
@@ -328,9 +351,15 @@ pub(crate) async fn ensure(id: &str, state: &Arc<DaemonState>) -> Result<PathBuf
     if adopt_legacy(&state.dirs) {
         return Ok(bin);
     }
-    install(&state.dirs, &dl, &proxy_plan, None)
+    install(&state.dirs, &dl, &proxy_plan, lang, None)
         .await
-        .map_err(|e| format!("couldn't install the Laravel CLI: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                lang,
+                "daemon-tools-laravel-cli-install-failed",
+                error = e.localized(lang)
+            )
+        })?;
     Ok(bin)
 }
 
@@ -365,23 +394,30 @@ fn adopt_legacy(dirs: &PlatformDirs) -> bool {
 /// Why Laravel Go creation can't use the CLI that reported `version` (`None`
 /// when it couldn't be read), or `None` when it is [`MIN_FOR_GO`] or newer.
 /// The always-available fixes come first: Tooling's Update stays disabled
-/// until the update poll has seen a newer release.
-pub(crate) fn go_block(version: Option<&str>) -> Option<String> {
+/// until the update poll has seen a newer release. Rendered in `lang`.
+pub(crate) fn go_block(version: Option<&str>, lang: Language) -> Option<String> {
     let (major, minor, patch) = MIN_FOR_GO;
     let min = semver::Version::new(major, minor, patch);
-    let fix = "click Update Laravel CLI in New site, or run `yerd install tool laravel-cli` (or use Update on the Laravel CLI row in Yerd's Tooling once it shows an update).";
+    let fix = tr!(lang, "daemon-tools-laravel-cli-go-fix");
     match version {
         Some(v) => {
             let parsed = yerd_update::parse_tag(v);
             if parsed.is_some_and(|p| p >= min) {
                 return None;
             }
-            Some(format!(
-                "Laravel CLI {v} installed, needs {min} or newer for Laravel Go: {fix}"
+            Some(tr!(
+                lang,
+                "daemon-tools-laravel-cli-too-old",
+                version = v,
+                min = min.to_string(),
+                fix = fix
             ))
         }
-        None => Some(format!(
-            "Yerd couldn't read the Laravel CLI's version. Laravel Go needs {min} or newer: {fix}"
+        None => Some(tr!(
+            lang,
+            "daemon-tools-laravel-cli-version-unknown",
+            min = min.to_string(),
+            fix = fix
         )),
     }
 }
@@ -596,7 +632,7 @@ mod tests {
             (None, true),
         ];
         for (version, blocked) in cases {
-            let got = go_block(*version);
+            let got = go_block(*version, yerd_core::Language::En);
             assert_eq!(got.is_some(), *blocked, "{version:?}: {got:?}");
             let Some(msg) = got else { continue };
             let button = msg.find("Update Laravel CLI").unwrap();
@@ -605,10 +641,10 @@ mod tests {
             assert!(button < tooling && command < tooling, "{msg}");
             assert!(msg.contains("once it shows an update"), "{msg}");
         }
-        assert!(go_block(Some("0.4.2"))
+        assert!(go_block(Some("0.4.2"), yerd_core::Language::En)
             .unwrap()
             .starts_with("Laravel CLI 0.4.2 installed, needs 0.5.0 or newer"));
-        assert!(go_block(None)
+        assert!(go_block(None, yerd_core::Language::En)
             .unwrap()
             .starts_with("Yerd couldn't read the Laravel CLI's version"));
     }
@@ -679,6 +715,7 @@ mod tests {
                 &self.dirs,
                 &served.dl(),
                 &yerd_core::network::ChildEnvPlan::default(),
+                yerd_core::Language::En,
                 None,
             )
             .await

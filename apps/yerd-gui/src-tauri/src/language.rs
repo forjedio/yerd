@@ -1,0 +1,117 @@
+//! The desktop app's interface language.
+//!
+//! The daemon owns the setting; this module keeps a process-wide copy so the
+//! tray, the native menus and window titles render without a round trip. It
+//! is seeded at startup from `yerd.toml`, else the OS locale, so the very first
+//! screen is already localised, and then follows the daemon: the tray poller
+//! reports each `StatusReport.language` through [`observe`]. A change rebuilds
+//! the macOS app menu, retitles the auxiliary windows and emits
+//! `language-changed` to every webview (the dumps and mails windows do not
+//! poll the daemon themselves).
+
+use tauri::{AppHandle, Emitter, Manager};
+use yerd_core::Language;
+use yerd_i18n::LanguageCell;
+use yerd_platform::{ActiveLocaleSource, LocaleSource};
+
+static LANG: LanguageCell = LanguageCell::new(Language::En);
+
+/// The event every webview receives when the language changes; the payload is
+/// the language code.
+pub(crate) const CHANGED_EVENT: &str = "language-changed";
+
+/// The language the desktop app renders in.
+pub(crate) fn get() -> Language {
+    LANG.get()
+}
+
+/// Seeds the language from the persisted config, else the OS locale.
+pub(crate) fn seed() {
+    LANG.set(resolve_seed());
+}
+
+fn resolve_seed() -> Language {
+    let configured = crate::autostart::resolve_dirs()
+        .and_then(|dirs| yerd_config::Config::load(&dirs.config.join("yerd.toml")).ok())
+        .and_then(|cfg| cfg.language);
+    if configured.is_some() {
+        return yerd_i18n::resolve_language(configured, None);
+    }
+    let os = ActiveLocaleSource::new().preferred_locale();
+    yerd_i18n::resolve_language(None, os.as_deref())
+}
+
+/// Adopts `lang` when it differs from the current language: updates the cell,
+/// retitles the auxiliary windows, rebuilds the macOS app menu and tells every
+/// webview.
+pub(crate) fn observe(app: &AppHandle, lang: Language) {
+    if LANG.get() == lang {
+        return;
+    }
+    LANG.set(lang);
+    apply_window_titles(app, lang);
+    rebuild_app_menu(app, lang);
+    let _ = app.emit(CHANGED_EVENT, lang.as_str());
+}
+
+/// The dumps window title in `lang`.
+pub(crate) fn dumps_title(lang: Language) -> String {
+    yerd_i18n::tr!(lang, "desktop-window-dumps")
+}
+
+/// The mails window title in `lang`.
+pub(crate) fn mails_title(lang: Language) -> String {
+    yerd_i18n::tr!(lang, "desktop-window-mails")
+}
+
+/// Retitles whichever auxiliary windows exist. `tauri.conf.json` keeps the
+/// English titles as the build-time defaults.
+pub(crate) fn apply_window_titles(app: &AppHandle, lang: Language) {
+    if let Some(win) = app.get_webview_window("dumps") {
+        let _ = win.set_title(&dumps_title(lang));
+    }
+    if let Some(win) = app.get_webview_window("mails") {
+        let _ = win.set_title(&mails_title(lang));
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn rebuild_app_menu(app: &AppHandle, lang: Language) {
+    if let Ok(menu) = crate::build_app_menu(app, lang) {
+        let _ = app.set_menu(menu);
+    }
+}
+
+/// Only macOS has an app menu bar; elsewhere there is nothing to rebuild.
+#[cfg(not(target_os = "macos"))]
+fn rebuild_app_menu(_app: &AppHandle, _lang: Language) {}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_titles_follow_the_language() {
+        assert_eq!(dumps_title(Language::En), "Yerd Dumps");
+        assert_eq!(mails_title(Language::En), "Mails");
+        assert_eq!(dumps_title(Language::Fr), "Dumps Yerd");
+        assert_eq!(mails_title(Language::Es), "Correos");
+    }
+
+    #[test]
+    fn seed_resolution_prefers_config_then_os() {
+        for (configured, os, expected) in [
+            (Some(Language::Es), Some("fr_FR.UTF-8"), Language::Es),
+            (None, Some("fr_FR.UTF-8"), Language::Fr),
+            (None, Some("C"), Language::En),
+            (None, None, Language::En),
+        ] {
+            assert_eq!(
+                yerd_i18n::resolve_language(configured, os),
+                expected,
+                "{configured:?} {os:?}"
+            );
+        }
+    }
+}

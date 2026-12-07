@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `38` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `39` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -41,6 +41,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `mcp_enabled` | boolean            | Serve Yerd's tools to local AI agents over MCP (`yerd mcp`).       | `false`        |
 | `lan_enabled` | boolean            | Expose `.test` sites to other devices on the LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | integer (u16)   | Port for the LAN remote-device bootstrap endpoint.                 | `7073`         |
+| `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"` or `"es"` ([`yerd language`](cli/language)). | seeded from the OS locale |
 | `ports`     | table                | HTTP / HTTPS listen ports.                                        | `80` / `443`   |
 | `php`       | table                | PHP defaults, global ini settings, per-version overrides and pool settings. | see below |
 | `parked`    | table                | Parked directory paths.                                           | empty          |
@@ -104,6 +105,14 @@ The daemon runs no MCP server of its own - it stores this flag and reports it in
 ::: warning Not a security boundary
 The flag gates tool *discovery*, not access. Any process running as your user can already talk to Yerd's daemon through its socket - that is how the `yerd` CLI works - so turning this off does not isolate Yerd from local software.
 :::
+
+### `language`
+
+The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French) or `"es"` (Spanish). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › General › Appearance › Language**; both take effect immediately and the other client follows.
+
+The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, anything else English. That includes existing users upgrading from a release without the setting: on a French or Spanish OS their first start after the upgrade switches Yerd to that language. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
+
+Translated text is display-only. Machine-readable output (`--json`, error `code`s, MCP tool names) and log lines stay English, and so do messages that come from other tools Yerd runs.
 
 ### `[ports]`
 
@@ -960,6 +969,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v35 → v36`** is a bare version bump: v36 **added** the optional `[site_processes]` table (per-site on-demand process definitions) and the optional `[site_process_defaults]` table (global defaults for them). Both default when absent.
 - **`v36 → v37`** is a bare version bump: v37 **added** the optional `[laravel_rust]` table (Laravel Rust site ports), which defaults to empty when absent.
 - **`v37 → v38`** is a bare version bump: v38 **added** the optional `[laravel_go]` table (Laravel Go site ports), which defaults to empty when absent.
+- **`v38 → v39`** is a bare version bump: v39 **added** the optional top-level `language` scalar, which the daemon seeds from the OS locale on its next start.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 

@@ -9,6 +9,7 @@ const pendingBoot = ref<number | null>(null);
 <script setup lang="ts">
 import { AppWindow, SlidersHorizontal, TriangleAlert } from "lucide-vue-next";
 import { computed, onUnmounted, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 
 import MailInbox from "@/components/mail/MailInbox.vue";
@@ -27,6 +28,7 @@ import { captureStatus, laravelEnv } from "@/lib/mail";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { CHIP_TONE, cn } from "@/lib/utils";
 
+const { t } = useI18n();
 const toast = useToast();
 const router = useRouter();
 const { report, refresh } = useDaemon();
@@ -69,10 +71,10 @@ async function toggleCapture(next: boolean): Promise<void> {
   try {
     await setMailEnabled(next);
     pendingBoot.value = report.value?.boot_id ?? null;
-    toast.success(next ? "Mail capture turned on" : "Mail capture turned off", "Applies when Yerd restarts");
+    toast.success(next ? t("mail.view.captureOn") : t("mail.view.captureOff"), t("mail.view.appliesOnRestart"));
     await refresh();
   } catch (e) {
-    toast.error("Couldn't update mail capture", (e as IpcError).message);
+    toast.error(t("mail.view.toggleFailed"), (e as IpcError).message);
   } finally {
     toggling.value = false;
   }
@@ -86,8 +88,8 @@ const envText = computed(() =>
 
 async function copyEnv(): Promise<void> {
   await copyWithToast(envText.value, {
-    title: "Copied to clipboard",
-    detail: "Paste these into your Laravel .env",
+    title: t("mail.view.copied"),
+    detail: t("mail.view.copiedDetail"),
   });
 }
 
@@ -97,7 +99,7 @@ function changePort(): void {
 }
 
 async function openWindow(): Promise<void> {
-  await toastOnError("Couldn't open the mail viewer", () => showMailsWindow());
+  await toastOnError(t("mail.view.openWindowFailed"), () => showMailsWindow());
 }
 
 const drawerOpen = ref(false);
@@ -118,7 +120,7 @@ function onSelect(id: string): void {
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Mail" docs="/guide/mail">
+    <PageHeader :title="$t('nav.mail')" docs="/guide/mail">
       <template #actions>
         <span :class="pillClass" :title="capture.title" data-testid="capture-pill">
           <TriangleAlert v-if="capture.tone === 'warn'" class="size-3.5" aria-hidden="true" />
@@ -131,14 +133,14 @@ function onSelect(id: string): void {
         </span>
         <Button variant="outline" size="sm" @click="setupOpen = true">
           <SlidersHorizontal />
-          Setup
+          {{ $t("mail.view.setup") }}
         </Button>
         <Button
           variant="outline"
           size="icon"
           class="size-8"
-          aria-label="Open in a separate window"
-          title="Open in a separate window"
+          :aria-label="$t('mail.view.openWindow')"
+          :title="$t('mail.view.openWindow')"
           @click="openWindow"
         >
           <AppWindow />
@@ -174,7 +176,7 @@ function onSelect(id: string): void {
         <InspectorFrame
           :mode="wide ? 'panel' : 'drawer'"
           :shown="wide ? list.length > 0 : drawerOpen && !!selectedId"
-          label="Message"
+          :label="$t('mail.view.message')"
           testid="mail-reader"
           backdrop-class="mail-reader-backdrop"
           wide-drawer

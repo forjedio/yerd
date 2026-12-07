@@ -7,6 +7,7 @@ mod daemon;
 mod elevate;
 mod error;
 mod ipc;
+mod language;
 #[cfg(target_os = "macos")]
 mod launch_probe;
 #[cfg(target_os = "linux")]
@@ -185,6 +186,8 @@ fn main() {
             commands::set_mail_enabled,
             commands::set_symlink_protection,
             commands::set_mcp_enabled,
+            commands::client_language,
+            commands::set_language,
             commands::get_network_settings,
             commands::set_network_settings,
             commands::test_network,
@@ -334,8 +337,10 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     set_main_window_icon(app);
     #[cfg(target_os = "linux")]
     disable_webview_zoom(app);
+    language::seed();
+    language::apply_window_titles(app.handle(), language::get());
     #[cfg(target_os = "macos")]
-    app.set_menu(build_app_menu(app.handle())?)?;
+    app.set_menu(build_app_menu(app.handle(), language::get())?)?;
     tray::build_tray(app.handle())?;
     tray::spawn_tray_poller(app.handle().clone());
     tray::spawn_launch_update_check(app.handle().clone());
@@ -364,9 +369,15 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 /// custom `close-window` item (Cmd+W). The predefined Close fires AppKit's
 /// `performClose:`, which our borderless transparent windows ignore (no closable
 /// style mask), so Cmd+W routes through `window.close()` in `on_menu_event`
-/// instead, giving the same close-to-tray gesture as the titlebar button.
+/// instead, giving the same close-to-tray gesture as the titlebar button. Every
+/// label is rendered in `lang`; `language::observe` rebuilds the menu when it
+/// changes.
 #[cfg(target_os = "macos")]
-fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+fn build_app_menu(
+    app: &tauri::AppHandle,
+    lang: yerd_core::Language,
+) -> tauri::Result<Menu<tauri::Wry>> {
+    use yerd_i18n::tr;
     let pkg = app.package_info();
     let config = app.config();
     let about = AboutMetadata {
@@ -380,58 +391,78 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     // Custom Cmd+W / Cmd+M items (handled in on_menu_event): the predefined
     // Close/Minimize no-op on our borderless windows, so these route to the Tauri
     // close()/minimize() APIs instead.
-    let close = MenuItem::with_id(app, "close-window", "Close", true, Some("CmdOrCtrl+W"))?;
+    let close = MenuItem::with_id(
+        app,
+        "close-window",
+        tr!(lang, "desktop-menu-close"),
+        true,
+        Some("CmdOrCtrl+W"),
+    )?;
     let minimize = MenuItem::with_id(
         app,
         "minimize-window",
-        "Minimize",
+        tr!(lang, "desktop-menu-minimize"),
         true,
         Some("CmdOrCtrl+M"),
     )?;
+    let app_name = pkg.name.clone();
 
     let app_menu = Submenu::with_items(
         app,
         pkg.name.clone(),
         true,
         &[
-            &PredefinedMenuItem::about(app, None, Some(about))?,
+            &PredefinedMenuItem::about(
+                app,
+                Some(&tr!(lang, "desktop-menu-about", app = app_name.as_str())),
+                Some(about),
+            )?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::services(app, None)?,
+            &PredefinedMenuItem::services(app, Some(&tr!(lang, "desktop-menu-services")))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::hide(
+                app,
+                Some(&tr!(lang, "desktop-menu-hide", app = app_name.as_str())),
+            )?,
+            &PredefinedMenuItem::hide_others(app, Some(&tr!(lang, "desktop-menu-hide-others")))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, None)?,
+            &PredefinedMenuItem::quit(
+                app,
+                Some(&tr!(lang, "desktop-menu-quit", app = app_name.as_str())),
+            )?,
         ],
     )?;
-    let file_menu = Submenu::with_items(app, "File", true, &[&close])?;
+    let file_menu = Submenu::with_items(app, tr!(lang, "desktop-menu-file"), true, &[&close])?;
     let edit_menu = Submenu::with_items(
         app,
-        "Edit",
+        tr!(lang, "desktop-menu-edit"),
         true,
         &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::undo(app, Some(&tr!(lang, "desktop-menu-undo")))?,
+            &PredefinedMenuItem::redo(app, Some(&tr!(lang, "desktop-menu-redo")))?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
+            &PredefinedMenuItem::cut(app, Some(&tr!(lang, "desktop-menu-cut")))?,
+            &PredefinedMenuItem::copy(app, Some(&tr!(lang, "desktop-menu-copy")))?,
+            &PredefinedMenuItem::paste(app, Some(&tr!(lang, "desktop-menu-paste")))?,
+            &PredefinedMenuItem::select_all(app, Some(&tr!(lang, "desktop-menu-select-all")))?,
         ],
     )?;
     let view_menu = Submenu::with_items(
         app,
-        "View",
+        tr!(lang, "desktop-menu-view"),
         true,
-        &[&PredefinedMenuItem::fullscreen(app, None)?],
+        &[&PredefinedMenuItem::fullscreen(
+            app,
+            Some(&tr!(lang, "desktop-menu-fullscreen")),
+        )?],
     )?;
     let window_menu = Submenu::with_items(
         app,
-        "Window",
+        tr!(lang, "desktop-menu-window"),
         true,
         &[
             &minimize,
-            &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::maximize(app, Some(&tr!(lang, "desktop-menu-zoom")))?,
             &PredefinedMenuItem::separator(app)?,
             &close,
         ],
@@ -699,7 +730,7 @@ pub(crate) fn show_dumps(app: &tauri::AppHandle) -> tauri::Result<()> {
         "dumps",
         tauri::WebviewUrl::App("index.html#/dumps-window".into()),
     )
-    .title("Yerd Dumps")
+    .title(language::dumps_title(language::get()))
     .inner_size(900.0, 640.0)
     .min_inner_size(640.0, 420.0)
     .decorations(false)

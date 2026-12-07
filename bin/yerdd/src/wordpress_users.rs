@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use yerd_i18n::tr;
 
 use yerd_core::PhpVersion;
 use yerd_ipc::{ErrorCode, Response, WordPressAdminUser};
@@ -26,7 +27,7 @@ pub async fn admin_users(site: &str, state: &DaemonState) -> Response {
             None => {
                 return Response::Error {
                     code: ErrorCode::NotFound,
-                    message: format!("no site named \"{site}\""),
+                    message: tr!(state.lang(), "daemon-wp-no-site", site = site),
                 }
             }
         }
@@ -41,7 +42,7 @@ pub async fn admin_users(site: &str, state: &DaemonState) -> Response {
     if !is_wordpress {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("\"{site}\" is not a WordPress site"),
+            message: tr!(state.lang(), "daemon-wp-not-wordpress", site = site),
         };
     }
 
@@ -49,14 +50,18 @@ pub async fn admin_users(site: &str, state: &DaemonState) -> Response {
     if !boot_fs.is_file() {
         return Response::Error {
             code: ErrorCode::Internal,
-            message: "WP-CLI is not installed".into(),
+            message: tr!(state.lang(), "daemon-wp-cli-missing"),
         };
     }
     let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
     if !php_cli.is_file() {
         return Response::Error {
             code: ErrorCode::Internal,
-            message: format!("PHP {php} is not installed"),
+            message: tr!(
+                state.lang(),
+                "daemon-wp-php-missing",
+                version = php.to_string()
+            ),
         };
     }
 
@@ -64,7 +69,7 @@ pub async fn admin_users(site: &str, state: &DaemonState) -> Response {
         Ok(users) => Response::WordpressAdminUsers { users },
         Err(e) => Response::Error {
             code: ErrorCode::Internal,
-            message: format!("couldn't list WordPress admin users: {e}"),
+            message: tr!(state.lang(), "daemon-wp-list-users-failed", error = e),
         },
     }
 }

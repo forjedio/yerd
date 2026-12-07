@@ -23,6 +23,8 @@ use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{ErrorCode, NamedTunnelMeta, Response, SiteHostname};
 use yerd_platform::PlatformDirs;
 use yerd_tunnel::parse::{find_auth_url, find_tunnel_id};
@@ -108,24 +110,24 @@ pub fn is_logged_in(dirs: &PlatformDirs) -> bool {
 }
 
 /// Create the daemon-owned secret dirs (`{data}/tunnel`, `creds`) as 0700.
-fn ensure_secret_dirs(dirs: &PlatformDirs) -> Result<(), String> {
+fn ensure_secret_dirs(lang: Language, dirs: &PlatformDirs) -> Result<(), String> {
     crate::secure_fs::create_private_dir(&install::tunnel_dir(dirs))
         .and_then(|()| crate::secure_fs::create_private_dir(&creds_dir(dirs)))
-        .map_err(|e| format!("could not prepare tunnel dir: {e}"))
+        .map_err(|e| tr!(lang, "daemon-tunnel-dir-failed", error = e.to_string()))
 }
 
 /// The reply when no usable `cloudflared` is available, pointing at Tooling.
-pub(super) fn not_installed() -> Response {
+pub(super) fn not_installed(lang: Language) -> Response {
     Response::Error {
         code: ErrorCode::NotFound,
-        message: "cloudflared is not installed - install it from Tooling or with `yerd install tool cloudflared`".into(),
+        message: tr!(lang, "daemon-tunnel-cloudflared-not-installed"),
     }
 }
 
-fn need_login() -> Response {
+fn need_login(lang: Language) -> Response {
     Response::Error {
         code: ErrorCode::NotFound,
-        message: "not logged in to Cloudflare - run the account login first".into(),
+        message: tr!(lang, "daemon-tunnel-need-login"),
     }
 }
 
@@ -140,6 +142,7 @@ fn internal(message: String) -> Response {
 /// capturing its output. Bounded by [`ONESHOT_TIMEOUT`]. `binary` is the
 /// already-resolved `cloudflared` to spawn (see `super::resolved_cloudflared`).
 async fn run_oneshot(
+    lang: Language,
     dirs: &PlatformDirs,
     binary: &Path,
     args: Vec<OsString>,
@@ -152,8 +155,17 @@ async fn run_oneshot(
         .kill_on_drop(true);
     match tokio::time::timeout(ONESHOT_TIMEOUT, cmd.output()).await {
         Ok(Ok(out)) => Ok(out),
-        Ok(Err(e)) => Err(format!("spawn cloudflared: {e}")),
-        Err(_) => Err("cloudflared timed out".into()),
+        Ok(Err(e)) => Err(tr!(
+            lang,
+            "daemon-tunnel-spawn-failed",
+            program = "cloudflared",
+            error = e.to_string()
+        )),
+        Err(_) => Err(tr!(
+            lang,
+            "daemon-tunnel-timed-out",
+            program = "cloudflared"
+        )),
     }
 }
 
@@ -171,10 +183,11 @@ fn last_error_line(out: &std::process::Output) -> String {
 /// surfacing the one-time auth URL in the job log for the GUI to open. Succeeds
 /// once the account cert lands on disk.
 pub async fn login_streamed(state: Arc<DaemonState>) -> Response {
+    let lang = state.lang();
     let Some(resolved) = super::resolved_cloudflared(&state).await else {
-        return not_installed();
+        return not_installed(lang);
     };
-    if let Err(e) = ensure_secret_dirs(&state.dirs) {
+    if let Err(e) = ensure_secret_dirs(lang, &state.dirs) {
         return internal(e);
     }
     let (job_id, mut cancel) = state.jobs.create().await;
@@ -200,7 +213,16 @@ pub async fn login_streamed(state: Arc<DaemonState>) -> Response {
             Err(e) => {
                 state
                     .jobs
-                    .finish(&id, yerd_ipc::JobState::Failed, Some(format!("spawn: {e}")))
+                    .finish(
+                        &id,
+                        yerd_ipc::JobState::Failed,
+                        Some(tr!(
+                            state.lang(),
+                            "daemon-tunnel-spawn-failed",
+                            program = "cloudflared",
+                            error = e.to_string()
+                        )),
+                    )
                     .await;
                 return;
             }
@@ -234,7 +256,7 @@ pub async fn login_streamed(state: Arc<DaemonState>) -> Response {
                 .finish(
                     &id,
                     yerd_ipc::JobState::Failed,
-                    Some("login timed out - the browser authorization wasn't completed".into()),
+                    Some(tr!(state.lang(), "daemon-tunnel-login-timed-out")),
                 )
                 .await;
         } else if is_logged_in(&state.dirs) {
@@ -251,7 +273,7 @@ pub async fn login_streamed(state: Arc<DaemonState>) -> Response {
                 .finish(
                     &id,
                     yerd_ipc::JobState::Failed,
-                    Some("login did not complete (no certificate written)".into()),
+                    Some(tr!(state.lang(), "daemon-tunnel-login-incomplete")),
                 )
                 .await;
         }
@@ -269,7 +291,10 @@ where
         if let Some(url) = find_auth_url(&line) {
             state
                 .jobs
-                .push_log(&id, format!("Open this URL to authorize Yerd: {url}"))
+                .push_log(
+                    &id,
+                    tr!(state.lang(), "daemon-tunnel-login-open-url", url = url),
+                )
                 .await;
         }
         state.jobs.push_log(&id, line).await;
@@ -280,19 +305,20 @@ where
 /// UUID. v1 supports a single tunnel: creating a second (differently-named) one
 /// is rejected. Re-running with the existing name is left to Cloudflare.
 pub async fn create(name: &str, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let Some(resolved) = super::resolved_cloudflared(state).await else {
-        return not_installed();
+        return not_installed(lang);
     };
     if !is_logged_in(&state.dirs) {
-        return need_login();
+        return need_login(lang);
     }
     if !is_valid_tunnel_name(name) {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: "invalid tunnel name - use letters, digits, '-', '_' or '.'".into(),
+            message: tr!(lang, "daemon-tunnel-invalid-name-hint"),
         };
     }
-    if let Err(e) = ensure_secret_dirs(&state.dirs) {
+    if let Err(e) = ensure_secret_dirs(lang, &state.dirs) {
         return internal(e);
     }
 
@@ -309,18 +335,20 @@ pub async fn create(name: &str, state: &DaemonState) -> Response {
     {
         return Response::Error {
             code: ErrorCode::AlreadyExists,
-            message: "a named tunnel already exists - Yerd supports one tunnel; \
-                      remove the existing one first"
-                .into(),
+            message: tr!(lang, "daemon-tunnel-named-exists"),
         };
     }
     let args = yerd_tunnel::args::create_args(name, &origincert(&state.dirs), &creds);
-    let out = match run_oneshot(&state.dirs, &resolved.binary, args).await {
+    let out = match run_oneshot(lang, &state.dirs, &resolved.binary, args).await {
         Ok(o) => o,
         Err(e) => return internal(e),
     };
     if !out.status.success() {
-        return internal(format!("create tunnel failed: {}", last_error_line(&out)));
+        return internal(tr!(
+            lang,
+            "daemon-tunnel-create-failed",
+            error = last_error_line(&out)
+        ));
     }
     if let Err(e) = crate::secure_fs::restrict_to_owner(&creds) {
         tracing::warn!(error = %e, "could not tighten permissions on tunnel credentials");
@@ -332,17 +360,25 @@ pub async fn create(name: &str, state: &DaemonState) -> Response {
         String::from_utf8_lossy(&out.stderr)
     );
     let Some(uuid) = find_tunnel_id(&combined) else {
-        return internal("could not parse tunnel id from cloudflared output".into());
+        return internal(tr!(lang, "daemon-tunnel-id-unparsed"));
     };
 
     let mut cfg_guard = state.config.lock().await;
     let mut new = cfg_guard.clone();
     new.tunnel.named.insert(name.to_owned(), uuid.clone());
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            lang,
+            "daemon-tunnel-config-invalid",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            lang,
+            "daemon-tunnel-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     tracing::info!(name, uuid = %uuid, "created named tunnel");
@@ -391,22 +427,27 @@ pub async fn list(state: &DaemonState) -> Response {
 
 /// `RouteTunnelDns` - create the proxied CNAME routing `hostname` to `tunnel`.
 pub async fn route_dns(tunnel: &str, hostname: &str, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let Some(resolved) = super::resolved_cloudflared(state).await else {
-        return not_installed();
+        return not_installed(lang);
     };
     if !is_logged_in(&state.dirs) {
-        return need_login();
+        return need_login(lang);
     }
     if !is_valid_tunnel_name(tunnel) || !is_safe_cli_value(hostname) {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: "invalid tunnel name or hostname".into(),
+            message: tr!(lang, "daemon-tunnel-invalid-name-or-host"),
         };
     }
     let args = yerd_tunnel::args::route_dns_args(tunnel, hostname, &origincert(&state.dirs));
-    match run_oneshot(&state.dirs, &resolved.binary, args).await {
+    match run_oneshot(lang, &state.dirs, &resolved.binary, args).await {
         Ok(out) if out.status.success() => Response::Ok,
-        Ok(out) => internal(format!("route dns failed: {}", last_error_line(&out))),
+        Ok(out) => internal(tr!(
+            lang,
+            "daemon-tunnel-route-dns-failed",
+            error = last_error_line(&out)
+        )),
         Err(e) => internal(e),
     }
 }
@@ -428,7 +469,11 @@ async fn site_key(
         Some((name, _host)) => Ok(Some(name)),
         None => Err(Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("no site named {site:?}"),
+            message: tr!(
+                state.lang(),
+                "daemon-tunnel-no-site",
+                site = format!("{site:?}")
+            ),
         }),
     }
 }
@@ -479,11 +524,19 @@ pub async fn set_site_hostname(
         if let Err(e) = new.validate() {
             return Response::Error {
                 code: ErrorCode::InvalidPath,
-                message: format!("invalid hostname: {e}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-tunnel-invalid-hostname",
+                    error = e.to_string()
+                ),
             };
         }
         if let Err(e) = new.save(&state.config_path) {
-            return internal(format!("config save failed: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-tunnel-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *cfg_guard = new;
     }
@@ -498,7 +551,11 @@ pub async fn set_site_hostname(
     if none_left {
         state.named_stop_epoch.fetch_add(1, Ordering::SeqCst);
         if let Err(e) = state.tunnel_manager.lock().await.stop(NAMED_KEY).await {
-            return internal(format!("could not stop the named tunnel: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-tunnel-named-stop-failed",
+                error = e.to_string()
+            ));
         }
     }
     Response::Ok
@@ -533,11 +590,19 @@ pub async fn set_password(site: &str, password: Option<&str>, state: &DaemonStat
         if let Err(e) = new.validate() {
             return Response::Error {
                 code: ErrorCode::InvalidPath,
-                message: format!("invalid share password: {e}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-tunnel-invalid-password",
+                    error = e.to_string()
+                ),
             };
         }
         if let Err(e) = new.save(&state.config_path) {
-            return internal(format!("config save failed: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-tunnel-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *cfg_guard = new;
     }
@@ -575,27 +640,27 @@ pub(super) struct NamedFacts {
 /// The reason the named tunnel cannot run yet, as an IPC reply, or `None` when
 /// every precondition holds: `cloudflared` resolved, a Cloudflare login, a
 /// recorded tunnel, at least one exposed site, and a bound tunnel listener.
-fn named_blocker(facts: NamedFacts) -> Option<Response> {
+fn named_blocker(lang: Language, facts: NamedFacts) -> Option<Response> {
     if !facts.installed {
-        return Some(not_installed());
+        return Some(not_installed(lang));
     }
     if !facts.logged_in {
-        return Some(need_login());
+        return Some(need_login(lang));
     }
     if !facts.has_tunnel {
         return Some(Response::Error {
             code: ErrorCode::NotFound,
-            message: "no named tunnel created yet - create one first".into(),
+            message: tr!(lang, "daemon-tunnel-no-named-tunnel"),
         });
     }
     if facts.site_count == 0 {
         return Some(Response::Error {
             code: ErrorCode::NotFound,
-            message: "no sites enabled - set a hostname for a site first".into(),
+            message: tr!(lang, "daemon-tunnel-no-sites-enabled"),
         });
     }
     if !facts.has_origin {
-        return Some(super::origin_not_running());
+        return Some(super::origin_not_running(lang));
     }
     None
 }
@@ -603,7 +668,7 @@ fn named_blocker(facts: NamedFacts) -> Option<Response> {
 /// Whether the named tunnel should be running given these facts. Pure; see
 /// [`named_blocker`] for the individual preconditions.
 pub(super) fn should_run_named(facts: NamedFacts) -> bool {
-    named_blocker(facts).is_none()
+    named_blocker(Language::En, facts).is_none()
 }
 
 /// The facts readable without resolving `cloudflared` (which may probe a
@@ -650,11 +715,13 @@ async fn named_config(state: &DaemonState) -> (Option<(String, String)>, usize) 
 /// An IPC error reply when a precondition fails, setup fails, or the daemon is
 /// shutting down.
 pub async fn ensure_running(state: &Arc<DaemonState>) -> Result<Option<u64>, Response> {
+    let lang = state.lang();
     ensure(state, None).await.map_err(|failure| match failure {
-        EnsureFailure::Superseded => internal("the named tunnel was stopped".into()),
-        EnsureFailure::ShuttingDown => internal(format!(
-            "could not start the named tunnel: {}",
-            yerd_tunnel::TunnelError::ShuttingDown
+        EnsureFailure::Superseded => internal(tr!(lang, "daemon-tunnel-named-superseded")),
+        EnsureFailure::ShuttingDown => internal(tr!(
+            lang,
+            "daemon-tunnel-named-start-failed",
+            error = yerd_tunnel::TunnelError::ShuttingDown.to_string()
         )),
         EnsureFailure::Reply(resp) => resp,
     })
@@ -683,11 +750,12 @@ async fn ensure(
     state: &Arc<DaemonState>,
     epoch: Option<u64>,
 ) -> Result<Option<u64>, EnsureFailure> {
-    if let Some(resp) = named_blocker(cheap_facts(state).await.0) {
+    let lang = state.lang();
+    if let Some(resp) = named_blocker(lang, cheap_facts(state).await.0) {
         return Err(EnsureFailure::Reply(resp));
     }
     let Some(resolved) = super::resolved_cloudflared(state).await else {
-        return Err(EnsureFailure::Reply(not_installed()));
+        return Err(EnsureFailure::Reply(not_installed(lang)));
     };
 
     let guard = state.tunnel_mutate.lock().await;
@@ -695,20 +763,26 @@ async fn ensure(
         return Err(EnsureFailure::Superseded);
     }
     let (facts, tunnel) = cheap_facts(state).await;
-    if let Some(resp) = named_blocker(facts) {
+    if let Some(resp) = named_blocker(lang, facts) {
         return Err(EnsureFailure::Reply(resp));
     }
     let (Some((tunnel_name, uuid)), Some(port)) = (tunnel, state.tunnel_origin_port) else {
-        return Err(EnsureFailure::Reply(super::origin_not_running()));
+        return Err(EnsureFailure::Reply(super::origin_not_running(lang)));
     };
 
     let creds = creds_file(&state.dirs, &tunnel_name);
     let config_yml =
         yerd_tunnel::config::render_ingress_config(&uuid, &creds, &yerd_tunnel::origin_url(port));
     let config_path = install::tunnel_dir(&state.dirs).join("named.yml");
-    ensure_secret_dirs(&state.dirs).map_err(|e| EnsureFailure::Reply(internal(e)))?;
-    yerd_php::io::atomic_write::write(&config_path, config_yml.as_bytes())
-        .map_err(|e| EnsureFailure::Reply(internal(format!("write tunnel config: {e}"))))?;
+    ensure_secret_dirs(lang, &state.dirs).map_err(|e| EnsureFailure::Reply(internal(e)))?;
+    yerd_php::io::atomic_write::write(&config_path, config_yml.as_bytes()).map_err(|e| {
+        EnsureFailure::Reply(internal(tr!(
+            lang,
+            "daemon-tunnel-write-config-failed",
+            config = "tunnel",
+            error = e.to_string()
+        )))
+    })?;
 
     let args = yerd_tunnel::args::named_run_args(&config_path, &origincert(&state.dirs));
     let mut env = super::pinned_home_env(state);
@@ -722,9 +796,11 @@ async fn ensure(
         .await
         .map_err(|e| match e {
             yerd_tunnel::TunnelError::ShuttingDown => EnsureFailure::ShuttingDown,
-            yerd_tunnel::TunnelError::NotInstalled => EnsureFailure::Reply(not_installed()),
-            other => EnsureFailure::Reply(internal(format!(
-                "could not start the named tunnel: {other}"
+            yerd_tunnel::TunnelError::NotInstalled => EnsureFailure::Reply(not_installed(lang)),
+            other => EnsureFailure::Reply(internal(tr!(
+                lang,
+                "daemon-tunnel-named-start-failed",
+                error = other.to_string()
             ))),
         })?;
     drop(guard);
@@ -798,7 +874,11 @@ pub async fn stop(state: &DaemonState) -> Response {
         state.named_stop_epoch.fetch_add(1, Ordering::SeqCst);
         let mut mgr = state.tunnel_manager.lock().await;
         if let Err(e) = mgr.stop(NAMED_KEY).await {
-            return internal(format!("could not stop named tunnel: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-tunnel-named-stop-failed",
+                error = e.to_string()
+            ));
         }
     }
     super::tunnels_response(state).await
@@ -815,16 +895,17 @@ pub async fn stop(state: &DaemonState) -> Response {
 /// and need removing in the Cloudflare dashboard). Best-effort cleanup; a failed
 /// `delete` is surfaced.
 pub async fn delete(name: &str, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let Some(resolved) = super::resolved_cloudflared(state).await else {
-        return not_installed();
+        return not_installed(lang);
     };
     if !is_logged_in(&state.dirs) {
-        return need_login();
+        return need_login(lang);
     }
     if !is_valid_tunnel_name(name) {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: "invalid tunnel name".into(),
+            message: tr!(lang, "daemon-tunnel-invalid-name"),
         };
     }
 
@@ -841,25 +922,29 @@ pub async fn delete(name: &str, state: &DaemonState) -> Response {
     if !is_configured {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: "no such named tunnel".into(),
+            message: tr!(lang, "daemon-tunnel-no-such-named"),
         };
     }
 
     state.named_stop_epoch.fetch_add(1, Ordering::SeqCst);
     if let Err(e) = state.tunnel_manager.lock().await.stop(NAMED_KEY).await {
-        return internal(format!(
-            "could not stop the named tunnel before deleting it: {e}"
+        return internal(tr!(
+            lang,
+            "daemon-tunnel-stop-before-delete-failed",
+            error = e.to_string()
         ));
     }
 
     let cert = origincert(&state.dirs);
     let _ = run_oneshot(
+        lang,
         &state.dirs,
         &resolved.binary,
         yerd_tunnel::args::cleanup_args(name, &cert),
     )
     .await;
     match run_oneshot(
+        lang,
         &state.dirs,
         &resolved.binary,
         yerd_tunnel::args::delete_args(name, &cert),
@@ -867,7 +952,13 @@ pub async fn delete(name: &str, state: &DaemonState) -> Response {
     .await
     {
         Ok(out) if out.status.success() => {}
-        Ok(out) => return internal(format!("delete tunnel failed: {}", last_error_line(&out))),
+        Ok(out) => {
+            return internal(tr!(
+                lang,
+                "daemon-tunnel-delete-failed",
+                error = last_error_line(&out)
+            ))
+        }
         Err(e) => return internal(e),
     }
 
@@ -879,10 +970,18 @@ pub async fn delete(name: &str, state: &DaemonState) -> Response {
         new.tunnel.named.remove(name);
         new.tunnel.sites.clear();
         if let Err(e) = new.validate() {
-            return internal(format!("config validation failed: {e}"));
+            return internal(tr!(
+                lang,
+                "daemon-tunnel-config-invalid",
+                error = e.to_string()
+            ));
         }
         if let Err(e) = new.save(&state.config_path) {
-            return internal(format!("config save failed: {e}"));
+            return internal(tr!(
+                lang,
+                "daemon-tunnel-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *cfg_guard = new;
     }
@@ -1040,9 +1139,34 @@ mod tests {
         }
     }
 
+    /// Precondition replies render in the requested language.
+    #[test]
+    fn named_blocker_replies_in_the_requested_language() {
+        let facts = NamedFacts {
+            site_count: 0,
+            ..ALL
+        };
+        match named_blocker(Language::Fr, facts) {
+            Some(Response::Error { message, .. }) => assert_eq!(
+                message,
+                "aucun site activé - définissez d'abord un nom d'hôte pour un site"
+            ),
+            other => panic!("expected an error, got {other:?}"),
+        }
+        match named_blocker(Language::Es, facts) {
+            Some(Response::Error { message, .. }) => {
+                assert!(
+                    message.starts_with("no hay sitios habilitados"),
+                    "{message}"
+                );
+            }
+            other => panic!("expected an error, got {other:?}"),
+        }
+    }
+
     #[test]
     fn named_blocker_names_the_first_missing_precondition() {
-        let message = |facts: NamedFacts| match named_blocker(facts) {
+        let message = |facts: NamedFacts| match named_blocker(Language::En, facts) {
             Some(Response::Error { message, .. }) => message,
             other => panic!("expected an error, got {other:?}"),
         };

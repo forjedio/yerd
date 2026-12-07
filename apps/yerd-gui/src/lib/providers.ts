@@ -2,6 +2,7 @@
  * Pure, display-only helpers for the Tunnel providers sheet. No I/O; inputs
  * are the daemon's `list_tunnel_providers` reply.
  */
+import { t } from "@/i18n";
 import type { ProviderReadiness, TunnelProvider, TunnelProviderStatus } from "@/ipc/types";
 
 /** Providers in display order. */
@@ -20,9 +21,9 @@ export function providerName(provider: TunnelProvider): string {
 
 /** The status line under a provider. */
 export function readinessLabel(readiness: ProviderReadiness): string {
-  if (readiness === "ready") return "Ready";
-  if (readiness === "needs_setup") return "Needs setup";
-  return "Not installed";
+  if (readiness === "ready") return t("share.providers.ready");
+  if (readiness === "needs_setup") return t("share.providers.needsSetup");
+  return t("share.providers.notInstalled");
 }
 
 /** The status dot's colour class: green ready, amber otherwise. */
@@ -37,9 +38,9 @@ export function binaryLine(status: TunnelProviderStatus, name: string): string {
 
 /** Where the binary came from. */
 export function sourceLabel(status: TunnelProviderStatus): string {
-  if (status.source === "managed") return "Yerd's copy";
-  if (status.source === "system") return "Found on PATH";
-  return "Not installed";
+  if (status.source === "managed") return t("share.providers.yerdCopy");
+  if (status.source === "system") return t("share.providers.foundOnPath");
+  return t("share.providers.notInstalled");
 }
 
 /** Whether Tooling has something to do: install the binary or update Yerd's copy. */
@@ -51,10 +52,12 @@ export function needsTooling(status: TunnelProviderStatus): boolean {
 /** A Share page provider card's status: Cloudflare `Connected` once logged in,
  *  ngrok `Token saved`, zrok `Enabled`, else `Not installed` / `Not set up`. */
 export function providerCardStatus(status: TunnelProviderStatus): string {
-  if (status.readiness === "not_installed") return "Not installed";
-  if (status.provider === "cloudflare") return status.configured ? "Connected" : readinessLabel(status.readiness);
-  if (!status.configured) return "Not set up";
-  return status.provider === "ngrok" ? "Token saved" : "Enabled";
+  if (status.readiness === "not_installed") return t("share.providers.notInstalled");
+  if (status.provider === "cloudflare") {
+    return status.configured ? t("share.providers.connected") : readinessLabel(status.readiness);
+  }
+  if (!status.configured) return t("share.providers.notSetUp");
+  return status.provider === "ngrok" ? t("share.providers.tokenSaved") : t("common.enabled");
 }
 
 /** A provider card's status dot class. */

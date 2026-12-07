@@ -49,12 +49,12 @@ function submit(): void {
 </script>
 
 <template>
-  <DialogFrame :open="open" title="Edit upstream" width="md" @update:open="emit('update:open', $event)">
+  <DialogFrame :open="open" :title="$t('proxies.edit.title')" width="md" @update:open="emit('update:open', $event)">
     <p class="truncate font-mono text-[13px] text-muted-foreground" data-testid="edit-upstream-host">
       {{ host }}
     </p>
 
-    <label class="mt-5 block text-[13px] font-semibold" for="edit-upstream-url">Forward to</label>
+    <label class="mt-5 block text-[13px] font-semibold" for="edit-upstream-url">{{ $t("proxies.forwardTo") }}</label>
     <div
       class="mt-2 flex h-10 cursor-text items-center rounded-lg border bg-background px-3 font-mono text-sm transition-colors focus-within:border-brand focus-within:ring-1 focus-within:ring-brand"
     >
@@ -71,8 +71,8 @@ function submit(): void {
     </div>
 
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
-      <Button :disabled="!canSave" @click="submit">Save</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
+      <Button :disabled="!canSave" @click="submit">{{ $t("common.save") }}</Button>
     </template>
   </DialogFrame>
 </template>

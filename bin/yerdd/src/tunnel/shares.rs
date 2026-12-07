@@ -20,6 +20,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use yerd_core::tunnel_provider::TunnelProvider;
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{ErrorCode, Response};
 use yerd_platform::PlatformDirs;
 use yerd_tunnel::manager::TunnelSnapshot;
@@ -79,12 +81,13 @@ fn error(code: ErrorCode, message: impl Into<String>) -> Response {
 }
 
 /// The reply when an ngrok or zrok binary is missing.
-pub(crate) fn not_installed(provider: TunnelProvider) -> Response {
-    let name = provider.as_str();
+pub(crate) fn not_installed(lang: Language, provider: TunnelProvider) -> Response {
     error(
         ErrorCode::NotFound,
-        format!(
-            "{name} is not installed - install it from Tooling or with `yerd install tool {name}`"
+        tr!(
+            lang,
+            "daemon-tunnel-provider-not-installed",
+            name = provider.as_str()
         ),
     )
 }
@@ -144,11 +147,15 @@ async fn site_and_origin(state: &DaemonState, site: &str) -> Result<(String, Str
     let Some((name, _host)) = super::resolve_site(state, site).await else {
         return Err(error(
             ErrorCode::NotFound,
-            format!("no site named {site:?}"),
+            tr!(
+                state.lang(),
+                "daemon-tunnel-no-site",
+                site = format!("{site:?}")
+            ),
         ));
     };
     let Some(port) = state.tunnel_origin_port else {
-        return Err(super::origin_not_running());
+        return Err(super::origin_not_running(state.lang()));
     };
     Ok((name, yerd_tunnel::origin_url(port)))
 }
@@ -159,13 +166,19 @@ async fn proxy_env(state: &DaemonState) -> Vec<(OsString, OsString)> {
 }
 
 /// Write `{data}/tunnel/ngrok.yml` (0600, atomically) and return its path.
-fn write_ngrok_config(dirs: &PlatformDirs) -> Result<PathBuf, String> {
+fn write_ngrok_config(lang: Language, dirs: &PlatformDirs) -> Result<PathBuf, String> {
     let dir = install::tunnel_dir(dirs);
     crate::secure_fs::create_private_dir(&dir)
-        .map_err(|e| format!("could not prepare tunnel dir: {e}"))?;
+        .map_err(|e| tr!(lang, "daemon-tunnel-dir-failed", error = e.to_string()))?;
     let path = dir.join("ngrok.yml");
-    yerd_php::io::atomic_write::write(&path, render_ngrok_config().as_bytes())
-        .map_err(|e| format!("write ngrok config: {e}"))?;
+    yerd_php::io::atomic_write::write(&path, render_ngrok_config().as_bytes()).map_err(|e| {
+        tr!(
+            lang,
+            "daemon-tunnel-write-config-failed",
+            config = "ngrok",
+            error = e.to_string()
+        )
+    })?;
     Ok(path)
 }
 
@@ -175,8 +188,9 @@ async fn start_ngrok(
     state: &Arc<DaemonState>,
     user_path: Option<&[PathBuf]>,
 ) -> Response {
+    let lang = state.lang();
     let Some(binary) = resolve_binary_in(&state.dirs, Tool::Ngrok, user_path).await else {
-        return not_installed(TunnelProvider::Ngrok);
+        return not_installed(lang, TunnelProvider::Ngrok);
     };
     if let Some(version) = binary
         .version
@@ -186,8 +200,11 @@ async fn start_ngrok(
         let (major, minor, patch) = NGROK_MIN_VERSION;
         return error(
             ErrorCode::InvalidPath,
-            format!(
-                "ngrok {version} is too old to share through Yerd (needs {major}.{minor}.{patch} or newer) - install Yerd's copy from Tooling"
+            tr!(
+                lang,
+                "daemon-tunnel-ngrok-too-old",
+                version = version,
+                min = format!("{major}.{minor}.{patch}")
             ),
         );
     }
@@ -201,7 +218,7 @@ async fn start_ngrok(
     let Some(token) = token.filter(|t| !t.is_empty()) else {
         return error(
             ErrorCode::InvalidPath,
-            "ngrok needs an authtoken - set it in Providers or with `yerd tunnel ngrok token`",
+            tr!(lang, "daemon-tunnel-ngrok-needs-token"),
         );
     };
     let (name, origin) = match site_and_origin(state, site).await {
@@ -214,13 +231,16 @@ async fn start_ngrok(
         if let Some(holder) = static_domain_holder(state, &key, domain).await {
             return error(
                 ErrorCode::AlreadyExists,
-                format!(
-                    "the ngrok static domain {domain} is already in use by {holder}'s share - stop it or share without the static domain"
+                tr!(
+                    lang,
+                    "daemon-tunnel-ngrok-domain-in-use",
+                    domain = domain,
+                    holder = holder
                 ),
             );
         }
     }
-    let config_path = match write_ngrok_config(&state.dirs) {
+    let config_path = match write_ngrok_config(lang, &state.dirs) {
         Ok(path) => path,
         Err(message) => return error(ErrorCode::Internal, message),
     };
@@ -275,8 +295,9 @@ async fn start_zrok(
     state: &Arc<DaemonState>,
     user_path: Option<&[PathBuf]>,
 ) -> Response {
+    let lang = state.lang();
     let Some(binary) = resolve_binary_in(&state.dirs, Tool::Zrok, user_path).await else {
-        return not_installed(TunnelProvider::Zrok);
+        return not_installed(lang, TunnelProvider::Zrok);
     };
     let (name, origin) = match site_and_origin(state, site).await {
         Ok(found) => found,
@@ -296,14 +317,17 @@ async fn start_zrok(
         if !zrok_enabled(&state.dirs) {
             return error(
                 ErrorCode::InvalidPath,
-                "zrok is not enabled on this machine - enable it in Providers or with `yerd tunnel zrok enable`",
+                tr!(lang, "daemon-tunnel-zrok-not-enabled-hint"),
             );
         }
         super::supervise::launch(state, &key, spec, TunnelKind::Zrok).await
     };
     match launched {
-        Ok(launched) => super::settle_launched(state, &key, &name, "zrok share", launched).await,
-        Err(e) => super::launch_error(TunnelKind::Zrok, &name, &e),
+        Ok(launched) => {
+            let label = super::share_label(lang, TunnelKind::Zrok);
+            super::settle_launched(state, &key, &name, &label, launched).await
+        }
+        Err(e) => super::launch_error(lang, TunnelKind::Zrok, &name, &e),
     }
 }
 

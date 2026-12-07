@@ -19,7 +19,9 @@ use std::sync::Arc;
 use yerd_platform::{ActivePaths, Paths};
 use yerd_services::{client, version, ClientDefaults, ServiceDefinition, ServiceRegistry};
 
-use crate::shim::fail;
+use yerd_i18n::tr;
+
+use crate::shim::{fail, lang};
 
 /// If `argv[0]` is an allowlisted service client name, exec that client from
 /// the version Yerd runs and return its exit code (on success `exec` replaces
@@ -43,7 +45,13 @@ fn run(
 ) -> ExitCode {
     let dirs = match ActivePaths::new().resolve() {
         Ok(d) => d,
-        Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+        Err(e) => {
+            return fail(tr!(
+                lang(),
+                "cli-shims-dirs-unresolved",
+                error = e.to_string()
+            ))
+        }
     };
 
     let instance = yerd_config::Config::load(&dirs.config.join("yerd.toml"))
@@ -60,11 +68,11 @@ fn run(
         .and_then(|mut m| m.remove(def.id()))
         .unwrap_or_default();
     let Some(v) = client::select_version(installed, configured.as_deref()) else {
-        return fail(format!(
-            "{} is not installed - run `yerd service install {} <version>` \
-             (see `yerd service available`)",
-            def.display_name(),
-            def.id()
+        return fail(tr!(
+            lang(),
+            "cli-shims-service-not-installed",
+            service = def.display_name(),
+            id = def.id()
         ));
     };
 
@@ -72,9 +80,12 @@ fn run(
         .join("bin")
         .join(name);
     if !bin.is_file() {
-        return fail(format!(
-            "`{name}` is not included in the installed {} {v} build",
-            def.display_name()
+        return fail(tr!(
+            lang(),
+            "cli-shims-service-client-missing",
+            name = name,
+            service = def.display_name(),
+            version = v.to_string()
         ));
     }
 
@@ -93,5 +104,10 @@ fn run(
         crate::shim::apply_network_env(&mut cmd, &dirs);
     }
     let err = cmd.exec();
-    fail(format!("failed to exec {}: {err}", bin.display()))
+    fail(tr!(
+        lang(),
+        "cli-shims-exec-failed",
+        path = bin.display().to_string(),
+        error = err.to_string()
+    ))
 }

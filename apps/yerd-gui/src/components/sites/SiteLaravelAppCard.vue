@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Copy, TriangleAlert } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Spinner from "@/components/ui/Spinner.vue";
 import Switch from "@/components/ui/Switch.vue";
@@ -41,7 +42,8 @@ interface FrameworkView {
   label: string;
   testId: string;
   appFile: string;
-  where: string;
+  /** Catalog key of the trust-proxies hint sentence. */
+  hintKey: string;
   load: (site: string) => Promise<AppStatus>;
   setServer: (site: string, enabled: boolean) => Promise<void>;
 }
@@ -51,7 +53,7 @@ const FRAMEWORKS: Record<"laravel_rust" | "laravel_go", FrameworkView> = {
     label: "Laravel Rust",
     testId: "laravel-rust",
     appFile: "src/app.rs",
-    where: "",
+    hintKey: "sites.laravelApp.trustHintRust",
     load: laravelRustStatus,
     setServer: setLaravelRustServer,
   },
@@ -59,7 +61,7 @@ const FRAMEWORKS: Record<"laravel_rust" | "laravel_go", FrameworkView> = {
     label: "Laravel Go",
     testId: "laravel-go",
     appFile: "bootstrap/app.go",
-    where: ", inside the Middleware func,",
+    hintKey: "sites.laravelApp.trustHintGo",
     load: laravelGoStatus,
     setServer: setLaravelGoServer,
   },
@@ -72,6 +74,7 @@ const emit = defineEmits<{
   processesChanged: [];
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 const status = ref<AppStatus | null>(null);
@@ -101,7 +104,7 @@ async function reload(): Promise<void> {
   } catch (e) {
     if (id === reloadId) {
       loadError.value = (e as IpcError).message;
-      toast.error(`Could not load ${fw.label} status`, loadError.value);
+      toast.error(t("sites.laravelApp.loadFailed", { label: fw.label }), loadError.value);
     }
   } finally {
     if (id === reloadId) loading.value = false;
@@ -127,7 +130,7 @@ async function toggle(enabled: boolean): Promise<void> {
     emit("processesChanged");
   } catch (e) {
     toast.error(
-      enabled ? "Couldn't start serving with Yerd" : "Couldn't stop serving with Yerd",
+      enabled ? t("sites.laravelApp.startFailed") : t("sites.laravelApp.stopFailed"),
       (e as IpcError).message,
     );
   } finally {
@@ -138,8 +141,12 @@ async function toggle(enabled: boolean): Promise<void> {
 
 defineExpose({ refresh: reload });
 
-function copy(text: string, what: string): void {
-  void copyWithToast(text, { title: `Copied ${what}` }, `Couldn't copy ${what}`);
+function copy(text: string, what: "command" | "snippet"): void {
+  const [copied, failed] =
+    what === "command"
+      ? [t("sites.laravelApp.copiedCommand"), t("sites.laravelApp.copyCommandFailed")]
+      : [t("sites.laravelApp.copiedSnippet"), t("sites.laravelApp.copySnippetFailed")];
+  void copyWithToast(text, { title: copied }, failed);
 }
 
 const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
@@ -158,9 +165,11 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
         role="alert"
         :data-testid="`${view.testId}-error`"
       >
-        <span class="min-w-0 truncate" :title="loadError">Couldn't load {{ view.label }} status: {{ loadError }}</span>
+        <span class="min-w-0 truncate" :title="loadError">{{
+          $t("sites.laravelApp.loadError", { label: view.label, error: loadError })
+        }}</span>
         <button type="button" class="shrink-0 font-medium text-brand hover:underline" @click="reload">
-          Retry
+          {{ $t("common.retry") }}
         </button>
       </p>
       <template v-if="status">
@@ -172,15 +181,15 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
         >
           <p class="flex items-center gap-1.5 text-[13px] font-semibold text-warning">
             <TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />
-            Go needs attention
+            {{ $t("sites.laravelApp.goProblem") }}
           </p>
           <p class="selectable mt-0.5 text-[11.5px] text-muted-foreground">{{ goProblem }}</p>
         </div>
 
         <div :class="ROW">
           <div class="min-w-0">
-            <p class="text-[13px] font-semibold">Address</p>
-            <p class="truncate text-[11px] text-faint">Where Yerd sends this site's requests</p>
+            <p class="text-[13px] font-semibold">{{ $t("sites.laravelApp.address") }}</p>
+            <p class="truncate text-[11px] text-faint">{{ $t("sites.laravelApp.addressHint") }}</p>
           </div>
           <span class="shrink-0 font-mono text-[13px]" :data-testid="`${view.testId}-address`">
             127.0.0.1:{{ status.port }}
@@ -189,19 +198,19 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
 
         <div :class="ROW">
           <div class="min-w-0">
-            <p class="text-[13px] font-semibold">Run with Yerd</p>
-            <p class="truncate text-[11px] text-faint">Start the app on request as a site process</p>
+            <p class="text-[13px] font-semibold">{{ $t("sites.laravelApp.runWithYerd") }}</p>
+            <p class="truncate text-[11px] text-faint">{{ $t("sites.laravelApp.runWithYerdHint") }}</p>
           </div>
           <Switch
             :model-value="status.managed"
             :disabled="toggling"
-            aria-label="Run with Yerd"
+            :aria-label="$t('sites.laravelApp.runWithYerd')"
             @update:model-value="toggle"
           />
         </div>
 
         <div v-if="!status.managed" class="px-4 py-2.5" :data-testid="`${view.testId}-manual`">
-          <p class="text-[13px] font-semibold">Run it yourself</p>
+          <p class="text-[13px] font-semibold">{{ $t("sites.laravelApp.runYourself") }}</p>
           <div class="mt-1.5 flex items-center gap-2 rounded-md border bg-background px-2.5 py-1.5">
             <code class="min-w-0 flex-1 truncate font-mono text-[12px]" :title="status.manual_command">
               {{ status.manual_command }}
@@ -209,8 +218,8 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
             <button
               type="button"
               class="shrink-0 rounded p-1 text-faint transition-colors hover:text-foreground"
-              aria-label="Copy command"
-              title="Copy command"
+              :aria-label="$t('sites.laravelApp.copyCommand')"
+              :title="$t('sites.laravelApp.copyCommand')"
               @click="copy(status.manual_command, 'command')"
             >
               <Copy class="size-3.5" />
@@ -226,11 +235,12 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
         >
           <p class="flex items-center gap-1.5 text-[13px] font-semibold text-warning">
             <TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />
-            Proxy not trusted
+            {{ $t("sites.laravelApp.proxyNotTrusted") }}
           </p>
           <p class="mt-0.5 text-[11.5px] text-muted-foreground">
-            Add this to <code class="font-mono">{{ view.appFile }}</code>{{ view.where }} so the app
-            reads the HTTPS scheme and host Yerd forwards.
+            <i18n-t scope="global" :keypath="view.hintKey" tag="span">
+              <template #file><code class="font-mono">{{ view.appFile }}</code></template>
+            </i18n-t>
           </p>
           <div class="mt-1.5 flex items-center gap-2 rounded-md border border-warning/50 bg-background px-2.5 py-1.5">
             <code class="min-w-0 flex-1 truncate font-mono text-[12px]" :title="status.trust_proxies_hint">
@@ -239,8 +249,8 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
             <button
               type="button"
               class="shrink-0 rounded p-1 text-faint transition-colors hover:text-foreground"
-              aria-label="Copy snippet"
-              title="Copy snippet"
+              :aria-label="$t('sites.laravelApp.copySnippet')"
+              :title="$t('sites.laravelApp.copySnippet')"
               @click="copy(status.trust_proxies_hint, 'snippet')"
             >
               <Copy class="size-3.5" />

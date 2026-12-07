@@ -98,7 +98,7 @@ const TABLE_COLS =
     class="group/list min-h-0 overflow-y-auto pb-3 pr-4 focus:outline-none"
     tabindex="0"
     role="listbox"
-    aria-label="Proxies"
+    :aria-label="$t('nav.proxies')"
     :aria-activedescendant="selected ? rowId(selected) : undefined"
     data-testid="proxies-list"
     @keydown="onKeydown"
@@ -108,7 +108,8 @@ const TABLE_COLS =
       :class="cn(TABLE_COLS, 'border-b px-2 pb-2 pt-3 text-[11px] font-medium uppercase tracking-[0.6px] text-faint')"
       aria-hidden="true"
     >
-      <span>Proxy</span><span>Forwards to</span><span>Domains</span><span>TLS</span><span />
+      <span>{{ $t("proxies.list.proxy") }}</span><span>{{ $t("proxies.list.forwardsTo") }}</span
+      ><span>{{ $t("proxies.list.domains") }}</span><span>TLS</span><span />
     </div>
 
     <section
@@ -125,7 +126,7 @@ const TABLE_COLS =
           <CornerDownRight v-else class="size-[13px] shrink-0 text-faint" aria-hidden="true" />
         </template>
         <span class="text-[13px] font-medium text-muted-foreground">
-          {{ layout === "table" && sec.kind === "proxy" ? "Whole domains" : sec.label }}
+          {{ layout === "table" && sec.kind === "proxy" ? $t("proxies.list.wholeDomains") : sec.label }}
         </span>
         <span class="font-mono text-[11px] text-faint">{{ sec.items.length }}</span>
       </div>
@@ -193,7 +194,7 @@ const TABLE_COLS =
               </template>
             </p>
             <p class="mt-0.5 truncate text-[11px] leading-tight text-faint">
-              {{ item.kind === "proxy" ? "Whole domain" : "Path on a site" }}
+              {{ item.kind === "proxy" ? $t("proxies.list.wholeDomain") : $t("proxies.list.pathOnSite") }}
             </p>
           </div>
           <span class="flex min-w-0 items-center gap-1.5">
@@ -202,7 +203,7 @@ const TABLE_COLS =
           </span>
           <span class="flex min-w-0 items-center gap-1.5 text-xs" data-testid="row-domains">
             <template v-if="item.kind === 'rule'">
-              <span class="truncate text-faint">site domains</span>
+              <span class="truncate text-faint">{{ $t("proxies.list.siteDomains") }}</span>
             </template>
             <template v-else-if="extraDomains(item.proxy, tld).length">
               <span class="truncate font-mono text-muted-foreground">{{ extraDomains(item.proxy, tld)[0] }}</span>
@@ -228,7 +229,7 @@ const TABLE_COLS =
             type="button"
             tabindex="-1"
             class="text-faint hover:text-foreground"
-            :aria-label="`Open details for ${ariaLabel(item)}`"
+            :aria-label="$t('proxies.list.openDetails', { name: ariaLabel(item) })"
             @click.stop="select(item.key)"
           >
             <ChevronRight class="size-4" />

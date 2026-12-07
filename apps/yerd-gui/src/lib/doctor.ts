@@ -1,4 +1,5 @@
 import type { Diagnosis, ElevateTarget, Severity } from "@/ipc/types";
+import { t } from "@/i18n";
 import { type PrivilegeItem, privilegeStatus } from "@/lib/elevation";
 
 /** Pure derivations for the Doctor screen. No I/O. */
@@ -16,11 +17,18 @@ export interface FindingGroup {
   items: FindingItem[];
 }
 
-const GROUP_ORDER: { severity: Severity; label: string }[] = [
-  { severity: "fail", label: "Problems" },
-  { severity: "warn", label: "Warnings" },
-  { severity: "ok", label: "Info" },
-];
+const GROUP_ORDER: readonly Severity[] = ["fail", "warn", "ok"];
+
+function groupLabel(severity: Severity): string {
+  switch (severity) {
+    case "fail":
+      return t("doctor.groups.problems");
+    case "warn":
+      return t("doctor.groups.warnings");
+    case "ok":
+      return t("doctor.groups.info");
+  }
+}
 
 /**
  * Groups the daemon's findings by severity, keeping daemon order within a group.
@@ -38,19 +46,24 @@ export function findingGroups(ds: readonly Diagnosis[]): FindingGroup[] {
       seen.set(base, n + 1);
       return { key: n === 0 ? base : `${base}#${n}`, finding };
     });
-  return GROUP_ORDER.map(({ severity, label }) => ({
+  return GROUP_ORDER.map((severity) => ({
     severity,
-    label,
+    label: groupLabel(severity),
     items: keyed.filter((i) => i.finding.severity === severity),
   })).filter((g) => g.items.length > 0);
 }
 
 /** The inspector chip for a finding's severity. */
-export const SEVERITY_CHIP: Record<Severity, string> = {
-  fail: "Problem",
-  warn: "Warning",
-  ok: "Info",
-};
+export function severityChip(severity: Severity): string {
+  switch (severity) {
+    case "fail":
+      return t("doctor.severity.fail");
+    case "warn":
+      return t("doctor.severity.warn");
+    case "ok":
+      return t("doctor.severity.ok");
+  }
+}
 
 /** Whether any finding is a warning or failure, which is when Run safe fixes applies. */
 export function hasActionable(ds: readonly Diagnosis[]): boolean {
@@ -79,33 +92,41 @@ export interface PermissionCopy {
   cardBody: string;
 }
 
-const DESCRIPTION: Record<ElevateTarget, string> = {
-  trust: "HTTPS .test sites open in your browser without certificate warnings.",
-  resolver: "Every .test name resolves to Yerd, so sites open by their domain.",
-  ports: "Sites are served on the standard ports 80 and 443, so URLs need no port number.",
-};
+function description(target: ElevateTarget): string {
+  switch (target) {
+    case "trust":
+      return t("doctor.permission.description.trust");
+    case "resolver":
+      return t("doctor.permission.description.resolver");
+    case "ports":
+      return t("doctor.permission.description.ports");
+  }
+}
 
 function card(item: PrivilegeItem): { cardTitle: string; cardBody: string } {
   if (item.value === true) {
     return {
-      cardTitle: "Granted",
+      cardTitle: t("doctor.permission.granted.title"),
       cardBody: item.unelevatable
-        ? "Yerd set this up for you. Revert removes it if you no longer want it."
-        : "This permission is in place. Nothing to do.",
+        ? t("doctor.permission.granted.bodyManaged")
+        : t("doctor.permission.granted.body"),
     };
   }
   if (item.value === null) {
     return {
-      cardTitle: "Status unknown",
-      cardBody: "Yerd couldn't read this setting. Fixing it again is safe.",
+      cardTitle: t("doctor.permission.unknown.title"),
+      cardBody: t("doctor.permission.unknown.body"),
     };
   }
   if (!item.fixable) {
-    return { cardTitle: "Not available yet", cardBody: "Elevation can't fix this yet." };
+    return {
+      cardTitle: t("doctor.permission.unavailable.title"),
+      cardBody: t("doctor.permission.unavailable.body"),
+    };
   }
   return {
-    cardTitle: "Needs your password",
-    cardBody: "Fix asks the operating system for your password once, then applies this setting.",
+    cardTitle: t("doctor.permission.needsPassword.title"),
+    cardBody: t("doctor.permission.needsPassword.body"),
   };
 }
 
@@ -116,7 +137,7 @@ export function permissionCopy(item: PrivilegeItem): PermissionCopy {
   return {
     summary,
     chip: summary.split(" - ")[0] ?? summary,
-    description: DESCRIPTION[item.target],
+    description: description(item.target),
     ...card(item),
   };
 }

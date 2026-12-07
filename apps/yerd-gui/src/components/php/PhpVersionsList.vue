@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { ChevronRight, Plus, SlidersHorizontal, Star } from "lucide-vue-next";
 
 import Spinner from "@/components/ui/Spinner.vue";
@@ -7,7 +8,7 @@ import { LIST_LABEL } from "@/components/ui/styles";
 import type { PhpExtInfo, PhpPoolStatus, PhpUpdate, PhpVersion, PhpVersionsResponse } from "@/ipc/types";
 import { bannerCopy, configuredCount, statusLine, updateLabel, xdebugCell } from "@/lib/php";
 import { isLegacyVersion } from "@/lib/phpVersion";
-import { CHIP_TONE, cn, humaniseBytes, plural, poolStateLabel, runStateDotClass } from "@/lib/utils";
+import { CHIP_TONE, cn, humaniseBytes, poolStateLabel, runStateDotClass } from "@/lib/utils";
 
 /** What the list can select: the Shared defaults pane or a version. */
 export type PhpSelection = "shared" | PhpVersion;
@@ -41,6 +42,8 @@ const emit = defineEmits<{
   update: [version: PhpVersion | null];
 }>();
 
+const { t } = useI18n();
+
 const installedRows = computed(() => props.versions.filter((v) => props.installed.includes(v)));
 const orphanRows = computed(() => props.versions.filter((v) => !props.installed.includes(v)));
 const updateFor = computed<Record<string, PhpUpdate>>(() =>
@@ -68,6 +71,10 @@ function statusClass(v: PhpVersion): string {
   if (s === "running") return "text-muted-foreground";
   if (s === "failed") return "text-destructive";
   return "text-faint";
+}
+
+function xdebugText(v: PhpVersion): string {
+  return xdebugCell(v, props.data) === "off" ? t("php.list.xdebugOff") : t("php.list.xdebugUnavailable");
 }
 
 function update(v: PhpVersion) {
@@ -103,12 +110,12 @@ const TABLE_COLS =
           <SlidersHorizontal class="size-4" aria-hidden="true" />
         </span>
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-[13px] font-semibold">Shared defaults</span>
-          <span class="block truncate text-xs text-faint">Settings every version starts from</span>
+          <span class="block truncate text-[13px] font-semibold">{{ $t("php.shared.title") }}</span>
+          <span class="block truncate text-xs text-faint">{{ $t("php.list.sharedSubtitle") }}</span>
         </span>
         <span v-if="dirty.shared" class="flex items-center">
           <span class="size-1.5 rounded-full bg-brand" aria-hidden="true" />
-          <span class="sr-only">unsaved changes</span>
+          <span class="sr-only">{{ $t("php.list.unsaved") }}</span>
         </span>
         <ChevronRight v-if="layout === 'table'" class="size-4 shrink-0 text-faint" aria-hidden="true" />
       </button>
@@ -116,8 +123,8 @@ const TABLE_COLS =
       <template v-if="layout === 'list'">
         <template
           v-for="group in [
-            { key: 'installed', label: 'Installed', rows: installedRows },
-            { key: 'orphans', label: 'Not installed', rows: orphanRows },
+            { key: 'installed', label: t('php.list.installed'), rows: installedRows },
+            { key: 'orphans', label: t('php.list.notInstalledGroup'), rows: orphanRows },
           ]"
           :key="group.key"
         >
@@ -142,27 +149,27 @@ const TABLE_COLS =
                   <span class="flex items-center gap-2">
                     <span class="font-mono text-sm font-bold">PHP {{ v }}</span>
                     <span v-if="v === defaultVersion" :class="cn(CHIP, CHIP_TONE.brand)" data-testid="chip-default">
-                      <Star class="size-3" aria-hidden="true" /> Default
+                      <Star class="size-3" aria-hidden="true" /> {{ $t("php.list.default") }}
                     </span>
                     <span v-if="isLegacyVersion(v)" :class="cn(CHIP, CHIP_TONE.warning)" data-testid="chip-legacy">
-                      Legacy
+                      {{ $t("php.list.legacy") }}
                     </span>
                   </span>
                   <span class="mt-1 flex items-center gap-1.5 text-xs" data-testid="row-status">
                     <template v-if="installed.includes(v)">
                       <span :class="cn('size-1.5 shrink-0 rounded-full', runStateDotClass(state(v)))" aria-hidden="true" />
                       <span :class="cn('truncate', statusClass(v))">
-                        {{ statusLine(pools[v], "row") }}<template v-if="data?.xdebug?.[v]?.enabled"> · Xdebug on</template>
+                        {{ statusLine(pools[v], "row") }}<template v-if="data?.xdebug?.[v]?.enabled"> · {{ $t("php.list.xdebugOn") }}</template>
                       </span>
                     </template>
                     <span v-else class="truncate text-faint">
-                      not installed · {{ plural(count(v), "extension", "extensions") }}
+                      {{ $t("php.list.notInstalledExtensions", { count: count(v) }, count(v)) }}
                     </span>
                   </span>
                 </span>
                 <span v-if="dirty[v]" class="flex items-center">
                   <span class="size-1.5 rounded-full bg-brand" aria-hidden="true" />
-                  <span class="sr-only">unsaved changes</span>
+                  <span class="sr-only">{{ $t("php.list.unsaved") }}</span>
                 </span>
                 <Spinner v-if="rowBusy(v)" class="size-3.5 shrink-0" />
                 <span v-if="update(v).kind === 'update'" :class="UPDATE_CHIP" data-testid="chip-update">
@@ -171,10 +178,10 @@ const TABLE_COLS =
                 <span
                   v-else-if="installed.includes(v) && count(v) > 0"
                   class="shrink-0 text-[11px] text-faint"
-                  :title="plural(count(v), 'configured item', 'configured items')"
+                  :title="$t('php.list.configuredItems', { count: count(v) }, count(v))"
                   data-testid="row-customised"
                 >
-                  customised
+                  {{ $t("php.list.customised") }}
                 </span>
               </button>
             </div>
@@ -187,7 +194,7 @@ const TABLE_COLS =
           :class="cn(TABLE_COLS, 'mt-2 px-2.5 pb-2 pt-3 text-[11px] font-medium uppercase tracking-[0.6px] text-faint')"
           aria-hidden="true"
         >
-          <span>Installed</span><span>Patch</span><span>FPM</span><span>Memory</span><span>Xdebug</span><span>Update</span><span />
+          <span>{{ $t("php.list.installed") }}</span><span>{{ $t("php.list.patch") }}</span><span>FPM</span><span>{{ $t("php.list.memory") }}</span><span>Xdebug</span><span>{{ $t("common.update") }}</span><span />
         </div>
         <button
           v-for="v in versions"
@@ -206,14 +213,14 @@ const TABLE_COLS =
           <span class="flex min-w-0 items-center gap-2">
             <span class="truncate font-mono text-sm font-bold">PHP {{ v }}</span>
             <span v-if="v === defaultVersion" :class="cn(CHIP, CHIP_TONE.brand)" data-testid="chip-default">
-              <Star class="size-3" aria-hidden="true" /> Default
+              <Star class="size-3" aria-hidden="true" /> {{ $t("php.list.default") }}
             </span>
             <span v-if="isLegacyVersion(v)" :class="cn(CHIP, CHIP_TONE.warning)" data-testid="chip-legacy">
-              Legacy
+              {{ $t("php.list.legacy") }}
             </span>
             <span v-if="dirty[v]" class="flex items-center">
               <span class="size-1.5 rounded-full bg-brand" aria-hidden="true" />
-              <span class="sr-only">unsaved changes</span>
+              <span class="sr-only">{{ $t("php.list.unsaved") }}</span>
             </span>
             <Spinner v-if="rowBusy(v)" class="size-3.5 shrink-0" />
           </span>
@@ -233,9 +240,9 @@ const TABLE_COLS =
                 v-if="xdebugCell(v, data) === 'on'"
                 class="inline-flex h-5 items-center rounded bg-success/15 px-1.5 text-[11px] font-medium text-success"
               >
-                Xdebug on
+                {{ $t("php.list.xdebugOn") }}
               </span>
-              <span v-else class="text-faint">{{ xdebugCell(v, data) }}</span>
+              <span v-else class="text-faint">{{ xdebugText(v) }}</span>
             </span>
             <span class="text-xs" data-testid="cell-update">
               <span v-if="update(v).kind === 'update'" :class="UPDATE_CHIP">{{ update(v).text }}</span>
@@ -244,7 +251,7 @@ const TABLE_COLS =
           </template>
           <template v-else>
             <span class="text-xs text-faint">-</span>
-            <span class="text-xs text-faint" data-testid="cell-fpm">not installed</span>
+            <span class="text-xs text-faint" data-testid="cell-fpm">{{ $t("php.list.notInstalled") }}</span>
             <span class="text-xs text-faint">-</span>
             <span class="text-xs text-faint">-</span>
             <span class="text-xs text-faint">-</span>
@@ -259,7 +266,7 @@ const TABLE_COLS =
         data-testid="install-row"
         @click="emit('install')"
       >
-        <Plus class="size-4" aria-hidden="true" /> Install another version
+        <Plus class="size-4" aria-hidden="true" /> {{ $t("php.list.installAnother") }}
       </button>
     </div>
 

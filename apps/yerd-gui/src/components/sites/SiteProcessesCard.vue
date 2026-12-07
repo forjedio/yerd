@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FileText, Pencil, Play, Plus, RotateCw, Settings2, Square, Trash2 } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import StatusPill from "@/components/StatusPill.vue";
 import ProcessDialog from "@/components/sites/ProcessDialog.vue";
@@ -26,11 +27,11 @@ import {
 import type { ProcessMode, SiteProcessSpec, SiteProcessStatus } from "@/ipc/types";
 import {
   isLive,
-  KIND_LABELS,
-  MODE_LABELS,
-  PHASE_DISPLAY,
+  kindLabel,
+  modeLabel,
+  phaseDisplay,
   readinessLabel,
-  STATE_DISPLAY,
+  stateDisplay,
 } from "@/lib/siteProcesses";
 
 /**
@@ -54,12 +55,13 @@ const emit = defineEmits<{
   processesChanged: [];
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const poll = usePoll(listSiteProcesses);
 
 const entry = computed(() => poll.data.value?.find((e) => e.site === props.site.name) ?? null);
 const processes = computed<SiteProcessStatus[]>(() => entry.value?.processes ?? []);
-const phase = computed(() => (entry.value ? PHASE_DISPLAY[entry.value.phase] : null));
+const phase = computed(() => (entry.value ? phaseDisplay(entry.value.phase) : null));
 
 /** Keys of the IPC actions in flight, each scoped to its site (see `scoped`):
  *  `start:*`, `stop:<name>`, `restart:<name>`, `remove:<name>`, `save`,
@@ -124,32 +126,32 @@ async function run(
 
 function startAll(): void {
   const site = props.site.name;
-  void run(site, "start:*", () => startSiteProcesses(site), `Started processes for ${site}`, "Couldn't start processes");
+  void run(site, "start:*", () => startSiteProcesses(site), t("sites.processes.toast.startedAll", { site }), t("sites.processes.toast.startAllFailed"));
 }
 
 function stopAll(): void {
   const site = props.site.name;
-  void run(site, "stop:*", () => stopSiteProcesses(site), `Stopped processes for ${site}`, "Couldn't stop processes");
+  void run(site, "stop:*", () => stopSiteProcesses(site), t("sites.processes.toast.stoppedAll", { site }), t("sites.processes.toast.stopAllFailed"));
 }
 
 function start(name: string): void {
   const site = props.site.name;
-  void run(site, `start:${name}`, () => startSiteProcesses(site, name), `Started ${name}`, `Couldn't start ${name}`);
+  void run(site, `start:${name}`, () => startSiteProcesses(site, name), t("sites.processes.toast.started", { name }), t("sites.processes.toast.startFailed", { name }));
 }
 
 function stop(name: string): void {
   const site = props.site.name;
-  void run(site, `stop:${name}`, () => stopSiteProcesses(site, name), `Stopped ${name}`, `Couldn't stop ${name}`);
+  void run(site, `stop:${name}`, () => stopSiteProcesses(site, name), t("sites.processes.toast.stopped", { name }), t("sites.processes.toast.stopFailed", { name }));
 }
 
 function restart(name: string): void {
   const site = props.site.name;
-  void run(site, `restart:${name}`, () => restartSiteProcess(site, name), `Restarted ${name}`, `Couldn't restart ${name}`);
+  void run(site, `restart:${name}`, () => restartSiteProcess(site, name), t("sites.processes.toast.restarted", { name }), t("sites.processes.toast.restartFailed", { name }));
 }
 
 async function remove(name: string): Promise<void> {
   const site = props.site.name;
-  const done = await run(site, `remove:${name}`, () => removeSiteProcess(site, name), `Removed ${name}`, "Couldn't remove process");
+  const done = await run(site, `remove:${name}`, () => removeSiteProcess(site, name), t("sites.processes.toast.removed", { name }), t("sites.processes.toast.removeFailed"));
   if (done) emit("processesChanged");
 }
 
@@ -187,8 +189,8 @@ async function submit(spec: SiteProcessSpec): Promise<void> {
     site,
     "save",
     () => (old ? updateSiteProcess(site, old.name, spec) : addSiteProcess(site, spec)),
-    old ? `Updated ${spec.name}` : `Added ${spec.name}`,
-    "Couldn't save process",
+    old ? t("sites.processes.toast.updated", { name: spec.name }) : t("sites.processes.toast.added", { name: spec.name }),
+    t("sites.processes.toast.saveFailed"),
   );
   if (done) emit("processesChanged");
   if (done && gen === dialogGen) dialogOpen.value = false;
@@ -201,8 +203,8 @@ async function saveSettings(patch: SiteProcessSettingsPatch): Promise<void> {
     site,
     "settings",
     () => setSiteProcessSettings(site, patch),
-    `Saved process settings for ${site}`,
-    "Couldn't save settings",
+    t("sites.processes.toast.settingsSaved", { site }),
+    t("sites.processes.toast.settingsFailed"),
   );
   if (done && gen === settingsGen) settingsOpen.value = false;
 }
@@ -225,7 +227,7 @@ defineExpose({ refresh: poll.refresh });
 <template>
   <section>
     <div class="mb-2 flex items-center gap-3 px-1">
-      <h3 :class="SECTION_LABEL">Processes</h3>
+      <h3 :class="SECTION_LABEL">{{ $t("sites.processes.title") }}</h3>
       <StatusPill
         v-if="phase && processes.length"
         :tone="phase.tone"
@@ -240,7 +242,7 @@ defineExpose({ refresh: poll.refresh });
           data-testid="processes-settings"
           @click="openSettings"
         >
-          <Settings2 class="size-3" aria-hidden="true" /> Settings
+          <Settings2 class="size-3" aria-hidden="true" /> {{ $t("sites.processes.settings") }}
         </button>
         <button
           type="button"
@@ -251,7 +253,7 @@ defineExpose({ refresh: poll.refresh });
         >
           <Spinner v-if="isPending('start:*')" class="size-3" />
           <Play v-else class="size-3" aria-hidden="true" />
-          {{ isPending("start:*") ? "Starting…" : "Start all" }}
+          {{ isPending("start:*") ? $t("sites.processes.starting") : $t("sites.processes.startAll") }}
         </button>
         <button
           type="button"
@@ -262,7 +264,7 @@ defineExpose({ refresh: poll.refresh });
         >
           <Spinner v-if="isPending('stop:*')" class="size-3" />
           <Square v-else class="size-3" aria-hidden="true" />
-          {{ isPending("stop:*") ? "Stopping…" : "Stop all" }}
+          {{ isPending("stop:*") ? $t("sites.processes.stopping") : $t("sites.processes.stopAll") }}
         </button>
       </div>
     </div>
@@ -288,17 +290,17 @@ defineExpose({ refresh: poll.refresh });
           <div class="flex min-w-0 items-center gap-2">
             <span class="shrink-0 font-mono text-[13px]">{{ p.spec.name }}</span>
             <span class="shrink-0 rounded bg-muted px-1.5 text-[10.5px] text-muted-foreground">
-              {{ KIND_LABELS[p.spec.kind] }}
+              {{ kindLabel(p.spec.kind) }}
             </span>
             <span class="shrink-0 rounded bg-muted px-1.5 text-[10.5px] text-muted-foreground">
-              {{ MODE_LABELS[p.spec.mode] }}
+              {{ modeLabel(p.spec.mode) }}
             </span>
             <StatusPill
-              :tone="STATE_DISPLAY[p.state].tone"
+              :tone="stateDisplay(p.state).tone"
               :label="
                 p.state === 'exited' && p.exit_code !== undefined
-                  ? `${STATE_DISPLAY[p.state].label} ${p.exit_code}`
-                  : STATE_DISPLAY[p.state].label
+                  ? `${stateDisplay(p.state).label} ${p.exit_code}`
+                  : stateDisplay(p.state).label
               "
               class="shrink-0"
             />
@@ -309,7 +311,7 @@ defineExpose({ refresh: poll.refresh });
           <p class="mt-0.5 truncate font-mono text-[11.5px] text-muted-foreground" :title="p.spec.command">
             {{ p.spec.command }}
             <span v-if="readinessLabel(p.spec.readiness)" class="text-faint">
-              · ready on {{ readinessLabel(p.spec.readiness) }}
+              · {{ $t("sites.processes.readyOn", { check: readinessLabel(p.spec.readiness) }) }}
             </span>
           </p>
           <p
@@ -332,8 +334,8 @@ defineExpose({ refresh: poll.refresh });
               size="icon"
               class="h-7 w-7"
               :disabled="isPending(`stop:${p.spec.name}`, 'stop:*', `remove:${p.spec.name}`)"
-              :aria-label="`Stop ${p.spec.name}`"
-              title="Stop"
+              :aria-label="$t('sites.processes.stopLabel', { name: p.spec.name })"
+              :title="$t('common.stop')"
               @click="stop(p.spec.name)"
             >
               <Square class="size-3.5" />
@@ -344,8 +346,8 @@ defineExpose({ refresh: poll.refresh });
               size="icon"
               class="h-7 w-7"
               :disabled="isPending(`start:${p.spec.name}`, 'start:*', `stop:${p.spec.name}`, `remove:${p.spec.name}`)"
-              :aria-label="`Start ${p.spec.name}`"
-              title="Start"
+              :aria-label="$t('sites.processes.startLabel', { name: p.spec.name })"
+              :title="$t('common.start')"
               @click="start(p.spec.name)"
             >
               <Play class="size-3.5" />
@@ -357,8 +359,8 @@ defineExpose({ refresh: poll.refresh });
             size="icon"
             class="h-7 w-7"
             :disabled="rowBusy(p.spec.name) || isPending('start:*', 'stop:*')"
-            :aria-label="`Restart ${p.spec.name}`"
-            title="Restart"
+            :aria-label="$t('sites.processes.restartLabel', { name: p.spec.name })"
+            :title="$t('common.restart')"
             @click="restart(p.spec.name)"
           >
             <RotateCw class="size-3.5" />
@@ -367,8 +369,8 @@ defineExpose({ refresh: poll.refresh });
             variant="ghost"
             size="icon"
             class="h-7 w-7"
-            :aria-label="`Logs for ${p.spec.name}`"
-            title="Logs"
+            :aria-label="$t('sites.processes.logsLabel', { name: p.spec.name })"
+            :title="$t('sites.processes.logs')"
             @click="openLogs(p.spec.name)"
           >
             <FileText class="size-3.5" />
@@ -378,8 +380,8 @@ defineExpose({ refresh: poll.refresh });
             size="icon"
             class="h-7 w-7"
             :disabled="rowBusy(p.spec.name) || isPending('save')"
-            :aria-label="`Edit ${p.spec.name}`"
-            title="Edit"
+            :aria-label="$t('sites.processes.editLabel', { name: p.spec.name })"
+            :title="$t('common.edit')"
             @click="openEdit(p)"
           >
             <Pencil class="size-3.5" />
@@ -389,8 +391,8 @@ defineExpose({ refresh: poll.refresh });
             size="icon"
             class="h-7 w-7 hover:text-destructive"
             :disabled="rowBusy(p.spec.name) || isPending('save')"
-            :aria-label="`Remove ${p.spec.name}`"
-            title="Remove"
+            :aria-label="$t('sites.processes.removeLabel', { name: p.spec.name })"
+            :title="$t('common.remove')"
             @click="remove(p.spec.name)"
           >
             <Trash2 class="size-3.5" />
@@ -403,7 +405,7 @@ defineExpose({ refresh: poll.refresh });
         :disabled="isPending('save')"
         @click="openAdd"
       >
-        <Plus class="size-3.5" aria-hidden="true" /> Add process
+        <Plus class="size-3.5" aria-hidden="true" /> {{ $t("sites.processes.add") }}
       </button>
     </div>
 

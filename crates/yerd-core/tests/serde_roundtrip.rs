@@ -102,6 +102,25 @@ fn json_round_trip_major_line() {
 }
 
 #[test]
+fn language_round_trips_through_json_and_toml() {
+    use yerd_core::Language;
+
+    #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    struct Shape {
+        language: Language,
+    }
+
+    for language in Language::ALL {
+        let s = serde_json::to_string(&language).unwrap();
+        assert_eq!(serde_json::from_str::<Language>(&s).unwrap(), language);
+        let shape = Shape { language };
+        let toml_text = toml::to_string(&shape).unwrap();
+        assert_eq!(toml::from_str::<Shape>(&toml_text).unwrap(), shape);
+    }
+    assert!(serde_json::from_str::<Language>(r#""de""#).is_err());
+}
+
+#[test]
 fn xdebug_types_round_trip() {
     use yerd_core::{XdebugMode, XdebugSettings, XdebugStart};
     for mode in XdebugMode::ALL {

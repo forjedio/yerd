@@ -41,7 +41,7 @@ function onRange(v: string): void {
       :model-value="range"
       :options="RANGE_OPTIONS"
       variant="plain"
-      aria-label="Time range"
+      :aria-label="$t('insights.actions.range')"
       @update:model-value="onRange"
     />
     <Button
@@ -49,8 +49,8 @@ function onRange(v: string): void {
       size="icon"
       :class="cn('size-8', paused && 'border-brand/45 bg-brand/[0.14] text-brand')"
       :aria-pressed="paused"
-      :aria-label="paused ? 'Resume recording' : 'Pause recording'"
-      :title="paused ? 'Resume recording this site' : 'Pause recording this site (its tab and recorded data stay)'"
+      :aria-label="paused ? $t('insights.actions.resume') : $t('insights.actions.pause')"
+      :title="paused ? $t('insights.actions.resumeTitle') : $t('insights.actions.pauseTitle')"
       :disabled="!tracked || busy !== null"
       data-testid="pause"
       @click="emit('togglePause')"
@@ -63,8 +63,8 @@ function onRange(v: string): void {
       size="icon"
       class="size-8"
       :disabled="!site || busy === 'clear'"
-      aria-label="Clear recorded data"
-      title="Clear everything recorded for this site"
+      :aria-label="$t('insights.actions.clear')"
+      :title="$t('insights.actions.clearTitle')"
       data-testid="clear"
       @click="emit('clear')"
     >
@@ -75,8 +75,8 @@ function onRange(v: string): void {
       variant="outline"
       size="icon"
       class="size-8"
-      aria-label="Insights settings"
-      title="Thresholds and capture settings"
+      :aria-label="$t('insights.actions.settings')"
+      :title="$t('insights.actions.settingsTitle')"
       data-testid="settings"
       @click="emit('settings')"
     >

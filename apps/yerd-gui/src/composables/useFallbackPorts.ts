@@ -1,4 +1,5 @@
 import { useDaemon } from "@/composables/useDaemon";
+import { t } from "@/i18n";
 import {
   IpcError,
   restartDaemon,
@@ -68,11 +69,11 @@ export function useFallbackPorts() {
   function validate(http: number, https: number): string | null {
     for (const p of [http, https]) {
       if (!Number.isInteger(p) || p < MIN_PORT || p > MAX_PORT) {
-        return `The HTTP and HTTPS ports must be whole numbers between ${MIN_PORT} and ${MAX_PORT} - a privileged port like 80/443 would need elevation, which the fallback exists to avoid.`;
+        return t("fallbackPorts.webRange", { min: MIN_PORT, max: MAX_PORT });
       }
     }
     if (http === https) {
-      return "The HTTP and HTTPS ports must be different.";
+      return t("fallbackPorts.webSame");
     }
     return null;
   }
@@ -80,7 +81,7 @@ export function useFallbackPorts() {
   /** Validate a single loopback port (DNS/mail/dumps): a whole number 1-65535. */
   function validateLoopback(label: string, port: number): string | null {
     if (!Number.isInteger(port) || port < MIN_LOOPBACK_PORT || port > MAX_PORT) {
-      return `The ${label} port must be a whole number between ${MIN_LOOPBACK_PORT} and ${MAX_PORT}.`;
+      return t("fallbackPorts.loopbackRange", { label, min: MIN_LOOPBACK_PORT, max: MAX_PORT });
     }
     return null;
   }
@@ -103,11 +104,11 @@ export function useFallbackPorts() {
       if (err) return { ok: false, message: err };
     }
     if (changes.mail != null) {
-      const err = validateLoopback("mail", changes.mail);
+      const err = validateLoopback(t("fallbackPorts.labelMail"), changes.mail);
       if (err) return { ok: false, message: err };
     }
     if (changes.dumps != null) {
-      const err = validateLoopback("dumps", changes.dumps);
+      const err = validateLoopback(t("fallbackPorts.labelDumps"), changes.dumps);
       if (err) return { ok: false, message: err };
     }
 
@@ -165,13 +166,13 @@ export function useFallbackPorts() {
         const u = report.value.web_unbound;
         return {
           ok: false,
-          message: `Yerd still couldn't bind ports ${u.http}/${u.https} - they may be in use too. Try different ports.`,
+          message: t("fallbackPorts.webStillUnbound", { http: u.http, https: u.https }),
         };
       }
       if (changes.dns != null && report.value.dns_unbound != null) {
         return {
           ok: false,
-          message: `Yerd still couldn't bind the DNS port ${report.value.dns_unbound} - it may be in use too. Try a different port.`,
+          message: t("fallbackPorts.dnsStillUnbound", { port: report.value.dns_unbound }),
         };
       }
       // Mail has no test-bind and no dedicated `*_unbound` field; detect a busy
@@ -183,14 +184,14 @@ export function useFallbackPorts() {
       ) {
         return {
           ok: false,
-          message: `Yerd couldn't bind the mail port ${changes.mail} - it may be in use. Try a different port.`,
+          message: t("fallbackPorts.mailUnbound", { port: changes.mail }),
         };
       }
       return { ok: true };
     }
     return {
       ok: false,
-      message: "Timed out waiting for the daemon to restart. Check Settings, then try again.",
+      message: t("fallbackPorts.restartTimeout"),
     };
   }
 

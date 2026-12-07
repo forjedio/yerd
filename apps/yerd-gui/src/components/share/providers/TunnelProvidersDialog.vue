@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from "vue-i18n";
 import { computed, ref, watch } from "vue";
 import { ChevronDown, X } from "lucide-vue-next";
 import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
@@ -59,6 +60,7 @@ const emit = defineEmits<{
   "open-url": [url: string];
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const selected = ref<TunnelProvider>("cloudflare");
 const providers = ref<TunnelProviderStatus[]>([]);
@@ -84,7 +86,7 @@ async function load(): Promise<void> {
     defaultProvider.value = reply.default_provider;
   } catch (e) {
     if (seq !== loadSeq) return;
-    toast.error("Couldn't load tunnel providers", (e as IpcError).message);
+    toast.error(t("share.cards.loadFailed"), (e as IpcError).message);
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
@@ -121,28 +123,28 @@ async function run(key: string, action: () => Promise<void>, done: string, faile
 }
 
 function saveToken(token: string): void {
-  void run("ngrok-token", () => setNgrokAuthtoken(token), "Saved the ngrok authtoken", "Couldn't save the ngrok authtoken");
+  void run("ngrok-token", () => setNgrokAuthtoken(token), t("share.sheet.tokenSaved"), t("share.sheet.tokenSaveFailed"));
 }
 
 function removeToken(): void {
-  void run("ngrok-token", () => setNgrokAuthtoken(null), "Removed the ngrok authtoken", "Couldn't remove the ngrok authtoken");
+  void run("ngrok-token", () => setNgrokAuthtoken(null), t("share.sheet.tokenRemoved"), t("share.sheet.tokenRemoveFailed"));
 }
 
 function saveDomain(domain: string | null): void {
   void run(
     "ngrok-domain",
     () => setNgrokDomain(domain),
-    domain === null ? "Cleared the ngrok static domain" : "Saved the ngrok static domain",
-    "Couldn't save the ngrok static domain",
+    domain === null ? t("share.sheet.domainCleared") : t("share.sheet.domainSaved"),
+    t("share.sheet.domainSaveFailed"),
   );
 }
 
 function enable(token: string): void {
-  void run("zrok", () => enableZrok(token), "Enabled zrok on this machine", "Couldn't enable zrok");
+  void run("zrok", () => enableZrok(token), t("share.sheet.zrokEnabled"), t("share.sheet.zrokEnableFailed"));
 }
 
 function disable(): void {
-  void run("zrok", () => disableZrok(), "Disabled zrok on this machine", "Couldn't disable zrok");
+  void run("zrok", () => disableZrok(), t("share.sheet.zrokDisabled"), t("share.sheet.zrokDisableFailed"));
 }
 
 function setDefault(provider: TunnelProvider): void {
@@ -150,8 +152,8 @@ function setDefault(provider: TunnelProvider): void {
   void run(
     "default",
     () => setDefaultTunnelProvider(provider),
-    `New shares use ${providerName(provider)}`,
-    "Couldn't change the default provider",
+    t("share.sheet.defaultChanged", { provider: providerName(provider) }),
+    t("share.sheet.defaultFailed"),
   );
 }
 
@@ -170,13 +172,13 @@ const ITEM =
       >
         <div class="flex shrink-0 items-start justify-between gap-3 border-b px-[22px] pb-3.5 pt-[18px]">
           <div class="flex flex-col gap-1">
-            <DialogTitle class="text-base font-semibold">Tunnel providers</DialogTitle>
+            <DialogTitle class="text-base font-semibold">{{ $t("share.sheet.title") }}</DialogTitle>
             <DialogDescription class="text-xs text-muted-foreground">
-              Share through any provider that's ready. Each keeps its own login and its own URLs.
+              {{ $t("share.sheet.description") }}
             </DialogDescription>
           </div>
           <DialogClose
-            aria-label="Close"
+            :aria-label="$t('common.close')"
             class="-mr-1 rounded-md p-1 text-faint transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <X class="size-4" />
@@ -206,12 +208,12 @@ const ITEM =
               </button>
             </div>
             <div class="flex flex-col gap-1.5">
-              <p class="text-[11px] font-medium text-muted-foreground">Default for new shares</p>
+              <p class="text-[11px] font-medium text-muted-foreground">{{ $t("share.sheet.defaultLabel") }}</p>
               <div class="relative">
                 <Select
                   :model-value="defaultProvider"
                   :options="DEFAULT_OPTIONS"
-                  aria-label="Default for new shares"
+                  :aria-label="$t('share.sheet.defaultLabel')"
                   class="h-8 w-full appearance-none rounded-lg pl-2.5 pr-8 text-[12.5px] font-medium shadow-none"
                   :disabled="!connected || actionBusy !== null"
                   @update:model-value="setDefault"
@@ -241,7 +243,7 @@ const ITEM =
               @remove="emit('remove')"
               @open-url="(url: string) => emit('open-url', url)"
             >
-              <Button size="sm" @click="emit('update:open', false)">Done</Button>
+              <Button size="sm" @click="emit('update:open', false)">{{ $t("common.done") }}</Button>
             </CloudflarePane>
             <NgrokPane
               v-else-if="selected === 'ngrok' && ngrok"
@@ -255,7 +257,7 @@ const ITEM =
               @remove-token="removeToken"
               @save-domain="saveDomain"
             >
-              <Button size="sm" @click="emit('update:open', false)">Done</Button>
+              <Button size="sm" @click="emit('update:open', false)">{{ $t("common.done") }}</Button>
             </NgrokPane>
             <ZrokPane
               v-else-if="selected === 'zrok' && zrok"
@@ -268,16 +270,16 @@ const ITEM =
               @enable="enable"
               @disable="disable"
             >
-              <Button size="sm" @click="emit('update:open', false)">Done</Button>
+              <Button size="sm" @click="emit('update:open', false)">{{ $t("common.done") }}</Button>
             </ZrokPane>
             <div v-else-if="loading" class="flex justify-center py-10"><Spinner class="size-5" /></div>
             <div v-else class="flex flex-col gap-4" data-testid="providers-unavailable">
               <p class="text-[13px] text-muted-foreground">
-                Couldn't load {{ providerName(selected) }}'s status from the Yerd daemon.
+                {{ $t("share.sheet.statusFailed", { provider: providerName(selected) }) }}
               </p>
               <div class="flex items-center justify-between gap-3">
-                <Button size="sm" variant="outline" :disabled="!connected" @click="load">Retry</Button>
-                <Button size="sm" @click="emit('update:open', false)">Done</Button>
+                <Button size="sm" variant="outline" :disabled="!connected" @click="load">{{ $t("common.retry") }}</Button>
+                <Button size="sm" @click="emit('update:open', false)">{{ $t("common.done") }}</Button>
               </div>
             </div>
           </div>

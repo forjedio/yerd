@@ -33,29 +33,29 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <DialogFrame :open="open" title="Mail setup" width="lg" @update:open="emit('update:open', $event)">
+  <DialogFrame :open="open" :title="$t('mail.setup.title')" width="lg" @update:open="emit('update:open', $event)">
     <div class="flex items-start gap-4">
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-semibold">Capture outgoing mail</p>
+        <p class="text-sm font-semibold">{{ $t("mail.setup.capture") }}</p>
         <p class="mt-0.5 text-xs text-muted-foreground">
-          Runs an SMTP server alongside Yerd. A change applies when Yerd restarts.
+          {{ $t("mail.setup.captureHint") }}
         </p>
       </div>
       <Switch
         class="mt-0.5"
         :model-value="capture?.enabled ?? false"
         :disabled="toggling || !capture"
-        aria-label="Capture outgoing mail"
+        :aria-label="$t('mail.setup.capture')"
         @update:model-value="emit('toggle', $event)"
       />
     </div>
 
     <div class="mt-4 flex items-end gap-4">
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-semibold">SMTP server</p>
+        <p class="text-sm font-semibold">{{ $t("mail.setup.smtpServer") }}</p>
         <p class="mt-0.5 text-xs text-muted-foreground" data-testid="smtp-address">
           <span class="font-mono text-foreground">127.0.0.1:{{ capture?.port ?? 2525 }}</span>
-          · no auth, no encryption
+          · {{ $t("mail.setup.noAuth") }}
         </p>
       </div>
       <button
@@ -63,22 +63,24 @@ const emit = defineEmits<{
         class="shrink-0 text-xs font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         @click="emit('changePort')"
       >
-        Change port
+        {{ $t("mail.setup.changePort") }}
       </button>
     </div>
 
     <div class="mt-5 border-t pt-4">
-      <p class="text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">Laravel .env</p>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">{{ $t("mail.setup.envHeading") }}</p>
       <div class="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
-          <label class="text-xs font-medium" for="mail-from-name">From name</label>
+          <label class="text-xs font-medium" for="mail-from-name">{{ $t("mail.setup.fromName") }}</label>
           <Input id="mail-from-name" v-model="fromName" class="mt-1.5" placeholder="${APP_NAME}" />
-          <p class="mt-1 text-[11px] text-muted-foreground">Defaults to your app's <code>APP_NAME</code>.</p>
+          <i18n-t scope="global" keypath="mail.setup.fromNameHint" tag="p" class="mt-1 text-[11px] text-muted-foreground">
+            <template #name><code>APP_NAME</code></template>
+          </i18n-t>
         </div>
         <div>
-          <label class="text-xs font-medium" for="mail-from-address">From address</label>
+          <label class="text-xs font-medium" for="mail-from-address">{{ $t("mail.setup.fromAddress") }}</label>
           <Input id="mail-from-address" v-model="fromAddress" class="mt-1.5" placeholder="hello@example.com" />
-          <p class="mt-1 text-[11px] text-muted-foreground">Capture accepts any address - nothing is actually delivered.</p>
+          <p class="mt-1 text-[11px] text-muted-foreground">{{ $t("mail.setup.fromAddressHint") }}</p>
         </div>
       </div>
       <div class="relative mt-4">
@@ -90,8 +92,8 @@ const emit = defineEmits<{
           variant="outline"
           size="icon"
           class="absolute right-2.5 top-2.5 size-7"
-          aria-label="Copy .env configuration"
-          title="Copy"
+          :aria-label="$t('mail.setup.copyEnv')"
+          :title="$t('common.copy')"
           @click="emit('copy')"
         >
           <Copy class="!size-3.5" />
@@ -100,7 +102,7 @@ const emit = defineEmits<{
     </div>
 
     <template #footer>
-      <Button @click="emit('update:open', false)">Done</Button>
+      <Button @click="emit('update:open', false)">{{ $t("common.done") }}</Button>
     </template>
   </DialogFrame>
 </template>

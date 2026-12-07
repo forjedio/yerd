@@ -1196,11 +1196,12 @@ fn response_status_byte_shape() {
             lan_redirect_targets: None,
             legacy_pf_redirect: None,
             node_updates: 0,
+            language: Some(yerd_core::Language::En),
         }),
     };
     let s = serde_json::to_string(&r).unwrap();
     let expected = format!(
-        r#"{{"type":"status","report":{{"daemon_pid":4242,"uptime_secs":7,"daemon_rss_bytes":2048,"tld":"test","http":{{"requested":80,"bound":8080,"fell_back":true}},"https":{{"requested":443,"bound":8443,"fell_back":true}},"dns_addr":"127.0.0.1:1053","ca":{{"path":"/x/ca.cert.pem","fingerprint":"{}","trusted_system":false}},"resolver_installed":true,"default_php":"8.5","php":[{{"version":"8.5","installed_patch":"8.5.6","state":"running","pid":99,"listen":"/run/fpm.sock","rss_bytes":1024,"update_available":null}}],"sites":{{"parked":1,"linked":2,"secured":1}},"load_avg":[100,50,25],"daemon_version":"2.0.1","symlink_protection":true,"mcp_enabled":false,"lan_enabled":false}}}}"#,
+        r#"{{"type":"status","report":{{"daemon_pid":4242,"uptime_secs":7,"daemon_rss_bytes":2048,"tld":"test","http":{{"requested":80,"bound":8080,"fell_back":true}},"https":{{"requested":443,"bound":8443,"fell_back":true}},"dns_addr":"127.0.0.1:1053","ca":{{"path":"/x/ca.cert.pem","fingerprint":"{}","trusted_system":false}},"resolver_installed":true,"default_php":"8.5","php":[{{"version":"8.5","installed_patch":"8.5.6","state":"running","pid":99,"listen":"/run/fpm.sock","rss_bytes":1024,"update_available":null}}],"sites":{{"parked":1,"linked":2,"secured":1}},"load_avg":[100,50,25],"daemon_version":"2.0.1","symlink_protection":true,"mcp_enabled":false,"lan_enabled":false,"language":"en"}}}}"#,
         "ab".repeat(32)
     );
     assert_eq!(s, expected);
@@ -1302,7 +1303,7 @@ fn status_node_updates_appears_only_when_nonzero() {
     assert!(!s.contains("node_updates"), "{s}");
     report.node_updates = 2;
     let s = serde_json::to_string(&report).unwrap();
-    assert!(s.ends_with(r#","node_updates":2}"#), "{s}");
+    assert!(s.ends_with(r#","node_updates":2,"language":"en"}"#), "{s}");
 }
 
 /// A minimal healthy report for field-presence assertions.
@@ -1355,6 +1356,7 @@ fn sample_status_report() -> StatusReport {
         lan_redirect_targets: None,
         legacy_pf_redirect: None,
         node_updates: 0,
+        language: Some(yerd_core::Language::En),
     }
 }
 
@@ -2950,6 +2952,31 @@ fn response_network_byte_shapes() {
         r#"{"type":"network_test","result":{"ok":true,"url":"https://files.yerd.app/latest.json","status":200,"via":"http://u:***@proxy:3128","source":"manual"}}"#
     );
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), test);
+}
+
+#[test]
+fn request_set_language_byte_shape() {
+    let r = Request::SetLanguage {
+        language: yerd_core::Language::Fr,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"set_language","language":"fr"}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn status_without_language_decodes_as_none() {
+    let mut report = sample_status_report();
+    report.language = Some(yerd_core::Language::Es);
+    let mut value = serde_json::to_value(&report).unwrap();
+    assert_eq!(value["language"], "es");
+    value.as_object_mut().unwrap().remove("language");
+    let back: StatusReport = serde_json::from_value(value).unwrap();
+    assert_eq!(back.language, None);
+    assert_eq!(back.lang(), yerd_core::Language::En);
+    report.language = None;
+    let s = serde_json::to_string(&report).unwrap();
+    assert!(!s.contains("language"), "{s}");
 }
 
 #[test]

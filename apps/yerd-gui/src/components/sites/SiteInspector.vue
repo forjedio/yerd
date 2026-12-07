@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import SiteActionsMenu from "@/components/sites/SiteActionsMenu.vue";
 import SiteDomainsCard from "@/components/sites/SiteDomainsCard.vue";
@@ -80,6 +81,7 @@ const emit = defineEmits<{
   nodeChanged: [];
 }>();
 
+const { t } = useI18n();
 const { supportsPathInstall, isMac } = usePlatform();
 
 const drawer = computed(() => props.mode === "drawer");
@@ -111,15 +113,15 @@ const urlSplit = computed(() => urlParts(url.value));
 const status = computed(() => (props.site ? servingState(props.site, props.report) : null));
 
 function openSite(site: SiteEntry): void {
-  void toastOnError("Couldn't open site", () => openInBrowser(siteUrl(site, props.report)));
+  void toastOnError(t("sites.inspector.openSiteFailed"), () => openInBrowser(siteUrl(site, props.report)));
 }
 
 function openTerminal(site: SiteEntry): void {
-  void toastOnError("Couldn't open terminal", () => openInTerminal(site.document_root));
+  void toastOnError(t("sites.inspector.openTerminalFailed"), () => openInTerminal(site.document_root));
 }
 
 function reveal(site: SiteEntry): void {
-  void toastOnError("Couldn't reveal site folder", () => openPath(site.document_root));
+  void toastOnError(t("sites.inspector.revealFailed"), () => openPath(site.document_root));
 }
 
 async function copyUrl(): Promise<void> {
@@ -140,7 +142,7 @@ onMounted(() => {
   <InspectorFrame
     :mode="mode"
     :shown="shown && site !== null"
-    label="Site details"
+    :label="$t('sites.inspector.label')"
     testid="site-inspector"
     backdrop-class="site-inspector-backdrop"
     :layer-open="isLayerOpen"
@@ -156,7 +158,7 @@ onMounted(() => {
             <button
               type="button"
               class="mt-1.5 flex max-w-full items-center gap-1.5 text-faint hover:text-foreground"
-              :title="`Reveal ${site.document_root}`"
+              :title="$t('sites.inspector.reveal', { path: site.document_root })"
               data-testid="inspector-path"
               @click="reveal(site)"
             >
@@ -186,7 +188,7 @@ onMounted(() => {
             variant="outline"
             size="icon"
             class="size-8 shrink-0"
-            aria-label="Close site details"
+            :aria-label="$t('sites.inspector.close')"
             @click="emit('close')"
           >
             <X />
@@ -195,7 +197,7 @@ onMounted(() => {
 
         <div class="mt-5 flex flex-wrap items-center gap-2">
           <Button :class="INSPECTOR_TOOL" @click="openSite(site)">
-            <ExternalLink /> Open site
+            <ExternalLink /> {{ $t("sites.inspector.openSite") }}
           </Button>
           <Button
             variant="outline"
@@ -207,8 +209,8 @@ onMounted(() => {
               )
             "
             :aria-pressed="site.favourite === true"
-            :aria-label="site.favourite ? `Unstar ${site.name}` : `Star ${site.name}`"
-            :title="site.favourite ? 'Remove from favourites' : 'Add to favourites'"
+            :aria-label="site.favourite ? $t('sites.inspector.unstar', { name: site.name }) : $t('sites.inspector.star', { name: site.name })"
+            :title="site.favourite ? $t('sites.inspector.removeFavourite') : $t('sites.inspector.addFavourite')"
             @click="emit('toggleFavourite', site)"
           >
             <Star :class="site.favourite ? 'fill-current' : ''" />
@@ -220,13 +222,13 @@ onMounted(() => {
             :title="editor.editorTooltip.value"
             @click="editor.openEditor(site)"
           >
-            <Code2 /> Editor
+            <Code2 /> {{ $t("sites.inspector.editor") }}
           </Button>
           <Button variant="outline" :class="INSPECTOR_TOOL" @click="openTerminal(site)">
-            <SquareTerminal /> Terminal
+            <SquareTerminal /> {{ $t("sites.inspector.terminal") }}
           </Button>
           <Button variant="outline" :class="INSPECTOR_TOOL" @click="reveal(site)">
-            <FolderOpen /> {{ isMac ? "Finder" : "Files" }}
+            <FolderOpen /> {{ isMac ? "Finder" : $t("sites.inspector.files") }}
           </Button>
           <SiteActionsMenu
             v-model:layer-open="layerOpen"
@@ -259,16 +261,16 @@ onMounted(() => {
           class="mt-4 flex h-10 items-center gap-2.5 rounded-lg border bg-background px-3.5"
           data-testid="inspector-url"
         >
-          <Lock v-if="site.secure" class="size-3.5 shrink-0 text-success" aria-label="Secured" />
-          <LockOpen v-else class="size-3.5 shrink-0 text-faint" aria-label="Not secured" />
+          <Lock v-if="site.secure" class="size-3.5 shrink-0 text-success" :aria-label="$t('sites.inspector.secured')" />
+          <LockOpen v-else class="size-3.5 shrink-0 text-faint" :aria-label="$t('sites.inspector.notSecured')" />
           <span class="min-w-0 flex-1 truncate font-mono text-[13px]">
             {{ urlSplit.text }}<span v-if="urlSplit.port" class="text-warning">:{{ urlSplit.port }}</span>{{ urlSplit.path }}
           </span>
           <button
             type="button"
             class="shrink-0 rounded p-1 text-faint transition-colors hover:text-foreground"
-            aria-label="Copy URL"
-            title="Copy URL"
+            :aria-label="$t('sites.inspector.copyUrl')"
+            :title="$t('sites.inspector.copyUrl')"
             @click="copyUrl"
           >
             <Copy class="size-3.5" />
@@ -307,10 +309,10 @@ onMounted(() => {
             variant="outline"
             :class="DANGER_TOOL"
             data-testid="inspector-footer-action"
-            :title="`Stops serving every site in ${tildify(parentDir, home)}`"
+            :title="$t('sites.inspector.unparkTitle', { dir: tildify(parentDir, home) })"
             @click="emit('unpark', parentDir)"
           >
-            <FolderMinus /> Unpark folder…
+            <FolderMinus /> {{ $t("sites.inspector.unpark") }}
           </Button>
           <Button
             v-else
@@ -320,7 +322,7 @@ onMounted(() => {
             data-testid="inspector-footer-action"
             @click="emit('unlink', site)"
           >
-            <Trash2 /> Remove site…
+            <Trash2 /> {{ $t("sites.inspector.remove") }}
           </Button>
         </InspectorFooter>
       </div>

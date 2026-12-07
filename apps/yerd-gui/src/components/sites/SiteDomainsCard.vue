@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Pencil, Plus, RotateCcw, Star, Trash2 } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import DomainDialog from "@/components/sites/DomainDialog.vue";
 import Button from "@/components/ui/Button.vue";
@@ -42,6 +43,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ domainsChanged: [] }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 const primary = computed(() => props.site.primary_domain ?? `${props.site.name}.${props.tld}`);
@@ -93,7 +95,7 @@ async function run(key: string, fn: () => Promise<void>, ok: string): Promise<bo
     toast.success(ok);
     return true;
   } catch (e) {
-    toast.error("Domain change failed", (e as IpcError).message);
+    toast.error(t("sites.domains.changeFailed"), (e as IpcError).message);
     return false;
   } finally {
     busy.value = null;
@@ -116,23 +118,23 @@ async function submit(domain: string): Promise<void> {
           if (old === primary.value) await setPrimaryDomain(name, domain);
           await removeDomain(name, old);
         },
-        `Changed ${old} to ${domain}`,
+        t("sites.domains.changed", { old, domain }),
       )
-    : await run("add", () => addDomain(name, domain), `Added ${domain}`);
+    : await run("add", () => addDomain(name, domain), t("sites.domains.added", { domain }));
   if (done) dialogOpen.value = false;
 }
 
 function makePrimary(d: string): void {
-  void run(`primary:${d}`, () => setPrimaryDomain(props.site.name, d), `${d} is now the primary`);
+  void run(`primary:${d}`, () => setPrimaryDomain(props.site.name, d), t("sites.domains.madePrimary", { domain: d }));
 }
 
 function remove(d: string): void {
-  void run(`remove:${d}`, () => removeDomain(props.site.name, d), `Removed ${d}`);
+  void run(`remove:${d}`, () => removeDomain(props.site.name, d), t("sites.domains.removed", { domain: d }));
 }
 
 function resetAll(): void {
   confirmReset.value = false;
-  void run("reset", () => resetDomains(props.site.name), "Reset to the default domain");
+  void run("reset", () => resetDomains(props.site.name), t("sites.domains.resetDone"));
 }
 
 /** The daemon requires at least one exact domain, so the last one can't go. */
@@ -148,18 +150,18 @@ function rowBusy(d: string): boolean {
 <template>
   <section>
     <div class="mb-2 flex items-center justify-between px-1">
-      <h3 :class="SECTION_LABEL">Domains</h3>
+      <h3 :class="SECTION_LABEL">{{ $t("sites.domains.heading") }}</h3>
       <button
         v-if="!isDefault"
         type="button"
         class="flex items-center gap-1 text-[11px] font-medium text-faint transition-colors hover:text-foreground disabled:opacity-50"
         :disabled="busy !== null"
-        title="Clear all custom domains and return to the default"
+        :title="$t('sites.domains.resetTitle')"
         @click="confirmReset = true"
       >
         <Spinner v-if="busy === 'reset'" class="size-3" />
         <RotateCcw v-else class="size-3" aria-hidden="true" />
-        Reset to default
+        {{ $t("sites.domains.reset") }}
       </button>
     </div>
     <div :class="['divide-y overflow-hidden', CARD]" data-testid="domains-card">
@@ -173,9 +175,9 @@ function rowBusy(d: string): boolean {
           <template v-if="isWildcard(d)"><span class="text-faint">*</span>{{ d.slice(1) }}</template>
           <template v-else>{{ d }}</template>
         </span>
-        <span v-if="d === primary" class="shrink-0 text-[11px] font-medium text-brand">primary</span>
-        <span v-else-if="isWildcard(d)" class="shrink-0 text-[11px] text-faint">wildcard</span>
-        <span v-else-if="aliasTag" class="shrink-0 text-[11px] text-faint">alias</span>
+        <span v-if="d === primary" class="shrink-0 text-[11px] font-medium text-brand">{{ $t("sites.domains.primary") }}</span>
+        <span v-else-if="isWildcard(d)" class="shrink-0 text-[11px] text-faint">{{ $t("sites.domains.wildcard") }}</span>
+        <span v-else-if="aliasTag" class="shrink-0 text-[11px] text-faint">{{ $t("sites.domains.alias") }}</span>
         <div
           class="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity focus-within:opacity-100 group-hover:opacity-100"
         >
@@ -186,11 +188,11 @@ function rowBusy(d: string): boolean {
             size="icon"
             class="h-7 w-7"
             :disabled="busy !== null"
-            :aria-label="`Make ${d} primary`"
+            :aria-label="$t('sites.domains.makePrimaryLabel', { domain: d })"
             :title="
               site.is_wordpress
-                ? 'Make primary (also updates the WordPress site URL)'
-                : 'Make primary'
+                ? $t('sites.domains.makePrimaryWordpress')
+                : $t('sites.domains.makePrimary')
             "
             @click="makePrimary(d)"
           >
@@ -201,8 +203,8 @@ function rowBusy(d: string): boolean {
             size="icon"
             class="h-7 w-7"
             :disabled="busy !== null"
-            :aria-label="`Edit ${d}`"
-            title="Edit domain"
+            :aria-label="$t('sites.domains.editLabel', { domain: d })"
+            :title="$t('sites.domains.edit')"
             @click="openEdit(d)"
           >
             <Pencil class="size-3.5" />
@@ -212,8 +214,8 @@ function rowBusy(d: string): boolean {
             size="icon"
             class="h-7 w-7 hover:text-destructive"
             :disabled="busy !== null || isLastExact(d)"
-            :aria-label="`Remove ${d}`"
-            :title="isLastExact(d) ? 'A site must keep at least one exact domain' : 'Remove domain'"
+            :aria-label="$t('sites.domains.removeLabel', { domain: d })"
+            :title="isLastExact(d) ? $t('sites.domains.lastExact') : $t('sites.domains.remove')"
             @click="remove(d)"
           >
             <Trash2 class="size-3.5" />
@@ -225,8 +227,7 @@ function rowBusy(d: string): boolean {
         class="px-4 py-2.5 text-xs text-warning"
         data-testid="domains-shadowed"
       >
-        {{ site.name }}.{{ tld }} is served by “{{ site.apex_shadowed_by }}”. Give this one a
-        different primary domain to route it separately.
+        {{ $t("sites.domains.shadowed", { apex: `${site.name}.${tld}`, other: site.apex_shadowed_by }) }}
       </p>
       <button
         type="button"
@@ -234,7 +235,7 @@ function rowBusy(d: string): boolean {
         :disabled="busy !== null"
         @click="openAdd"
       >
-        <Plus class="size-3.5" aria-hidden="true" /> Add domain
+        <Plus class="size-3.5" aria-hidden="true" /> {{ $t("sites.domains.add") }}
       </button>
     </div>
 
@@ -251,13 +252,13 @@ function rowBusy(d: string): boolean {
 
     <ConfirmDialog
       v-model:open="confirmReset"
-      title="Reset domains?"
-      confirm-label="Reset to default"
+      :title="$t('sites.domains.resetConfirmTitle')"
+      :confirm-label="$t('sites.domains.reset')"
       tone="danger"
       :icon="RotateCcw"
       @confirm="resetAll"
     >
-      Every custom domain is removed and {{ site.name }}.{{ tld }} becomes the only domain again.
+      {{ $t("sites.domains.resetConfirmBody", { apex: `${site.name}.${tld}` }) }}
     </ConfirmDialog>
   </section>
 </template>

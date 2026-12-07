@@ -18,7 +18,8 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 use yerd_config::{Config, ServiceInstance};
-use yerd_core::service_directives;
+use yerd_core::{service_directives, Language};
+use yerd_i18n::tr;
 use yerd_ipc::{
     AddableServiceType, ErrorCode, Request, Response, ServiceAvailability, ServiceRunState,
     ServiceStatus,
@@ -122,13 +123,14 @@ async fn available_services_for(
     dl: &dyn Downloader,
     mongo_host: Result<MongoHost, String>,
 ) -> Response {
+    let lang = state.lang();
     let (os, arch) = match current_os_arch() {
         Ok(p) => p,
         Err(e) => return service_error_response(&e),
     };
     let (listing, mongodb) = tokio::join!(
-        fetch_listing(dl),
-        mongodb_feed_versions(dl, mongo_host, MONGODB_FEED_TIMEOUT)
+        fetch_listing(lang, dl),
+        mongodb_feed_versions(lang, dl, mongo_host, MONGODB_FEED_TIMEOUT)
     );
     if let (Err(listing_err), Err(mongodb_err)) = (&listing, &mongodb) {
         return Response::Error {
@@ -159,23 +161,25 @@ async fn available_services_for(
 /// # Errors
 /// A message when the platform is unsupported or the listing is unreachable.
 pub(crate) async fn available_labels(
+    lang: Language,
     type_id: &str,
     dl: &dyn Downloader,
 ) -> Result<Vec<String>, String> {
-    available_labels_for(type_id, dl, mongo_host()).await
+    available_labels_for(lang, type_id, dl, mongo_host()).await
 }
 
 /// [`available_labels`] with the `MongoDB` host given.
 async fn available_labels_for(
+    lang: Language,
     type_id: &str,
     dl: &dyn Downloader,
     mongo_host: Result<MongoHost, String>,
 ) -> Result<Vec<String>, String> {
     if registry().get(type_id).map(|d| d.release_source()) == Some(ReleaseSource::MongoDbFeed) {
-        return mongodb_feed_versions(dl, mongo_host, MONGODB_FEED_TIMEOUT).await;
+        return mongodb_feed_versions(lang, dl, mongo_host, MONGODB_FEED_TIMEOUT).await;
     }
     let (os, arch) = current_os_arch().map_err(|e| e.to_string())?;
-    let listing = fetch_listing(dl).await?;
+    let listing = fetch_listing(lang, dl).await?;
     Ok(available_versions(&listing, type_id, os, arch)
         .iter()
         .map(ToString::to_string)
@@ -194,11 +198,12 @@ async fn addable_service_types_for(
     dl: &dyn Downloader,
     mongo_host: Result<MongoHost, String>,
 ) -> Response {
+    let lang = state.lang();
     let (listing, mongodb) = match current_os_arch() {
         Ok(_) => {
             let (listing, mongodb) = tokio::join!(
-                fetch_listing(dl),
-                mongodb_feed_versions(dl, mongo_host, MONGODB_FEED_TIMEOUT)
+                fetch_listing(lang, dl),
+                mongodb_feed_versions(lang, dl, mongo_host, MONGODB_FEED_TIMEOUT)
             );
             (listing_or_empty(listing), mongodb_or_empty(mongodb))
         }
@@ -246,11 +251,17 @@ async fn addable_service_types_for(
 }
 
 /// Yerd's `services.json`, or a message naming the distribution as unreachable.
-async fn fetch_listing(dl: &dyn Downloader) -> Result<String, String> {
+async fn fetch_listing(lang: Language, dl: &dyn Downloader) -> Result<String, String> {
     dl.download(&listing_url())
         .await
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .map_err(|e| format!("couldn't reach the services distribution: {e}"))
+        .map_err(|e| {
+            tr!(
+                lang,
+                "daemon-services-listing-unreachable",
+                error = e.to_string()
+            )
+        })
 }
 
 fn listing_or_empty(listing: Result<String, String>) -> String {
@@ -271,6 +282,7 @@ fn mongodb_or_empty(versions: Result<Vec<String>, String>) -> Vec<String> {
 /// `timeout` for its feed. The message says whether the platform is
 /// unsupported or the feed couldn't be reached.
 async fn mongodb_feed_versions(
+    lang: Language,
     dl: &dyn Downloader,
     host: Result<MongoHost, String>,
     timeout: Duration,
@@ -278,10 +290,15 @@ async fn mongodb_feed_versions(
     let host = host?;
     match tokio::time::timeout(timeout, crate::mongodb_install::available(dl, &host)).await {
         Ok(Ok(versions)) => Ok(versions.iter().map(ToString::to_string).collect()),
-        Ok(Err(e)) => Err(format!("couldn't reach MongoDB's downloads feed: {e}")),
-        Err(_) => Err(format!(
-            "couldn't reach MongoDB's downloads feed: no answer within {}s",
-            timeout.as_secs()
+        Ok(Err(e)) => Err(tr!(
+            lang,
+            "daemon-services-mongodb-feed-unreachable",
+            error = e.to_string()
+        )),
+        Err(_) => Err(tr!(
+            lang,
+            "daemon-services-mongodb-feed-timeout",
+            seconds = timeout.as_secs().to_string()
         )),
     }
 }
@@ -316,12 +333,20 @@ pub async fn install_service(
     state: &DaemonState,
     dl: &dyn Downloader,
 ) -> Response {
+    let lang = state.lang();
     let reg = registry();
     let Some(def) = reg.get(service_id) else {
-        return unknown_service(service_id);
+        return unknown_service(lang, service_id);
     };
     if !def.requires_version() {
-        return service_type_mismatch(service_id, "is not installed by version");
+        return err(
+            ErrorCode::InvalidPath,
+            &tr!(
+                lang,
+                "daemon-services-not-versioned",
+                id = format!("{service_id:?}")
+            ),
+        );
     }
     let version: ServiceVersion = match version.parse() {
         Ok(v) => v,
@@ -389,7 +414,7 @@ pub(crate) async fn ensure_and_persist(
             overrides,
         )
         .await
-        .map_err(|e| start_failure_response(def, wire, &e, &state.dirs))?;
+        .map_err(|e| start_failure_response(state.lang(), def, wire, &e, &state.dirs))?;
     }
     let (type_id, site) = parse_wire_id(wire);
     let vstr = version.as_ref().map(ToString::to_string);
@@ -410,12 +435,20 @@ pub async fn change_service_version(
     state: &DaemonState,
     dl: &dyn Downloader,
 ) -> Response {
+    let lang = state.lang();
     let reg = registry();
     let Some(def) = reg.get(service_id) else {
-        return unknown_service(service_id);
+        return unknown_service(lang, service_id);
     };
     if !def.requires_version() {
-        return service_type_mismatch(service_id, "has no versions to change");
+        return err(
+            ErrorCode::InvalidPath,
+            &tr!(
+                lang,
+                "daemon-services-no-versions",
+                id = format!("{service_id:?}")
+            ),
+        );
     }
     let new_version: ServiceVersion = match version.parse() {
         Ok(v) => v,
@@ -455,7 +488,7 @@ pub async fn change_service_version(
         .await
     };
     if let Err(e) = outcome {
-        return start_failure_response(&def, def.id(), &e, &state.dirs);
+        return start_failure_response(lang, &def, def.id(), &e, &state.dirs);
     }
 
     if let Err(resp) = persist_instance(state, def.id(), |inst| {
@@ -496,7 +529,7 @@ pub async fn uninstall_service(
 ) -> Response {
     let reg = registry();
     let Some(def) = reg.get(service_id) else {
-        return unknown_service(service_id);
+        return unknown_service(state.lang(), service_id);
     };
     let version: ServiceVersion = match version.parse() {
         Ok(v) => v,
@@ -543,9 +576,10 @@ pub async fn add_service(
     state: &DaemonState,
     dl: &dyn Downloader,
 ) -> Response {
+    let lang = state.lang();
     let reg = registry();
     let Some(def) = reg.get(type_id) else {
-        return unknown_service_type(type_id);
+        return unknown_service_type(lang, type_id);
     };
     let autostart = autostart.unwrap_or(def.default_autostart());
 
@@ -553,25 +587,24 @@ pub async fn add_service(
         let Some(site_name) = site else {
             return err(
                 ErrorCode::SiteNotFound,
-                "this service requires a linked site",
+                &tr!(lang, "daemon-services-requires-site"),
             );
         };
         let (doc_root, php) = {
             let router = state.router.read().await;
             match router.get(site_name) {
                 Some(s) => (s.document_root().to_path_buf(), s.php()),
-                None => {
-                    return err(
-                        ErrorCode::SiteNotFound,
-                        &format!("unknown site {site_name:?}"),
-                    )
-                }
+                None => return unknown_site(lang, site_name),
             }
         };
         if !crate::laravel_detect::is_laravel(&doc_root) {
             return err(
                 ErrorCode::SiteNotLaravel,
-                &format!("site {site_name:?} is not a Laravel app (no artisan file)"),
+                &tr!(
+                    lang,
+                    "daemon-services-site-not-laravel-artisan",
+                    site = format!("{site_name:?}")
+                ),
             );
         }
         let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
@@ -590,7 +623,7 @@ pub async fn add_service(
         if exists {
             return err(
                 ErrorCode::InstanceAlreadyExists,
-                &format!("{wire} already exists"),
+                &tr!(lang, "daemon-services-instance-exists", id = wire.as_str()),
             );
         }
     }
@@ -604,14 +637,19 @@ pub async fn add_service(
             if reserved.contains(&p) {
                 return err(
                     ErrorCode::PortReserved,
-                    &format!("port {p} is already reserved"),
+                    &tr!(lang, "daemon-services-port-reserved", port = p.to_string()),
                 );
             }
             p
         }
         None => match pick_free_port(def.default_port(), &reserved) {
             Some(p) => p,
-            None => return err(ErrorCode::Internal, "no free port available"),
+            None => {
+                return err(
+                    ErrorCode::Internal,
+                    &tr!(lang, "daemon-services-no-free-port"),
+                )
+            }
         },
     };
 
@@ -701,31 +739,38 @@ pub async fn set_service_autostart(
 /// instance, moves its config entry under the new wire id, and returns the new
 /// id so the client can re-target.
 pub async fn set_service_site(service_id: &str, new_site: &str, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let (type_id, old_site) = parse_wire_id(service_id);
     let reg = registry();
     let Some(def) = reg.get(&type_id) else {
-        return unknown_service_type(&type_id);
+        return unknown_service_type(lang, &type_id);
     };
     if old_site.is_none() || !def.requires_site() {
-        return service_type_mismatch(service_id, "is not a per-site service");
+        return err(
+            ErrorCode::InvalidPath,
+            &tr!(
+                lang,
+                "daemon-services-not-per-site",
+                id = format!("{service_id:?}")
+            ),
+        );
     }
     // Validate the new site: exists + Laravel.
     let doc_root = {
         let router = state.router.read().await;
         match router.get(new_site) {
             Some(s) => s.document_root().to_path_buf(),
-            None => {
-                return err(
-                    ErrorCode::SiteNotFound,
-                    &format!("unknown site {new_site:?}"),
-                )
-            }
+            None => return unknown_site(lang, new_site),
         }
     };
     if !crate::laravel_detect::is_laravel(&doc_root) {
         return err(
             ErrorCode::SiteNotLaravel,
-            &format!("site {new_site:?} is not a Laravel app"),
+            &tr!(
+                lang,
+                "daemon-services-site-not-laravel",
+                site = format!("{new_site:?}")
+            ),
         );
     }
     let new_wire = wire_id(&type_id, Some(new_site));
@@ -734,7 +779,11 @@ pub async fn set_service_site(service_id: &str, new_site: &str, state: &DaemonSt
         if cfg.services.instances.contains_key(&new_wire) {
             return err(
                 ErrorCode::InstanceAlreadyExists,
-                &format!("{new_wire} already exists"),
+                &tr!(
+                    lang,
+                    "daemon-services-instance-exists",
+                    id = new_wire.as_str()
+                ),
             );
         }
     }
@@ -749,7 +798,10 @@ pub async fn set_service_site(service_id: &str, new_site: &str, state: &DaemonSt
             cfg.services.instances.insert(new_wire.clone(), inst);
         }
         if let Response::Error { .. } = save_cfg(&cfg, state) {
-            return err(ErrorCode::Internal, "persist config after re-link");
+            return err(
+                ErrorCode::Internal,
+                &tr!(lang, "daemon-services-relink-persist-failed"),
+            );
         }
     }
     // Move the auto-managed proxy rule from the old site to the new one.
@@ -785,7 +837,7 @@ pub(crate) async fn start_service_at(
     let (type_id, site) = parse_wire_id(service_id);
     let reg = registry();
     let Some(def) = reg.get(&type_id) else {
-        return unknown_service(service_id);
+        return unknown_service(state.lang(), service_id);
     };
 
     if def.requires_site() {
@@ -802,7 +854,7 @@ pub(crate) async fn start_service_at(
         )
     };
     let wanted = version.or(configured_version.as_deref());
-    let version = match resolve_version(&def, wanted, &state.dirs) {
+    let version = match resolve_version(state.lang(), &def, wanted, &state.dirs) {
         Ok(v) => v,
         Err(resp) => return resp,
     };
@@ -830,22 +882,18 @@ async fn start_per_site(
     site: Option<&str>,
     state: &DaemonState,
 ) -> Response {
+    let lang = state.lang();
     let Some(site_name) = site else {
         return err(
             ErrorCode::SiteNotFound,
-            "per-site instance has no linked site",
+            &tr!(lang, "daemon-services-no-linked-site"),
         );
     };
     let (doc_root, php) = {
         let router = state.router.read().await;
         match router.get(site_name) {
             Some(s) => (s.document_root().to_path_buf(), s.php()),
-            None => {
-                return err(
-                    ErrorCode::SiteNotFound,
-                    &format!("unknown site {site_name:?}"),
-                )
-            }
+            None => return unknown_site(lang, site_name),
         }
     };
     let port = {
@@ -878,7 +926,7 @@ async fn start_per_site(
 pub async fn stop_service(service_id: &str, state: &DaemonState) -> Response {
     let (type_id, _) = parse_wire_id(service_id);
     if registry().get(&type_id).is_none() {
-        return unknown_service(service_id);
+        return unknown_service(state.lang(), service_id);
     }
     let mut mgr = state.service_manager.lock().await;
     match mgr.stop(service_id).await {
@@ -889,10 +937,11 @@ pub async fn stop_service(service_id: &str, state: &DaemonState) -> Response {
 
 /// `restart service <wire-id>` - stop + ensure with the configured version.
 pub async fn restart_service(service_id: &str, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let (type_id, site) = parse_wire_id(service_id);
     let reg = registry();
     let Some(def) = reg.get(&type_id) else {
-        return unknown_service(service_id);
+        return unknown_service(lang, service_id);
     };
     {
         let mut mgr = state.service_manager.lock().await;
@@ -910,7 +959,7 @@ pub async fn restart_service(service_id: &str, state: &DaemonState) -> Response 
             inst.map(|i| i.overrides.clone()).unwrap_or_default(),
         )
     };
-    let version = match resolve_version(&def, configured_version.as_deref(), &state.dirs) {
+    let version = match resolve_version(lang, &def, configured_version.as_deref(), &state.dirs) {
         Ok(v) => v,
         Err(resp) => return resp,
     };
@@ -929,15 +978,16 @@ pub async fn restart_service(service_id: &str, state: &DaemonState) -> Response 
     };
     match outcome {
         Ok(_) => Response::Ok,
-        Err(e) => start_failure_response(&def, service_id, &e, &state.dirs),
+        Err(e) => start_failure_response(lang, &def, service_id, &e, &state.dirs),
     }
 }
 
 /// `set-port <wire-id> <port>` - validate against reserved ports, then persist.
 pub async fn set_service_port(service_id: &str, port: u16, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let (type_id, site) = parse_wire_id(service_id);
     let Some(def) = registry().get(&type_id) else {
-        return unknown_service(service_id);
+        return unknown_service(lang, service_id);
     };
     {
         let cfg = state.config.lock().await;
@@ -949,7 +999,7 @@ pub async fn set_service_port(service_id: &str, port: u16, state: &DaemonState) 
         if reserved.contains(&port) {
             return err(
                 ErrorCode::PortInUse,
-                &format!("port {port} is already in use"),
+                &tr!(lang, "daemon-services-port-in-use", port = port.to_string()),
             );
         }
     }
@@ -981,12 +1031,13 @@ pub async fn set_service_overrides(
     overrides: BTreeMap<String, String>,
     state: &DaemonState,
 ) -> Response {
+    let lang = state.lang();
     let (type_id, _) = parse_wire_id(service_id);
     let Some(def) = registry().get(&type_id) else {
-        return unknown_service(service_id);
+        return unknown_service(lang, service_id);
     };
     let Some(dialect) = def.override_capability() else {
-        return no_override_support(&def);
+        return no_override_support(lang, &def);
     };
     for (key, value) in &overrides {
         if let Err(e) = service_directives::validate_name(key) {
@@ -995,7 +1046,12 @@ pub async fn set_service_overrides(
         if let Some(hint) = service_directives::reserved(dialect, key) {
             return err(
                 ErrorCode::InvalidPath,
-                &format!("{key} is managed by Yerd: {hint}"),
+                &tr!(
+                    lang,
+                    "daemon-services-managed-directive",
+                    key = key.as_str(),
+                    hint = hint.to_string()
+                ),
             );
         }
         let value = value.trim();
@@ -1023,12 +1079,13 @@ pub async fn set_service_overrides(
 /// `service overrides <wire-id>` - the instance's stored config overrides.
 /// Empty for an instance that has never been configured.
 pub async fn service_overrides(service_id: &str, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let (type_id, _) = parse_wire_id(service_id);
     let Some(def) = registry().get(&type_id) else {
-        return unknown_service(service_id);
+        return unknown_service(lang, service_id);
     };
     if def.override_capability().is_none() {
-        return no_override_support(&def);
+        return no_override_support(lang, &def);
     }
     let cfg = state.config.lock().await;
     Response::ServiceOverrides {
@@ -1043,15 +1100,21 @@ pub async fn service_overrides(service_id: &str, state: &DaemonState) -> Respons
 
 /// `service logs <wire-id>` - the last `lines` lines of the instance log file.
 pub fn service_logs(service_id: &str, lines: u32, state: &DaemonState) -> Response {
+    let lang = state.lang();
     if !valid_instance_id(service_id) {
-        return unknown_service(service_id);
+        return unknown_service(lang, service_id);
     }
     let all = match read_log_lines(&state.dirs, service_id) {
         Ok(l) => l,
         Err(e) => {
             return Response::Error {
                 code: ErrorCode::Internal,
-                message: format!("read {service_id} log: {e}"),
+                message: tr!(
+                    lang,
+                    "daemon-services-read-log-failed",
+                    id = service_id,
+                    error = e.to_string()
+                ),
             }
         }
     };
@@ -1110,6 +1173,7 @@ pub async fn service_statuses(state: &DaemonState) -> Vec<ServiceStatus> {
         let cfg = state.config.lock().await;
         cfg.services.instances.clone()
     };
+    let lang = state.lang();
     let reg = registry();
     let installed = svc_version::discover_installed(&state.dirs, &reg).unwrap_or_default();
     let versions_of = |id: &str| installed.get(id).map_or(&[][..], Vec::as_slice);
@@ -1118,6 +1182,7 @@ pub async fn service_statuses(state: &DaemonState) -> Vec<ServiceStatus> {
     for def in reg.single_instance() {
         let inst = instances.get(def.id());
         out.push(build_status(
+            lang,
             def,
             def.id(),
             None,
@@ -1135,6 +1200,7 @@ pub async fn service_statuses(state: &DaemonState) -> Vec<ServiceStatus> {
             continue;
         }
         out.push(build_status(
+            lang,
             &def,
             wire,
             site,
@@ -1149,6 +1215,7 @@ pub async fn service_statuses(state: &DaemonState) -> Vec<ServiceStatus> {
 /// Assemble one [`ServiceStatus`] row for `wire`, given the type's already-scanned
 /// installed versions (the caller scans once for the whole list).
 fn build_status(
+    lang: Language,
     def: &Arc<dyn ServiceDefinition>,
     wire: &str,
     site: Option<String>,
@@ -1166,7 +1233,7 @@ fn build_status(
         None => (ServiceRunState::Stopped, None, None),
     };
     let error = if run_state == ServiceRunState::Failed {
-        Some("the service exited unexpectedly; view its logs for details".to_string())
+        Some(tr!(lang, "daemon-services-exited-unexpectedly"))
     } else {
         None
     };
@@ -1394,6 +1461,7 @@ fn installed_versions(type_id: &str, dirs: &PlatformDirs) -> Vec<ServiceVersion>
 /// Resolve the version to run: the configured one if installed, else the latest
 /// installed; error if nothing is installed.
 pub(crate) fn resolve_version(
+    lang: Language,
     def: &Arc<dyn ServiceDefinition>,
     configured: Option<&str>,
     dirs: &PlatformDirs,
@@ -1401,10 +1469,11 @@ pub(crate) fn resolve_version(
     yerd_services::client::select_version(installed_versions(def.id(), dirs), configured)
         .ok_or_else(|| Response::Error {
             code: ErrorCode::NotFound,
-            message: format!(
-                "no {} version installed - run `yerd service install {}` first",
-                def.display_name(),
-                def.id()
+            message: tr!(
+                lang,
+                "daemon-services-version-not-installed",
+                name = def.display_name(),
+                id = def.id()
             ),
         })
 }
@@ -1437,13 +1506,21 @@ fn save_cfg(cfg: &Config, state: &DaemonState) -> Response {
     if let Err(e) = cfg.validate() {
         return Response::Error {
             code: ErrorCode::Internal,
-            message: format!("config validation failed: {e}"),
+            message: tr!(
+                state.lang(),
+                "daemon-services-config-invalid",
+                error = e.to_string()
+            ),
         };
     }
     if let Err(e) = cfg.save(&state.config_path) {
         return Response::Error {
             code: ErrorCode::Internal,
-            message: format!("persist config: {e}"),
+            message: tr!(
+                state.lang(),
+                "daemon-services-config-persist-failed",
+                error = e.to_string()
+            ),
         };
     }
     Response::Ok
@@ -1463,31 +1540,46 @@ fn err(code: ErrorCode, message: &str) -> Response {
     }
 }
 
-fn unknown_service(id: &str) -> Response {
-    err(ErrorCode::NotFound, &format!("unknown service {id:?}"))
+fn unknown_service(lang: Language, id: &str) -> Response {
+    err(
+        ErrorCode::NotFound,
+        &tr!(
+            lang,
+            "daemon-services-unknown-service",
+            id = format!("{id:?}")
+        ),
+    )
 }
 
-fn unknown_service_type(id: &str) -> Response {
+fn unknown_service_type(lang: Language, id: &str) -> Response {
     err(
         ErrorCode::UnknownServiceType,
-        &format!("unknown service type {id:?}"),
+        &tr!(lang, "daemon-services-unknown-type", id = format!("{id:?}")),
+    )
+}
+
+fn unknown_site(lang: Language, site: &str) -> Response {
+    err(
+        ErrorCode::SiteNotFound,
+        &tr!(
+            lang,
+            "daemon-services-unknown-site",
+            site = format!("{site:?}")
+        ),
     )
 }
 
 /// Refusal for a service that declares no override capability: Meilisearch and
 /// Reverb are argv/env driven, so there is no config file to override.
-fn no_override_support(def: &Arc<dyn ServiceDefinition>) -> Response {
+fn no_override_support(lang: Language, def: &Arc<dyn ServiceDefinition>) -> Response {
     err(
         ErrorCode::InvalidPath,
-        &format!(
-            "{} does not support configuration overrides",
-            def.display_name()
+        &tr!(
+            lang,
+            "daemon-services-no-overrides",
+            name = def.display_name()
         ),
     )
-}
-
-fn service_type_mismatch(id: &str, why: &str) -> Response {
-    err(ErrorCode::InvalidPath, &format!("service {id:?} {why}"))
 }
 
 fn service_error_response(e: &ServiceError) -> Response {
@@ -1516,6 +1608,7 @@ const START_FAILURE_LOG_LINES: usize = 5;
 /// Only the two give-up errors are enriched; the rest (port in use, version not
 /// installed) already say what went wrong.
 fn start_failure_response(
+    lang: Language,
     def: &Arc<dyn ServiceDefinition>,
     wire: &str,
     e: &ServiceError,
@@ -1539,16 +1632,23 @@ fn start_failure_response(
     let log_block = if tail.is_empty() {
         String::new()
     } else {
-        format!("\nlast lines of the service log:\n{}", tail.join("\n"))
+        format!(
+            "\n{}\n{}",
+            tr!(lang, "daemon-services-log-tail"),
+            tail.join("\n")
+        )
     };
     let local =
         svc_version::local_override_path(dirs, def.id(), service_directives::file_ext(dialect));
+    let check = tr!(
+        lang,
+        "daemon-services-check-override",
+        path = local.display().to_string(),
+        id = wire
+    );
     Response::Error {
         code: service_error_code(e),
-        message: format!(
-            "{e}{log_block}\ncheck {} and `yerd service logs {wire}`",
-            local.display()
-        ),
+        message: format!("{e}{log_block}\n{check}"),
     }
 }
 
@@ -1675,7 +1775,7 @@ mod tests {
     fn resolve_version_errors_when_nothing_installed() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
-        match resolve_version(&def_of("redis"), None, &dirs) {
+        match resolve_version(Language::En, &def_of("redis"), None, &dirs) {
             Err(Response::Error { code, message }) => {
                 assert_eq!(code, ErrorCode::NotFound);
                 assert!(message.contains("redis"));
@@ -1691,11 +1791,11 @@ mod tests {
         install_fake(&dirs, "postgres", "16.2");
         install_fake(&dirs, "postgres", "17.0");
         assert_eq!(
-            resolve_version(&def_of("postgres"), Some("16.2"), &dirs).unwrap(),
+            resolve_version(Language::En, &def_of("postgres"), Some("16.2"), &dirs).unwrap(),
             ver("16.2")
         );
         assert_eq!(
-            resolve_version(&def_of("postgres"), Some("99.0"), &dirs).unwrap(),
+            resolve_version(Language::En, &def_of("postgres"), Some("99.0"), &dirs).unwrap(),
             ver("17.0")
         );
     }
@@ -1863,16 +1963,21 @@ mod tests {
 
     #[tokio::test]
     async fn available_labels_lists_mongodb_from_its_own_feed() {
-        let labels = available_labels_for("mongodb", &MongoFeedDownloader, Ok(test_host()))
-            .await
-            .unwrap();
+        let labels = available_labels_for(
+            Language::En,
+            "mongodb",
+            &MongoFeedDownloader,
+            Ok(test_host()),
+        )
+        .await
+        .unwrap();
         assert_eq!(labels, vec!["7.0.48".to_owned(), "8.0.38".to_owned()]);
     }
 
     #[tokio::test]
     async fn available_labels_reports_an_unreachable_mongodb_feed() {
         let dl = FakeDownloader { body: None };
-        let err = available_labels_for("mongodb", &dl, Ok(test_host()))
+        let err = available_labels_for(Language::En, "mongodb", &dl, Ok(test_host()))
             .await
             .unwrap_err();
         assert!(err.contains("MongoDB's downloads feed"), "{err}");
@@ -2026,7 +2131,7 @@ mod tests {
             other: empty_listing(),
         };
         let started = tokio::time::Instant::now();
-        let err = mongodb_feed_versions(&dl, Ok(test_host()), MONGODB_FEED_TIMEOUT)
+        let err = mongodb_feed_versions(Language::En, &dl, Ok(test_host()), MONGODB_FEED_TIMEOUT)
             .await
             .unwrap_err();
         assert!(err.contains("no answer within 10s"), "{err}");
@@ -2148,6 +2253,26 @@ mod tests {
         let (code, _) =
             err_parts(add_service("nope", None, None, None, Some(true), &state, &dl).await);
         assert_eq!(code, ErrorCode::UnknownServiceType);
+    }
+
+    /// Errors render in the state's configured language: an unknown type and a
+    /// version-less install both come back in French when the cell is `Fr`.
+    #[tokio::test]
+    async fn errors_render_in_the_configured_language() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        state.language.set(Language::Fr);
+        let dl = FakeDownloader { body: None };
+        let (code, message) =
+            err_parts(add_service("nope", None, None, None, Some(true), &state, &dl).await);
+        assert_eq!(code, ErrorCode::UnknownServiceType);
+        assert_eq!(message, "type de service inconnu \"nope\"");
+        let (_, message) = err_parts(start_service("redis", &state).await);
+        assert!(message.starts_with("aucune version de "), "{message}");
+        assert!(
+            message.ends_with("exécutez d'abord `yerd service install redis`"),
+            "{message}"
+        );
     }
 
     #[tokio::test]

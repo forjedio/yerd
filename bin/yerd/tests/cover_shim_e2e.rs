@@ -108,6 +108,7 @@ mod tests {
         let mut cmd = Command::new(program);
         cmd.args(args)
             .env_clear()
+            .env("LC_ALL", "C")
             .env("HOME", home)
             .env("XDG_DATA_HOME", home.join(".local").join("share"))
             .env("XDG_CONFIG_HOME", home.join(".config"))

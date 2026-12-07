@@ -28,28 +28,33 @@ const emit = defineEmits<{ add: []; record: [] }>();
         <Activity class="size-6" aria-hidden="true" />
       </span>
       <template v-if="!hasTabs || !domain">
-        <h3 class="mt-5 text-base font-semibold">No sites are being recorded</h3>
+        <h3 class="mt-5 text-base font-semibold">{{ $t("insights.start.noneTitle") }}</h3>
         <p class="mt-1.5 text-sm text-muted-foreground">
-          Add a site to time every request it serves and flag query problems like N+1s. Recording is per site, so
-          the others are unaffected.
+          {{ $t("insights.start.noneBody") }}
         </p>
         <Button class="mt-5" :disabled="busy !== null" data-testid="start-add-site" @click="emit('add')">
           <Plus />
-          Add a site
+          {{ $t("insights.start.addSite") }}
         </Button>
-        <p class="mt-3 text-xs text-faint">Or use <span class="font-medium text-muted-foreground">+ Add a site</span> in the bar above.</p>
+        <i18n-t scope="global" keypath="insights.start.orUseBar" tag="p" class="mt-3 text-xs text-faint">
+          <template #button>
+            <span class="font-medium text-muted-foreground">+ {{ $t("insights.start.addSite") }}</span>
+          </template>
+        </i18n-t>
       </template>
       <template v-else>
-        <h3 class="mt-5 text-base font-semibold">
-          <span class="font-mono">{{ domain }}</span> isn't being recorded
-        </h3>
+        <i18n-t scope="global" keypath="insights.start.notRecorded" tag="h3" class="mt-5 text-base font-semibold">
+          <template #domain>
+            <span class="font-mono">{{ domain }}</span>
+          </template>
+        </i18n-t>
         <p class="mt-1.5 text-sm text-muted-foreground">
-          Start recording to time its requests and flag query problems like N+1s, or switch to one of the tabs above.
+          {{ $t("insights.start.notRecordedBody") }}
         </p>
         <Button class="mt-5" :disabled="busy !== null" data-testid="start-recording-button" @click="emit('record')">
           <Spinner v-if="busy === 'enabled'" class="text-current" />
           <Play v-else />
-          Start recording
+          {{ $t("insights.start.record") }}
         </Button>
       </template>
     </div>

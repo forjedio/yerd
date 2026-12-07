@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { CheckCircle2, Folder, RefreshCw, Trash2, Wrench } from "lucide-vue-next";
 
 import PageHeader from "@/components/PageHeader.vue";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/tooling";
 import { CHIP_TONE } from "@/lib/utils";
 
+const { t } = useI18n();
 const toast = useToast();
 const { refresh: refreshDaemon } = useDaemon();
 const operations = useOperations();
@@ -45,7 +47,7 @@ const operations = useOperations();
 const { data, loading, error, refresh: reload } = useResource("tools", listTools);
 
 watch(error, (e) => {
-  if (e && !data.value) toast.error("Couldn't load tools", e.message);
+  if (e && !data.value) toast.error(t("tooling.view.loadFailed"), e.message);
 });
 
 const all = computed<ToolStatus[]>(() => data.value ?? []);
@@ -72,7 +74,7 @@ const titles = ref<Record<string, string>>({});
 const logOpen = ref(false);
 const logToolId = ref<string | null>(null);
 
-const logTool = computed(() => all.value.find((t) => t.id === logToolId.value));
+const logTool = computed(() => all.value.find((tool) => tool.id === logToolId.value));
 
 const logPhase = computed<"running" | "done" | "error">(() => {
   const id = logToolId.value;
@@ -84,7 +86,7 @@ const logPhase = computed<"running" | "done" | "error">(() => {
 const logTitle = computed(() => {
   const id = logToolId.value;
   if (!id) return "";
-  return titles.value[id] ?? `Installing ${logTool.value?.display_name ?? id}`;
+  return titles.value[id] ?? t("tooling.card.installingName", { name: logTool.value?.display_name ?? id });
 });
 
 const logLines = computed<string[]>(() => {
@@ -108,13 +110,10 @@ function cardState(id: string): "idle" | "installing" | "failed" {
   return "idle";
 }
 
-const COMPOSER_REQUIRED_HINT =
-  "Yerd's own Composer is required to build this tool - install Yerd's Composer first.";
-
-function updateTitle(t: ToolStatus): string {
-  if (needsComposer(t, all.value)) return COMPOSER_REQUIRED_HINT;
-  if (t.update_available) return `Update to ${t.update_available}`;
-  return isSelfManaged(t) ? "Update the stable Rust toolchain" : "Up to date";
+function updateTitle(tool: ToolStatus): string {
+  if (needsComposer(tool, all.value)) return t("tooling.view.composerRequired");
+  if (tool.update_available) return t("tooling.view.updateTo", { version: tool.update_available });
+  return isSelfManaged(tool) ? t("tooling.view.updateRust") : t("tooling.view.upToDate");
 }
 
 /**
@@ -123,14 +122,16 @@ function updateTitle(t: ToolStatus): string {
  * job's end even after the log closes or the view unmounts, so the toast and
  * the shared list refresh still happen.
  */
-async function install(t: ToolStatus, update: boolean): Promise<void> {
+async function install(tool: ToolStatus, update: boolean): Promise<void> {
   if (locked.value) return;
-  const id = t.id;
+  const id = tool.id;
   const opId = OP_PREFIX + id;
-  const rustUpdate = update && isSelfManaged(t);
+  const rustUpdate = update && isSelfManaged(tool);
   const label = rustUpdate
-    ? "Updating Rust toolchain"
-    : `${update ? "Updating" : "Installing"} ${t.display_name}`;
+    ? t("tooling.view.updatingRust")
+    : update
+      ? t("tooling.view.updatingName", { name: tool.display_name })
+      : t("tooling.card.installingName", { name: tool.display_name });
   operations.begin({ id: opId, kind: "tool-install", label });
   failures.value = Object.fromEntries(
     Object.entries(failures.value).filter(([k]) => k !== id),
@@ -163,24 +164,25 @@ async function install(t: ToolStatus, update: boolean): Promise<void> {
     if (rustUpdate) {
       const rust = fresh ? updatedVersion(fresh) : undefined;
       if (rust && fresh?.update_available) {
-        toast.success(
-          "Updated the stable Rust toolchain",
-          `Rust ${rust} is still your default: run \`rustup default stable\``,
-        );
+        toast.success(t("tooling.view.updatedRustStable"), t("tooling.view.rustStillDefault", { version: rust }));
       } else {
-        toast.success(`Updated Rust${rust ? ` to ${rust}` : ""}`);
+        toast.success(rust ? t("tooling.view.updatedRustTo", { version: rust }) : t("tooling.view.updatedRust"));
       }
     } else {
       const version = fresh?.version;
+      const name = version ? `${tool.display_name} ${version}` : tool.display_name;
       toast.success(
-        `${update ? "Updated" : "Installed"} ${t.display_name}${version ? ` ${version}` : ""}`,
-        installedNote(t),
+        update ? t("tooling.view.updated", { name }) : t("tooling.view.installed", { name }),
+        installedNote(tool),
       );
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     failures.value = { ...failures.value, [id]: message };
-    toast.error(rustUpdate ? "Couldn't update Rust" : `Install of ${t.display_name} failed`, message);
+    toast.error(
+      rustUpdate ? t("tooling.view.updateRustFailed") : t("tooling.view.installFailed", { name: tool.display_name }),
+      message,
+    );
   } finally {
     operations.end(opId);
     await Promise.all([reload({ force: true }), refreshDaemon(), refreshShare(id)]);
@@ -195,7 +197,7 @@ function refreshShare(id: string): Promise<void> {
 }
 
 function installComposer(): void {
-  const composer = all.value.find((t) => t.id === "composer");
+  const composer = all.value.find((tool) => tool.id === "composer");
   if (composer) void install(composer, false);
 }
 
@@ -205,34 +207,34 @@ function showLog(id: string): void {
 }
 
 async function reveal(path: string): Promise<void> {
-  await toastOnError(`Couldn't reveal ${path}`, () => openPath(path));
+  await toastOnError(t("tooling.view.revealFailed", { path }), () => openPath(path));
 }
 
 const uninstallOpen = ref(false);
 const uninstallTarget = ref<ToolStatus | null>(null);
 
-function openUninstall(t: ToolStatus): void {
+function openUninstall(tool: ToolStatus): void {
   if (locked.value) return;
-  uninstallTarget.value = t;
+  uninstallTarget.value = tool;
   uninstallOpen.value = true;
 }
 
 async function confirmUninstall(): Promise<void> {
-  const t = uninstallTarget.value;
-  if (!t || locked.value) return;
-  busy.value = `uninstall:${t.id}`;
+  const tool = uninstallTarget.value;
+  if (!tool || locked.value) return;
+  busy.value = `uninstall:${tool.id}`;
   try {
-    await uninstallTool(t.id);
+    await uninstallTool(tool.id);
     failures.value = Object.fromEntries(
-      Object.entries(failures.value).filter(([k]) => k !== t.id),
+      Object.entries(failures.value).filter(([k]) => k !== tool.id),
     );
     toast.success(
-      `Removed ${t.display_name}`,
-      t.binaries.length ? "Its commands are off your PATH" : "Removed from Yerd's data folder",
+      t("tooling.view.removed", { name: tool.display_name }),
+      tool.binaries.length ? t("tooling.view.commandsOffPath") : t("tooling.view.removedFromData"),
     );
     await Promise.all([reload({ force: true }), refreshDaemon()]);
   } catch (e) {
-    toast.error(`Uninstall of ${t.display_name} failed`, (e as IpcError).message);
+    toast.error(t("tooling.view.uninstallFailed", { name: tool.display_name }), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -249,7 +251,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Tooling" docs="/guide/tooling" />
+    <PageHeader :title="$t('nav.tooling')" docs="/guide/tooling" />
 
     <div class="flex-1 overflow-y-auto p-6">
       <div v-if="loading" class="flex justify-center py-12">
@@ -262,7 +264,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
       >
         <section data-testid="tooling-installed">
           <h2 :class="[SECTION_LABEL, 'mb-3 flex gap-2']">
-            <span>Installed</span>
+            <span>{{ $t("tooling.view.installed") }}</span>
             <span data-testid="tooling-installed-count">{{ split.installed.length }}</span>
           </h2>
 
@@ -281,12 +283,12 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                   <span class="text-sm font-semibold">{{ t.display_name }}</span>
                   <span :class="[CHIP, CHIP_TONE.success]">
                     <span class="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                    {{ t.version ?? "installed" }}
+                    {{ t.version ?? $t("tooling.view.installedChip") }}
                   </span>
                   <span
                     v-if="t.update_available"
                     :class="UPDATE_CHIP"
-                    :title="`Version ${t.update_available} is available`"
+                    :title="$t('tooling.view.versionAvailable', { version: t.update_available })"
                     :data-testid="`tool-update-${t.id}`"
                   >
                     ↑ {{ t.update_available }}
@@ -314,7 +316,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                   @click="install(t, true)"
                 >
                   <Spinner v-if="installingIds.includes(t.id)" class="size-4" />
-                  <RefreshCw v-else /> Update
+                  <RefreshCw v-else /> {{ $t("common.update") }}
                 </Button>
                 <Button
                   v-if="!isSelfManaged(t)"
@@ -322,8 +324,8 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                   size="icon"
                   class="size-8"
                   :disabled="locked"
-                  :aria-label="`Uninstall ${t.display_name}`"
-                  title="Uninstall"
+                  :aria-label="$t('tooling.view.uninstallName', { name: t.display_name })"
+                  :title="$t('common.uninstall')"
                   @click="openUninstall(t)"
                 >
                   <Spinner v-if="busy === `uninstall:${t.id}`" class="size-4" />
@@ -336,20 +338,19 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
           <EmptyState
             v-else
             :icon="Wrench"
-            title="No tools installed yet"
-            description="Pick one from Available and it goes on your PATH beside PHP."
+            :title="$t('tooling.view.emptyTitle')"
+            :description="$t('tooling.view.emptyDescription')"
           />
 
           <p class="mt-3 flex items-center gap-2 text-xs text-faint">
             <Folder class="size-3.5 shrink-0" aria-hidden="true" />
-            Most tools install into Yerd's data folder and go on your PATH beside PHP; rustup
-            installs into ~/.cargo. Node.js is managed from the Node page.
+            {{ $t("tooling.view.footnote") }}
           </p>
         </section>
 
         <section data-testid="tooling-available">
           <h2 :class="[SECTION_LABEL, 'mb-3 flex gap-2']">
-            <span>Available</span>
+            <span>{{ $t("tooling.view.available") }}</span>
             <span data-testid="tooling-available-count">{{ split.available.length }}</span>
           </h2>
 
@@ -376,8 +377,8 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
           <EmptyState
             v-else
             :icon="CheckCircle2"
-            title="Everything's installed"
-            description="New tools show up here when Yerd adds them."
+            :title="$t('tooling.view.allInstalledTitle')"
+            :description="$t('tooling.view.allInstalledDescription')"
           />
         </section>
       </div>
@@ -392,22 +393,26 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
 
     <ConfirmDialog
       v-model:open="uninstallOpen"
-      :title="`Uninstall ${uninstallTarget?.display_name ?? 'tool'}?`"
-      confirm-label="Uninstall"
+      :title="$t('tooling.view.uninstallTitle', { name: uninstallTarget?.display_name ?? $t('tooling.view.tool') })"
+      :confirm-label="$t('common.uninstall')"
       tone="danger"
       :icon="Trash2"
       @confirm="confirmUninstall"
     >
-      <span v-if="uninstallTarget?.binaries.length" data-testid="tool-uninstall-body">
-        <code class="font-mono text-foreground">{{
-          commandList(uninstallTarget?.binaries ?? [])
-        }}</code>
-        {{ (uninstallTarget?.binaries.length ?? 0) > 1 ? "leave" : "leaves" }} your PATH. Your
-        projects aren't touched, and you can reinstall it any time.
-      </span>
+      <i18n-t
+        v-if="uninstallTarget?.binaries.length"
+        scope="global"
+        keypath="tooling.view.leavesPath"
+        tag="span"
+        :plural="uninstallTarget?.binaries.length ?? 0"
+        data-testid="tool-uninstall-body"
+      >
+        <template #commands>
+          <code class="font-mono text-foreground">{{ commandList(uninstallTarget?.binaries ?? []) }}</code>
+        </template>
+      </i18n-t>
       <span v-else data-testid="tool-uninstall-body">
-        Removes the {{ uninstallTarget?.display_name ?? "tool" }} from Yerd's data folder. Your
-        projects aren't touched, and you can reinstall it any time.
+        {{ $t("tooling.view.removesFromData", { name: uninstallTarget?.display_name ?? $t("tooling.view.tool") }) }}
       </span>
     </ConfirmDialog>
   </div>

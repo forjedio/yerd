@@ -19,7 +19,7 @@ const segments = computed(() =>
 
 <template>
   <section :class="cn(CARD, 'flex min-w-0 flex-col px-5 pb-4 pt-4')" data-testid="time-breakdown">
-    <h3 class="font-mono text-[11px] uppercase tracking-[1.4px] text-faint">Where the time goes</h3>
+    <h3 class="font-mono text-[11px] uppercase tracking-[1.4px] text-faint">{{ $t("insights.breakdown.title") }}</h3>
     <template v-if="segments.length">
       <div class="mt-5 flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
         <span
@@ -39,10 +39,9 @@ const segments = computed(() =>
         </li>
       </ul>
     </template>
-    <p v-else class="mt-5 text-[13px] text-faint">No warm requests in this range yet.</p>
+    <p v-else class="mt-5 text-[13px] text-faint">{{ $t("insights.breakdown.empty") }}</p>
     <p class="mt-auto pt-4 text-xs leading-relaxed text-faint">
-      Average warm request. Database and HTTP time come from the Yerd PHP extension; the rest is measured by the
-      proxy.
+      {{ $t("insights.breakdown.footnote") }}
     </p>
   </section>
 </template>

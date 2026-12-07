@@ -12,6 +12,7 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "preserve",
+    "resolveJsonModule": true,
 
     "strict": true,
     "noUnusedLocals": true,

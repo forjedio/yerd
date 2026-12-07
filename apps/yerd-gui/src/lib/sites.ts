@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { GroupsState, SiteEntry, SiteFramework, StatusReport } from "@/ipc/types";
 import { FRAMEWORK_LABELS, portsReady } from "@/lib/overview";
 
@@ -124,13 +125,13 @@ export function siteChips(sites: readonly SiteEntry[], defaultPhp: string): Site
     }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   const chips: SiteChip[] = [
-    { key: "all", label: "All", count: sites.length },
+    { key: "all", label: t("sites.lib.chipAll"), count: sites.length },
     { key: "https", label: "HTTPS", count: count("https") },
-    { key: "linked", label: "Linked", count: count("linked") },
+    { key: "linked", label: t("sites.lib.linked"), count: count("linked") },
     ...frameworkChips,
   ];
   if (defaultPhp) {
-    chips.push({ key: "not-default", label: `Not on ${defaultPhp}`, count: count("not-default") });
+    chips.push({ key: "not-default", label: t("sites.lib.notOn", { version: defaultPhp }), count: count("not-default") });
   }
   return chips.filter((c) => c.key === "all" || c.count > 0);
 }
@@ -202,13 +203,13 @@ export function buildSections(input: BuildSectionsInput): SiteSection[] {
   const linked: SiteSection = {
     key: ":linked",
     kind: "linked",
-    label: "Linked",
+    label: t("sites.lib.linked"),
     sites: ungrouped.filter((s) => s.kind === "linked"),
   };
   const other: SiteSection = {
     key: ":parked",
     kind: "parked",
-    label: "Other parked sites",
+    label: t("sites.lib.otherParked"),
     sites: ungroupedParked.filter((s) => !roots.has(parentDir(s.document_root))),
   };
 
@@ -241,7 +242,7 @@ export interface SiteWarning {
   text: string;
   /** Shorter copy for narrow windows. */
   compactText: string;
-  action: "Run Doctor" | "Trust now";
+  action: string;
 }
 
 /**
@@ -258,44 +259,46 @@ export function siteWarnings(report: StatusReport | null | undefined): SiteWarni
     const { http: h, https: s } = report.web_unbound;
     out.push({
       key: "ports",
-      text: `Yerd couldn't bind web ports ${h}/${s}, they're in use.`,
-      compactText: `Web ports ${h}/${s} are busy.`,
-      action: "Run Doctor",
+      text: t("sites.lib.warnPortsUnbound", { http: h, https: s }),
+      compactText: t("sites.lib.warnPortsUnboundShort", { http: h, https: s }),
+      action: t("sites.lib.runDoctor"),
     });
   } else if (!portsReady(report)) {
     const foreign = report.foreign_web_listener === true;
     out.push({
       key: "ports",
       text: foreign
-        ? `Ports 80 and 443 are in use by another process — Yerd fell back to :${http} and :${https}, so URLs need the port.`
-        : `Ports 80 and 443 aren't forwarded — Yerd is serving on :${http} and :${https}, so URLs need the port.`,
+        ? t("sites.lib.warnPortsForeign", { http, https })
+        : t("sites.lib.warnPortsNotForwarded", { http, https }),
       compactText: foreign
-        ? `Ports 80/443 are busy — Yerd fell back to :${http} and :${https}.`
-        : `Ports 80/443 aren't forwarded — Yerd is on :${http} and :${https}.`,
-      action: "Run Doctor",
+        ? t("sites.lib.warnPortsForeignShort", { http, https })
+        : t("sites.lib.warnPortsNotForwardedShort", { http, https }),
+      action: t("sites.lib.runDoctor"),
     });
   }
   if (report.ca.trusted_system === false) {
-    const text = "Browsers will warn on HTTPS sites until you trust Yerd's local certificate authority.";
-    out.push({ key: "ca", text, compactText: text, action: "Trust now" });
+    const text = t("sites.lib.warnCa");
+    out.push({ key: "ca", text, compactText: text, action: t("sites.lib.trustNow") });
   }
   return out;
 }
 
-const UNRECOGNISED = "PHP site";
-
-/** The framework's display name, falling back to the legacy flags, else "PHP site". */
-export function frameworkLabel(site: SiteEntry): string {
+function recognisedFrameworkLabel(site: SiteEntry): string | null {
   const label = site.framework ? FRAMEWORK_LABELS[site.framework] : undefined;
   if (label) return label;
   if (site.is_laravel) return "Laravel";
   if (site.is_wordpress) return "WordPress";
-  return UNRECOGNISED;
+  return null;
+}
+
+/** The framework's display name, falling back to the legacy flags, else "PHP site". */
+export function frameworkLabel(site: SiteEntry): string {
+  return recognisedFrameworkLabel(site) ?? t("sites.lib.phpSite");
 }
 
 /** Whether the site's framework is recognised (anything but "PHP site"). */
 export function frameworkRecognised(site: SiteEntry): boolean {
-  return frameworkLabel(site) !== UNRECOGNISED;
+  return recognisedFrameworkLabel(site) !== null;
 }
 
 /** Whether the site is a Laravel Rust or Laravel Go app, served by its own dev server and never by PHP. */
@@ -305,15 +308,15 @@ export function isAppSite(site: Pick<SiteEntry, "framework">): boolean {
 
 /** The Framework row's subtitle: how requests reach PHP, prefixed when detected. A Laravel Rust or Laravel Go site is never served by PHP. */
 export function frameworkDetail(site: SiteEntry): string {
-  if (isAppSite(site)) return "Detected · served by its own server";
+  if (isAppSite(site)) return t("sites.lib.detectedOwnServer");
   const detected = frameworkRecognised(site);
   let how = "";
   if (site.uses_front_controller === true) {
-    how = `front controller at /${site.web_subpath ?? ""}`;
+    how = t("sites.lib.frontController", { path: `/${site.web_subpath ?? ""}` });
   } else if (site.uses_front_controller === false) {
-    how = "runs .php files directly";
+    how = t("sites.lib.runsPhpDirectly");
   }
-  if (detected) return how ? `Detected · ${how}` : "Detected";
+  if (detected) return how ? t("sites.lib.detectedHow", { how }) : t("sites.lib.detected");
   return how ? how.charAt(0).toUpperCase() + how.slice(1) : "";
 }
 
@@ -324,9 +327,14 @@ export function aliasCount(site: Pick<SiteEntry, "domains">): number {
 
 /** The HTTPS row's subtitle in the site and proxy inspectors. */
 export function httpsDetail(secure: boolean, trusted: boolean | null | undefined): string {
-  if (!secure) return "Served over plain HTTP";
-  const state = trusted === true ? "trusted" : trusted === false ? "not trusted" : "trust unknown";
-  return `Certificate issued by Yerd local CA · ${state}`;
+  if (!secure) return t("sites.lib.plainHttp");
+  const state =
+    trusted === true
+      ? t("sites.lib.trusted")
+      : trusted === false
+        ? t("sites.lib.notTrusted")
+        : t("sites.lib.trustUnknown");
+  return t("sites.lib.certIssued", { state });
 }
 
 /** The inspector's status pill. */
@@ -340,9 +348,9 @@ export function servingState(
   site: SiteEntry,
   report: StatusReport | null | undefined,
 ): ServingState {
-  if (report?.web_unbound) return { tone: "bad", label: "Not serving" };
-  if (site.apex_shadowed_by) return { tone: "warn", label: `Served by ${site.apex_shadowed_by}` };
-  return { tone: "ok", label: "Serving" };
+  if (report?.web_unbound) return { tone: "bad", label: t("sites.lib.notServing") };
+  if (site.apex_shadowed_by) return { tone: "warn", label: t("sites.lib.servedBy", { site: site.apex_shadowed_by }) };
+  return { tone: "ok", label: t("sites.lib.serving") };
 }
 
 /**
@@ -371,10 +379,10 @@ export function sourceDetail(
   dir: string | null,
   home: string | null | undefined,
 ): string {
-  if (site.kind === "linked") return `Linked from ${tildify(site.document_root, home)}`;
+  if (site.kind === "linked") return t("sites.lib.linkedFrom", { path: tildify(site.document_root, home) });
   return dir
-    ? `Parked in ${tildify(dir, home)}, served automatically`
-    : "Parked, served automatically";
+    ? t("sites.lib.parkedIn", { path: tildify(dir, home) })
+    : t("sites.lib.parkedAuto");
 }
 
 /** The directory actually served: the project folder plus its web sub-path. */

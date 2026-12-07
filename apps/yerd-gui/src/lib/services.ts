@@ -3,7 +3,7 @@
  * `list_services`, `list_databases` and status replies.
  */
 import type { ServiceRunState, ServiceStatus, SiteEntry, StatusReport } from "@/ipc/types";
-import { plural } from "@/lib/utils";
+import { t } from "@/i18n";
 
 /** A per-site instance (Reverb) has no installed version, but it is still a
  *  configured, startable instance identified by its linked site. */
@@ -114,39 +114,45 @@ export function changeVersionNote(
   if (!target) {
     return {
       text: blocksDowngrade(typeId)
-        ? `Only older versions are offered. ${name} can't move to an older version, because data written by a newer version can't be read by an older one.`
-        : "Only older versions are offered. Pick one to move to it.",
+        ? t("services.change.onlyOlderBlocked", { name })
+        : t("services.change.onlyOlder"),
       blocked: true,
     };
   }
   const downgrade = current !== null && compareServiceVersions(target, current) < 0;
   if (downgrade && blocksDowngrade(typeId)) {
     return {
-      text: `${name} can't move to an older version: data written by v${current} can't be read by v${target}. Pick a newer version instead.`,
+      text: t("services.change.downgradeBlocked", { name, current: current ?? "", target }),
       blocked: true,
     };
   }
   if (typeId === "meilisearch") {
     return {
-      text: "Meilisearch indexes do not transfer between versions automatically. The previous version's data is retained; rebuild indexes with Laravel Scout.",
+      text: t("services.change.meilisearch"),
       blocked: false,
     };
   }
   if (typeId === "postgres" && current !== null && major(current) !== major(target)) {
     return {
-      text: `Installs v${target}, restarts ${name} onto it, and removes v${current}. PostgreSQL ${major(target)} starts with an empty cluster: your PostgreSQL ${major(current)} databases stay on disk and come back if you switch back to a ${major(current)}.x version.`,
+      text: t("services.change.postgresMajor", {
+        name,
+        current,
+        target,
+        targetMajor: major(target),
+        currentMajor: major(current),
+      }),
       blocked: false,
     };
   }
   if (typeId === "mongodb" && current !== null && releaseLine(current) !== releaseLine(target)) {
     const from = releaseLine(current);
     return {
-      text: `Installs v${target}, restarts ${name} onto it, and removes v${current}. MongoDB ${releaseLine(target)} uses its own data directory, which is empty unless you've run ${releaseLine(target)} before: your MongoDB ${from} data stays on disk and comes back if you switch back to ${from}.`,
+      text: t("services.change.mongodbLine", { name, current, target, targetLine: releaseLine(target), from }),
       blocked: false,
     };
   }
   return {
-    text: "Installs the selected version, restarts the service onto it, and removes the current version. Your stored data is kept.",
+    text: t("services.change.default"),
     blocked: false,
   };
 }
@@ -173,8 +179,9 @@ export function isValidDbName(name: string): boolean {
 }
 
 /** The message shown under an invalid new database name. */
-export const DB_NAME_HINT =
-  "Use letters, digits, and underscores; start with a letter or underscore (max 63).";
+export function dbNameHint(): string {
+  return t("services.databases.nameHint");
+}
 
 /** Whether this is the S3 storage gateway (versitygw). */
 export function isS3(s: ServiceStatus): boolean {
@@ -191,12 +198,18 @@ export interface ServiceSection {
   items: ServiceStatus[];
 }
 
-const GROUP_LABELS: Record<ServiceGroup, string> = {
-  databases: "Databases",
-  cache: "Cache & search",
-  storage: "Storage",
-  site: "Per-site",
-};
+function groupLabel(group: ServiceGroup): string {
+  switch (group) {
+    case "databases":
+      return t("services.groups.databases");
+    case "cache":
+      return t("services.groups.cache");
+    case "storage":
+      return t("services.groups.storage");
+    case "site":
+      return t("services.groups.site");
+  }
+}
 
 /** Whether this is MongoDB, a database engine without SQL databases to list. */
 function isMongoDb(s: ServiceStatus): boolean {
@@ -219,7 +232,7 @@ export function serviceSections(services: ServiceStatus[]): ServiceSection[] {
   return order
     .map((group) => ({
       group,
-      label: GROUP_LABELS[group],
+      label: groupLabel(group),
       items: services.filter((s) => isInstalled(s) && serviceGroup(s) === group),
     }))
     .filter((section) => section.items.length > 0);
@@ -227,11 +240,20 @@ export function serviceSections(services: ServiceStatus[]): ServiceSection[] {
 
 /** The lowercase state word rows and the table show. */
 export function statusWord(state: ServiceRunState): string {
-  return state;
+  switch (state) {
+    case "running":
+      return t("services.state.running");
+    case "stopped":
+      return t("services.state.stopped");
+    case "failed":
+      return t("services.state.failed");
+  }
 }
 
 function countNoun(s: ServiceStatus, count: number): string {
-  return isS3(s) ? plural(count, "bucket", "buckets") : plural(count, "database", "databases");
+  return isS3(s)
+    ? t("services.counts.buckets", { count }, count)
+    : t("services.counts.databases", { count }, count);
 }
 
 /** A list row's second line: `running · :3308 · 16 databases`, or `6 buckets`
@@ -245,8 +267,10 @@ export function statusLine(s: ServiceStatus, dbCount: number | null): string {
 
 /** The inspector header's status: `Running · PID 56020`, `Stopped` or `Failed`. */
 export function headerStatus(s: ServiceStatus): string {
-  if (s.state === "running") return s.pid ? `Running · PID ${s.pid}` : "Running";
-  return s.state === "failed" ? "Failed" : "Stopped";
+  if (s.state === "running") {
+    return s.pid ? t("services.header.runningPid", { pid: String(s.pid) }) : t("common.running");
+  }
+  return s.state === "failed" ? t("services.header.failed") : t("common.stopped");
 }
 
 /** The linked site's address: its primary domain when the site has one set,
@@ -335,9 +359,9 @@ export function groupDatabases(
 
 /** The Databases card's footer: `Showing 12 of 22 · 214 test copies hidden`. */
 export function databasesFooter(counts: DatabaseCounts, hideCopies: boolean): string {
-  const base = `Showing ${counts.shown} of ${counts.total}`;
+  const base = t("services.databases.showing", { shown: counts.shown, total: counts.total });
   if (!hideCopies || counts.hiddenCopies === 0) return base;
-  return `${base} · ${plural(counts.hiddenCopies, "test copy", "test copies")} hidden`;
+  return `${base} · ${t("services.databases.copiesHidden", { count: counts.hiddenCopies }, counts.hiddenCopies)}`;
 }
 
 /** The database the Connect card starts on: the first that isn't a test copy. */
@@ -510,27 +534,22 @@ export function logLineTone(line: string): "error" | "plain" {
 /** The Uninstall confirm's body; `purge` is the "Also delete the stored data" choice. */
 export function purgeCopy(name: string, dbCount: number | null, purge = false): string {
   if (purge) {
-    if (dbCount === null) return `${name} stops, its binaries are removed and its stored data is deleted.`;
-    return `${name} stops, its binaries are removed and ${plural(dbCount, "database", "databases")} ${dbCount === 1 ? "is" : "are"} deleted.`;
+    if (dbCount === null) return t("services.uninstall.purgeData", { name });
+    return t("services.uninstall.purgeDatabases", { name, count: dbCount }, dbCount);
   }
-  if (dbCount === null) {
-    return `${name} stops and its binaries are removed. Your stored data stays on disk, so reinstalling picks it back up.`;
-  }
-  if (dbCount === 1) {
-    return `${name} stops and its binaries are removed. Your 1 database stays on disk, so reinstalling picks it back up.`;
-  }
-  return `${name} stops and its binaries are removed. Your ${dbCount} databases stay on disk, so reinstalling picks them back up.`;
+  if (dbCount === null) return t("services.uninstall.keepData", { name });
+  return t("services.uninstall.keepDatabases", { name, count: dbCount }, dbCount);
 }
 
 /** Instant feedback for a new bucket name: the S3 length, character and
  *  start/end rules plus no `..`. The daemon re-validates authoritatively and
  *  alone enforces the reserved prefixes, suffixes and IP-address form. */
 export function bucketNameError(name: string): string | null {
-  if (!/^[a-z0-9.-]*$/.test(name)) return "Use lowercase letters, digits, hyphens and dots only.";
-  if (name.length < 3) return "Use at least 3 characters.";
-  if (name.length > 63) return "Use at most 63 characters.";
-  if (!/^[a-z0-9]/.test(name) || !/[a-z0-9]$/.test(name)) return "Start and end with a letter or digit.";
-  if (name.includes("..")) return "Don't use two dots in a row.";
+  if (!/^[a-z0-9.-]*$/.test(name)) return t("services.buckets.nameChars");
+  if (name.length < 3) return t("services.buckets.nameShort");
+  if (name.length > 63) return t("services.buckets.nameLong");
+  if (!/^[a-z0-9]/.test(name) || !/[a-z0-9]$/.test(name)) return t("services.buckets.nameEnds");
+  if (name.includes("..")) return t("services.buckets.nameDots");
   return null;
 }
 
@@ -540,8 +559,9 @@ export function isValidBucketName(name: string): boolean {
 }
 
 /** The hint under the new-bucket field. */
-export const BUCKET_NAME_HINT =
-  "3–63 characters: lowercase letters, digits, hyphens and dots. Starts and ends with a letter or digit.";
+export function bucketNameHint(): string {
+  return t("services.buckets.nameHint");
+}
 
 const COUNT = new Intl.NumberFormat("en-US");
 
@@ -560,15 +580,15 @@ export function formatBytes(bytes: number): string {
 
 /** A bucket row's object count: `empty`, `1 object`, `1,284 objects`. */
 export function objectsLabel(n: number): string {
-  if (n === 0) return "empty";
-  return `${COUNT.format(n)} ${n === 1 ? "object" : "objects"}`;
+  if (n === 0) return t("services.buckets.empty");
+  return t("services.counts.objects", { count: COUNT.format(n) }, n);
 }
 
 /** The Buckets card's footer: `6 buckets · 5,535 objects · 4.0 GB`. */
 export function bucketsFooter(count: number, objects: number, bytes: number): string {
   return [
-    plural(count, "bucket", "buckets"),
-    `${COUNT.format(objects)} ${objects === 1 ? "object" : "objects"}`,
+    t("services.counts.buckets", { count }, count),
+    t("services.counts.objects", { count: COUNT.format(objects) }, objects),
     formatBytes(bytes),
   ].join(" · ");
 }
@@ -594,21 +614,16 @@ export function s3Env(endpoint: string, accessKey: string, secret: string | null
 }
 
 /** The Uninstall confirm's purge checkbox label for S3. */
-export const S3_PURGE_LABEL = "Also delete the stored buckets";
+export function s3PurgeLabel(): string {
+  return t("services.uninstall.s3PurgeLabel");
+}
 
 /** The Uninstall confirm's body for S3; `purge` deletes the buckets and keys. */
 export function s3UninstallCopy(bucketCount: number | null, purge: boolean): string {
   if (purge) {
-    if (bucketCount === null) {
-      return "The gateway stops, its binary is removed, and your buckets and access keys are deleted. Reinstalling generates new keys.";
-    }
-    return `The gateway stops, its binary is removed, and your ${plural(bucketCount, "bucket", "buckets")} and access keys are deleted. Reinstalling generates new keys.`;
+    if (bucketCount === null) return t("services.uninstall.s3PurgeAll");
+    return t("services.uninstall.s3PurgeBuckets", { count: bucketCount }, bucketCount);
   }
-  if (bucketCount === null) {
-    return "The gateway stops and its binary is removed. Your buckets stay on disk as plain folders, so reinstalling picks them back up.";
-  }
-  if (bucketCount === 1) {
-    return "The gateway stops and its binary is removed. Your 1 bucket stays on disk as a plain folder, so reinstalling picks it back up.";
-  }
-  return `The gateway stops and its binary is removed. Your ${bucketCount} buckets stay on disk as plain folders, so reinstalling picks them back up.`;
+  if (bucketCount === null) return t("services.uninstall.s3KeepAll");
+  return t("services.uninstall.s3KeepBuckets", { count: bucketCount }, bucketCount);
 }

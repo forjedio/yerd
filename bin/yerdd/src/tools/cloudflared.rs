@@ -18,6 +18,8 @@
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
@@ -187,12 +189,16 @@ pub(crate) async fn latest(dl: &dyn Downloader) -> Result<String, CloudflaredIns
 pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let (os, arch) = current_os_arch().map_err(|_| CloudflaredInstallError::UnsupportedHost)?;
     let (asset_name, is_tgz) = host_asset(os, arch);
 
-    note(progress, "Fetching cloudflared release info…");
+    note(
+        progress,
+        tr!(lang, "daemon-tools-fetching-release", tool = "cloudflared"),
+    );
     let meta = dl
         .download(LATEST_RELEASE_API)
         .await
@@ -213,7 +219,14 @@ pub async fn install(
         );
     }
 
-    note(progress, format!("Downloading {asset_name}…"));
+    note(
+        progress,
+        tr!(
+            lang,
+            "daemon-tools-downloading",
+            asset = asset_name.as_str()
+        ),
+    );
     let bytes = dl
         .download(&asset.browser_download_url)
         .await
@@ -227,7 +240,7 @@ pub async fn install(
     )?;
 
     let binary = if is_tgz {
-        note(progress, "Extracting…");
+        note(progress, tr!(lang, "daemon-tools-extracting"));
         extract_cloudflared_from_tgz(&bytes)?
     } else {
         bytes
@@ -238,7 +251,12 @@ pub async fn install(
     })?;
     note(
         progress,
-        format!("Installed cloudflared {}", release.tag_name),
+        tr!(
+            lang,
+            "daemon-tools-installed-version",
+            tool = "cloudflared",
+            version = release.tag_name.as_str()
+        ),
     );
     tracing::info!(version = %release.tag_name, "installed cloudflared");
     Ok(())
@@ -570,7 +588,9 @@ mod tests {
         let mut dl = UrlDl::default().with(LATEST_RELEASE_API, &json.to_string());
         dl.0.insert(url, served);
 
-        install(&dirs, &dl, None).await.unwrap();
+        install(&dirs, &dl, yerd_core::Language::En, None)
+            .await
+            .unwrap();
 
         assert_eq!(std::fs::read(binary_path(&dirs)).unwrap(), body);
         assert_eq!(

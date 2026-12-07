@@ -36,15 +36,15 @@ const logBox = useAutoScroll(() => props.lines.length);
       v-for="(l, i) in lines"
       :key="i"
       :class="['block', phase === 'running' && i === lines.length - 1 && 'text-brand']"
-    >{{ l }}</span></template><template v-else>Starting…</template></pre>
+    >{{ l }}</span></template><template v-else>{{ $t("tooling.starting") }}</template></pre>
     <p v-if="phase === 'running'" class="mt-2.5 text-xs text-faint">
-      You can close this window; the install keeps running in the background.
+      {{ $t("node.log.closeHint") }}
     </p>
 
     <template #footer>
       <Spinner v-if="phase === 'running'" class="size-4 text-brand" />
       <Button @click="emit('update:open', false)">
-        {{ phase === "running" ? "Hide" : "Done" }}
+        {{ phase === "running" ? $t("node.log.hide") : $t("common.done") }}
       </Button>
     </template>
   </DialogFrame>

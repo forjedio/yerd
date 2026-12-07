@@ -45,13 +45,13 @@ const emit = defineEmits<{ retry: [] }>();
   >
     <AlertTriangle class="size-7 text-destructive" />
     <div>
-      <p class="text-sm font-medium">Couldn't load this</p>
+      <p class="text-sm font-medium">{{ $t("ui.asyncState.failed") }}</p>
       <p class="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
         {{ error }}
       </p>
     </div>
     <Button variant="outline" size="sm" @click="emit('retry')">
-      <RefreshCw class="size-4" /> Try again
+      <RefreshCw class="size-4" /> {{ $t("ui.asyncState.tryAgain") }}
     </Button>
   </div>
 

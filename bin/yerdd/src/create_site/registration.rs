@@ -9,6 +9,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{CreateSiteSpec, Request, Response};
 
 use crate::state::DaemonState;
@@ -25,6 +27,7 @@ pub(super) async fn register(
     let parent_canon = tokio::fs::canonicalize(parent_dir)
         .await
         .unwrap_or_else(|_| parent_dir.to_path_buf());
+    let lang = state.lang();
     let (is_parked, default_php) = {
         let cfg = state.config.lock().await;
         let parked = cfg
@@ -36,6 +39,7 @@ pub(super) async fn register(
 
     if is_parked {
         mutate_ok(
+            lang,
             crate::ipc_server::handle_mutation(
                 Request::Park {
                     path: parent_dir.to_path_buf(),
@@ -46,6 +50,7 @@ pub(super) async fn register(
         )?;
     } else {
         mutate_ok(
+            lang,
             crate::ipc_server::handle_mutation(
                 Request::Link {
                     name: name.to_owned(),
@@ -59,6 +64,7 @@ pub(super) async fn register(
 
     if spec.php != default_php {
         mutate_ok(
+            lang,
             crate::ipc_server::handle_mutation(
                 Request::SetPhp {
                     name: name.to_owned(),
@@ -71,6 +77,7 @@ pub(super) async fn register(
     }
     if spec.secure {
         mutate_ok(
+            lang,
             crate::ipc_server::handle_mutation(
                 Request::SetSecure {
                     name: name.to_owned(),
@@ -85,11 +92,15 @@ pub(super) async fn register(
 }
 
 /// Map a mutation `Response` to `Result`.
-pub(super) fn mutate_ok(resp: Response) -> Result<(), String> {
+pub(super) fn mutate_ok(lang: Language, resp: Response) -> Result<(), String> {
     match resp {
         Response::Ok => Ok(()),
         Response::Error { message, .. } => Err(message),
-        other => Err(format!("unexpected response: {other:?}")),
+        other => Err(tr!(
+            lang,
+            "daemon-create-unexpected-response",
+            response = format!("{other:?}")
+        )),
     }
 }
 
@@ -101,17 +112,23 @@ mod tests {
 
     #[test]
     fn mutate_ok_maps_responses() {
-        assert!(mutate_ok(Response::Ok).is_ok());
+        assert!(mutate_ok(Language::En, Response::Ok).is_ok());
         assert_eq!(
-            mutate_ok(Response::Error {
-                code: ErrorCode::Internal,
-                message: "boom".to_owned(),
-            }),
+            mutate_ok(
+                Language::En,
+                Response::Error {
+                    code: ErrorCode::Internal,
+                    message: "boom".to_owned(),
+                }
+            ),
             Err("boom".to_owned())
         );
-        assert!(mutate_ok(Response::JobStarted {
-            job_id: "j1".to_owned()
-        })
+        assert!(mutate_ok(
+            Language::En,
+            Response::JobStarted {
+                job_id: "j1".to_owned()
+            }
+        )
         .is_err());
     }
 }

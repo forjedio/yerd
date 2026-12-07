@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Pencil, Plus, Trash2 } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import HeaderDialog from "@/components/sites/HeaderDialog.vue";
 import Button from "@/components/ui/Button.vue";
@@ -25,6 +26,7 @@ const props = defineProps<{
   proxy?: boolean;
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 const headers = ref<ResponseHeaderEntry[]>([]);
@@ -47,7 +49,7 @@ async function reload(): Promise<void> {
     const next = await listResponseHeaders();
     if (id === reloadId) headers.value = next;
   } catch (e) {
-    if (id === reloadId) toast.error("Could not load response headers", (e as IpcError).message);
+    if (id === reloadId) toast.error(t("sites.headers.loadFailed"), (e as IpcError).message);
   } finally {
     if (id === reloadId) loading.value = false;
   }
@@ -86,7 +88,7 @@ async function run(key: string, fn: () => Promise<void>, ok: string): Promise<bo
     toast.success(ok);
     return true;
   } catch (e) {
-    toast.error("Header change failed", (e as IpcError).message);
+    toast.error(t("sites.headers.changeFailed"), (e as IpcError).message);
     return false;
   } finally {
     busy.value = null;
@@ -104,14 +106,14 @@ async function submit(name: string, value: string): Promise<void> {
           await setResponseHeader(site, name, value);
           if (old.name.toLowerCase() !== name.toLowerCase()) await removeResponseHeader(site, old.name);
         },
-        `Updated ${name}`,
+        t("sites.headers.updated", { name }),
       )
-    : await run("add", () => setResponseHeader(site, name, value), `Set ${name}`);
+    : await run("add", () => setResponseHeader(site, name, value), t("sites.headers.set", { name }));
   if (done) dialogOpen.value = false;
 }
 
 function remove(name: string): void {
-  void run(`remove:${name}`, () => removeResponseHeader(props.site.name, name), `Removed ${name}`);
+  void run(`remove:${name}`, () => removeResponseHeader(props.site.name, name), t("sites.headers.removed", { name }));
 }
 
 function rowBusy(name: string): boolean {
@@ -121,7 +123,7 @@ function rowBusy(name: string): boolean {
 
 <template>
   <section>
-    <h3 :class="['mb-2 px-1', SECTION_LABEL]">Response headers</h3>
+    <h3 :class="['mb-2 px-1', SECTION_LABEL]">{{ $t("sites.headers.heading") }}</h3>
     <div :class="['divide-y overflow-hidden', CARD]" data-testid="headers-card">
       <div v-if="loading && siteHeaders.length === 0" class="flex h-11 items-center justify-center">
         <Spinner class="size-4" />
@@ -145,8 +147,8 @@ function rowBusy(name: string): boolean {
             size="icon"
             class="h-7 w-7"
             :disabled="busy !== null"
-            :aria-label="`Edit header ${h.name}`"
-            title="Edit header"
+            :aria-label="$t('sites.headers.editLabel', { name: h.name })"
+            :title="$t('sites.headers.edit')"
             @click="openEdit(h)"
           >
             <Pencil class="size-3.5" />
@@ -156,8 +158,8 @@ function rowBusy(name: string): boolean {
             size="icon"
             class="h-7 w-7 hover:text-destructive"
             :disabled="busy !== null"
-            :aria-label="`Remove header ${h.name}`"
-            title="Remove header"
+            :aria-label="$t('sites.headers.removeLabel', { name: h.name })"
+            :title="$t('sites.headers.remove')"
             @click="remove(h.name)"
           >
             <Trash2 class="size-3.5" />
@@ -170,7 +172,7 @@ function rowBusy(name: string): boolean {
         :disabled="busy !== null"
         @click="openAdd"
       >
-        <Plus class="size-3.5" aria-hidden="true" /> Add header
+        <Plus class="size-3.5" aria-hidden="true" /> {{ $t("sites.headers.add") }}
       </button>
     </div>
 

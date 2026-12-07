@@ -23,6 +23,7 @@ use yerd_core::network::{
     child_env_plan as plan_for, from_env_lookup, render_env_file, resolve, scrub, ChildEnvPlan,
     ProxyUrl, ResolveInput, ResolvedProxy, SystemProxy,
 };
+use yerd_i18n::tr;
 use yerd_php::{DownloadError, Downloader};
 use yerd_platform::SystemProxySource;
 
@@ -580,14 +581,26 @@ pub async fn set_settings(
         if let Some(submitted) = for_http {
             match yerd_core::network::merge_submitted(&submitted, new.network.http_proxy.as_ref()) {
                 Ok(url) => new.network.http_proxy = url,
-                Err(e) => return invalid(format!("HTTP proxy: {e}")),
+                Err(e) => {
+                    return invalid(tr!(
+                        state.lang(),
+                        "daemon-network-http-proxy-invalid",
+                        error = e.to_string()
+                    ))
+                }
             }
         }
         if let Some(submitted) = for_https {
             match yerd_core::network::merge_submitted(&submitted, new.network.https_proxy.as_ref())
             {
                 Ok(url) => new.network.https_proxy = url,
-                Err(e) => return invalid(format!("HTTPS proxy: {e}")),
+                Err(e) => {
+                    return invalid(tr!(
+                        state.lang(),
+                        "daemon-network-https-proxy-invalid",
+                        error = e.to_string()
+                    ))
+                }
             }
         }
         if let Some(entries) = no_proxy {
@@ -598,7 +611,11 @@ pub async fn set_settings(
             return invalid(e.to_string());
         }
         if let Err(e) = new.save(&state.config_path) {
-            return crate::ipc_server::internal(format!("config save failed: {e}"));
+            return crate::ipc_server::internal(tr!(
+                state.lang(),
+                "daemon-ipc-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *guard = new;
     }
@@ -647,7 +664,13 @@ async fn test_network_with(state: &DaemonState, url: &str) -> yerd_ipc::Response
         },
     };
     match build_client(&resolved) {
-        Err(e) => result.error = Some(format!("{INVALID_CONFIG_PREFIX}: {e}")),
+        Err(e) => {
+            result.error = Some(tr!(
+                state.lang(),
+                "daemon-network-config-invalid",
+                error = e.as_str()
+            ));
+        }
         Ok(client) => match client.get(url).timeout(TEST_TIMEOUT).send().await {
             Ok(resp) => {
                 result.status = Some(resp.status().as_u16());

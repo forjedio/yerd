@@ -1,4 +1,5 @@
 import type { Tone } from "@/components/StatusPill.vue";
+import { t } from "@/i18n";
 import type {
   ProcessKind,
   ProcessMode,
@@ -9,32 +10,67 @@ import type {
   StopSignal,
 } from "@/ipc/types";
 
-/** How the site inspector labels and colours a site's warm-up phase. */
-export const PHASE_DISPLAY: Record<SiteProcessPhase, { label: string; tone: Tone }> = {
-  cold: { label: "Stopped", tone: "muted" },
-  warming_up: { label: "Starting", tone: "warn" },
-  ready: { label: "Running", tone: "ok" },
-  failed: { label: "Failed", tone: "bad" },
-  stopping: { label: "Stopping", tone: "warn" },
+/** A run state's label in the current language. */
+function stateLabel(state: ProcessRunState): string {
+  switch (state) {
+    case "stopped":
+      return t("sites.processes.state.stopped");
+    case "starting":
+      return t("sites.processes.state.starting");
+    case "running":
+      return t("sites.processes.state.running");
+    case "exited":
+      return t("sites.processes.state.exited");
+    case "failed":
+      return t("sites.processes.state.failed");
+    case "stopping":
+      return t("sites.processes.state.stopping");
+  }
+}
+
+const PHASE_STATE: Record<SiteProcessPhase, ProcessRunState> = {
+  cold: "stopped",
+  warming_up: "starting",
+  ready: "running",
+  failed: "failed",
+  stopping: "stopping",
 };
+
+const STATE_TONE: Record<ProcessRunState, Tone> = {
+  stopped: "muted",
+  starting: "warn",
+  running: "ok",
+  exited: "muted",
+  failed: "bad",
+  stopping: "warn",
+};
+
+/** How the site inspector labels and colours a site's warm-up phase. */
+export function phaseDisplay(phase: SiteProcessPhase): { label: string; tone: Tone } {
+  return stateDisplay(PHASE_STATE[phase]);
+}
 
 /** How a process row labels and colours its run state. */
-export const STATE_DISPLAY: Record<ProcessRunState, { label: string; tone: Tone }> = {
-  stopped: { label: "Stopped", tone: "muted" },
-  starting: { label: "Starting", tone: "warn" },
-  running: { label: "Running", tone: "ok" },
-  exited: { label: "Exited", tone: "muted" },
-  failed: { label: "Failed", tone: "bad" },
-  stopping: { label: "Stopping", tone: "warn" },
-};
+export function stateDisplay(state: ProcessRunState): { label: string; tone: Tone } {
+  return { label: stateLabel(state), tone: STATE_TONE[state] };
+}
 
-export const KIND_LABELS: Record<ProcessKind, string> = { daemon: "Daemon", run: "Run once" };
+/** A process kind's label in the current language. */
+export function kindLabel(kind: ProcessKind): string {
+  return kind === "run" ? t("sites.processes.kind.run") : t("sites.processes.kind.daemon");
+}
 
-export const MODE_LABELS: Record<ProcessMode, string> = {
-  on_request: "On request",
-  always: "Always",
-  manual: "Manual",
-};
+/** A start mode's label in the current language. */
+export function modeLabel(mode: ProcessMode): string {
+  switch (mode) {
+    case "on_request":
+      return t("sites.processes.mode.onRequest");
+    case "always":
+      return t("sites.processes.mode.always");
+    case "manual":
+      return t("sites.processes.mode.manual");
+  }
+}
 
 export const SIGNAL_LABELS: Record<StopSignal, string> = {
   term: "SIGTERM",
@@ -60,9 +96,9 @@ export function readinessParts(readiness: Readiness | undefined): { kind: Readin
 
 /** A whole number from `text` within `[min, max]`, or null. */
 export function wholeNumber(text: string, min = 1, max = 4294967295): number | null {
-  const t = text.trim();
-  if (!/^\d+$/.test(t)) return null;
-  const n = Number(t);
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const n = Number(trimmed);
   return n >= min && n <= max ? n : null;
 }
 
@@ -88,16 +124,22 @@ export function readinessFrom(kind: ReadinessKind, value: string): Readiness | u
 /** A short description of a readiness check for a process row. */
 export function readinessLabel(readiness: Readiness | undefined): string | null {
   if (!readiness) return null;
-  if ("tcp" in readiness) return `port ${readiness.tcp}`;
-  if ("file" in readiness) return `file ${readiness.file}`;
-  return `after ${readiness.delay}s`;
+  if ("tcp" in readiness) return t("sites.processes.readiness.port", { port: readiness.tcp });
+  if ("file" in readiness) return t("sites.processes.readiness.file", { file: readiness.file });
+  return t("sites.processes.readiness.after", { secs: readiness.delay });
 }
 
 /** A common process the add dialog offers as a starting point. */
 export interface ProcessPreset {
   id: string;
-  label: string;
+  /** A product name shown verbatim, or a function giving the translated label. */
+  label: string | (() => string);
   spec: SiteProcessSpec;
+}
+
+/** A preset's display label in the current language. */
+export function presetLabel(preset: ProcessPreset): string {
+  return typeof preset.label === "function" ? preset.label() : preset.label;
 }
 
 /**
@@ -111,7 +153,7 @@ export interface ProcessPreset {
  * rather than killing a job part way through. An idle worker still exits at
  * once.
  */
-function preset(id: string, label: string, command: string, extra: Partial<SiteProcessSpec> = {}): ProcessPreset {
+function preset(id: string, label: ProcessPreset["label"], command: string, extra: Partial<SiteProcessSpec> = {}): ProcessPreset {
   return {
     id,
     label,
@@ -125,8 +167,8 @@ export const QUEUE_STOP_GRACE_SECS = 70;
 export const PROCESS_PRESETS: readonly ProcessPreset[] = [
   preset("vite", "Vite", "npm run dev", { readiness: { file: "public/hot" } }),
   preset("horizon", "Horizon", "php artisan horizon", { stop_grace_secs: QUEUE_STOP_GRACE_SECS }),
-  preset("queue", "Queue worker", "php artisan queue:work", { stop_grace_secs: QUEUE_STOP_GRACE_SECS }),
-  preset("schedule", "Scheduler", "php artisan schedule:work"),
+  preset("queue", () => t("sites.processes.presets.queue"), "php artisan queue:work", { stop_grace_secs: QUEUE_STOP_GRACE_SECS }),
+  preset("schedule", () => t("sites.processes.presets.scheduler"), "php artisan schedule:work"),
   preset("reverb", "Reverb", "php artisan reverb:start"),
-  preset("migrate", "Migrations", "php artisan migrate --force", { kind: "run" }),
+  preset("migrate", () => t("sites.processes.presets.migrations"), "php artisan migrate --force", { kind: "run" }),
 ];

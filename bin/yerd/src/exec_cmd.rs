@@ -128,15 +128,16 @@ pub fn select_php(
     if let Some(name) = site {
         return match site_scope_by_name(dirs, name) {
             Ok(scope) => Ok(PhpSelection::Site(scope)),
-            Err(NamedScopeError::NotFound) => Err(SelectError::usage(format!(
-                "no site named '{name}' — run `yerd sites` to see the registered sites"
+            Err(NamedScopeError::NotFound) => Err(SelectError::usage(crate::t!(
+                "cli-shims-exec-no-site",
+                name = name
             ))),
             Err(NamedScopeError::PhpMissing { php_version }) => Err(SelectError::usage(
                 missing_php_message(&php_version.to_string()),
             )),
-            Err(NamedScopeError::DaemonUnavailable) => Err(SelectError::daemon(
-                "cannot reach the yerd daemon to look up that site — is it running?".to_owned(),
-            )),
+            Err(NamedScopeError::DaemonUnavailable) => Err(SelectError::daemon(crate::t!(
+                "cli-shims-exec-daemon-unreachable"
+            ))),
         };
     }
 
@@ -168,10 +169,7 @@ pub fn select_php(
 /// The "pinned version isn't installed" message, worded exactly as the `wp`
 /// shim's so the two paths read identically.
 fn missing_php_message(version: &str) -> String {
-    format!(
-        "this site is pinned to PHP {version}, which is not installed — run \
-         `yerd install php {version}`"
-    )
+    crate::t!("cli-shims-exec-pinned-php-missing", version = version)
 }
 
 /// Resolve dirs and PHP the way both entry points need to.
@@ -183,7 +181,7 @@ fn missing_php_message(version: &str) -> String {
 /// applier is.
 async fn resolve(site: Option<&str>) -> Result<(PlatformDirs, PhpSelection), SelectError> {
     let dirs = ActivePaths::new().resolve().map_err(|e| SelectError {
-        message: format!("cannot resolve yerd directories: {e}"),
+        message: crate::t!("cli-shims-dirs-unresolved", error = e.to_string()),
         code: 74,
     })?;
     let owned_site = site.map(ToOwned::to_owned);
@@ -194,7 +192,7 @@ async fn resolve(site: Option<&str>) -> Result<(PlatformDirs, PhpSelection), Sel
     })
     .await
     .map_err(|e| SelectError {
-        message: format!("php resolution task failed: {e}"),
+        message: crate::t!("cli-shims-exec-resolution-failed", error = e.to_string()),
         code: 74,
     })??;
     Ok((dirs, selection))
@@ -233,14 +231,19 @@ pub async fn run_exec(tool: ExecTool, site: Option<&str>, args: &[OsString]) -> 
 
     let err = cmd.exec();
     if err.kind() == std::io::ErrorKind::NotFound {
-        return SelectError::usage(format!(
-            "PHP binary not found at {} ({err}) — reinstall with `yerd install php`",
-            php_bin.display()
+        return SelectError::usage(crate::t!(
+            "cli-shims-php-binary-missing",
+            path = php_bin.display().to_string(),
+            error = err.to_string()
         ))
         .report();
     }
     SelectError {
-        message: format!("failed to exec {}: {err}", php_bin.display()),
+        message: crate::t!(
+            "cli-shims-exec-failed",
+            path = php_bin.display().to_string(),
+            error = err.to_string()
+        ),
         code: 74,
     }
     .report()

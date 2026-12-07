@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { Site, StatusReport } from "@/ipc/types";
 
 /** The minimal site shape the URL helpers need - satisfied by a full `Site` and
@@ -103,6 +104,6 @@ export function wpAdminLoginUrl(
 export function openTitle(s: SiteLike, report: StatusReport | null | undefined): string {
   const url = siteUrl(s, report);
   return isUnbound(report)
-    ? `Open ${url} - served over http://localhost (forced-HTTPS sites may not load)`
-    : `Open ${url}`;
+    ? t("sites.lib.openUnbound", { url })
+    : t("sites.lib.openUrl", { url });
 }

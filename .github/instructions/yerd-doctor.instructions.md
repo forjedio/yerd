@@ -6,8 +6,9 @@ applyTo: "crates/yerd-doctor/**/*.rs"
 
 Pure diagnosis and fix-planning for `yerd doctor`.
 
-**Layer:** strictly pure and runtime-free. Depends only on `yerd-core` and
-`yerd-ipc` types. Crate root carries `#![forbid(unsafe_code)]`.
+**Layer:** strictly pure and runtime-free. Depends only on `yerd-core`,
+`yerd-ipc` types and the pure `yerd-i18n` catalogs. Crate root carries
+`#![forbid(unsafe_code)]`.
 
 ## Owns
 

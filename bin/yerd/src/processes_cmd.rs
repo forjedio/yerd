@@ -63,9 +63,12 @@ pub fn parse_count(s: &str) -> Result<OrDefault<u32>, String> {
         return Ok(OrDefault::Default);
     }
     match s.trim().parse::<u32>() {
-        Ok(0) => Err("must be greater than zero".to_owned()),
+        Ok(0) => Err(crate::t!("cli-commands-processes-must-be-positive")),
         Ok(n) => Ok(OrDefault::Value(n)),
-        Err(_) => Err(format!("{s:?} is not a whole number or `default`")),
+        Err(_) => Err(crate::t!(
+            "cli-commands-processes-not-a-count",
+            value = format!("{s:?}")
+        )),
     }
 }
 
@@ -75,7 +78,10 @@ pub fn parse_switch(s: &str) -> Result<OrDefault<bool>, String> {
         "on" | "true" | "yes" => Ok(OrDefault::Value(true)),
         "off" | "false" | "no" => Ok(OrDefault::Value(false)),
         "default" => Ok(OrDefault::Default),
-        _ => Err(format!("{s:?} is not on, off or default")),
+        _ => Err(crate::t!(
+            "cli-commands-processes-not-a-switch",
+            value = format!("{s:?}")
+        )),
     }
 }
 
@@ -86,20 +92,35 @@ pub fn parse_ready(s: &str) -> Result<OrDefault<Readiness>, String> {
     if is_default_keyword(s) {
         return Ok(OrDefault::Default);
     }
-    let usage = || format!("{s:?} is not tcp:<port>, file:<path>, delay:<secs> or default");
+    let usage = || {
+        crate::t!(
+            "cli-commands-processes-not-a-readiness",
+            value = format!("{s:?}")
+        )
+    };
     let (kind, rest) = s.split_once(':').ok_or_else(usage)?;
     let readiness = match kind.trim().to_ascii_lowercase().as_str() {
         "tcp" => match rest.trim().parse::<u16>() {
-            Ok(0) => return Err("tcp port must be greater than zero".to_owned()),
+            Ok(0) => return Err(crate::t!("cli-commands-processes-tcp-port-zero")),
             Ok(port) => Readiness::Tcp(port),
-            Err(_) => return Err(format!("{rest:?} is not a TCP port")),
+            Err(_) => {
+                return Err(crate::t!(
+                    "cli-commands-processes-not-a-tcp-port",
+                    value = format!("{rest:?}")
+                ))
+            }
         },
         "file" if !rest.trim().is_empty() => Readiness::File(rest.trim().to_owned()),
-        "file" => return Err("file: needs a path".to_owned()),
+        "file" => return Err(crate::t!("cli-commands-processes-file-needs-path")),
         "delay" => match rest.trim().parse::<u32>() {
-            Ok(0) => return Err("delay must be greater than zero".to_owned()),
+            Ok(0) => return Err(crate::t!("cli-commands-processes-delay-zero")),
             Ok(secs) => Readiness::Delay(secs),
-            Err(_) => return Err(format!("{rest:?} is not a number of seconds")),
+            Err(_) => {
+                return Err(crate::t!(
+                    "cli-commands-processes-not-seconds",
+                    value = format!("{rest:?}")
+                ))
+            }
         },
         _ => return Err(usage()),
     };
@@ -109,7 +130,12 @@ pub fn parse_ready(s: &str) -> Result<OrDefault<Readiness>, String> {
 /// Parses a stop signal: `term`, `int` or `quit`, in any case, with an
 /// optional `SIG` prefix.
 pub fn parse_stop_signal(s: &str) -> Result<StopSignal, String> {
-    StopSignal::from_str(s).map_err(|_| format!("{s:?} is not term, int or quit"))
+    StopSignal::from_str(s).map_err(|_| {
+        crate::t!(
+            "cli-commands-processes-not-a-signal",
+            value = format!("{s:?}")
+        )
+    })
 }
 
 /// Parses a `--reset` value: `all` or one defaults field (`idle_minutes` or
@@ -125,7 +151,11 @@ pub fn parse_reset(s: &str) -> Result<ResetArg, String> {
                 .iter()
                 .map(|f| f.as_str())
                 .collect();
-            format!("{s:?} is not one of: {}", fields.join(", "))
+            crate::t!(
+                "cli-commands-processes-not-a-field",
+                value = format!("{s:?}"),
+                fields = fields.join(", ")
+            )
         })
 }
 
@@ -200,10 +230,9 @@ pub fn processes_request(action: &ProcessesAction) -> Result<Request, ClientErro
                 && !*no_cwd
                 && *options == ProcessOptions::default()
             {
-                return Err(ClientError::Usage(
-                    "nothing to change: pass at least one flag (see yerd processes edit --help)"
-                        .to_owned(),
-                ));
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-commands-processes-nothing-to-change"
+                )));
             }
             Request::ListSiteProcesses
         }
@@ -333,7 +362,13 @@ fn validate_process_name(name: &str) -> Result<(), ClientError> {
         None,
     )
     .map(|_| ())
-    .map_err(|e| ClientError::Usage(format!("invalid process name {name:?}: {e}")))
+    .map_err(|e| {
+        ClientError::Usage(crate::t!(
+            "cli-commands-processes-invalid-name",
+            name = format!("{name:?}"),
+            error = e.to_string()
+        ))
+    })
 }
 
 /// Checks a whole definition with the daemon's own rules.
@@ -349,7 +384,12 @@ fn validate_spec(spec: &SiteProcessSpec) -> Result<(), ClientError> {
         spec.stop_grace_secs,
     )
     .map(|_| ())
-    .map_err(|e| ClientError::Usage(format!("invalid process: {e}")))
+    .map_err(|e| {
+        ClientError::Usage(crate::t!(
+            "cli-commands-processes-invalid-process",
+            error = e.to_string()
+        ))
+    })
 }
 
 fn kind_of(arg: ProcessKindArg) -> ProcessKind {
@@ -450,13 +490,20 @@ pub fn edit_request(
         .and_then(|entry| entry.processes.iter().find(|p| p.spec.name == name))
         .ok_or_else(|| Rendered {
             stdout: String::new(),
-            stderr: format!("error (NotFound): site {site_lc} has no process named {name}"),
+            stderr: format!(
+                "error (NotFound): {}",
+                crate::t!(
+                    "cli-commands-processes-no-such-process",
+                    site = &site_lc,
+                    name = name
+                )
+            ),
             code: 1,
         })?;
     let process = merge_edit(&current.spec, flags);
     validate_spec(&process).map_err(|e| Rendered {
         stdout: String::new(),
-        stderr: format!("yerd: {e}"),
+        stderr: format!("yerd: {}", e.user_message()),
         code: 2,
     })?;
     Ok(Request::UpdateSiteProcess {
@@ -507,8 +554,11 @@ pub fn format_site_processes(sites: &[SiteProcessesEntry], filter: Option<&str>)
     let selected = select_sites(sites, filter);
     if selected.is_empty() {
         return match filter {
-            Some(site) => format!("no processes configured for {}", site.to_ascii_lowercase()),
-            None => "no processes configured".to_owned(),
+            Some(site) => crate::t!(
+                "cli-commands-processes-none-for-site",
+                site = site.to_ascii_lowercase()
+            ),
+            None => crate::t!("cli-commands-processes-none"),
         };
     }
     let mut out = String::new();
@@ -521,37 +571,60 @@ pub fn format_site_processes(sites: &[SiteProcessesEntry], filter: Option<&str>)
     out.trim_end().to_owned()
 }
 
-fn origin_label<T>(override_value: Option<T>) -> &'static str {
+fn origin_label<T>(override_value: Option<T>) -> String {
     if override_value.is_some() {
-        "site"
+        crate::t!("cli-commands-processes-origin-site")
     } else {
-        "default"
+        crate::t!("cli-commands-processes-origin-default")
     }
 }
 
 fn format_site(out: &mut String, entry: &SiteProcessesEntry) {
+    let wake = if entry.wake_on_shared {
+        crate::t!("cli-commands-processes-on")
+    } else {
+        crate::t!("cli-commands-processes-off")
+    };
     let _ = writeln!(
         out,
-        "{}: {}, idle timeout {} min ({}), tunnel/LAN wake {} ({})",
-        entry.site,
-        phase_label(entry.phase),
-        entry.idle_timeout_minutes,
-        origin_label(entry.idle_timeout_override),
-        if entry.wake_on_shared { "on" } else { "off" },
-        origin_label(entry.wake_on_shared_override),
+        "{}",
+        crate::t!(
+            "cli-commands-processes-site-header",
+            site = &entry.site,
+            phase = phase_label(entry.phase),
+            minutes = entry.idle_timeout_minutes.to_string(),
+            idle_origin = origin_label(entry.idle_timeout_override),
+            wake = wake,
+            wake_origin = origin_label(entry.wake_on_shared_override)
+        )
     );
     if let Some(error) = entry
         .last_error
         .as_ref()
         .filter(|_| entry.phase == SiteProcessPhase::Failed)
     {
-        let _ = writeln!(out, "  error: {error}");
+        let _ = writeln!(
+            out,
+            "  {}",
+            crate::t!("cli-commands-processes-error", error = error)
+        );
     }
     if entry.processes.is_empty() {
-        let _ = writeln!(out, "  no processes defined");
+        let _ = writeln!(
+            out,
+            "  {}",
+            crate::t!("cli-commands-processes-none-defined")
+        );
         return;
     }
-    let header = ["NAME", "KIND", "MODE", "STATE", "PID", "COMMAND"];
+    let header = [
+        crate::t!("cli-commands-processes-col-name"),
+        crate::t!("cli-commands-processes-col-kind"),
+        crate::t!("cli-commands-processes-col-mode"),
+        crate::t!("cli-commands-processes-col-state"),
+        crate::t!("cli-commands-processes-col-pid"),
+        crate::t!("cli-commands-processes-col-command"),
+    ];
     let rows: Vec<[String; 6]> = entry
         .processes
         .iter()
@@ -560,20 +633,19 @@ fn format_site(out: &mut String, entry: &SiteProcessesEntry) {
                 p.spec.name.clone(),
                 p.spec.kind.as_str().to_owned(),
                 p.spec.mode.as_str().to_owned(),
-                state_label(p.state).to_owned(),
+                state_label(p.state),
                 p.pid.map_or_else(|| "-".to_owned(), |pid| pid.to_string()),
                 p.spec.command.clone(),
             ]
         })
         .collect();
-    let mut widths = header.map(str::len);
+    let mut widths = header.clone().map(|h| h.chars().count());
     for row in &rows {
         for (width, cell) in widths.iter_mut().zip(row.iter()) {
             *width = (*width).max(cell.chars().count());
         }
     }
-    let header_cells = header.map(str::to_owned);
-    write_row(out, &header_cells, &widths);
+    write_row(out, &header, &widths);
     for (row, process) in rows.iter().zip(entry.processes.iter()) {
         write_row(out, row, &widths);
         let details = process_details(process);
@@ -581,7 +653,11 @@ fn format_site(out: &mut String, entry: &SiteProcessesEntry) {
             let _ = writeln!(out, "    {}", details.join(", "));
         }
         if let Some(error) = &process.last_error {
-            let _ = writeln!(out, "    error: {error}");
+            let _ = writeln!(
+                out,
+                "    {}",
+                crate::t!("cli-commands-processes-error", error = error)
+            );
         }
     }
 }
@@ -602,23 +678,32 @@ fn write_row(out: &mut String, cells: &[String; 6], widths: &[usize; 6]) {
 fn process_details(p: &yerd_ipc::SiteProcessStatus) -> Vec<String> {
     let mut details = Vec::new();
     if let Some(ready) = &p.spec.readiness {
-        details.push(format!("ready: {}", format_ready(ready)));
+        details.push(crate::t!(
+            "cli-commands-processes-detail-ready",
+            ready = format_ready(ready)
+        ));
     }
     if let Some(cwd) = &p.spec.cwd {
-        details.push(format!("cwd: {cwd}"));
+        details.push(crate::t!("cli-commands-processes-detail-cwd", cwd = cwd));
     }
     if p.spec.stop_signal != StopSignal::default() || p.spec.stop_grace_secs.is_some() {
-        details.push(format!(
-            "stop: {} then kill after {} s",
-            p.spec.stop_signal.as_str(),
-            p.stop_grace_secs
+        details.push(crate::t!(
+            "cli-commands-processes-detail-stop",
+            signal = p.spec.stop_signal.as_str(),
+            secs = p.stop_grace_secs.to_string()
         ));
     }
     if p.restarts > 0 {
-        details.push(format!("restarts: {}", p.restarts));
+        details.push(crate::t!(
+            "cli-commands-processes-detail-restarts",
+            count = p.restarts.to_string()
+        ));
     }
     if let Some(code) = p.exit_code {
-        details.push(format!("exit code: {code}"));
+        details.push(crate::t!(
+            "cli-commands-processes-detail-exit-code",
+            code = code.to_string()
+        ));
     }
     details
 }
@@ -633,24 +718,24 @@ pub fn format_ready(ready: &Readiness) -> String {
     }
 }
 
-fn phase_label(phase: SiteProcessPhase) -> &'static str {
+fn phase_label(phase: SiteProcessPhase) -> String {
     match phase {
-        SiteProcessPhase::Cold => "cold",
-        SiteProcessPhase::WarmingUp => "warming up",
-        SiteProcessPhase::Ready => "ready",
-        SiteProcessPhase::Failed => "failed",
-        SiteProcessPhase::Stopping => "stopping",
+        SiteProcessPhase::Cold => crate::t!("cli-commands-processes-phase-cold"),
+        SiteProcessPhase::WarmingUp => crate::t!("cli-commands-processes-phase-warming-up"),
+        SiteProcessPhase::Ready => crate::t!("cli-commands-processes-phase-ready"),
+        SiteProcessPhase::Failed => crate::t!("cli-commands-processes-phase-failed"),
+        SiteProcessPhase::Stopping => crate::t!("cli-commands-processes-phase-stopping"),
     }
 }
 
-fn state_label(state: ProcessRunState) -> &'static str {
+fn state_label(state: ProcessRunState) -> String {
     match state {
-        ProcessRunState::Stopped => "stopped",
-        ProcessRunState::Starting => "starting",
-        ProcessRunState::Running => "running",
-        ProcessRunState::Exited => "exited",
-        ProcessRunState::Failed => "failed",
-        ProcessRunState::Stopping => "stopping",
+        ProcessRunState::Stopped => crate::t!("cli-commands-processes-state-stopped"),
+        ProcessRunState::Starting => crate::t!("cli-commands-processes-state-starting"),
+        ProcessRunState::Running => crate::t!("cli-commands-processes-state-running"),
+        ProcessRunState::Exited => crate::t!("cli-commands-processes-state-exited"),
+        ProcessRunState::Failed => crate::t!("cli-commands-processes-state-failed"),
+        ProcessRunState::Stopping => crate::t!("cli-commands-processes-state-stopping"),
     }
 }
 
@@ -663,14 +748,14 @@ pub fn format_defaults(defaults: &SiteProcessDefaults, built_in: &SiteProcessDef
         .map(|f| f.as_str().len())
         .max()
         .unwrap_or(0);
-    let mut out = String::from("Site process defaults:\n");
+    let mut out = format!("{}\n", crate::t!("cli-commands-processes-defaults-title"));
     for field in SiteProcessDefaultField::ALL {
         let value = default_value(defaults, field);
         let original = default_value(built_in, field);
         let mark = if value == original {
-            "(built-in)".to_owned()
+            crate::t!("cli-commands-processes-built-in")
         } else {
-            format!("(built-in: {original})")
+            crate::t!("cli-commands-processes-built-in-was", value = original)
         };
         let _ = writeln!(out, "  {:<width$}  {value}  {mark}", field.as_str());
     }
@@ -694,7 +779,7 @@ fn default_value(d: &SiteProcessDefaults, field: SiteProcessDefaultField) -> Str
 #[must_use]
 pub fn format_logs(lines: &[String]) -> String {
     if lines.is_empty() {
-        "no log output".to_owned()
+        crate::t!("cli-commands-processes-no-log-output")
     } else {
         lines.join("\n")
     }
@@ -705,7 +790,7 @@ pub async fn run(action: &ProcessesAction, json: bool) -> ExitCode {
     let req = match processes_request(action) {
         Ok(req) => req,
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(2);
         }
     };
@@ -734,13 +819,23 @@ pub async fn run(action: &ProcessesAction, json: bool) -> ExitCode {
         }
         ProcessesAction::Start { site, .. } => {
             if !json {
-                eprintln!("starting processes for {site}; waiting until they are ready...");
+                eprintln!(
+                    "{}",
+                    crate::t!("cli-commands-processes-starting", site = site)
+                );
             }
             exchange_and_print(&req, json).await
         }
         ProcessesAction::Restart { site, name } => {
             if !json {
-                eprintln!("restarting {name} for {site}; waiting until it is ready...");
+                eprintln!(
+                    "{}",
+                    crate::t!(
+                        "cli-commands-processes-restarting",
+                        name = name,
+                        site = site
+                    )
+                );
             }
             exchange_and_print(&req, json).await
         }
@@ -759,7 +854,7 @@ fn print(r: &Rendered) -> ExitCode {
 }
 
 fn transport_failure(e: &ClientError) -> ExitCode {
-    eprintln!("yerd: {e}");
+    eprintln!("yerd: {}", e.user_message());
     ExitCode::from(if e.is_daemon_down() { 69 } else { 74 })
 }
 

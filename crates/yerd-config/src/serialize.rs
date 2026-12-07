@@ -38,6 +38,10 @@ struct WireSer<'a> {
     // emitted so the LAN toggle and its port are visible/editable in the file.
     lan_enabled: bool,
     lan_setup_port: u16,
+    // v39 scalar - must stay in the scalar region above the sub-tables. Omitted
+    // until the daemon seeds it, so an unseeded file stays byte-identical.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<yerd_core::Language>,
     ports: PortsSer<'a>,
     php: PhpSectionSer<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -565,6 +569,7 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
         mcp_enabled: c.mcp_enabled,
         lan_enabled: c.lan_enabled,
         lan_setup_port: c.lan_setup_port,
+        language: c.language,
         ports: PortsSer {
             http: &c.ports.http,
             https: &c.ports.https,
@@ -971,8 +976,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 38\n"),
-            "expected `version = 38` first line; got: {s}"
+            s.starts_with("version = 39\n"),
+            "expected `version = 39` first line; got: {s}"
         );
     }
 

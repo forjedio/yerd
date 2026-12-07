@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { CheckCircle2, LoaderCircle, TriangleAlert } from "lucide-vue-next";
 
 import Button from "@/components/ui/Button.vue";
@@ -23,20 +24,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:open": [boolean] }>();
 
+const { t } = useI18n();
+
 const progress = computed(() => parseInstallLine(props.detail));
 
 const line = computed(() => {
   const p = progress.value;
-  if (!p) return props.detail || "Preparing the download…";
+  if (!p) return props.detail || t("php.progress.preparing");
   return p.totalMb
-    ? `Downloading ${p.file} — ${p.doneMb} of ${p.totalMb} MB`
-    : `Downloading ${p.file} — ${p.doneMb} MB`;
+    ? t("php.progress.downloadingOf", { file: p.file, done: p.doneMb, total: p.totalMb })
+    : t("php.progress.downloading", { file: p.file, done: p.doneMb });
 });
 
 const title = computed(() => {
-  if (props.phase === "done") return `PHP ${props.version} installed`;
-  if (props.phase === "error") return `Couldn't install PHP ${props.version}`;
-  return `Installing PHP ${props.version}`;
+  if (props.phase === "done") return t("php.progress.installed", { version: props.version });
+  if (props.phase === "error") return t("php.progress.failed", { version: props.version });
+  return t("php.progress.installing", { version: props.version });
 });
 </script>
 
@@ -61,7 +64,7 @@ const title = computed(() => {
         :aria-valuenow="progress?.percent ?? undefined"
         aria-valuemin="0"
         aria-valuemax="100"
-        :aria-label="`Installing PHP ${version}`"
+        :aria-label="$t('php.progress.installing', { version })"
       >
         <div
           v-if="progress?.percent != null"
@@ -76,16 +79,16 @@ const title = computed(() => {
         <span v-if="progress?.percent != null" class="shrink-0 font-mono text-faint">{{ progress.percent }}%</span>
       </div>
       <p class="mt-3 text-xs text-faint">
-        You can close this — Yerd keeps installing and tells you when it's done.
+        {{ $t("php.progress.closeHint") }}
       </p>
     </div>
     <p v-else-if="phase === 'done'" class="text-sm text-muted-foreground">
-      PHP {{ version }} is ready to use.
+      {{ $t("php.progress.ready", { version }) }}
     </p>
     <p v-else class="text-sm text-muted-foreground">{{ error }}</p>
 
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Close</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.close") }}</Button>
     </template>
   </DialogFrame>
 </template>

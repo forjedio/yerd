@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, Copy, Lock, LockOpen, Pencil, Star } from "lucide-vue-next";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 import { openInBrowser } from "@/ipc/client";
 import type { SiteEntry, StatusReport } from "@/ipc/types";
@@ -24,16 +25,18 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "toggle-star": []; edit: [] }>();
 
+const { t } = useI18n();
+
 const host = computed(() => siteHost(props.site, props.report.tld));
 const path = computed(() => tildify(props.site.document_root, props.home));
 const starred = computed(() => props.site.favourite === true);
 
 async function copyPath(): Promise<void> {
-  await copyWithToast(props.site.document_root, { title: "Path copied" });
+  await copyWithToast(props.site.document_root, { title: t("overview.row.pathCopied") });
 }
 
 async function open(): Promise<void> {
-  await toastOnError("Couldn't open site", () => openInBrowser(siteUrl(props.site, props.report)));
+  await toastOnError(t("overview.row.openFailed"), () => openInBrowser(siteUrl(props.site, props.report)));
 }
 
 const ICON_BUTTON =
@@ -46,8 +49,8 @@ const ICON_BUTTON =
       type="button"
       :class="cn(ICON_BUTTON, starred ? 'text-warning hover:text-warning' : '', 'disabled:opacity-50')"
       :disabled="busy"
-      :aria-label="`${starred ? 'Unfavourite' : 'Favourite'} ${host}`"
-      :title="starred ? 'Remove from favourites' : 'Add to favourites'"
+      :aria-label="starred ? $t('overview.row.unfavourite', { host }) : $t('overview.row.favourite', { host })"
+      :title="starred ? $t('overview.row.removeFavourite') : $t('overview.row.addFavourite')"
       data-testid="favourite-star"
       @click="emit('toggle-star')"
     >
@@ -61,8 +64,8 @@ const ICON_BUTTON =
         <button
           type="button"
           class="shrink-0 rounded text-faint transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          :aria-label="`Copy path of ${host}`"
-          title="Copy path"
+          :aria-label="$t('overview.row.copyPathOf', { host })"
+          :title="$t('overview.row.copyPath')"
           data-testid="copy-path"
           @click="copyPath"
         >
@@ -76,7 +79,7 @@ const ICON_BUTTON =
       data-testid="shared-badge"
       class="inline-flex h-5 shrink-0 items-center gap-1 rounded bg-success/15 px-1.5 text-[11px] font-medium text-success"
     >
-      <span class="size-1.5 rounded-full bg-success" aria-hidden="true" /> Shared
+      <span class="size-1.5 rounded-full bg-success" aria-hidden="true" /> {{ $t("overview.row.shared") }}
     </span>
     <span
       v-if="site.is_wordpress"
@@ -85,8 +88,8 @@ const ICON_BUTTON =
     >
       WordPress
     </span>
-    <Lock v-if="site.secure" class="size-3.5 shrink-0 text-success" aria-label="Secured" />
-    <LockOpen v-else class="size-3.5 shrink-0 text-faint" aria-label="Not secured" />
+    <Lock v-if="site.secure" class="size-3.5 shrink-0 text-success" :aria-label="$t('overview.row.secured')" />
+    <LockOpen v-else class="size-3.5 shrink-0 text-faint" :aria-label="$t('overview.row.notSecured')" />
     <span
       data-testid="favourite-php"
       :class="
@@ -102,8 +105,8 @@ const ICON_BUTTON =
     <button
       type="button"
       :class="ICON_BUTTON"
-      :aria-label="`Edit ${host}`"
-      title="Edit in Sites"
+      :aria-label="$t('overview.row.editSite', { host })"
+      :title="$t('overview.row.editInSites')"
       data-testid="site-edit"
       @click="emit('edit')"
     >
@@ -112,7 +115,7 @@ const ICON_BUTTON =
     <button
       type="button"
       :class="cn(ICON_BUTTON, '-ml-1.5')"
-      :aria-label="`Open ${host}`"
+      :aria-label="$t('overview.row.openSite', { host })"
       :title="openTitle(site, report)"
       data-testid="site-open"
       @click="open"

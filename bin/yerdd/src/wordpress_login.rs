@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use yerd_i18n::tr;
 
 use rand::RngCore;
 use yerd_ipc::{ErrorCode, Response};
@@ -156,7 +157,7 @@ pub async fn mint_wordpress_login_token(site: &str, state: &DaemonState) -> Resp
             None => {
                 return Response::Error {
                     code: ErrorCode::NotFound,
-                    message: format!("no site named \"{site}\""),
+                    message: tr!(state.lang(), "daemon-wp-no-site", site = site),
                 }
             }
         }
@@ -171,19 +172,19 @@ pub async fn mint_wordpress_login_token(site: &str, state: &DaemonState) -> Resp
     if !is_wordpress {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("\"{site}\" is not a WordPress site"),
+            message: tr!(state.lang(), "daemon-wp-not-wordpress", site = site),
         };
     }
     if !auto_login {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("WordPress auto-login is not enabled for \"{site}\""),
+            message: tr!(state.lang(), "daemon-wp-auto-login-off", site = site),
         };
     }
     if state.wordpress_login_prepend_script.is_none() {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: "WordPress one-click login is unavailable this boot".to_owned(),
+            message: tr!(state.lang(), "daemon-wp-login-unavailable"),
         };
     }
     Response::WordpressLoginToken {

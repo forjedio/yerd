@@ -1,5 +1,6 @@
 import { computed, nextTick, ref, type UnwrapNestedRefs } from "vue";
 
+import { t } from "@/i18n";
 import { useDaemon } from "@/composables/useDaemon";
 import { useToast } from "@/composables/useToast";
 import {
@@ -76,7 +77,10 @@ export function useToolPrereqs(isOpen: () => boolean) {
    * still `running` when the poll returns means the dialog closed, not a failure.
    * `failTitle` titles the error toast.
    */
-  async function installTool(id: string, failTitle = `Couldn't install ${id}`): Promise<boolean> {
+  async function installTool(
+    id: string,
+    failTitle = t("siteCreate.tools.installFailed", { id }),
+  ): Promise<boolean> {
     installingTool.value = id;
     installLog.value = [];
     try {
@@ -85,7 +89,7 @@ export function useToolPrereqs(isOpen: () => boolean) {
       await refresh();
       if (final.state === "running") return false;
       if (final.state !== "succeeded") {
-        toast.error(failTitle, final.error ?? "install failed");
+        toast.error(failTitle, final.error ?? t("siteCreate.tools.installFailedDetail"));
         return false;
       }
       return true;
@@ -109,16 +113,16 @@ export function useToolPrereqs(isOpen: () => boolean) {
       const accepted = versions.filter(accept);
       const version = accepted[accepted.length - 1];
       if (!version) {
-        toast.error("Couldn't install PHP", noneMessage);
+        toast.error(t("siteCreate.tools.phpFailed"), noneMessage);
         return false;
       }
-      appendLog([`Installing PHP ${version}…`]);
+      appendLog([t("siteCreate.tools.installingPhp", { version })]);
       await installPhpWithProgress(version, appendLog);
       await refreshDaemon();
-      appendLog([`Installed PHP ${version}`]);
+      appendLog([t("siteCreate.tools.installedPhp", { version })]);
       return true;
     } catch (e) {
-      toast.error("Couldn't install PHP", (e as IpcError).message);
+      toast.error(t("siteCreate.tools.phpFailed"), (e as IpcError).message);
       return false;
     } finally {
       installingTool.value = null;
@@ -135,7 +139,7 @@ export function useToolPrereqs(isOpen: () => boolean) {
     try {
       if (!(await run())) return;
       await nextTick();
-      toast.success("Toolchain ready");
+      toast.success(t("siteCreate.tools.ready"));
     } finally {
       installingAll.value = false;
     }

@@ -333,7 +333,13 @@ export interface StatusReport {
   legacy_pf_redirect?: boolean | null;
   /** Installed Node releases with a newer patch (cached check). Absent when 0. */
   node_updates?: number;
+  /** The interface language the daemon renders in. Omitted by a daemon
+   *  predating the field, in which case the GUI keeps its own language. */
+  language?: Language;
 }
+
+/** An interface language Yerd ships. Mirrors `yerd_core::Language`. */
+export type Language = "en" | "fr" | "es";
 
 /** One apex-shadow relationship: `site`'s apex is claimed by `shadowed_by`. */
 export interface DomainShadow {

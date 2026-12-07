@@ -30,14 +30,14 @@ const cards = computed(() =>
 <template>
   <div data-testid="provider-cards">
     <div class="flex items-center justify-between pb-2 pr-4">
-      <span :class="SECTION_LABEL">Providers</span>
+      <span :class="SECTION_LABEL">{{ $t("share.cards.title") }}</span>
       <button
         type="button"
         class="text-xs font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         data-testid="providers-manage"
         @click="emit('manage')"
       >
-        Manage
+        {{ $t("share.cards.manage") }}
       </button>
     </div>
     <div
@@ -46,10 +46,10 @@ const cards = computed(() =>
       data-testid="providers-error"
     >
       <div class="min-w-0 flex-1">
-        <p class="text-[13px] font-semibold">Couldn't load tunnel providers</p>
+        <p class="text-[13px] font-semibold">{{ $t("share.cards.loadFailed") }}</p>
         <p class="truncate text-[11px] text-muted-foreground">{{ error }}</p>
       </div>
-      <Button variant="outline" size="sm" data-testid="providers-retry" @click="emit('retry')">Retry</Button>
+      <Button variant="outline" size="sm" data-testid="providers-retry" @click="emit('retry')">{{ $t("common.retry") }}</Button>
     </div>
     <div v-else class="grid grid-cols-3 gap-2 pr-4">
       <div

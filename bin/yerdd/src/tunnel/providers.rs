@@ -20,6 +20,7 @@ use yerd_config::Config;
 use yerd_core::tunnel_provider::{
     is_valid_provider_token, mask_secret, normalize_static_domain, readiness, TunnelProvider,
 };
+use yerd_i18n::tr;
 use yerd_ipc::{ErrorCode, Response, TunnelProviderStatus};
 use yerd_platform::PlatformDirs;
 use yerd_tunnel::providers::{
@@ -36,9 +37,6 @@ const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Bound on a `zrok2 enable`/`disable` one-shot, which talks to the zrok API.
 const ZROK_TIMEOUT: Duration = Duration::from_secs(60);
-
-const ZROK_NOT_INSTALLED: &str =
-    "zrok is not installed - install it from Tooling or with `yerd install tool zrok`";
 
 /// A resolved ngrok or zrok binary.
 #[derive(Debug, Clone)]
@@ -224,7 +222,11 @@ async fn save_config(
     if let Err(e) = new.save(&state.config_path) {
         return Err(error(
             ErrorCode::Internal,
-            format!("config save failed: {e}"),
+            tr!(
+                state.lang(),
+                "daemon-tunnel-config-save-failed",
+                error = e.to_string()
+            ),
         ));
     }
     *guard = new;
@@ -235,7 +237,8 @@ async fn save_config(
 pub async fn set_ngrok_authtoken(state: &DaemonState, authtoken: Option<&str>) -> Response {
     let token = authtoken.map(|t| t.trim().to_owned());
     let cleared = token.is_none();
-    if let Err(resp) = save_config(state, "invalid ngrok authtoken", |c| {
+    let what = tr!(state.lang(), "daemon-tunnel-invalid-ngrok-authtoken");
+    if let Err(resp) = save_config(state, &what, |c| {
         c.tunnel.ngrok.authtoken = token;
     })
     .await
@@ -254,7 +257,8 @@ pub async fn set_ngrok_domain(state: &DaemonState, domain: Option<&str>) -> Resp
         .map(normalize_static_domain)
         .filter(|d| !d.is_empty());
     let cleared = domain.is_none();
-    if let Err(resp) = save_config(state, "invalid static domain", |c| {
+    let what = tr!(state.lang(), "daemon-tunnel-invalid-static-domain");
+    if let Err(resp) = save_config(state, &what, |c| {
         c.tunnel.ngrok.domain = domain;
     })
     .await
@@ -267,7 +271,8 @@ pub async fn set_ngrok_domain(state: &DaemonState, domain: Option<&str>) -> Resp
 
 /// Set the default provider for new shares. Replies [`Response::Ok`].
 pub async fn set_default(state: &DaemonState, provider: TunnelProvider) -> Response {
-    if let Err(resp) = save_config(state, "invalid tunnel config", |c| {
+    let what = tr!(state.lang(), "daemon-tunnel-invalid-config");
+    if let Err(resp) = save_config(state, &what, |c| {
         c.tunnel.default_provider = provider;
     })
     .await
@@ -291,35 +296,49 @@ pub(crate) async fn enable_zrok_in(
     token: &str,
     user_path: Option<&[PathBuf]>,
 ) -> Response {
+    let lang = state.lang();
     let token = token.trim();
     if !is_valid_provider_token(token) {
-        return error(ErrorCode::InvalidPath, "invalid zrok account token");
+        return error(
+            ErrorCode::InvalidPath,
+            tr!(lang, "daemon-tunnel-invalid-zrok-token"),
+        );
     }
     let Some(binary) = resolve_binary_in(&state.dirs, Tool::Zrok, user_path).await else {
-        return error(ErrorCode::NotFound, ZROK_NOT_INSTALLED);
+        return error(
+            ErrorCode::NotFound,
+            tr!(lang, "daemon-tunnel-provider-not-installed", name = "zrok"),
+        );
     };
     let _guard = state.zrok_mutate.lock().await;
     if zrok_enabled(&state.dirs) {
         return error(
             ErrorCode::AlreadyExists,
-            "zrok is already enabled on this machine - disable it first",
+            tr!(lang, "daemon-tunnel-zrok-already-enabled"),
         );
     }
     if let Err(e) = crate::secure_fs::create_private_dir(&zrok_home(&state.dirs)) {
         return error(
             ErrorCode::Internal,
-            format!("could not prepare the zrok dir: {e}"),
+            tr!(lang, "daemon-tunnel-zrok-dir-failed", error = e.to_string()),
         );
     }
     match run_zrok(state, &binary.path, zrok_enable_args(token)).await {
-        Err(e) => error(ErrorCode::Internal, format!("zrok enable failed: {e}")),
+        Err(e) => error(
+            ErrorCode::Internal,
+            tr!(lang, "daemon-tunnel-zrok-enable-failed", error = e),
+        ),
         Ok(out) if !out.status.success() => error(
             ErrorCode::Internal,
-            format!("zrok enable failed: {}", output_failure(&out, token)),
+            tr!(
+                lang,
+                "daemon-tunnel-zrok-enable-failed",
+                error = output_failure(&out, token)
+            ),
         ),
         Ok(_) if !zrok_enabled(&state.dirs) => error(
             ErrorCode::Internal,
-            "zrok enable did not write an environment",
+            tr!(lang, "daemon-tunnel-zrok-enable-no-env"),
         ),
         Ok(_) => {
             tracing::info!("enabled zrok environment");
@@ -343,24 +362,38 @@ pub(crate) async fn disable_zrok_in(
     state: &DaemonState,
     user_path: Option<&[PathBuf]>,
 ) -> Response {
+    let lang = state.lang();
     let Some(binary) = resolve_binary_in(&state.dirs, Tool::Zrok, user_path).await else {
-        return error(ErrorCode::NotFound, ZROK_NOT_INSTALLED);
+        return error(
+            ErrorCode::NotFound,
+            tr!(lang, "daemon-tunnel-provider-not-installed", name = "zrok"),
+        );
     };
     let _guard = state.zrok_mutate.lock().await;
     if zrok_share_running(state).await {
         return error(
             ErrorCode::InvalidPath,
-            "stop every zrok share before disabling zrok",
+            tr!(lang, "daemon-tunnel-zrok-stop-before-disable"),
         );
     }
     if !zrok_enabled(&state.dirs) {
-        return error(ErrorCode::NotFound, "zrok is not enabled");
+        return error(
+            ErrorCode::NotFound,
+            tr!(lang, "daemon-tunnel-zrok-not-enabled"),
+        );
     }
     match run_zrok(state, &binary.path, zrok_disable_args()).await {
-        Err(e) => error(ErrorCode::Internal, format!("zrok disable failed: {e}")),
+        Err(e) => error(
+            ErrorCode::Internal,
+            tr!(lang, "daemon-tunnel-zrok-disable-failed", error = e),
+        ),
         Ok(out) if !out.status.success() => error(
             ErrorCode::Internal,
-            format!("zrok disable failed: {}", output_failure(&out, "")),
+            tr!(
+                lang,
+                "daemon-tunnel-zrok-disable-failed",
+                error = output_failure(&out, "")
+            ),
         ),
         Ok(_) => {
             tracing::info!("disabled zrok environment");
@@ -407,8 +440,12 @@ async fn run_zrok(
         .kill_on_drop(true);
     crate::network::apply_child_env(&mut cmd, state).await;
     match tokio::time::timeout(ZROK_TIMEOUT, cmd.output()).await {
-        Err(_) => Err("timed out".to_owned()),
-        Ok(Err(e)) => Err(format!("could not run zrok2: {}", e.kind())),
+        Err(_) => Err(tr!(state.lang(), "daemon-tunnel-zrok-timed-out")),
+        Ok(Err(e)) => Err(tr!(
+            state.lang(),
+            "daemon-tunnel-zrok-run-failed",
+            error = e.kind().to_string()
+        )),
         Ok(Ok(out)) => Ok(out),
     }
 }

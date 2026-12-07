@@ -17,6 +17,8 @@
 //! The binary lands at `{data}/tools/ngrok/ngrok` and is exposed as `ngrok`
 //! through the yerd multi-call shim, which adds the outbound proxy environment.
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
@@ -157,12 +159,16 @@ pub(crate) async fn latest(dl: &dyn Downloader) -> Result<String, ToolError> {
 pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let (os, arch) = current_os_arch().map_err(|_| ToolError::UnsupportedHost("ngrok"))?;
     let platform = host_platform(os, arch);
 
-    note(progress, "Fetching ngrok release info…");
+    note(
+        progress,
+        tr!(lang, "daemon-tools-fetching-release", tool = "ngrok"),
+    );
     let html = fetch_archive(dl).await?;
     let release = parse_release(&html, platform).ok_or_else(|| {
         ToolError::Sha256Mismatch(format!(
@@ -177,13 +183,24 @@ pub async fn install(
     }
 
     let asset = format!("ngrok-v3-{}-{platform}.tar.gz", release.version);
-    note(progress, format!("Downloading {asset}…"));
+    note(
+        progress,
+        tr!(lang, "daemon-tools-downloading", asset = asset.as_str()),
+    );
     let bytes = dl
         .download(&release.url)
         .await
         .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
     verify_and_place(dirs, &release, &asset, &bytes)?;
-    note(progress, format!("Installed ngrok {}", release.version));
+    note(
+        progress,
+        tr!(
+            lang,
+            "daemon-tools-installed-version",
+            tool = "ngrok",
+            version = release.version.as_str()
+        ),
+    );
     tracing::info!(version = %release.version, "installed ngrok");
     Ok(())
 }
@@ -421,9 +438,14 @@ mod tests {
             &crate::ext_install::sha256_hex(&tarball),
         );
 
-        install(&dirs, &served(&page, &host_url(), tarball), None)
-            .await
-            .unwrap();
+        install(
+            &dirs,
+            &served(&page, &host_url(), tarball),
+            yerd_core::Language::En,
+            None,
+        )
+        .await
+        .unwrap();
 
         let path = super::super::tool_dir(&dirs, Tool::Ngrok).join(BINARY);
         assert_eq!(std::fs::read(&path).unwrap(), body);
@@ -444,9 +466,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
         let tarball = tgz(&[("ngrok", b"bin")]);
-        let err = install(&dirs, &served(ARCHIVE_FIXTURE, &host_url(), tarball), None)
-            .await
-            .unwrap_err();
+        let err = install(
+            &dirs,
+            &served(ARCHIVE_FIXTURE, &host_url(), tarball),
+            yerd_core::Language::En,
+            None,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, ToolError::Sha256Mismatch(_)), "{err:?}");
         assert!(!super::super::tool_dir(&dirs, Tool::Ngrok).exists());
     }
@@ -461,9 +488,14 @@ mod tests {
             fixture_sha(host()),
             &crate::ext_install::sha256_hex(&tarball),
         );
-        let err = install(&dirs, &served(&page, &evil, tarball), None)
-            .await
-            .unwrap_err();
+        let err = install(
+            &dirs,
+            &served(&page, &evil, tarball),
+            yerd_core::Language::En,
+            None,
+        )
+        .await
+        .unwrap_err();
         assert!(
             matches!(&err, ToolError::Sha256Mismatch(m) if m.contains("untrusted host")),
             "{err:?}"

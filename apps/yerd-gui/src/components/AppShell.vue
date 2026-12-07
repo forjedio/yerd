@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 
 import CommandPalette from "@/components/CommandPalette.vue";
@@ -12,6 +13,7 @@ import { OPEN_PALETTE_KEY } from "@/lib/shortcuts/registry";
 import { useShortcuts } from "@/lib/shortcuts/useShortcuts";
 import { useSiteCommands } from "@/lib/shortcuts/useSiteCommands";
 
+const { t } = useI18n();
 const route = useRoute();
 const { unreachable } = useDaemon();
 const { paletteOpen, cheatSheetOpen, commands, run, openPalette } = useShortcuts("main");
@@ -33,7 +35,9 @@ const showPanel = computed(
 );
 
 // Mirror the blocked route's own header on the daemon-down screen.
-const pageTitle = computed(() => String(route.meta.title ?? "Yerd"));
+const pageTitle = computed(() =>
+  typeof route.meta.title === "string" ? t(route.meta.title) : "Yerd",
+);
 </script>
 
 <template>

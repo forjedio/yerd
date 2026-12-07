@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { buildSiteCommands, type SiteCommandHandlers } from "./useSiteCommands";
-import type { ShortcutCtx } from "./registry";
+import { commandTitle, type ShortcutCtx } from "./registry";
 import type { SiteEntry } from "@/ipc/types";
 
 function site(name: string, secure: boolean): SiteEntry {
@@ -24,28 +24,28 @@ describe("buildSiteCommands", () => {
 
   it("labels open and secure/unsecure by state, grouped by domain, no chord", () => {
     const [open, secure] = buildSiteCommands([site("alpha", false)], "test", noop);
-    expect(open.title).toBe("Open alpha.test");
+    expect(commandTitle(open)).toBe("Open alpha.test");
     expect(open.group).toBe("alpha.test");
     expect(open.chord).toBeUndefined();
     expect(open.inPalette).toBe(true);
-    expect(secure.title).toBe("Secure alpha.test");
+    expect(commandTitle(secure)).toBe("Secure alpha.test");
 
     const [, unsecure] = buildSiteCommands([site("beta", true)], "test", noop);
-    expect(unsecure.title).toBe("Unsecure beta.test");
+    expect(commandTitle(unsecure)).toBe("Unsecure beta.test");
   });
 
   it("uses the given tld in titles and groups", () => {
     const [open] = buildSiteCommands([site("alpha", false)], "dev", noop);
-    expect(open.title).toBe("Open alpha.dev");
+    expect(commandTitle(open)).toBe("Open alpha.dev");
     expect(open.group).toBe("alpha.dev");
   });
 
   it("labels and groups by the primary domain when the site has one", () => {
     const s = { ...site("alpha", false), primary_domain: "corp.test" };
     const [open, secure] = buildSiteCommands([s], "test", noop);
-    expect(open.title).toBe("Open corp.test");
+    expect(commandTitle(open)).toBe("Open corp.test");
     expect(open.group).toBe("corp.test");
-    expect(secure.title).toBe("Secure corp.test");
+    expect(commandTitle(secure)).toBe("Secure corp.test");
   });
 
   it("delegates run to the injected handlers", () => {

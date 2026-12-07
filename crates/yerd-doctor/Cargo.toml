@@ -10,6 +10,7 @@ description            = "Pure diagnosis + fix-planning logic for `yerd doctor`.
 [dependencies]
 yerd-core = { path = "../yerd-core" }
 yerd-ipc  = { path = "../yerd-ipc" }
+yerd-i18n = { path = "../yerd-i18n" }
 
 [lints]
 workspace = true

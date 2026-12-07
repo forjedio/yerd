@@ -15,6 +15,8 @@
 //! (`sha256:<hex>`), as for pnpm: the install is refused when it is missing.
 
 use serde::Deserialize;
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
@@ -123,12 +125,16 @@ pub(crate) async fn latest(dl: &dyn Downloader) -> Result<String, ToolError> {
 pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let (os, arch) = current_os_arch().map_err(|_| ToolError::UnsupportedHost("zrok"))?;
     let platform = host_platform(os, arch);
 
-    note(progress, "Fetching zrok release info…");
+    note(
+        progress,
+        tr!(lang, "daemon-tools-fetching-release", tool = "zrok"),
+    );
     let releases = fetch_releases(dl).await?;
     let release = pick_latest(&releases).ok_or_else(no_v2)?;
     let tag = release.tag_name.as_str();
@@ -137,14 +143,25 @@ pub async fn install(
         ToolError::Download(format!("zrok: no sha256 digest published for {asset}"))
     })?;
 
-    note(progress, format!("Downloading {asset}…"));
+    note(
+        progress,
+        tr!(lang, "daemon-tools-downloading", asset = asset.as_str()),
+    );
     let url = format!("{RELEASE_BASE}/{tag}/{asset}");
     let bytes = dl
         .download(&url)
         .await
         .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
     verify_and_place(dirs, tag, &asset, &bytes, &want_sha)?;
-    note(progress, format!("Installed zrok {tag}"));
+    note(
+        progress,
+        tr!(
+            lang,
+            "daemon-tools-installed-version",
+            tool = "zrok",
+            version = tag
+        ),
+    );
     tracing::info!(version = %tag, "installed zrok");
     Ok(())
 }
@@ -420,7 +437,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
         let digest = format!("sha256:{}", crate::ext_install::sha256_hex(&zrok_tarball()));
-        install(&dirs, &served(Some(&digest)), None).await.unwrap();
+        install(&dirs, &served(Some(&digest)), yerd_core::Language::En, None)
+            .await
+            .unwrap();
 
         let path = super::super::tool_dir(&dirs, Tool::Zrok).join(BINARY);
         assert_eq!(std::fs::read(&path).unwrap(), b"#!/bin/sh\necho zrok2\n");
@@ -441,7 +460,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
         let digest = format!("sha256:{}", "f".repeat(64));
-        let err = install(&dirs, &served(Some(&digest)), None)
+        let err = install(&dirs, &served(Some(&digest)), yerd_core::Language::En, None)
             .await
             .unwrap_err();
         assert!(matches!(err, ToolError::Sha256Mismatch(_)), "{err:?}");
@@ -452,7 +471,9 @@ mod tests {
     async fn install_requires_a_published_digest() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
-        let err = install(&dirs, &served(None), None).await.unwrap_err();
+        let err = install(&dirs, &served(None), yerd_core::Language::En, None)
+            .await
+            .unwrap_err();
         assert!(matches!(err, ToolError::Download(_)), "{err:?}");
         assert!(!super::super::tool_dir(&dirs, Tool::Zrok).exists());
     }

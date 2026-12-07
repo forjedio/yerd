@@ -60,7 +60,7 @@ const emit = defineEmits<{ "update:open": [boolean] }>();
           </DialogTitle>
           <slot name="header-extra" />
           <DialogClose
-            aria-label="Close"
+            :aria-label="$t('common.close')"
             class="-mr-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <X class="size-4" />

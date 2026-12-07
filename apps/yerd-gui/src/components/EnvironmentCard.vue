@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Undo2 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 
 import ComingSoon from "@/components/ComingSoon.vue";
 import StatusPill, { type Tone } from "@/components/StatusPill.vue";
@@ -18,6 +19,7 @@ import { privilegeStatus } from "@/lib/elevation";
 // Self-contained OS-privileges panel (CA trust, .test resolver, privileged
 // ports) for the Welcome screen. The rows and actions come from useElevation,
 // which the Doctor screen shares.
+const { t } = useI18n();
 const { connected, report } = useDaemon();
 
 // Emitted after any elevation/revert completes (success or failure), so a parent
@@ -49,9 +51,9 @@ function triTone(v: Tri): Tone {
   <Card>
     <CardHeader class="flex-row items-center justify-between space-y-0">
       <div class="space-y-1.5">
-        <CardTitle>Environment</CardTitle>
+        <CardTitle>{{ $t("environment.title") }}</CardTitle>
         <CardDescription>
-          OS-level trust, resolver, and privileged-port configuration.
+          {{ $t("environment.description") }}
         </CardDescription>
       </div>
       <Button
@@ -61,7 +63,7 @@ function triTone(v: Tri): Tone {
         @click="fixAll"
       >
         <Spinner v-if="busy === 'elevate:all'" class="size-4" />
-        Fix all (elevate)
+        {{ $t("environment.fixAll") }}
       </Button>
     </CardHeader>
     <CardContent>
@@ -69,15 +71,15 @@ function triTone(v: Tri): Tone {
         v-if="!report && connected === false"
         class="py-6 text-center text-sm text-muted-foreground"
       >
-        Start the daemon to view and change OS privileges.
+        {{ $t("environment.daemonDown") }}
       </p>
       <div v-else-if="!report" class="flex justify-center py-8"><Spinner class="size-5" /></div>
       <table v-else class="w-full text-sm">
         <thead class="sr-only">
           <tr>
-            <th scope="col">Privilege</th>
-            <th scope="col">Status</th>
-            <th scope="col">Action</th>
+            <th scope="col">{{ $t("environment.colPrivilege") }}</th>
+            <th scope="col">{{ $t("environment.colStatus") }}</th>
+            <th scope="col">{{ $t("environment.colAction") }}</th>
           </tr>
         </thead>
         <tbody>
@@ -96,14 +98,14 @@ function triTone(v: Tri): Tone {
                   @click="elevateOne(item.target)"
                 >
                   <Spinner v-if="busy === `elevate:${item.target}`" class="size-4" />
-                  Fix (elevate)
+                  {{ $t("environment.fixOne") }}
                 </Button>
                 <ComingSoon
                   v-else
-                  reason="In-app elevation isn't available on this platform yet - use `yerd elevate` in a terminal for now."
+                  :reason="$t('environment.elevationUnavailable')"
                   pill
                 >
-                  Fix
+                  {{ $t("environment.fix") }}
                 </ComingSoon>
               </template>
               <Button
@@ -115,7 +117,7 @@ function triTone(v: Tri): Tone {
               >
                 <Spinner v-if="busy === `unelevate:${item.target}`" class="size-4" />
                 <Undo2 v-else class="size-4" />
-                Revert
+                {{ $t("environment.revert") }}
               </Button>
               <span
                 v-else-if="item.note"
@@ -126,18 +128,19 @@ function triTone(v: Tri): Tone {
         </tbody>
       </table>
       <p v-if="report" class="mt-3 text-xs text-muted-foreground">
-        Fixes run the audited <code>yerd elevate</code> helper under an OS
-        prompt; the GUI itself never runs as root.
+        <i18n-t scope="global" keypath="environment.footnote" tag="span">
+          <template #command><code>yerd elevate</code></template>
+        </i18n-t>
       </p>
     </CardContent>
   </Card>
 
-  <Modal v-model:open="unelevateOpen" :title="unelevateCopy?.title ?? 'Revert privilege'">
+  <Modal v-model:open="unelevateOpen" :title="unelevateCopy?.title ?? t('environment.revertTitle')">
     <p class="text-sm text-muted-foreground">{{ unelevateCopy?.body }}</p>
     <p v-if="unelevateCopy?.note" class="mt-2 text-xs text-muted-foreground">{{ unelevateCopy.note }}</p>
     <template #footer="{ close }">
-      <Button variant="ghost" @click="close">Cancel</Button>
-      <Button @click="close(); confirmUnelevate()">Revert</Button>
+      <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
+      <Button @click="close(); confirmUnelevate()">{{ $t("environment.revert") }}</Button>
     </template>
   </Modal>
 </template>

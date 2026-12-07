@@ -33,6 +33,8 @@ pub mod zrok;
 
 use std::path::{Path, PathBuf};
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::ToolStatus;
 use yerd_php::Downloader;
 use yerd_platform::PlatformDirs;
@@ -246,6 +248,38 @@ pub enum ToolError {
     Unknown(String),
 }
 
+impl ToolError {
+    /// The error rendered in `lang`. The framing sentence is translated; the
+    /// technical detail it carries (asset names, paths, library and OS errors)
+    /// stays as produced. English matches the `Display` text exactly.
+    pub(crate) fn localized(&self, lang: Language) -> String {
+        match self {
+            Self::Download(detail) => tr!(lang, "daemon-tools-error-download", detail = detail),
+            Self::Sha256Mismatch(detail) => {
+                tr!(lang, "daemon-tools-error-integrity", detail = detail)
+            }
+            Self::Unpack(detail) => tr!(lang, "daemon-tools-error-unpack", detail = detail),
+            Self::UnsupportedHost(name) => unsupported_host(lang, name),
+            Self::Io(detail) => detail.clone(),
+            Self::Unknown(id) => tr!(lang, "daemon-tools-error-unknown", id = format!("{id:?}")),
+        }
+    }
+}
+
+/// [`ToolError::UnsupportedHost`] in `lang`, recognising the two prerequisite
+/// suffixes the PHP-based tools append to their name.
+fn unsupported_host(lang: Language, name: &str) -> String {
+    match name.split_once(" (") {
+        Some((tool, "requires an installed PHP)")) => {
+            tr!(lang, "daemon-tools-error-needs-php", tool = tool)
+        }
+        Some((tool, "install Composer first)")) => {
+            tr!(lang, "daemon-tools-error-needs-composer", tool = tool)
+        }
+        _ => tr!(lang, "daemon-tools-error-unsupported-host", tool = name),
+    }
+}
+
 /// `{data}/tools/<id>`.
 pub(crate) fn tool_dir(dirs: &PlatformDirs, tool: Tool) -> PathBuf {
     dirs.data.join("tools").join(tool.id())
@@ -418,15 +452,20 @@ fn note(progress: Option<&ProgressTx>, msg: impl Into<String>) {
 /// Composer subprocess that builds the Laravel installer and WP-CLI, and to
 /// `rustup-init` or `rustup update`, and to the Laravel CLI's `--version`
 /// probe. For rustup already on this machine this
-/// updates its stable toolchain, see [`rustup::install`].
+/// updates its stable toolchain, see [`rustup::install`]. Progress lines are
+/// rendered in `lang`.
 pub async fn install(
     tool: Tool,
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
-    note(progress, format!("Installing {}…", tool.display_name()));
+    note(
+        progress,
+        tr!(lang, "daemon-tools-installing", tool = tool.display_name()),
+    );
     let result = match tool {
         Tool::Composer => composer::install(dirs, dl).await,
         Tool::Node => node::install(dirs, dl).await,
@@ -434,16 +473,26 @@ pub async fn install(
         Tool::Pnpm => pnpm::install(dirs, dl).await,
         Tool::Laravel => laravel::install(dirs, proxy_env, progress).await,
         Tool::WpCli => wp_cli::install(dirs, proxy_env, progress).await,
-        Tool::Cloudflared => cloudflared::install(dirs, dl, progress).await,
-        Tool::Ngrok => ngrok::install(dirs, dl, progress).await,
-        Tool::Zrok => zrok::install(dirs, dl, progress).await,
-        Tool::Rustup => rustup::install(dirs, dl, proxy_env, progress).await,
-        Tool::Go => go::install(dirs, dl, progress).await,
-        Tool::LaravelCli => laravel_cli::install(dirs, dl, proxy_env, progress).await,
+        Tool::Cloudflared => cloudflared::install(dirs, dl, lang, progress).await,
+        Tool::Ngrok => ngrok::install(dirs, dl, lang, progress).await,
+        Tool::Zrok => zrok::install(dirs, dl, lang, progress).await,
+        Tool::Rustup => rustup::install(dirs, dl, proxy_env, lang, progress).await,
+        Tool::Go => go::install(dirs, dl, lang, progress).await,
+        Tool::LaravelCli => laravel_cli::install(dirs, dl, proxy_env, lang, progress).await,
     };
     match &result {
-        Ok(()) => note(progress, format!("Installed {}", tool.display_name())),
-        Err(e) => note(progress, format!("Error: {e}")),
+        Ok(()) => note(
+            progress,
+            tr!(lang, "daemon-tools-installed", tool = tool.display_name()),
+        ),
+        Err(e) => note(
+            progress,
+            tr!(
+                lang,
+                "daemon-tools-install-error",
+                error = e.localized(lang)
+            ),
+        ),
     }
     result
 }
@@ -1118,6 +1167,74 @@ mod tests {
                 assert!(t.accepts_external(), "{t:?} should accept an external copy");
             }
         }
+    }
+
+    /// English renders exactly the `Display` text, so existing messages and
+    /// assertions are unchanged.
+    #[test]
+    fn localized_english_matches_display() {
+        for e in [
+            ToolError::Download("x: boom".into()),
+            ToolError::Sha256Mismatch("a.tgz".into()),
+            ToolError::Unpack("a.zip".into()),
+            ToolError::UnsupportedHost("Go"),
+            ToolError::UnsupportedHost("Composer (requires an installed PHP)"),
+            ToolError::UnsupportedHost("WP-CLI (install Composer first)"),
+            ToolError::Io("/x: denied".into()),
+            ToolError::Unknown("nope".into()),
+        ] {
+            assert_eq!(e.localized(Language::En), e.to_string());
+        }
+    }
+
+    /// French translates the framing and the prerequisite suffix but keeps
+    /// the technical detail as produced.
+    #[test]
+    fn localized_french_translates_the_frame() {
+        assert_eq!(
+            ToolError::Download("x: boom".into()).localized(Language::Fr),
+            "échec du téléchargement : x: boom"
+        );
+        assert_eq!(
+            ToolError::UnsupportedHost("Composer (requires an installed PHP)")
+                .localized(Language::Fr),
+            "Composer (nécessite une version de PHP installée) n'est pas disponible pour cette plateforme"
+        );
+        assert_eq!(
+            ToolError::UnsupportedHost("Bun").localized(Language::Es),
+            "Bun no está disponible para esta plataforma"
+        );
+    }
+
+    /// Progress lines from the install wrapper follow the requested language.
+    #[tokio::test]
+    async fn install_progress_lines_are_localised() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = crate::test_support::dirs_in(tmp.path());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let result = install(
+            Tool::Composer,
+            &dirs,
+            &crate::test_support::UrlDl::default(),
+            &yerd_core::network::ChildEnvPlan::default(),
+            Language::Fr,
+            Some(&tx),
+        )
+        .await;
+        drop(tx);
+        let mut lines = Vec::new();
+        while let Some(line) = rx.recv().await {
+            lines.push(line);
+        }
+        assert!(result.is_err());
+        assert_eq!(
+            lines.first().map(String::as_str),
+            Some("Installation de Composer…")
+        );
+        assert!(
+            lines.last().is_some_and(|l| l.starts_with("Erreur : ")),
+            "{lines:?}"
+        );
     }
 
     #[test]

@@ -17,7 +17,7 @@ import { CARD } from "@/components/ui/styles";
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { Diagnosis, ElevateTarget, Severity } from "@/ipc/types";
-import { permissionCopy, SEVERITY_CHIP } from "@/lib/doctor";
+import { permissionCopy, severityChip } from "@/lib/doctor";
 import type { PrivilegeItem } from "@/lib/elevation";
 import { CHIP_TONE, cn } from "@/lib/utils";
 
@@ -75,20 +75,20 @@ const CARD_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
       <h2 class="flex items-center gap-2.5">
         <span :class="TITLE">{{ finding.title }}</span>
         <span :class="cn(CHIP, SEVERITY_CHIP_CLASS[finding.severity])" data-testid="doctor-chip">
-          {{ SEVERITY_CHIP[finding.severity] }}
+          {{ severityChip(finding.severity) }}
         </span>
       </h2>
       <p class="mt-2 text-[13px] leading-relaxed text-muted-foreground">{{ finding.detail }}</p>
 
       <div v-if="finding.remedy" :class="cn(CARD, 'mt-6 p-[18px]')" data-testid="doctor-remedy">
-        <p :class="CARD_LABEL">Fix it yourself</p>
+        <p :class="CARD_LABEL">{{ $t("doctor.inspector.fixYourself") }}</p>
         <div class="mt-2.5 flex min-h-[50px] items-center gap-3 rounded-md border bg-background py-2 pl-3.5 pr-2">
           <code class="min-w-0 flex-1 break-all font-mono text-[13px]">{{ finding.remedy }}</code>
           <Button
             variant="outline"
             size="icon"
             class="size-[30px] shrink-0"
-            aria-label="Copy command"
+            :aria-label="$t('doctor.inspector.copyCommand')"
             @click="emit('copy', finding.remedy)"
           >
             <Copy class="size-3.5" />
@@ -123,14 +123,14 @@ const CARD_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
           >
             <Spinner v-if="busy === `elevate:${item.target}`" class="size-4" />
             <Wrench v-else />
-            Fix
+            {{ $t("doctor.inspector.fix") }}
           </Button>
           <ComingSoon
             v-else
-            reason="In-app elevation isn't available on this platform yet - use `yerd elevate` in a terminal for now."
+            :reason="$t('doctor.inspector.elevationUnavailable')"
             pill
           >
-            Fix
+            {{ $t("doctor.inspector.fix") }}
           </ComingSoon>
         </template>
         <Button
@@ -143,32 +143,32 @@ const CARD_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
         >
           <Spinner v-if="busy === `unelevate:${item.target}`" class="size-4" />
           <Undo2 v-else />
-          Revert
+          {{ $t("doctor.inspector.revert") }}
         </Button>
       </div>
 
       <p class="mt-4 flex items-center gap-2 text-xs text-faint">
         <ShieldCheck class="size-3.5 shrink-0" aria-hidden="true" />
-        Fixes run the audited yerd elevate helper under an OS prompt. The app itself never runs as root.
+        {{ $t("doctor.inspector.helperNote") }}
       </p>
     </div>
 
     <div v-else-if="state === 'error'" class="flex flex-1 flex-col items-center justify-center px-6 text-center">
       <Unplug class="size-6 text-destructive" aria-hidden="true" />
-      <p class="mt-3 text-[15px] font-semibold">Health check unavailable</p>
-      <p class="mt-1.5 text-[13px] text-muted-foreground">Couldn't fetch diagnostics from the daemon.</p>
+      <p class="mt-3 text-[15px] font-semibold">{{ $t("doctor.inspector.unavailableTitle") }}</p>
+      <p class="mt-1.5 text-[13px] text-muted-foreground">{{ $t("doctor.inspector.unavailableBody") }}</p>
       <Button variant="outline" size="sm" class="mt-4" :disabled="checking" @click="emit('recheck')">
         <Spinner v-if="checking" class="size-4" />
         <RefreshCw v-else />
-        Re-check
+        {{ $t("doctor.inspector.recheck") }}
       </Button>
     </div>
 
     <div v-else class="flex flex-1 flex-col items-center justify-center px-6 text-center">
       <CircleCheck class="size-6 text-success" aria-hidden="true" />
-      <p class="mt-3 text-[15px] font-semibold">No problems found</p>
+      <p class="mt-3 text-[15px] font-semibold">{{ $t("doctor.inspector.clearTitle") }}</p>
       <p class="mt-1.5 max-w-xs text-[13px] text-muted-foreground">
-        Your Yerd environment looks healthy. System permissions are listed alongside.
+        {{ $t("doctor.inspector.clearBody") }}
       </p>
     </div>
   </div>

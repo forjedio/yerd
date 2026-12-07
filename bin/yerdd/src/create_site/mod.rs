@@ -29,6 +29,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::watch;
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{CreateSiteSpec, ErrorCode, Framework, JobState, Response};
 
 use crate::state::DaemonState;
@@ -51,7 +53,12 @@ pub async fn start(spec: CreateSiteSpec, state: Arc<DaemonState>) -> Response {
         | Framework::Codeigniter
         | Framework::Cakephp
         | Framework::Slim => {}
-        _ => return error(ErrorCode::Internal, "unsupported framework".to_owned()),
+        _ => {
+            return error(
+                ErrorCode::Internal,
+                tr!(state.lang(), "daemon-create-unsupported-framework"),
+            )
+        }
     }
 
     let name = match yerd_core::Site::linked(&spec.name, spec.parent_dir.clone(), spec.php) {
@@ -82,7 +89,11 @@ async fn run_job(
             .finish(
                 &id,
                 JobState::Failed,
-                Some(format!("a site named \"{name}\" is already being created")),
+                Some(tr!(
+                    state.lang(),
+                    "daemon-create-name-in-progress",
+                    name = name.as_str()
+                )),
             )
             .await;
         return;
@@ -100,7 +111,10 @@ async fn run_job(
             state.jobs.finish(&id, JobState::Succeeded, None).await;
         }
         Outcome::Cancelled => {
-            state.jobs.push_log(&id, "cancelled".to_owned()).await;
+            state
+                .jobs
+                .push_log(&id, tr!(state.lang(), "daemon-create-cancelled"))
+                .await;
             state.jobs.finish(&id, JobState::Cancelled, None).await;
         }
         Outcome::Failed(msg) => {
@@ -143,7 +157,7 @@ async fn run_inner(
             Some(template) => {
                 composer_project::run(id, name, spec, template, job_dir, state, cancel_rx).await
             }
-            None => Outcome::Failed("unsupported framework".to_owned()),
+            None => Outcome::Failed(tr!(state.lang(), "daemon-create-unsupported-framework")),
         },
     }
 }
@@ -158,28 +172,32 @@ fn is_cancelled(cancel_rx: &watch::Receiver<bool>) -> bool {
 }
 
 /// `{parent}/{name}` must not exist, or must be an empty directory.
-fn check_target_dir(project_dir: &Path) -> Result<(), String> {
+fn check_target_dir(lang: Language, project_dir: &Path) -> Result<(), String> {
+    let path = project_dir.display().to_string();
     match std::fs::read_dir(project_dir) {
         Ok(mut entries) => {
             if entries.next().is_some() {
-                Err(format!(
-                    "{} already exists and is not empty",
-                    project_dir.display()
-                ))
+                Err(tr!(lang, "daemon-create-dir-not-empty", path = path))
             } else {
                 Ok(())
             }
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("cannot read {}: {e}", project_dir.display())),
+        Err(e) => Err(tr!(
+            lang,
+            "daemon-create-cannot-read",
+            path = path,
+            error = e.to_string()
+        )),
     }
 }
 
 /// Confirm the daemon can create files under `parent` (it may be any
 /// user-chosen folder).
-fn probe_writable(parent: &Path) -> Result<(), String> {
+fn probe_writable(lang: Language, parent: &Path) -> Result<(), String> {
+    let path = parent.display().to_string();
     if !parent.is_dir() {
-        return Err(format!("{} is not a directory", parent.display()));
+        return Err(tr!(lang, "daemon-create-not-a-directory", path = path));
     }
     let probe = parent.join(format!(".yerd-write-probe-{}", std::process::id()));
     match std::fs::File::create(&probe) {
@@ -187,7 +205,12 @@ fn probe_writable(parent: &Path) -> Result<(), String> {
             let _ = std::fs::remove_file(&probe);
             Ok(())
         }
-        Err(e) => Err(format!("cannot write to {}: {e}", parent.display())),
+        Err(e) => Err(tr!(
+            lang,
+            "daemon-create-cannot-write",
+            path = path,
+            error = e.to_string()
+        )),
     }
 }
 
@@ -257,12 +280,19 @@ async fn install_tool_inline(id: &str, tool: Tool, state: &Arc<DaemonState>) -> 
     let dl = crate::network::downloader(state).await;
     let guard = state.tool_mutate.lock().await;
     let proxy_env = crate::network::child_env_plan(state).await;
-    let result = tools::install(tool, &state.dirs, &dl, &proxy_env, Some(&tx)).await;
+    let result = tools::install(tool, &state.dirs, &dl, &proxy_env, state.lang(), Some(&tx)).await;
     drop(guard);
     drop(tx);
     let _ = drain.await;
 
-    result.map_err(|e| format!("failed to install {}: {e}", tool.display_name()))?;
+    result.map_err(|e| {
+        tr!(
+            state.lang(),
+            "daemon-create-tool-install-failed",
+            tool = tool.display_name(),
+            error = e.to_string()
+        )
+    })?;
     if tool == Tool::Node {
         crate::node_updates::poll_and_refresh(state, &dl).await;
     }
@@ -379,7 +409,14 @@ async fn run_command_streamed(
 
     let mut child = match spawn_retrying_busy(&mut cmd).await {
         Ok(c) => c,
-        Err(e) => return StreamedOutcome::Failed(format!("failed to start {label}: {e}")),
+        Err(e) => {
+            return StreamedOutcome::Failed(tr!(
+                state.lang(),
+                "daemon-create-start-failed",
+                program = label,
+                error = e.to_string()
+            ))
+        }
     };
     let pgid = child.id();
 
@@ -413,17 +450,17 @@ async fn run_command_streamed(
             let cancelled = changed.is_ok() && *cancel_rx.borrow();
             stop(&aborts);
             terminate_group(pgid, &mut child).await;
-            if cancelled { StreamedOutcome::Cancelled } else { StreamedOutcome::Failed("cancel channel closed".to_owned()) }
+            if cancelled { StreamedOutcome::Cancelled } else { StreamedOutcome::Failed(tr!(state.lang(), "daemon-create-cancel-closed")) }
         }
         timed = tokio::time::timeout_at(deadline, child.wait()) => {
             match timed {
                 Ok(Ok(status)) if status.success() => StreamedOutcome::Ok,
-                Ok(Ok(status)) => StreamedOutcome::Failed(format!("{label} exited with {status}")),
-                Ok(Err(e)) => StreamedOutcome::Failed(format!("waiting for {label}: {e}")),
+                Ok(Ok(status)) => StreamedOutcome::Failed(tr!(state.lang(), "daemon-create-exited-with", program = label, status = status.to_string())),
+                Ok(Err(e)) => StreamedOutcome::Failed(tr!(state.lang(), "daemon-create-wait-failed", program = label, error = e.to_string())),
                 Err(_) => {
                     stop(&aborts);
                     terminate_group(pgid, &mut child).await;
-                    StreamedOutcome::Failed(format!("{label} timed out"))
+                    StreamedOutcome::Failed(tr!(state.lang(), "daemon-create-timed-out", program = label))
                 }
             }
         }
@@ -445,7 +482,7 @@ async fn run_command_streamed(
         () = tokio::time::sleep_until(deadline) => {
             stop(&aborts);
             kill_leftovers(pgid);
-            StreamedOutcome::Failed(format!("{label} timed out"))
+            StreamedOutcome::Failed(tr!(state.lang(), "daemon-create-timed-out", program = label))
         }
     }
 }
@@ -579,6 +616,7 @@ fn sh_quote(p: &Path) -> String {
 /// the composed PATH and runs under the managed `php` via its shebang. Unix-only.
 #[cfg(unix)]
 fn build_job_bin(
+    lang: Language,
     job_dir: &Path,
     php_cli: &Path,
     composer_phar: Option<&Path>,
@@ -590,7 +628,8 @@ fn build_job_bin(
 
     let php_link = bin.join("php");
     let _ = std::fs::remove_file(&php_link);
-    std::os::unix::fs::symlink(php_cli, &php_link).map_err(|e| format!("link php: {e}"))?;
+    std::os::unix::fs::symlink(php_cli, &php_link)
+        .map_err(|e| tr!(lang, "daemon-create-link-php-failed", error = e.to_string()))?;
 
     if let Some(phar) = composer_phar {
         let composer = bin.join("composer");
@@ -599,20 +638,36 @@ fn build_job_bin(
             sh_quote(php_cli),
             sh_quote(phar)
         );
-        std::fs::write(&composer, script).map_err(|e| format!("write composer wrapper: {e}"))?;
-        std::fs::set_permissions(&composer, std::fs::Permissions::from_mode(0o755))
-            .map_err(|e| format!("chmod composer wrapper: {e}"))?;
+        std::fs::write(&composer, script).map_err(|e| {
+            tr!(
+                lang,
+                "daemon-create-write-wrapper-failed",
+                wrapper = "composer",
+                error = e.to_string()
+            )
+        })?;
+        std::fs::set_permissions(&composer, std::fs::Permissions::from_mode(0o755)).map_err(
+            |e| {
+                tr!(
+                    lang,
+                    "daemon-create-chmod-wrapper-failed",
+                    wrapper = "composer",
+                    error = e.to_string()
+                )
+            },
+        )?;
     }
     Ok(bin)
 }
 
 #[cfg(not(unix))]
 fn build_job_bin(
+    lang: Language,
     _job_dir: &Path,
     _php_cli: &Path,
     _composer_phar: Option<&Path>,
 ) -> Result<PathBuf, String> {
-    Err("site creation is not yet supported on this platform".to_owned())
+    Err(tr!(lang, "daemon-create-unsupported-platform"))
 }
 
 /// Write a `pnpm` wrapper into the job's bin that drops every `--no-ansi`
@@ -625,7 +680,7 @@ fn build_job_bin(
 /// `node_modules` or built assets. Colour is still off because the job sets
 /// `NO_COLOR`. Unix-only.
 #[cfg(unix)]
-fn write_pnpm_wrapper(job_bin: &Path, real_pnpm: &Path) -> Result<(), String> {
+fn write_pnpm_wrapper(lang: Language, job_bin: &Path, real_pnpm: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
 
     let wrapper = job_bin.join("pnpm");
@@ -633,14 +688,27 @@ fn write_pnpm_wrapper(job_bin: &Path, real_pnpm: &Path) -> Result<(), String> {
         "#!/bin/sh\nfor a do\n  shift\n  [ \"$a\" = --no-ansi ] || set -- \"$@\" \"$a\"\ndone\nexec {} \"$@\"\n",
         sh_quote(real_pnpm)
     );
-    std::fs::write(&wrapper, script).map_err(|e| format!("write pnpm wrapper: {e}"))?;
-    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755))
-        .map_err(|e| format!("chmod pnpm wrapper: {e}"))
+    std::fs::write(&wrapper, script).map_err(|e| {
+        tr!(
+            lang,
+            "daemon-create-write-wrapper-failed",
+            wrapper = "pnpm",
+            error = e.to_string()
+        )
+    })?;
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).map_err(|e| {
+        tr!(
+            lang,
+            "daemon-create-chmod-wrapper-failed",
+            wrapper = "pnpm",
+            error = e.to_string()
+        )
+    })
 }
 
 #[cfg(not(unix))]
-fn write_pnpm_wrapper(_job_bin: &Path, _real_pnpm: &Path) -> Result<(), String> {
-    Err("site creation is not yet supported on this platform".to_owned())
+fn write_pnpm_wrapper(lang: Language, _job_bin: &Path, _real_pnpm: &Path) -> Result<(), String> {
+    Err(tr!(lang, "daemon-create-unsupported-platform"))
 }
 
 fn error(code: ErrorCode, message: String) -> Response {
@@ -753,12 +821,12 @@ mod tests {
     #[test]
     fn check_target_dir_accepts_absent_and_empty() {
         let tmp = tempfile::tempdir().unwrap();
-        assert!(check_target_dir(&tmp.path().join("nope")).is_ok());
+        assert!(check_target_dir(Language::En, &tmp.path().join("nope")).is_ok());
         let empty = tmp.path().join("empty");
         std::fs::create_dir(&empty).unwrap();
-        assert!(check_target_dir(&empty).is_ok());
+        assert!(check_target_dir(Language::En, &empty).is_ok());
         std::fs::write(empty.join("f"), b"x").unwrap();
-        assert!(check_target_dir(&empty).is_err());
+        assert!(check_target_dir(Language::En, &empty).is_err());
     }
 
     #[test]
@@ -766,14 +834,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let f = tmp.path().join("afile");
         std::fs::write(&f, b"x").unwrap();
-        let err = check_target_dir(&f).unwrap_err();
+        let err = check_target_dir(Language::En, &f).unwrap_err();
         assert!(err.contains("cannot read"), "got {err:?}");
     }
 
     #[test]
     fn probe_writable_accepts_dir_and_rejects_non_dir() {
         let tmp = tempfile::tempdir().unwrap();
-        assert!(probe_writable(tmp.path()).is_ok());
+        assert!(probe_writable(Language::En, tmp.path()).is_ok());
         let leftovers: Vec<_> = std::fs::read_dir(tmp.path())
             .unwrap()
             .flatten()
@@ -783,8 +851,8 @@ mod tests {
 
         let f = tmp.path().join("afile");
         std::fs::write(&f, b"x").unwrap();
-        assert!(probe_writable(&f).is_err());
-        assert!(probe_writable(&tmp.path().join("missing")).is_err());
+        assert!(probe_writable(Language::En, &f).is_err());
+        assert!(probe_writable(Language::En, &tmp.path().join("missing")).is_err());
     }
 
     #[test]
@@ -810,6 +878,62 @@ mod tests {
     async fn job_log(state: &DaemonState, id: &str) -> Vec<String> {
         match state.jobs.poll(id, 0).await {
             Response::JobProgress { log, .. } => log,
+            other => panic!("expected JobProgress, got {other:?}"),
+        }
+    }
+
+    /// A failed create keeps the untranslated `error: ` wire prefix on its job
+    /// log line while the message after it follows the daemon's language.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn failed_create_keeps_error_prefix_and_localises_the_message() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
+        state.language.set(Language::Fr);
+        let (id, cancel_rx) = state.jobs.create().await;
+        let spec = laravel_spec("blog", tmp.path());
+        run_job(
+            id.clone(),
+            "blog".to_owned(),
+            spec,
+            state.clone(),
+            cancel_rx,
+        )
+        .await;
+        let log = job_log(&state, &id).await;
+        let line = log
+            .iter()
+            .find_map(|l| l.strip_prefix("error: "))
+            .unwrap_or_else(|| panic!("no error: line in {log:?}"));
+        assert_eq!(line, "PHP 8.3 n'est pas installé");
+    }
+
+    /// Job phase names are wire tokens the GUI matches, so a French daemon still
+    /// reports them in English.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn french_create_reports_english_phase_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(crate::test_support::state_in(tmp.path()));
+        state.language.set(Language::Fr);
+        let (id, cancel_rx) = state.jobs.create().await;
+        let spec = CreateSiteSpec {
+            framework: Framework::Codeigniter,
+            ..laravel_spec("shop", tmp.path())
+        };
+        run_job(
+            id.clone(),
+            "shop".to_owned(),
+            spec,
+            state.clone(),
+            cancel_rx,
+        )
+        .await;
+        match state.jobs.poll(&id, 0).await {
+            Response::JobProgress { phase, state, .. } => {
+                assert_eq!(phase, "Preflight");
+                assert_eq!(state, JobState::Failed);
+            }
             other => panic!("expected JobProgress, got {other:?}"),
         }
     }
@@ -1062,7 +1186,7 @@ mod tests {
         let phar = tmp.path().join("composer.phar");
         std::fs::write(&phar, b"phar").unwrap();
 
-        let bin = build_job_bin(&job_dir, &php, Some(phar.as_path())).unwrap();
+        let bin = build_job_bin(Language::En, &job_dir, &php, Some(phar.as_path())).unwrap();
         assert_eq!(std::fs::read_link(bin.join("php")).unwrap(), php);
         let wrapper = std::fs::read_to_string(bin.join("composer")).unwrap();
         assert!(wrapper.starts_with("#!/bin/sh\n"));
@@ -1088,7 +1212,7 @@ mod tests {
         std::fs::write(&real, b"#!/bin/sh\nfor a do printf '[%s]' \"$a\"; done\n").unwrap();
         std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        write_pnpm_wrapper(&job_bin, &real).unwrap();
+        write_pnpm_wrapper(Language::En, &job_bin, &real).unwrap();
 
         let cases: &[(&[&str], &str)] = &[
             (
@@ -1118,7 +1242,7 @@ mod tests {
         let php = tmp.path().join("php-bin");
         std::fs::write(&php, b"#!fake-php").unwrap();
 
-        let bin = build_job_bin(&job_dir, &php, None).unwrap();
+        let bin = build_job_bin(Language::En, &job_dir, &php, None).unwrap();
         assert!(bin.join("php").exists());
         assert!(!bin.join("composer").exists());
     }

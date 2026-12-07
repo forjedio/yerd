@@ -36,6 +36,22 @@ pub enum ClientError {
 }
 
 impl ClientError {
+    /// The error as shown to a person, in the CLI's current language. The
+    /// English [`Display`](std::fmt::Display) text stays for logs, tests and
+    /// `yerd mcp`; technical causes inside the message stay as they came.
+    #[must_use]
+    pub fn user_message(&self) -> String {
+        match self {
+            Self::DaemonUnreachable(cause) | Self::ConnectionClosed(cause) => {
+                crate::t!("cli-error-daemon-not-running", cause = cause.as_str())
+            }
+            Self::Ipc(e) => crate::t!("cli-error-ipc", cause = e.to_string()),
+            Self::Platform(e) => crate::t!("cli-error-platform", cause = e.to_string()),
+            Self::Usage(message) | Self::Refused(message) => message.clone(),
+            Self::Fingerprint(e) => e.to_string(),
+        }
+    }
+
     /// Whether this is "the daemon isn't there", covering both a refused
     /// connect and a connection dropped mid-exchange.
     ///

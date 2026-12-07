@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Activity, Gauge, Pause, Play, Trash2 } from "lucide-vue-next";
 import { computed, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 
 import InsightsIssueList from "@/components/insights/InsightsIssueList.vue";
@@ -32,6 +33,7 @@ import { formatCount, type IssueChipKey, issueFilter, timingOnly } from "@/lib/i
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { CHIP_TONE, cn } from "@/lib/utils";
 
+const { t } = useI18n();
 const router = useRouter();
 const wide = useWideLayout();
 const { report } = useDaemon();
@@ -102,15 +104,19 @@ watch(
 );
 
 const TABS = computed<{ key: InsightsTab; label: string; count?: string; pill?: string }[]>(() => [
-  { key: "overview", label: "Overview" },
-  { key: "requests", label: "Requests", count: overview.value ? formatCount(overview.value.kpis.requests) : undefined },
+  { key: "overview", label: t("insights.view.overview") },
+  {
+    key: "requests",
+    label: t("insights.kpi.requests"),
+    count: overview.value ? formatCount(overview.value.kpis.requests) : undefined,
+  },
   {
     key: "issues",
-    label: "Issues",
+    label: t("insights.view.issues"),
     count: overview.value ? String(openIssues.value) : undefined,
     pill: openIssues.value ? CHIP_TONE.warning : CHIP_TONE.neutral,
   },
-  { key: "live", label: "Live Feed" },
+  { key: "live", label: t("insights.view.live") },
 ]);
 
 const drawerOpen = ref(false);
@@ -163,8 +169,8 @@ function togglePause(): void {
 
 const settingsOpen = ref(false);
 
-async function saveThresholds(t: InsightsThresholds): Promise<void> {
-  if (await insights.setThresholds(t)) settingsOpen.value = false;
+async function saveThresholds(next: InsightsThresholds): Promise<void> {
+  if (await insights.setThresholds(next)) settingsOpen.value = false;
 }
 
 function changePort(): void {
@@ -175,7 +181,7 @@ function changePort(): void {
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Insights">
+    <PageHeader :title="$t('nav.insights')">
       <template #actions>
         <InsightsActions
           :site="site"
@@ -207,35 +213,35 @@ function changePort(): void {
       />
     </div>
 
-    <nav v-if="!choosing" class="flex h-12 shrink-0 items-end gap-7 border-b px-6" aria-label="Insights sections">
+    <nav v-if="!choosing" class="flex h-12 shrink-0 items-end gap-7 border-b px-6" :aria-label="$t('insights.view.sections')">
       <button
-        v-for="t in TABS"
-        :key="t.key"
+        v-for="tb in TABS"
+        :key="tb.key"
         type="button"
         :class="
           cn(
             '-mb-px flex h-11 items-center gap-2 border-b-2 text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-            tab === t.key ? 'border-primary font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            tab === tb.key ? 'border-primary font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
           )
         "
-        :aria-current="tab === t.key ? 'page' : undefined"
-        :data-tab="t.key"
-        @click="tab = t.key"
+        :aria-current="tab === tb.key ? 'page' : undefined"
+        :data-tab="tb.key"
+        @click="tab = tb.key"
       >
-        {{ t.label }}
+        {{ tb.label }}
         <span
-          v-if="t.count && t.pill"
+          v-if="tb.count && tb.pill"
           :class="
             cn(
               'inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold',
-              t.pill,
+              tb.pill,
             )
           "
           data-testid="issues-tab-count"
         >
-          {{ t.count }}
+          {{ tb.count }}
         </span>
-        <span v-else-if="t.count" class="font-mono text-xs text-faint">{{ t.count }}</span>
+        <span v-else-if="tb.count" class="font-mono text-xs text-faint">{{ tb.count }}</span>
       </button>
     </nav>
 
@@ -243,8 +249,8 @@ function changePort(): void {
       v-if="sitesData && sites.length === 0"
       page
       :icon="Gauge"
-      title="No sites yet"
-      description="Link or park a PHP site, then record its requests here."
+      :title="$t('insights.toolbar.noSites')"
+      :description="$t('insights.view.noSitesBody')"
     />
 
     <InsightsStartPanel
@@ -267,21 +273,17 @@ function changePort(): void {
       page
       data-testid="stopped-empty"
       :icon="Activity"
-      :title="`${site}.${tld} isn't being recorded`"
-      :description="
-        range === '24h'
-          ? 'Nothing was recorded in the last 24 hours. Start recording to collect its requests.'
-          : 'Nothing was recorded in this range. Start recording, or look at what was recorded earlier.'
-      "
+      :title="$t('insights.view.notRecorded', { domain: `${site}.${tld}` })"
+      :description="range === '24h' ? $t('insights.view.nothing24h') : $t('insights.view.nothingRange')"
     >
       <div class="flex flex-wrap justify-center gap-2">
         <Button :disabled="busy !== null" data-testid="stopped-start" @click="insights.setEnabled(true)">
           <Spinner v-if="busy === 'enabled'" class="text-current" />
           <Play v-else />
-          Start recording
+          {{ $t("insights.start.record") }}
         </Button>
         <Button v-if="range !== '24h'" variant="outline" data-testid="stopped-older" @click="range = '24h'">
-          Show the last 24 hours
+          {{ $t("insights.view.show24h") }}
         </Button>
       </div>
     </EmptyState>
@@ -291,13 +293,13 @@ function changePort(): void {
       page
       data-testid="paused-empty"
       :icon="Pause"
-      title="Recording is paused"
-      :description="`Nothing was recorded for ${site}.${tld} before the pause. Resume to collect its requests.`"
+      :title="$t('insights.view.pausedTitle')"
+      :description="$t('insights.view.pausedBody', { domain: `${site}.${tld}` })"
     >
       <Button :disabled="busy !== null" data-testid="resume-recording" @click="insights.setEnabled(true)">
         <Spinner v-if="busy === 'enabled'" class="text-current" />
         <Play v-else />
-        Resume recording
+        {{ $t("insights.actions.resume") }}
       </Button>
     </EmptyState>
 
@@ -306,28 +308,28 @@ function changePort(): void {
       page
       data-testid="waiting"
       :icon="Activity"
-      title="Waiting for the first request"
-      :description="`Load any page on ${site}.${tld} and it appears here. Static files are skipped.`"
+      :title="$t('insights.view.waitingTitle')"
+      :description="$t('insights.view.waitingBody', { domain: `${site}.${tld}` })"
     >
       <span
         class="inline-flex items-center gap-2 rounded-full bg-brand/10 px-3 py-1 text-[13px] font-medium text-brand"
         data-testid="waiting-listening"
       >
         <span class="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
-        Listening on {{ site }}.{{ tld }}
+        {{ $t("insights.view.listening", { domain: `${site}.${tld}` }) }}
       </span>
     </EmptyState>
 
     <div v-else-if="tab === 'overview' && overview" class="min-h-0 flex-1 overflow-y-auto" data-testid="overview-tab">
       <div class="flex flex-col gap-4 px-6 py-5">
         <InfoBanner v-if="timingOnly(overview)" data-testid="timing-only">
-          Timing only: install or update the Yerd PHP extension to see queries, dumps and cold starts.
+          {{ $t("insights.view.timingOnly") }}
         </InfoBanner>
         <InfoBanner v-if="paused" variant="warning" data-testid="paused-banner">
-          Recording is paused for this site. You are looking at what was recorded before the pause.
+          {{ $t("insights.view.pausedBanner") }}
         </InfoBanner>
         <InfoBanner v-else-if="!recording" variant="warning">
-          Recording is off for this site. You are looking at what was recorded before.
+          {{ $t("insights.view.offBanner") }}
         </InfoBanner>
         <InsightsKpiTiles :overview="overview" :max-queries="maxQueries" :compact="!wide" />
         <div :class="cn('grid gap-4', wide ? 'grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]' : 'grid-cols-1')">
@@ -379,7 +381,7 @@ function changePort(): void {
         <InspectorFrame
           :mode="wide ? 'panel' : 'drawer'"
           :shown="wide ? true : drawerOpen && !!selectedId"
-          label="Request"
+          :label="$t('insights.tag.request')"
           testid="insights-request-detail"
           wide-drawer
           @close="drawerOpen = false"
@@ -407,14 +409,17 @@ function changePort(): void {
 
     <ConfirmDialog
       v-model:open="confirmClear"
-      title="Clear Insights for this site?"
-      confirm-label="Clear"
+      :title="$t('insights.view.clearTitle')"
+      :confirm-label="$t('insights.view.clear')"
       tone="danger"
       :icon="Trash2"
       @confirm="insights.clear"
     >
-      Every recorded request, chart point and dismissed issue for {{ site }}.{{ tld }} is deleted. Recording stays
-      {{ recording ? "on" : "off" }}.
+      {{
+        recording
+          ? $t("insights.view.clearBodyOn", { domain: `${site}.${tld}` })
+          : $t("insights.view.clearBodyOff", { domain: `${site}.${tld}` })
+      }}
     </ConfirmDialog>
   </div>
 </template>

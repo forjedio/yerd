@@ -1,5 +1,6 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
 
+import { t } from "@/i18n";
 import { usePoll } from "@/composables/usePoll";
 import { invalidate } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
@@ -178,7 +179,7 @@ export function useDumps(options: DumpsOptions): Dumps {
   }
 
   function setEnabled(next: boolean): Promise<void> {
-    return run("enabled", next ? "Couldn't turn on interception" : "Couldn't pause interception", async () => {
+    return run("enabled", next ? t("dumps.toast.enableFailed") : t("dumps.toast.pauseFailed"), async () => {
       await setDumpsEnabled(next);
       void invalidate("dumps-status");
       await refreshStatus();
@@ -186,7 +187,7 @@ export function useDumps(options: DumpsOptions): Dumps {
   }
 
   function setPersist(next: boolean): Promise<void> {
-    return run("persist", "Couldn't change Keep history", async () => {
+    return run("persist", t("dumps.toast.persistFailed"), async () => {
       await setDumpsPersist(next);
       await refreshStatus();
     });
@@ -194,14 +195,14 @@ export function useDumps(options: DumpsOptions): Dumps {
 
   function setFeature(key: string, next: boolean): Promise<void> {
     const label = DUMP_SIGNALS.find((s) => s.key === key)?.label ?? key;
-    return run(`feature:${key}`, `Couldn't update ${label}`, async () => {
+    return run(`feature:${key}`, t("dumps.toast.featureFailed", { label }), async () => {
       await setDumpFeature(key, next);
       await refreshStatus();
     });
   }
 
   function clear(): Promise<void> {
-    return run("clear", "Couldn't clear dumps", async () => {
+    return run("clear", t("dumps.toast.clearFailed"), async () => {
       await clearDumps();
       generation += 1;
       events.value = [];

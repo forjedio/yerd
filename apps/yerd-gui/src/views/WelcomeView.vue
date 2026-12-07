@@ -9,6 +9,7 @@ import {
   Rocket,
 } from "lucide-vue-next";
 import { computed, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 
 import DaemonDiagnosticsPanel from "@/components/DaemonDiagnosticsPanel.vue";
@@ -46,6 +47,7 @@ import type { AutostartState, CliPathStatus, PhpVersion } from "@/ipc/types";
 // and elevation are each skippable. Finishing lands on the Overview.
 const router = useRouter();
 const toast = useToast();
+const { t } = useI18n();
 const { connected, report, refresh } = useDaemon();
 const { finish } = useOnboarding();
 
@@ -134,10 +136,10 @@ async function savePortFix(): Promise<void> {
   try {
     const res = await applyAndRestart(changes);
     if (res.ok) {
-      toast.success("Yerd is ready", "It restarted with the new ports.");
+      toast.success(t("welcome.ports.ready"), t("welcome.ports.readyBody"));
       // The `*_unbound` fields are now null, so the panel hides on its own.
     } else {
-      fallbackError.value = res.message ?? "The daemon is still degraded.";
+      fallbackError.value = res.message ?? t("welcome.ports.stillDegraded");
     }
   } finally {
     fallbackBusy.value = false;
@@ -244,7 +246,7 @@ async function loadAvailablePhp(): Promise<void> {
       installedPhp.value = r.installed[r.installed.length - 1] ?? null;
     }
   } catch (e) {
-    toast.error("Couldn't load PHP versions", (e as IpcError).message);
+    toast.error(t("welcome.php.loadFailed"), (e as IpcError).message);
   } finally {
     phpLoading.value = false;
   }
@@ -261,9 +263,9 @@ async function doInstallPhp(): Promise<void> {
     });
     installedPhp.value = v;
     await refresh();
-    toast.success(`Installed PHP ${v}`, "It's set as your default.");
+    toast.success(t("welcome.php.installed", { version: v }), t("welcome.php.installedBody"));
   } catch (e) {
-    toast.error(`Install of PHP ${v} failed`, (e as IpcError).message);
+    toast.error(t("welcome.php.installFailed", { version: v }), (e as IpcError).message);
   } finally {
     phpInstalling.value = false;
     phpProgress.value = "";
@@ -293,9 +295,9 @@ async function installCli(): Promise<void> {
   try {
     await installCliToPath();
     await loadCliStatus();
-    toast.success("yerd is on your PATH", "Run `yerd` in a new terminal window.");
+    toast.success(t("welcome.cli.installed"), t("welcome.cli.installedBody"));
   } catch (e) {
-    toast.error("Couldn't install the yerd CLI", (e as IpcError).message);
+    toast.error(t("welcome.cli.installFailed"), (e as IpcError).message);
   } finally {
     cliBusy.value = false;
   }
@@ -317,9 +319,9 @@ async function doPark(): Promise<void> {
     await park(dir);
     parkedDir.value = dir;
     await refresh();
-    toast.success("Parked directory", dir);
+    toast.success(t("welcome.park.parked"), dir);
   } catch (e) {
-    toast.error("Park failed", (e as IpcError).message);
+    toast.error(t("welcome.park.failed"), (e as IpcError).message);
   } finally {
     parking.value = false;
   }
@@ -331,11 +333,10 @@ watch(step, (s) => {
 });
 
 const forwardLabel = computed(() => {
-  if (step.value === 1) return "Continue";
-  if (step.value === 5) return "Get started";
-  if (step.value === 2) return installedPhp.value ? "Continue" : "Skip for now";
-  if (step.value === 3) return parkedDir.value ? "Continue" : "Skip for now";
-  return "Continue";
+  if (step.value === 5) return t("welcome.getStarted");
+  if (step.value === 2 && !installedPhp.value) return t("welcome.skipForNow");
+  if (step.value === 3 && !parkedDir.value) return t("welcome.skipForNow");
+  return t("common.continue");
 });
 
 const forwardDisabled = computed(() => step.value === 1 && !daemonUp.value);
@@ -359,7 +360,7 @@ function onBack(): void {
 
 <template>
   <div class="flex h-full w-full flex-col bg-background">
-    <TitleBar title="Welcome to Yerd" />
+    <TitleBar :title="$t('welcome.title')" />
 
     <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 py-10">
       <!-- `mx-auto` + `items-center` centre horizontally; `my-auto` centres the
@@ -368,9 +369,9 @@ function onBack(): void {
         <!-- Brand + progress -->
         <div class="mb-8 flex flex-col items-center text-center">
           <img :src="logoUrl" alt="" class="size-12 rounded-xl" />
-          <h1 class="mt-3 font-display text-xl font-normal tracking-wide">Welcome to Yerd</h1>
+          <h1 class="mt-3 font-display text-xl font-normal tracking-wide">{{ $t("welcome.title") }}</h1>
           <p class="mt-1 text-sm text-muted-foreground">
-            A few quick steps to get your local PHP environment running.
+            {{ $t("welcome.intro") }}
           </p>
         </div>
 
@@ -405,25 +406,22 @@ function onBack(): void {
         <div class="rounded-xl border bg-card p-6">
           <!-- 1. Daemon -->
           <section v-if="step === 1" class="space-y-4">
-            <h2 class="font-display text-base font-normal tracking-wide">Install the Yerd daemon</h2>
-            <p class="text-sm text-muted-foreground">
-              <code>yerdd</code> is a small background service that supervises
-              PHP-FPM, serves your <code>.test</code> sites over HTTP/HTTPS,
-              answers DNS, and runs databases. It runs unprivileged - this app is
-              just a client and never runs as root.
-            </p>
+            <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.daemon.title") }}</h2>
+            <i18n-t scope="global" keypath="welcome.daemon.body" tag="p" class="text-sm text-muted-foreground">
+              <template #daemon><code>yerdd</code></template>
+              <template #tld><code>.test</code></template>
+            </i18n-t>
 
             <div
               v-if="pendingApproval"
               class="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"
             >
-              <p class="font-medium">One more step</p>
+              <p class="font-medium">{{ $t("welcome.daemon.oneMoreStep") }}</p>
               <p class="mt-1 text-muted-foreground">
-                macOS needs you to allow Yerd in the background. Enable it under
-                Login Items, then it'll connect automatically.
+                {{ $t("welcome.daemon.approvalBody") }}
               </p>
               <Button variant="outline" size="sm" class="mt-2" @click="onOpenLoginItems">
-                <ExternalLink class="size-4" /> Open Login Items
+                <ExternalLink class="size-4" /> {{ $t("settings.general.openLoginItems") }}
               </Button>
             </div>
 
@@ -439,17 +437,20 @@ function onBack(): void {
               class="space-y-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"
             >
               <div>
-                <p class="font-medium">Yerd started, but isn't fully ready yet</p>
+                <p class="font-medium">{{ $t("welcome.ports.notReady") }}</p>
                 <p v-if="webUnbound != null" class="mt-1 text-muted-foreground">
-                  It couldn't bind its web ports - they're in use by another
-                  program. Pick free ports ({{ MIN_PORT }} or higher, so they don't
-                  need elevation) and Yerd will serve on those.
+                  {{ $t("welcome.ports.webUnbound", { min: MIN_PORT }) }}
                 </p>
-                <p v-if="dnsUnbound != null" class="mt-1 text-muted-foreground">
-                  It couldn't bind its DNS port {{ dnsUnbound }} - it's in use by
-                  another program, so <strong class="text-foreground">.test</strong>
-                  names won't resolve. Pick a free DNS port and restart.
-                </p>
+                <i18n-t
+                  v-if="dnsUnbound != null"
+                  scope="global"
+                  keypath="welcome.ports.dnsUnbound"
+                  tag="p"
+                  class="mt-1 text-muted-foreground"
+                >
+                  <template #port>{{ dnsUnbound }}</template>
+                  <template #tld><strong class="text-foreground">.test</strong></template>
+                </i18n-t>
               </div>
               <div class="flex flex-wrap items-end gap-3">
                 <div v-if="webUnbound != null" class="space-y-1">
@@ -464,7 +465,7 @@ function onBack(): void {
                     :min="MIN_PORT"
                     :max="MAX_PORT"
                     :disabled="fallbackBusy"
-                    aria-label="Rootless HTTP port"
+                    :aria-label="$t('settings.general.ports.httpAria')"
                     class="w-24 font-mono"
                     placeholder="8080"
                   />
@@ -481,7 +482,7 @@ function onBack(): void {
                     :min="MIN_PORT"
                     :max="MAX_PORT"
                     :disabled="fallbackBusy"
-                    aria-label="Rootless HTTPS port"
+                    :aria-label="$t('settings.general.ports.httpsAria')"
                     class="w-24 font-mono"
                     placeholder="8443"
                   />
@@ -498,14 +499,14 @@ function onBack(): void {
                     min="1"
                     :max="MAX_PORT"
                     :disabled="fallbackBusy"
-                    aria-label="DNS responder port"
+                    :aria-label="$t('settings.general.ports.dnsAria')"
                     class="w-24 font-mono"
                     placeholder="1053"
                   />
                 </div>
                 <Button size="sm" :disabled="fallbackBusy" @click="savePortFix">
                   <Spinner v-if="fallbackBusy" class="size-4" />
-                  Save &amp; validate
+                  {{ $t("welcome.ports.saveValidate") }}
                 </Button>
                 <Button
                   variant="ghost"
@@ -513,7 +514,7 @@ function onBack(): void {
                   :disabled="fallbackBusy"
                   @click="skipPortFix"
                 >
-                  Skip for now
+                  {{ $t("welcome.skipForNow") }}
                 </Button>
               </div>
               <p v-if="fallbackError" class="text-destructive">{{ fallbackError }}</p>
@@ -525,29 +526,27 @@ function onBack(): void {
                 v-if="daemonUp"
                 class="flex items-center gap-2 rounded-md bg-success/10 px-3 py-1.5 text-sm font-medium text-success"
               >
-                <Check class="size-4" /> Running
+                <Check class="size-4" /> {{ $t("common.running") }}
               </div>
               <div
                 v-else-if="fallbackBusy"
                 class="flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-sm font-medium text-muted-foreground"
               >
-                <Spinner class="size-4" /> Restarting…
+                <Spinner class="size-4" /> {{ $t("welcome.restarting") }}
               </div>
               <Button v-else :disabled="daemonStarting" @click="installDaemon">
                 <Spinner v-if="daemonStarting" class="size-4" />
                 <Download v-else class="size-4" />
-                {{ daemonStartLabel ?? "Install & start daemon" }}
+                {{ daemonStartLabel ?? $t("welcome.daemon.install") }}
               </Button>
             </div>
           </section>
 
           <!-- 2. PHP -->
           <section v-else-if="step === 2" class="space-y-4">
-            <h2 class="font-display text-base font-normal tracking-wide">Install a PHP version</h2>
+            <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.php.title") }}</h2>
             <p class="text-sm text-muted-foreground">
-              Pick a version to install - the latest is selected for you. The
-              first version becomes your default. You can add more later.
-              Downloads a prebuilt build; this can take a few minutes.
+              {{ $t("welcome.php.body") }}
             </p>
 
             <div v-if="phpLoading" class="flex justify-center py-6">
@@ -557,14 +556,14 @@ function onBack(): void {
               v-else-if="installedPhp"
               class="flex items-center gap-2 rounded-md bg-success/10 px-3 py-2 text-sm text-success"
             >
-              <Check class="size-4" /> PHP {{ installedPhp }} installed.
+              <Check class="size-4" /> {{ $t("welcome.php.installedInline", { version: installedPhp }) }}
             </div>
             <template v-else-if="phpOptions.length">
               <Select
                 class="w-full"
                 :model-value="selectedPhp"
                 :options="phpOptions"
-                aria-label="PHP version to install"
+                :aria-label="$t('welcome.php.selectAria')"
                 @update:model-value="(v: PhpVersion) => (selectedPhp = v)"
               />
               <div class="flex min-w-0 items-center justify-end gap-3">
@@ -577,13 +576,12 @@ function onBack(): void {
                 <Button :disabled="phpInstalling || !selectedPhp" @click="doInstallPhp">
                   <Spinner v-if="phpInstalling" class="size-4" />
                   <Download v-else class="size-4" />
-                  Install PHP {{ selectedPhp }}
+                  {{ $t("welcome.php.install", { version: selectedPhp }) }}
                 </Button>
               </div>
             </template>
             <p v-else class="text-sm text-muted-foreground">
-              No installable versions were found. You can add one later from the
-              PHP page.
+              {{ $t("welcome.php.none") }}
             </p>
 
             <!-- Optional (recommended): put `yerd` and its managed tool shims (php,
@@ -594,14 +592,16 @@ function onBack(): void {
             >
               <div>
                 <p class="text-sm font-medium">
-                  Add <code>yerd</code> to your PATH
-                  <span class="text-muted-foreground">(recommended)</span>
+                  <i18n-t scope="global" keypath="welcome.cli.title" tag="span">
+                    <template #yerd><code>yerd</code></template>
+                  </i18n-t>
+                  <span class="text-muted-foreground">{{ $t("welcome.cli.recommended") }}</span>
                 </p>
                 <p class="text-xs text-muted-foreground">
                   {{
                     cli?.installed
-                      ? "Installed - run `yerd` in a new terminal window."
-                      : "Lets you run `yerd`, `php`, and installed tools directly in your terminal."
+                      ? $t("welcome.cli.installedHint")
+                      : $t("welcome.cli.hint")
                   }}
                 </p>
               </div>
@@ -613,47 +613,43 @@ function onBack(): void {
                 @click="installCli"
               >
                 <Spinner v-if="cliBusy" class="size-4" />
-                Install
+                {{ $t("common.install") }}
               </Button>
               <div v-else class="flex items-center gap-1 text-sm font-medium text-success">
-                <Check class="size-4" /> Installed
+                <Check class="size-4" /> {{ $t("welcome.cli.installedBadge") }}
               </div>
             </div>
           </section>
 
           <!-- 3. Park a folder -->
           <section v-else-if="step === 3" class="space-y-4">
-            <h2 class="font-display text-base font-normal tracking-wide">Park a projects folder</h2>
-            <p class="text-sm text-muted-foreground">
-              Point Yerd at a folder of projects. Each subfolder is served at
-              <code>&lt;name&gt;.test</code> automatically.
-            </p>
+            <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.park.title") }}</h2>
+            <i18n-t scope="global" keypath="welcome.park.body" tag="p" class="text-sm text-muted-foreground">
+              <template #domain><code>&lt;name&gt;.test</code></template>
+            </i18n-t>
 
             <div
               v-if="parkedDir"
               class="flex items-center gap-2 rounded-md bg-success/10 px-3 py-2 text-sm text-success"
             >
-              <Check class="size-4" /> Parked <span class="font-mono">{{ parkedDir }}</span>
+              <Check class="size-4" /> {{ $t("welcome.park.parkedInline") }}
+              <span class="font-mono">{{ parkedDir }}</span>
             </div>
             <div v-else class="flex justify-end">
               <Button :disabled="parking" @click="doPark">
                 <Spinner v-if="parking" class="size-4" />
                 <FolderPlus v-else class="size-4" />
-                Choose a folder…
+                {{ $t("welcome.park.choose") }}
               </Button>
             </div>
           </section>
 
           <!-- 4. Elevate -->
           <section v-else-if="step === 4" class="space-y-4">
-            <h2 class="font-display text-base font-normal tracking-wide">Trust &amp; system access</h2>
-            <p class="text-sm text-muted-foreground">
-              For HTTPS on <code>.test</code> and serving on ports 80/443, Yerd
-              needs to trust its local certificate authority, install a
-              <code>.test</code> resolver, and bind privileged ports. You'll be
-              asked for your password. This is optional - you can do it later
-              from Doctor.
-            </p>
+            <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.trust.title") }}</h2>
+            <i18n-t scope="global" keypath="welcome.trust.body" tag="p" class="text-sm text-muted-foreground">
+              <template #tld><code>.test</code></template>
+            </i18n-t>
             <EnvironmentCard />
           </section>
 
@@ -661,9 +657,9 @@ function onBack(): void {
           <section v-else class="space-y-4 text-center">
             <Rocket class="mx-auto size-10 text-brand" />
             <div>
-              <h2 class="font-display text-base font-normal tracking-wide">You're all set</h2>
+              <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.done.title") }}</h2>
               <p class="mt-1 text-sm text-muted-foreground">
-                Yerd is ready. Manage PHP, sites, and services from the dashboard.
+                {{ $t("welcome.done.body") }}
               </p>
             </div>
           </section>
@@ -672,7 +668,7 @@ function onBack(): void {
         <!-- Nav -->
         <div class="mt-6 flex items-center justify-between">
           <Button v-if="step > 1" variant="ghost" :disabled="finishing" @click="onBack">
-            <ArrowLeft class="size-4" /> Back
+            <ArrowLeft class="size-4" /> {{ $t("common.back") }}
           </Button>
           <span v-else />
           <Button :disabled="forwardDisabled || finishing" @click="onForward">

@@ -4,10 +4,31 @@
  */
 import type { MailStatus, MailSummary } from "@/ipc/types";
 import type { RemoteContentKind, RemoteContentRef } from "@/lib/mailLinks";
-import { plural } from "@/lib/utils";
+import { t } from "@/i18n";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = [
+  "mail.time.jan",
+  "mail.time.feb",
+  "mail.time.mar",
+  "mail.time.apr",
+  "mail.time.may",
+  "mail.time.jun",
+  "mail.time.jul",
+  "mail.time.aug",
+  "mail.time.sep",
+  "mail.time.oct",
+  "mail.time.nov",
+  "mail.time.dec",
+] as const;
+const WEEKDAYS = [
+  "mail.time.sun",
+  "mail.time.mon",
+  "mail.time.tue",
+  "mail.time.wed",
+  "mail.time.thu",
+  "mail.time.fri",
+  "mail.time.sat",
+] as const;
 const DAY_MS = 86_400_000;
 
 /** A sender split into its display name and address. */
@@ -29,7 +50,7 @@ export function senderParts(from: string): SenderParts {
  *  attributed site, else the bare address. */
 export function mailApp(m: MailSummary): string {
   const sender = senderParts(m.from);
-  return sender.name || m.site || sender.address || "(unknown sender)";
+  return sender.name || m.site || sender.address || t("mail.unknownSender");
 }
 
 /** One entry of the app filter menu. */
@@ -79,7 +100,13 @@ function daysBefore(then: Date, now: Date): number {
 }
 
 function dayMonth(d: Date): string {
-  return `${d.getDate()} ${MONTHS[d.getMonth()] ?? ""}`;
+  const month = MONTHS[d.getMonth()];
+  return `${d.getDate()} ${month ? t(month) : ""}`;
+}
+
+function weekday(d: Date): string {
+  const day = WEEKDAYS[d.getDay()];
+  return day ? t(day) : "";
 }
 
 type DayKind = "today" | "yesterday" | "week" | "year" | "older";
@@ -98,8 +125,8 @@ export function listTime(epoch: number, now: number): string {
   const then = new Date(epoch * 1000);
   const kind = dayKind(then, new Date(now * 1000));
   if (kind === "today") return clock(then);
-  if (kind === "yesterday") return "Yesterday";
-  if (kind === "week") return WEEKDAYS[then.getDay()] ?? "";
+  if (kind === "yesterday") return t("mail.time.yesterday");
+  if (kind === "week") return weekday(then);
   if (kind === "year") return dayMonth(then);
   return `${dayMonth(then)} ${then.getFullYear()}`;
 }
@@ -110,9 +137,9 @@ export function readerTime(epoch: number, now: number): string {
   if (!epoch) return "-";
   const then = new Date(epoch * 1000);
   const kind = dayKind(then, new Date(now * 1000));
-  if (kind === "today") return `Today ${clock(then)}`;
-  if (kind === "yesterday") return `Yesterday ${clock(then)}`;
-  if (kind === "week") return `${WEEKDAYS[then.getDay()] ?? ""} ${clock(then)}`;
+  if (kind === "today") return t("mail.time.todayAt", { time: clock(then) });
+  if (kind === "yesterday") return t("mail.time.yesterdayAt", { time: clock(then) });
+  if (kind === "week") return `${weekday(then)} ${clock(then)}`;
   if (kind === "year") return `${dayMonth(then)} ${clock(then)}`;
   return `${dayMonth(then)} ${then.getFullYear()}, ${clock(then)}`;
 }
@@ -131,25 +158,22 @@ export interface CaptureState {
  * "Restart Yerd to apply" rather than a misleading "Port in use".
  */
 export function captureStatus(mail: MailStatus | null, pendingRestart: boolean): CaptureState {
-  if (!mail) return { tone: "off", label: "Capture unknown", title: "Yerd's mail status isn't available." };
+  if (!mail) return { tone: "off", label: t("mail.capture.unknown"), title: t("mail.capture.unknownTitle") };
   if (pendingRestart && mail.enabled !== mail.listening) {
     return {
       tone: "pending",
-      label: "Restart Yerd to apply",
-      title: `Capture was turned ${mail.enabled ? "on" : "off"}; it takes effect when Yerd restarts.`,
+      label: t("mail.capture.pending"),
+      title: mail.enabled ? t("mail.capture.pendingOnTitle") : t("mail.capture.pendingOffTitle"),
     };
   }
+  const port = String(mail.port);
   if (mail.enabled && mail.listening) {
-    return { tone: "ok", label: `Capturing on ${mail.port}`, title: `Capturing mail sent to 127.0.0.1:${mail.port}.` };
+    return { tone: "ok", label: t("mail.capture.on", { port }), title: t("mail.capture.onTitle", { port }) };
   }
   if (mail.enabled) {
-    return {
-      tone: "warn",
-      label: `Port ${mail.port} in use`,
-      title: `Capture is on but port ${mail.port} was busy when Yerd started. Pick another in Settings ▸ Application Ports.`,
-    };
+    return { tone: "warn", label: t("mail.capture.busy", { port }), title: t("mail.capture.busyTitle", { port }) };
   }
-  return { tone: "off", label: "Capture off", title: "Mail capture is turned off." };
+  return { tone: "off", label: t("mail.capture.off"), title: t("mail.capture.offTitle") };
 }
 
 /** Inputs for {@link laravelEnv}. */
@@ -184,20 +208,18 @@ export function laravelEnv({ port, fromName, fromAddress }: LaravelEnvInput): st
 /** The reader's remote-content bar text, or `null` when the mail has none. */
 export function remoteSummary(refs: readonly RemoteContentRef[], loaded: boolean): string | null {
   if (refs.length === 0) return null;
-  if (loaded) return "Remote content loaded";
-  const n = refs.length;
-  if (refs.every((r) => r.kind !== "stylesheet")) return `${plural(n, "remote image", "remote images")} blocked`;
-  if (refs.every((r) => r.kind === "stylesheet")) {
-    return `${plural(n, "remote stylesheet", "remote stylesheets")} blocked`;
-  }
-  return `${n} remote items blocked`;
+  if (loaded) return t("mail.remote.loaded");
+  const count = refs.length;
+  if (refs.every((r) => r.kind !== "stylesheet")) return t("mail.remote.imagesBlocked", { count }, count);
+  if (refs.every((r) => r.kind === "stylesheet")) return t("mail.remote.stylesheetsBlocked", { count }, count);
+  return t("mail.remote.itemsBlocked", { count });
 }
 
 /** A remote reference's kind as shown in the Headers tab. */
 export function remoteKindLabel(kind: RemoteContentKind): string {
-  if (kind === "stylesheet") return "Stylesheet";
-  if (kind === "css-url") return "CSS image";
-  return "Image";
+  if (kind === "stylesheet") return t("mail.remote.kindStylesheet");
+  if (kind === "css-url") return t("mail.remote.kindCssImage");
+  return t("mail.remote.kindImage");
 }
 
 /** A short file-type label from a MIME type, e.g. `application/pdf` to `PDF`. */
@@ -208,5 +230,5 @@ export function mimeLabel(contentType: string): string {
 
 /** `1 attachment` or `{n} attachments`. */
 export function attachmentsLabel(n: number): string {
-  return plural(n, "attachment", "attachments");
+  return t("mail.attachments", { count: n }, n);
 }

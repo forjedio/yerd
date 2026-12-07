@@ -33,7 +33,7 @@ const update = computed(() => (props.status.source === "managed" ? (props.status
 
 <template>
   <section :class="SECTION" data-testid="provider-binary">
-    <p :class="LABEL">Binary</p>
+    <p :class="LABEL">{{ $t("share.binary.label") }}</p>
     <div v-if="installed" :class="BOX">
       <div class="min-w-0 flex-1">
         <p class="flex items-center gap-2 text-[13px] font-semibold">
@@ -45,7 +45,7 @@ const update = computed(() => (props.status.source === "managed" ? (props.status
         </p>
       </div>
       <Button size="sm" variant="outline" :disabled="locked" data-action="recheck" @click="emit('recheck')">
-        <RefreshCw /> Re-check
+        <RefreshCw /> {{ $t("share.binary.recheck") }}
       </Button>
       <Button
         v-if="needsTooling(status)"
@@ -55,23 +55,23 @@ const update = computed(() => (props.status.source === "managed" ? (props.status
         data-action="tooling"
         @click="emit('tooling')"
       >
-        <Download /> Update
+        <Download /> {{ $t("common.update") }}
       </Button>
     </div>
     <div v-else class="flex flex-col gap-3 rounded-[9px] border border-warning/50 bg-warning/10 p-3.5">
       <div>
-        <p class="text-[13px] font-semibold">{{ name }} isn't installed</p>
+        <p class="text-[13px] font-semibold">{{ $t("share.binary.notInstalled", { name }) }}</p>
         <p :class="cn(HELP, 'mt-1')">
-          Install it from Tooling, then re-check. Yerd also uses a {{ bin }} it finds on your PATH.
+          {{ $t("share.binary.installHint", { bin }) }}
         </p>
       </div>
       <div class="flex items-center gap-2">
         <Button size="sm" variant="outline" :disabled="locked" data-action="recheck" @click="emit('recheck')">
-          <RefreshCw /> Re-check
+          <RefreshCw /> {{ $t("share.binary.recheck") }}
         </Button>
-        <Button size="sm" :disabled="!connected" data-action="tooling" @click="emit('tooling')">Open Tooling</Button>
+        <Button size="sm" :disabled="!connected" data-action="tooling" @click="emit('tooling')">{{ $t("share.binary.openTooling") }}</Button>
       </div>
     </div>
-    <p v-if="update" :class="HELP">Update to {{ update }} available in Tooling.</p>
+    <p v-if="update" :class="HELP">{{ $t("share.binary.updateAvailable", { version: update }) }}</p>
   </section>
 </template>

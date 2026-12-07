@@ -165,36 +165,36 @@ function openInsights(): void {
             variant="outline"
             size="icon"
             class="size-[34px]"
-            :aria-label="`More actions for ${site.name}`"
+            :aria-label="$t('sites.actions.moreLabel', { site: site.name })"
           >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-60" @close-auto-focus="onMenuCloseAutoFocus">
           <DropdownMenuItem @select="copyUrl">
-            <Copy class="size-4" /> Copy URL
+            <Copy class="size-4" /> {{ $t("sites.actions.copyUrl") }}
             <span class="ml-auto text-[11px] text-faint">{{ copyHint }}</span>
           </DropdownMenuItem>
           <DropdownMenuItem :disabled="sharing" @select="emit('share', site)">
             <Spinner v-if="sharing" class="size-4" />
             <Share2 v-else class="size-4" />
-            Share publicly…
+            {{ $t("sites.actions.share") }}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             v-if="!site.is_wordpress && !isAppSite(site)"
             @select="later(() => (webRootOpen = true))"
           >
-            <FolderTree class="size-4" /> Change web root…
+            <FolderTree class="size-4" /> {{ $t("sites.actions.webRoot") }}
           </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <Layers class="size-4" /> Move to group
+              <Layers class="size-4" /> {{ $t("sites.actions.moveToGroup") }}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent class="w-52">
               <DropdownMenuItem data-group="" @select="moveTo('')">
                 <Check :class="currentGroup === '' ? 'size-4' : 'size-4 opacity-0'" />
-                No group
+                {{ $t("sites.actions.noGroup") }}
               </DropdownMenuItem>
               <DropdownMenuItem
                 v-for="g in groups.order"
@@ -207,7 +207,7 @@ function openInsights(): void {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem @select="openNewGroup">
-                <Plus class="size-4" /> New group…
+                <Plus class="size-4" /> {{ $t("sites.actions.newGroup") }}
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -215,17 +215,17 @@ function openInsights(): void {
             v-if="!isAppSite(site)"
             @select="later(() => (routingOpen = true))"
           >
-            <Route class="size-4" /> Routing rules…
+            <Route class="size-4" /> {{ $t("sites.actions.routing") }}
           </DropdownMenuItem>
           <DropdownMenuItem @select="emit('applyProjectFile', site)">
-            <FileCog class="size-4" /> Apply .yerd.toml
+            <FileCog class="size-4" /> {{ $t("sites.actions.applyProject") }}
           </DropdownMenuItem>
           <DropdownMenuItem @select="emit('exportProjectFile', site)">
-            <FileDown class="size-4" /> Export to .yerd.toml
+            <FileDown class="size-4" /> {{ $t("sites.actions.exportProject") }}
           </DropdownMenuItem>
           <DropdownMenuSub v-if="editorAvailable">
             <DropdownMenuSubTrigger>
-              <Code2 class="size-4" /> Editor
+              <Code2 class="size-4" /> {{ $t("sites.actions.editor") }}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent class="w-56">
               <DropdownMenuItem
@@ -252,14 +252,15 @@ function openInsights(): void {
               class="text-destructive focus:text-destructive"
               @select="emit('unpark', parentDir)"
             >
-              <FolderMinus class="size-4" /> Unpark {{ tildify(parentDir, home) }}…
+              <FolderMinus class="size-4" />
+              {{ $t("sites.actions.unpark", { folder: tildify(parentDir, home) }) }}
             </DropdownMenuItem>
             <DropdownMenuItem
               v-else
               class="text-destructive focus:text-destructive"
               @select="emit('unlink', site)"
             >
-              <Trash2 class="size-4" /> Remove site…
+              <Trash2 class="size-4" /> {{ $t("sites.actions.remove") }}
             </DropdownMenuItem>
           </template>
         </DropdownMenuContent>
@@ -273,18 +274,20 @@ function openInsights(): void {
         class="z-[60] w-[248px] rounded-[10px] border bg-popover p-3.5 text-popover-foreground shadow-md focus:outline-none"
       >
         <form v-if="newGroupOpen" data-testid="new-group-popover" @submit.prevent="submitNewGroup">
-          <p class="text-[13px] font-semibold">New group</p>
+          <p class="text-[13px] font-semibold">{{ $t("sites.view.newGroup") }}</p>
           <Input
             v-model="newGroupName"
             class="mt-2.5"
-            placeholder="e.g. Client work"
-            aria-label="New group name"
+            :placeholder="$t('sites.view.groupPlaceholder')"
+            :aria-label="$t('sites.actions.newGroupName')"
             autofocus
           />
-          <p class="mt-2 text-[11px] text-faint">Only changes how the list is sorted.</p>
+          <p class="mt-2 text-[11px] text-faint">{{ $t("sites.actions.groupHint") }}</p>
           <div class="mt-3 flex justify-end gap-2">
-            <Button variant="ghost" size="sm" @click="newGroupOpen = false">Cancel</Button>
-            <Button size="sm" type="submit" :disabled="!newGroupValid">Create &amp; move</Button>
+            <Button variant="ghost" size="sm" @click="newGroupOpen = false">{{ $t("common.cancel") }}</Button>
+            <Button size="sm" type="submit" :disabled="!newGroupValid">
+              {{ $t("sites.actions.createAndMove") }}
+            </Button>
           </div>
         </form>
       </PopoverContent>
@@ -298,24 +301,25 @@ function openInsights(): void {
     @change-web-root="(s, path) => emit('changeWebRoot', s, path)"
   />
 
-  <Modal v-model:open="routingOpen" :title="`Routing rules · ${host}`" size="lg">
+  <Modal v-model:open="routingOpen" :title="$t('sites.actions.routingTitle', { host })" size="lg">
     <template
       v-if="!site.is_wordpress && !isAppSite(site) && site.uses_front_controller !== undefined"
     >
       <div class="rounded-lg border px-3 py-3">
         <div class="flex items-center justify-between gap-4">
           <div>
-            <p class="text-sm font-medium">Route through front controller</p>
+            <p class="text-sm font-medium">{{ $t("sites.actions.frontController") }}</p>
             <p class="mt-1 text-xs text-muted-foreground">
-              On: every request funnels through the site's <code class="font-mono">index.php</code>
-              (Laravel, Symfony). Off: named <code class="font-mono">.php</code> files are executed directly
-              (plain PHP).
+              <i18n-t scope="global" keypath="sites.actions.frontControllerHint" tag="span">
+                <template #index><code class="font-mono">index.php</code></template>
+                <template #php><code class="font-mono">.php</code></template>
+              </i18n-t>
             </p>
           </div>
           <Switch
             :model-value="site.uses_front_controller"
             :disabled="busy"
-            aria-label="Route through front controller"
+            :aria-label="$t('sites.actions.frontController')"
             @update:model-value="emit('toggleFrontController', site, $event)"
           />
         </div>

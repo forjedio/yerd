@@ -213,3 +213,9 @@ fn system_proxy_source_reads_without_panicking() {
     );
     let _ = source.read();
 }
+
+#[test]
+fn locale_source_reads_without_panicking() {
+    use yerd_platform::{ActiveLocaleSource, LocaleSource};
+    let _ = ActiveLocaleSource::new().preferred_locale();
+}

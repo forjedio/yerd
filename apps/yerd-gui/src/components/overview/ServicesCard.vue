@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, Play, RotateCw, Square } from "lucide-vue-next";
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 
 import Button from "@/components/ui/Button.vue";
@@ -10,7 +11,7 @@ import { invalidate } from "@/composables/useResource";
 import { restartService, startService, stopService } from "@/ipc/client";
 import type { ServiceStatus, SiteEntry } from "@/ipc/types";
 import { serviceSummary } from "@/lib/overview";
-import { canStart, canStop, siteDomain, versionLabel } from "@/lib/services";
+import { canStart, canStop, siteDomain, statusWord, versionLabel } from "@/lib/services";
 import { toastOnError } from "@/lib/toastActions";
 import { cn, runStateDotClass } from "@/lib/utils";
 
@@ -22,17 +23,29 @@ import { cn, runStateDotClass } from "@/lib/utils";
  */
 const props = defineProps<{ services: ServiceStatus[]; tld: string; sites: readonly SiteEntry[] }>();
 
+const { t } = useI18n();
 const { refresh } = useDaemon();
 const summary = computed(() => serviceSummary(props.services));
 const busy = ref<string | null>(null);
 
 type Action = "start" | "stop" | "restart";
 
-const ACTIONS: Record<Action, { run: (id: string) => Promise<void>; failure: string }> = {
-  start: { run: startService, failure: "Couldn't start" },
-  stop: { run: stopService, failure: "Couldn't stop" },
-  restart: { run: restartService, failure: "Couldn't restart" },
+const ACTIONS: Record<Action, (id: string) => Promise<void>> = {
+  start: startService,
+  stop: stopService,
+  restart: restartService,
 };
+
+function failure(action: Action, name: string): string {
+  switch (action) {
+    case "start":
+      return t("overview.services.startFailed", { name });
+    case "stop":
+      return t("overview.services.stopFailed", { name });
+    case "restart":
+      return t("overview.services.restartFailed", { name });
+  }
+}
 
 function domainOf(s: ServiceStatus): string {
   return siteDomain(s, props.tld, props.sites);
@@ -45,9 +58,9 @@ function label(s: ServiceStatus): string {
 async function act(s: ServiceStatus, action: Action): Promise<void> {
   if (busy.value) return;
   busy.value = `${action}:${s.service}`;
-  const { run, failure } = ACTIONS[action];
+  const run = ACTIONS[action];
   try {
-    await toastOnError(`${failure} ${label(s)}`, () => run(s.service));
+    await toastOnError(failure(action, label(s)), () => run(s.service));
     await Promise.all([refresh(), invalidate("services")]);
   } finally {
     busy.value = null;
@@ -55,7 +68,7 @@ async function act(s: ServiceStatus, action: Action): Promise<void> {
 }
 
 function portLabel(s: ServiceStatus): string {
-  return s.state === "running" ? `:${s.port}` : s.state;
+  return s.state === "running" ? `:${s.port}` : statusWord(s.state);
 }
 
 const ICON_BUTTON = "size-7 px-0 [&_svg]:size-3.5";
@@ -67,20 +80,20 @@ const ICON_BUTTON = "size-7 px-0 [&_svg]:size-3.5";
     class="rounded-xl border bg-muted px-5 pb-3 pt-4 text-card-foreground dark:bg-card"
   >
     <div class="flex items-center gap-3 pb-2">
-      <h3 class="text-[15px] font-semibold">Services</h3>
+      <h3 class="text-[15px] font-semibold">{{ $t("nav.services") }}</h3>
       <span v-if="summary.rows.length" class="text-xs text-faint" data-testid="services-summary">
-        {{ summary.running }} of {{ summary.rows.length }} running
+        {{ $t("overview.services.summary", { running: summary.running, total: summary.rows.length }) }}
       </span>
       <RouterLink
         to="/services"
         class="ml-auto inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-brand hover:underline"
       >
-        Manage <ArrowRight class="size-3.5" aria-hidden="true" />
+        {{ $t("overview.services.manage") }} <ArrowRight class="size-3.5" aria-hidden="true" />
       </RouterLink>
     </div>
 
     <p v-if="summary.rows.length === 0" class="py-3 text-[13px] text-muted-foreground">
-      No services yet.
+      {{ $t("overview.services.empty") }}
     </p>
     <ul v-else class="divide-y">
       <li
@@ -115,8 +128,8 @@ const ICON_BUTTON = "size-7 px-0 [&_svg]:size-3.5";
               size="sm"
               :class="ICON_BUTTON"
               :disabled="busy !== null"
-              :aria-label="`Restart ${label(s)}`"
-              title="Restart"
+              :aria-label="$t('overview.services.restartNamed', { name: label(s) })"
+              :title="$t('common.restart')"
               @click="act(s, 'restart')"
             >
               <Spinner v-if="busy === `restart:${s.service}`" />
@@ -127,8 +140,8 @@ const ICON_BUTTON = "size-7 px-0 [&_svg]:size-3.5";
               size="sm"
               :class="ICON_BUTTON"
               :disabled="busy !== null"
-              :aria-label="`Stop ${label(s)}`"
-              title="Stop"
+              :aria-label="$t('overview.services.stopNamed', { name: label(s) })"
+              :title="$t('common.stop')"
               @click="act(s, 'stop')"
             >
               <Spinner v-if="busy === `stop:${s.service}`" />
@@ -141,11 +154,11 @@ const ICON_BUTTON = "size-7 px-0 [&_svg]:size-3.5";
             size="sm"
             class="h-7 gap-1.5 px-2.5"
             :disabled="busy !== null"
-            :aria-label="`Start ${label(s)}`"
+            :aria-label="$t('overview.services.startNamed', { name: label(s) })"
             @click="act(s, 'start')"
           >
             <Spinner v-if="busy === `start:${s.service}`" class="!size-3" />
-            <Play v-else class="!size-3 fill-current text-success" /> Start
+            <Play v-else class="!size-3 fill-current text-success" /> {{ $t("common.start") }}
           </Button>
         </span>
       </li>

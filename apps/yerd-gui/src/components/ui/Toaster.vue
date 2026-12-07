@@ -52,7 +52,7 @@ const accent = {
         </div>
         <button
           class="text-muted-foreground hover:text-foreground"
-          aria-label="Dismiss"
+          :aria-label="$t('common.dismiss')"
           @click="dismiss(t.id)"
         >
           <X class="size-4" />

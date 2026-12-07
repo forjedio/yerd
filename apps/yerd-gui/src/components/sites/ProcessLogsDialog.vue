@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RefreshCw } from "lucide-vue-next";
 import { nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
@@ -23,6 +24,7 @@ const emit = defineEmits<{ "update:open": [boolean] }>();
 
 const LINES = 200;
 
+const { t } = useI18n();
 const toast = useToast();
 const lines = ref<string[]>([]);
 const loading = ref(false);
@@ -42,7 +44,7 @@ async function load(): Promise<void> {
     await nextTick();
     if (box.value) box.value.scrollTop = box.value.scrollHeight;
   } catch (e) {
-    if (gen === generation) toast.error("Couldn't read logs", (e as IpcError).message);
+    if (gen === generation) toast.error(t("sites.processes.logsDialog.readFailed"), (e as IpcError).message);
   } finally {
     if (gen === generation) loading.value = false;
   }
@@ -63,7 +65,7 @@ watch(
 <template>
   <DialogFrame
     :open="open"
-    :title="`${name ?? ''} logs`"
+    :title="$t('sites.processes.logsDialog.title', { name: name ?? '' })"
     width="xl"
     @update:open="emit('update:open', $event)"
   >
@@ -75,16 +77,16 @@ watch(
       v-for="(line, i) in lines"
       :key="i"
       class="block"
-    >{{ line || " " }}</span></template><span v-else class="text-faint">{{ loading ? "Loading…" : "No log output yet." }}</span></pre>
+    >{{ line || " " }}</span></template><span v-else class="text-faint">{{ loading ? $t("common.loading") : $t("sites.processes.logsDialog.empty") }}</span></pre>
 
-    <template #footer-start>Last {{ LINES }} lines</template>
+    <template #footer-start>{{ $t("sites.processes.logsDialog.lastLines", { count: LINES }) }}</template>
     <template #footer>
       <Button variant="outline" :disabled="loading" data-testid="process-log-refresh" @click="load">
         <Spinner v-if="loading" class="size-4" />
         <RefreshCw v-else />
-        Refresh
+        {{ $t("common.refresh") }}
       </Button>
-      <Button variant="outline" @click="emit('update:open', false)">Close</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.close") }}</Button>
     </template>
   </DialogFrame>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Database, Plus, Trash2 } from "lucide-vue-next";
 
 import AddServiceDialog, { type AddServiceRequest } from "@/components/services/AddServiceDialog.vue";
@@ -45,7 +46,7 @@ import {
   isPerSite,
   isS3,
   purgeCopy,
-  S3_PURGE_LABEL,
+  s3PurgeLabel,
   s3UninstallCopy,
   serviceSections,
   siteDomain,
@@ -58,6 +59,7 @@ import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { siteUrl } from "@/lib/siteUrl";
 import { toastOnError } from "@/lib/toastActions";
 
+const { t } = useI18n();
 const toast = useToast();
 const { refresh, report } = useDaemon();
 const wide = useWideLayout();
@@ -259,11 +261,11 @@ async function runAction(
 }
 
 function doStart(s: ServiceStatus): Promise<void> {
-  return runAction(s, "start", () => startService(s.service), `Started ${s.display_name}`, `Couldn't start ${s.display_name}`);
+  return runAction(s, "start", () => startService(s.service), t("services.toast.started", { name: s.display_name }), t("services.toast.startFailed", { name: s.display_name }));
 }
 
 function doStop(s: ServiceStatus): Promise<void> {
-  return runAction(s, "stop", () => stopService(s.service), `Stopped ${s.display_name}`, `Couldn't stop ${s.display_name}`);
+  return runAction(s, "stop", () => stopService(s.service), t("services.toast.stopped", { name: s.display_name }), t("services.toast.stopFailed", { name: s.display_name }));
 }
 
 function doRestart(s: ServiceStatus): Promise<void> {
@@ -271,8 +273,8 @@ function doRestart(s: ServiceStatus): Promise<void> {
     s,
     "restart",
     () => restartService(s.service),
-    `Restarted ${s.display_name}`,
-    `Couldn't restart ${s.display_name}`,
+    t("services.toast.restarted", { name: s.display_name }),
+    t("services.toast.restartFailed", { name: s.display_name }),
   );
 }
 
@@ -281,8 +283,8 @@ function doRemove(s: ServiceStatus): Promise<void> {
     s,
     "remove",
     () => removeService(s.service, false),
-    `Removed ${s.display_name}`,
-    `Couldn't remove ${s.display_name}`,
+    t("services.toast.removed", { name: s.display_name }),
+    t("services.toast.removeFailed", { name: s.display_name }),
   );
 }
 
@@ -291,13 +293,15 @@ function doToggleAutostart(s: ServiceStatus, enabled: boolean): Promise<void> {
     s,
     "autostart",
     () => setServiceAutostart(s.service, enabled),
-    enabled ? `${s.display_name} starts with Yerd` : `${s.display_name} won't start with Yerd`,
-    `Couldn't update ${s.display_name}`,
+    enabled
+      ? t("services.toast.autostartOn", { name: s.display_name })
+      : t("services.toast.autostartOff", { name: s.display_name }),
+    t("services.toast.updateFailed", { name: s.display_name }),
   );
 }
 
 async function openSite(site: SiteEntry): Promise<void> {
-  await toastOnError("Couldn't open site", () => openInBrowser(siteUrl(site, report.value)));
+  await toastOnError(t("services.toast.openSiteFailed"), () => openInBrowser(siteUrl(site, report.value)));
 }
 
 // ── add ──
@@ -332,16 +336,16 @@ async function confirmAdd(request: AddServiceRequest, name: string): Promise<voi
   const before = configuredIds();
   try {
     await addService(request);
-    toast.success(`Added ${name}`);
+    toast.success(t("services.toast.added", { name }));
     addOpen.value = false;
   } catch (e) {
     await load({ force: true });
     const saved = [...configuredIds()].some((id) => !before.has(id));
     if (saved) {
-      toast.error(`${name} added, but couldn't start`, (e as IpcError).message);
+      toast.error(t("services.toast.addedNotStarted", { name }), (e as IpcError).message);
       addOpen.value = false;
     } else {
-      toast.error(`Couldn't add ${name}`, (e as IpcError).message);
+      toast.error(t("services.toast.addFailed", { name }), (e as IpcError).message);
     }
   } finally {
     end();
@@ -360,7 +364,7 @@ const selectedVersion = ref("");
  *  placeholder rather than showing an older version it hasn't selected. */
 const versionSelectOptions = computed(() =>
   versionOptions.value.every((o) => o.downgrade)
-    ? [{ value: "", label: "Choose a version" }, ...versionOptions.value]
+    ? [{ value: "", label: t("services.change.choose") }, ...versionOptions.value]
     : versionOptions.value,
 );
 
@@ -383,7 +387,7 @@ async function openChange(s: ServiceStatus): Promise<void> {
     versionOptions.value = choices.options;
     selectedVersion.value = choices.preselect;
   } catch (e) {
-    toast.error("Couldn't load versions", (e as IpcError).message);
+    toast.error(t("services.change.loadFailed"), (e as IpcError).message);
   } finally {
     versionLoading.value = false;
   }
@@ -397,10 +401,10 @@ async function confirmChange(close: () => void): Promise<void> {
   close();
   try {
     await changeServiceVersion(s.service, v);
-    toast.success(`Switched ${s.display_name} to v${v}`, "Restarted on the new version.");
+    toast.success(t("services.change.switched", { name: s.display_name, version: v }), t("services.change.switchedDetail"));
     await Promise.all([load({ force: true }), refresh()]);
   } catch (e) {
-    toast.error(`Change of ${s.display_name} failed`, (e as IpcError).message);
+    toast.error(t("services.change.failed", { name: s.display_name }), (e as IpcError).message);
   } finally {
     end();
   }
@@ -421,17 +425,17 @@ async function confirmPort(close: () => void): Promise<void> {
   const s = portTarget.value;
   const port = Number(portValue.value);
   if (!s || !Number.isInteger(port) || port < 1 || port > 65535) {
-    toast.error("Invalid port", "Enter a number between 1 and 65535.");
+    toast.error(t("services.port.invalid"), t("services.port.invalidDetail"));
     return;
   }
   const end = beginBusy(`port:${s.service}`);
   close();
   try {
     await setServicePort(s.service, port);
-    toast.success(`${s.display_name} port set to ${port}`, "Restart the service to apply.");
+    toast.success(t("services.port.set", { name: s.display_name, port: String(port) }), t("services.port.restartToApply"));
     await load({ force: true });
   } catch (e) {
-    toast.error(`Couldn't set ${s.display_name} port`, (e as IpcError).message);
+    toast.error(t("services.port.setFailed", { name: s.display_name }), (e as IpcError).message);
   } finally {
     end();
   }
@@ -443,8 +447,10 @@ const logsTarget = ref<ServiceStatus | null>(null);
 
 const logsTitle = computed(() => {
   const s = logsTarget.value;
-  if (!s) return "Logs";
-  return s.site ? `${s.display_name} · ${siteDomain(s, tld.value, sites.value)} logs` : `${s.display_name} logs`;
+  if (!s) return t("services.logs.title");
+  return s.site
+    ? t("services.logs.titleFor", { name: `${s.display_name} · ${siteDomain(s, tld.value, sites.value)}` })
+    : t("services.logs.titleFor", { name: s.display_name });
 });
 
 function openLogs(s: ServiceStatus): void {
@@ -466,7 +472,7 @@ const uninstallBody = computed(() => {
 });
 
 const uninstallPurgeLabel = computed(() =>
-  uninstallTarget.value && isS3(uninstallTarget.value) ? S3_PURGE_LABEL : "Also delete the stored data",
+  uninstallTarget.value && isS3(uninstallTarget.value) ? s3PurgeLabel() : t("services.uninstall.purgeLabel"),
 );
 
 /** Opens on the next tick so the closing menu's focus restore doesn't fight the dialog. */
@@ -490,10 +496,10 @@ async function confirmUninstall(): Promise<void> {
   const end = beginBusy(`uninstall:${s.service}`);
   try {
     await uninstallService(s.service, v, purge);
-    toast.success(`Uninstalled ${s.display_name} v${v}`);
+    toast.success(t("services.uninstall.done", { name: s.display_name, version: v }));
     await Promise.all([load({ force: true }), refresh()]);
   } catch (e) {
-    toast.error(`Uninstall of ${s.display_name}`, (e as IpcError).message);
+    toast.error(t("services.uninstall.failed", { name: s.display_name }), (e as IpcError).message);
     await load({ force: true });
   } finally {
     end();
@@ -509,12 +515,12 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Services" docs="/guide/services">
+    <PageHeader :title="$t('nav.services')" docs="/guide/services">
       <template #actions>
         <Button size="sm" :disabled="adding" data-testid="add-service" @click="openAdd">
           <Spinner v-if="adding" class="size-4" />
           <Plus v-else />
-          Add service
+          {{ $t("services.addService") }}
         </Button>
       </template>
     </PageHeader>
@@ -526,11 +532,11 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
             <span class="flex size-11 items-center justify-center rounded-xl border bg-card text-muted-foreground">
               <Database class="size-5" aria-hidden="true" />
             </span>
-            <p class="mt-4 text-[15px] font-semibold">No services yet</p>
+            <p class="mt-4 text-[15px] font-semibold">{{ $t("services.empty.title") }}</p>
             <p class="mt-1.5 max-w-sm text-[13px] text-muted-foreground">
-              Add a database, cache or search engine. Yerd runs it on localhost and starts it with your sites.
+              {{ $t("services.empty.body") }}
             </p>
-            <Button size="sm" class="mt-5" :disabled="adding" @click="openAdd"><Plus /> Add service</Button>
+            <Button size="sm" class="mt-5" :disabled="adding" @click="openAdd"><Plus /> {{ $t("services.addService") }}</Button>
           </div>
         </template>
 
@@ -581,7 +587,7 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
               v-if="wide && !selected"
               class="flex h-full items-center justify-center text-[13px] text-faint"
             >
-              Select a service to see its details.
+              {{ $t("services.selectHint") }}
             </p>
           </div>
         </div>
@@ -598,12 +604,12 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
 
     <ServiceLogsDialog v-model:open="logsOpen" :service="logsTarget" :title="logsTitle" />
 
-    <Modal v-model:open="versionOpen" :title="`Change ${versionTarget?.display_name ?? 'service'} version`">
+    <Modal v-model:open="versionOpen" :title="$t('services.change.title', { name: versionTarget?.display_name ?? '' })">
       <div v-if="versionLoading" class="flex justify-center py-6"><Spinner class="size-5" /></div>
       <template v-else-if="versionOptions.length">
-        <span class="text-sm font-medium">Version</span>
+        <span class="text-sm font-medium">{{ $t("services.change.version") }}</span>
         <div class="mt-2">
-          <Select v-model="selectedVersion" class="w-full" :options="versionSelectOptions" aria-label="version" />
+          <Select v-model="selectedVersion" class="w-full" :options="versionSelectOptions" :aria-label="$t('services.change.versionAria')" />
         </div>
         <p
           :class="versionNote.blocked ? 'mt-2 text-xs text-destructive' : 'mt-2 text-xs text-muted-foreground'"
@@ -613,33 +619,32 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
         </p>
       </template>
       <p v-else class="py-2 text-sm text-muted-foreground">
-        No other versions to switch to - the installed version is the only one offered
-        for this platform, or the distribution couldn't be reached.
+        {{ $t("services.change.none") }}
       </p>
       <template #footer="{ close }">
-        <Button variant="ghost" @click="close">Cancel</Button>
+        <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
         <Button :disabled="!versionOptions.length || versionNote.blocked" @click="confirmChange(close)">
-          Switch
+          {{ $t("services.change.switch") }}
         </Button>
       </template>
     </Modal>
 
-    <Modal v-model:open="portOpen" :title="`Edit ${portTarget?.display_name ?? 'service'} port`">
-      <span class="text-sm font-medium">Port</span>
-      <Input v-model="portValue" type="number" min="1" max="65535" class="mt-2" aria-label="Port" />
+    <Modal v-model:open="portOpen" :title="$t('services.port.title', { name: portTarget?.display_name ?? '' })">
+      <span class="text-sm font-medium">{{ $t("services.port.label") }}</span>
+      <Input v-model="portValue" type="number" min="1" max="65535" class="mt-2" :aria-label="$t('services.port.label')" />
       <p class="mt-2 text-xs text-muted-foreground">
-        The service binds 127.0.0.1 on this port. Restart the service to apply.
+        {{ $t("services.port.hint") }}
       </p>
       <template #footer="{ close }">
-        <Button variant="ghost" @click="close">Cancel</Button>
-        <Button @click="confirmPort(close)">Save</Button>
+        <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
+        <Button @click="confirmPort(close)">{{ $t("common.save") }}</Button>
       </template>
     </Modal>
 
     <ConfirmDialog
       v-model:open="uninstallOpen"
-      :title="`Uninstall ${uninstallTarget?.display_name ?? ''} ${uninstallVersionValue}?`"
-      confirm-label="Uninstall"
+      :title="$t('services.uninstall.title', { name: uninstallTarget?.display_name ?? '', version: uninstallVersionValue })"
+      :confirm-label="$t('common.uninstall')"
       tone="danger"
       :icon="Trash2"
       @confirm="confirmUninstall"
@@ -655,7 +660,7 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
           data-testid="uninstall-purge"
         />
         <span class="flex-1">{{ uninstallPurgeLabel }}</span>
-        <span class="text-[11px] text-destructive">Can't be undone</span>
+        <span class="text-[11px] text-destructive">{{ $t("services.uninstall.irreversible") }}</span>
       </label>
     </ConfirmDialog>
   </div>

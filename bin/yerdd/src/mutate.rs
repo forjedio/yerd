@@ -22,10 +22,12 @@ use std::path::PathBuf;
 use yerd_config::{Config, DomainDelta, SiteProcessesConfigEntry};
 use yerd_core::laravel_app::AppFramework;
 use yerd_core::site_process::{SiteProcess, SiteProcessDefaultField, SiteProcessSet};
+use yerd_core::Language;
 use yerd_core::{
     Domain, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
     SiteRouter, UpstreamTarget,
 };
+use yerd_i18n::tr;
 use yerd_ipc::{ErrorCode, Request, SiteProcessSpec};
 
 /// A mutation that could not be applied. The inner string is a
@@ -73,12 +75,11 @@ fn override_key(site: &Site) -> String {
 /// `name_lc` must already be lowercased, as every handler lowercases the request
 /// name before looking anything up.
 pub(crate) fn not_found_site(cfg: &Config, name_lc: &str) -> MutateError {
+    let lang = cfg.language.unwrap_or_default();
     if cfg.proxies.iter().any(|p| p.name() == name_lc) {
-        MutateError::NotFound(format!(
-            "no site named {name_lc} ({name_lc} is a proxy - this command applies only to sites)"
-        ))
+        MutateError::NotFound(tr!(lang, "daemon-mutate-no-site-is-proxy", name = name_lc))
     } else {
-        MutateError::NotFound(format!("no site named {name_lc}"))
+        MutateError::NotFound(tr!(lang, "daemon-mutate-no-site", name = name_lc))
     }
 }
 
@@ -101,6 +102,7 @@ pub fn apply(
     canonical: Option<PathBuf>,
     default_php: PhpVersion,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     match req {
         Request::Park { .. } => apply_park(cfg, canonical),
         Request::Link { name, .. } => apply_link(cfg, name, canonical, default_php),
@@ -167,19 +169,24 @@ pub fn apply(
         Request::SetLaravelGoServer { site, enabled } => {
             apply_set_app_server(cfg, router, site, *enabled, AppFramework::Go)
         }
-        _ => Err(MutateError::Invalid("unsupported request".into())),
+        _ => Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-unsupported-request"
+        ))),
     }
 }
 
 fn apply_park(cfg: &mut Config, canonical: Option<PathBuf>) -> Result<Applied, MutateError> {
-    let path = canonical.ok_or_else(|| MutateError::Invalid("park requires a path".into()))?;
+    let lang = cfg.language.unwrap_or_default();
+    let path = canonical
+        .ok_or_else(|| MutateError::Invalid(tr!(lang, "daemon-mutate-park-needs-path")))?;
     let stored = path.to_string_lossy().into_owned();
     let added = cfg.parked.paths.insert(stored.clone());
     Ok(Applied {
         summary: if added {
-            format!("parked {stored}")
+            tr!(lang, "daemon-mutate-parked", path = stored)
         } else {
-            format!("already parked {stored}")
+            tr!(lang, "daemon-mutate-already-parked", path = stored)
         },
     })
 }
@@ -193,13 +200,22 @@ fn apply_link(
     canonical: Option<PathBuf>,
     default_php: PhpVersion,
 ) -> Result<Applied, MutateError> {
-    let path = canonical.ok_or_else(|| MutateError::Invalid("link requires a path".into()))?;
-    let site = Site::linked(name, path, default_php)
-        .map_err(|e| MutateError::Invalid(format!("invalid site name: {e}")))?;
+    let lang = cfg.language.unwrap_or_default();
+    let path = canonical
+        .ok_or_else(|| MutateError::Invalid(tr!(lang, "daemon-mutate-link-needs-path")))?;
+    let site = Site::linked(name, path, default_php).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-site-name",
+            error = e.to_string()
+        ))
+    })?;
     let name_lc = site.name().to_owned();
     if cfg.linked.iter().any(|s| s.name() == name_lc) {
-        return Err(MutateError::AlreadyExists(format!(
-            "site already linked: {name_lc}"
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-already-linked",
+            name = name_lc
         )));
     }
     let docroot_key = override_key(&site);
@@ -229,7 +245,7 @@ fn apply_link(
     }
     cfg.linked.push(site);
     Ok(Applied {
-        summary: format!("linked {name_lc}"),
+        summary: tr!(lang, "daemon-mutate-linked", name = name_lc),
     })
 }
 
@@ -243,6 +259,7 @@ fn apply_link(
 /// directory is still the child of another parked root (nested roots) stays
 /// discoverable as a parked site, so it is kept.
 fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
+    let lang = cfg.language.unwrap_or_default();
     let removed = cfg.parked.paths.remove(path);
     let remaining = &cfg.parked.paths;
     let keep = |docroot: &str| !is_under_root(docroot, path) || parent_in(remaining, docroot);
@@ -257,9 +274,9 @@ fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
         .retain(|docroot, _| keep(docroot));
     Applied {
         summary: if removed {
-            format!("un-parked {path}")
+            tr!(lang, "daemon-mutate-unparked", path = path)
         } else {
-            format!("{path} was not parked")
+            tr!(lang, "daemon-mutate-not-parked", path = path)
         },
     }
 }
@@ -279,11 +296,14 @@ fn is_under_root(docroot: &str, root: &str) -> bool {
 /// that an entry the parked site already has (added while a link aliased its
 /// folder) is kept rather than overwritten.
 fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let Some(site) = cfg.linked.iter().find(|s| s.name() == name_lc) else {
         return if router.get(&name_lc).is_some() {
-            Err(MutateError::NotFound(format!(
-                "{name_lc} is a parked site, not linked — unpark its directory instead"
+            Err(MutateError::NotFound(tr!(
+                lang,
+                "daemon-mutate-unlink-parked",
+                name = name_lc
             )))
         } else {
             Err(not_found_site(cfg, &name_lc))
@@ -334,8 +354,8 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
         if reparks && !cfg.site_processes.parked.contains_key(&docroot_key) {
             let rust_twin = cfg.laravel_rust.parked.get(&docroot_key).copied();
             let go_twin = cfg.laravel_go.parked.get(&docroot_key).copied();
-            let entry = retarget_app_server(entry, AppFramework::Rust, rust_twin)?;
-            let entry = retarget_app_server(entry, AppFramework::Go, go_twin)?;
+            let entry = retarget_app_server(lang, entry, AppFramework::Rust, rust_twin)?;
+            let entry = retarget_app_server(lang, entry, AppFramework::Go, go_twin)?;
             cfg.site_processes.parked.insert(docroot_key.clone(), entry);
         }
     }
@@ -347,7 +367,7 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
             .or_insert(added_at.unwrap_or(0));
     }
     Ok(Applied {
-        summary: format!("unlinked {name_lc}"),
+        summary: tr!(lang, "daemon-mutate-unlinked", name = name_lc),
     })
 }
 
@@ -356,6 +376,7 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
 /// never waits on the released linked port. Left alone when the twin has no
 /// port or the process already matches.
 fn retarget_app_server(
+    lang: Language,
     mut entry: SiteProcessesConfigEntry,
     framework: AppFramework,
     port: Option<u16>,
@@ -372,7 +393,7 @@ fn retarget_app_server(
         return Ok(entry);
     }
     let wanted = yerd_core::laravel_app::server_process(framework, port)
-        .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))?;
+        .map_err(|e| invalid_process(lang, &e))?;
     let processes = entry
         .set
         .processes()
@@ -385,7 +406,7 @@ fn retarget_app_server(
             }
         })
         .collect();
-    replace_processes(&mut entry, processes)?;
+    replace_processes(lang, &mut entry, processes)?;
     Ok(entry)
 }
 
@@ -410,17 +431,28 @@ fn apply_set_php(
     name: &str,
     version: PhpVersion,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     if let Some(site) = cfg.linked.iter_mut().find(|s| s.name() == name_lc) {
         site.set_php(version);
         Ok(Applied {
-            summary: format!("{name_lc} now uses PHP {version}"),
+            summary: tr!(
+                lang,
+                "daemon-mutate-uses-php",
+                name = name_lc,
+                version = version.to_string()
+            ),
         })
     } else if let Some(parked) = router.get(&name_lc) {
         let key = override_key(parked);
         cfg.overrides.entry(key).or_default().php = Some(version);
         Ok(Applied {
-            summary: format!("{name_lc} now uses PHP {version}"),
+            summary: tr!(
+                lang,
+                "daemon-mutate-uses-php",
+                name = name_lc,
+                version = version.to_string()
+            ),
         })
     } else {
         Err(not_found_site(cfg, &name_lc))
@@ -433,6 +465,7 @@ fn apply_set_secure(
     name: &str,
     secure: bool,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     if let Some(site) = cfg.linked.iter_mut().find(|s| s.name() == name_lc) {
         site.set_secure(secure);
@@ -451,7 +484,11 @@ fn apply_set_secure(
             summary: format!("proxy {name_lc} secure={secure}"),
         })
     } else {
-        Err(MutateError::NotFound(format!("no site named {name_lc}")))
+        Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-site",
+            name = name_lc
+        )))
     }
 }
 
@@ -461,12 +498,14 @@ fn apply_set_secure(
 /// checked separately in [`crate::ipc_server`], where the *actively bound* proxy
 /// port is known - a runtime fact this pure layer can't see.
 fn reject_loop_target(cfg: &Config, target: &UpstreamTarget) -> Result<(), MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let host = target.host();
     let dotted = format!(".{}", cfg.tld.as_str());
     if host == cfg.tld.as_str() || host.ends_with(&dotted) {
-        return Err(MutateError::Invalid(format!(
-            "proxy target must not be a .{} host (routing loop)",
-            cfg.tld.as_str()
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-proxy-loop",
+            tld = cfg.tld.as_str()
         )));
     }
     Ok(())
@@ -475,8 +514,14 @@ fn reject_loop_target(cfg: &Config, target: &UpstreamTarget) -> Result<(), Mutat
 /// Parse and loop-check a proxy upstream, shared by add and update so both
 /// accept exactly the same targets.
 fn parse_upstream(cfg: &Config, url: &str) -> Result<UpstreamTarget, MutateError> {
-    let target = UpstreamTarget::from_url_str(url)
-        .map_err(|e| MutateError::Invalid(format!("invalid proxy target: {e}")))?;
+    let lang = cfg.language.unwrap_or_default();
+    let target = UpstreamTarget::from_url_str(url).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-proxy-target",
+            error = e.to_string()
+        ))
+    })?;
     reject_loop_target(cfg, &target)?;
     Ok(target)
 }
@@ -539,54 +584,74 @@ fn apply_add_proxy(
     name: &str,
     url: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let target = parse_upstream(cfg, url)?;
     let proxy = ProxySite::new(name, target).map_err(|e| MutateError::Invalid(e.to_string()))?;
     let name_lc = proxy.name().to_owned();
     if router.get(&name_lc).is_some() || cfg.proxies.iter().any(|p| p.name() == name_lc) {
-        return Err(MutateError::AlreadyExists(format!(
-            "a site or proxy named {name_lc} already exists"
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-name-taken",
+            name = name_lc
         )));
     }
     let apex = Domain::apex(&name_lc);
     if let Some(owner) = router.domain_owner(&apex) {
-        return Err(MutateError::AlreadyExists(format!(
-            "{} already routes to {owner}",
-            apex.to_fqdn(cfg.tld.as_str())
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-domain-routed",
+            domain = apex.to_fqdn(cfg.tld.as_str()),
+            owner = owner.to_string()
         )));
     }
     cfg.proxies.push(proxy);
     Ok(Applied {
-        summary: format!("added proxy {name_lc} -> {url}"),
+        summary: tr!(lang, "daemon-mutate-proxy-added", name = name_lc, url = url),
     })
 }
 
 /// Remove a whole-host proxy by name, pruning its domain delta and response
 /// headers so a re-added proxy of the same name starts from the defaults.
 fn apply_remove_proxy(cfg: &mut Config, name: &str) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let before = cfg.proxies.len();
     cfg.proxies.retain(|p| p.name() != name_lc);
     if cfg.proxies.len() == before {
-        return Err(MutateError::NotFound(format!("no proxy named {name_lc}")));
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-proxy",
+            name = name_lc
+        )));
     }
     cfg.domains.proxy.remove(&name_lc);
     cfg.response_headers.proxy.remove(&name_lc);
     Ok(Applied {
-        summary: format!("removed proxy {name_lc}"),
+        summary: tr!(lang, "daemon-mutate-proxy-removed", name = name_lc),
     })
 }
 
 /// Replace a whole-host proxy's upstream, leaving its name, HTTPS flag and
 /// domain delta untouched.
 fn apply_update_proxy(cfg: &mut Config, name: &str, url: &str) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let target = parse_upstream(cfg, url)?;
     let name_lc = name.to_ascii_lowercase();
     let Some(proxy) = cfg.proxies.iter_mut().find(|p| p.name() == name_lc) else {
-        return Err(MutateError::NotFound(format!("no proxy named {name_lc}")));
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-proxy",
+            name = name_lc
+        )));
     };
     proxy.set_target(target);
     Ok(Applied {
-        summary: format!("updated proxy {name_lc} -> {url}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-proxy-updated",
+            name = name_lc,
+            url = url
+        ),
     })
 }
 
@@ -611,10 +676,16 @@ fn apply_add_proxy_rule(
     prefix: &str,
     url: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
     let target = parse_upstream(cfg, url)?;
-    let rule = ProxyRule::new(prefix, target)
-        .map_err(|e| MutateError::Invalid(format!("invalid rule prefix: {e}")))?;
+    let rule = ProxyRule::new(prefix, target).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-rule-prefix",
+            error = e.to_string()
+        ))
+    })?;
     let (linked, key) =
         site_rule_key(router, &name_lc).ok_or_else(|| not_found_site(cfg, &name_lc))?;
     let map = if linked {
@@ -624,12 +695,20 @@ fn apply_add_proxy_rule(
     };
     let rules = map.entry(key).or_default();
     if rules.iter().any(|r| r.prefix() == rule.prefix()) {
-        return Err(MutateError::AlreadyExists(format!(
-            "site {name_lc} already has a proxy rule for {}",
-            rule.prefix()
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-proxy-rule-exists",
+            name = name_lc.as_str(),
+            prefix = rule.prefix()
         )));
     }
-    let summary = format!("added proxy rule {name_lc}{} -> {url}", rule.prefix());
+    let summary = tr!(
+        lang,
+        "daemon-mutate-proxy-rule-added",
+        name = name_lc.as_str(),
+        prefix = rule.prefix(),
+        url = url
+    );
     rules.push(rule);
     Ok(Applied { summary })
 }
@@ -642,6 +721,7 @@ fn apply_update_proxy_rule(
     prefix: &str,
     url: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let target = parse_upstream(cfg, url)?;
     let name_lc = site.to_ascii_lowercase();
     let wanted = normalize_prefix(prefix);
@@ -658,19 +738,32 @@ fn apply_update_proxy_rule(
         .get_mut(&key)
         .and_then(|rules| rules.iter_mut().find(|r| r.prefix() == wanted))
     else {
-        return Err(MutateError::NotFound(format!(
-            "site {name_lc} has no proxy rule for {wanted}"
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-proxy-rule",
+            name = name_lc.as_str(),
+            prefix = wanted.as_str()
         )));
     };
     if let Some((service, wire_id)) = managed {
-        return Err(MutateError::Invalid(format!(
-            "{name_lc}{wanted} is managed by the {service} service; change the service's port \
-             instead (yerd service set-port {wire_id} <port>)"
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-rule-managed",
+            name = name_lc.as_str(),
+            prefix = wanted.as_str(),
+            service = service,
+            id = wire_id
         )));
     }
     rule.set_target(target);
     Ok(Applied {
-        summary: format!("updated proxy rule {name_lc}{wanted} -> {url}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-proxy-rule-updated",
+            name = name_lc,
+            prefix = wanted,
+            url = url
+        ),
     })
 }
 
@@ -682,6 +775,7 @@ fn apply_remove_proxy_rule(
     site: &str,
     prefix: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
     let wanted = normalize_prefix(prefix);
     let (linked, key) =
@@ -692,22 +786,33 @@ fn apply_remove_proxy_rule(
         &mut cfg.proxy_rules.parked
     };
     let Some(rules) = map.get_mut(&key) else {
-        return Err(MutateError::NotFound(format!(
-            "site {name_lc} has no proxy rule for {wanted}"
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-proxy-rule",
+            name = name_lc.as_str(),
+            prefix = wanted.as_str()
         )));
     };
     let before = rules.len();
     rules.retain(|r| r.prefix() != wanted);
     if rules.len() == before {
-        return Err(MutateError::NotFound(format!(
-            "site {name_lc} has no proxy rule for {wanted}"
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-proxy-rule",
+            name = name_lc.as_str(),
+            prefix = wanted.as_str()
         )));
     }
     if rules.is_empty() {
         map.remove(&key);
     }
     Ok(Applied {
-        summary: format!("removed proxy rule {name_lc}{wanted}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-proxy-rule-removed",
+            name = name_lc,
+            prefix = wanted
+        ),
     })
 }
 
@@ -723,9 +828,15 @@ fn apply_add_route_rule(
     prefix: &str,
     target: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
-    let rule = RouteRule::new(prefix, target)
-        .map_err(|e| MutateError::Invalid(format!("invalid routing rule: {e}")))?;
+    let rule = RouteRule::new(prefix, target).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-route-rule",
+            error = e.to_string()
+        ))
+    })?;
     let (linked, key) =
         site_rule_key(router, &name_lc).ok_or_else(|| not_found_site(cfg, &name_lc))?;
     let map = if linked {
@@ -735,12 +846,20 @@ fn apply_add_route_rule(
     };
     let rules = map.entry(key).or_default();
     if rules.iter().any(|r| r.prefix() == rule.prefix()) {
-        return Err(MutateError::AlreadyExists(format!(
-            "site {name_lc} already has a routing rule for {}",
-            rule.prefix()
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-route-rule-exists",
+            name = name_lc.as_str(),
+            prefix = rule.prefix()
         )));
     }
-    let summary = format!("added route {name_lc}{} -> {target}", rule.prefix());
+    let summary = tr!(
+        lang,
+        "daemon-mutate-route-added",
+        name = name_lc.as_str(),
+        prefix = rule.prefix(),
+        target = target
+    );
     rules.push(rule);
     Ok(Applied { summary })
 }
@@ -753,6 +872,7 @@ fn apply_remove_route_rule(
     site: &str,
     prefix: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
     let wanted = normalize_prefix(prefix);
     let (linked, key) =
@@ -763,22 +883,33 @@ fn apply_remove_route_rule(
         &mut cfg.route_rules.parked
     };
     let Some(rules) = map.get_mut(&key) else {
-        return Err(MutateError::NotFound(format!(
-            "site {name_lc} has no routing rule for {wanted}"
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-route-rule",
+            name = name_lc.as_str(),
+            prefix = wanted.as_str()
         )));
     };
     let before = rules.len();
     rules.retain(|r| r.prefix() != wanted);
     if rules.len() == before {
-        return Err(MutateError::NotFound(format!(
-            "site {name_lc} has no routing rule for {wanted}"
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-route-rule",
+            name = name_lc.as_str(),
+            prefix = wanted.as_str()
         )));
     }
     if rules.is_empty() {
         map.remove(&key);
     }
     Ok(Applied {
-        summary: format!("removed route {name_lc}{wanted}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-route-removed",
+            name = name_lc,
+            prefix = wanted
+        ),
     })
 }
 
@@ -788,6 +919,7 @@ fn apply_site_process(
     router: &SiteRouter,
     req: &Request,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     match req {
         Request::AddSiteProcess { site, process } => {
             apply_add_site_process(cfg, router, site, process)
@@ -841,12 +973,18 @@ fn apply_site_process(
                 reset: reset.clone(),
             },
         ),
-        _ => Err(MutateError::Invalid("unsupported request".into())),
+        _ => Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-unsupported-request"
+        ))),
     }
 }
 
 /// Build a validated definition from its wire form.
-fn site_process_from_spec(spec: &SiteProcessSpec) -> Result<SiteProcess, MutateError> {
+fn site_process_from_spec(
+    lang: Language,
+    spec: &SiteProcessSpec,
+) -> Result<SiteProcess, MutateError> {
     SiteProcess::new(
         &spec.name,
         &spec.command,
@@ -857,7 +995,16 @@ fn site_process_from_spec(spec: &SiteProcessSpec) -> Result<SiteProcess, MutateE
         spec.stop_signal,
         spec.stop_grace_secs,
     )
-    .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))
+    .map_err(|e| invalid_process(lang, &e))
+}
+
+/// The `InvalidSetting` error for a process definition that failed validation.
+fn invalid_process(lang: Language, error: &dyn std::fmt::Display) -> MutateError {
+    MutateError::InvalidSetting(tr!(
+        lang,
+        "daemon-mutate-invalid-process",
+        error = error.to_string()
+    ))
 }
 
 /// The site's `[site_processes]` entry (created empty when absent), keyed like
@@ -879,6 +1026,7 @@ fn site_process_entry<'a>(
 
 /// Replace `entry`'s definitions with `processes`, revalidating the set.
 fn replace_processes(
+    lang: Language,
     entry: &mut SiteProcessesConfigEntry,
     processes: Vec<SiteProcess>,
 ) -> Result<(), MutateError> {
@@ -887,7 +1035,13 @@ fn replace_processes(
         entry.set.wake_on_shared(),
         processes,
     )
-    .map_err(|e| MutateError::InvalidSetting(format!("invalid processes: {e}")))?;
+    .map_err(|e| {
+        MutateError::InvalidSetting(tr!(
+            lang,
+            "daemon-mutate-invalid-processes",
+            error = e.to_string()
+        ))
+    })?;
     Ok(())
 }
 
@@ -916,19 +1070,27 @@ fn apply_add_site_process(
     site: &str,
     spec: &SiteProcessSpec,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
-    let process = site_process_from_spec(spec)?;
+    let process = site_process_from_spec(lang, spec)?;
     let entry = site_process_entry(cfg, router, &name_lc)?;
     if entry.set.get(process.name()).is_some() {
-        return Err(MutateError::AlreadyExists(format!(
-            "site {name_lc} already has a process named {}",
-            process.name()
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-process-exists",
+            name = name_lc.as_str(),
+            process = process.name()
         )));
     }
-    let summary = format!("added process {} to {name_lc}", process.name());
+    let summary = tr!(
+        lang,
+        "daemon-mutate-process-added",
+        process = process.name(),
+        name = name_lc.as_str()
+    );
     let mut processes = entry.set.processes().to_vec();
     processes.push(process);
-    replace_processes(entry, processes)?;
+    replace_processes(lang, entry, processes)?;
     Ok(Applied { summary })
 }
 
@@ -941,26 +1103,37 @@ fn apply_update_site_process(
     name: &str,
     spec: &SiteProcessSpec,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
-    let process = site_process_from_spec(spec)?;
+    let process = site_process_from_spec(lang, spec)?;
     let entry = site_process_entry(cfg, router, &name_lc)?;
     let mut processes = entry.set.processes().to_vec();
     let Some(index) = processes.iter().position(|p| p.name() == name) else {
-        return Err(MutateError::NotFound(format!(
-            "site {name_lc} has no process named {name}"
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-process",
+            name = name_lc.as_str(),
+            process = name
         )));
     };
     if process.name() != name && processes.iter().any(|p| p.name() == process.name()) {
-        return Err(MutateError::AlreadyExists(format!(
-            "site {name_lc} already has a process named {}",
-            process.name()
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-process-exists",
+            name = name_lc.as_str(),
+            process = process.name()
         )));
     }
-    let summary = format!("updated process {name} on {name_lc}");
+    let summary = tr!(
+        lang,
+        "daemon-mutate-process-updated",
+        process = name,
+        name = name_lc.as_str()
+    );
     if let Some(slot) = processes.get_mut(index) {
         *slot = process;
     }
-    replace_processes(entry, processes)?;
+    replace_processes(lang, entry, processes)?;
     Ok(Applied { summary })
 }
 
@@ -972,6 +1145,7 @@ fn apply_remove_site_process(
     site: &str,
     name: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
     let entry = site_process_entry(cfg, router, &name_lc)?;
     let mut processes = entry.set.processes().to_vec();
@@ -979,16 +1153,24 @@ fn apply_remove_site_process(
     processes.retain(|p| p.name() != name);
     let removed = processes.len() != before;
     if removed {
-        replace_processes(entry, processes)?;
+        replace_processes(lang, entry, processes)?;
     }
     prune_site_process_entry(cfg, router, &name_lc);
     if !removed {
-        return Err(MutateError::NotFound(format!(
-            "site {name_lc} has no process named {name}"
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-process",
+            name = name_lc.as_str(),
+            process = name
         )));
     }
     Ok(Applied {
-        summary: format!("removed process {name} from {name_lc}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-process-removed",
+            process = name,
+            name = name_lc
+        ),
     })
 }
 
@@ -1003,34 +1185,48 @@ fn apply_set_app_server(
     enabled: bool,
     framework: AppFramework,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
     let server = framework.server_process_name();
     let port = crate::laravel_app::configured_port(cfg, router, &name_lc, framework);
     if enabled {
         let port = port.ok_or_else(|| {
-            MutateError::NotFound(format!("{name_lc} is not a {} site", framework.label()))
+            MutateError::NotFound(tr!(
+                lang,
+                "daemon-mutate-not-framework-site",
+                name = name_lc.as_str(),
+                framework = framework.label()
+            ))
         })?;
         let entry = site_process_entry(cfg, router, &name_lc)?;
         let mut processes = entry.set.processes().to_vec();
         let wanted = yerd_core::laravel_app::server_process(framework, port)
-            .map_err(|e| MutateError::InvalidSetting(format!("invalid process: {e}")))?;
+            .map_err(|e| invalid_process(lang, &e))?;
         let tcp = yerd_core::site_process::Readiness::Tcp(port);
         if let Some(other) = processes
             .iter()
             .find(|p| p.name() != server && p.readiness() == Some(&tcp))
         {
-            return Err(MutateError::Invalid(format!(
-                "process {} already waits on port {port}; remove it or rename it back to {server}",
-                other.name()
+            return Err(MutateError::Invalid(tr!(
+                lang,
+                "daemon-mutate-port-taken-by-process",
+                process = other.name(),
+                port = port.to_string(),
+                server = server
             )));
         }
         match processes.iter_mut().find(|p| p.name() == server) {
             Some(slot) => *slot = wanted,
             None => processes.push(wanted),
         }
-        replace_processes(entry, processes)?;
+        replace_processes(lang, entry, processes)?;
         return Ok(Applied {
-            summary: format!("Yerd now serves {name_lc} on port {port}"),
+            summary: tr!(
+                lang,
+                "daemon-mutate-app-server-on",
+                name = name_lc.as_str(),
+                port = port.to_string()
+            ),
         });
     }
     let entry = site_process_entry(cfg, router, &name_lc)?;
@@ -1038,11 +1234,11 @@ fn apply_set_app_server(
     let before = processes.len();
     processes.retain(|p| p.name() != server);
     if processes.len() != before {
-        replace_processes(entry, processes)?;
+        replace_processes(lang, entry, processes)?;
     }
     prune_site_process_entry(cfg, router, &name_lc);
     Ok(Applied {
-        summary: format!("Yerd no longer serves {name_lc}"),
+        summary: tr!(lang, "daemon-mutate-app-server-off", name = name_lc),
     })
 }
 
@@ -1062,6 +1258,7 @@ fn apply_set_site_process_settings(
     site: &str,
     patch: SettingsPatch,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
     let entry = site_process_entry(cfg, router, &name_lc)?;
     let idle = if patch.reset_idle_timeout {
@@ -1076,8 +1273,13 @@ fn apply_set_site_process_settings(
     } else {
         patch.wake_on_shared.or(entry.set.wake_on_shared())
     };
-    let set = SiteProcessSet::new(idle, wake, entry.set.processes().to_vec())
-        .map_err(|e| MutateError::InvalidSetting(format!("invalid process settings: {e}")));
+    let set = SiteProcessSet::new(idle, wake, entry.set.processes().to_vec()).map_err(|e| {
+        MutateError::InvalidSetting(tr!(
+            lang,
+            "daemon-mutate-invalid-process-settings",
+            error = e.to_string()
+        ))
+    });
     match set {
         Ok(set) => entry.set = set,
         Err(e) => {
@@ -1087,7 +1289,11 @@ fn apply_set_site_process_settings(
     }
     prune_site_process_entry(cfg, router, &name_lc);
     Ok(Applied {
-        summary: format!("updated process settings for {name_lc}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-process-settings-updated",
+            name = name_lc
+        ),
     })
 }
 
@@ -1110,6 +1316,7 @@ fn apply_set_site_process_defaults(
     cfg: &mut Config,
     patch: &DefaultsPatch,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let mut next = cfg.site_process_defaults;
     for field in &patch.reset {
         next.reset(*field);
@@ -1131,11 +1338,16 @@ fn apply_set_site_process_defaults(
     if let Some(wake) = patch.wake_on_shared {
         next.wake_on_shared = wake;
     }
-    next.validate()
-        .map_err(|e| MutateError::InvalidSetting(format!("invalid site process defaults: {e}")))?;
+    next.validate().map_err(|e| {
+        MutateError::InvalidSetting(tr!(
+            lang,
+            "daemon-mutate-invalid-process-defaults",
+            error = e.to_string()
+        ))
+    })?;
     cfg.site_process_defaults = next;
     Ok(Applied {
-        summary: "updated site process defaults".to_owned(),
+        summary: tr!(lang, "daemon-mutate-process-defaults-updated"),
     })
 }
 
@@ -1149,6 +1361,7 @@ fn resolve_header_target(
     router: &SiteRouter,
     name_lc: &str,
 ) -> Result<DomainTarget, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     if let Some((linked, key)) = site_rule_key(router, name_lc) {
         Ok(if linked {
             DomainTarget::Linked(key)
@@ -1158,8 +1371,10 @@ fn resolve_header_target(
     } else if cfg.proxies.iter().any(|p| p.name() == name_lc) {
         Ok(DomainTarget::Proxy(name_lc.to_owned()))
     } else {
-        Err(MutateError::NotFound(format!(
-            "no site or proxy named {name_lc}"
+        Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-site-or-proxy",
+            name = name_lc
         )))
     }
 }
@@ -1186,19 +1401,35 @@ fn apply_set_response_header(
     name: &str,
     value: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
-    let header = ResponseHeader::new(name, value)
-        .map_err(|e| MutateError::Invalid(format!("invalid response header: {e}")))?;
+    let header = ResponseHeader::new(name, value).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-header",
+            error = e.to_string()
+        ))
+    })?;
     let target = resolve_header_target(cfg, router, &name_lc)?;
     let (map, key) = header_map_mut(cfg, target);
     let headers = map.entry(key).or_default();
     let header_name = header.name().to_owned();
     let summary = if let Some(existing) = headers.iter_mut().find(|h| h.has_name(&header_name)) {
         *existing = header;
-        format!("replaced header {header_name} on {name_lc}")
+        tr!(
+            lang,
+            "daemon-mutate-header-replaced",
+            header = header_name,
+            name = name_lc
+        )
     } else {
         headers.push(header);
-        format!("set header {header_name} on {name_lc}")
+        tr!(
+            lang,
+            "daemon-mutate-header-set",
+            header = header_name,
+            name = name_lc
+        )
     };
     Ok(Applied { summary })
 }
@@ -1212,10 +1443,18 @@ fn apply_remove_response_header(
     site: &str,
     name: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = site.to_ascii_lowercase();
     let target = resolve_header_target(cfg, router, &name_lc)?;
     let (map, key) = header_map_mut(cfg, target);
-    let not_found = || MutateError::NotFound(format!("{name_lc} has no header {name}"));
+    let not_found = || {
+        MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-header",
+            name = name_lc.as_str(),
+            header = name
+        ))
+    };
     let Some(headers) = map.get_mut(&key) else {
         return Err(not_found());
     };
@@ -1228,7 +1467,12 @@ fn apply_remove_response_header(
         map.remove(&key);
     }
     Ok(Applied {
-        summary: format!("removed header {name} from {name_lc}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-header-removed",
+            header = name,
+            name = name_lc
+        ),
     })
 }
 
@@ -1302,6 +1546,7 @@ fn resolve_domain_target(
     router: &SiteRouter,
     name_lc: &str,
 ) -> Result<DomainTarget, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     if cfg.linked.iter().any(|s| s.name() == name_lc) {
         Ok(DomainTarget::Linked(name_lc.to_owned()))
     } else if let Some(parked) = router.get(name_lc) {
@@ -1309,7 +1554,11 @@ fn resolve_domain_target(
     } else if cfg.proxies.iter().any(|p| p.name() == name_lc) {
         Ok(DomainTarget::Proxy(name_lc.to_owned()))
     } else {
-        Err(MutateError::NotFound(format!("no site named {name_lc}")))
+        Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-site",
+            name = name_lc
+        )))
     }
 }
 
@@ -1360,13 +1609,20 @@ fn prune_delta(cfg: &mut Config, target: &DomainTarget) {
 
 /// Parse a full-FQDN domain under the config TLD, mapping failures to `Invalid`.
 fn parse_domain(cfg: &Config, domain: &str) -> Result<Domain, MutateError> {
-    Domain::parse(domain, cfg.tld.as_str())
-        .map_err(|e| MutateError::Invalid(format!("invalid domain: {e}")))
+    let lang = cfg.language.unwrap_or_default();
+    Domain::parse(domain, cfg.tld.as_str()).map_err(|e| {
+        MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-invalid-domain",
+            error = e.to_string()
+        ))
+    })
 }
 
 /// Reject a domain already routed to a **different** site (the pre-mutation
 /// router is authoritative). Same-site ownership is fine (idempotent).
 fn reject_if_claimed_elsewhere(
+    lang: Language,
     router: &SiteRouter,
     name_lc: &str,
     dom: &Domain,
@@ -1374,9 +1630,11 @@ fn reject_if_claimed_elsewhere(
 ) -> Result<(), MutateError> {
     if let Some(owner) = router.domain_owner(dom) {
         if owner != name_lc {
-            return Err(MutateError::AlreadyExists(format!(
-                "{} already routes to {owner}",
-                dom.to_fqdn(tld)
+            return Err(MutateError::AlreadyExists(tr!(
+                lang,
+                "daemon-mutate-domain-routed",
+                domain = dom.to_fqdn(tld),
+                owner = owner.to_string()
             )));
         }
     }
@@ -1398,11 +1656,12 @@ fn apply_add_domain(
     name: &str,
     domain: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let target = resolve_domain_target(cfg, router, &name_lc)?;
     let dom = parse_domain(cfg, domain)?;
     let tld = cfg.tld.as_str().to_owned();
-    reject_if_claimed_elsewhere(router, &name_lc, &dom, &tld)?;
+    reject_if_claimed_elsewhere(lang, router, &name_lc, &dom, &tld)?;
 
     let apex = Domain::apex(&name_lc);
     let fqdn = dom.to_fqdn(&tld);
@@ -1414,7 +1673,12 @@ fn apply_add_domain(
     }
     prune_delta(cfg, &target);
     Ok(Applied {
-        summary: format!("added {fqdn} to {name_lc}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-domain-added",
+            domain = fqdn,
+            name = name_lc
+        ),
     })
 }
 
@@ -1424,6 +1688,7 @@ fn apply_remove_domain(
     name: &str,
     domain: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let target = resolve_domain_target(cfg, router, &name_lc)?;
     let dom = parse_domain(cfg, domain)?;
@@ -1441,13 +1706,18 @@ fn apply_remove_domain(
             suppressed.push(apex.clone());
         }
     } else {
-        return Err(MutateError::Invalid(format!(
-            "{fqdn} is not a domain of {name_lc}"
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-not-a-domain",
+            domain = fqdn.as_str(),
+            name = name_lc.as_str()
         )));
     }
     if exact_count(&name_lc, &added, &suppressed) == 0 {
-        return Err(MutateError::Invalid(format!(
-            "{name_lc} must keep at least one exact domain"
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-keep-one-domain",
+            name = name_lc.as_str()
         )));
     }
 
@@ -1458,7 +1728,12 @@ fn apply_remove_domain(
     }
     prune_delta(cfg, &target);
     Ok(Applied {
-        summary: format!("removed {fqdn} from {name_lc}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-domain-removed",
+            domain = fqdn,
+            name = name_lc
+        ),
     })
 }
 
@@ -1471,16 +1746,18 @@ fn apply_set_primary_domain(
     name: &str,
     domain: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let target = resolve_domain_target(cfg, router, &name_lc)?;
     let dom = parse_domain(cfg, domain)?;
     if dom.is_wildcard() {
-        return Err(MutateError::Invalid(
-            "a primary domain must be exact, not a wildcard".into(),
-        ));
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-primary-wildcard"
+        )));
     }
     let tld = cfg.tld.as_str().to_owned();
-    reject_if_claimed_elsewhere(router, &name_lc, &dom, &tld)?;
+    reject_if_claimed_elsewhere(lang, router, &name_lc, &dom, &tld)?;
 
     let apex = Domain::apex(&name_lc);
     let fqdn = dom.to_fqdn(&tld);
@@ -1496,7 +1773,12 @@ fn apply_set_primary_domain(
     }
     prune_delta(cfg, &target);
     Ok(Applied {
-        summary: format!("{name_lc} primary domain is {fqdn}"),
+        summary: tr!(
+            lang,
+            "daemon-mutate-primary-set",
+            name = name_lc,
+            domain = fqdn
+        ),
     })
 }
 
@@ -1505,6 +1787,7 @@ fn apply_reset_domains(
     router: &SiteRouter,
     name: &str,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let target = resolve_domain_target(cfg, router, &name_lc)?;
     match target {
@@ -1519,7 +1802,7 @@ fn apply_reset_domains(
         }
     }
     Ok(Applied {
-        summary: format!("{name_lc} domains reset to default"),
+        summary: tr!(lang, "daemon-mutate-domains-reset", name = name_lc),
     })
 }
 
@@ -1528,14 +1811,19 @@ fn apply_reset_domains(
 /// duplicate of an existing group. The entered case is preserved. Group names
 /// are display strings (validated cross-field by `Config::validate` too).
 fn apply_create_group(cfg: &mut Config, name: &str) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let name = name.trim();
     if name.is_empty() {
-        return Err(MutateError::Invalid("group name must not be empty".into()));
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-group-name-empty"
+        )));
     }
     if name.eq_ignore_ascii_case(yerd_config::RESERVED_GROUP_NAME) {
-        return Err(MutateError::Invalid(format!(
-            "\"{}\" is a reserved group name",
-            yerd_config::RESERVED_GROUP_NAME
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-group-reserved",
+            name = yerd_config::RESERVED_GROUP_NAME
         )));
     }
     if cfg
@@ -1544,13 +1832,15 @@ fn apply_create_group(cfg: &mut Config, name: &str) -> Result<Applied, MutateErr
         .iter()
         .any(|g| g.eq_ignore_ascii_case(name))
     {
-        return Err(MutateError::AlreadyExists(format!(
-            "group already exists: {name}"
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-group-exists",
+            name = name
         )));
     }
     cfg.groups.order.push(name.to_owned());
     Ok(Applied {
-        summary: format!("created group {name}"),
+        summary: tr!(lang, "daemon-mutate-group-created", name = name),
     })
 }
 
@@ -1558,6 +1848,7 @@ fn apply_create_group(cfg: &mut Config, name: &str) -> Result<Applied, MutateErr
 /// drop every membership pointing at it, so its sites fall back to the synthetic
 /// "Unallocated" bucket. Idempotent - an absent group is a successful no-op.
 fn apply_delete_group(cfg: &mut Config, name: &str) -> Applied {
+    let lang = cfg.language.unwrap_or_default();
     let existed = cfg
         .groups
         .order
@@ -1569,9 +1860,9 @@ fn apply_delete_group(cfg: &mut Config, name: &str) -> Applied {
         .retain(|_, g| !g.eq_ignore_ascii_case(name));
     Applied {
         summary: if existed {
-            format!("deleted group {name}")
+            tr!(lang, "daemon-mutate-group-deleted", name = name)
         } else {
-            format!("{name} was not a group")
+            tr!(lang, "daemon-mutate-not-a-group", name = name)
         },
     }
 }
@@ -1580,18 +1871,20 @@ fn apply_delete_group(cfg: &mut Config, name: &str) -> Applied {
 /// current group names (same multiset), so it can only reorder - never add,
 /// drop, or rename a group.
 fn apply_set_group_order(cfg: &mut Config, order: &[String]) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let mut want: Vec<&str> = order.iter().map(String::as_str).collect();
     let mut have: Vec<&str> = cfg.groups.order.iter().map(String::as_str).collect();
     want.sort_unstable();
     have.sort_unstable();
     if want != have {
-        return Err(MutateError::Invalid(
-            "group order must be a permutation of the existing groups".into(),
-        ));
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-group-order-invalid"
+        )));
     }
     cfg.groups.order = order.to_vec();
     Ok(Applied {
-        summary: "reordered groups".into(),
+        summary: tr!(lang, "daemon-mutate-groups-reordered"),
     })
 }
 
@@ -1608,6 +1901,7 @@ fn apply_set_site_group(
     site: &str,
     group: Option<&str>,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let site_lc = site.to_ascii_lowercase();
     if let Some(g) = group {
         let canonical = match cfg
@@ -1617,18 +1911,29 @@ fn apply_set_site_group(
             .find(|existing| existing.eq_ignore_ascii_case(g))
         {
             Some(c) => c.clone(),
-            None => return Err(MutateError::NotFound(format!("no group named {g}"))),
+            None => {
+                return Err(MutateError::NotFound(tr!(
+                    lang,
+                    "daemon-mutate-no-group",
+                    name = g
+                )))
+            }
         };
         cfg.groups
             .members
             .insert(site_lc.clone(), canonical.clone());
         Ok(Applied {
-            summary: format!("{site_lc} added to {canonical}"),
+            summary: tr!(
+                lang,
+                "daemon-mutate-site-grouped",
+                site = site_lc.as_str(),
+                group = canonical
+            ),
         })
     } else {
         cfg.groups.members.remove(&site_lc);
         Ok(Applied {
-            summary: format!("{site_lc} ungrouped"),
+            summary: tr!(lang, "daemon-mutate-site-ungrouped", site = site_lc),
         })
     }
 }
@@ -1642,19 +1947,23 @@ fn apply_set_site_favourite(
     site: &str,
     favourite: bool,
 ) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let site_lc = site.trim().to_ascii_lowercase();
     if site_lc.is_empty() {
-        return Err(MutateError::Invalid("site name must not be empty".into()));
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-site-name-empty"
+        )));
     }
     if favourite {
         cfg.favourites.sites.insert(site_lc.clone());
         Ok(Applied {
-            summary: format!("{site_lc} starred"),
+            summary: tr!(lang, "daemon-mutate-site-starred", site = site_lc),
         })
     } else {
         cfg.favourites.sites.remove(&site_lc);
         Ok(Applied {
-            summary: format!("{site_lc} unstarred"),
+            summary: tr!(lang, "daemon-mutate-site-unstarred", site = site_lc),
         })
     }
 }
@@ -1668,14 +1977,19 @@ fn apply_set_site_favourite(
 /// matching `members` value (so members keep exactly equalling their `order`
 /// entry, as `apply_set_site_group` documents).
 fn apply_rename_group(cfg: &mut Config, from: &str, to: &str) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
     let to = to.trim();
     if to.is_empty() {
-        return Err(MutateError::Invalid("group name must not be empty".into()));
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-group-name-empty"
+        )));
     }
     if to.eq_ignore_ascii_case(yerd_config::RESERVED_GROUP_NAME) {
-        return Err(MutateError::Invalid(format!(
-            "\"{}\" is a reserved group name",
-            yerd_config::RESERVED_GROUP_NAME
+        return Err(MutateError::Invalid(tr!(
+            lang,
+            "daemon-mutate-group-reserved",
+            name = yerd_config::RESERVED_GROUP_NAME
         )));
     }
     let idx = cfg
@@ -1683,7 +1997,7 @@ fn apply_rename_group(cfg: &mut Config, from: &str, to: &str) -> Result<Applied,
         .order
         .iter()
         .position(|g| g.eq_ignore_ascii_case(from))
-        .ok_or_else(|| MutateError::NotFound(format!("no group named {from}")))?;
+        .ok_or_else(|| MutateError::NotFound(tr!(lang, "daemon-mutate-no-group", name = from)))?;
     if cfg
         .groups
         .order
@@ -1691,12 +2005,18 @@ fn apply_rename_group(cfg: &mut Config, from: &str, to: &str) -> Result<Applied,
         .enumerate()
         .any(|(i, g)| i != idx && g.eq_ignore_ascii_case(to))
     {
-        return Err(MutateError::AlreadyExists(format!(
-            "group already exists: {to}"
+        return Err(MutateError::AlreadyExists(tr!(
+            lang,
+            "daemon-mutate-group-exists",
+            name = to
         )));
     }
     let Some(slot) = cfg.groups.order.get_mut(idx) else {
-        return Err(MutateError::NotFound(format!("no group named {from}")));
+        return Err(MutateError::NotFound(tr!(
+            lang,
+            "daemon-mutate-no-group",
+            name = from
+        )));
     };
     to.clone_into(slot);
     for g in cfg.groups.members.values_mut() {
@@ -1705,7 +2025,7 @@ fn apply_rename_group(cfg: &mut Config, from: &str, to: &str) -> Result<Applied,
         }
     }
     Ok(Applied {
-        summary: format!("renamed group {from} to {to}"),
+        summary: tr!(lang, "daemon-mutate-group-renamed", from = from, to = to),
     })
 }
 

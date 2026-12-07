@@ -2,6 +2,7 @@
 import { ArrowRight, CornerDownRight, Globe, Lock, LockOpen, Plus } from "lucide-vue-next";
 import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
@@ -58,6 +59,8 @@ const emit = defineEmits<{
   addPath: [AddPathRequest];
 }>();
 
+const { t } = useI18n();
+
 const mode = ref<NewProxyMode>("domain");
 const name = ref("");
 const url = ref("");
@@ -72,7 +75,7 @@ const siteOptions = computed(() =>
 );
 const hasSites = computed(() => siteOptions.value.length > 0);
 const selectedSite = computed(() => props.sites.find((s) => s.name === site.value) ?? null);
-const siteHostLabel = computed(() => `${site.value || "site"}.${props.tld}`);
+const siteHostLabel = computed(() => `${site.value || t("proxies.summary.site")}.${props.tld}`);
 
 function reset(): void {
   mode.value = props.initialMode === "path" && hasSites.value ? "path" : "domain";
@@ -109,8 +112,8 @@ const summary = computed(() =>
 
 const httpsSubtitle = computed(() =>
   props.trusted === true
-    ? "Certificate from Yerd local CA — trusted"
-    : "Certificate from Yerd local CA — not trusted, browsers will warn",
+    ? t("proxies.new.certTrusted")
+    : t("proxies.new.certUntrusted"),
 );
 
 function onMode(value: unknown): void {
@@ -141,17 +144,17 @@ function submit(): void {
 }
 
 const MODES = [
-  { value: "domain", label: "A whole domain", icon: Globe },
-  { value: "path", label: "A path on a site", icon: CornerDownRight },
+  { value: "domain", labelKey: "proxies.modes.domain", icon: Globe },
+  { value: "path", labelKey: "proxies.modes.path", icon: CornerDownRight },
 ] as const;
 </script>
 
 <template>
-  <DialogFrame :open="open" title="New proxy" @update:open="emit('update:open', $event)">
+  <DialogFrame :open="open" :title="$t('proxies.newProxy')" @update:open="emit('update:open', $event)">
     <RadioGroupRoot
       :model-value="mode"
       orientation="horizontal"
-      aria-label="Proxy kind"
+      :aria-label="$t('proxies.new.kind')"
       class="grid grid-cols-2 gap-1 rounded-lg border bg-background p-1"
       @update:model-value="onMode"
     >
@@ -160,7 +163,7 @@ const MODES = [
         :key="m.value"
         :value="m.value"
         :disabled="m.value === 'path' && !hasSites"
-        :title="m.value === 'path' && !hasSites ? 'Add a site first' : undefined"
+        :title="m.value === 'path' && !hasSites ? $t('proxies.addSiteFirst') : undefined"
         :data-mode="m.value"
         :class="
           cn(
@@ -172,51 +175,51 @@ const MODES = [
         "
       >
         <component :is="m.icon" class="size-3.5" aria-hidden="true" />
-        {{ m.label }}
+        {{ $t(m.labelKey) }}
       </RadioGroupItem>
     </RadioGroupRoot>
 
     <div @keydown.enter="onEnter">
       <template v-if="mode === 'domain'">
-        <label class="mt-5 block text-[13px] font-semibold" for="proxy-name">Domain</label>
+        <label class="mt-5 block text-[13px] font-semibold" for="proxy-name">{{ $t("proxies.new.domain") }}</label>
         <SuffixInput
           id="proxy-name"
           v-model="name"
           class="mt-2"
           :suffix="`.${tld}`"
           placeholder="grafana"
-          aria-label="Domain"
+          :aria-label="$t('proxies.new.domain')"
           :invalid="nameInvalid"
         />
         <p class="mt-1.5 text-xs text-faint">
-          Dots are fine — api.account serves api.account.{{ tld }}
+          {{ $t("proxies.new.dotsHint", { tld }) }}
         </p>
       </template>
 
       <template v-else>
-        <label class="mt-5 block text-[13px] font-semibold" for="proxy-prefix">Path</label>
+        <label class="mt-5 block text-[13px] font-semibold" for="proxy-prefix">{{ $t("proxies.new.path") }}</label>
         <div class="mt-2 flex gap-2">
           <Select
             id="proxy-site"
             v-model="site"
             class="h-10 w-[250px] shrink-0 font-mono text-[13px]"
             :options="siteOptions"
-            aria-label="Site"
+            :aria-label="$t('proxies.new.site')"
           />
           <Input
             id="proxy-prefix"
             v-model="prefix"
             class="h-10 font-mono"
             placeholder="/live"
-            aria-label="Path"
+            :aria-label="$t('proxies.new.path')"
           />
         </div>
         <p class="mt-1.5 text-xs text-faint">
-          PHP keeps serving the rest of {{ siteHostLabel }}. HTTPS follows the site.
+          {{ $t("proxies.new.pathHint", { host: siteHostLabel }) }}
         </p>
       </template>
 
-      <label class="mt-5 block text-[13px] font-semibold" for="proxy-url">Forward to</label>
+      <label class="mt-5 block text-[13px] font-semibold" for="proxy-url">{{ $t("proxies.forwardTo") }}</label>
       <div
         class="mt-2 flex h-10 cursor-text items-center rounded-lg border bg-background px-3 font-mono text-sm transition-colors focus-within:border-brand focus-within:ring-1 focus-within:ring-brand"
       >
@@ -252,13 +255,13 @@ const MODES = [
         <template v-if="selectedSite?.secure">
           <Lock class="size-3.5 shrink-0 text-success" aria-hidden="true" />
           <span class="min-w-0">
-            {{ siteHostLabel }} is on HTTPS, so wss://{{ siteHostLabel }}{{ prefix.trim() || "/path" }} works too
+            {{ $t("proxies.new.wssSecure", { host: siteHostLabel, url: `wss://${siteHostLabel}${prefix.trim() || "/path"}` }) }}
           </span>
         </template>
         <template v-else>
           <LockOpen class="size-3.5 shrink-0 text-faint" aria-hidden="true" />
           <span class="min-w-0">
-            {{ siteHostLabel }} is on HTTP. Turn on HTTPS for the site to use wss://
+            {{ $t("proxies.new.wssInsecure", { host: siteHostLabel }) }}
           </span>
         </template>
       </div>
@@ -272,9 +275,9 @@ const MODES = [
       </span>
     </template>
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!valid" @click="submit">
-        <Plus /> {{ mode === "domain" ? "Add proxy" : "Add path" }}
+        <Plus /> {{ mode === "domain" ? $t("proxies.new.addProxy") : $t("proxies.new.addPath") }}
       </Button>
     </template>
   </DialogFrame>

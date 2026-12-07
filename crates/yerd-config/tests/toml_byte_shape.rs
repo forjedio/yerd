@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 38\n"),
-        "expected first line `version = 38`; got: {s}"
+        s.starts_with("version = 39\n"),
+        "expected first line `version = 39`; got: {s}"
     );
 }
 
@@ -126,6 +126,23 @@ fn mcp_enabled_true_round_trips() {
     assert!(s.contains("mcp_enabled = true\n"), "got: {s}");
     let back = Config::from_toml(&s).unwrap();
     assert!(back.mcp_enabled);
+}
+
+#[test]
+fn default_config_omits_language() {
+    let s = Config::default().to_toml().unwrap();
+    assert!(!s.contains("language"), "got: {s}");
+}
+
+#[test]
+fn seeded_language_is_a_scalar_before_tables() {
+    let mut c = Config::default();
+    c.language = Some(yerd_core::Language::Fr);
+    let s = c.to_toml().unwrap();
+    assert!(s.contains("language = \"fr\"\n"), "got: {s}");
+    let at = s.find("language = ").expect("scalar present");
+    let first_table = s.find("\n[").expect("at least one table");
+    assert!(at < first_table, "language must precede tables in: {s}");
 }
 
 #[test]

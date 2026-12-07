@@ -1067,6 +1067,27 @@ pub async fn set_mcp_enabled(enabled: bool) -> Result<Response, GuiError> {
     finish(exchange(&Request::SetMcpEnabled { enabled }).await?)
 }
 
+/// The language the desktop app is rendering in (seeded from config or the OS,
+/// then kept in step with the daemon), so a webview can localise its first
+/// paint without waiting for a status poll.
+#[tauri::command]
+pub fn client_language() -> String {
+    crate::language::get().as_str().to_owned()
+}
+
+/// Persist a new interface language in the daemon, then switch the tray, the
+/// native menus and every webview to it.
+#[tauri::command]
+pub async fn set_language(
+    app: tauri::AppHandle,
+    language: yerd_core::Language,
+) -> Result<Response, GuiError> {
+    let resp = finish(exchange(&Request::SetLanguage { language }).await?)?;
+    crate::language::observe(&app, language);
+    crate::tray::spawn_refresh(app);
+    Ok(resp)
+}
+
 // ── outbound proxy ─────────────────────────────────────────────────────────
 
 #[tauri::command]

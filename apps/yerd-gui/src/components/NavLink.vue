@@ -75,7 +75,7 @@ function handleBadge(e: MouseEvent): void {
         class="ml-auto flex h-[18px] shrink-0 items-center rounded-[9px] px-1.5 text-[11px] font-semibold"
         :class="state === 'on' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
       >
-        {{ state }}
+        {{ state === "on" ? $t("common.on") : $t("common.off") }}
       </span>
       <span
         v-else-if="warn"
@@ -83,7 +83,7 @@ function handleBadge(e: MouseEvent): void {
         class="ml-auto size-2 shrink-0 rounded-full bg-warning"
         :title="warnTitle"
       >
-        <span class="sr-only">{{ warnTitle ?? "Needs attention" }}</span>
+        <span class="sr-only">{{ warnTitle ?? $t("navLink.needsAttention") }}</span>
       </span>
     </a>
   </RouterLink>

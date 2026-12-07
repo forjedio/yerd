@@ -32,9 +32,9 @@ const props = withDefaults(
     ariaLabel?: string;
   }>(),
   {
-    placeholder: "Select…",
-    searchPlaceholder: "Search…",
-    emptyText: "No matches.",
+    placeholder: undefined,
+    searchPlaceholder: undefined,
+    emptyText: undefined,
     disabled: false,
     ariaLabel: undefined,
   },
@@ -74,7 +74,7 @@ function onUpdate(value: T | undefined | null): void {
         <span
           :class="cn('truncate', modelValue && labelFor(modelValue) ? 'text-foreground' : 'text-muted-foreground')"
         >
-          {{ (modelValue && labelFor(modelValue)) || placeholder }}
+          {{ (modelValue && labelFor(modelValue)) || (placeholder ?? $t("ui.combobox.placeholder")) }}
         </span>
         <ChevronsUpDown class="size-4 shrink-0 opacity-50" />
       </ComboboxTrigger>
@@ -95,13 +95,13 @@ function onUpdate(value: T | undefined | null): void {
           <Search class="size-4 shrink-0 text-muted-foreground" />
           <ComboboxInput
             auto-focus
-            :placeholder="searchPlaceholder"
+            :placeholder="searchPlaceholder ?? $t('ui.combobox.searchPlaceholder')"
             class="h-9 w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
           />
         </div>
 
         <ComboboxEmpty class="px-3 py-6 text-center text-sm text-muted-foreground">
-          {{ emptyText }}
+          {{ emptyText ?? $t("ui.combobox.empty") }}
         </ComboboxEmpty>
 
         <ComboboxViewport class="max-h-64 overflow-y-auto p-1">

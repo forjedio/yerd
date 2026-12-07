@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Download, RefreshCw } from "lucide-vue-next";
+import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
@@ -21,10 +23,15 @@ defineProps<{
 
 const emit = defineEmits<{ channel: [string]; update: []; check: [] }>();
 
-const channelOptions = [
-  { value: "stable", label: "Stable" },
-  { value: "edge", label: "Edge" },
-] as const;
+const { t } = useI18n();
+
+const channelOptions = computed(
+  () =>
+    [
+      { value: "stable", label: t("updates.channelStable") },
+      { value: "edge", label: t("updates.channelEdge") },
+    ] as const,
+);
 </script>
 
 <template>
@@ -34,7 +41,7 @@ const channelOptions = [
       :options="channelOptions"
       size="md"
       variant="plain"
-      aria-label="Update channel"
+      :aria-label="$t('updates.channelLabel')"
       :disabled="!running"
       @update:model-value="emit('channel', $event)"
     />
@@ -46,7 +53,7 @@ const channelOptions = [
     >
       <Spinner v-if="applying" class="size-4" />
       <Download v-else />
-      {{ applying ? "Updating…" : "Update" }}
+      {{ applying ? $t("updates.updating") : $t("common.update") }}
     </Button>
     <Button
       v-else
@@ -57,7 +64,7 @@ const channelOptions = [
     >
       <Spinner v-if="checking" class="size-4" />
       <RefreshCw v-else />
-      Check now
+      {{ $t("updates.checkNow") }}
     </Button>
   </div>
 </template>

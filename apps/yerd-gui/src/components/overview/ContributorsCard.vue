@@ -60,16 +60,16 @@ const TILE =
     class="rounded-xl border bg-muted px-5 pb-4 pt-4 text-card-foreground dark:bg-card"
   >
     <div class="flex items-center gap-3">
-      <h3 class="text-[15px] font-semibold">Contributors</h3>
+      <h3 class="text-[15px] font-semibold">{{ $t("overview.contributors.title") }}</h3>
       <span v-if="data" class="text-xs text-faint">
-        {{ total }} {{ total === 1 ? "person" : "people" }} · by commits
+        {{ $t("overview.contributors.summary", { count: total }, total) }}
       </span>
       <button
         type="button"
         data-testid="contributors-toggle"
         class="ml-auto flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :aria-expanded="expanded"
-        :aria-label="expanded ? 'Collapse contributors' : 'Expand contributors'"
+        :aria-label="expanded ? $t('overview.contributors.collapse') : $t('overview.contributors.expand')"
         @click="expanded = !expanded"
       >
         <ChevronDown
@@ -98,7 +98,7 @@ const TILE =
             <button
               type="button"
               data-testid="contributor"
-              :title="`Open ${c.login} on GitHub`"
+              :title="$t('overview.contributors.openProfile', { login: c.login })"
               :class="TILE"
               @click="openInBrowser(profileUrl(c.login))"
             >
@@ -124,7 +124,7 @@ const TILE =
                   {{ c.login }}
                 </span>
                 <span class="block truncate text-[11px] leading-tight text-faint">
-                  {{ c.commits }} {{ c.commits === 1 ? "commit" : "commits" }}
+                  {{ $t("overview.contributors.commits", { count: c.commits }, c.commits) }}
                 </span>
               </span>
             </button>
@@ -136,18 +136,18 @@ const TILE =
               class="flex h-10 w-full items-center justify-center rounded-lg border border-dashed px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-brand/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               @click="openInBrowser(GRAPH_URL)"
             >
-              +{{ tiles.more }} more {{ tiles.more === 1 ? "contributor" : "contributors" }}
+              {{ $t("overview.contributors.more", { count: tiles.more }, tiles.more) }}
             </button>
           </li>
         </ul>
-        <p v-else class="mt-3 text-[13px] text-muted-foreground">No contributors listed.</p>
+        <p v-else class="mt-3 text-[13px] text-muted-foreground">{{ $t("overview.contributors.empty") }}</p>
       </template>
 
       <p v-else-if="running === false" class="mt-3 text-[13px] text-muted-foreground">
-        Contributors appear once Yerd is running.
+        {{ $t("overview.contributors.daemonDown") }}
       </p>
       <p v-else-if="error" class="mt-3 text-[13px] text-muted-foreground">
-        Couldn't load contributors.
+        {{ $t("overview.contributors.loadFailed") }}
       </p>
     </template>
   </section>

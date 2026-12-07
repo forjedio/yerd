@@ -1,5 +1,6 @@
 import { computed, reactive, ref } from "vue";
 
+import { t } from "@/i18n";
 import type { SiteBasicsForm } from "@/composables/useSiteBasics";
 import type { StarterContext, StarterModel } from "@/composables/useSiteStarters";
 import type { PrereqRow } from "@/composables/useToolPrereqs";
@@ -22,6 +23,11 @@ export const LARAVEL_RUST_DATABASE_LABELS: Record<LaravelRustDatabase, string> =
   postgres: "PostgreSQL",
   mysql: "MySQL",
 };
+
+/** `text` with its first character upper-cased, for notes joined from lower-case parts. */
+export function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 /** The Laravel CLI's app-name rule: a letter, then letters, digits or `-` (Yerd site names allow no `_`). */
 export const APP_NAME = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
@@ -59,18 +65,19 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
 
   const sub = computed(() => {
     const version = rustcVersion.value;
-    if (!hasRustup.value || ready.value) return "rustup, Rust 1.99+";
-    if (!version) return "rustup has no default toolchain: run `rustup default stable`";
-    if (updated.value) {
-      return `Rust ${version} is still your default after updating stable: run \`rustup default stable\``;
-    }
-    return `Rust ${version} installed, needs 1.99 or newer`;
+    if (!hasRustup.value || ready.value) return t("siteCreate.rust.sub");
+    if (!version) return t("siteCreate.rust.noDefault");
+    if (updated.value) return t("siteCreate.rust.stillOld", { version });
+    return t("siteCreate.rust.old", { version });
   });
 
   /** Installs rustup when it is missing, else updates its stable toolchain. */
   async function installRust(): Promise<boolean> {
     const updating = needsUpdate.value;
-    const ok = await prereqs.installTool("rustup", updating ? "Couldn't update Rust" : undefined);
+    const ok = await prereqs.installTool(
+      "rustup",
+      updating ? t("siteCreate.rust.updateFailed") : undefined,
+    );
     if (ok && updating) updated.value = true;
     return ok && ready.value;
   }
@@ -82,8 +89,8 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
       sub: sub.value,
       ok: ready.value,
       install: installRust,
-      actionLabel: needsUpdate.value ? "Update Rust" : undefined,
-      busyLabel: needsUpdate.value ? "Updating" : undefined,
+      actionLabel: needsUpdate.value ? t("siteCreate.rust.update") : undefined,
+      busyLabel: needsUpdate.value ? t("siteCreate.app.updating") : undefined,
     },
   ]);
 
@@ -102,15 +109,16 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
   const commands = computed(() => [command.value, "laravel migrate"]);
 
   const note = computed(() =>
-    [
-      prereqs.available("node") ? null : "Installs Node",
-      prereqs.tools.find((t) => t.id === "laravel-cli")?.installed
-        ? null
-        : "downloads the Laravel CLI on first use",
-    ]
-      .filter((p): p is string => p !== null)
-      .join(", ")
-      .replace(/^d/, "D"),
+    capitalise(
+      [
+        prereqs.available("node") ? null : t("siteCreate.app.installsNode"),
+        prereqs.tools.find((tool) => tool.id === "laravel-cli")?.installed
+          ? null
+          : t("siteCreate.app.downloadsCli"),
+      ]
+        .filter((p): p is string => p !== null)
+        .join(", "),
+    ),
   );
 
   function buildSpec(): CreateSiteSpec {
@@ -143,7 +151,9 @@ export function useLaravelRustStarter(basics: SiteBasicsForm, ctx: StarterContex
     phpHint: () => "",
     noPhpText: "",
     prereqRows,
-    prereqSummary: "Creating a Laravel Rust site needs Rust 1.99 or newer (rustup).",
+    get prereqSummary() {
+      return t("siteCreate.rust.summary");
+    },
     ready,
     installAll,
     optionsValid,

@@ -63,7 +63,7 @@ function onPick(value: unknown): void {
           </span>
         </template>
         <template v-else>
-          <span class="text-[13px] font-semibold">Another starter</span>
+          <span class="text-[13px] font-semibold">{{ $t("siteCreate.picker.another") }}</span>
           <span class="min-w-0 flex-1 truncate text-xs text-faint">CodeIgniter, CakePHP…</span>
         </template>
         <ChevronsUpDown class="size-3.5 shrink-0 text-faint" aria-hidden="true" />
@@ -80,17 +80,17 @@ function onPick(value: unknown): void {
           <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <ComboboxInput
             auto-focus
-            placeholder="Search starters"
+            :placeholder="$t('siteCreate.picker.search')"
             class="h-10 w-full bg-transparent text-sm outline-none placeholder:text-faint"
           />
         </div>
         <ComboboxEmpty class="px-3 py-5 text-center text-sm text-muted-foreground">
-          No matching starter.
+          {{ $t("siteCreate.picker.empty") }}
         </ComboboxEmpty>
         <ComboboxViewport class="p-1.5">
           <ComboboxGroup>
             <ComboboxLabel class="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.6px] text-faint">
-              Frameworks
+              {{ $t("siteCreate.picker.frameworks") }}
             </ComboboxLabel>
             <ComboboxItem
               v-for="id in PICKER_STARTERS"
@@ -107,7 +107,7 @@ function onPick(value: unknown): void {
             </ComboboxItem>
           </ComboboxGroup>
         </ComboboxViewport>
-        <p class="border-t px-3 py-2 text-[11px] text-faint">↑↓ move · Return pick · Esc close</p>
+        <p class="border-t px-3 py-2 text-[11px] text-faint">{{ $t("siteCreate.picker.keys") }}</p>
       </ComboboxContent>
     </ComboboxPortal>
   </ComboboxRoot>

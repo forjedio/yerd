@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
@@ -10,9 +11,10 @@ import Select from "@/components/ui/Select.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { ProcessKind, ProcessMode, SiteProcessSpec, StopSignal } from "@/ipc/types";
 import {
-  KIND_LABELS,
-  MODE_LABELS,
+  kindLabel,
+  modeLabel,
   PROCESS_PRESETS,
+  presetLabel,
   readinessFrom,
   readinessParts,
   SIGNAL_LABELS,
@@ -43,28 +45,48 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:open": [boolean]; submit: [spec: SiteProcessSpec] }>();
 
-const kindOptions = (["daemon", "run"] as const).map((value) => ({ value, label: KIND_LABELS[value] }));
-const modeOptions = (["on_request", "always", "manual"] as const).map((value) => ({
-  value,
-  label: MODE_LABELS[value],
-}));
+const { t } = useI18n();
+
+const kindOptions = computed(() =>
+  (["daemon", "run"] as const).map((value) => ({ value, label: kindLabel(value) })),
+);
+const modeOptions = computed(() =>
+  (["on_request", "always", "manual"] as const).map((value) => ({ value, label: modeLabel(value) })),
+);
 const signalOptions = (["term", "int", "quit"] as const).map((value) => ({
   value,
   label: SIGNAL_LABELS[value],
 }));
-const readinessOptions = [
-  { value: "default", label: "Still running after a few seconds" },
-  { value: "tcp", label: "TCP port accepts connections" },
-  { value: "file", label: "File exists" },
-  { value: "delay", label: "Fixed delay" },
-] as const;
+const readinessOptions = computed(() => [
+  { value: "default", label: t("sites.processes.dialog.readyDefault") },
+  { value: "tcp", label: t("sites.processes.dialog.readyTcp") },
+  { value: "file", label: t("sites.processes.dialog.readyFile") },
+  { value: "delay", label: t("sites.processes.dialog.readyDelay") },
+]);
 
-const READINESS_HINTS: Record<ReadinessKind, string> = {
-  default: "",
-  tcp: "5173",
-  file: "public/hot",
-  delay: "Seconds",
-};
+const readinessHint = computed(() => {
+  switch (readinessKind.value) {
+    case "tcp":
+      return "5173";
+    case "file":
+      return "public/hot";
+    case "delay":
+      return t("sites.processes.dialog.seconds");
+    default:
+      return "";
+  }
+});
+
+const readinessValueLabel = computed(() => {
+  switch (readinessKind.value) {
+    case "tcp":
+      return t("sites.processes.dialog.port");
+    case "file":
+      return t("sites.processes.dialog.path");
+    default:
+      return t("sites.processes.dialog.seconds");
+  }
+});
 
 const name = ref("");
 const command = ref("");
@@ -150,14 +172,14 @@ function setKind(value: string): void {
 <template>
   <DialogFrame
     :open="open"
-    :title="editing ? `Edit ${editing.name}` : 'Add process'"
+    :title="editing ? $t('sites.processes.dialog.editTitle', { name: editing.name }) : $t('sites.processes.add')"
     width="lg"
     @update:open="emit('update:open', $event)"
   >
     <div class="space-y-3">
       <div v-if="!editing" class="space-y-1.5">
-        <span class="block text-sm font-medium">Start from</span>
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Process presets">
+        <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.startFrom") }}</span>
+        <div class="flex flex-wrap gap-1.5" role="group" :aria-label="$t('sites.processes.dialog.presets')">
           <button
             v-for="p in PROCESS_PRESETS"
             :key="p.id"
@@ -165,7 +187,7 @@ function setKind(value: string): void {
             :data-preset="p.id"
             :aria-pressed="presetId === p.id"
             :disabled="busy || presetTaken(p)"
-            :title="presetTaken(p) ? `This site already has a ${p.spec.name} process` : p.spec.command"
+            :title="presetTaken(p) ? $t('sites.processes.dialog.presetTaken', { name: p.spec.name }) : p.spec.command"
             :class="
               cn(
                 'flex h-7 items-center rounded-full border px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40',
@@ -176,14 +198,14 @@ function setKind(value: string): void {
             "
             @click="applyPreset(p)"
           >
-            {{ p.label }}
+            {{ presetLabel(p) }}
           </button>
         </div>
       </div>
 
       <div class="grid grid-cols-[1fr_auto] items-end gap-3">
         <label class="block space-y-1.5">
-          <span class="block text-sm font-medium">Name</span>
+          <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.name") }}</span>
           <Input
             v-model="name"
             class="h-8 font-mono"
@@ -197,13 +219,13 @@ function setKind(value: string): void {
           :options="kindOptions"
           :disabled="busy"
           variant="plain"
-          aria-label="Process kind"
+          :aria-label="$t('sites.processes.dialog.kind')"
           @update:model-value="setKind"
         />
       </div>
 
       <label class="block space-y-1.5">
-        <span class="block text-sm font-medium">Command</span>
+        <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.command") }}</span>
         <Input
           v-model="command"
           class="h-8 font-mono"
@@ -216,22 +238,22 @@ function setKind(value: string): void {
 
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="block space-y-1.5">
-          <span class="block text-sm font-medium">Working directory</span>
+          <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.cwd") }}</span>
           <Input
             v-model="cwd"
             class="h-8 font-mono"
-            placeholder="Site root"
+            :placeholder="$t('sites.processes.dialog.cwdPlaceholder')"
             :disabled="busy"
             data-testid="process-cwd"
           />
         </label>
         <label class="block space-y-1.5">
-          <span class="block text-sm font-medium">Starts</span>
+          <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.starts") }}</span>
           <Select
             v-model="mode"
             :options="modeOptions"
             :disabled="busy"
-            aria-label="When the process starts"
+            :aria-label="$t('sites.processes.dialog.startsLabel')"
             class="w-full"
           />
         </label>
@@ -239,23 +261,21 @@ function setKind(value: string): void {
 
       <div v-if="kind === 'daemon'" class="grid gap-3 sm:grid-cols-[1fr_140px]">
         <label class="block space-y-1.5">
-          <span class="block text-sm font-medium">Ready when</span>
+          <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.readyWhen") }}</span>
           <Select
             v-model="readinessKind"
             :options="readinessOptions"
             :disabled="busy"
-            aria-label="Readiness check"
+            :aria-label="$t('sites.processes.dialog.readinessLabel')"
             class="w-full"
           />
         </label>
         <label v-if="readinessKind !== 'default'" class="block space-y-1.5">
-          <span class="block text-sm font-medium">{{
-            readinessKind === "tcp" ? "Port" : readinessKind === "file" ? "Path" : "Seconds"
-          }}</span>
+          <span class="block text-sm font-medium">{{ readinessValueLabel }}</span>
           <Input
             v-model="readinessValue"
             class="h-8 font-mono"
-            :placeholder="READINESS_HINTS[readinessKind]"
+            :placeholder="readinessHint"
             :disabled="busy"
             data-testid="process-readiness-value"
           />
@@ -264,21 +284,25 @@ function setKind(value: string): void {
 
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="block space-y-1.5">
-          <span class="block text-sm font-medium">Stop signal</span>
+          <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.stopSignal") }}</span>
           <Select
             v-model="stopSignal"
             :options="signalOptions"
             :disabled="busy"
-            aria-label="Stop signal"
+            :aria-label="$t('sites.processes.dialog.stopSignal')"
             class="w-full"
           />
         </label>
         <label class="block space-y-1.5">
-          <span class="block text-sm font-medium">Stop grace (seconds)</span>
+          <span class="block text-sm font-medium">{{ $t("sites.processes.dialog.stopGrace") }}</span>
           <Input
             v-model="stopGrace"
             class="h-8 font-mono"
-            :placeholder="defaultStopGrace === undefined ? 'Default' : `${defaultStopGrace} (default)`"
+            :placeholder="
+              defaultStopGrace === undefined
+                ? $t('sites.processes.default')
+                : $t('processDefaults.defaultPlaceholder', { value: defaultStopGrace })
+            "
             :disabled="busy"
             data-testid="process-stop-grace"
           />
@@ -286,16 +310,15 @@ function setKind(value: string): void {
       </div>
 
       <InfoBanner>
-        Runs as you through your login shell, with Yerd's PHP, Node and Composer first on PATH.
-        On request processes start with the site's first request and stop when it goes idle.
+        {{ $t("sites.processes.dialog.info") }}
       </InfoBanner>
     </div>
 
     <template #footer>
-      <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">Cancel</Button>
+      <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!canSave" data-testid="process-save" @click="save">
         <Spinner v-if="busy" class="size-4" />
-        {{ editing ? "Save" : "Add process" }}
+        {{ editing ? $t("common.save") : $t("sites.processes.add") }}
       </Button>
     </template>
   </DialogFrame>

@@ -10,7 +10,8 @@ import {
   Scale,
   Stethoscope,
 } from "lucide-vue-next";
-import { onMounted, ref, watch, type Component } from "vue";
+import { computed, onMounted, ref, watch, type Component } from "vue";
+import { useI18n } from "vue-i18n";
 
 import logoUrl from "@/assets/logo.svg";
 import mdbinMarkUrl from "@/assets/mdbin-mark.svg";
@@ -20,7 +21,7 @@ import { SECTION_LABEL } from "@/components/ui/styles";
 import { useToast } from "@/composables/useToast";
 import type { UpdateCheck } from "@/composables/useUpdateCheck";
 import { IpcError, openInBrowser, protocolVersion, status } from "@/ipc/client";
-import { PRERELEASE_NOTE } from "@/lib/settings";
+import { prereleaseNote } from "@/lib/settings";
 
 /**
  * Settings' About content: versions, self-update with the release channel,
@@ -36,6 +37,7 @@ const props = withDefaults(defineProps<{ updates: UpdateCheck; layout?: "column"
 
 const emit = defineEmits<{ logs: []; diagnostics: [] }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const {
   running,
@@ -55,16 +57,16 @@ const appVersion = ref("");
 const protocol = ref<number | null>(null);
 const daemonVersion = ref("");
 
-const LINKS: { label: string; url: string; icon: Component | string }[] = [
+const LINKS = computed<{ label: string; url: string; icon: Component | string }[]>(() => [
   { label: "yerd.app", url: "https://yerd.app", icon: Globe },
   { label: "GitHub", url: "https://github.com/forjedio/yerd", icon: GitFork },
   {
-    label: "MIT licence",
+    label: t("about.licence"),
     url: "https://github.com/forjedio/yerd/blob/main/LICENSE.md",
     icon: Scale,
   },
   { label: "mdbin.app", url: "https://mdbin.app/?utm=yerdapp", icon: mdbinMarkUrl },
-];
+]);
 
 /**
  * Loads the versions, each on its own: the IPC protocol is the app's own
@@ -80,7 +82,7 @@ async function loadVersions(): Promise<void> {
     daemonVersion.value = report.value.daemon_version;
   } else {
     const err = report.reason as IpcError;
-    if (!err.unreachable) toast.error("Couldn't load daemon info", err.message);
+    if (!err.unreachable) toast.error(t("about.loadFailed"), err.message);
   }
 }
 
@@ -104,21 +106,21 @@ watch(running, (up) => {
       <img :src="logoUrl" alt="" class="size-11 shrink-0" />
       <div class="min-w-0">
         <p class="font-display text-[27px] font-normal leading-none tracking-wide">YERD</p>
-        <p class="mt-1 text-[12.5px] text-muted-foreground">Local PHP, without the friction.</p>
+        <p class="mt-1 text-[12.5px] text-muted-foreground">{{ $t("about.tagline") }}</p>
       </div>
     </div>
 
     <dl class="mt-5 grid grid-cols-[110px_1fr] gap-y-2 text-[12.5px]">
-      <dt class="text-muted-foreground">App</dt>
+      <dt class="text-muted-foreground">{{ $t("about.app") }}</dt>
       <dd class="font-mono" data-testid="about-app-version">{{ appVersion || "-" }}</dd>
-      <dt class="text-muted-foreground">Daemon</dt>
-      <dd class="font-mono" data-testid="about-daemon-version">{{ daemonVersion || "unknown" }}</dd>
-      <dt class="text-muted-foreground">IPC protocol</dt>
+      <dt class="text-muted-foreground">{{ $t("about.daemon") }}</dt>
+      <dd class="font-mono" data-testid="about-daemon-version">{{ daemonVersion || $t("about.unknown") }}</dd>
+      <dt class="text-muted-foreground">{{ $t("about.ipcProtocol") }}</dt>
       <dd class="font-mono" data-testid="about-protocol">{{ protocol ?? "-" }}</dd>
     </dl>
 
     <section class="mt-[22px] border-t pt-[22px]">
-      <h2 :class="SECTION_LABEL">Updates</h2>
+      <h2 :class="SECTION_LABEL">{{ $t("about.updates") }}</h2>
       <p
         class="mt-3 flex items-center gap-2 text-[13.5px] font-semibold"
         :title="headline.tooltip ?? undefined"
@@ -147,7 +149,7 @@ watch(running, (up) => {
     </section>
 
     <section class="mt-[22px] border-t pt-[22px]">
-      <h2 :class="SECTION_LABEL">Links</h2>
+      <h2 :class="SECTION_LABEL">{{ $t("about.links") }}</h2>
       <ul class="mt-3 space-y-1">
         <li v-for="link in LINKS" :key="link.url">
           <button
@@ -171,12 +173,12 @@ watch(running, (up) => {
 
     <section class="mt-[22px] border-t pt-[22px]">
       <h2 :class="SECTION_LABEL">
-        Troubleshooting
+        {{ $t("about.troubleshooting") }}
       </h2>
       <div class="mt-3 flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" @click="emit('logs')"><FileText /> Logs</Button>
+        <Button variant="outline" size="sm" @click="emit('logs')"><FileText /> {{ $t("about.logs") }}</Button>
         <Button variant="outline" size="sm" @click="emit('diagnostics')">
-          <Stethoscope /> Diagnostics
+          <Stethoscope /> {{ $t("about.diagnostics") }}
         </Button>
       </div>
     </section>
@@ -188,16 +190,16 @@ watch(running, (up) => {
       <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <div class="flex items-baseline gap-3">
           <p class="font-display text-[20px] font-normal leading-none tracking-wide">YERD</p>
-          <p class="text-[12.5px] text-muted-foreground">Local PHP, without the friction.</p>
+          <p class="text-[12.5px] text-muted-foreground">{{ $t("about.tagline") }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
           <span class="rounded border bg-background px-2 py-0.5">
-            <span class="text-faint">App</span>
+            <span class="text-faint">{{ $t("about.app") }}</span>
             <span class="ml-1.5" data-testid="about-app-version">{{ appVersion || "-" }}</span>
           </span>
           <span class="rounded border bg-background px-2 py-0.5">
-            <span class="text-faint">Daemon</span>
-            <span class="ml-1.5" data-testid="about-daemon-version">{{ daemonVersion || "unknown" }}</span>
+            <span class="text-faint">{{ $t("about.daemon") }}</span>
+            <span class="ml-1.5" data-testid="about-daemon-version">{{ daemonVersion || $t("about.unknown") }}</span>
           </span>
           <span class="rounded border bg-background px-2 py-0.5">
             <span class="text-faint">IPC</span>
@@ -218,7 +220,7 @@ watch(running, (up) => {
             {{ headline.title }}
           </span>
           <span v-if="headline.tone === 'ok' && checkedAgo" class="font-normal text-faint">
-            · checked {{ checkedAgo }}
+            · {{ $t("about.checkedAgo", { ago: checkedAgo }) }}
           </span>
         </p>
         <p v-if="headline.tone === 'available'" class="text-[12px] text-muted-foreground">
@@ -229,7 +231,7 @@ watch(running, (up) => {
           class="text-[12px] text-muted-foreground"
           data-testid="update-prerelease"
         >
-          {{ PRERELEASE_NOTE }}
+          {{ prereleaseNote() }}
         </p>
         <UpdateActions
           :channel="updateChannel"
@@ -263,8 +265,8 @@ watch(running, (up) => {
         <ArrowUpRight class="size-3 shrink-0 text-faint" />
       </button>
       <div class="ml-auto flex gap-2">
-        <Button variant="outline" size="sm" @click="emit('logs')">Logs</Button>
-        <Button variant="outline" size="sm" @click="emit('diagnostics')">Diagnostics</Button>
+        <Button variant="outline" size="sm" @click="emit('logs')">{{ $t("about.logs") }}</Button>
+        <Button variant="outline" size="sm" @click="emit('diagnostics')">{{ $t("about.diagnostics") }}</Button>
       </div>
     </div>
   </div>

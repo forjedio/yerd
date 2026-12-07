@@ -8,7 +8,7 @@ For the user-facing walkthrough of `yerd doctor`, see [Diagnostics](../../guide/
 
 ## Why this crate exists separately
 
-Diagnosis is a pile of conditional rules: "a privileged port that fell back is a warning - unless a port forwarder makes it reachable anyway"; "an undeterminable CA-trust probe must stay silent rather than cry wolf"; "no PHP at all should suppress the narrower *default-not-installed* finding." That logic is worth testing exhaustively and in isolation, with no daemon, no sockets, and no OS. Pulling it into a `#![forbid(unsafe_code)]`, dependency-light crate (`yerd-core` + `yerd-ipc` only) makes the rules a pure function of an input struct - trivially unit-testable, and impossible to accidentally entangle with I/O.
+Diagnosis is a pile of conditional rules: "a privileged port that fell back is a warning - unless a port forwarder makes it reachable anyway"; "an undeterminable CA-trust probe must stay silent rather than cry wolf"; "no PHP at all should suppress the narrower *default-not-installed* finding." That logic is worth testing exhaustively and in isolation, with no daemon, no sockets, and no OS. Pulling it into a `#![forbid(unsafe_code)]`, dependency-light crate (depending only on `yerd-core`, `yerd-ipc` types and the pure `yerd-i18n` catalogs) makes the rules a pure function of an input struct - trivially unit-testable, and impossible to accidentally entangle with I/O.
 
 ```toml
 # crates/yerd-doctor/Cargo.toml

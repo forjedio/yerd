@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronRight, Copy, RotateCcw, Sparkles, SquareArrowOutUpRight, TriangleAlert, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import InsightsTimelineTrack from "@/components/insights/InsightsTimelineTrack.vue";
 import Spinner from "@/components/ui/Spinner.vue";
@@ -16,7 +17,7 @@ import {
   filterTimeline,
   formatMs,
   groupTimeline,
-  ISSUE_LABEL,
+  issueLabel,
   lifecyclePhases,
   markerLabel,
   methodTone,
@@ -68,6 +69,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; dismiss: [key: string, dismissed: boolean] }>();
 
+const { t } = useI18n();
 const chip = ref<TimelineChipKey>("all");
 const expanded = ref(new Set<string>());
 const collapsedPhases = ref(new Set<LifecyclePhaseKey>());
@@ -96,7 +98,7 @@ const grouped = computed(() => openIssues.value.length > 1);
 const shownIssues = computed(() => (grouped.value && !issuesOpen.value ? [] : openIssues.value));
 const issueKindsSummary = computed(() => {
   const counts = new Map<string, number>();
-  for (const i of openIssues.value) counts.set(ISSUE_LABEL[i.kind], (counts.get(ISSUE_LABEL[i.kind]) ?? 0) + 1);
+  for (const i of openIssues.value) counts.set(issueLabel(i.kind), (counts.get(issueLabel(i.kind)) ?? 0) + 1);
   return [...counts].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label)).join(" · ");
 });
 const dismissedIssues = computed(() => issues.value.filter((i) => i.dismissed));
@@ -121,7 +123,7 @@ function toggle(key: string): void {
 
 function segmentText(part: string, ms: number): string {
   const s = summary.value;
-  if (part === "db" && s) return `${formatMs(ms)} · ${s.queries} ${s.queries === 1 ? "query" : "queries"}`;
+  if (part === "db" && s) return `${formatMs(ms)} · ${t("insights.count.queries", { count: s.queries }, s.queries)}`;
   return formatMs(ms);
 }
 
@@ -147,16 +149,16 @@ function rowTime(r: TimelineRow): string {
   return r.durMs == null ? "·" : r.durMs.toFixed(1);
 }
 
-const TAG_TONE: Record<string, string> = {
-  QUERY: CHIP_TONE.warning,
-  DUMP: CHIP_TONE.brand,
-  HTTP: "bg-violet-400/15 text-violet-400",
-  DONE: CHIP_TONE.success,
+const TAG_TONE: Partial<Record<DumpCategory, string>> = {
+  query: CHIP_TONE.warning,
+  dump: CHIP_TONE.brand,
+  http: "bg-violet-400/15 text-violet-400",
 };
 
 function tagClass(r: TimelineRow): string {
   if (r.type === "group") return "bg-warning text-warning-foreground";
-  return TAG_TONE[r.tag] ?? CHIP_TONE.neutral;
+  if (r.type === "done") return CHIP_TONE.success;
+  return TAG_TONE[r.event.category] ?? CHIP_TONE.neutral;
 }
 
 const TRACK_TONE: Partial<Record<DumpCategory, { fill: string; ring: string }>> = {
@@ -174,19 +176,19 @@ function trackTone(r: TimelineRow): { fill: string; ring: string } {
 async function openIssue(i: InsightsRequestIssue): Promise<void> {
   const file = i.file;
   if (!file) return;
-  await toastOnError("Couldn't open the editor", () => openInEditor(file));
+  await toastOnError(t("insights.detail.openEditorFailed"), () => openInEditor(file));
 }
 
 async function copyPrompt(i: InsightsRequestIssue): Promise<void> {
   if (!props.detail) return;
   await copyWithToast(requestIssuePrompt(props.detail, i), {
-    title: "AI prompt copied",
-    detail: "Paste it into your coding agent.",
+    title: t("insights.issues.promptCopied"),
+    detail: t("insights.issues.promptPaste"),
   });
 }
 
 async function copyRow(r: TimelineRow): Promise<void> {
-  await copyWithToast(rowCopyText(r), { title: "Copied to clipboard" });
+  await copyWithToast(rowCopyText(r), { title: t("insights.detail.copied") });
 }
 
 const ROW = "grid grid-cols-[52px_34px_minmax(0,1.6fr)_minmax(48px,0.6fr)_44px] items-center gap-x-3 px-4";
@@ -206,7 +208,7 @@ const ICON_BTN =
         <p class="text-[13px] text-muted-foreground">{{ error }}</p>
       </div>
       <div v-else-if="!summary" class="flex flex-1 items-center justify-center px-6 py-16 text-center">
-        <p class="text-[13px] text-muted-foreground">Pick a request to see where its time went.</p>
+        <p class="text-[13px] text-muted-foreground">{{ $t("insights.detail.pick") }}</p>
       </div>
 
       <div v-else class="flex flex-col gap-4 px-7 py-6">
@@ -233,7 +235,7 @@ const ICON_BTN =
             v-if="closable"
             type="button"
             class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            aria-label="Close"
+            :aria-label="$t('common.close')"
             @click="emit('close')"
           >
             <X class="size-4" />
@@ -241,7 +243,7 @@ const ICON_BTN =
         </header>
 
         <p v-if="summary.cold" class="rounded-md bg-brand/10 px-3 py-2 text-[13px] text-brand">
-          Cold start: the first request a freshly spawned PHP worker served. Not counted in the statistics.
+          {{ $t("insights.detail.cold") }}
         </p>
 
         <div v-if="segments.length" data-testid="detail-breakdown">
@@ -260,7 +262,7 @@ const ICON_BTN =
           </p>
         </div>
         <p v-else-if="!summary.traced" class="text-[13px] text-faint">
-          Timing only: the Yerd PHP extension did not trace this request.
+          {{ $t("insights.detail.timingOnly") }}
         </p>
 
         <div
@@ -277,7 +279,7 @@ const ICON_BTN =
             @click="issuesOpen = !issuesOpen"
           >
             <TriangleAlert class="size-4 shrink-0 text-warning" aria-hidden="true" />
-            <span class="text-sm font-semibold">{{ openIssues.length }} issues identified</span>
+            <span class="text-sm font-semibold">{{ $t("insights.detail.issuesFound", { count: openIssues.length }) }}</span>
             <span class="min-w-0 truncate text-[13px] text-muted-foreground">{{ issueKindsSummary }}</span>
             <ChevronDown :class="cn('ml-auto size-4 shrink-0 text-muted-foreground transition-transform', !issuesOpen && '-rotate-90')" aria-hidden="true" />
           </button>
@@ -295,26 +297,26 @@ const ICON_BTN =
             <div class="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5">
               <Tooltip v-if="i.file">
                 <TooltipTrigger as-child>
-                  <button type="button" :class="ICON_BTN" aria-label="Open in editor" data-testid="open-in-editor" @click="openIssue(i)">
+                  <button type="button" :class="ICON_BTN" :aria-label="$t('insights.detail.openEditor')" data-testid="open-in-editor" @click="openIssue(i)">
                     <SquareArrowOutUpRight class="size-4" />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent side="top">Open in editor</TooltipContent>
+                <TooltipContent side="top">{{ $t("insights.detail.openEditor") }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <button type="button" :class="ICON_BTN" aria-label="Copy AI prompt" data-testid="copy-ai-prompt" @click="copyPrompt(i)">
+                  <button type="button" :class="ICON_BTN" :aria-label="$t('insights.issues.copyPrompt')" data-testid="copy-ai-prompt" @click="copyPrompt(i)">
                     <Sparkles class="size-4" />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent side="top">Copy AI prompt to investigate and fix this</TooltipContent>
+                <TooltipContent side="top">{{ $t("insights.detail.copyPromptTip") }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
                   <button
                     type="button"
                     :class="ICON_BTN"
-                    aria-label="Dismiss issue"
+                    :aria-label="$t('insights.issues.dismissIssue')"
                     :disabled="busy === `dismiss:${i.key}`"
                     data-testid="dismiss-issue"
                     @click="emit('dismiss', i.key, true)"
@@ -323,7 +325,7 @@ const ICON_BTN =
                     <X v-else class="size-4" />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent side="top">Dismiss this issue</TooltipContent>
+                <TooltipContent side="top">{{ $t("insights.detail.dismissTip") }}</TooltipContent>
               </Tooltip>
             </div>
           </div>
@@ -335,7 +337,7 @@ const ICON_BTN =
           class="flex min-w-0 items-center gap-2 text-xs text-faint"
           data-testid="dismissed-callout"
         >
-          <span class="min-w-0 truncate">Dismissed: {{ requestIssueTitle(i) }}</span>
+          <span class="min-w-0 truncate">{{ $t("insights.detail.dismissed", { title: requestIssueTitle(i) }) }}</span>
           <button
             type="button"
             class="inline-flex shrink-0 items-center gap-1 rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
@@ -344,16 +346,16 @@ const ICON_BTN =
             @click="emit('dismiss', i.key, false)"
           >
             <RotateCcw class="size-3" aria-hidden="true" />
-            Restore
+            {{ $t("insights.issues.restore") }}
           </button>
         </p>
 
         <section v-if="detail && (detail.events.length || phases.length)" class="flex flex-col gap-3" data-testid="timeline">
           <header class="flex flex-wrap items-center gap-2">
             <h4 class="font-mono text-[11px] uppercase tracking-[1.4px] text-faint">
-              Timeline · {{ chips[0]?.count ?? 0 }} events
+              {{ $t("insights.detail.timeline", { count: chips[0]?.count ?? 0 }) }}
             </h4>
-            <div class="ml-auto flex flex-wrap items-center gap-1" role="group" aria-label="Filter events">
+            <div class="ml-auto flex flex-wrap items-center gap-1" role="group" :aria-label="$t('insights.detail.filterEvents')">
               <button
                 v-for="c in chips"
                 :key="c.key"
@@ -398,7 +400,7 @@ const ICON_BTN =
                   </button>
                   <span v-else class="truncate pl-5 text-[13px] font-semibold" :title="r.phase.hint">{{ r.phase.label }}</span>
                   <span class="shrink-0 text-xs text-muted-foreground">
-                    {{ r.count === 1 ? "1 event" : `${r.count} events` }}
+                    {{ $t("insights.count.events", { count: r.count }, r.count) }}
                   </span>
                 </span>
                 <InsightsTimelineTrack
@@ -452,8 +454,8 @@ const ICON_BTN =
                       v-if="r.type !== 'done'"
                       type="button"
                       :class="COPY_BTN"
-                      :aria-label="r.type === 'event' && r.event.category !== 'query' ? 'Copy' : 'Copy query'"
-                      title="Copy"
+                      :aria-label="r.type === 'event' && r.event.category !== 'query' ? $t('common.copy') : $t('insights.detail.copyQuery')"
+                      :title="$t('common.copy')"
                       data-testid="copy-row"
                       @click.stop="copyRow(r)"
                     >
@@ -461,7 +463,8 @@ const ICON_BTN =
                     </button>
                   </span>
                   <span v-if="r.type === 'group'" class="mt-0.5 block text-xs text-muted-foreground">
-                    {{ r.children.length }}× grouped. {{ expanded.has(r.key) ? "Each binding below." : "Expand to see each binding." }}
+                    {{ $t("insights.detail.grouped", { count: r.children.length }) }}
+                    {{ expanded.has(r.key) ? $t("insights.detail.bindingsBelow") : $t("insights.detail.expandBindings") }}
                   </span>
                 </span>
                 <InsightsTimelineTrack
@@ -489,8 +492,8 @@ const ICON_BTN =
                     <button
                       type="button"
                       :class="COPY_BTN"
-                      aria-label="Copy query"
-                      title="Copy query with its bindings"
+                      :aria-label="$t('insights.detail.copyQuery')"
+                      :title="$t('insights.detail.copyQueryTitle')"
                       data-testid="copy-row"
                       @click="copyRow(c)"
                     >
@@ -512,7 +515,7 @@ const ICON_BTN =
             </template>
           </div>
           <p v-if="detail.truncated" class="text-xs text-faint">
-            The timeline was cut short: this request hit the event cap.
+            {{ $t("insights.detail.truncated") }}
           </p>
         </section>
       </div>

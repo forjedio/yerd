@@ -23,6 +23,7 @@ pub mod elevate;
 pub mod error;
 #[cfg(unix)]
 pub mod exec_cmd;
+pub mod i18n;
 pub mod init_cmd;
 #[cfg(unix)]
 pub mod laravel_shim;
@@ -60,7 +61,9 @@ use cli::{Cli, Command};
 pub async fn run(cli: Cli) -> ExitCode {
     match &cli.command {
         Command::Elevate { target } => return elevate::run_elevate(*target, false).await,
-        Command::Unelevate { target } => return elevate::run_elevate(*target, true).await,
+        Command::Unelevate { target } => {
+            return elevate::run_elevate(target.map(crate::cli::ElevateTarget::from), true).await
+        }
         Command::Path { action } => return path_cmd::run(*action),
         Command::Daemon { action } => return daemon_cmd::run(*action),
         Command::Mcp => return mcp_cmd::run().await,
@@ -113,7 +116,10 @@ pub async fn run(cli: Cli) -> ExitCode {
             }
             #[cfg(not(unix))]
             {
-                eprintln!("yerd: coverage is only available on macOS and Linux");
+                eprintln!(
+                    "yerd: {}",
+                    crate::t!("cli-lib-unix-only", command = "coverage")
+                );
                 return ExitCode::from(2);
             }
         }
@@ -125,7 +131,7 @@ pub async fn run(cli: Cli) -> ExitCode {
             }
             #[cfg(not(unix))]
             {
-                eprintln!("yerd: exec is only available on macOS and Linux");
+                eprintln!("yerd: {}", crate::t!("cli-lib-unix-only", command = "exec"));
                 return ExitCode::from(2);
             }
         }
@@ -137,7 +143,10 @@ pub async fn run(cli: Cli) -> ExitCode {
             }
             #[cfg(not(unix))]
             {
-                eprintln!("yerd: which is only available on macOS and Linux");
+                eprintln!(
+                    "yerd: {}",
+                    crate::t!("cli-lib-unix-only", command = "which")
+                );
                 return ExitCode::from(2);
             }
         }
@@ -158,7 +167,7 @@ pub async fn run(cli: Cli) -> ExitCode {
             return match map::to_request(&cli.command) {
                 Ok(req) => stream_install_tool(map::streamed_install(req), cli.json).await,
                 Err(e) => {
-                    eprintln!("yerd: {e}");
+                    eprintln!("yerd: {}", e.user_message());
                     ExitCode::from(2)
                 }
             };
@@ -191,6 +200,7 @@ pub async fn run(cli: Cli) -> ExitCode {
         Command::Lan {
             action: crate::cli::LanAction::Status,
         } => return run_lan_status(cli.json).await,
+        Command::Language { language } => return run_language(*language, cli.json).await,
         _ => {}
     }
 
@@ -199,7 +209,7 @@ pub async fn run(cli: Cli) -> ExitCode {
             resolve_link(name_or_path.as_deref(), path.as_deref())
         }
         Command::Tunnel { action } if map::stdin_secret_prompt(action).is_some() => {
-            secret::read_secret_line(map::stdin_secret_prompt(action).unwrap_or_default())
+            secret::read_secret_line(&map::stdin_secret_prompt(action).unwrap_or_default())
                 .and_then(|token| map::tunnel_secret_request(action, token))
         }
         _ => map::to_request(&cli.command)
@@ -210,7 +220,7 @@ pub async fn run(cli: Cli) -> ExitCode {
     let req = match req {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(2);
         }
     };
@@ -257,7 +267,10 @@ pub async fn run(cli: Cli) -> ExitCode {
                         | crate::cli::ServiceAction::Unset { service, .. },
                 } = &cli.command
                 {
-                    println!("saved - restart to apply: yerd service restart {service}");
+                    println!(
+                        "{}",
+                        crate::t!("cli-lib-service-saved", service = service.as_str())
+                    );
                 }
             }
             if !cli.json && r.code == 0 && matches!(cli.command, Command::Use { version: None, .. })
@@ -276,8 +289,8 @@ pub async fn run(cli: Cli) -> ExitCode {
                     if *edge || *stable {
                         let ch = if *edge { "edge" } else { "stable" };
                         println!(
-                            "\nyerd: showing the {ch} channel; your saved preference is \
-                             unchanged - add --yes to switch"
+                            "\nyerd: {}",
+                            crate::t!("cli-lib-update-channel-preview", channel = ch)
                         );
                     }
                 }
@@ -303,11 +316,11 @@ pub async fn run(cli: Cli) -> ExitCode {
                 }
                 return ExitCode::from(r.code);
             }
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(69)
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(74)
         }
     }
@@ -323,6 +336,76 @@ fn render_for(command: &Command, resp: &yerd_ipc::Response, json: bool) -> map::
     }
 }
 
+/// `yerd language [<lang>]`: without an argument, print the current language
+/// (read locally, so it works with the daemon down); with one, set it through
+/// the daemon and confirm in the new language.
+async fn run_language(arg: Option<crate::cli::LanguageArg>, json: bool) -> ExitCode {
+    use yerd_ipc::Response;
+
+    let Some(arg) = arg else {
+        let current = i18n::lang();
+        if json {
+            println!("{{\"language\":\"{}\"}}", current.as_str());
+        } else {
+            println!("{}", language_current_message());
+        }
+        return ExitCode::SUCCESS;
+    };
+    let language = arg.language();
+    let req = yerd_ipc::Request::SetLanguage { language };
+    match transport::exchange(&req).await {
+        Ok(Response::Ok) => {
+            i18n::init(language);
+            if json {
+                println!("{{\"language\":\"{}\"}}", language.as_str());
+            } else {
+                println!("{}", language_set_message(language));
+            }
+            ExitCode::SUCCESS
+        }
+        Ok(resp) => {
+            let r = map::render(&resp, json);
+            if !r.stdout.is_empty() {
+                println!("{}", r.stdout);
+            }
+            if !r.stderr.is_empty() {
+                eprintln!("{}", r.stderr);
+            }
+            ExitCode::from(r.code.max(1))
+        }
+        Err(e) if e.is_daemon_down() => {
+            eprintln!("yerd: {}", e.user_message());
+            ExitCode::from(69)
+        }
+        Err(e) => {
+            eprintln!("yerd: {}", e.user_message());
+            ExitCode::from(74)
+        }
+    }
+}
+
+/// The `yerd language` report of the current language, in that language.
+#[must_use]
+pub fn language_current_message() -> String {
+    let current = i18n::lang();
+    crate::t!(
+        "cli-language-current",
+        name = current.native_name(),
+        code = current.as_str()
+    )
+}
+
+/// The `yerd language <lang>` confirmation, rendered in the new language.
+#[must_use]
+pub fn language_set_message(language: yerd_core::Language) -> String {
+    yerd_i18n::tr!(
+        language,
+        "cli-language-set",
+        name = language.native_name(),
+        code = language.as_str()
+    )
+}
+
 /// `yerd lan enable|disable`: a two-request flow that persists the flag then
 /// **enforces** the daemon restart that re-binds the listeners (a listen
 /// socket's bind address is fixed at bind time, so a hint is not enough for a
@@ -334,7 +417,7 @@ async fn run_lan_toggle(enabled: bool, json: bool) -> ExitCode {
     let before = match fetch_boot_id().await {
         Ok(id) => id,
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
     };
@@ -346,21 +429,35 @@ async fn run_lan_toggle(enabled: bool, json: bool) -> ExitCode {
             return ExitCode::from(1);
         }
         Ok(other) => {
-            eprintln!("yerd: unexpected response: {other:?}");
+            eprintln!(
+                "yerd: {}",
+                crate::t!(
+                    "cli-lib-unexpected-response",
+                    response = format!("{other:?}")
+                )
+            );
             return ExitCode::from(1);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
     }
 
     if let Err(e) = restart_and_await_boot_change(before).await {
-        eprintln!(
-            "yerd: LAN {} was saved, but the daemon restart could not be confirmed: {e}",
-            if enabled { "enable" } else { "disable" }
-        );
-        eprintln!("      restart it manually so the change takes effect.");
+        let message = if enabled {
+            crate::t!(
+                "cli-lib-lan-enable-restart-unconfirmed",
+                cause = e.user_message()
+            )
+        } else {
+            crate::t!(
+                "cli-lib-lan-disable-restart-unconfirmed",
+                cause = e.user_message()
+            )
+        };
+        eprintln!("yerd: {message}");
+        eprintln!("      {}", crate::t!("cli-lib-lan-restart-manually"));
         return ExitCode::from(74);
     }
 
@@ -370,30 +467,25 @@ async fn run_lan_toggle(enabled: bool, json: bool) -> ExitCode {
     }
 
     if enabled {
-        println!("LAN exposure enabled and the daemon restarted.");
+        println!("{}", crate::t!("cli-lib-lan-enabled"));
         println!();
         if cfg!(target_os = "macos") {
-            println!("Next: install the LAN redirect (one-time, needs root):");
+            println!("{}", crate::t!("cli-lib-lan-next-macos"));
             println!("    sudo yerd elevate lan");
-            println!(
-                "(this also requires `sudo yerd elevate ports` — run it first if you haven't)."
-            );
+            println!("{}", crate::t!("cli-lib-lan-next-macos-ports"));
         } else {
-            println!("Ensure `sudo yerd elevate ports` has been run so 80/443 bind, and open");
-            println!("80/443/1053 to your LAN in the host firewall (see `yerd lan status`).");
+            println!("{}", crate::t!("cli-lib-lan-next-linux"));
         }
         println!();
-        println!("Then provision a device with:  yerd remote-setup");
-        println!("Check exposure at any time with:  yerd lan status");
+        println!("{}", crate::t!("cli-lib-lan-provision"));
+        println!("{}", crate::t!("cli-lib-lan-check"));
     } else {
-        println!(
-            "LAN exposure disabled and the daemon restarted (listeners are back on loopback)."
-        );
+        println!("{}", crate::t!("cli-lib-lan-disabled"));
         if cfg!(target_os = "macos") {
             println!();
-            println!("The macOS LAN port forwarder is separate privileged state — remove it with:");
+            println!("{}", crate::t!("cli-lib-lan-forwarder-remove"));
             println!("    sudo yerd unelevate lan");
-            println!("Until you do, `yerd lan status` will flag it as residual.");
+            println!("{}", crate::t!("cli-lib-lan-forwarder-residual"));
         }
     }
     ExitCode::SUCCESS
@@ -407,11 +499,17 @@ async fn run_lan_status(json: bool) -> ExitCode {
     let report = match transport::exchange(&Request::Status).await {
         Ok(Response::Status { report }) => report,
         Ok(other) => {
-            eprintln!("yerd: unexpected response: {other:?}");
+            eprintln!(
+                "yerd: {}",
+                crate::t!(
+                    "cli-lib-unexpected-response",
+                    response = format!("{other:?}")
+                )
+            );
             return ExitCode::from(1);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
     };
@@ -431,40 +529,32 @@ async fn run_lan_status(json: bool) -> ExitCode {
     }
 
     if !report.lan_enabled {
-        println!("LAN exposure: OFF (sites are served on loopback only).");
-        println!("Enable it with:  yerd lan enable");
+        println!("{}", crate::t!("cli-lib-lan-status-off"));
+        println!("{}", crate::t!("cli-lib-lan-status-enable-hint"));
         #[cfg(target_os = "macos")]
-        println!(
-            "Note: if you previously ran `sudo yerd elevate lan`, remove the residual LAN forwarder \
-             with `sudo yerd unelevate lan`."
-        );
+        println!("{}", crate::t!("cli-lib-lan-status-residual-note"));
         return ExitCode::SUCCESS;
     }
 
-    println!("LAN exposure: ON (configured).");
+    println!("{}", crate::t!("cli-lib-lan-status-on"));
     match report.lan_ip {
-        Some(ip) => println!("  LAN address:      {ip}"),
-        None => println!("  LAN address:      <discovery failed — answers fall back to loopback>"),
+        Some(ip) => println!(
+            "{}",
+            crate::t!("cli-lib-lan-status-address", ip = ip.to_string())
+        ),
+        None => println!("{}", crate::t!("cli-lib-lan-status-address-unknown")),
     }
     match report.lan_setup_bound {
-        Some(true) => println!(
-            "  Bootstrap:        listening (run `yerd remote-setup` to provision a device)"
-        ),
+        Some(true) => println!("{}", crate::t!("cli-lib-lan-status-bootstrap-listening")),
         Some(false) => {
-            println!("  Bootstrap:        NOT bound (port busy? check `lan_setup_port`)");
+            println!("{}", crate::t!("cli-lib-lan-status-bootstrap-unbound"));
         }
         None => {}
     }
     if cfg!(target_os = "macos") {
-        println!(
-            "  macOS redirect:   run `sudo yerd elevate lan` (and `elevate ports`) if 80/443 \
-             aren't reachable from the LAN yet."
-        );
+        println!("{}", crate::t!("cli-lib-lan-status-macos-redirect"));
     } else {
-        println!(
-            "  Linux:            ensure `sudo yerd elevate ports` is applied and the host \
-             firewall allows 80/443/1053 from your LAN."
-        );
+        println!("{}", crate::t!("cli-lib-lan-status-linux-firewall"));
     }
     ExitCode::SUCCESS
 }
@@ -475,8 +565,9 @@ pub(crate) async fn fetch_boot_id() -> Result<Option<u64>, ClientError> {
     use yerd_ipc::{Request, Response};
     match transport::exchange(&Request::Status).await? {
         Response::Status { report } => Ok(report.boot_id),
-        other => Err(ClientError::Usage(format!(
-            "unexpected response to Status: {other:?}"
+        other => Err(ClientError::Usage(crate::t!(
+            "cli-lib-unexpected-status-response",
+            response = format!("{other:?}")
         ))),
     }
 }
@@ -503,9 +594,7 @@ pub(crate) async fn restart_and_await_boot_change(before: Option<u64>) -> Result
             }
         }
         if waited >= deadline {
-            return Err(ClientError::Usage(
-                "timed out waiting for the daemon to come back up".to_owned(),
-            ));
+            return Err(ClientError::Usage(crate::t!("cli-lib-restart-timeout")));
         }
     }
 }
@@ -536,11 +625,11 @@ async fn run_route_list(site: &str, json: bool) -> ExitCode {
             ExitCode::from(r.code)
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(69)
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(74)
         }
     }
@@ -573,11 +662,11 @@ async fn run_header_list(site: &str, json: bool) -> ExitCode {
             ExitCode::from(r.code)
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(69)
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(74)
         }
     }
@@ -591,15 +680,15 @@ async fn run_domain_list(site: Option<&str>, json: bool) -> ExitCode {
     let tld = match transport::exchange(&Request::DaemonInfo).await {
         Ok(Response::Info { tld, .. }) => tld,
         Ok(_) => {
-            eprintln!("yerd: unexpected daemon response");
+            eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-daemon-response"));
             return ExitCode::from(74);
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(74);
         }
     };
@@ -626,11 +715,11 @@ async fn run_domain_list(site: Option<&str>, json: bool) -> ExitCode {
             ExitCode::from(r.code)
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(69)
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             ExitCode::from(74)
         }
     }
@@ -649,7 +738,7 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
     use yerd_ipc::{Request, Response};
 
     if json {
-        eprintln!("yerd: --json is not supported with `update --yes` (apply); use it for the check-only `yerd update`");
+        eprintln!("yerd: {}", crate::t!("cli-lib-update-json-unsupported"));
         return ExitCode::from(2);
     }
 
@@ -664,7 +753,10 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
         {
             Ok(Response::Ok) => {
                 if !json {
-                    println!("yerd: update channel set to {name}");
+                    println!(
+                        "yerd: {}",
+                        crate::t!("cli-lib-update-channel-set", channel = name)
+                    );
                 }
             }
             Ok(Response::Error { message, .. }) => {
@@ -672,15 +764,15 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
                 return ExitCode::from(1);
             }
             Ok(_) => {
-                eprintln!("yerd: unexpected response setting update channel");
+                eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-setting-channel"));
                 return ExitCode::from(74);
             }
             Err(e) if e.is_daemon_down() => {
-                eprintln!("yerd: {e}");
+                eprintln!("yerd: {}", e.user_message());
                 return ExitCode::from(69);
             }
             Err(e) => {
-                eprintln!("yerd: {e}");
+                eprintln!("yerd: {}", e.user_message());
                 return ExitCode::from(74);
             }
         }
@@ -704,15 +796,15 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
             return ExitCode::from(1);
         }
         Ok(_) => {
-            eprintln!("yerd: unexpected response checking for updates");
+            eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-checking-updates"));
             return ExitCode::from(74);
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(74);
         }
     };
@@ -721,26 +813,36 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
     if !available {
         if ahead_of_stable && force {
             println!(
-                "yerd: you're on pre-release {current} (ahead of stable {}); automated \
-                 downgrade isn't supported yet - reinstall the stable build manually",
-                latest_stable.as_deref().unwrap_or("unknown")
+                "yerd: {}",
+                crate::t!(
+                    "cli-lib-update-prerelease-force",
+                    current = current.as_str(),
+                    stable = stable_label(latest_stable.as_deref())
+                )
             );
         } else if ahead_of_stable {
             println!(
-                "yerd: on pre-release {current}, ahead of stable {} - staying put (use --force \
-                 to force a downgrade once supported)",
-                latest_stable.as_deref().unwrap_or("unknown")
+                "yerd: {}",
+                crate::t!(
+                    "cli-lib-update-prerelease",
+                    current = current.as_str(),
+                    stable = stable_label(latest_stable.as_deref())
+                )
             );
         } else {
-            println!("yerd: already up to date ({current})");
+            println!(
+                "yerd: {}",
+                crate::t!("cli-lib-update-up-to-date", current = current.as_str())
+            );
         }
         return ExitCode::SUCCESS;
     }
 
     if !json {
+        let target = target.unwrap_or_else(|| crate::t!("cli-lib-update-the-update"));
         println!(
-            "yerd: downloading and verifying {}…",
-            target.as_deref().unwrap_or("the update")
+            "yerd: {}",
+            crate::t!("cli-lib-update-downloading", target = target)
         );
     }
     let (path, kind, daemon_dir) = match transport::exchange(&Request::StageUpdate {
@@ -759,15 +861,15 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
             return ExitCode::from(1);
         }
         Ok(_) => {
-            eprintln!("yerd: unexpected response staging the update");
+            eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-staging-update"));
             return ExitCode::from(74);
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(74);
         }
     };
@@ -782,7 +884,10 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
     tokio::task::spawn_blocking(move || apply::run(std::path::Path::new(&path), kind, false, false))
         .await
         .unwrap_or_else(|e| {
-            eprintln!("yerd: applier task failed: {e}");
+            eprintln!(
+                "yerd: {}",
+                crate::t!("cli-lib-update-applier-failed", cause = e.to_string())
+            );
             ExitCode::from(74)
         })
 }
@@ -820,15 +925,15 @@ async fn stream_install_tool(start: yerd_ipc::Request, json: bool) -> ExitCode {
             return ExitCode::from(1);
         }
         Ok(_) => {
-            eprintln!("yerd: unexpected response starting install");
+            eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-starting-install"));
             return ExitCode::from(74);
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(74);
         }
     };
@@ -867,7 +972,7 @@ async fn stream_install_tool(start: yerd_ipc::Request, json: bool) -> ExitCode {
                         return ExitCode::from(1);
                     }
                     JobState::Cancelled => {
-                        eprintln!("yerd: install cancelled");
+                        eprintln!("yerd: {}", crate::t!("cli-lib-install-cancelled"));
                         return ExitCode::from(1);
                     }
                 }
@@ -877,15 +982,15 @@ async fn stream_install_tool(start: yerd_ipc::Request, json: bool) -> ExitCode {
                 return ExitCode::from(1);
             }
             Ok(_) => {
-                eprintln!("yerd: unexpected response polling install");
+                eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-polling-install"));
                 return ExitCode::from(74);
             }
             Err(e) if e.is_daemon_down() => {
-                eprintln!("yerd: {e}");
+                eprintln!("yerd: {}", e.user_message());
                 return ExitCode::from(69);
             }
             Err(e) => {
-                eprintln!("yerd: {e}");
+                eprintln!("yerd: {}", e.user_message());
                 return ExitCode::from(74);
             }
         }
@@ -906,15 +1011,15 @@ async fn stream_tunnel_job(req: yerd_ipc::Request) -> ExitCode {
             return ExitCode::from(1);
         }
         Ok(_) => {
-            eprintln!("yerd: unexpected response starting login");
+            eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-starting-login"));
             return ExitCode::from(74);
         }
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(74);
         }
     };
@@ -948,7 +1053,7 @@ async fn stream_tunnel_job(req: yerd_ipc::Request) -> ExitCode {
                         return ExitCode::from(1);
                     }
                     JobState::Cancelled => {
-                        eprintln!("yerd: login cancelled");
+                        eprintln!("yerd: {}", crate::t!("cli-lib-login-cancelled"));
                         return ExitCode::from(1);
                     }
                 }
@@ -958,15 +1063,15 @@ async fn stream_tunnel_job(req: yerd_ipc::Request) -> ExitCode {
                 return ExitCode::from(1);
             }
             Ok(_) => {
-                eprintln!("yerd: unexpected response polling login");
+                eprintln!("yerd: {}", crate::t!("cli-lib-unexpected-polling-login"));
                 return ExitCode::from(74);
             }
             Err(e) if e.is_daemon_down() => {
-                eprintln!("yerd: {e}");
+                eprintln!("yerd: {}", e.user_message());
                 return ExitCode::from(69);
             }
             Err(e) => {
-                eprintln!("yerd: {e}");
+                eprintln!("yerd: {}", e.user_message());
                 return ExitCode::from(74);
             }
         }
@@ -991,18 +1096,18 @@ async fn run_provider_share(
     let req = match map::to_request(command) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(2);
         }
     };
     let resp = match transport::exchange(&req).await {
         Ok(resp) => resp,
         Err(e) if e.is_daemon_down() => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(69);
         }
         Err(e) => {
-            eprintln!("yerd: {e}");
+            eprintln!("yerd: {}", e.user_message());
             return ExitCode::from(74);
         }
     };
@@ -1071,7 +1176,11 @@ fn canonicalize_db_paths(req: yerd_ipc::Request) -> Result<yerd_ipc::Request, Cl
             path,
         } => {
             let path = std::fs::canonicalize(&path).map_err(|e| {
-                ClientError::Usage(format!("cannot read backup file {}: {e}", path.display()))
+                ClientError::Usage(crate::t!(
+                    "cli-lib-backup-unreadable",
+                    path = path.display().to_string(),
+                    cause = e.to_string()
+                ))
             })?;
             Ok(Request::RestoreDatabase {
                 service,
@@ -1101,7 +1210,11 @@ fn canonicalize_park_path(req: yerd_ipc::Request) -> Result<yerd_ipc::Request, C
         Request::Park { path } => {
             let abs = absolutise(&path)?;
             let canon = std::fs::canonicalize(&abs).map_err(|e| {
-                ClientError::Usage(format!("cannot resolve {}: {e}", path.display()))
+                ClientError::Usage(crate::t!(
+                    "cli-lib-path-unresolvable",
+                    path = path.display().to_string(),
+                    cause = e.to_string()
+                ))
             })?;
             Ok(Request::Park { path: canon })
         }
@@ -1115,8 +1228,7 @@ fn absolutise(path: &std::path::Path) -> Result<std::path::PathBuf, ClientError>
     if path.is_absolute() {
         return Ok(path.to_path_buf());
     }
-    let cwd = std::env::current_dir()
-        .map_err(|e| ClientError::Usage(format!("cannot resolve current directory: {e}")))?;
+    let cwd = std::env::current_dir().map_err(cwd_error)?;
     Ok(cwd.join(path))
 }
 
@@ -1136,21 +1248,34 @@ async fn run_laravel_app_new(
     }
     let parent = match path {
         Some(p) => absolutise(p),
-        None => std::env::current_dir()
-            .map_err(|e| ClientError::Usage(format!("cannot resolve current directory: {e}"))),
+        None => std::env::current_dir().map_err(cwd_error),
     };
     let parent = match parent {
         Ok(parent) => parent,
-        Err(e) => return init_cmd::fail(json, &[], &e.to_string(), 2),
+        Err(e) => return init_cmd::fail(json, &[], &e.user_message(), 2),
     };
     if !json {
         println!(
-            "Creating {} in {}",
-            name.to_ascii_lowercase(),
-            parent.display()
+            "{}",
+            crate::t!(
+                "cli-lib-creating-app",
+                name = name.to_ascii_lowercase(),
+                path = parent.display().to_string()
+            )
         );
     }
     init_cmd::follow(request(parent), json, "create").await
+}
+
+/// The usage error for an unreadable current directory.
+fn cwd_error(e: std::io::Error) -> ClientError {
+    ClientError::Usage(crate::t!("cli-lib-cwd-unresolvable", cause = e.to_string()))
+}
+
+/// The latest stable version for an update message, or a localised
+/// "unknown" when the daemon did not report one.
+fn stable_label(latest_stable: Option<&str>) -> String {
+    latest_stable.map_or_else(|| crate::t!("cli-lib-update-stable-unknown"), str::to_owned)
 }
 
 /// Whether a single positional argument to `yerd link` should be treated as
@@ -1185,8 +1310,7 @@ pub fn resolve_link(
 
     let resolved_path = match explicit_path {
         Some(p) => absolutise(p)?,
-        None => std::env::current_dir()
-            .map_err(|e| ClientError::Usage(format!("cannot resolve current directory: {e}")))?,
+        None => std::env::current_dir().map_err(cwd_error)?,
     };
 
     let resolved_name = if let Some(n) = explicit_name {
@@ -1199,10 +1323,9 @@ pub fn resolve_link(
             .map(|s| s.to_string_lossy())
             .unwrap_or_default();
         yerd_core::folder_site_name(&folder).ok_or_else(|| {
-            ClientError::Usage(format!(
-                "cannot derive a site name from '{}'; run `yerd link <name> {}` to set one explicitly",
-                resolved_path.display(),
-                resolved_path.display(),
+            ClientError::Usage(crate::t!(
+                "cli-lib-link-no-name",
+                path = resolved_path.display().to_string()
             ))
         })?
     };
@@ -1247,9 +1370,9 @@ fn daemon_down_response() -> yerd_ipc::Response {
         items: vec![yerd_ipc::Diagnosis {
             code: yerd_ipc::DiagnosisCode::DaemonDown,
             severity: yerd_ipc::Severity::Fail,
-            title: "Daemon not running".to_owned(),
-            detail: "Could not reach the yerd daemon over its IPC socket.".to_owned(),
-            remedy: Some("start the daemon: yerdd".to_owned()),
+            title: crate::t!("cli-lib-doctor-daemon-down-title"),
+            detail: crate::t!("cli-lib-doctor-daemon-down-detail"),
+            remedy: Some(crate::t!("cli-lib-doctor-daemon-down-remedy")),
         }],
     }
 }
@@ -1264,16 +1387,19 @@ fn print_php_path_hint() {
     };
     let bin = dirs.data.join("bin");
     println!(
-        "→ ensure {} is on your PATH for the `php` command",
-        bin.display()
+        "{}",
+        crate::t!("cli-lib-php-path-hint", path = bin.display().to_string())
     );
-    println!("  (also provides `php<ver>` and `phpcover`/`php<ver>cover` for pcov coverage)");
+    println!("{}", crate::t!("cli-lib-php-path-provides"));
     if let Some(existing) = first_php_on_path() {
         if existing != bin.join("php") {
             println!(
-                "  note: `php` currently resolves to {} - put {} earlier on PATH to override",
-                existing.display(),
-                bin.display()
+                "{}",
+                crate::t!(
+                    "cli-lib-php-path-shadowed",
+                    existing = existing.display().to_string(),
+                    path = bin.display().to_string()
+                )
             );
         }
     }

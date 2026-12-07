@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import {
   Check,
   FileText,
@@ -53,30 +54,30 @@ import type {
 } from "@/ipc/types";
 import {
   changedCount,
-  DISPLAY_ERRORS_HINT,
+  displayErrorsHint,
   directiveNameProblem,
   directiveValueProblem,
   displayErrorsOptions,
   displayErrorsPick,
   effectiveValue,
-  FFI_HINT,
+  ffiHint,
   FFI_KEY,
-  FFI_SHORT_LABEL,
+  ffiShortLabel,
   GRID_ORDER,
-  LIBVIPS_HINT,
+  libvipsHint,
   POOL_DEFAULT,
-  POOL_HINT,
+  poolHint,
   POOL_MAX_CHILDREN_KEY,
   poolMaxChildrenProblem,
   SETTING_KEYS,
   TEXT_SETTINGS,
   XDEBUG_DEFAULT,
-  XDEBUG_DIRECTIVES_HINT,
+  xdebugDirectivesHint,
   XDEBUG_DOCS_URL,
-  XDEBUG_IDE_HINT,
+  xdebugIdeHint,
   XDEBUG_MODES,
   XDEBUG_START_OPTIONS,
-  XDEBUG_UNAVAILABLE_HINT,
+  xdebugUnavailableHint,
 } from "@/lib/phpSettings";
 import { cn } from "@/lib/utils";
 
@@ -123,6 +124,7 @@ const emit = defineEmits<{
   (e: "requestAddExtension"): void;
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 /** True while any extension row's menu is open, so the drawer leaves Escape to it. */
@@ -217,7 +219,7 @@ const inheritedDisplayErrors = computed(() =>
 const ffiOptions = computed(() => {
   const inherited = effectiveValue(props.globalSettings, {}, FFI_KEY) ?? "Off";
   return [
-    { value: "", label: `inherit (${inherited})` },
+    { value: "", label: t("phpVersionPanel.inherit", { value: inherited }) },
     { value: "On", label: "On" },
     { value: "Off", label: "Off" },
   ];
@@ -278,7 +280,7 @@ async function save(): Promise<void> {
         publish(r);
         settingsSaved = true;
       } catch (e) {
-        toast.error(`Couldn't update PHP ${props.version} settings`, (e as IpcError).message);
+        toast.error(t("phpVersionPanel.settingsFailed", { version: props.version }), (e as IpcError).message);
         return;
       }
     }
@@ -292,13 +294,16 @@ async function save(): Promise<void> {
       } catch (e) {
         const message = (e as IpcError).message;
         toast.error(
-          `Couldn't update the PHP ${props.version} pool size`,
-          settingsSaved ? `The other settings were saved. ${message}` : message,
+          t("phpVersionPanel.poolFailed", { version: props.version }),
+          settingsSaved ? t("phpVersionPanel.otherSettingsSaved", { message }) : message,
         );
         return;
       }
     }
-    toast.success(`PHP ${props.version} settings saved`, "The pool restarts to apply the changes.");
+    toast.success(
+      t("phpVersionPanel.settingsSaved", { version: props.version }),
+      t("phpVersionPanel.poolRestarts"),
+    );
   } finally {
     busy.value = null;
   }
@@ -317,8 +322,8 @@ const gridRows = computed<SettingsGridRow[]>(() =>
     if (key === POOL_MAX_CHILDREN_KEY) {
       return {
         key,
-        label: "FPM workers",
-        hint: POOL_HINT,
+        label: t("phpVersionPanel.fpmWorkers"),
+        hint: poolHint(),
         kind: "text",
         value: poolMaxChildren.value,
         placeholder: POOL_DEFAULT,
@@ -331,8 +336,8 @@ const gridRows = computed<SettingsGridRow[]>(() =>
       const inherited = inheritedDisplayErrors.value;
       return {
         key,
-        label: "Display errors",
-        hint: DISPLAY_ERRORS_HINT,
+        label: t("phpVersionPanel.displayErrors"),
+        hint: displayErrorsHint(),
         kind: "toggle",
         value: value || inherited || "",
         options: displayErrorsOptions(inherited),
@@ -340,16 +345,16 @@ const gridRows = computed<SettingsGridRow[]>(() =>
       };
     }
     if (key === FFI_KEY) {
-      return { key, label: FFI_SHORT_LABEL, hint: FFI_HINT, kind: "ffi", value, changed: value !== "" };
+      return { key, label: ffiShortLabel(), hint: ffiHint(), kind: "ffi", value, changed: value !== "" };
     }
-    const s = TEXT_SETTINGS.find((t) => t.key === key);
+    const s = TEXT_SETTINGS.find((setting) => setting.key === key);
     return {
       key,
       label: s?.label ?? key,
       hint: s?.hint ?? "",
       kind: "text",
       value,
-      placeholder: effectiveValue(props.globalSettings, {}, key) ?? "PHP default",
+      placeholder: effectiveValue(props.globalSettings, {}, key) ?? t("phpVersionPanel.phpDefault"),
       unit: s?.unit,
       changed: value.trim() !== "",
     };
@@ -447,10 +452,8 @@ async function reloadAfterFailure(): Promise<void> {
     });
   }
   toast.info(
-    `Couldn't confirm PHP ${props.version}'s saved Xdebug state`,
-    r === "timeout"
-      ? "Yerd didn't answer in time. Refresh to see the current settings."
-      : "Yerd couldn't read the current settings. Refresh to try again.",
+    t("phpVersionPanel.xdebugUnconfirmed", { version: props.version }),
+    r === "timeout" ? t("phpVersionPanel.xdebugTimeout") : t("phpVersionPanel.xdebugReadFailed"),
   );
 }
 
@@ -468,11 +471,18 @@ async function toggleXdebug(on: boolean): Promise<void> {
       ? await setXdebug(props.version, true, ...editedXdebug())
       : await setXdebug(props.version, on);
     if (withStaged) seedXdebug(r.xdebug?.[props.version] ?? null);
-    toast.success(`Xdebug ${on ? "on" : "off"} for PHP ${props.version}`, "Settings saved.");
+    toast.success(
+      on
+        ? t("phpVersionPanel.xdebugOn", { version: props.version })
+        : t("phpVersionPanel.xdebugOff", { version: props.version }),
+      t("phpVersionPanel.settingsSavedShort"),
+    );
     publish(r);
   } catch (e) {
     toast.error(
-      `Couldn't turn Xdebug ${on ? "on" : "off"} for PHP ${props.version}`,
+      on
+        ? t("phpVersionPanel.xdebugOnFailed", { version: props.version })
+        : t("phpVersionPanel.xdebugOffFailed", { version: props.version }),
       (e as IpcError).message,
     );
     await reloadAfterFailure();
@@ -489,12 +499,12 @@ async function saveXdebug(): Promise<void> {
     const saved = r.xdebug?.[props.version] ?? null;
     seedXdebug(saved);
     toast.success(
-      `PHP ${props.version} Xdebug settings saved`,
-      saved?.enabled ? undefined : "They apply the next time Xdebug is turned on.",
+      t("phpVersionPanel.xdebugSaved", { version: props.version }),
+      saved?.enabled ? undefined : t("phpVersionPanel.xdebugAppliesLater"),
     );
     publish(r);
   } catch (e) {
-    toast.error(`Couldn't update PHP ${props.version} Xdebug settings`, (e as IpcError).message);
+    toast.error(t("phpVersionPanel.xdebugSaveFailed", { version: props.version }), (e as IpcError).message);
     await reloadAfterFailure();
   } finally {
     busy.value = null;
@@ -524,7 +534,7 @@ async function addDirective(): Promise<void> {
   const name = dirName.value.trim();
   const value = dirValue.value.trim();
   if (directiveNameProblem(name) || directiveValueProblem(value)) {
-    toast.error("Invalid directive", dirProblem.value ?? "check the name and value");
+    toast.error(t("phpVersionPanel.invalidDirective"), dirProblem.value ?? t("phpVersionPanel.checkNameValue"));
     return;
   }
   busy.value = "dir-add";
@@ -533,10 +543,10 @@ async function addDirective(): Promise<void> {
     dirName.value = "";
     dirValue.value = "";
     addOpen.value = false;
-    toast.success(`Set ${name} for PHP ${props.version}`);
+    toast.success(t("phpVersionPanel.directiveSet", { name, version: props.version }));
     publish(r);
   } catch (e) {
-    toast.error("Couldn't set the directive", (e as IpcError).message);
+    toast.error(t("phpVersionPanel.directiveSetFailed"), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -573,10 +583,10 @@ async function saveEdit(): Promise<void> {
   try {
     const r = await setPhpDirectives(props.version, { [name]: value });
     cancelEdit();
-    toast.success(`Updated ${name} for PHP ${props.version}`);
+    toast.success(t("phpVersionPanel.directiveUpdated", { name, version: props.version }));
     publish(r);
   } catch (e) {
-    toast.error("Couldn't update the directive", (e as IpcError).message);
+    toast.error(t("phpVersionPanel.directiveUpdateFailed"), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -587,10 +597,10 @@ async function removeDirective(name: string): Promise<void> {
   busy.value = `dir-remove:${name}`;
   try {
     const r = await setPhpDirectives(props.version, { [name]: "" });
-    toast.success(`Removed ${name} for PHP ${props.version}`);
+    toast.success(t("phpVersionPanel.directiveRemoved", { name, version: props.version }));
     publish(r);
   } catch (e) {
-    toast.error("Couldn't remove the directive", (e as IpcError).message);
+    toast.error(t("phpVersionPanel.directiveRemoveFailed"), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -645,10 +655,10 @@ async function removeExtension(name: string): Promise<void> {
   try {
     const map = await removePhpExtension(props.version, name);
     extensionsCache.mutate(() => map);
-    toast.success("Extension removed");
+    toast.success(t("phpVersionPanel.extensionRemoved"));
     emit("extensionsUpdated", map);
   } catch (e) {
-    toast.error("Couldn't remove the extension", (e as IpcError).message);
+    toast.error(t("phpVersionPanel.extensionRemoveFailed"), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -690,11 +700,11 @@ function discard(): void {
   <div class="flex flex-1 flex-col">
     <template v-if="installedVersion">
       <div class="flex h-6 items-center justify-between gap-3 px-1">
-        <h3 :class="SECTION_LABEL">Settings</h3>
+        <h3 :class="SECTION_LABEL">{{ $t("phpVersionPanel.settings") }}</h3>
         <p class="flex items-center gap-1.5 text-xs text-faint" data-testid="changed-count">
           <template v-if="changed > 0">
             <span class="size-1.5 rounded-full bg-brand" aria-hidden="true" />
-            {{ changed }} changed for {{ version }}
+            {{ $t("phpVersionPanel.changedCount", { count: changed, version }, changed) }}
             <span aria-hidden="true">·</span>
             <button
               type="button"
@@ -703,10 +713,10 @@ function discard(): void {
               data-testid="reset-to-shared"
               @click="resetToShared"
             >
-              Reset to shared
+              {{ $t("phpVersionPanel.resetToShared") }}
             </button>
           </template>
-          <template v-else>Same as shared</template>
+          <template v-else>{{ $t("phpVersionPanel.sameAsShared") }}</template>
         </p>
       </div>
 
@@ -716,7 +726,7 @@ function discard(): void {
         markers
         :disabled="isBusy"
         :id-prefix="`set-${version}`"
-        :aria-suffix="` for PHP ${version}`"
+        :aria-suffix="$t('phpVersionPanel.ariaSuffix', { version })"
         @update="onGridUpdate"
       >
         <template #ffi>
@@ -725,7 +735,7 @@ function discard(): void {
             :model-value="form[FFI_KEY] ?? ''"
             :options="ffiOptions"
             :disabled="isBusy"
-            :aria-label="`ffi.enable for PHP ${version}`"
+            :aria-label="$t('phpVersionPanel.ffiAriaLabel', { version })"
             @update:model-value="(v: string) => (form[FFI_KEY] = v)"
           />
         </template>
@@ -736,22 +746,21 @@ function discard(): void {
         data-testid="libvips-hint"
       >
         <TriangleAlert class="size-3.5 shrink-0 text-warning" />
-        {{ LIBVIPS_HINT }}
+        {{ libvipsHint() }}
       </p>
     </template>
 
     <p v-else class="text-[13px] text-muted-foreground">
-      PHP {{ version }} is no longer installed. Remove these registrations, or reinstall the
-      version to configure it again.
+      {{ $t("phpVersionPanel.notInstalled", { version }) }}
     </p>
 
     <div :class="cn('mt-5 grid gap-3', installedVersion ? 'grid-cols-2' : 'grid-cols-1')">
       <section :class="CARD" data-testid="extensions-card">
         <p class="flex items-center gap-2 text-[13px] font-semibold">
           <Puzzle class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          Extra extensions
+          {{ $t("phpVersionPanel.extraExtensions") }}
         </p>
-        <p class="mt-1 text-xs text-faint">Load a .so into web and CLI for {{ version }} only.</p>
+        <p class="mt-1 text-xs text-faint">{{ $t("phpVersionPanel.extraExtensionsHint", { version }) }}</p>
 
         <div v-if="extensionsLoading && !sortedExtensions.length" class="mt-3 flex">
           <Spinner class="size-4" />
@@ -767,15 +776,14 @@ function discard(): void {
                 <span class="truncate font-mono text-xs font-semibold">{{ ext.name }}</span>
                 <Badge v-if="ext.zend" variant="secondary">zend</Badge>
                 <Badge v-if="!ext.present" variant="destructive">
-                  <TriangleAlert class="size-3" /> missing
+                  <TriangleAlert class="size-3" /> {{ $t("phpVersionPanel.missing") }}
                 </Badge>
               </p>
               <p class="mt-0.5 truncate font-mono text-[11px] text-faint" :title="ext.path">
                 {{ ext.path }}
               </p>
               <p v-if="!ext.present" class="mt-0.5 text-[11px] text-muted-foreground">
-                The file has moved or been deleted - remove this registration and add it again
-                with the new path.
+                {{ $t("phpVersionPanel.missingHint") }}
               </p>
             </div>
             <DropdownMenu
@@ -788,7 +796,7 @@ function discard(): void {
                   size="icon"
                   class="size-7 shrink-0"
                   :disabled="isBusy"
-                  :aria-label="`Actions for ${ext.name}`"
+                  :aria-label="$t('phpVersionPanel.extensionActions', { name: ext.name })"
                 >
                   <Spinner v-if="busy === `ext-remove:${ext.name}`" class="size-4" />
                   <MoreHorizontal v-else />
@@ -796,14 +804,14 @@ function discard(): void {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" @close-auto-focus.prevent>
                 <DropdownMenuItem v-if="installedVersion" @select="directiveFor(ext)">
-                  <Plus class="size-4" /> Add ini directive
+                  <Plus class="size-4" /> {{ $t("phpVersionPanel.addIniDirective") }}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator v-if="installedVersion" />
                 <DropdownMenuItem
                   class="text-destructive focus:bg-destructive/10 focus:text-destructive"
                   @select="removeExtension(ext.name)"
                 >
-                  <Trash2 class="size-4" /> Remove
+                  <Trash2 class="size-4" /> {{ $t("common.remove") }}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -817,22 +825,22 @@ function discard(): void {
           :disabled="isBusy"
           @click="emit('requestAddExtension')"
         >
-          <Plus class="size-3.5" /> Add extension
+          <Plus class="size-3.5" /> {{ $t("phpVersionPanel.addExtension") }}
         </button>
       </section>
 
       <section v-if="installedVersion" :class="CARD" data-testid="directives-card">
         <p class="flex items-center gap-2 text-[13px] font-semibold">
           <FileText class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          Other ini directives
+          {{ $t("phpVersionPanel.otherDirectives") }}
         </p>
-        <p class="mt-1 text-xs text-faint">Anything not listed above, e.g. opcache.enable.</p>
+        <p class="mt-1 text-xs text-faint">{{ $t("phpVersionPanel.otherDirectivesHint") }}</p>
         <p
           v-if="xdebugEnabled"
           class="mt-1.5 text-[11px] text-muted-foreground"
           data-testid="xdebug-directives-hint"
         >
-          {{ XDEBUG_DIRECTIVES_HINT }}
+          {{ xdebugDirectivesHint() }}
         </p>
 
         <ul v-if="directiveEntries.length" class="mt-3 flex flex-col gap-1.5">
@@ -845,7 +853,7 @@ function discard(): void {
                   :class="FIELD"
                   class="min-w-0 flex-1"
                   :disabled="isBusy"
-                  :aria-label="`New value for ${name}`"
+                  :aria-label="$t('phpVersionPanel.newValueFor', { name })"
                   @keydown.enter="saveEdit"
                   @keydown.esc.stop="cancelEdit"
                 />
@@ -854,7 +862,7 @@ function discard(): void {
                   size="icon"
                   class="size-7 shrink-0"
                   :disabled="isBusy || !!editProblem || !editValue"
-                  :aria-label="`Save ${name}`"
+                  :aria-label="$t('phpVersionPanel.saveName', { name })"
                   @click="saveEdit"
                 >
                   <Spinner v-if="busy === `dir-edit:${name}`" class="size-4" />
@@ -865,7 +873,7 @@ function discard(): void {
                   size="icon"
                   class="size-7 shrink-0"
                   :disabled="isBusy"
-                  :aria-label="`Cancel editing ${name}`"
+                  :aria-label="$t('phpVersionPanel.cancelEditing', { name })"
                   @click="cancelEdit"
                 >
                   <X />
@@ -880,7 +888,7 @@ function discard(): void {
                   size="icon"
                   class="size-7 shrink-0"
                   :disabled="isBusy"
-                  :aria-label="`Edit ${name}`"
+                  :aria-label="$t('phpVersionPanel.editName', { name })"
                   @click="startEdit(name, value)"
                 >
                   <Pencil />
@@ -890,7 +898,7 @@ function discard(): void {
                   size="icon"
                   class="size-7 shrink-0"
                   :disabled="isBusy"
-                  :aria-label="`Remove ${name}`"
+                  :aria-label="$t('phpVersionPanel.removeName', { name })"
                   @click="removeDirective(name)"
                 >
                   <Spinner v-if="busy === `dir-remove:${name}`" class="size-4" />
@@ -909,20 +917,20 @@ function discard(): void {
             <Input
               ref="dirNameInput"
               v-model="dirName"
-              placeholder="Directive name"
+              :placeholder="$t('phpVersionPanel.directiveName')"
               :disabled="isBusy"
-              :aria-label="`Directive name for PHP ${version}`"
+              :aria-label="$t('phpVersionPanel.directiveNameFor', { version })"
             />
             <Input
               v-model="dirValue"
-              placeholder="Value"
+              :placeholder="$t('phpVersionPanel.directiveValue')"
               :disabled="isBusy"
-              :aria-label="`Directive value for PHP ${version}`"
+              :aria-label="$t('phpVersionPanel.directiveValueFor', { version })"
             />
           </div>
           <p v-if="dirProblem" class="mt-1 text-[11px] text-destructive">{{ dirProblem }}</p>
           <div class="mt-2 flex justify-end gap-1.5">
-            <Button variant="ghost" size="sm" :disabled="isBusy" @click="closeAddRow">Cancel</Button>
+            <Button variant="ghost" size="sm" :disabled="isBusy" @click="closeAddRow">{{ $t("common.cancel") }}</Button>
             <Button
               size="sm"
               :disabled="isBusy || !!dirProblem || !dirName || !dirValue"
@@ -930,12 +938,12 @@ function discard(): void {
               @click="addDirective"
             >
               <Spinner v-if="busy === 'dir-add'" class="size-4" />
-              Add
+              {{ $t("common.add") }}
             </Button>
           </div>
         </div>
         <button v-else type="button" :class="LINK" :disabled="isBusy" @click="openAddRow">
-          <Plus class="size-3.5" /> Add directive
+          <Plus class="size-3.5" /> {{ $t("phpVersionPanel.addDirective") }}
         </button>
       </section>
     </div>
@@ -947,52 +955,51 @@ function discard(): void {
           <p
             v-if="xdebugAvailable"
             class="truncate text-xs text-faint"
-            :title="XDEBUG_IDE_HINT"
+            :title="xdebugIdeHint()"
             data-testid="xdebug-ide-hint"
           >
-            IDE listens on port 9003 ·
+            {{ $t("phpVersionPanel.ideListens", { port: 9003 }) }} ·
             <button
               type="button"
               class="font-medium text-brand hover:underline"
               @click="openInBrowser(XDEBUG_DOCS_URL)"
             >
-              Debugging with Xdebug
+              {{ $t("phpVersionPanel.xdebugDocs") }}
             </button>
           </p>
         </div>
         <div class="mt-2 divide-y rounded-[10px] border bg-card">
           <div class="flex items-center gap-4 px-4 py-3">
             <div class="min-w-0 flex-1">
-              <p class="text-[13px] font-semibold">Load Xdebug into PHP {{ version }}'s web pool</p>
+              <p class="text-[13px] font-semibold">{{ $t("phpVersionPanel.xdebugLoad", { version }) }}</p>
               <p class="mt-0.5 text-xs text-faint">
-                Restarts the pool when toggled. CLI php never loads it — use phpdebug for one
-                command.
+                {{ $t("phpVersionPanel.xdebugLoadHint") }}
               </p>
               <p
                 v-if="!xdebugAvailable"
                 class="mt-1 text-xs text-muted-foreground"
                 data-testid="xdebug-unavailable"
               >
-                {{ XDEBUG_UNAVAILABLE_HINT }}
+                {{ xdebugUnavailableHint() }}
               </p>
             </div>
             <Spinner v-if="busy === 'xdebug-toggle'" class="size-4 shrink-0" />
             <Switch
               :model-value="xdebugEnabled"
               :disabled="isBusy || (!xdebugAvailable && !xdebugEnabled)"
-              :aria-label="`Xdebug for PHP ${version}`"
+              :aria-label="$t('phpVersionPanel.xdebugAriaLabel', { version })"
               @update:model-value="toggleXdebug"
             />
           </div>
           <div class="flex items-start gap-4 px-4 py-3">
-            <span class="w-12 shrink-0 pt-1 text-xs text-muted-foreground">Modes</span>
-            <div class="flex flex-wrap gap-1.5" role="group" :aria-label="`Xdebug modes for PHP ${version}`">
+            <span class="w-12 shrink-0 pt-1 text-xs text-muted-foreground">{{ $t("phpVersionPanel.modes") }}</span>
+            <div class="flex flex-wrap gap-1.5" role="group" :aria-label="$t('phpVersionPanel.xdebugModesAriaLabel', { version })">
               <button
                 v-for="m in XDEBUG_MODES"
                 :key="m.value"
                 type="button"
                 :aria-pressed="modeOn(m.value)"
-                :aria-label="`Xdebug ${m.value} mode for PHP ${version}`"
+                :aria-label="$t('phpVersionPanel.xdebugModeAriaLabel', { mode: m.value, version })"
                 :title="m.note ? `${m.label} (${m.value}), ${m.note}` : `${m.label} (${m.value})`"
                 :disabled="isBusy || !xdebugAvailable || modeLocked(m.value)"
                 :data-mode="m.value"
@@ -1009,18 +1016,18 @@ function discard(): void {
               >
                 <Check v-if="modeOn(m.value)" class="size-3 text-brand" aria-hidden="true" />
                 {{ m.short ?? m.label }}
-                <span v-if="m.note" class="text-[11px] font-medium text-warning">slow</span>
+                <span v-if="m.note" class="text-[11px] font-medium text-warning">{{ $t("phpVersionPanel.slow") }}</span>
               </button>
             </div>
           </div>
           <div class="flex items-center gap-4 px-4 py-3">
-            <span class="w-12 shrink-0 text-xs text-muted-foreground">Start</span>
+            <span class="w-12 shrink-0 text-xs text-muted-foreground">{{ $t("phpVersionPanel.start") }}</span>
             <Select
               class="min-w-0 max-w-[360px] flex-1"
               :model-value="xdebugStart"
               :options="XDEBUG_START_OPTIONS"
               :disabled="isBusy || !xdebugAvailable"
-              :aria-label="`Xdebug start for PHP ${version}`"
+              :aria-label="$t('phpVersionPanel.xdebugStartAriaLabel', { version })"
               @update:model-value="(v: XdebugStart) => startField.edit(v)"
             />
             <Button
@@ -1031,15 +1038,15 @@ function discard(): void {
               @click="saveXdebug"
             >
               <Spinner v-if="busy === 'xdebug'" class="size-4" />
-              {{ busy === "xdebug" ? "Applying…" : "Apply" }}
+              {{ busy === "xdebug" ? $t("phpVersionPanel.applying") : $t("common.apply") }}
             </Button>
           </div>
         </div>
       </section>
 
       <InspectorFooter :active="active">
-        <template #start>Saving restarts PHP {{ version }}'s pool only</template>
-        <Button v-if="panelDirty" variant="ghost" :disabled="isBusy" @click="discard">Discard</Button>
+        <template #start>{{ $t("phpVersionPanel.footer", { version }) }}</template>
+        <Button v-if="panelDirty" variant="ghost" :disabled="isBusy" @click="discard">{{ $t("phpVersionPanel.discard") }}</Button>
         <Button
           class="h-[34px] px-4 text-[13px] font-semibold"
           :disabled="!canSave"
@@ -1047,7 +1054,7 @@ function discard(): void {
           @click="save"
         >
           <Spinner v-if="busy === 'save'" class="size-4" />
-          {{ busy === "save" ? "Applying…" : "Save changes" }}
+          {{ busy === "save" ? $t("phpVersionPanel.applying") : $t("phpVersionPanel.saveChanges") }}
         </Button>
       </InspectorFooter>
     </template>

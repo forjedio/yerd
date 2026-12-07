@@ -65,7 +65,9 @@ const TABLE_COLS =
         :class="cn(TABLE_COLS, 'px-2.5 pb-1 pt-3 text-[11px] font-medium uppercase tracking-[0.6px] text-faint')"
         aria-hidden="true"
       >
-        <span>Service</span><span>Version</span><span>Port</span><span>Status</span><span>Details</span><span />
+        <span>{{ $t("services.list.service") }}</span><span>{{ $t("services.change.version") }}</span
+        ><span>{{ $t("services.port.label") }}</span><span>{{ $t("services.list.status") }}</span
+        ><span>{{ $t("services.list.details") }}</span><span />
       </div>
 
       <section

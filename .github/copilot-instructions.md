@@ -51,6 +51,7 @@ Internal dependencies flow strictly downhill, no cycles:
 ```
 yerd-core ◄── everything
 yerd-core ◄── yerd-ipc ◄── yerd-config, yerd-doctor, binaries, gui
+yerd-core ◄── yerd-i18n ◄── yerd-doctor, binaries, gui
 yerd-tls  ◄── yerd-platform ◄── yerd-php, yerd-proxy, binaries
 ```
 

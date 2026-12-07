@@ -5,7 +5,12 @@ import Modal from "@/components/ui/Modal.vue";
 import type { Chord } from "@/lib/shortcuts/chord";
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
-import { nativeShortcuts, type Command } from "@/lib/shortcuts/registry";
+import {
+  commandTitle,
+  groupLabel,
+  nativeShortcuts,
+  type Command,
+} from "@/lib/shortcuts/registry";
 
 const props = defineProps<{ open: boolean; commands: Command[] }>();
 defineEmits<{ "update:open": [boolean] }>();
@@ -27,9 +32,9 @@ const groups = computed(() => {
     by.set(key, list);
   };
   for (const cmd of props.commands) {
-    if (cmd.chord) add(cmd.group, cmd.title, cmd.chord);
+    if (cmd.chord) add(cmd.group, commandTitle(cmd), cmd.chord);
   }
-  for (const n of nativeShortcuts(mac)) add(n.group, n.title, n.chord);
+  for (const n of nativeShortcuts(mac)) add(n.group, commandTitle(n), n.chord);
   return GROUP_ORDER.filter((g) => by.has(g)).map((title) => ({
     title,
     items: by.get(title) ?? [],
@@ -39,7 +44,7 @@ const groups = computed(() => {
 
 <template>
   <Modal
-    title="Keyboard shortcuts"
+    :title="$t('shortcuts.commands.cheatsheet')"
     size="lg"
     :open="open"
     @update:open="$emit('update:open', $event)"
@@ -49,7 +54,7 @@ const groups = computed(() => {
         <h3
           class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70"
         >
-          {{ group.title }}
+          {{ groupLabel(group.title) }}
         </h3>
         <ul class="flex flex-col gap-1">
           <li

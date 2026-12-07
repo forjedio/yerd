@@ -123,10 +123,14 @@ mod tests {
         std::fs::write(linked_dir.join("artisan"), b"").unwrap();
         std::fs::write(linked_dir.join("public/index.php"), b"").unwrap();
 
-        let daemon =
-            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
-                .await
-                .expect("bring_up_with_dirs");
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            None,
+        )
+        .await
+        .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -392,10 +396,14 @@ mod tests {
         let sites_root = tmp.path().join("Sites");
         std::fs::create_dir_all(sites_root.join("blog")).unwrap();
 
-        let daemon =
-            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
-                .await
-                .expect("bring_up_with_dirs");
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            None,
+        )
+        .await
+        .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let state = daemon.state.clone();
@@ -522,10 +530,14 @@ mod tests {
         std::fs::write(base.join("sbin").join("php-fpm"), b"x").unwrap();
         std::fs::write(base.join("bin").join("php"), b"x").unwrap();
 
-        let daemon =
-            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
-                .await
-                .expect("bring_up_with_dirs");
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            None,
+        )
+        .await
+        .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -715,10 +727,14 @@ mod tests {
         std::fs::write(base.join("sbin").join("php-fpm"), b"x").unwrap();
         std::fs::write(base.join("bin").join("php"), b"x").unwrap();
 
-        let daemon =
-            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
-                .await
-                .expect("bring_up_with_dirs");
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            None,
+        )
+        .await
+        .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -808,10 +824,14 @@ mod tests {
         let site_dir = tmp.path().join("blog");
         std::fs::create_dir_all(&site_dir).unwrap();
 
-        let daemon =
-            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
-                .await
-                .expect("bring_up_with_dirs");
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            None,
+        )
+        .await
+        .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let state = daemon.state.clone();
@@ -1104,10 +1124,14 @@ mod tests {
         )
         .unwrap();
 
-        let daemon =
-            yerdd::startup::bring_up_with_dirs(dirs.clone(), valid_config(), cfg_path.clone())
-                .await
-                .expect("bring_up_with_dirs");
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            None,
+        )
+        .await
+        .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let ipc_task = tokio::spawn(yerdd::ipc_server::run(
@@ -1185,8 +1209,12 @@ mod tests {
     /// `yerd daemon install` must refuse before touching any service manager.
     #[test]
     fn daemon_install_refuses_without_a_headless_receipt() {
+        let home = tempfile::tempdir().unwrap();
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_yerd"))
             .args(["daemon", "install"])
+            .env("LC_ALL", "C")
+            .env("HOME", home.path())
+            .env("XDG_CONFIG_HOME", home.path().join(".config"))
             .output()
             .unwrap();
         assert!(!out.status.success(), "{out:?}");

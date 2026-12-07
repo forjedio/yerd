@@ -20,7 +20,7 @@ const CHIP = "inline-flex h-[19px] shrink-0 items-center rounded px-[7px] text-[
 <template>
   <section class="overflow-hidden rounded-[10px] border bg-card" data-testid="node-off-default">
     <h3 class="flex h-[41px] items-center border-b px-4 text-sm font-semibold">
-      Sites not on the default
+      {{ $t("node.offDefault.title") }}
     </h3>
     <ul v-if="sites.length" class="divide-y">
       <li
@@ -48,10 +48,10 @@ const CHIP = "inline-flex h-[19px] shrink-0 items-center rounded px-[7px] text-[
     </ul>
     <div v-else-if="loading" class="flex justify-center py-4"><Spinner class="size-4" /></div>
     <p v-else-if="error" class="px-4 py-3 text-xs text-faint" data-testid="node-off-default-error">
-      Couldn't load site versions.
+      {{ $t("node.offDefault.loadFailed") }}
     </p>
     <p v-else class="px-4 py-3 text-xs text-faint" data-testid="node-off-default-empty">
-      Every site uses the global default.
+      {{ $t("node.offDefault.empty") }}
     </p>
   </section>
 </template>

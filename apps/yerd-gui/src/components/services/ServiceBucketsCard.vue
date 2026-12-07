@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Ellipsis, HardDrive, Package, Play, Plug, Plus, Search, Trash2 } from "lucide-vue-next";
 
 import { CONFIRM_BTN, FIELD, ROW } from "@/components/services/styles";
@@ -18,7 +19,7 @@ import type { S3BucketStat } from "@/composables/useS3Storage";
 import { createBucket, dropBucket, IpcError } from "@/ipc/client";
 import type { BucketStats, ServiceStatus } from "@/ipc/types";
 import {
-  BUCKET_NAME_HINT,
+  bucketNameHint,
   bucketNameError,
   bucketsFooter,
   formatBytes,
@@ -60,6 +61,7 @@ const emit = defineEmits<{
 
 const layerOpen = defineModel<boolean>("layerOpen", { default: false });
 
+const { t } = useI18n();
 const toast = useToast();
 
 const filter = ref("");
@@ -173,13 +175,13 @@ async function doCreate(): Promise<void> {
   busy.value = true;
   try {
     await createBucket(name);
-    toast.success(`Created bucket ${name}`, `Ready at ${props.endpoint}/${name}`);
+    toast.success(t("services.buckets.created", { name }), t("services.buckets.readyAt", { url: `${props.endpoint}/${name}` }));
     cancelCreate();
     emit("changed");
   } catch (e) {
     const err = e as IpcError;
-    const detail = err.code === "already_exists" ? `A bucket called ${name} already exists` : err.message;
-    toast.error("Couldn't create bucket", detail);
+    const detail = err.code === "already_exists" ? t("services.buckets.exists", { name }) : err.message;
+    toast.error(t("services.buckets.createFailed"), detail);
   } finally {
     busy.value = false;
   }
@@ -191,10 +193,10 @@ function askDrop(name: string): void {
   });
 }
 
-function confirmText(name: string): string {
+/** The object count a drop confirm names, or null when the bucket is empty or unknown. */
+function dropObjects(name: string): string | null {
   const s = statOf(name);
-  if (!s || s.objects === 0) return "? This can't be undone.";
-  return ` and its ${objectsLabel(s.objects)}? This can't be undone.`;
+  return !s || s.objects === 0 ? null : objectsLabel(s.objects);
 }
 
 async function doDrop(name: string): Promise<void> {
@@ -202,12 +204,15 @@ async function doDrop(name: string): Promise<void> {
   try {
     const removed = await dropBucket(name);
     confirm.value = null;
-    toast.success(`Deleted bucket ${name}`, `${COUNT.format(removed)} ${removed === 1 ? "object" : "objects"} removed`);
+    toast.success(
+      t("services.buckets.deleted", { name }),
+      t("services.buckets.objectsRemoved", { count: COUNT.format(removed) }, removed),
+    );
     emit("dropped", name);
   } catch (e) {
     confirm.value = null;
     emit("changed");
-    toast.error("Couldn't delete bucket", (e as IpcError).message);
+    toast.error(t("services.buckets.deleteFailed"), (e as IpcError).message);
   } finally {
     busy.value = false;
   }
@@ -234,7 +239,7 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
 <template>
   <section :class="cn(CARD, 'flex min-h-[420px] min-w-0 flex-col')" data-testid="buckets-card">
     <header class="flex h-[54px] shrink-0 items-center gap-2 px-4">
-      <h3 class="text-sm font-semibold">Buckets</h3>
+      <h3 class="text-sm font-semibold">{{ $t("services.buckets.title") }}</h3>
       <span
         v-if="running && names && names.length"
         class="inline-flex h-[18px] items-center rounded bg-muted px-1.5 font-mono text-[11px] text-muted-foreground"
@@ -250,7 +255,7 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
         data-testid="new-bucket"
         @click="openCreate"
       >
-        <Plus class="size-3.5" aria-hidden="true" /> New bucket
+        <Plus class="size-3.5" aria-hidden="true" /> {{ $t("services.buckets.new") }}
       </button>
     </header>
 
@@ -260,12 +265,12 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
       data-testid="buckets-stopped"
     >
       <span :class="STATE_ICON"><HardDrive class="size-[18px]" aria-hidden="true" /></span>
-      <p class="mt-4 text-[15px] font-semibold">S3 is stopped</p>
+      <p class="mt-4 text-[15px] font-semibold">{{ $t("services.buckets.stopped") }}</p>
       <p class="mt-1.5 max-w-[340px] text-[13px] leading-relaxed text-muted-foreground">
-        Start {{ service.display_name }} to list and manage buckets. Your buckets are safe on disk.
+        {{ $t("services.buckets.stoppedBody", { name: service.display_name }) }}
       </p>
       <Button variant="outline" size="sm" class="mt-4 h-8 gap-1.5 px-3.5 text-[13px]" @click="emit('start')">
-        <Play /> Start S3
+        <Play /> {{ $t("services.buckets.start") }}
       </Button>
     </div>
 
@@ -283,7 +288,7 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
               )
             "
             placeholder="user-uploads"
-            aria-label="New bucket name"
+            :aria-label="$t('services.buckets.newName')"
             :aria-invalid="nameError !== null"
             spellcheck="false"
             autocomplete="off"
@@ -292,14 +297,14 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
           />
           <Button size="sm" class="h-[30px] px-4 text-[13px] font-semibold" :disabled="!canCreate" @click="doCreate">
             <Spinner v-if="busy" class="size-4" />
-            Create
+            {{ $t("services.databases.create") }}
           </Button>
           <Button variant="outline" size="sm" class="h-[30px] px-3.5 text-[13px]" :disabled="busy" @click="cancelCreate">
-            Cancel
+            {{ $t("common.cancel") }}
           </Button>
         </div>
         <p v-if="nameError" class="mt-2 text-xs text-destructive" data-testid="bucket-name-error">{{ nameError }}</p>
-        <p v-else class="mt-2 text-xs leading-relaxed text-faint">{{ BUCKET_NAME_HINT }}</p>
+        <p v-else class="mt-2 text-xs leading-relaxed text-faint">{{ bucketNameHint() }}</p>
       </div>
 
       <div v-if="loading && !names" class="flex flex-1 justify-center border-t py-8">
@@ -314,12 +319,14 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
         data-testid="buckets-empty"
       >
         <span :class="STATE_ICON"><Package class="size-[18px]" aria-hidden="true" /></span>
-        <p class="mt-4 text-[15px] font-semibold">No buckets yet</p>
+        <p class="mt-4 text-[15px] font-semibold">{{ $t("services.buckets.emptyTitle") }}</p>
         <p class="mt-1.5 max-w-[320px] text-[13px] leading-relaxed text-muted-foreground">
-          Create a bucket, then point your app's AWS_BUCKET at it from the Connect card.
+          <i18n-t scope="global" keypath="services.buckets.emptyBody" tag="span">
+            <template #variable>AWS_BUCKET</template>
+          </i18n-t>
         </p>
         <Button size="sm" class="mt-4 h-8 gap-1.5 px-3.5 text-[13px] font-semibold" @click="openCreate">
-          <Plus /> New bucket
+          <Plus /> {{ $t("services.buckets.new") }}
         </Button>
       </div>
 
@@ -333,8 +340,8 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
             <input
               v-model="filter"
               :class="cn(FIELD, 'w-full pl-8 font-sans')"
-              placeholder="Filter buckets"
-              aria-label="Filter buckets"
+              :placeholder="$t('services.buckets.filter')"
+              :aria-label="$t('services.buckets.filter')"
               spellcheck="false"
               autocomplete="off"
               @keydown.esc="clearFilter"
@@ -346,14 +353,14 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
           v-if="!creating"
           :class="cn(COLS, 'h-8 shrink-0 border-y pl-4 pr-3.5 text-[11px] font-medium uppercase tracking-[0.6px] text-faint')"
         >
-          <span>Name</span>
-          <span class="text-right">Objects</span>
-          <span class="text-right">Size</span>
+          <span>{{ $t("services.buckets.name") }}</span>
+          <span class="text-right">{{ $t("services.buckets.objects") }}</span>
+          <span class="text-right">{{ $t("services.buckets.size") }}</span>
           <span />
         </div>
 
         <p v-if="!rows.length && all.length" class="px-4 py-6 text-center text-[13px] text-muted-foreground">
-          No buckets match "{{ filter.trim() }}".
+          {{ $t("services.buckets.noMatch", { filter: filter.trim() }) }}
         </p>
         <ul v-else-if="rows.length" class="max-h-[470px] overflow-y-auto py-1" data-testid="buckets-list">
           <li v-for="name in rows" :key="name" :data-bucket="name">
@@ -364,7 +371,13 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
               @keydown.esc.stop="cancelConfirm"
             >
               <span class="min-w-0 flex-1 text-xs text-destructive">
-                Delete <span class="font-mono">{{ name }}</span>{{ confirmText(name) }}
+                <i18n-t scope="global" v-if="dropObjects(name)" keypath="services.buckets.confirmDropObjects" tag="span">
+                  <template #name><span class="font-mono">{{ name }}</span></template>
+                  <template #objects>{{ dropObjects(name) }}</template>
+                </i18n-t>
+                <i18n-t scope="global" v-else keypath="services.databases.confirmDrop" tag="span">
+                  <template #name><span class="font-mono">{{ name }}</span></template>
+                </i18n-t>
               </span>
               <button
                 :ref="setCancelButton"
@@ -373,7 +386,7 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
                 :disabled="busy"
                 @click="cancelConfirm"
               >
-                Cancel
+                {{ $t("common.cancel") }}
               </button>
               <button
                 type="button"
@@ -382,7 +395,7 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
                 @click="doDrop(name)"
               >
                 <Spinner v-if="busy" class="size-3.5" />
-                Delete
+                {{ $t("common.delete") }}
               </button>
             </div>
             <div
@@ -404,14 +417,14 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
                   <button
                     type="button"
                     class="flex size-6 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    :aria-label="`Actions for ${name}`"
+                    :aria-label="$t('services.databases.actionsFor', { name })"
                   >
                     <Ellipsis class="size-4" />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" class="w-[220px]">
                   <DropdownMenuItem :disabled="busy" data-action="use" @select="emit('useInConnect', name)">
-                    <Plug class="size-4" /> Use in Connect
+                    <Plug class="size-4" /> {{ $t("services.databases.useInConnect") }}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -420,7 +433,7 @@ const COLS = "grid grid-cols-[minmax(0,1fr)_auto_64px_24px] items-center gap-2.5
                     data-action="drop"
                     @select="askDrop(name)"
                   >
-                    <Trash2 class="size-4" /> Delete bucket
+                    <Trash2 class="size-4" /> {{ $t("services.buckets.delete") }}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

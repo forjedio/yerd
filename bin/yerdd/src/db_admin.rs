@@ -16,6 +16,8 @@ use std::process::Stdio;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{DatabaseSummary, ErrorCode, Response};
 use yerd_services::{database, version, ServiceRegistry, ServiceRunState, SqlEngine};
 
@@ -69,7 +71,11 @@ pub async fn drop(service_id: &str, name: &str, state: &DaemonState) -> Response
     if database::is_system_database(ctx.engine, name) {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: format!("refusing to drop the system database {name:?}"),
+            message: tr!(
+                ctx.lang,
+                "daemon-db-refuse-drop-system",
+                name = format!("{name:?}")
+            ),
         };
     }
     match run_client(&ctx, &database::drop_sql(ctx.engine, name)).await {
@@ -92,12 +98,15 @@ pub async fn backup(service_id: &str, name: &str, path: &Path, state: &DaemonSta
     if let Err(e) = database::validate_existing_db_name(name) {
         return invalid_name(&e.to_string());
     }
+    let lang = ctx.lang;
     let dump_bin = ctx.engine.dump_binary();
     let dump_path = ctx.bin_dir.join(dump_bin);
     if !dump_path.is_file() {
-        return internal(format!(
-            "this {} build does not include {dump_bin}",
-            ctx.display_name
+        return internal(tr!(
+            lang,
+            "daemon-db-missing-tool",
+            service = ctx.display_name.as_str(),
+            tool = dump_bin
         ));
     }
     let args = database::dump_args(ctx.engine, &ctx.socket, ctx.port, name);
@@ -105,7 +114,14 @@ pub async fn backup(service_id: &str, name: &str, path: &Path, state: &DaemonSta
     let tmp = tmp_sibling(path);
     let mut file = match tokio::fs::File::create(&tmp).await {
         Ok(f) => f,
-        Err(e) => return internal(format!("create {}: {e}", tmp.display())),
+        Err(e) => {
+            return internal(tr!(
+                lang,
+                "daemon-db-create-file-failed",
+                path = tmp.display().to_string(),
+                error = e.to_string()
+            ))
+        }
     };
 
     let mut child = match Command::new(&dump_path)
@@ -118,13 +134,13 @@ pub async fn backup(service_id: &str, name: &str, path: &Path, state: &DaemonSta
         Ok(c) => c,
         Err(e) => {
             let _ = tokio::fs::remove_file(&tmp).await;
-            return internal(format!("run {}: {e}", dump_path.display()));
+            return internal(run_failed(lang, &dump_path, &e));
         }
     };
 
     let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = tokio::fs::remove_file(&tmp).await;
-        return internal("dump tool produced no stdio pipes");
+        return internal(tr!(lang, "daemon-db-dump-no-pipes"));
     };
     let copy = async move {
         let res = tokio::io::copy(&mut stdout, &mut file).await;
@@ -141,16 +157,36 @@ pub async fn backup(service_id: &str, name: &str, path: &Path, state: &DaemonSta
     };
     let status = match wait_res {
         Ok(s) => s,
-        Err(e) => return fail(internal(format!("await {dump_bin}: {e}"))).await,
+        Err(e) => {
+            return fail(internal(tr!(
+                lang,
+                "daemon-db-await-failed",
+                tool = dump_bin,
+                error = e.to_string()
+            )))
+            .await
+        }
     };
     if let Err(e) = copy_res {
-        return fail(internal(format!("write {}: {e}", tmp.display()))).await;
+        return fail(internal(tr!(
+            lang,
+            "daemon-db-write-failed",
+            path = tmp.display().to_string(),
+            error = e.to_string()
+        )))
+        .await;
     }
     if !status.success() {
-        return fail(map_stderr(&stderr_buf)).await;
+        return fail(map_stderr(lang, &stderr_buf)).await;
     }
     if let Err(e) = tokio::fs::rename(&tmp, path).await {
-        return fail(internal(format!("finalise {}: {e}", path.display()))).await;
+        return fail(internal(tr!(
+            lang,
+            "daemon-db-finalise-failed",
+            path = path.display().to_string(),
+            error = e.to_string()
+        )))
+        .await;
     }
     Response::Ok
 }
@@ -168,14 +204,24 @@ pub async fn restore(service_id: &str, name: &str, path: &Path, state: &DaemonSt
     if let Err(e) = database::validate_existing_db_name(name) {
         return invalid_name(&e.to_string());
     }
+    let lang = ctx.lang;
     if database::is_system_database(ctx.engine, name) {
-        return invalid_path(format!(
-            "refusing to restore over the system database {name:?}"
+        return invalid_path(tr!(
+            lang,
+            "daemon-db-refuse-restore-system",
+            name = format!("{name:?}")
         ));
     }
     let mut file = match tokio::fs::File::open(path).await {
         Ok(f) => f,
-        Err(e) => return invalid_path(format!("open {}: {e}", path.display())),
+        Err(e) => {
+            return invalid_path(tr!(
+                lang,
+                "daemon-db-open-failed",
+                path = path.display().to_string(),
+                error = e.to_string()
+            ))
+        }
     };
     let args = database::restore_args(ctx.engine, &ctx.socket, ctx.port, name);
 
@@ -187,11 +233,11 @@ pub async fn restore(service_id: &str, name: &str, path: &Path, state: &DaemonSt
         .spawn()
     {
         Ok(c) => c,
-        Err(e) => return internal(format!("run {}: {e}", ctx.client_path.display())),
+        Err(e) => return internal(run_failed(lang, &ctx.client_path, &e)),
     };
 
     let (Some(mut stdin), Some(mut stderr)) = (child.stdin.take(), child.stderr.take()) else {
-        return internal("restore client produced no stdio pipes");
+        return internal(tr!(lang, "daemon-db-restore-no-pipes"));
     };
     let feed = async move {
         let res = tokio::io::copy(&mut file, &mut stdin).await;
@@ -202,13 +248,24 @@ pub async fn restore(service_id: &str, name: &str, path: &Path, state: &DaemonSt
 
     let status = match wait_res {
         Ok(s) => s,
-        Err(e) => return internal(format!("await restore: {e}")),
+        Err(e) => {
+            return internal(tr!(
+                lang,
+                "daemon-db-await-restore-failed",
+                error = e.to_string()
+            ))
+        }
     };
     if let Err(e) = feed_res {
-        return internal(format!("feed {}: {e}", path.display()));
+        return internal(tr!(
+            lang,
+            "daemon-db-feed-failed",
+            path = path.display().to_string(),
+            error = e.to_string()
+        ));
     }
     if !status.success() {
-        return map_stderr(&stderr_buf);
+        return map_stderr(lang, &stderr_buf);
     }
     Response::Ok
 }
@@ -218,6 +275,8 @@ pub async fn restore(service_id: &str, name: &str, path: &Path, state: &DaemonSt
 /// Everything `run_client` needs, resolved once per request.
 struct DbCtx {
     engine: SqlEngine,
+    /// The language error messages render in.
+    lang: Language,
     /// The service's human-facing label, for error messages.
     display_name: String,
     /// The install's `bin/` dir, so backup can also resolve the dump binary.
@@ -231,16 +290,21 @@ struct DbCtx {
 /// binary, and gather the connection details. Holds the config / service-manager
 /// locks only briefly and never across the (later) client spawn.
 async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbCtx, Response> {
+    let lang = state.lang();
     let Some(def) = ServiceRegistry::builtin().get(service_id) else {
         return Err(Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("unknown service {service_id:?}"),
+            message: tr!(
+                lang,
+                "daemon-db-unknown-service",
+                id = format!("{service_id:?}")
+            ),
         });
     };
     let Some(engine) = def.as_database() else {
         return Err(Response::Error {
             code: ErrorCode::InvalidPath,
-            message: format!("{} does not host SQL databases", def.display_name()),
+            message: tr!(lang, "daemon-db-not-sql", service = def.display_name()),
         });
     };
     let client = engine.client_binary();
@@ -252,15 +316,17 @@ async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbCtx, Respons
             .get(def.id())
             .and_then(|i| i.version.clone())
     };
-    let ver = resolve_version(&def, configured.as_deref(), &state.dirs)?;
+    let ver = resolve_version(lang, &def, configured.as_deref(), &state.dirs)?;
     let bin_dir = version::install_dir(&state.dirs, def.id(), &ver).join("bin");
     let client_path = bin_dir.join(client);
     if !client_path.is_file() {
         return Err(Response::Error {
             code: ErrorCode::Internal,
-            message: format!(
-                "this {} build does not include {client}",
-                def.display_name()
+            message: tr!(
+                lang,
+                "daemon-db-missing-tool",
+                service = def.display_name(),
+                tool = client
             ),
         });
     }
@@ -274,10 +340,7 @@ async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbCtx, Respons
     if !running {
         return Err(Response::Error {
             code: ErrorCode::Internal,
-            message: format!(
-                "start {} first - managing databases needs a running server",
-                def.id()
-            ),
+            message: tr!(lang, "daemon-db-start-first", id = def.id()),
         });
     }
 
@@ -291,6 +354,7 @@ async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbCtx, Respons
     };
     Ok(DbCtx {
         engine,
+        lang,
         display_name: def.display_name().to_owned(),
         bin_dir,
         client_path,
@@ -307,11 +371,21 @@ async fn run_client(ctx: &DbCtx, sql: &str) -> Result<String, Response> {
         .args(&args)
         .output()
         .await
-        .map_err(|e| internal(format!("run {}: {e}", ctx.client_path.display())))?;
+        .map_err(|e| internal(run_failed(ctx.lang, &ctx.client_path, &e)))?;
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
-    Err(map_stderr(&output.stderr))
+    Err(map_stderr(ctx.lang, &output.stderr))
+}
+
+/// The message for a client or dump binary that could not be spawned.
+fn run_failed(lang: Language, path: &Path, e: &std::io::Error) -> String {
+    tr!(
+        lang,
+        "daemon-db-run-failed",
+        path = path.display().to_string(),
+        error = e.to_string()
+    )
 }
 
 /// Read an async reader fully into a buffer, ignoring read errors (best-effort
@@ -334,14 +408,13 @@ fn tmp_sibling(path: &Path) -> PathBuf {
 
 /// Map a child's stderr bytes to a typed [`Response::Error`], keying the code off the
 /// first non-empty line (the message preserves the engine's exact wording).
-fn map_stderr(stderr: &[u8]) -> Response {
+fn map_stderr(lang: Language, stderr: &[u8]) -> Response {
     let stderr = String::from_utf8_lossy(stderr);
     let detail = stderr
         .lines()
         .map(str::trim)
         .find(|l| !l.is_empty())
-        .unwrap_or("the database client exited with an error")
-        .to_owned();
+        .map_or_else(|| tr!(lang, "daemon-db-client-failed"), str::to_owned);
     Response::Error {
         code: classify(&detail),
         message: detail,
@@ -501,6 +574,7 @@ mod tests {
     #[test]
     fn map_stderr_uses_first_non_empty_trimmed_line() {
         let (code, msg) = err_parts(map_stderr(
+            Language::En,
             b"\n   \n  ERROR: database \"x\" already exists  \nignored second line\n",
         ));
         assert_eq!(msg, "ERROR: database \"x\" already exists");
@@ -509,14 +583,25 @@ mod tests {
 
     #[test]
     fn map_stderr_empty_falls_back_to_default_message() {
-        let (code, msg) = err_parts(map_stderr(b""));
+        let (code, msg) = err_parts(map_stderr(Language::En, b""));
         assert_eq!(msg, "the database client exited with an error");
         assert_eq!(code, ErrorCode::Internal);
     }
 
     #[test]
+    fn map_stderr_default_message_follows_the_language() {
+        let (_, msg) = err_parts(map_stderr(Language::Fr, b""));
+        assert_eq!(
+            msg,
+            "le client de base de données s'est terminé avec une erreur"
+        );
+        let (_, msg) = err_parts(map_stderr(Language::Es, b""));
+        assert_eq!(msg, "el cliente de base de datos terminó con un error");
+    }
+
+    #[test]
     fn map_stderr_lossy_decodes_invalid_utf8() {
-        let (_code, msg) = err_parts(map_stderr(&[0xff, 0xfe, b'\n']));
+        let (_code, msg) = err_parts(map_stderr(Language::En, &[0xff, 0xfe, b'\n']));
         assert!(!msg.is_empty());
     }
 

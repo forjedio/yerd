@@ -20,6 +20,7 @@ use std::sync::Arc;
 use tokio::sync::watch;
 use yerd_core::laravel_go as lg;
 use yerd_core::laravel_rust as lr;
+use yerd_i18n::tr;
 use yerd_ipc::{CreateSiteSpec, LaravelGoOptions, LaravelRustDatabase};
 
 use super::laravel_rust::{self, Provisioned, BUILD_TIMEOUT};
@@ -93,7 +94,12 @@ pub(super) async fn run(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => {
             laravel_rust::drop_created(db.as_ref(), state).await;
-            return Outcome::Failed(format!("{} is no longer empty: {e}", project_dir.display()));
+            return Outcome::Failed(tr!(
+                state.lang(),
+                "daemon-create-dir-no-longer-empty",
+                path = project_dir.display().to_string(),
+                error = e.to_string()
+            ));
         }
     }
 
@@ -125,14 +131,15 @@ async fn preflight(
     job_dir: &Path,
     state: &Arc<DaemonState>,
 ) -> Result<Ready, String> {
+    let lang = state.lang();
     if let Some(message) = lg::app_name_error(name) {
         return Err(message);
     }
     if state.router.read().await.get(name).is_some() {
-        return Err(format!("a site named \"{name}\" already exists"));
+        return Err(tr!(lang, "daemon-create-site-exists", name = name));
     }
-    super::check_target_dir(project_dir)?;
-    super::probe_writable(&spec.parent_dir)?;
+    super::check_target_dir(lang, project_dir)?;
+    super::probe_writable(lang, &spec.parent_dir)?;
 
     let user_dirs = tools::external::resolve_user_path()
         .await
@@ -140,13 +147,13 @@ async fn preflight(
     let data_bin = tools::bin_dir(&state.dirs);
     let path_env = super::composed_path(&job_dir.join("bin"), None, &data_bin, &user_dirs, None);
     let check = tools::go::runtime_check(&data_bin, &state.dirs.data, &spec.parent_dir).await;
-    if let Some(message) = tools::go::create_block(&check) {
+    if let Some(message) = tools::go::create_block(&check, state.lang()) {
         return Err(message);
     }
     let go_bin = match check {
         GoCheck::Managed { path, .. } | GoCheck::External { path, .. } => path,
         GoCheck::Missing | GoCheck::PathUnknown => {
-            return Err("Go isn't installed: run `yerd install tool go`".to_owned())
+            return Err(tr!(lang, "daemon-create-go-missing"))
         }
     };
     super::ensure_tool(id, Tool::Node, &user_dirs, state).await?;
@@ -154,7 +161,7 @@ async fn preflight(
     let cli = tools::laravel_cli::ensure(id, state).await?;
     let proxy_plan = crate::network::child_env_plan(state).await;
     let version = tools::laravel_cli::installed_version(&cli, &proxy_plan).await;
-    if let Some(message) = tools::laravel_cli::go_block(version.as_deref()) {
+    if let Some(message) = tools::laravel_cli::go_block(version.as_deref(), state.lang()) {
         return Err(message);
     }
     Ok(Ready {
@@ -184,15 +191,11 @@ impl Build<'_> {
         cancel_rx: &mut watch::Receiver<bool>,
     ) -> Result<(), Outcome> {
         let jobs = &state.jobs;
+        let lang = state.lang();
         jobs.push_log(self.id, format!("$ laravel new {} --go", self.name))
             .await;
-        jobs.push_log(
-            self.id,
-            "The starter download, npm install and first compile run silently and can take a few \
-             minutes."
-                .to_owned(),
-        )
-        .await;
+        jobs.push_log(self.id, tr!(lang, "daemon-create-starter-slow"))
+            .await;
         let new = self.command(self.cli, &["new", self.name, "--go"], self.parent_dir);
         match super::run_command_streamed(
             self.id,
@@ -207,13 +210,18 @@ impl Build<'_> {
         {
             StreamedOutcome::Ok if self.project_dir.join("go.mod").is_file() => {}
             StreamedOutcome::Ok => {
-                return Err(Outcome::Failed(
-                    "laravel new failed: see the log".to_owned(),
-                ))
+                return Err(Outcome::Failed(tr!(
+                    lang,
+                    "daemon-create-step-failed",
+                    step = "laravel new"
+                )))
             }
             StreamedOutcome::Failed(msg) => {
-                return Err(Outcome::Failed(format!(
-                    "laravel new failed ({msg}): see the log"
+                return Err(Outcome::Failed(tr!(
+                    lang,
+                    "daemon-create-step-failed-detail",
+                    step = "laravel new",
+                    error = msg
                 )))
             }
             StreamedOutcome::Cancelled => return Err(Outcome::Cancelled),
@@ -238,8 +246,11 @@ impl Build<'_> {
         .await
         {
             StreamedOutcome::Ok => Ok(()),
-            StreamedOutcome::Failed(msg) => Err(Outcome::Failed(format!(
-                "laravel migrate failed ({msg}): see the log"
+            StreamedOutcome::Failed(msg) => Err(Outcome::Failed(tr!(
+                lang,
+                "daemon-create-step-failed-detail",
+                step = "laravel migrate",
+                error = msg
             ))),
             StreamedOutcome::Cancelled => Err(Outcome::Cancelled),
         }
@@ -267,7 +278,11 @@ impl Build<'_> {
             let app_go = std::fs::read_to_string(&app_path)
                 .map_err(|e| Outcome::Failed(format!("{}: {e}", app_path.display())))?;
             let app_go = lg::set_database_driver(&app_go, driver).ok_or_else(|| {
-                Outcome::Failed("unexpected bootstrap/app.go in the starter app".to_owned())
+                Outcome::Failed(tr!(
+                    state.lang(),
+                    "daemon-create-unexpected-starter-file",
+                    file = "bootstrap/app.go"
+                ))
             })?;
             std::fs::write(&app_path, app_go)
                 .map_err(|e| Outcome::Failed(format!("{}: {e}", app_path.display())))?;
@@ -297,8 +312,11 @@ impl Build<'_> {
         .await
         {
             StreamedOutcome::Ok => Ok(()),
-            StreamedOutcome::Failed(msg) => Err(Outcome::Failed(format!(
-                "go mod tidy failed ({msg}): see the log"
+            StreamedOutcome::Failed(msg) => Err(Outcome::Failed(tr!(
+                state.lang(),
+                "daemon-create-step-failed-detail",
+                step = "go mod tidy",
+                error = msg
             ))),
             StreamedOutcome::Cancelled => Err(Outcome::Cancelled),
         }

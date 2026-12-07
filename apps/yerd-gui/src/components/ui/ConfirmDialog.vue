@@ -63,7 +63,7 @@ const emit = defineEmits<{ "update:open": [boolean]; confirm: [] }>();
         </div>
         <div class="flex items-center justify-end gap-2 border-t bg-background px-5 py-4">
           <AlertDialogCancel as-child>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="outline">{{ $t("common.cancel") }}</Button>
           </AlertDialogCancel>
           <AlertDialogAction as-child>
             <Button :variant="tone === 'danger' ? 'destructive' : 'default'" @click="emit('confirm')">

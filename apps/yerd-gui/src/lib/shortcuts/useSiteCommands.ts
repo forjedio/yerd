@@ -17,6 +17,7 @@ import { computed, watch, type Ref } from "vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { useResource } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
+import { t } from "@/i18n";
 import { IpcError, openInBrowser, setSecure, sitesAndParked } from "@/ipc/client";
 import { siteUrl } from "@/lib/siteUrl";
 import type { Site, SiteEntry } from "@/ipc/types";
@@ -41,7 +42,8 @@ export function buildSiteCommands(
     return [
       {
         id: `site-open:${s.name}`,
-        title: `Open ${domain}`,
+        titleKey: "palette.siteOpen",
+        titleArgs: { domain },
         group: domain,
         scopes: ["main"],
         inPalette: true,
@@ -49,7 +51,8 @@ export function buildSiteCommands(
       },
       {
         id: `site-secure:${s.name}`,
-        title: `${s.secure ? "Unsecure" : "Secure"} ${domain}`,
+        titleKey: s.secure ? "palette.siteUnsecure" : "palette.siteSecure",
+        titleArgs: { domain },
         group: domain,
         scopes: ["main"],
         inPalette: true,
@@ -84,10 +87,10 @@ export function useSiteCommands(paletteOpen: Ref<boolean>): Ref<Command[]> {
     onToggleSecure: async (s) => {
       try {
         await setSecure(s.name, !s.secure);
-        toast.success(`Updated ${s.name}`);
+        toast.success(t("palette.siteUpdated", { name: s.name }));
         await Promise.all([refresh(), reloadSites({ force: true })]);
       } catch (e) {
-        toast.error("Couldn't update site", (e as IpcError).message);
+        toast.error(t("palette.siteUpdateFailed"), (e as IpcError).message);
       }
     },
   };

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildCommands,
   commandsForScope,
+  commandTitle,
   nativeShortcuts,
   VIEW_TARGETS,
   type ShortcutCtx,
@@ -45,14 +46,17 @@ describe("VIEW_TARGETS", () => {
   it("lists Node after PHP without a digit chord", () => {
     const paths = VIEW_TARGETS.map((v) => v.path);
     expect(paths.indexOf("/node")).toBe(paths.indexOf("/php") + 1);
-    expect(VIEW_TARGETS.find((v) => v.path === "/node")).toEqual({ path: "/node", title: "Node" });
+    expect(VIEW_TARGETS.find((v) => v.path === "/node")).toEqual({
+      path: "/node",
+      titleKey: "nav.node",
+    });
   });
 });
 
 describe("nativeShortcuts", () => {
   it("documents the macOS native window shortcuts", () => {
     const mac = nativeShortcuts(true);
-    expect(mac.map((s) => s.title)).toEqual([
+    expect(mac.map((s) => commandTitle(s))).toEqual([
       "Minimise window",
       "Close window",
       "Quit Yerd",

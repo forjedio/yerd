@@ -133,6 +133,22 @@ fn outbound_proxy_mode_serialises_as_snake_case_string() {
 }
 
 #[test]
+fn language_serialises_as_lowercase_code() {
+    use yerd_core::Language;
+    for (language, expected) in [
+        (Language::En, r#""en""#),
+        (Language::Fr, r#""fr""#),
+        (Language::Es, r#""es""#),
+    ] {
+        assert_eq!(serde_json::to_string(&language).unwrap(), expected);
+        assert_eq!(
+            serde_json::from_str::<Language>(expected).unwrap(),
+            language
+        );
+    }
+}
+
+#[test]
 fn tunnel_provider_serialises_as_snake_case_string() {
     use yerd_core::tunnel_provider::TunnelProvider;
     for (provider, expected) in [

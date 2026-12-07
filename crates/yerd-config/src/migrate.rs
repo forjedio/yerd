@@ -62,6 +62,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v35_to_v36,
     migrate_v36_to_v37,
     migrate_v37_to_v38,
+    migrate_v38_to_v39,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -398,6 +399,12 @@ fn migrate_v37_to_v38(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 38)
 }
 
+/// `v38 → v39`: bump the version. v39 added the optional top-level `language`
+/// scalar, `None` when absent.
+fn migrate_v38_to_v39(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 39)
+}
+
 /// Set the top-level `version` key, erroring if the root is not a table.
 fn set_version(value: &mut Value, n: i64) -> Result<(), ConfigError> {
     let table = value.as_table_mut().ok_or(ConfigError::Migration {
@@ -467,7 +474,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 38);
+        assert_eq!(crate::CURRENT_VERSION, 39);
     }
 
     #[test]

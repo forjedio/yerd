@@ -1311,6 +1311,13 @@ pub enum Request {
         /// Site name.
         site: String,
     },
+    /// Set the user-interface language the daemon, CLI and GUI render in.
+    /// Persisted to config and reported back through
+    /// [`crate::StatusReport::language`]; replies [`crate::Response::Ok`].
+    SetLanguage {
+        /// The new language.
+        language: yerd_core::Language,
+    },
 }
 
 #[cfg(test)]
@@ -1511,6 +1518,7 @@ mod variant_name_pinning {
             Request::LaravelRustStatus { .. } => {}
             Request::SetLaravelGoServer { .. } => {}
             Request::LaravelGoStatus { .. } => {}
+            Request::SetLanguage { .. } => {}
         }
     }
 
@@ -2016,6 +2024,9 @@ mod variant_name_pinning {
             enabled: true,
         });
         pin(Request::LaravelGoStatus { site: "app".into() });
+        pin(Request::SetLanguage {
+            language: yerd_core::Language::Fr,
+        });
     }
 
     fn laravel_options_fixture() -> crate::LaravelOptions {

@@ -10,6 +10,7 @@ import {
   Rocket,
 } from "lucide-vue-next";
 import { computed, ref, type Component } from "vue";
+import { useI18n } from "vue-i18n";
 
 import StarterPicker from "@/components/site-create/StarterPicker.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
@@ -52,23 +53,39 @@ const emit = defineEmits<{
   submit: [];
 }>();
 
+const { t } = useI18n();
+
 const starter = defineModel<StarterId>("starter", { required: true });
 const name = defineModel<string>("name", { required: true });
 const location = defineModel<string>("location", { required: true });
 const php = defineModel<string>("php", { required: true });
 const secure = defineModel<boolean>("secure", { required: true });
 
-const TILES: { id: StarterId; label: string; hint: string; icon: Component; tone: string }[] = [
-  { id: "laravel", label: "Laravel", hint: "PHP, Rust or Go", icon: Rocket, tone: "bg-red-500/15 text-red-500" },
-  {
-    id: "wordpress",
-    label: "WordPress",
-    hint: "Latest release, admin ready",
-    icon: Package,
-    tone: "bg-cyan-500/15 text-cyan-500",
-  },
-  { id: "slim", label: "Slim", hint: "Micro framework", icon: Feather, tone: "bg-green-500/15 text-green-500" },
-];
+const tiles = computed<{ id: StarterId; label: string; hint: string; icon: Component; tone: string }[]>(
+  () => [
+    {
+      id: "laravel",
+      label: "Laravel",
+      hint: t("siteCreate.project.laravelHint"),
+      icon: Rocket,
+      tone: "bg-red-500/15 text-red-500",
+    },
+    {
+      id: "wordpress",
+      label: "WordPress",
+      hint: t("siteCreate.project.wordpressHint"),
+      icon: Package,
+      tone: "bg-cyan-500/15 text-cyan-500",
+    },
+    {
+      id: "slim",
+      label: "Slim",
+      hint: t("siteCreate.project.slimHint"),
+      icon: Feather,
+      tone: "bg-green-500/15 text-green-500",
+    },
+  ],
+);
 
 const laravelPicked = computed(() => isLaravelStarter(starter.value));
 
@@ -114,7 +131,7 @@ const locationOptions = computed(() => {
   if (location.value && !props.parkedFolders.includes(location.value)) {
     opts.unshift({ value: location.value, label: tildify(location.value, props.home) });
   }
-  return [...opts, { value: CHOOSE, label: "Choose another folder…" }];
+  return [...opts, { value: CHOOSE, label: t("siteCreate.project.chooseAnother") }];
 });
 
 const locationKey = ref(0);
@@ -132,28 +149,28 @@ async function changeLocation(value: string): Promise<void> {
 
 <template>
   <div>
-    <h3 class="text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">Start from</h3>
+    <h3 class="text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">{{ $t("siteCreate.project.startFrom") }}</h3>
     <div class="mt-2.5 grid grid-cols-3 gap-2.5">
       <button
-        v-for="t in TILES"
-        :key="t.id"
+        v-for="tile in tiles"
+        :key="tile.id"
         type="button"
-        :data-starter="t.id"
-        :aria-pressed="pressed(t.id)"
+        :data-starter="tile.id"
+        :aria-pressed="pressed(tile.id)"
         :class="
           cn(
             'flex min-w-0 flex-col items-start gap-2 rounded-[10px] border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-            pressed(t.id) ? 'border-brand bg-brand/10 ring-1 ring-brand' : 'bg-background hover:border-brand/40',
+            pressed(tile.id) ? 'border-brand bg-brand/10 ring-1 ring-brand' : 'bg-background hover:border-brand/40',
           )
         "
-        @click="pick(t.id)"
+        @click="pick(tile.id)"
       >
-        <span :class="cn('flex size-7 shrink-0 items-center justify-center rounded-lg', t.tone)">
-          <component :is="t.icon" class="size-4" aria-hidden="true" />
+        <span :class="cn('flex size-7 shrink-0 items-center justify-center rounded-lg', tile.tone)">
+          <component :is="tile.icon" class="size-4" aria-hidden="true" />
         </span>
         <span class="w-full min-w-0">
-          <span class="block truncate whitespace-nowrap text-sm font-semibold">{{ t.label }}</span>
-          <span class="block truncate text-[11px] text-muted-foreground">{{ t.hint }}</span>
+          <span class="block truncate whitespace-nowrap text-sm font-semibold">{{ tile.label }}</span>
+          <span class="block truncate text-[11px] text-muted-foreground">{{ tile.hint }}</span>
         </span>
       </button>
     </div>
@@ -166,46 +183,49 @@ async function changeLocation(value: string): Promise<void> {
         class="flex h-11 items-center justify-center gap-2 rounded-[10px] border border-dashed px-3 text-[13px] font-semibold text-foreground transition-colors hover:border-brand/50 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         @click="emit('existing')"
       >
-        <FolderInput class="size-4 text-muted-foreground" aria-hidden="true" /> Existing folder
+        <FolderInput class="size-4 text-muted-foreground" aria-hidden="true" />
+        {{ $t("siteCreate.project.existingFolder") }}
       </button>
     </div>
 
-    <label class="mt-5 block text-[13px] font-semibold" for="ns-name">Project name</label>
+    <label class="mt-5 block text-[13px] font-semibold" for="ns-name">{{ $t("siteCreate.project.name") }}</label>
     <SuffixInput
       id="ns-name"
       v-model="name"
       class="mt-2"
       :suffix="`.${tld}`"
       placeholder="invoicer"
-      aria-label="Project name"
+      :aria-label="$t('siteCreate.project.name')"
       :invalid="!!name && (!nameValid || nameTaken)"
       @keydown.enter="emit('submit')"
     />
     <p v-if="name && !nameValid" class="mt-1.5 text-xs text-destructive">
-      Use a single label: letters, numbers and hyphens only.
+      {{ $t("siteCreate.project.nameInvalid") }}
     </p>
     <p v-else-if="name && nameTaken" class="mt-1.5 text-xs text-destructive" data-testid="ns-name-taken">
-      A site named {{ name.trim().toLowerCase() }} already exists.
+      {{ $t("siteCreate.project.nameTaken", { name: name.trim().toLowerCase() }) }}
     </p>
     <p v-else class="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-faint" data-testid="ns-preview">
       <Lock v-if="secure" class="size-3 shrink-0 text-success" aria-hidden="true" />
       <LockOpen v-else class="size-3 shrink-0" aria-hidden="true" />
       <span class="truncate font-mono text-muted-foreground">{{ openUrl }}</span>
-      <span v-if="projectPath" class="truncate">· created in {{ tildify(projectPath, home) }}</span>
+      <span v-if="projectPath" class="truncate">{{
+        $t("siteCreate.project.createdIn", { path: tildify(projectPath, home) })
+      }}</span>
     </p>
 
     <div v-if="laravelPicked" data-testid="ns-laravel-language">
-      <p class="mt-5 text-[13px] font-semibold">Language</p>
+      <p class="mt-5 text-[13px] font-semibold">{{ $t("siteCreate.project.language") }}</p>
       <SegmentedControl
         class="mt-2"
         :model-value="starter"
         :options="languageOptions"
-        aria-label="Laravel language"
+        :aria-label="$t('siteCreate.project.laravelLanguage')"
         @update:model-value="setLanguage"
       />
     </div>
 
-    <label class="mt-5 block text-[13px] font-semibold" for="ns-location">Location</label>
+    <label class="mt-5 block text-[13px] font-semibold" for="ns-location">{{ $t("siteCreate.project.location") }}</label>
     <div
       class="mt-2 flex h-10 items-center gap-2.5 rounded-lg border bg-background px-3 focus-within:ring-1 focus-within:ring-ring"
     >
@@ -214,11 +234,11 @@ async function changeLocation(value: string): Promise<void> {
         id="ns-location"
         :key="locationKey"
         :value="location"
-        aria-label="Location"
+        :aria-label="$t('siteCreate.project.location')"
         class="min-w-0 flex-1 cursor-pointer appearance-none bg-transparent font-mono text-[13px] outline-none"
         @change="changeLocation(($event.target as HTMLSelectElement).value)"
       >
-        <option v-if="!location" value="" disabled>Choose a folder…</option>
+        <option v-if="!location" value="" disabled>{{ $t("siteCreate.project.chooseFolder") }}</option>
         <option v-for="o in locationOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
       </select>
       <span
@@ -226,39 +246,39 @@ async function changeLocation(value: string): Promise<void> {
         class="shrink-0 rounded-md border bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
         data-testid="location-badge"
       >
-        {{ parked ? "Parked · served automatically" : "Linked after creation" }}
+        {{ parked ? $t("siteCreate.project.parked") : $t("siteCreate.project.linked") }}
       </span>
       <ChevronsUpDown class="pointer-events-none size-3.5 shrink-0 text-faint" aria-hidden="true" />
     </div>
 
     <div class="mt-5 grid grid-cols-2 gap-6">
       <div v-if="model.usesPhp !== false" class="min-w-0" data-testid="ns-php-column">
-        <p class="text-[13px] font-semibold" :title="model.phpHint(php)">PHP version</p>
+        <p class="text-[13px] font-semibold" :title="model.phpHint(php)">{{ $t("siteCreate.project.phpVersion") }}</p>
         <div class="mt-2" :title="model.phpHint(php)">
           <SegmentedControl
             v-if="phpOptions.length && phpOptions.length <= SEGMENTED_MAX"
             v-model="php"
             :options="phpOptions"
-            aria-label="PHP version"
+            :aria-label="$t('siteCreate.project.phpVersion')"
           />
           <Select
             v-else-if="phpOptions.length"
             v-model="php"
             :options="phpSelectOptions"
-            aria-label="PHP version"
+            :aria-label="$t('siteCreate.project.phpVersion')"
           />
           <p v-else class="text-xs" data-testid="ns-no-php">
             <span class="text-destructive">{{ model.noPhpText }}</span>
-            <span class="text-muted-foreground"> Yerd installs it in the next step.</span>
+            {{ " " }}<span class="text-muted-foreground">{{ $t("siteCreate.project.installsNext") }}</span>
           </p>
         </div>
       </div>
       <div class="min-w-0">
         <p class="text-[13px] font-semibold">HTTPS</p>
         <div class="mt-2 flex h-7 items-center gap-2.5">
-          <Switch v-model="secure" aria-label="Serve over HTTPS" />
+          <Switch v-model="secure" :aria-label="$t('siteCreate.project.serveHttps')" />
           <span class="truncate text-[13px] text-muted-foreground">
-            {{ caTrusted ? "Trusted by Yerd local CA" : "Browsers will warn until the CA is trusted" }}
+            {{ caTrusted ? $t("siteCreate.project.caTrusted") : $t("siteCreate.project.caUntrusted") }}
           </span>
         </div>
       </div>

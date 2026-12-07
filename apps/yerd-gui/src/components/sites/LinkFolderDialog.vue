@@ -270,7 +270,7 @@ function finishSubmit(): void {
 <template>
   <DialogFrame
     :open="open"
-    title="Link an existing folder"
+    :title="$t('sites.linkFolder.title')"
     @update:open="emit('update:open', $event)"
   >
     <div class="flex items-center gap-3 rounded-[10px] border bg-background px-4 py-3">
@@ -278,85 +278,93 @@ function finishSubmit(): void {
       <Input
         class="h-8 min-w-0 flex-1 font-mono text-[13px]"
         :model-value="pathText"
-        placeholder="Pick or type the project folder"
-        aria-label="Project folder"
+        :placeholder="$t('sites.linkFolder.pathPlaceholder')"
+        :aria-label="$t('sites.linkFolder.pathLabel')"
         data-testid="link-path"
         @update:model-value="typePath"
         @change="commitPath"
       />
       <Button variant="outline" size="sm" @click="chooseFolder">
-        {{ path ? "Change" : "Choose folder…" }}
+        {{ path ? $t("sites.linkFolder.change") : $t("sites.empty.chooseFolder") }}
       </Button>
     </div>
 
     <InfoBanner v-if="draftError" variant="destructive" class="mt-3" data-testid="project-file-error">
-      This folder's <code class="font-mono">.yerd.toml</code> can't be used: {{ draftError }}
+      <i18n-t scope="global" keypath="sites.linkFolder.fileInvalid" tag="span">
+        <template #file><code class="font-mono">.yerd.toml</code></template>
+        <template #error>{{ draftError }}</template>
+      </i18n-t>
     </InfoBanner>
     <InfoBanner v-else-if="hasFile" class="mt-3" data-testid="project-file-banner">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <span>This folder has a <code class="font-mono">.yerd.toml</code>.</span>
+        <i18n-t scope="global" keypath="sites.linkFolder.hasFile" tag="span">
+          <template #file><code class="font-mono">.yerd.toml</code></template>
+        </i18n-t>
         <span class="flex items-center gap-2 text-foreground">
-          Apply it after linking
-          <Switch v-model="applyFile" aria-label="Apply .yerd.toml after linking" />
+          {{ $t("sites.linkFolder.applyAfter") }}
+          <Switch v-model="applyFile" :aria-label="$t('sites.linkFolder.applyAfterLabel')" />
         </span>
       </div>
     </InfoBanner>
 
     <template v-if="usingFile">
-      <p class="mt-5 text-[13px] font-semibold">Site name</p>
+      <p class="mt-5 text-[13px] font-semibold">{{ $t("sites.linkFolder.siteName") }}</p>
       <p class="mt-2 font-mono text-[13px]" data-testid="project-file-name">
         {{ fileName }}.{{ tld }}
       </p>
       <p class="mt-1 text-xs text-muted-foreground">
-        PHP, HTTPS, Node, domains and services come from the file.
+        {{ $t("sites.linkFolder.fromFile") }}
       </p>
     </template>
 
     <template v-else>
-      <label class="mt-5 block text-[13px] font-semibold" for="link-name">Site name</label>
+      <label class="mt-5 block text-[13px] font-semibold" for="link-name">
+        {{ $t("sites.linkFolder.siteName") }}
+      </label>
       <SuffixInput
         id="link-name"
         class="mt-2"
         :model-value="name"
         :suffix="`.${tld}`"
         placeholder="myapp"
-        aria-label="Site name"
+        :aria-label="$t('sites.linkFolder.siteName')"
         @update:model-value="typeName"
         @keydown.enter="valid && submit()"
       />
 
       <p v-if="ignoringFile" class="mt-5 text-xs text-muted-foreground" data-testid="project-file-defaults">
-        The site is linked with the default PHP version and HTTPS off. Changing
-        either later also updates <code class="font-mono">.yerd.toml</code>.
+        <i18n-t scope="global" keypath="sites.linkFolder.defaults" tag="span">
+          <template #file><code class="font-mono">.yerd.toml</code></template>
+        </i18n-t>
       </p>
       <div v-else class="mt-5 grid grid-cols-[auto_1fr] items-start gap-x-10 gap-y-2">
-        <span class="text-[13px] font-semibold">PHP version</span>
+        <span class="text-[13px] font-semibold">{{ $t("sites.linkFolder.phpVersion") }}</span>
         <span class="text-[13px] font-semibold">HTTPS</span>
         <div>
           <SegmentedControl
             v-if="phpOptions.length && phpOptions.length <= SEGMENTED_MAX"
             v-model="php"
             :options="phpOptions"
-            aria-label="PHP version"
+            :aria-label="$t('sites.linkFolder.phpVersion')"
           />
           <Select
             v-else-if="phpOptions.length"
             v-model="php"
             :options="phpSelectOptions"
-            aria-label="PHP version"
+            :aria-label="$t('sites.linkFolder.phpVersion')"
           />
-          <span v-else class="text-xs text-muted-foreground">No PHP installed.</span>
+          <span v-else class="text-xs text-muted-foreground">{{ $t("sites.linkFolder.noPhp") }}</span>
         </div>
         <div class="flex h-7 items-center gap-2.5">
-          <Switch v-model="secure" aria-label="Serve over HTTPS" />
-          <span class="text-[13px] text-muted-foreground">{{ secure ? "On" : "Off" }}</span>
+          <Switch v-model="secure" :aria-label="$t('sites.linkFolder.serveHttps')" />
+          <span class="text-[13px] text-muted-foreground">{{ secure ? $t("common.on") : $t("common.off") }}</span>
         </div>
       </div>
     </template>
 
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
-      <Button :disabled="!valid || looking" @click="submit"><Link2 /> Link site</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
+      <Button :disabled="!valid || looking" @click="submit"><Link2 /> {{ $t("sites.linkFolder.link") }}</Button>
     </template>
   </DialogFrame>
 </template>

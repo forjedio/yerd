@@ -21,7 +21,9 @@ use std::process::ExitCode;
 
 use yerd_platform::{ActivePaths, Paths, PlatformDirs};
 
-use crate::shim::{cli_binary, cli_phprc, fail, resolve_default_php};
+use yerd_i18n::tr;
+
+use crate::shim::{cli_binary, cli_phprc, fail, lang, resolve_default_php};
 
 /// Which PHP a clean CLI shim targets.
 enum CliSpec {
@@ -75,7 +77,13 @@ fn cover_env_enabled(value: Option<&std::ffi::OsStr>) -> bool {
 fn run(spec: &CliSpec) -> ExitCode {
     let dirs = match ActivePaths::new().resolve() {
         Ok(d) => d,
-        Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+        Err(e) => {
+            return fail(tr!(
+                lang(),
+                "cli-shims-dirs-unresolved",
+                error = e.to_string()
+            ))
+        }
     };
     let (php_bin, minor) = match resolve_target(&dirs, spec) {
         Ok(t) => t,
@@ -87,7 +95,10 @@ fn run(spec: &CliSpec) -> ExitCode {
         match crate::cover_shim::prepare_cover_ini(&dirs, &minor) {
             Ok(path) => Some(path),
             Err(msg) => {
-                eprintln!("yerd: YERD_COVER=1 ignored ({msg}); running without coverage");
+                eprintln!(
+                    "yerd: {}",
+                    tr!(lang(), "cli-shims-cli-cover-ignored", reason = msg)
+                );
                 None
             }
         }
@@ -100,12 +111,20 @@ fn run(spec: &CliSpec) -> ExitCode {
     crate::shim::apply_network_env(&mut cmd, &dirs);
     let err = cmd.args(std::env::args_os().skip(1)).exec();
     if err.kind() == std::io::ErrorKind::NotFound {
-        return fail(format!(
-            "PHP binary not found at {} ({err}) — reinstall with `yerd install php {minor}`",
-            php_bin.display()
+        return fail(tr!(
+            lang(),
+            "cli-shims-php-binary-missing-version",
+            path = php_bin.display().to_string(),
+            error = err.to_string(),
+            version = minor
         ));
     }
-    fail(format!("failed to exec {}: {err}", php_bin.display()))
+    fail(tr!(
+        lang(),
+        "cli-shims-exec-failed",
+        path = php_bin.display().to_string(),
+        error = err.to_string()
+    ))
 }
 
 /// Resolve `(php_binary, "major.minor")` for the spec.
@@ -120,9 +139,7 @@ fn resolve_target(
             if php.is_file() {
                 Ok((php, minor))
             } else {
-                Err(format!(
-                    "PHP {minor} is not installed — run `yerd install php {minor}`"
-                ))
+                Err(tr!(lang(), "cli-shims-php-not-installed", version = minor))
             }
         }
         CliSpec::Default => {

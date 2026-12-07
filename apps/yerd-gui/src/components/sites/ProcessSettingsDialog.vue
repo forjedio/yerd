@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
@@ -27,6 +28,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:open": [boolean]; submit: [patch: SiteProcessSettingsPatch] }>();
 
+const { t } = useI18n();
+
 type WakeChoice = "default" | "on" | "off";
 
 const idleText = ref("");
@@ -49,16 +52,25 @@ watch(
  *  known only while the site follows it. */
 const idlePlaceholder = computed(() => {
   const e = props.entry;
-  return e && e.idle_timeout_override === undefined ? `${e.idle_timeout_minutes} (default)` : "Default";
+  return e && e.idle_timeout_override === undefined
+    ? t("processDefaults.defaultPlaceholder", { value: e.idle_timeout_minutes })
+    : t("sites.processes.default");
 });
 
 const wakeOptions = computed(() => {
   const e = props.entry;
-  const followed = e && e.wake_on_shared_override === undefined ? ` (${e.wake_on_shared ? "on" : "off"})` : "";
+  const followed = e && e.wake_on_shared_override === undefined;
   return [
-    { value: "default", label: `Default${followed}` },
-    { value: "on", label: "On" },
-    { value: "off", label: "Off" },
+    {
+      value: "default",
+      label: followed
+        ? t("sites.processes.settingsDialog.defaultFollowed", {
+            value: e.wake_on_shared ? t("sites.processes.settingsDialog.on") : t("sites.processes.settingsDialog.off"),
+          })
+        : t("sites.processes.default"),
+    },
+    { value: "on", label: t("common.on") },
+    { value: "off", label: t("common.off") },
   ];
 });
 
@@ -96,10 +108,10 @@ function setWake(value: string): void {
 </script>
 
 <template>
-  <DialogFrame :open="open" title="Process settings" width="md" @update:open="emit('update:open', $event)">
+  <DialogFrame :open="open" :title="$t('sites.processes.settingsDialog.title')" width="md" @update:open="emit('update:open', $event)">
     <div class="space-y-4">
       <label class="block space-y-1.5">
-        <span class="block text-sm font-medium">Stop when idle for (minutes)</span>
+        <span class="block text-sm font-medium">{{ $t("sites.processes.settingsDialog.idle") }}</span>
         <Input
           v-model="idleText"
           inputmode="numeric"
@@ -110,34 +122,34 @@ function setWake(value: string): void {
           @keydown.enter="save"
         />
         <span class="block text-[12px] text-muted-foreground">
-          On request processes stop after this long without a request. Leave empty to use the default.
+          {{ $t("sites.processes.settingsDialog.idleHint") }}
         </span>
         <span v-if="!idleValid" class="block text-[12px] text-destructive" data-testid="settings-idle-error">
-          Enter a whole number of minutes greater than zero.
+          {{ $t("sites.processes.settingsDialog.idleError") }}
         </span>
       </label>
 
       <label class="block space-y-1.5">
-        <span class="block text-sm font-medium">Wake from shares and LAN</span>
+        <span class="block text-sm font-medium">{{ $t("processDefaults.wakeLabel") }}</span>
         <Select
           :model-value="wake"
           :options="wakeOptions"
           :disabled="busy"
-          aria-label="Wake from shares and LAN"
+          :aria-label="$t('processDefaults.wakeLabel')"
           class="w-full"
           @update:model-value="setWake"
         />
         <span class="block text-[12px] text-muted-foreground">
-          Whether a request through a share or from another device on your network can start stopped processes.
+          {{ $t("sites.processes.settingsDialog.wakeHint") }}
         </span>
       </label>
     </div>
 
     <template #footer>
-      <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">Cancel</Button>
+      <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!canSave" data-testid="settings-save" @click="save">
         <Spinner v-if="busy" class="size-4" />
-        Save
+        {{ $t("common.save") }}
       </Button>
     </template>
   </DialogFrame>

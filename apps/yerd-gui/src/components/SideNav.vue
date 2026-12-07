@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Component } from "vue";
 import { computed, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import {
   ArrowLeftRight,
   CodeXml,
@@ -48,6 +49,7 @@ type Item = {
   warnTitle?: string;
 };
 
+const { t } = useI18n();
 const { connected, report } = useDaemon();
 const { isMac } = usePlatform();
 const siteCount = computed(() =>
@@ -95,39 +97,39 @@ onMounted(() => {
 });
 
 const items = computed<Item[]>(() => [
-  { to: "/overview", label: "Overview", icon: LayoutDashboard },
-  { to: "/sites", label: "Sites", icon: Globe, badge: siteCount.value },
-  { to: "/proxies", label: "Proxies", icon: ArrowLeftRight },
-  { to: "/php", label: "PHP", icon: CodeXml, badge: phpUpdates.value },
-  { to: "/node", label: "Node", icon: Hexagon, badge: nodeUpdates.value },
-  { to: "/tooling", label: "Tooling", icon: Wrench },
-  { to: "/services", label: "Services", icon: Database },
+  { to: "/overview", label: t("nav.overview"), icon: LayoutDashboard },
+  { to: "/sites", label: t("nav.sites"), icon: Globe, badge: siteCount.value },
+  { to: "/proxies", label: t("nav.proxies"), icon: ArrowLeftRight },
+  { to: "/php", label: t("nav.php"), icon: CodeXml, badge: phpUpdates.value },
+  { to: "/node", label: t("nav.node"), icon: Hexagon, badge: nodeUpdates.value },
+  { to: "/tooling", label: t("nav.tooling"), icon: Wrench },
+  { to: "/services", label: t("nav.services"), icon: Database },
   {
     to: "/mail",
-    label: "Mail",
+    label: t("nav.mail"),
     icon: Inbox,
     badge: unread.value,
     onBadgeClick: () => void showMailsWindow(),
-    badgeTitle: "Open mail viewer",
+    badgeTitle: t("sideNav.openMailViewer"),
   },
-  { to: "/insights", label: "Insights", icon: Gauge, badge: openIssues.value },
-  { to: "/integrations", label: "Share", icon: Share2, badge: sharedSites.value },
+  { to: "/insights", label: t("nav.insights"), icon: Gauge, badge: openIssues.value },
+  { to: "/integrations", label: t("nav.share"), icon: Share2, badge: sharedSites.value },
 ]);
 
 const pinned = computed<Item[]>(() => [
   {
     to: "/doctor",
-    label: "Doctor",
+    label: t("nav.doctor"),
     icon: Stethoscope,
     warn: unelevated.value,
-    warnTitle: "Something needs elevated permissions",
+    warnTitle: t("sideNav.needsElevation"),
   },
   {
     to: "/general",
-    label: "Settings",
+    label: t("nav.settings"),
     icon: Settings,
     badge: yerdUpdate.value,
-    badgeTitle: "Update available",
+    badgeTitle: t("sideNav.updateAvailable"),
   },
 ]);
 </script>
@@ -163,9 +165,9 @@ const pinned = computed<Item[]>(() => [
               "
               aria-hidden="true"
             />
-            <span v-if="connected === true" class="truncate">Running</span>
-            <span v-else-if="connected === false" class="truncate">Unreachable</span>
-            <span v-else class="truncate">Connecting…</span>
+            <span v-if="connected === true" class="truncate">{{ $t("common.running") }}</span>
+            <span v-else-if="connected === false" class="truncate">{{ $t("sideNav.unreachable") }}</span>
+            <span v-else class="truncate">{{ $t("sideNav.connecting") }}</span>
           </p>
         </div>
       </div>

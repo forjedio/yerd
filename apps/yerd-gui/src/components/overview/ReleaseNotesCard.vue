@@ -100,19 +100,19 @@ function openNotes(): void {
       <div class="flex min-w-0 items-center gap-2.5">
         <Sparkles class="size-4 shrink-0 text-brand" aria-hidden="true" />
         <span class="truncate font-mono text-lg font-semibold">
-          {{ selected?.tag ?? (installedVersion ? `v${installedVersion}` : "This version") }}
+          {{ selected?.tag ?? (installedVersion ? `v${installedVersion}` : $t("overview.releases.thisVersion")) }}
         </span>
         <span
           v-if="isInstalled(selected) || !selected"
           class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success"
         >
-          <span class="size-1.5 rounded-full bg-success" aria-hidden="true" /> Installed
+          <span class="size-1.5 rounded-full bg-success" aria-hidden="true" /> {{ $t("overview.releases.installed") }}
         </span>
         <span
           v-if="selected?.prerelease"
           class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
         >
-          Pre-release
+          {{ $t("overview.releases.prerelease") }}
         </span>
         <span v-if="selected" class="hidden shrink-0 text-xs text-faint xl:inline">
           {{ formatReleaseDate(selected.published_at) }}
@@ -121,10 +121,10 @@ function openNotes(): void {
           type="button"
           data-testid="release-link"
           class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md text-[13px] font-medium text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          aria-label="Full release notes"
+          :aria-label="$t('overview.releases.fullNotes')"
           @click="openNotes"
         >
-          <span class="hidden xl:inline">Full release notes</span>
+          <span class="hidden xl:inline">{{ $t("overview.releases.fullNotes") }}</span>
           <ArrowUpRight class="size-3.5" aria-hidden="true" />
         </button>
         <button
@@ -133,7 +133,7 @@ function openNotes(): void {
           data-testid="release-toggle"
           class="flex size-7 shrink-0 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :aria-expanded="expanded"
-          :aria-label="expanded ? 'Collapse release notes' : 'Expand release notes'"
+          :aria-label="expanded ? $t('overview.releases.collapse') : $t('overview.releases.expand')"
           @click="expanded = !expanded"
         >
           <ChevronDown
@@ -147,7 +147,7 @@ function openNotes(): void {
         {{ summary.lead }}<span v-if="summary.more" class="text-faint">… {{ summary.more }}</span>
       </p>
       <p v-else class="mt-3 text-[13px] text-muted-foreground">
-        No release notes published for this version.
+        {{ $t("overview.releases.noneForVersion") }}
       </p>
 
       <template v-if="expanded && selected">
@@ -156,7 +156,7 @@ function openNotes(): void {
             <span
               class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.6px] text-brand"
             >
-              <Plus class="size-3" aria-hidden="true" /> New
+              <Plus class="size-3" aria-hidden="true" /> {{ $t("overview.releases.new") }}
             </span>
             <ul class="mt-2 space-y-1.5 text-[13px]">
               <li v-for="(it, i) in features.shown" :key="i" class="flex gap-2">
@@ -165,7 +165,7 @@ function openNotes(): void {
               </li>
               <li v-if="features.more > 0" class="flex gap-2 text-faint">
                 <span class="mt-[7px] size-1 shrink-0 rounded-full bg-faint" aria-hidden="true" />
-                + {{ features.more }} more {{ features.more === 1 ? "feature" : "features" }}
+                {{ $t("overview.releases.plusFeatures", { count: features.more }, features.more) }}
               </li>
             </ul>
           </div>
@@ -173,7 +173,7 @@ function openNotes(): void {
             <span
               class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.6px] text-success"
             >
-              <Wrench class="size-3" aria-hidden="true" /> Fixed
+              <Wrench class="size-3" aria-hidden="true" /> {{ $t("overview.releases.fixed") }}
             </span>
             <ul class="mt-2 space-y-1.5 text-[13px] text-muted-foreground">
               <li v-for="(it, i) in fixes.shown" :key="i" class="flex gap-2">
@@ -182,7 +182,7 @@ function openNotes(): void {
               </li>
               <li v-if="fixes.more > 0" class="flex gap-2 text-faint">
                 <span class="mt-[7px] size-1 shrink-0 rounded-full bg-faint" aria-hidden="true" />
-                + {{ fixes.more }} more {{ fixes.more === 1 ? "fix" : "fixes" }}
+                {{ $t("overview.releases.plusFixes", { count: fixes.more }, fixes.more) }}
               </li>
             </ul>
           </div>
@@ -194,7 +194,7 @@ function openNotes(): void {
     </div>
 
     <div class="min-w-0 border-l bg-sidebar px-3 py-4 dark:bg-background">
-      <p class="px-1 text-[11px] font-semibold uppercase tracking-[0.8px] text-faint">Releases</p>
+      <p class="px-1 text-[11px] font-semibold uppercase tracking-[0.8px] text-faint">{{ $t("overview.releases.releases") }}</p>
       <ul class="mt-2.5 space-y-1">
         <li v-for="rel in listed" :key="rel.tag">
           <button
@@ -216,7 +216,7 @@ function openNotes(): void {
               <span
                 v-if="isInstalled(rel)"
                 class="size-1.5 shrink-0 rounded-full bg-success"
-                aria-label="Installed"
+                :aria-label="$t('overview.releases.installed')"
               />
               <span class="ml-auto shrink-0 text-[11px] text-faint">{{ shortDate(rel.published_at) }}</span>
             </span>
@@ -241,12 +241,12 @@ function openNotes(): void {
     v-else-if="running === false"
     class="rounded-xl border bg-muted px-5 py-4 text-[13px] text-muted-foreground dark:bg-card"
   >
-    Release notes appear once Yerd is running.
+    {{ $t("overview.releases.daemonDown") }}
   </p>
   <p
     v-else-if="error"
     class="rounded-xl border bg-muted px-5 py-4 text-[13px] text-muted-foreground dark:bg-card"
   >
-    Couldn't load release notes.
+    {{ $t("overview.releases.loadFailed") }}
   </p>
 </template>

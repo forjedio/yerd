@@ -244,7 +244,10 @@ pub fn run(
         return ExitCode::from(1);
     }
     if let Err(e) = reverify(staged) {
-        eprintln!("yerd: update verification failed: {e}");
+        eprintln!(
+            "yerd: {}",
+            crate::t!("cli-system-update-verification-failed", error = e)
+        );
         return ExitCode::from(1);
     }
     if kind == StagedArtifact::HeadlessTarGz {
@@ -255,15 +258,18 @@ pub fn run(
         StagedArtifact::Deb => apply_linux(staged, relaunch_gui),
         StagedArtifact::Pacman => apply_linux_pacman(staged, relaunch_gui),
         StagedArtifact::Rpm => apply_linux_rpm(staged, relaunch_gui),
-        _ => Err("unknown staged artifact kind from the daemon".to_owned()),
+        _ => Err(crate::t!("cli-system-update-unknown-kind")),
     };
     match result {
         Ok(()) => {
-            println!("yerd: update applied; Yerd is restarting");
+            println!(
+                "yerd: {}",
+                crate::t!("cli-system-update-applied-restarting")
+            );
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("yerd: update failed: {e}");
+            eprintln!("yerd: {}", crate::t!("cli-system-update-failed", error = e));
             if relaunch_gui {
                 let _ = relaunch_gui_app();
             }
@@ -283,22 +289,16 @@ fn preflight(kind: StagedArtifact, mode: Result<InstallMode, ReceiptError>) -> R
 /// mismatch means the CLI and the daemon belong to different installs.
 fn check_kind(kind: StagedArtifact, mode: InstallMode) -> Result<(), String> {
     match (kind, mode) {
-        (StagedArtifact::HeadlessTarGz, InstallMode::Package) => Err(
-            "this yerd belongs to a different install than the daemon (a headless install); \
-             run the headless install's `yerd update --yes` instead"
-                .to_owned(),
-        ),
+        (StagedArtifact::HeadlessTarGz, InstallMode::Package) => {
+            Err(crate::t!("cli-system-update-kind-headless-daemon"))
+        }
         (
             StagedArtifact::AppTarGz
             | StagedArtifact::Deb
             | StagedArtifact::Pacman
             | StagedArtifact::Rpm,
             InstallMode::Headless,
-        ) => Err(
-            "this yerd is a headless install but the daemon belongs to the desktop app; \
-             use the desktop app's updater instead"
-                .to_owned(),
-        ),
+        ) => Err(crate::t!("cli-system-update-kind-desktop-daemon")),
         _ => Ok(()),
     }
 }
@@ -333,11 +333,9 @@ fn ensure_package_location() -> Result<(), String> {
     if is_package_location(&exe) {
         Ok(())
     } else {
-        Err(format!(
-            "{} is not a package install (expected under /usr/bin); refusing to install a \
-             system package from here. If this is a headless install, reinstall it with the \
-             install script",
-            exe.display()
+        Err(crate::t!(
+            "cli-system-update-not-package-install",
+            path = exe.display().to_string()
         ))
     }
 }
@@ -390,7 +388,13 @@ fn restart_daemon() {
     if let Some(yerdd) = sibling_yerdd() {
         let ctl = yerd_service_ctl::ServiceCtl::new(yerdd);
         if let Err(e) = ctl.restart() {
-            eprintln!("yerd: daemon restart reported: {e} (it may auto-start)");
+            eprintln!(
+                "yerd: {}",
+                crate::t!(
+                    "cli-system-update-daemon-restart-reported",
+                    error = e.to_string()
+                )
+            );
         }
     }
 }
@@ -481,9 +485,9 @@ fn apply_macos(staged: &Path, relaunch_gui: bool, gui_owns_daemon: bool) -> Resu
         .to_path_buf();
 
     if !bundle.starts_with("/Applications/") {
-        return Err(format!(
-            "Yerd must be in /Applications to self-update (it is at {}); move it there first",
-            bundle.display()
+        return Err(crate::t!(
+            "cli-system-update-not-in-applications",
+            path = bundle.display().to_string()
         ));
     }
     let parent = bundle
@@ -491,10 +495,9 @@ fn apply_macos(staged: &Path, relaunch_gui: bool, gui_owns_daemon: bool) -> Resu
         .ok_or_else(|| "bundle has no parent dir".to_owned())?
         .to_path_buf();
     if !dir_is_writable(&parent) {
-        return Err(format!(
-            "{} is not writable by you; elevated self-update is not yet wired — \
-             reinstall from the .dmg",
-            parent.display()
+        return Err(crate::t!(
+            "cli-system-update-dir-not-writable",
+            path = parent.display().to_string()
         ));
     }
 
@@ -667,7 +670,7 @@ fn apply_linux(staged: &Path, relaunch_gui: bool) -> Result<(), String> {
         .status()
         .map_err(|e| format!("spawning pkexec: {e}"))?;
     if !status.success() {
-        return Err("privileged install (pkexec) failed or was cancelled".to_owned());
+        return Err(crate::t!("cli-system-update-pkexec-failed"));
     }
     restart_services(relaunch_gui);
     Ok(())
@@ -731,7 +734,7 @@ fn apply_linux_pacman(staged: &Path, relaunch_gui: bool) -> Result<(), String> {
         .status()
         .map_err(|e| format!("spawning pkexec: {e}"))?;
     if !status.success() {
-        return Err("privileged install (pkexec) failed or was cancelled".to_owned());
+        return Err(crate::t!("cli-system-update-pkexec-failed"));
     }
     restart_services(relaunch_gui);
     Ok(())
@@ -816,7 +819,7 @@ fn apply_linux_rpm(staged: &Path, relaunch_gui: bool) -> Result<(), String> {
         .status()
         .map_err(|e| format!("spawning pkexec: {e}"))?;
     if !status.success() {
-        return Err("privileged install (pkexec) failed or was cancelled".to_owned());
+        return Err(crate::t!("cli-system-update-pkexec-failed"));
     }
     restart_services(relaunch_gui);
     Ok(())
@@ -1196,25 +1199,28 @@ const UPDATE_LOCK: &str = "yerd-update.lock";
 fn finish_headless(result: Result<HeadlessRestart, String>) -> ExitCode {
     match result {
         Ok(HeadlessRestart::Restarted) => {
-            println!("yerd: update applied; the daemon restarted on the new version");
+            println!(
+                "yerd: {}",
+                crate::t!("cli-system-update-applied-daemon-restarted")
+            );
             ExitCode::SUCCESS
         }
         Ok(HeadlessRestart::NotRunning) => {
             println!(
-                "yerd: update applied; the daemon isn't running and will use the new version \
-                 when it next starts"
+                "yerd: {}",
+                crate::t!("cli-system-update-applied-daemon-stopped")
             );
             ExitCode::SUCCESS
         }
         Ok(HeadlessRestart::Failed(e)) => {
             eprintln!(
-                "yerd: the update is installed, but restarting the daemon failed: {e}. \
-                 Run `yerd restart daemon` to load the new version"
+                "yerd: {}",
+                crate::t!("cli-system-update-installed-restart-failed", error = e)
             );
             ExitCode::from(1)
         }
         Err(e) => {
-            eprintln!("yerd: update failed: {e}");
+            eprintln!("yerd: {}", crate::t!("cli-system-update-failed", error = e));
             ExitCode::from(1)
         }
     }
@@ -1249,10 +1255,10 @@ pub(crate) fn check_daemon_dir(
     if Path::new(daemon_dir) == own_dir {
         return Ok(());
     }
-    Err(format!(
-        "the running daemon is from {daemon_dir}, a different install than this yerd ({}); \
-         run that install's `yerd update --yes` instead. Nothing was changed",
-        own_dir.display()
+    Err(crate::t!(
+        "cli-system-update-daemon-dir-mismatch",
+        daemon_dir = daemon_dir,
+        own_dir = own_dir.display().to_string()
     ))
 }
 
@@ -1270,11 +1276,10 @@ fn check_registered_dir(registered: Option<&Path>, dir: &Path) -> Result<(), Str
     if same {
         Ok(())
     } else {
-        Err(format!(
-            "the daemon service runs {}, from a different install than this yerd ({}); run \
-             that install's `yerd update --yes` instead. Nothing was changed",
-            yerdd.display(),
-            dir.display()
+        Err(crate::t!(
+            "cli-system-update-service-dir-mismatch",
+            yerdd = yerdd.display().to_string(),
+            dir = dir.display().to_string()
         ))
     }
 }
@@ -1308,9 +1313,9 @@ fn lock_install_dir(dir: &Path) -> Result<std::fs::File, String> {
         .map_err(|e| format!("opening {}: {e}", path.display()))?;
     match file.try_lock_exclusive() {
         Ok(true) => Ok(file),
-        Ok(false) => Err(format!(
-            "another update of {} is in progress; nothing was changed",
-            dir.display()
+        Ok(false) => Err(crate::t!(
+            "cli-system-update-in-progress",
+            path = dir.display().to_string()
         )),
         Err(e) => Err(format!("locking {}: {e}", path.display())),
     }
@@ -1417,9 +1422,11 @@ fn restart_after_headless_swap(dir: &Path, had_port_cap: bool) -> HeadlessRestar
     };
     if had_port_cap {
         println!(
-            "yerd: the update reset the port capability on yerdd; to bind 80/443 again, run \
-             `sudo {0}/yerd elevate ports`, then `{0}/yerd restart daemon`",
-            dir.display()
+            "yerd: {}",
+            crate::t!(
+                "cli-system-update-port-capability-reset",
+                dir = dir.display().to_string()
+            )
         );
     }
     outcome
@@ -1446,11 +1453,7 @@ fn restart_after_headless_swap(_dir: &Path, _had_port_cap: bool) -> HeadlessRest
     }
     let before = match rt.block_on(crate::fetch_boot_id()) {
         Ok(Some(id)) => id,
-        Ok(None) => {
-            return HeadlessRestart::Failed(
-                "the daemon did not report a boot id, so the restart can't be confirmed".to_owned(),
-            )
-        }
+        Ok(None) => return HeadlessRestart::Failed(crate::t!("cli-system-update-no-boot-id")),
         Err(e) => return HeadlessRestart::Failed(format!("reading the daemon's boot id: {e}")),
     };
     match rt.block_on(crate::restart_and_await_boot_change(Some(before))) {

@@ -1,15 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   address,
-  BUCKET_NAME_HINT,
+  bucketNameHint,
   bucketNameError,
   bucketsFooter,
   formatBytes,
   isS3,
   isValidBucketName,
   objectsLabel,
-  S3_PURGE_LABEL,
+  s3PurgeLabel,
   s3Env,
   s3UninstallCopy,
   blocksDowngrade,
@@ -46,6 +46,7 @@ import {
   versionChoices,
   versionLabel,
 } from "./services";
+import { setLocale } from "@/i18n";
 import type { ServiceStatus, SiteEntry, StatusReport } from "@/ipc/types";
 
 function svc(overrides: Partial<ServiceStatus> = {}): ServiceStatus {
@@ -197,6 +198,17 @@ describe("status copy", () => {
     [svc({ ...s3, state: "stopped" }), 6, "stopped · :7070"],
   ])("statusLine %#", (s, count, expected) => {
     expect(statusLine(s, count)).toBe(expected);
+  });
+
+  describe("in French", () => {
+    afterEach(() => setLocale("en"));
+
+    it("renders the state word and counts with French plurals", () => {
+      setLocale("fr");
+      expect(statusLine(svc(), 0)).toBe("actif · :3308 · 0 base de données");
+      expect(statusLine(svc(), 2)).toBe("actif · :3308 · 2 bases de données");
+      expect(statusLine(svc({ state: "stopped" }), 2)).toBe("arrêté · :3308");
+    });
   });
 
   it.each([
@@ -522,7 +534,7 @@ describe("S3 helpers", () => {
   });
 
   it("states the naming rules in the hint", () => {
-    expect(BUCKET_NAME_HINT).toBe(
+    expect(bucketNameHint()).toBe(
       "3–63 characters: lowercase letters, digits, hyphens and dots. Starts and ends with a letter or digit.",
     );
   });
@@ -589,6 +601,6 @@ describe("S3 helpers", () => {
   });
 
   it("labels the purge checkbox", () => {
-    expect(S3_PURGE_LABEL).toBe("Also delete the stored buckets");
+    expect(s3PurgeLabel()).toBe("Also delete the stored buckets");
   });
 });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/composables/useToast";
@@ -29,6 +30,7 @@ import { CHIP_TONE, cn } from "@/lib/utils";
  */
 const props = defineProps<{ event: DumpEvent }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 const tags = computed<Tag[]>(() => {
@@ -52,7 +54,7 @@ async function openCaller(): Promise<void> {
   try {
     await openInEditor(file.value);
   } catch (e) {
-    toast.error("Couldn't open file", `${callerRel.value}: ${e instanceof Error ? e.message : String(e)}`);
+    toast.error(t("dumps.event.openFailed"), `${callerRel.value}: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -71,7 +73,7 @@ const BADGE = "ml-auto block h-[18px] min-w-0 truncate rounded bg-muted px-1.5 f
             v-if="openable"
             type="button"
             :class="cn(BADGE, 'transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring')"
-            :aria-label="`Open ${callerRel}`"
+            :aria-label="$t('dumps.event.open', { path: callerRel })"
             data-testid="dump-caller"
             @click="openCaller"
           >
@@ -80,7 +82,7 @@ const BADGE = "ml-auto block h-[18px] min-w-0 truncate rounded bg-muted px-1.5 f
           <span v-else :class="BADGE" data-testid="dump-caller">{{ caller }}</span>
         </TooltipTrigger>
         <TooltipContent side="top" class="max-w-sm font-mono text-[11px]">
-          {{ openable ? `${callerRel} — click to open` : callerRel }}
+          {{ openable ? $t('dumps.event.clickToOpen', { path: callerRel }) : callerRel }}
         </TooltipContent>
       </Tooltip>
     </div>

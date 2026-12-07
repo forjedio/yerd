@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Copy, Loader2, Lock, LockOpen } from "lucide-vue-next";
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import { useAutoScroll } from "@/composables/useAutoScroll";
 import { phaseStatus } from "@/composables/useCreateSiteJob";
@@ -28,21 +29,48 @@ const props = defineProps<{
   finishedAt: number | null;
 }>();
 
+const { t } = useI18n();
+
 const showLog = ref(true);
 const logBox = useAutoScroll(() => props.log.length);
 
 const latestLine = computed(() => props.log[props.log.length - 1] ?? "");
 
-/** Daemon phase names, worded for the list as drawn. */
+/**
+ * Daemon phase names, worded for the list as drawn. The names are wire tokens
+ * matched against the job's phase, so only their display is translated; a name
+ * this list doesn't know is shown as the daemon sent it.
+ */
 function label(p: string): string {
-  if (p === "Registering") return "Registering with Yerd";
-  if (p === "Done") return `Ready at ${props.openUrl}`;
-  return p;
+  switch (p) {
+    case "Starting":
+      return t("siteCreate.progress.phases.starting");
+    case "Preflight":
+      return t("siteCreate.progress.phases.preflight");
+    case "Provisioning database":
+      return t("siteCreate.progress.phases.provisioningDatabase");
+    case "Scaffolding":
+      return t("siteCreate.progress.phases.scaffolding");
+    case "Downloading WordPress":
+      return t("siteCreate.progress.phases.downloadingWordPress");
+    case "Configuring":
+      return t("siteCreate.progress.phases.configuring");
+    case "Installing":
+      return t("siteCreate.progress.phases.installing");
+    case "Migrating":
+      return t("siteCreate.progress.phases.migrating");
+    case "Registering":
+      return t("siteCreate.progress.phases.registering");
+    case "Done":
+      return t("siteCreate.progress.phases.readyAt", { url: props.openUrl });
+    default:
+      return p;
+  }
 }
 
 const took = computed(() =>
   props.startedAt !== null && props.finishedAt !== null
-    ? ` · took ${formatDuration(props.finishedAt - props.startedAt)}`
+    ? ` · ${t("siteCreate.progress.took", { duration: formatDuration(props.finishedAt - props.startedAt) })}`
     : "",
 );
 
@@ -58,7 +86,7 @@ async function copyUrl(): Promise<void> {
     >
       <Check class="size-5" aria-hidden="true" />
     </span>
-    <p class="mt-4 text-[17px] font-semibold">{{ domain }} is ready</p>
+    <p class="mt-4 text-[17px] font-semibold">{{ $t("siteCreate.progress.isReady", { domain }) }}</p>
     <div class="mt-3 flex h-8 max-w-full items-center gap-2 rounded-md border bg-background px-3">
       <Lock v-if="secure" class="size-3 shrink-0 text-success" aria-hidden="true" />
       <LockOpen v-else class="size-3 shrink-0 text-faint" aria-hidden="true" />
@@ -66,7 +94,7 @@ async function copyUrl(): Promise<void> {
       <button
         type="button"
         class="shrink-0 text-faint hover:text-foreground"
-        aria-label="Copy URL"
+        :aria-label="$t('siteCreate.progress.copyUrl')"
         @click="copyUrl"
       >
         <Copy class="size-3.5" />
@@ -93,12 +121,12 @@ async function copyUrl(): Promise<void> {
         <CheckCircle2
           v-if="phaseStatus(phases, phase, state, p) === 'done'"
           class="size-4 shrink-0 text-success"
-          aria-label="Done"
+          :aria-label="$t('siteCreate.progress.done')"
         />
         <Loader2
           v-else-if="phaseStatus(phases, phase, state, p) === 'active'"
           class="size-4 shrink-0 animate-spin text-brand"
-          aria-label="Running"
+          :aria-label="$t('siteCreate.progress.running')"
         />
         <Circle v-else class="size-4 shrink-0 text-faint" aria-hidden="true" />
         <div class="min-w-0">
@@ -122,7 +150,7 @@ async function copyUrl(): Promise<void> {
       </div>
     </div>
     <p v-if="phase && !phases.includes(phase) && state === 'running'" class="text-xs text-muted-foreground">
-      {{ phase }}…
+      {{ label(phase) }}…
     </p>
 
     <button
@@ -131,22 +159,22 @@ async function copyUrl(): Promise<void> {
       @click="showLog = !showLog"
     >
       <component :is="showLog ? ChevronDown : ChevronRight" class="size-3.5" />
-      {{ showLog ? "Hide log" : "Show log" }}
+      {{ showLog ? $t("siteCreate.progress.hideLog") : $t("siteCreate.progress.showLog") }}
     </button>
     <pre
       v-if="showLog"
       ref="logBox"
       class="h-40 overflow-y-auto whitespace-pre-wrap rounded-[10px] bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-200"
-    >{{ log.join("\n") || "Starting…" }}</pre>
+    >{{ log.join("\n") || $t("siteCreate.progress.starting") }}</pre>
 
     <div
       v-if="state === 'failed'"
       class="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
     >
-      {{ error || "Creation failed." }}
+      {{ error || $t("siteCreate.progress.failed") }}
     </div>
     <div v-else-if="state === 'cancelled'" class="rounded-lg border p-3 text-sm text-muted-foreground">
-      Cancelled.
+      {{ $t("siteCreate.progress.cancelled") }}
     </div>
   </div>
 </template>

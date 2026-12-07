@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{ToolComponent, ToolStatus};
 use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
@@ -258,11 +260,12 @@ pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let (os, arch) = current_os_arch().map_err(|_| ToolError::UnsupportedHost("rustup"))?;
-    let home = user_home()
-        .ok_or_else(|| ToolError::Io("cannot determine your home directory".to_owned()))?;
+    let home =
+        user_home().ok_or_else(|| ToolError::Io(tr!(lang, "daemon-tools-rustup-no-home")))?;
     let login = external::resolve_user_path().await;
     install_in(
         host_target(os, arch),
@@ -271,6 +274,7 @@ pub async fn install(
         dirs,
         dl,
         proxy_env,
+        lang,
         progress,
     )
     .await
@@ -278,6 +282,7 @@ pub async fn install(
 
 /// Injectable core of [`install`] once `home` and the login-shell `PATH` are
 /// known: locate and probe an existing rustup, then update or install.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn install_in(
     target: &str,
     home: &Path,
@@ -285,6 +290,7 @@ pub(crate) async fn install_in(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let data_bin = super::bin_dir(dirs);
@@ -297,7 +303,7 @@ pub(crate) async fn install_in(
     };
     match action_for(found) {
         RustupAction::Update(rustup) => {
-            update_toolchain(&rustup, Some(home), proxy_env, progress).await
+            update_toolchain(&rustup, Some(home), proxy_env, lang, progress).await
         }
         RustupAction::Init => {
             let path_env = child_path(login, std::env::var_os("PATH").as_deref());
@@ -308,6 +314,7 @@ pub(crate) async fn install_in(
                 dirs,
                 dl,
                 proxy_env,
+                lang,
                 progress,
             )
             .await
@@ -322,13 +329,15 @@ pub(crate) async fn update_toolchain(
     rustup: &Path,
     home: Option<&Path>,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     note(
         progress,
-        format!(
-            "Updating the stable Rust toolchain with {}…",
-            rustup.display()
+        tr!(
+            lang,
+            "daemon-tools-rustup-updating",
+            rustup = rustup.display().to_string()
         ),
     );
     let mut cmd = tokio::process::Command::new(rustup);
@@ -383,6 +392,7 @@ pub(crate) async fn latest(dl: &dyn Downloader) -> Result<String, ToolError> {
 
 /// Injectable core of [`install`]. The scratch dir `{cache}/rustup-init` is
 /// reset first (clearing what a cancelled run left) and always removed after.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn install_with(
     target: &str,
     home: &Path,
@@ -390,20 +400,25 @@ pub(crate) async fn install_with(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let scratch = dirs.cache.join(INIT_NAME);
     reset_dir(&scratch)?;
-    let result = download_and_run(target, home, path_env, &scratch, dl, proxy_env, progress).await;
+    let result = download_and_run(
+        target, home, path_env, &scratch, dl, proxy_env, lang, progress,
+    )
+    .await;
     let _ = std::fs::remove_dir_all(&scratch);
     result?;
     let rustup = cargo_bin_dir(home).join("rustup");
     if rustup.is_file() {
         Ok(())
     } else {
-        Err(ToolError::Io(format!(
-            "rustup-init finished but {} is missing",
-            rustup.display()
+        Err(ToolError::Io(tr!(
+            lang,
+            "daemon-tools-rustup-init-missing",
+            path = rustup.display().to_string()
         )))
     }
 }
@@ -417,6 +432,7 @@ fn reset_dir(dir: &Path) -> Result<(), ToolError> {
     std::fs::create_dir_all(dir).map_err(|e| ToolError::Io(format!("{}: {e}", dir.display())))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn download_and_run(
     target: &str,
     home: &Path,
@@ -424,9 +440,10 @@ async fn download_and_run(
     scratch: &Path,
     dl: &dyn Downloader,
     proxy_env: &yerd_core::network::ChildEnvPlan,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
-    note(progress, "Downloading rustup-init…");
+    note(progress, tr!(lang, "daemon-tools-rustup-downloading-init"));
     let url = format!("{DIST_BASE}/{target}/{INIT_NAME}");
     let sums = dl
         .download(&format!("{url}.sha256"))
@@ -437,13 +454,13 @@ async fn download_and_run(
         .await
         .map_err(|e| ToolError::Download(format!("{INIT_NAME}: {e}")))?;
 
-    note(progress, "Verifying…");
+    note(progress, tr!(lang, "daemon-tools-rustup-verifying"));
     let want = sha_for_asset(&String::from_utf8_lossy(&sums), "./rustup-init")
         .ok_or_else(|| ToolError::Sha256Mismatch("no checksum for rustup-init".to_owned()))?;
     verify_sha256(&bytes, &want, INIT_NAME)?;
     write_executable(scratch, INIT_NAME, &bytes)?;
 
-    note(progress, "Running rustup-init (stable, default profile)…");
+    note(progress, tr!(lang, "daemon-tools-rustup-running-init"));
     let mut cmd = tokio::process::Command::new(scratch.join(INIT_NAME));
     cmd.args(INIT_ARGS)
         .current_dir(home)
@@ -849,6 +866,7 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
             &dirs,
             &dl,
             &proxy_env,
+            yerd_core::Language::En,
             Some(&tx),
         )
         .await;
@@ -1036,9 +1054,15 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
         let rustup = cargo_bin_dir(&home).join("rustup");
         executable(&rustup, &recording_rustup(&log, 0));
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        update_toolchain(&rustup, Some(&home), &proxy_plan(), Some(&tx))
-            .await
-            .unwrap();
+        update_toolchain(
+            &rustup,
+            Some(&home),
+            &proxy_plan(),
+            yerd_core::Language::En,
+            Some(&tx),
+        )
+        .await
+        .unwrap();
         drop(tx);
         let lines = collect(rx).await;
         let read = |name: &str| std::fs::read_to_string(log.join(name)).unwrap();
@@ -1067,7 +1091,14 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
         let rustup = tmp.path().join("bin").join("rustup");
         executable(&rustup, &recording_rustup(&log, 1));
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        let result = update_toolchain(&rustup, None, &proxy_plan(), Some(&tx)).await;
+        let result = update_toolchain(
+            &rustup,
+            None,
+            &proxy_plan(),
+            yerd_core::Language::En,
+            Some(&tx),
+        )
+        .await;
         drop(tx);
         assert!(matches!(result, Err(ToolError::Download(_))), "{result:?}");
         let lines = collect(rx).await;
@@ -1099,6 +1130,7 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
             &dirs,
             &crate::test_support::UrlDl::default(),
             &proxy_plan(),
+            yerd_core::Language::En,
             None,
         )
         .await
@@ -1129,6 +1161,7 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
             &dirs,
             &crate::test_support::UrlDl::default(),
             &proxy_plan(),
+            yerd_core::Language::En,
             None,
         )
         .await;

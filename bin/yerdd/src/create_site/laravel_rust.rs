@@ -23,6 +23,8 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 use yerd_core::laravel_rust as lr;
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_services::{database, ServiceDefinition, ServiceRegistry};
 
 use yerd_ipc::{CreateSiteSpec, LaravelRustDatabase, LaravelRustOptions};
@@ -91,19 +93,19 @@ enum RustProbe {
 }
 
 /// The Rust floor check on a probed `rustc`.
-fn check_rust(probe: &RustProbe) -> Result<(), String> {
+fn check_rust(lang: Language, probe: &RustProbe) -> Result<(), String> {
     match probe {
-        RustProbe::Missing => Err(
-            "Rust isn't installed: install rustup from Tooling or run `yerd install tool rustup`"
-                .to_owned(),
-        ),
-        RustProbe::Broken(detail) => Err(format!(
-            "rustc didn't run ({detail}): set up the stable toolchain with the rustup row in Tooling or `yerd install tool rustup`, or install the toolchain it names"
+        RustProbe::Missing => Err(tr!(lang, "daemon-create-rust-missing")),
+        RustProbe::Broken(detail) => Err(tr!(
+            lang,
+            "daemon-create-rustc-broken",
+            detail = detail.as_str()
         )),
-        RustProbe::Found(v) if !lr::rust_version_supported(v) => Err(format!(
-            "Laravel Rust needs Rust {}.{} or newer (found {v}): update it with Update on the rustup row in Tooling, or run `yerd install tool rustup`; if your default toolchain is pinned, then run `rustup default stable`",
-            lr::MIN_RUST.0,
-            lr::MIN_RUST.1
+        RustProbe::Found(v) if !lr::rust_version_supported(v) => Err(tr!(
+            lang,
+            "daemon-create-rust-too-old",
+            min = format!("{}.{}", lr::MIN_RUST.0, lr::MIN_RUST.1),
+            found = v.as_str()
         )),
         RustProbe::Found(_) => Ok(()),
     }
@@ -163,7 +165,12 @@ pub(super) async fn run(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => {
             drop_created(db.as_ref(), state).await;
-            return Outcome::Failed(format!("{} is no longer empty: {e}", project_dir.display()));
+            return Outcome::Failed(tr!(
+                state.lang(),
+                "daemon-create-dir-no-longer-empty",
+                path = project_dir.display().to_string(),
+                error = e.to_string()
+            ));
         }
     }
 
@@ -198,6 +205,7 @@ pub(super) async fn register_app(
     state: &Arc<DaemonState>,
 ) -> Outcome {
     state.jobs.set_phase(id, "Registering").await;
+    let lang = state.lang();
     let default_php = state.config.lock().await.php.default;
     let register_spec = CreateSiteSpec {
         php: default_php,
@@ -207,7 +215,7 @@ pub(super) async fn register_app(
         super::registration::register(name, &spec.parent_dir, project_dir, &register_spec, state)
             .await
     {
-        return Outcome::Failed(format!("scaffolded, but registration failed: {msg}"));
+        return Outcome::Failed(tr!(lang, "daemon-create-registration-failed", error = msg));
     }
     let site = state.router.read().await.get(name).cloned();
     if let Some(site) = site {
@@ -215,13 +223,19 @@ pub(super) async fn register_app(
             tracing::warn!(site = %name, "couldn't sync APP_URL for a new {label} site");
             state
                 .jobs
-                .push_log(id, "warning: couldn't set APP_URL in .env".to_owned())
+                .push_log(
+                    id,
+                    format!("warning: {}", tr!(lang, "daemon-create-app-url-failed")),
+                )
                 .await;
         }
     }
     let tld = state.config.lock().await.tld.as_str().to_owned();
     let url = crate::public_url::browser_url(state, &format!("{name}.{tld}"), spec.secure).await;
-    state.jobs.push_log(id, format!("serving {url}")).await;
+    state
+        .jobs
+        .push_log(id, tr!(lang, "daemon-create-serving", url = url))
+        .await;
     Outcome::Succeeded
 }
 
@@ -235,14 +249,15 @@ async fn preflight(
     job_dir: &Path,
     state: &Arc<DaemonState>,
 ) -> Result<OsString, String> {
+    let lang = state.lang();
     if let Some(message) = lr::app_name_error(name) {
         return Err(message);
     }
     if state.router.read().await.get(name).is_some() {
-        return Err(format!("a site named \"{name}\" already exists"));
+        return Err(tr!(lang, "daemon-create-site-exists", name = name));
     }
-    super::check_target_dir(project_dir)?;
-    super::probe_writable(&spec.parent_dir)?;
+    super::check_target_dir(lang, project_dir)?;
+    super::probe_writable(lang, &spec.parent_dir)?;
 
     let user_dirs = tools::external::resolve_user_path()
         .await
@@ -250,7 +265,7 @@ async fn preflight(
     let data_bin = tools::bin_dir(&state.dirs);
     let dirs = rust_first(tools::rustup::cargo_bin_if_present(), user_dirs.clone());
     let path_env = super::composed_path(&job_dir.join("bin"), None, &data_bin, &dirs, None);
-    check_rust(&rustc_version(&path_env, &spec.parent_dir).await)?;
+    check_rust(lang, &rustc_version(&path_env, &spec.parent_dir).await)?;
     super::ensure_tool(id, Tool::Node, &user_dirs, state).await?;
     Ok(path_env)
 }
@@ -300,12 +315,20 @@ pub(super) async fn provision(
     cancel_rx: &watch::Receiver<bool>,
 ) -> Result<Provisioned, Outcome> {
     state.jobs.set_phase(id, "Provisioning database").await;
+    let lang = state.lang();
     let db_name = wordpress::derive_db_name(name);
     if let Err(e) = database::validate_db_name(&db_name) {
-        return Err(Outcome::Failed(format!("invalid database name: {e}")));
+        return Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-invalid-db-name",
+            error = e.to_string()
+        )));
     }
     let Some(def) = ServiceRegistry::builtin().get(service) else {
-        return Err(Outcome::Failed("unknown database engine".to_owned()));
+        return Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-unknown-db-engine"
+        )));
     };
     wordpress::ensure_database_engine(id, &def, state)
         .await
@@ -316,7 +339,13 @@ pub(super) async fn provision(
     match crate::db_admin::create(def.id(), &db_name, state).await {
         yerd_ipc::Response::Ok => {}
         yerd_ipc::Response::Error { message, .. } => return Err(Outcome::Failed(message)),
-        other => return Err(Outcome::Failed(format!("unexpected response: {other:?}"))),
+        other => {
+            return Err(Outcome::Failed(tr!(
+                lang,
+                "daemon-create-unexpected-response",
+                response = format!("{other:?}")
+            )))
+        }
     }
     let port = wordpress::service_port(&def, state).await;
     let db = Provisioned {
@@ -370,15 +399,11 @@ impl Build<'_> {
         cancel_rx: &mut watch::Receiver<bool>,
     ) -> Result<(), Outcome> {
         let jobs = &state.jobs;
+        let lang = state.lang();
         jobs.push_log(self.id, format!("$ laravel new {} --rust", self.name))
             .await;
-        jobs.push_log(
-            self.id,
-            "The starter download, npm install and first compile run silently and can take a few \
-             minutes."
-                .to_owned(),
-        )
-        .await;
+        jobs.push_log(self.id, tr!(lang, "daemon-create-starter-slow"))
+            .await;
         let new = self.cli_command(&["new", self.name, "--rust"], self.parent_dir);
         match super::run_command_streamed(
             self.id,
@@ -393,13 +418,18 @@ impl Build<'_> {
         {
             StreamedOutcome::Ok if self.project_dir.join("Cargo.toml").is_file() => {}
             StreamedOutcome::Ok => {
-                return Err(Outcome::Failed(
-                    "laravel new failed: see the log".to_owned(),
-                ))
+                return Err(Outcome::Failed(tr!(
+                    lang,
+                    "daemon-create-step-failed",
+                    step = "laravel new"
+                )))
             }
             StreamedOutcome::Failed(msg) => {
-                return Err(Outcome::Failed(format!(
-                    "laravel new failed ({msg}): see the log"
+                return Err(Outcome::Failed(tr!(
+                    lang,
+                    "daemon-create-step-failed-detail",
+                    step = "laravel new",
+                    error = msg
                 )))
             }
             StreamedOutcome::Cancelled => return Err(Outcome::Cancelled),
@@ -424,8 +454,11 @@ impl Build<'_> {
         .await
         {
             StreamedOutcome::Ok => Ok(()),
-            StreamedOutcome::Failed(msg) => Err(Outcome::Failed(format!(
-                "laravel migrate failed ({msg}): see the log"
+            StreamedOutcome::Failed(msg) => Err(Outcome::Failed(tr!(
+                lang,
+                "daemon-create-step-failed-detail",
+                step = "laravel migrate",
+                error = msg
             ))),
             StreamedOutcome::Cancelled => Err(Outcome::Cancelled),
         }
@@ -445,8 +478,13 @@ impl Build<'_> {
         let cargo_path = self.project_dir.join("Cargo.toml");
         let cargo = std::fs::read_to_string(&cargo_path)
             .map_err(|e| format!("{}: {e}", cargo_path.display()))?;
-        let cargo = lr::set_database_feature(&cargo, engine.feature)
-            .ok_or_else(|| "unexpected Cargo.toml in the starter app".to_owned())?;
+        let cargo = lr::set_database_feature(&cargo, engine.feature).ok_or_else(|| {
+            tr!(
+                state.lang(),
+                "daemon-create-unexpected-starter-file",
+                file = "Cargo.toml"
+            )
+        })?;
         std::fs::write(&cargo_path, cargo).map_err(|e| format!("{}: {e}", cargo_path.display()))?;
 
         let (port, db_name) = self.db.map_or((0, ""), |db| (db.port, db.name.as_str()));
@@ -543,16 +581,20 @@ mod tests {
 
     #[test]
     fn check_rust_cases() {
-        assert!(check_rust(&RustProbe::Found("1.99.0".into())).is_ok());
-        assert!(check_rust(&RustProbe::Found("1.100.1".into())).is_ok());
-        let old = check_rust(&RustProbe::Found("1.95.0".into())).unwrap_err();
+        assert!(check_rust(Language::En, &RustProbe::Found("1.99.0".into())).is_ok());
+        assert!(check_rust(Language::En, &RustProbe::Found("1.100.1".into())).is_ok());
+        let old = check_rust(Language::En, &RustProbe::Found("1.95.0".into())).unwrap_err();
         assert!(old.contains("found 1.95.0"), "{old}");
         assert!(old.contains("Update on the rustup row in Tooling"), "{old}");
         assert!(old.contains("yerd install tool rustup"), "{old}");
         assert!(old.contains("rustup default stable"), "{old}");
-        let missing = check_rust(&RustProbe::Missing).unwrap_err();
+        let missing = check_rust(Language::En, &RustProbe::Missing).unwrap_err();
         assert!(missing.contains("Rust isn't installed"), "{missing}");
-        let broken = check_rust(&RustProbe::Broken("no default toolchain".into())).unwrap_err();
+        let broken = check_rust(
+            Language::En,
+            &RustProbe::Broken("no default toolchain".into()),
+        )
+        .unwrap_err();
         assert!(
             broken.contains("rustc didn't run (no default toolchain)"),
             "{broken}"

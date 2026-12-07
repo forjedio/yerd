@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
-import type { Command } from "@/lib/shortcuts/registry";
+import { commandTitle, groupLabel, type Command } from "@/lib/shortcuts/registry";
 
 const props = defineProps<{
   open: boolean;
@@ -24,7 +24,7 @@ const KNOWN_GROUPS = ["Go to", "General", "Actions", "Sites"];
 const groups = computed(() => {
   const q = query.value.trim().toLowerCase();
   const items = props.commands.filter(
-    (c) => c.inPalette && (!q || c.title.toLowerCase().includes(q)),
+    (c) => c.inPalette && (!q || commandTitle(c).toLowerCase().includes(q)),
   );
   const by = new Map<string, Command[]>();
   for (const c of items) {
@@ -102,14 +102,14 @@ function onKey(e: KeyboardEvent): void {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        :aria-label="$t('palette.label')"
         class="relative z-10 flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-background shadow-lg animate-fade-in"
       >
         <input
           ref="input"
           v-model="query"
           type="text"
-          placeholder="Type a command or page…"
+          :placeholder="$t('palette.placeholder')"
           class="w-full shrink-0 border-b bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted-foreground"
           @keydown="onKey"
         />
@@ -118,7 +118,7 @@ function onKey(e: KeyboardEvent): void {
             <p
               class="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70"
             >
-              {{ group.title }}
+              {{ groupLabel(group.title) }}
             </p>
             <ul>
               <li
@@ -132,7 +132,7 @@ function onKey(e: KeyboardEvent): void {
                 @click="choose(cmd)"
                 @mousemove="selected = flat.indexOf(cmd)"
               >
-                <span>{{ cmd.title }}</span>
+                <span>{{ commandTitle(cmd) }}</span>
                 <span
                   v-if="cmd.chord"
                   class="ml-4 shrink-0 text-xs text-muted-foreground"
@@ -146,7 +146,7 @@ function onKey(e: KeyboardEvent): void {
             v-if="flat.length === 0"
             class="px-3 py-2 text-sm text-muted-foreground"
           >
-            No matching commands
+            {{ $t("palette.empty") }}
           </p>
         </div>
       </div>

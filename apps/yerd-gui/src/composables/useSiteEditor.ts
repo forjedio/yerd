@@ -1,6 +1,7 @@
 import { computed, ref, watch } from "vue";
 
 import { loadIdes, useIdes } from "@/composables/useIdes";
+import { t } from "@/i18n";
 import { useToast } from "@/composables/useToast";
 import {
   getPreferredIde,
@@ -11,7 +12,7 @@ import {
   setSiteIdeOverride,
 } from "@/ipc/client";
 import type { SiteEntry } from "@/ipc/types";
-import { resolveIde, SYSTEM_LABEL } from "@/lib/ideChoice";
+import { resolveIde, systemLabel } from "@/lib/ideChoice";
 
 /**
  * The per-site editor choice the Sites inspector shows: the global preference,
@@ -38,17 +39,19 @@ export function useSiteEditor(site: () => SiteEntry | null) {
 
   const editorTooltip = computed(() =>
     editorChoice.value.kind === "system"
-      ? "Open the site folder"
-      : `Open the site folder in ${editorChoice.value.label}`,
+      ? t("sites.editor.openFolder")
+      : t("sites.editor.openFolderIn", { editor: editorChoice.value.label }),
   );
 
   const ideOptions = computed(() => [
     {
       value: "default",
-      label: `Use default (${resolveIde(null, globalIde.value, installedIdes.value).label})`,
+      label: t("sites.editor.useDefault", {
+        editor: resolveIde(null, globalIde.value, installedIdes.value).label,
+      }),
     },
     ...installedIdes.value.map((ide) => ({ value: ide.id, label: ide.label })),
-    { value: "system", label: SYSTEM_LABEL },
+    { value: "system", label: systemLabel() },
   ]);
 
   /** An override naming an editor that isn't installed here shows as the
@@ -72,7 +75,7 @@ export function useSiteEditor(site: () => SiteEntry | null) {
       if (requestId !== editorPreferenceRequestId) return;
       globalIde.value = null;
       siteIdeOverride.value = null;
-      toast.error("Couldn't load the editor preference", (error as IpcError).message);
+      toast.error(t("sites.editor.loadFailed"), (error as IpcError).message);
     }
   }
 
@@ -91,7 +94,7 @@ export function useSiteEditor(site: () => SiteEntry | null) {
       if (requestId === editorPreferenceRequestId && site()?.name === target.name) {
         siteIdeOverride.value = previous;
       }
-      toast.error("Couldn't change the editor", (error as IpcError).message);
+      toast.error(t("sites.editor.changeFailed"), (error as IpcError).message);
     }
   }
 
@@ -104,7 +107,7 @@ export function useSiteEditor(site: () => SiteEntry | null) {
         await openInIde(target.name, choice.id);
       }
     } catch (error) {
-      toast.error("Couldn't open the site folder", (error as IpcError).message);
+      toast.error(t("sites.editor.openFailed"), (error as IpcError).message);
     }
   }
 
@@ -153,6 +156,6 @@ export async function openSiteInEditor(siteName: string): Promise<void> {
     if (choice.kind === "system") await openInSystemDefault(siteName);
     else await openInIde(siteName, choice.id);
   } catch (error) {
-    toast.error("Couldn't open the site folder", (error as IpcError).message);
+    toast.error(t("sites.editor.openFailed"), (error as IpcError).message);
   }
 }

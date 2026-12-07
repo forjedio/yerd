@@ -1,7 +1,9 @@
 import { computed, reactive } from "vue";
 
+import { t } from "@/i18n";
 import {
   APP_NAME,
+  capitalise,
   LARAVEL_RUST_DATABASE_LABELS,
   PHASES,
 } from "@/composables/useLaravelRustStarter";
@@ -47,18 +49,22 @@ export function useLaravelGoStarter(basics: SiteBasicsForm, ctx: StarterContext)
 
   const go = computed(() => prereqs.tools.find((t) => t.id === "go"));
   const goReady = computed(() => {
-    const t = go.value;
-    if (!t) return false;
-    return t.installed ? goMeetsMinimum(t.version) : !!t.external;
+    const tool = go.value;
+    if (!tool) return false;
+    return tool.installed ? goMeetsMinimum(tool.version) : !!tool.external;
   });
   const goNeedsUpdate = computed(() => !!go.value?.installed && !goReady.value);
 
   const goSub = computed(() => {
-    const t = go.value;
-    if (!t || goReady.value) return "Go 1.27+";
-    if (t.installed) return `Go ${t.version ?? "(version unknown)"} installed, needs 1.27 or newer`;
-    if (foundButUnusable(t)) {
-      return `Go ${t.external_version ?? "(version unknown)"} installed, needs 1.27 or newer`;
+    const tool = go.value;
+    if (!tool || goReady.value) return "Go 1.27+";
+    if (tool.installed) {
+      return t("siteCreate.go.old", { version: tool.version ?? t("siteCreate.go.versionUnknown") });
+    }
+    if (foundButUnusable(tool)) {
+      return t("siteCreate.go.old", {
+        version: tool.external_version ?? t("siteCreate.go.versionUnknown"),
+      });
     }
     return "Go 1.27+";
   });
@@ -66,7 +72,7 @@ export function useLaravelGoStarter(basics: SiteBasicsForm, ctx: StarterContext)
   async function installGo(): Promise<boolean> {
     const ok = await prereqs.installTool(
       "go",
-      goNeedsUpdate.value ? "Couldn't update Go" : undefined,
+      goNeedsUpdate.value ? t("siteCreate.go.updateFailed") : undefined,
     );
     return ok && goReady.value;
   }
@@ -76,16 +82,14 @@ export function useLaravelGoStarter(basics: SiteBasicsForm, ctx: StarterContext)
   const cliOk = computed(() => !cli.value?.installed || laravelCliAtLeast050(cli.value.version));
 
   const cliSub = computed(() => {
-    const t = cli.value;
-    if (!t?.installed) return "Laravel CLI 0.5+ · downloaded on first use";
-    const version = t.version ?? "(version unknown)";
-    return cliOk.value
-      ? `Laravel CLI ${version}`
-      : `Laravel CLI ${version} installed, needs 0.5.0 or newer`;
+    const tool = cli.value;
+    if (!tool?.installed) return t("siteCreate.go.cliFirstUse");
+    const version = tool.version ?? t("siteCreate.go.versionUnknown");
+    return cliOk.value ? `Laravel CLI ${version}` : t("siteCreate.go.cliOld", { version });
   });
 
   async function updateCli(): Promise<boolean> {
-    const ok = await prereqs.installTool("laravel-cli", "Couldn't update the Laravel CLI");
+    const ok = await prereqs.installTool("laravel-cli", t("siteCreate.go.cliUpdateFailed"));
     return ok && cliOk.value;
   }
 
@@ -98,18 +102,18 @@ export function useLaravelGoStarter(basics: SiteBasicsForm, ctx: StarterContext)
       sub: goSub.value,
       ok: goReady.value,
       install: installGo,
-      actionLabel: goNeedsUpdate.value ? "Update Go" : "Install Go",
-      busyLabel: goNeedsUpdate.value ? "Updating" : undefined,
+      actionLabel: goNeedsUpdate.value ? t("siteCreate.go.update") : t("siteCreate.go.install"),
+      busyLabel: goNeedsUpdate.value ? t("siteCreate.app.updating") : undefined,
     },
     {
       id: "laravel-cli",
       label: "Laravel CLI",
       sub: cliSub.value,
       ok: cliOk.value,
-      okLabel: cli.value?.installed ? undefined : "Ready",
+      okLabel: cli.value?.installed ? undefined : t("siteCreate.go.cliReady"),
       install: updateCli,
-      actionLabel: "Update Laravel CLI",
-      busyLabel: "Updating",
+      actionLabel: t("siteCreate.go.cliUpdate"),
+      busyLabel: t("siteCreate.app.updating"),
     },
   ]);
 
@@ -134,13 +138,14 @@ export function useLaravelGoStarter(basics: SiteBasicsForm, ctx: StarterContext)
   ]);
 
   const note = computed(() =>
-    [
-      prereqs.available("node") ? null : "Installs Node",
-      cli.value?.installed ? null : "downloads the Laravel CLI on first use",
-    ]
-      .filter((p): p is string => p !== null)
-      .join(", ")
-      .replace(/^d/, "D"),
+    capitalise(
+      [
+        prereqs.available("node") ? null : t("siteCreate.app.installsNode"),
+        cli.value?.installed ? null : t("siteCreate.app.downloadsCli"),
+      ]
+        .filter((p): p is string => p !== null)
+        .join(", "),
+    ),
   );
 
   function buildSpec(): CreateSiteSpec {
@@ -172,7 +177,9 @@ export function useLaravelGoStarter(basics: SiteBasicsForm, ctx: StarterContext)
     phpHint: () => "",
     noPhpText: "",
     prereqRows,
-    prereqSummary: "Creating a Laravel Go site needs Go 1.27 or newer.",
+    get prereqSummary() {
+      return t("siteCreate.go.summary");
+    },
     ready,
     installAll,
     optionsValid,

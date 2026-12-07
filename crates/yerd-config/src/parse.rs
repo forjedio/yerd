@@ -97,6 +97,10 @@ struct Wire {
     // v18: bootstrap endpoint port. `default` is mandatory for the same reason.
     #[serde(default = "default_lan_setup_port")]
     lan_setup_port: u16,
+    // v39: the UI language. Absent until the daemon seeds it, and absent in
+    // v38 and earlier, so it defaults to `None`.
+    #[serde(default)]
+    language: Option<yerd_core::Language>,
     #[serde(default)]
     ports: PortsWire,
     #[serde(default)]
@@ -933,6 +937,7 @@ impl TryFrom<Wire> for Config {
             mcp_enabled: w.mcp_enabled,
             lan_enabled: w.lan_enabled,
             lan_setup_port: w.lan_setup_port,
+            language: w.language,
             ports,
             php,
             node: crate::NodeSection {
@@ -2006,7 +2011,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 38,
+                current: 39,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

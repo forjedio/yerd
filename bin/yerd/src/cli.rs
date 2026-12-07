@@ -265,7 +265,7 @@ pub enum Command {
     Unelevate {
         /// Which privilege to revert; omit to revert all.
         #[command(subcommand)]
-        target: Option<ElevateTarget>,
+        target: Option<UnelevateTarget>,
     },
     /// Add or remove yerd's shim directory (`php`, `composer`, …) from your
     /// shell's PATH. Local - does not talk to the daemon.
@@ -352,6 +352,13 @@ pub enum Command {
         /// What to do.
         #[command(subcommand)]
         action: LanAction,
+    },
+    /// Show or set the interface language of the CLI and the desktop app.
+    /// Without an argument, prints the current language.
+    Language {
+        /// The language to switch to.
+        #[arg(value_enum)]
+        language: Option<LanguageArg>,
     },
     /// Mint a one-time bootstrap command to provision another device (installs
     /// Yerd's CA and points its `.test` resolver here). Requires LAN mode on.
@@ -560,6 +567,29 @@ pub enum LanAction {
     /// Show LAN exposure state: configured vs effective, the LAN IP, and the
     /// next privileged step if any.
     Status,
+}
+
+/// A language `yerd language` can switch to.
+#[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguageArg {
+    /// English.
+    En,
+    /// French.
+    Fr,
+    /// Spanish.
+    Es,
+}
+
+impl LanguageArg {
+    /// The domain language this argument names.
+    #[must_use]
+    pub fn language(self) -> yerd_core::Language {
+        match self {
+            Self::En => yerd_core::Language::En,
+            Self::Fr => yerd_core::Language::Fr,
+            Self::Es => yerd_core::Language::Es,
+        }
+    }
 }
 
 /// A tool `yerd exec` can run under a project's selected PHP or Node version.
@@ -1614,6 +1644,31 @@ pub enum ElevateTarget {
     /// (macOS only; on Linux this reuses the `ports` setcap grant). Run after
     /// `yerd lan enable`.
     Lan,
+}
+
+/// A single privilege `yerd unelevate` reverts. Mirrors [`ElevateTarget`]
+/// variant for variant, with help that describes the undo.
+#[derive(clap::Subcommand, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnelevateTarget {
+    /// Remove the local CA from the system trust store.
+    Trust,
+    /// Stop routing `*.<tld>` to Yerd's DNS server.
+    Resolver,
+    /// Remove access to ports 80/443.
+    Ports,
+    /// Uninstall the macOS LAN port forwarder.
+    Lan,
+}
+
+impl From<UnelevateTarget> for ElevateTarget {
+    fn from(target: UnelevateTarget) -> Self {
+        match target {
+            UnelevateTarget::Trust => Self::Trust,
+            UnelevateTarget::Resolver => Self::Resolver,
+            UnelevateTarget::Ports => Self::Ports,
+            UnelevateTarget::Lan => Self::Lan,
+        }
+    }
 }
 
 /// Node version management.

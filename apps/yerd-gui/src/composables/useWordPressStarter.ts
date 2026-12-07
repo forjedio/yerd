@@ -1,5 +1,6 @@
 import { computed, reactive, ref, watch } from "vue";
 
+import { t } from "@/i18n";
 import type { SiteBasicsForm } from "@/composables/useSiteBasics";
 import { preferredPhp, type StarterContext, type StarterModel } from "@/composables/useSiteStarters";
 import type { PrereqRow } from "@/composables/useToolPrereqs";
@@ -136,19 +137,25 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
   const ready = computed(() => !noPhp.value && !needsComposer.value && !needsWpCli.value);
 
   function installPhp(): Promise<boolean> {
-    return prereqs.installPhp(() => true, "No installable PHP versions were found.");
+    return prereqs.installPhp(() => true, t("siteCreate.php.noneAny"));
   }
 
   /** Composer is listed only while WP-CLI still has to be built; once WP-CLI is
    *  present, "Installed" would claim something that wasn't checked. */
   const prereqRows = computed<PrereqRow[]>(() => [
-    { id: "php", label: "PHP", sub: "Runtime", ok: !noPhp.value, install: installPhp },
+    {
+      id: "php",
+      label: "PHP",
+      sub: t("siteCreate.php.runtime"),
+      ok: !noPhp.value,
+      install: installPhp,
+    },
     ...(needsWpCli.value
       ? [
           {
             id: "composer",
             label: "Composer",
-            sub: "Builds WP-CLI",
+            sub: t("siteCreate.wordpress.buildsWpCli"),
             ok: !needsComposer.value,
             install: () => prereqs.installTool("composer"),
           },
@@ -157,12 +164,12 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
     {
       id: "wp-cli",
       label: "WP-CLI",
-      sub: "wp command",
+      sub: t("siteCreate.wordpress.wpCommand"),
       ok: !needsWpCli.value,
       install: () => prereqs.installTool("wp-cli"),
       blockedReason: managedComposer.value
         ? undefined
-        : "Yerd's own Composer is required to build WP-CLI",
+        : t("siteCreate.wordpress.wpCliBlocked"),
     },
   ]);
 
@@ -218,12 +225,12 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
     const s = selectedEngineStatus.value;
     if (!s) return "";
     if (s.installed_versions.length === 0) {
-      return `No ${s.display_name} found - Yerd will install and start it as part of creating this site.`;
+      return t("siteCreate.wordpress.engineMissing", { engine: s.display_name });
     }
     if (s.state !== "running") {
-      return `${s.display_name} is installed but not running - Yerd will start it as part of creating this site.`;
+      return t("siteCreate.wordpress.engineStopped", { engine: s.display_name });
     }
-    return `${s.display_name} is running and ready.`;
+    return t("siteCreate.wordpress.engineRunning", { engine: s.display_name });
   });
 
   /** Core releases from the daemon-cached `meta/wordpress-versions.json` (see `wordpress_versions.rs`). */
@@ -251,7 +258,7 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
    *  exact release; a bare branch resolves to its unpatched original), labelled
    *  by the friendlier branch name. */
   const versionOptions = computed(() => [
-    { value: "", label: "Latest" },
+    { value: "", label: t("siteCreate.wordpress.latest") },
     ...compatibleVersions.value.map((v) => ({ value: v.latest, label: v.branch })),
   ]);
 
@@ -292,7 +299,7 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
 
   const doneSummary = computed(() =>
     [
-      `WordPress ${form.coreVersion || "latest"}`,
+      `WordPress ${form.coreVersion || t("siteCreate.wordpress.latestLower")}`,
       form.locale,
       ENGINE_LABELS[form.dbEngine],
       `PHP ${basics.php}`,
@@ -324,14 +331,16 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
     phases: PHASES,
     supportsPhp: () => true,
     preferredPhp: () => preferredPhp(ctx.phpVersions(), ctx.defaultPhp(), () => true),
-    phpLabel: (v) => (isLegacyVersion(v) ? `${v} (legacy)` : v),
+    phpLabel: (v) => (isLegacyVersion(v) ? t("siteCreate.php.legacy", { version: v }) : v),
     phpHint: (php) =>
-      php && isLegacyVersion(php)
-        ? "Out of support: no dumps or coverage, and it can't be your default."
-        : "The version this site runs on.",
-    noPhpText: "No PHP installed.",
+      php && isLegacyVersion(php) ? t("siteCreate.php.hintLegacy") : t("siteCreate.php.hint"),
+    get noPhpText() {
+      return t("siteCreate.php.noneInstalled");
+    },
     prereqRows,
-    prereqSummary: "Creating a WordPress site needs PHP and WP-CLI (which Yerd's own Composer builds).",
+    get prereqSummary() {
+      return t("siteCreate.wordpress.summary");
+    },
     ready,
     installAll,
     optionsValid: computed(() => wordpressValid.value && dbNameValid.value),
@@ -340,8 +349,7 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
     reset,
   };
 
-  return {
-    ...model,
+  return Object.assign(model, {
     form,
     emailValid,
     wordpressValid,
@@ -354,7 +362,7 @@ export function useWordPressStarter(basics: SiteBasicsForm, ctx: StarterContext)
     versionOptions,
     wordpressVersionsLoading,
     openWpAdmin,
-  };
+  });
 }
 
 /** The WordPress starter as the New site dialog holds it. */

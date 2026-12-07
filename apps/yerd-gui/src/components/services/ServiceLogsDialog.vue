@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Copy } from "lucide-vue-next";
 
 import Button from "@/components/ui/Button.vue";
@@ -29,6 +30,7 @@ const emit = defineEmits<{ "update:open": [boolean] }>();
 const LINES = 500;
 const POLL_MS = 2000;
 
+const { t } = useI18n();
 const toast = useToast();
 const lines = ref<string[]>([]);
 const live = ref(false);
@@ -64,7 +66,7 @@ async function fetchLogs(): Promise<void> {
     live.value = false;
     if (!warned) {
       warned = true;
-      toast.error("Couldn't read logs", (e as IpcError).message);
+      toast.error(t("services.logs.readFailed"), (e as IpcError).message);
     }
   } finally {
     if (gen === generation) inFlight = false;
@@ -100,8 +102,8 @@ onUnmounted(stop);
 
 async function copy(): Promise<void> {
   await copyWithToast(lines.value.join("\n"), {
-    title: "Copied to clipboard",
-    detail: `${lines.value.length} log lines`,
+    title: t("services.logs.copied"),
+    detail: t("services.logs.copiedLines", { count: lines.value.length }, lines.value.length),
   });
 }
 </script>
@@ -116,7 +118,7 @@ async function copy(): Promise<void> {
         data-testid="logs-live"
       >
         <span class="size-1.5 rounded-full bg-success" aria-hidden="true" />
-        Live
+        {{ $t("services.logs.live") }}
       </span>
     </template>
 
@@ -128,12 +130,12 @@ async function copy(): Promise<void> {
       v-for="(line, i) in lines"
       :key="i"
       :class="cn('block', logLineTone(line) === 'error' ? 'text-destructive' : i === lines.length - 1 && 'text-foreground')"
-    >{{ line || " " }}</span></template><span v-else class="text-faint">No log output yet.</span></pre>
+    >{{ line || " " }}</span></template><span v-else class="text-faint">{{ $t("services.logs.empty") }}</span></pre>
 
-    <template #footer-start>Last {{ LINES }} lines</template>
+    <template #footer-start>{{ $t("services.logs.lastLines", { count: LINES }) }}</template>
     <template #footer>
-      <Button variant="outline" :disabled="!lines.length" @click="copy"><Copy /> Copy</Button>
-      <Button variant="outline" @click="emit('update:open', false)">Close</Button>
+      <Button variant="outline" :disabled="!lines.length" @click="copy"><Copy /> {{ $t("common.copy") }}</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.close") }}</Button>
     </template>
   </DialogFrame>
 </template>

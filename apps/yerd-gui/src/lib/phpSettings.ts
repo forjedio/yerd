@@ -5,6 +5,7 @@
  * the validation authority; the checks here only power inline hints.
  */
 
+import { t } from "@/i18n";
 import type { XdebugMode, XdebugSettings, XdebugStart } from "@/ipc/types";
 
 /** One text-input setting of the daemon's allowlist. */
@@ -21,96 +22,195 @@ export interface TextSetting {
 export const TEXT_SETTINGS: readonly TextSetting[] = [
   {
     key: "memory_limit",
-    label: "Memory limit",
+    get label() {
+      return t("php.settings.memoryLimit.label");
+    },
     placeholder: "512M",
-    hint: "Most memory one script may use. Size like 256M, 512M or 2G (use G, not GB). -1 means unlimited.",
+    get hint() {
+      return t("php.settings.memoryLimit.hint");
+    },
   },
   {
     key: "max_execution_time",
-    label: "Max execution time",
+    get label() {
+      return t("php.settings.maxExecutionTime.label");
+    },
     placeholder: "60",
     unit: "sec",
-    hint: "How long a script may run before it's stopped. Whole seconds, e.g. 60. 0 means no limit.",
+    get hint() {
+      return t("php.settings.maxExecutionTime.hint");
+    },
   },
   {
     key: "max_input_time",
-    label: "Max input time",
+    get label() {
+      return t("php.settings.maxInputTime.label");
+    },
     placeholder: "60",
     unit: "sec",
-    hint: "How long a script may spend reading request data (POST and uploads). Whole seconds, e.g. 60.",
+    get hint() {
+      return t("php.settings.maxInputTime.hint");
+    },
   },
   {
     key: "max_file_uploads",
-    label: "Max file uploads",
+    get label() {
+      return t("php.settings.maxFileUploads.label");
+    },
     placeholder: "20",
-    hint: "How many files may be uploaded in one request. Whole number, e.g. 20.",
+    get hint() {
+      return t("php.settings.maxFileUploads.hint");
+    },
   },
   {
     key: "upload_max_filesize",
-    label: "Upload max file size",
+    get label() {
+      return t("php.settings.uploadMaxFilesize.label");
+    },
     placeholder: "100M",
-    hint: "Largest single uploaded file. Size like 8M, 100M or 1G (use G, not GB).",
+    get hint() {
+      return t("php.settings.uploadMaxFilesize.hint");
+    },
   },
   {
     key: "post_max_size",
-    label: "Post max size",
+    get label() {
+      return t("php.settings.postMaxSize.label");
+    },
     placeholder: "100M",
-    hint: "Largest POST body; set this at or above the upload size. Size like 8M, 100M or 1G (use G, not GB).",
+    get hint() {
+      return t("php.settings.postMaxSize.hint");
+    },
   },
   {
     key: "error_reporting",
-    label: "Error reporting",
+    get label() {
+      return t("php.settings.errorReporting.label");
+    },
     placeholder: "E_ALL",
-    hint: "Which error levels PHP reports. An integer or a constant expression, e.g. E_ALL or E_ALL & ~E_DEPRECATED.",
+    get hint() {
+      return t("php.settings.errorReporting.hint");
+    },
   },
 ];
 
-export const DISPLAY_ERRORS_HINT =
-  "Whether PHP shows errors in the page output. On is handy in development; Off is safer in production.";
+/** Tooltip for the display_errors row. */
+export function displayErrorsHint(): string {
+  return t("php.settings.displayErrorsHint");
+}
 
 /** The shared display_errors choices: blank leaves PHP's own default. */
-export const DISPLAY_ERRORS_OPTIONS: readonly { value: string; label: string }[] = [
-  { value: "", label: "Default" },
-  { value: "On", label: "On" },
-  { value: "Off", label: "Off" },
-];
+export function displayErrorsSharedOptions(): { value: string; label: string }[] {
+  return [
+    { value: "", label: t("php.settings.default") },
+    { value: "On", label: t("common.on") },
+    { value: "Off", label: t("common.off") },
+  ];
+}
 
 /** The short FFI row label in the settings grid. */
-export const FFI_SHORT_LABEL = "FFI in web requests";
+export function ffiShortLabel(): string {
+  return t("php.settings.ffiShortLabel");
+}
 
 /** The allowlisted setting that allows FFI in web requests (FPM only). */
 export const FFI_KEY = "ffi.enable";
 
-export const FFI_LABEL = "Allow FFI in web requests (needed for php-vips)";
+/** The FFI switch's accessible name. */
+export function ffiLabel(): string {
+  return t("php.settings.ffiLabel");
+}
 
-export const FFI_HINT =
-  "Lets site code call native C libraries through PHP's FFI extension. Fine for local development, which is why it's off by default. The CLI already allows FFI.";
+/** Tooltip for the FFI row. */
+export function ffiHint(): string {
+  return t("php.settings.ffiHint");
+}
 
-export const LIBVIPS_HINT =
-  "libvips wasn't found. macOS: brew install vips. Debian/Ubuntu: libvips42 (or libvips42t64). Fedora: vips. Arch: libvips.";
+/** Shown when FFI is on but libvips is missing. */
+export function libvipsHint(): string {
+  return t("php.settings.libvipsHint");
+}
 
-export const NO_FFI_VERSIONS_HINT =
-  "None of the installed PHP versions include the FFI extension.";
+/** Shown when no installed version has the FFI extension. */
+export function noFfiVersionsHint(): string {
+  return t("php.settings.noFfiVersionsHint");
+}
 
-/** Xdebug modes in the daemon's normalised order, with labels for the panel. */
-export const XDEBUG_MODES: readonly {
+/** One Xdebug mode with its labels for the panel. */
+export interface XdebugModeOption {
   value: XdebugMode;
   label: string;
   /** The mode chip's label, where it is shorter than `label`. */
   short?: string;
   note?: string;
-}[] = [
-  { value: "debug", label: "Step debugging" },
-  { value: "develop", label: "Development helpers" },
-  { value: "coverage", label: "Code coverage" },
-  { value: "profile", label: "Profiler", note: "slows every request" },
-  { value: "trace", label: "Function trace", short: "Trace", note: "slows every request" },
-  { value: "gcstats", label: "GC statistics", short: "GC stats" },
+}
+
+/** Xdebug modes in the daemon's normalised order, with labels for the panel. */
+export const XDEBUG_MODES: readonly XdebugModeOption[] = [
+  {
+    value: "debug",
+    get label() {
+      return t("php.xdebug.modes.debug");
+    },
+  },
+  {
+    value: "develop",
+    get label() {
+      return t("php.xdebug.modes.develop");
+    },
+  },
+  {
+    value: "coverage",
+    get label() {
+      return t("php.xdebug.modes.coverage");
+    },
+  },
+  {
+    value: "profile",
+    get label() {
+      return t("php.xdebug.modes.profile");
+    },
+    get note() {
+      return t("php.xdebug.slowsEveryRequest");
+    },
+  },
+  {
+    value: "trace",
+    get label() {
+      return t("php.xdebug.modes.trace");
+    },
+    get short() {
+      return t("php.xdebug.modes.traceShort");
+    },
+    get note() {
+      return t("php.xdebug.slowsEveryRequest");
+    },
+  },
+  {
+    value: "gcstats",
+    get label() {
+      return t("php.xdebug.modes.gcstats");
+    },
+    get short() {
+      return t("php.xdebug.modes.gcstatsShort");
+    },
+  },
 ];
 
+/** When Xdebug starts a session, with labels for the panel. */
 export const XDEBUG_START_OPTIONS: readonly { value: XdebugStart; label: string }[] = [
-  { value: "always", label: "On every request" },
-  { value: "trigger", label: "Only with a trigger (XDEBUG_TRIGGER)" },
+  {
+    value: "always",
+    get label() {
+      return t("php.xdebug.startAlways");
+    },
+  },
+  {
+    value: "trigger",
+    get label() {
+      return t("php.xdebug.startTrigger");
+    },
+  },
 ];
 
 /** Built-in settings a version runs with when it has no `xdebug` entry. */
@@ -120,18 +220,22 @@ export const XDEBUG_DEFAULT: XdebugSettings = {
   start: "always",
 };
 
-export const XDEBUG_IDE_HINT =
-  "Your IDE listens on port 9003 by default; match any xdebug.client_port override.";
+/** Tooltip on the Xdebug port note. */
+export function xdebugIdeHint(): string {
+  return t("php.xdebug.ideHint");
+}
 
 /** Shown above the custom directives while this version's managed Xdebug is on. */
-export const XDEBUG_DIRECTIVES_HINT =
-  "While Xdebug is on, the Xdebug section sets xdebug.mode and " +
-  "xdebug.start_with_request for the web pool, and opcache.jit is disabled.";
+export function xdebugDirectivesHint(): string {
+  return t("php.xdebug.directivesHint");
+}
 
 export const XDEBUG_DOCS_URL = "https://yerd.app/guide/xdebug";
 
-export const XDEBUG_UNAVAILABLE_HINT =
-  "Xdebug isn't published for this PHP version on this platform.";
+/** Shown when no Xdebug build exists for a version. */
+export function xdebugUnavailableHint(): string {
+  return t("php.xdebug.unavailableHint");
+}
 
 /** Every allowlisted setting name, including the select-backed display_errors and ffi.enable. */
 export const SETTING_KEYS: readonly string[] = [
@@ -167,11 +271,11 @@ export function overrideCount(overrides: Record<string, string>): number {
  * `Object.prototype` (`constructor`, `toString`, …) can't resolve up the
  * prototype chain and return a function where a hint string is expected.
  */
-const RESERVED_DIRECTIVES = new Map<string, string>([
-  ["extension", "load extensions in the Extra extensions card"],
-  ["zend_extension", "load extensions in the Extra extensions card"],
-  ["openssl.cafile", "Yerd manages the CA bundle for this"],
-  ["curl.cainfo", "Yerd manages the CA bundle for this"],
+const RESERVED_DIRECTIVES = new Map<string, () => string>([
+  ["extension", () => t("php.directives.useExtensionsCard")],
+  ["zend_extension", () => t("php.directives.useExtensionsCard")],
+  ["openssl.cafile", () => t("php.directives.caBundle")],
+  ["curl.cainfo", () => t("php.directives.caBundle")],
 ]);
 
 /**
@@ -180,18 +284,18 @@ const RESERVED_DIRECTIVES = new Map<string, string>([
  * daemon remains the authority.
  */
 export function directiveNameProblem(name: string): string | null {
-  if (name === "") return "enter a directive name";
-  if (name === FFI_KEY) return "use the FFI in web requests setting";
+  if (name === "") return t("php.directives.enterName");
+  if (name === FFI_KEY) return t("php.directives.useFfiSetting");
   if (SETTING_KEYS.includes(name)) {
-    return "this setting has its own row in the Settings grid";
+    return t("php.directives.ownRow");
   }
   const reserved = RESERVED_DIRECTIVES.get(name);
-  if (reserved) return reserved;
+  if (reserved) return reserved();
   if (name.startsWith("pm.")) {
-    return "FPM pool settings are set in the FPM workers setting";
+    return t("php.directives.poolSettings");
   }
   if (!/^[A-Za-z_][A-Za-z0-9._-]*$/.test(name) || name.length > 128) {
-    return "names start with a letter or _ and use letters, digits, '.', '_' or '-'";
+    return t("php.directives.badName");
   }
   return null;
 }
@@ -202,11 +306,11 @@ export function directiveNameProblem(name: string): string | null {
  * refuses.
  */
 export function directiveValueProblem(value: string): string | null {
-  if (value.trim() === "") return "enter a value";
-  if (value.length > 256) return "value is too long";
+  if (value.trim() === "") return t("php.directives.enterValue");
+  if (value.length > 256) return t("php.directives.tooLong");
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f[\]=;#]/.test(value)) {
-    return "values can't contain [ ] = ; # or control characters";
+    return t("php.directives.badValue");
   }
   return null;
 }
@@ -220,9 +324,9 @@ export function directiveValueProblem(value: string): string | null {
 export function poolMaxChildrenProblem(value: string): string | null {
   const trimmed = value.trim();
   if (trimmed === "") return null;
-  if (!/^\d+$/.test(trimmed)) return "enter a whole number";
+  if (!/^\d+$/.test(trimmed)) return t("php.directives.wholeNumber");
   const n = Number(trimmed);
-  if (n < 1 || n > 1024) return "worker ceiling must be between 1 and 1024";
+  if (n < 1 || n > 1024) return t("php.directives.poolRange");
   return null;
 }
 
@@ -233,8 +337,9 @@ export const POOL_MAX_CHILDREN_KEY = "max_children";
 export const POOL_DEFAULT = "16";
 
 /** Tooltip for the FPM workers row. */
-export const POOL_HINT =
-  "Most PHP workers this version may run at once (pm.max_children, 1-1024). The pool is on-demand, so a higher ceiling costs nothing while idle. Raise it if requests queue behind queue workers, parallel tests, or many open tabs.";
+export function poolHint(): string {
+  return t("php.settings.poolHint");
+}
 
 /**
  * The settings grid's row order, as drawn: the shared allowlist first, then the
@@ -277,11 +382,8 @@ export function changedCount(
 export function displayErrorsOptions(
   inherited: string | undefined,
 ): { value: string; label: string }[] {
-  const onOff = [
-    { value: "On", label: "On" },
-    { value: "Off", label: "Off" },
-  ];
-  return inherited ? onOff : [{ value: "", label: "Default" }, ...onOff];
+  const all = displayErrorsSharedOptions();
+  return inherited ? all.slice(1) : all;
 }
 
 /** The override to stage for a picked display_errors value: blank when it matches the inherited one. */

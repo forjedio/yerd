@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { useDaemon } from "@/composables/useDaemon";
 import { useOperations } from "@/composables/useOperations";
+import { t } from "@/i18n";
 import { daemonDiagnostics, daemonSelfRepairBusy, IpcError, startDaemon } from "@/ipc/client";
 import type { DaemonDiagnostics } from "@/ipc/types";
 import { log } from "@/lib/log";
@@ -60,13 +61,13 @@ const RUNNING_CEILING_MS = 30_000;
 function labelFor(p: StartPhase): string | null {
   switch (p) {
     case "installing":
-      return "Installing Daemon";
+      return t("daemon.phase.installing");
     case "upgrading":
-      return "Upgrading Daemon";
+      return t("daemon.phase.upgrading");
     case "starting":
-      return "Starting Daemon";
+      return t("daemon.phase.starting");
     case "running":
-      return "Running Daemon";
+      return t("daemon.phase.running");
     default:
       return null;
   }
@@ -88,7 +89,9 @@ const phase = ref<StartPhase>("idle");
 const backgroundBusy = ref(false);
 const starting = computed(() => phase.value !== "idle" || backgroundBusy.value);
 const activeLabel = computed(() =>
-  phase.value === "idle" && backgroundBusy.value ? "Preparing Daemon" : labelFor(phase.value),
+  phase.value === "idle" && backgroundBusy.value
+    ? t("daemon.phase.preparing")
+    : labelFor(phase.value),
 );
 const pendingApproval = ref(false);
 const diagnostics = ref<DaemonDiagnostics | null>(null);
@@ -113,7 +116,12 @@ watch(phase, (p) => {
   if (operations.isRunning(OP_ID)) {
     operations.update(OP_ID, { detail });
   } else {
-    operations.begin({ id: OP_ID, kind: "daemon-start", label: "Starting Yerd", detail });
+    operations.begin({
+      id: OP_ID,
+      kind: "daemon-start",
+      label: t("daemon.phase.startingYerd"),
+      detail,
+    });
   }
 });
 
@@ -152,7 +160,7 @@ async function diagnose(startError?: string): Promise<void> {
   } catch {
     if (connected.value === true) return;
     diagnostics.value = minimalDiagnostics(
-      startError ?? "The daemon didn't come up, and diagnostics couldn't be gathered.",
+      startError ?? t("daemon.diagnostics.unavailable"),
     );
   }
 }

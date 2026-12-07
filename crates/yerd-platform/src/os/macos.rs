@@ -25,6 +25,7 @@ use directories::ProjectDirs;
 use crate::error::ops;
 use crate::ide::{DetectedIde, IdeLauncher, LaunchTarget};
 use crate::libvips::LibvipsProbe;
+use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
@@ -42,6 +43,7 @@ use crate::pure::ide_spec::{
     IDE_SPECS,
 };
 use crate::pure::libvips;
+use crate::pure::locale::{locale_from_env, parse_apple_languages};
 use crate::pure::system_proxy::{parse_scutil_proxy, MacProxySettings};
 use crate::pure::{
     launchd_ports, pem_match, pf_anchor, port_plan, process_signal, ps_metrics, resolver_file,
@@ -970,6 +972,46 @@ impl SystemProxySource for MacosSystemProxySource {
         cmd.arg("--proxy");
         let output = capture_stdout_with_timeout(&mut cmd, SCUTIL_TIMEOUT)?;
         parse_scutil_proxy(&output).map(MacProxySettings::into_system_proxy)
+    }
+}
+
+/// How long the `defaults read -g AppleLanguages` read may take before it is
+/// abandoned, so startup can never hang on it.
+const DEFAULTS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The POSIX locale environment of this process (`LC_ALL`, `LC_MESSAGES`,
+/// `LANG`) resolved by [`locale_from_env`].
+fn env_locale() -> Option<String> {
+    let read = |key: &str| std::env::var(key).ok();
+    locale_from_env(
+        read("LC_ALL").as_deref(),
+        read("LC_MESSAGES").as_deref(),
+        read("LANG").as_deref(),
+    )
+}
+
+/// macOS locale source: the POSIX locale environment first (Terminal sets
+/// `LANG`), then the user's first `AppleLanguages` preference, which is what a
+/// launchd daemon or a Finder-launched app sees.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct MacosLocaleSource;
+
+impl MacosLocaleSource {
+    /// Construct.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl LocaleSource for MacosLocaleSource {
+    fn preferred_locale(&self) -> Option<String> {
+        env_locale().or_else(|| {
+            let mut cmd = Command::new("/usr/bin/defaults");
+            cmd.args(["read", "-g", "AppleLanguages"]);
+            let output = capture_stdout_with_timeout(&mut cmd, DEFAULTS_TIMEOUT)?;
+            parse_apple_languages(&output)
+        })
     }
 }
 

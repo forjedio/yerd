@@ -2,6 +2,7 @@
  * Pure derivations for the Share screen. No I/O; inputs are the daemon's
  * `tunnel_status`, `list_named_tunnels` and `list_sites` replies.
  */
+import { t } from "@/i18n";
 import type {
   CloudflaredStatus,
   Site,
@@ -13,7 +14,7 @@ import type {
 } from "@/ipc/types";
 import { validateDomainShape } from "@/lib/domainValidation";
 import { binaryLine, PROVIDER_ORDER, providerName, sourceLabel as providerSourceLabel } from "@/lib/providers";
-import { joinWithAnd, plural } from "@/lib/utils";
+import { joinWithAnd } from "@/lib/utils";
 
 /** How a share is published: a per-site share (a Cloudflare quick link, ngrok or
  *  zrok) or a hostname on the user's Cloudflare domain. */
@@ -113,17 +114,18 @@ export function checkProviderStart(
 }
 
 /** The error a client shows when a start may have left an unidentified Cloudflare quick link running. */
-export const CLEANUP_UNKNOWN_MESSAGE =
-  "A Cloudflare quick link may have been started and still be public - check the Share page and stop it there";
+export function cleanupUnknownMessage(): string {
+  return t("share.lib.cleanupUnknown");
+}
 
 /** The error a client shows when a stray Cloudflare share of `site` couldn't be stopped. */
 export function cleanupFailedMessage(site: string): string {
-  return `${site} may still be public through its Cloudflare quick link - stop it on the Share page`;
+  return t("share.lib.cleanupFailed", { site });
 }
 
 /** The error a client shows when the daemon can't share through `provider`. */
 export function unsupportedProviderMessage(provider: TunnelProvider): string {
-  return `The running Yerd daemon doesn't support ${providerName(provider)} sharing yet - restart Yerd and try again`;
+  return t("share.lib.unsupportedProvider", { provider: providerName(provider) });
 }
 
 /** The single named tunnel instance the daemon supervises, in any state. */
@@ -193,16 +195,18 @@ export function filterShares(items: readonly ShareItem[], filter: ShareFilter): 
 
 /** How a share is published, in the design's words. */
 export function kindLabel(item: ShareItem): string {
-  if (item.provider === "ngrok") return item.staticDomain ? "Reserved domain" : "Account URL";
-  if (item.provider === "zrok") return "Public share";
-  return item.kind === "quick" ? "Quick link" : "Your domain";
+  if (item.provider === "ngrok") return item.staticDomain ? t("share.kind.reservedDomain") : t("share.kind.accountUrl");
+  if (item.provider === "zrok") return t("share.kind.publicShare");
+  return item.kind === "quick" ? t("share.kind.quickLink") : t("share.kind.yourDomain");
 }
 
 /** The PROVIDER fact's second line. */
 export function kindDetail(item: ShareItem): string {
-  if (item.provider === "ngrok") return item.staticDomain ? "Your static ngrok domain" : "The address ngrok assigns to your account";
-  if (item.provider === "zrok") return "New zrok URL each start";
-  return item.kind === "quick" ? "Temporary trycloudflare.com URL" : "Stable hostname, survives restarts";
+  if (item.provider === "ngrok") {
+    return item.staticDomain ? t("share.kindDetail.ngrokStatic") : t("share.kindDetail.ngrokAccount");
+  }
+  if (item.provider === "zrok") return t("share.kindDetail.zrok");
+  return item.kind === "quick" ? t("share.kindDetail.quick") : t("share.kindDetail.domain");
 }
 
 /** The other shares of `item`'s site. */
@@ -239,13 +243,15 @@ export function ngrokDomainHolder(items: readonly ShareItem[], domain: string | 
 
 /** The inspector's subtitle under the site name. */
 export function subtitle(item: ShareItem, localHost: string, over: string, tunnelName: string | null): string {
-  const sharing = `Sharing ${localHost} over ${over}`;
+  const host = localHost;
   if (item.provider !== "cloudflare") {
-    return `${sharing} through ${providerName(item.provider)} · ${kindLabel(item).toLowerCase()}`;
+    const kind = kindLabel(item).toLowerCase();
+    return t("share.subtitle.provider", { host, over, provider: providerName(item.provider), kind });
   }
-  if (item.kind === "quick") return `${sharing} · anyone with the link can reach it`;
-  const exposed = `${localHost} over ${over}`;
-  return tunnelName ? `Exposed through tunnel ${tunnelName} · ${exposed}` : `Exposed on your domain · ${exposed}`;
+  if (item.kind === "quick") return t("share.subtitle.quick", { host, over });
+  return tunnelName
+    ? t("share.subtitle.tunnel", { tunnel: tunnelName, host, over })
+    : t("share.subtitle.domain", { host, over });
 }
 
 /** Whether the named tunnel can be started: sites are exposed and no instance
@@ -255,18 +261,18 @@ export function canStartNamed(entry: TunnelInfo | null, exposedCount: number): b
   return exposedCount > 0 && (entry === null || entry.state === "failed");
 }
 
-const STATE_LABELS: Record<ShareState, string> = {
-  running: "Running",
-  connecting: "Connecting",
-  reconnecting: "Reconnecting",
-  failed: "Failed, retrying",
-  offline: "Offline",
+const STATE_KEYS: Record<ShareState, string> = {
+  running: "share.state.running",
+  connecting: "share.state.connecting",
+  reconnecting: "share.state.reconnecting",
+  failed: "share.state.failed",
+  offline: "share.state.offline",
 };
 
 /** The status word for a share. Every reported failure is retrying: the daemon
  *  removes a quick share whose first start fails instead of reporting it. */
 export function stateLabel(state: ShareState): string {
-  return STATE_LABELS[state];
+  return t(STATE_KEYS[state]);
 }
 
 /** The status dot's colour for a share state. */
@@ -302,7 +308,7 @@ export function isShareHostname(host: string, zone: string | null): boolean {
 
 /** Where the active cloudflared came from. */
 export function sourceLabel(status: CloudflaredStatus | null): string {
-  return status?.source === "system" ? "on PATH" : "Yerd's copy";
+  return status?.source === "system" ? t("share.source.onPath") : t("share.source.yerdCopy");
 }
 
 /** `cloudflared 2026.6.1 · Yerd's copy`, the version left out when unknown. */
@@ -318,7 +324,7 @@ export function scheme(site: Site | undefined): "HTTPS" | "HTTP" {
 
 /** The LOCAL SITE fact's second line. */
 export function servedOver(site: Site | undefined): string {
-  return `Served over ${scheme(site)}`;
+  return t("share.servedOver", { scheme: scheme(site) });
 }
 
 /** The STATUS fact's second line: the share's error, else for ngrok or zrok
@@ -337,16 +343,16 @@ export function statusDetail(
     return providerStatus ? `${binaryLine(providerStatus, name)} · ${providerSourceLabel(providerStatus)}` : name;
   }
   const down = item.state === "offline" || (item.kind === "domain" && item.state === "failed");
-  if (down && !loggedIn) return "Connect your Cloudflare account in Setup to start it.";
-  if (item.kind === "domain" && item.state === "failed") return "cloudflared exited. Restart to retry.";
-  if (item.state === "offline") return "The tunnel isn't running. Start it to go live.";
+  if (down && !loggedIn) return t("share.statusDetail.connectAccount");
+  if (item.kind === "domain" && item.state === "failed") return t("share.statusDetail.exited");
+  if (item.state === "offline") return t("share.statusDetail.notRunning");
   return cloudflaredLine(cloudflared);
 }
 
 /** The Setup tunnel row's chip: `Live · 2 sites` while running, else the state word. */
 export function tunnelChip(entry: TunnelInfo | null, siteCount: number): string {
   if (!entry) return stateLabel("offline");
-  if (entry.state === "running") return `Live · ${plural(siteCount, "site", "sites")}`;
+  if (entry.state === "running") return t("share.tunnelChipLive", { count: siteCount }, siteCount);
   return stateLabel(entry.state);
 }
 
@@ -362,7 +368,7 @@ export function loginUrlFrom(lines: readonly string[]): string | null {
 /** The Remove tunnel confirm's body, naming the sites it takes offline. */
 export function removeTunnelCopy(sites: readonly string[]): string {
   if (sites.length === 0) {
-    return "This deletes the tunnel from your Cloudflare account. DNS records created for it may need removing in the Cloudflare dashboard.";
+    return t("share.removeTunnel.noSites");
   }
-  return `This deletes the tunnel from your Cloudflare account and takes ${joinWithAnd(sites)} offline. DNS records created for them may need removing in the Cloudflare dashboard.`;
+  return t("share.removeTunnel.withSites", { sites: joinWithAnd(sites) });
 }

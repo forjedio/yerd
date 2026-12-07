@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { FolderOpen } from "lucide-vue-next";
 
 import Button from "@/components/ui/Button.vue";
@@ -27,6 +28,7 @@ const emit = defineEmits<{
   (e: "added", map: PhpExtensionsMap): void;
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const path = ref("");
 const name = ref("");
@@ -62,7 +64,7 @@ const FIELD =
 async function add(): Promise<void> {
   const chosen = path.value.trim();
   if (!chosen) {
-    problem.value = "choose an extension file";
+    problem.value = t("addExtension.chooseFile");
     return;
   }
   const mine = session;
@@ -71,12 +73,12 @@ async function add(): Promise<void> {
   problem.value = null;
   try {
     const map = await addPhpExtension(version, chosen, zend.value, name.value.trim() || undefined);
-    toast.success("Extension registered", "Loaded into the FPM pool and CLI.");
+    toast.success(t("addExtension.registered"), t("addExtension.registeredDetail"));
     emit("added", map);
     if (mine === session) emit("update:open", false);
   } catch (e) {
     if (mine === session) problem.value = (e as IpcError).message;
-    else toast.error(`Couldn't add the extension to PHP ${version}`, (e as IpcError).message);
+    else toast.error(t("addExtension.addFailed", { version }), (e as IpcError).message);
   } finally {
     if (mine === session) busy.value = false;
   }
@@ -86,7 +88,7 @@ async function add(): Promise<void> {
 <template>
   <DialogFrame
     :open="open"
-    :title="`Add an extension to PHP ${version}`"
+    :title="$t('addExtension.title', { version })"
     width="lg"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
@@ -99,12 +101,12 @@ async function add(): Promise<void> {
             :class="FIELD"
             class="min-w-0 flex-1 font-mono"
             placeholder="/opt/homebrew/lib/php/pecl/20250925/scrypt.so"
-            aria-label="Extension path"
+            :aria-label="$t('addExtension.pathLabel')"
             :aria-invalid="problem ? 'true' : undefined"
           />
           <Button variant="outline" class="h-10 shrink-0" @click="browse">
             <FolderOpen />
-            Choose
+            {{ $t("addExtension.choose") }}
           </Button>
         </div>
         <p v-if="problem" class="mt-1.5 text-xs text-destructive">{{ problem }}</p>
@@ -114,21 +116,21 @@ async function add(): Promise<void> {
         id="ext-name"
         v-model="name"
         :class="FIELD"
-        placeholder="Name — defaults to the file name"
-        aria-label="Extension name"
+        :placeholder="$t('addExtension.namePlaceholder')"
+        :aria-label="$t('addExtension.nameLabel')"
       />
 
       <label class="mt-1 flex items-center gap-2.5 text-[13px] text-muted-foreground">
-        <Switch v-model="zend" aria-label="Load as a Zend extension" />
-        Load as a Zend extension (Xdebug, OPcache)
+        <Switch v-model="zend" :aria-label="$t('addExtension.zendLabel')" />
+        {{ $t("addExtension.zendHint") }}
       </label>
     </div>
 
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="busy" @click="add">
         <Spinner v-if="busy" class="size-4" />
-        {{ busy ? "Checking…" : "Add extension" }}
+        {{ busy ? $t("addExtension.checking") : $t("addExtension.add") }}
       </Button>
     </template>
   </DialogFrame>

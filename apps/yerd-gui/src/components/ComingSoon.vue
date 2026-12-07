@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils";
  */
 withDefaults(
   defineProps<{
-    /** Why it's disabled - shown on hover. */
+    /** Why it's disabled - shown on hover. Defaults to a generic "coming soon" note. */
     reason?: string;
     /** Render as a small inline pill instead of a button-sized control. */
     pill?: boolean;
   }>(),
   {
-    reason: "Needs a daemon IPC that isn't built yet - coming soon.",
+    reason: undefined,
     pill: false,
   },
 );
@@ -23,7 +23,7 @@ withDefaults(
 
 <template>
   <span
-    :title="reason"
+    :title="reason ?? $t('comingSoon.reason')"
     aria-disabled="true"
     :class="
       cn(
@@ -34,7 +34,7 @@ withDefaults(
   >
     <slot />
     <span class="rounded bg-muted px-1 text-[10px] uppercase tracking-wide"
-      >soon</span
+      >{{ $t("comingSoon.badge") }}</span
     >
   </span>
 </template>

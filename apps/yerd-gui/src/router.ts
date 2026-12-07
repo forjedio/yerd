@@ -20,43 +20,43 @@ export const router = createRouter({
       name: "general",
       component: () => import("@/views/GeneralView.vue"),
     },
-    // `title` mirrors each view's own PageHeader so the daemon-down screen
-    // (rendered by AppShell when the socket is unreachable) shows the same
-    // toolbar title - without the view's action buttons.
+    // `title` is the catalog key of each view's own PageHeader title, so the
+    // daemon-down screen (rendered by AppShell when the socket is unreachable)
+    // shows the same translated toolbar title - without the view's action buttons.
     {
       path: "/php",
       name: "php",
-      meta: { title: "PHP" },
+      meta: { title: "nav.php" },
       component: () => import("@/views/PhpView.vue"),
     },
     {
       path: "/node",
       name: "node",
-      meta: { title: "Node" },
+      meta: { title: "nav.node" },
       component: () => import("@/views/NodeView.vue"),
     },
     {
       path: "/sites",
       name: "sites",
-      meta: { title: "Sites" },
+      meta: { title: "nav.sites" },
       component: () => import("@/views/SitesView.vue"),
     },
     {
       path: "/tooling",
       name: "tooling",
-      meta: { title: "Tooling" },
+      meta: { title: "nav.tooling" },
       component: () => import("@/views/ToolingView.vue"),
     },
     {
       path: "/services",
       name: "services",
-      meta: { title: "Services" },
+      meta: { title: "nav.services" },
       component: () => import("@/views/ServicesView.vue"),
     },
     {
       path: "/proxies",
       name: "proxies",
-      meta: { title: "Proxies" },
+      meta: { title: "nav.proxies" },
       component: () => import("@/views/ProxiesView.vue"),
     },
     // The Dumps page became Insights; old links and bookmarks land there.
@@ -64,13 +64,13 @@ export const router = createRouter({
     {
       path: "/insights",
       name: "insights",
-      meta: { title: "Insights" },
+      meta: { title: "nav.insights" },
       component: () => import("@/views/InsightsView.vue"),
     },
     {
       path: "/integrations",
       name: "integrations",
-      meta: { title: "Share" },
+      meta: { title: "nav.share" },
       component: () => import("@/views/IntegrationsView.vue"),
     },
     {
@@ -82,7 +82,7 @@ export const router = createRouter({
     {
       path: "/mail",
       name: "mail",
-      meta: { title: "Mail" },
+      meta: { title: "nav.mail" },
       component: () => import("@/views/MailView.vue"),
     },
     {
@@ -96,7 +96,7 @@ export const router = createRouter({
     {
       path: "/doctor",
       name: "doctor",
-      meta: { title: "Doctor" },
+      meta: { title: "nav.doctor" },
       component: () => import("@/views/DoctorView.vue"),
     },
     // The About page moved into Settings; the tray's About and "Update…" items
