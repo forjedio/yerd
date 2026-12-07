@@ -4371,9 +4371,15 @@ async fn spawn_app_upstream() -> (u16, Arc<tokio::sync::Mutex<Vec<String>>>) {
     (port, heads)
 }
 
-async fn closed_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    listener.local_addr().unwrap().port()
+/// A loopback port nothing listens on, picked below the OS ephemeral range
+/// (Linux 32768+, macOS 49152+). A port from `bind(":0")` is ephemeral, so once
+/// its listener drops, another test's listener or outbound connection can take
+/// it while this test still expects it closed.
+fn closed_port() -> u16 {
+    let start = 20_000 + (std::process::id() % 5_000) as u16;
+    (start..30_000)
+        .find(|port| std::net::TcpListener::bind(("127.0.0.1", *port)).is_ok())
+        .unwrap()
 }
 
 fn app_router(docroot: &std::path::Path) -> SiteRouter {
@@ -4530,7 +4536,7 @@ async fn app_site_websocket_upgrade_round_trips() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn app_site_refused_connection_shows_the_loading_page() {
     let docroot = tempfile::tempdir().unwrap();
-    let port = closed_port().await;
+    let port = closed_port();
     let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let proxy_addr = proxy_listener.local_addr().unwrap();
     let (tx_shutdown, proxy_task) = spawn_route_proxy(
@@ -4565,7 +4571,7 @@ async fn app_site_refused_connection_shows_the_loading_page() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn app_site_gate_poll_follows_the_port() {
     let docroot = tempfile::tempdir().unwrap();
-    let closed = closed_port().await;
+    let closed = closed_port();
     let (open, heads) = spawn_app_upstream().await;
     for (port, want_status, want_gate) in [(closed, 503, "starting"), (open, 204, "ready")] {
         let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
