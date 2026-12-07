@@ -1,39 +1,38 @@
-<!-- i18n:seed -->
-# PHP
+# PHP {#php}
 
-Yerd downloads prebuilt static PHP builds and runs an FPM pool per installed version. The [PHP Versions guide](../../guide/php-versions) covers this in depth.
+Yerd télécharge des builds PHP statiques précompilées et exécute un pool FPM par version installée. Le [guide des versions de PHP](../../guide/php-versions) traite ce sujet en détail.
 
-## Choosing the version
+## Choisir la version {#choosing-the-version}
 
-The `use` command is overloaded by argument count:
+Le comportement de la commande `use` dépend du nombre d'arguments :
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd use <VERSION>` | Set the **global** default: the terminal `php` shim and the per-site fallback. | `yerd use 8.5` |
-| `yerd use <SITE> <VERSION>` | Set the PHP version for a single named site. | `yerd use blog 8.3` |
+| `yerd use <VERSION>` | Définir la version par défaut **globale** : le shim `php` du terminal et la version de repli des sites. | `yerd use 8.5` |
+| `yerd use <SITE> <VERSION>` | Définir la version de PHP d'un seul site, désigné par son nom. | `yerd use blog 8.3` |
 
 ```sh
 yerd use 8.5          # global default for the `php` shim and new sites
 yerd use blog 8.3     # pin one site to 8.3
 ```
 
-After a successful global `yerd use <version>` (human output only), `yerd` prints a hint telling you which directory holds the managed `php` shim and warns if a different `php` is found earlier on your `PATH` and would shadow it.
+Après un `yerd use <version>` global réussi (en sortie lisible uniquement), `yerd` affiche une indication sur le répertoire qui contient le shim `php` géré, et vous avertit si un autre `php` apparaît plus tôt dans votre `PATH` et le masquerait.
 
-::: warning `yerd use` refuses a legacy version as the default
-`yerd use <VERSION>` is refused for an out-of-support [legacy version](../../guide/php-versions#legacy-php-versions)
-(7.4 / 8.0 / 8.1) - legacy versions can't be the global default. `yerd use <SITE> <VERSION>`
-still accepts one, pinning it to that site only.
+::: warning `yerd use` refuse une ancienne version comme version par défaut
+`yerd use <VERSION>` est refusé pour une [ancienne version](../../guide/php-versions#legacy-php-versions) qui n'est plus prise en charge
+(7.4 / 8.0 / 8.1) : une ancienne version ne peut pas être la version globale par défaut. `yerd use <SITE> <VERSION>`
+en accepte toujours une, en l'épinglant à ce seul site.
 :::
 
-## Managing installed versions
+## Gérer les versions installées {#managing-installed-versions}
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd install php <VERSION> [--legacy]` | Install a PHP version (downloads a prebuilt static build). | `yerd install php 8.5` |
-| `yerd uninstall php <VERSION>` | Uninstall a PHP version (removes its files; blocked if in use). | `yerd uninstall php 8.3` |
-| `yerd update php [VERSION]` | Update a PHP version to the latest release. Omit the version to update every installed version. | `yerd update php` |
-| `yerd restart php [VERSION]` | Restart a PHP FPM pool. Omit the version to restart every running pool. | `yerd restart php 8.5` |
-| `yerd list php [--check] [--available]` | List installed PHP versions and the global default. | `yerd list php` |
+| `yerd install php <VERSION> [--legacy]` | Installer une version de PHP (télécharge une build statique précompilée). | `yerd install php 8.5` |
+| `yerd uninstall php <VERSION>` | Désinstaller une version de PHP (supprime ses fichiers ; bloqué si elle est utilisée). | `yerd uninstall php 8.3` |
+| `yerd update php [VERSION]` | Mettre à jour une version de PHP vers la dernière version publiée. Omettez la version pour mettre à jour toutes les versions installées. | `yerd update php` |
+| `yerd restart php [VERSION]` | Redémarrer un pool PHP FPM. Omettez la version pour redémarrer tous les pools en cours d'exécution. | `yerd restart php 8.5` |
+| `yerd list php [--check] [--available]` | Lister les versions de PHP installées et la version globale par défaut. | `yerd list php` |
 
 ```sh
 yerd install php 8.5      # download + run an 8.5 FPM pool
@@ -43,25 +42,24 @@ yerd restart php          # restart every running pool
 yerd uninstall php 8.3    # remove 8.3 (refused if a site still uses it)
 ```
 
-### The `--legacy` flag
+### L'option `--legacy` {#the-legacy-flag}
 
-`7.4`, `8.0`, and `8.1` are out-of-support [legacy versions](../../guide/php-versions#legacy-php-versions)
-served from a separate manifest. Installing one requires the explicit `--legacy` flag:
+`7.4`, `8.0` et `8.1` sont des [anciennes versions](../../guide/php-versions#legacy-php-versions) qui ne sont plus prises en charge,
+servies depuis un manifeste distinct. En installer une exige l'option explicite `--legacy` :
 
 ```sh
 yerd install php 7.4 --legacy
 ```
 
-Without `--legacy`, `yerd install php 7.4` prints an out-of-support warning and
-refuses to install. `--legacy` is a no-op (accepted but unnecessary) for a
-supported version.
+Sans `--legacy`, `yerd install php 7.4` affiche un avertissement de fin de prise en charge et
+refuse l'installation. Pour une version prise en charge, `--legacy` n'a aucun effet (elle est acceptée mais inutile).
 
-### `yerd list php` flags
+### Options de `yerd list php` {#yerd-list-php-flags}
 
-| Flag | Description |
+| Option | Description |
 | --- | --- |
-| `--check` | Poll the distribution now to refresh "update available" status. Without it, status is served from the daemon's cache (no network). |
-| `--available` | List the versions installable from the distribution instead, tagging ones already installed. **Takes precedence over `--check`.** |
+| `--check` | Interroger la distribution maintenant pour actualiser l'état « mise à jour disponible ». Sans elle, l'état provient du cache du démon (aucun accès réseau). |
+| `--available` | Lister plutôt les versions installables depuis la distribution, en signalant celles déjà installées. **A priorité sur `--check`.** |
 
 ```sh
 yerd list php                 # installed versions, from cache (no network)
@@ -69,21 +67,20 @@ yerd list php --check         # installed versions, freshly checking for updates
 yerd list php --available     # everything installable, tagging what you have
 ```
 
-Installed versions are printed one per line; the current default is marked `(default)`, and any version with a newer release shows `update available: <installed> -> <latest>`. Each installed version then gets a `PHP <version>:` section listing its per-version overrides, custom ini directives, and its [FPM pool size](#fpm-pool-size) - the pool line always prints, showing `(default)` for a version you have not changed. If nothing is installed, `yerd list php` suggests `yerd install php <default>`.
+Les versions installées s'affichent une par ligne ; la version par défaut actuelle est marquée `(default)`, et toute version pour laquelle une version plus récente existe affiche `update available: <installed> -> <latest>`. Chaque version installée reçoit ensuite une section `PHP <version>:` qui liste ses surcharges par version, ses directives ini personnalisées et la [taille de son pool FPM](#fpm-pool-size) ; la ligne du pool s'affiche toujours, avec `(default)` pour une version que vous n'avez pas modifiée. Si rien n'est installé, `yerd list php` suggère `yerd install php <default>`.
 
-`yerd list php --available` also prints a trailing **Legacy (out of support - no
-coverage, no dumps, cannot be default)** section listing the installable
-[legacy versions](../../guide/php-versions#legacy-php-versions), tagging any
-already installed - the section is omitted when there are none.
+`yerd list php --available` affiche aussi, en fin de liste, une section **Anciennes versions (plus prises en charge - sans couverture, sans dumps, ne peuvent pas être par défaut)** qui liste les
+[anciennes versions](../../guide/php-versions#legacy-php-versions) installables, en signalant
+celles déjà installées ; la section est omise s'il n'y en a aucune.
 
-## Global PHP ini settings
+## Réglages ini globaux de PHP {#global-php-ini-settings}
 
-`set` and `unset` manage global PHP ini defaults that are applied to **every** installed version. `set` writes a value; `unset` resets a setting back to PHP's built-in default (the wire convention is an empty value).
+`set` et `unset` gèrent les valeurs ini globales par défaut appliquées à **chaque** version installée. `set` écrit une valeur ; `unset` rétablit la valeur par défaut intégrée de PHP (par convention, le protocole utilise une valeur vide).
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd set php <SETTING> <VALUE> [--only <VERSION>]` | Set a PHP ini default. With `--only`, only that installed version is affected (a per-version override). | `yerd set php memory_limit 512M` |
-| `yerd unset php <SETTING> [--only <VERSION>]` | Reset a setting to PHP's built-in value. With `--only`, only that version's override is removed (the global default applies again). | `yerd unset php memory_limit` |
+| `yerd set php <SETTING> <VALUE> [--only <VERSION>]` | Définir une valeur ini par défaut. Avec `--only`, seule cette version installée est concernée (une surcharge par version). | `yerd set php memory_limit 512M` |
+| `yerd unset php <SETTING> [--only <VERSION>]` | Rétablir la valeur intégrée de PHP. Avec `--only`, seule la surcharge de cette version est supprimé (la valeur globale par défaut s'applique de nouveau). | `yerd unset php memory_limit` |
 
 ```sh
 yerd set php memory_limit 512M
@@ -93,41 +90,41 @@ yerd set php memory_limit 1G --only 8.3    # only PHP 8.3 gets 1G
 yerd unset php memory_limit --only 8.3     # 8.3 inherits the global value again
 ```
 
-**Precedence:** a version's effective value is its `--only` override when set, else
-the global value, else PHP's built-in default. Changing a per-version value
-restarts **only** that version's pool; a global change restarts every running
-pool. Per-version values survive uninstalling and reinstalling the version.
+**Priorité :** la valeur effective d'une version est sa surcharge `--only` s'il est défini, sinon
+la valeur globale, sinon la valeur par défaut intégrée de PHP. Modifier une valeur par version
+ne redémarre **que** le pool de cette version ; une modification globale redémarre tous les pools
+en cours d'exécution. Les valeurs par version survivent à la désinstallation puis à la réinstallation de la version.
 
-The setting name (and, for `set`, the value) is validated client-side before connecting, so a typo or an out-of-shape value is a clean usage error rather than a round-trip. The supported settings are:
+Le nom du réglage (et, pour `set`, la valeur) est validé côté client avant la connexion : une faute de frappe ou une valeur de forme incorrecte donne donc une erreur d'utilisation nette plutôt qu'un aller-retour. Les réglages pris en charge sont :
 
-| Setting | Shape |
+| Réglage | Forme |
 | --- | --- |
-| `memory_limit` | byte size (e.g. `512M`), or `-1` for unlimited |
-| `max_execution_time` | integer |
-| `max_input_time` | integer |
-| `max_file_uploads` | integer |
-| `upload_max_filesize` | byte size (e.g. `64M`) |
-| `post_max_size` | byte size (e.g. `64M`) |
-| `display_errors` | boolean flag (e.g. `On` / `Off`) |
-| `error_reporting` | an `error_reporting` expression |
-| `ffi.enable` | on/off (e.g. `on` / `off`); off by default. Web (FPM) only: `on` writes `php_admin_value[ffi.enable] = true` so FFI works in web requests (needed for php-vips); `off` or unset keeps PHP's `preload` default. The CLI already allows FFI. libvips is installed separately |
+| `memory_limit` | taille en octets (par ex. `512M`), ou `-1` pour illimité |
+| `max_execution_time` | entier |
+| `max_input_time` | entier |
+| `max_file_uploads` | entier |
+| `upload_max_filesize` | taille en octets (par ex. `64M`) |
+| `post_max_size` | taille en octets (par ex. `64M`) |
+| `display_errors` | indicateur booléen (par ex. `On` / `Off`) |
+| `error_reporting` | une expression `error_reporting` |
+| `ffi.enable` | activé/désactivé (par ex. `on` / `off`) ; désactivé par défaut. Web (FPM) uniquement : `on` écrit `php_admin_value[ffi.enable] = true` pour que FFI fonctionne dans les requêtes web (nécessaire pour php-vips) ; `off` ou l'absence de valeur conserve la valeur par défaut `preload` de PHP. La CLI autorise déjà FFI. libvips s'installe séparément |
 
-::: tip
-The configured settings are echoed back by `yerd list php` under a `settings:` block, and each version's overrides, directives, and pool size follow in a `PHP <version>:` section, so you can confirm what's currently applied. See the [Configuration Reference](../configuration) for how these are stored and rendered into FPM config.
+::: tip Astuce
+Les réglages configurés sont réaffichés par `yerd list php` dans un bloc `settings:`, puis les surcharges, directives et taille de pool de chaque version suivent dans une section `PHP <version>:`, ce qui vous permet de confirmer ce qui est actuellement appliqué. Voir la [référence de configuration](../configuration) pour savoir comment ils sont stockés et rendus dans la configuration FPM.
 :::
 
-## Custom extensions
+## Extensions personnalisées {#custom-extensions}
 
-`yerd php ext` registers extra PHP extensions (`.so`) that Yerd's builds don't
-ship. A registered extension loads into **both** the FPM (web) runtime and the CLI
-for its version. Native extensions are ABI-bound to a PHP minor, so each is
-registered under one version.
+`yerd php ext` enregistre des extensions PHP supplémentaires (`.so`) que les builds de Yerd
+n'incluent pas. Une extension enregistrée se charge à la fois dans l'environnement FPM (web) **et** dans la CLI
+de sa version. Les extensions natives sont liées à l'ABI d'une version mineure de PHP : chacune est donc
+enregistrée pour une seule version.
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd php ext add <VERSION> <PATH> [--zend] [--name <NAME>]` | Register an extension for a version. | `yerd php ext add 8.5 /opt/php/pecl/scrypt.so` |
-| `yerd php ext remove <VERSION> <NAME>` | Remove a registered extension by name. | `yerd php ext remove 8.5 scrypt` |
-| `yerd php ext list` | List registered extensions, grouped by version. | `yerd php ext list` |
+| `yerd php ext add <VERSION> <PATH> [--zend] [--name <NAME>]` | Enregistrer une extension pour une version. | `yerd php ext add 8.5 /opt/php/pecl/scrypt.so` |
+| `yerd php ext remove <VERSION> <NAME>` | Supprimer une extension enregistrée, par son nom. | `yerd php ext remove 8.5 scrypt` |
+| `yerd php ext list` | Lister les extensions enregistrées, regroupées par version. | `yerd php ext list` |
 
 ```sh
 yerd php ext add 8.5 /opt/homebrew/lib/php/pecl/20250925/scrypt.so
@@ -136,42 +133,42 @@ yerd php ext list
 yerd php ext remove 8.5 scrypt
 ```
 
-- `VERSION` is a `major.minor` (e.g. `8.5`) and must be installed.
-- `PATH` must be an absolute path ending in `.so`, with no control characters,
-  NUL, `"`, or `$` (spaces are allowed). It is validated client-side before
-  connecting, so a bad path is a clean usage error rather than a round-trip.
-- `--zend` loads it as a `zend_extension` (opcache-style) rather than a
-  plain `extension`.
-- `--name` sets the removal/display handle; it defaults to the `.so` basename.
+- `VERSION` est de la forme `major.minor` (par ex. `8.5`) et doit être installée.
+- `PATH` doit être un chemin absolu se terminant par `.so`, sans caractères de contrôle,
+  NUL, `"` ni `$` (les espaces sont autorisés). Il est validé côté client avant la
+  connexion : un chemin incorrect donne donc une erreur d'utilisation nette plutôt qu'un aller-retour.
+- `--zend` la charge comme `zend_extension` (à la manière d'opcache) plutôt que comme
+  simple `extension`.
+- `--name` définit l'identifiant utilisé pour la suppression et l'affichage ; par défaut, c'est le nom de base du `.so`.
 
-On `add`, the daemon **load-probes** the `.so` against that version's PHP and
-rejects it if it can't load (wrong-version build, missing dependency, or a Zend
-extension registered without `--zend`), so a bad extension is a clear error rather
-than a broken pool. `add`/`remove` restart that version's running FPM pool.
+Lors d'un `add`, le démon **teste le chargement** du `.so` avec le PHP de cette version et
+le rejette s'il ne se charge pas (build pour une autre version, dépendance manquante, ou extension
+Zend enregistrée sans `--zend`) : une mauvaise extension donne ainsi une erreur claire plutôt
+qu'un pool cassé. `add`/`remove` redémarrent le pool FPM de cette version s'il est en cours d'exécution.
 
-::: tip Xdebug is built in
-You don't need to register Xdebug yourself: Yerd ships it for PHP 8.2-8.5 and
-turns it on per version with [`yerd xdebug on`](./xdebug). While a version's
-managed Xdebug is on, `add` refuses an `xdebug.so` for that version, and
-`yerd xdebug on` refuses while a hand-registered Xdebug is loaded, so it is
-never loaded twice. See [Debugging with Xdebug](../../guide/xdebug).
+::: tip Xdebug est intégré
+Inutile d'enregistrer Xdebug vous-même : Yerd l'inclut pour PHP 8.2-8.5 et
+l'active par version avec [`yerd xdebug on`](./xdebug). Tant que l'Xdebug géré
+d'une version est activé, `add` refuse un `xdebug.so` pour cette version, et
+`yerd xdebug on` refuse de s'exécuter tant qu'un Xdebug enregistré à la main est chargé : il n'est donc
+jamais chargé deux fois. Voir [Déboguer avec Xdebug](../../guide/xdebug).
 :::
-`yerd php ext list` tags any extension whose `.so` is missing on disk with
-`(missing!)`. See the [Configuration Reference](../configuration#php) for how the
-registry is stored.
+`yerd php ext list` signale par `(missing!)` toute extension dont le `.so` est absent
+du disque. Voir la [référence de configuration](../configuration#php) pour savoir comment le
+registre est stocké.
 
-## Custom ini directives
+## Directives ini personnalisées {#custom-ini-directives}
 
-`yerd php ini` sets free-form ini directives for **one** installed version - the
-directives Yerd's typed allowlist doesn't cover, typically extension settings
-like `apc.shm_size` or `opcache.jit_buffer_size`. They apply to that version's
-FPM (web) pool and its CLI.
+`yerd php ini` définit des directives ini libres pour **une seule** version installée : les
+directives que la liste typée de Yerd ne couvre pas, généralement des réglages d'extension
+comme `apc.shm_size` ou `opcache.jit_buffer_size`. Elles s'appliquent au pool FPM (web)
+de cette version et à sa CLI.
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd php ini set <VERSION> <NAME> <VALUE>` | Set a directive for one installed version. | `yerd php ini set 8.3 apc.shm_size 128M` |
-| `yerd php ini unset <VERSION> <NAME>` | Remove a directive. | `yerd php ini unset 8.3 apc.shm_size` |
-| `yerd php ini list` | List per-version overrides, directives, and pool sizes (same output as `yerd list php`). | `yerd php ini list` |
+| `yerd php ini set <VERSION> <NAME> <VALUE>` | Définir une directive pour une version installée. | `yerd php ini set 8.3 apc.shm_size 128M` |
+| `yerd php ini unset <VERSION> <NAME>` | Supprimer une directive. | `yerd php ini unset 8.3 apc.shm_size` |
+| `yerd php ini list` | Lister les surcharges par version, les directives et les tailles de pool (même sortie que `yerd list php`). | `yerd php ini list` |
 
 ```sh
 yerd php ext add 8.3 /opt/php/pecl/mongodb.so          # 1. load the extension
@@ -180,41 +177,41 @@ yerd php ini list
 yerd php ini unset 8.3 mongodb.debug
 ```
 
-Names and values are **shape-validated** (no control characters or the ini
-metacharacters `[ ] = ; #`), but not semantically: a well-formed directive PHP
-doesn't recognise is simply ignored by PHP. Directives Yerd manages through
-typed paths are refused with a pointer to the right command: the eight
-[allowlisted settings](#global-php-ini-settings) (use `yerd set php`,
-optionally with `--only`), `extension`/`zend_extension` (use `yerd php ext`),
-and `openssl.cafile`/`curl.cainfo` (Yerd manages the CA bundle).
+Les noms et les valeurs sont **validés dans leur forme** (aucun caractère de contrôle ni
+métacaractère ini `[ ] = ; #`), mais pas dans leur sens : une directive bien formée que PHP
+ne reconnaît pas est simplement ignorée par PHP. Les directives que Yerd gère par des
+chemins typés sont refusées avec une indication de la bonne commande : les huit
+[réglages autorisés](#global-php-ini-settings) (utilisez `yerd set php`,
+éventuellement avec `--only`), `extension`/`zend_extension` (utilisez `yerd php ext`),
+et `openssl.cafile`/`curl.cainfo` (Yerd gère le bundle d'autorités de certification).
 
-In the FPM pool config a directive renders as `php_value[name] = value`
-(FPM coerces boolean-valued directives); in the version's CLI ini it renders as
-a plain `name = value` line. Setting or removing a directive restarts only that
-version's pool, and directives survive uninstalling and reinstalling the
+Dans la configuration du pool FPM, une directive est rendue sous la forme `php_value[name] = value`
+(FPM convertit les directives à valeur booléenne) ; dans l'ini CLI de la version, elle est rendue sous la forme
+d'une simple ligne `name = value`. Définir ou supprimer une directive ne redémarre que le pool de cette
+version, et les directives survivent à la désinstallation puis à la réinstallation de la
 version.
 
-While a version's [managed Xdebug](./xdebug) is on, the directives
-`xdebug.mode`, `xdebug.start_with_request` and `opcache.jit` set here are not
-rendered into that version's pool (Yerd sets them on the FPM command line).
-Any other `xdebug.*` directive, such as `xdebug.client_port`, still applies and
-overrides Yerd's value.
+Tant que l'[Xdebug géré](./xdebug) d'une version est activé, les directives
+`xdebug.mode`, `xdebug.start_with_request` et `opcache.jit` définies ici ne sont pas
+rendues dans le pool de cette version (Yerd les définit sur la ligne de commande de FPM).
+Toute autre directive `xdebug.*`, comme `xdebug.client_port`, s'applique toujours et
+remplace la valeur de Yerd.
 
-FPM's own pool-block settings (anything starting with `pm.`) are **not** ini
-directives and are refused here with a pointer at
+Les réglages propres au bloc de pool de FPM (tout ce qui commence par `pm.`) ne sont **pas** des
+directives ini et sont refusés ici, avec un renvoi vers
 [`yerd php pool`](#fpm-pool-size).
 
-## FPM pool size
+## Taille du pool FPM {#fpm-pool-size}
 
-`yerd php pool` sets how many PHP workers one installed version may run at
-once. This is FPM's `pm.max_children`, and it applies to that version's web
-(FPM) pool only - never its CLI.
+`yerd php pool` définit combien de workers PHP une version installée peut exécuter à la
+fois. Il s'agit du `pm.max_children` de FPM, qui s'applique uniquement au pool web
+(FPM) de cette version, jamais à sa CLI.
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd php pool set <VERSION> max_children <N>` | Set the worker ceiling for one installed version. | `yerd php pool set 8.4 max_children 32` |
-| `yerd php pool unset <VERSION> max_children` | Reset the ceiling to the default of 16. | `yerd php pool unset 8.4 max_children` |
-| `yerd php pool list` | List per-version overrides, directives, and pool sizes (same output as `yerd list php`). | `yerd php pool list` |
+| `yerd php pool set <VERSION> max_children <N>` | Définir le plafond de workers d'une version installée. | `yerd php pool set 8.4 max_children 32` |
+| `yerd php pool unset <VERSION> max_children` | Rétablir le plafond par défaut de 16. | `yerd php pool unset 8.4 max_children` |
+| `yerd php pool list` | Lister les surcharges par version, les directives et les tailles de pool (même sortie que `yerd list php`). | `yerd php pool list` |
 
 ```sh
 yerd php pool set 8.4 max_children 32
@@ -223,15 +220,15 @@ yerd php pool list
 yerd php pool unset 8.4 max_children
 ```
 
-The default is **16** and the accepted range is **1 to 1024**. Yerd runs each
-pool in FPM's `ondemand` mode, so workers are spawned as requests arrive rather
-than preallocated: raising the ceiling costs nothing while the pool is idle.
-An idle worker is kept for ten minutes before it exits, so pages reloaded during
-a working session reuse a warm worker.
-Raise it when requests start queueing behind long-running work - queue workers,
-parallel test runs, or many open browser tabs against the same site.
+La valeur par défaut est **16** et la plage acceptée va de **1 à 1024**. Yerd exécute chaque
+pool en mode `ondemand` de FPM : les workers sont lancés à l'arrivée des requêtes plutôt que
+préalloués, et relever le plafond ne coûte donc rien tant que le pool est inactif.
+Un worker inactif est conservé dix minutes avant de s'arrêter : les pages rechargées pendant
+une session de travail réutilisent ainsi un worker déjà chaud.
+Relevez-le quand les requêtes commencent à s'accumuler derrière des traitements longs : workers de file d'attente,
+exécutions de tests en parallèle, ou nombreux onglets de navigateur ouverts sur le même site.
 
-Setting or resetting the ceiling restarts only that version's pool, and the
-value survives uninstalling and reinstalling the version. In the desktop app
-the same control lives in the **Per-version configuration** card, under **FPM
-pool size**.
+Définir ou réinitialiser le plafond ne redémarre que le pool de cette version, et la
+valeur survit à la désinstallation puis à la réinstallation de la version. Dans l'application de bureau,
+le même réglage se trouve dans la carte **Configuration par version**, sous **Taille du pool
+FPM**.

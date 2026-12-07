@@ -1,81 +1,80 @@
-<!-- i18n:seed -->
-# CLI Reference
+# Referencia de la CLI {#cli-reference}
 
-The `yerd` command is a thin client that talks to the `yerdd` daemon over a local IPC socket. Almost every subcommand maps to exactly one daemon request: `yerd` validates your arguments locally, sends the request, and renders the daemon's reply as either a human-readable block or machine-readable JSON.
+El comando `yerd` es un cliente ligero que habla con el demonio `yerdd` a través de un socket IPC local. Casi cada subcomando corresponde exactamente a una petición al demonio: `yerd` valida tus argumentos en local, envía la petición y muestra la respuesta del demonio como un bloque legible o como JSON para máquinas.
 
-This reference documents every command, subcommand, positional argument, and flag exactly as the CLI defines them. If a flag isn't listed here, it doesn't exist.
+Esta referencia documenta cada comando, subcomando, argumento posicional y opción exactamente como los define la CLI. Si una opción no aparece aquí, no existe.
 
-::: tip
-`yerd --help` and `yerd <command> --help` always print the authoritative, version-matched usage for your installed build. This reference mirrors that surface and explains what each command does behind the scenes.
+::: tip Consejo
+`yerd --help` y `yerd <command> --help` siempre muestran el uso oficial, acorde a la versión que tienes instalada. Esta referencia refleja esa superficie y explica lo que hace cada comando por debajo.
 :::
 
-## Synopsis
+## Sinopsis {#synopsis}
 
 ```sh
 yerd [--json] <COMMAND> [ARGS...]
 ```
 
-### Global flags
+### Opciones globales {#global-flags}
 
-| Flag | Description |
+| Opción | Descripción |
 | --- | --- |
-| `--json` | Emit machine-readable JSON instead of human-readable text. Available on every command except [`coverage`](./coverage) and [`exec`](./exec), which forward everything after them (including `--json`) to the tool they run. |
-| `--help`, `-h` | Print help for the command. |
-| `--version`, `-V` | Print the `yerd` version. |
+| `--json` | Emite JSON para máquinas en lugar de texto legible. Disponible en todos los comandos excepto [`coverage`](./coverage) y [`exec`](./exec), que reenvían todo lo que va detrás (incluido `--json`) a la herramienta que ejecutan. |
+| `--help`, `-h` | Muestra la ayuda del comando. |
+| `--version`, `-V` | Muestra la versión de `yerd`. |
 
-`--json` is a global flag, so you can place it before or after the subcommand: `yerd --json status` and `yerd status --json` are equivalent. In JSON mode the entire daemon response is printed as pretty JSON; the process exit code still reflects success or failure (see [Exit codes](#exit-codes)).
+`--json` es una opción global, así que puedes ponerla antes o después del subcomando: `yerd --json status` y `yerd status --json` son equivalentes. En modo JSON se imprime la respuesta completa del demonio como JSON formateado; el código de salida del proceso sigue indicando éxito o fallo (consulta [Códigos de salida](#exit-codes)).
 
-The exceptions are the two passthrough commands. Anything after [`coverage`](./coverage) - `--json` included - goes to PHP, and anything after [`exec`](./exec)'s tool goes to that tool, so `yerd exec composer show --json` produces Composer's JSON rather than a daemon response. `yerd which --json` is *not* an exception: `which` runs nothing, so `--json` is `yerd`'s there.
+Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de [`coverage`](./coverage) (`--json` incluido) va a PHP, y todo lo que va detrás de la herramienta de [`exec`](./exec) va a esa herramienta, así que `yerd exec composer show --json` produce el JSON de Composer y no una respuesta del demonio. `yerd which --json` *no* es una excepción: `which` no ejecuta nada, así que ahí `--json` es de `yerd`.
 
-::: info
-`yerd` is the command-line front end. The daemon (`yerdd`) does the real work: running the proxy, DNS responder, PHP-FPM pools, and certificate authority. See [The Daemon](../../guide/daemon) for how it runs, and the [IPC Protocol](/developer/ipc-protocol) for the request/response wire format.
+::: info Información
+`yerd` es la interfaz de línea de comandos. El demonio (`yerdd`) hace el trabajo real: ejecuta el proxy, el servidor DNS, los pools de PHP-FPM y la autoridad de certificación. Consulta [El demonio](../../guide/daemon) para saber cómo se ejecuta, y el [Protocolo IPC](/developer/ipc-protocol) para el formato de petición/respuesta.
 :::
 
-## Commands
+## Comandos {#commands}
 
-| Group | Commands |
+| Grupo | Comandos |
 | --- | --- |
-| [Sites](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root` |
-| [Init](./init) | `init` (apply or create a project's `.yerd.toml`) |
-| [Domains](./domains) | `domain list`, `domain add`, `domain remove`, `domain primary`, `domain reset` |
+| [Sitios](./sites) | `sites`, `park`, `unpark`, `link`, `unlink`, `root` |
+| [Init](./init) | `init` (aplica o crea el `.yerd.toml` de un proyecto) |
+| [Dominios](./domains) | `domain list`, `domain add`, `domain remove`, `domain primary`, `domain reset` |
 | [Proxies](./proxies) | `proxy add`, `proxy edit`, `proxy remove`, `proxy list` |
-| [Routing rules](./routes) | `route add`, `route remove`, `route list` |
-| [Response headers](./headers) | `header set`, `header remove`, `header list` |
-| [Processes](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
+| [Reglas de enrutamiento](./routes) | `route add`, `route remove`, `route list` |
+| [Encabezados de respuesta](./headers) | `header set`, `header remove`, `header list` |
+| [Procesos](./processes) | `processes list`, `add`, `edit`, `remove`, `start`, `stop`, `restart`, `logs`, `settings`, `defaults` |
 | [Laravel Rust](./laravel-rust) | `laravel-rust new`, `laravel-rust on`, `laravel-rust off`, `laravel-rust status` |
 | [Laravel Go](./laravel-go) | `laravel-go new`, `laravel-go on`, `laravel-go off`, `laravel-go status` |
 | [HTTPS](./https) | `secure`, `unsecure` |
 | [PHP](./php) | `use`, `install php`, `uninstall php`, `update php`, `restart php`, `list php`, `list parked`, `set php`, `unset php`, `php ext add`/`remove`/`list`, `php ini set`/`unset`/`list`, `php pool set`/`unset`/`list`, [`coverage`](./coverage) |
-| [Xdebug](./xdebug) | `xdebug on`, `xdebug off`, `xdebug status`, plus the `phpdebug` / `php<version>debug` shims |
-| [Exec and Which](./exec) | `exec php`, `exec composer`, `which php` |
-| [Tooling](./tooling) | `tools`, `install tool`, `uninstall tool`, `path install`, `path uninstall`, `path print` |
-| [Services](./services) | `services`, `service available`, `service install`, `service change-version`, `service uninstall`, `service start`, `service stop`, `service restart`, `service set-port`, `service set`, `service unset`, `service overrides`, `service logs`, `service add`, `service remove`, `service set-autostart`, `service set-site` |
-| [Databases](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
-| [S3 storage](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |
-| [Mail](./mail) | `mail list`, `mail show`, `mail clear` |
-| [LAN sharing](./lan) | `lan enable`, `lan disable`, `lan status`, `remote-setup` |
-| [Network](./network) | `network proxy status`, `network proxy set`, `network proxy system`, `network proxy off`, `network proxy test` |
-| [Language](./language) | `language` (show or set the interface language) |
-| [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
-| [Diagnostics](./diagnostics) | `ping`, `status`, `doctor`, `doctor fix` |
-| [Elevation](./elevation) | `elevate`, `unelevate` |
-| [Daemon control](./daemon) | `restart daemon`, `daemon install`, `daemon start`, `daemon stop` |
-| [Self-Update](./update) | `update` (check/apply a Yerd self-update) |
-| [Uninstall](./uninstall) | `uninstall` (full self-uninstall), `uninstall php`, `uninstall tool` |
+| [Xdebug](./xdebug) | `xdebug on`, `xdebug off`, `xdebug status`, además de los shims `phpdebug` / `php<version>debug` |
+| [Exec y Which](./exec) | `exec php`, `exec composer`, `which php` |
+| [Herramientas](./tooling) | `tools`, `install tool`, `uninstall tool`, `path install`, `path uninstall`, `path print` |
+| [Servicios](./services) | `services`, `service available`, `service install`, `service change-version`, `service uninstall`, `service start`, `service stop`, `service restart`, `service set-port`, `service set`, `service unset`, `service overrides`, `service logs`, `service add`, `service remove`, `service set-autostart`, `service set-site` |
+| [Bases de datos](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
+| [Almacenamiento S3](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |
+| [Correo](./mail) | `mail list`, `mail show`, `mail clear` |
+| [Compartir en la LAN](./lan) | `lan enable`, `lan disable`, `lan status`, `remote-setup` |
+| [Red](./network) | `network proxy status`, `network proxy set`, `network proxy system`, `network proxy off`, `network proxy test` |
+| [Idioma](./language) | `language` (muestra o cambia el idioma de la interfaz) |
+| [Túnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
+| [Diagnóstico](./diagnostics) | `ping`, `status`, `doctor`, `doctor fix` |
+| [Elevación](./elevation) | `elevate`, `unelevate` |
+| [Control del demonio](./daemon) | `restart daemon`, `daemon install`, `daemon start`, `daemon stop` |
+| [Autoactualización](./update) | `update` (comprueba/aplica una autoactualización de Yerd) |
+| [Desinstalar](./uninstall) | `uninstall` (autodesinstalación completa), `uninstall php`, `uninstall tool` |
 
-## Exit codes
+## Códigos de salida {#exit-codes}
 
-`yerd` returns a meaningful process exit code so it composes cleanly in scripts and CI:
+`yerd` devuelve un código de salida con significado, así que encaja bien en scripts y CI:
 
-| Code | Meaning |
+| Código | Significado |
 | --- | --- |
-| `0` | Success. |
-| `1` | The daemon returned an error response, or a `doctor` run had a `Fail`-severity finding. |
-| `2` | Client-side usage error (bad site name, invalid domain, invalid PHP version, unknown/invalid PHP setting). |
-| `69` | The daemon was unreachable (for non-`doctor` commands). |
-| `74` | Other transport / I/O failure. |
+| `0` | Éxito. |
+| `1` | El demonio devolvió una respuesta de error, o una ejecución de `doctor` tuvo un hallazgo de gravedad `Fail`. |
+| `2` | Error de uso en el cliente (nombre de sitio incorrecto, dominio no válido, versión de PHP no válida, ajuste de PHP desconocido o no válido). |
+| `69` | No se pudo contactar con el demonio (en comandos que no son `doctor`). |
+| `74` | Otro fallo de transporte o de E/S. |
 
-For the `elevate`/`unelevate` path, additional codes can surface: `77` if not run as root, `69` if the daemon's facts can't be fetched, `74` if the helper/daemon sibling binaries can't be located, and `1` if any privileged step failed.
+En la ruta de `elevate`/`unelevate` pueden aparecer códigos adicionales: `77` si no se ejecuta como root, `69` si no se pueden obtener los datos del demonio, `74` si no se encuentran los binarios hermanos del helper/demonio, y `1` si falló algún paso con privilegios.
 
 ```sh
 # Use the exit code in a script
@@ -86,9 +85,9 @@ else
 fi
 ```
 
-## JSON output
+## Salida JSON {#json-output}
 
-Pass `--json` to get the raw daemon response as pretty-printed JSON, ideal for scripting or for the [desktop app](../../guide/desktop-app) and other tooling:
+Pasa `--json` para obtener la respuesta en bruto del demonio como JSON formateado, ideal para scripts o para la [app de escritorio](../../guide/desktop-app) y otras herramientas:
 
 ```sh
 yerd --json status
@@ -96,16 +95,16 @@ yerd --json list php --available
 yerd --json sites
 ```
 
-The exit code in JSON mode matches the human path exactly, including doctor's `Fail`-aware behaviour, so you can branch on the code and parse the body independently.
+El código de salida en modo JSON coincide exactamente con el de la ruta legible, incluido el comportamiento de doctor con `Fail`, así que puedes ramificar según el código y analizar el cuerpo por separado.
 
-## See also
+## Consulta también {#see-also}
 
-- [Sites](../../guide/sites): parking vs. linking
-- [PHP Versions](../../guide/php-versions): installing, switching, and tuning PHP
-- [Services & Databases](../../guide/services): native MySQL · MariaDB · Postgres · Redis
-- [HTTPS & Certificates](../../guide/https): securing sites
-- [Sharing Sites](../../guide/sharing): publishing a site over a public URL via Cloudflare Tunnel
-- [Elevation & Privileges](../../guide/elevation): what `sudo yerd elevate` does
-- [Configuration Reference](../configuration): config file keys and locations
-- [IPC Protocol](/developer/ipc-protocol): the request/response surface each command maps to
-- Source: [`forjedio/yerd`](https://github.com/forjedio/yerd)
+- [Sitios](../../guide/sites): estacionar frente a enlazar
+- [Versiones de PHP](../../guide/php-versions): instalar, cambiar y ajustar PHP
+- [Servicios y bases de datos](../../guide/services): MySQL · MariaDB · Postgres · Redis nativos
+- [HTTPS y certificados](../../guide/https): proteger sitios
+- [Compartir sitios](../../guide/sharing): publicar un sitio en una URL pública mediante Cloudflare Tunnel
+- [Elevación y privilegios](../../guide/elevation): qué hace `sudo yerd elevate`
+- [Referencia de configuración](../configuration): claves y ubicaciones del archivo de configuración
+- [Protocolo IPC](/developer/ipc-protocol): la superficie de petición/respuesta a la que corresponde cada comando
+- Código fuente: [`forjedio/yerd`](https://github.com/forjedio/yerd)

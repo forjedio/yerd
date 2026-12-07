@@ -1,26 +1,25 @@
-<!-- i18n:seed -->
-# Processes
+# Processus {#processes}
 
-`yerd processes` manages a site's **on-demand processes**: commands such as
-`npm run dev` or `php artisan horizon` that Yerd starts when the site is first
-requested, holds the request until they are ready, and stops after the site has
-been idle. The [Site Processes guide](../../guide/site-processes) explains how
-they behave; this page lists every command and flag.
+`yerd processes` gère les **processus à la demande** d'un site : des commandes
+comme `npm run dev` ou `php artisan horizon` que Yerd démarre à la première
+requête vers le site, en retenant la requête jusqu'à ce qu'ils soient prêts, et
+qu'il arrête une fois le site inactif. Le [guide des processus des sites](../../guide/site-processes)
+explique leur comportement ; cette page liste chaque commande et chaque option.
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd processes list [SITE]` | List every site's processes with their state, or one site's. | `yerd processes list acme-shop` |
-| `yerd processes add <SITE> <NAME> <COMMAND>` | Add a process to a site. | `yerd processes add acme-shop vite "npm run dev" --ready file:public/hot` |
-| `yerd processes edit <SITE> <NAME>` | Change a process. Only the flags given change. | `yerd processes edit acme-shop vite --ready tcp:5173` |
-| `yerd processes remove <SITE> <NAME>` | Remove a process, stopping it first. | `yerd processes remove acme-shop vite` |
-| `yerd processes start <SITE> [NAME]` | Start a site's processes and wait until they are ready (up to two minutes). | `yerd processes start acme-shop` |
-| `yerd processes stop <SITE> [NAME]` | Stop a site's processes. | `yerd processes stop acme-shop` |
-| `yerd processes restart <SITE> <NAME>` | Restart one running process on its own. | `yerd processes restart acme-shop horizon` |
-| `yerd processes logs <SITE> <NAME>` | Print the tail of a process's log. | `yerd processes logs acme-shop vite -n 50` |
-| `yerd processes settings <SITE>` | Show or change a site's idle timeout and wake setting. | `yerd processes settings acme-shop --idle-timeout 60` |
-| `yerd processes defaults` | Show or change the global defaults. | `yerd processes defaults --idle-minutes 30` |
+| `yerd processes list [SITE]` | Liste les processus de chaque site avec leur état, ou ceux d'un seul site. | `yerd processes list acme-shop` |
+| `yerd processes add <SITE> <NAME> <COMMAND>` | Ajoute un processus à un site. | `yerd processes add acme-shop vite "npm run dev" --ready file:public/hot` |
+| `yerd processes edit <SITE> <NAME>` | Modifie un processus. Seules les options fournies changent. | `yerd processes edit acme-shop vite --ready tcp:5173` |
+| `yerd processes remove <SITE> <NAME>` | Supprime un processus, en l'arrêtant d'abord. | `yerd processes remove acme-shop vite` |
+| `yerd processes start <SITE> [NAME]` | Démarre les processus d'un site et attend qu'ils soient prêts (jusqu'à deux minutes). | `yerd processes start acme-shop` |
+| `yerd processes stop <SITE> [NAME]` | Arrête les processus d'un site. | `yerd processes stop acme-shop` |
+| `yerd processes restart <SITE> <NAME>` | Redémarre un seul processus en cours d'exécution. | `yerd processes restart acme-shop horizon` |
+| `yerd processes logs <SITE> <NAME>` | Affiche la fin du journal d'un processus. | `yerd processes logs acme-shop vite -n 50` |
+| `yerd processes settings <SITE>` | Affiche ou modifie le délai d'inactivité et le réglage de réveil d'un site. | `yerd processes settings acme-shop --idle-timeout 60` |
+| `yerd processes defaults` | Affiche ou modifie les valeurs globales par défaut. | `yerd processes defaults --idle-minutes 30` |
 
-Every command takes `--json` for machine-readable output.
+Chaque commande accepte `--json` pour une sortie exploitable par une machine.
 
 ```sh
 $ yerd processes list
@@ -31,26 +30,29 @@ acme-shop: ready, idle timeout 15 min (default), tunnel/LAN wake on (default)
   horizon  daemon  on_request  running  48231  php artisan horizon
 ```
 
-## add and edit
+## add et edit {#add-and-edit}
 
-`add` takes the site, a process name and the command. The name is lowercase
-letters, digits, `-` and `_` (starting with a letter or digit), at most 32
-characters, and unique within the site. Quote the command: it runs through your
-login shell as you, with Yerd's PHP, Node and Composer shims first on `PATH`.
+`add` prend le site, un nom de processus et la commande. Le nom est composé de
+lettres minuscules, de chiffres, de `-` et de `_` (en commençant par une lettre
+ou un chiffre), fait au plus 32 caractères et est unique dans le site. Mettez la
+commande entre guillemets : elle s'exécute via votre shell de connexion, sous
+votre utilisateur, avec les shims PHP, Node et Composer de Yerd en tête du
+`PATH`.
 
-`edit` takes the site and the current name, and changes only the flags you pass.
+`edit` prend le site et le nom actuel, et ne modifie que les options que vous
+passez.
 
-| Flag | `add` | `edit` | Meaning |
+| Option | `add` | `edit` | Signification |
 | --- | --- | --- | --- |
-| `--kind <run\|daemon>` | yes | yes | `daemon` (default) keeps running while the site is warm; `run` must exit 0 before the site serves. |
-| `--mode <on-request\|always\|manual>` | yes | yes | `on-request` (default) starts with the first request and stops when idle; `always` starts with Yerd; `manual` starts only with `yerd processes start`. |
-| `--cwd <DIR>` | yes | yes | Working directory, relative to the site's root folder. |
-| `--no-cwd` | | yes | Run from the site's root folder again. |
-| `--ready <CHECK>` | yes | yes | How a daemon proves it is ready: `tcp:<port>`, `file:<path>`, `delay:<secs>`, or `default` (still running after the global `alive_secs`). |
-| `--stop-signal <SIGNAL>` | yes | yes | The graceful stop signal: `term` (default), `int` or `quit`. Any case, `SIG` prefix optional. |
-| `--stop-grace <SECS\|default>` | yes | yes | Seconds between the stop signal and a forced kill, or `default` for the global `stop_grace_secs`. |
-| `--name <NEW_NAME>` | | yes | Rename the process. |
-| `--command <COMMAND>` | | yes | Replace the command line. |
+| `--kind <run\|daemon>` | oui | oui | `daemon` (par défaut) continue de tourner tant que le site est actif ; `run` doit se terminer avec 0 avant que le site ne serve. |
+| `--mode <on-request\|always\|manual>` | oui | oui | `on-request` (par défaut) démarre à la première requête et s'arrête en cas d'inactivité ; `always` démarre avec Yerd ; `manual` ne démarre qu'avec `yerd processes start`. |
+| `--cwd <DIR>` | oui | oui | Répertoire de travail, relatif au dossier racine du site. |
+| `--no-cwd` | | oui | S'exécute de nouveau depuis le dossier racine du site. |
+| `--ready <CHECK>` | oui | oui | Comment un démon prouve qu'il est prêt : `tcp:<port>`, `file:<path>`, `delay:<secs>`, ou `default` (toujours en cours d'exécution après le `alive_secs` global). |
+| `--stop-signal <SIGNAL>` | oui | oui | Le signal d'arrêt propre : `term` (par défaut), `int` ou `quit`. Casse indifférente, préfixe `SIG` facultatif. |
+| `--stop-grace <SECS\|default>` | oui | oui | Secondes entre le signal d'arrêt et un arrêt forcé, ou `default` pour le `stop_grace_secs` global. |
+| `--name <NEW_NAME>` | | oui | Renomme le processus. |
+| `--command <COMMAND>` | | oui | Remplace la ligne de commande. |
 
 ```sh
 yerd processes add acme-shop migrate "php artisan migrate --force" --kind run
@@ -59,62 +61,66 @@ yerd processes add acme-shop vite "npm run dev" --cwd frontend --ready tcp:5173 
 yerd processes edit acme-shop vite --no-cwd --ready file:public/hot
 ```
 
-Horizon and `queue:work` finish their current job when they get `SIGTERM`, which
-can take up to the queue's `timeout` (60 seconds by default). Give them a
-`--stop-grace` longer than that so a stop never kills a job part way through.
+Horizon et `queue:work` terminent leur job en cours quand ils reçoivent
+`SIGTERM`, ce qui peut prendre jusqu'au `timeout` de la file (60 secondes par
+défaut). Donnez-leur un `--stop-grace` plus long pour qu'un arrêt ne tue jamais
+un job en plein milieu.
 
-Adding, changing or removing a process applies straight away. If the site's
-on-request processes were running, the whole set stops and starts again with
-the next request. A changed `always` process restarts, and a changed `manual`
-process stops until you start it again.
+Ajouter, modifier ou supprimer un processus s'applique immédiatement. Si les
+processus à la demande du site tournaient, tout l'ensemble s'arrête et redémarre
+à la requête suivante. Un processus `always` modifié redémarre, et un processus
+`manual` modifié s'arrête jusqu'à ce que vous le relanciez.
 
-## start, stop and restart
+## start, stop et restart {#start-stop-and-restart}
 
-- `start <SITE>` warms the site up as its first request would, and also starts
-  its `always` and `manual` processes. `start <SITE> <NAME>` starts one
-  process; naming an `on_request` process starts the site's whole on-request set,
-  because they warm up together. Both wait until the processes are ready, for up
-  to two minutes, and fail with the process's error if one fails.
-- `stop <SITE>` stops every process on the site. Naming an `on_request` process
-  stops the whole on-request set; naming an `always` or `manual` process stops
-  just that one.
-- `restart <SITE> <NAME>` restarts one running process and leaves the rest of the
-  site running, for example Horizon after a code change. A stopped process is
-  started instead. A `run` process cannot be restarted, because it runs once per
-  warm-up. It waits until the new process is ready.
+- `start <SITE>` réveille le site comme le ferait sa première requête, et démarre
+  aussi ses processus `always` et `manual`. `start <SITE> <NAME>` démarre un
+  seul processus ; nommer un processus `on_request` démarre tout l'ensemble à la
+  demande du site, car ils se réveillent ensemble. Les deux attendent que les
+  processus soient prêts, jusqu'à deux minutes, et échouent avec l'erreur du
+  processus si l'un d'eux échoue.
+- `stop <SITE>` arrête tous les processus du site. Nommer un processus
+  `on_request` arrête tout l'ensemble à la demande ; nommer un processus `always`
+  ou `manual` n'arrête que celui-ci.
+- `restart <SITE> <NAME>` redémarre un processus en cours d'exécution et laisse
+  le reste du site tourner, par exemple Horizon après une modification du code.
+  Un processus arrêté est démarré à la place. Un processus `run` ne peut pas être
+  redémarré, car il s'exécute une fois par réveil. La commande attend que le
+  nouveau processus soit prêt.
 
-## logs
+## logs {#logs}
 
 ```sh
 yerd processes logs acme-shop vite        # last 100 lines
 yerd processes logs acme-shop vite -n 500
 ```
 
-`-n, --lines <LINES>` sets how many trailing lines to print (default 100). Logs
-live in Yerd's state directory under `site-processes/<site>/<name>.log`, and are
-rotated to `<name>.log.1` at the global `log_max_mb`.
+`-n, --lines <LINES>` définit le nombre de dernières lignes à afficher (100 par
+défaut). Les journaux se trouvent dans le répertoire d'état de Yerd sous
+`site-processes/<site>/<name>.log`, et font l'objet d'une rotation vers
+`<name>.log.1` au `log_max_mb` global.
 
-## settings
+## settings {#settings}
 
-With no flags, `settings` shows the site's processes and its two settings. Each
-flag takes a value or `default`, which clears the site's override so the global
-default applies.
+Sans option, `settings` affiche les processus du site et ses deux réglages.
+Chaque option prend une valeur ou `default`, qui efface la valeur propre au site
+pour que la valeur globale par défaut s'applique.
 
-| Flag | Meaning |
+| Option | Signification |
 | --- | --- |
-| `--idle-timeout <MINUTES\|default>` | Minutes without requests before `on_request` processes stop. Alias `--idle-minutes`. |
-| `--wake-on-shared <on\|off\|default>` | Whether share and LAN requests may start stopped processes. Alias `--wake-on-share`. |
+| `--idle-timeout <MINUTES\|default>` | Minutes sans requête avant l'arrêt des processus `on_request`. Alias `--idle-minutes`. |
+| `--wake-on-shared <on\|off\|default>` | Si les requêtes de partage et du LAN peuvent démarrer des processus arrêtés. Alias `--wake-on-share`. |
 
 ```sh
 yerd processes settings acme-shop --idle-timeout 60 --wake-on-shared off
 yerd processes settings acme-shop --idle-timeout default
 ```
 
-## defaults
+## defaults {#defaults}
 
-With no flags, `defaults` shows the global defaults and whether each is the
-built-in value. Every flag takes a number (or `true`/`false`) or `default` to
-restore the built-in value.
+Sans option, `defaults` affiche les valeurs globales par défaut et indique pour
+chacune s'il s'agit de la valeur intégrée. Chaque option prend un nombre (ou
+`true`/`false`) ou `default` pour rétablir la valeur intégrée.
 
 ```sh
 $ yerd processes defaults
@@ -129,25 +135,26 @@ Site process defaults:
   log_max_mb             10  (built-in)
 ```
 
-| Flag | Built-in | Meaning |
+| Option | Intégrée | Signification |
 | --- | --- | --- |
-| `--idle-minutes <N\|default>` | 15 | Idle minutes before `on_request` processes stop. |
-| `--hold-secs <N\|default>` | 30 | Seconds a non-browser request is held while processes start. |
-| `--failure-cooldown-secs <N\|default>` | 10 | Seconds a failed start shows its error before requests retry it. |
-| `--run-timeout-secs <N\|default>` | 600 | Seconds one `run` process may take. |
-| `--alive-secs <N\|default>` | 3 | Seconds a daemon with no readiness check must stay alive to count as ready. |
-| `--stop-grace-secs <N\|default>` | 10 | Seconds between the stop signal and a forced kill. |
-| `--log-max-mb <N\|default>` | 10 | MiB a process log may reach before it is rotated. |
-| `--wake-on-shared <true\|false\|default>` | true | Whether share and LAN requests may start processes. |
-| `--reset [<FIELD>]` | | Restore built-in values: every field with no value, or one field (`--reset idle-minutes`). Repeatable. |
+| `--idle-minutes <N\|default>` | 15 | Minutes d'inactivité avant l'arrêt des processus `on_request`. |
+| `--hold-secs <N\|default>` | 30 | Secondes pendant lesquelles une requête hors navigateur est retenue pendant le démarrage des processus. |
+| `--failure-cooldown-secs <N\|default>` | 10 | Secondes pendant lesquelles un démarrage en échec affiche son erreur avant que les requêtes ne le retentent. |
+| `--run-timeout-secs <N\|default>` | 600 | Secondes que peut prendre un processus `run`. |
+| `--alive-secs <N\|default>` | 3 | Secondes pendant lesquelles un démon sans contrôle de disponibilité doit rester en vie pour être considéré comme prêt. |
+| `--stop-grace-secs <N\|default>` | 10 | Secondes entre le signal d'arrêt et un arrêt forcé. |
+| `--log-max-mb <N\|default>` | 10 | Taille en Mio que peut atteindre le journal d'un processus avant sa rotation. |
+| `--wake-on-shared <true\|false\|default>` | true | Si les requêtes de partage et du LAN peuvent démarrer des processus. |
+| `--reset [<FIELD>]` | | Rétablit les valeurs intégrées : tous les champs sans valeur, ou un seul champ (`--reset idle-minutes`). Répétable. |
 
-A site's own idle timeout and wake setting (see [settings](#settings)) override
-the matching default. Changes apply from the next start or stop.
+Le délai d'inactivité et le réglage de réveil propres à un site (voir
+[settings](#settings)) remplacent la valeur par défaut correspondante. Les
+modifications s'appliquent au prochain démarrage ou arrêt.
 
-## See also
+## Voir aussi {#see-also}
 
-- [Site Processes guide](../../guide/site-processes)
-- [Project file `[[processes]]`](../project-file#processes) to commit processes
-  with a project
-- [Config file `[site_processes]`](../configuration#site-processes) for how they
-  are stored
+- [Guide des processus des sites](../../guide/site-processes)
+- [`[[processes]]` du fichier de projet](../project-file#processes) pour commiter
+  des processus avec un projet
+- [`[site_processes]` du fichier de configuration](../configuration#site-processes)
+  pour leur mode de stockage

@@ -1,79 +1,84 @@
-<!-- i18n:seed -->
-# MCP
+# MCP {#mcp}
 
-`yerd mcp` serves Yerd's tools to AI agents over the [Model Context
-Protocol](https://modelcontextprotocol.io). The [AI Agents
-guide](../../guide/ai-agents) covers enabling it and registering it with your
-agent; this page is the command reference.
+`yerd mcp` met les outils de Yerd à disposition des agents IA via le [Model
+Context Protocol](https://modelcontextprotocol.io). Le [guide Agents
+IA](../../guide/ai-agents) explique comment l'activer et l'enregistrer auprès de
+votre agent ; cette page est la référence de la commande.
 
-::: info You don't run this by hand
-An agent spawns `yerd mcp` and talks to it over the pipe. Run it in a terminal
-and it just sits there waiting for JSON-RPC on stdin - useful only for debugging.
+::: info Vous ne l'exécutez pas à la main
+Un agent lance `yerd mcp` et dialogue avec lui via le tube. Exécutée dans un
+terminal, la commande se contente d'attendre du JSON-RPC sur stdin : ce n'est
+utile que pour le débogage.
 :::
 
-## Commands
+## Commandes {#commands}
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd mcp` | Serve one MCP session on stdin/stdout until the client disconnects. |
+| `yerd mcp` | Sert une session MCP sur stdin/stdout jusqu'à ce que le client se déconnecte. |
 
-Register it once, rather than running it:
+Enregistrez-la une fois, plutôt que de l'exécuter :
 
 ```sh
 claude mcp add --scope user yerd -- yerd mcp
 ```
 
-## `yerd mcp`
+## `yerd mcp` {#yerd-mcp}
 
-Takes no arguments.
+Ne prend aucun argument.
 
-Speaks MCP over **stdio**: newline-delimited JSON-RPC 2.0 in on stdin, one
-message per line out on stdout. Each tool call is forwarded to the
-[`yerdd` daemon](../../guide/daemon) over the same IPC socket the rest of the CLI
-uses, so an agent sees exactly the state `yerd` and the app see.
+Parle MCP via **stdio** : du JSON-RPC 2.0 délimité par des sauts de ligne en
+entrée sur stdin, un message par ligne en sortie sur stdout. Chaque appel
+d'outil est transmis au [démon `yerdd`](../../guide/daemon) via le même socket
+IPC que le reste de la CLI, donc un agent voit exactement l'état que voient
+`yerd` et l'application.
 
-- **stdout carries the protocol only.** Every log line and diagnostic goes to
-  stderr, so it never corrupts the stream.
-- **Exit code is `0`** on a clean disconnect (EOF on stdin), which is the normal
-  way a session ends when the agent shuts down.
-- **The daemon does not have to be running** when the session starts. Tool calls
-  made while it is down come back as failed tool results explaining that Yerd
-  needs starting, rather than killing the session.
+- **stdout ne transporte que le protocole.** Chaque ligne de journal et chaque
+  diagnostic vont sur stderr, afin de ne jamais corrompre le flux.
+- **Le code de sortie est `0`** lors d'une déconnexion propre (EOF sur stdin),
+  ce qui est la façon normale dont une session se termine quand l'agent
+  s'arrête.
+- **Le démon n'a pas besoin de tourner** au démarrage de la session. Les appels
+  d'outils effectués pendant qu'il est arrêté reviennent sous forme de résultats
+  en échec expliquant que Yerd doit être démarré, au lieu de mettre fin à la
+  session.
 
-### Gating
+### Contrôle d'accès {#gating}
 
-Tools are served only when **AI Agents** is enabled in Yerd's General settings
-(the `mcp_enabled` config key). The gate is read from the daemon, not from the
-config file directly:
+Les outils ne sont servis que lorsque **Agents IA (MCP)** est activé dans les
+réglages de Yerd (la clé de configuration `mcp_enabled`). Ce verrou est lu
+depuis le démon, pas directement depuis le fichier de configuration :
 
-- **Enabled** - tools run.
-- **Disabled** - the session still connects and lists its tools, and each call
-  returns a failed result telling the agent to ask you to enable it. The
-  handshake deliberately succeeds: a server that failed to start would look
-  broken rather than switched off.
-- **Unknown** (the daemon was unreachable at startup) - the session reports that
-  it could not check, rather than claiming the feature is off.
+- **Activé** : les outils s'exécutent.
+- **Désactivé** : la session se connecte quand même et liste ses outils, et
+  chaque appel renvoie un résultat en échec demandant à l'agent de vous
+  demander de l'activer. La poignée de main réussit volontairement : un serveur
+  qui n'aurait pas démarré semblerait en panne plutôt que désactivé.
+- **Inconnu** (le démon était injoignable au démarrage) : la session indique
+  qu'elle n'a pas pu vérifier, au lieu d'affirmer que la fonctionnalité est
+  désactivée.
 
-While a session is not enabled it re-checks the setting on each tool call, so
-turning the toggle on reaches a running agent immediately. Once a session is
-serving, it stops checking - turning the toggle off does not interrupt work in
-progress, and applies to sessions started afterwards.
+Tant qu'une session n'est pas activée, elle revérifie le réglage à chaque appel
+d'outil, donc activer l'interrupteur atteint immédiatement un agent en cours.
+Une fois qu'une session sert les outils, elle arrête de vérifier : désactiver
+l'interrupteur n'interrompt pas le travail en cours et s'applique aux sessions
+démarrées ensuite.
 
-### Protocol support
+### Protocole pris en charge {#protocol-support}
 
-| Item | Value |
+| Élément | Valeur |
 | --- | --- |
-| Transport | stdio (newline-delimited JSON-RPC 2.0) |
-| Protocol revisions | `2025-11-25` (offered), `2025-06-18`, `2025-03-26`, `2024-11-05` |
-| Capabilities | `tools` |
-| Methods | `initialize`, `ping`, `tools/list`, `tools/call` |
+| Transport | stdio (JSON-RPC 2.0 délimité par des sauts de ligne) |
+| Révisions du protocole | `2025-11-25` (proposée), `2025-06-18`, `2025-03-26`, `2024-11-05` |
+| Capacités | `tools` |
+| Méthodes | `initialize`, `ping`, `tools/list`, `tools/call` |
 
-The client's requested revision is echoed back when Yerd supports it; otherwise
-Yerd offers its newest and the client decides whether to proceed. Batched
-(JSON array) requests are rejected - batching was removed from MCP in
-`2025-06-18`, and no stdio client sends them.
+La révision demandée par le client lui est renvoyée lorsque Yerd la prend en
+charge ; sinon Yerd propose sa plus récente et le client décide s'il continue.
+Les requêtes groupées (tableau JSON) sont rejetées : le regroupement a été
+retiré de MCP dans `2025-06-18`, et aucun client stdio n'en envoie.
 
-## See also
+## Voir aussi {#see-also}
 
-- [AI Agents](../../guide/ai-agents) - enabling the server, the tool list, and troubleshooting.
-- [Daemon control](./daemon) - the daemon each tool call is forwarded to.
+- [Agents IA](../../guide/ai-agents) : activer le serveur, la liste des outils et le dépannage.
+- [Contrôle du démon](./daemon) : le démon auquel chaque appel d'outil est transmis.

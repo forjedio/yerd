@@ -1,21 +1,20 @@
-<!-- i18n:seed -->
-# Response headers
+# Encabezados de respuesta {#response-headers}
 
-A **response header** is a name and value Yerd adds to every response a site
-or [whole-host proxy](./proxies) serves. The usual reason is CORS: a frontend on
-`app.test` calling an API on `api.test` needs the API to answer with
+Un **encabezado de respuesta** es un nombre y un valor que Yerd añade a cada respuesta que sirve un sitio
+o un [proxy de host completo](./proxies). El motivo habitual es CORS: un frontend en
+`app.test` que llama a una API en `api.test` necesita que la API responda con
 `Access-Control-Allow-Origin`.
 
-| Command | Description | Example |
+| Comando | Descripción | Ejemplo |
 | --- | --- | --- |
-| `yerd header set <SITE> <NAME> <VALUE>` | Set a header on every response for the site or whole-host proxy. Setting a name it already has replaces it. | `yerd header set api Access-Control-Allow-Origin https://app.test` |
-| `yerd header remove <SITE> <NAME>` | Remove a header by name (case-insensitive). | `yerd header remove api Access-Control-Allow-Origin` |
-| `yerd header list [SITE]` | List custom response headers, optionally for one site or proxy. | `yerd header list api` |
+| `yerd header set <SITE> <NAME> <VALUE>` | Define un encabezado en cada respuesta del sitio o del proxy de host completo. Definir un nombre que ya existe lo sustituye. | `yerd header set api Access-Control-Allow-Origin https://app.test` |
+| `yerd header remove <SITE> <NAME>` | Quita un encabezado por su nombre (sin distinguir mayúsculas). | `yerd header remove api Access-Control-Allow-Origin` |
+| `yerd header list [SITE]` | Lista los encabezados de respuesta personalizados, opcionalmente de un solo sitio o proxy. | `yerd header list api` |
 
-`<SITE>` is a site name or a whole-host proxy name (dotted names such as
-`api.account` work). If a site is linked or parked with the same name as a
-proxy, the site takes the name over: commands then reach the site, and the
-proxy's stored headers stay hidden until the site goes away.
+`<SITE>` es el nombre de un sitio o de un proxy de host completo (funcionan nombres con puntos como
+`api.account`). Si se enlaza o estaciona un sitio con el mismo nombre que un
+proxy, el sitio se queda con el nombre: los comandos llegan entonces al sitio, y los
+encabezados guardados del proxy quedan ocultos hasta que el sitio desaparezca.
 
 ```sh
 # A frontend on app.test calling a backend on api.test
@@ -27,47 +26,47 @@ yerd header list api
 yerd header remove api access-control-allow-credentials
 ```
 
-Values containing spaces need quoting in the shell:
+Los valores con espacios necesitan comillas en el shell:
 `yerd header set api Access-Control-Allow-Headers "Content-Type, Authorization"`.
 
-## How headers are applied
+## Cómo se aplican los encabezados {#how-headers-are-applied}
 
-A configured header **replaces** any header of the same name already on the
-response, so it appears exactly once with your value. It is applied to every
-response Yerd produces for the site, on every domain the site answers and
-through a public share tunnel:
+Un encabezado configurado **sustituye** a cualquier encabezado con el mismo nombre que ya tenga la
+respuesta, así que aparece exactamente una vez con tu valor. Se aplica a cada
+respuesta que Yerd produce para el sitio, en cada dominio al que responde el sitio y
+a través de un túnel público de compartición:
 
-- PHP responses, whatever their status (including the app's own `404`s and its
-  answers to `OPTIONS` requests);
-- static files and directory index pages;
-- Yerd's own error pages for the site, such as the `500` shown when PHP is not
-  reachable;
-- Yerd's redirects, including the HTTP to HTTPS redirect for a secure site;
-- WebSocket handshakes.
+- respuestas de PHP, sea cual sea su estado (incluidos los `404` de la propia app y sus
+  respuestas a peticiones `OPTIONS`);
+- archivos estáticos y páginas de índice de directorio;
+- las páginas de error propias de Yerd para el sitio, como el `500` que se muestra cuando no se
+  puede contactar con PHP;
+- las redirecciones de Yerd, incluida la redirección de HTTP a HTTPS de un sitio protegido;
+- los handshakes de WebSocket.
 
-The `401` password prompt of a [password-protected share](../../guide/sharing#password-protection)
-gets only your `Access-Control-*` headers, so a cross-origin caller can read
-the `401`; every other header stays behind the password. A CORS preflight
-(`OPTIONS`) is sent without credentials, so on a protected share it still
-gets the `401` and the browser blocks the request.
+La solicitud de contraseña `401` de un [enlace compartido protegido con contraseña](../../guide/sharing#password-protection)
+recibe solo tus encabezados `Access-Control-*`, para que un llamante de otro origen pueda leer
+el `401`; todos los demás encabezados quedan tras la contraseña. Una petición de comprobación previa de CORS
+(`OPTIONS`) se envía sin credenciales, así que en un enlace compartido protegido sigue
+recibiendo el `401` y el navegador bloquea la petición.
 
-Responses forwarded by a [proxy path rule](./proxies) to a separate service are
-left untouched. On a password-protected share, every response, proxy path rules
-included, has its caching headers adjusted so the share's CDN never stores it.
-Yerd also never answers a CORS preflight (`OPTIONS`) request itself; your app
-answers it, and the configured headers are added to that answer.
+Las respuestas que una [regla de ruta de proxy](./proxies) reenvía a un servicio independiente
+no se tocan. En un enlace compartido protegido con contraseña, a todas las respuestas, incluidas las de las reglas de ruta
+de proxy, se les ajustan los encabezados de caché para que la CDN del enlace compartido nunca las guarde.
+Yerd tampoco responde nunca por sí mismo a una petición de comprobación previa de CORS (`OPTIONS`); la responde tu app,
+y los encabezados configurados se añaden a esa respuesta.
 
-::: warning Configure CORS in one place
-Because a configured header replaces the app's own value, an app that already
-sets the same header (for example Laravel's `HandleCors` middleware setting
-`Access-Control-Allow-Origin`) has its value replaced. Pick either Yerd or the
-app as the place CORS is configured, not both.
+::: warning Configura CORS en un solo sitio
+Como un encabezado configurado sustituye al valor de la propia app, una app que ya
+define el mismo encabezado (por ejemplo, el middleware `HandleCors` de Laravel que define
+`Access-Control-Allow-Origin`) ve su valor sustituido. Elige Yerd o la
+app como el lugar donde se configura CORS, no ambos.
 :::
 
-## Whole-host proxies
+## Proxies de host completo {#whole-host-proxies}
 
-A [whole-host proxy](./proxies) takes headers the same way, for example a Vite
-or Node dev server on `frontend.test` that another local site calls:
+Un [proxy de host completo](./proxies) acepta encabezados de la misma forma, por ejemplo un servidor de desarrollo de Vite
+o de Node en `frontend.test` al que llama otro sitio local:
 
 ```sh
 yerd proxy add frontend http://localhost:5173
@@ -75,29 +74,29 @@ yerd header set frontend Access-Control-Allow-Origin https://app.test
 curl -sI http://frontend.test/ | grep -i access-control
 ```
 
-The header is added to every response for the proxy, on every domain, alias
-and wildcard it answers: the upstream's own responses whatever their status,
-the `502` Yerd returns when the upstream is down, the HTTP to HTTPS redirect for
-a secure proxy, and WebSocket handshakes. A same-named header sent by the
-upstream is replaced. The validation rules below are the same as for a site.
-Removing the proxy removes its headers.
+El encabezado se añade a cada respuesta del proxy, en cada dominio, alias
+y comodín al que responde: las propias respuestas del destino sea cual sea su estado,
+el `502` que Yerd devuelve cuando el destino está caído, la redirección de HTTP a HTTPS de
+un proxy protegido y los handshakes de WebSocket. Un encabezado con el mismo nombre enviado por el
+destino se sustituye. Las reglas de validación de abajo son las mismas que para un sitio.
+Quitar el proxy quita sus encabezados.
 
-## Validation
+## Validación {#validation}
 
-The name must be a valid HTTP header name, and the value must be non-empty with
-no control characters (a tab is allowed); surrounding spaces are trimmed.
-Headers Yerd manages itself are refused: `Connection`, `Keep-Alive`,
-`Transfer-Encoding`, `Upgrade`, `TE`, `Trailer`, `Content-Length`, `Host`, and
-any name starting with `Proxy-`. So are headers whose replacement would break
-the response: `Set-Cookie` (it would drop every cookie the app sets),
-`Content-Encoding` and `Content-Range` (they describe the body bytes), and
-`Location` (it would hijack redirects).
+El nombre debe ser un nombre de encabezado HTTP válido, y el valor no puede estar vacío ni
+contener caracteres de control (se permite un tabulador); se recortan los espacios de alrededor.
+Se rechazan los encabezados que gestiona el propio Yerd: `Connection`, `Keep-Alive`,
+`Transfer-Encoding`, `Upgrade`, `TE`, `Trailer`, `Content-Length`, `Host` y
+cualquier nombre que empiece por `Proxy-`. También aquellos cuya sustitución rompería
+la respuesta: `Set-Cookie` (eliminaría todas las cookies que define la app),
+`Content-Encoding` y `Content-Range` (describen los bytes del cuerpo) y
+`Location` (secuestraría las redirecciones).
 
-## Where headers are stored
+## Dónde se guardan los encabezados {#where-headers-are-stored}
 
-In `yerd.toml`'s `[response_headers]` table (schema v25+), keyed by site name
-for linked sites and by document root for parked ones, the same split
-[`yerd route`](./routes) uses. Whole-host proxy headers (schema v33+) live
-under `[response_headers.proxy]`, keyed by proxy name. Headers survive a site being linked or unlinked,
-and are dropped when its parked root is un-parked. Changes apply immediately; no
-restart is needed.
+En la tabla `[response_headers]` de `yerd.toml` (esquema v25+), con el nombre del sitio como clave
+para los sitios enlazados y la raíz de documentos para los estacionados, la misma división que usa
+[`yerd route`](./routes). Los encabezados de los proxies de host completo (esquema v33+) están
+bajo `[response_headers.proxy]`, con el nombre del proxy como clave. Los encabezados sobreviven a que un sitio se enlace o desenlace,
+y se eliminan cuando se desestaciona su raíz estacionada. Los cambios se aplican de inmediato; no
+hace falta reiniciar.

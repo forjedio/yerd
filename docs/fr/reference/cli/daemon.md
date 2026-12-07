@@ -1,28 +1,27 @@
-<!-- i18n:seed -->
-# Daemon control
+# Contrôle du démon {#daemon-control}
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd restart daemon` | Restart the daemon itself. | `yerd restart daemon` |
-| `yerd daemon install` | Register the daemon to start at boot and start it now ([headless installs](../../guide/headless) only). | `yerd daemon install` |
-| `yerd daemon start` | Start the registered daemon. | `yerd daemon start` |
-| `yerd daemon stop` | Stop the running daemon. | `yerd daemon stop` |
+| `yerd restart daemon` | Redémarre le démon lui-même. | `yerd restart daemon` |
+| `yerd daemon install` | Enregistre le démon pour qu'il démarre au boot et le démarre maintenant ([installations sans interface](../../guide/headless) uniquement). | `yerd daemon install` |
+| `yerd daemon start` | Démarre le démon enregistré. | `yerd daemon start` |
+| `yerd daemon stop` | Arrête le démon en cours d'exécution. | `yerd daemon stop` |
 
-## `restart daemon`
+## `restart daemon` {#restart-daemon}
 
 ```sh
 yerd restart daemon
 ```
 
-::: warning
-`yerd restart daemon` briefly interrupts all sites, and this command itself, since it's a client of the daemon it's restarting.
+::: warning Attention
+`yerd restart daemon` interrompt brièvement tous les sites, ainsi que cette commande elle-même, puisqu'elle est un client du démon qu'elle redémarre.
 :::
 
-`yerd update --yes` (see [Self-Update](./update)) also restarts the daemon, as the final step of installing a new Yerd version - that restart goes through the same OS service mechanics as `restart daemon`, not a fresh `yerdd` process started from scratch.
+`yerd update --yes` (voir [Mise à jour automatique](./update)) redémarre aussi le démon, en dernière étape de l'installation d'une nouvelle version de Yerd. Ce redémarrage passe par les mêmes mécanismes de service de l'OS que `restart daemon`, et non par un nouveau processus `yerdd` lancé de zéro.
 
-## `daemon install|start|stop`
+## `daemon install|start|stop` {#daemon-install-start-stop}
 
-With the desktop app, the app registers and controls the daemon (see [The Daemon](../../guide/daemon) for how `yerdd` is launched and supervised, and the [yerdd binary page](/developer/binaries/yerdd) for internals). A [headless install](../../guide/headless) has no app, so these three local commands do the same job. They don't talk to the daemon, so they work while it's stopped.
+Avec l'application de bureau, c'est l'application qui enregistre et contrôle le démon (voir [Le démon](../../guide/daemon) pour la façon dont `yerdd` est lancé et supervisé, et la [page du binaire yerdd](/developer/binaries/yerdd) pour les détails internes). Une [installation sans interface](../../guide/headless) n'a pas d'application, ces trois commandes locales font donc le même travail. Elles ne dialoguent pas avec le démon et fonctionnent donc pendant qu'il est arrêté.
 
 ```sh
 # Linux: as your user, never with sudo
@@ -36,30 +35,30 @@ yerd daemon stop
 sudo ~/.yerd/bin/yerd daemon start
 ```
 
-| Verb | Linux | macOS |
+| Verbe | Linux | macOS |
 | --- | --- | --- |
-| `install` | Writes the systemd user unit `yerd.service` (under `$XDG_CONFIG_HOME/systemd/user`, or `~/.config/systemd/user`), runs `systemctl --user enable --now yerd`, and enables lingering so it starts at boot with nobody logged in. Stops a hand-started `yerdd` first. Refuses under `sudo`. | Run with `sudo`. Has `yerd-helper` write `/Library/LaunchDaemons/dev.yerd.daemon.plist` (owned by root, `UserName` = you) and load it, so it starts now and at boot as your user. Refuses while a hand-started `yerdd` is running. |
-| `start` | Starts the `yerd` user service. | Run with `sudo`: reloads the LaunchDaemon, which starts it. Refuses if the registered job runs a different `yerdd` or a different account, rather than taking it over. Without `sudo` and before `install`, it refuses and points you at `sudo <path>/yerd daemon install`. |
-| `stop` | Stops the daemon. It stays down until started or the next boot. | Same. Run without `sudo`. |
+| `install` | Écrit l'unité utilisateur systemd `yerd.service` (sous `$XDG_CONFIG_HOME/systemd/user`, ou `~/.config/systemd/user`), exécute `systemctl --user enable --now yerd` et active le lingering pour qu'il démarre au boot sans session ouverte. Arrête d'abord un `yerdd` lancé à la main. Refuse sous `sudo`. | À exécuter avec `sudo`. Fait écrire par `yerd-helper` `/Library/LaunchDaemons/dev.yerd.daemon.plist` (appartenant à root, `UserName` = vous) et le charge, pour qu'il démarre maintenant et au boot sous votre utilisateur. Refuse tant qu'un `yerdd` lancé à la main tourne. |
+| `start` | Démarre le service utilisateur `yerd`. | À exécuter avec `sudo` : recharge le LaunchDaemon, ce qui le démarre. Refuse si la tâche enregistrée exécute un autre `yerdd` ou un autre compte, plutôt que d'en prendre le contrôle. Sans `sudo` et avant `install`, refuse et vous renvoie vers `sudo <path>/yerd daemon install`. |
+| `stop` | Arrête le démon. Il reste arrêté jusqu'à ce qu'il soit démarré ou jusqu'au prochain boot. | Idem. À exécuter sans `sudo`. |
 
-Use the absolute path with `sudo`: its `secure_path` doesn't include `~/.yerd/bin`.
+Utilisez le chemin absolu avec `sudo` : son `secure_path` n'inclut pas `~/.yerd/bin`.
 
-`yerd daemon install` only runs from a headless install (one with a `yerd-install-receipt` next to the binaries). It refuses, without changing anything, when:
+`yerd daemon install` ne s'exécute que depuis une installation sans interface (une installation avec un `yerd-install-receipt` à côté des binaires). Elle refuse, sans rien modifier, lorsque :
 
-- the `yerd` you ran belongs to the desktop app, which manages the daemon itself;
-- the desktop app (in `/Applications` or `~/Applications`), or its daemon registration (a loaded launchd agent or its plist), is present;
-- on macOS, the LaunchDaemon is already registered for another account;
-- on Linux, `yerd.service` already exists and runs a different `yerdd`, or wasn't written by Yerd;
-- on Linux, the install path contains whitespace, `%`, `$`, quotes or backslashes (systemd's `ExecStart=` would rewrite it), so reinstall with `YERD_INSTALL_DIR` set to a plain path;
-- on Linux, no systemd user manager is reachable or the unit directory isn't writable. These are checked before a running daemon is stopped, so it keeps running.
+- le `yerd` que vous avez lancé appartient à l'application de bureau, qui gère elle-même le démon ;
+- l'application de bureau (dans `/Applications` ou `~/Applications`), ou l'enregistrement de son démon (un agent launchd chargé ou son plist), est présent ;
+- sous macOS, le LaunchDaemon est déjà enregistré pour un autre compte ;
+- sous Linux, `yerd.service` existe déjà et exécute un autre `yerdd`, ou n'a pas été écrit par Yerd ;
+- sous Linux, le chemin d'installation contient des espaces, `%`, `$`, des guillemets ou des barres obliques inverses (le `ExecStart=` de systemd le réécrirait) : réinstallez alors avec `YERD_INSTALL_DIR` défini sur un chemin simple ;
+- sous Linux, aucun gestionnaire utilisateur systemd n'est joignable ou le répertoire des unités n'est pas accessible en écriture. Ces points sont vérifiés avant l'arrêt d'un démon en cours, qui continue donc de tourner.
 
-There is no `daemon uninstall`: [`yerd uninstall`](./uninstall) removes the registration along with everything else.
+Il n'y a pas de `daemon uninstall` : [`yerd uninstall`](./uninstall) retire l'enregistrement avec tout le reste.
 
-| Exit code | Meaning |
+| Code de sortie | Signification |
 | --- | --- |
-| `0` | Done. |
-| `1` | The service manager failed. A `yerd-helper` failure (macOS) exits with the helper's own code. |
-| `64` | `stop` (or Linux `start`) was run under `sudo`. |
-| `75` | The daemon didn't exit in time (`stop`, or the hand-started daemon `install` stops on Linux). |
-| `77` | Needs root (macOS `install`/`start` without `sudo`), or must not be root (Linux `install` under `sudo`). |
-| `78` | Not a headless install, a desktop app install or registration is in the way, the macOS job belongs to another install or account, no job is registered yet (macOS `start`), or the Linux registration can't go ahead (an unsupported character in the path, no systemd user manager, unit dir not writable). |
+| `0` | Terminé. |
+| `1` | Le gestionnaire de services a échoué. Un échec de `yerd-helper` (macOS) sort avec le code propre au helper. |
+| `64` | `stop` (ou `start` sous Linux) a été exécuté sous `sudo`. |
+| `75` | Le démon ne s'est pas arrêté à temps (`stop`, ou le démon lancé à la main qu'`install` arrête sous Linux). |
+| `77` | Nécessite root (`install`/`start` sous macOS sans `sudo`), ou ne doit pas être root (`install` sous Linux avec `sudo`). |
+| `78` | Ce n'est pas une installation sans interface, une installation ou un enregistrement de l'application de bureau gêne, la tâche macOS appartient à une autre installation ou à un autre compte, aucune tâche n'est encore enregistrée (`start` sous macOS), ou l'enregistrement Linux ne peut pas se faire (un caractère non pris en charge dans le chemin, aucun gestionnaire utilisateur systemd, répertoire des unités non accessible en écriture). |

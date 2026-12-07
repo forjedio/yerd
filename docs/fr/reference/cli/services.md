@@ -1,38 +1,37 @@
-<!-- i18n:seed -->
-# Services
+# Services {#services}
 
-Yerd installs and supervises local database, cache, search, and S3 storage engines
-as native, per-user processes - no Docker. Each service is identified by a short `id`:
-`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`, `versitygw`, or - per site -
-`reverb:<site>` (see [Instances](#instances)). The [Services & Databases
-guide](../../guide/services) covers the model in depth; this page is the command
-reference. For creating and managing the databases *inside* a SQL engine, see
-[Databases](./db); for the buckets inside S3 storage, see [S3 storage](./s3).
+Yerd installe et supervise des moteurs locaux de base de données, de cache, de recherche et de stockage S3
+sous forme de processus natifs propres à l'utilisateur, sans Docker. Chaque service est identifié par un `id` court :
+`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`, `meilisearch`, `versitygw` ou, par site,
+`reverb:<site>` (voir [Instances](#instances)). Le [guide Services et bases de
+données](../../guide/services) détaille le modèle ; cette page est la référence
+des commandes. Pour créer et gérer les bases de données *à l'intérieur* d'un moteur SQL, voir
+[Bases de données](./db) ; pour les buckets à l'intérieur du stockage S3, voir [Stockage S3](./s3).
 
-::: info Redis is Valkey
-The `redis` slot is served by **Valkey** (the BSD-licensed, wire-compatible fork).
-It is displayed as `Redis (Valkey)` and your clients are unaffected.
+::: info Redis, c'est Valkey
+L'emplacement `redis` est servi par **Valkey** (le fork sous licence BSD, compatible au niveau du protocole).
+Il est affiché comme `Redis (Valkey)` et vos clients ne sont pas affectés.
 :::
 
-## Listing
+## Lister {#listing}
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd services` | List every known service: installed version, run state (running / stopped / failed), port, and whether it hosts databases. |
-| `yerd service available` | List the versions installable from Yerd's hosted distribution for your platform (MongoDB's come from MongoDB's own downloads feed), tagging any already installed. |
+| `yerd services` | Lister tous les services connus : version installée, état d'exécution (`running` / `stopped` / `failed`), port, et s'il héberge des bases de données. |
+| `yerd service available` | Lister les versions installables depuis la distribution hébergée par Yerd pour votre plateforme (celles de MongoDB proviennent du flux de téléchargement de MongoDB lui-même), en signalant celles déjà installées. |
 
 ```sh
 yerd services             # what's installed and running
 yerd service available    # what you could install
 ```
 
-## Installing & versioning
+## Installer et changer de version {#installing-versioning}
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd service install <SVC> <VERSION>` | Download and install a service build, then start and enable it. | `yerd service install redis 8` |
-| `yerd service change-version <SVC> <VERSION>` | Switch an installed service to a different version. The data directory is kept, except across PostgreSQL majors and MongoDB release lines: each PostgreSQL major and each MongoDB release line (`8.0`, `8.2`) has its own, so a new one starts empty and the old one stays on disk for switching back (the CLI prints a note when a MongoDB switch crosses release lines). Engines can't open data written by a newer version, so don't downgrade MySQL, MariaDB or PostgreSQL. | `yerd service change-version postgres 16.2` |
-| `yerd service uninstall <SVC> <VERSION> [--purge]` | Remove an installed version. Add `--purge` to also delete the engine's stored data (destructive); the purge is refused, with nothing changed, while another installed version still uses the same data directory. | `yerd service uninstall mysql 8.4 --purge` |
+| `yerd service install <SVC> <VERSION>` | Télécharger et installer une build du service, puis le démarrer et l'activer. | `yerd service install redis 8` |
+| `yerd service change-version <SVC> <VERSION>` | Faire passer un service installé à une autre version. Le répertoire de données est conservé, sauf entre versions majeures de PostgreSQL et lignes de versions de MongoDB : chaque version majeure de PostgreSQL et chaque ligne de versions de MongoDB (`8.0`, `8.2`) a le sien, si bien qu'une nouvelle démarre à vide et que l'ancienne reste sur le disque pour pouvoir y revenir (la CLI affiche une note quand un changement de MongoDB franchit une ligne de versions). Les moteurs ne peuvent pas ouvrir des données écrites par une version plus récente : ne rétrogradez donc pas MySQL, MariaDB ni PostgreSQL. | `yerd service change-version postgres 16.2` |
+| `yerd service uninstall <SVC> <VERSION> [--purge]` | Supprimer une version installée. Ajoutez `--purge` pour supprimer aussi les données stockées du moteur (destructif) ; la purge est refusée, sans rien modifier, tant qu'une autre version installée utilise encore le même répertoire de données. | `yerd service uninstall mysql 8.4 --purge` |
 
 ```sh
 yerd service install redis 8           # install + start + enable
@@ -41,47 +40,47 @@ yerd service uninstall redis 8         # remove binaries, keep data
 yerd service uninstall redis 8 --purge # remove binaries AND data
 ```
 
-::: warning `--purge` deletes data
-Without `--purge`, uninstalling keeps the data directory so a later reinstall
-picks up where you left off. With `--purge` the engine's stored data is deleted -
-there is no undo. For `versitygw`, `--purge` also deletes the generated access
-keys, so a reinstall gets new ones. A purge is refused, with nothing changed,
-while another installed version of the service still uses the same data
-directory; uninstall that version first, or uninstall without `--purge`.
+::: warning `--purge` supprime les données
+Sans `--purge`, la désinstallation conserve le répertoire de données, pour qu'une réinstallation ultérieure
+reprenne là où vous en étiez. Avec `--purge`, les données stockées du moteur sont supprimées,
+sans retour possible. Pour `versitygw`, `--purge` supprime aussi les clés d'accès
+générées : une réinstallation en obtient donc de nouvelles. Une purge est refusée, sans rien modifier,
+tant qu'une autre version installée du service utilise encore le même répertoire
+de données ; désinstallez d'abord cette version, ou désinstallez sans `--purge`.
 :::
 
-::: info MongoDB comes from MongoDB, under the SSPL
-`mongodb` installs MongoDB Community Server straight from MongoDB's servers;
-Yerd hosts nothing for it. `install`, `change-version` and `add --type mongodb`
-print a one-line SSPL licence notice to stderr before the download (stderr, so
-`--json` output stays clean). Only the current patch of each release line
-exists, and `install`, `change-version` and `add` take an exact version from
-`yerd service available` (a prefix such as `8` is not resolved on the CLI). To
-pin a release line in a project, use a `.yerd.toml` `[services]` table with
-`mongodb = "8"`, which resolves to the newest matching version. The install also
-puts `mongosh` on your PATH. See
-[MongoDB](../../guide/services#mongodb) for build selection on Linux and the
-system libraries it needs.
+::: info MongoDB provient de MongoDB, sous SSPL
+`mongodb` installe MongoDB Community Server directement depuis les serveurs de MongoDB ;
+Yerd n'héberge rien pour lui. `install`, `change-version` et `add --type mongodb`
+affichent un avis de licence SSPL d'une ligne sur stderr avant le téléchargement (sur stderr, pour que
+la sortie `--json` reste propre). Seule la version corrective actuelle de chaque ligne de versions
+existe, et `install`, `change-version` et `add` prennent une version exacte issue de
+`yerd service available` (un préfixe comme `8` n'est pas résolu par la CLI). Pour
+épingler une ligne de versions dans un projet, utilisez une table `[services]` de `.yerd.toml` avec
+`mongodb = "8"`, qui se résout vers la version correspondante la plus récente. L'installation
+place aussi `mongosh` dans votre PATH. Voir
+[MongoDB](../../guide/services#mongodb) pour le choix de la build sous Linux et les
+bibliothèques système nécessaires.
 :::
 
-::: info PostgreSQL has a `full` (PostGIS) variant
-`postgres` publishes two builds per major: the lean base (`17`) and a PostGIS
-build (`17-full`). Install either by its label, e.g.
-`yerd service install postgres 17-full`. The two are separate installs that
-**share one data directory** (pinned to the numeric major), so `change-version`
-between them preserves your databases; see
-[PostgreSQL: base and PostGIS builds](../../guide/services#postgresql-base-and-postgis-full-builds)
-for the extension lists, the shared-datadir behaviour, and the GPL posture of
+::: info PostgreSQL a une variante `full` (PostGIS)
+`postgres` publie deux builds par version majeure : la base allégée (`17`) et une build
+PostGIS (`17-full`). Installez l'une ou l'autre par son libellé, par ex.
+`yerd service install postgres 17-full`. Ce sont deux installations distinctes qui
+**partagent un même répertoire de données** (épinglé à la version majeure numérique) : un `change-version`
+de l'une à l'autre préserve donc vos bases de données ; voir
+[PostgreSQL : builds de base et PostGIS](../../guide/services#postgresql-base-and-postgis-full-builds)
+pour les listes d'extensions, le comportement du répertoire de données partagé et la position GPL de
 `full`.
 :::
 
-## Lifecycle
+## Cycle de vie {#lifecycle}
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd service start <SVC>` | Start the service now. |
-| `yerd service stop <SVC>` | Stop the service for the current session. Installed engines auto-start again on the next daemon start; `uninstall` to keep one off. |
-| `yerd service restart <SVC>` | Restart the running service. |
+| `yerd service start <SVC>` | Démarrer le service maintenant. |
+| `yerd service stop <SVC>` | Arrêter le service pour la session en cours. Les moteurs installés redémarrent automatiquement au prochain démarrage du démon ; utilisez `uninstall` pour en garder un arrêté. |
+| `yerd service restart <SVC>` | Redémarrer le service en cours d'exécution. |
 
 ```sh
 yerd service start postgres
@@ -89,15 +88,15 @@ yerd service stop postgres
 yerd service restart postgres
 ```
 
-## Configuration
+## Configuration {#configuration}
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd service set-port <SVC> <PORT>` | Set the loopback port the service listens on. Applies on the next start/restart. | `yerd service set-port redis 6380` |
-| `yerd service set <SVC> <KEY> <VALUE>` | Set a free-form config directive for the engine. Applies on the next start/restart. | `yerd service set mysql max_allowed_packet 256M` |
-| `yerd service unset <SVC> <KEY>` | Remove a directive Yerd is overriding, so the engine's own default applies again. | `yerd service unset mysql max_allowed_packet` |
-| `yerd service overrides <SVC>` | List the directives currently set for a service (`no overrides` when there are none). | `yerd service overrides mysql` |
-| `yerd service logs <SVC> [--lines <N>]` | Print the tail of the service's log. `--lines` defaults to 100. | `yerd service logs mysql --lines 200` |
+| `yerd service set-port <SVC> <PORT>` | Définir le port de bouclage sur lequel le service écoute. S'applique au prochain démarrage ou redémarrage. | `yerd service set-port redis 6380` |
+| `yerd service set <SVC> <KEY> <VALUE>` | Définir une directive de configuration libre pour le moteur. S'applique au prochain démarrage ou redémarrage. | `yerd service set mysql max_allowed_packet 256M` |
+| `yerd service unset <SVC> <KEY>` | Supprimer une directive que Yerd surcharge, pour que la valeur par défaut du moteur s'applique de nouveau. | `yerd service unset mysql max_allowed_packet` |
+| `yerd service overrides <SVC>` | Lister les directives actuellement définies pour un service (`no overrides` s'il n'y en a aucune). | `yerd service overrides mysql` |
+| `yerd service logs <SVC> [--lines <N>]` | Afficher la fin du journal du service. `--lines` vaut 100 par défaut. | `yerd service logs mysql --lines 200` |
 
 ```sh
 yerd service set-port redis 6380
@@ -105,14 +104,14 @@ yerd service logs mysql              # last 100 lines
 yerd service logs mysql --lines 50
 ```
 
-Default ports: Redis `6379`, MySQL / MariaDB `3306` (they share the port, so only
-one can be enabled on it at a time), PostgreSQL `5432`, MongoDB `27017`, Meilisearch `7700`.
+Ports par défaut : Redis `6379`, MySQL / MariaDB `3306` (ils partagent le port, donc un seul
+peut y être activé à la fois), PostgreSQL `5432`, MongoDB `27017`, Meilisearch `7700`.
 
-### Configuration overrides
+### Surcharges de configuration {#configuration-overrides}
 
-`set` / `unset` / `overrides` manage free-form directives for the engine's *own*
-config file - the way `yerd php ini` does for a PHP version. Yerd renders them
-into a sidecar the engine reads after Yerd's own settings, so an override wins:
+`set` / `unset` / `overrides` gèrent des directives libres pour le fichier de configuration *propre* au
+moteur, comme le fait `yerd php ini` pour une version de PHP. Yerd les rend
+dans un fichier annexe que le moteur lit après les réglages de Yerd : une surcharge l'emporte donc :
 
 ```sh
 yerd service set mysql max_allowed_packet 256M
@@ -124,48 +123,48 @@ yerd service unset mysql sql_mode
 yerd service restart mysql           # overrides apply on the next start
 ```
 
-Supported by the config-backed engines only: `mysql`, `mariadb`, `postgres`, and
-`redis`. Meilisearch, MongoDB and Reverb are argv/env driven, so they answer
+Seuls les moteurs configurés par fichier la prennent en charge : `mysql`, `mariadb`, `postgres` et
+`redis`. Meilisearch, MongoDB et Reverb sont pilotés par arguments et variables d'environnement : ils répondent donc
 `does not support configuration overrides`.
 
-Names and values are **shape-validated** client-side before connecting (and again
-by the daemon), but not semantically: whether the engine accepts a directive is
-the engine's business, and a bad one surfaces when the service next starts.
-Directives Yerd manages through typed paths are refused with a pointer to the
-right command - the port (use `yerd service set-port`), the data directory, the
-socket, the pid file, logging (read it with `yerd service logs`), the
-MySQL/MariaDB bootstrap `init-file`, the loopback binding, and the engines' own
-`include` directives. The check folds case in every dialect, and `-`/`_` for
-MySQL/MariaDB, so `Bind_Address` is refused just as `bind-address` is.
+Les noms et les valeurs sont **validés dans leur forme** côté client avant la connexion (puis de nouveau
+par le démon), mais pas dans leur sens : accepter ou non une directive est
+l'affaire du moteur, et une mauvaise directive se manifeste au prochain démarrage du service.
+Les directives que Yerd gère par des chemins typés sont refusées avec une indication de la
+bonne commande : le port (utilisez `yerd service set-port`), le répertoire de données, le
+socket, le fichier pid, la journalisation (lisez-la avec `yerd service logs`), le
+`init-file` d'amorçage de MySQL/MariaDB, la liaison à l'interface de bouclage, et les directives `include`
+propres aux moteurs. La vérification ignore la casse dans chaque dialecte, et la différence entre `-` et `_` pour
+MySQL/MariaDB : `Bind_Address` est donc refusé tout comme `bind-address`.
 
-::: warning Restart to apply
-Like `set-port`, setting an override never restarts anything. Run
-`yerd service restart <SVC>` when you're ready for it to take effect. If the
-engine then refuses to start, the error carries the tail of its own log plus the
-path to the hand-edit file - see the
-[Services & Databases guide](../../guide/services#getting-a-directive-wrong).
+::: warning Redémarrer pour appliquer
+Comme `set-port`, définir une surcharge ne redémarre jamais rien. Exécutez
+`yerd service restart <SVC>` quand vous êtes prêt à ce qu'elle prenne effet. Si le
+moteur refuse ensuite de démarrer, l'erreur contient la fin de son propre journal ainsi que le
+chemin du fichier à modifier à la main ; voir le
+[guide Services et bases de données](../../guide/services#getting-a-directive-wrong).
 :::
 
-Hand edits that Yerd must never touch go in the service's `conf.d/50-local.<ext>`
-file instead, which is created once and never rewritten. `yerd doctor` scans it
-and warns about reserved or malformed lines. See
-[Service configuration overrides](../../guide/services#service-configuration-overrides)
-for the two-file model, and the [Configuration
-Reference](../configuration#services-id) for how overrides are stored.
+Les modifications manuelles auxquelles Yerd ne doit jamais toucher vont plutôt dans le fichier
+`conf.d/50-local.<ext>` du service, créé une seule fois et jamais réécrit. `yerd doctor` l'analyse
+et signale les lignes réservées ou mal formées. Voir
+[Surcharges de configuration des services](../../guide/services#service-configuration-overrides)
+pour le modèle à deux fichiers, et la [référence de
+configuration](../configuration#services-id) pour savoir comment les surcharges sont stockées.
 
-## Instances
+## Instances {#instances}
 
-The commands above address a service by its **wire id**. For an engine that only
-ever has one instance, the id is just the type (`mysql`, `redis`). Per-site types
-- Laravel Reverb today - can have one instance per site, and their ids carry the
-site: `reverb:blog`.
+Les commandes ci-dessus désignent un service par son **identifiant de protocole**. Pour un moteur qui n'a jamais
+qu'une seule instance, l'identifiant est simplement le type (`mysql`, `redis`). Les types par site,
+aujourd'hui Laravel Reverb, peuvent avoir une instance par site, et leur identifiant contient le
+site : `reverb:blog`.
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd service add --type <TYPE> [--site <SITE>] [--port <PORT>] [--version <VERSION>] [--autostart on\|off]` | Add a new instance of a service type. | `yerd service add --type reverb --site blog` |
-| `yerd service remove <SVC> [--purge]` | Remove a per-site instance. Add `--purge` to delete its stored state too. | `yerd service remove reverb:blog` |
-| `yerd service set-autostart <SVC> on\|off` | Set whether the instance starts with Yerd. | `yerd service set-autostart redis off` |
-| `yerd service set-site <SVC> <SITE>` | Re-link a per-site instance to a different site. | `yerd service set-site reverb:blog shop` |
+| `yerd service add --type <TYPE> [--site <SITE>] [--port <PORT>] [--version <VERSION>] [--autostart on\|off]` | Ajouter une nouvelle instance d'un type de service. | `yerd service add --type reverb --site blog` |
+| `yerd service remove <SVC> [--purge]` | Supprimer une instance par site. Ajoutez `--purge` pour supprimer aussi son état stocké. | `yerd service remove reverb:blog` |
+| `yerd service set-autostart <SVC> on\|off` | Définir si l'instance démarre avec Yerd. | `yerd service set-autostart redis off` |
+| `yerd service set-site <SVC> <SITE>` | Rattacher une instance par site à un autre site. | `yerd service set-site reverb:blog shop` |
 
 ```sh
 yerd service add --type reverb --site blog     # reverb:blog, on the next free port
@@ -175,24 +174,24 @@ yerd service set-site reverb:blog shop         # becomes reverb:shop
 yerd service remove reverb:blog --purge
 ```
 
-- `--type` is a type id (`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`,
-  `meilisearch`, `versitygw`, `reverb`), not a wire id.
-- `--site` is **required** for a per-site type, and must name a **linked Laravel**
-  site (one with an `artisan` file). The instance runs against that site's PHP and
-  document root, which is why `--version` doesn't apply to it.
-- `--version` is required for a versioned type - `add` installs that version as
-  part of the call.
-- `--port` defaults to the next free loopback port at or above the type's default.
-  An explicit port already reserved by another instance is refused.
-- `--autostart` defaults per type: engines start with Yerd, per-site app servers
-  do not.
-- `remove` is for per-site instances. Removing an engine's *installed version* is
+- `--type` est un identifiant de type (`redis`, `mysql`, `mariadb`, `postgres`, `mongodb`,
+  `meilisearch`, `versitygw`, `reverb`), pas un identifiant de protocole.
+- `--site` est **obligatoire** pour un type par site, et doit désigner un site **Laravel
+  lié** (qui possède un fichier `artisan`). L'instance s'exécute avec le PHP et la
+  racine de documents de ce site, c'est pourquoi `--version` ne s'y applique pas.
+- `--version` est obligatoire pour un type versionné : `add` installe cette version
+  dans le même appel.
+- `--port` vaut par défaut le prochain port de bouclage libre égal ou supérieur au port par défaut du type.
+  Un port explicite déjà réservé par une autre instance est refusé.
+- `--autostart` a une valeur par défaut propre à chaque type : les moteurs démarrent avec Yerd, les serveurs
+  d'application par site non.
+- `remove` concerne les instances par site. Supprimer la *version installée* d'un moteur se fait avec
   [`yerd service uninstall`](#installing-versioning).
 
-## See also
+## Voir aussi {#see-also}
 
-- [Services & Databases guide](../../guide/services) - the supervision model and posture
-- [Databases](./db) - creating, dropping, backing up databases inside a SQL engine
-- [S3 storage](./s3) - managing the buckets inside `versitygw`
-- [Configuration Reference](../configuration) - the `[services.<id>]` config tables
-- [yerd-services](/developer/crates/yerd-services) - the crate behind these commands
+- [Guide Services et bases de données](../../guide/services) : le modèle de supervision et la posture
+- [Bases de données](./db) : créer, supprimer et sauvegarder des bases de données dans un moteur SQL
+- [Stockage S3](./s3) : gérer les buckets dans `versitygw`
+- [Référence de configuration](../configuration) : les tables de configuration `[services.<id>]`
+- [yerd-services](/developer/crates/yerd-services) : la crate derrière ces commandes

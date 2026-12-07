@@ -1,24 +1,27 @@
-<!-- i18n:seed -->
-# Routing rules
+# Règles de routage {#routing-rules}
 
-A **routing rule** says: URIs under a path prefix that match no real file are
-handled by a target *inside the site*. It is the local-file counterpart to a
-[proxy path rule](./proxies), which forwards to a separate running service.
+Une **règle de routage** indique que les URI sous un préfixe de chemin qui ne
+correspondent à aucun fichier réel sont traitées par une cible *à l'intérieur du
+site*. C'est l'équivalent, pour les fichiers locaux, d'une
+[règle de chemin de proxy](./proxies), qui transmet à un service séparé en cours
+d'exécution.
 
-Two shapes, one mechanism:
+Deux formes, un seul mécanisme :
 
-- A **nested front controller**: `/api` → `api/index.php`, for a legacy PHP
-  portal that grew an API (a Yii, CodeIgniter, or Slim app mounted in a
-  subdirectory). Requests like `POST /api/user/login` reach the nested app with
-  their original URI intact, so its own router can handle them.
-- A **JavaScript SPA**: `/` → `index.html`, so history-API deep links like
-  `/dashboard/settings` serve the app shell instead of 404ing.
+- Un **contrôleur frontal imbriqué** : `/api` → `api/index.php`, pour un ancien
+  portail PHP auquel s'est greffée une API (une application Yii, CodeIgniter ou
+  Slim montée dans un sous-répertoire). Des requêtes comme `POST /api/user/login`
+  atteignent l'application imbriquée avec leur URI d'origine intacte, pour que
+  son propre routeur puisse les traiter.
+- Une **SPA JavaScript** : `/` → `index.html`, pour que les liens profonds de
+  l'API History comme `/dashboard/settings` servent la coquille de l'application
+  au lieu d'une 404.
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd route add <SITE> <PREFIX> <TARGET>` | Add a rule: URIs under `<PREFIX>` with no real file are handled by `<TARGET>`. | `yerd route add portal /api api/index.php` |
-| `yerd route remove <SITE> <PREFIX>` | Remove a rule by its path prefix. | `yerd route remove portal /api` |
-| `yerd route list [SITE]` | List routing rules, optionally for one site. | `yerd route list portal` |
+| `yerd route add <SITE> <PREFIX> <TARGET>` | Ajoute une règle : les URI sous `<PREFIX>` sans fichier réel sont traitées par `<TARGET>`. | `yerd route add portal /api api/index.php` |
+| `yerd route remove <SITE> <PREFIX>` | Supprime une règle par son préfixe de chemin. | `yerd route remove portal /api` |
+| `yerd route list [SITE]` | Liste les règles de routage, éventuellement pour un seul site. | `yerd route list portal` |
 
 ```sh
 # A legacy portal with a Yii API mounted at /api
@@ -33,64 +36,70 @@ yerd route list
 yerd route remove portal /api
 ```
 
-## How a rule is applied
+## Application d'une règle {#how-a-rule-is-applied}
 
-Exactly nginx's `try_files $uri $uri/ <target>`:
+Exactement comme `try_files $uri $uri/ <target>` de nginx :
 
-1. A **real file** wins. `portal.test/api/openapi.json` serves that file if it
-   exists on disk, rule or no rule.
-2. A **real directory** still gets its trailing-slash redirect and its own
-   `index.php` or `index.html`.
-3. Only then does the rule apply, and the target handles the request.
+1. Un **fichier réel** gagne. `portal.test/api/openapi.json` sert ce fichier s'il
+   existe sur le disque, avec ou sans règle.
+2. Un **répertoire réel** obtient toujours sa redirection avec barre oblique
+   finale et son propre `index.php` ou `index.html`.
+3. Ce n'est qu'ensuite que la règle s'applique, et la cible traite la requête.
 
-The `<TARGET>` is a path relative to the site's web root, never an absolute
-path and never containing `..`. It is checked against the real filesystem on
-every request, so a symlink that resolves outside the site's document root is
-refused rather than served or executed.
+La `<TARGET>` est un chemin relatif à la racine web du site, jamais un chemin
+absolu et ne contenant jamais `..`. Elle est vérifiée sur le système de fichiers
+réel à chaque requête, si bien qu'un lien symbolique qui pointe hors de la racine
+de document du site est refusé plutôt que servi ou exécuté.
 
-Prefix matching is boundary-correct and longest-prefix-wins: `/api` matches
-`/api` and `/api/user` but not `/apix`, and a site holding both `/` and `/api`
-sends `/api/user` to the `/api` rule. A prefix of `/` is a catch-all.
+La correspondance de préfixe respecte les limites de chemin et le préfixe le plus
+long gagne : `/api` correspond à `/api` et `/api/user` mais pas à `/apix`, et un
+site qui a à la fois `/` et `/api` envoie `/api/user` à la règle `/api`. Un
+préfixe `/` attrape tout.
 
-A `.php` target runs through PHP-FPM as a front controller and accepts **every**
-HTTP method - that is what makes `POST /api/user/login` work. Any other target
-is served as a static file and answers only `GET` and `HEAD`; anything else gets
-`405 Method Not Allowed`.
+Une cible `.php` s'exécute via PHP-FPM comme contrôleur frontal et accepte
+**toutes** les méthodes HTTP : c'est ce qui fait fonctionner
+`POST /api/user/login`. Toute autre cible est servie comme fichier statique et ne
+répond qu'à `GET` et `HEAD` ; tout le reste reçoit `405 Method Not Allowed`.
 
-::: warning A missing asset under a `/` rule returns 200, not 404
-With a catch-all `/` → `index.html` rule, a request for a genuinely missing
-`/assets/app.js` serves `index.html` with a `200`, so the browser reports a
-JavaScript syntax error rather than a clean 404. This is deliberate, and is what
-`try_files` and Vite's own preview server do: the rule cannot tell "a route the
-SPA handles" from "an asset that should have been built" without guessing from
-the file extension. If a script fails to parse, check that the asset was built.
+::: warning Une ressource manquante sous une règle `/` renvoie 200, pas 404
+Avec une règle fourre-tout `/` → `index.html`, une requête pour un
+`/assets/app.js` réellement absent sert `index.html` avec un `200`, si bien que le
+navigateur signale une erreur de syntaxe JavaScript plutôt qu'une 404 propre.
+C'est voulu, et c'est ce que font `try_files` et le serveur de prévisualisation de
+Vite : la règle ne peut pas distinguer « une route que la SPA gère » d'« une
+ressource qui aurait dû être compilée » sans deviner d'après l'extension du
+fichier. Si un script ne s'analyse pas, vérifiez que la ressource a bien été
+compilée.
 :::
 
-## Automatic SPA routing
+## Routage SPA automatique {#automatic-spa-routing}
 
-A site whose web root holds an `index.html` and **no** `index.php` gets
-history-API routing automatically, with no rule configured. Link a built
-Vue/React/Svelte app and its deep links work immediately.
+Un site dont la racine web contient un `index.html` et **aucun** `index.php`
+bénéficie automatiquement du routage de l'API History, sans aucune règle
+configurée. Liez une application Vue/React/Svelte compilée et ses liens profonds
+fonctionnent immédiatement.
 
-Adding an `index.php` turns this off, so a PHP app is never shadowed by a
-stray `index.html`.
+Ajouter un `index.php` désactive ce comportement, pour qu'une application PHP ne
+soit jamais masquée par un `index.html` égaré.
 
-## Compared with the other routing commands
+## Comparaison avec les autres commandes de routage {#compared-with-the-other-routing-commands}
 
-| | What it does |
+| | Ce que fait la commande |
 | --- | --- |
-| `yerd route` | Unmatched URIs under a prefix → **a file inside the site**. |
-| [`yerd proxy`](./proxies) | A whole host or a path prefix → **a separate running service** over HTTP. |
-| `yerd front-controller <site> on\|off` | Whether requests may execute a named `.php` directly, or must funnel through the site's single `index.php`. |
+| `yerd route` | URI sans correspondance sous un préfixe → **un fichier à l'intérieur du site**. |
+| [`yerd proxy`](./proxies) | Un hôte entier ou un préfixe de chemin → **un service séparé en cours d'exécution**, via HTTP. |
+| `yerd front-controller <site> on\|off` | Si les requêtes peuvent exécuter directement un `.php` nommé, ou doivent passer par l'unique `index.php` du site. |
 
-Routing rules work in both front-controller modes. When a site has both a proxy
-path rule and a routing rule on the same prefix, the proxy rule wins: it
-intercepts before PHP resolution runs at all.
+Les règles de routage fonctionnent dans les deux modes du contrôleur frontal.
+Quand un site a à la fois une règle de chemin de proxy et une règle de routage sur
+le même préfixe, la règle de proxy gagne : elle intercepte la requête avant même
+que la résolution PHP ne s'exécute.
 
-## Where rules are stored
+## Où les règles sont stockées {#where-rules-are-stored}
 
-In `yerd.toml`'s `[route_rules]` table (schema v21+), keyed by site name for
-linked sites and by document root for parked ones - the same split
-[`[proxy_rules]`](./proxies) and `[domains]` use. Rules survive a site being
-linked or unlinked, and are dropped when its parked root is un-parked. Changes
-apply immediately; no restart is needed.
+Dans la table `[route_rules]` de `yerd.toml` (schéma v21+), indexée par nom de
+site pour les sites liés et par racine de document pour les sites parqués, la
+même répartition que [`[proxy_rules]`](./proxies) et `[domains]`. Les règles
+survivent à la liaison ou à la suppression d'un site, et sont supprimées quand sa
+racine parquée est déparquée. Les modifications s'appliquent immédiatement ;
+aucun redémarrage n'est nécessaire.

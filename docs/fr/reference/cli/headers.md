@@ -1,21 +1,21 @@
-<!-- i18n:seed -->
-# Response headers
+# En-têtes de réponse {#response-headers}
 
-A **response header** is a name and value Yerd adds to every response a site
-or [whole-host proxy](./proxies) serves. The usual reason is CORS: a frontend on
-`app.test` calling an API on `api.test` needs the API to answer with
-`Access-Control-Allow-Origin`.
+Un **en-tête de réponse** est un nom et une valeur que Yerd ajoute à chaque
+réponse servie par un site ou un [proxy d'hôte entier](./proxies). La raison
+habituelle est CORS : un frontend sur `app.test` qui appelle une API sur
+`api.test` a besoin que l'API réponde avec `Access-Control-Allow-Origin`.
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd header set <SITE> <NAME> <VALUE>` | Set a header on every response for the site or whole-host proxy. Setting a name it already has replaces it. | `yerd header set api Access-Control-Allow-Origin https://app.test` |
-| `yerd header remove <SITE> <NAME>` | Remove a header by name (case-insensitive). | `yerd header remove api Access-Control-Allow-Origin` |
-| `yerd header list [SITE]` | List custom response headers, optionally for one site or proxy. | `yerd header list api` |
+| `yerd header set <SITE> <NAME> <VALUE>` | Définit un en-tête sur chaque réponse du site ou du proxy d'hôte entier. Définir un nom déjà présent le remplace. | `yerd header set api Access-Control-Allow-Origin https://app.test` |
+| `yerd header remove <SITE> <NAME>` | Supprime un en-tête par son nom (sans tenir compte de la casse). | `yerd header remove api Access-Control-Allow-Origin` |
+| `yerd header list [SITE]` | Liste les en-têtes de réponse personnalisés, éventuellement pour un seul site ou proxy. | `yerd header list api` |
 
-`<SITE>` is a site name or a whole-host proxy name (dotted names such as
-`api.account` work). If a site is linked or parked with the same name as a
-proxy, the site takes the name over: commands then reach the site, and the
-proxy's stored headers stay hidden until the site goes away.
+`<SITE>` est un nom de site ou un nom de proxy d'hôte entier (les noms avec des
+points comme `api.account` fonctionnent). Si un site est lié ou parqué sous le
+même nom qu'un proxy, le site prend le nom : les commandes atteignent alors le
+site, et les en-têtes enregistrés du proxy restent masqués jusqu'à la disparition
+du site.
 
 ```sh
 # A frontend on app.test calling a backend on api.test
@@ -27,47 +27,52 @@ yerd header list api
 yerd header remove api access-control-allow-credentials
 ```
 
-Values containing spaces need quoting in the shell:
+Les valeurs contenant des espaces doivent être entre guillemets dans le shell :
 `yerd header set api Access-Control-Allow-Headers "Content-Type, Authorization"`.
 
-## How headers are applied
+## Application des en-têtes {#how-headers-are-applied}
 
-A configured header **replaces** any header of the same name already on the
-response, so it appears exactly once with your value. It is applied to every
-response Yerd produces for the site, on every domain the site answers and
-through a public share tunnel:
+Un en-tête configuré **remplace** tout en-tête du même nom déjà présent dans la
+réponse, si bien qu'il apparaît exactement une fois avec votre valeur. Il est
+appliqué à chaque réponse que Yerd produit pour le site, sur chaque domaine
+auquel le site répond et via un tunnel de partage public :
 
-- PHP responses, whatever their status (including the app's own `404`s and its
-  answers to `OPTIONS` requests);
-- static files and directory index pages;
-- Yerd's own error pages for the site, such as the `500` shown when PHP is not
-  reachable;
-- Yerd's redirects, including the HTTP to HTTPS redirect for a secure site;
-- WebSocket handshakes.
+- les réponses PHP, quel que soit leur statut (y compris les `404` de
+  l'application et ses réponses aux requêtes `OPTIONS`) ;
+- les fichiers statiques et les pages d'index de répertoire ;
+- les pages d'erreur propres à Yerd pour le site, comme le `500` affiché quand
+  PHP est injoignable ;
+- les redirections de Yerd, y compris la redirection HTTP vers HTTPS d'un site
+  sécurisé ;
+- les poignées de main WebSocket.
 
-The `401` password prompt of a [password-protected share](../../guide/sharing#password-protection)
-gets only your `Access-Control-*` headers, so a cross-origin caller can read
-the `401`; every other header stays behind the password. A CORS preflight
-(`OPTIONS`) is sent without credentials, so on a protected share it still
-gets the `401` and the browser blocks the request.
+L'invite de mot de passe `401` d'un [partage protégé par mot de passe](../../guide/sharing#password-protection)
+ne reçoit que vos en-têtes `Access-Control-*`, pour qu'un appelant d'une autre
+origine puisse lire le `401` ; tous les autres en-têtes restent derrière le mot de
+passe. Une requête de pré-vérification CORS (`OPTIONS`) est envoyée sans
+identifiants : sur un partage protégé, elle reçoit donc quand même le `401` et le
+navigateur bloque la requête.
 
-Responses forwarded by a [proxy path rule](./proxies) to a separate service are
-left untouched. On a password-protected share, every response, proxy path rules
-included, has its caching headers adjusted so the share's CDN never stores it.
-Yerd also never answers a CORS preflight (`OPTIONS`) request itself; your app
-answers it, and the configured headers are added to that answer.
+Les réponses transmises par une [règle de chemin de proxy](./proxies) à un service
+séparé ne sont pas modifiées. Sur un partage protégé par mot de passe, chaque
+réponse, règles de chemin de proxy comprises, voit ses en-têtes de cache ajustés
+pour que le CDN du partage ne la stocke jamais. Yerd ne répond jamais lui-même à
+une requête de pré-vérification CORS (`OPTIONS`) ; votre application y répond, et
+les en-têtes configurés sont ajoutés à cette réponse.
 
-::: warning Configure CORS in one place
-Because a configured header replaces the app's own value, an app that already
-sets the same header (for example Laravel's `HandleCors` middleware setting
-`Access-Control-Allow-Origin`) has its value replaced. Pick either Yerd or the
-app as the place CORS is configured, not both.
+::: warning Configurez CORS à un seul endroit
+Comme un en-tête configuré remplace la valeur propre à l'application, une
+application qui définit déjà le même en-tête (par exemple le middleware
+`HandleCors` de Laravel qui définit `Access-Control-Allow-Origin`) voit sa valeur
+remplacée. Choisissez Yerd ou l'application comme endroit où configurer CORS,
+pas les deux.
 :::
 
-## Whole-host proxies
+## Proxys d'hôte entier {#whole-host-proxies}
 
-A [whole-host proxy](./proxies) takes headers the same way, for example a Vite
-or Node dev server on `frontend.test` that another local site calls:
+Un [proxy d'hôte entier](./proxies) accepte des en-têtes de la même façon, par
+exemple un serveur de développement Vite ou Node sur `frontend.test` qu'un autre
+site local appelle :
 
 ```sh
 yerd proxy add frontend http://localhost:5173
@@ -75,29 +80,31 @@ yerd header set frontend Access-Control-Allow-Origin https://app.test
 curl -sI http://frontend.test/ | grep -i access-control
 ```
 
-The header is added to every response for the proxy, on every domain, alias
-and wildcard it answers: the upstream's own responses whatever their status,
-the `502` Yerd returns when the upstream is down, the HTTP to HTTPS redirect for
-a secure proxy, and WebSocket handshakes. A same-named header sent by the
-upstream is replaced. The validation rules below are the same as for a site.
-Removing the proxy removes its headers.
+L'en-tête est ajouté à chaque réponse du proxy, sur chaque domaine, alias et
+domaine générique auquel il répond : les réponses propres de la cible quel que
+soit leur statut, le `502` que Yerd renvoie quand la cible est arrêtée, la
+redirection HTTP vers HTTPS d'un proxy sécurisé, et les poignées de main
+WebSocket. Un en-tête du même nom envoyé par la cible est remplacé. Les règles de
+validation ci-dessous sont les mêmes que pour un site. Supprimer le proxy
+supprime ses en-têtes.
 
-## Validation
+## Validation {#validation}
 
-The name must be a valid HTTP header name, and the value must be non-empty with
-no control characters (a tab is allowed); surrounding spaces are trimmed.
-Headers Yerd manages itself are refused: `Connection`, `Keep-Alive`,
-`Transfer-Encoding`, `Upgrade`, `TE`, `Trailer`, `Content-Length`, `Host`, and
-any name starting with `Proxy-`. So are headers whose replacement would break
-the response: `Set-Cookie` (it would drop every cookie the app sets),
-`Content-Encoding` and `Content-Range` (they describe the body bytes), and
-`Location` (it would hijack redirects).
+Le nom doit être un nom d'en-tête HTTP valide, et la valeur doit être non vide et
+sans caractères de contrôle (une tabulation est autorisée) ; les espaces autour
+sont supprimés. Les en-têtes que Yerd gère lui-même sont refusés : `Connection`,
+`Keep-Alive`, `Transfer-Encoding`, `Upgrade`, `TE`, `Trailer`, `Content-Length`,
+`Host`, et tout nom commençant par `Proxy-`. De même pour les en-têtes dont le
+remplacement casserait la réponse : `Set-Cookie` (il supprimerait tous les
+cookies que l'application définit), `Content-Encoding` et `Content-Range` (ils
+décrivent les octets du corps), et `Location` (il détournerait les redirections).
 
-## Where headers are stored
+## Où les en-têtes sont stockés {#where-headers-are-stored}
 
-In `yerd.toml`'s `[response_headers]` table (schema v25+), keyed by site name
-for linked sites and by document root for parked ones, the same split
-[`yerd route`](./routes) uses. Whole-host proxy headers (schema v33+) live
-under `[response_headers.proxy]`, keyed by proxy name. Headers survive a site being linked or unlinked,
-and are dropped when its parked root is un-parked. Changes apply immediately; no
-restart is needed.
+Dans la table `[response_headers]` de `yerd.toml` (schéma v25+), indexée par nom
+de site pour les sites liés et par racine de document pour les sites parqués, la
+même répartition que [`yerd route`](./routes). Les en-têtes des proxys d'hôte
+entier (schéma v33+) se trouvent sous `[response_headers.proxy]`, indexés par nom
+de proxy. Les en-têtes survivent à la liaison ou à la suppression d'un site, et
+sont supprimés quand sa racine parquée est déparquée. Les modifications
+s'appliquent immédiatement ; aucun redémarrage n'est nécessaire.

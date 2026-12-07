@@ -1,29 +1,28 @@
-<!-- i18n:seed -->
-# Tooling
+# Outils {#tooling}
 
-Yerd installs developer tools - **Composer**, **Node.js** (`node`/`npm`/`npx`),
-**Bun** (`bun`/`bunx`), **pnpm** (`pnpm`/`pnpx`), the **Laravel installer** (`laravel`), **WP-CLI**
-(`wp`), **cloudflared** (the Cloudflare Tunnel connector used by
-[sharing](../../guide/sharing)), the **ngrok** (`ngrok`) and **zrok**
-(`zrok2`) tunnel agents, and **Go** (`go`/`gofmt`) - as self-contained binaries
-on your `PATH`, plus the official **Laravel CLI**, which New site uses for
-Laravel Rust and Go and which is kept off your `PATH`. Each is identified by a
-short `id`: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-`cloudflared`, `ngrok`, `zrok`, `go`, or `laravel-cli`. The
-[Tooling guide](../../guide/tooling) covers the model in depth; this page is the
-command reference.
+Yerd installe des outils de développement, **Composer**, **Node.js** (`node`/`npm`/`npx`),
+**Bun** (`bun`/`bunx`), **pnpm** (`pnpm`/`pnpx`), l'**installateur Laravel** (`laravel`), **WP-CLI**
+(`wp`), **cloudflared** (le connecteur Cloudflare Tunnel utilisé pour le
+[partage](../../guide/sharing)), les agents de tunnel **ngrok** (`ngrok`) et **zrok**
+(`zrok2`), et **Go** (`go`/`gofmt`), sous forme de binaires autonomes
+dans votre `PATH`, ainsi que la **Laravel CLI** officielle, que Nouveau site utilise pour
+Laravel Rust et Go et qui reste hors de votre `PATH`. Chacun est identifié par un
+`id` court : `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
+`cloudflared`, `ngrok`, `zrok`, `go` ou `laravel-cli`. Le
+[guide des outils](../../guide/tooling) détaille le modèle ; cette page est la
+référence des commandes.
 
-::: info Managed versions
-Node releases are retained side by side. Other tools install their latest release.
-Installing your first tool from the CLI automatically adds Yerd's bin directory
-to your `PATH`; you can also run [`yerd path install`](#path-setup).
+::: info Versions gérées
+Les versions de Node sont conservées côte à côte. Les autres outils installent leur dernière version.
+Installer votre premier outil depuis la CLI ajoute automatiquement le répertoire bin de Yerd
+à votre `PATH` ; vous pouvez aussi exécuter [`yerd path install`](#path-setup).
 :::
 
-## Listing
+## Lister {#listing}
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd tools` | List every tool: install status, installed version, and the commands it provides. |
+| `yerd tools` | Lister tous les outils : état d'installation, version installée et commandes fournies. |
 
 ```sh
 yerd tools
@@ -43,27 +42,27 @@ go           external 1.27.4                      go,gofmt            /usr/local
 laravel-cli  0.5.0                                -                   -
 ```
 
-`laravel-cli` provides no commands, so `COMMANDS` shows `-`.
+`laravel-cli` ne fournit aucune commande : `COMMANDS` affiche donc `-`.
 
-`LOCATION` is populated for `external` tools - ones already on your
-`PATH` from somewhere other than Yerd (Homebrew, `nvm`/`fnm`, a global
-Composer, …) - and for a `go` that was found but is too old. See the [Tooling guide](../../guide/tooling#external-tools) for
-what that means and why there's no install/update action for them.
+`LOCATION` est renseigné pour les outils `external`, ceux déjà présents dans votre
+`PATH` en dehors de Yerd (Homebrew, `nvm`/`fnm`, un Composer
+global, …), et pour un `go` trouvé mais trop ancien. Voir le [guide des outils](../../guide/tooling#external-tools) pour
+savoir ce que cela signifie et pourquoi ils n'ont pas d'action d'installation ni de mise à jour.
 
-A `go` on your `PATH` counts as `external` only at Go 1.27 or newer, and its
-status shows the version it reports (`external 1.27.4`). An older one shows as
-`not installed (found 1.26.1, needs 1.27+)`, with its location; run
-`yerd install tool go` to install Yerd's copy, which goes ahead of it on your
-`PATH`. Run the same command again to update Yerd's Go to the latest release.
+Un `go` présent dans votre `PATH` ne compte comme `external` qu'à partir de Go 1.27, et son
+état affiche la version qu'il indique (`external 1.27.4`). Un plus ancien apparaît comme
+`not installed (found 1.26.1, needs 1.27+)`, avec son emplacement ; exécutez
+`yerd install tool go` pour installer la copie de Yerd, qui passe devant lui dans votre
+`PATH`. Exécutez de nouveau la même commande pour mettre à jour le Go de Yerd vers la dernière version.
 
-Add `--json` for machine-readable output.
+Ajoutez `--json` pour une sortie lisible par une machine.
 
-## Installing & updating
+## Installer et mettre à jour {#installing-updating}
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd install tool <ID>` | Install the tool's latest version, then expose its commands on `PATH` - a **verified release download** for `node` / `bun` / `pnpm` / `composer` / `cloudflared` / `ngrok` / `zrok` / `go`, or a **Composer build** (`create-project`) for `laravel` / `wp-cli`. **Idempotent** - run again to update to the current latest. For `node` the new release is installed beside the old one and an existing default is kept, so select it with `yerd node use <version>` to move the `node`/`npm`/`npx` shims. | `yerd install tool node` |
-| `yerd uninstall tool <ID>` | Remove the tool's files and its `PATH` commands. `cloudflared` is refused while any tunnel is running, and keeps your Cloudflare login and tunnels. | `yerd uninstall tool bun` |
+| `yerd install tool <ID>` | Installer la dernière version de l'outil, puis exposer ses commandes dans le `PATH` : un **téléchargement de publication vérifié** pour `node` / `bun` / `pnpm` / `composer` / `cloudflared` / `ngrok` / `zrok` / `go`, ou une **build Composer** (`create-project`) pour `laravel` / `wp-cli`. **Idempotente** : relancez-la pour passer à la dernière version actuelle. Pour `node`, la nouvelle version est installée à côté de l'ancienne et une version par défaut existante est conservée : sélectionnez-la avec `yerd node use <version>` pour basculer les shims `node`/`npm`/`npx`. | `yerd install tool node` |
+| `yerd uninstall tool <ID>` | Supprimer les fichiers de l'outil et ses commandes du `PATH`. Pour `cloudflared`, c'est refusé tant qu'un tunnel est en cours d'exécution, et votre connexion Cloudflare et vos tunnels sont conservés. | `yerd uninstall tool bun` |
 
 ```sh
 yerd install tool composer    # PHP dependency manager (needs a PHP version)
@@ -81,30 +80,30 @@ yerd node use 24              # then select it; the default isn't moved for you
 yerd uninstall tool bun       # remove bun and prune its shims
 ```
 
-`<ID>` is one of `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, or `laravel-cli`. An unknown
-id returns a `not_found` error.
+`<ID>` est l'un de `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, `go` ou `laravel-cli`. Un id
+inconnu renvoie une erreur `not_found`.
 
-`yerd install tool laravel-cli` downloads the latest official Laravel CLI
-release (verified against its GitHub `digest` and `sha256.sum`) into Yerd's
-data folder without adding anything to your `PATH`; `laravel` stays the
-Laravel installer. Laravel Go needs 0.5.0 or newer.
+`yerd install tool laravel-cli` télécharge la dernière version officielle de la Laravel CLI
+(vérifiée par rapport à son `digest` GitHub et à `sha256.sum`) dans le dossier de données de Yerd,
+sans rien ajouter à votre `PATH` ; `laravel` reste
+l'installateur Laravel. Laravel Go nécessite la version 0.5.0 ou plus récente.
 
-For a rustup already on your machine, `yerd install tool rustup` runs `rustup update stable --no-self-update` to update the stable Rust toolchain, and `yerd uninstall tool rustup` is refused (use `rustup self uninstall`).
+Pour un rustup déjà présent sur votre machine, `yerd install tool rustup` exécute `rustup update stable --no-self-update` pour mettre à jour la chaîne d'outils Rust stable, et `yerd uninstall tool rustup` est refusé (utilisez `rustup self uninstall`).
 
-::: warning Composer requires PHP
-`composer` runs under Yerd's managed PHP, so install at least one
-[PHP version](./php) first. Node, Bun, and pnpm are standalone. The Laravel installer
-and WP-CLI are Composer packages, so they also need Yerd's own Composer
-installed first.
+::: warning Composer nécessite PHP
+`composer` s'exécute avec le PHP géré par Yerd : installez donc d'abord au moins une
+[version de PHP](./php). Node, Bun et pnpm sont autonomes. L'installateur Laravel
+et WP-CLI sont des paquets Composer : ils nécessitent donc aussi que le Composer de Yerd
+soit installé au préalable.
 :::
 
-::: tip WP-CLI has no phar self-update
-Yerd's `wp-cli` is a Composer install, so WP-CLI's own `wp cli update`
-subcommand isn't applicable and will error - run `yerd install tool wp-cli`
-again instead to update.
+::: tip WP-CLI n'a pas d'auto-mise à jour par phar
+Le `wp-cli` de Yerd est une installation Composer : la sous-commande `wp cli update`
+de WP-CLI ne s'applique donc pas et échouera. Exécutez plutôt de nouveau `yerd install tool wp-cli`
+pour le mettre à jour.
 :::
 
-## Node versions
+## Versions de Node {#node-versions}
 
 ```sh
 yerd install tool node 24       # latest available 24.x release
@@ -119,65 +118,65 @@ yerd exec npm install           # use the project's selected Node and npm
 yerd which --json node          # show version, path, site, and source
 ```
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd node list` | Installed releases, marking the one the global default resolves to with `(default)` (a partial default such as `22` marks its highest installed 22.x). |
-| `yerd node use <SELECTOR> [--site <NAME>]` | Resolve the selector against installed releases and save the exact version as the global default or the site's preference. |
-| `yerd node unset --site <NAME>` | Clear a site's saved preference, so it follows its project file or the global default. Idempotent. |
-| `yerd node uninstall <VERSION>` | Remove one exact installed release and print the releases left. Refused while the global default resolves only to it; site preferences that would dangle are cleared. |
+| `yerd node list` | Versions installées, en marquant de `(default)` celle vers laquelle se résout la version globale par défaut (une version par défaut partielle comme `22` marque sa 22.x installée la plus haute). |
+| `yerd node use <SELECTOR> [--site <NAME>]` | Résoudre le sélecteur parmi les versions installées et enregistrer la version exacte comme version globale par défaut ou comme préférence du site. |
+| `yerd node unset --site <NAME>` | Effacer la préférence enregistrée d'un site, pour qu'il suive son fichier de projet ou la version globale par défaut. Idempotente. |
+| `yerd node uninstall <VERSION>` | Supprimer une version installée exacte et afficher les versions restantes. Refusé tant que la version globale par défaut ne se résout que vers elle ; les préférences de site qui deviendraient orphelines sont effacées. |
 
-Numeric selectors accept a major, major.minor, or exact major.minor.patch, with
-an optional `v` prefix. Partial selectors choose the highest matching version.
-`node` selects the newest release, `lts/*` the newest LTS release, and
-`lts/<codename>` (for example `lts/iron`, any case) the newest release of that LTS
-line. Quote `'lts/*'` in zsh. Install resolves against Node's upstream release
-index; `node use`, `exec`, and `which` resolve only against complete installed
-releases, matching `lts/<codename>` against the codename recorded at install. No
-runtime is downloaded when executing a command.
+Les sélecteurs numériques acceptent une version majeure, major.minor ou exacte major.minor.patch, avec
+un préfixe `v` facultatif. Les sélecteurs partiels choisissent la version correspondante la plus haute.
+`node` sélectionne la version la plus récente, `lts/*` la version LTS la plus récente, et
+`lts/<codename>` (par exemple `lts/iron`, casse indifférente) la version la plus récente de cette ligne
+LTS. Mettez `'lts/*'` entre guillemets dans zsh. L'installation se résout à partir de l'index des versions
+amont de Node ; `node use`, `exec` et `which` ne se résolvent qu'à partir des versions installées
+complètes, en comparant `lts/<codename>` au nom de code enregistré à l'installation. Aucun
+environnement d'exécution n'est téléchargé à l'exécution d'une commande.
 
-`yerd install tool node [<SELECTOR>]` streams its progress like other tool
-installs (with `--json` it blocks and prints the result). A versioned install
-preserves an existing global default. The first installation becomes the default
-if none exists. `yerd install tool node` installs the newest LTS, retaining
-previously installed releases; it becomes the default only when there is none, so
-an existing default is kept. Releases below major 9 are not installable, including
-`yerd install tool node 8`. In the desktop app, the [Node page](../../guide/node)
-browses, installs, updates, and uninstalls individual releases.
+`yerd install tool node [<SELECTOR>]` diffuse sa progression comme les autres installations
+d'outils (avec `--json`, elle bloque puis affiche le résultat). Une installation versionnée
+conserve une version globale par défaut existante. La première installation devient la version par défaut
+s'il n'y en a aucune. `yerd install tool node` installe la LTS la plus récente, en conservant
+les versions installées auparavant ; elle ne devient la version par défaut que s'il n'y en a aucune :
+une version par défaut existante est donc conservée. Les versions antérieures à la majeure 9 ne sont pas installables, y compris
+`yerd install tool node 8`. Dans l'application de bureau, la [page Node](../../guide/node)
+permet de parcourir, installer, mettre à jour et désinstaller chaque version.
 
-`yerd exec node`, `npm`, and `npx` select the nearest project `.nvmrc` or
-`.node-version`, then a saved site preference, then the global default. See
-[Node resolution](./exec#node-resolution). Bare `node`, `npm`, and `npx` commands
-on Yerd's `PATH` continue to use the global default. `yerd tools` shows that
-default's version; the desktop app's Node page stars it.
+`yerd exec node`, `npm` et `npx` sélectionnent le `.nvmrc` ou le
+`.node-version` du projet le plus proche, puis une préférence de site enregistrée, puis la version globale par défaut. Voir
+[Résolution de Node](./exec#node-resolution). Les commandes `node`, `npm` et `npx` nues
+dans le `PATH` de Yerd continuent d'utiliser la version globale par défaut. `yerd tools` affiche la version
+de cette version par défaut ; la page Node de l'application de bureau la marque d'une étoile.
 
-`yerd uninstall tool node` removes all managed Node releases and their commands,
-and clears the global default and every saved site preference. Existing installations
-in `{data}/tools/node` remain usable without migration. New releases live in
+`yerd uninstall tool node` supprime toutes les versions de Node gérées et leurs commandes,
+et efface la version globale par défaut ainsi que chaque préférence de site enregistrée. Les installations existantes
+dans `{data}/tools/node` restent utilisables sans migration. Les nouvelles versions se trouvent dans
 `{data}/tools/node-versions/<version>`.
 
-## PATH setup
+## Configuration du PATH {#path-setup}
 
-The tool commands live in Yerd's `{data}/bin` directory. Manage your shell's
-`PATH` entry for it with `yerd path`:
+Les commandes des outils se trouvent dans le répertoire `{data}/bin` de Yerd. Gérez l'entrée
+`PATH` correspondante de votre shell avec `yerd path` :
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd path install` | Add `{data}/bin` to your shell startup file (idempotent; covers zsh, bash, and fish). |
-| `yerd path uninstall` | Remove the Yerd `PATH` block from your shell startup file. |
-| `yerd path print` | Print the shell snippet without modifying any file (for `eval` / manual use). |
+| `yerd path install` | Ajouter `{data}/bin` au fichier de démarrage de votre shell (idempotente ; couvre zsh, bash et fish). |
+| `yerd path uninstall` | Supprimer le bloc `PATH` de Yerd du fichier de démarrage de votre shell. |
+| `yerd path print` | Afficher l'extrait de shell sans modifier aucun fichier (pour `eval` ou un usage manuel). |
 
 ```sh
 yerd path install     # then open a new terminal
 ```
 
-## Exit codes
+## Codes de sortie {#exit-codes}
 
-These commands follow the standard CLI [exit codes](./#exit-codes): `0` on
-success, `1` on a daemon error (e.g. an unknown tool id, a failed download, or a
-checksum mismatch), and `69` if the daemon is unreachable.
+Ces commandes suivent les [codes de sortie](./#exit-codes) standard de la CLI : `0` en cas de
+succès, `1` en cas d'erreur du démon (par ex. un id d'outil inconnu, un téléchargement échoué ou une
+somme de contrôle qui ne correspond pas), et `69` si le démon est injoignable.
 
-## See also
+## Voir aussi {#see-also}
 
-- [Tooling guide](../../guide/tooling) - the full model and where files live.
-- [PHP reference](./php) - the version model these tools follow.
-- [Services reference](./services) - the same install-on-demand approach.
+- [Guide des outils](../../guide/tooling) : le modèle complet et l'emplacement des fichiers.
+- [Référence PHP](./php) : le modèle de versions que suivent ces outils.
+- [Référence des services](./services) : la même approche d'installation à la demande.

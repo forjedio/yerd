@@ -1,16 +1,15 @@
-<!-- i18n:seed -->
-# Init
+# Init {#init}
 
-`yerd init` applies the current directory's [`.yerd.toml`](../project-file),
-or creates one with a short wizard and then applies it. The
-[Project File guide](../../guide/project-file) covers the workflow; this page is
-the command reference.
+`yerd init` applique le [`.yerd.toml`](../project-file) du répertoire courant,
+ou en crée un avec un court assistant puis l'applique. Le
+[guide du fichier de projet](../../guide/project-file) couvre le fonctionnement ;
+cette page est la référence de la commande.
 
-## Commands
+## Commandes {#commands}
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd init` | Apply `./.yerd.toml`, or run the wizard to create it when there is none. | `cd ~/code/shop && yerd init` |
+| `yerd init` | Applique `./.yerd.toml`, ou lance l'assistant pour le créer s'il n'existe pas. | `cd ~/code/shop && yerd init` |
 
 ```sh
 # A teammate's clone: the file is committed, so this just applies it
@@ -24,72 +23,77 @@ yerd init
 yerd --json init
 ```
 
-## `yerd init`
+## `yerd init` {#yerd-init}
 
-Takes no arguments; it always works on the current directory. The daemon reads,
-writes and applies the file, so the result is the same as applying it from the
-desktop app.
+Ne prend aucun argument ; agit toujours sur le répertoire courant. Le démon lit,
+écrit et applique le fichier, si bien que le résultat est le même que si vous
+l'appliquiez depuis l'application de bureau.
 
-### With a `.yerd.toml`
+### Avec un `.yerd.toml` {#with-a-yerd-toml}
 
-Prints `Applying <path>`, then one line per item as the daemon applies it:
+Affiche `Application de <path>`, puis une ligne par élément à mesure que le démon
+l'applique :
 
-| Prefix | Meaning |
+| Préfixe | Signification |
 | --- | --- |
-| `applied:` | The item was changed to match the file (including `linked <name>`). |
-| `installed:` | A missing PHP version, Node release or service engine was installed. |
-| `started:` | An installed service was started. |
-| `unchanged:` | The item already matched. |
-| `warning:` | The item was left alone, for example a domain another site serves (`...; skipped`), a service installed at another version, or a missing extension. The command still succeeds. |
-| `failed:` | The item couldn't be applied, for example a download that failed. Other items still run. |
+| `appliqué:` | L'élément a été modifié pour correspondre au fichier (y compris `<name> lié`). |
+| `installé:` | Une version de PHP, une version de Node ou un moteur de service manquant a été installé. |
+| `démarré:` | Un service installé a été démarré. |
+| `inchangé:` | L'élément correspondait déjà. |
+| `warning:` | L'élément a été laissé tel quel, par exemple un domaine servi par un autre site (`... ; ignoré`), un service installé dans une autre version, ou une extension manquante. La commande réussit quand même. |
+| `failed:` | L'élément n'a pas pu être appliqué, par exemple à cause d'un téléchargement en échec. Les autres éléments s'exécutent quand même. |
 
-The last line is a summary such as
-`done: 3 applied, 5 unchanged, 1 warning(s), 0 failed`. Any `failed:` item ends
-the run with `yerd: N item(s) could not be applied` and exit code `1`. Many
-lines carry the command that fixes them, such as
-`yerd install php 8.1 --legacy`, `yerd service change-version mysql <version>`,
-`yerd xdebug on 8.4` or `yerd php ext add 8.4 <path-to.so>`.
+La dernière ligne est un résumé comme
+`terminé : 3 appliqué(s), 5 inchangé(s), 1 avertissement(s), 0 en échec`. Tout
+élément `failed:` termine l'exécution avec `yerd: N éléments n'ont pas pu être appliqués`
+et le code de sortie `1`. Beaucoup de lignes indiquent la commande qui corrige le
+problème, comme `yerd install php 8.1 --legacy`,
+`yerd service change-version mysql <version>`, `yerd xdebug on 8.4` ou
+`yerd php ext add 8.4 <path-to.so>`.
 
-A `.yerd.toml` that is invalid, a symlink or over 64 KiB is refused before
-anything is applied, with the reason (exit code `1`).
+Un `.yerd.toml` invalide, qui est un lien symbolique ou qui dépasse 64 Kio est
+refusé avant que quoi que ce soit ne soit appliqué, avec la raison (code de
+sortie `1`).
 
-### Without a `.yerd.toml`
+### Sans `.yerd.toml` {#without-a-yerd-toml}
 
-Runs a wizard in the terminal. Each question shows its default in brackets;
-press Enter to keep it. Defaults come from the site already serving the folder,
-or from the folder name and your default PHP version for a new one.
+Lance un assistant dans le terminal. Chaque question affiche sa valeur par défaut
+entre crochets ; appuyez sur Entrée pour la garder. Les valeurs par défaut
+viennent du site qui sert déjà le dossier, ou du nom du dossier et de votre
+version de PHP par défaut pour un nouveau site.
 
-| Question | Accepts |
+| Question | Accepte |
 | --- | --- |
-| `Site name` | A site name; it is normalised like a parked folder's name. |
-| `PHP version` | `major.minor`, such as `8.4`. |
-| `Serve over HTTPS?` | `y` or `n`. |
-| ``Node version (blank = not managed, `none` clears)`` | A Node selector such as `22` or `lts/*`. Blank keeps the default; `none` leaves Node unmanaged. |
-| `Services (comma list of engine[@version], e.g. mysql@8.4, redis)` | Engines with an optional version prefix; no version means any (`*`). |
-| `Extra domains without the TLD (comma list, e.g. admin.acme, *.acme)` | Domains, subdomains and wildcards without `.test`; an answer that ends in your TLD is asked again. |
-| `Required PHP extensions (comma list, e.g. redis, imagick)` | Module names. |
+| `Nom du site` | Un nom de site ; il est normalisé comme le nom d'un dossier parqué. |
+| `Version de PHP` | `major.minor`, comme `8.4`. |
+| `Servir en HTTPS ?` | `o` ou `n`. |
+| ``Version de Node (vide = non gérée, `none` efface)`` | Un sélecteur Node comme `22` ou `lts/*`. Vide garde la valeur par défaut ; `none` laisse Node non géré. |
+| `Services (liste séparée par des virgules de moteur[@version], par ex. mysql@8.4, redis)` | Des moteurs avec un préfixe de version facultatif ; sans version, n'importe laquelle (`*`). |
+| `Domaines supplémentaires sans le TLD (liste séparée par des virgules, par ex. admin.acme, *.acme)` | Des domaines, sous-domaines et domaines génériques sans `.test` ; une réponse qui se termine par votre TLD est redemandée. |
+| `Extensions PHP requises (liste séparée par des virgules, par ex. redis, imagick)` | Des noms de modules. |
 
-For every list, `none` clears the prefilled value. An invalid answer prints the
-reason and asks again. When the folder has a `.nvmrc` or `.node-version`, a note
-before the Node question says it wins over a version set here. The site's
-existing response headers and path proxy rules are included without a
-question.
+Pour chaque liste, `none` efface la valeur préremplie. Une réponse invalide
+affiche la raison et la question est reposée. Quand le dossier contient un
+`.nvmrc` ou un `.node-version`, une note avant la question sur Node indique
+qu'il l'emporte sur une version définie ici. Les en-têtes de réponse et les
+règles de proxy par chemin existants du site sont inclus sans question.
 
-The wizard then prints the file and asks `Write .yerd.toml and apply it? [Y/n]`.
-Answering yes writes the file and applies it as above. Answering no prints
-`Nothing written.` and exits `1`.
+L'assistant affiche ensuite le fichier et demande
+`Écrire .yerd.toml et l'appliquer ? [O/n]`. Répondre oui écrit le fichier et
+l'applique comme ci-dessus. Répondre non affiche `Rien n'a été écrit.` et se
+termine avec `1`.
 
-The wizard needs an interactive terminal. With stdin not a terminal, or with
-`--json`, `yerd init` in a folder without a `.yerd.toml` prints
-``yerd: no .yerd.toml here - run `yerd init` in a terminal to create one`` to
-stderr and exits `2` (with `--json`, the failure object below is printed to
-stdout too). Ending input early (Ctrl-D) aborts without writing
-anything.
+L'assistant a besoin d'un terminal interactif. Quand stdin n'est pas un terminal,
+ou avec `--json`, `yerd init` dans un dossier sans `.yerd.toml` affiche
+``yerd: aucun .yerd.toml ici - exécutez `yerd init` dans un terminal pour en créer un``
+sur stderr et se termine avec `2` (avec `--json`, l'objet d'échec ci-dessous est
+aussi affiché sur stdout). Interrompre la saisie (Ctrl-D) annule sans rien
+écrire.
 
-### JSON output
+### Sortie JSON {#json-output}
 
-`yerd --json init` (only with an existing file) prints nothing while it runs,
-then one object when the job ends:
+`yerd --json init` (seulement avec un fichier existant) n'affiche rien pendant
+l'exécution, puis un objet unique à la fin de la tâche :
 
 ```json
 {
@@ -103,31 +107,32 @@ then one object when the job ends:
 }
 ```
 
-`state` is `succeeded`, `failed` or `cancelled`; `error` is the job's error
-message or `null`. Every other failure also prints exactly one object, with
-`state` `failed`, the reason in `error` and in `log` any lines received
-before the failure (empty when the apply never started), then exits with the
-code below. That covers reading the file (an invalid `.yerd.toml`, or a folder
-that doesn't exist), the daemon not running or the connection dropping, no
-`.yerd.toml` in the folder, and the daemon refusing to start or follow the
-apply. The same reason is also printed to stderr as `yerd: <reason>`.
+`state` vaut `succeeded`, `failed` ou `cancelled` ; `error` est le message
+d'erreur de la tâche ou `null`. Tout autre échec affiche aussi exactement un
+objet, avec `state` à `failed`, la raison dans `error` et dans `log` les lignes
+reçues avant l'échec (vide quand l'application n'a jamais commencé), puis se
+termine avec le code ci-dessous. Cela couvre la lecture du fichier (un
+`.yerd.toml` invalide, ou un dossier qui n'existe pas), le démon arrêté ou la
+connexion perdue, l'absence de `.yerd.toml` dans le dossier, et le refus du démon
+de lancer ou de suivre l'application. La même raison est aussi affichée sur
+stderr sous la forme `yerd: <reason>`.
 
 ```json
 { "state": "failed", "log": [], "error": "<reason>" }
 ```
 
-### Exit codes
+### Codes de sortie {#exit-codes}
 
-| Code | Meaning |
+| Code | Signification |
 | --- | --- |
-| `0` | The file was applied (warnings included). |
-| `1` | An item failed, the job was cancelled, the daemon refused the file (including an invalid `.yerd.toml`), or the wizard was declined or aborted. |
-| `2` | No `.yerd.toml` and no terminal to run the wizard (or `--json`). |
-| `69` | The daemon isn't running. |
-| `74` | Another transport or I/O failure. |
+| `0` | Le fichier a été appliqué (avertissements compris). |
+| `1` | Un élément a échoué, la tâche a été annulée, le démon a refusé le fichier (y compris un `.yerd.toml` invalide), ou l'assistant a été refusé ou interrompu. |
+| `2` | Pas de `.yerd.toml` et pas de terminal pour lancer l'assistant (ou `--json`). |
+| `69` | Le démon ne tourne pas. |
+| `74` | Autre échec de transport ou d'E/S. |
 
-## See also
+## Voir aussi {#see-also}
 
-- [Project File guide](../../guide/project-file) - workflow, write-back sync and limitations.
-- [`.yerd.toml` reference](../project-file) - every key and rule.
-- [Sites](./sites) - `yerd link` and friends.
+- [Guide du fichier de projet](../../guide/project-file) - fonctionnement, synchronisation par réécriture et limites.
+- [Référence de `.yerd.toml`](../project-file) - chaque clé et chaque règle.
+- [Sites](./sites) - `yerd link` et compagnie.

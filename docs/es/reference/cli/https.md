@@ -1,18 +1,17 @@
-<!-- i18n:seed -->
-# HTTPS
+# HTTPS {#https}
 
-`secure` promotes a parked site to a linked entry and serves it over HTTPS using the local certificate authority; `unsecure` stops serving it over HTTPS. See [HTTPS & Certificates](../../guide/https).
+`secure` convierte un sitio estacionado en una entrada enlazada y lo sirve por HTTPS con la autoridad de certificación local; `unsecure` deja de servirlo por HTTPS. Consulta [HTTPS y certificados](../../guide/https).
 
-| Command | Description | Example |
+| Comando | Descripción | Ejemplo |
 | --- | --- | --- |
-| `yerd secure <NAME>` | Serve a site over HTTPS (promotes a parked site to a linked entry). | `yerd secure blog` |
-| `yerd unsecure <NAME>` | Stop serving a site over HTTPS. | `yerd unsecure blog` |
+| `yerd secure <NAME>` | Sirve un sitio por HTTPS (convierte un sitio estacionado en una entrada enlazada). | `yerd secure blog` |
+| `yerd unsecure <NAME>` | Deja de servir un sitio por HTTPS. | `yerd unsecure blog` |
 
 ```sh
 yerd secure blog      # https://blog.test is now served with a trusted cert
 yerd unsecure blog    # back to http only
 ```
 
-::: tip
-For the browser to trust the certificate, the local CA must be installed in your OS trust store. Run `sudo yerd elevate trust` once (see [Elevation](./elevation)).
+::: tip Consejo
+Para que el navegador confíe en el certificado, la CA local debe estar instalada en el almacén de confianza de tu sistema operativo. Ejecuta `sudo yerd elevate trust` una vez (consulta [Elevación](./elevation)).
 :::

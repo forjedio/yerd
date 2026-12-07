@@ -1,16 +1,17 @@
-<!-- i18n:seed -->
-# Xdebug
+# Xdebug {#xdebug}
 
-`yerd xdebug` turns the **bundled Xdebug** on and off for one installed PHP
-version. Yerd downloads a prebuilt, SHA-256-verified `xdebug.so` the first time
-you turn a version on and loads it into that version's FPM (web) pool only while
-the toggle is on. When it's off, Xdebug isn't loaded at all. The `phpdebug` /
-`php<version>debug` shims load it for a single CLI command.
+`yerd xdebug` activa y desactiva el **Xdebug incluido** para una versión de PHP
+instalada. Yerd descarga un `xdebug.so` precompilado y verificado con SHA-256 la
+primera vez que activas una versión, y lo carga en el pool FPM (web) de esa
+versión solo mientras el interruptor está activado. Cuando está desactivado,
+Xdebug no se carga en absoluto. Los shims `phpdebug` / `php<version>debug` lo
+cargan para un único comando de CLI.
 
-For the walkthrough (IDE setup, trigger mode, profiling, troubleshooting) see the
-[Debugging with Xdebug](../../guide/xdebug) guide.
+Para el recorrido completo (configuración del IDE, modo disparador, perfilado,
+solución de problemas) consulta la guía
+[Depuración con Xdebug](../../guide/xdebug).
 
-## Synopsis
+## Sinopsis {#synopsis}
 
 ```sh
 yerd xdebug on [VERSION] [--mode <MODE>[,<MODE>...]] [--trigger | --always]
@@ -18,28 +19,27 @@ yerd xdebug off [VERSION]
 yerd xdebug status
 ```
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd xdebug on [VERSION]` | Turn Xdebug on for a version's web pool, downloading it first if needed. |
-| `yerd xdebug off [VERSION]` | Turn it off. The pool restarts without Xdebug; the download is kept. |
-| `yerd xdebug status` | Show every installed version as `on`, `off` or `not available`, with its modes and start trigger. |
+| `yerd xdebug on [VERSION]` | Activa Xdebug para el pool web de una versión, descargándolo antes si hace falta. |
+| `yerd xdebug off [VERSION]` | Lo desactiva. El pool se reinicia sin Xdebug; la descarga se conserva. |
+| `yerd xdebug status` | Muestra cada versión instalada como `activado`, `desactivado` o `no disponible`, con sus modos y su disparador de inicio. |
 
-`VERSION` is a `major.minor` (e.g. `8.4`) and must be installed. When omitted, it
-defaults to your [global default](../../guide/php-versions#the-global-default)
-version.
+`VERSION` es un `major.minor` (p. ej. `8.4`) y debe estar instalada. Si se omite,
+se usa tu versión [predeterminada global](../../guide/php-versions#the-global-default).
 
-## Flags for `on`
+## Opciones de `on` {#flags-for-on}
 
-| Flag | Description |
+| Opción | Descripción |
 | --- | --- |
-| `--mode <MODES>` | Comma-separated `xdebug.mode` list from `debug`, `develop`, `coverage`, `profile`, `trace`, `gcstats`. `off` is rejected (use `yerd xdebug off`), and so is an empty list. Xdebug collects GC statistics automatically only when every request starts a session, so turning Xdebug on with `gcstats` and `--trigger` is rejected (an explicit `xdebug_start_gcstats()` call in your code is a separate route). `yerd xdebug off` always works, even with that pair saved. |
-| `--trigger` | Start a session only when a trigger is present (`xdebug.start_with_request = trigger`), as a cookie, query or POST parameter. `XDEBUG_TRIGGER` starts every mode; `XDEBUG_SESSION` only starts step debugging (`debug`), not profiling or tracing. |
-| `--always` | Start a session on every request (`xdebug.start_with_request = yes`). Conflicts with `--trigger`. |
+| `--mode <MODES>` | Lista de `xdebug.mode` separada por comas entre `debug`, `develop`, `coverage`, `profile`, `trace` y `gcstats`. Se rechaza `off` (usa `yerd xdebug off`), y también una lista vacía. Xdebug solo recoge estadísticas de GC automáticamente cuando cada petición inicia una sesión, así que se rechaza activar Xdebug con `gcstats` y `--trigger` (una llamada explícita a `xdebug_start_gcstats()` en tu código es una vía aparte). `yerd xdebug off` siempre funciona, aunque esa pareja esté guardada. |
+| `--trigger` | Inicia una sesión solo cuando hay un disparador (`xdebug.start_with_request = trigger`), como cookie, parámetro de consulta o parámetro POST. `XDEBUG_TRIGGER` inicia todos los modos; `XDEBUG_SESSION` solo inicia la depuración paso a paso (`debug`), no el perfilado ni la traza. |
+| `--always` | Inicia una sesión en cada petición (`xdebug.start_with_request = yes`). Entra en conflicto con `--trigger`. |
 
-A flag you leave out keeps the version's current value, so `yerd xdebug on`
-after `yerd xdebug off` brings back the modes and start you chose last time. A
-version that has never been configured starts at the defaults: `--mode debug`
-and `--always`.
+Una opción que omites conserva el valor actual de la versión, así que
+`yerd xdebug on` después de `yerd xdebug off` recupera los modos y el inicio que
+elegiste la última vez. Una versión que nunca se ha configurado empieza con los
+valores predeterminados: `--mode debug` y `--always`.
 
 ```sh
 yerd xdebug on                              # default PHP, step debugging on every request
@@ -50,96 +50,100 @@ yerd xdebug off 8.4
 yerd xdebug status
 ```
 
-## What `on` sets
+## Qué define `on` {#what-on-sets}
 
-While a version is on, its FPM pool starts with `zend_extension=<xdebug.so>`
-and these directives on the command line:
+Mientras una versión está activada, su pool FPM arranca con
+`zend_extension=<xdebug.so>` y estas directivas en la línea de comandos:
 
-| Directive | Value |
+| Directiva | Valor |
 | --- | --- |
-| `xdebug.mode` | the selected modes, comma-joined (default `debug`) |
-| `xdebug.start_with_request` | `yes` (`--always`) or `trigger` (`--trigger`) |
+| `xdebug.mode` | los modos seleccionados, unidos por comas (por defecto `debug`) |
+| `xdebug.start_with_request` | `yes` (`--always`) o `trigger` (`--trigger`) |
 | `xdebug.client_host` | `127.0.0.1` |
-| `xdebug.client_port` | `9003` (the default; your IDE must match any override) |
-| `xdebug.log_level` | `0` (no "Could not connect to debugging client" noise when no IDE is listening) |
-| `opcache.jit` | `disable` (Xdebug and the JIT can't run together) |
-| `xdebug.output_dir` | `{data}/xdebug`, only when `profile`, `trace` or `gcstats` is selected |
+| `xdebug.client_port` | `9003` (el predeterminado; tu IDE debe coincidir con cualquier sobrescritura) |
+| `xdebug.log_level` | `0` (sin el ruido de "Could not connect to debugging client" cuando ningún IDE está escuchando) |
+| `opcache.jit` | `disable` (Xdebug y el JIT no pueden funcionar a la vez) |
+| `xdebug.output_dir` | `{data}/xdebug`, solo cuando se selecciona `profile`, `trace` o `gcstats` |
 
-`client_host`, `client_port`, `log_level` and `output_dir` can be overridden per
-version with [`yerd php ini set`](./php#custom-ini-directives), for example
+`client_host`, `client_port`, `log_level` y `output_dir` se pueden sobrescribir
+por versión con [`yerd php ini set`](./php#custom-ini-directives), por ejemplo
 `yerd php ini set 8.4 xdebug.client_port 9000`. `xdebug.mode`,
-`xdebug.start_with_request` and `opcache.jit` belong to the toggle: a free-form
-directive with one of those names isn't rendered into the pool while Xdebug is
-on.
+`xdebug.start_with_request` y `opcache.jit` pertenecen al interruptor: una
+directiva libre con uno de esos nombres no se escribe en el pool mientras Xdebug
+está activado.
 
-## Behaviour
+## Comportamiento {#behaviour}
 
-- **Only that version's pool restarts.** Turning a version on or off, or changing
-  its modes or start while it's on, restarts that version's running pool and no
-  other. A request that changes nothing doesn't save or restart anything.
-  (In the desktop app you can change the modes of a version that is off; that
-  just saves them for next time. The app's **Apply** sends only the fields you
-  edited and never changes whether Xdebug is on.)
-- **Bounded wait.** The download and load-probe have 90 seconds. Past that the
-  daemon gives up with `xdebug_unavailable` ("timed out …") and nothing is
-  saved, restarted or replaced.
-- **Download and load-probe on first use.** The first `on` for a version
-  downloads its `xdebug.so` from the
-  [`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext) release,
-  verifies its SHA-256, stores it at `{data}/php-ext/php-<version>/xdebug.so`,
-  and load-probes it against that version's PHP before saving anything. While a
-  version is on, Yerd re-checks the file against the release at every daemon
-  start. Uninstalling the PHP version deletes the file and its settings.
-- **Never loaded twice.** `on` refuses while you have an Xdebug registered with
-  [`yerd php ext`](./php#custom-extensions) for that version (named `xdebug`, or
-  any `xdebug.so`), and `yerd php ext add` refuses an Xdebug while the managed one
-  is on.
-- **The plain CLI is untouched.** `php`, `php<version>`, `composer`, `laravel`,
-  `wp` and `yerd exec` never load Xdebug. Use the debug shims below.
+- **Solo se reinicia el pool de esa versión.** Activar o desactivar una versión,
+  o cambiar sus modos o su inicio mientras está activada, reinicia el pool en
+  ejecución de esa versión y de ninguna otra. Una petición que no cambia nada no
+  guarda ni reinicia nada. (En la app de escritorio puedes cambiar los modos de
+  una versión desactivada; eso solo los guarda para la próxima vez. El botón
+  **Aplicar** de la app envía solo los campos que has editado y nunca cambia si
+  Xdebug está activado).
+- **Espera limitada.** La descarga y la prueba de carga tienen 90 segundos.
+  Pasado ese tiempo el demonio se rinde con `xdebug_unavailable` ("se agotó el
+  tiempo …") y no se guarda, reinicia ni reemplaza nada.
+- **Descarga y prueba de carga en el primer uso.** El primer `on` de una versión
+  descarga su `xdebug.so` de la release de
+  [`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext), verifica
+  su SHA-256, lo guarda en `{data}/php-ext/php-<version>/xdebug.so` y prueba a
+  cargarlo con el PHP de esa versión antes de guardar nada. Mientras una versión
+  está activada, Yerd vuelve a comprobar el archivo contra la release en cada
+  arranque del demonio. Desinstalar la versión de PHP borra el archivo y sus
+  ajustes.
+- **Nunca se carga dos veces.** `on` se niega mientras tengas un Xdebug
+  registrado con [`yerd php ext`](./php#custom-extensions) para esa versión
+  (llamado `xdebug`, o cualquier `xdebug.so`), y `yerd php ext add` rechaza un
+  Xdebug mientras el gestionado está activado.
+- **La CLI normal no se toca.** `php`, `php<version>`, `composer`, `laravel`,
+  `wp` y `yerd exec` nunca cargan Xdebug. Usa los shims de depuración de abajo.
 
-`--json` prints the daemon's `PhpVersions` reply, whose `xdebug` map holds each
-configured version's `{enabled, modes, start}` and whose `xdebug_versions` list
-holds the installed versions Xdebug is available for. All three subcommands
-reply with it.
+`--json` imprime la respuesta `PhpVersions` del demonio, cuyo mapa `xdebug`
+contiene el `{enabled, modes, start}` de cada versión configurada y cuya lista
+`xdebug_versions` contiene las versiones instaladas para las que Xdebug está
+disponible. Los tres subcomandos responden con ella.
 
-## Availability
+## Disponibilidad {#availability}
 
-Xdebug is published for **PHP 8.2, 8.3, 8.4 and 8.5** on **macOS (Apple
-Silicon)** and **Linux (x86_64 and aarch64)**. It isn't available for
-[legacy PHP](../../guide/php-versions#legacy-php-versions) (7.4 / 8.0 / 8.1) or
-on Intel Macs. `yerd xdebug status` shows those versions as `not available`.
+Xdebug se publica para **PHP 8.2, 8.3, 8.4 y 8.5** en **macOS (Apple Silicon)**
+y **Linux (x86_64 y aarch64)**. No está disponible para
+[PHP antiguo](../../guide/php-versions#legacy-php-versions) (7.4 / 8.0 / 8.1) ni
+en Macs Intel. `yerd xdebug status` muestra esas versiones como `no disponible`.
 
-## Errors
+## Errores {#errors}
 
-| Situation | Error |
+| Situación | Error |
 | --- | --- |
-| The version isn't installed | `not_found` - install it with `yerd install php <version>` first. |
-| Turning on a legacy version | `legacy_restricted` - "Xdebug is not available for legacy PHP …". Turning one *off* succeeds and changes nothing. |
-| No build for this version or platform | `xdebug_unavailable` - "Xdebug is not built for PHP … on …". |
-| The download failed (offline, proxy, release missing the file) | `xdebug_unavailable` - "couldn't download Xdebug for PHP …". Nothing is saved. |
-| A hand-registered Xdebug is loaded for that version | `already_exists` - remove it with `yerd php ext remove <version> <name>`. |
-| The download or load-probe takes longer than 90 seconds | `xdebug_unavailable`, saying it timed out. Nothing is saved. |
-| The downloaded `.so` fails to load | `extension_load_failed`. Nothing is saved. |
-| A setting the daemon rejects, such as an empty mode list | `invalid_setting`. Nothing is saved. |
-| `{data}/xdebug` can't be created while `profile`, `trace` or `gcstats` is on (for example a file sits at that path) | An error naming the folder and what to fix. Nothing is saved; repeating the request after fixing the path creates the folder. |
-| `--mode off`, an unknown mode, or `--trigger` with `--always` | Usage error (exit code `2`), before contacting the daemon. |
+| La versión no está instalada | `not_found`: instálala antes con `yerd install php <version>`. |
+| Activar una versión antigua | `legacy_restricted`: "Xdebug no está disponible para la versión antigua PHP …". *Desactivarla* funciona y no cambia nada. |
+| No hay compilación para esta versión o plataforma | `xdebug_unavailable`: "Xdebug no está compilado para PHP … en …". |
+| La descarga falló (sin conexión, proxy, release sin el archivo) | `xdebug_unavailable`: "no se pudo descargar Xdebug para PHP …". No se guarda nada. |
+| Hay un Xdebug registrado a mano cargado para esa versión | `already_exists`: elimínalo con `yerd php ext remove <version> <name>`. |
+| La descarga o la prueba de carga tarda más de 90 segundos | `xdebug_unavailable`, indicando que se agotó el tiempo. No se guarda nada. |
+| El `.so` descargado no se carga | `extension_load_failed`. No se guarda nada. |
+| Un ajuste que el demonio rechaza, como una lista de modos vacía | `invalid_setting`. No se guarda nada. |
+| No se puede crear `{data}/xdebug` mientras `profile`, `trace` o `gcstats` está activado (por ejemplo, hay un archivo en esa ruta) | Un error que nombra la carpeta y qué corregir. No se guarda nada; repetir la petición después de corregir la ruta crea la carpeta. |
+| `--mode off`, un modo desconocido, o `--trigger` con `--always` | Error de uso (código de salida `2`), antes de contactar con el demonio. |
 
-## Debug shims: `phpdebug` and `php<version>debug`
+## Shims de depuración: `phpdebug` y `php<version>debug` {#debug-shims-phpdebug-and-php-version-debug}
 
-The debug shims run one CLI command with Xdebug loaded, whatever the web toggle
-says. They sit in `{data}/bin` next to the `php` and `phpcover` shims:
+Los shims de depuración ejecutan un comando de CLI con Xdebug cargado, diga lo
+que diga el interruptor web. Están en `{data}/bin` junto a los shims `php` y
+`phpcover`:
 
-- **`phpdebug`** tracks your global default version.
-- **`php<version>debug`** (e.g. `php8.4debug`) exists for each installed
-  version that Xdebug is published for on this platform (not for legacy
-  versions or on Intel Macs).
+- **`phpdebug`** sigue tu versión predeterminada global.
+- **`php<version>debug`** (p. ej. `php8.4debug`) existe para cada versión
+  instalada para la que Xdebug se publica en esta plataforma (no para versiones
+  antiguas ni en Macs Intel).
 
-Yerd only manages a debug alias that is a link pointing at a `yerd` wrapper
-binary, whether that's the current one or an older copy (for example after the
-app moved). If `{data}/bin/phpdebug` (or a versioned alias) is anything else,
-including a link to another program or a dangling link to some other missing
-target, Yerd leaves it in place and logs a warning rather than overwriting it.
-A link to a `yerd` binary is repointed at the current one if needed.
+Yerd solo gestiona un alias de depuración que sea un enlace que apunta a un
+binario envoltorio de `yerd`, ya sea el actual o una copia anterior (por ejemplo,
+después de mover la app). Si `{data}/bin/phpdebug` (o un alias con versión) es
+cualquier otra cosa, incluido un enlace a otro programa o un enlace roto a algún
+otro destino que falta, Yerd lo deja donde está y registra una advertencia en
+lugar de sobrescribirlo. Un enlace a un binario de `yerd` se vuelve a apuntar al
+actual si hace falta.
 
 ```sh
 phpdebug artisan migrate                         # step-debug an artisan command
@@ -148,23 +152,24 @@ XDEBUG_MODE=coverage phpdebug vendor/bin/phpunit --coverage-text
 phpdebug -m | grep -i xdebug                     # prints Xdebug
 ```
 
-They use the same defaults as the toggle (`debug` mode, start on every run,
-`127.0.0.1:9003`, quiet logging, JIT disabled), then apply your per-version CLI
-directives on top, so `yerd php ini set` overrides apply here too. Xdebug's own
-`XDEBUG_MODE` environment variable overrides the mode for one run.
+Usan los mismos valores predeterminados que el interruptor (modo `debug`, inicio
+en cada ejecución, `127.0.0.1:9003`, registro silencioso, JIT desactivado) y
+luego aplican encima tus directivas de CLI por versión, así que las
+sobrescrituras de `yerd php ini set` también se aplican aquí. La variable de
+entorno `XDEBUG_MODE` del propio Xdebug sobrescribe el modo para una ejecución.
 
-A debug shim needs that version's `xdebug.so` on disk. If it hasn't been
-downloaded yet, the shim tells you to run `yerd xdebug on <version>` once; you
-can turn it back `off` straight afterwards if you only want CLI debugging, and
-the download is kept. The shims fail rather than run without Xdebug, and refuse
-when a hand-registered Xdebug is already loaded for that version. They exist on
-macOS and Linux only.
+Un shim de depuración necesita el `xdebug.so` de esa versión en disco. Si aún no
+se ha descargado, el shim te indica que ejecutes `yerd xdebug on <version>` una
+vez; puedes volver a ponerlo en `off` justo después si solo quieres depurar en la
+CLI, y la descarga se conserva. Los shims fallan en lugar de ejecutarse sin
+Xdebug, y se niegan cuando ya hay un Xdebug registrado a mano cargado para esa
+versión. Solo existen en macOS y Linux.
 
-See [Code Coverage](../../guide/code-coverage) for `phpcover`, the faster
-pcov-based coverage shim.
+Consulta [Cobertura de código](../../guide/code-coverage) para `phpcover`, el
+shim de cobertura más rápido basado en pcov.
 
-## See also
+## Consulta también {#see-also}
 
-- [Debugging with Xdebug](../../guide/xdebug) - IDE setup, trigger mode, profiling and troubleshooting.
-- [PHP](./php) - custom extensions and per-version ini directives.
-- [Configuration Reference](../configuration#php) - the `[php.xdebug]` table.
+- [Depuración con Xdebug](../../guide/xdebug): configuración del IDE, modo disparador, perfilado y solución de problemas.
+- [PHP](./php): extensiones personalizadas y directivas ini por versión.
+- [Referencia de configuración](../configuration#php): la tabla `[php.xdebug]`.

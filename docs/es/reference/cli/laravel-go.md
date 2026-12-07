@@ -1,12 +1,11 @@
-<!-- i18n:seed -->
-# Laravel Go
+# Laravel Go {#laravel-go}
 
-`yerd laravel-go` creates [Laravel Go](../../guide/laravel-go) sites and
-controls how Yerd serves them: whether Yerd runs the app's dev server for you, and what the site's port,
-setup and Go look like. Yerd runs it by default for every detected site, so
-`off` is only needed to run the app yourself.
+`yerd laravel-go` crea sitios de [Laravel Go](../../guide/laravel-go) y
+controla cómo los sirve Yerd: si Yerd ejecuta por ti el servidor de desarrollo de la app, y cómo son el puerto,
+la configuración y el Go del sitio. Yerd la ejecuta por defecto en todos los sitios detectados, así que
+`off` solo hace falta para ejecutar la app tú mismo.
 
-## Synopsis
+## Sinopsis {#synopsis}
 
 ```sh
 yerd laravel-go new <NAME> [--path DIR] [--database sqlite|postgres|mysql] [--secure]
@@ -15,15 +14,15 @@ yerd laravel-go off <SITE>
 yerd laravel-go status <SITE>
 ```
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd laravel-go new <NAME>` | Create a new Laravel Go app with the official Laravel CLI and serve it. See [Create a site](#create-a-site). |
-| `yerd laravel-go on <SITE>` | Add the site's `laravel-go` process back, which runs `npm install` when `node_modules` is missing and then `SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev` in the site folder on the first request. Also brings an active `APP_URL=` in the site's `.env` in step. |
-| `yerd laravel-go off <SITE>` | Remove the `laravel-go` process (stopping it) and keep it off across rescans and restarts. Run the app yourself afterwards. |
-| `yerd laravel-go status <SITE>` | Show the site's port, whether Yerd runs the app, the manual command, a line when Go is missing, too old or can't be checked, and a warning when `bootstrap/app.go` has no `m.Proxies` line. |
+| `yerd laravel-go new <NAME>` | Crea una nueva app de Laravel Go con la CLI oficial de Laravel y la sirve. Consulta [Crear un sitio](#create-a-site). |
+| `yerd laravel-go on <SITE>` | Vuelve a añadir el proceso `laravel-go` del sitio, que con la primera petición ejecuta `npm install` si falta `node_modules` y luego `SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev` en la carpeta del sitio. También sincroniza un `APP_URL=` activo en el `.env` del sitio. |
+| `yerd laravel-go off <SITE>` | Quita el proceso `laravel-go` (deteniéndolo) y lo mantiene desactivado entre reescaneos y reinicios. Después ejecuta la app tú mismo. |
+| `yerd laravel-go status <SITE>` | Muestra el puerto del sitio, si Yerd ejecuta la app, el comando manual, una línea cuando Go falta, es demasiado antiguo o no se puede comprobar, y un aviso cuando `bootstrap/app.go` no tiene ninguna línea `m.Proxies`. |
 
-`on` replaces an existing `laravel-go` process with the current port. `off` on a
-site without the process succeeds and changes nothing.
+`on` sustituye un proceso `laravel-go` existente por uno con el puerto actual. `off` en un
+sitio sin el proceso tiene éxito y no cambia nada.
 
 ```sh
 $ yerd laravel-go status shop
@@ -36,11 +35,11 @@ warning: bootstrap/app.go doesn't set m.Proxies, so the app ignores Yerd's X-For
   m.Proxies = []string{"127.0.0.1", "::1"}
 ```
 
-`status` runs the same Go check Yerd runs before starting the process; see
-[Go 1.27](../../guide/laravel-go#go-1-27) for every message.
+`status` ejecuta la misma comprobación de Go que Yerd hace antes de iniciar el proceso; consulta
+[Go 1.27](../../guide/laravel-go#go-1-27) para ver todos los mensajes.
 
-`--json` prints the daemon's reply: `on` and `off` reply `{"type":"ok"}`, and
-`status` replies
+`--json` imprime la respuesta del demonio: `on` y `off` responden `{"type":"ok"}`, y
+`status` responde
 
 ```json
 {
@@ -56,23 +55,23 @@ warning: bootstrap/app.go doesn't set m.Proxies, so the app ignores Yerd's X-For
 }
 ```
 
-`trust_proxies_hint` is left out when `bootstrap/app.go` sets `m.Proxies` or
-cannot be read, and `go_problem` when Go is fine.
+`trust_proxies_hint` se omite cuando `bootstrap/app.go` define `m.Proxies` o
+no se puede leer, y `go_problem` cuando Go está bien.
 
-## Create a site
+## Crear un sitio {#create-a-site}
 
-`yerd laravel-go new <NAME>` runs `laravel new <NAME> --go` in the target
-folder, wires the app to the chosen database, runs `laravel migrate`, and
-registers the site. It prints the job's log as it runs. `<NAME>` is the app and
-site name: a letter, then letters, digits or `-`; it is lowercased, so `Shop`
-creates `shop`. It needs Go 1.27 or newer and, once one is installed, Laravel
-CLI 0.5.0 or newer; the latest Laravel CLI is downloaded on first use.
+`yerd laravel-go new <NAME>` ejecuta `laravel new <NAME> --go` en la carpeta
+de destino, conecta la app a la base de datos elegida, ejecuta `laravel migrate` y
+registra el sitio. Imprime el registro del trabajo mientras se ejecuta. `<NAME>` es el nombre de la app y
+del sitio: una letra, seguida de letras, dígitos o `-`; se pasa a minúsculas, así que `Shop`
+crea `shop`. Necesita Go 1.27 o posterior y, si ya hay uno instalado, Laravel
+CLI 0.5.0 o posterior; la última versión de Laravel CLI se descarga en el primer uso.
 
-| Option | Default | Description |
+| Opción | Predeterminado | Descripción |
 | --- | --- | --- |
-| `--path <DIR>` | the current directory | The folder to create the project in. A parked folder serves it automatically; any other folder links it. |
-| `--database <DB>` | `sqlite` | `sqlite`, `postgres` or `mysql`. `postgres` and `mysql` install and start Yerd's service when needed and create a database named after the site. `sqlite` and `mysql` switch the driver in `bootstrap/app.go` and run `go mod tidy`. |
-| `--secure` | off | Serve the new site over HTTPS. |
+| `--path <DIR>` | el directorio actual | La carpeta en la que crear el proyecto. Una carpeta estacionada lo sirve automáticamente; cualquier otra carpeta lo enlaza. |
+| `--database <DB>` | `sqlite` | `sqlite`, `postgres` o `mysql`. `postgres` y `mysql` instalan e inician el servicio de Yerd cuando hace falta y crean una base de datos con el nombre del sitio. `sqlite` y `mysql` cambian el driver en `bootstrap/app.go` y ejecutan `go mod tidy`. |
+| `--secure` | desactivado | Sirve el nuevo sitio por HTTPS. |
 
 ```sh
 $ yerd laravel-go new storefront --path ~/Sites --database mysql
@@ -86,35 +85,35 @@ $ laravel migrate --no-interaction
 serving http://storefront.test
 ```
 
-`--json` prints one object, `{"state", "log", "error"}`, when the job ends, and
-the same shape when the name is invalid or the folder can't be resolved. The
-command exits `0` when the site is created, `1` when the job fails or is
-cancelled, and `2` when the name is invalid or the folder can't be resolved.
+`--json` imprime un objeto, `{"state", "log", "error"}`, cuando termina el trabajo, y
+la misma forma cuando el nombre no es válido o la carpeta no se puede resolver. El
+comando sale con `0` cuando se crea el sitio, `1` cuando el trabajo falla o se
+cancela, y `2` cuando el nombre no es válido o la carpeta no se puede resolver.
 
-Ctrl-C asks Yerd to cancel the create and keeps following it. Cancelled before
-`laravel migrate` has finished, the create stops and the new folder and any
-database it created are removed (exit `1`). Once migrating has finished the
-cancel is too late: Yerd still registers the site and sets `APP_URL`, and the
-command exits `0`. A second Ctrl-C stops waiting (exit `130`); the create
-carries on in the background either way.
+Ctrl-C pide a Yerd que cancele la creación y sigue observándola. Si se cancela antes de que
+`laravel migrate` termine, la creación se detiene y se eliminan la nueva carpeta y cualquier
+base de datos que haya creado (salida `1`). Una vez terminada la migración, la
+cancelación llega tarde: Yerd registra igualmente el sitio y define `APP_URL`, y el
+comando sale con `0`. Un segundo Ctrl-C deja de esperar (salida `130`); la creación
+continúa en segundo plano en cualquier caso.
 
-## Errors
+## Errores {#errors}
 
-| Situation | Error |
+| Situación | Error |
 | --- | --- |
-| The site does not exist or is not a Laravel Go site | `not_found` - "`<site>` is not a Laravel Go site". |
-| `on` while another process of the site already waits on its port | `invalid_path` - "process `<name>` already waits on port `<port>`; remove it or rename it back to laravel-go". |
-| An invalid site name | Usage error (exit code `2`), before contacting the daemon. |
-| `new` with a name that doesn't start with a letter, or uses characters other than letters, digits and `-` | Usage error (exit code `2`), before contacting the daemon: "Laravel Go app names must start with a letter ...". |
-| `new` with Go missing | "Go isn't installed. Laravel Go needs Go 1.27 or newer: click Install Go in New site or on the Go card in Tooling, or run `yerd install tool go`." |
-| `new` with Go older than 1.27 | "Go `<version>` installed, needs 1.27 or newer: ..." naming Update Go (Yerd's Go) or Install Go (your own Go) and `yerd install tool go`. An unknown Go version or an unreadable login `PATH` is refused the same way. |
-| `new` with a Laravel CLI older than 0.5.0 | "Laravel CLI `<version>` installed, needs 0.5.0 or newer for Laravel Go: click Update Laravel CLI in New site, or run `yerd install tool laravel-cli` (or use Update on the Laravel CLI row in Yerd's Tooling once it shows an update)." |
-| `new` with `postgres`/`mysql` when a database with the site's name already exists | The database error; nothing is created. |
-| `new` with a name a site already uses, or a non-empty target folder | "a site named ... already exists" or "... already exists and is not empty". |
+| El sitio no existe o no es un sitio de Laravel Go | `not_found`: "`<site>` no es un sitio Laravel Go". |
+| `on` cuando otro proceso del sitio ya espera en su puerto | `invalid_path`: "el proceso `<name>` ya espera en el puerto `<port>`; elimínalo o vuelve a llamarlo laravel-go". |
+| Un nombre de sitio no válido | Error de uso (código de salida `2`), antes de contactar con el demonio. |
+| `new` con un nombre que no empieza por una letra, o que usa caracteres distintos de letras, dígitos y `-` | Error de uso (código de salida `2`), antes de contactar con el demonio: "Laravel Go app names must start with a letter ...". |
+| `new` sin Go | "Go no está instalado. Laravel Go necesita Go 1.27 o posterior: haz clic en Instalar Go en Nuevo sitio o en la tarjeta de Go en Herramientas, o ejecuta `yerd install tool go`." |
+| `new` con Go anterior a 1.27 | "Go `<version>` está instalado, pero se necesita 1.27 o posterior: ..." indicando Actualizar Go (el Go de Yerd) o Instalar Go (tu propio Go) y `yerd install tool go`. Una versión de Go desconocida o un `PATH` de inicio de sesión ilegible se rechazan de la misma forma. |
+| `new` con un Laravel CLI anterior a 0.5.0 | "Laravel CLI `<version>` está instalado, pero Laravel Go necesita 0.5.0 o posterior: haz clic en Actualizar Laravel CLI en Nuevo sitio, o ejecuta `yerd install tool laravel-cli` (o usa Actualizar en la fila de Laravel CLI en Herramientas de Yerd cuando muestre una actualización)." |
+| `new` con `postgres`/`mysql` cuando ya existe una base de datos con el nombre del sitio | El error de la base de datos; no se crea nada. |
+| `new` con un nombre que ya usa un sitio, o una carpeta de destino no vacía | "ya existe un sitio llamado ..." o "... ya existe y no está vacío". |
 
-## See also
+## Consulta también {#see-also}
 
-- [Laravel Go guide](../../guide/laravel-go) - detection, the port, Go 1.27 and `APP_URL`.
-- [Processes](./processes) - `yerd processes logs <SITE> laravel-go` for the build output.
-- [Tooling](./tooling) - `yerd install tool go` and `yerd install tool laravel-cli`.
-- [Configuration Reference](../configuration#laravel-go) - the `[laravel_go]` table.
+- [Guía de Laravel Go](../../guide/laravel-go): detección, el puerto, Go 1.27 y `APP_URL`.
+- [Procesos](./processes): `yerd processes logs <SITE> laravel-go` para la salida de la compilación.
+- [Herramientas](./tooling): `yerd install tool go` y `yerd install tool laravel-cli`.
+- [Referencia de configuración](../configuration#laravel-go): la tabla `[laravel_go]`.

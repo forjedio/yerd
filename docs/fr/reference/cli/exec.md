@@ -1,41 +1,40 @@
-<!-- i18n:seed -->
-# Exec and Which
+# Exec et Which {#exec-and-which}
 
-`yerd exec` runs PHP tools under the PHP version a **site** uses, rather than
-the [global default](../../guide/php-versions#the-global-default), and Node tools
-(`node`, `npm`, `npx`) under the project's selected Node release (see
-[Node resolution](#node-resolution)). `yerd which` reports which binary that
-would be, without running anything.
+`yerd exec` exécute des outils PHP avec la version de PHP qu'utilise un **site**, plutôt
+qu'avec la [version globale par défaut](../../guide/php-versions#the-global-default), et des outils Node
+(`node`, `npm`, `npx`) avec la version de Node choisie pour le projet (voir
+[Résolution de Node](#node-resolution)). `yerd which` indique quel binaire
+serait utilisé, sans rien exécuter.
 
-A site's version governs how it is **served**, but the bare `php` and `composer`
-shims always resolve to the global default. Inside a site on 8.3 while your
-default is 8.5, `php artisan` and `composer install` therefore run on a different
-PHP than the site's own web requests. These two commands close that gap; the
-shims themselves are unchanged.
+La version d'un site détermine la façon dont il est **servi**, mais les shims `php` et `composer`
+nus pointent toujours vers la version globale par défaut. Dans un site en 8.3 alors que votre
+version par défaut est la 8.5, `php artisan` et `composer install` s'exécutent donc avec un autre
+PHP que les requêtes web du site. Ces deux commandes comblent cet écart ; les
+shims eux-mêmes ne changent pas.
 
-Like `coverage`, `path`, and `elevate`, neither command maps to an IPC request:
-`exec` replaces itself with PHP directly (inheriting your stdin/stdout/stderr,
-arguments, and exit code), and `which` only prints a path. (Attempting to route
-either over IPC is an explicit usage error.) The one daemon round-trip is the
-site lookup behind the scenes.
+Comme `coverage`, `path` et `elevate`, aucune de ces deux commandes ne correspond à une requête IPC :
+`exec` se remplace directement par PHP (en héritant de vos stdin/stdout/stderr,
+de vos arguments et du code de sortie), et `which` se contente d'afficher un chemin. (Tenter de faire passer
+l'une ou l'autre par l'IPC est une erreur d'utilisation explicite.) Le seul aller-retour avec le démon est la
+recherche du site en coulisses.
 
 ```sh
 yerd exec [--site <NAME>] <php|composer|node|npm|npx> [ARGS...]
 yerd which [--json] [--site <NAME>] <php|node|npm|npx>
 ```
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd exec php [ARGS...]` | Run the site's PHP CLI, passing `ARGS` to PHP. |
-| `yerd exec composer [ARGS...]` | Run the bundled Composer phar under the site's PHP. |
-| `yerd exec --site <NAME> …` | Use the named site's version instead of the current directory's. |
-| `yerd which php` | Print the absolute path of the PHP binary `yerd exec` would use. |
-| `yerd which --json php` | Print `{path, version, site, source}` for that binary. |
+| `yerd exec php [ARGS...]` | Exécuter la CLI PHP du site, en passant `ARGS` à PHP. |
+| `yerd exec composer [ARGS...]` | Exécuter le phar Composer inclus avec le PHP du site. |
+| `yerd exec --site <NAME> …` | Utiliser la version du site nommé au lieu de celle du répertoire courant. |
+| `yerd which php` | Afficher le chemin absolu du binaire PHP qu'utiliserait `yerd exec`. |
+| `yerd which --json php` | Afficher `{path, version, site, source}` pour ce binaire. |
 
-| Flag | Description |
+| Option | Description |
 | --- | --- |
-| `--site <NAME>` | Resolve against this site instead of the current directory. Never falls back: an unknown name is an error. |
-| `--json` | `which` only. Emit the resolved path plus its version and origin as JSON. |
+| `--site <NAME>` | Résoudre à partir de ce site au lieu du répertoire courant. N'a jamais de repli : un nom inconnu est une erreur. |
+| `--json` | `which` uniquement. Produire en JSON le chemin résolu, avec sa version et son origine. |
 
 ```sh
 cd ~/Sites/my-app                # served on 8.3
@@ -48,80 +47,80 @@ yerd which php                   # /…/php/php-8.3/bin/php
 yerd --json which php            # {"path":"…","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`which` shares `exec`'s resolution path exactly, so it can never print a path
-that `exec` wouldn't actually run.
+`which` suit exactement le même chemin de résolution que `exec` : il ne peut donc jamais afficher un chemin
+que `exec` n'exécuterait pas réellement.
 
-## Resolution
+## Résolution {#resolution}
 
-| Where you run it | Which PHP |
+| Où vous l'exécutez | Quel PHP |
 | --- | --- |
-| Inside a registered site | that site's stored version |
-| Outside every site | the global default |
-| With `--site <NAME>` | that site's stored version, from anywhere |
+| Dans un site enregistré | la version enregistrée de ce site |
+| En dehors de tout site | la version globale par défaut |
+| Avec `--site <NAME>` | la version enregistrée de ce site, depuis n'importe où |
 
-Nested sites resolve to the **most specific** match, and matching is on the
-site's project root, not its served root - so a Laravel site served from
-`public/` still resolves from the project root, where `artisan` and
-`composer.json` live.
+Les sites imbriqués se résolvent vers la correspondance **la plus spécifique**, et la correspondance se fait sur la
+racine du projet du site, pas sur sa racine servie : un site Laravel servi depuis
+`public/` se résout donc toujours depuis la racine du projet, où se trouvent `artisan` et
+`composer.json`.
 
-Every registered site resolves to a concrete version, so `source` is `site` even
-for a site you never explicitly pinned - there is no "unpinned" state. A
-**linked** site snapshots the global default at link time and does **not** move
-when you change the default afterwards; a **parked** site follows the current
-default unless pinned. See
-[Site-aware CLI](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which)
-for why, and how to move a site's version deliberately.
+Chaque site enregistré se résout vers une version concrète : `source` vaut donc `site` même
+pour un site que vous n'avez jamais épinglé explicitement, car il n'existe pas d'état « non épinglé ». Un site
+**lié** enregistre la version globale par défaut au moment où il est lié et **ne** change **pas**
+si vous modifiez ensuite la version par défaut ; un site **parqué** suit la version par défaut actuelle
+sauf s'il est épinglé. Voir
+[CLI tenant compte du site](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which)
+pour savoir pourquoi, et comment changer délibérément la version d'un site.
 
-In `--json` mode, `source` is `site` when the version came from a site and
-`default` otherwise, with `site` then `null`.
+En mode `--json`, `source` vaut `site` quand la version provient d'un site et
+`default` sinon, `site` valant alors `null`.
 
-## Node resolution
+## Résolution de Node {#node-resolution}
 
-For `node`, `npm`, and `npx`, both commands share this priority:
+Pour `node`, `npm` et `npx`, les deux commandes appliquent cet ordre de priorité :
 
-1. The nearest `.nvmrc` or `.node-version` in the current directory or its
-   parents, stopping at the registered project's root. Within one directory
-   `.nvmrc` wins; otherwise the nearest directory wins.
-2. The saved preference from `yerd node use <version> --site <name>`.
-3. The global default from `yerd node use <version>`.
+1. Le `.nvmrc` ou `.node-version` le plus proche dans le répertoire courant ou ses
+   parents, en s'arrêtant à la racine du projet enregistré. Dans un même répertoire,
+   `.nvmrc` l'emporte ; sinon, c'est le répertoire le plus proche qui l'emporte.
+2. La préférence enregistrée par `yerd node use <version> --site <name>`.
+3. La version globale par défaut définie par `yerd node use <version>`.
 
-Outside registered sites, the nearest project file in any parent applies. With
-`--site`, the search starts at that named site's project root, so its root
-project file applies from any caller directory. Nested registered sites use the
-most specific root. A subdirectory project file overrides a root file within its
-project, so a nearer `.node-version` beats a farther `.nvmrc`.
+En dehors des sites enregistrés, c'est le fichier de projet le plus proche dans n'importe quel parent qui s'applique. Avec
+`--site`, la recherche commence à la racine du projet du site nommé : le fichier de projet à sa racine
+s'applique donc quel que soit le répertoire d'appel. Les sites enregistrés imbriqués utilisent la
+racine la plus spécifique. Un fichier de projet dans un sous-répertoire remplace celui de la racine au sein de son
+projet : un `.node-version` plus proche l'emporte donc sur un `.nvmrc` plus éloigné.
 
-`.nvmrc` and `.node-version` accept a single numeric major, minor, or exact release with an optional
-`v` prefix, plus `node` (newest installed release), `lts/*` (newest installed
-release recorded as LTS), and `lts/<codename>` such as `lts/iron` (newest installed
-release of that LTS line, codename case-insensitive). Leading and trailing whitespace
-is ignored. `default`, comments, and other nvm syntax are unsupported and fail
-clearly. A legacy single-version installation (`{data}/tools/node`) counts as LTS, since
-that installer only ever fetched the latest LTS, so `lts/*` can select it too; it has
-no recorded codename, so `lts/<codename>` cannot. The aliases also work with
-`yerd install tool node <alias>` and `yerd node use <alias>`.
+`.nvmrc` et `.node-version` acceptent une seule version majeure, mineure ou exacte, numérique, avec un préfixe
+`v` facultatif, ainsi que `node` (la version installée la plus récente), `lts/*` (la version installée
+la plus récente enregistrée comme LTS) et `lts/<codename>`, comme `lts/iron` (la version installée la plus récente
+de cette ligne LTS, nom de code insensible à la casse). Les espaces en début et en fin
+sont ignorés. `default`, les commentaires et le reste de la syntaxe nvm ne sont pas pris en charge et échouent
+clairement. Une ancienne installation à version unique (`{data}/tools/node`) compte comme LTS, puisque
+cet installateur ne récupérait que la dernière LTS : `lts/*` peut donc aussi la sélectionner ; elle n'a
+aucun nom de code enregistré, donc `lts/<codename>` ne le peut pas. Ces alias fonctionnent aussi avec
+`yerd install tool node <alias>` et `yerd node use <alias>`.
 
-An empty, unreadable, unsupported, or unmatched project file is an error (exit `2`);
-it never falls through to a site preference or default. Missing installed
-versions also fail with an installation hint. A missing `yerd.toml` counts as an
-empty config; other config I/O failures exit `74`.
-Node project resolution requires the daemon's live site list: an unreachable
-daemon exits `69`, including outside sites. PHP's existing warning and default
-fallback behavior remains unchanged.
+Un fichier de projet vide, illisible, non pris en charge ou sans correspondance est une erreur (code de sortie `2`) ;
+il ne se rabat jamais sur une préférence de site ni sur la version par défaut. Les versions
+manquantes échouent aussi, avec une indication d'installation. Un `yerd.toml` absent compte comme une
+configuration vide ; les autres échecs d'E/S de configuration sortent avec le code `74`.
+La résolution de Node pour un projet nécessite la liste des sites en direct du démon : un démon
+injoignable donne le code de sortie `69`, y compris en dehors des sites. L'avertissement existant de PHP et son repli
+sur la version par défaut restent inchangés.
 
-npm and npx run their bundled entry point through the selected Node interpreter.
-The selected release's bin directory is prepended to `PATH`, so spawned `node`,
-`npm`, and `npx` processes use the same release. `which` reports the node binary
-or npm/npx entry point and, with `--json`, an exact version and `source` of
-`nvmrc`, `node-version`, `site`, or `default`.
+npm et npx exécutent leur point d'entrée inclus avec l'interpréteur Node sélectionné.
+Le répertoire bin de la version sélectionnée est ajouté au début de `PATH` : les processus `node`,
+`npm` et `npx` lancés utilisent donc la même version. `which` indique le binaire node
+ou le point d'entrée npm/npx et, avec `--json`, une version exacte et une `source` valant
+`nvmrc`, `node-version`, `site` ou `default`.
 
-The desktop app's site inspector sets the same saved preference and warns
-when a project file overrides it.
+L'inspecteur de site de l'application de bureau définit la même préférence enregistrée et avertit
+quand un fichier de projet la remplace.
 
-## Passthrough behaviour
+## Comportement de transmission {#passthrough-behaviour}
 
-Everything after the tool is handed straight to that tool, so no `--` separator
-is needed - and yerd's own flags must come **before** it:
+Tout ce qui suit l'outil lui est transmis tel quel : aucun séparateur `--` n'est donc
+nécessaire, et les options propres à yerd doivent venir **avant** lui :
 
 ```sh
 yerd exec --site blog php -v     # --site is yerd's
@@ -129,43 +128,43 @@ yerd exec composer show --json   # --json is Composer's
 yerd exec php -r 'echo PHP_VERSION;'
 ```
 
-- **`-h` / `--help` go to the tool**, so `yerd exec composer --help` prints
-  Composer's help, not yerd's. Use `yerd help exec` for this command's own help.
-  This differs from [`coverage`](./coverage), where a leading `--help` is yerd's.
-- The global `--json` is **not** interpreted by `yerd exec` - it reaches the
-  tool, since `yerd exec composer show --json` has to produce Composer's JSON.
-  Along with `coverage`, this is an exception to the "`--json` on every command"
-  note in the [overview](./). `yerd which --json` is unaffected: `which` runs
-  nothing, so `--json` is yerd's there.
-- `yerd exec` exits with the tool's own exit code, so it composes in CI exactly
-  like the interpreter it wraps.
+- **`-h` / `--help` vont à l'outil** : `yerd exec composer --help` affiche donc
+  l'aide de Composer, pas celle de yerd. Utilisez `yerd help exec` pour l'aide de cette commande.
+  C'est différent de [`coverage`](./coverage), où un `--help` en tête appartient à yerd.
+- Le `--json` global n'est **pas** interprété par `yerd exec` : il parvient à
+  l'outil, puisque `yerd exec composer show --json` doit produire le JSON de Composer.
+  Avec `coverage`, c'est une exception à la remarque « `--json` sur chaque commande »
+  de la [vue d'ensemble](./). `yerd which --json` n'est pas concerné : `which` n'exécute
+  rien, donc `--json` y appartient à yerd.
+- `yerd exec` sort avec le code de sortie de l'outil : il s'intègre donc en CI exactement
+  comme l'interpréteur qu'il enveloppe.
 
-`yerd exec composer` runs the same bundled phar the `composer` shim does, just
-under the site's PHP - and additionally points `PHPRC` at that version's
-generated CLI ini.
+`yerd exec composer` exécute le même phar inclus que le shim `composer`, simplement
+avec le PHP du site, et fait en plus pointer `PHPRC` vers l'ini CLI généré
+de cette version.
 
-## Failure modes
+## Modes d'échec {#failure-modes}
 
-Both commands fail rather than quietly running the wrong PHP:
+Les deux commandes échouent plutôt que d'exécuter silencieusement le mauvais PHP :
 
-- **A stored-but-uninstalled version is an error** (exit `2`), not a silent
-  fallback to the default - that silent mismatch is what these commands exist to
-  prevent. Install it (`yerd install php 8.3`) and retry.
-- **`--site` never falls back.** An unknown name is a usage error (exit `2`);
-  a daemon that isn't running to resolve it exits `69`. Naming a site is an
-  instruction, not a hint.
-- **Without `--site`, an unreachable daemon just means "not inside a site"** for
-  PHP (`php`, `composer`): the global default is used, with a warning on stderr,
-  since inside a site that would otherwise silently resolve to the wrong version.
-  Node commands (`yerd exec node|npm|npx`, `yerd which node|npm|npx`) need the
-  daemon's site list and exit `69` instead, even outside a site.
-- **Unix only.** Both commands are available on macOS and Linux.
+- **Une version enregistrée mais non installée est une erreur** (code de sortie `2`), et non un repli
+  silencieux sur la version par défaut : c'est précisément ce décalage silencieux que ces commandes existent pour
+  éviter. Installez-la (`yerd install php 8.3`) et réessayez.
+- **`--site` n'a jamais de repli.** Un nom inconnu est une erreur d'utilisation (code de sortie `2`) ;
+  si le démon ne tourne pas pour le résoudre, la sortie se fait avec le code `69`. Nommer un site est une
+  instruction, pas une indication.
+- **Sans `--site`, un démon injoignable signifie simplement « pas dans un site »** pour
+  PHP (`php`, `composer`) : la version globale par défaut est utilisée, avec un avertissement sur stderr,
+  puisque dans un site cela se résoudrait sinon silencieusement vers la mauvaise version.
+  Les commandes Node (`yerd exec node|npm|npx`, `yerd which node|npm|npx`) ont besoin de la
+  liste des sites du démon et sortent plutôt avec le code `69`, même en dehors d'un site.
+- **Unix uniquement.** Les deux commandes sont disponibles sur macOS et Linux.
 
-See [Exit codes](./#exit-codes) for the full table.
+Voir [Codes de sortie](./#exit-codes) pour le tableau complet.
 
-## See also
+## Voir aussi {#see-also}
 
-- [PHP versions guide](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which) - the narrative version of this page.
-- [PHP](./php) - installing versions, the global default, and pinning a site.
-- [Tooling](./tooling) - the `composer` shim and the rest of the shim directory.
-- [Coverage](./coverage) - the other passthrough command.
+- [Guide des versions de PHP](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which) : la version narrative de cette page.
+- [PHP](./php) : installer des versions, la version globale par défaut et l'épinglage d'un site.
+- [Outils](./tooling) : le shim `composer` et le reste du répertoire des shims.
+- [Couverture](./coverage) : l'autre commande de transmission.

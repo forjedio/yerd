@@ -1,21 +1,20 @@
-<!-- i18n:seed -->
-# Elevation
+# Élévation {#elevation}
 
-`elevate` and `unelevate` perform one-shot OS-level privilege setup and must be run with `sudo`. Unlike every other command, they do **not** map to a single IPC request: the CLI fetches read-only facts from your running daemon, then spawns the audited `yerd-helper` for each privileged operation. (Attempting to route them over IPC is an explicit usage error.)
+`elevate` et `unelevate` effectuent une configuration ponctuelle des privilèges au niveau de l'OS et doivent être exécutées avec `sudo`. Contrairement à toutes les autres commandes, elles ne correspondent **pas** à une requête IPC unique : la CLI récupère des informations en lecture seule auprès de votre démon en cours d'exécution, puis lance le `yerd-helper` audité pour chaque opération privilégiée. (Tenter de les faire passer par l'IPC est une erreur d'utilisation explicite.)
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `sudo yerd elevate [TARGET]` | Grant yerd OS-level privileges. No target = grant all. |
-| `sudo yerd unelevate [TARGET]` | Revert what `elevate` configured. No target = revert all. |
+| `sudo yerd elevate [TARGET]` | Accorde à yerd des privilèges au niveau de l'OS. Sans cible, tout est accordé. |
+| `sudo yerd unelevate [TARGET]` | Annule ce qu'`elevate` a configuré. Sans cible, tout est annulé. |
 
-## Targets
+## Cibles {#targets}
 
-| Target | Description |
+| Cible | Description |
 | --- | --- |
-| `trust` | Trust the local CA in the OS system store. |
-| `resolver` | Route `*.<tld>` queries to yerd's DNS responder. |
-| `ports` | Allow the daemon to bind privileged ports 80/443. |
-| `lan` | Reach 80/443 from **other devices** on the LAN (see [LAN sharing](./lan)). |
+| `trust` | Fait approuver l'autorité de certification locale par le magasin système de l'OS. |
+| `resolver` | Achemine les requêtes `*.<tld>` vers le répondeur DNS de yerd. |
+| `ports` | Permet au démon de se lier aux ports privilégiés 80/443. |
+| `lan` | Rend 80/443 accessibles depuis les **autres appareils** du réseau local (voir [Partage sur le réseau local](./lan)). |
 
 ```sh
 sudo yerd elevate            # grant all three, in order: trust -> resolver -> ports
@@ -28,16 +27,16 @@ sudo yerd unelevate trust    # just untrust the CA
 sudo yerd unelevate lan      # remove the LAN port forwarder (macOS)
 ```
 
-With no target, `elevate`/`unelevate` apply **only** the core three in the order `trust -> resolver -> ports`. `lan` is separate and opt-in - it is **not** part of the no-target "all", and you run it only after `yerd lan enable`, so `unelevate` with no target does not remove the LAN redirect. A full [`yerd uninstall`](./uninstall) does additionally tear down the LAN port forwarder, so nothing is left behind after a complete uninstall.
+Sans cible, `elevate`/`unelevate` n'appliquent **que** les trois cibles principales, dans l'ordre `trust -> resolver -> ports`. `lan` est séparée et optionnelle : elle ne fait **pas** partie du « tout » sans cible, et vous ne l'exécutez qu'après `yerd lan enable`, donc `unelevate` sans cible ne retire pas la redirection réseau local. Un [`yerd uninstall`](./uninstall) complet démonte en plus le redirecteur de ports réseau local, afin que rien ne reste après une désinstallation complète.
 
-::: warning Platform differences
-- **Linux:** `ports` is a one-time `setcap cap_net_bind_service` grant on `yerdd`. After granting it, restart the daemon for 80/443 to take effect. There's no clean reverse operation, so `unelevate ports` only prints the manual `setcap -r` command rather than running it. Package upgrades reset `setcap`, so re-run `elevate ports` afterwards. `lan` reuses the same `setcap` grant (a wildcard bind needs the same capability), so on Linux `elevate lan` is equivalent to `elevate ports`.
-- **macOS:** `ports` installs two root-owned LaunchDaemons (`dev.yerd.ports.http` / `dev.yerd.ports.https`) so launchd listens on `127.0.0.1:80`/`443` and starts the `yerd-forward` relay as your user, carrying 80 to the daemon's rootless HTTP port and 443 to its HTTPS port. It's live immediately (no daemon restart), survives reboots, and `unelevate ports` removes it. Run it via `sudo` from your own account, not a root login. Afterwards it checks that port 80 reaches Yerd and, if not, tells you to stop any other web server (Apache, nginx, Valet) and re-run. `lan` installs a **separate** pair (`dev.yerd.lan.ports.http` / `dev.yerd.lan.ports.https`) on `0.0.0.0:80`/`443` so other devices reach 80/443; it requires `ports` as a prerequisite for on-host access, and `unelevate lan` removes just the LAN pair.
-- **Upgrading on macOS:** older versions used a `pf` redirect. Every macOS `elevate`/`unelevate` of `ports` or `lan` first removes that legacy pf state (for both the loopback and LAN redirects), so re-run `sudo yerd elevate ports` once after upgrading, plus `sudo yerd elevate lan` if you used LAN access. If a run removes an old redirect it doesn't replace (for example `elevate lan` removing the old loopback redirect), the CLI tells you which command restores it. See [Elevation & Privileges](../../guide/elevation#ports) for the details and manual removal commands.
+::: warning Différences entre plateformes
+- **Linux :** `ports` est une autorisation `setcap cap_net_bind_service` unique sur `yerdd`. Après l'avoir accordée, redémarrez le démon pour que 80/443 prennent effet. Il n'existe pas d'opération inverse propre, donc `unelevate ports` se contente d'afficher la commande manuelle `setcap -r` au lieu de l'exécuter. Les mises à jour de paquet réinitialisent `setcap`, relancez donc `elevate ports` ensuite. `lan` réutilise la même autorisation `setcap` (une liaison sur une adresse générique nécessite la même capacité), donc sous Linux `elevate lan` équivaut à `elevate ports`.
+- **macOS :** `ports` installe deux LaunchDaemons appartenant à root (`dev.yerd.ports.http` / `dev.yerd.ports.https`) afin que launchd écoute sur `127.0.0.1:80`/`443` et lance le relais `yerd-forward` sous votre utilisateur, qui achemine le 80 vers le port HTTP sans root du démon et le 443 vers son port HTTPS. C'est actif immédiatement (sans redémarrage du démon), survit aux redémarrages, et `unelevate ports` le retire. Exécutez-la via `sudo` depuis votre propre compte, pas depuis une session root. Ensuite, elle vérifie que le port 80 atteint Yerd et, sinon, vous demande d'arrêter tout autre serveur web (Apache, nginx, Valet) et de relancer. `lan` installe une paire **distincte** (`dev.yerd.lan.ports.http` / `dev.yerd.lan.ports.https`) sur `0.0.0.0:80`/`443` pour que les autres appareils atteignent 80/443 ; elle nécessite `ports` comme prérequis pour l'accès depuis l'hôte, et `unelevate lan` ne retire que la paire réseau local.
+- **Mise à jour sous macOS :** les anciennes versions utilisaient une redirection `pf`. Chaque `elevate`/`unelevate` de `ports` ou `lan` sous macOS retire d'abord cet ancien état pf (pour les redirections en bouclage comme réseau local), relancez donc `sudo yerd elevate ports` une fois après la mise à jour, plus `sudo yerd elevate lan` si vous utilisiez l'accès réseau local. Si une exécution retire une ancienne redirection qu'elle ne remplace pas (par exemple `elevate lan` qui retire l'ancienne redirection en bouclage), la CLI vous indique quelle commande la rétablit. Voir [Élévation et privilèges](../../guide/elevation#ports) pour les détails et les commandes de suppression manuelle.
 
-On a host where a target isn't supported (for example `resolver` without systemd-resolved or NetworkManager), that step is **skipped**, not failed, and guidance is printed. NetworkManager support requires `dnsmasq` and `nmcli`.
+Sur un hôte où une cible n'est pas prise en charge (par exemple `resolver` sans systemd-resolved ni NetworkManager), cette étape est **ignorée**, pas considérée comme un échec, et des indications sont affichées. La prise en charge de NetworkManager nécessite `dnsmasq` et `nmcli`.
 :::
 
-`sudo yerd uninstall` reverts all three of these (it runs the same `unelevate`) as part of removing yerd entirely - see [Uninstall](./uninstall). When removing a CA from the trust store, `yerd-helper` first confirms the matched certificate is Yerd's own (Subject CN `Yerd Local CA`) and refuses otherwise, so a mistaken fingerprint can't delete an unrelated trusted root.
+`sudo yerd uninstall` annule ces trois cibles (il exécute le même `unelevate`) dans le cadre de la suppression complète de yerd : voir [Désinstallation](./uninstall). Lors du retrait d'une autorité de certification du magasin de confiance, `yerd-helper` vérifie d'abord que le certificat trouvé est bien celui de Yerd (Subject CN `Yerd Local CA`) et refuse sinon, afin qu'une empreinte erronée ne puisse pas supprimer une racine de confiance sans rapport.
 
-The [Elevation & Privileges guide](../../guide/elevation) explains the security model and the `yerd-helper` boundary in detail.
+Le [guide Élévation et privilèges](../../guide/elevation) explique en détail le modèle de sécurité et la frontière que constitue `yerd-helper`.

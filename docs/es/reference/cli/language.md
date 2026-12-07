@@ -1,20 +1,20 @@
-<!-- i18n:seed -->
-# Language
+# Idioma {#language}
 
-`yerd language` shows or sets the interface language. One setting, stored by
-the daemon in [`yerd.toml`](../configuration#language), drives the `yerd` CLI,
-the desktop app (windows, tray and menus) and the daemon's own messages.
+`yerd language` muestra o define el idioma de la interfaz. Un único ajuste,
+guardado por el demonio en [`yerd.toml`](../configuration#language), controla la
+CLI `yerd`, la aplicación de escritorio (ventanas, bandeja y menús) y los propios
+mensajes del demonio.
 
-## Commands
+## Comandos {#commands}
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd language` | Print the current language. Works with the daemon stopped. |
-| `yerd language <en\|fr\|es>` | Switch to English, French or Spanish. Needs the daemon running. |
+| `yerd language` | Imprime el idioma actual. Funciona con el demonio detenido. |
+| `yerd language <en\|fr\|es>` | Cambia a inglés, francés o español. Necesita el demonio en ejecución. |
 
-Both accept `--json`, which prints `{"language":"fr"}`.
+Ambos aceptan `--json`, que imprime `{"language":"fr"}`.
 
-## Examples
+## Ejemplos {#examples}
 
 ```sh
 yerd language          # Language: English (en)
@@ -22,36 +22,43 @@ yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
 ```
 
-The confirmation is printed in the new language. The desktop app follows within
-a few seconds; the next `yerd` command uses the new language straight away.
+La confirmación se imprime en el nuevo idioma. La aplicación de escritorio lo
+sigue en unos segundos; el siguiente comando `yerd` usa el nuevo idioma al
+momento.
 
-## How the language is chosen
+## Cómo se elige el idioma {#how-the-language-is-chosen}
 
-- **After the daemon's first start:** the `language` saved in `yerd.toml`.
-- **Before that:** the OS locale. A `fr*` locale picks French, `es*` picks
-  Spanish, anything else English. The daemon seeds the setting from the same
-  locale on its first start and saves it, but only when the locale is English,
-  French or Spanish: on any other locale it stays unset, so Yerd picks the
-  language up later if you switch the OS to one it ships. On macOS a neutral
-  `LANG=C` or `LC_ALL=C` in your shell falls through to the system language.
-- **Upgrading from a release without the setting:** the first start after the
-  upgrade counts as a first start, so on a French or Spanish OS Yerd switches to
-  that language. Run `yerd language en` to switch back.
-- **Elevated commands** (`sudo yerd …`, `pkexec yerd …`) read the invoking
-  user's setting, not root's.
+- **Después del primer inicio del demonio:** el `language` guardado en
+  `yerd.toml`.
+- **Antes de eso:** la configuración regional del sistema operativo. Una
+  configuración `fr*` elige francés, `es*` elige español y cualquier otra,
+  inglés. El demonio inicializa el ajuste a partir de esa misma configuración
+  regional en su primer inicio y lo guarda, pero solo cuando es inglés, francés o
+  español: con cualquier otra se queda sin definir, para que Yerd adopte el idioma
+  más adelante si cambias el sistema operativo a uno que incluya. En macOS, un
+  `LANG=C` o `LC_ALL=C` neutro en tu shell recurre al idioma del sistema.
+- **Al actualizar desde una versión sin este ajuste:** el primer inicio tras la
+  actualización cuenta como primer inicio, así que en un sistema operativo en
+  francés o español Yerd cambia a ese idioma. Ejecuta `yerd language en` para
+  volver a inglés.
+- **Los comandos elevados** (`sudo yerd …`, `pkexec yerd …`) leen el ajuste del
+  usuario que los invoca, no el de root.
 
-The language can also be changed in the desktop app under **Settings › General
-› Appearance › Language**, or on the first screen of the first-run onboarding,
-before the daemon is running (the choice is saved once it starts).
+El idioma también se puede cambiar en la aplicación de escritorio en **Ajustes ›
+General › Apariencia › Idioma**, o en la primera pantalla de la bienvenida
+inicial, antes de que el demonio esté en ejecución (la elección se guarda en
+cuanto arranca).
 
-## What stays English
+## Lo que se queda en inglés {#what-stays-english}
 
-Translated text is for people, so anything a script might parse stays as it
-is: `--json` output, error `code`s, MCP tool names, log files, the
-`warning:` / `failed:` / `error:` prefixes on job output, and the column
-headers and status values of tab-separated lists such as `yerd sites` and
-`yerd services` (free-text notes in those lists are translated). Output from other
-tools Yerd runs (Composer, npm, PHP, cloudflared, …) is not translated, and
-technical causes quoted inside a message (such as an OS error) stay in English.
-`clap`'s own `--help` flag descriptions, `[possible values: …]` labels and
-argument-parsing errors also stay English.
+El texto traducido es para personas, así que todo lo que un script pueda
+interpretar se queda como está: la salida de `--json`, los `code` de error, los
+nombres de las herramientas MCP, los archivos de registro, los prefijos
+`warning:` / `failed:` / `error:` de la salida de los trabajos, y los encabezados
+de columna y los valores de estado de las listas separadas por tabuladores como
+`yerd sites` y `yerd services` (las notas de texto libre de esas listas sí se
+traducen). La salida de otras herramientas que ejecuta Yerd (Composer, npm, PHP,
+cloudflared, …) no se traduce, y las causas técnicas citadas dentro de un mensaje
+(como un error del sistema operativo) se quedan en inglés. Las descripciones de
+las opciones de `--help` propias de `clap`, las etiquetas `[possible values: …]` y
+los errores de análisis de argumentos también se quedan en inglés.

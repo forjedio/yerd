@@ -1,47 +1,48 @@
-<!-- i18n:seed -->
-# Tunnel
+# Tunnel {#tunnel}
 
-The `yerd tunnel` commands publish a local site to the public internet through a
-tunnel provider:
+Les commandes `yerd tunnel` publient un site local sur l'internet public via un
+fournisseur de tunnel :
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-(`cloudflared`), ngrok or zrok. The connection is outbound-only - no inbound
-ports, no `sudo`. The [Sharing Sites guide](../../guide/sharing) covers the
-model, Cloudflare's two tiers (quick tunnels and named tunnels) and the other
-providers; this page is the command reference.
+(`cloudflared`), ngrok ou zrok. La connexion est uniquement sortante : aucun
+port entrant, aucun `sudo`. Le [guide Partager des sites](../../guide/sharing)
+présente le modèle, les deux niveaux de Cloudflare (tunnels rapides et tunnels
+nommés) et les autres fournisseurs ; cette page est la référence des commandes.
 
-::: info Each provider needs its binary
-A share needs the agent for its provider: `cloudflared` (2023.3.0 or newer),
-`ngrok` or `zrok2`. Yerd uses one already on your `PATH`, or
-`yerd install tool cloudflared|ngrok|zrok` (see [Tooling](./tooling)) fetches
-the official build (checksum-verified) into the daemon's data directory - none
-is bundled. Yerd's copy is used ahead of a `PATH` one once installed. A
-Cloudflare quick share needs no account; named tunnels need a one-time
-`yerd tunnel login`, ngrok needs an authtoken (`yerd tunnel ngrok token`) and
-zrok needs this machine enabled (`yerd tunnel zrok enable`).
+::: info Chaque fournisseur a besoin de son binaire
+Un partage nécessite l'agent de son fournisseur : `cloudflared` (2023.3.0 ou
+plus récent), `ngrok` ou `zrok2`. Yerd utilise celui déjà présent dans votre
+`PATH`, ou bien `yerd install tool cloudflared|ngrok|zrok` (voir
+[Outils](./tooling)) récupère la version officielle (somme de contrôle vérifiée)
+dans le répertoire de données du démon ; aucun n'est fourni avec Yerd. Une fois
+installée, la copie de Yerd est prioritaire sur celle du `PATH`. Un partage
+rapide Cloudflare ne nécessite aucun compte ; les tunnels nommés nécessitent un
+`yerd tunnel login` unique, ngrok nécessite un authtoken
+(`yerd tunnel ngrok token`) et zrok nécessite que cette machine soit activée
+(`yerd tunnel zrok enable`).
 :::
 
-## Commands
+## Commandes {#commands}
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd tunnel share <SITE> [--provider P] [--random-url]` | Share a site through the default provider, or `P` (`cloudflare`, `ngrok`, `zrok`). |
-| `yerd tunnel stop <SITE> [--provider P]` | Stop sharing a site (every share of it, or only the one through `P`). |
-| `yerd tunnel status` | Show live shares with their provider, and `cloudflared` install status. |
-| `yerd tunnel login` | Log in to a Cloudflare account (opens a browser) for named tunnels. |
-| `yerd tunnel create <NAME>` | Create a named tunnel on the logged-in account. |
-| `yerd tunnel delete <NAME>` | Delete a named tunnel and forget it locally. |
-| `yerd tunnel list` | List the named tunnel, exposed sites, and authorized domain. |
-| `yerd tunnel route <TUNNEL> <HOSTNAME>` | Create the proxied DNS record for a hostname. |
-| `yerd tunnel set-host <SITE> [HOSTNAME] [--clear]` | Set or clear a site's public hostname (starts the named tunnel if needed). |
-| `yerd tunnel password <SITE> [PASSWORD] [--clear]` | Set or clear a site's share password. |
-| `yerd tunnel publish` | Start the named tunnel if it isn't running. Never restarts a live tunnel. |
-| `yerd tunnel unpublish` | Stop the named tunnel until the next hostname change or daemon start. |
-| `yerd tunnel providers` | Show the tunnel providers, their readiness and settings. |
-| `yerd tunnel ngrok token [TOKEN] [--clear]` | Save or clear the ngrok authtoken (read from stdin when omitted). |
-| `yerd tunnel ngrok domain <DOMAIN> \| --clear` | Save or clear the ngrok static domain. |
-| `yerd tunnel zrok enable [TOKEN]` | Enable this machine for zrok (token read from stdin when omitted). |
-| `yerd tunnel zrok disable` | Disable Yerd's zrok environment. |
-| `yerd tunnel default <cloudflare\|ngrok\|zrok>` | Set the provider new shares use by default. |
+| `yerd tunnel share <SITE> [--provider P] [--random-url]` | Partage un site via le fournisseur par défaut, ou `P` (`cloudflare`, `ngrok`, `zrok`). |
+| `yerd tunnel stop <SITE> [--provider P]` | Arrête le partage d'un site (tous ses partages, ou seulement celui via `P`). |
+| `yerd tunnel status` | Affiche les partages actifs avec leur fournisseur, et l'état d'installation de `cloudflared`. |
+| `yerd tunnel login` | Se connecte à un compte Cloudflare (ouvre un navigateur) pour les tunnels nommés. |
+| `yerd tunnel create <NAME>` | Crée un tunnel nommé sur le compte connecté. |
+| `yerd tunnel delete <NAME>` | Supprime un tunnel nommé et l'oublie localement. |
+| `yerd tunnel list` | Liste le tunnel nommé, les sites exposés et le domaine autorisé. |
+| `yerd tunnel route <TUNNEL> <HOSTNAME>` | Crée l'enregistrement DNS proxifié pour un nom d'hôte. |
+| `yerd tunnel set-host <SITE> [HOSTNAME] [--clear]` | Définit ou efface le nom d'hôte public d'un site (démarre le tunnel nommé si nécessaire). |
+| `yerd tunnel password <SITE> [PASSWORD] [--clear]` | Définit ou efface le mot de passe de partage d'un site. |
+| `yerd tunnel publish` | Démarre le tunnel nommé s'il ne tourne pas. Ne redémarre jamais un tunnel actif. |
+| `yerd tunnel unpublish` | Arrête le tunnel nommé jusqu'au prochain changement de nom d'hôte ou démarrage du démon. |
+| `yerd tunnel providers` | Affiche les fournisseurs de tunnel, leur disponibilité et leurs réglages. |
+| `yerd tunnel ngrok token [TOKEN] [--clear]` | Enregistre ou efface l'authtoken ngrok (lu sur stdin s'il est omis). |
+| `yerd tunnel ngrok domain <DOMAIN> \| --clear` | Enregistre ou efface le domaine statique ngrok. |
+| `yerd tunnel zrok enable [TOKEN]` | Active cette machine pour zrok (jeton lu sur stdin s'il est omis). |
+| `yerd tunnel zrok disable` | Désactive l'environnement zrok de Yerd. |
+| `yerd tunnel default <cloudflare\|ngrok\|zrok>` | Définit le fournisseur utilisé par défaut pour les nouveaux partages. |
 
 ```sh
 yerd install tool cloudflared
@@ -50,74 +51,81 @@ yerd tunnel status
 yerd tunnel stop app
 ```
 
-## Quick tunnels
+## Tunnels rapides {#quick-tunnels}
 
-### `yerd tunnel share <SITE> [--provider P] [--random-url]`
+### `yerd tunnel share <SITE> [--provider P] [--random-url]` {#yerd-tunnel-share-site-provider-p-random-url}
 
-Publishes `<SITE>` (a site name like `app`, or its host `app.test`) through the
-[default provider](#yerd-tunnel-default-cloudflare-ngrok-zrok), or the one
-`--provider` names, and prints the URL along with any [preflight
-warnings](../../guide/sharing#preflight-warnings). A site can hold one share per
-provider at the same time.
+Publie `<SITE>` (un nom de site comme `app`, ou son hôte `app.test`) via le
+[fournisseur par défaut](#yerd-tunnel-default-cloudflare-ngrok-zrok), ou celui
+que nomme `--provider`, et affiche l'URL ainsi que les éventuels
+[avertissements préalables](../../guide/sharing#preflight-warnings). Un site peut
+avoir un partage par fournisseur en même temps.
 
 | Option | Description |
 | --- | --- |
-| `--provider <cloudflare\|ngrok\|zrok>` | Share through this provider instead of the default. |
-| `--random-url` | ngrok only: don't use the saved static domain; the share gets the address ngrok assigns to your account instead. When the saved static domain is your account's dev domain, this lands on the same domain, so it can't run alongside a share already on it; use another provider or a different ngrok domain for a second share. |
+| `--provider <cloudflare\|ngrok\|zrok>` | Partage via ce fournisseur au lieu de celui par défaut. |
+| `--random-url` | ngrok uniquement : n'utilise pas le domaine statique enregistré ; le partage reçoit à la place l'adresse que ngrok attribue à votre compte. Lorsque le domaine statique enregistré est le domaine de développement de votre compte, cela aboutit au même domaine, il ne peut donc pas fonctionner à côté d'un partage qui l'utilise déjà ; utilisez un autre fournisseur ou un autre domaine ngrok pour un second partage. |
 
-Through Cloudflare, the site gets a random `https://<name>.trycloudflare.com`
-URL. The command waits until Cloudflare's edge reports the tunnel online; if it
-doesn't come online, the share is stopped and the command fails with `could not
-start tunnel for <site>: <reason>`. Requires `cloudflared` (`yerd install tool
-cloudflared`, unless a compatible one is on `PATH`).
+Via Cloudflare, le site reçoit une URL aléatoire
+`https://<name>.trycloudflare.com`. La commande attend que la périphérie de
+Cloudflare signale le tunnel en ligne ; s'il ne passe pas en ligne, le partage
+est arrêté et la commande échoue avec `impossible de démarrer le tunnel pour <site> : <reason>`.
+Nécessite `cloudflared` (`yerd install tool cloudflared`,
+sauf si une version compatible est dans le `PATH`).
 
-Through ngrok, the share uses the saved static domain unless `--random-url` is
-given, and waits until ngrok logs its public URL. It needs ngrok installed and an
-authtoken saved (`yerd tunnel ngrok token`); a failure reads `could not start
-ngrok share for <site>: <reason>`. Through zrok, the machine must be enabled
-first (`yerd tunnel zrok enable`). A provider that isn't ready is an error that
-says what to set up; there is no fallback to another provider.
+Via ngrok, le partage utilise le domaine statique enregistré sauf si
+`--random-url` est fourni, et attend que ngrok journalise son URL publique. Il
+nécessite ngrok installé et un authtoken enregistré
+(`yerd tunnel ngrok token`) ; un échec s'affiche comme `impossible de démarrer
+le partage ngrok pour <site> : <reason>`. Via zrok, la machine doit d'abord être
+activée (`yerd tunnel zrok enable`). Un fournisseur qui n'est pas prêt produit
+une erreur indiquant ce qu'il faut configurer ; il n'y a pas de repli vers un
+autre fournisseur.
 
-Every share is torn down on `stop` or daemon shutdown. A temporary URL (a
-Cloudflare quick link or zrok) changes on the next share, and a crashed share is
-restarted automatically, but with a **new** URL. An ngrok share on the saved
-static domain keeps that domain across shares and restarts. An ngrok share
-without a saved static domain, or with `--random-url`, uses the address ngrok
-assigns to your account: on the free plan that is a fixed dev domain that
-doesn't change between shares, and on paid plans it depends on the account's
-settings. Shares are never resumed after a
-daemon restart. Sharing a site that is already shared (even one that is
-retrying) keeps the existing tunnel.
+Chaque partage est démonté sur `stop` ou à l'arrêt du démon. Une URL temporaire
+(un lien rapide Cloudflare ou zrok) change au partage suivant, et un partage
+planté est redémarré automatiquement, mais avec une **nouvelle** URL. Un partage
+ngrok sur le domaine statique enregistré conserve ce domaine d'un partage et
+d'un redémarrage à l'autre. Un partage ngrok sans domaine statique enregistré,
+ou avec `--random-url`, utilise l'adresse que ngrok attribue à votre compte :
+avec l'offre gratuite, c'est un domaine de développement fixe qui ne change pas
+d'un partage à l'autre, et avec les offres payantes, cela dépend des réglages du
+compte. Les partages ne sont jamais repris après un redémarrage du démon.
+Partager un site déjà partagé (même un partage en cours de nouvelle tentative)
+conserve le tunnel existant.
 
-### `yerd tunnel stop <SITE> [--provider P]`
+### `yerd tunnel stop <SITE> [--provider P]` {#yerd-tunnel-stop-site-provider-p}
 
-Without `--provider`, tears down every share of the site (Cloudflare quick link,
-ngrok, zrok); the site's own-domain mapping on the named tunnel is left alone
-(use `set-host --clear` for that). With `--provider`, only the share through that
-provider stops and the others keep running. No-op if it isn't shared.
+Sans `--provider`, démonte tous les partages du site (lien rapide Cloudflare,
+ngrok, zrok) ; l'association du site à son propre domaine sur le tunnel nommé
+n'est pas touchée (utilisez `set-host --clear` pour cela). Avec `--provider`,
+seul le partage via ce fournisseur s'arrête et les autres continuent. Sans effet
+si le site n'est pas partagé.
 
-### `yerd tunnel status`
+### `yerd tunnel status` {#yerd-tunnel-status}
 
-Lists live shares (site, provider, state, URL/hostname) and the installed
-`cloudflared` version (or that it isn't installed). An ngrok share on the saved
-static domain reads `ngrok (static domain)`; the named tunnel's row reads
-`Cloudflare`. `--json` output also says whether you're
-logged in and where `cloudflared` came from: `managed` (Yerd's own download) or
-`system` (found on your `PATH`).
+Liste les partages actifs (site, fournisseur, état, URL/nom d'hôte) et la
+version de `cloudflared` installée (ou le fait qu'il n'est pas installé). Un
+partage ngrok sur le domaine statique enregistré s'affiche comme
+`ngrok (static domain)` ; la ligne du tunnel nommé indique `Cloudflare`. La
+sortie `--json` indique aussi si vous êtes connecté et d'où vient
+`cloudflared` : `managed` (le téléchargement propre à Yerd) ou `system` (trouvé
+dans votre `PATH`).
 
-`STATE` is one of:
+`STATE` vaut l'une des valeurs suivantes :
 
-| State | Meaning |
+| État | Signification |
 | --- | --- |
-| `connecting` | Starting; not connected to the provider's edge yet. |
-| `online` | Connected and serving. (`running` in `--json` output.) |
-| `reconnecting` | Was online; the edge connection dropped and is recovering. |
-| `failed` | The process exited or never connected. Printed as `failed, retrying`, since it is restarted after a backoff of at most 30 seconds. A quick share that fails to come up at all is removed and reported as an error instead. |
+| `connecting` | Démarrage en cours ; pas encore connecté à la périphérie du fournisseur. |
+| `online` | Connecté et en service. (`running` dans la sortie `--json`.) |
+| `reconnecting` | Était en ligne ; la connexion à la périphérie a été coupée et se rétablit. |
+| `failed` | Le processus s'est terminé ou ne s'est jamais connecté. Affiché comme `failed, retrying`, car il est redémarré après un délai d'au plus 30 secondes. Un partage rapide qui ne parvient pas du tout à démarrer est retiré et signalé comme une erreur à la place. |
 
-A password-protected share is marked `(password)`. Under each row, an
-`error: …` line shows the most recent error from the provider's agent, and `warning: …`
-lines show the share's preflight warnings (on the named tunnel, each is prefixed
-with the site it applies to).
+Un partage protégé par mot de passe est marqué `(password)`. Sous chaque ligne,
+une ligne `error: …` affiche l'erreur la plus récente de l'agent du
+fournisseur, et des lignes `warning: …` affichent les avertissements préalables
+du partage (sur le tunnel nommé, chacun est précédé du site auquel il
+s'applique).
 
 ```text
 cloudflared: 2026.6.1
@@ -129,108 +137,117 @@ app	ngrok (static domain)	online	https://name.ngrok-free.app	(password)
 blog	zrok	connecting	-
 ```
 
-## Named tunnels
+## Tunnels nommés {#named-tunnels}
 
-Named tunnels serve a stable hostname on a domain you manage in Cloudflare. They
-use one consolidated tunnel for every exposed site.
+Les tunnels nommés servent un nom d'hôte stable sur un domaine que vous gérez
+dans Cloudflare. Ils utilisent un seul tunnel consolidé pour tous les sites
+exposés.
 
-### `yerd tunnel login`
+### `yerd tunnel login` {#yerd-tunnel-login}
 
-Opens a browser to authorize Yerd for a Cloudflare zone. The account certificate
-is stored in the daemon's data directory. Run once per machine.
+Ouvre un navigateur pour autoriser Yerd sur une zone Cloudflare. Le certificat
+du compte est stocké dans le répertoire de données du démon. À exécuter une fois
+par machine.
 
-### `yerd tunnel create <NAME>`
+### `yerd tunnel create <NAME>` {#yerd-tunnel-create-name}
 
-Creates a named tunnel on the logged-in account and records it locally. Yerd
-supports one named tunnel at a time; `delete` the existing one before creating a
-differently-named tunnel.
+Crée un tunnel nommé sur le compte connecté et l'enregistre localement. Yerd
+prend en charge un seul tunnel nommé à la fois ; supprimez l'existant avec
+`delete` avant d'en créer un sous un autre nom.
 
-### `yerd tunnel set-host <SITE> [HOSTNAME] [--clear]`
+### `yerd tunnel set-host <SITE> [HOSTNAME] [--clear]` {#yerd-tunnel-set-host-site-hostname-clear}
 
-Maps `<SITE>` to a public `HOSTNAME` on your authorized domain and records the
-mapping so the consolidated tunnel serves it. Create the DNS record for the
-hostname with [`route`](#yerd-tunnel-route-tunnel-hostname) (the desktop app
-does both in one step). `HOSTNAME` is **required unless** `--clear` is given -
-`--clear` removes the site's mapping (and the two are mutually exclusive, so
-forgetting the hostname can't silently clear it).
+Associe `<SITE>` à un `HOSTNAME` public sur votre domaine autorisé et enregistre
+l'association pour que le tunnel consolidé le serve. Créez l'enregistrement DNS
+du nom d'hôte avec [`route`](#yerd-tunnel-route-tunnel-hostname) (l'application
+de bureau fait les deux en une étape). `HOSTNAME` est **obligatoire sauf si**
+`--clear` est fourni : `--clear` retire l'association du site (et les deux
+s'excluent mutuellement, donc oublier le nom d'hôte ne peut pas l'effacer en
+silence).
 
-Setting a hostname starts the named tunnel in the background if it isn't
-running (when you are logged in and have a tunnel); it never restarts a live
-tunnel, so other exposed sites stay up. Clearing the **last** hostname stops the
-named tunnel, and it stays off across daemon restarts until a hostname is set
-again.
+Définir un nom d'hôte démarre le tunnel nommé en arrière-plan s'il ne tourne pas
+(lorsque vous êtes connecté et avez un tunnel) ; cela ne redémarre jamais un
+tunnel actif, donc les autres sites exposés restent en ligne. Effacer le
+**dernier** nom d'hôte arrête le tunnel nommé, qui reste éteint d'un redémarrage
+du démon à l'autre jusqu'à ce qu'un nom d'hôte soit de nouveau défini.
 
 ```sh
 yerd tunnel set-host app app.example.com
 yerd tunnel set-host app --clear
 ```
 
-### `yerd tunnel publish` / `yerd tunnel unpublish`
+### `yerd tunnel publish` / `yerd tunnel unpublish` {#yerd-tunnel-publish-yerd-tunnel-unpublish}
 
-`publish` starts the consolidated named tunnel if it isn't running, serving every
-site that has a hostname set, and waits for it to come online. It is idempotent:
-a live (or retrying) tunnel is left alone. If the tunnel can't connect, `publish`
-still succeeds and the status shows `failed, retrying` with the error, because
-the daemon keeps retrying. It fails up front only when something is missing:
-`cloudflared` isn't installed, you aren't logged in, no tunnel has been created,
-no site has a hostname, or the tunnel origin listener isn't running.
+`publish` démarre le tunnel nommé consolidé s'il ne tourne pas, en servant
+chaque site doté d'un nom d'hôte, et attend qu'il passe en ligne. La commande
+est idempotente : un tunnel actif (ou en cours de nouvelle tentative) est laissé
+tel quel. Si le tunnel ne parvient pas à se connecter, `publish` réussit quand
+même et l'état affiche `failed, retrying` avec l'erreur, car le démon continue
+de réessayer. Elle n'échoue d'emblée que s'il manque quelque chose :
+`cloudflared` n'est pas installé, vous n'êtes pas connecté, aucun tunnel n'a
+été créé, aucun site n'a de nom d'hôte, ou l'écouteur d'origine du tunnel ne
+tourne pas.
 
-`unpublish` stops the named tunnel, taking all named sites offline, **until the
-next hostname change or daemon start**. While any site has a hostname, setting
-another hostname or restarting the daemon starts it again; clear the hostnames to
-keep it offline.
+`unpublish` arrête le tunnel nommé, ce qui met hors ligne tous les sites nommés,
+**jusqu'au prochain changement de nom d'hôte ou démarrage du démon**. Tant qu'un
+site a un nom d'hôte, définir un autre nom d'hôte ou redémarrer le démon le
+relance ; effacez les noms d'hôte pour le garder hors ligne.
 
-### `yerd tunnel password <SITE> [PASSWORD] [--clear]`
+### `yerd tunnel password <SITE> [PASSWORD] [--clear]` {#yerd-tunnel-password-site-password-clear}
 
-Protects `<SITE>` with a share password. Tunnelled visitors (quick or named) are
-asked for it through HTTP basic auth; any username works. Local `.test` access
-is not affected. `PASSWORD` is **required unless** `--clear` is given, and
-`--clear` removes the password (the two are mutually exclusive). Passwords are
-1 to 128 bytes with no control characters, take effect on the next request, and
-are stored in the `0600` config file. Protected sites are marked `(password)` in
-`status` and `list`.
+Protège `<SITE>` par un mot de passe de partage. Les visiteurs passant par le
+tunnel (rapide ou nommé) doivent le saisir via l'authentification HTTP basic ;
+n'importe quel nom d'utilisateur convient. L'accès local en `.test` n'est pas
+concerné. `PASSWORD` est **obligatoire sauf si** `--clear` est fourni, et
+`--clear` retire le mot de passe (les deux s'excluent mutuellement). Les mots de
+passe font de 1 à 128 octets sans caractères de contrôle, prennent effet à la
+requête suivante et sont stockés dans le fichier de configuration en `0600`.
+Les sites protégés sont marqués `(password)` dans `status` et `list`.
 
 ```sh
 yerd tunnel password app 's3cret'
 yerd tunnel password app --clear
 ```
 
-::: tip Keep it out of your shell history
-The password is a positional argument, so it ends up in your shell history.
-Prefix the command with a space (with `HISTCONTROL=ignorespace` in bash, or
-`setopt HIST_IGNORE_SPACE` in zsh), or set it from the desktop app instead.
+::: tip Gardez-le hors de l'historique du shell
+Le mot de passe est un argument positionnel, il finit donc dans l'historique de
+votre shell. Faites précéder la commande d'une espace (avec
+`HISTCONTROL=ignorespace` dans bash, ou `setopt HIST_IGNORE_SPACE` dans zsh), ou
+définissez-le plutôt depuis l'application de bureau.
 :::
 
-### `yerd tunnel route <TUNNEL> <HOSTNAME>`
+### `yerd tunnel route <TUNNEL> <HOSTNAME>` {#yerd-tunnel-route-tunnel-hostname}
 
-Creates the proxied CNAME routing `HOSTNAME` to `TUNNEL` on your Cloudflare zone.
-Run it once per hostname before (or after) `set-host`.
+Crée le CNAME proxifié qui achemine `HOSTNAME` vers `TUNNEL` sur votre zone
+Cloudflare. À exécuter une fois par nom d'hôte, avant (ou après) `set-host`.
 
-### `yerd tunnel list`
+### `yerd tunnel list` {#yerd-tunnel-list}
 
-Shows the recorded named tunnel, the per-site hostname mappings that are exposed
-(protected sites are marked `(password)`), and the **authorized domain**
-resolved from your account.
+Affiche le tunnel nommé enregistré, les associations nom d'hôte par site qui
+sont exposées (les sites protégés sont marqués `(password)`) et le **domaine
+autorisé** déterminé à partir de votre compte.
 
-### `yerd tunnel delete <NAME>`
+### `yerd tunnel delete <NAME>` {#yerd-tunnel-delete-name}
 
-Deletes the named tunnel from your Cloudflare account and forgets it locally:
-stops the process, removes the credentials, and clears the exposed-site mappings.
-Only the one configured tunnel may be deleted. The DNS records created by
-`set-host`/`route` remain on your account - remove them in the Cloudflare
-dashboard if you no longer want them.
+Supprime le tunnel nommé de votre compte Cloudflare et l'oublie localement :
+arrête le processus, retire les identifiants et efface les associations des
+sites exposés. Seul le tunnel configuré peut être supprimé. Les enregistrements
+DNS créés par `set-host`/`route` restent sur votre compte : supprimez-les dans
+le tableau de bord Cloudflare si vous n'en voulez plus.
 
-## Providers
+## Fournisseurs {#providers}
 
-These commands configure the [tunnel providers](../../guide/sharing#tunnel-providers).
-Tokens are never printed back: replies show the ngrok authtoken masked.
+Ces commandes configurent les [fournisseurs de
+tunnel](../../guide/sharing#tunnel-providers). Les jetons ne sont jamais
+réaffichés : les réponses montrent l'authtoken ngrok masqué.
 
-### `yerd tunnel providers`
+### `yerd tunnel providers` {#yerd-tunnel-providers}
 
-Shows each provider's status (`ready`, `needs setup`, `not installed`), the
-binary in use (`(Yerd)` for Yerd's copy, `(PATH <path>)` for one found on your
-`PATH`, plus any update waiting in Tooling) and its settings, then the default
-for new shares. `--json` prints the daemon's reply as-is.
+Affiche l'état de chaque fournisseur (`ready`, `needs setup`, `not installed`),
+le binaire utilisé (`(Yerd)` pour la copie de Yerd, `(PATH <path>)` pour un
+binaire trouvé dans votre `PATH`, plus toute mise à jour en attente dans Outils)
+et ses réglages, puis le fournisseur par défaut pour les nouveaux partages.
+`--json` affiche la réponse du démon telle quelle.
 
 ```text
 PROVIDER    STATUS       BINARY                                  SETTINGS
@@ -241,11 +258,12 @@ zrok        needs setup  zrok2 2.0.11 (Yerd)                     not enabled
 default for new shares: Cloudflare
 ```
 
-### `yerd tunnel ngrok token [TOKEN] [--clear]`
+### `yerd tunnel ngrok token [TOKEN] [--clear]` {#yerd-tunnel-ngrok-token-token-clear}
 
-Saves the ngrok authtoken in Yerd's config, where it is handed to ngrok as
-`NGROK_AUTHTOKEN`. Omit the token to read it from stdin, which keeps it out of
-your shell history (on a terminal, Yerd prompts for it without echoing what you type):
+Enregistre l'authtoken ngrok dans la configuration de Yerd, d'où il est
+transmis à ngrok sous la forme `NGROK_AUTHTOKEN`. Omettez le jeton pour le lire
+sur stdin, ce qui le garde hors de l'historique du shell (dans un terminal, Yerd
+le demande sans afficher ce que vous tapez) :
 
 ```sh
 pbpaste | yerd tunnel ngrok token
@@ -253,43 +271,46 @@ yerd tunnel ngrok token 2fXk...
 yerd tunnel ngrok token --clear
 ```
 
-The token must be 1-256 visible ASCII characters with no spaces.
+Le jeton doit comporter de 1 à 256 caractères ASCII visibles, sans espace.
 
-### `yerd tunnel ngrok domain <DOMAIN> | --clear`
+### `yerd tunnel ngrok domain <DOMAIN> | --clear` {#yerd-tunnel-ngrok-domain-domain-clear}
 
-Saves the optional static domain as a bare hostname: a pasted `https://` and
-trailing `/` are stripped, and an empty value clears it. `--clear` removes it.
+Enregistre le domaine statique facultatif sous forme de nom d'hôte nu : un
+`https://` collé et un `/` final sont retirés, et une valeur vide l'efface.
+`--clear` le retire.
 
 ```sh
 yerd tunnel ngrok domain name.ngrok-free.app
 yerd tunnel ngrok domain --clear
 ```
 
-### `yerd tunnel zrok enable [TOKEN]`
+### `yerd tunnel zrok enable [TOKEN]` {#yerd-tunnel-zrok-enable-token}
 
-Runs `zrok2 enable` with your zrok account token in Yerd's own zrok environment
-(`{data}/tunnel/zrok`), so `~/.zrok2` is untouched. Omit the token to read it
-from stdin. Fails if this machine is already enabled (disable it first) or zrok
-is not installed.
+Exécute `zrok2 enable` avec le jeton de votre compte zrok dans l'environnement
+zrok propre à Yerd (`{data}/tunnel/zrok`), sans toucher à `~/.zrok2`. Omettez le
+jeton pour le lire sur stdin. Échoue si cette machine est déjà activée
+(désactivez-la d'abord) ou si zrok n'est pas installé.
 
 ```sh
 pbpaste | yerd tunnel zrok enable
 ```
 
-### `yerd tunnel zrok disable`
+### `yerd tunnel zrok disable` {#yerd-tunnel-zrok-disable}
 
-Runs `zrok2 disable`, releasing this machine from the zrok account. If zrok
-refuses (for example a revoked token), the local environment is kept and the
-reason is printed. It is refused while a zrok share is running; stop it first
+Exécute `zrok2 disable`, ce qui détache cette machine du compte zrok. Si zrok
+refuse (par exemple à cause d'un jeton révoqué), l'environnement local est
+conservé et la raison est affichée. La commande est refusée tant qu'un partage
+zrok tourne ; arrêtez-le d'abord
 (`yerd tunnel stop <SITE> --provider zrok`).
 
-### `yerd tunnel default <cloudflare|ngrok|zrok>`
+### `yerd tunnel default <cloudflare|ngrok|zrok>` {#yerd-tunnel-default-cloudflare-ngrok-zrok}
 
-Sets the provider new shares use unless another is chosen.
+Définit le fournisseur utilisé par les nouveaux partages lorsqu'aucun autre
+n'est choisi.
 
-::: tip Desktop app
-The desktop app's **Share** page (under **Integrations**) drives all of this with
-a searchable site picker, a per-site expose toggle, live tunnel health, and
-per-site share passwords. See
-the [Sharing Sites guide](../../guide/sharing).
+::: tip Application de bureau
+La page **Partage** de l'application de bureau (sous **Intégrations**) pilote
+tout cela avec un sélecteur de site avec recherche, un interrupteur d'exposition
+par site, l'état de santé des tunnels en direct et des mots de passe de partage
+par site. Voir le [guide Partager des sites](../../guide/sharing).
 :::

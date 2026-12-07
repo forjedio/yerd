@@ -1,12 +1,11 @@
-<!-- i18n:seed -->
-# Laravel Rust
+# Laravel Rust {#laravel-rust}
 
-`yerd laravel-rust` creates [Laravel Rust](../../guide/laravel-rust) sites and
-controls how Yerd serves them: whether Yerd runs the app's dev server for you, and
-what the site's port and setup look like. Yerd runs it by default for every
-detected site, so `off` is only needed to run the app yourself.
+`yerd laravel-rust` crea sitios de [Laravel Rust](../../guide/laravel-rust) y
+controla cómo los sirve Yerd: si Yerd ejecuta por ti el servidor de desarrollo de la app, y
+cómo son el puerto y la configuración del sitio. Yerd la ejecuta por defecto en todos los
+sitios detectados, así que `off` solo hace falta para ejecutar la app tú mismo.
 
-## Synopsis
+## Sinopsis {#synopsis}
 
 ```sh
 yerd laravel-rust new <NAME> [--path DIR] [--database sqlite|postgres|mysql] [--secure]
@@ -15,16 +14,16 @@ yerd laravel-rust off <SITE>
 yerd laravel-rust status <SITE>
 ```
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd laravel-rust new <NAME>` | Create a new Laravel Rust app with the official Laravel CLI and serve it. See [Create a site](#create-a-site). |
-| `yerd laravel-rust on <SITE>` | Add the site's `laravel-rust` process back, which runs `npm install` when `node_modules` is missing and then `SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev` in the site folder on the first request. Also brings an active `APP_URL=` in the site's `.env` in step. |
-| `yerd laravel-rust off <SITE>` | Remove the `laravel-rust` process (stopping it) and keep it off across rescans and restarts. Run the app yourself afterwards. |
-| `yerd laravel-rust status <SITE>` | Show the site's port, whether Yerd runs the app, the manual command, and a warning when `src/app.rs` has no `trust_proxies` call. |
+| `yerd laravel-rust new <NAME>` | Crea una nueva app de Laravel Rust con la CLI oficial de Laravel y la sirve. Consulta [Crear un sitio](#create-a-site). |
+| `yerd laravel-rust on <SITE>` | Vuelve a añadir el proceso `laravel-rust` del sitio, que con la primera petición ejecuta `npm install` si falta `node_modules` y luego `SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev` en la carpeta del sitio. También sincroniza un `APP_URL=` activo en el `.env` del sitio. |
+| `yerd laravel-rust off <SITE>` | Quita el proceso `laravel-rust` (deteniéndolo) y lo mantiene desactivado entre reescaneos y reinicios. Después ejecuta la app tú mismo. |
+| `yerd laravel-rust status <SITE>` | Muestra el puerto del sitio, si Yerd ejecuta la app, el comando manual y un aviso cuando `src/app.rs` no tiene ninguna llamada a `trust_proxies`. |
 
-`on` replaces an existing `laravel-rust` process with the current port, so
-running it again repairs a definition whose port was edited by hand. `off` on a
-site without the process succeeds and changes nothing.
+`on` sustituye un proceso `laravel-rust` existente por uno con el puerto actual, así que
+volver a ejecutarlo repara una definición cuyo puerto se editó a mano. `off` en un
+sitio sin el proceso tiene éxito y no cambia nada.
 
 ```sh
 $ yerd laravel-rust status my-app
@@ -37,8 +36,8 @@ warning: src/app.rs has no trust_proxies call, so the app will not trust Yerd's 
   middleware.trust_proxies(["127.0.0.1", "::1"]);
 ```
 
-`--json` prints the daemon's reply: `on` and `off` reply `{"type":"ok"}`, and
-`status` replies
+`--json` imprime la respuesta del demonio: `on` y `off` responden `{"type":"ok"}`, y
+`status` responde
 
 ```json
 {
@@ -53,22 +52,22 @@ warning: src/app.rs has no trust_proxies call, so the app will not trust Yerd's 
 }
 ```
 
-`trust_proxies_hint` is left out when `src/app.rs` calls `trust_proxies` or
-cannot be read.
+`trust_proxies_hint` se omite cuando `src/app.rs` llama a `trust_proxies` o
+no se puede leer.
 
-## Create a site
+## Crear un sitio {#create-a-site}
 
-`yerd laravel-rust new <NAME>` runs `laravel new <NAME> --rust` in the target
-folder, wires the app to the chosen database, runs `laravel migrate`, and
-registers the site. It prints the job's log as it runs. `<NAME>` is the app and
-site name: a letter, then letters, digits or `-`; it is lowercased, so `Blog`
-creates `blog`. The build and migrate steps each get up to an hour.
+`yerd laravel-rust new <NAME>` ejecuta `laravel new <NAME> --rust` en la carpeta
+de destino, conecta la app a la base de datos elegida, ejecuta `laravel migrate` y
+registra el sitio. Imprime el registro del trabajo mientras se ejecuta. `<NAME>` es el nombre de la app y
+del sitio: una letra, seguida de letras, dígitos o `-`; se pasa a minúsculas, así que `Blog`
+crea `blog`. Los pasos de compilación y migración tienen hasta una hora cada uno.
 
-| Option | Default | Description |
+| Opción | Predeterminado | Descripción |
 | --- | --- | --- |
-| `--path <DIR>` | the current directory | The folder to create the project in. A parked folder serves it automatically; any other folder links it. |
-| `--database <DB>` | `sqlite` | `sqlite`, `postgres` or `mysql`. `postgres` and `mysql` install and start Yerd's service when needed and create a database named after the site. |
-| `--secure` | off | Serve the new site over HTTPS. |
+| `--path <DIR>` | el directorio actual | La carpeta en la que crear el proyecto. Una carpeta estacionada lo sirve automáticamente; cualquier otra carpeta lo enlaza. |
+| `--database <DB>` | `sqlite` | `sqlite`, `postgres` o `mysql`. `postgres` y `mysql` instalan e inician el servicio de Yerd cuando hace falta y crean una base de datos con el nombre del sitio. |
+| `--secure` | desactivado | Sirve el nuevo sitio por HTTPS. |
 
 ```sh
 $ yerd laravel-rust new storefront --path ~/Sites --database postgres
@@ -80,33 +79,33 @@ $ laravel migrate --no-interaction
 serving http://storefront.test
 ```
 
-`--json` prints one object, `{"state", "log", "error"}`, when the job ends, and
-the same shape when the name is invalid or the folder can't be resolved. The
-command exits `0` when the site is created, `1` when the job fails or is
-cancelled, and `2` when the name is invalid or the folder can't be resolved.
+`--json` imprime un objeto, `{"state", "log", "error"}`, cuando termina el trabajo, y
+la misma forma cuando el nombre no es válido o la carpeta no se puede resolver. El
+comando sale con `0` cuando se crea el sitio, `1` cuando el trabajo falla o se
+cancela, y `2` cuando el nombre no es válido o la carpeta no se puede resolver.
 
-Ctrl-C asks Yerd to cancel the create and keeps following it. Cancelled before
-`laravel migrate` has finished, the create stops and the new folder and any
-database it created are removed (exit `1`). Once migrating has finished the
-cancel is too late: Yerd still registers the site and sets `APP_URL`, keeps the
-folder and database, and the command exits `0`. A second Ctrl-C stops waiting
-(exit `130`); the create carries on in the background either way.
+Ctrl-C pide a Yerd que cancele la creación y sigue observándola. Si se cancela antes de que
+`laravel migrate` termine, la creación se detiene y se eliminan la nueva carpeta y cualquier
+base de datos que haya creado (salida `1`). Una vez terminada la migración, la
+cancelación llega tarde: Yerd registra igualmente el sitio y define `APP_URL`, conserva la
+carpeta y la base de datos, y el comando sale con `0`. Un segundo Ctrl-C deja de esperar
+(salida `130`); la creación continúa en segundo plano en cualquier caso.
 
-## Errors
+## Errores {#errors}
 
-| Situation | Error |
+| Situación | Error |
 | --- | --- |
-| The site does not exist or is not a Laravel Rust site | `not_found` - "`<site>` is not a Laravel Rust site". |
-| `on` while another process of the site already waits on its port | `invalid_path` - "process `<name>` already waits on port `<port>`; remove it or rename it back to laravel-rust". |
-| An invalid site name | Usage error (exit code `2`), before contacting the daemon. |
-| `new` with a name that doesn't start with a letter, or uses characters other than letters, digits and `-` | Usage error (exit code `2`), before contacting the daemon: "Laravel Rust app names must start with a letter ...". |
-| `new` with Rust missing or older than 1.99 | "Laravel Rust needs Rust 1.99 or newer (found `<version>`): update it with Update on the rustup row in Tooling, or run `yerd install tool rustup`; if your default toolchain is pinned, then run `rustup default stable`" (or how to install rustup). |
-| `new` when `rustc` is there but won't run (rustup with no default toolchain, or a pinned toolchain that isn't installed) | "rustc didn't run (`<rustc's message>`): set up the stable toolchain with the rustup row in Tooling or `yerd install tool rustup`, or install the toolchain it names". |
-| `new` with `postgres`/`mysql` when a database with the site's name already exists | The database error; nothing is created. |
-| `new` with a name a site already uses, or a non-empty target folder | "a site named ... already exists" or "... already exists and is not empty". |
+| El sitio no existe o no es un sitio de Laravel Rust | `not_found`: "`<site>` no es un sitio Laravel Rust". |
+| `on` cuando otro proceso del sitio ya espera en su puerto | `invalid_path`: "el proceso `<name>` ya espera en el puerto `<port>`; elimínalo o vuelve a llamarlo laravel-rust". |
+| Un nombre de sitio no válido | Error de uso (código de salida `2`), antes de contactar con el demonio. |
+| `new` con un nombre que no empieza por una letra, o que usa caracteres distintos de letras, dígitos y `-` | Error de uso (código de salida `2`), antes de contactar con el demonio: "Laravel Rust app names must start with a letter ...". |
+| `new` sin Rust o con una versión anterior a 1.99 | "Laravel Rust necesita Rust 1.99 o posterior (encontrado `<version>`): actualízalo con Actualizar en la fila de rustup en Herramientas o ejecuta `yerd install tool rustup`; si tu toolchain predeterminada está fijada, ejecuta después `rustup default stable`" (o cómo instalar rustup). |
+| `new` cuando `rustc` está pero no se ejecuta (rustup sin toolchain predeterminada, o una toolchain fijada que no está instalada) | "rustc no se ejecutó (`<rustc's message>`): configura la toolchain estable con la fila de rustup en Herramientas o `yerd install tool rustup`, o instala la toolchain que indica". |
+| `new` con `postgres`/`mysql` cuando ya existe una base de datos con el nombre del sitio | El error de la base de datos; no se crea nada. |
+| `new` con un nombre que ya usa un sitio, o una carpeta de destino no vacía | "ya existe un sitio llamado ..." o "... ya existe y no está vacío". |
 
-## See also
+## Consulta también {#see-also}
 
-- [Laravel Rust guide](../../guide/laravel-rust) - detection, the port, rebuilds and `APP_URL`.
-- [Processes](./processes) - `yerd processes logs <SITE> laravel-rust` for the build output.
-- [Configuration Reference](../configuration#laravel-rust) - the `[laravel_rust]` table.
+- [Guía de Laravel Rust](../../guide/laravel-rust): detección, el puerto, las recompilaciones y `APP_URL`.
+- [Procesos](./processes): `yerd processes logs <SITE> laravel-rust` para la salida de la compilación.
+- [Referencia de configuración](../configuration#laravel-rust): la tabla `[laravel_rust]`.

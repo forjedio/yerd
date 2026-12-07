@@ -1,17 +1,17 @@
-<!-- i18n:seed -->
-# Self-Update
+# Mise à jour automatique {#self-update}
 
-The bare `yerd update` command (no subcommand) checks for, and optionally
-installs, a newer version of Yerd itself. `yerd update php` is a different
-command that updates an installed PHP version - see [PHP](./php).
+La commande `yerd update` seule (sans sous-commande) recherche, et installe
+éventuellement, une version plus récente de Yerd lui-même. `yerd update php`
+est une commande différente qui met à jour une version de PHP installée : voir
+[PHP](./php).
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd update` | Check for a newer Yerd on your configured channel and report it. Installs nothing. |
-| `yerd update --yes` | Check, then download, verify, and install the update, and restart the daemon. |
-| `yerd update --edge` / `--stable` | Check (or, with `--yes`, apply) against the edge or stable channel for this run. |
-| `yerd update --edge --yes` / `--stable --yes` | Also persist the given channel as your saved default. |
-| `yerd update --yes --force` | Allow a downgrade (e.g. moving from a newer pre-release back to stable). |
+| `yerd update` | Recherche une version plus récente de Yerd sur votre canal configuré et la signale. N'installe rien. |
+| `yerd update --yes` | Recherche, puis télécharge, vérifie et installe la mise à jour, et redémarre le démon. |
+| `yerd update --edge` / `--stable` | Recherche (ou, avec `--yes`, applique) sur le canal edge ou stable pour cette exécution. |
+| `yerd update --edge --yes` / `--stable --yes` | Enregistre en plus le canal indiqué comme canal par défaut. |
+| `yerd update --yes --force` | Autorise une rétrogradation (par exemple revenir d'une préversion plus récente à stable). |
 
 ```sh
 yerd update                    # check only, using your saved channel
@@ -20,125 +20,140 @@ yerd update --yes               # check and install on your saved channel
 yerd update --edge --yes        # switch to (and install from) the edge channel
 ```
 
-## Channels
+## Canaux {#channels}
 
-Yerd ships two release channels, persisted as `update_channel` in
-[`yerd.toml`](../configuration) (`"stable"` by default):
+Yerd propose deux canaux de publication, enregistrés sous `update_channel` dans
+[`yerd.toml`](../configuration) (`"stable"` par défaut) :
 
-- **`stable`** - the highest released version that isn't a pre-release.
-- **`edge`** - the highest released version including pre-releases / release
-  candidates.
+- **`stable`** : la version publiée la plus élevée qui n'est pas une préversion.
+- **`edge`** : la version publiée la plus élevée, préversions et versions
+  candidates comprises.
 
-`--edge`/`--stable` override the saved channel **for this invocation only**.
-Add `--yes` and the override also becomes the new saved default - a
-check-only run (no `--yes`) never touches your saved preference, but prints a
-reminder that it's showing a channel other than the one it will use next time.
+`--edge`/`--stable` remplacent le canal enregistré **pour cette invocation
+uniquement**. Ajoutez `--yes` et ce choix devient aussi le nouveau canal par
+défaut enregistré ; une exécution de simple vérification (sans `--yes`) ne
+touche jamais à votre préférence enregistrée, mais rappelle qu'elle affiche un
+canal différent de celui qui sera utilisé la prochaine fois.
 
-The stable channel never installs a **downgrade**: if you're running a
-pre-release that is already newer than the latest stable, `yerd update --yes`
-(without `--edge`) reports you're ahead of stable and stays put. `--force`
-(which requires `--yes`) is the escape hatch for that case, though an
-automated downgrade isn't implemented yet - it currently just says so.
+Le canal stable n'installe jamais de **rétrogradation** : si vous utilisez une
+préversion déjà plus récente que la dernière version stable,
+`yerd update --yes` (sans `--edge`) indique que vous êtes en avance sur stable
+et ne change rien. `--force` (qui nécessite `--yes`) est l'échappatoire pour ce
+cas, mais la rétrogradation automatique n'est pas encore implémentée :
+actuellement, la commande se contente de le dire.
 
-## What `--yes` does
+## Ce que fait `--yes` {#what-yes-does}
 
-1. Persists the channel override, if `--edge`/`--stable` was given.
-2. Asks the daemon to check the channel (`yerd_ipc::Request::CheckUpdate`). If
-   nothing is available, it reports and exits `0` - no download happens.
-3. Otherwise asks the daemon to download and verify the target release's
-   artifact (`Request::StageUpdate`): the daemon fetches the platform-specific
-   asset (macOS `.app.tar.gz`, Linux `.deb`/`.pkg.tar.zst`/`.rpm`, or the
-   `.headless.tar.gz` for a [headless install](../../guide/headless)), checks its
-   SHA-256 against the release's `SHA256SUMS` manifest, and verifies a
-   detached minisign signature (the `<artifact>.minisig` asset, with a legacy
-   `<artifact>.sig` accepted as a fallback) against an embedded public key.
-4. Re-verifies the signature a second time locally (closing the window
-   between the daemon's verify and the install), then installs the artifact
-   and restarts the daemon so it comes back up on the new version.
+1. Enregistre le canal choisi, si `--edge`/`--stable` a été fourni.
+2. Demande au démon de vérifier le canal (`yerd_ipc::Request::CheckUpdate`).
+   Si rien n'est disponible, il le signale et sort avec `0` : aucun
+   téléchargement n'a lieu.
+3. Sinon, demande au démon de télécharger et de vérifier l'artefact de la
+   version cible (`Request::StageUpdate`) : le démon récupère le fichier propre
+   à la plateforme (`.app.tar.gz` sous macOS, `.deb`/`.pkg.tar.zst`/`.rpm` sous
+   Linux, ou le `.headless.tar.gz` pour une [installation sans
+   interface](../../guide/headless)), compare son SHA-256 au manifeste
+   `SHA256SUMS` de la version, et vérifie une signature minisign détachée (le
+   fichier `<artifact>.minisig`, avec un ancien `<artifact>.sig` accepté en
+   repli) avec une clé publique intégrée.
+4. Revérifie la signature une seconde fois localement (pour fermer la fenêtre
+   entre la vérification du démon et l'installation), puis installe l'artefact
+   et redémarre le démon pour qu'il revienne sur la nouvelle version.
 
-`--yes` is not compatible with `--json` - the apply path is interactive
-progress output, not a single structured response.
+`--yes` n'est pas compatible avec `--json` : l'application de la mise à jour
+produit une sortie de progression interactive, pas une réponse structurée
+unique.
 
-::: warning Where Yerd must live
-On macOS, the desktop app only self-updates when it is installed at
-`/Applications/Yerd.app` and that location is writable by you. Installs
-elsewhere (e.g. a dev build) are rejected with a clear error rather than
-silently failing. A [headless install](#headless-installs) has no app bundle
-and updates its binaries in place, wherever you installed them.
+::: warning Où Yerd doit se trouver
+Sous macOS, l'application de bureau ne se met à jour elle-même que lorsqu'elle
+est installée dans `/Applications/Yerd.app` et que cet emplacement vous est
+accessible en écriture. Les installations ailleurs (par exemple une version de
+développement) sont rejetées avec une erreur claire plutôt que d'échouer en
+silence. Une [installation sans interface](#headless-installs) n'a pas de
+bundle d'application et met à jour ses binaires sur place, où que vous les ayez
+installés.
 :::
 
-## Headless installs
+## Installations sans interface {#headless-installs}
 
-A [headless install](../../guide/headless) is recognised by the
-`yerd-install-receipt` file next to its binaries. The daemon reads it and
-stages the headless tarball for your platform
-(`Yerd_<OS>_<Arch>_v<ver>.headless.tar.gz`) instead of the desktop app's
-package, with the same SHA-256 and minisign checks. The CLI then:
+Une [installation sans interface](../../guide/headless) se reconnaît au fichier
+`yerd-install-receipt` placé à côté de ses binaires. Le démon le lit et prépare
+l'archive sans interface pour votre plateforme
+(`Yerd_<OS>_<Arch>_v<ver>.headless.tar.gz`) au lieu du paquet de l'application
+de bureau, avec les mêmes vérifications SHA-256 et minisign. La CLI ensuite :
 
-1. Takes the install directory's update lock (a second update running at the
-   same time stops without changing anything), copies the tarball into a
-   staging directory inside your install directory, checks the copy's
-   signature again, and unpacks that copy. It then checks the result holds the
-   required files (`yerd`, `yerdd`, `yerd-helper`, `yerd-forward` on macOS,
-   and a receipt that says `headless`). Extra files a newer release adds are
-   accepted and installed too, as long as each is a plain regular file
-   directly inside `yerd/` named `yerd-` followed by at least one more
-   character, using only ASCII letters, digits, `.`, `_` and `-`, and not
-   containing `.yerd-old-` (reserved for backups). Anything else (symlinks,
-   directories, hidden or nested names, other characters) rejects the whole
-   archive.
-2. Replaces each file with an atomic rename, keeping a backup until every file
-   is in place; if any step fails, the files already replaced are restored
-   and any newly added ones removed. If a restore itself fails, the error
-   says so and names the backup files left on disk.
-3. Restarts the daemon: on Linux through the `yerd` systemd user service (or a
-   stop/start fallback), on macOS with an in-place restart, the same as
-   `yerd restart daemon`, since the system LaunchDaemon can't be restarted
-   without root. If the daemon isn't running, the new version starts with it
-   next time. If the restart fails, the command exits `1` and says the new
-   files are installed (nothing is rolled back); run `yerd restart daemon` to
-   load them.
+1. Prend le verrou de mise à jour du répertoire d'installation (une seconde
+   mise à jour lancée en même temps s'arrête sans rien modifier), copie
+   l'archive dans un répertoire de préparation à l'intérieur de votre
+   répertoire d'installation, revérifie la signature de la copie, puis
+   décompresse cette copie. Elle vérifie ensuite que le résultat contient les
+   fichiers requis (`yerd`, `yerdd`, `yerd-helper`, `yerd-forward` sous macOS,
+   et un reçu indiquant `headless`). Les fichiers supplémentaires ajoutés par
+   une version plus récente sont acceptés et installés aussi, à condition que
+   chacun soit un fichier ordinaire placé directement dans `yerd/`, nommé
+   `yerd-` suivi d'au moins un autre caractère, n'utilisant que des lettres
+   ASCII, des chiffres, `.`, `_` et `-`, et ne contenant pas `.yerd-old-`
+   (réservé aux sauvegardes). Tout le reste (liens symboliques, répertoires,
+   noms cachés ou imbriqués, autres caractères) fait rejeter l'archive entière.
+2. Remplace chaque fichier par un renommage atomique, en gardant une sauvegarde
+   jusqu'à ce que tous les fichiers soient en place ; si une étape échoue, les
+   fichiers déjà remplacés sont restaurés et ceux nouvellement ajoutés
+   supprimés. Si une restauration échoue elle-même, l'erreur le signale et
+   nomme les fichiers de sauvegarde laissés sur le disque.
+3. Redémarre le démon : sous Linux via le service utilisateur systemd `yerd`
+   (ou un repli arrêt/démarrage), sous macOS par un redémarrage sur place,
+   comme `yerd restart daemon`, puisque le LaunchDaemon système ne peut pas
+   être redémarré sans root. Si le démon ne tourne pas, la nouvelle version
+   démarre avec lui la prochaine fois. Si le redémarrage échoue, la commande
+   sort avec `1` et indique que les nouveaux fichiers sont installés (rien
+   n'est annulé) ; exécutez `yerd restart daemon` pour les charger.
 
-No `sudo` is needed: the install directory is yours. On Linux, replacing
-`yerdd` drops its port capability. If you use ports 80/443, run
-`sudo ~/.yerd/bin/yerd elevate ports` and then `~/.yerd/bin/yerd restart daemon`
-afterwards: the capability only applies when `yerdd` next starts. If you
-installed somewhere else with `YERD_INSTALL_DIR`, use that directory's `yerd`
-in both commands. The updater prints both commands with your install's path
-when `yerdd` had the capability, or when `getcap` can't tell.
+Aucun `sudo` n'est nécessaire : le répertoire d'installation vous appartient.
+Sous Linux, remplacer `yerdd` lui fait perdre sa capacité sur les ports. Si
+vous utilisez les ports 80/443, exécutez ensuite
+`sudo ~/.yerd/bin/yerd elevate ports` puis `~/.yerd/bin/yerd restart daemon` :
+la capacité ne s'applique qu'au prochain démarrage de `yerdd`. Si vous avez
+installé ailleurs avec `YERD_INSTALL_DIR`, utilisez le `yerd` de ce répertoire
+dans les deux commandes. L'outil de mise à jour affiche les deux commandes avec
+le chemin de votre installation lorsque `yerdd` avait la capacité, ou lorsque
+`getcap` ne peut pas le déterminer.
 
-The CLI also refuses, before changing anything, when the daemon belongs to a
-different headless install than the `yerd` you ran: either the running daemon
-reports a different directory with the staged update, or the registered
-daemon service (the systemd unit's `ExecStart=`, or the macOS LaunchDaemon's
-program) runs a `yerdd` from a different directory. Updating this install's
-files would leave that daemon on its old version.
+La CLI refuse aussi, avant de modifier quoi que ce soit, lorsque le démon
+appartient à une autre installation sans interface que le `yerd` que vous avez
+lancé : soit le démon en cours signale un autre répertoire avec la mise à jour
+préparée, soit le service du démon enregistré (le `ExecStart=` de l'unité
+systemd, ou le programme du LaunchDaemon macOS) exécute un `yerdd` depuis un
+autre répertoire. Mettre à jour les fichiers de cette installation laisserait
+ce démon sur son ancienne version.
 
-The CLI refuses to apply an update that belongs to the other kind of install:
-a desktop app `yerd` talking to a headless daemon is told to run the headless
-install's `yerd update --yes`, and a headless `yerd` talking to the desktop
-app's daemon is told to use the app's updater. On Linux, the package paths
-(`dpkg`/`pacman`/`rpm`) also refuse to run unless `yerd` itself lives where a
-package puts it: `/usr/bin/yerd`, or the Debian package's `/usr/lib/<dir>/yerd`
-fallback. A tarball install never pulls in the desktop package. A receipt
-Yerd can't read or doesn't recognise is an error, not a fallback: reinstall with the
-[install script](../../guide/headless#install).
+La CLI refuse d'appliquer une mise à jour destinée à l'autre type
+d'installation : un `yerd` de l'application de bureau qui dialogue avec un
+démon sans interface est invité à exécuter le `yerd update --yes` de
+l'installation sans interface, et un `yerd` sans interface qui dialogue avec le
+démon de l'application de bureau est invité à utiliser l'outil de mise à jour
+de l'application. Sous Linux, les chemins par paquet (`dpkg`/`pacman`/`rpm`)
+refusent aussi de s'exécuter si `yerd` lui-même ne se trouve pas là où un
+paquet le place : `/usr/bin/yerd`, ou le repli `/usr/lib/<dir>/yerd` du paquet
+Debian. Une installation par archive ne fait jamais intervenir le paquet de
+bureau. Un reçu que Yerd ne peut pas lire ou ne reconnaît pas est une erreur,
+pas un repli : réinstallez avec le [script
+d'installation](../../guide/headless#install).
 
-## Platform support
+## Plateformes prises en charge {#platform-support}
 
-| Platform | Install mechanism |
+| Plateforme | Mécanisme d'installation |
 | --- | --- |
-| macOS (Apple Silicon) | Extracts the `.app.tar.gz`, swaps it into `/Applications`, restarts the daemon via `launchctl kickstart -k`. |
-| Linux (`.deb` build) | Reinstalls via `dpkg -i`, elevated with `pkexec` if needed; restarts the daemon via `systemctl --user restart` (or a stop/start fallback with no systemd user instance). |
-| Linux (Arch `.pkg.tar.zst` build) | Reinstalls via `pacman -U`, same elevation and restart path as the `.deb` build. |
-| Linux (Fedora `.rpm` build) | Reinstalls via `rpm -U --oldpackage`, same elevation and restart path as the `.deb` build. |
-| Headless install (Linux x86-64/arm64, macOS Apple Silicon) | Swaps the binaries from the `.headless.tar.gz` in place, no elevation; restarts the daemon as described [above](#headless-installs). |
-| Intel macOS, other platforms | No self-update artifact is published; `yerd update` reports nothing available. |
+| macOS (Apple Silicon) | Extrait le `.app.tar.gz`, le place dans `/Applications` et redémarre le démon via `launchctl kickstart -k`. |
+| Linux (version `.deb`) | Réinstalle via `dpkg -i`, élevé avec `pkexec` si nécessaire ; redémarre le démon via `systemctl --user restart` (ou un repli arrêt/démarrage sans instance utilisateur systemd). |
+| Linux (version Arch `.pkg.tar.zst`) | Réinstalle via `pacman -U`, avec la même élévation et le même redémarrage que la version `.deb`. |
+| Linux (version Fedora `.rpm`) | Réinstalle via `rpm -U --oldpackage`, avec la même élévation et le même redémarrage que la version `.deb`. |
+| Installation sans interface (Linux x86-64/arm64, macOS Apple Silicon) | Remplace sur place les binaires depuis le `.headless.tar.gz`, sans élévation ; redémarre le démon comme décrit [plus haut](#headless-installs). |
+| macOS Intel, autres plateformes | Aucun artefact de mise à jour n'est publié ; `yerd update` indique que rien n'est disponible. |
 
-## See also
+## Voir aussi {#see-also}
 
-- [PHP](./php) - the unrelated `yerd update php [VERSION]` command.
-- [Configuration Reference](../configuration) - the persisted `update_channel` key.
-- [yerd-update](/developer/crates/yerd-update) - the channel-resolution and artifact-selection/verification logic.
-- [yerd-service-ctl](/developer/crates/yerd-service-ctl) - the daemon restart step of the applier.
-- [Daemon control](./daemon) - the separate `yerd restart daemon` command.
+- [PHP](./php) : la commande sans rapport `yerd update php [VERSION]`.
+- [Référence de configuration](../configuration) : la clé enregistrée `update_channel`.
+- [yerd-update](/developer/crates/yerd-update) : la logique de résolution des canaux et de sélection/vérification des artefacts.
+- [yerd-service-ctl](/developer/crates/yerd-service-ctl) : l'étape de redémarrage du démon lors de l'application.
+- [Contrôle du démon](./daemon) : la commande distincte `yerd restart daemon`.

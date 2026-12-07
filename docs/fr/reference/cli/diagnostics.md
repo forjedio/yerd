@@ -1,12 +1,11 @@
-<!-- i18n:seed -->
-# Status & Diagnostics
+# État et diagnostics {#status-diagnostics}
 
-| Command | Description | Example |
+| Commande | Description | Exemple |
 | --- | --- | --- |
-| `yerd ping` | Check that the daemon is alive (prints `pong`). | `yerd ping` |
-| `yerd status` | Show a snapshot of daemon, proxy, DNS, ports, CA, and PHP health. | `yerd status` |
-| `yerd doctor` | Diagnose common problems and report findings. | `yerd doctor` |
-| `yerd doctor fix` | Attempt safe, unprivileged repairs (e.g. restart a crashed FPM pool). | `yerd doctor fix` |
+| `yerd ping` | Vérifie que le démon est en vie (affiche `pong`). | `yerd ping` |
+| `yerd status` | Affiche un instantané de l'état du démon, du proxy, du DNS, des ports, de l'autorité de certification et de PHP. | `yerd status` |
+| `yerd doctor` | Diagnostique les problèmes courants et rapporte les constats. | `yerd doctor` |
+| `yerd doctor fix` | Tente des réparations sûres et non privilégiées (par exemple redémarrer un pool FPM planté). | `yerd doctor fix` |
 
 ```sh
 yerd ping            # pong, if the daemon is up
@@ -15,16 +14,16 @@ yerd doctor          # report problems and remedies
 yerd doctor fix      # apply safe automatic fixes, then list what still needs you
 ```
 
-`yerd status` reports the daemon PID, uptime and RSS, version, TLD, the bound HTTP/HTTPS ports (flagging rootless fallback or an active macOS port forwarder), the DNS responder address, CA trust state and path, resolver install state, load average, site counts, and a per-version PHP pool listing (state, PID, listen socket, RSS, available update).
+`yerd status` indique le PID du démon, sa durée de fonctionnement et sa RSS, la version, le TLD, les ports HTTP/HTTPS liés (en signalant le repli sans root ou un redirecteur de ports macOS actif), l'adresse du répondeur DNS, l'état et le chemin de confiance de l'autorité de certification, l'état d'installation du résolveur, la charge moyenne, le nombre de sites, et une liste des pools PHP par version (état, PID, socket d'écoute, RSS, mise à jour disponible).
 
-`yerd doctor` prints each finding with a severity mark (`✓` ok, `⚠` warn, `✗` fail), a detail line, and a `→` remedy where one exists. `yerd doctor fix` first lists what it applied, then what still needs manual attention.
+`yerd doctor` affiche chaque constat avec une marque de gravité (`✓` ok, `⚠` avertissement, `✗` échec), une ligne de détail et un remède `→` lorsqu'il en existe un. `yerd doctor fix` liste d'abord ce qu'il a appliqué, puis ce qui demande encore une intervention manuelle.
 
-One such finding is `DomainShadowed` (a `Warn`): two sites claim the same domain, so one site's apex is shadowed by the other. The remedy is to `yerd domain remove` the duplicate or `yerd domain primary` the shadowed site onto a free domain.
+L'un de ces constats est `DomainShadowed` (un `Warn`) : deux sites revendiquent le même domaine, donc le domaine principal d'un site est masqué par l'autre. Le remède consiste à retirer le doublon avec `yerd domain remove` ou à déplacer le site masqué vers un domaine libre avec `yerd domain primary`.
 
-::: info Exit codes for diagnostics
-`yerd doctor` (and `yerd doctor fix`) exit `1` if any finding is `Fail` severity, otherwise `0`. A `Warn` alone does **not** fail the exit code. This holds in both human and `--json` modes, so doctor is safe to use in CI gates.
+::: info Codes de sortie des diagnostics
+`yerd doctor` (et `yerd doctor fix`) sortent avec `1` si un constat est de gravité `Fail`, sinon `0`. Un `Warn` seul ne fait **pas** échouer le code de sortie. C'est vrai en mode lisible comme en mode `--json`, donc doctor peut servir sans risque de garde-fou en CI.
 
-If the daemon is unreachable, `yerd doctor` is special-cased: instead of the generic "daemon unreachable" error, it surfaces a synthetic `Daemon not running` **Fail** finding and exits `1`, so a down daemon shows up as a doctor failure, consistently across `--json` and the exit code.
+Si le démon est injoignable, `yerd doctor` est traité à part : au lieu de l'erreur générique « démon injoignable », il fait apparaître un constat synthétique **Fail** `Le démon n'est pas en cours d'exécution` et sort avec `1`, si bien qu'un démon arrêté apparaît comme un échec de doctor, de façon cohérente entre `--json` et le code de sortie.
 :::
 
-See the [Diagnostics guide](../../guide/diagnostics) for an explanation of each check.
+Voir le [guide Diagnostics](../../guide/diagnostics) pour l'explication de chaque vérification.

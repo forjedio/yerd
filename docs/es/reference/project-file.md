@@ -1,19 +1,18 @@
-<!-- i18n:seed -->
-# Project file reference (.yerd.toml)
+# Referencia del archivo de proyecto (.yerd.toml) {#project-file-reference-yerd-toml}
 
-`.yerd.toml` is the committed per-project file read by [`yerd init`](./cli/init)
-and the desktop app. It lives in the project's root directory (the folder you
-link, not its `public/` web root). This page lists every key and rule; the
-[Project File guide](../guide/project-file) explains the workflow.
+`.yerd.toml` es el archivo por proyecto, incluido en el repositorio, que leen [`yerd init`](./cli/init)
+y la app de escritorio. Está en el directorio raíz del proyecto (la carpeta que
+enlazas, no su raíz web `public/`). Esta página lista cada clave y regla; la
+[guía del archivo de proyecto](../guide/project-file) explica el flujo de trabajo.
 
-::: tip Not the same as `yerd.toml`
-[`yerd.toml`](./configuration) is Yerd's own per-user state, owned by the
-daemon. `.yerd.toml` is a small project file you commit. Applying it writes
-into the site's state in `yerd.toml`; requests are always served from
-`yerd.toml`, never from the project file.
+::: tip No es lo mismo que `yerd.toml`
+[`yerd.toml`](./configuration) es el estado propio de Yerd por usuario, que gestiona el
+demonio. `.yerd.toml` es un pequeño archivo de proyecto que incluyes en el repositorio. Aplicarlo escribe
+en el estado del sitio en `yerd.toml`; las peticiones siempre se sirven desde
+`yerd.toml`, nunca desde el archivo de proyecto.
 :::
 
-## Example
+## Ejemplo {#example}
 
 ```toml
 # Yerd project file. Commit it, then teammates run `yerd init`.
@@ -42,72 +41,72 @@ command = "npm run dev"
 ready = { file = "public/hot" }
 ```
 
-## Fields
+## Campos {#fields}
 
-Every key is optional. An empty file is valid and links the folder under its
-folder name.
+Todas las claves son opcionales. Un archivo vacío es válido y enlaza la carpeta con el nombre
+de la carpeta.
 
-| Key | Type | Validation | On apply | Written back by |
+| Clave | Tipo | Validación | Al aplicar | Se escribe de vuelta con |
 | --- | --- | --- | --- | --- |
-| `name` | string | A [site name](../guide/sites#site-name-rules). It is normalised the way a parked folder's name is (lowercased, other characters turned into hyphens), and a name that leaves nothing valid is rejected. | Links a new folder under this name; absent means the folder name. A parked folder with another name is linked under this one. A folder already linked under another name is left as is, with a warning. | Never changed by write-back. Export fills it only when absent. |
-| `php` | string | A PHP version, `"major.minor"` (for example `"8.3"`). | Installs the version if missing (not legacy versions), then sets it on the site. Absent leaves the site's PHP alone. | `yerd use` |
-| `secure` | boolean | | Turns HTTPS on or off. Absent leaves it as is. | `yerd secure` / `yerd unsecure` |
-| `node` | string | A Node selector: a major (`"22"`), a minor or full version (`"22.12.0"`), `"node"` (newest), `"lts/*"` or `"lts/<codename>"`. | Installs a matching release if none is, then saves it as the site's Node preference. Absent means Yerd doesn't manage Node for the project. | `yerd node use <v> --site` sets it; `yerd node unset --site` removes it. |
-| `domains` | array of strings | Domains **without the TLD**: `"admin.acme"`, `"*.acme"`, `"acme-api"`. Duplicates are dropped. One that ends in your TLD (`"admin.acme.test"`) is refused before anything is applied. | Each is added to the site with your TLD appended. One another site serves is a warning. | `yerd domain add` / `remove` / `reset`; `yerd domain primary` adds a new domain (which one is primary is not stored) |
-| `extensions` | array of strings | PHP module names in lowercase letters, digits and `_`. Duplicates are dropped. | Checked only, against the site's PHP version. A missing one is a warning. | Not written back. |
-| `[headers]` | table, name = value | Each must be a valid [response header](./cli/headers#validation); two names that differ only in case are rejected. | Each is set on the site, replacing a header of the same name. | `yerd header set` / `remove` |
-| `[proxy_rules]` | table, path prefix = URL | A path prefix starting with `/` and an `http://` or `https://` upstream, as for [`yerd proxy add`](./cli/proxies). Two rules can't share a prefix. | Each is added; a prefix the site already has with another upstream is repointed. | `yerd proxy add` / `edit` / `remove` on a path rule |
-| `[services]` | table, engine = version | Engine is one of `mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`. Version is `"*"` or a dotted prefix such as `"8.4"`. | See [Service versions](#service-versions). | Not written back. |
-| `idle_timeout` | integer | Minutes, at least 1. | Sets the site's [process](../guide/site-processes) idle timeout. Absent leaves it alone. | Not written back. Export includes it. |
-| `[[processes]]` | array of tables | See [Processes](#processes). | Adds or updates each process after you confirm the commands, then puts them in the file's order, since `run` processes run in that order. Processes the site has that the file doesn't are left alone and go after them. | Not written back. Export includes them. |
+| `name` | string | Un [nombre de sitio](../guide/sites#site-name-rules). Se normaliza igual que el nombre de una carpeta estacionada (en minúsculas, con el resto de caracteres convertidos en guiones), y se rechaza un nombre que no deja nada válido. | Enlaza una carpeta nueva con este nombre; si falta, se usa el nombre de la carpeta. Una carpeta estacionada con otro nombre se enlaza con este. Una carpeta ya enlazada con otro nombre se deja como está, con una advertencia. | Nunca lo cambia la escritura de vuelta. La exportación solo lo rellena si falta. |
+| `php` | string | Una versión de PHP, `"major.minor"` (por ejemplo `"8.3"`). | Instala la versión si falta (no las versiones antiguas) y luego la asigna al sitio. Si falta, no se toca el PHP del sitio. | `yerd use` |
+| `secure` | boolean | | Activa o desactiva HTTPS. Si falta, se deja como está. | `yerd secure` / `yerd unsecure` |
+| `node` | string | Un selector de Node: una versión mayor (`"22"`), una versión menor o completa (`"22.12.0"`), `"node"` (la más reciente), `"lts/*"` o `"lts/<codename>"`. | Instala una versión que coincida si no hay ninguna y luego la guarda como preferencia de Node del sitio. Si falta, Yerd no gestiona Node para el proyecto. | `yerd node use <v> --site` la define; `yerd node unset --site` la quita. |
+| `domains` | array de strings | Dominios **sin el TLD**: `"admin.acme"`, `"*.acme"`, `"acme-api"`. Los duplicados se descartan. Uno que termina en tu TLD (`"admin.acme.test"`) se rechaza antes de aplicar nada. | Cada uno se añade al sitio con tu TLD al final. Uno que sirve otro sitio genera una advertencia. | `yerd domain add` / `remove` / `reset`; `yerd domain primary` añade un dominio nuevo (cuál es el principal no se guarda) |
+| `extensions` | array de strings | Nombres de módulos de PHP con letras minúsculas, dígitos y `_`. Los duplicados se descartan. | Solo se comprueban, contra la versión de PHP del sitio. Una que falta genera una advertencia. | No se escribe de vuelta. |
+| `[headers]` | tabla, nombre = valor | Cada uno debe ser un [encabezado de respuesta](./cli/headers#validation) válido; se rechazan dos nombres que solo difieren en mayúsculas. | Cada uno se define en el sitio, sustituyendo a un encabezado con el mismo nombre. | `yerd header set` / `remove` |
+| `[proxy_rules]` | tabla, prefijo de ruta = URL | Un prefijo de ruta que empieza por `/` y un destino `http://` o `https://`, como en [`yerd proxy add`](./cli/proxies). Dos reglas no pueden compartir prefijo. | Cada una se añade; un prefijo que el sitio ya tiene con otro destino se redirige al nuevo. | `yerd proxy add` / `edit` / `remove` sobre una regla de ruta |
+| `[services]` | tabla, motor = versión | El motor es `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` o `meilisearch`. La versión es `"*"` o un prefijo con puntos como `"8.4"`. | Consulta [Versiones de servicios](#service-versions). | No se escribe de vuelta. |
+| `idle_timeout` | integer | Minutos, como mínimo 1. | Define el tiempo de inactividad de los [procesos](../guide/site-processes) del sitio. Si falta, no se toca. | No se escribe de vuelta. La exportación lo incluye. |
+| `[[processes]]` | array de tablas | Consulta [Procesos](#processes). | Añade o actualiza cada proceso después de que confirmes los comandos, y luego los pone en el orden del archivo, ya que los procesos `run` se ejecutan en ese orden. Los procesos que tiene el sitio y no están en el archivo se dejan como están y van después. | No se escribe de vuelta. La exportación los incluye. |
 
-Any other key is an error naming that key, so a typo like `phpp` fails loudly
-instead of being ignored. There is no schema version key.
+Cualquier otra clave es un error que nombra esa clave, así que una errata como `phpp` falla de forma visible
+en lugar de ignorarse. No hay clave de versión del esquema.
 
-### Service versions
+### Versiones de servicios {#service-versions}
 
-A version is matched **part by part** against the exact published labels
+Una versión se compara **parte a parte** con las etiquetas exactas publicadas
 (`8.4.9`, `17.10`):
 
-| Value | Matches | Doesn't match |
+| Valor | Coincide con | No coincide con |
 | --- | --- | --- |
 | `"8.4"` | `8.4.0`, `8.4.9` | `8.40.1`, `8.3.2` |
 | `"8"` | `8.0.2`, `8.4.9` | `9.0.0` |
-| `"*"` | anything | |
+| `"*"` | cualquiera | |
 
-On apply, for each service:
+Al aplicar, para cada servicio:
 
-- a matching version is installed: it is started when it isn't running;
-- nothing is installed: the newest available version matching the value is
-  installed and started;
-- only non-matching versions are installed: a warning with the
-  `yerd service change-version <engine> <version>` command, and nothing changes;
-- the service is set to run a version that doesn't match: the same warning, even
-  when a matching version is also on disk (only the version it runs counts);
-- nothing is installed and no available version matches: the item fails.
+- hay instalada una versión que coincide: se inicia si no está en ejecución;
+- no hay nada instalado: se instala e inicia la versión disponible más reciente que coincide con el
+  valor;
+- solo hay instaladas versiones que no coinciden: una advertencia con el comando
+  `yerd service change-version <engine> <version>`, y no cambia nada;
+- el servicio está configurado para ejecutar una versión que no coincide: la misma advertencia, aunque
+  también haya en disco una versión que coincida (solo cuenta la versión que ejecuta);
+- no hay nada instalado y ninguna versión disponible coincide: el elemento falla.
 
-MongoDB's available versions are only the current patch of each release line
-(see [MongoDB](../guide/services#mongodb)), so pin a major or minor (`"8"`,
-`"8.0"`), which resolves to the newest matching version, rather than a full
-patch, which can't be newly installed once MongoDB ships the next one. A
-matching version that is already installed still satisfies the pin, because
-installed versions are checked before the feed. Installing MongoDB adds its SSPL licence notice to the apply output.
+Las versiones disponibles de MongoDB son solo el parche actual de cada línea de versiones
+(consulta [MongoDB](../guide/services#mongodb)), así que fija una versión mayor o menor (`"8"`,
+`"8.0"`), que se resuelve a la versión más reciente que coincida, en lugar de un parche
+completo, que ya no se puede instalar de nuevo cuando MongoDB publica el siguiente. Una
+versión que coincide y ya está instalada sigue cumpliendo la fijación, porque
+las versiones instaladas se comprueban antes que el catálogo. Instalar MongoDB añade su aviso de licencia SSPL a la salida de la aplicación.
 
-### Processes
+### Procesos {#processes}
 
-Each `[[processes]]` table is one [site process](../guide/site-processes), with
-the same fields as [`yerd processes add`](./cli/processes#add-and-edit):
+Cada tabla `[[processes]]` es un [proceso de sitio](../guide/site-processes), con
+los mismos campos que [`yerd processes add`](./cli/processes#add-and-edit):
 
-| Key | Type | Required | Meaning |
+| Clave | Tipo | Obligatoria | Significado |
 | --- | --- | --- | --- |
-| `name` | string | yes | `[a-z0-9][a-z0-9_-]*`, at most 32 characters, unique in the file. |
-| `command` | string | yes | The command line, run through the user's login shell. |
-| `cwd` | string | | Working directory relative to the project root. Must stay inside it. |
-| `kind` | string | | `"daemon"` (default) or `"run"`. |
-| `mode` | string | | `"on_request"` (default), `"always"` or `"manual"`. |
-| `ready` | inline table | | `{ tcp = 5173 }`, `{ file = "public/hot" }` or `{ delay = 5 }`. Absent means still running after the global alive check. |
-| `stop_signal` | string | | `"term"` (default), `"int"` or `"quit"`. |
-| `stop_grace` | integer | | Seconds between the stop signal and a forced kill. Absent uses the global default. |
+| `name` | string | sí | `[a-z0-9][a-z0-9_-]*`, como máximo 32 caracteres, único en el archivo. |
+| `command` | string | sí | La línea de comandos, que se ejecuta con el shell de inicio de sesión del usuario. |
+| `cwd` | string | | Directorio de trabajo relativo a la raíz del proyecto. Debe quedar dentro de ella. |
+| `kind` | string | | `"daemon"` (predeterminado) o `"run"`. |
+| `mode` | string | | `"on_request"` (predeterminado), `"always"` o `"manual"`. |
+| `ready` | tabla en línea | | `{ tcp = 5173 }`, `{ file = "public/hot" }` o `{ delay = 5 }`. Si falta, significa seguir en ejecución pasada la comprobación de actividad global. |
+| `stop_signal` | string | | `"term"` (predeterminado), `"int"` o `"quit"`. |
+| `stop_grace` | integer | | Segundos entre la señal de parada y una terminación forzada. Si falta, se usa el valor predeterminado global. |
 
 ```toml
 idle_timeout = 30
@@ -123,61 +122,61 @@ command = "php artisan horizon"
 stop_grace = 70
 ```
 
-Any other key in a process table is an error.
+Cualquier otra clave en una tabla de proceso es un error.
 
-**Confirmation.** A project file's processes are commands that run on the
-machine of whoever applies it, so they are never imported silently. `yerd init`
-prints every process in full (name, kind, mode, working directory and the whole
-command) and asks first; the desktop app shows the same list. Yerd stores a
-digest of the block you approved, so a later apply of the same processes does not
-ask again, and any change to them (a command, a flag, the order) asks again.
-Declining, or running `yerd init` without a terminal, applies the rest of the
-file and skips the processes with a warning.
+**Confirmación.** Los procesos de un archivo de proyecto son comandos que se ejecutan en la
+máquina de quien lo aplica, así que nunca se importan en silencio. `yerd init`
+imprime cada proceso completo (nombre, tipo, modo, directorio de trabajo y el comando
+entero) y pregunta primero; la app de escritorio muestra la misma lista. Yerd guarda un
+resumen del bloque que aprobaste, así que una aplicación posterior de los mismos procesos no
+vuelve a preguntar, y cualquier cambio en ellos (un comando, una opción, el orden) pregunta de nuevo.
+Rechazarlo, o ejecutar `yerd init` sin una terminal, aplica el resto del
+archivo y omite los procesos con una advertencia.
 
-### Extensions
+### Extensiones {#extensions}
 
-Module names are compared case-insensitively with spaces as `_` and a leading
-`zend_` dropped, so `opcache` matches PHP's `Zend OPcache`. An extension counts
-as available when it is compiled into the site's PHP build, is a
-[custom extension](./cli/php) registered for that version, is `xdebug` with
-Xdebug turned on for that version, or is `pcov` with Yerd's bundled pcov
-present for that version. pcov is CLI-only: it loads through the `phpcover` /
-`php<version>cover` commands, not in `php` or PHP-FPM, and apply notes that.
-Extensions loaded any other way (an `extension=` line you added to a `php.ini`
-yourself) aren't detected, because the check runs PHP without ini files.
-Otherwise apply warns with the fix:
-`yerd xdebug on <version>` for `xdebug`, or `yerd php ext add <version> <path-to.so>`.
+Los nombres de módulo se comparan sin distinguir mayúsculas, con los espacios como `_` y quitando un
+`zend_` inicial, así que `opcache` coincide con `Zend OPcache` de PHP. Una extensión cuenta
+como disponible cuando está compilada en la build de PHP del sitio, es una
+[extensión personalizada](./cli/php) registrada para esa versión, es `xdebug` con
+Xdebug activado para esa versión, o es `pcov` con el pcov incluido en Yerd
+presente para esa versión. pcov es solo para la CLI: se carga con los comandos `phpcover` /
+`php<version>cover`, no en `php` ni en PHP-FPM, y la aplicación lo indica.
+Las extensiones cargadas de cualquier otra forma (una línea `extension=` que añadiste tú mismo a un `php.ini`)
+no se detectan, porque la comprobación ejecuta PHP sin archivos ini.
+En los demás casos la aplicación avisa con la solución:
+`yerd xdebug on <version>` para `xdebug`, o `yerd php ext add <version> <path-to.so>`.
 
-## How Yerd writes the file
+## Cómo escribe Yerd el archivo {#how-yerd-writes-the-file}
 
-Yerd writes `.yerd.toml` when the `yerd init` wizard finishes, when you export a
-site from the desktop app, and when a change to a site is written back. Every
-write renders the whole file the same way:
+Yerd escribe `.yerd.toml` cuando termina el asistente de `yerd init`, cuando exportas un
+sitio desde la app de escritorio y cuando un cambio en un sitio se escribe de vuelta. Cada
+escritura genera el archivo completo de la misma forma:
 
-- the two-line header comment;
-- `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, in
-  that order;
-- then the `[headers]`, `[proxy_rules]` and `[services]` tables, and the
-  `[[processes]]` tables last, in their declared order;
-- arrays and table keys sorted, and empty keys and tables left out.
+- el comentario de cabecera de dos líneas;
+- `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, en
+  ese orden;
+- después las tablas `[headers]`, `[proxy_rules]` y `[services]`, y las
+  tablas `[[processes]]` al final, en el orden en que se declararon;
+- los arrays y las claves de tabla ordenados, y las claves y tablas vacías omitidas.
 
-Comments and formatting of your own are not kept. A write-back only happens
-when the file already exists and its parsed content changes, and only the
-changed key differs. The file is written atomically (a temporary file in the
-same folder, then a rename) with mode `0644`.
+Tus propios comentarios y formato no se conservan. Una escritura de vuelta solo ocurre
+cuando el archivo ya existe y su contenido analizado cambia, y solo difiere la
+clave que cambió. El archivo se escribe de forma atómica (un archivo temporal en la
+misma carpeta y luego un renombrado) con el modo `0644`.
 
-## Refused files
+## Archivos rechazados {#refused-files}
 
-Yerd neither reads nor writes a `.yerd.toml` that:
+Yerd no lee ni escribe un `.yerd.toml` que:
 
-- is a symlink or anything other than a regular file;
-- is larger than 64 KiB;
-- fails to parse or validate (write-back also leaves it alone).
+- es un enlace simbólico o cualquier cosa que no sea un archivo normal;
+- ocupa más de 64 KiB;
+- no se puede analizar o validar (la escritura de vuelta tampoco lo toca).
 
-`yerd init` and the desktop app report such a file as invalid with the reason.
+`yerd init` y la app de escritorio indican que ese archivo no es válido, con el motivo.
 
-## See also
+## Consulta también {#see-also}
 
-- [Project File guide](../guide/project-file) - workflow, sync and limitations.
-- [`yerd init`](./cli/init) - the command.
-- [Configuration reference](./configuration) - Yerd's own `yerd.toml`.
+- [Guía del archivo de proyecto](../guide/project-file): flujo de trabajo, sincronización y limitaciones.
+- [`yerd init`](./cli/init): el comando.
+- [Referencia de configuración](./configuration): el `yerd.toml` propio de Yerd.

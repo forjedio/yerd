@@ -1,27 +1,26 @@
-<!-- i18n:seed -->
-# Databases
+# Bases de datos {#databases}
 
-The `yerd db` commands manage the databases *inside* a running SQL service. They
-apply to the SQL engines only - `mysql`, `mariadb`, and `postgres`. (Redis is a
-cache and has no SQL databases.) To install, start, or stop the engines
-themselves, see [Services](./services).
+Los comandos `yerd db` gestionan las bases de datos *dentro* de un servicio SQL en
+ejecución. Solo se aplican a los motores SQL: `mysql`, `mariadb` y `postgres`.
+(Redis es una caché y no tiene bases de datos SQL). Para instalar, iniciar o
+detener los propios motores, consulta [Servicios](./services).
 
-::: tip The engine must be running
-Every `yerd db` command connects to a live server, so the target service must be
-installed and started first (`yerd service start <svc>`). Database operations need
-no elevation - they connect over the local socket / loopback as a passwordless
-local-dev superuser.
+::: tip El motor debe estar en ejecución
+Cada comando `yerd db` se conecta a un servidor activo, así que el servicio de
+destino debe estar instalado e iniciado antes (`yerd service start <svc>`). Las
+operaciones de base de datos no necesitan elevación: se conectan por el socket
+local o el loopback como un superusuario de desarrollo local sin contraseña.
 :::
 
-## Commands
+## Comandos {#commands}
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd db list <SVC>` | List the databases in the service (system databases are filtered out). |
-| `yerd db create <SVC> <NAME>` | Create a new database. |
-| `yerd db drop <SVC> <NAME>` | Drop a database (irreversible). |
-| `yerd db backup <SVC> <NAME> <FILE>` | Dump a database to a plain-SQL file. |
-| `yerd db restore <SVC> <NAME> <FILE>` | Restore a database from a plain-SQL file. |
+| `yerd db list <SVC>` | Lista las bases de datos del servicio (se filtran las bases de datos del sistema). |
+| `yerd db create <SVC> <NAME>` | Crea una base de datos nueva. |
+| `yerd db drop <SVC> <NAME>` | Elimina una base de datos (irreversible). |
+| `yerd db backup <SVC> <NAME> <FILE>` | Vuelca una base de datos a un archivo SQL plano. |
+| `yerd db restore <SVC> <NAME> <FILE>` | Restaura una base de datos desde un archivo SQL plano. |
 
 ```sh
 yerd db create mysql my_app
@@ -31,38 +30,40 @@ yerd db restore mysql my_app ./my_app.sql
 yerd db drop mysql my_app
 ```
 
-## Database names
+## Nombres de base de datos {#database-names}
 
-`create` uses Yerd's portable naming policy. The daemon validates the name before
-building SQL. A newly created name must:
+`create` usa la política de nombres portable de Yerd. El demonio valida el nombre
+antes de construir el SQL. Un nombre nuevo debe:
 
-- be non-empty and at most **63 characters** (the lowest limit across the engines);
-- start with an ASCII letter or underscore (`_`);
-- contain only letters, digits, and underscores.
+- no estar vacío y tener como máximo **63 caracteres** (el límite más bajo entre los motores);
+- empezar por una letra ASCII o un guion bajo (`_`);
+- contener solo letras, dígitos y guiones bajos.
 
-For `drop`, `backup`, and `restore`, the name identifies a database that already
-exists. Those operations accept engine-valid names exactly as listed, including
-whitespace, punctuation, Unicode, quotes, backticks, periods, and leading hyphens.
-Only empty names and names containing NUL are rejected. SQL identifiers are quoted
-and escaped per engine, and backup/restore names are passed directly as one process
-argument without a shell.
+En `drop`, `backup` y `restore`, el nombre identifica una base de datos que ya
+existe. Esas operaciones aceptan nombres válidos para el motor exactamente como se
+listan, incluidos espacios en blanco, signos de puntuación, Unicode, comillas,
+comillas invertidas, puntos y guiones iniciales. Solo se rechazan los nombres
+vacíos y los que contienen NUL. Los identificadores SQL se entrecomillan y escapan
+según el motor, y los nombres de backup/restore se pasan directamente como un único
+argumento del proceso, sin shell.
 
-::: warning System databases are protected
-Engine-internal databases (`mysql`, `information_schema`, `performance_schema`,
-`sys`, `postgres`, `template0`, `template1`) are filtered from `db list` and
-cannot be dropped or restored over.
+::: warning Las bases de datos del sistema están protegidas
+Las bases de datos internas del motor (`mysql`, `information_schema`,
+`performance_schema`, `sys`, `postgres`, `template0`, `template1`) se filtran de
+`db list` y no se pueden eliminar ni sobrescribir con una restauración.
 :::
 
-## Backup & restore
+## Copia de seguridad y restauración {#backup-restore}
 
-`backup` runs the engine's dump tool (`mysqldump`, `mariadb-dump`, or `pg_dump`)
-and writes plain SQL. The output is streamed to a temporary file next to the
-destination and atomically renamed into place, so a failed dump never truncates an
-existing file. A relative `<FILE>` resolves against the current directory.
+`backup` ejecuta la herramienta de volcado del motor (`mysqldump`, `mariadb-dump` o
+`pg_dump`) y escribe SQL plano. La salida se envía a un archivo temporal junto al
+destino y se renombra de forma atómica a su sitio, así que un volcado fallido nunca
+trunca un archivo existente. Un `<FILE>` relativo se resuelve respecto al
+directorio actual.
 
-`restore` replays a plain-SQL file back into an existing database through the
-engine's interactive client (`mysql`, `mariadb`, or `psql`) - so the target
-database must already exist (`yerd db create` it first if needed).
+`restore` reproduce un archivo SQL plano en una base de datos existente a través
+del cliente interactivo del motor (`mysql`, `mariadb` o `psql`), así que la base de
+datos de destino ya debe existir (créala antes con `yerd db create` si hace falta).
 
 ```sh
 # round-trip a database
@@ -71,8 +72,8 @@ yerd db restore postgres shop ./shop.sql
 yerd db backup postgres shop ./shop-$(date +%F).sql
 ```
 
-## See also
+## Consulta también {#see-also}
 
-- [Services](./services) - installing and supervising the engines
-- [Services & Databases guide](../../guide/services) - the full model
-- [yerd-services](/developer/crates/yerd-services) - `database.rs`, the pure SQL-admin boundary
+- [Servicios](./services): instalar y supervisar los motores
+- [Guía de servicios y bases de datos](../../guide/services): el modelo completo
+- [yerd-services](/developer/crates/yerd-services): `database.rs`, la frontera pura de administración SQL

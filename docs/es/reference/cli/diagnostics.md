@@ -1,12 +1,11 @@
-<!-- i18n:seed -->
-# Status & Diagnostics
+# Estado y diagnóstico {#status-diagnostics}
 
-| Command | Description | Example |
+| Comando | Descripción | Ejemplo |
 | --- | --- | --- |
-| `yerd ping` | Check that the daemon is alive (prints `pong`). | `yerd ping` |
-| `yerd status` | Show a snapshot of daemon, proxy, DNS, ports, CA, and PHP health. | `yerd status` |
-| `yerd doctor` | Diagnose common problems and report findings. | `yerd doctor` |
-| `yerd doctor fix` | Attempt safe, unprivileged repairs (e.g. restart a crashed FPM pool). | `yerd doctor fix` |
+| `yerd ping` | Comprueba que el demonio está vivo (imprime `pong`). | `yerd ping` |
+| `yerd status` | Muestra una instantánea del estado del demonio, el proxy, el DNS, los puertos, la CA y PHP. | `yerd status` |
+| `yerd doctor` | Diagnostica problemas habituales e informa de lo que encuentra. | `yerd doctor` |
+| `yerd doctor fix` | Intenta reparaciones seguras y sin privilegios (p. ej. reiniciar un pool de FPM caído). | `yerd doctor fix` |
 
 ```sh
 yerd ping            # pong, if the daemon is up
@@ -15,16 +14,16 @@ yerd doctor          # report problems and remedies
 yerd doctor fix      # apply safe automatic fixes, then list what still needs you
 ```
 
-`yerd status` reports the daemon PID, uptime and RSS, version, TLD, the bound HTTP/HTTPS ports (flagging rootless fallback or an active macOS port forwarder), the DNS responder address, CA trust state and path, resolver install state, load average, site counts, and a per-version PHP pool listing (state, PID, listen socket, RSS, available update).
+`yerd status` informa del PID, el tiempo en marcha y la RSS del demonio, la versión, el TLD, los puertos HTTP/HTTPS enlazados (señalando la alternativa sin root o un reenviador de puertos de macOS activo), la dirección del resolvedor DNS, el estado y la ruta de confianza de la CA, el estado de instalación del resolvedor, la carga media, el número de sitios y una lista de pools de PHP por versión (estado, PID, socket de escucha, RSS, actualización disponible).
 
-`yerd doctor` prints each finding with a severity mark (`✓` ok, `⚠` warn, `✗` fail), a detail line, and a `→` remedy where one exists. `yerd doctor fix` first lists what it applied, then what still needs manual attention.
+`yerd doctor` imprime cada hallazgo con una marca de gravedad (`✓` correcto, `⚠` aviso, `✗` fallo), una línea de detalle y una solución con `→` cuando existe. `yerd doctor fix` lista primero lo que ha aplicado y después lo que todavía necesita atención manual.
 
-One such finding is `DomainShadowed` (a `Warn`): two sites claim the same domain, so one site's apex is shadowed by the other. The remedy is to `yerd domain remove` the duplicate or `yerd domain primary` the shadowed site onto a free domain.
+Uno de esos hallazgos es `DomainShadowed` (de gravedad `Warn`): dos sitios reclaman el mismo dominio, así que el ápex de uno queda ocultado por el otro. La solución es quitar el duplicado con `yerd domain remove` o mover el sitio ocultado a un dominio libre con `yerd domain primary`.
 
-::: info Exit codes for diagnostics
-`yerd doctor` (and `yerd doctor fix`) exit `1` if any finding is `Fail` severity, otherwise `0`. A `Warn` alone does **not** fail the exit code. This holds in both human and `--json` modes, so doctor is safe to use in CI gates.
+::: info Códigos de salida del diagnóstico
+`yerd doctor` (y `yerd doctor fix`) sale con `1` si algún hallazgo tiene gravedad `Fail` y con `0` en caso contrario. Un `Warn` por sí solo **no** hace fallar el código de salida. Esto vale tanto en modo legible como en modo `--json`, así que doctor se puede usar sin problemas como puerta en CI.
 
-If the daemon is unreachable, `yerd doctor` is special-cased: instead of the generic "daemon unreachable" error, it surfaces a synthetic `Daemon not running` **Fail** finding and exits `1`, so a down daemon shows up as a doctor failure, consistently across `--json` and the exit code.
+Si no se puede contactar con el demonio, `yerd doctor` lo trata de forma especial: en lugar del error genérico de demonio inaccesible, muestra un hallazgo sintético `El demonio no está en ejecución` de gravedad **Fail** y sale con `1`, de modo que un demonio caído aparece como un fallo de doctor, de forma coherente en `--json` y en el código de salida.
 :::
 
-See the [Diagnostics guide](../../guide/diagnostics) for an explanation of each check.
+Consulta la [guía de diagnóstico](../../guide/diagnostics) para ver una explicación de cada comprobación.

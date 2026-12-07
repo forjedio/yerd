@@ -1,26 +1,27 @@
-<!-- i18n:seed -->
-# Mail
+# Correo {#mail}
 
-The `yerd mail` commands inspect emails captured by Yerd's built-in mail-capture
-SMTP server. The server runs inside the [`yerdd` daemon](../../guide/daemon),
-enabled by default on `127.0.0.1:2525`; point an app's mailer at it and every
-message it sends is stored locally for inspection. The [Mail Capture
-guide](../../guide/mail) covers the model and how to wire an app up; this page is
-the command reference.
+Los comandos `yerd mail` inspeccionan los correos capturados por el servidor SMTP
+de captura de correo integrado en Yerd. El servidor se ejecuta dentro del
+[demonio `yerdd`](../../guide/daemon), activado por defecto en `127.0.0.1:2525`;
+apunta el mailer de una aplicación a él y cada mensaje que envíe se guarda
+localmente para que lo inspecciones. La [guía de captura de
+correo](../../guide/mail) cubre el modelo y cómo conectar una aplicación; esta
+página es la referencia de comandos.
 
-::: info Captured mail is local-only
-The capture server is a sink, not a relay - nothing is ever forwarded. Stored mail
-stays listable and clearable even when capture is disabled, so these commands work
-regardless of whether the listener is currently bound.
+::: info El correo capturado es solo local
+El servidor de captura es un sumidero, no un relé: nunca se reenvía nada. El
+correo guardado se puede seguir listando y borrando aunque la captura esté
+desactivada, así que estos comandos funcionan tanto si el listener está enlazado
+en ese momento como si no.
 :::
 
-## Commands
+## Comandos {#commands}
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd mail list` | List captured emails (newest first). |
-| `yerd mail show <ID>` | Show one captured email's headers and body. |
-| `yerd mail clear` | Delete every captured email. |
+| `yerd mail list` | Lista los correos capturados (los más recientes primero). |
+| `yerd mail show <ID>` | Muestra los encabezados y el cuerpo de un correo capturado. |
+| `yerd mail clear` | Borra todos los correos capturados. |
 
 ```sh
 yerd mail list
@@ -28,10 +29,10 @@ yerd mail show 000003
 yerd mail clear
 ```
 
-## `yerd mail list`
+## `yerd mail list` {#yerd-mail-list}
 
-Prints a tab-separated table of every captured email, **newest first**, with three
-columns: `ID`, `FROM`, and `SUBJECT`.
+Imprime una tabla separada por tabuladores con todos los correos capturados, **los
+más recientes primero**, con tres columnas: `ID`, `FROM` y `SUBJECT`.
 
 ```sh
 yerd mail list
@@ -41,18 +42,20 @@ yerd mail list
 # 000001  no-reply@acme.test          Welcome
 ```
 
-- The `ID` is a zero-padded, monotonic counter (the on-disk `<id>.eml` stem). Ids
-  are never reused - not even after `clear` - so an id always refers to the same
-  message for as long as it's retained.
-- A message with no subject is shown as `(no subject)`.
-- Tabs, carriage returns, and newlines inside a header are flattened to spaces so a
-  folded or multi-line header can't break the table.
-- When nothing has been captured, the command prints `no captured emails`.
+- El `ID` es un contador monótono rellenado con ceros (la raíz del nombre del
+  archivo `<id>.eml` en disco). Los ids nunca se reutilizan, ni siquiera después
+  de `clear`, así que un id siempre se refiere al mismo mensaje mientras se
+  conserve.
+- Un mensaje sin asunto se muestra como `(sin asunto)`.
+- Los tabuladores, retornos de carro y saltos de línea dentro de un encabezado se
+  convierten en espacios, para que un encabezado plegado o de varias líneas no
+  rompa la tabla.
+- Cuando no se ha capturado nada, el comando imprime `no hay correos capturados`.
 
-## `yerd mail show <ID>`
+## `yerd mail show <ID>` {#yerd-mail-show-id}
 
-Shows one captured email by id. The `<ID>` is the value from the `ID` column of
-`yerd mail list`.
+Muestra un correo capturado por su id. El `<ID>` es el valor de la columna `ID`
+de `yerd mail list`.
 
 ```sh
 yerd mail show 000003
@@ -63,58 +66,62 @@ yerd mail show 000003
 # Your OTP is 416063.
 ```
 
-Output is the `From:`, `To:`, and `Subject:` headers, a blank line, then the
-message's decoded **text body**. The bodies are already MIME-decoded (charset and
-transfer-encoding handled).
+La salida son los encabezados `De:`, `Para:` y `Asunto:`, una línea en blanco y
+después el **cuerpo de texto** decodificado del mensaje. Los cuerpos ya vienen
+decodificados de MIME (se gestionan el charset y la codificación de
+transferencia).
 
-| Message content | What `show` prints |
+| Contenido del mensaje | Lo que imprime `show` |
 | --- | --- |
-| Has a plain-text body | The decoded text body. |
-| HTML only (no text part) | `(HTML-only message - open it in the GUI viewer)` |
-| Neither body | `(empty message)` |
+| Tiene un cuerpo de texto plano | El cuerpo de texto decodificado. |
+| Solo HTML (sin parte de texto) | `(mensaje solo HTML - ábrelo en el visor de la interfaz gráfica)` |
+| Ningún cuerpo | `(mensaje vacío)` |
 
-::: tip HTML bodies render in the desktop app
-The CLI deliberately doesn't dump raw HTML. To read an HTML-only message - with
-inline images and all - open it in the **Mail** view of the [desktop
-app](../../guide/desktop-app), which renders it in a sandboxed viewer.
+::: tip Los cuerpos HTML se muestran en la aplicación de escritorio
+La CLI no vuelca HTML sin procesar a propósito. Para leer un mensaje solo HTML,
+con sus imágenes en línea y todo, ábrelo en la vista **Correo** de la [aplicación
+de escritorio](../../guide/desktop-app), que lo muestra en un visor aislado.
 :::
 
-## `yerd mail clear`
+## `yerd mail clear` {#yerd-mail-clear}
 
-Deletes **every** captured email and prints `ok`.
+Borra **todos** los correos capturados e imprime `ok`.
 
 ```sh
 yerd mail clear
 ```
 
-This removes all stored `.eml` files. The id counter is **not** reset, so a later
-capture never reuses the id of a cleared message.
+Esto elimina todos los archivos `.eml` guardados. El contador de ids **no** se
+reinicia, así que una captura posterior nunca reutiliza el id de un mensaje
+borrado.
 
-::: warning No per-message delete from the CLI
-`yerd mail clear` is all-or-nothing. To remove individual messages, use the
-**Mail** view in the [desktop app](../../guide/desktop-app).
+::: warning No se pueden borrar mensajes sueltos desde la CLI
+`yerd mail clear` es todo o nada. Para eliminar mensajes individuales, usa la
+vista **Correo** de la [aplicación de escritorio](../../guide/desktop-app).
 :::
 
-## JSON output
+## Salida JSON {#json-output}
 
-Every command accepts the global `--json` flag for machine-readable output:
+Todos los comandos aceptan la opción global `--json` para obtener una salida
+legible por máquinas:
 
 ```sh
 yerd mail list --json          # {"type":"mails","mails":[ ... ]}
 yerd mail show 000003 --json   # {"type":"mail","mail":{ ... }}
 ```
 
-`yerd mail list --json` prints the IPC response envelope
-`{"type":"mails","mails":[ ... ]}`, where each element of `mails` is one captured
-email's metadata (`id`, `from`, `to`, `subject`, `date_epoch`, `read`). `yerd mail
-show <id> --json` prints `{"type":"mail","mail":{ ... }}`, where `mail` is the full
-decoded message, including all `headers`, both the `html_body` and `text_body`
-(whichever the message carries), and `attachments` when the message has
-non-inline file parts (omitted when empty). `date_epoch` is the message `Date:`
-as Unix epoch seconds, or `0` when absent/unparseable.
+`yerd mail list --json` imprime el sobre de respuesta IPC
+`{"type":"mails","mails":[ ... ]}`, donde cada elemento de `mails` son los
+metadatos de un correo capturado (`id`, `from`, `to`, `subject`, `date_epoch`,
+`read`). `yerd mail show <id> --json` imprime `{"type":"mail","mail":{ ... }}`,
+donde `mail` es el mensaje completo decodificado, con todos los `headers`, tanto
+`html_body` como `text_body` (los que tenga el mensaje) y `attachments` cuando el
+mensaje tiene partes de archivo que no van en línea (se omite si está vacío).
+`date_epoch` es el `Date:` del mensaje en segundos de época Unix, o `0` cuando
+falta o no se puede interpretar.
 
-## See also
+## Consulta también {#see-also}
 
-- [Mail Capture guide](../../guide/mail) - what capture is and how to point an app at it
-- [Configuration Reference](../configuration) - the `[mail]` table (`enabled`, `port`)
-- [yerd-mail](/developer/crates/yerd-mail) - the crate behind these commands
+- [Guía de captura de correo](../../guide/mail): qué es la captura y cómo apuntar una aplicación a ella
+- [Referencia de configuración](../configuration): la tabla `[mail]` (`enabled`, `port`)
+- [yerd-mail](/developer/crates/yerd-mail): el crate que hay detrás de estos comandos

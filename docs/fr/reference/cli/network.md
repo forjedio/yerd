@@ -1,24 +1,24 @@
-<!-- i18n:seed -->
-# Network
+# Réseau {#network}
 
-`yerd network proxy` controls the outbound HTTP proxy Yerd uses for its own
-downloads, update checks, and the tools it runs. See the
-[Outbound Proxy guide](/fr/guide/corporate-networks) for how detection, the bypass
-list and credentials work.
+`yerd network proxy` contrôle le proxy HTTP sortant que Yerd utilise pour ses
+propres téléchargements, ses vérifications de mise à jour et les outils qu'il
+exécute. Voir le [guide Proxy sortant](/fr/guide/corporate-networks) pour le
+fonctionnement de la détection, de la liste de contournement et des
+identifiants.
 
-## Commands
+## Commandes {#commands}
 
-| Command | Description |
+| Commande | Description |
 | --- | --- |
-| `yerd network proxy status` | Show the mode, the proxy in use (password redacted) and where it came from, and the bypass list. |
-| `yerd network proxy set <URL> [--https <URL>] [--no-proxy <HOSTS>]` | Use a manual proxy. HTTPS uses the same proxy unless `--https` is given. `--no-proxy` takes a comma-separated list and replaces your bypass entries. |
-| `yerd network proxy system` | Detect the proxy automatically (the default). Stored manual URLs are kept. |
-| `yerd network proxy off` | Connect directly, ignoring proxy environment variables. Stored manual URLs are kept. |
-| `yerd network proxy test` | Re-detect the proxy (including your login shell) and fetch `https://files.yerd.app/latest.json` through it. Exits `1` on failure. |
+| `yerd network proxy status` | Affiche le mode, le proxy utilisé (mot de passe masqué) et sa provenance, ainsi que la liste de contournement. |
+| `yerd network proxy set <URL> [--https <URL>] [--no-proxy <HOSTS>]` | Utilise un proxy manuel. HTTPS passe par le même proxy sauf si `--https` est fourni. `--no-proxy` prend une liste séparée par des virgules et remplace vos entrées de contournement. |
+| `yerd network proxy system` | Détecte le proxy automatiquement (par défaut). Les URL manuelles enregistrées sont conservées. |
+| `yerd network proxy off` | Se connecte directement, en ignorant les variables d'environnement de proxy. Les URL manuelles enregistrées sont conservées. |
+| `yerd network proxy test` | Redétecte le proxy (y compris via votre shell de connexion) et récupère `https://files.yerd.app/latest.json` à travers lui. Sort avec `1` en cas d'échec. |
 
-All commands accept `--json`, which prints the daemon's response as JSON.
+Toutes les commandes acceptent `--json`, qui affiche la réponse du démon en JSON.
 
-## Examples
+## Exemples {#examples}
 
 ```sh
 yerd network proxy set http://proxy.corp:3128 --no-proxy corp.com,10.0.0.0/8
@@ -28,6 +28,6 @@ yerd network proxy status
 yerd network proxy test
 ```
 
-`URL` is `http://` or `https://`, with an optional `user:password@` and port.
-The scheme defaults to `http` and the port to 80 or 443. Paths, queries and
-SOCKS URLs are rejected.
+`URL` est en `http://` ou `https://`, avec un `user:password@` et un port
+facultatifs. Le schéma vaut `http` par défaut et le port 80 ou 443. Les chemins,
+les paramètres de requête et les URL SOCKS sont rejetés.

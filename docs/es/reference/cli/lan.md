@@ -1,89 +1,97 @@
-<!-- i18n:seed -->
-# LAN sharing <Badge type="warning" text="Beta" />
+# Compartir en la LAN <Badge type="warning" text="Beta" /> {#lan-sharing}
 
-::: info Beta feature
-LAN sharing is new and still settling. If you hit a problem, please
-[report it on GitHub](https://github.com/forjedio/yerd/issues/new) - include your
-OS, `yerd lan status` output, and what you expected.
+::: info Función beta
+Compartir en la LAN es nuevo y todavía se está asentando. Si encuentras un
+problema, [repórtalo en GitHub](https://github.com/forjedio/yerd/issues/new):
+incluye tu sistema operativo, la salida de `yerd lan status` y lo que esperabas.
 :::
 
-By default Yerd serves your `.test` sites only to the machine they run on -
-every listener binds `127.0.0.1`. `yerd lan` opts into exposing them to **other
-devices on your local network** (a phone, a tablet, another laptop) over the same
-ports 80/443, and `yerd remote-setup` provisions a device so it trusts Yerd's CA
-and resolves `.test`.
+Por defecto, Yerd sirve tus sitios `.test` solo a la máquina en la que se
+ejecutan: cada listener se enlaza a `127.0.0.1`. `yerd lan` permite exponerlos a
+**otros dispositivos de tu red local** (un móvil, una tableta, otro portátil) en
+los mismos puertos 80/443, y `yerd remote-setup` prepara un dispositivo para que
+confíe en la CA de Yerd y resuelva `.test`.
 
-::: warning This exposes your dev sites to the network
-LAN sharing binds the web proxy and DNS responder to `0.0.0.0`, so anything that
-can route to your machine can reach your sites (subject to the peer filter and
-your host firewall). It is opt-in and off by default. Turn it off with
-`yerd lan disable` when you're done. Don't enable it on an untrusted network.
+::: warning Esto expone tus sitios de desarrollo a la red
+Compartir en la LAN enlaza el proxy web y el resolvedor DNS a `0.0.0.0`, así que
+cualquier cosa que pueda enrutar hasta tu máquina puede llegar a tus sitios (sujeto
+al filtro de pares y al cortafuegos de tu equipo). Es opcional y está desactivado
+por defecto. Desactívalo con `yerd lan disable` cuando termines. No lo actives en
+una red que no sea de confianza.
 :::
 
-## Commands
+## Comandos {#commands}
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd lan enable` | Expose `.test` sites to the LAN, then restart the daemon to re-bind. |
-| `yerd lan disable` | Return to loopback-only, then restart the daemon. |
-| `yerd lan status` | Show configured-vs-effective state, the LAN IP, and the next step. |
-| `yerd remote-setup` | Mint a one-time command to provision another device. |
+| `yerd lan enable` | Expone los sitios `.test` a la LAN y reinicia el demonio para volver a enlazar. |
+| `yerd lan disable` | Vuelve a solo loopback y reinicia el demonio. |
+| `yerd lan status` | Muestra el estado configurado frente al efectivo, la IP de la LAN y el siguiente paso. |
+| `yerd remote-setup` | Genera un comando de un solo uso para preparar otro dispositivo. |
 
-## How it works
+## Cómo funciona {#how-it-works}
 
-- **The web proxy and DNS responder bind `0.0.0.0`** while LAN mode is on. A
-  peer filter drops any connection whose source address isn't private
-  (RFC 1918 / link-local / loopback) - a blast-radius reducer, **not**
-  authentication, so a host firewall is still recommended.
-- **DNS answers split-horizon.** Your own machine keeps resolving `.test` to
-  `127.0.0.1`; other LAN devices get your machine's LAN IP. IPv6 (`AAAA`) is not
-  served in LAN mode.
-- **Databases, mail capture, dumps, and the IPC socket stay loopback-only.** Only
-  the web + DNS + the bootstrap endpoint leave loopback.
-- Enabling or disabling **restarts the daemon** (a listen socket's bind address
-  is fixed when it's opened), so the change is enforced, not merely saved.
+- **El proxy web y el resolvedor DNS se enlazan a `0.0.0.0`** mientras el modo
+  LAN está activo. Un filtro de pares descarta cualquier conexión cuya dirección
+  de origen no sea privada (RFC 1918 / enlace local / loopback): reduce el radio
+  de impacto, **no** es autenticación, así que se sigue recomendando un
+  cortafuegos en el equipo.
+- **El DNS responde con horizonte dividido.** Tu propia máquina sigue resolviendo
+  `.test` a `127.0.0.1`; los demás dispositivos de la LAN reciben la IP de LAN de
+  tu máquina. IPv6 (`AAAA`) no se sirve en modo LAN.
+- **Las bases de datos, la captura de correo, los dumps y el socket IPC siguen
+  solo en loopback.** Solo la web, el DNS y el endpoint de arranque salen de
+  loopback.
+- Activarlo o desactivarlo **reinicia el demonio** (la dirección de enlace de un
+  socket de escucha se fija al abrirlo), así que el cambio se aplica de verdad, no
+  solo se guarda.
 
-## Privileged setup for ports 80/443
+## Configuración privilegiada para los puertos 80/443 {#privileged-setup-for-ports-80-443}
 
-LAN devices expect the well-known ports. Binding them needs a one-time,
-per-machine privileged step - the same mechanism as ordinary Yerd use:
+Los dispositivos de la LAN esperan los puertos estándar. Enlazarlos requiere un
+paso privilegiado único por máquina, el mismo mecanismo que el uso normal de
+Yerd:
 
-- **macOS:** run `sudo yerd elevate ports` (if you haven't already) **and**
-  `sudo yerd elevate lan`. The first installs the loopback port forwarder for
-  on-host access; the second installs a LAN port forwarder that carries inbound
-  LAN 80/443 to Yerd on your LAN IP. Remove it later with
-  `sudo yerd unelevate lan`.
+- **macOS:** ejecuta `sudo yerd elevate ports` (si no lo has hecho ya) **y**
+  `sudo yerd elevate lan`. El primero instala el reenviador de puertos de
+  loopback para el acceso desde el propio equipo; el segundo instala un
+  reenviador de puertos de LAN que lleva el tráfico entrante de la LAN en 80/443
+  a Yerd en tu IP de LAN. Quítalo más adelante con `sudo yerd unelevate lan`.
 
-  The LAN forwarder listens on `0.0.0.0:80`/`443` (a wildcard, so it loads at
-  boot before the network is up and survives your LAN IP changing). It drops
-  connections aimed at loopback and connections from addresses that aren't
-  private/LAN ranges (`10/8`, `172.16/12`, `192.168/16`, `169.254/16`). It
-  forwards to Yerd on your LAN IP, so after `yerd lan disable` LAN connections
-  are refused. If you used LAN access with an older, `pf`-based Yerd, re-run
-  `sudo yerd elevate ports` and then `sudo yerd elevate lan` after upgrading
-  (either one removes both old pf redirects).
-- **Linux:** run `sudo yerd elevate ports` once (it grants
-  `cap_net_bind_service`, which covers the `0.0.0.0` bind). No separate LAN step.
+  El reenviador de LAN escucha en `0.0.0.0:80`/`443` (un comodín, para que se
+  cargue al arrancar antes de que la red esté lista y sobreviva a cambios de tu
+  IP de LAN). Descarta las conexiones dirigidas a loopback y las que vienen de
+  direcciones que no están en rangos privados o de LAN (`10/8`, `172.16/12`,
+  `192.168/16`, `169.254/16`). Reenvía a Yerd en tu IP de LAN, así que después de
+  `yerd lan disable` las conexiones de la LAN se rechazan. Si usabas el acceso
+  por LAN con una versión antigua de Yerd basada en `pf`, vuelve a ejecutar
+  `sudo yerd elevate ports` y después `sudo yerd elevate lan` tras actualizar
+  (cualquiera de los dos elimina ambas redirecciones antiguas de pf).
+- **Linux:** ejecuta `sudo yerd elevate ports` una vez (concede
+  `cap_net_bind_service`, que cubre el enlace a `0.0.0.0`). No hay un paso
+  aparte para la LAN.
 
-`yerd lan status` tells you whether these are in place.
+`yerd lan status` te dice si todo esto está en su sitio.
 
-::: info `REMOTE_ADDR` on macOS
-The macOS forwarder is a TCP relay, so for requests arriving from another device
-PHP's `REMOTE_ADDR` shows your Mac's own LAN address rather than the client
-device's. On-host requests are unaffected.
+::: info `REMOTE_ADDR` en macOS
+El reenviador de macOS es un relé TCP, así que en las peticiones que llegan desde
+otro dispositivo el `REMOTE_ADDR` de PHP muestra la propia dirección de LAN de tu
+Mac en lugar de la del dispositivo cliente. Las peticiones desde el propio equipo
+no se ven afectadas.
 :::
 
-## Firewall
+## Cortafuegos {#firewall}
 
-Yerd does not configure your firewall. Allow these from your LAN subnet only:
+Yerd no configura tu cortafuegos. Permite estos puertos solo desde tu subred de
+LAN:
 
-| Port | Protocol | Purpose |
+| Puerto | Protocolo | Uso |
 | --- | --- | --- |
-| 80, 443 | TCP | web proxy |
-| 1053 | UDP + TCP | `.test` DNS responder (or your configured `dns_port`) |
-| 7073 | TCP | remote-setup bootstrap (or your configured `lan_setup_port`) |
+| 80, 443 | TCP | proxy web |
+| 1053 | UDP + TCP | resolvedor DNS de `.test` (o el `dns_port` que hayas configurado) |
+| 7073 | TCP | arranque de remote-setup (o el `lan_setup_port` que hayas configurado) |
 
-Example (`ufw`, replace the subnet):
+Ejemplo (`ufw`, sustituye la subred):
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 80,443,7073 proto tcp
@@ -91,16 +99,17 @@ sudo ufw allow from 192.168.1.0/24 to any port 1053
 ```
 
 ::: info IPv6
-Yerd binds only IPv4 (`0.0.0.0`) listeners, so there is nothing to reach over
-IPv6 today. Note only that IPv4 firewall rules don't cover IPv6 in general.
+Yerd solo enlaza listeners IPv4 (`0.0.0.0`), así que hoy no hay nada a lo que
+llegar por IPv6. Ten en cuenta, eso sí, que en general las reglas de cortafuegos
+de IPv4 no cubren IPv6.
 :::
 
-## Provisioning a device — `yerd remote-setup`
+## Preparar un dispositivo: `yerd remote-setup` {#provisioning-a-device-—-yerd-remote-setup}
 
-A remote device needs two things to use your `.test` sites: it must **trust
-Yerd's CA** (for HTTPS) and **resolve `.test`** to your machine. `yerd
-remote-setup` prints a command that does both. It only works while LAN mode is
-up.
+Un dispositivo remoto necesita dos cosas para usar tus sitios `.test`: debe
+**confiar en la CA de Yerd** (para HTTPS) y **resolver `.test`** hacia tu
+máquina. `yerd remote-setup` imprime un comando que hace ambas cosas. Solo
+funciona mientras el modo LAN está activo.
 
 ```sh
 $ yerd remote-setup
@@ -109,60 +118,64 @@ Run this on the OTHER device (needs sudo, curl, and openssl):
   curl -fsS --retry 3 -o yerd-setup.sh 'http://192.168.1.42:7073/remote-setup?code=…' && [ "$(openssl dgst -sha256 -r yerd-setup.sh | cut -d' ' -f1)" = "<sha256>" ] && sudo bash yerd-setup.sh
 ```
 
-It is a single line: download the self-contained installer, check its SHA-256
-matches, then run it. The installer embeds Yerd's CA, so there is nothing else to
-fetch.
+Es una sola línea: descarga el instalador autocontenido, comprueba que su SHA-256
+coincide y después lo ejecuta. El instalador incluye la CA de Yerd, así que no hay
+nada más que descargar.
 
-::: danger The hash is the trust anchor - verify it
-The installer is served over plain HTTP, so its integrity comes entirely from the
-**SHA-256 printed on your screen**. The pasted command checks the download
-against that hash and, on any mismatch, the `&&` chain stops before `sudo` runs.
-The hash travels by your eyes, not the wire - that's what makes this safe. Do not
-edit it out. The code is single-use and expires in 15 minutes.
+::: danger El hash es el ancla de confianza: compruébalo
+El instalador se sirve por HTTP sin cifrar, así que su integridad depende por
+completo del **SHA-256 que se imprime en tu pantalla**. El comando que pegas
+comprueba la descarga contra ese hash y, ante cualquier discrepancia, la cadena
+`&&` se detiene antes de que se ejecute `sudo`. El hash viaja por tus ojos, no por
+la red: eso es lo que lo hace seguro. No lo quites del comando. El código es de un
+solo uso y caduca en 15 minutos.
 :::
 
-Supported devices: **macOS** and **Linux with dnsmasq or NetworkManager**. A
-Linux box using **systemd-resolved alone** is not supported (it can't forward a
-single domain to a custom port) - install dnsmasq or use NetworkManager. On
-Linux the CA is installed into whichever trust anchor directory the distro
-provides (Debian/Ubuntu, RHEL/Fedora or Arch) **and** into the desktop user's NSS
-databases, so Firefox, Chromium and Brave trust it too (best-effort, when
-`certutil` from `nss` / `libnss3-tools` is present).
+Dispositivos compatibles: **macOS** y **Linux con dnsmasq o NetworkManager**. Un
+equipo Linux que use **solo systemd-resolved** no es compatible (no puede
+reenviar un único dominio a un puerto personalizado): instala dnsmasq o usa
+NetworkManager. En Linux, la CA se instala en el directorio de anclas de
+confianza que ofrezca la distribución (Debian/Ubuntu, RHEL/Fedora o Arch) **y** en
+las bases de datos NSS del usuario del escritorio, para que Firefox, Chromium y
+Brave también confíen en ella (en la medida de lo posible, cuando está presente
+`certutil` de `nss` / `libnss3-tools`).
 
-**Windows devices are not supported.** Windows has no built-in way to forward a
-single domain to a nameserver on a non-standard port - its NRPT rules
-(`Add-DnsClientNrptRule`) take a server address but no port, and the `hosts`
-file can't express a wildcard. Pointing a Windows box at Yerd needs a local DNS
-proxy (such as Acrylic) configured by hand, so there is no bootstrap script for
-it.
+**Los dispositivos Windows no son compatibles.** Windows no tiene una forma
+integrada de reenviar un único dominio a un servidor de nombres en un puerto no
+estándar: sus reglas NRPT (`Add-DnsClientNrptRule`) aceptan una dirección de
+servidor pero no un puerto, y el archivo `hosts` no puede expresar un comodín.
+Apuntar un equipo Windows a Yerd requiere un proxy DNS local (como Acrylic)
+configurado a mano, así que no hay script de arranque para él.
 
-### Undoing it on a device
+### Deshacerlo en un dispositivo {#undoing-it-on-a-device}
 
-Yerd can't revert a device it doesn't control. On each provisioned device, run
-the installer's uninstall mode to remove the CA (system store and browser NSS
-databases) and the resolver entry:
+Yerd no puede revertir un dispositivo que no controla. En cada dispositivo
+preparado, ejecuta el modo de desinstalación del instalador para quitar la CA
+(almacén del sistema y bases de datos NSS de los navegadores) y la entrada del
+resolvedor:
 
 ```sh
 sudo bash yerd-setup.sh uninstall
 ```
 
-## Headless / always-on hosts
+## Equipos sin interfaz o siempre encendidos {#headless-always-on-hosts}
 
-If you share from a machine you don't stay logged into, enable a persistent user
-session so `yerdd` keeps running (Linux):
+Si compartes desde una máquina en la que no mantienes la sesión iniciada, activa
+una sesión de usuario persistente para que `yerdd` siga en ejecución (Linux):
 
 ```sh
 sudo loginctl enable-linger "$(whoami)"
 ```
 
-See the [daemon guide](./daemon) for details.
+Consulta la [guía del demonio](./daemon) para más detalles.
 
-## Turning it off
+## Desactivarlo {#turning-it-off}
 
 ```sh
 yerd lan disable
 ```
 
-This restarts the daemon back onto loopback. On macOS the LAN port forwarder is
-separate privileged state - `yerd lan status` flags it as residual until you run
-`sudo yerd unelevate lan`. A full `yerd uninstall` removes it too.
+Esto reinicia el demonio de vuelta en loopback. En macOS, el reenviador de puertos
+de LAN es un estado privilegiado aparte: `yerd lan status` lo señala como residual
+hasta que ejecutes `sudo yerd unelevate lan`. Un `yerd uninstall` completo también
+lo elimina.

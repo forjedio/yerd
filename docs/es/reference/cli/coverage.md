@@ -1,24 +1,24 @@
-<!-- i18n:seed -->
-# Coverage
+# Cobertura {#coverage}
 
-`yerd coverage` runs your **default** PHP version with the bundled
-[pcov](../../guide/code-coverage) line-coverage driver enabled, then forwards
-everything after the `coverage` subcommand verbatim to PHP. It is the discoverable
-front door to the `phpcover` shim - the same coverage mechanism, but reachable
-from `yerd --help` without the shim directory on your `PATH`.
+`yerd coverage` ejecuta tu versión de PHP **predeterminada** con el driver de
+cobertura de líneas [pcov](../../guide/code-coverage) incluido activado, y luego
+pasa todo lo que va después del subcomando `coverage` tal cual a PHP. Es la
+puerta de entrada fácil de descubrir al shim `phpcover`: el mismo mecanismo de
+cobertura, pero accesible desde `yerd --help` sin tener el directorio de shims en
+tu `PATH`.
 
-Like `elevate`/`path`, it does **not** map to an IPC request: it `exec`s PHP
-directly in your terminal (inheriting your stdin/stdout/stderr, arguments, and
-exit code) rather than asking the daemon to do anything. (Attempting to route it
-over IPC is an explicit usage error.)
+Igual que `elevate`/`path`, **no** se corresponde con una petición IPC: hace
+`exec` de PHP directamente en tu terminal (heredando tu stdin/stdout/stderr, los
+argumentos y el código de salida) en lugar de pedirle nada al demonio. (Intentar
+enviarlo por IPC es un error de uso explícito).
 
 ```sh
 yerd coverage [ARGS...]
 ```
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd coverage [ARGS...]` | Run the default PHP version with pcov enabled, passing `ARGS` to PHP. |
+| `yerd coverage [ARGS...]` | Ejecuta la versión de PHP predeterminada con pcov activado y pasa `ARGS` a PHP. |
 
 ```sh
 yerd coverage artisan test --coverage         # Laravel / Pest / PHPUnit
@@ -26,88 +26,93 @@ yerd coverage vendor/bin/phpunit --coverage-text
 yerd coverage -r 'var_dump(extension_loaded("pcov"));'   # prints bool(true)
 ```
 
-The process exit code is PHP's own, so `yerd coverage` composes in CI exactly
-like the interpreter it wraps.
+El código de salida del proceso es el del propio PHP, así que `yerd coverage` se
+integra en CI exactamente igual que el intérprete que envuelve.
 
-::: tip Need Xdebug's coverage driver instead?
-pcov is line coverage only. For path/branch coverage, run your suite under the
-Xdebug debug shim with `XDEBUG_MODE=coverage phpdebug vendor/bin/phpunit
---path-coverage`. It is slower than pcov; see
-[Debugging with Xdebug](../../guide/xdebug#code-coverage-with-xdebug) and
+::: tip ¿Necesitas el driver de cobertura de Xdebug?
+pcov solo ofrece cobertura de líneas. Para cobertura de rutas y ramas, ejecuta tu
+suite con el shim de depuración de Xdebug usando `XDEBUG_MODE=coverage phpdebug
+vendor/bin/phpunit --path-coverage`. Es más lento que pcov; consulta
+[Depuración con Xdebug](../../guide/xdebug#code-coverage-with-xdebug) y
 [`yerd xdebug`](./xdebug).
 :::
 
-## Pinning a version
+## Fijar una versión {#pinning-a-version}
 
-`yerd coverage` always tracks your [global default](../../guide/php-versions#the-global-default)
-version. To pin coverage to a specific version, use that version's cover shim
-directly instead:
+`yerd coverage` siempre sigue tu versión [predeterminada global](../../guide/php-versions#the-global-default).
+Para fijar la cobertura a una versión concreta, usa directamente el shim de
+cobertura de esa versión:
 
 ```sh
 php8.4cover vendor/bin/pest --coverage
 php8.5cover artisan test --coverage
 ```
 
-## Passthrough behaviour
+## Paso de argumentos {#passthrough-behaviour}
 
-Everything after the `coverage` subcommand is handed straight to PHP, so flags
-belong to your script or test runner, not to `yerd`:
+Todo lo que va después del subcomando `coverage` se entrega directamente a PHP,
+así que las opciones pertenecen a tu script o a tu ejecutor de pruebas, no a
+`yerd`:
 
-- A **leading** `yerd coverage --help` (or `-h`) prints `yerd`'s own help for the
-  command, because `--help` is `yerd`'s built-in flag. To forward `--help` to your
-  script, put it after the script name: `yerd coverage artisan --help`.
-- Every other flag - including `--version` and the global `--json` - is passed
-  through to PHP. `yerd coverage` therefore produces PHP's output, never a JSON
-  daemon response, and `--json` has no effect. This is the one command where the
-  "`--json` on every command" note in the [overview](./) does not apply.
+- Un `yerd coverage --help` (o `-h`) **al principio** imprime la ayuda del propio
+  `yerd` para el comando, porque `--help` es una opción integrada de `yerd`. Para
+  pasar `--help` a tu script, ponlo después del nombre del script:
+  `yerd coverage artisan --help`.
+- Cualquier otra opción, incluidas `--version` y la opción global `--json`, se
+  pasa a PHP. Por eso `yerd coverage` produce la salida de PHP, nunca una respuesta
+  JSON del demonio, y `--json` no tiene efecto. Es el único comando al que no se
+  aplica la nota de "`--json` en todos los comandos" de la [visión general](./).
 
-## Environment
+## Entorno {#environment}
 
-The three coverage front doors - `yerd coverage`, `phpcover` and
-`php<version>cover` - set `YERD_COVER=1` in the environment of the PHP process
-they `exec`, and every process it spawns inherits it.
+Las tres puertas de entrada a la cobertura (`yerd coverage`, `phpcover` y
+`php<version>cover`) definen `YERD_COVER=1` en el entorno del proceso PHP al que
+hacen `exec`, y todos los procesos que este lanza lo heredan.
 
-| Variable | Value | Effect |
+| Variable | Valor | Efecto |
 | --- | --- | --- |
-| `YERD_COVER` | `1` | The plain `php` / `php<version>` shims load pcov for the version **they** resolve, instead of the clean per-version ini. |
-| `YERD_COVER` | unset, empty, `0`, anything else | No effect - the plain shims behave normally. |
+| `YERD_COVER` | `1` | Los shims simples `php` / `php<version>` cargan pcov para la versión que **ellos** resuelven, en lugar del ini limpio por versión. |
+| `YERD_COVER` | sin definir, vacío, `0`, cualquier otro valor | Sin efecto: los shims simples se comportan con normalidad. |
 
-Only the literal value `1` enables coverage; the reading is deliberately narrow
-so a stray value can't silently instrument every PHP run. Set it yourself for
-test runners that spawn their own PHP processes rather than running under a
-cover shim:
+Solo el valor literal `1` activa la cobertura; la lectura es estricta a propósito
+para que un valor perdido no instrumente en silencio cada ejecución de PHP.
+Defínela tú mismo para los ejecutores de pruebas que lanzan sus propios procesos
+PHP en lugar de ejecutarse con un shim de cobertura:
 
 ```sh
 YERD_COVER=1 vendor/bin/phpunit-watcher watch
 ```
 
-If pcov isn't available for the version a plain shim resolves - a legacy version,
-or a build not fetched yet - the shim prints a one-line notice on stderr and
-**runs the command normally, without coverage**. It does not fail. Only the
-`php` / `php<version>` shims honour the variable: the `wp`, `composer` and
-`laravel` shims and `yerd exec` set their own `PHPRC` regardless. See
-[Code Coverage · Enabling coverage with `YERD_COVER`](../../guide/code-coverage#enabling-coverage-with-yerd-cover).
+Si pcov no está disponible para la versión que resuelve un shim simple (una
+versión antigua, o una compilación que aún no se ha descargado), el shim imprime
+un aviso de una línea en stderr y **ejecuta el comando con normalidad, sin
+cobertura**. No falla. Solo los shims `php` / `php<version>` respetan la variable:
+los shims `wp`, `composer` y `laravel` y `yerd exec` definen su propio `PHPRC` en
+cualquier caso. Consulta
+[Cobertura de código · Activar la cobertura con `YERD_COVER`](../../guide/code-coverage#enabling-coverage-with-yerd-cover).
 
-## Failure modes
+## Modos de fallo {#failure-modes}
 
-These apply to the coverage front doors - `yerd coverage` and the `phpcover` /
-`php<version>cover` shims - which fail rather than run without coverage. They do
-**not** describe the `YERD_COVER` path above, where a plain shim falls back to a
-normal run instead.
+Esto se aplica a las puertas de entrada a la cobertura (`yerd coverage` y los
+shims `phpcover` / `php<version>cover`), que fallan en lugar de ejecutarse sin
+cobertura. **No** describe la vía de `YERD_COVER` de arriba, en la que un shim
+simple recurre a una ejecución normal.
 
-- If the resolved default version has no published pcov build for your OS and
-  architecture yet, `yerd coverage` reports that pcov isn't installed for that
-  version rather than running without coverage. The background fetch is
-  best-effort and never blocks a PHP install.
-- **No legacy support.** pcov is not built for [legacy PHP versions](../../guide/php-versions#legacy-php-versions)
-  (7.4 / 8.0 / 8.1, PHP < 8.2). `yerd coverage`, `phpcover`, and the versioned
-  `php7.4cover` / `php8.0cover` / `php8.1cover` shims all error on a legacy
-  version rather than run.
-- **Unix only.** Coverage is available on macOS and Linux; it is not generated on
-  other platforms.
+- Si la versión predeterminada resuelta aún no tiene una compilación de pcov
+  publicada para tu sistema operativo y arquitectura, `yerd coverage` informa de
+  que pcov no está instalado para esa versión en lugar de ejecutarse sin
+  cobertura. La descarga en segundo plano se hace en la medida de lo posible y
+  nunca bloquea la instalación de PHP.
+- **Sin soporte para versiones antiguas.** pcov no se compila para las
+  [versiones antiguas de PHP](../../guide/php-versions#legacy-php-versions)
+  (7.4 / 8.0 / 8.1, PHP < 8.2). `yerd coverage`, `phpcover` y los shims con
+  versión `php7.4cover` / `php8.0cover` / `php8.1cover` dan error con una versión
+  antigua en lugar de ejecutarse.
+- **Solo Unix.** La cobertura está disponible en macOS y Linux; no se genera en
+  otras plataformas.
 
-## See also
+## Consulta también {#see-also}
 
-- [Code Coverage guide](../../guide/code-coverage) - how pcov is bundled and how the cover shims work.
-- [PHP](./php) - installing versions and setting the global default that `yerd coverage` tracks.
-- [Xdebug](./xdebug) - the `phpdebug` shim, for Xdebug-based coverage.
+- [Guía de cobertura de código](../../guide/code-coverage): cómo se incluye pcov y cómo funcionan los shims de cobertura.
+- [PHP](./php): instalar versiones y definir la predeterminada global que sigue `yerd coverage`.
+- [Xdebug](./xdebug): el shim `phpdebug`, para cobertura basada en Xdebug.

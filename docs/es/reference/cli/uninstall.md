@@ -1,20 +1,19 @@
-<!-- i18n:seed -->
-# Uninstall
+# Desinstalar {#uninstall}
 
-`uninstall` has two shapes: remove a single **component**, or remove **yerd itself**.
+`uninstall` tiene dos formas: quitar un único **componente** o quitar **el propio yerd**.
 
-| Command | Description |
+| Comando | Descripción |
 | --- | --- |
-| `yerd uninstall php <VERSION>` | Uninstall a PHP version (removes its files; blocked if a site uses it). See [PHP](./php). |
-| `yerd uninstall tool <ID>` | Uninstall a dev tool (`composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`). `cloudflared` is refused while any tunnel is running and keeps your Cloudflare login and tunnels. See [Tooling](./tooling). |
-| `yerd uninstall` | **Full uninstall** - remove yerd entirely from this machine. |
-| `yerd uninstall --yes`, `-y` | Full uninstall without the confirmation prompt (for scripts / the desktop app). |
+| `yerd uninstall php <VERSION>` | Desinstala una versión de PHP (elimina sus archivos; se bloquea si algún sitio la usa). Consulta [PHP](./php). |
+| `yerd uninstall tool <ID>` | Desinstala una herramienta de desarrollo (`composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`). `cloudflared` se rechaza mientras haya algún túnel en ejecución y conserva tu inicio de sesión de Cloudflare y tus túneles. Consulta [Herramientas](./tooling). |
+| `yerd uninstall` | **Desinstalación completa**: elimina yerd por completo de esta máquina. |
+| `yerd uninstall --yes`, `-y` | Desinstalación completa sin la pregunta de confirmación (para scripts o la aplicación de escritorio). |
 
-The component forms (`php` / `tool`) are daemon-mediated and documented on their own pages. The rest of this page covers the **bare `yerd uninstall`** - the full self-uninstall.
+Las formas de componente (`php` / `tool`) pasan por el demonio y se documentan en sus propias páginas. El resto de esta página trata el **`yerd uninstall` a secas**: la desinstalación completa del propio yerd.
 
-## Full uninstall
+## Desinstalación completa {#full-uninstall}
 
-`yerd uninstall` with no subcommand removes everything yerd put on the machine. It is **local** (it doesn't go through the daemon - it stops the daemon as part of the teardown) and it **prompts for confirmation** before touching anything.
+`yerd uninstall` sin subcomando elimina todo lo que yerd ha puesto en la máquina. Es **local** (no pasa por el demonio; detiene el demonio como parte del desmontaje) y **pide confirmación** antes de tocar nada.
 
 ```sh
 sudo yerd uninstall          # recommended: also reverts the elevate system changes
@@ -22,51 +21,51 @@ yerd uninstall               # without root: removes everything except the eleva
 yerd uninstall --yes         # skip the prompt (non-interactive)
 ```
 
-It removes, in order:
+Elimina, por este orden:
 
-1. **System changes from [`elevate`](./elevation)** - the CA in the system trust store, the DNS resolver entry, and (macOS) the launchd port forwarders, plus any legacy `pf` redirect left by an older Yerd. **Root only** - see [Run it with `sudo`](#run-it-with-sudo).
-2. **The daemon** - stops and disables the per-user service (systemd `--user` / launchd) and reaps the running `yerdd` (which in turn stops its PHP-FPM pools and any managed services).
-3. **The PATH entry** - removes the yerd block from your shell startup files (the same block [`yerd path`](./tooling) manages).
-4. **Config, data, and cache** - the `yerd.toml` config, installed PHP versions, dev tools, downloads, the local CA, and the runtime socket directory.
-5. **The binaries** - `yerd`, `yerdd`, `yerd-helper`, and (macOS) `yerd-forward`. A package install is left for your package manager instead (`sudo apt purge yerd` on Debian/Ubuntu, `sudo pacman -R yerd` on Arch, `sudo dnf remove yerd` on Fedora) - yerd never `rm`s package-managed files.
+1. **Los cambios en el sistema de [`elevate`](./elevation)**: la CA del almacén de confianza del sistema, la entrada del resolvedor DNS y (en macOS) los reenviadores de puertos de launchd, además de cualquier redirección antigua de `pf` que haya dejado una versión anterior de Yerd. **Solo como root**: consulta [Ejecútalo con `sudo`](#run-it-with-sudo).
+2. **El demonio**: detiene y desactiva el servicio por usuario (systemd `--user` / launchd) y termina el `yerdd` en ejecución (que a su vez detiene sus pools de PHP-FPM y los servicios gestionados).
+3. **La entrada del PATH**: quita el bloque de yerd de los archivos de inicio de tu shell (el mismo bloque que gestiona [`yerd path`](./tooling)).
+4. **Configuración, datos y caché**: la configuración `yerd.toml`, las versiones de PHP instaladas, las herramientas de desarrollo, las descargas, la CA local y el directorio del socket de ejecución.
+5. **Los binarios**: `yerd`, `yerdd`, `yerd-helper` y (en macOS) `yerd-forward`. Una instalación desde paquete se deja a tu gestor de paquetes (`sudo apt purge yerd` en Debian/Ubuntu, `sudo pacman -R yerd` en Arch, `sudo dnf remove yerd` en Fedora): yerd nunca hace `rm` de archivos gestionados por paquetes.
 
-When something can't be removed automatically, it's listed at the end as a leftover to handle manually.
+Cuando algo no se puede eliminar automáticamente, se lista al final como resto para que lo gestiones a mano.
 
-## Headless installs
+## Instalaciones sin interfaz {#headless-installs}
 
-For a [headless install](../../guide/headless), run it with the absolute path, since `sudo` won't find `~/.yerd/bin` on its `PATH`:
+En una [instalación sin interfaz](../../guide/headless), ejecútalo con la ruta absoluta, ya que `sudo` no encontrará `~/.yerd/bin` en su `PATH`:
 
 ```sh
 sudo ~/.yerd/bin/yerd uninstall
 ```
 
-On top of the steps above:
+Además de los pasos anteriores:
 
-- **macOS:** under `sudo`, the helper first removes the boot-time LaunchDaemon that `yerd daemon install` registered (`system/dev.yerd.daemon`, `/Library/LaunchDaemons/dev.yerd.daemon.plist`). If that fails, uninstall stops there (exit `1`) without removing anything else, so the helper is still around to retry. Without root it can't remove the job, and launchd would restart a killed daemon, so `yerd uninstall` refuses up front (exit `77`, nothing changed) and tells you to run `sudo <path>/yerd uninstall`.
-- **Linux:** the `yerd` systemd user unit is stopped, disabled and removed like the desktop app's, from wherever systemd loaded it (asked before disabling it, so a custom `$XDG_CONFIG_HOME` is found even under `sudo`), `$XDG_CONFIG_HOME/systemd/user` (when set) and `~/.config/systemd/user`. A unit file that can't be removed is listed in the summary. Lingering is left enabled, because other user services may rely on it; the command reminds you, and `sudo loginctl disable-linger <user>` turns it off.
-- The `yerd-install-receipt` is removed with the binaries, along with any other `yerd-*` file a later update added there, and so is the install directory (`~/.yerd/bin`) once it's empty. Files without the `yerd-` prefix are left alone, so a shared `YERD_INSTALL_DIR` keeps your own files.
+- **macOS:** con `sudo`, el helper elimina primero el LaunchDaemon de arranque que registró `yerd daemon install` (`system/dev.yerd.daemon`, `/Library/LaunchDaemons/dev.yerd.daemon.plist`). Si eso falla, la desinstalación se detiene ahí (sale con `1`) sin eliminar nada más, para que el helper siga disponible para reintentarlo. Sin root no puede eliminar el trabajo, y launchd reiniciaría un demonio terminado, así que `yerd uninstall` se niega de entrada (sale con `77`, sin cambiar nada) y te dice que ejecutes `sudo <path>/yerd uninstall`.
+- **Linux:** la unidad de usuario de systemd `yerd` se detiene, se desactiva y se elimina igual que la de la aplicación de escritorio, desde donde la haya cargado systemd (se le pregunta antes de desactivarla, para encontrar un `$XDG_CONFIG_HOME` personalizado incluso con `sudo`), `$XDG_CONFIG_HOME/systemd/user` (si está definido) y `~/.config/systemd/user`. Un archivo de unidad que no se puede eliminar aparece en el resumen. Lingering se deja activado, porque otros servicios de usuario pueden depender de él; el comando te lo recuerda, y `sudo loginctl disable-linger <user>` lo desactiva.
+- El `yerd-install-receipt` se elimina junto con los binarios, igual que cualquier otro archivo `yerd-*` que haya añadido allí una actualización posterior, y también el directorio de instalación (`~/.yerd/bin`) una vez vacío. Los archivos sin el prefijo `yerd-` no se tocan, así que un `YERD_INSTALL_DIR` compartido conserva tus propios archivos.
 
-## Run it with `sudo`
+## Ejecútalo con `sudo` {#run-it-with-sudo}
 
-The `elevate` changes (trust store, resolver, ports) need root to reverse - and they **can't be reversed after yerd is uninstalled**, because the `yerd-helper` binary is gone. So:
+Los cambios de `elevate` (almacén de confianza, resolvedor, puertos) necesitan root para revertirse, y **no se pueden revertir una vez desinstalado yerd**, porque el binario `yerd-helper` ya no está. Por tanto:
 
-- **`sudo yerd uninstall`** reverts those system changes, then removes everything else (resolved for your real user, even under `sudo`).
-- **`yerd uninstall`** (no root) prints a clear warning, lists the exact manual commands to undo the system changes later, and then removes everything else.
+- **`sudo yerd uninstall`** revierte esos cambios en el sistema y después elimina todo lo demás (resuelto para tu usuario real, incluso con `sudo`).
+- **`yerd uninstall`** (sin root) imprime una advertencia clara, lista los comandos manuales exactos para deshacer más tarde los cambios en el sistema y después elimina todo lo demás.
 
-::: tip Undo elevation first, or just use sudo
-If you started without root, the simplest path is to run `sudo yerd uninstall` so the trust/resolver/port changes are cleaned up automatically. Otherwise follow the printed manual steps (they include your TLD and the CA fingerprint so the leftover CA stays identifiable). See [Elevation & Privileges](../../guide/elevation).
+::: tip Deshaz antes la elevación, o simplemente usa sudo
+Si empezaste sin root, lo más sencillo es ejecutar `sudo yerd uninstall` para que los cambios de confianza, resolvedor y puertos se limpien automáticamente. Si no, sigue los pasos manuales que se imprimen (incluyen tu TLD y la huella de la CA para que la CA restante siga siendo identificable). Consulta [Elevación y privilegios](../../guide/elevation).
 :::
 
-## Confirmation & non-interactive use
+## Confirmación y uso no interactivo {#confirmation-non-interactive-use}
 
-You'll be asked to confirm before anything is removed. Pass `--yes` (`-y`) to skip the prompt in scripts. With no TTY and no `--yes`, the command refuses rather than destroying anything silently.
+Se te pedirá confirmación antes de eliminar nada. Pasa `--yes` (`-y`) para omitir la pregunta en scripts. Sin TTY y sin `--yes`, el comando se niega en lugar de destruir nada en silencio.
 
-## Platform support
+## Compatibilidad de plataformas {#platform-support}
 
-Full uninstall is supported on **macOS** and **Linux**. The desktop app itself (the `.app` / `.deb` / `.pkg.tar.zst` / `.rpm`) is removed the usual way for your platform - drag to Trash on macOS, or `sudo apt purge yerd` (Debian/Ubuntu) / `sudo pacman -R yerd` (Arch) / `sudo dnf remove yerd` (Fedora) on Linux.
+La desinstalación completa es compatible con **macOS** y **Linux**. La propia aplicación de escritorio (el `.app` / `.deb` / `.pkg.tar.zst` / `.rpm`) se elimina de la forma habitual en tu plataforma: arrastrándola a la Papelera en macOS, o con `sudo apt purge yerd` (Debian/Ubuntu) / `sudo pacman -R yerd` (Arch) / `sudo dnf remove yerd` (Fedora) en Linux.
 
-## See also
+## Consulta también {#see-also}
 
-- [Elevation](./elevation) - the `elevate` / `unelevate` changes that the full uninstall reverts under `sudo`.
-- [PHP](./php) and [Tooling](./tooling) - the component `uninstall php` / `uninstall tool` forms.
-- [Getting Started → Uninstall](../../guide/getting-started#uninstall).
+- [Elevación](./elevation): los cambios de `elevate` / `unelevate` que la desinstalación completa revierte con `sudo`.
+- [PHP](./php) y [Herramientas](./tooling): las formas de componente `uninstall php` / `uninstall tool`.
+- [Primeros pasos → Desinstalar](../../guide/getting-started#uninstall).
