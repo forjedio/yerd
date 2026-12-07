@@ -1,54 +1,53 @@
-<!-- i18n:seed -->
-# Diagnostics
+# Diagnóstico {#diagnostics}
 
-Two commands cover almost everything:
+Dos comandos cubren casi todo:
 
-- **`yerd status`** - a live daemon snapshot: ports, DNS, CA, PHP pools (PID and memory), and load.
-- **`yerd doctor`** - runs every health check, sorts findings by severity, and prints the exact fix command for each. **`yerd doctor fix`** then auto-repairs the safe, unprivileged ones.
+- **`yerd status`**: una instantánea del demonio en directo: puertos, DNS, CA, pools de PHP (PID y memoria) y carga.
+- **`yerd doctor`**: ejecuta todas las comprobaciones de estado, ordena los hallazgos por gravedad y muestra el comando exacto para corregir cada uno. Después, **`yerd doctor fix`** repara automáticamente los que son seguros y no necesitan privilegios.
 
-Both read from the daemon, which owns all runtime state. The CLI is a thin client, so `status`, `doctor`, and the desktop app never disagree about what's running.
+Ambos leen del demonio, que posee todo el estado en tiempo de ejecución. La CLI es un cliente ligero, así que `status`, `doctor` y la app de escritorio nunca discrepan sobre lo que está en marcha.
 
-## In the desktop app
+## En la app de escritorio {#in-the-desktop-app}
 
-The **Doctor** page (pinned at the bottom of the sidebar) mirrors the CLI's diagnostics as a list with a details panel beside it. The list groups every finding under **Problems**, **Warnings** and **Info**; select one to see its full detail and a copyable remedy command. **Run safe fixes** in the toolbar applies the safe one-click repairs (restarting a failed PHP-FPM pool), and **Re-check** re-runs diagnostics. On a healthy machine the panel shows **No problems found**; if the daemon can't run diagnostics it shows **Health check unavailable** with a **Re-check** button.
+La página **Diagnóstico** (fijada en la parte inferior de la barra lateral) refleja el diagnóstico de la CLI como una lista con un panel de detalles al lado. La lista agrupa cada hallazgo en **Problemas**, **Advertencias** e **Información**; selecciona uno para ver todos sus detalles y un comando de solución que se puede copiar. **Aplicar correcciones seguras** en la barra de herramientas aplica las reparaciones seguras de un clic (reiniciar un pool de PHP-FPM que ha fallado), y **Volver a comprobar** vuelve a ejecutar el diagnóstico. En una máquina sana, el panel muestra **No se encontraron problemas**; si el demonio no puede ejecutar el diagnóstico, muestra **Diagnóstico no disponible** con un botón **Volver a comprobar**.
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="The Doctor page in the Yerd desktop app, a PHP update warning selected with its fix command" />
+<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="La página Diagnóstico de la app de escritorio de Yerd, con un aviso de actualización de PHP seleccionado y su comando de solución" />
 
-Below the findings, **System permissions** lists the OS-level state, each with a one-click action behind an OS prompt (the GUI never runs as root):
+Debajo de los hallazgos, **Permisos del sistema** muestra el estado a nivel del sistema operativo, cada uno con una acción de un clic tras un aviso del sistema operativo (la interfaz gráfica nunca se ejecuta como root):
 
-- **Local CA trusted** - whether HTTPS sites are trusted in the system store.
-- **`.test` resolver installed** - whether the OS routes `*.test` to Yerd's DNS.
-- **Privileged ports 80/443** - whether the daemon can bind the standard ports.
+- **CA local de confianza**: si los sitios HTTPS son de confianza en el almacén del sistema.
+- **Resolvedor `.test` instalado**: si el sistema operativo enruta `*.test` al DNS de Yerd.
+- **Puertos privilegiados 80/443**: si el demonio puede vincular los puertos estándar.
 
-Select a permission that isn't granted and **Fix** runs the privileged action; once Yerd has granted it, **Revert** undoes it after an in-app confirm and the OS prompt. **Fix all** on the System permissions label appears when two or more need fixing. Reverting the resolver restores your previous one on macOS; port revert is macOS-only.
+Selecciona un permiso que no esté concedido y **Corregir** ejecuta la acción privilegiada; una vez que Yerd lo ha concedido, **Revertir** lo deshace tras una confirmación en la app y el aviso del sistema operativo. **Corregir todo**, junto a la etiqueta Permisos del sistema, aparece cuando hay dos o más por corregir. Revertir el resolvedor restaura el anterior en macOS; revertir los puertos solo está disponible en macOS.
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Doctor with two problems and two warnings, the Local CA permission selected and its Fix button" />
+<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Diagnóstico con dos problemas y dos advertencias, el permiso de la CA local seleccionado y su botón Corregir" />
 
-See [Features](./desktop-app#doctor) for the rest of the GUI.
+Consulta [Funciones](./desktop-app#doctor) para el resto de la interfaz gráfica.
 
-### When the daemon won't start
+### Cuando el demonio no arranca {#when-the-daemon-won-t-start}
 
-If the app fails to start the daemon, it shows a diagnostics panel with hints derived from the daemon's own logs plus the last few lines of the macOS self-repair trail (`yerd-gui-repair.log` - see [The Daemon](./daemon#autostart)). One case it recognizes: a running daemon whose config schema is newer than what the daemon build understands (an upgrade that didn't fully take effect) - the panel names it explicitly and suggests toggling the daemon's login item off then on in Settings to force re-registration, or removing any leftover old `Yerd.app` copies.
+Si la app no consigue iniciar el demonio, muestra un panel de diagnóstico con pistas extraídas de los propios registros del demonio, más las últimas líneas del registro de autorreparación de macOS (`yerd-gui-repair.log`; consulta [El demonio](./daemon#autostart)). Un caso que reconoce: un demonio en marcha cuyo esquema de configuración es más nuevo de lo que entiende la compilación del demonio (una actualización que no se aplicó del todo). El panel lo nombra de forma explícita y sugiere desactivar y volver a activar el elemento de inicio de sesión del demonio en Ajustes para forzar un nuevo registro, o eliminar cualquier copia antigua de `Yerd.app` que quede.
 
-<ThemedImage light="/images/overview-start-failed-light.png" dark="/images/overview-start-failed-dark.png" alt="The Overview after a failed daemon start: the hint, the spawn log excerpt, and Copy diagnostics" />
+<ThemedImage light="/images/overview-start-failed-light.png" dark="/images/overview-start-failed-dark.png" alt="El Resumen tras un fallo al iniciar el demonio: la pista, el extracto del registro de arranque y Copiar diagnóstico" />
 
-"Copy diagnostics" in that panel bundles the daemon log tail, the repair log tail, and the detected hints together, so a bug report carries everything in one paste.
+"Copiar diagnóstico" en ese panel reúne el final del registro del demonio, el final del registro de reparación y las pistas detectadas, para que un informe de error lo lleve todo en un solo pegado.
 
-## From the command line
+## Desde la línea de comandos {#from-the-command-line}
 
-::: tip
-Add `--json` to either command for machine-readable output. Exit codes matter too: `yerd doctor` exits `1` on any hard failure, else `0`.
+::: tip Consejo
+Añade `--json` a cualquiera de los dos comandos para obtener una salida legible por máquinas. Los códigos de salida también importan: `yerd doctor` sale con `1` ante cualquier fallo grave y, si no, con `0`.
 :::
 
-### `yerd status`
+### `yerd status` {#yerd-status}
 
-A read-only snapshot, rendered as one block. No flags beyond the global `--json`.
+Una instantánea de solo lectura, mostrada como un bloque. No tiene opciones aparte de la global `--json`.
 
 ```sh
 yerd status
 ```
 
-A healthy machine looks roughly like this:
+Una máquina sana tiene más o menos este aspecto:
 
 ```text
 daemon    running (pid 4821, up 2h 13m, rss 6.2 MB)
@@ -67,29 +66,29 @@ php
   8.3            running  pid 4844  /run/user/501/yerd/fpm-8.3.sock  rss 17.1 MB
 ```
 
-### What each line means
+### Qué significa cada línea {#what-each-line-means}
 
-| Line | Notes |
+| Línea | Notas |
 |---|---|
-| `daemon` | pid, uptime, RSS. The reverse proxy and DNS responder run inside the daemon, so one RSS figure covers all three. Omitted when it can't be read (non-Linux or transient failure). |
-| `version` | The running daemon's version. Shows `unknown` for daemons that predate version reporting. |
-| `tld` | The TLD served, e.g. `.test`. |
-| `http` / `https` | The bound port. A privileged-port fallback shows `80 → 8080 (fallback)`; an active macOS redirect shows `80 → 8080 (redirected)`. Reachable on the requested port either way. When neither the privileged port nor its fallback could bind, the line instead reads `not serving - couldn't bind 8080 (run yerd doctor)` - the daemon is up but serving no sites. See `doctor`'s `WebPortsUnbound`. |
-| `ports` (conflict) | Only shown when a **non-Yerd** process is holding 80/443. Yerd confirms the redirect actually reaches *its* proxy (via a `Server: yerd` marker), so a foreign web server is reported as a conflict rather than mistaken for a live redirect. Run `yerd doctor`. |
-| `dns` | The address the embedded DNS responder is bound on, or `not resolving - couldn't bind port 1053 (run yerd doctor)` when something else already holds that port. This is a soft-fail: the daemon still runs (proxy, PHP pools, IPC), just without `.test` name resolution. See `doctor`'s `DnsPortUnbound`. |
-| `ca` | `trusted: yes / no / unknown`, plus the CA cert path. `unknown` means the probe couldn't tell, and is not treated as untrusted. |
-| `resolver` | Whether the OS resolver routes `*.<tld>` to Yerd. Tri-state (`yes` / `no` / `unknown`). |
-| `load` | 1/5/15-minute load averages. Omitted where unavailable. |
-| `sites` | Parked, linked, and secured (HTTPS) counts. |
-| `php` | One line per installed version: state (`running` / `stopped` / `failed`), FPM master `pid`, listen socket, RSS, and `update→<patch>` when a newer patch exists. The default is marked `(default)`. |
+| `daemon` | pid, tiempo en marcha, RSS. El proxy inverso y el servidor DNS se ejecutan dentro del demonio, así que una sola cifra de RSS cubre los tres. Se omite cuando no se puede leer (fuera de Linux o por un fallo transitorio). |
+| `version` | La versión del demonio en marcha. Muestra `unknown` en demonios anteriores a que se informara de la versión. |
+| `tld` | El TLD servido, p. ej. `.test`. |
+| `http` / `https` | El puerto vinculado. Una alternativa al puerto privilegiado muestra `80 → 8080 (fallback)`; una redirección activa de macOS muestra `80 → 8080 (redirected)`. En ambos casos se puede llegar por el puerto solicitado. Cuando no se pudo vincular ni el puerto privilegiado ni su alternativa, la línea muestra en su lugar `not serving - couldn't bind 8080 (run yerd doctor)`: el demonio está en marcha pero no sirve ningún sitio. Consulta `WebPortsUnbound` de `doctor`. |
+| `ports` (conflicto) | Solo se muestra cuando un proceso **que no es de Yerd** ocupa 80/443. Yerd confirma que la redirección llega realmente a *su* proxy (mediante una marca `Server: yerd`), así que un servidor web ajeno se indica como conflicto en lugar de confundirse con una redirección activa. Ejecuta `yerd doctor`. |
+| `dns` | La dirección en la que está vinculado el servidor DNS integrado, o `not resolving - couldn't bind port 1053 (run yerd doctor)` cuando otra cosa ya ocupa ese puerto. Es un fallo leve: el demonio sigue en marcha (proxy, pools de PHP, IPC), solo que sin resolución de nombres `.test`. Consulta `DnsPortUnbound` de `doctor`. |
+| `ca` | `trusted: yes / no / unknown`, más la ruta del certificado de la CA. `unknown` significa que la comprobación no pudo determinarlo, y no se trata como no fiable. |
+| `resolver` | Si el resolvedor del sistema operativo enruta `*.<tld>` a Yerd. Tres estados (`yes` / `no` / `unknown`). |
+| `load` | Cargas medias de 1/5/15 minutos. Se omite donde no está disponible. |
+| `sites` | Recuentos de sitios estacionados, enlazados y protegidos (HTTPS). |
+| `php` | Una línea por versión instalada: estado (`running` / `stopped` / `failed`), `pid` del maestro FPM, socket de escucha, RSS y `update→<patch>` cuando hay un parche más reciente. La predeterminada se marca con `(default)`. |
 
-::: info Why ports read "fallback"
-Binding 80 and 443 needs elevation. Without it, the daemon falls back to rootless `8080`/`8443`. On macOS, `sudo yerd elevate ports` installs a launchd port forwarder so 80/443 still reach the rootless listener; `status` shows `(redirected)` and `doctor` treats it as satisfied. See [Elevation & Privileges](./elevation) and [HTTPS & Certificates](./https).
+::: info Por qué los puertos indican "fallback"
+Vincular 80 y 443 necesita elevación. Sin ella, el demonio recurre a los puertos sin root `8080`/`8443`. En macOS, `sudo yerd elevate ports` instala un reenviador de puertos de launchd para que 80/443 sigan llegando a la escucha sin root; `status` muestra `(redirected)` y `doctor` lo da por resuelto. Consulta [Elevación y privilegios](./elevation) y [HTTPS y certificados](./https).
 :::
 
-### `yerd doctor`
+### `yerd doctor` {#yerd-doctor}
 
-Runs the full set of checks and prints each finding with a severity mark, an explanation, and the fix command where applicable.
+Ejecuta el conjunto completo de comprobaciones y muestra cada hallazgo con una marca de gravedad, una explicación y el comando de solución cuando corresponde.
 
 ```sh
 yerd doctor
@@ -104,55 +103,55 @@ yerd doctor
     → fixed automatically by `yerd doctor fix`, or restart with `yerd use 8.5`
 ```
 
-When nothing is wrong:
+Cuando no hay ningún problema:
 
 ```text
 ✓ All checks passed
     Daemon, ports, DNS, CA, and PHP look healthy.
 ```
 
-#### Severities
+#### Gravedades {#severities}
 
-| Mark | Severity | Meaning |
+| Marca | Gravedad | Significado |
 |---|---|---|
-| `✓` | `Ok` | Informational or healthy. Never affects the exit code. |
-| `⚠` | `Warn` | A non-fatal problem worth addressing (e.g. CA not trusted). |
-| `✗` | `Fail` | Breaks expected behaviour (e.g. no PHP, a dead pool). Any `Fail` exits `1`. |
+| `✓` | `Ok` | Informativo o en buen estado. Nunca afecta al código de salida. |
+| `⚠` | `Warn` | Un problema no fatal que conviene resolver (p. ej. la CA no es de confianza). |
+| `✗` | `Fail` | Rompe el comportamiento esperado (p. ej. no hay PHP, un pool caído). Cualquier `Fail` sale con `1`. |
 
-#### What doctor checks
+#### Qué comprueba doctor {#what-doctor-checks}
 
-| Code | Severity | Meaning | Remedy |
+| Código | Gravedad | Significado | Solución |
 |---|---|---|---|
-| `DaemonDown` | `Fail` | The CLI couldn't reach the daemon over IPC. | `yerdd` |
-| `WebPortsUnbound` | `Fail` | Neither the privileged web ports nor their rootless fallback could bind (something else holds both) - the daemon is up but serving no sites. Supersedes `PortFallback`. | Free the ports, or change the fallback ports in Settings (Yerd ▸ General), then restart the daemon |
-| `PortFallback` | `Warn` | A privileged port (below 1024) fell back to rootless and isn't reachable on the requested port. On macOS this also covers a Yerd port forwarder (or a legacy pf redirect from an older Yerd) that is installed but not reaching Yerd, which usually means another web server holds 80/443. | `sudo yerd elevate ports` |
-| `ForeignWebListener` | `Warn` | A process **other than Yerd** is listening on 80/443 (confirmed via the proxy's `Server` marker, so Yerd is never mistaken for the squatter). Cross-platform. Supersedes `PortFallback` (unless a Yerd port forwarder is installed) - elevation can't bind a port someone else owns. | Stop the other web server, then `sudo yerd elevate ports` |
-| `PortRedirectStale` | `Warn` | macOS: the installed port forwarder sends 80/443 to ports Yerd is no longer listening on, so `.test` sites on this Mac fail even though the daemon is running. | Restart the daemon if it recently changed ports, then `sudo yerd elevate ports` (and `sudo yerd elevate lan` if LAN mode is on) |
-| `LanRedirectStale` | `Warn` | macOS, LAN mode on: the LAN port forwarder sends 80/443 to ports Yerd is no longer listening on, so other devices reach a dead port. | `sudo yerd elevate lan` |
-| `LegacyPortRedirect` | `Warn` | macOS: ports 80/443 still go through the pf redirect an older Yerd installed. It may still work, but OrbStack, Docker or Internet Sharing can break it, and it stops iCloud Private Relay from working. | `sudo yerd elevate ports` (then `sudo yerd elevate lan` if LAN mode is on) |
-| `DnsPortUnbound` | `Warn` | The DNS port (`dns_port`) is held by another process. The daemon still runs, just without `*.test` resolution - independent of the web-port checks above, so it surfaces even alongside `WebPortsUnbound`. | Free that port, or change it in Settings (Yerd ▸ General), then restart. Re-run `sudo yerd elevate resolver` if the port changed |
-| `CaNotTrusted` | `Warn` | The local CA isn't in the system trust store, so HTTPS shows warnings. | `sudo yerd elevate trust` |
-| `PhpCaNotTrusted` | `Warn` | The bundled PHP's CA bundle (`cacert.pem`) is missing or stale, so PHP HTTPS to `.test` fails with cURL error 60. **Auto-fixable.** | `yerd doctor fix` (rebuilds the bundle; restart Yerd if it persists) |
-| `ResolverNotInstalled` | `Warn` | The OS resolver doesn't route `*.<tld>` to Yerd's DNS. | `sudo yerd elevate resolver` |
-| `NoPhpInstalled` | `Fail` | No PHP versions installed. | `yerd install php <default>` |
-| `DefaultPhpNotInstalled` | `Fail` | The default PHP version isn't installed (others are). | `yerd install php <default>` |
-| `FpmPoolFailed` | `Fail` | A supervised FPM master died. **Auto-fixable.** | `yerd doctor fix`, or `yerd use <version>` |
-| `PhpUpdateAvailable` | `Ok` | A newer patch exists (notify-only; Yerd never updates silently). | `yerd update php <version>` |
-| `ResolverBackupSaved` | `Ok` | Installing the resolver replaced a pre-existing `/etc/resolver/<tld>` (e.g. a Valet/Herd leftover); a timestamped backup was saved. `sudo yerd unelevate resolver` restores it automatically. | _(none)_ |
-| `NoSites` | `Ok` | No sites configured yet. | `yerd park <dir>` or `yerd link <name> <dir>` |
-| `DomainShadowed` | `Warn` | Two sites claim the same domain, so one was dropped from routing. Which site wins can depend on directory scan order, so it may change on restart (usually the result of a hand-edited config). | Make each site's domains unique with `yerd domain remove` or `yerd domain primary` |
-| `ServiceOverrideInvalid` | `Warn` | A line in a service's hand-edited `conf.d/50-local.<ext>` file names a directive Yerd manages itself, or reads as no directive at all. One finding per bad line, naming the file and line number. | Edit the file (Yerd never rewrites it), then `yerd service restart <SVC>` |
-| `OutboundProxyUnreachable` | `Warn` | The outbound proxy Yerd is using (manual or detected) didn't accept a TCP connection, so downloads and update checks will fail. The message names the proxy (password redacted) and where it came from. | `yerd network proxy test`, then fix the proxy or run `yerd network proxy off` |
-| `OutboundProxyPacUnsupported` | `Warn` | System mode found a PAC script or WPAD and no fixed proxy. Yerd can't evaluate PAC, so it connects directly. See [Outbound Proxy](./corporate-networks). | Set the proxy manually, or run a local PAC-aware proxy such as px: `yerd network proxy set http://127.0.0.1:3128` |
-| `AllGood` | `Ok` | Nothing else is wrong. | _(none)_ |
+| `DaemonDown` | `Fail` | La CLI no pudo contactar con el demonio por IPC. | `yerdd` |
+| `WebPortsUnbound` | `Fail` | No se pudieron vincular ni los puertos web privilegiados ni su alternativa sin root (otra cosa ocupa ambos): el demonio está en marcha pero no sirve ningún sitio. Sustituye a `PortFallback`. | Libera los puertos o cambia los puertos alternativos en Ajustes (Yerd ▸ General), y reinicia el demonio |
+| `PortFallback` | `Warn` | Un puerto privilegiado (por debajo de 1024) recurrió a la alternativa sin root y no se puede llegar a él por el puerto solicitado. En macOS esto también cubre un reenviador de puertos de Yerd (o una redirección pf antigua de una versión anterior de Yerd) que está instalado pero no llega a Yerd, lo que suele significar que otro servidor web ocupa 80/443. | `sudo yerd elevate ports` |
+| `ForeignWebListener` | `Warn` | Un proceso **distinto de Yerd** escucha en 80/443 (confirmado mediante la marca `Server` del proxy, así que Yerd nunca se confunde con el intruso). Multiplataforma. Sustituye a `PortFallback` (salvo que haya un reenviador de puertos de Yerd instalado): la elevación no puede vincular un puerto que es de otro. | Detén el otro servidor web y luego `sudo yerd elevate ports` |
+| `PortRedirectStale` | `Warn` | macOS: el reenviador de puertos instalado envía 80/443 a puertos en los que Yerd ya no escucha, así que los sitios `.test` de este Mac fallan aunque el demonio esté en marcha. | Reinicia el demonio si cambió de puertos hace poco y luego `sudo yerd elevate ports` (y `sudo yerd elevate lan` si el modo LAN está activado) |
+| `LanRedirectStale` | `Warn` | macOS, con el modo LAN activado: el reenviador de puertos LAN envía 80/443 a puertos en los que Yerd ya no escucha, así que los demás dispositivos llegan a un puerto muerto. | `sudo yerd elevate lan` |
+| `LegacyPortRedirect` | `Warn` | macOS: los puertos 80/443 siguen pasando por la redirección pf que instaló una versión anterior de Yerd. Puede que siga funcionando, pero OrbStack, Docker o Compartir Internet pueden romperla, e impide que funcione iCloud Private Relay. | `sudo yerd elevate ports` (y luego `sudo yerd elevate lan` si el modo LAN está activado) |
+| `DnsPortUnbound` | `Warn` | Otro proceso ocupa el puerto DNS (`dns_port`). El demonio sigue en marcha, solo que sin resolución de `*.test`; es independiente de las comprobaciones de puertos web anteriores, así que aparece incluso junto a `WebPortsUnbound`. | Libera ese puerto o cámbialo en Ajustes (Yerd ▸ General) y reinicia. Vuelve a ejecutar `sudo yerd elevate resolver` si el puerto cambió |
+| `CaNotTrusted` | `Warn` | La CA local no está en el almacén de confianza del sistema, así que HTTPS muestra avisos. | `sudo yerd elevate trust` |
+| `PhpCaNotTrusted` | `Warn` | El paquete de CA del PHP incluido (`cacert.pem`) falta o está obsoleto, así que el HTTPS de PHP hacia `.test` falla con el cURL error 60. **Se corrige automáticamente.** | `yerd doctor fix` (reconstruye el paquete; reinicia Yerd si persiste) |
+| `ResolverNotInstalled` | `Warn` | El resolvedor del sistema operativo no enruta `*.<tld>` al DNS de Yerd. | `sudo yerd elevate resolver` |
+| `NoPhpInstalled` | `Fail` | No hay ninguna versión de PHP instalada. | `yerd install php <default>` |
+| `DefaultPhpNotInstalled` | `Fail` | La versión de PHP predeterminada no está instalada (otras sí). | `yerd install php <default>` |
+| `FpmPoolFailed` | `Fail` | Un maestro FPM supervisado ha muerto. **Se corrige automáticamente.** | `yerd doctor fix`, o `yerd use <version>` |
+| `PhpUpdateAvailable` | `Ok` | Hay un parche más reciente (solo se notifica; Yerd nunca actualiza en silencio). | `yerd update php <version>` |
+| `ResolverBackupSaved` | `Ok` | Al instalar el resolvedor se sustituyó un `/etc/resolver/<tld>` existente (p. ej. un resto de Valet/Herd); se guardó una copia de seguridad con marca de tiempo. `sudo yerd unelevate resolver` la restaura automáticamente. | _(ninguna)_ |
+| `NoSites` | `Ok` | Aún no hay sitios configurados. | `yerd park <dir>` o `yerd link <name> <dir>` |
+| `DomainShadowed` | `Warn` | Dos sitios reclaman el mismo dominio, así que uno se ha quitado del enrutamiento. Qué sitio gana puede depender del orden de exploración de directorios, así que puede cambiar al reiniciar (suele ser resultado de una configuración editada a mano). | Haz que los dominios de cada sitio sean únicos con `yerd domain remove` o `yerd domain primary` |
+| `ServiceOverrideInvalid` | `Warn` | Una línea del archivo `conf.d/50-local.<ext>` editado a mano de un servicio indica una directiva que gestiona el propio Yerd, o no se interpreta como ninguna directiva. Un hallazgo por cada línea incorrecta, con el nombre del archivo y el número de línea. | Edita el archivo (Yerd nunca lo reescribe) y luego `yerd service restart <SVC>` |
+| `OutboundProxyUnreachable` | `Warn` | El proxy saliente que usa Yerd (manual o detectado) no aceptó una conexión TCP, así que las descargas y las comprobaciones de actualizaciones fallarán. El mensaje indica el proxy (con la contraseña oculta) y de dónde procede. | `yerd network proxy test`, y luego corrige el proxy o ejecuta `yerd network proxy off` |
+| `OutboundProxyPacUnsupported` | `Warn` | El modo Sistema encontró un script PAC o WPAD y ningún proxy fijo. Yerd no puede evaluar PAC, así que se conecta directamente. Consulta [Proxy saliente](./corporate-networks). | Configura el proxy manualmente o ejecuta un proxy local compatible con PAC, como px: `yerd network proxy set http://127.0.0.1:3128` |
+| `AllGood` | `Ok` | No hay ningún otro problema. | _(ninguna)_ |
 
-::: tip No false alarms
-Several probes are tri-state. CA trust and resolver installation are flagged only when the daemon is certain they're absent; an `unknown` result stays silent. Likewise, `NoPhpInstalled` suppresses `DefaultPhpNotInstalled`, an active macOS port redirect suppresses `PortFallback`, and a `ForeignWebListener` conflict also suppresses `PortFallback` (the foreign-process warning is the accurate, actionable finding - elevating won't help while another process owns the port).
+::: tip Sin falsas alarmas
+Varias comprobaciones tienen tres estados. La confianza en la CA y la instalación del resolvedor solo se señalan cuando el demonio está seguro de que faltan; un resultado `unknown` no dice nada. Del mismo modo, `NoPhpInstalled` suprime `DefaultPhpNotInstalled`, una redirección de puertos activa en macOS suprime `PortFallback`, y un conflicto `ForeignWebListener` también suprime `PortFallback` (el aviso del proceso ajeno es el hallazgo preciso y accionable: elevar no servirá mientras otro proceso sea dueño del puerto).
 :::
 
-### `yerd doctor fix`
+### `yerd doctor fix` {#yerd-doctor-fix}
 
-Performs the safe, unprivileged repairs, then re-diagnoses and lists whatever still needs you.
+Realiza las reparaciones seguras y sin privilegios, vuelve a diagnosticar y lista lo que todavía necesita tu intervención.
 
 ```sh
 yerd doctor fix
@@ -167,26 +166,26 @@ still needs attention:
       → sudo yerd elevate trust
 ```
 
-If nothing was auto-fixable:
+Si no había nada que se pudiera corregir automáticamente:
 
 ```text
 no automatic fixes were applicable
 ```
 
-#### Auto-fixes are safe-only
+#### Las correcciones automáticas son solo las seguras {#auto-fixes-are-safe-only}
 
-`doctor fix` only applies fast, idempotent, unprivileged repairs on its own: **restarting a failed PHP-FPM pool**, and **rebuilding the bundled PHP's CA bundle** (`cacert.pem`) when it's missing or stale. Everything privileged or consequential is left for you to run, surfaced under "still needs attention" with the exact command:
+`doctor fix` solo aplica por su cuenta reparaciones rápidas, idempotentes y sin privilegios: **reiniciar un pool de PHP-FPM que ha fallado** y **reconstruir el paquete de CA del PHP incluido** (`cacert.pem`) cuando falta o está obsoleto. Todo lo privilegiado o con consecuencias se deja para que lo ejecutes tú, y aparece en "still needs attention" con el comando exacto:
 
-- Trusting the CA (`sudo yerd elevate trust`)
-- Installing the DNS resolver (`sudo yerd elevate resolver`)
-- Granting the port capability / redirect (`sudo yerd elevate ports`)
-- Installing or updating PHP (`yerd install php …`, `yerd update php …`)
+- Confiar en la CA (`sudo yerd elevate trust`)
+- Instalar el resolvedor DNS (`sudo yerd elevate resolver`)
+- Conceder la capacidad o la redirección de puertos (`sudo yerd elevate ports`)
+- Instalar o actualizar PHP (`yerd install php …`, `yerd update php …`)
 
-::: warning
-`yerd doctor fix` will not run `sudo` for you. Privileged fixes always require you to run the suggested `sudo yerd elevate …` command yourself. See [Elevation & Privileges](./elevation).
+::: warning Advertencia
+`yerd doctor fix` no ejecutará `sudo` por ti. Las correcciones privilegiadas siempre requieren que ejecutes tú mismo el comando `sudo yerd elevate …` sugerido. Consulta [Elevación y privilegios](./elevation).
 :::
 
-#### How fix works
+#### Cómo funciona fix {#how-fix-works}
 
 ```text
 1. daemon builds a StatusReport
@@ -196,11 +195,11 @@ no automatic fixes were applicable
 5. remaining Warn/Fail findings  ->  "still needs attention"
 ```
 
-Step 4 re-diagnoses against the post-fix world, so a successfully restarted pool won't reappear; a failed restart shows `✗` under "applied fixes" and the finding persists. The exit code follows that remainder: `1` only if a `Fail` still stands.
+El paso 4 vuelve a diagnosticar sobre el estado posterior a la corrección, así que un pool reiniciado con éxito no vuelve a aparecer; un reinicio fallido se muestra con `✗` en "applied fixes" y el hallazgo persiste. El código de salida sigue a lo que queda: `1` solo si sigue habiendo algún `Fail`.
 
-### Putting it together
+### Todo junto {#putting-it-together}
 
-A typical troubleshooting loop:
+Un ciclo típico de resolución de problemas:
 
 ```sh
 yerd status          # what's the daemon doing now?
@@ -210,11 +209,11 @@ sudo yerd elevate trust   # run any privileged command doctor surfaced
 yerd doctor          # confirm everything is green
 ```
 
-## Related
+## Relacionado {#related}
 
-- [The Daemon](./daemon) - what `yerdd` supervises and how `status` is assembled.
-- [Elevation & Privileges](./elevation) - the privileged fixes doctor surfaces.
-- [PHP Versions](./php-versions) - installing, the default, and FPM pools.
-- [HTTPS & Certificates](./https) and [DNS & .test Domains](./dns) - the CA-trust and resolver checks.
-- [CLI Reference](../reference/cli/) - every command and flag.
-- For the diagnosis logic, see the [yerd-doctor crate](/developer/crates/yerd-doctor) and its [source on GitHub](https://github.com/forjedio/yerd).
+- [El demonio](./daemon): qué supervisa `yerdd` y cómo se compone `status`.
+- [Elevación y privilegios](./elevation): las correcciones privilegiadas que señala doctor.
+- [Versiones de PHP](./php-versions): la instalación, la versión predeterminada y los pools de FPM.
+- [HTTPS y certificados](./https) y [DNS y dominios .test](./dns): las comprobaciones de confianza de la CA y del resolvedor.
+- [Referencia CLI](../reference/cli/): todos los comandos y opciones.
+- Para la lógica del diagnóstico, consulta el [crate yerd-doctor](/developer/crates/yerd-doctor) y su [código fuente en GitHub](https://github.com/forjedio/yerd).

@@ -1,22 +1,16 @@
-<!-- i18n:seed -->
-# Outbound Proxy
+# Proxy saliente {#outbound-proxy}
 
-On a corporate network, traffic to the internet often has to go through an HTTP
-proxy. Yerd makes its own outbound requests - downloading PHP, Node, pnpm, Bun,
-Composer, service engines, cloudflared, ngrok and zrok, checking for updates,
-creating sites -
-and it can send all of them through a proxy.
+En una red corporativa, el tráfico hacia internet a menudo tiene que pasar por un proxy HTTP. Yerd hace sus propias peticiones salientes (descargar PHP, Node, pnpm, Bun, Composer, motores de servicios, cloudflared, ngrok y zrok, buscar actualizaciones, crear sitios) y puede enviarlas todas a través de un proxy.
 
-## Modes
+## Modos {#modes}
 
-| Mode | What Yerd does |
+| Modo | Qué hace Yerd |
 | --- | --- |
-| **System** (default) | Detects the proxy automatically (see below). |
-| **Manual** | Uses the proxy URLs you enter. |
-| **Off** | Connects directly and ignores any proxy environment variables. |
+| **Sistema** (predeterminado; **Detectar automáticamente** en la app) | Detecta el proxy automáticamente (ver abajo). |
+| **Manual** (**Proxy manual**) | Usa las URL de proxy que introduces. |
+| **Desactivado** (**Sin proxy**) | Se conecta directamente e ignora cualquier variable de entorno de proxy. |
 
-Switch modes from **Settings ▸ Network** in the desktop app, or with the
-CLI:
+Cambia de modo desde **Ajustes ▸ Red** en la app de escritorio, o con la CLI:
 
 ```sh
 yerd network proxy status                          # mode, proxy in use, where it came from
@@ -27,146 +21,91 @@ yerd network proxy off                             # direct connections only
 yerd network proxy test                            # fetch Yerd's release manifest through the proxy
 ```
 
-## How System mode detects the proxy
+## Cómo detecta el proxy el modo Sistema {#how-system-mode-detects-the-proxy}
 
-Yerd checks these sources in order and uses the first one that names a proxy:
+Yerd revisa estas fuentes en orden y usa la primera que indique un proxy:
 
-1. **The daemon's own environment** - `http_proxy`, `https_proxy`, `all_proxy`
-   and `no_proxy`, lowercase or uppercase (lowercase wins). `all_proxy` only
-   fills in a scheme that isn't set otherwise.
-2. **The operating system's settings** - macOS **System Settings ▸ Network ▸
-   Proxies** (Web Proxy and Secure Web Proxy, plus the bypass list), or the GNOME
-   proxy settings on Linux (`gsettings org.gnome.system.proxy`).
-3. **Your login shell** - the `*_proxy` variables exported by your shell's
-   startup files (`~/.zshrc`, `~/.bashrc`, `~/.config/fish/config.fish`, ...).
+1. **El propio entorno del demonio**: `http_proxy`, `https_proxy`, `all_proxy` y `no_proxy`, en minúsculas o mayúsculas (ganan las minúsculas). `all_proxy` solo rellena un esquema que no esté definido de otra forma.
+2. **Los ajustes del sistema operativo**: en macOS, **Ajustes del Sistema ▸ Red ▸ Proxies** (Proxy web y Proxy web seguro, más la lista de exclusiones), o los ajustes de proxy de GNOME en Linux (`gsettings org.gnome.system.proxy`).
+3. **Tu shell de inicio de sesión**: las variables `*_proxy` exportadas por los archivos de arranque de tu shell (`~/.zshrc`, `~/.bashrc`, `~/.config/fish/config.fish`, ...).
 
-The source that won is shown in `yerd network proxy status` and in the Network
-card, for example `http://proxy.corp:8080 (macOS System Settings)`.
+La fuente ganadora se muestra en `yerd network proxy status` y en la tarjeta Red, por ejemplo `http://proxy.corp:8080 (macOS System Settings)`.
 
-The environment and OS settings are re-read at most once a minute, so a VPN that
-switches the system proxy is picked up within about a minute. Your login shell is
-only read when Yerd starts, when you save the network settings, and when you run
-a connection test.
+El entorno y los ajustes del sistema operativo se vuelven a leer como mucho una vez por minuto, así que una VPN que cambia el proxy del sistema se detecta en aproximadamente un minuto. Tu shell de inicio de sesión solo se lee cuando Yerd arranca, cuando guardas los ajustes de red y cuando ejecutas una prueba de conexión.
 
-::: tip Changed your shell's proxy exports?
-After editing the proxy variables in your shell's startup files, press **Test
-connection** in the Network card (or run `yerd network proxy test`), or restart
-Yerd, so it reads them again.
+::: tip ¿Has cambiado las exportaciones de proxy de tu shell?
+Después de editar las variables de proxy en los archivos de arranque de tu shell, pulsa **Probar conexión** en la tarjeta Red (o ejecuta `yerd network proxy test`), o reinicia Yerd, para que vuelva a leerlas.
 :::
 
-KDE proxy settings are not read; set the proxy manually instead.
+Los ajustes de proxy de KDE no se leen; configura el proxy manualmente en su lugar.
 
-## What goes through the proxy
+## Qué pasa por el proxy {#what-goes-through-the-proxy}
 
-- Every download and update check the daemon makes: PHP (including legacy
-  builds and extensions), Node, pnpm, Bun, Composer, service engines
-  (including MongoDB and `mongosh` from MongoDB's own servers and feeds),
-  cloudflared, ngrok, zrok, the WordPress version list, Yerd's own self-update, and the
-  Cloudflare API calls behind named tunnels.
-- The tools the daemon runs while creating sites or installing tools: Composer,
-  the Laravel installer, WP-CLI, npm, pnpm, Bun and git get `HTTP_PROXY`,
-  `HTTPS_PROXY`, `NO_PROXY` (both cases) and `NODE_USE_ENV_PROXY=1`.
-- The commands in Yerd's bin directory - `php`, `composer`, `laravel`, `wp`,
-  `node`, `npm`, `npx`, `pnpm`, `pnpx`, `bun`, `bunx`, `ngrok`, `zrok2` and
-  `mongosh` -
-  when you run them yourself. Yerd writes the resolved proxy to `network.env` in its data
-  directory and these commands fill it in, **but only when your shell doesn't
-  name a proxy of its own**. If any of `http_proxy`, `https_proxy` or
-  `all_proxy` (either case) is set in your environment, Yerd adds nothing and
-  your settings win. If you only set `no_proxy`, Yerd still adds its proxy and
-  sets both `no_proxy` and `NO_PROXY` to your entries followed by its own
-  (loopback and `.test`), so your bypass list is kept.
+- Toda descarga y comprobación de actualizaciones que hace el demonio: PHP (incluidas las compilaciones antiguas y las extensiones), Node, pnpm, Bun, Composer, los motores de servicios (incluidos MongoDB y `mongosh` desde los propios servidores y feeds de MongoDB), cloudflared, ngrok, zrok, la lista de versiones de WordPress, la autoactualización de Yerd y las llamadas a la API de Cloudflare detrás de los túneles con nombre.
+- Las herramientas que el demonio ejecuta al crear sitios o instalar herramientas: Composer, el instalador de Laravel, WP-CLI, npm, pnpm, Bun y git reciben `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` (en ambas formas) y `NODE_USE_ENV_PROXY=1`.
+- Los comandos del directorio bin de Yerd (`php`, `composer`, `laravel`, `wp`, `node`, `npm`, `npx`, `pnpm`, `pnpx`, `bun`, `bunx`, `ngrok`, `zrok2` y `mongosh`) cuando los ejecutas tú. Yerd escribe el proxy resuelto en `network.env` en su directorio de datos y estos comandos lo aplican, **pero solo cuando tu shell no indica un proxy propio**. Si cualquiera de `http_proxy`, `https_proxy` o `all_proxy` (en cualquier forma) está definida en tu entorno, Yerd no añade nada y gana tu configuración. Si solo defines `no_proxy`, Yerd sigue añadiendo su proxy y define tanto `no_proxy` como `NO_PROXY` con tus entradas seguidas de las suyas (loopback y `.test`), así que tu lista de exclusiones se conserva.
 
-Running the ngrok agent through a proxy is a paid ngrok feature: on a free
-plan, `ngrok` refuses to start (`ERR_NGROK_9009`) once Yerd fills in a proxy.
-The free plan needs a direct connection to ngrok: set the proxy mode to Off on a
-network that lets ngrok out without a proxy. Setting your own proxy variables
-in the shell doesn't help, since ngrok still goes through a proxy.
+Ejecutar el agente de ngrok a través de un proxy es una función de pago de ngrok: en un plan gratuito, `ngrok` se niega a arrancar (`ERR_NGROK_9009`) en cuanto Yerd aplica un proxy. El plan gratuito necesita una conexión directa a ngrok: pon el modo de proxy en Desactivado en una red que deje salir a ngrok sin proxy. Definir tus propias variables de proxy en el shell no ayuda, ya que ngrok sigue pasando por un proxy.
 
-Your sites' own PHP code (requests made by the app you are developing) is not
-changed.
+El código PHP de tus propios sitios (las peticiones que hace la app que estás desarrollando) no se modifica.
 
-## Bypass list
+## Lista de exclusiones {#bypass-list}
 
-Some hosts are always reached directly: `localhost`, `127.0.0.1`,
-`127.0.0.0/8`, `::1`, and every site on your Yerd TLD (`.test`). Your own bypass
-entries are added to those, together with the entries from the detected source
-(for example the macOS "Bypass proxy settings for these hosts" list).
+Algunos hosts siempre se alcanzan directamente: `localhost`, `127.0.0.1`, `127.0.0.0/8`, `::1` y todos los sitios de tu TLD de Yerd (`.test`). Tus propias entradas de exclusión se añaden a estas, junto con las entradas de la fuente detectada (por ejemplo, la lista de macOS "Omitir la configuración proxy para estos hosts y dominios").
 
-Entries are normalised to a form curl, Node and Composer all understand:
+Las entradas se normalizan a una forma que entienden curl, Node y Composer:
 
-| You enter | Yerd uses |
+| Introduces | Yerd usa |
 | --- | --- |
-| `corp.com` | `corp.com` (the domain and every subdomain) |
-| `*.corp.com` | `.corp.com` (the domain and every subdomain) |
-| `.corp.com` | `.corp.com` (kept as given) |
+| `corp.com` | `corp.com` (el dominio y todos sus subdominios) |
+| `*.corp.com` | `.corp.com` (el dominio y todos sus subdominios) |
+| `.corp.com` | `.corp.com` (se mantiene tal cual) |
 | `intranet` | `intranet` |
 | `169.254/16` | `169.254.0.0/16` |
-| `host.corp:8080` | `host.corp` (ports are dropped) |
+| `host.corp:8080` | `host.corp` (se descartan los puertos) |
 
-macOS's **Exclude simple hostnames** checkbox is not applied; add those names to
-the bypass list if you need them.
+La casilla **Excluir nombres simples de host** de macOS no se aplica; añade esos nombres a la lista de exclusiones si los necesitas.
 
-## Credentials
+## Credenciales {#credentials}
 
-Proxies that use **Basic** authentication work by putting the user name and
-password in the URL:
+Los proxies que usan autenticación **Basic** funcionan poniendo el nombre de usuario y la contraseña en la URL:
 
 ```sh
 yerd network proxy set http://alice:s3cret@proxy.corp:3128
 ```
 
-Percent-encode special characters in the password (`@` as `%40`, `:` as `%3A`,
-`/` as `%2F`). The URL is stored in `yerd.toml`, which Yerd writes readable only
-by your user. Everywhere else - `status`, the desktop app, logs, error
-messages - the password is shown as `***`.
+Codifica con porcentaje los caracteres especiales de la contraseña (`@` como `%40`, `:` como `%3A`, `/` como `%2F`). La URL se guarda en `yerd.toml`, que Yerd escribe legible solo por tu usuario. En todos los demás sitios (`status`, la app de escritorio, los registros, los mensajes de error) la contraseña se muestra como `***`.
 
-When you edit the settings in the app, the password field keeps showing `***`;
-saving without changing the host keeps the stored password. If you change the
-scheme, user, host or port, re-enter the password.
+Cuando editas los ajustes en la app, el campo de contraseña sigue mostrando `***`; guardar sin cambiar el host conserva la contraseña guardada. Si cambias el esquema, el usuario, el host o el puerto, vuelve a introducir la contraseña.
 
-Credentials from macOS System Settings (kept in the keychain) and GNOME are not
-read. If your proxy needs a password, use Manual mode.
+No se leen las credenciales de los Ajustes del Sistema de macOS (guardadas en el llavero) ni de GNOME. Si tu proxy necesita contraseña, usa el modo Manual.
 
-## PAC files, NTLM and Kerberos
+## Archivos PAC, NTLM y Kerberos {#pac-files-ntlm-and-kerberos}
 
-Yerd does not evaluate proxy auto-config (PAC) scripts or WPAD, and it does not
-support NTLM, Kerberos or Negotiate authentication. In those setups, run a small
-local proxy that does, and point Yerd at it:
+Yerd no evalúa scripts de configuración automática de proxy (PAC) ni WPAD, y no admite autenticación NTLM, Kerberos ni Negotiate. En esas configuraciones, ejecuta un pequeño proxy local que sí lo haga y apunta Yerd hacia él:
 
-- [px](https://github.com/genotrance/px) handles PAC and NTLM/Kerberos and listens
-  on `127.0.0.1:3128` by default.
-- [cntlm](https://cntlm.sourceforge.net/) handles NTLM.
+- [px](https://github.com/genotrance/px) gestiona PAC y NTLM/Kerberos y escucha en `127.0.0.1:3128` por defecto.
+- [cntlm](https://cntlm.sourceforge.net/) gestiona NTLM.
 
 ```sh
 yerd network proxy set http://127.0.0.1:3128
 ```
 
-When System mode finds a PAC script or WPAD but no fixed proxy, `yerd doctor`
-reports `OutboundProxyPacUnsupported`.
+Cuando el modo Sistema encuentra un script PAC o WPAD pero ningún proxy fijo, `yerd doctor` indica `OutboundProxyPacUnsupported`.
 
-SOCKS proxies are not supported.
+Los proxies SOCKS no son compatibles.
 
-## Corporate certificates
+## Certificados corporativos {#corporate-certificates}
 
-Many corporate proxies inspect HTTPS with their own root certificate. Yerd trusts
-the certificates your operating system trusts, so once IT has installed that root
-in the system store, downloads through the proxy work without extra setup.
+Muchos proxies corporativos inspeccionan el HTTPS con su propio certificado raíz. Yerd confía en los certificados en los que confía tu sistema operativo, así que una vez que TI ha instalado esa raíz en el almacén del sistema, las descargas a través del proxy funcionan sin configuración adicional.
 
-## Cloudflare tunnels
+## Túneles de Cloudflare {#cloudflare-tunnels}
 
-Sharing a site with `yerd tunnel` uses cloudflared, whose connection to
-Cloudflare's edge never goes through an HTTP proxy, so tunnels need direct
-outbound access. cloudflared's management commands (`tunnel login`, `tunnel
-create`, `tunnel route`) don't receive the proxy settings yet either. Downloading
-cloudflared and the Cloudflare API lookups Yerd makes itself do use the proxy.
+Compartir un sitio con `yerd tunnel` usa cloudflared, cuya conexión con el edge de Cloudflare nunca pasa por un proxy HTTP, así que los túneles necesitan acceso saliente directo. Los comandos de gestión de cloudflared (`tunnel login`, `tunnel
+create`, `tunnel route`) tampoco reciben todavía los ajustes de proxy. La descarga de cloudflared y las consultas a la API de Cloudflare que hace el propio Yerd sí usan el proxy.
 
-## Troubleshooting
+## Solución de problemas {#troubleshooting}
 
-- `yerd network proxy test` re-detects the proxy and fetches Yerd's release
-  manifest through it, printing the HTTP status and the route it took. It exits
-  with status 1 on failure.
-- `yerd doctor` warns with `OutboundProxyUnreachable` when the proxy in use
-  doesn't accept connections.
-- `yerd network proxy off` turns the feature off immediately if a detected proxy
-  is wrong.
+- `yerd network proxy test` vuelve a detectar el proxy y descarga a través de él el manifiesto de versiones de Yerd, mostrando el estado HTTP y la ruta que siguió. Termina con estado 1 si falla.
+- `yerd doctor` avisa con `OutboundProxyUnreachable` cuando el proxy en uso no acepta conexiones.
+- `yerd network proxy off` desactiva la función de inmediato si un proxy detectado es incorrecto.

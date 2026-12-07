@@ -1,132 +1,131 @@
-<!-- i18n:seed -->
-# Configuration Reference
+# Référence de configuration {#configuration-reference}
 
-Yerd stores all of its persistent state in a single TOML file: `yerd.toml`. This page documents where that file lives, every field in the schema, the defaults, how schema versioning and migration work, and how saves stay safe. Everything here is grounded in the [`yerd-config`](/developer/crates/yerd-config) crate.
+Yerd stocke tout son état persistant dans un seul fichier TOML : `yerd.toml`. Cette page indique où se trouve ce fichier, décrit chaque champ du schéma, les valeurs par défaut, le fonctionnement du versionnage et de la migration du schéma, et la façon dont les enregistrements restent sûrs. Tout ce qui figure ici s'appuie sur la crate [`yerd-config`](/developer/crates/yerd-config).
 
-::: tip You rarely edit this by hand
-The daemon (`yerdd`) owns `yerd.toml`. Day to day you change it through the [CLI](./cli/) or the [desktop app](../guide/desktop-app), and the daemon rewrites the file atomically. Hand-editing works too - Yerd parses and re-validates the file on every load - but the CLI is the safer path.
+::: tip Vous l'éditez rarement à la main
+Le démon (`yerdd`) possède `yerd.toml`. Au quotidien, vous le modifiez via la [CLI](./cli/) ou l'[application de bureau](../guide/desktop-app), et le démon réécrit le fichier de façon atomique. L'édition à la main fonctionne aussi (Yerd analyse et revalide le fichier à chaque chargement), mais la CLI reste la voie la plus sûre.
 :::
 
-::: tip Looking for `.yerd.toml`?
-This page is about Yerd's own per-user `yerd.toml`. The `.yerd.toml` you commit inside a project (site name, PHP, services and more for `yerd init`) is documented in the [project file reference](./project-file).
+::: tip Vous cherchez `.yerd.toml` ?
+Cette page porte sur le `yerd.toml` propre à Yerd, par utilisateur. Le `.yerd.toml` que vous committez dans un projet (nom du site, PHP, services et plus encore pour `yerd init`) est documenté dans la [référence du fichier de projet](./project-file).
 :::
 
-## Where the config file lives
+## Où se trouve le fichier de configuration {#where-the-config-file-lives}
 
-The file is always named `yerd.toml` and sits in your per-OS, user-owned config directory:
+Le fichier s'appelle toujours `yerd.toml` et se trouve dans le répertoire de configuration de l'utilisateur, propre à chaque OS :
 
-| OS    | Config directory                          | Full path                                              |
+| OS    | Répertoire de configuration               | Chemin complet                                         |
 | ----- | ----------------------------------------- | ------------------------------------------------------ |
 | macOS | `~/Library/Application Support/io.yerd.Yerd` | `~/Library/Application Support/io.yerd.Yerd/yerd.toml` |
-| Linux | `$XDG_CONFIG_HOME/yerd` (default `~/.config/yerd`) | `~/.config/yerd/yerd.toml`                       |
+| Linux | `$XDG_CONFIG_HOME/yerd` (par défaut `~/.config/yerd`) | `~/.config/yerd/yerd.toml`                       |
 
-These paths come from [`yerd-platform`](/developer/crates/yerd-platform)'s directory resolver, which uses the `directories` crate with the qualifier `io` / `yerd` / `Yerd`. The directory is created on demand the first time the daemon saves; it is not guaranteed to exist before then.
+Ces chemins viennent du résolveur de répertoires de [`yerd-platform`](/developer/crates/yerd-platform), qui utilise la crate `directories` avec le qualificatif `io` / `yerd` / `Yerd`. Le répertoire est créé à la demande lors du premier enregistrement du démon ; son existence n'est pas garantie avant cela.
 
-The daemon resolves the path once at startup and falls back to `<config dir>/yerd.toml` unless an explicit path was passed on the `yerdd serve` command line. If the file is absent, the daemon starts from the built-in defaults and writes the file on the first change.
+Le démon résout le chemin une seule fois au démarrage et se replie sur `<config dir>/yerd.toml`, sauf si un chemin explicite a été passé sur la ligne de commande `yerdd serve`. Si le fichier est absent, le démon démarre avec les valeurs par défaut intégrées et écrit le fichier au premier changement.
 
-::: info Config vs. data vs. runtime
-`yerd.toml` is the only file in the *config* directory. Certificates live in the *data* directory, logs in the *cache* directory, and the IPC socket in the *runtime* directory. See [Architecture](/developer/architecture) and [The Daemon](../guide/daemon) for the full layout.
+::: info Config, données et exécution
+`yerd.toml` est le seul fichier du répertoire de *configuration*. Les certificats se trouvent dans le répertoire de *données*, les journaux dans le répertoire de *cache*, et le socket IPC dans le répertoire d'*exécution*. Consultez [Architecture](/developer/architecture) et [Le démon](../guide/daemon) pour l'organisation complète.
 :::
 
-## Top-level schema
+## Schéma de premier niveau {#top-level-schema}
 
-Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape always begins with the `version` line, followed by the scalar keys, then the sub-tables.
+Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur disque, le fichier commence toujours par la ligne `version`, suivie des clés scalaires, puis des sous-tables.
 
-| Key         | TOML type            | Meaning                                                            | Default        |
+| Clé         | Type TOML            | Signification                                                     | Défaut         |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `39` by this release. | `n/a (required)` |
-| `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
-| `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
-| `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
-| `symlink_protection` | boolean     | Refuse to serve assets/scripts reached via a symlink resolving outside a site's document root. | `true` |
-| `mcp_enabled` | boolean            | Serve Yerd's tools to local AI agents over MCP (`yerd mcp`).       | `false`        |
-| `lan_enabled` | boolean            | Expose `.test` sites to other devices on the LAN ([`yerd lan`](cli/lan)). | `false`   |
-| `lan_setup_port` | integer (u16)   | Port for the LAN remote-device bootstrap endpoint.                 | `7073`         |
-| `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"` or `"es"` ([`yerd language`](cli/language)). | seeded from the OS locale |
-| `ports`     | table                | HTTP / HTTPS listen ports.                                        | `80` / `443`   |
-| `php`       | table                | PHP defaults, global ini settings, per-version overrides and pool settings. | see below |
-| `parked`    | table                | Parked directory paths.                                           | empty          |
-| `linked`    | array of tables      | Explicitly linked sites.                                          | empty          |
-| `overrides` | array of tables      | Per-site overrides for **parked** sites.                          | empty          |
-| `services`  | table                | Per-service `[services.<id>]` tables; every installed engine auto-starts on boot. | empty          |
-| `mail`      | table                | Built-in mail-capture SMTP server.                                | on / `2525`    |
-| `dumps`     | table                | Extension telemetry settings: the global capture switch, port and captured signals. | on / `2304`    |
-| `tunnel`    | table                | Site sharing: Cloudflare named tunnels, share passwords, tunnel providers. | empty          |
-| `groups`    | table                | User-defined site groups and per-site membership.                 | empty          |
-| `domains`   | table                | Per-site and per-proxy domain sets (primary, aliases, subdomains, wildcards). | empty |
-| `proxies`   | array of tables      | Whole-host reverse proxies (`reverb.test` → an upstream URL).      | empty          |
-| `proxy_rules` | table              | Per-site path-prefix reverse-proxy rules.                         | empty          |
-| `route_rules` | table              | Per-site path-prefix routing rules (prefix → a file inside the site). | empty       |
-| `response_headers` | table         | Per-site and per-proxy custom response headers (name + value) added to every response. | empty       |
-| `network`   | table                | Outbound HTTP proxy for Yerd's downloads and the tools it runs.   | system detection |
-| `favourites` | table              | Sites starred in the desktop app.                                 | empty          |
-| `added`     | table                | When each site was added, for the desktop app's Recently added list. | empty       |
-| `insights`  | table                | Sites with Insights recording on, and the issue-detection thresholds. | empty / see below |
-| `laravel_rust` | table             | Loopback ports of Laravel Rust sites.                             | empty          |
-| `laravel_go` | table               | Loopback ports of Laravel Go sites.                               | empty          |
+| `version`   | entier               | Version du schéma sur disque. **Obligatoire** ; écrite `39` par cette version. | `n/a (required)` |
+| `tld`       | chaîne               | TLD servi par le résolveur de Yerd.                               | `"test"`       |
+| `dns_port`  | entier (u16)         | Port loopback du répondeur DNS `.test` intégré.                   | `1053`         |
+| `update_channel` | chaîne          | Canal de mise à jour automatique : `"stable"` ou `"edge"`.        | `"stable"`     |
+| `symlink_protection` | booléen     | Refuser de servir les ressources et scripts atteints par un lien symbolique qui pointe hors de la racine de documents d'un site. | `true` |
+| `mcp_enabled` | booléen            | Exposer les outils de Yerd aux agents IA locaux via MCP (`yerd mcp`). | `false`     |
+| `lan_enabled` | booléen            | Exposer les sites `.test` aux autres appareils du réseau local ([`yerd lan`](cli/lan)). | `false` |
+| `lan_setup_port` | entier (u16)    | Port du point d'accès de configuration des appareils distants du réseau local. | `7073` |
+| `language`  | chaîne               | Langue d'interface de la CLI et de l'application de bureau : `"en"`, `"fr"` ou `"es"` ([`yerd language`](cli/language)). | initialisée depuis la locale de l'OS |
+| `ports`     | table                | Ports d'écoute HTTP / HTTPS.                                      | `80` / `443`   |
+| `php`       | table                | Valeurs PHP par défaut, réglages ini globaux, surcharges par version et réglages de pool. | voir ci-dessous |
+| `parked`    | table                | Chemins des répertoires parqués.                                  | vide           |
+| `linked`    | tableau de tables    | Sites liés explicitement.                                         | vide           |
+| `overrides` | tableau de tables    | Surcharges par site pour les sites **parqués**.                   | vide           |
+| `services`  | table                | Tables `[services.<id>]` par service ; chaque moteur installé démarre automatiquement au lancement. | vide |
+| `mail`      | table                | Serveur SMTP intégré de capture des e-mails.                      | activé / `2525` |
+| `dumps`     | table                | Réglages de télémétrie de l'extension : interrupteur global de capture, port et signaux capturés. | activé / `2304` |
+| `tunnel`    | table                | Partage de sites : tunnels nommés Cloudflare, mots de passe de partage, fournisseurs de tunnel. | vide |
+| `groups`    | table                | Groupes de sites définis par l'utilisateur et appartenance par site. | vide        |
+| `domains`   | table                | Ensembles de domaines par site et par proxy (principal, alias, sous-domaines, jokers). | vide |
+| `proxies`   | tableau de tables    | Proxys inverses d'hôte complet (`reverb.test` → une URL cible).   | vide           |
+| `proxy_rules` | table              | Règles de proxy inverse par préfixe de chemin, par site.          | vide           |
+| `route_rules` | table              | Règles de routage par préfixe de chemin, par site (préfixe → un fichier du site). | vide |
+| `response_headers` | table         | En-têtes de réponse personnalisés par site et par proxy (nom + valeur) ajoutés à chaque réponse. | vide |
+| `network`   | table                | Proxy HTTP sortant pour les téléchargements de Yerd et les outils qu'il exécute. | détection système |
+| `favourites` | table               | Sites marqués d'une étoile dans l'application de bureau.          | vide           |
+| `added`     | table                | Date d'ajout de chaque site, pour la liste Ajoutés récemment de l'application de bureau. | vide |
+| `insights`  | table                | Sites dont l'enregistrement Insights est activé, et seuils de détection des problèmes. | vide / voir ci-dessous |
+| `laravel_rust` | table             | Ports loopback des sites Laravel Rust.                            | vide           |
+| `laravel_go` | table               | Ports loopback des sites Laravel Go.                              | vide           |
 
-::: warning Unknown keys are rejected
-The parser uses `deny_unknown_fields` at every level. A typo'd or stray key (top-level, or inside `[ports]`, `[php]`, `[parked]`, a `[parked.claims."<docroot>"]` entry, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, a `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` entry, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, a `[[proxies]]` entry, a `[services.<id>]` table, a `[[linked]]` entry, an `[[overrides]]` entry, or a `[[php.extensions.<version>]]` entry) is a hard parse error - the daemon will refuse to load the file rather than silently ignore it.
+::: warning Les clés inconnues sont rejetées
+L'analyseur utilise `deny_unknown_fields` à tous les niveaux. Une clé mal orthographiée ou superflue (au premier niveau, ou dans `[ports]`, `[php]`, `[parked]`, une entrée `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, une entrée `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, une entrée `[[proxies]]`, une table `[services.<id>]`, une entrée `[[linked]]`, une entrée `[[overrides]]` ou une entrée `[[php.extensions.<version>]]`) est une erreur d'analyse bloquante : le démon refuse de charger le fichier au lieu de l'ignorer en silence.
 
-The free-form maps are the exception, because their keys *are* the data. `[services.<id>.overrides]` (like `[php.directives."<version>"]`) takes arbitrary directive names, so `deny_unknown_fields` does not apply *inside* it - the keys are shape-checked instead, and a bad one is dropped rather than failing the load. It still applies to the enclosing `[services.<id>]` table.
+Les tables de forme libre font exception, car leurs clés *sont* les données. `[services.<id>.overrides]` (comme `[php.directives."<version>"]`) accepte des noms de directives arbitraires, donc `deny_unknown_fields` ne s'applique pas *à l'intérieur* : la forme des clés est vérifiée à la place, et une clé invalide est écartée au lieu de faire échouer le chargement. La règle s'applique toujours à la table `[services.<id>]` qui l'englobe.
 :::
 
-### `version`
+### `version` {#version}
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `38`, and Yerd always writes `version = 38`. Older `version = 1` through `version = 37` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+La version du schéma. Cette clé est **obligatoire** : une `version` absente est une erreur bloquante (`MissingVersion`), et une valeur non entière ou négative est rejetée (`NonIntegerVersion`). La version actuelle du schéma est `38`, et Yerd écrit toujours `version = 38`. Les anciens fichiers de `version = 1` à `version = 37` sont migrés automatiquement au chargement. Voir [Versionnage du schéma](#schema-versioning-and-migration) ci-dessous.
 
-### `tld`
+### `tld` {#tld}
 
-The top-level domain Yerd's resolver answers for, without a leading dot. The default is `test`, giving you `myapp.test`. The value is validated by `yerd-core`: whitespace is rejected, and a trailing dot is silently stripped (`"test."` becomes `"test"`). See [DNS & .test Domains](../guide/dns).
+Le domaine de premier niveau auquel répond le résolveur de Yerd, sans point initial. La valeur par défaut est `test`, ce qui donne `myapp.test`. La valeur est validée par `yerd-core` : les espaces sont rejetés, et un point final est retiré en silence (`"test."` devient `"test"`). Voir [DNS et domaines .test](../guide/dns).
 
-### `dns_port`
+### `dns_port` {#dns-port}
 
-The loopback UDP/TCP port the embedded `.test` DNS responder binds to. The default is `1053`. A fixed (non-ephemeral) port keeps the resolver configuration installed by `yerd elevate resolver` valid across daemon restarts. A value of `0` means "ephemeral" and is intended for development and tests only - it is not durable across restarts.
+Le port UDP/TCP loopback sur lequel écoute le répondeur DNS `.test` intégré. La valeur par défaut est `1053`. Un port fixe (non éphémère) garde valide la configuration du résolveur installée par `yerd elevate resolver` d'un redémarrage du démon à l'autre. La valeur `0` signifie « éphémère » et n'est destinée qu'au développement et aux tests : elle ne survit pas aux redémarrages.
 
-::: tip Port already in use?
-If another process holds `dns_port`, the daemon fails to bind and tells you to change `dns_port` in `yerd.toml` or free the port.
+::: tip Port déjà utilisé ?
+Si un autre processus occupe `dns_port`, le démon ne parvient pas à écouter dessus et vous invite à modifier `dns_port` dans `yerd.toml` ou à libérer le port.
 :::
 
-### `symlink_protection`
+### `symlink_protection` {#symlink-protection}
 
-By default (`true`) the proxy refuses to serve a static asset - or resolve a script - reached through a symlink whose target resolves **outside** the requested site's own document root, answering with an explicit `403`. This is a safety guard: a symlink inside a site could otherwise point the server at arbitrary files elsewhere on the host.
+Par défaut (`true`), le proxy refuse de servir une ressource statique, ou de résoudre un script, atteint via un lien symbolique dont la cible se trouve **hors** de la racine de documents du site demandé, et répond par un `403` explicite. C'est une protection : sans elle, un lien symbolique dans un site pourrait faire servir des fichiers arbitraires situés ailleurs sur la machine.
 
-Set it to `false` to allow those symlinks. The motivating case is a shared parent/child WordPress theme kept in its own directory beside your sites and symlinked into `wp-content/themes/`: with protection on, its assets 403; with protection off, they are served. The setting is global (all sites) and can be toggled from the desktop app under **Settings › Security**; the change takes effect immediately, without restarting the daemon.
+Réglez-la sur `false` pour autoriser ces liens symboliques. Le cas typique est un thème WordPress parent/enfant partagé, conservé dans son propre répertoire à côté de vos sites et lié symboliquement dans `wp-content/themes/` : protection activée, ses ressources renvoient 403 ; protection désactivée, elles sont servies. Le réglage est global (tous les sites) et peut être basculé depuis l'application de bureau sous **Réglages › Sécurité** ; le changement prend effet immédiatement, sans redémarrer le démon.
 
-::: warning Off trusts every in-tree symlink
-While off, a symlink is followed wherever it resolves, not only within the parked folder. Combined with a public tunnel (`yerd-tunnel`), that can expose files beyond a site's root. Leave it on unless you specifically need a cross-directory symlink like the shared-theme layout above.
+::: warning Désactivée, elle fait confiance à tous les liens symboliques
+Tant qu'elle est désactivée, un lien symbolique est suivi où qu'il mène, pas seulement à l'intérieur du dossier parqué. Combiné à un tunnel public (`yerd-tunnel`), cela peut exposer des fichiers au-delà de la racine d'un site. Laissez-la activée, sauf si vous avez précisément besoin d'un lien symbolique entre répertoires, comme dans l'organisation à thème partagé ci-dessus.
 :::
 
-### `mcp_enabled`
+### `mcp_enabled` {#mcp-enabled}
 
-Whether `yerd mcp` serves Yerd's tools to local AI agents over the Model Context Protocol. Defaults to `false`: exposing Yerd to agents is an explicit opt-in, toggled from the desktop app under **Settings › General › AI Agents**.
+Indique si `yerd mcp` expose les outils de Yerd aux agents IA locaux via le Model Context Protocol. Vaut `false` par défaut : exposer Yerd aux agents est un choix explicite, activé depuis l'application de bureau sous **Réglages › Général › Agents IA**.
 
-The daemon runs no MCP server of its own - it stores this flag and reports it in its status. Each agent session runs a short-lived `yerd mcp` process that reads it, so turning it **on** reaches agent sessions already running (on their next tool call), while turning it **off** applies to sessions started afterwards. See the [AI Agents guide](../guide/ai-agents).
+Le démon n'exécute aucun serveur MCP lui-même : il stocke ce drapeau et l'indique dans son statut. Chaque session d'agent lance un processus `yerd mcp` de courte durée qui le lit ; l'**activer** atteint donc les sessions d'agent déjà en cours (à leur prochain appel d'outil), tandis que le **désactiver** s'applique aux sessions démarrées ensuite. Voir le [guide des agents IA](../guide/ai-agents).
 
-::: warning Not a security boundary
-The flag gates tool *discovery*, not access. Any process running as your user can already talk to Yerd's daemon through its socket - that is how the `yerd` CLI works - so turning this off does not isolate Yerd from local software.
+::: warning Pas une frontière de sécurité
+Le drapeau contrôle la *découverte* des outils, pas l'accès. Tout processus exécuté sous votre utilisateur peut déjà parler au démon de Yerd via son socket (c'est ainsi que fonctionne la CLI `yerd`) ; le désactiver n'isole donc pas Yerd des logiciels locaux.
 :::
 
-### `language`
+### `language` {#language}
 
-The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French) or `"es"` (Spanish). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › General › Appearance › Language**; both take effect immediately and the other client follows.
+La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français) ou `"es"` (espagnol). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Général › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
 
-The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, anything else English. That includes existing users upgrading from a release without the setting: on a French or Spanish OS their first start after the upgrade switches Yerd to that language. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
+La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, toute autre l'anglais. Cela inclut les utilisateurs existants qui mettent à jour depuis une version sans ce réglage : sur un OS en français ou en espagnol, leur premier démarrage après la mise à jour passe Yerd dans cette langue. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
 
-Translated text is display-only. Machine-readable output (`--json`, error `code`s, MCP tool names) and log lines stay English, and so do messages that come from other tools Yerd runs.
+Le texte traduit sert uniquement à l'affichage. Les sorties lisibles par une machine (`--json`, les `code`s d'erreur, les noms d'outils MCP) et les lignes de journal restent en anglais, tout comme les messages qui viennent d'autres outils exécutés par Yerd.
 
-### `[ports]`
+### `[ports]` {#ports}
 
-The HTTP and HTTPS listen ports for the proxy, plus the rootless ports the daemon falls back to when it can't bind the privileged ones.
+Les ports d'écoute HTTP et HTTPS du proxy, ainsi que les ports sans privilèges sur lesquels le démon se replie lorsqu'il ne peut pas écouter sur les ports privilégiés.
 
-| Key              | TOML type     | Meaning                                                                          | Default |
+| Clé              | Type TOML     | Signification                                                                    | Défaut  |
 | ---------------- | ------------- | --------------------------------------------------------------------------------- | ------- |
-| `http`           | integer (u16) | HTTP listen port.                                                                | `80`    |
-| `https`          | integer (u16) | HTTPS listen port.                                                               | `443`   |
-| `fallback_http`  | integer (u16) | Rootless HTTP port the daemon drops to when `http` can't bind without elevation. | `8080`  |
-| `fallback_https` | integer (u16) | Rootless HTTPS port the daemon drops to when `https` can't bind without elevation. | `8443`  |
+| `http`           | entier (u16)  | Port d'écoute HTTP.                                                              | `80`    |
+| `https`          | entier (u16)  | Port d'écoute HTTPS.                                                             | `443`   |
+| `fallback_http`  | entier (u16)  | Port HTTP sans privilèges utilisé par le démon quand `http` ne peut pas être ouvert sans élévation. | `8080`  |
+| `fallback_https` | entier (u16)  | Port HTTPS sans privilèges utilisé par le démon quand `https` ne peut pas être ouvert sans élévation. | `8443`  |
 
-The default is the IANA well-known pair `80 / 443`. Binding these privileged ports may require elevation on macOS and Linux - see [Elevation & Privileges](../guide/elevation). If you would rather avoid elevation, switch to the unprivileged fallback pair `8080 / 8443`:
+La valeur par défaut est la paire standard IANA `80 / 443`. Écouter sur ces ports privilégiés peut nécessiter une élévation sur macOS et Linux ; voir [Élévation et privilèges](../guide/elevation). Si vous préférez éviter l'élévation, passez à la paire de repli sans privilèges `8080 / 8443` :
 
 ```toml
 [ports]
@@ -134,39 +133,39 @@ http = 8080
 https = 8443
 ```
 
-`fallback_http` and `fallback_https` are what the daemon binds instead of `http`/`https` when it starts in degraded mode - unable to acquire the privileged ports without elevation - so the proxy still comes up rather than failing to start. They're editable from the desktop app's Settings > Web ports card as well as by hand.
+`fallback_http` et `fallback_https` sont les ports que le démon ouvre à la place de `http`/`https` lorsqu'il démarre en mode dégradé (incapable d'obtenir les ports privilégiés sans élévation), afin que le proxy démarre quand même au lieu d'échouer. Ils se modifient depuis la carte des ports web dans les Réglages de l'application de bureau, ou à la main.
 
-Validation rules (enforced by `Config::validate`): neither `http` nor `https` may be `0`, and they must differ (`HttpPortZero`, `HttpsPortZero`, `HttpHttpsPortsEqual`). Both fallback ports must be `>= 1024` - the fallback exists specifically to avoid needing elevation, so a privileged fallback is rejected (`FallbackPortPrivileged`) - and `fallback_http`/`fallback_https` must differ from each other (`FallbackPortsEqual`).
+Règles de validation (appliquées par `Config::validate`) : ni `http` ni `https` ne peuvent valoir `0`, et ils doivent être différents (`HttpPortZero`, `HttpsPortZero`, `HttpHttpsPortsEqual`). Les deux ports de repli doivent être `>= 1024` (le repli existe précisément pour éviter l'élévation, donc un port de repli privilégié est rejeté : `FallbackPortPrivileged`), et `fallback_http`/`fallback_https` doivent être différents l'un de l'autre (`FallbackPortsEqual`).
 
-### `[php]`
+### `[php]` {#php}
 
-PHP defaults applied across sites.
+Valeurs PHP par défaut appliquées à tous les sites.
 
-| Key                | TOML type | Meaning                                                      | Default |
+| Clé                | Type TOML | Signification                                                | Défaut  |
 | ------------------ | --------- | ------------------------------------------------------------ | ------- |
-| `default`          | string    | Default PHP version for new sites (e.g. `"8.3"`).            | `"8.3"` |
-| `settings`         | table     | Global PHP ini directives applied to every installed version's FPM pool. | empty   |
-| `version_settings` | table     | Sparse per-version overrides of `settings`, keyed by PHP version. | empty   |
-| `directives`       | table     | Free-form per-version ini directives, keyed by PHP version.  | empty   |
-| `pool`             | table     | Per-version FPM pool settings, keyed by PHP version.         | empty   |
-| `xdebug`           | table     | Per-version bundled Xdebug settings, keyed by PHP version.   | empty   |
-| `extensions`       | table     | Custom `.so` extensions to load, keyed by PHP version.       | empty   |
+| `default`          | chaîne    | Version PHP par défaut des nouveaux sites (par ex. `"8.3"`).  | `"8.3"` |
+| `settings`         | table     | Directives ini PHP globales appliquées au pool FPM de chaque version installée. | vide |
+| `version_settings` | table     | Surcharges partielles de `settings` par version, indexées par version de PHP. | vide |
+| `directives`       | table     | Directives ini libres par version, indexées par version de PHP. | vide |
+| `pool`             | table     | Réglages du pool FPM par version, indexés par version de PHP. | vide    |
+| `xdebug`           | table     | Réglages de Xdebug intégré par version, indexés par version de PHP. | vide |
+| `extensions`       | table     | Extensions `.so` personnalisées à charger, indexées par version de PHP. | vide |
 
-`default` is a `MAJOR.MINOR` version string validated by `yerd-core`'s `PhpVersion`; an out-of-range minor or a non-numeric value is rejected. See [PHP Versions](../guide/php-versions).
+`default` est une chaîne de version `MAJOR.MINOR` validée par le `PhpVersion` de `yerd-core` ; une version mineure hors plage ou une valeur non numérique est rejetée. Voir [Versions de PHP](../guide/php-versions).
 
-`[php.settings]` is a string-to-string map of PHP ini directives written into **every** installed version's FPM pool. An empty map means "use PHP's defaults" and the table is omitted from the file entirely. Only an allowlisted set of directives is accepted, and every value is validated as a security boundary (no control characters, none of the FPM/ini metacharacters `[ ] = ; #`, length ≤ 256 bytes). The supported directives are:
+`[php.settings]` est une table chaîne-vers-chaîne de directives ini PHP écrites dans le pool FPM de **chaque** version installée. Une table vide signifie « utiliser les valeurs par défaut de PHP », et la table est alors entièrement omise du fichier. Seul un ensemble de directives autorisées est accepté, et chaque valeur est validée comme frontière de sécurité (aucun caractère de contrôle, aucun des métacaractères FPM/ini `[ ] = ; #`, longueur ≤ 256 octets). Les directives prises en charge sont :
 
-| Directive             | Value shape                                                   |
+| Directive             | Forme de la valeur                                            |
 | --------------------- | ------------------------------------------------------------- |
-| `memory_limit`        | byte size (`512M`); also accepts `-1` for unlimited           |
-| `max_execution_time`  | non-negative integer                                          |
-| `max_input_time`      | non-negative integer                                          |
-| `max_file_uploads`    | non-negative integer                                          |
-| `upload_max_filesize` | byte size (`64M`)                                             |
-| `post_max_size`       | byte size (`64M`)                                             |
-| `display_errors`      | boolean flag (`On` / `Off`, rendered as a `php_flag`)         |
-| `error_reporting`     | integer or constant expression (e.g. `E_ALL & ~E_DEPRECATED`) |
-| `ffi.enable`          | on/off; absent by default (PHP's `preload`). On renders `php_admin_value[ffi.enable] = true` into FPM pools only, never into legacy (< 8.2) pools |
+| `memory_limit`        | taille en octets (`512M`) ; accepte aussi `-1` pour illimité  |
+| `max_execution_time`  | entier positif ou nul                                         |
+| `max_input_time`      | entier positif ou nul                                         |
+| `max_file_uploads`    | entier positif ou nul                                         |
+| `upload_max_filesize` | taille en octets (`64M`)                                      |
+| `post_max_size`       | taille en octets (`64M`)                                      |
+| `display_errors`      | drapeau booléen (`On` / `Off`, rendu en `php_flag`)           |
+| `error_reporting`     | entier ou expression de constantes (par ex. `E_ALL & ~E_DEPRECATED`) |
+| `ffi.enable`          | on/off ; absent par défaut (le `preload` de PHP). Activé, il rend `php_admin_value[ffi.enable] = true` dans les pools FPM uniquement, jamais dans les pools anciens (< 8.2) |
 
 ```toml
 [php.settings]
@@ -175,34 +174,34 @@ max_execution_time = "300"
 upload_max_filesize = "64M"
 ```
 
-`ffi.enable` contains a dot, so its TOML key must be quoted: `"ffi.enable" = "On"`. Yerd writes it that way itself.
+`ffi.enable` contient un point, sa clé TOML doit donc être entre guillemets : `"ffi.enable" = "On"`. Yerd l'écrit lui-même ainsi.
 
-::: warning Setting an unsupported directive fails the load
-An unknown directive name or a malformed value makes the whole config invalid (`InvalidPhpSetting`). Stick to the table above.
+::: warning Une directive non prise en charge fait échouer le chargement
+Un nom de directive inconnu ou une valeur mal formée rend toute la configuration invalide (`InvalidPhpSetting`). Tenez-vous-en au tableau ci-dessus.
 :::
 
-`[php.version_settings."<version>"]` (schema v16) holds **per-version
-overrides** of the same allowlisted settings, keyed by PHP version string. A
-version's effective value is its override when present, else the global
-`[php.settings]` value, else PHP's built-in default. Omitted entirely when no
-overrides are set.
+`[php.version_settings."<version>"]` (schéma v16) contient des **surcharges par
+version** des mêmes réglages autorisés, indexées par chaîne de version de PHP. La
+valeur effective d'une version est sa surcharge si elle existe, sinon la valeur
+globale de `[php.settings]`, sinon la valeur par défaut intégrée de PHP. Entièrement
+omise quand aucune surcharge n'est définie.
 
-`[php.directives."<version>"]` (schema v18) holds **free-form ini directives**
-per version - typically extension settings the allowlist doesn't cover
-(`xdebug.mode`, `opcache.*`, …). Names must start with a letter or `_` and use
-only letters, digits, `.`, `_`, `-`; values follow the same injection rules as
-`[php.settings]` (no control characters or `[ ] = ; #`, ≤ 256 bytes).
-Directives Yerd manages through typed paths are reserved: the eight allowlisted
-settings, `extension` / `zend_extension`, and `openssl.cafile` / `curl.cainfo`.
+`[php.directives."<version>"]` (schéma v18) contient des **directives ini libres**
+par version, généralement des réglages d'extensions que la liste autorisée ne couvre
+pas (`xdebug.mode`, `opcache.*`, …). Les noms doivent commencer par une lettre ou `_`
+et n'utiliser que des lettres, chiffres, `.`, `_`, `-` ; les valeurs suivent les mêmes
+règles anti-injection que `[php.settings]` (aucun caractère de contrôle ni `[ ] = ; #`, ≤ 256 octets).
+Les directives que Yerd gère via des chemins typés sont réservées : les huit réglages
+autorisés, `extension` / `zend_extension`, et `openssl.cafile` / `curl.cainfo`.
 
-`[php.pool."<version>"]` (schema v20) holds **FPM pool settings** for that
-version's worker pool. The only key is `max_children`, the ceiling on
-concurrent PHP workers, accepted between `1` and `1024` and defaulting to `16`
-when absent. These are pool-block settings rather than ini directives, so they
-apply to the FPM pool only and never reach the version's CLI `php.ini`. The
-pool runs `ondemand`, so a higher ceiling costs nothing while idle. Because
-`pm.*` names are reserved out of `[php.directives]`, this is the only place a
-pool setting can be set.
+`[php.pool."<version>"]` (schéma v20) contient les **réglages du pool FPM** de
+cette version. La seule clé est `max_children`, le plafond de workers PHP
+simultanés, acceptée entre `1` et `1024` et valant `16` par défaut en son absence.
+Ce sont des réglages du bloc de pool et non des directives ini : ils s'appliquent
+donc uniquement au pool FPM et n'atteignent jamais le `php.ini` CLI de la version. Le
+pool fonctionne en `ondemand`, un plafond plus élevé ne coûte donc rien au repos.
+Comme les noms `pm.*` sont réservés et exclus de `[php.directives]`, c'est le seul
+endroit où un réglage de pool peut être défini.
 
 ```toml
 [php.version_settings."8.3"]
@@ -215,24 +214,25 @@ memory_limit = "1G"
 max_children = "32"
 ```
 
-::: tip These three tables load leniently
-Unlike `[php.settings]`, a hand-edited invalid or reserved entry in
-`version_settings` / `directives` / `pool` never fails the load - it is silently
-dropped while valid siblings survive, so a bad edit can't stop the daemon.
-Setting values through the CLI/GUI still validates strictly. A malformed
-*version key* (e.g. `"eight"`) is still a hard error.
+::: tip Ces trois tables se chargent avec tolérance
+Contrairement à `[php.settings]`, une entrée invalide ou réservée éditée à la main dans
+`version_settings` / `directives` / `pool` ne fait jamais échouer le chargement : elle
+est écartée en silence tandis que les entrées valides voisines sont conservées, si bien
+qu'une mauvaise modification ne peut pas arrêter le démon. Définir des valeurs via la
+CLI ou la GUI reste strictement validé. Une *clé de version* mal formée (par ex.
+`"eight"`) reste une erreur bloquante.
 :::
 
-Manage these with [`yerd set php --only <version>`, `yerd php ini`, and `yerd php pool`](cli/php#custom-ini-directives) or the desktop app's **Per-version configuration** card.
+Gérez-les avec [`yerd set php --only <version>`, `yerd php ini` et `yerd php pool`](cli/php#custom-ini-directives) ou la carte **Configuration par version** de l'application de bureau.
 
-`[php.xdebug."<version>"]` (schema v29) holds the settings of the
-[bundled Xdebug](../guide/xdebug) toggle for one installed version.
+`[php.xdebug."<version>"]` (schéma v29) contient les réglages de
+l'interrupteur [Xdebug intégré](../guide/xdebug) pour une version installée.
 
-| Key       | TOML type       | Meaning                                                                 |
-| --------- | --------------- | ----------------------------------------------------------------------- |
-| `enabled` | bool            | Whether that version's FPM pool loads Xdebug.                          |
-| `modes`   | array of string | The `xdebug.mode` list: any of `debug`, `develop`, `coverage`, `profile`, `trace`, `gcstats`. Must not be empty; `off` is not a mode. |
-| `start`   | string          | `always` (`xdebug.start_with_request = yes`) or `trigger` (`= trigger`). |
+| Clé       | Type TOML          | Signification                                                           |
+| --------- | ------------------ | ----------------------------------------------------------------------- |
+| `enabled` | bool               | Indique si le pool FPM de cette version charge Xdebug.                  |
+| `modes`   | tableau de chaînes | La liste `xdebug.mode` : parmi `debug`, `develop`, `coverage`, `profile`, `trace`, `gcstats`. Ne doit pas être vide ; `off` n'est pas un mode. |
+| `start`   | chaîne             | `always` (`xdebug.start_with_request = yes`) ou `trigger` (`= trigger`). |
 
 ```toml
 [php.xdebug."8.4"]
@@ -241,32 +241,33 @@ modes = ["debug"]
 start = "always"
 ```
 
-An entry is written only when it differs from the default (off, `["debug"]`,
-`always`), so turning Xdebug off with the default modes removes the version's
-table, and an untouched config has no `[php.xdebug]` at all. Modes are stored
-sorted and de-duplicated. Like the three tables above, the table loads
-leniently: an entry with an unknown or empty mode list, an unknown or missing
-`start`, a missing `modes`, or a [legacy](../guide/php-versions#legacy-php-versions)
-version key is silently dropped (a missing `enabled` reads as `false`). A
-malformed version key, or a key other than these three inside an entry, is
-still a hard error. Uninstalling a version removes its entry.
+Une entrée n'est écrite que lorsqu'elle diffère de la valeur par défaut (désactivé,
+`["debug"]`, `always`) : désactiver Xdebug avec les modes par défaut supprime donc la
+table de la version, et une configuration jamais modifiée n'a aucune `[php.xdebug]`.
+Les modes sont stockés triés et dédoublonnés. Comme les trois tables ci-dessus, cette
+table se charge avec tolérance : une entrée avec une liste de modes inconnue ou vide,
+un `start` inconnu ou absent, un `modes` absent, ou une clé de version
+[ancienne](../guide/php-versions#legacy-php-versions) est écartée en silence (un
+`enabled` absent est lu comme `false`). Une clé de version mal formée, ou une clé autre
+que ces trois-là dans une entrée, reste une erreur bloquante. Désinstaller une version
+supprime son entrée.
 
-While a version's Xdebug is on, Yerd passes `xdebug.mode`,
-`xdebug.start_with_request` and `opcache.jit` on the FPM command line, so any
-free-form `[php.directives]` entry with one of those three names is **not
-rendered** into that version's pool (it comes back when Xdebug is turned off).
-Other `xdebug.*` directives, such as `xdebug.client_port` or `xdebug.idekey`,
-still apply and override the managed values. Manage this table with
-[`yerd xdebug`](cli/xdebug) or the Xdebug section of the desktop app's
-**Per-version configuration** card.
+Tant que Xdebug est activé pour une version, Yerd passe `xdebug.mode`,
+`xdebug.start_with_request` et `opcache.jit` sur la ligne de commande de FPM ; toute
+entrée libre de `[php.directives]` portant l'un de ces trois noms n'est donc **pas
+rendue** dans le pool de cette version (elle revient quand Xdebug est désactivé).
+Les autres directives `xdebug.*`, comme `xdebug.client_port` ou `xdebug.idekey`,
+s'appliquent toujours et remplacent les valeurs gérées. Gérez cette table avec
+[`yerd xdebug`](cli/xdebug) ou la section Xdebug de la carte
+**Configuration par version** de l'application de bureau.
 
-`[php.extensions]` maps a **PHP version string** to an array of custom extensions to load into both that version's FPM pool and its CLI. It is written as an array-of-tables per version and omitted entirely when empty. Because a native `.so` is ABI-bound to a PHP minor, an entry only applies to the version it is keyed under.
+`[php.extensions]` associe une **chaîne de version de PHP** à un tableau d'extensions personnalisées à charger à la fois dans le pool FPM et dans la CLI de cette version. Elle est écrite sous forme de tableau de tables par version et entièrement omise quand elle est vide. Comme un `.so` natif est lié par son ABI à une version mineure de PHP, une entrée ne s'applique qu'à la version sous laquelle elle est indexée.
 
-| Field  | TOML type | Meaning                                                                 |
+| Champ  | Type TOML | Signification                                                           |
 | ------ | --------- | ----------------------------------------------------------------------- |
-| `name` | string    | Removal/display handle (defaults to the `.so` basename when added).     |
-| `path` | string    | Absolute path to the `.so`. Validated as a security boundary: must be absolute, end in `.so`, and contain no control characters, NUL, `"`, or `$` (spaces are allowed - the rendered ini value is double-quoted, and `$` is rejected because PHP would interpolate `${VAR}` inside it). |
-| `zend` | bool      | Load as a `zend_extension` rather than a plain `extension`.             |
+| `name` | chaîne    | Identifiant de suppression et d'affichage (par défaut, le nom de base du `.so` lors de l'ajout). |
+| `path` | chaîne    | Chemin absolu vers le `.so`. Validé comme frontière de sécurité : doit être absolu, se terminer par `.so` et ne contenir aucun caractère de contrôle, NUL, `"` ni `$` (les espaces sont autorisés, car la valeur ini rendue est entre guillemets doubles, et `$` est rejeté parce que PHP y interpolerait `${VAR}`). |
+| `zend` | bool      | Charger en tant que `zend_extension` plutôt que comme simple `extension`. |
 
 ```toml
 [[php.extensions."8.5"]]
@@ -275,25 +276,25 @@ path = "/opt/homebrew/lib/php/pecl/20250925/scrypt.so"
 zend = false
 ```
 
-Manage this with [`yerd php ext`](cli/php#custom-extensions) or the Extensions section of the desktop app's **Per-version configuration** card rather than editing by hand - the CLI/daemon **load-probe** each `.so` before saving. Names must be unique within a version; a duplicate or an invalid path makes the whole config invalid.
+Gérez-la avec [`yerd php ext`](cli/php#custom-extensions) ou la section Extensions de la carte **Configuration par version** de l'application de bureau plutôt qu'à la main : la CLI et le démon **testent le chargement** de chaque `.so` avant d'enregistrer. Les noms doivent être uniques au sein d'une version ; un doublon ou un chemin invalide rend toute la configuration invalide.
 
-### `[parked]`
+### `[parked]` {#parked}
 
-Directories you have "parked" - every immediate subdirectory becomes a site served under `<dirname>.<tld>`. See [Sites](../guide/sites).
+Les répertoires que vous avez « parqués » : chaque sous-répertoire immédiat devient un site servi sous `<dirname>.<tld>`. Voir [Sites](../guide/sites).
 
-| Key     | TOML type        | Meaning                              | Default |
-| ------- | ---------------- | ------------------------------------ | ------- |
-| `paths` | array of strings | Parked directory paths.              | `[]`    |
-| `claims` | table (`docroot → claim`) | Suffix-stripped names held by parked folders. Daemon-maintained. | empty |
+| Clé     | Type TOML          | Signification                        | Défaut  |
+| ------- | ------------------ | ------------------------------------ | ------- |
+| `paths` | tableau de chaînes | Chemins des répertoires parqués.     | `[]`    |
+| `claims` | table (`docroot → claim`) | Noms sans suffixe détenus par les dossiers parqués. Maintenue par le démon. | vide |
 
-Paths are stored **verbatim** as UTF-8 strings and are **not canonicalised** by the config layer - `"/srv/foo"` and `"/srv/foo/"` are distinct entries. They are kept in sorted order with no duplicates. An empty-string path is rejected (`ParkedPathEmpty`).
+Les chemins sont stockés **tels quels** sous forme de chaînes UTF-8 et ne sont **pas canonicalisés** par la couche de configuration : `"/srv/foo"` et `"/srv/foo/"` sont des entrées distinctes. Ils sont conservés triés et sans doublons. Un chemin vide est rejeté (`ParkedPathEmpty`).
 
 ```toml
 [parked]
 paths = ["/Users/you/Sites", "/Users/you/work"]
 ```
 
-`claims` is written by the daemon, not by hand. A folder named after a domain (`laravel.com`) is served under its stripped name (`laravel`), and each such folder gets a `[parked.claims."<docroot>"]` entry keyed by its byte-exact document root, with the `name` it holds and `url_synced` (`false` only while a site renamed on upgrade still waits for its one-time `WordPress`/`CodeIgniter` URL update). A claim keeps the name with that folder when another folder later wants it; the daemon adds and prunes entries after every scan. An entry with an invalid `name` is dropped at load. See [Sites](../guide/sites#parking-a-directory).
+`claims` est écrite par le démon, pas à la main. Un dossier nommé d'après un domaine (`laravel.com`) est servi sous son nom sans suffixe (`laravel`), et chaque dossier de ce type reçoit une entrée `[parked.claims."<docroot>"]` indexée par sa racine de documents exacte à l'octet près, avec le `name` qu'il détient et `url_synced` (`false` uniquement tant qu'un site renommé lors d'une mise à jour attend encore sa mise à jour unique d'URL `WordPress`/`CodeIgniter`). Une réservation garde le nom attaché à ce dossier quand un autre dossier le réclame plus tard ; le démon ajoute et élague les entrées après chaque analyse. Une entrée avec un `name` invalide est écartée au chargement. Voir [Sites](../guide/sites#parking-a-directory).
 
 ```toml
 [parked.claims."/Users/you/Sites/laravel.com"]
@@ -301,22 +302,22 @@ name = "laravel"
 url_synced = true
 ```
 
-### `[[linked]]`
+### `[[linked]]` {#linked}
 
-Explicitly registered sites, each as its own array-of-tables entry. Order is preserved on round-trip.
+Sites enregistrés explicitement, chacun sous forme d'entrée de tableau de tables. L'ordre est préservé à l'aller-retour.
 
-| Key             | TOML type | Meaning                                            |
+| Clé             | Type TOML | Signification                                      |
 | --------------- | --------- | -------------------------------------------------- |
-| `name`          | string    | Site name (the subdomain under your TLD).          |
-| `document_root` | string    | Path to the site's project directory.              |
-| `web_subpath`   | string    | Served web root, relative to `document_root`. Optional. |
-| `php`           | string    | PHP version for this site (e.g. `"8.3"`).          |
-| `secure`        | boolean   | Whether HTTPS is enabled for this site.            |
-| `kind`          | string    | `"linked"` or `"parked"`.                          |
+| `name`          | chaîne    | Nom du site (le sous-domaine sous votre TLD).      |
+| `document_root` | chaîne    | Chemin du répertoire du projet du site.            |
+| `web_subpath`   | chaîne    | Racine web servie, relative à `document_root`. Facultatif. |
+| `php`           | chaîne    | Version PHP de ce site (par ex. `"8.3"`).          |
+| `secure`        | booléen   | Indique si HTTPS est activé pour ce site.          |
+| `kind`          | chaîne    | `"linked"` ou `"parked"`.                          |
 
-`name`, `document_root`, `php`, `secure`, and `kind` are required per entry. `name`, `php`, and `kind` are validated by `yerd-core`; for example an invalid site name like `"FOO.BAR"` is rejected. Linked site names must be unique - a duplicate produces `DuplicateLinkedSite`.
+`name`, `document_root`, `php`, `secure` et `kind` sont obligatoires dans chaque entrée. `name`, `php` et `kind` sont validés par `yerd-core` ; par exemple, un nom de site invalide comme `"FOO.BAR"` est rejeté. Les noms des sites liés doivent être uniques : un doublon produit `DuplicateLinkedSite`.
 
-`web_subpath` is the directory actually served, relative to `document_root` (e.g. `"public"` for Laravel; empty/absent means "serve the document root itself"). It is **optional and omitted from the file when empty**, so a site served from its project root has no `web_subpath` line. It must be a plain relative path - an absolute path or one containing `..` is rejected (`WebRootEscapes`) so a hand-edited value can never escape the project. Yerd normally sets this for you via framework detection; see [Web root](../guide/sites#web-root-the-served-directory).
+`web_subpath` est le répertoire réellement servi, relatif à `document_root` (par ex. `"public"` pour Laravel ; vide ou absent signifie « servir la racine de documents elle-même »). Il est **facultatif et omis du fichier quand il est vide** : un site servi depuis la racine de son projet n'a donc pas de ligne `web_subpath`. Ce doit être un simple chemin relatif : un chemin absolu ou contenant `..` est rejeté (`WebRootEscapes`), afin qu'une valeur éditée à la main ne puisse jamais sortir du projet. Yerd le définit normalement pour vous via la détection du framework ; voir [Racine web](../guide/sites#web-root-the-served-directory).
 
 ```toml
 [[linked]]
@@ -328,24 +329,24 @@ secure = true
 kind = "linked"
 ```
 
-### `[[overrides]]`
+### `[[overrides]]` {#overrides}
 
-Per-site overrides for **parked** sites, each its own array-of-tables entry. A parked site is otherwise derived purely from a directory listing, so it has nowhere to persist a custom PHP version or HTTPS flag. Rather than promoting it to a linked site (which would change its kind), the daemon records the override here and re-applies it during the directory scan, leaving the site parked.
+Surcharges par site pour les sites **parqués**, chacune sous forme d'entrée de tableau de tables. Un site parqué est sinon entièrement dérivé d'un listage de répertoire et n'a donc aucun endroit où conserver une version PHP personnalisée ou un drapeau HTTPS. Plutôt que de le promouvoir en site lié (ce qui changerait son type), le démon enregistre la surcharge ici et la réapplique lors de l'analyse du répertoire, en laissant le site parqué.
 
-| Key        | TOML type | Meaning                                                       |
+| Clé        | Type TOML | Signification                                                 |
 | ---------- | --------- | ------------------------------------------------------------- |
-| `path`     | string    | The parked site's document-root path. **Required.**          |
-| `php`      | string    | Pinned PHP version. Omit to inherit the global default.       |
-| `secure`   | boolean   | Pinned HTTPS flag. Omit to inherit (off).                     |
-| `web_root` | string    | Pinned web root, relative to `path`. Omit to auto-detect.     |
-| `front_controller` | boolean | Pinned front-controller mode. Omit to auto-derive from detection. |
+| `path`     | chaîne    | Chemin de la racine de documents du site parqué. **Obligatoire.** |
+| `php`      | chaîne    | Version PHP fixée. Omettez-la pour hériter de la valeur globale par défaut. |
+| `secure`   | booléen   | Drapeau HTTPS fixé. Omettez-le pour hériter (désactivé).      |
+| `web_root` | chaîne    | Racine web fixée, relative à `path`. Omettez-la pour la détection automatique. |
+| `front_controller` | booléen | Mode contrôleur frontal fixé. Omettez-le pour le dériver automatiquement de la détection. |
 
-`php`, `secure`, `web_root`, and `front_controller` are all optional - omitting a key means "inherit" (or, for `web_root`/`front_controller`, "auto-derive on every scan"). An entry may pin one, several, or (uselessly) none. The serialiser skips omitted keys, so a partial override stays tidy on disk. Like `web_subpath` on a linked site, `web_root` must be a plain relative path inside the project (`WebRootEscapes` otherwise). Setting `web_root` is what `yerd root <parked-site> <path>` does; setting `front_controller` is what `yerd front-controller <parked-site> on|off` does.
+`php`, `secure`, `web_root` et `front_controller` sont tous facultatifs : omettre une clé signifie « hériter » (ou, pour `web_root`/`front_controller`, « dériver automatiquement à chaque analyse »). Une entrée peut en fixer une, plusieurs ou (inutilement) aucune. Le sérialiseur ignore les clés omises, si bien qu'une surcharge partielle reste propre sur disque. Comme `web_subpath` pour un site lié, `web_root` doit être un simple chemin relatif à l'intérieur du projet (sinon `WebRootEscapes`). Définir `web_root` est ce que fait `yerd root <parked-site> <path>` ; définir `front_controller` est ce que fait `yerd front-controller <parked-site> on|off`.
 
-`front_controller = true` funnels every request through the site-root `index.php` (the right behaviour for a single-front-controller framework such as Laravel or Symfony); `false` executes a named `.php` under the served root directly (classic multi-page PHP). When omitted, the mode is auto-derived: a framework served from a subdirectory (non-empty `web_root`/`web_subpath`) defaults to front-controller mode, while WordPress (any layout) and plain root-served sites default to direct execution. The same key is accepted inside a `[[linked]]` entry.
+`front_controller = true` fait passer chaque requête par l'`index.php` à la racine du site (le bon comportement pour un framework à contrôleur frontal unique comme Laravel ou Symfony) ; `false` exécute directement un `.php` nommé sous la racine servie (PHP multipage classique). En son absence, le mode est dérivé automatiquement : un framework servi depuis un sous-répertoire (`web_root`/`web_subpath` non vide) passe par défaut en mode contrôleur frontal, tandis que WordPress (quelle que soit l'organisation) et les sites simples servis depuis la racine passent par défaut en exécution directe. La même clé est acceptée dans une entrée `[[linked]]`.
 
-::: warning Direct execution exposes every `.php` in the served root
-With direct execution (the default for a plain root-served site), any real `.php` file under the served root is URL-executable - including a stray `phpinfo.php` or a leftover admin tool. If the site is exposed beyond loopback via a tunnel, those files are remotely reachable. Set `front_controller = true` (or point `web_root` at a clean public directory) to funnel everything through `index.php` instead.
+::: warning L'exécution directe expose chaque `.php` de la racine servie
+En exécution directe (le défaut pour un site simple servi depuis la racine), tout fichier `.php` réel sous la racine servie est exécutable par URL, y compris un `phpinfo.php` oublié ou un vieil outil d'administration. Si le site est exposé au-delà du loopback via un tunnel, ces fichiers sont accessibles à distance. Définissez `front_controller = true` (ou faites pointer `web_root` vers un répertoire public propre) pour faire tout passer par `index.php`.
 :::
 
 ```toml
@@ -362,27 +363,27 @@ path = "/Users/you/Sites/wiki"
 secure = false
 ```
 
-::: warning `path` must match byte-for-byte
-The `path` key is the parked site's document-root string, stored **byte-exact and never canonicalised** - it must match exactly the path the daemon's directory scan produces. Do not canonicalise, trim, or add a trailing slash by hand, or the override won't be applied. An empty `path` is rejected (`OverridePathEmpty`).
+::: warning `path` doit correspondre à l'octet près
+La clé `path` est la chaîne de la racine de documents du site parqué, stockée **à l'octet près et jamais canonicalisée** : elle doit correspondre exactement au chemin produit par l'analyse des répertoires du démon. Ne la canonicalisez pas, ne la tronquez pas et n'ajoutez pas de barre oblique finale à la main, sinon la surcharge ne sera pas appliquée. Un `path` vide est rejeté (`OverridePathEmpty`).
 :::
 
-### `[services.<id>]`
+### `[services.<id>]` {#services-id}
 
-Installed services, one table per engine, keyed by its `id`
-(`mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`, or `versitygw`). An unknown service id fails
-validation (`UnknownService`). See [Services & Databases](../guide/services).
+Services installés, une table par moteur, indexée par son `id`
+(`mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch` ou `versitygw`). Un id de service inconnu fait échouer
+la validation (`UnknownService`). Voir [Services et bases de données](../guide/services).
 
-| Key         | TOML type      | Meaning                                            | Default |
+| Clé         | Type TOML      | Signification                                      | Défaut  |
 | ----------- | -------------- | -------------------------------------------------- | ------- |
-| `version`   | string         | Installed version this engine is pinned to.        | unset   |
-| `port`      | integer (u16)  | Loopback port the engine listens on.               | unset   |
-| `enabled`   | boolean        | Record of the last start/stop intent (status only). | `true`  |
-| `overrides` | table          | Free-form engine config directives (see below).    | empty   |
+| `version`   | chaîne         | Version installée à laquelle ce moteur est fixé.   | non défini |
+| `port`      | entier (u16)   | Port loopback sur lequel écoute le moteur.         | non défini |
+| `enabled`   | booléen        | Trace de la dernière intention de démarrage/arrêt (statut uniquement). | `true`  |
+| `overrides` | table          | Directives de configuration libres du moteur (voir ci-dessous). | vide |
 
-`version` and `port` are omitted from the wire when unset; `enabled` always carries a value.
+`version` et `port` sont omis du format filaire quand ils ne sont pas définis ; `enabled` porte toujours une valeur.
 
-::: tip
-`enabled` no longer gates boot auto-start - the daemon auto-starts **every installed** engine regardless of this flag. A `stop` lasts only the current session; `uninstall` to keep an engine off. See [Services & Databases](../guide/services#auto-start-on-boot).
+::: tip Astuce
+`enabled` ne contrôle plus le démarrage automatique au lancement : le démon démarre automatiquement **chaque moteur installé**, quelle que soit la valeur de ce drapeau. Un `stop` ne dure que pour la session en cours ; utilisez `uninstall` pour qu'un moteur reste arrêté. Voir [Services et bases de données](../guide/services#auto-start-on-boot).
 :::
 
 ```toml
@@ -397,30 +398,30 @@ port = 6379
 enabled = true
 ```
 
-You normally manage these through the [`yerd service`](../reference/cli/services) commands rather than by hand.
+Vous les gérez normalement via les commandes [`yerd service`](../reference/cli/services) plutôt qu'à la main.
 
-`[services.<id>.overrides]` (schema v22) is a string-to-string map of **free-form
-directives for the engine's own config file**. On every start Yerd renders them
-into that service's `conf.d/10-yerd.<ext>` sidecar, which the Yerd-owned config
-includes *after* its own settings - so an override wins over Yerd's default for
-the same directive. Empty by default, and omitted from the file entirely when
-empty. Setting one never restarts anything: it reaches the engine on the next
-start/restart, exactly like `port`.
+`[services.<id>.overrides]` (schéma v22) est une table chaîne-vers-chaîne de **directives
+libres pour le propre fichier de configuration du moteur**. À chaque démarrage, Yerd les
+rend dans le fichier annexe `conf.d/10-yerd.<ext>` de ce service, que la configuration
+gérée par Yerd inclut *après* ses propres réglages : une surcharge l'emporte donc sur la
+valeur par défaut de Yerd pour la même directive. Vide par défaut, et entièrement omise
+du fichier quand elle est vide. En définir une ne redémarre jamais rien : elle atteint le
+moteur au prochain démarrage ou redémarrage, exactement comme `port`.
 
-Only the config-backed engines accept overrides - `mysql`, `mariadb`,
-`postgres`, and `redis`. Meilisearch, MongoDB and Reverb are argv/env driven, so
-they have no config file to override and keep none.
+Seuls les moteurs dotés d'un fichier de configuration acceptent des surcharges : `mysql`, `mariadb`,
+`postgres` et `redis`. Meilisearch, MongoDB et Reverb sont pilotés par argv/env ; ils
+n'ont donc aucun fichier de configuration à surcharger et n'en conservent aucune.
 
-Names must start with a letter or `_` and use only letters, digits, `.`, `_`,
-`-`. Values are ≤ 512 bytes with no control characters, `;`, or `#` (and, outside
-PostgreSQL, no quote characters - an unbalanced quote aborts the whole config
-load). Validation is **shape only**: whether the engine accepts a directive is
-the engine's business. Directives Yerd manages through typed paths are reserved -
-the port, the data directory, the socket, the pid file, logging, the
-MySQL/MariaDB bootstrap `init-file`, the loopback binding, and the engines' own
-`include` directives. Matching is case-insensitive in every dialect, and the
-MySQL family also folds `-` and `_`, so `Bind_Address` is refused just as
-`bind-address` is.
+Les noms doivent commencer par une lettre ou `_` et n'utiliser que des lettres, chiffres, `.`, `_`,
+`-`. Les valeurs font ≤ 512 octets, sans caractère de contrôle, `;` ni `#` (et, hors
+PostgreSQL, sans guillemets : un guillemet non apparié fait échouer tout le chargement de
+la configuration). La validation porte **uniquement sur la forme** : que le moteur accepte
+une directive relève du moteur. Les directives que Yerd gère via des chemins typés sont
+réservées : le port, le répertoire de données, le socket, le fichier pid, la journalisation,
+l'`init-file` d'amorçage de MySQL/MariaDB, l'écoute sur le loopback, et les directives
+`include` propres aux moteurs. La correspondance est insensible à la casse dans tous les
+dialectes, et la famille MySQL confond aussi `-` et `_` : `Bind_Address` est donc refusé
+tout comme `bind-address`.
 
 ```toml
 [services.mysql.overrides]
@@ -433,32 +434,34 @@ maxmemory = "256mb"
 maxmemory-policy = "allkeys-lru"
 ```
 
-::: tip This table loads leniently
-Like `[php.directives]`, a hand-edited invalid or reserved entry here never fails
-the load - it is silently dropped while its valid siblings survive, so a bad edit
-can't stop the daemon. An overrides table under a service that accepts none
-(`meilisearch`, `mongodb`, `versitygw`, `reverb:<site>`) is inert rather than fatal. Setting a value
-through the CLI or desktop app still validates strictly, and refuses a reserved
-directive with a hint naming the command that manages it.
+::: tip Cette table se charge avec tolérance
+Comme pour `[php.directives]`, une entrée invalide ou réservée éditée à la main ici ne fait
+jamais échouer le chargement : elle est écartée en silence tandis que ses voisines valides
+sont conservées, si bien qu'une mauvaise modification ne peut pas arrêter le démon. Une
+table de surcharges sous un service qui n'en accepte aucune
+(`meilisearch`, `mongodb`, `versitygw`, `reverb:<site>`) est inerte plutôt que fatale. Définir une valeur
+via la CLI ou l'application de bureau reste strictement validé, et refuse une directive
+réservée avec une indication nommant la commande qui la gère.
 :::
 
-Manage these with [`yerd service set` / `unset` / `overrides`](cli/services#configuration)
-or the desktop app's **Override settings** dialog. Hand edits that must survive
-untouched belong in the service's own `conf.d/50-local.<ext>` file rather than
-here - see [Service configuration overrides](../guide/services#service-configuration-overrides).
+Gérez-les avec [`yerd service set` / `unset` / `overrides`](cli/services#configuration)
+ou la boîte de dialogue **Surcharges de configuration** de l'application de bureau. Les
+modifications manuelles qui doivent rester intactes ont leur place dans le propre fichier
+`conf.d/50-local.<ext>` du service plutôt qu'ici ; voir
+[Surcharges de configuration des services](../guide/services#service-configuration-overrides).
 
-### `[mail]`
+### `[mail]` {#mail}
 
-The built-in mail-capture SMTP server - a Herd-style sink that accepts mail on a loopback port and stores it for inspection in the desktop app. **Capture is on by default.**
+Le serveur SMTP intégré de capture des e-mails : un collecteur à la manière de Herd qui accepte les e-mails sur un port loopback et les stocke pour les consulter dans l'application de bureau. **La capture est activée par défaut.**
 
-| Key       | TOML type     | Meaning                                                | Default |
+| Clé       | Type TOML     | Signification                                          | Défaut  |
 | --------- | ------------- | ------------------------------------------------------ | ------- |
-| `enabled` | boolean       | Whether the daemon starts the capture server on boot.  | `true`  |
-| `port`    | integer (u16) | Loopback port the capture server binds on `127.0.0.1`. | `2525`  |
+| `enabled` | booléen       | Indique si le démon démarre le serveur de capture au lancement. | `true`  |
+| `port`    | entier (u16)  | Port loopback sur lequel le serveur de capture écoute, sur `127.0.0.1`. | `2525`  |
 
-When enabled the daemon binds `port` on `127.0.0.1`; a busy port is non-fatal - the daemon logs and runs with capture not listening. Validation rejects `port = 0` (`MailPortZero`).
+Lorsqu'il est activé, le démon écoute sur `port` à l'adresse `127.0.0.1` ; un port occupé n'est pas bloquant : le démon le journalise et fonctionne sans que la capture écoute. La validation rejette `port = 0` (`MailPortZero`).
 
-Because the section's default (enabled, port `2525`) is the common case, the serialiser **omits `[mail]` entirely when it matches the default** - so a default file has no `[mail]` table at all. The table is written only once a value differs from the default.
+Comme la valeur par défaut de la section (activée, port `2525`) est le cas courant, le sérialiseur **omet entièrement `[mail]` lorsqu'elle correspond à la valeur par défaut** : un fichier par défaut n'a donc aucune table `[mail]`. La table n'est écrite qu'une fois qu'une valeur diffère de la valeur par défaut.
 
 ```toml
 [mail]
@@ -466,22 +469,22 @@ enabled = true
 port = 2525
 ```
 
-### `[dumps]`
+### `[dumps]` {#dumps}
 
-Extension telemetry settings shared by [Insights](../guide/laravel-dumps) and its Live feed. The dump server receives per-request telemetry frames from the `yerd-php-ext` extension; this section is the durable source of truth. **Enabled by default**: `enabled` is the global capture switch, and which sites are actually recorded is chosen per site in [`[insights]`](#insights).
+Réglages de télémétrie de l'extension partagés par [Insights](../guide/laravel-dumps) et son Flux en direct. Le serveur de dumps reçoit les trames de télémétrie par requête de l'extension `yerd-php-ext` ; cette section en est la source de vérité durable. **Activé par défaut** : `enabled` est l'interrupteur global de capture, et les sites réellement enregistrés se choisissent site par site dans [`[insights]`](#insights).
 
-| Key       | TOML type     | Meaning                                                              | Default |
+| Clé       | Type TOML     | Signification                                                       | Défaut  |
 | --------- | ------------- | ------------------------------------------------------------------- | ------- |
-| `enabled` | boolean       | Global extension-capture switch. When `false`, no site sends the extension trace parameters, so only request timing is recorded. | `true`  |
-| `port`    | integer (u16) | Loopback port the dump server listens on / the extension connects to. | `2304`  |
-| `persist` | boolean       | When `false`, the buffer is cleared on each new request (latest-request view); `true` accumulates across requests. | `false` |
-| `features`| table         | Per-feature capture toggles (see below).                            | empty   |
+| `enabled` | booléen       | Interrupteur global de capture de l'extension. À `false`, aucun site n'envoie les paramètres de trace de l'extension, seul le temps des requêtes est donc enregistré. | `true`  |
+| `port`    | entier (u16)  | Port loopback sur lequel écoute le serveur de dumps et auquel l'extension se connecte. | `2304`  |
+| `persist` | booléen       | À `false`, le tampon est vidé à chaque nouvelle requête (vue de la dernière requête) ; `true` accumule d'une requête à l'autre. | `false` |
+| `features`| table         | Interrupteurs de capture par fonctionnalité (voir ci-dessous).      | vide    |
 
-Validation rejects `port = 0` (`DumpsPortZero`).
+La validation rejette `port = 0` (`DumpsPortZero`).
 
-`[dumps.features]` is a map of feature name → bool. The keys are `dumps`, `queries`, `jobs`, `views`, `requests`, `logs`, `cache`, and `http`. **An absent key means "on"** (except `http`, which defaults off), so the table only needs entries for features you have changed. An empty map is omitted from the file, and so is the whole `[dumps]` table when it matches the default (enabled, port `2304`, no overrides).
+`[dumps.features]` est une table nom de fonctionnalité → booléen. Les clés sont `dumps`, `queries`, `jobs`, `views`, `requests`, `logs`, `cache` et `http`. **Une clé absente signifie « activé »** (sauf `http`, désactivé par défaut) ; la table n'a donc besoin d'entrées que pour les fonctionnalités que vous avez modifiées. Une table vide est omise du fichier, tout comme l'ensemble de la table `[dumps]` lorsqu'elle correspond à la valeur par défaut (activée, port `2304`, aucune modification).
 
-The daemon still writes a runtime `{state}/dumps/state.json` mirror for older extensions, but its `enabled` is always `false`: a current extension takes its instructions per request from the proxy, and an older one stays inert rather than capturing every site.
+Le démon écrit toujours un miroir d'exécution `{state}/dumps/state.json` pour les anciennes extensions, mais son `enabled` vaut toujours `false` : une extension actuelle reçoit ses instructions du proxy à chaque requête, et une ancienne reste inerte au lieu de capturer tous les sites.
 
 ```toml
 [dumps]
@@ -493,19 +496,19 @@ persist = false
 queries = false   # absent keys default to on; only the off ones need listing
 ```
 
-### `[tunnel]`
+### `[tunnel]` {#tunnel}
 
-Persisted state for [sharing sites](../guide/sharing): Cloudflare named tunnels, share passwords and the [tunnel providers](../guide/sharing#tunnel-providers). Everything is **empty or default by default** - the whole `[tunnel]` table is omitted from the file until you create a named tunnel, expose a site, set a share password, pick a default provider or configure ngrok. Quick-tunnel state is never persisted (it lives only in the running daemon).
+État persistant du [partage de sites](../guide/sharing) : tunnels nommés Cloudflare, mots de passe de partage et [fournisseurs de tunnel](../guide/sharing#tunnel-providers). Tout est **vide ou à sa valeur par défaut au départ** : l'ensemble de la table `[tunnel]` est omis du fichier jusqu'à ce que vous créiez un tunnel nommé, exposiez un site, définissiez un mot de passe de partage, choisissiez un fournisseur par défaut ou configuriez ngrok. L'état des tunnels rapides n'est jamais conservé (il ne vit que dans le démon en cours d'exécution).
 
-| Key / sub-table  | Shape                     | Meaning                                                        |
+| Clé / sous-table | Forme                     | Signification                                                 |
 | ---------------- | ------------------------- | ------------------------------------------------------------- |
-| `default_provider` | `cloudflare` \| `ngrok` \| `zrok` | The provider new shares use. Default `cloudflare` (omitted from the file while it is). |
-| `[tunnel.named]` | map `name → uuid`         | The named tunnels created on your Cloudflare account.         |
-| `[tunnel.sites]` | map `site → hostname`     | Per-site public hostnames exposed through the named tunnel.   |
-| `[tunnel.passwords]` | map `site → password` | Per-site share passwords (HTTP basic auth, any username) for every tunnel kind. |
-| `[tunnel.ngrok]` | `authtoken`, `domain` (both optional strings) | The ngrok agent authtoken and an optional static domain as a bare hostname (`name.ngrok-free.app`). |
+| `default_provider` | `cloudflare` \| `ngrok` \| `zrok` | Le fournisseur utilisé par les nouveaux partages. Par défaut `cloudflare` (omis du fichier tant que c'est le cas). |
+| `[tunnel.named]` | table `name → uuid`       | Les tunnels nommés créés sur votre compte Cloudflare.         |
+| `[tunnel.sites]` | table `site → hostname`   | Noms d'hôte publics par site exposés via le tunnel nommé.     |
+| `[tunnel.passwords]` | table `site → password` | Mots de passe de partage par site (authentification HTTP basic, nom d'utilisateur quelconque) pour tous les types de tunnel. |
+| `[tunnel.ngrok]` | `authtoken`, `domain` (deux chaînes facultatives) | L'authtoken de l'agent ngrok et un domaine statique facultatif, sous forme de nom d'hôte nu (`name.ngrok-free.app`). |
 
-Validation rejects empty keys/values (`TunnelEntryEmpty`), a `[tunnel.sites]` hostname that isn't a plausible DNS name (`TunnelHostnameInvalid`), any key or UUID containing path- or YAML-unsafe characters (`TunnelKeyInvalid`), and a password that is empty, longer than 128 bytes, or contains a control character (`TunnelPasswordInvalid`). Passwords are stored as plain text in the `0600` config file and are never returned over IPC; set them with `yerd tunnel password` rather than by hand. A `[tunnel.ngrok]` authtoken must be 1-256 visible ASCII characters with no whitespace and not starting with `-` (`TunnelNgrokAuthtokenInvalid`), and its domain must be a plausible DNS name (`TunnelNgrokDomainInvalid`). The authtoken is plain text in the `0600` config file and only ever returned masked over IPC; set it with `yerd tunnel ngrok token` rather than by hand. The zrok account token is not stored here: zrok keeps it in its own environment under the data directory. The account certificate and per-tunnel credentials are **not** stored here - they live in a daemon-owned `0700` directory, never in the config file.
+La validation rejette les clés ou valeurs vides (`TunnelEntryEmpty`), un nom d'hôte `[tunnel.sites]` qui n'est pas un nom DNS plausible (`TunnelHostnameInvalid`), toute clé ou UUID contenant des caractères dangereux pour un chemin ou du YAML (`TunnelKeyInvalid`), et un mot de passe vide, de plus de 128 octets ou contenant un caractère de contrôle (`TunnelPasswordInvalid`). Les mots de passe sont stockés en clair dans le fichier de configuration `0600` et ne sont jamais renvoyés via l'IPC ; définissez-les avec `yerd tunnel password` plutôt qu'à la main. Un authtoken `[tunnel.ngrok]` doit compter de 1 à 256 caractères ASCII visibles, sans espace et sans commencer par `-` (`TunnelNgrokAuthtokenInvalid`), et son domaine doit être un nom DNS plausible (`TunnelNgrokDomainInvalid`). L'authtoken est en clair dans le fichier de configuration `0600` et n'est jamais renvoyé que masqué via l'IPC ; définissez-le avec `yerd tunnel ngrok token` plutôt qu'à la main. Le jeton de compte zrok n'est pas stocké ici : zrok le conserve dans son propre environnement sous le répertoire de données. Le certificat du compte et les identifiants de chaque tunnel ne sont **pas** stockés ici : ils se trouvent dans un répertoire `0700` appartenant au démon, jamais dans le fichier de configuration.
 
 ```toml
 [tunnel]
@@ -525,20 +528,20 @@ authtoken = "2fXk..."
 domain = "demo.ngrok-free.app"
 ```
 
-While at least one `[tunnel.sites]` entry exists (and you are logged in with a tunnel created), the daemon starts the named tunnel on every launch. Clearing the last hostname stops it and keeps it off across restarts.
+Tant qu'au moins une entrée `[tunnel.sites]` existe (et que vous êtes connecté avec un tunnel créé), le démon démarre le tunnel nommé à chaque lancement. Supprimer le dernier nom d'hôte l'arrête et le maintient arrêté d'un redémarrage à l'autre.
 
-### `[groups]`
+### `[groups]` {#groups}
 
-User-defined site groups for the desktop app's Sites view. Purely an organisational overlay - groups do not affect routing. Both fields are **empty by default**, so the whole `[groups]` table is omitted from the file until you create a group.
+Groupes de sites définis par l'utilisateur pour la vue Sites de l'application de bureau. Il s'agit uniquement d'une couche d'organisation : les groupes n'affectent pas le routage. Les deux champs sont **vides par défaut** ; l'ensemble de la table `[groups]` est donc omis du fichier jusqu'à ce que vous créiez un groupe.
 
-| Key       | TOML type        | Meaning                                                        |
-| --------- | ----------------- | --------------------------------------------------------------- |
-| `order`   | array of strings  | Group display names, in display order.                        |
-| `members` | table (`site → group`) | Per-site group membership, keyed by site name.           |
+| Clé       | Type TOML          | Signification                                                 |
+| --------- | ------------------ | ------------------------------------------------------------- |
+| `order`   | tableau de chaînes | Noms d'affichage des groupes, dans l'ordre d'affichage.       |
+| `members` | table (`site → group`) | Appartenance de chaque site à un groupe, indexée par nom de site. |
 
-Membership is keyed by **site name**, not document-root, so a group applies to parked and linked sites alike without touching either site's own record. A site absent from `members` is ungrouped: the GUI lists it in its parked folder's section, or under Linked. `Unallocated` is still reserved as a group name.
+L'appartenance est indexée par **nom de site**, pas par racine de documents : un groupe s'applique donc aussi bien aux sites parqués qu'aux sites liés, sans toucher à leur propre enregistrement. Un site absent de `members` n'appartient à aucun groupe : la GUI l'affiche dans la section de son dossier parqué, ou sous Liés. `Unallocated` reste réservé comme nom de groupe.
 
-Validation rules (enforced by `Config::validate`): every name in `order` must be non-empty (`GroupNameEmpty`) and unique, ASCII-case-insensitively (`GroupDuplicate`); the name `Unallocated` is reserved in any casing and rejected (`GroupNameReserved`); and every `members` value must reference a group present in `order`, also folding case (`GroupMemberDangling`). Whether a keyed site still exists is not checked - parked sites are discovered from disk on each scan and have no config record to check against.
+Règles de validation (appliquées par `Config::validate`) : chaque nom de `order` doit être non vide (`GroupNameEmpty`) et unique, sans tenir compte de la casse ASCII (`GroupDuplicate`) ; le nom `Unallocated` est réservé quelle que soit sa casse et rejeté (`GroupNameReserved`) ; et chaque valeur de `members` doit désigner un groupe présent dans `order`, là aussi sans tenir compte de la casse (`GroupMemberDangling`). L'existence d'un site indexé n'est pas vérifiée : les sites parqués sont découverts sur le disque à chaque analyse et n'ont aucun enregistrement de configuration à comparer.
 
 ```toml
 [groups]
@@ -548,34 +551,34 @@ order = ["Blog", "Shop"]
 api = "Blog"
 ```
 
-### `[favourites]`
+### `[favourites]` {#favourites}
 
-Sites starred in the desktop app. Purely an organisational overlay - favourites do not affect routing. **Empty by default**, so the whole `[favourites]` table is omitted from the file until you star a site.
+Sites marqués d'une étoile dans l'application de bureau. Il s'agit uniquement d'une couche d'organisation : les favoris n'affectent pas le routage. **Vide par défaut** ; l'ensemble de la table `[favourites]` est donc omis du fichier jusqu'à ce que vous marquiez un site d'une étoile.
 
-| Key     | TOML type        | Meaning                                         |
-| ------- | ---------------- | ----------------------------------------------- |
-| `sites` | array of strings | Lowercased names of the favourite sites.        |
+| Clé     | Type TOML          | Signification                                   |
+| ------- | ------------------ | ----------------------------------------------- |
+| `sites` | tableau de chaînes | Noms en minuscules des sites favoris.           |
 
-Like `[groups]` membership, entries are keyed by **site name** and are not checked against live sites, so a favourite for a site that has since been unlinked or unparked is simply ignored.
+Comme pour l'appartenance aux `[groups]`, les entrées sont indexées par **nom de site** et ne sont pas comparées aux sites existants : un favori pour un site délié ou déparqué depuis est simplement ignoré.
 
 ```toml
 [favourites]
 sites = ["blog"]
 ```
 
-### `[added]`
+### `[added]` {#added}
 
-When each site was added to Yerd, as Unix seconds. The desktop app's Overview uses it for the **Recently added** list; it does not affect routing. The daemon maintains it, so you never need to edit it: linking or creating a site records the time (linking a parked folder keeps its parked time), and a parked site is recorded the first time a scan finds it. **Empty by default**, so the whole `[added]` table is omitted from the file until something is recorded.
+Date d'ajout de chaque site à Yerd, en secondes Unix. L'Aperçu de l'application de bureau l'utilise pour la liste **Ajoutés récemment** ; elle n'affecte pas le routage. Le démon la maintient, vous n'avez donc jamais besoin de la modifier : lier ou créer un site enregistre l'heure (lier un dossier parqué conserve son heure de parcage), et un site parqué est enregistré la première fois qu'une analyse le trouve. **Vide par défaut** ; l'ensemble de la table `[added]` est donc omis du fichier jusqu'à ce que quelque chose soit enregistré.
 
-| Key                | TOML type                     | Meaning                                                                 |
+| Clé                | Type TOML                     | Signification                                                           |
 | ------------------ | ----------------------------- | ----------------------------------------------------------------------- |
-| `baseline_pending` | array of strings              | Parked roots whose existing sites are still to be recorded as undated. Set by the v33 → v34 migration; a root leaves once a scan finds a site under it. Omitted when empty. |
-| `[added.linked]`   | table (`name → seconds`)      | Added times for **linked** sites, keyed by site name.                   |
-| `[added.parked]`   | table (`docroot → seconds`)   | First-seen times for **parked** sites, keyed by byte-exact document root. |
+| `baseline_pending` | tableau de chaînes            | Racines parquées dont les sites existants doivent encore être enregistrés comme non datés. Définie par la migration v33 → v34 ; une racine en sort dès qu'une analyse trouve un site en dessous. Omise quand elle est vide. |
+| `[added.linked]`   | table (`name → seconds`)      | Dates d'ajout des sites **liés**, indexées par nom de site.             |
+| `[added.parked]`   | table (`docroot → seconds`)   | Dates de première détection des sites **parqués**, indexées par racine de documents exacte à l'octet près. |
 
-A value of `0` means the site existed before Yerd recorded added times. It is shown as undated, and keeping the entry stops the site being stamped later. Upgrading to v34 records every parked site that is already served as `0`, so existing projects don't flood the Recently added list; existing linked sites simply have no entry.
+Une valeur de `0` signifie que le site existait avant que Yerd n'enregistre les dates d'ajout. Il est affiché comme non daté, et conserver l'entrée empêche que le site soit horodaté plus tard. La mise à jour vers v34 enregistre à `0` chaque site parqué déjà servi, afin que les projets existants n'inondent pas la liste Ajoutés récemment ; les sites liés existants n'ont simplement pas d'entrée.
 
-Like `[domains]`, parked sites are keyed by document root, so renaming a folder gives the site a fresh time. An entry is dropped when its site is unlinked or no longer served, except while its parked folder is missing (an unmounted drive), so the time survives until it comes back. Unlinking a site that sits inside a parked folder carries its time over to the parked entry.
+Comme pour `[domains]`, les sites parqués sont indexés par racine de documents : renommer un dossier donne donc une nouvelle date au site. Une entrée est supprimée quand son site est délié ou n'est plus servi, sauf tant que son dossier parqué est absent (un disque démonté), afin que la date survive jusqu'à son retour. Délier un site situé dans un dossier parqué reporte sa date sur l'entrée parquée.
 
 ```toml
 [added.linked]
@@ -585,25 +588,25 @@ blog = 1764100000
 "/Users/you/Sites/api" = 0
 ```
 
-### `[insights]`
+### `[insights]` {#insights}
 
-[Insights](../guide/laravel-dumps) settings. **Empty by default**: the whole table is omitted until a site starts recording or a threshold changes, and `[insights.thresholds]` is omitted while every threshold is at its default.
+Réglages d'[Insights](../guide/laravel-dumps). **Vide par défaut** : l'ensemble de la table est omis jusqu'à ce qu'un site commence à enregistrer ou qu'un seuil change, et `[insights.thresholds]` est omise tant que chaque seuil est à sa valeur par défaut.
 
-| Key     | TOML type        | Meaning                                                    |
-| ------- | ---------------- | ---------------------------------------------------------- |
-| `sites` | array of strings | Lowercased names of the sites with Insights recording on. Like `[favourites]`, entries are keyed by site name and not checked against live sites. Omitted when empty. |
+| Clé     | Type TOML          | Signification                                              |
+| ------- | ------------------ | ---------------------------------------------------------- |
+| `sites` | tableau de chaînes | Noms en minuscules des sites dont l'enregistrement Insights est activé. Comme pour `[favourites]`, les entrées sont indexées par nom de site et ne sont pas comparées aux sites existants. Omise quand elle est vide. |
 
-`[insights.thresholds]` tunes issue detection. Each key defaults independently, and a change applies to requests recorded afterwards.
+`[insights.thresholds]` règle la détection des problèmes. Chaque clé a sa propre valeur par défaut, et un changement s'applique aux requêtes enregistrées ensuite.
 
-| Key               | TOML type     | Meaning                                                              | Default |
+| Clé               | Type TOML     | Signification                                                       | Défaut  |
 | ----------------- | ------------- | ------------------------------------------------------------------- | ------- |
-| `n_plus_one_min`  | integer (u32) | Repeats of one query shape from one call site that count as an N+1. | `5`     |
-| `duplicate_min`   | integer (u32) | Identical queries (same SQL and bindings) that count as a duplicate. | `2`     |
-| `slow_query_ms`   | integer (u32) | A query slower than this many milliseconds is slow.                  | `100`   |
-| `large_read_rows` | integer (u32) | A read without `LIMIT` returning at least this many rows is a large read. | `1000` |
-| `max_queries`     | integer (u32) | A request running more than this many queries is flagged.           | `50`    |
+| `n_plus_one_min`  | entier (u32)  | Nombre de répétitions d'une même forme de requête depuis un même point d'appel comptant comme un N+1. | `5` |
+| `duplicate_min`   | entier (u32)  | Nombre de requêtes identiques (même SQL et mêmes liaisons) comptant comme un doublon. | `2` |
+| `slow_query_ms`   | entier (u32)  | Une requête plus lente que ce nombre de millisecondes est lente.     | `100`   |
+| `large_read_rows` | entier (u32)  | Une lecture sans `LIMIT` renvoyant au moins ce nombre de lignes est une lecture volumineuse. | `1000` |
+| `max_queries`     | entier (u32)  | Une requête HTTP exécutant plus de ce nombre de requêtes SQL est signalée. | `50` |
 
-Validation rejects a threshold of `0`, and a `duplicate_min` below `2` (`InsightsThresholdInvalid`).
+La validation rejette un seuil de `0`, ainsi qu'un `duplicate_min` inférieur à `2` (`InsightsThresholdInvalid`).
 
 ```toml
 [insights]
@@ -617,31 +620,31 @@ large_read_rows = 1000
 max_queries = 50
 ```
 
-### `[domains]`
+### `[domains]` {#domains}
 
-Domain customization for a site **or a whole-host proxy**: the primary (canonical) domain plus any additional aliases, subdomains, and wildcards it answers for. **Empty by default** - the whole `[domains]` table is omitted until you customise something with [`yerd domain`](./cli/domains). An uncustomised site or proxy answers only its default apex `<name>.<tld>`; subdomains do **not** resolve implicitly.
+Personnalisation des domaines d'un site **ou d'un proxy d'hôte complet** : le domaine principal (canonique) et les éventuels alias, sous-domaines et jokers supplémentaires auxquels il répond. **Vide par défaut** : l'ensemble de la table `[domains]` est omis jusqu'à ce que vous personnalisiez quelque chose avec [`yerd domain`](./cli/domains). Un site ou un proxy non personnalisé ne répond qu'à son apex par défaut `<name>.<tld>` ; les sous-domaines ne se résolvent **pas** implicitement.
 
-The table is split by claimant class, the first two mirroring `[[overrides]]`:
+La table est répartie par catégorie de demandeur, les deux premières reflétant `[[overrides]]` :
 
-| Key                | TOML type                 | Meaning                                                         |
+| Clé                | Type TOML                 | Signification                                                   |
 | ------------------ | ------------------------- | --------------------------------------------------------------- |
-| `[domains.linked]` | table (`name → delta`)    | Deltas for **linked** sites, keyed by site name.                |
-| `[domains.parked]` | table (`docroot → delta`) | Deltas for **parked** sites, keyed by byte-exact document-root. |
-| `[domains.proxy]`  | table (`name → delta`)    | Deltas for **whole-host proxies**, keyed by proxy name.         |
+| `[domains.linked]` | table (`name → delta`)    | Deltas des sites **liés**, indexés par nom de site.             |
+| `[domains.parked]` | table (`docroot → delta`) | Deltas des sites **parqués**, indexés par racine de documents exacte à l'octet près. |
+| `[domains.proxy]`  | table (`name → delta`)    | Deltas des **proxys d'hôte complet**, indexés par nom de proxy. |
 
-Keying linked by name and parked by document-root matches `[[overrides]]`, so routing survives a directory rename and a parked site keeps its domains without a config record of its own.
+Indexer les sites liés par nom et les sites parqués par racine de documents correspond à `[[overrides]]` : le routage survit ainsi au renommage d'un répertoire, et un site parqué conserve ses domaines sans enregistrement de configuration propre.
 
-Each entry is a **delta** over the default apex, with three optional fields:
+Chaque entrée est un **delta** par rapport à l'apex par défaut, avec trois champs facultatifs :
 
-| Field        | TOML type        | Meaning                                                              |
-| ------------ | ---------------- | -------------------------------------------------------------------- |
-| `added`      | array of strings | Extra domains the site answers for (exact or single-label wildcard). |
-| `suppressed` | array of strings | Default domains to drop (only ever the apex).                        |
-| `primary`    | string           | The canonical domain (must be exact, never a wildcard).              |
+| Champ        | Type TOML          | Signification                                                        |
+| ------------ | ------------------ | -------------------------------------------------------------------- |
+| `added`      | tableau de chaînes | Domaines supplémentaires auxquels le site répond (exacts ou joker à un seul label). |
+| `suppressed` | tableau de chaînes | Domaines par défaut à retirer (uniquement l'apex).                   |
+| `primary`    | chaîne             | Le domaine canonique (doit être exact, jamais un joker).             |
 
-Values are stored as **sub-parts** - the part left of the TLD, exactly as the router matches - not full FQDNs. Under TLD `test`, `corp.test` is stored as `corp`, `*.blog.test` as `*.blog`, and the apex `blog.test` as `blog`. A leftmost `*` is a single-label wildcard (`*.blog` matches `api.blog.test`, never `x.api.blog.test`).
+Les valeurs sont stockées sous forme de **sous-parties** (la partie à gauche du TLD, exactement comme le routeur les compare), pas de FQDN complets. Avec le TLD `test`, `corp.test` est stocké comme `corp`, `*.blog.test` comme `*.blog`, et l'apex `blog.test` comme `blog`. Un `*` le plus à gauche est un joker à un seul label (`*.blog` correspond à `api.blog.test`, jamais à `x.api.blog.test`).
 
-`Config::validate` enforces only structural rules (no duplicate `added`; `added` and `suppressed` disjoint; `primary` not a wildcard). TLD membership, cross-site uniqueness, and "keep at least one exact domain" are enforced by the daemon, which alone can see parked sites on disk.
+`Config::validate` n'applique que des règles structurelles (aucun doublon dans `added` ; `added` et `suppressed` disjoints ; `primary` n'est pas un joker). L'appartenance au TLD, l'unicité entre sites et la règle « garder au moins un domaine exact » sont appliquées par le démon, seul à voir les sites parqués sur le disque.
 
 ```toml
 [domains.linked.blog]
@@ -653,18 +656,18 @@ primary = "corp"
 added = ["shop-staging"]
 ```
 
-### `[[proxies]]`
+### `[[proxies]]` {#proxies}
 
-Whole-host reverse proxies - a `<name>.<tld>` host forwarded wholesale to a
-running service, with no PHP or document root. **Empty by default** (the array
-is omitted from the file) until you add one with [`yerd proxy`](./cli/proxies).
-Order is preserved on round-trip.
+Proxys inverses d'hôte complet : un hôte `<name>.<tld>` transféré en totalité vers un
+service en cours d'exécution, sans PHP ni racine de documents. **Vide par défaut** (le
+tableau est omis du fichier) jusqu'à ce que vous en ajoutiez un avec [`yerd proxy`](./cli/proxies).
+L'ordre est préservé à l'aller-retour.
 
-| Field    | TOML type | Meaning                                                         |
+| Champ    | Type TOML | Signification                                                   |
 | -------- | --------- | --------------------------------------------------------------- |
-| `name`   | string    | One or more dot-separated DNS labels (`reverb`, `api.account`). `<name>.<tld>` is its **default** domain; [`[domains.proxy]`](#domains) can add more and, once another exact domain exists, replace or suppress the default. |
-| `target` | string    | The upstream URL, `http://host:port` or `https://host:port`.    |
-| `secure` | bool      | Whether the proxy is served over HTTPS (toggled by `yerd secure`). |
+| `name`   | chaîne    | Un ou plusieurs labels DNS séparés par des points (`reverb`, `api.account`). `<name>.<tld>` est son domaine **par défaut** ; [`[domains.proxy]`](#domains) peut en ajouter d'autres et, dès qu'un autre domaine exact existe, remplacer ou supprimer le domaine par défaut. |
+| `target` | chaîne    | L'URL cible, `http://host:port` ou `https://host:port`.         |
+| `secure` | bool      | Indique si le proxy est servi en HTTPS (basculé par `yerd secure`). |
 
 ```toml
 [[proxies]]
@@ -673,21 +676,22 @@ target = "http://127.0.0.1:8080"
 secure = true
 ```
 
-### `[proxy_rules]`
+### `[proxy_rules]` {#proxy-rules}
 
-Per-site path-prefix proxy rules - a path on an existing site forwarded to a
-service while every other path is served by PHP. **Empty by default** (the whole
-table is omitted) until you add a rule. Split by site class exactly like
-`[domains]`: linked rules key by site name, parked rules by byte-exact
-document-root, so routing survives a directory rename.
+Règles de proxy par préfixe de chemin, par site : un chemin d'un site existant est
+transféré vers un service tandis que tous les autres chemins sont servis par PHP.
+**Vide par défaut** (l'ensemble de la table est omis) jusqu'à ce que vous ajoutiez une
+règle. Répartie par catégorie de site exactement comme `[domains]` : les règles des
+sites liés sont indexées par nom de site, celles des sites parqués par racine de
+documents exacte à l'octet près, afin que le routage survive au renommage d'un répertoire.
 
-| Key                    | TOML type                       | Meaning                                       |
+| Clé                    | Type TOML                       | Signification                                 |
 | ---------------------- | ------------------------------- | --------------------------------------------- |
-| `[proxy_rules.linked]` | table (`name → array of rules`) | Rules for **linked** sites, keyed by name.    |
-| `[proxy_rules.parked]` | table (`docroot → array`)       | Rules for **parked** sites, keyed by docroot. |
+| `[proxy_rules.linked]` | table (`name → array of rules`) | Règles des sites **liés**, indexées par nom.  |
+| `[proxy_rules.parked]` | table (`docroot → array`)       | Règles des sites **parqués**, indexées par racine de documents. |
 
-Each rule is a `{ prefix, target }` table. Removing a site's last rule drops its
-key entirely, so the file round-trips byte-identically.
+Chaque règle est une table `{ prefix, target }`. Supprimer la dernière règle d'un site
+retire entièrement sa clé, si bien que le fichier fait l'aller-retour à l'identique, octet pour octet.
 
 ```toml
 [[proxy_rules.linked.myapp]]
@@ -695,29 +699,31 @@ prefix = "/app"
 target = "http://127.0.0.1:8080"
 ```
 
-`Config::validate` enforces the structural rules it can see (proxy names unique
-among proxies and against linked sites; a site's rule prefixes unique; no target
-pointing at a `.<tld>` host). Collisions with parked sites and the
-loopback-on-own-port loop guard are enforced by the daemon, which alone knows
-the actively bound ports and sees parked sites on disk.
+`Config::validate` applique les règles structurelles qu'il peut voir (noms de proxy
+uniques entre proxys et par rapport aux sites liés ; préfixes de règles d'un site
+uniques ; aucune cible pointant vers un hôte `.<tld>`). Les collisions avec les sites
+parqués et la protection contre les boucles vers ses propres ports en loopback sont
+appliquées par le démon, seul à connaître les ports effectivement ouverts et à voir
+les sites parqués sur le disque.
 
-### `[route_rules]`
+### `[route_rules]` {#route-rules}
 
-Per-site path-prefix **routing** rules (schema v21) - URIs under a prefix that
-match no real file are handled by a target *inside the site*. **Empty by
-default** (the whole table is omitted) until you add a rule. Split by site class
-exactly like `[proxy_rules]` and `[domains]`: linked rules key by site name,
-parked rules by byte-exact document-root, so routing survives a directory
-rename.
+Règles de **routage** par préfixe de chemin, par site (schéma v21) : les URI sous un
+préfixe qui ne correspondent à aucun fichier réel sont traitées par une cible *à
+l'intérieur du site*. **Vide par défaut** (l'ensemble de la table est omis) jusqu'à ce
+que vous ajoutiez une règle. Répartie par catégorie de site exactement comme
+`[proxy_rules]` et `[domains]` : les règles des sites liés sont indexées par nom de site,
+celles des sites parqués par racine de documents exacte à l'octet près, afin que le
+routage survive au renommage d'un répertoire.
 
-| Key                    | TOML type                       | Meaning                                       |
+| Clé                    | Type TOML                       | Signification                                 |
 | ---------------------- | ------------------------------- | --------------------------------------------- |
-| `[route_rules.linked]` | table (`name → array of rules`) | Rules for **linked** sites, keyed by name.    |
-| `[route_rules.parked]` | table (`docroot → array`)       | Rules for **parked** sites, keyed by docroot. |
+| `[route_rules.linked]` | table (`name → array of rules`) | Règles des sites **liés**, indexées par nom.  |
+| `[route_rules.parked]` | table (`docroot → array`)       | Règles des sites **parqués**, indexées par racine de documents. |
 
-Each rule is a `{ prefix, target }` table, where `target` is a path **relative to
-the site's served root**. Removing a site's last rule drops its key entirely, so
-the file round-trips byte-identically.
+Chaque règle est une table `{ prefix, target }`, où `target` est un chemin **relatif à
+la racine servie du site**. Supprimer la dernière règle d'un site retire entièrement sa
+clé, si bien que le fichier fait l'aller-retour à l'identique, octet pour octet.
 
 ```toml
 # A legacy portal with a nested Yii/CodeIgniter API at /api
@@ -731,41 +737,43 @@ prefix = "/"
 target = "index.html"
 ```
 
-A rule applies only when the request matched no real file - exactly nginx's
-`try_files $uri $uri/ <target>`. A `.php` target runs as a nested front
-controller and accepts every HTTP method; anything else is served as a static
-document and answers only `GET`/`HEAD`. The `target` is validated as a **safe
-relative path** at load, so a hand-edited absolute path or one containing `..` is
-a hard parse error rather than a silent security hole.
+Une règle ne s'applique que lorsque la requête ne correspond à aucun fichier réel,
+exactement comme le `try_files $uri $uri/ <target>` de nginx. Une cible `.php` s'exécute
+comme contrôleur frontal imbriqué et accepte toutes les méthodes HTTP ; toute autre cible
+est servie comme document statique et ne répond qu'à `GET`/`HEAD`. La `target` est
+validée comme **chemin relatif sûr** au chargement : un chemin absolu ou contenant `..`
+édité à la main est donc une erreur d'analyse bloquante plutôt qu'une faille de sécurité silencieuse.
 
-::: warning Not the same as `[proxy_rules]`
-A proxy rule forwards to a separate running HTTP service; a routing rule resolves
-to a file inside the site's own tree. When a site has both on the same prefix,
-the proxy rule wins - it intercepts before PHP resolution runs at all.
+::: warning Différent de `[proxy_rules]`
+Une règle de proxy transfère vers un service HTTP distinct en cours d'exécution ; une
+règle de routage se résout vers un fichier dans l'arborescence propre du site. Quand un
+site a les deux sur le même préfixe, la règle de proxy l'emporte : elle intercepte la
+requête avant même que la résolution PHP ne s'exécute.
 :::
 
-Manage these with [`yerd route`](cli/routes), or **Routing rules…** in the
-desktop app's site inspector. A site whose web root holds an `index.html`
-and no `index.php` gets SPA routing automatically, with no rule stored here.
+Gérez-les avec [`yerd route`](cli/routes), ou **Règles de routage…** dans l'inspecteur
+de site de l'application de bureau. Un site dont la racine web contient un `index.html`
+et aucun `index.php` obtient automatiquement le routage SPA, sans qu'aucune règle ne soit stockée ici.
 
-### `[response_headers]`
+### `[response_headers]` {#response-headers}
 
-Per-site custom **response headers** (schema v25) and per-proxy ones (schema
-v33) - each one is added to every response Yerd produces for the site or
-whole-host proxy, replacing any same-named header. **Empty by default** (the
-whole table is omitted) until you set a header. Site headers are split by site
-class exactly like `[route_rules]`: linked headers key by site name, parked
-headers by byte-exact document-root. Proxy headers key by proxy name.
+**En-têtes de réponse** personnalisés par site (schéma v25) et par proxy (schéma
+v33) : chacun est ajouté à chaque réponse que Yerd produit pour le site ou le proxy
+d'hôte complet, en remplaçant tout en-tête de même nom. **Vide par défaut** (l'ensemble
+de la table est omis) jusqu'à ce que vous définissiez un en-tête. Les en-têtes des sites
+sont répartis par catégorie de site exactement comme `[route_rules]` : ceux des sites liés
+sont indexés par nom de site, ceux des sites parqués par racine de documents exacte à
+l'octet près. Les en-têtes des proxys sont indexés par nom de proxy.
 
-| Key                         | TOML type                         | Meaning                                         |
+| Clé                         | Type TOML                         | Signification                                   |
 | --------------------------- | --------------------------------- | ----------------------------------------------- |
-| `[response_headers.linked]` | table (`name → array of headers`) | Headers for **linked** sites, keyed by name.    |
-| `[response_headers.parked]` | table (`docroot → array`)         | Headers for **parked** sites, keyed by docroot. |
-| `[response_headers.proxy]`  | table (`name → array of headers`) | Headers for **whole-host proxies**, keyed by proxy name. |
+| `[response_headers.linked]` | table (`name → array of headers`) | En-têtes des sites **liés**, indexés par nom.   |
+| `[response_headers.parked]` | table (`docroot → array`)         | En-têtes des sites **parqués**, indexés par racine de documents. |
+| `[response_headers.proxy]`  | table (`name → array of headers`) | En-têtes des **proxys d'hôte complet**, indexés par nom de proxy. |
 
-Each header is a `{ name, value }` table, kept in the order it was set. Removing
-a site's last header drops its key entirely, so the file round-trips
-byte-identically.
+Chaque en-tête est une table `{ name, value }`, conservée dans l'ordre de définition.
+Supprimer le dernier en-tête d'un site retire entièrement sa clé, si bien que le fichier
+fait l'aller-retour à l'identique, octet pour octet.
 
 ```toml
 # CORS for a frontend on app.test calling the api site
@@ -774,30 +782,30 @@ name = "Access-Control-Allow-Origin"
 value = "https://app.test"
 ```
 
-Every entry is validated at load: the name must be a valid HTTP header name and
-not one Yerd manages (`Connection`, `Keep-Alive`, `Transfer-Encoding`,
-`Upgrade`, `TE`, `Trailer`, `Content-Length`, `Host`, or any `Proxy-*`), and the
-value must be non-empty with no control characters. A hand-edited entry that
-fails is a hard parse error, and two entries for one site sharing a name
-(ignoring case) fail validation. A proxy key naming no configured proxy is
-ignored, and removing a proxy drops its key.
+Chaque entrée est validée au chargement : le nom doit être un nom d'en-tête HTTP valide
+et ne pas être l'un de ceux que Yerd gère (`Connection`, `Keep-Alive`, `Transfer-Encoding`,
+`Upgrade`, `TE`, `Trailer`, `Content-Length`, `Host` ou tout `Proxy-*`), et la valeur
+doit être non vide, sans caractère de contrôle. Une entrée éditée à la main qui échoue
+est une erreur d'analyse bloquante, et deux entrées d'un même site partageant un nom
+(sans tenir compte de la casse) font échouer la validation. Une clé de proxy ne
+désignant aucun proxy configuré est ignorée, et supprimer un proxy retire sa clé.
 
-Manage these with [`yerd header`](cli/headers), or the **Response headers** card
-in the desktop app's site and proxy inspectors.
+Gérez-les avec [`yerd header`](cli/headers), ou la carte **En-têtes de réponse** dans
+les inspecteurs de site et de proxy de l'application de bureau.
 
-### `[site_processes]`
+### `[site_processes]` {#site-processes}
 
-Per-site [process](../guide/site-processes) definitions and overrides (schema
-v36). **Omitted** until a site has a process or an override. Split by site class
-like `[route_rules]`: linked sites key by name, parked sites by byte-exact
-document root.
+Définitions et surcharges des [processus](../guide/site-processes) par site (schéma
+v36). **Omise** tant qu'aucun site n'a de processus ou de surcharge. Répartie par
+catégorie de site comme `[route_rules]` : les sites liés sont indexés par nom, les sites
+parqués par racine de documents exacte à l'octet près.
 
-| Key | TOML type | Meaning |
+| Clé | Type TOML | Signification |
 | --- | --- | --- |
-| `idle_timeout` | integer | The site's idle timeout in minutes, overriding `[site_process_defaults].idle_minutes`. Absent follows the default. |
-| `wake_on_shared` | boolean | Whether share and LAN requests may start the site's processes, overriding the default. Absent follows the default. |
-| `project_trust` | string | `sha256:<hex>` of the `.yerd.toml` `[[processes]]` block you last approved. Written by Yerd. |
-| `[[...processes]]` | array of tables | The definitions, in order. Same keys as the [project file's `[[processes]]`](./project-file#processes): `name`, `command`, `cwd`, `kind`, `mode`, `ready`, `stop_signal`, `stop_grace`. Defaults are omitted. |
+| `idle_timeout` | entier | Délai d'inactivité du site en minutes, qui remplace `[site_process_defaults].idle_minutes`. Absent, il suit la valeur par défaut. |
+| `wake_on_shared` | booléen | Indique si les requêtes de partage et du réseau local peuvent démarrer les processus du site, en remplaçant la valeur par défaut. Absent, il suit la valeur par défaut. |
+| `project_trust` | chaîne | `sha256:<hex>` du bloc `[[processes]]` du `.yerd.toml` que vous avez approuvé en dernier. Écrit par Yerd. |
+| `[[...processes]]` | tableau de tables | Les définitions, dans l'ordre. Mêmes clés que le [`[[processes]]` du fichier de projet](./project-file#processes) : `name`, `command`, `cwd`, `kind`, `mode`, `ready`, `stop_signal`, `stop_grace`. Les valeurs par défaut sont omises. |
 
 ```toml
 [site_processes.linked.acme-shop]
@@ -814,28 +822,28 @@ command = "php artisan horizon"
 stop_grace = 70
 ```
 
-Definitions are validated at load (name, command, working directory and
-readiness); one that fails is a hard parse error. Removing a site's
-last process and override drops its key. Manage these with
-[`yerd processes`](cli/processes) or the **Processes** card in the desktop app's
-site inspector.
+Les définitions sont validées au chargement (nom, commande, répertoire de travail et
+disponibilité) ; une définition qui échoue est une erreur d'analyse bloquante. Supprimer
+le dernier processus et la dernière surcharge d'un site retire sa clé. Gérez-les avec
+[`yerd processes`](cli/processes) ou la carte **Processus** de l'inspecteur de site de
+l'application de bureau.
 
-### `[site_process_defaults]`
+### `[site_process_defaults]` {#site-process-defaults}
 
-The global defaults every site's processes use unless the site overrides them
-(schema v36). **Omitted** while every value is built-in, and each key is written
-only when it differs from its built-in value. Every number must be at least 1.
+Les valeurs par défaut globales qu'utilisent les processus de chaque site, sauf si le
+site les remplace (schéma v36). **Omise** tant que chaque valeur est celle intégrée, et
+chaque clé n'est écrite que lorsqu'elle diffère de sa valeur intégrée. Chaque nombre doit valoir au moins 1.
 
-| Key | TOML type | Meaning | Built-in |
+| Clé | Type TOML | Signification | Intégré |
 | --- | --- | --- | --- |
-| `idle_minutes` | integer | Minutes without a request before `on_request` processes stop. | `15` |
-| `hold_secs` | integer | Seconds a non-page request is held while processes start, before a `503`. | `30` |
-| `failure_cooldown_secs` | integer | Seconds a failed start shows its error before the next request retries. | `10` |
-| `run_timeout_secs` | integer | Seconds one `run` process may take. | `600` |
-| `alive_secs` | integer | Seconds a daemon with no readiness check must stay up to count as ready. | `3` |
-| `stop_grace_secs` | integer | Seconds between the stop signal and a forced kill. | `10` |
-| `wake_on_shared` | boolean | Whether share and LAN requests may start processes. | `true` |
-| `log_max_mb` | integer | MiB a process log may reach before it is rotated to `<name>.log.1`. | `10` |
+| `idle_minutes` | entier | Minutes sans requête avant l'arrêt des processus `on_request`. | `15` |
+| `hold_secs` | entier | Secondes pendant lesquelles une requête autre qu'une page est retenue pendant le démarrage des processus, avant un `503`. | `30` |
+| `failure_cooldown_secs` | entier | Secondes pendant lesquelles un démarrage échoué affiche son erreur avant que la requête suivante ne réessaie. | `10` |
+| `run_timeout_secs` | entier | Secondes que peut durer un processus `run`. | `600` |
+| `alive_secs` | entier | Secondes pendant lesquelles un démon sans vérification de disponibilité doit rester actif pour être considéré comme prêt. | `3` |
+| `stop_grace_secs` | entier | Secondes entre le signal d'arrêt et l'arrêt forcé. | `10` |
+| `wake_on_shared` | booléen | Indique si les requêtes de partage et du réseau local peuvent démarrer des processus. | `true` |
+| `log_max_mb` | entier | Taille en Mio qu'un journal de processus peut atteindre avant d'être tourné vers `<name>.log.1`. | `10` |
 
 ```toml
 [site_process_defaults]
@@ -843,20 +851,21 @@ idle_minutes = 30
 stop_grace_secs = 20
 ```
 
-Manage these with [`yerd processes defaults`](cli/processes#defaults) or the
-**Site processes** card in the desktop app's General settings.
+Gérez-les avec [`yerd processes defaults`](cli/processes#defaults) ou la carte
+**Processus des sites** dans les réglages généraux de l'application de bureau.
 
-### `[laravel_rust]`
+### `[laravel_rust]` {#laravel-rust}
 
-The loopback port of each [Laravel Rust](../guide/laravel-rust) site (schema
-v37). **Omitted** until Yerd detects a Laravel Rust site. Split by site class like
-`[site_processes]`: linked sites key by name, parked sites by byte-exact document
-root. Yerd assigns a port from `8100`-`8999` the first time it sees the site and
-never changes it; requests to the site's domains are forwarded to
-`127.0.0.1:<port>`. At the same time Yerd adds the site's managed `laravel-rust`
-process to `[site_processes]`, so the app starts on the first request. A port
-that is already here marks a site Yerd has seen, so removing that process
-(`yerd laravel-rust off`) is not undone on the next scan.
+Le port loopback de chaque site [Laravel Rust](../guide/laravel-rust) (schéma
+v37). **Omise** jusqu'à ce que Yerd détecte un site Laravel Rust. Répartie par catégorie
+de site comme `[site_processes]` : les sites liés sont indexés par nom, les sites parqués
+par racine de documents exacte à l'octet près. Yerd attribue un port dans la plage
+`8100`-`8999` la première fois qu'il voit le site et ne le change jamais ; les requêtes
+vers les domaines du site sont transférées vers `127.0.0.1:<port>`. En même temps, Yerd
+ajoute le processus géré `laravel-rust` du site à `[site_processes]`, afin que
+l'application démarre à la première requête. Un port déjà présent ici marque un site
+que Yerd a déjà vu : supprimer ce processus (`yerd laravel-rust off`) n'est donc pas
+annulé à l'analyse suivante.
 
 ```toml
 # Laravel Rust app ports, assigned by Yerd.
@@ -867,20 +876,20 @@ my-app = 8100
 "/Users/you/Sites/shop" = 8101
 ```
 
-Ports must be non-zero and unique across both maps, and a linked key must name a
-`[[linked]]` site; anything else fails validation. Entries are kept when a folder
-is deleted, and linking, unlinking and unparking carry them along like
-`[site_processes]`. Whether Yerd runs the app is not stored here: it is the
-site's `laravel-rust` process in `[site_processes]`, managed with
+Les ports doivent être non nuls et uniques entre les deux tables, et une clé liée doit
+désigner un site `[[linked]]` ; tout le reste fait échouer la validation. Les entrées
+sont conservées quand un dossier est supprimé, et lier, délier et déparquer les
+reportent comme pour `[site_processes]`. Le fait que Yerd exécute l'application n'est pas
+stocké ici : c'est le processus `laravel-rust` du site dans `[site_processes]`, géré avec
 [`yerd laravel-rust`](cli/laravel-rust).
 
-### `[laravel_go]`
+### `[laravel_go]` {#laravel-go}
 
-The loopback port of each [Laravel Go](../guide/laravel-go) site (schema v38),
-shaped exactly like `[laravel_rust]`. **Omitted** until Yerd detects a Laravel Go
-site. Ports come from the same `8100`-`8999` pool and must be unique across both
-tables. The matching managed process in `[site_processes]` is `laravel-go`,
-managed with [`yerd laravel-go`](cli/laravel-go).
+Le port loopback de chaque site [Laravel Go](../guide/laravel-go) (schéma v38),
+de forme identique à `[laravel_rust]`. **Omise** jusqu'à ce que Yerd détecte un site
+Laravel Go. Les ports proviennent de la même plage `8100`-`8999` et doivent être uniques
+entre les deux tables. Le processus géré correspondant dans `[site_processes]` est
+`laravel-go`, géré avec [`yerd laravel-go`](cli/laravel-go).
 
 ```toml
 # Laravel Go app ports, assigned by Yerd.
@@ -891,19 +900,19 @@ api = 8102
 "/Users/you/Sites/shop" = 8103
 ```
 
-### `[network]`
+### `[network]` {#network}
 
-The outbound HTTP proxy (schema v28) Yerd uses for its own downloads, update
-checks, and the tools it runs. **Omitted** while it holds the defaults (system
-detection, no manual URLs, no bypass entries). See the
-[Outbound Proxy guide](../guide/corporate-networks).
+Le proxy HTTP sortant (schéma v28) que Yerd utilise pour ses propres téléchargements,
+ses vérifications de mise à jour et les outils qu'il exécute. **Omise** tant qu'elle
+contient les valeurs par défaut (détection système, aucune URL manuelle, aucune
+exception). Voir le [guide du proxy sortant](../guide/corporate-networks).
 
-| Key           | TOML type        | Meaning                                                                 | Default    |
-| ------------- | ---------------- | ----------------------------------------------------------------------- | ---------- |
-| `mode`        | string           | `"system"` (detect), `"manual"` (use the URLs below) or `"off"` (direct). | `"system"` |
-| `http_proxy`  | string           | Manual proxy for `http://` requests, e.g. `"http://user:pass@proxy.corp:3128"`. | absent |
-| `https_proxy` | string           | Manual proxy for `https://` requests. Falls back to `http_proxy` when absent. | absent |
-| `no_proxy`    | array of strings | Your bypass entries, stored normalised (`*.corp.com` becomes `.corp.com`, ports are dropped). Loopback and `.<tld>` are always bypassed and are not stored here. | `[]` |
+| Clé           | Type TOML          | Signification                                                           | Défaut     |
+| ------------- | ------------------ | ----------------------------------------------------------------------- | ---------- |
+| `mode`        | chaîne             | `"system"` (détection), `"manual"` (utiliser les URL ci-dessous) ou `"off"` (direct). | `"system"` |
+| `http_proxy`  | chaîne             | Proxy manuel pour les requêtes `http://`, par ex. `"http://user:pass@proxy.corp:3128"`. | absent |
+| `https_proxy` | chaîne             | Proxy manuel pour les requêtes `https://`. Se replie sur `http_proxy` en son absence. | absent |
+| `no_proxy`    | tableau de chaînes | Vos exceptions, stockées normalisées (`*.corp.com` devient `.corp.com`, les ports sont retirés). Le loopback et `.<tld>` sont toujours exemptés et ne sont pas stockés ici. | `[]` |
 
 ```toml
 [network]
@@ -912,18 +921,19 @@ http_proxy = "http://alice:s3cret@proxy.corp:3128"
 no_proxy = [".corp.com", "10.0.0.0/8"]
 ```
 
-URLs must be `http://` or `https://` with no path; a bad URL is a hard load
-error that never echoes the URL. `mode = "manual"` with neither URL set fails
-validation (`ManualProxyMissingUrl`). URLs are kept with their credentials, which
-is one reason the file is written owner-only (see [Atomic saves](#atomic-saves)).
-Manage this with [`yerd network proxy`](cli/network) or the **Network** card in
-the desktop app's General settings.
+Les URL doivent être en `http://` ou `https://`, sans chemin ; une URL invalide est une
+erreur de chargement bloquante qui ne réaffiche jamais l'URL. `mode = "manual"` sans
+aucune URL définie fait échouer la validation (`ManualProxyMissingUrl`). Les URL sont
+conservées avec leurs identifiants, ce qui est l'une des raisons pour lesquelles le
+fichier n'est accessible qu'à son propriétaire (voir [Enregistrements atomiques](#atomic-saves)).
+Gérez-la avec [`yerd network proxy`](cli/network) ou la carte **Réseau** dans les
+réglages généraux de l'application de bureau.
 
-## Schema versioning and migration
+## Versionnage du schéma et migration {#schema-versioning-and-migration}
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `38`.
+Chaque fichier de configuration **doit** comporter une clé de premier niveau `version = N` : c'est le seul déclencheur de la migration ascendante. La version actuelle du schéma est `38`.
 
-When the daemon loads a file, it routes on the version it finds:
+Quand le démon charge un fichier, il agit selon la version trouvée :
 
 ```text
 found  > CURRENT (38)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
@@ -931,62 +941,62 @@ found == CURRENT (38)   →  parse directly
 found  < CURRENT (38)   →  walk forward migration steps, then parse
 ```
 
-A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:
+Un fichier écrit par une version de Yerd *plus récente* que celle que vous exécutez est refusé plutôt que mal interprété. Les fichiers plus anciens sont migrés sur place, une version à la fois, avant la désérialisation et la validation habituelles :
 
-- **`v1 → v2`** is a bare version bump: v2 only **added** the optional `web_subpath` (`[[linked]]`) and `web_root` (`[[overrides]]`) keys, which default when absent, so a v1 file needs no structural rewrite.
-- **`v2 → v3`** is the first *structural* migration: it rewrites the old `[services]` shape (a flat `enabled = ["redis", ...]` array of identifiers) into per-service `[services.<id>]` tables, carrying each previously-enabled id forward as an `enabled = true` instance.
-- **`v3 → v4`** is a bare version bump: v4 only **added** the optional `[mail]` section, which defaults when absent, so a v3 file needs no structural rewrite. The bump exists so an *older* binary rejects a file using `[mail]` cleanly as `UnsupportedVersion` rather than failing on the unknown table.
-- **`v4 → v5`** is likewise a bare version bump: v5 only **added** the optional `[dumps]` table, which defaults when absent. Same rationale - the bump lets an older binary refuse a `[dumps]`-bearing file cleanly instead of tripping `deny_unknown_fields`.
-- **`v5 → v6`** is a bare version bump: v6 only **added** the top-level `update_channel` scalar (defaults to `"stable"` when absent).
-- **`v6 → v7`** is a bare version bump: v7 only **added** the `[ports]` `fallback_http` / `fallback_https` keys (defaulting to `8080` / `8443`).
-- **`v7 → v8`** is a bare version bump: v8 only **added** the optional `[tunnel]` table, which defaults to empty when absent. Same rationale - the bump lets an older binary refuse a `[tunnel]`-bearing file cleanly rather than tripping `deny_unknown_fields`.
-- **`v8 → v9`** is a bare version bump: v9 only **added** the optional `[groups]` table, which defaults to empty when absent. Same rationale - the bump lets an older binary refuse a `[groups]`-bearing file cleanly rather than tripping `deny_unknown_fields`.
-- **`v9 → v10`** is a bare version bump: v10 **added** the optional `[php.extensions]` registry and the `wp_auto_login` / `wp_auto_login_user` keys (inside `[[linked]]` and `[[overrides]]`, for one-click `WordPress` admin login), all of which default when absent. Same rationale - the bump lets an older binary refuse a file using them cleanly rather than tripping `deny_unknown_fields`.
-- **`v10 → v11`** is a bare version bump: v11 only **added** the optional `[domains]` table (per-site domain sets), which defaults to empty when absent. Same rationale - the bump lets an older binary refuse a `[domains]`-bearing file cleanly rather than tripping `deny_unknown_fields`. No existing keys change, so a v10 file needs no structural rewrite.
-- **`v11 → v12`** is a bare version bump: v12 only **added** the top-level `symlink_protection` scalar (defaults to `true` when absent).
-- **`v12 → v13`** is a bare version bump: v13 only **added** the optional per-site `front_controller` key (inside `[[linked]]` and `[[overrides]]`), which defaults to auto when absent.
-- **`v13 → v14`** is a bare version bump: v14 only **added** the optional `[[proxies]]` array and `[proxy_rules]` table (reverse proxies and per-site path rules), both of which default to empty when absent. Same rationale - the bump lets an older binary refuse a proxy-bearing file cleanly rather than tripping `deny_unknown_fields`.
-- **`v14 → v15`** is the multi-instance services rework: v15 **added** the optional per-instance `site` field and the `"{type}:{site}"` wire ids (both additive), and made the `enabled` flag actually gate boot autostart. The migration marks every existing single-instance engine `enabled = true` so previously-installed engines keep starting with Yerd across the upgrade.
-- **`v15 → v16`** is a bare version bump: v16 only **added** the optional `[php.version_settings]` table (per-version overrides of the global PHP settings), which defaults to empty when absent.
-- **`v16 → v17`** is a bare version bump: v17 only **added** the top-level `mcp_enabled` scalar (defaults to `false` when absent).
-- **`v17 → v18`** is a bare version bump: v18 only **added** the optional `[php.directives]` table (free-form per-version ini directives), which defaults to empty when absent.
-- **`v18 → v19`** is a bare version bump: v19 only **added** the top-level `lan_enabled` and `lan_setup_port` scalars (LAN exposure and its remote-setup port), which default to `false` / `7073` when absent.
-- **`v19 → v20`** is a bare version bump: v20 only **added** the optional `[php.pool]` table (per-version FPM pool settings), which defaults to empty when absent.
-- **`v20 → v21`** is a bare version bump: v21 only **added** the optional `[route_rules]` table (per-site path-prefix routing rules), which defaults to empty when absent.
-- **`v21 → v22`** is a bare version bump: v22 only **added** the optional `[services.<id>.overrides]` sub-table (free-form engine config directives), which defaults to empty when absent.
-- **`v22 → v23`** is a bare version bump: v23 only **added** the optional `[domains.proxy]` table (routable-domain deltas for whole-host proxies), which defaults to empty when absent.
-- **`v23 → v24`** is a bare version bump: v24 only **added** the optional `[tunnel.passwords]` table (per-site share passwords), which defaults to empty when absent.
-- **`v24 → v25`** is a bare version bump: v25 only **added** the optional `[response_headers]` table (per-site custom response headers), which defaults to empty when absent.
-- **`v25 → v26`** is a bare version bump: v26 only **added** the optional `"ffi.enable"` key in `[php.settings]` and `[php.version_settings."<version>"]` (the Allow FFI in web requests switch), which is absent unless set.
-- **`v26 → v27`** is a bare version bump: v27 only **added** the optional `[node]` table (global Node default) and `[node.sites]` (per-project Node preferences), which default to empty when absent.
-- **`v27 → v28`** is a bare version bump: v28 only **added** the optional `[network]` table (outbound proxy), which defaults to system detection when absent.
-- **`v28 → v29`** is a bare version bump: v29 only **added** the optional `[php.xdebug]` table (per-version bundled Xdebug settings), which defaults to empty when absent.
-- **`v29 → v30`** is a bare version bump: v30 only **added** the optional `[favourites]` table (starred sites), which defaults to empty when absent.
-- **`v30 → v31`** is a bare version bump: v31 only **added** the optional `[parked.claims]` map (suffix-stripped names held by parked folders), which defaults to empty when absent.
-- **`v31 → v32`** is a bare version bump: v32 only **added** `[tunnel] default_provider` and the optional `[tunnel.ngrok]` table, both of which default when absent.
-- **`v32 → v33`** is a bare version bump: v33 only **added** the optional `[response_headers.proxy]` table (whole-host proxy response headers), which defaults to empty when absent.
-- **`v33 → v34`** is a small *structural* migration: v34 **added** the optional `[added]` table (per-site added times), and the migration copies the parked roots into `[added] baseline_pending` so the daemon records the parked sites that already exist as undated instead of recently added.
-- **`v34 → v35`** is a small *structural* migration: v35 **added** the optional `[insights]` table (recording sites and thresholds) and made `[dumps] enabled` the global extension-capture switch, on by default. The migration sets `[dumps] enabled = true` once (creating `[dumps]` when absent), because an older explicit `false` meant "no dumps anywhere", which v35 expresses by leaving every Insights site off.
-- **`v35 → v36`** is a bare version bump: v36 **added** the optional `[site_processes]` table (per-site on-demand process definitions) and the optional `[site_process_defaults]` table (global defaults for them). Both default when absent.
-- **`v36 → v37`** is a bare version bump: v37 **added** the optional `[laravel_rust]` table (Laravel Rust site ports), which defaults to empty when absent.
-- **`v37 → v38`** is a bare version bump: v38 **added** the optional `[laravel_go]` table (Laravel Go site ports), which defaults to empty when absent.
-- **`v38 → v39`** is a bare version bump: v39 **added** the optional top-level `language` scalar, which the daemon seeds from the OS locale on its next start.
+- **`v1 → v2`** est un simple changement de version : v2 a seulement **ajouté** les clés facultatives `web_subpath` (`[[linked]]`) et `web_root` (`[[overrides]]`), qui prennent leur valeur par défaut en leur absence ; un fichier v1 n'a donc besoin d'aucune réécriture structurelle.
+- **`v2 → v3`** est la première migration *structurelle* : elle réécrit l'ancienne forme de `[services]` (un tableau plat `enabled = ["redis", ...]` d'identifiants) en tables `[services.<id>]` par service, en reportant chaque id précédemment activé comme une instance `enabled = true`.
+- **`v3 → v4`** est un simple changement de version : v4 a seulement **ajouté** la section facultative `[mail]`, qui prend sa valeur par défaut en son absence ; un fichier v3 n'a donc besoin d'aucune réécriture structurelle. Le changement existe pour qu'un binaire *plus ancien* rejette proprement un fichier utilisant `[mail]` avec `UnsupportedVersion` au lieu d'échouer sur la table inconnue.
+- **`v4 → v5`** est lui aussi un simple changement de version : v5 a seulement **ajouté** la table facultative `[dumps]`, qui prend sa valeur par défaut en son absence. Même logique : le changement permet à un binaire plus ancien de refuser proprement un fichier contenant `[dumps]` au lieu de buter sur `deny_unknown_fields`.
+- **`v5 → v6`** est un simple changement de version : v6 a seulement **ajouté** le scalaire de premier niveau `update_channel` (vaut `"stable"` par défaut en son absence).
+- **`v6 → v7`** est un simple changement de version : v7 a seulement **ajouté** les clés `fallback_http` / `fallback_https` de `[ports]` (valant `8080` / `8443` par défaut).
+- **`v7 → v8`** est un simple changement de version : v8 a seulement **ajouté** la table facultative `[tunnel]`, vide par défaut en son absence. Même logique : le changement permet à un binaire plus ancien de refuser proprement un fichier contenant `[tunnel]` au lieu de buter sur `deny_unknown_fields`.
+- **`v8 → v9`** est un simple changement de version : v9 a seulement **ajouté** la table facultative `[groups]`, vide par défaut en son absence. Même logique : le changement permet à un binaire plus ancien de refuser proprement un fichier contenant `[groups]` au lieu de buter sur `deny_unknown_fields`.
+- **`v9 → v10`** est un simple changement de version : v10 a **ajouté** le registre facultatif `[php.extensions]` et les clés `wp_auto_login` / `wp_auto_login_user` (dans `[[linked]]` et `[[overrides]]`, pour la connexion en un clic à l'administration `WordPress`), qui prennent toutes leur valeur par défaut en leur absence. Même logique : le changement permet à un binaire plus ancien de refuser proprement un fichier qui les utilise au lieu de buter sur `deny_unknown_fields`.
+- **`v10 → v11`** est un simple changement de version : v11 a seulement **ajouté** la table facultative `[domains]` (ensembles de domaines par site), vide par défaut en son absence. Même logique : le changement permet à un binaire plus ancien de refuser proprement un fichier contenant `[domains]` au lieu de buter sur `deny_unknown_fields`. Aucune clé existante ne change, donc un fichier v10 n'a besoin d'aucune réécriture structurelle.
+- **`v11 → v12`** est un simple changement de version : v12 a seulement **ajouté** le scalaire de premier niveau `symlink_protection` (vaut `true` par défaut en son absence).
+- **`v12 → v13`** est un simple changement de version : v13 a seulement **ajouté** la clé facultative par site `front_controller` (dans `[[linked]]` et `[[overrides]]`), qui vaut automatique par défaut en son absence.
+- **`v13 → v14`** est un simple changement de version : v14 a seulement **ajouté** le tableau facultatif `[[proxies]]` et la table `[proxy_rules]` (proxys inverses et règles de chemin par site), tous deux vides par défaut en leur absence. Même logique : le changement permet à un binaire plus ancien de refuser proprement un fichier contenant des proxys au lieu de buter sur `deny_unknown_fields`.
+- **`v14 → v15`** est la refonte des services multi-instances : v15 a **ajouté** le champ facultatif `site` par instance et les ids filaires `"{type}:{site}"` (tous deux additifs), et a fait du drapeau `enabled` un vrai contrôle du démarrage automatique au lancement. La migration marque chaque moteur à instance unique existant `enabled = true`, afin que les moteurs déjà installés continuent de démarrer avec Yerd après la mise à jour.
+- **`v15 → v16`** est un simple changement de version : v16 a seulement **ajouté** la table facultative `[php.version_settings]` (surcharges par version des réglages PHP globaux), vide par défaut en son absence.
+- **`v16 → v17`** est un simple changement de version : v17 a seulement **ajouté** le scalaire de premier niveau `mcp_enabled` (vaut `false` par défaut en son absence).
+- **`v17 → v18`** est un simple changement de version : v18 a seulement **ajouté** la table facultative `[php.directives]` (directives ini libres par version), vide par défaut en son absence.
+- **`v18 → v19`** est un simple changement de version : v19 a seulement **ajouté** les scalaires de premier niveau `lan_enabled` et `lan_setup_port` (exposition sur le réseau local et son port de configuration à distance), qui valent `false` / `7073` par défaut en leur absence.
+- **`v19 → v20`** est un simple changement de version : v20 a seulement **ajouté** la table facultative `[php.pool]` (réglages du pool FPM par version), vide par défaut en son absence.
+- **`v20 → v21`** est un simple changement de version : v21 a seulement **ajouté** la table facultative `[route_rules]` (règles de routage par préfixe de chemin, par site), vide par défaut en son absence.
+- **`v21 → v22`** est un simple changement de version : v22 a seulement **ajouté** la sous-table facultative `[services.<id>.overrides]` (directives de configuration libres du moteur), vide par défaut en son absence.
+- **`v22 → v23`** est un simple changement de version : v23 a seulement **ajouté** la table facultative `[domains.proxy]` (deltas de domaines routables pour les proxys d'hôte complet), vide par défaut en son absence.
+- **`v23 → v24`** est un simple changement de version : v24 a seulement **ajouté** la table facultative `[tunnel.passwords]` (mots de passe de partage par site), vide par défaut en son absence.
+- **`v24 → v25`** est un simple changement de version : v25 a seulement **ajouté** la table facultative `[response_headers]` (en-têtes de réponse personnalisés par site), vide par défaut en son absence.
+- **`v25 → v26`** est un simple changement de version : v26 a seulement **ajouté** la clé facultative `"ffi.enable"` dans `[php.settings]` et `[php.version_settings."<version>"]` (l'interrupteur Autoriser FFI dans les requêtes web), absente sauf si elle est définie.
+- **`v26 → v27`** est un simple changement de version : v27 a seulement **ajouté** la table facultative `[node]` (Node global par défaut) et `[node.sites]` (préférences Node par projet), vides par défaut en leur absence.
+- **`v27 → v28`** est un simple changement de version : v28 a seulement **ajouté** la table facultative `[network]` (proxy sortant), qui vaut la détection système par défaut en son absence.
+- **`v28 → v29`** est un simple changement de version : v29 a seulement **ajouté** la table facultative `[php.xdebug]` (réglages de Xdebug intégré par version), vide par défaut en son absence.
+- **`v29 → v30`** est un simple changement de version : v30 a seulement **ajouté** la table facultative `[favourites]` (sites marqués d'une étoile), vide par défaut en son absence.
+- **`v30 → v31`** est un simple changement de version : v31 a seulement **ajouté** la table facultative `[parked.claims]` (noms sans suffixe détenus par les dossiers parqués), vide par défaut en son absence.
+- **`v31 → v32`** est un simple changement de version : v32 a seulement **ajouté** `[tunnel] default_provider` et la table facultative `[tunnel.ngrok]`, qui prennent toutes deux leur valeur par défaut en leur absence.
+- **`v32 → v33`** est un simple changement de version : v33 a seulement **ajouté** la table facultative `[response_headers.proxy]` (en-têtes de réponse des proxys d'hôte complet), vide par défaut en son absence.
+- **`v33 → v34`** est une petite migration *structurelle* : v34 a **ajouté** la table facultative `[added]` (dates d'ajout par site), et la migration copie les racines parquées dans `[added] baseline_pending`, afin que le démon enregistre les sites parqués déjà existants comme non datés plutôt que comme ajoutés récemment.
+- **`v34 → v35`** est une petite migration *structurelle* : v35 a **ajouté** la table facultative `[insights]` (sites enregistrés et seuils) et a fait de `[dumps] enabled` l'interrupteur global de capture de l'extension, activé par défaut. La migration définit `[dumps] enabled = true` une seule fois (en créant `[dumps]` en son absence), car un ancien `false` explicite signifiait « aucun dump nulle part », ce que v35 exprime en laissant tous les sites Insights désactivés.
+- **`v35 → v36`** est un simple changement de version : v36 a **ajouté** la table facultative `[site_processes]` (définitions des processus à la demande par site) et la table facultative `[site_process_defaults]` (leurs valeurs par défaut globales). Les deux prennent leur valeur par défaut en leur absence.
+- **`v36 → v37`** est un simple changement de version : v37 a **ajouté** la table facultative `[laravel_rust]` (ports des sites Laravel Rust), vide par défaut en son absence.
+- **`v37 → v38`** est un simple changement de version : v38 a **ajouté** la table facultative `[laravel_go]` (ports des sites Laravel Go), vide par défaut en son absence.
+- **`v38 → v39`** est un simple changement de version : v39 a **ajouté** le scalaire facultatif de premier niveau `language`, que le démon initialise depuis la locale de l'OS à son prochain démarrage.
 
-The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
+La version du schéma sur disque est volontairement découplée de la version du protocole IPC ; les deux évoluent indépendamment.
 
-::: warning Downgrades are refused, not misread
-Because later versions changed shapes the parser checks strictly (keys *inside* `[[linked]]` / `[[overrides]]` in v2, and the whole `[services]` shape in v3), an older daemon reading a newer file would fail. The version routing turns that into a clean `UnsupportedVersion` error instead - there is no automatic backward migration, but it fails loudly rather than corrupting state. See [Config Schema History](/developer/config-schema-history#downgrading-in-practice) for the exact manual edits to hand-downgrade a file version by version.
+::: warning Les retours en arrière sont refusés, pas mal interprétés
+Comme des versions ultérieures ont changé des formes que l'analyseur vérifie strictement (des clés *à l'intérieur* de `[[linked]]` / `[[overrides]]` en v2, et toute la forme de `[services]` en v3), un démon plus ancien lisant un fichier plus récent échouerait. Le routage par version transforme cela en une erreur `UnsupportedVersion` nette : il n'y a pas de migration descendante automatique, mais l'échec est bruyant plutôt que de corrompre l'état. Consultez [Config Schema History](/developer/config-schema-history#downgrading-in-practice) pour les modifications manuelles exactes permettant de rétrograder un fichier version par version.
 :::
 
-::: tip Forward-compatible by design
-The parser tolerates older shapes: a v1 file written before `web_subpath`/`web_root` existed migrates to v2 and parses fine (the new fields default). New optional fields are added additively, so upgrades don't break your existing config.
+::: tip Compatible vers l'avant par conception
+L'analyseur tolère les formes anciennes : un fichier v1 écrit avant l'existence de `web_subpath`/`web_root` migre vers v2 et s'analyse sans problème (les nouveaux champs prennent leur valeur par défaut). Les nouveaux champs facultatifs sont ajoutés de façon additive, donc les mises à jour ne cassent pas votre configuration existante.
 :::
 
-## Node preferences
+## Préférences Node {#node-preferences}
 
-The optional `[node]` section stores the global default. `[node.sites]` stores
-preferences for linked and parked projects, keyed by their canonical absolute
-project root. The daemon saves exact installed releases when using `yerd node use`.
+La section facultative `[node]` stocke la valeur globale par défaut. `[node.sites]` stocke
+les préférences des projets liés et parqués, indexées par leur racine de projet absolue
+canonique. Le démon enregistre des versions installées exactes lors de l'utilisation de `yerd node use`.
 
 ```toml
 [node]
@@ -996,37 +1006,40 @@ default = "24.2.0"
 "/srv/example" = "22.9.0"
 ```
 
-A project `.nvmrc` or `.node-version` overrides its saved preference. Absent
-preferences use the global default; an old single-version Node installation
-remains the default until one is saved. Stored selectors must be numeric and
-project keys absolute. A value may be a partial selector (`"22"` or `"22.9"`),
-resolved to the highest matching installed release when used.
+Un `.nvmrc` ou `.node-version` de projet remplace sa préférence enregistrée. Sans
+préférence, la valeur globale par défaut s'applique ; une ancienne installation Node à
+version unique reste la valeur par défaut jusqu'à ce qu'une préférence soit enregistrée.
+Les sélecteurs stockés doivent être numériques et les clés de projet absolues. Une valeur
+peut être un sélecteur partiel (`"22"` ou `"22.9"`), résolu à l'utilisation vers la
+version installée correspondante la plus élevée.
 
-Uninstalling a release (the desktop app's Node page or `yerd node uninstall`)
-clears any preference that resolves only to that release, and, while others
-remain, refuses to remove a release when `default` would then resolve to nothing.
-`yerd node unset --site <name>` removes one site's preference. `yerd uninstall tool
-node` removes every release and clears both `default` and all of `[node.sites]`.
-An Update replaces the older patches of that major: `default` and preferences
-that would resolve only to a removed patch move to the new patch, other
-selectors are kept. The first start after upgrading keeps only the newest
-installed patch of each major, removing every older side-by-side patch, and
-repoints `default` and preferences that named a removed patch to the kept one. A plain `yerd install tool node` sets
-`default` only when none exists. See [Node resolution](./cli/exec#node-resolution).
+Désinstaller une version (la page Node de l'application de bureau ou `yerd node uninstall`)
+efface toute préférence qui ne se résout que vers cette version et, tant qu'il en reste
+d'autres, refuse de supprimer une version si `default` ne se résolvait alors plus vers rien.
+`yerd node unset --site <name>` supprime la préférence d'un site. `yerd uninstall tool
+node` supprime toutes les versions et efface à la fois `default` et l'intégralité de `[node.sites]`.
+Une mise à jour remplace les anciens correctifs de cette version majeure : `default` et
+les préférences qui ne se résoudraient que vers un correctif supprimé passent au nouveau
+correctif, les autres sélecteurs sont conservés. Le premier démarrage après une mise à
+jour ne conserve que le correctif installé le plus récent de chaque version majeure, en
+supprimant tous les anciens correctifs installés côte à côte, et redirige vers celui
+conservé `default` et les préférences qui désignaient un correctif supprimé. Un simple
+`yerd install tool node` ne définit `default` que s'il n'en existe aucun. Voir
+[Résolution de Node](./cli/exec#node-resolution).
 
-## Atomic saves
+## Enregistrements atomiques {#atomic-saves}
 
-Saves are atomic. The daemon serialises the config, writes it to a temporary file in the same directory, then `rename`s it over `yerd.toml`. Because the temp file lives on the same filesystem as the destination, the rename is atomic on Unix - a reader never sees a half-written file, and a crash mid-save leaves the previous config intact. On failure the temp file is cleaned up automatically, so no orphan files are left behind.
+Les enregistrements sont atomiques. Le démon sérialise la configuration, l'écrit dans un fichier temporaire du même répertoire, puis le renomme (`rename`) par-dessus `yerd.toml`. Comme le fichier temporaire se trouve sur le même système de fichiers que la destination, le renommage est atomique sous Unix : un lecteur ne voit jamais un fichier à moitié écrit, et un plantage en cours d'enregistrement laisse la configuration précédente intacte. En cas d'échec, le fichier temporaire est nettoyé automatiquement, sans laisser de fichiers orphelins.
 
-On Unix the file is created with mode `0600` (owner read/write only): the daemon is the only intended writer. Intermediate parent directories are created as needed.
+Sous Unix, le fichier est créé avec le mode `0600` (lecture/écriture pour le propriétaire uniquement) : le démon est le seul écrivain prévu. Les répertoires parents intermédiaires sont créés au besoin.
 
-::: info Durability trade-off
-Yerd does not `fsync` the file or its parent directory after a save. For a developer-only config file the portability cost outweighs the durability gain, so a loss under sudden power loss is accepted by design.
+::: info Compromis sur la durabilité
+Yerd n'appelle pas `fsync` sur le fichier ni sur son répertoire parent après un enregistrement. Pour un fichier de configuration réservé au développement, le coût en portabilité l'emporte sur le gain en durabilité ; une perte en cas de coupure de courant brutale est donc acceptée par conception.
 :::
 
-## A complete annotated example
+## Un exemple complet annoté {#a-complete-annotated-example}
 
-This is a valid `yerd.toml` covering the core fields (see the sections above for the newer optional tables - `update_channel`, `[tunnel]`, `[groups]`, `[php.extensions]`, `[php.pool]`, `[domains]`, `[[proxies]]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[services.<id>.overrides]`, `wp_auto_login` - omitted here for brevity):
+Voici un `yerd.toml` valide couvrant les champs principaux (consultez les sections ci-dessus pour les tables facultatives plus récentes, omises ici par souci de concision : `update_channel`, `[tunnel]`, `[groups]`, `[php.extensions]`, `[php.pool]`, `[domains]`, `[[proxies]]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[services.<id>.overrides]`, `wp_auto_login`) :
 
 ```toml
 # Schema version - mandatory, always written as 24 by this release.
@@ -1116,11 +1129,11 @@ large_read_rows = 1000
 max_queries = 50
 ```
 
-## Related pages
+## Pages associées {#related-pages}
 
-- [Sites](../guide/sites) - parking and linking explained
-- [PHP Versions](../guide/php-versions) - managing installed versions and per-site PHP
-- [HTTPS & Certificates](../guide/https) - what `secure` turns on
-- [DNS & .test Domains](../guide/dns) - how `tld` and `dns_port` are used
-- [CLI Reference](./cli/) - the commands that edit this file for you
-- [yerd-config crate](/developer/crates/yerd-config) - the implementation behind this schema
+- [Sites](../guide/sites) : le parcage et la liaison expliqués
+- [Versions de PHP](../guide/php-versions) : gérer les versions installées et le PHP par site
+- [HTTPS et certificats](../guide/https) : ce qu'active `secure`
+- [DNS et domaines .test](../guide/dns) : comment `tld` et `dns_port` sont utilisés
+- [Référence de la CLI](./cli/) : les commandes qui modifient ce fichier pour vous
+- [Crate yerd-config](/developer/crates/yerd-config) : l'implémentation derrière ce schéma

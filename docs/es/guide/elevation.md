@@ -1,33 +1,32 @@
-<!-- i18n:seed -->
-# Elevation & Privileges
+# Elevación y privilegios {#elevation-privileges}
 
-Yerd is rootless by design. The daemon (`yerdd`), the CLI (`yerd`), and the desktop app all run as your normal user. Only one step needs administrator rights: a one-time setup that wires Yerd into three OS subsystems your account can't touch on its own. Everything after that (parking sites, switching PHP, securing a site, restarting a pool) runs unprivileged.
+Yerd funciona sin root por diseño. El demonio (`yerdd`), la CLI (`yerd`) y la app de escritorio se ejecutan como tu usuario normal. Solo un paso necesita derechos de administrador: una configuración única que conecta Yerd con tres subsistemas del sistema operativo que tu cuenta no puede tocar por sí sola. Todo lo demás (estacionar sitios, cambiar de PHP, proteger un sitio, reiniciar un pool) se ejecuta sin privilegios.
 
-## Why elevation is needed
+## Por qué hace falta elevar {#why-elevation-is-needed}
 
-Three things can't be done as an unprivileged user, on any OS:
+Hay tres cosas que un usuario sin privilegios no puede hacer, en ningún sistema operativo:
 
-1. **Trusting the local CA.** Yerd issues per-site certificates from a local CA. For the browser to show a padlock, that CA must go into the root-owned system trust store.
-2. **Configuring the system resolver.** Routing `*.test` to Yerd's DNS responder means editing the OS resolver config under `/etc` (`/etc/resolver/<tld>` on macOS, or Yerd-owned systemd-resolved/NetworkManager snippets on Linux).
-3. **Binding ports 80 and 443.** These are privileged ports; an unprivileged process can't bind them without help.
+1. **Confiar en la CA local.** Yerd emite certificados por sitio desde una CA local. Para que el navegador muestre un candado, esa CA tiene que ir al almacén de confianza del sistema, propiedad de root.
+2. **Configurar el resolvedor del sistema.** Enrutar `*.test` al servidor DNS de Yerd implica editar la configuración del resolvedor del sistema operativo bajo `/etc` (`/etc/resolver/<tld>` en macOS, o fragmentos de systemd-resolved/NetworkManager propiedad de Yerd en Linux).
+3. **Vincular los puertos 80 y 443.** Son puertos privilegiados; un proceso sin privilegios no puede vincularlos sin ayuda.
 
-Herd and Valet require the same admin steps for the same reasons.
+Herd y Valet requieren los mismos pasos de administrador por los mismos motivos.
 
-::: tip You don't have to elevate
-Skip setup and Yerd still works: it falls back to [rootless ports `8080`/`8443`](#the-rootless-fallback), serving over `http://...:8080` (or you trust the CA yourself). Elevation buys the "just type the URL" experience, not basic functionality.
+::: tip No estás obligado a elevar
+Si omites la configuración, Yerd sigue funcionando: recurre a los [puertos sin root `8080`/`8443`](#the-rootless-fallback) y sirve en `http://...:8080` (o confías tú mismo en la CA). La elevación te da la experiencia de "escribir la URL y ya", no la funcionalidad básica.
 :::
 
-## The one command
+## El único comando {#the-one-command}
 
-Run this once for the full experience. It's the only Yerd command you need root for (a macOS [headless install](./headless) also runs `yerd daemon install` with `sudo`, once):
+Ejecútalo una vez para tener la experiencia completa. Es el único comando de Yerd que necesita root (una [instalación sin interfaz](./headless) en macOS también ejecuta `yerd daemon install` con `sudo`, una vez):
 
 ```sh
 sudo yerd elevate
 ```
 
-With no subcommand, `elevate` does all three steps in order (trust, resolver, ports). Each runs independently, so a failure or skip in one doesn't abort the rest.
+Sin subcomando, `elevate` hace los tres pasos en orden (confianza, resolvedor, puertos). Cada uno se ejecuta de forma independiente, así que un fallo u omisión en uno no aborta el resto.
 
-You can run one piece at a time:
+Puedes ejecutar cada parte por separado:
 
 ```sh
 sudo yerd elevate trust       # add the local CA to the system trust store
@@ -35,34 +34,29 @@ sudo yerd elevate resolver    # route *.test to yerd's DNS responder
 sudo yerd elevate ports       # allow the daemon to serve on 80/443
 ```
 
-::: tip Headless installs: use the absolute path
-`sudo` resets `PATH` to a fixed `secure_path`, which doesn't include a [headless install](./headless)'s `~/.yerd/bin`, so `sudo yerd ...` reports `command not found`. Give the full path instead, for every `sudo` command on this page:
+::: tip Instalaciones sin interfaz: usa la ruta absoluta
+`sudo` restablece `PATH` a un `secure_path` fijo, que no incluye el `~/.yerd/bin` de una [instalación sin interfaz](./headless), así que `sudo yerd ...` responde `command not found`. Indica la ruta completa en su lugar, en todos los comandos `sudo` de esta página:
 
 ```sh
 sudo ~/.yerd/bin/yerd elevate
 ```
 :::
 
-Resolver elevation first checks the daemon's DNS health. If Yerd could not bind
-its configured DNS port, the command stops before changing OS resolver files and
-names the port to free (or change); restart Yerd after correcting it, then retry.
+La elevación del resolvedor comprueba primero el estado del DNS del demonio. Si Yerd no pudo vincular su puerto DNS configurado, el comando se detiene antes de cambiar los archivos del resolvedor del sistema e indica el puerto que hay que liberar (o cambiar); reinicia Yerd después de corregirlo y vuelve a intentarlo.
 
-| Target | What it configures |
+| Destino | Qué configura |
 |---|---|
-| `trust` | Adds Yerd's local CA to the OS system trust store. |
-| `resolver` | Routes `*.<tld>` (e.g. `*.test`) queries to Yerd's DNS responder. |
-| `ports` | Lets the daemon serve on the privileged ports 80/443. |
+| `trust` | Añade la CA local de Yerd al almacén de confianza del sistema operativo. |
+| `resolver` | Enruta las consultas `*.<tld>` (p. ej. `*.test`) al servidor DNS de Yerd. |
+| `ports` | Permite que el demonio sirva en los puertos privilegiados 80/443. |
 
-::: tip Or use the GUI
-The desktop app's **Doctor** page mirrors this exactly - a **Fix** button per row
-(CA trust, `.test` resolver, privileged ports) runs the same `yerd elevate`
-helper under an OS prompt, and once a row is configured a **Revert** button
-reverts it.
+::: tip O usa la interfaz gráfica
+La página **Diagnóstico** de la app de escritorio replica esto exactamente: un botón **Corregir** por fila (confianza de la CA, resolvedor de `.test`, puertos privilegiados) ejecuta el mismo asistente `yerd elevate` bajo un aviso del sistema operativo, y cuando una fila ya está configurada, un botón **Revertir** la revierte.
 :::
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="The Doctor page's System permissions: the local CA and .test resolver not yet granted, with Fix and Fix all" />
+<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Los permisos del sistema de la página Diagnóstico: la CA local y el resolvedor de .test aún sin conceder, con Corregir y Corregir todo" />
 
-Reverse any of it with `unelevate`, using the same targets:
+Revierte cualquiera de ellos con `unelevate`, usando los mismos destinos:
 
 ```sh
 sudo yerd unelevate           # revert everything elevate configured
@@ -70,96 +64,87 @@ sudo yerd unelevate trust     # remove the CA from the system trust store
 sudo yerd unelevate resolver  # restore the prior resolver (macOS) / remove the route
 ```
 
-::: tip Unelevate restores your previous resolver
-On macOS, if `elevate resolver` replaced a pre-existing `/etc/resolver/<tld>` (a Valet/Herd leftover), it saved a backup. `unelevate resolver` **restores that backup** - returning DNS to its pre-Yerd state - and then clears the saved backups; with no backup it just removes Yerd's file. On Linux it removes all Yerd-owned systemd-resolved and NetworkManager snippets. `unelevate ports` is reversible on macOS only (see [Ports](#ports)).
+::: tip Unelevate restaura tu resolvedor anterior
+En macOS, si `elevate resolver` sustituyó un `/etc/resolver/<tld>` existente (un resto de Valet/Herd), guardó una copia de seguridad. `unelevate resolver` **restaura esa copia**, devolviendo el DNS a su estado previo a Yerd, y luego borra las copias guardadas; sin copia, simplemente elimina el archivo de Yerd. En Linux elimina todos los fragmentos de systemd-resolved y NetworkManager propiedad de Yerd. `unelevate ports` solo es reversible en macOS (consulta [Puertos](#ports)).
 :::
 
-::: tip Removing yerd entirely
-`sudo yerd uninstall` runs this same `unelevate` (all three targets) as part of a full removal, then deletes the daemon, config, data, and binaries. Run it **with `sudo`** so the trust/resolver/port changes are reversed - they can't be undone once the `yerd-helper` binary is gone. See the [Uninstall reference](../reference/cli/uninstall).
+::: tip Eliminar Yerd por completo
+`sudo yerd uninstall` ejecuta este mismo `unelevate` (los tres destinos) como parte de una eliminación completa, y luego borra el demonio, la configuración, los datos y los binarios. Ejecútalo **con `sudo`** para que se reviertan los cambios de confianza, resolvedor y puertos: no se pueden deshacer una vez que el binario `yerd-helper` ha desaparecido. Consulta la [referencia de Desinstalar](../reference/cli/uninstall).
 :::
 
-::: info The helper only removes its own CA
-`unelevate trust` (and the full uninstall) ask `yerd-helper` to remove a CA from the system trust store **by fingerprint**. Before deleting, the helper confirms the matched certificate is actually Yerd's (its Subject CN is `Yerd Local CA`) - so a stray or mistaken fingerprint can never make the privileged helper delete an unrelated trusted root. If it can't confirm ownership, it refuses and leaves the cert in place.
+::: info El asistente solo elimina su propia CA
+`unelevate trust` (y la desinstalación completa) piden a `yerd-helper` que elimine una CA del almacén de confianza del sistema **por huella**. Antes de borrar, el asistente confirma que el certificado encontrado es realmente el de Yerd (su Subject CN es `Yerd Local CA`), así que una huella errónea o extraviada nunca puede hacer que el asistente privilegiado borre una raíz de confianza ajena. Si no puede confirmar la propiedad, se niega y deja el certificado en su sitio.
 :::
 
-::: warning Start the daemon first
-`elevate` reads facts from your running daemon over the per-user socket (CA path and fingerprint, TLD, DNS address, rootless ports). If it isn't running you'll see `start the yerd daemon first, then re-run`. Start `yerdd` as your user, then re-run `sudo yerd elevate`.
+::: warning Inicia primero el demonio
+`elevate` lee datos de tu demonio en marcha a través del socket por usuario (ruta y huella de la CA, TLD, dirección DNS, puertos sin root). Si no está en marcha, verás `start the yerd daemon first, then re-run`. Inicia `yerdd` como tu usuario y vuelve a ejecutar `sudo yerd elevate`.
 :::
 
-## What each target does, per OS
+## Qué hace cada destino, por sistema operativo {#what-each-target-does-per-os}
 
-The mechanics differ by platform; the intent is identical.
+La mecánica cambia según la plataforma; la intención es la misma.
 
-### Trust
+### Confianza {#trust}
 
-The CA cert is added to the system store, then the store is refreshed:
+El certificado de la CA se añade al almacén del sistema y luego se actualiza el almacén:
 
-- **macOS:** added to `/Library/Keychains/System.keychain` as a trusted root (`security add-trusted-cert ... -r trustRoot`).
-- **Linux:** copied into the distro's anchor directory and the store is rebuilt:
-  - `/usr/local/share/ca-certificates` then `update-ca-certificates` (Debian/Ubuntu)
-  - `/etc/pki/ca-trust/source/anchors` then `update-ca-trust extract` (RHEL/Fedora)
-  - `/etc/ca-certificates/trust-source/anchors` then `trust extract-compat` (Arch)
+- **macOS:** se añade a `/Library/Keychains/System.keychain` como raíz de confianza (`security add-trusted-cert ... -r trustRoot`).
+- **Linux:** se copia en el directorio de anclas de la distribución y se reconstruye el almacén:
+  - `/usr/local/share/ca-certificates` y luego `update-ca-certificates` (Debian/Ubuntu)
+  - `/etc/pki/ca-trust/source/anchors` y luego `update-ca-trust extract` (RHEL/Fedora)
+  - `/etc/ca-certificates/trust-source/anchors` y luego `trust extract-compat` (Arch)
 
-`elevate trust` then also updates your **browsers**. On Linux (and for Firefox
-on macOS), Chromium-family browsers - Brave, Chrome, Chromium, Edge - and
-Firefox keep their **own** per-user certificate store (NSS) and ignore the
-system store above, so the system-store step alone is not enough for them. Yerd
-adds the CA to `~/.pki/nssdb` (shared by Chromium-family) and to each Firefox
-profile, including Snap and Flatpak copies. This runs unprivileged as your user,
-so the browser stores stay user-owned.
+Después, `elevate trust` también actualiza tus **navegadores**. En Linux (y para Firefox en macOS), los navegadores de la familia Chromium (Brave, Chrome, Chromium, Edge) y Firefox mantienen su **propio** almacén de certificados por usuario (NSS) e ignoran el almacén del sistema anterior, así que el paso del almacén del sistema no basta para ellos. Yerd añade la CA a `~/.pki/nssdb` (compartido por la familia Chromium) y a cada perfil de Firefox, incluidas las copias Snap y Flatpak. Esto se ejecuta sin privilegios como tu usuario, así que los almacenes de los navegadores siguen siendo tuyos.
 
-::: warning Browsers need `certutil`
-Updating the browser stores requires `certutil`, which is **not installed by
-default** on many distros. If Yerd reports it missing (and `yerd doctor` warns
-`CaNotTrustedByBrowsers`), install it and re-run `sudo yerd elevate trust`:
+::: warning Los navegadores necesitan `certutil`
+Actualizar los almacenes de los navegadores requiere `certutil`, que **no viene instalado por defecto** en muchas distribuciones. Si Yerd indica que falta (y `yerd doctor` avisa con `CaNotTrustedByBrowsers`), instálalo y vuelve a ejecutar `sudo yerd elevate trust`:
 
 - Debian/Ubuntu/Zorin: `sudo apt install libnss3-tools`
 - Fedora: `sudo dnf install nss-tools`
 - Arch: `sudo pacman -S nss`
-- macOS (only needed for Firefox; Safari/Chrome/Brave use the keychain): `brew install nss`
+- macOS (solo hace falta para Firefox; Safari/Chrome/Brave usan el llavero): `brew install nss`
 
-A newly installed browser that has never been launched has no store yet; launch
-it once, then re-run `sudo yerd elevate trust`.
+Un navegador recién instalado que nunca se ha abierto todavía no tiene almacén; ábrelo una vez y luego vuelve a ejecutar `sudo yerd elevate trust`.
 :::
 
-See [HTTPS & Certificates](./https) for how the CA and leaf certs are generated.
+Consulta [HTTPS y certificados](./https) para ver cómo se generan la CA y los certificados hoja.
 
-### Resolver
+### Resolvedor {#resolver}
 
-- **macOS:** writes `/etc/resolver/<tld>` pointing at Yerd's DNS address, picked up at the next query (no restart). An existing file is backed up first, and `unelevate resolver` restores that backup.
-- **Linux:** prefers a `systemd-resolved` drop-in. When `/etc/resolv.conf` positively identifies NetworkManager as its generator, Yerd can instead enable NetworkManager's dnsmasq plugin and add a per-TLD forwarding rule; this requires `dnsmasq` and `nmcli`. Other resolver arrangements are skipped, and Yerd never edits `/etc/resolv.conf` directly.
+- **macOS:** escribe `/etc/resolver/<tld>` apuntando a la dirección DNS de Yerd, que se aplica en la siguiente consulta (sin reiniciar). Un archivo existente se copia primero, y `unelevate resolver` restaura esa copia.
+- **Linux:** prefiere un drop-in de `systemd-resolved`. Cuando `/etc/resolv.conf` identifica con certeza a NetworkManager como su generador, Yerd puede en su lugar activar el plugin dnsmasq de NetworkManager y añadir una regla de reenvío por TLD; esto requiere `dnsmasq` y `nmcli`. Otras configuraciones de resolvedor se omiten, y Yerd nunca edita `/etc/resolv.conf` directamente.
 
-See [DNS & .test Domains](./dns) for the resolution model.
+Consulta [DNS y dominios .test](./dns) para el modelo de resolución.
 
-### Ports
+### Puertos {#ports}
 
-The platforms diverge most here.
+Aquí es donde más difieren las plataformas.
 
-- **Linux:** grants `cap_net_bind_service=+ep` on the `yerdd` binary (`setcap`). The unprivileged daemon can then bind 80/443 directly. Restart the daemon (as your user) for it to take effect.
+- **Linux:** concede `cap_net_bind_service=+ep` al binario `yerdd` (`setcap`). Así el demonio sin privilegios puede vincular 80/443 directamente. Reinicia el demonio (como tu usuario) para que surta efecto.
 
-  ::: warning setcap is reset by upgrades
-  The capability lives on the binary file, so replacing that file (a package upgrade) clears it. The Linux packages re-apply it on every upgrade (the `.deb`'s post-install and the Arch package's `.install` scriptlet); other install methods need `sudo yerd elevate ports` again after upgrading. That includes a [headless install](./headless): `yerd update --yes` swaps in a new `yerdd` without root, so the daemon drops back to `8080`/`8443` until you re-run `sudo ~/.yerd/bin/yerd elevate ports` (the updater prints the command). If `/home` is mounted `nosuid`, the kernel ignores the capability altogether; see the headless page. There's no clean reverse, so `sudo yerd unelevate ports` only prints the manual command (`sudo setcap -r <path-to-yerdd>`).
+  ::: warning Las actualizaciones restablecen setcap
+  La capacidad vive en el archivo del binario, así que sustituir ese archivo (una actualización de paquete) la borra. Los paquetes de Linux la vuelven a aplicar en cada actualización (el post-install del `.deb` y el scriptlet `.install` del paquete de Arch); otros métodos de instalación necesitan `sudo yerd elevate ports` de nuevo tras actualizar. Eso incluye una [instalación sin interfaz](./headless): `yerd update --yes` coloca un `yerdd` nuevo sin root, así que el demonio vuelve a `8080`/`8443` hasta que vuelvas a ejecutar `sudo ~/.yerd/bin/yerd elevate ports` (el actualizador muestra el comando). Si `/home` está montado con `nosuid`, el kernel ignora la capacidad por completo; consulta la página de instalación sin interfaz. No hay forma limpia de revertirlo, así que `sudo yerd unelevate ports` solo muestra el comando manual (`sudo setcap -r <path-to-yerdd>`).
   :::
 
-- **macOS:** no `setcap`. The helper installs two root-owned LaunchDaemons in `/Library/LaunchDaemons`, `dev.yerd.ports.http` and `dev.yerd.ports.https`, whose sockets make **launchd** listen on `127.0.0.1:80` and `127.0.0.1:443`. On the first connection launchd starts `yerd-forward` (a tiny forwarder shipped in `Yerd.app/Contents/MacOS/` next to `yerd-helper`) **as your user, never root**, and hands it the listening socket. The forwarder relays each connection to the rootless ports the daemon already bound (`8080`/`8443` by default). The daemon keeps its high ports; the forwarder carries the privileged ones. launchd loads the jobs at boot, so the setup survives a reboot. It's live immediately (no restart) and fully reversible via `sudo yerd unelevate ports`. The daemon also polls for the redirect every few seconds, so a secure site's `http://` → `https://` redirect drops the `:8443`-style port from the URL shortly after you elevate (and brings it back if you `unelevate`) - no restart needed for that either.
+- **macOS:** no hay `setcap`. El asistente instala dos LaunchDaemons propiedad de root en `/Library/LaunchDaemons`, `dev.yerd.ports.http` y `dev.yerd.ports.https`, cuyos sockets hacen que **launchd** escuche en `127.0.0.1:80` y `127.0.0.1:443`. En la primera conexión, launchd inicia `yerd-forward` (un pequeño reenviador incluido en `Yerd.app/Contents/MacOS/` junto a `yerd-helper`) **como tu usuario, nunca como root**, y le entrega el socket a la escucha. El reenviador pasa cada conexión a los puertos sin root que el demonio ya vinculó (`8080`/`8443` por defecto). El demonio conserva sus puertos altos; el reenviador se encarga de los privilegiados. launchd carga los trabajos al arrancar, así que la configuración sobrevive a un reinicio. Funciona de inmediato (sin reiniciar) y es totalmente reversible con `sudo yerd unelevate ports`. El demonio también comprueba la redirección cada pocos segundos, así que la redirección `http://` → `https://` de un sitio protegido deja de incluir el puerto estilo `:8443` en la URL poco después de elevar (y lo vuelve a añadir si haces `unelevate`); tampoco hace falta reiniciar para eso.
 
-  After installing, `elevate ports` checks that port 80 actually reaches Yerd. If it doesn't, it prints `installed, but port 80 isn't reaching Yerd yet`: another web server (Apache, nginx, Valet) is probably holding 80/443. Stop it, re-run `sudo yerd elevate ports`, and see `yerd doctor`.
+  Tras la instalación, `elevate ports` comprueba que el puerto 80 llega realmente a Yerd. Si no es así, muestra `installed, but port 80 isn't reaching Yerd yet`: probablemente otro servidor web (Apache, nginx, Valet) ocupa 80/443. Detenlo, vuelve a ejecutar `sudo yerd elevate ports` y consulta `yerd doctor`.
 
-  ::: warning Things that stop the macOS forwarder
-  - Run `sudo yerd elevate ports` with `sudo` from your own account, not a root login: the forwarder runs as the user who invoked `sudo`.
-  - If you turn off "Yerd" in System Settings ▸ General ▸ Login Items ▸ Allow in the Background, the jobs may not load.
-  - If you move or delete `Yerd.app`, the jobs point at a missing forwarder: requests to 80/443 hang instead of failing, and `yerd doctor` reports that the redirect is installed but not reaching Yerd. Re-run `sudo yerd elevate ports` from the app's new location.
+  ::: warning Lo que detiene el reenviador de macOS
+  - Ejecuta `sudo yerd elevate ports` con `sudo` desde tu propia cuenta, no desde una sesión de root: el reenviador se ejecuta como el usuario que invocó `sudo`.
+  - Si desactivas "Yerd" en Ajustes del Sistema ▸ General ▸ Ítems de inicio ▸ Permitir en segundo plano, puede que los trabajos no se carguen.
+  - Si mueves o borras `Yerd.app`, los trabajos apuntan a un reenviador que no existe: las peticiones a 80/443 se quedan colgadas en lugar de fallar, y `yerd doctor` indica que la redirección está instalada pero no llega a Yerd. Vuelve a ejecutar `sudo yerd elevate ports` desde la nueva ubicación de la app.
   :::
 
-  ::: info Upgrading from a pf-based Yerd
-  Older Yerd versions used a `pf` redirect (anchors `dev.yerd` and `dev.yerd.lan`, plus `dev.yerd.pf.plist` / `dev.yerd.lan.pf.plist` boot jobs). That could break when OrbStack, Docker, or Internet Sharing reloaded pf, and enabling pf broke iCloud Private Relay. Yerd no longer uses pf. After upgrading, re-run `sudo yerd elevate ports` once (and `sudo yerd elevate lan` if you used [LAN access](../reference/cli/lan)). Until you do, `yerd doctor` (and the app's diagnostics) shows a `LegacyPortRedirect` warning.
+  ::: info Actualizar desde un Yerd basado en pf
+  Las versiones antiguas de Yerd usaban una redirección `pf` (anclas `dev.yerd` y `dev.yerd.lan`, más los trabajos de arranque `dev.yerd.pf.plist` / `dev.yerd.lan.pf.plist`). Podía romperse cuando OrbStack, Docker o Compartir Internet recargaban pf, y activar pf rompía iCloud Private Relay. Yerd ya no usa pf. Tras actualizar, vuelve a ejecutar `sudo yerd elevate ports` una vez (y `sudo yerd elevate lan` si usabas el [acceso LAN](../reference/cli/lan)). Hasta que lo hagas, `yerd doctor` (y el diagnóstico de la app) muestra un aviso `LegacyPortRedirect`.
 
-  Every macOS `elevate` / `unelevate` (ports or lan) and `sudo yerd uninstall` first removes all the old pf state in one go: the old boot jobs, Yerd's lines in `/etc/pf.conf`, the loaded anchors (this restores Private Relay without a reboot), and the anchor files. Yerd never turns pf off with `pfctl -d`; it only releases the enable references taken through `pfctl`, and only when the remaining pf state is just Apple's defaults (so nothing else, such as a VPN kill switch or Internet Sharing, is relying on pf). Otherwise it prints `pf may stay enabled until the next reboot`. `sudo pfctl -s info` may still show pf as enabled afterwards because macOS enables it for its own use (a reference held by `pfd`); that's normal and doesn't affect Yerd.
+  Todo `elevate` / `unelevate` en macOS (ports o lan) y `sudo yerd uninstall` eliminan primero todo el estado antiguo de pf de una vez: los trabajos de arranque antiguos, las líneas de Yerd en `/etc/pf.conf`, las anclas cargadas (esto restaura Private Relay sin reiniciar) y los archivos de anclas. Yerd nunca desactiva pf con `pfctl -d`; solo libera las referencias de activación tomadas mediante `pfctl`, y solo cuando el estado restante de pf son únicamente los valores predeterminados de Apple (así que nada más, como el kill switch de una VPN o Compartir Internet, depende de pf). Si no, muestra `pf may stay enabled until the next reboot`. Puede que `sudo pfctl -s info` siga mostrando pf activado después, porque macOS lo activa para su propio uso (una referencia que mantiene `pfd`); es normal y no afecta a Yerd.
 
-  Because that cleanup removes both old redirects, running only one of the two commands prints a reminder to run the other: `elevate ports` reminds you to run `sudo yerd elevate lan`, and `elevate lan` reminds you to run `sudo yerd elevate ports`. The desktop app's **Fix** button shows no such message, so if you used LAN access, run `sudo yerd elevate lan` from a terminal after fixing ports in the app.
+  Como esa limpieza elimina ambas redirecciones antiguas, ejecutar solo uno de los dos comandos muestra un recordatorio para ejecutar el otro: `elevate ports` te recuerda ejecutar `sudo yerd elevate lan`, y `elevate lan` te recuerda ejecutar `sudo yerd elevate ports`. El botón **Corregir** de la app de escritorio no muestra ese mensaje, así que si usabas el acceso LAN, ejecuta `sudo yerd elevate lan` desde una terminal después de corregir los puertos en la app.
   :::
 
-  To remove the forwarder by hand (for example before downgrading to a pf-based Yerd):
+  Para eliminar el reenviador a mano (por ejemplo, antes de volver a un Yerd basado en pf):
 
   ```sh
   sudo launchctl bootout system/dev.yerd.ports.http
@@ -170,71 +155,71 @@ The platforms diverge most here.
     /Library/LaunchDaemons/dev.yerd.lan.ports.http.plist /Library/LaunchDaemons/dev.yerd.lan.ports.https.plist
   ```
 
-## The rootless fallback
+## La alternativa sin root {#the-rootless-fallback}
 
-If you never run `elevate ports` (or it can't apply), the daemon falls back to high ports. When binding the desired pair fails with a recoverable error (`PermissionDenied`, `AddrInUse`, or `AddrNotAvailable`), it drops any partial listener and retries on the fallback:
+Si nunca ejecutas `elevate ports` (o no se puede aplicar), el demonio recurre a puertos altos. Cuando vincular el par deseado falla con un error recuperable (`PermissionDenied`, `AddrInUse` o `AddrNotAvailable`), descarta cualquier escucha parcial y vuelve a intentarlo con la alternativa:
 
-| Service | Privileged | Rootless fallback |
+| Servicio | Privilegiado | Alternativa sin root |
 |---|---|---|
 | HTTP | 80 | 8080 |
 | HTTPS | 443 | 8443 |
 
-So without elevation you can reach sites at `http://my-app.test:8080` - **if** the resolver is installed.
+Así que sin elevar puedes llegar a los sitios en `http://my-app.test:8080`, **siempre que** el resolvedor esté instalado.
 
-::: tip Can't install the resolver at all?
-If you have no admin rights to route `.test`, those names won't resolve anywhere. Yerd still serves every site through plain `localhost` - open `http://localhost:8080/~my-app.test`, or just `http://localhost:8080/` and pick from the list. See [Localhost Access](./localhost-access) for the full story (the `/~` switch, the picker, the `X-Yerd-Site` API header, and the caveats).
+::: tip ¿No puedes instalar el resolvedor de ninguna forma?
+Si no tienes derechos de administrador para enrutar `.test`, esos nombres no resolverán en ningún sitio. Yerd sigue sirviendo todos los sitios a través de `localhost` a secas: abre `http://localhost:8080/~my-app.test`, o simplemente `http://localhost:8080/` y elige de la lista. Consulta [Acceso a localhost](./localhost-access) para la historia completa (el cambio `/~`, el selector, el encabezado de API `X-Yerd-Site` y las salvedades).
 :::
 
-Run [`yerd doctor`](./diagnostics) to see which ports are live and what to do.
+Ejecuta [`yerd doctor`](./diagnostics) para ver qué puertos están activos y qué hacer.
 
-::: warning If even the fallback can't bind
-Rare, but possible if something else already holds the rootless ports too: the daemon comes up with no web listener at all. `yerd status` reports "not serving" for both ports, and `yerd doctor` raises a hard `WebPortsUnbound` failure. In this state `sudo yerd elevate ports` **refuses** on macOS - the port forwarder needs a live bound port to point at, and there isn't one. Free a port, or change the fallback pair in Settings (Yerd ▸ General), then restart the daemon before elevating. See [Diagnostics](./diagnostics).
+::: warning Si ni siquiera la alternativa se puede vincular
+Es raro, pero posible si algo más ocupa también los puertos sin root: el demonio arranca sin ninguna escucha web. `yerd status` muestra "not serving" para ambos puertos, y `yerd doctor` emite un fallo grave `WebPortsUnbound`. En este estado, `sudo yerd elevate ports` **se niega** en macOS: el reenviador de puertos necesita un puerto vinculado y activo al que apuntar, y no lo hay. Libera un puerto o cambia el par alternativo en Ajustes (Yerd ▸ General), y reinicia el demonio antes de elevar. Consulta [Diagnóstico](./diagnostics).
 :::
 
-::: info macOS port status
-The macOS daemon always binds its high ports (the launchd port forwarder does the 80/443 forwarding), so Yerd probes reachability rather than trusting that a config file exists. The probe also **confirms it reaches Yerd's own proxy** - it speaks HTTP to `127.0.0.1:80` and checks for the proxy's `Server: yerd` marker - so a redirect you've torn down (or a foreign web server squatting the port) is correctly reported as *not* redirected. If something that isn't Yerd holds 80/443, `doctor` raises a [`ForeignWebListener`](./diagnostics) warning; if a Yerd forwarder is installed but port 80 still isn't reaching Yerd, it reports `PortFallback` instead.
+::: info Estado de los puertos en macOS
+El demonio de macOS siempre vincula sus puertos altos (el reenviador de puertos de launchd hace el reenvío de 80/443), así que Yerd comprueba la accesibilidad en lugar de fiarse de que exista un archivo de configuración. La comprobación también **confirma que llega al propio proxy de Yerd**: habla HTTP con `127.0.0.1:80` y busca la marca `Server: yerd` del proxy, así que una redirección que has desmontado (o un servidor web ajeno que ocupa el puerto) se indica correctamente como *no* redirigida. Si algo que no es Yerd ocupa 80/443, `doctor` emite un aviso [`ForeignWebListener`](./diagnostics); si hay un reenviador de Yerd instalado pero el puerto 80 sigue sin llegar a Yerd, indica `PortFallback` en su lugar.
 :::
 
-## The security model
+## El modelo de seguridad {#the-security-model}
 
-Elevation is tiny and tightly bounded. Yerd splits into three binaries with different privilege (plus, on macOS, a tiny port forwarder):
+La elevación es mínima y está muy acotada. Yerd se divide en tres binarios con privilegios distintos (más, en macOS, un pequeño reenviador de puertos):
 
 ```mermaid
 flowchart LR
-    CLI["yerd (CLI, your user)"] -->|IPC socket| D["yerdd (daemon, your user)"]
-    Elev["sudo yerd elevate"] -->|"spawns, once per target"| H["yerd-helper (root, one-shot)"]
+    CLI["yerd (CLI, tu usuario)"] -->|socket IPC| D["yerdd (demonio, tu usuario)"]
+    Elev["sudo yerd elevate"] -->|"lanza, una vez por destino"| H["yerd-helper (root, de un solo uso)"]
 ```
 
-- **`yerdd`** owns all runtime state, the proxy, DNS, and PHP-FPM pools. Never runs as root.
-- **`yerd`** is a thin client. Under `sudo yerd elevate` it runs as root only to orchestrate; it never does the privileged operation itself.
-- **`yerd-helper`** is a strict one-shot binary. Each invocation does exactly one validated operation and exits with a `sysexits.h`-style code.
-- **`yerd-forward`** (macOS only) is the small TCP relay launchd starts for the [port forwarder](#ports). It runs as your user, refuses to run as root, and only copies bytes between 80/443 and the daemon's rootless ports.
+- **`yerdd`** posee todo el estado en tiempo de ejecución, el proxy, el DNS y los pools de PHP-FPM. Nunca se ejecuta como root.
+- **`yerd`** es un cliente ligero. Bajo `sudo yerd elevate` se ejecuta como root solo para orquestar; nunca hace la operación privilegiada por sí mismo.
+- **`yerd-helper`** es un binario estricto de un solo uso. Cada invocación hace exactamente una operación validada y termina con un código al estilo de `sysexits.h`.
+- **`yerd-forward`** (solo macOS) es el pequeño relé TCP que launchd inicia para el [reenviador de puertos](#ports). Se ejecuta como tu usuario, se niega a ejecutarse como root y solo copia bytes entre 80/443 y los puertos sin root del demonio.
 
-The desktop app is also just a daemon client and never runs as root; its "Fix" actions shell out to `sudo yerd elevate ...` like you would, and the matching **Revert** buttons shell out to `sudo yerd unelevate ...` (behind an in-app confirm and the OS prompt). See [Features](./desktop-app).
+La app de escritorio también es solo un cliente del demonio y nunca se ejecuta como root; sus acciones "Corregir" invocan `sudo yerd elevate ...` igual que lo harías tú, y los botones **Revertir** correspondientes invocan `sudo yerd unelevate ...` (tras una confirmación en la app y el aviso del sistema operativo). Consulta [Funciones](./desktop-app).
 
-### What makes `yerd-helper` safe
+### Qué hace seguro a `yerd-helper` {#what-makes-yerd-helper-safe}
 
-The helper trusts no caller, not even the daemon:
+El asistente no confía en ningún llamante, ni siquiera en el demonio:
 
-- **Effective-UID gate.** Refuses to run unless its effective UID is 0 (Linux reads `/proc/self/status`; macOS shells out to `/usr/bin/id` by absolute path). If `/proc` is missing it reports "not root" rather than assuming privilege.
-- **Frozen, typed argv contract.** The CLI hands it one typed operation (`install-ca`, `uninstall-ca`, `install-resolver`, `uninstall-resolver`, `setcap`, `install-port-redirect`, `uninstall-port-redirect`, `install-lan-port-redirect`, `uninstall-lan-port-redirect`, and on a macOS headless install `install-daemon-job`, `uninstall-daemon-job`), nothing else.
-- **Re-validation.** Every argument is re-parsed before any side effect: paths must be absolute and existing, the TLD goes through `yerd-core`'s `Tld` type, `setcap` is refused on any binary whose basename isn't `yerdd`, and the port-forwarder and daemon-job ops take the invoking user's uid (never `0`) so neither `yerd-forward` nor `yerdd` ever runs as root.
-- **Fingerprint-pinned CA install.** The helper reads the PEM, requires exactly one `CERTIFICATE` block, and verifies its SHA-256 matches the fingerprint passed on argv. This blocks swapping in a different PEM.
-- **Hardened subprocesses.** Any tool it runs (`security`, `launchctl`, `update-ca-certificates`, `systemctl`, ...) is spawned with `env_clear()` and a pinned `PATH` (`/usr/sbin:/usr/bin:/sbin:/bin`), with the working directory set to `/`. It never touches the network.
-- **Atomic writes.** Files are written to a temp sibling, `fsync`'d, and `rename(2)`'d into place with the mode set at creation, so there's no create-then-chmod race.
+- **Control del UID efectivo.** Se niega a ejecutarse salvo que su UID efectivo sea 0 (Linux lee `/proc/self/status`; macOS invoca `/usr/bin/id` por ruta absoluta). Si falta `/proc`, indica "not root" en lugar de suponer privilegios.
+- **Contrato de argv fijo y tipado.** La CLI le pasa una operación tipada (`install-ca`, `uninstall-ca`, `install-resolver`, `uninstall-resolver`, `setcap`, `install-port-redirect`, `uninstall-port-redirect`, `install-lan-port-redirect`, `uninstall-lan-port-redirect` y, en una instalación sin interfaz de macOS, `install-daemon-job`, `uninstall-daemon-job`), nada más.
+- **Revalidación.** Cada argumento se vuelve a analizar antes de cualquier efecto: las rutas deben ser absolutas y existir, el TLD pasa por el tipo `Tld` de `yerd-core`, `setcap` se rechaza en cualquier binario cuyo nombre base no sea `yerdd`, y las operaciones del reenviador de puertos y del trabajo del demonio reciben el uid del usuario que invoca (nunca `0`), así que ni `yerd-forward` ni `yerdd` se ejecutan nunca como root.
+- **Instalación de la CA anclada a la huella.** El asistente lee el PEM, exige exactamente un bloque `CERTIFICATE` y verifica que su SHA-256 coincide con la huella pasada en argv. Esto impide colar un PEM distinto.
+- **Subprocesos reforzados.** Cualquier herramienta que ejecuta (`security`, `launchctl`, `update-ca-certificates`, `systemctl`, ...) se lanza con `env_clear()` y un `PATH` fijo (`/usr/sbin:/usr/bin:/sbin:/bin`), con el directorio de trabajo en `/`. Nunca toca la red.
+- **Escrituras atómicas.** Los archivos se escriben en un temporal hermano, se hace `fsync` y se colocan en su sitio con `rename(2)`, con el modo establecido al crearlos, así que no hay carrera entre crear y hacer chmod.
 
-On the orchestration side, `sudo yerd elevate` adds two guards:
+En la parte de orquestación, `sudo yerd elevate` añade dos protecciones:
 
-- It derives the `yerd-helper` and `yerdd` paths from its own trusted `current_exe` siblings, never from anything the daemon says, so a forged daemon can't aim root's `setcap` at an arbitrary binary.
-- Before trusting the daemon's CA path, it checks the path is owned by the invoking user (via `SUDO_UID`) and not group/world-writable.
+- Deriva las rutas de `yerd-helper` y `yerdd` de sus propios hermanos de confianza junto a `current_exe`, nunca de lo que diga el demonio, así que un demonio falsificado no puede apuntar el `setcap` de root a un binario arbitrario.
+- Antes de fiarse de la ruta de la CA que da el demonio, comprueba que la ruta pertenece al usuario que invoca (mediante `SUDO_UID`) y que no es escribible por el grupo ni por otros.
 
-::: tip Reading the source
-See [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main/bin/yerd/src/elevate.rs) and the helper under [`bin/yerd-helper/src`](https://github.com/forjedio/yerd/tree/main/bin/yerd-helper/src). For the developer breakdown see [yerd-helper (privileged)](/developer/binaries/yerd-helper) and the [Cross-Platform Model](/developer/cross-platform).
+::: tip Leer el código fuente
+Consulta [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main/bin/yerd/src/elevate.rs) y el asistente en [`bin/yerd-helper/src`](https://github.com/forjedio/yerd/tree/main/bin/yerd-helper/src). Para el desglose para desarrolladores, consulta [yerd-helper (privileged)](/developer/binaries/yerd-helper) y el [Cross-Platform Model](/developer/cross-platform).
 :::
 
-## Reading the output
+## Leer la salida {#reading-the-output}
 
-`elevate` narrates each step. A full run looks like:
+`elevate` narra cada paso. Una ejecución completa tiene este aspecto:
 
 ```
 ==> trust: trusting the local CA in the system store
@@ -246,16 +231,16 @@ See [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main/bin/y
     restart the yerd daemon (as your user) for 80/443 to take effect.
 ```
 
-Outcomes:
+Resultados:
 
-- **`ok`** - succeeded (operations are idempotent, so re-running is safe).
-- **`skipped (unsupported on this host)`** - the target doesn't apply here (e.g. `resolver` on Linux without a positively detected supported manager). The run continues.
-- **`failed: ...`** - a real error; that target's exit status is reported and the command exits non-zero, but the other targets still run.
+- **`ok`**: correcto (las operaciones son idempotentes, así que volver a ejecutarlas es seguro).
+- **`skipped (unsupported on this host)`**: el destino no aplica aquí (p. ej. `resolver` en Linux sin un gestor compatible detectado con certeza). La ejecución continúa.
+- **`failed: ...`**: un error real; se informa del estado de salida de ese destino y el comando termina con un código distinto de cero, pero los demás destinos se siguen ejecutando.
 
-## See also
+## Ver también {#see-also}
 
-- [HTTPS & Certificates](./https) - the local CA and per-site certificates
-- [DNS & .test Domains](./dns) - how `*.test` resolution works
-- [Diagnostics](./diagnostics) - `yerd doctor` and what it checks
-- [CLI Reference](../reference/cli/) - full `elevate` / `unelevate` grammar
-- [yerd-helper (privileged)](/developer/binaries/yerd-helper) - the helper internals
+- [HTTPS y certificados](./https): la CA local y los certificados por sitio
+- [DNS y dominios .test](./dns): cómo funciona la resolución de `*.test`
+- [Diagnóstico](./diagnostics): `yerd doctor` y lo que comprueba
+- [Referencia CLI](../reference/cli/): la gramática completa de `elevate` / `unelevate`
+- [yerd-helper (privileged)](/developer/binaries/yerd-helper): el funcionamiento interno del asistente
