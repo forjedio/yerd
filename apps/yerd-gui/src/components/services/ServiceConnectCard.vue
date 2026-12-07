@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { ChevronsUpDown, Copy, Plug } from "lucide-vue-next";
 
 import Button from "@/components/ui/Button.vue";
@@ -53,6 +54,7 @@ const props = defineProps<{
 const database = defineModel<string>("database", { default: "" });
 const bucket = defineModel<string>("bucket", { default: "" });
 
+const { t } = useI18n();
 const toast = useToast();
 
 const kind = computed(() => connectKind(props.service));
@@ -96,19 +98,23 @@ const reverb = computed(() =>
 );
 
 const title = computed(() =>
-  kind.value === "site" ? `Connect ${siteDomain(props.service, props.tld, props.sites)}` : "Connect a Laravel app",
+  kind.value === "site"
+    ? t("services.connect.titleSite", { site: siteDomain(props.service, props.tld, props.sites) })
+    : t("services.connect.title"),
 );
 
 const dbHint = computed(() => {
   if (kind.value !== "sql" || dbNames.value.length) return "";
   return props.service.state === "running"
-    ? "No databases yet."
-    : `Start ${props.service.display_name} to pick a database.`;
+    ? t("services.connect.noDatabases")
+    : t("services.connect.startForDatabase", { name: props.service.display_name });
 });
 
 const bucketHint = computed(() => {
   if (kind.value !== "s3" || bucketNames.value.length) return "";
-  return props.service.state === "running" ? "No buckets yet." : `Start ${props.service.display_name} to pick a bucket.`;
+  return props.service.state === "running"
+    ? t("services.connect.noBuckets")
+    : t("services.connect.startForBucket", { name: props.service.display_name });
 });
 
 async function s3EnvText(): Promise<string | null> {
@@ -116,7 +122,7 @@ async function s3EnvText(): Promise<string | null> {
     const c = await s3Credentials(true);
     return envText(s3Env(c.endpoint, c.access_key, c.secret_key ?? null, bucket.value));
   } catch (e) {
-    toast.error("Couldn't read the S3 credentials", (e as IpcError).message);
+    toast.error(t("services.connect.credentialsFailed"), (e as IpcError).message);
     return null;
   }
 }
@@ -125,8 +131,8 @@ async function copy(): Promise<void> {
   const text = kind.value === "s3" ? await s3EnvText() : envText(reverb.value ?? block.value);
   if (text === null) return;
   await copyWithToast(text, {
-    title: "Copied to clipboard",
-    detail: "Paste these into your Laravel .env",
+    title: t("services.logs.copied"),
+    detail: t("services.connect.copiedDetail"),
   });
 }
 
@@ -150,17 +156,17 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
         class="h-[30px] shrink-0"
         @click="copy"
       >
-        <Copy /> Copy for .env
+        <Copy /> {{ $t("services.connect.copy") }}
       </Button>
     </div>
 
     <template v-if="kind === 'sql'">
       <label :class="cn(PICKER, 'mt-3', !dbNames.length && 'opacity-60')">
-        <span class="shrink-0 text-faint">Database</span>
+        <span class="shrink-0 text-faint">{{ $t("services.connect.database") }}</span>
         <select
           v-model="database"
           class="min-w-0 flex-1 appearance-none bg-transparent font-mono text-[13px] outline-none disabled:cursor-not-allowed"
-          aria-label="Database"
+          :aria-label="$t('services.connect.database')"
           :disabled="!dbNames.length"
         >
           <option v-if="!dbNames.length" value="">your_database</option>
@@ -173,11 +179,11 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
 
     <template v-else-if="kind === 's3'">
       <label :class="cn(PICKER, 'mt-3', !bucketNames.length && 'opacity-60')">
-        <span class="shrink-0 text-faint">Bucket</span>
+        <span class="shrink-0 text-faint">{{ $t("services.connect.bucket") }}</span>
         <select
           v-model="bucket"
           class="min-w-0 flex-1 appearance-none bg-transparent font-mono text-[13px] outline-none disabled:cursor-not-allowed"
-          aria-label="Bucket"
+          :aria-label="$t('services.connect.bucket')"
           :disabled="!bucketNames.length"
         >
           <option v-if="!bucketNames.length" value="">your_bucket</option>
@@ -190,11 +196,11 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
 
     <template v-else-if="kind === 'meilisearch'">
       <label v-if="laravelSites.length" :class="cn(PICKER, 'mt-3')">
-        <span class="shrink-0 text-faint">Site</span>
+        <span class="shrink-0 text-faint">{{ $t("services.inspector.site") }}</span>
         <select
           :value="prefix"
           class="min-w-0 flex-1 appearance-none bg-transparent font-mono text-[13px] outline-none"
-          aria-label="Laravel site"
+          :aria-label="$t('services.add.site')"
           @change="setPrefix(($event.target as HTMLSelectElement).value)"
         >
           <option v-for="s in laravelSites" :key="s.name" :value="s.name">{{ s.name }}</option>
@@ -206,7 +212,7 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
         :value="prefix"
         :class="cn(FIELD, 'mt-3 w-full')"
         placeholder="your_app"
-        aria-label="Scout prefix"
+        :aria-label="$t('services.connect.scoutPrefix')"
         spellcheck="false"
         @input="setPrefix(($event.target as HTMLInputElement).value)"
       />
@@ -218,7 +224,7 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
       data-testid="connect-env"
     >
       <div class="min-w-0 p-3">
-        <p :class="HEADING">Server</p>
+        <p :class="HEADING">{{ $t("services.connect.server") }}</p>
         <span
           v-for="line in reverb.server"
           :key="line.text"
@@ -226,7 +232,7 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
         >{{ line.text }}</span>
       </div>
       <div class="min-w-0 p-3">
-        <p :class="HEADING">Browser (Echo) — via the site's /app proxy</p>
+        <p :class="HEADING">{{ $t("services.connect.browser") }}</p>
         <span
           v-for="line in reverb.browser"
           :key="line.text"
@@ -245,17 +251,25 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
     >{{ line.text || " " }}</span></pre>
 
     <p v-if="kind === 'meilisearch'" class="mt-3 text-xs leading-relaxed text-muted-foreground">
-      Install <code>laravel/scout</code> and <code>meilisearch/meilisearch-php</code>, then run
-      <code>php artisan scout:sync-index-settings</code> and
-      <code>php artisan scout:import "App\\Models\\YourModel"</code>. Yerd does not change project
-      files or run Composer or Artisan for you.
+      <i18n-t scope="global" keypath="services.connect.meilisearchHelp" tag="span">
+        <template #scout><code>laravel/scout</code></template>
+        <template #client><code>meilisearch/meilisearch-php</code></template>
+        <template #sync><code>php artisan scout:sync-index-settings</code></template>
+        <template #import><code>php artisan scout:import "App\\Models\\YourModel"</code></template>
+      </i18n-t>
     </p>
     <p v-else-if="kind === 'mongodb'" class="mt-3 text-xs leading-relaxed text-muted-foreground">
-      Install <code>mongodb/laravel-mongodb</code>, add a <code>mongodb</code> connection to
-      <code>config/database.php</code> with its <code>dsn</code> from <code>MONGODB_URI</code> and its
-      <code>database</code> from <code>MONGODB_DATABASE</code>, and load a <code>mongodb.so</code> PHP extension
-      with <code>yerd php ext add &lt;version&gt; &lt;path&gt;</code>. Yerd does not change project files or
-      run Composer for you.
+      <i18n-t scope="global" keypath="services.connect.mongodbHelp" tag="span">
+        <template #package><code>mongodb/laravel-mongodb</code></template>
+        <template #connection><code>mongodb</code></template>
+        <template #config><code>config/database.php</code></template>
+        <template #dsn><code>dsn</code></template>
+        <template #uri><code>MONGODB_URI</code></template>
+        <template #database><code>database</code></template>
+        <template #dbVar><code>MONGODB_DATABASE</code></template>
+        <template #extension><code>mongodb.so</code></template>
+        <template #command><code>yerd php ext add &lt;version&gt; &lt;path&gt;</code></template>
+      </i18n-t>
     </p>
 
     <Button
@@ -264,7 +278,7 @@ const HEADING = "mb-1.5 text-[10px] font-medium uppercase tracking-[0.6px] text-
       class="mt-3 h-[34px] w-full"
       @click="copy"
     >
-      <Copy /> Copy for .env
+      <Copy /> {{ $t("services.connect.copy") }}
     </Button>
   </section>
 </template>

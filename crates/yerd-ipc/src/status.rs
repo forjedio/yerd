@@ -191,6 +191,21 @@ pub struct StatusReport {
     /// wire additive.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub node_updates: u32,
+    /// The user-interface language the daemon renders in, which clients
+    /// follow. The daemon always sends it; `None` only comes from an older
+    /// daemon that lacks the key, and clients then keep their own language.
+    /// `#[serde(default, skip_serializing_if)]` keeps the wire additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<yerd_core::Language>,
+}
+
+impl StatusReport {
+    /// The language to render this report's text in: [`Self::language`],
+    /// else English.
+    #[must_use]
+    pub fn lang(&self) -> yerd_core::Language {
+        self.language.unwrap_or_default()
+    }
 }
 
 /// Destination ports `(http, https)` an installed macOS port forwarder (or

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from "vue-i18n";
 import { computed } from "vue";
 import { ChevronRight, Info, KeyRound } from "lucide-vue-next";
 
@@ -27,15 +28,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{ select: [key: string]; "update:filter": [filter: ShareFilter] }>();
 
-const FILTERS: readonly { value: ShareFilter; label: string }[] = [
-  { value: "all", label: "All" },
+const { t } = useI18n();
+
+const FILTERS = computed<{ value: ShareFilter; label: string }[]>(() => [
+  { value: "all", label: t("share.list.filterAll") },
   ...PROVIDER_ORDER.map((p) => ({ value: p, label: providerName(p) })),
-];
+]);
 
 const shown = computed(() => filterShares(props.items, props.filter));
 
 function hostText(item: ShareItem): string {
-  return item.host ?? "Waiting for URL…";
+  return item.host ?? t("share.waitingForUrl");
 }
 
 function providerKind(item: ShareItem): string {
@@ -43,7 +46,7 @@ function providerKind(item: ShareItem): string {
 }
 
 function onFilter(value: string): void {
-  const next = FILTERS.find((f) => f.value === value);
+  const next = FILTERS.value.find((f) => f.value === value);
   if (next) emit("update:filter", next.value);
 }
 
@@ -53,12 +56,12 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_
 <template>
   <div class="flex min-h-0 flex-col" data-testid="share-list" :data-layout="layout">
     <div class="flex items-center justify-between gap-2 pb-2 pr-4 pt-4">
-      <span :class="SECTION_LABEL" data-testid="shares-count">Shares · {{ items.length }}</span>
+      <span :class="SECTION_LABEL" data-testid="shares-count">{{ $t("share.list.count", { count: items.length }) }}</span>
       <SegmentedControl
         :model-value="filter"
         :options="FILTERS"
         variant="plain"
-        aria-label="Filter shares by provider"
+        :aria-label="$t('share.list.filterLabel')"
         data-testid="share-filter"
         @update:model-value="onFilter"
       />
@@ -70,11 +73,12 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_
         :class="cn(TABLE_COLS, 'px-2.5 pb-1 pt-1 text-[11px] font-medium uppercase tracking-[0.6px] text-faint')"
         aria-hidden="true"
       >
-        <span>Site</span><span>Provider</span><span>Public URL</span><span>Status</span><span />
+        <span>{{ $t("share.columns.site") }}</span><span>{{ $t("share.columns.provider") }}</span>
+        <span>{{ $t("share.columns.publicUrl") }}</span><span>{{ $t("share.columns.status") }}</span><span />
       </div>
 
       <p v-if="!shown.length" class="px-2.5 py-6 text-center text-[13px] text-faint" data-testid="share-filter-empty">
-        No {{ filter === "all" ? "" : `${providerName(filter)} ` }}shares.
+        {{ filter === "all" ? $t("share.list.empty") : $t("share.list.emptyProvider", { provider: providerName(filter) }) }}
       </p>
 
       <div v-else-if="layout === 'list'" class="flex flex-col gap-1">
@@ -100,7 +104,7 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_
               <KeyRound
                 v-if="item.protected"
                 class="size-3 shrink-0 text-muted-foreground"
-                aria-label="Password protected"
+                :aria-label="$t('share.passwordProtected')"
               />
             </span>
             <span class="mt-1 flex items-center gap-1.5 text-xs">
@@ -133,7 +137,7 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_
             <KeyRound
               v-if="item.protected"
               class="size-3 shrink-0 text-muted-foreground"
-              aria-label="Password protected"
+              :aria-label="$t('share.passwordProtected')"
             />
           </span>
           <span class="truncate text-xs text-muted-foreground" data-testid="share-provider">{{ providerKind(item) }}</span>
@@ -150,7 +154,7 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_
 
       <p class="mt-3 flex items-center gap-1.5 px-2.5 text-[11px] text-faint" data-testid="share-hint">
         <Info class="size-3 shrink-0" aria-hidden="true" />
-        A site can be shared through several providers at once.
+        {{ $t("share.list.hint") }}
       </p>
     </div>
   </div>

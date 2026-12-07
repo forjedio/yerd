@@ -33,7 +33,7 @@ onUnmounted(registerViewActions({ refresh: () => void box.refresh() }));
 
 <template>
   <div class="flex h-screen flex-col bg-background">
-    <TitleBar title="Mails" />
+    <TitleBar :title="$t('mail.windowTitle')" />
 
     <div class="flex min-h-0 flex-1">
       <div class="flex w-[360px] shrink-0 flex-col border-r pl-4 pt-2.5">

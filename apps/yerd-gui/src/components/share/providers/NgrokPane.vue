@@ -96,52 +96,51 @@ function cancelReplace(): void {
     />
 
     <section :class="SECTION" data-testid="ngrok-token">
-      <p :class="LABEL">Authtoken</p>
+      <p :class="LABEL">{{ $t("share.ngrok.authtoken") }}</p>
       <div v-if="!editingToken" class="flex items-center gap-2">
         <p :class="cn(FIELD, 'flex flex-1 items-center border px-[11px] font-semibold')" data-testid="token-hint">
           {{ status.authtoken_hint }}
         </p>
-        <Button size="sm" variant="outline" :disabled="locked" @click="replacing = true">Replace</Button>
+        <Button size="sm" variant="outline" :disabled="locked" @click="replacing = true">{{ $t("share.ngrok.replace") }}</Button>
       </div>
       <div v-else class="flex items-center gap-2">
         <Input
           v-model="tokenInput"
           type="password"
-          placeholder="Paste your ngrok authtoken"
-          aria-label="ngrok authtoken"
+          :placeholder="$t('share.ngrok.tokenPlaceholder')"
+          :aria-label="$t('share.ngrok.tokenLabel')"
           :class="cn(FIELD, 'flex-1')"
           :disabled="locked"
           @keydown.enter="saveToken"
         />
-        <Button v-if="replacing" size="sm" variant="ghost" :disabled="locked" @click="cancelReplace">Cancel</Button>
+        <Button v-if="replacing" size="sm" variant="ghost" :disabled="locked" @click="cancelReplace">{{ $t("common.cancel") }}</Button>
         <Button size="sm" :disabled="locked || !tokenInput.trim()" @click="saveToken">
           <Spinner v-if="busy === 'ngrok-token'" class="size-4" />
-          Save
+          {{ $t("common.save") }}
         </Button>
       </div>
       <p :class="HELP">
-        Saved in Yerd's config and handed to ngrok as NGROK_AUTHTOKEN. Never written to your shell profile or
-        ngrok's config.
+        {{ $t("share.ngrok.tokenHelp") }}
       </p>
     </section>
 
     <section :class="SECTION" data-testid="ngrok-domain">
-      <p :class="LABEL">Static domain · optional</p>
+      <p :class="LABEL">{{ $t("share.ngrok.domainLabel") }}</p>
       <div class="flex items-center gap-2">
         <Input
           v-model="domainInput"
           placeholder="name.ngrok-free.app"
-          aria-label="ngrok static domain"
+          :aria-label="$t('share.ngrok.domainAria')"
           :class="cn(FIELD, 'flex-1')"
           :disabled="locked"
           @keydown.enter="domainChanged && saveDomain()"
         />
         <Button v-if="domainChanged" size="sm" :disabled="locked" @click="saveDomain">
           <Spinner v-if="busy === 'ngrok-domain'" class="size-4" />
-          Save
+          {{ $t("common.save") }}
         </Button>
       </div>
-      <p :class="HELP">Free plans include one static domain. Leave empty to use the address ngrok assigns to your account.</p>
+      <p :class="HELP">{{ $t("share.ngrok.domainHelp") }}</p>
     </section>
 
     <div :class="FOOTER">
@@ -153,7 +152,7 @@ function cancelReplace(): void {
         data-action="remove-token"
         @click="emit('remove-token')"
       >
-        Remove token
+        {{ $t("share.ngrok.removeToken") }}
       </button>
       <span v-else />
       <slot />

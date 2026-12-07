@@ -32,7 +32,7 @@ defineExpose({ focus: () => input.value?.focus() });
       class="flex-1"
       :chips="chips"
       :model-value="modelValue"
-      label="Filter sites"
+      :label="$t('sites.filter.label')"
       @update:model-value="(k) => emit('update:modelValue', k)"
     />
     <div
@@ -43,8 +43,8 @@ defineExpose({ focus: () => input.value?.focus() });
         ref="input"
         :value="query"
         type="text"
-        placeholder="Filter sites…"
-        aria-label="Filter sites"
+        :placeholder="$t('sites.filter.placeholder')"
+        :aria-label="$t('sites.filter.label')"
         spellcheck="false"
         class="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
         @input="emit('update:query', ($event.target as HTMLInputElement).value)"
@@ -54,7 +54,7 @@ defineExpose({ focus: () => input.value?.focus() });
         v-if="query"
         type="button"
         class="shrink-0 text-faint hover:text-foreground"
-        aria-label="Clear filter"
+        :aria-label="$t('sites.filter.clear')"
         @click="emit('update:query', '')"
       >
         <X class="size-3.5" />

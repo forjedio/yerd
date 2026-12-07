@@ -3,6 +3,7 @@ import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useToast } from "@/composables/useToast";
+import { t } from "@/i18n";
 import {
   elevate,
   elevateAll,
@@ -28,21 +29,26 @@ export interface UnelevateCopy {
   note?: string;
 }
 
-const UNELEVATE_COPY: Record<ElevateTarget, UnelevateCopy> = {
-  trust: {
-    title: "Untrust local CA",
-    body: "Removes Yerd's local CA trust for your user account. HTTPS .test sites will show certificate warnings until you trust it again.",
-    note: "A trust set system-wide via `sudo yerd elevate trust` must be removed with `sudo yerd unelevate trust`.",
-  },
-  resolver: {
-    title: "Remove .test resolver",
-    body: "Removes Yerd's .test resolver. If a previous resolver was backed up when Yerd was set up, it's restored automatically; otherwise .test names stop resolving through Yerd.",
-  },
-  ports: {
-    title: "Remove port redirect",
-    body: "Removes the 80/443 → Yerd redirect. Sites stay reachable on Yerd's high ports until you re-enable it.",
-  },
-};
+function unelevateCopyFor(target: ElevateTarget): UnelevateCopy {
+  switch (target) {
+    case "trust":
+      return {
+        title: t("elevation.untrustTitle"),
+        body: t("elevation.untrustBody"),
+        note: t("elevation.untrustNote"),
+      };
+    case "resolver":
+      return {
+        title: t("elevation.removeResolverTitle"),
+        body: t("elevation.removeResolverBody"),
+      };
+    case "ports":
+      return {
+        title: t("elevation.removePortsTitle"),
+        body: t("elevation.removePortsBody"),
+      };
+  }
+}
 
 /** What `useElevation` exposes. */
 export interface Elevation {
@@ -109,13 +115,15 @@ export function useElevation(opts: { onSettled?: () => void } = {}): Elevation {
     needed: Set<ElevateTarget>,
   ): { label: string; run: () => Promise<unknown> }[] {
     const steps: { label: string; run: () => Promise<unknown> }[] = [];
-    if (needed.has("trust")) steps.push({ label: "trust", run: () => trustStep() });
+    if (needed.has("trust")) {
+      steps.push({ label: t("elevation.stepTrust"), run: () => trustStep() });
+    }
     if (needed.has("resolver") && needed.has("ports")) {
-      steps.push({ label: "resolver + ports", run: () => elevateResolverPorts() });
+      steps.push({ label: t("elevation.stepResolverPorts"), run: () => elevateResolverPorts() });
     } else if (needed.has("resolver")) {
-      steps.push({ label: "resolver", run: () => elevate("resolver") });
+      steps.push({ label: t("elevation.stepResolver"), run: () => elevate("resolver") });
     } else if (needed.has("ports")) {
-      steps.push({ label: "ports", run: () => elevate("ports") });
+      steps.push({ label: t("elevation.stepPorts"), run: () => elevate("ports") });
     }
     return steps;
   }
@@ -135,18 +143,21 @@ export function useElevation(opts: { onSettled?: () => void } = {}): Elevation {
           }
         }
         if (failed.length === 0) {
-          toast.success("Privileges granted");
+          toast.success(t("elevation.grantedAll"));
         } else if (failed.length === steps.length) {
-          toast.error("Elevation failed", failed.join("; "));
+          toast.error(t("elevation.failed"), failed.join("; "));
         } else {
-          toast.info("Partly done", `Couldn't complete - ${failed.join("; ")}`);
+          toast.info(
+            t("elevation.partlyDone"),
+            t("elevation.partlyDoneDetail", { failures: failed.join("; ") }),
+          );
         }
       } else {
         await elevateAll();
-        toast.success("Privileges granted");
+        toast.success(t("elevation.grantedAll"));
       }
     } catch (e) {
-      toast.error("Elevation failed", (e as IpcError).message);
+      toast.error(t("elevation.failed"), (e as IpcError).message);
     } finally {
       busy.value = null;
       await refreshStatus();
@@ -163,9 +174,9 @@ export function useElevation(opts: { onSettled?: () => void } = {}): Elevation {
       } else {
         await elevate(target);
       }
-      toast.success("Privilege granted");
+      toast.success(t("elevation.grantedOne"));
     } catch (e) {
-      toast.error("Elevation failed", (e as IpcError).message);
+      toast.error(t("elevation.failed"), (e as IpcError).message);
     } finally {
       busy.value = null;
       await refreshStatus();
@@ -176,7 +187,7 @@ export function useElevation(opts: { onSettled?: () => void } = {}): Elevation {
   const unelevateOpen = ref(false);
   const pendingUnelevate = ref<ElevateTarget | null>(null);
   const unelevateCopy = computed(() =>
-    pendingUnelevate.value ? UNELEVATE_COPY[pendingUnelevate.value] : null,
+    pendingUnelevate.value ? unelevateCopyFor(pendingUnelevate.value) : null,
   );
 
   function openUnelevate(target: ElevateTarget): void {
@@ -194,19 +205,16 @@ export function useElevation(opts: { onSettled?: () => void } = {}): Elevation {
         const residual = await untrustCa();
         systemTrustRemains.value = residual;
         if (residual) {
-          toast.info(
-            "Removed for your user",
-            "A system-wide trust set via Terminal remains - run `sudo yerd unelevate trust` to remove it.",
-          );
+          toast.info(t("elevation.removedForUser"), t("elevation.removedForUserDetail"));
         } else {
-          toast.success("Reverted");
+          toast.success(t("elevation.reverted"));
         }
       } else {
         await unelevate(target);
-        toast.success("Reverted");
+        toast.success(t("elevation.reverted"));
       }
     } catch (e) {
-      toast.error("Couldn't revert", (e as IpcError).message);
+      toast.error(t("elevation.revertFailed"), (e as IpcError).message);
     } finally {
       busy.value = null;
       pendingUnelevate.value = null;

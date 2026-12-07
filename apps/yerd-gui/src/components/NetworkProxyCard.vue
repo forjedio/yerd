@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import SettingsGroup from "@/components/settings/SettingsGroup.vue";
 import Button from "@/components/ui/Button.vue";
@@ -15,20 +16,33 @@ import type {
 } from "@/ipc/types";
 import { cn } from "@/lib/utils";
 
-const modeOptions = [
-  { value: "system", label: "Detect automatically" },
-  { value: "manual", label: "Manual proxy" },
-  { value: "off", label: "No proxy" },
-] as const;
+const { t } = useI18n();
 
-const sourceLabels: Record<ProxySource, string> = {
-  manual: "manual setting",
-  daemon_env: "daemon environment",
-  macos_system_settings: "macOS System Settings",
-  gnome_settings: "GNOME settings",
-  login_shell: "login shell",
-  none: "none",
-};
+const modeOptions = computed(
+  () =>
+    [
+      { value: "system", label: t("networkProxy.modeSystem") },
+      { value: "manual", label: t("networkProxy.modeManual") },
+      { value: "off", label: t("networkProxy.modeOff") },
+    ] as const,
+);
+
+function sourceLabel(source: ProxySource): string {
+  switch (source) {
+    case "manual":
+      return t("networkProxy.sourceManual");
+    case "daemon_env":
+      return t("networkProxy.sourceDaemonEnv");
+    case "macos_system_settings":
+      return t("networkProxy.sourceMacos");
+    case "gnome_settings":
+      return t("networkProxy.sourceGnome");
+    case "login_shell":
+      return t("networkProxy.sourceLoginShell");
+    case "none":
+      return t("networkProxy.sourceNone");
+  }
+}
 
 const settings = ref<NetworkSettings | null>(null);
 const mode = ref<OutboundProxyMode>("system");
@@ -52,9 +66,9 @@ const detected = computed(() => {
   if (!e) return null;
   const proxy = e.https_proxy ?? e.http_proxy;
   if (!proxy) {
-    return e.mode === "off" ? "Direct connection (proxy off)" : "No proxy detected";
+    return e.mode === "off" ? t("networkProxy.directOff") : t("networkProxy.noneDetected");
   }
-  return `${proxy} (${sourceLabels[e.source]})`;
+  return `${proxy} (${sourceLabel(e.source)})`;
 });
 
 const dirty = computed(() => {
@@ -124,7 +138,9 @@ async function runTest() {
 const resultRoute = computed(() => {
   const r = result.value;
   if (!r) return "";
-  return r.via ? `via ${r.via} (${sourceLabels[r.source]})` : "direct";
+  return r.via
+    ? t("networkProxy.via", { proxy: r.via, source: sourceLabel(r.source) })
+    : t("networkProxy.direct");
 });
 
 onMounted(load);
@@ -132,25 +148,25 @@ onMounted(load);
 
 <template>
   <SettingsGroup
-    label="Network"
-    note="Downloads, updates, Composer, npm, pnpm, Bun, ngrok, zrok, the Laravel installer and WP-CLI"
+:label="$t('networkProxy.label')"
+    :note="$t('networkProxy.note')"
   >
     <div class="flex items-center gap-4 px-[18px] py-3">
       <div class="min-w-0 flex-1">
-        <p class="text-[13.5px] font-semibold">Proxy</p>
+        <p class="text-[13.5px] font-semibold">{{ $t("networkProxy.proxy") }}</p>
         <p class="mt-0.5 truncate text-[12.5px] text-muted-foreground" data-testid="network-detected">
-          <template v-if="detected">In use: {{ detected }}</template>
+          <template v-if="detected">{{ $t("networkProxy.inUse", { proxy: detected }) }}</template>
           <template v-else-if="settings === null && busy === null">
-            Couldn't load the network settings.
+            {{ $t("networkProxy.loadFailed") }}
           </template>
-          <template v-else>Loading…</template>
+          <template v-else>{{ $t("common.loading") }}</template>
         </p>
       </div>
       <Select
         v-model="mode"
         :options="modeOptions"
         :disabled="busy !== null"
-        aria-label="Proxy mode"
+        :aria-label="$t('networkProxy.modeLabel')"
         class="w-[200px] shrink-0"
       />
     </div>
@@ -158,7 +174,7 @@ onMounted(load);
     <div class="space-y-3 px-[18px] py-3.5">
       <div v-if="mode === 'manual'" class="grid gap-3 sm:grid-cols-2">
         <label class="block space-y-1.5">
-          <span class="block text-[12.5px] text-muted-foreground">HTTP proxy</span>
+          <span class="block text-[12.5px] text-muted-foreground">{{ $t("networkProxy.httpProxy") }}</span>
           <Input
             v-model="httpProxy"
             placeholder="http://user:pass@proxy.corp:3128"
@@ -168,10 +184,10 @@ onMounted(load);
           />
         </label>
         <label class="block space-y-1.5">
-          <span class="block text-[12.5px] text-muted-foreground">HTTPS proxy</span>
+          <span class="block text-[12.5px] text-muted-foreground">{{ $t("networkProxy.httpsProxy") }}</span>
           <Input
             v-model="httpsProxy"
-            placeholder="Same as HTTP"
+            :placeholder="$t('networkProxy.sameAsHttp')"
             :disabled="busy !== null"
             class="font-mono"
             data-testid="network-https"
@@ -180,7 +196,7 @@ onMounted(load);
       </div>
 
       <label class="block space-y-1.5">
-        <span class="block text-[12.5px] text-muted-foreground">Bypass the proxy for</span>
+        <span class="block text-[12.5px] text-muted-foreground">{{ $t("networkProxy.bypass") }}</span>
         <Input
           v-model="bypass"
           placeholder="corp.com, 10.0.0.0/8"
@@ -189,7 +205,7 @@ onMounted(load);
           data-testid="network-bypass"
         />
         <span class="block text-[11.5px] text-faint">
-          Comma-separated. Localhost and your .test sites are always reached directly.
+          {{ $t("networkProxy.bypassHint") }}
         </span>
       </label>
 
@@ -200,7 +216,7 @@ onMounted(load);
 
     <div class="flex flex-wrap items-center gap-2 px-[18px] py-2.5">
       <span v-if="dirty" class="text-[12.5px] text-muted-foreground" data-testid="network-dirty">
-        Save to test these settings
+        {{ $t("networkProxy.saveToTest") }}
       </span>
       <div
         v-else-if="result"
@@ -215,7 +231,7 @@ onMounted(load);
             )
           "
         >
-          {{ result.ok ? "Connected" : "Failed" }}
+          {{ result.ok ? $t("networkProxy.connected") : $t("networkProxy.failed") }}
         </span>
         <span class="min-w-0 truncate text-muted-foreground">
           <template v-if="result.status">HTTP {{ result.status }} </template>{{ resultRoute
@@ -231,7 +247,7 @@ onMounted(load);
           @click="runTest"
         >
           <Spinner v-if="busy === 'test'" class="size-4" />
-          Test connection
+          {{ $t("networkProxy.test") }}
         </Button>
         <Button
           v-if="settings === null && busy === null"
@@ -240,7 +256,7 @@ onMounted(load);
           data-testid="network-retry"
           @click="load"
         >
-          Retry
+          {{ $t("common.retry") }}
         </Button>
         <Button
           size="sm"
@@ -249,7 +265,7 @@ onMounted(load);
           @click="save"
         >
           <Spinner v-if="busy === 'save'" class="size-4" />
-          Save
+          {{ $t("common.save") }}
         </Button>
       </div>
     </div>

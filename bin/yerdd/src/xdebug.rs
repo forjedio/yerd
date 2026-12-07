@@ -16,6 +16,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
+use yerd_core::Language;
+use yerd_i18n::tr;
 
 use yerd_core::php_xdebug::{self, XdebugMode, XdebugSettings, XdebugStart};
 use yerd_core::PhpVersion;
@@ -108,7 +110,11 @@ pub async fn set_xdebug_with(
         if new.enabled {
             return Err(error(
                 ErrorCode::LegacyRestricted,
-                format!("Xdebug is not available for legacy PHP {v}"),
+                tr!(
+                    state.lang(),
+                    "daemon-xdebug-legacy",
+                    version = v.to_string()
+                ),
             ));
         }
         return Ok(Applied::Unchanged);
@@ -116,7 +122,13 @@ pub async fn set_xdebug_with(
     if new.enabled && !php_xdebug::is_available(v, os, arch) {
         return Err(error(
             ErrorCode::XdebugUnavailable,
-            format!("Xdebug is not built for PHP {v} on {os}/{arch}"),
+            tr!(
+                state.lang(),
+                "daemon-xdebug-not-built",
+                version = v.to_string(),
+                os = os,
+                arch = arch
+            ),
         ));
     }
 
@@ -125,7 +137,7 @@ pub async fn set_xdebug_with(
 
     let fresh = if !unchanged && new.enabled && (!current.enabled || !so.is_file()) {
         if let Some(name) = registered {
-            return Err(conflict(v, &name));
+            return Err(conflict(state.lang(), v, &name));
         }
         stage_bounded(state, dl, runner, (os, arch), v, &so, deadline).await?
     } else {
@@ -168,9 +180,11 @@ async fn stage_bounded(
         .unwrap_or_else(|_| {
             Err(error(
                 ErrorCode::XdebugUnavailable,
-                format!(
-                    "timed out downloading or probing Xdebug for PHP {v} after {}s; nothing changed",
-                    deadline.as_secs()
+                tr!(
+                    state.lang(),
+                    "daemon-xdebug-stage-timeout",
+                    version = v.to_string(),
+                    seconds = deadline.as_secs().to_string()
                 ),
             ))
         })
@@ -199,7 +213,12 @@ async fn stage_and_probe(
         Err(e) => {
             return Err(error(
                 ErrorCode::XdebugUnavailable,
-                format!("couldn't download Xdebug for PHP {v}: {e}"),
+                tr!(
+                    state.lang(),
+                    "daemon-xdebug-download-failed",
+                    version = v.to_string(),
+                    error = e.to_string()
+                ),
             ))
         }
     };
@@ -220,7 +239,12 @@ async fn probe(
         .map_err(|e| {
             error(
                 ErrorCode::ExtensionLoadFailed,
-                format!("Xdebug failed to load into PHP {v}: {e}"),
+                tr!(
+                    state.lang(),
+                    "daemon-xdebug-load-failed",
+                    version = v.to_string(),
+                    error = e.to_string()
+                ),
             )
         })
 }
@@ -341,7 +365,7 @@ async fn prepare_output_dir(
         .unwrap_or_default();
     let merged = merge(&current, req)?;
     if merged.enabled && merged.writes_output() {
-        create_output_dir(&state.dirs)?;
+        create_output_dir(state.lang(), &state.dirs)?;
     }
     Ok(())
 }
@@ -370,37 +394,48 @@ async fn persist(
 ) -> Result<Committed, Response> {
     let mut cfg_guard = state.config.lock().await;
     if shutting_down(state) {
-        return Err(crate::ipc_server::internal(
-            "the daemon is shutting down; nothing changed".to_owned(),
-        ));
+        return Err(crate::ipc_server::internal(tr!(
+            state.lang(),
+            "daemon-xdebug-shutting-down"
+        )));
     }
     let old_load = xdebug_load_map(&cfg_guard, &state.dirs).remove(&v);
     if !crate::php_install::cli_binary_path(&state.dirs, v).exists() {
         return Err(error(
             ErrorCode::NotFound,
-            format!("PHP {v} is not installed - run `yerd install php {v}`"),
+            tr!(
+                state.lang(),
+                "daemon-xdebug-php-missing",
+                version = v.to_string()
+            ),
         ));
     }
     let current = cfg_guard.php.xdebug.get(&v).cloned().unwrap_or_default();
     let merged = merge(&current, req)?;
     if merged.enabled {
         if let Some(name) = registered_xdebug(&cfg_guard, v) {
-            return Err(conflict(v, &name));
+            return Err(conflict(state.lang(), v, &name));
         }
     }
     let published = match (merged.enabled, fresh) {
         (true, Some(staged)) => {
             staged.publish().map_err(|e| {
-                crate::ipc_server::internal(format!("couldn't install Xdebug for PHP {v}: {e}"))
+                crate::ipc_server::internal(tr!(
+                    state.lang(),
+                    "daemon-xdebug-install-failed",
+                    version = v.to_string(),
+                    error = e.to_string()
+                ))
             })?;
             true
         }
         (true, None) if !crate::ext_install::xdebug_so_path(&state.dirs, v).is_file() => {
             return Err(error(
                 ErrorCode::XdebugUnavailable,
-                format!(
-                    "the Xdebug library for PHP {v} is missing; nothing changed, retry to \
-                     download it again"
+                tr!(
+                    state.lang(),
+                    "daemon-xdebug-library-missing",
+                    version = v.to_string()
                 ),
             ));
         }
@@ -414,13 +449,17 @@ async fn persist(
     }
     if next.php.xdebug != cfg_guard.php.xdebug {
         if let Err(e) = next.validate() {
-            return Err(crate::ipc_server::internal(format!(
-                "config validation failed: {e}"
+            return Err(crate::ipc_server::internal(tr!(
+                state.lang(),
+                "daemon-processes-config-invalid",
+                error = e.to_string()
             )));
         }
         if let Err(e) = next.save(&state.config_path) {
-            return Err(crate::ipc_server::internal(format!(
-                "config save failed: {e}"
+            return Err(crate::ipc_server::internal(tr!(
+                state.lang(),
+                "daemon-processes-config-save-failed",
+                error = e.to_string()
             )));
         }
         *cfg_guard = next;
@@ -457,7 +496,11 @@ async fn apply_xdebug(
     if restart && mgr.snapshots().iter().any(|s| s.version == v) {
         if let Err(e) = mgr.restart(v).await {
             tracing::warn!(version = %v, error = %e, "failed to restart FPM pool after Xdebug change");
-            return Err(crate::ipc_server::internal(restart_failed_message(v, &e)));
+            return Err(crate::ipc_server::internal(restart_failed_message(
+                state.lang(),
+                v,
+                &e,
+            )));
         }
     }
     Ok(restart)
@@ -465,11 +508,12 @@ async fn apply_xdebug(
 
 /// The message for a pool that failed to restart after its Xdebug settings
 /// were saved.
-fn restart_failed_message(v: PhpVersion, e: &dyn std::fmt::Display) -> String {
-    format!(
-        "Xdebug settings saved, but PHP {v} failed to restart: {e}. Reloading a site that \
-         uses PHP {v} starts it with the new settings, or run `yerd restart php {v}` to try \
-         again"
+fn restart_failed_message(lang: Language, v: PhpVersion, e: &dyn std::fmt::Display) -> String {
+    tr!(
+        lang,
+        "daemon-xdebug-restart-failed",
+        version = v.to_string(),
+        error = e.to_string()
     )
 }
 
@@ -545,7 +589,7 @@ pub(crate) fn registered_xdebug(cfg: &yerd_config::Config, v: PhpVersion) -> Opt
 /// failure is logged; the next `SetXdebug` for such a version reports it.
 pub fn ensure_output_dir(cfg: &yerd_config::Config, dirs: &PlatformDirs) {
     if needs_output_dir(cfg) {
-        if let Err(resp) = create_output_dir(dirs) {
+        if let Err(resp) = create_output_dir(cfg.language.unwrap_or_default(), dirs) {
             tracing::warn!(response = ?resp, "failed to create the Xdebug output dir");
         }
     }
@@ -563,17 +607,17 @@ pub fn needs_output_dir(cfg: &yerd_config::Config) -> bool {
 
 /// Create `{data}/xdebug`, or the actionable error to return before anything
 /// that writes output there is saved.
-fn create_output_dir(dirs: &PlatformDirs) -> Result<(), Response> {
+fn create_output_dir(lang: Language, dirs: &PlatformDirs) -> Result<(), Response> {
     let dir = output_dir(dirs);
-    std::fs::create_dir_all(&dir).map_err(|e| output_dir_error(&dir, &e))
+    std::fs::create_dir_all(&dir).map_err(|e| output_dir_error(lang, &dir, &e))
 }
 
-fn output_dir_error(dir: &Path, e: &dyn std::fmt::Display) -> Response {
-    crate::ipc_server::internal(format!(
-        "couldn't create the Xdebug output directory {}: {e}. Profile, trace and gcstats \
-         files are written there; make sure it can be created as a directory (for example \
-         remove a file at that path), then try again. Nothing changed",
-        dir.display()
+fn output_dir_error(lang: Language, dir: &Path, e: &dyn std::fmt::Display) -> Response {
+    crate::ipc_server::internal(tr!(
+        lang,
+        "daemon-xdebug-output-dir-failed",
+        path = dir.display().to_string(),
+        error = e.to_string()
     ))
 }
 
@@ -598,12 +642,14 @@ fn merge(current: &XdebugSettings, req: &XdebugRequest) -> Result<XdebugSettings
         .map_err(|e| error(ErrorCode::InvalidSetting, e.to_string()))
 }
 
-fn conflict(v: PhpVersion, name: &str) -> Response {
+fn conflict(lang: Language, v: PhpVersion, name: &str) -> Response {
     error(
         ErrorCode::AlreadyExists,
-        format!(
-            "a hand-registered Xdebug (`{name}`) is loaded for PHP {v}; remove it first with \
-             `yerd php ext remove {v} {name}`"
+        tr!(
+            lang,
+            "daemon-xdebug-hand-registered",
+            name = name,
+            version = v.to_string()
         ),
     )
 }
@@ -1330,7 +1376,7 @@ mod tests {
 
     #[test]
     fn restart_failure_message_names_the_version_and_the_recovery() {
-        let msg = restart_failed_message(V84, &"spawn failed");
+        let msg = restart_failed_message(Language::En, V84, &"spawn failed");
         assert!(msg.contains("settings saved"), "{msg}");
         assert!(
             msg.contains("PHP 8.4 failed to restart: spawn failed"),

@@ -100,7 +100,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
   <InspectorFrame
     :mode="mode"
     :shown="shown"
-    label="Share details"
+    :label="$t('share.inspector.label')"
     testid="share-inspector"
     backdrop-class="share-inspector-backdrop"
     wide-drawer
@@ -126,8 +126,8 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
             variant="outline"
             size="icon"
             :class="cn('size-8 shrink-0', item.protected && 'text-brand')"
-            aria-label="Share password"
-            :title="item.protected ? 'Password on' : 'Set a share password'"
+            :aria-label="$t('share.inspector.password')"
+            :title="item.protected ? $t('share.inspector.passwordOn') : $t('share.inspector.passwordSet')"
             :disabled="locked"
             data-action="password"
             @click="emit('password')"
@@ -145,7 +145,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
           >
             <Spinner v-if="isBusy('stop')" class="size-4" />
             <Square v-else />
-            Stop sharing
+            {{ $t("share.inspector.stop") }}
           </Button>
           <template v-else>
             <Button
@@ -153,13 +153,13 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
               variant="outline"
               :class="TOOL"
               :disabled="locked || !loggedIn"
-              :title="loggedIn ? undefined : 'Connect your Cloudflare account in Setup first'"
+              :title="loggedIn ? undefined : $t('share.inspector.connectFirst')"
               data-action="restart"
               @click="emit('restart')"
             >
               <Spinner v-if="busy === 'named'" class="size-4" />
               <RotateCw v-else />
-              {{ item.state === "offline" ? "Start tunnel" : "Restart tunnel" }}
+              {{ item.state === "offline" ? $t("share.inspector.startTunnel") : $t("share.inspector.restartTunnel") }}
             </Button>
             <Button
               variant="outline"
@@ -170,7 +170,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
             >
               <Spinner v-if="isBusy('enable')" class="size-4" />
               <X v-else />
-              Remove from domain
+              {{ $t("share.inspector.removeFromDomain") }}
             </Button>
           </template>
           <Button
@@ -178,7 +178,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
             variant="outline"
             size="icon"
             class="size-8 shrink-0"
-            aria-label="Close share details"
+            :aria-label="$t('share.inspector.close')"
             @click="emit('close')"
           >
             <X />
@@ -188,14 +188,14 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
 
       <div :class="cn(CARD, 'mt-5 flex items-center gap-4 p-5')" data-testid="share-url">
         <div class="min-w-0 flex-1">
-          <p :class="CELL_LABEL">Public URL</p>
+          <p :class="CELL_LABEL">{{ $t("share.columns.publicUrl") }}</p>
           <p
             v-if="item.url"
             :class="cn('mt-1.5 truncate font-mono text-[18px]', reachable ? 'text-foreground' : 'text-muted-foreground')"
           >
             {{ item.url }}
           </p>
-          <p v-else class="mt-1.5 text-[13px] text-faint">Waiting for the public URL…</p>
+          <p v-else class="mt-1.5 text-[13px] text-faint">{{ $t("share.inspector.waitingUrl") }}</p>
         </div>
         <template v-if="!failed">
           <Button
@@ -205,7 +205,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
             data-action="copy"
             @click="item.url && emit('copy', item.url)"
           >
-            <Copy /> Copy
+            <Copy /> {{ $t("common.copy") }}
           </Button>
           <Button
             variant="outline"
@@ -214,7 +214,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
             data-action="open"
             @click="item.url && emit('open', item.url)"
           >
-            <ExternalLink /> Open
+            <ExternalLink /> {{ $t("common.open") }}
           </Button>
         </template>
       </div>
@@ -225,17 +225,17 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
         :data-failed="failed ? 'true' : undefined"
       >
         <div :class="CELL" data-testid="share-provider">
-          <span :class="CELL_LABEL">Provider</span>
+          <span :class="CELL_LABEL">{{ $t("share.columns.provider") }}</span>
           <span class="truncate text-[13px] font-semibold">{{ providerName(item.provider) }} · {{ kindLabel(item) }}</span>
           <span class="truncate text-xs text-muted-foreground">{{ kindDetail(item) }}</span>
         </div>
         <div :class="CELL">
-          <span :class="CELL_LABEL">Local site</span>
+          <span :class="CELL_LABEL">{{ $t("share.inspector.localSite") }}</span>
           <span class="truncate text-[13px] font-semibold">{{ localHost }}</span>
           <span class="truncate text-xs text-muted-foreground">{{ servedOver(site) }}</span>
         </div>
         <div :class="CELL" data-testid="share-status">
-          <span :class="CELL_LABEL">Status</span>
+          <span :class="CELL_LABEL">{{ $t("share.columns.status") }}</span>
           <span class="flex items-center gap-1.5 text-[13px] font-semibold">
             <span :class="cn('size-1.5 shrink-0 rounded-full', stateDotClass(item.state))" aria-hidden="true" />
             <span :class="failed ? 'text-destructive' : undefined">{{ stateLabel(item.state) }}</span>
@@ -248,8 +248,8 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
 
       <div v-if="siblings.length || unshared.length" :class="cn(CARD, 'mt-4')" data-testid="share-also">
         <div class="flex items-center justify-between gap-3 border-b px-[18px] py-3">
-          <span :class="cn(CELL_LABEL, 'truncate')">{{ item.site }} is also shared</span>
-          <span class="shrink-0 text-[11px] text-faint">each provider gets its own URL</span>
+          <span :class="cn(CELL_LABEL, 'truncate')">{{ $t("share.inspector.alsoShared", { site: item.site }) }}</span>
+          <span class="shrink-0 text-[11px] text-faint">{{ $t("share.inspector.ownUrl") }}</span>
         </div>
         <div
           v-for="sib in siblings"
@@ -263,7 +263,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
             <p class="mt-0.5 flex items-center gap-1.5 text-xs">
               <span :class="cn('size-1.5 shrink-0 rounded-full', stateDotClass(sib.state))" aria-hidden="true" />
               <span :class="cn('truncate', sib.host ? 'font-mono text-muted-foreground' : 'text-faint')">
-                {{ sib.host ?? "Waiting for URL…" }}
+                {{ sib.host ?? $t("share.waitingForUrl") }}
               </span>
             </p>
           </div>
@@ -274,7 +274,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
             data-action="open-sibling"
             @click="sib.url && emit('openSibling', sib.url)"
           >
-            <ExternalLink /> Open
+            <ExternalLink /> {{ $t("common.open") }}
           </Button>
         </div>
         <button
@@ -287,8 +287,8 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
           @click="emit('alsoShare', u.provider)"
         >
           <Plus class="size-3.5" aria-hidden="true" />
-          Also share through {{ providerName(u.provider) }}
-          <span v-if="!u.ready" class="font-normal text-faint">· needs set up</span>
+          {{ $t("share.inspector.alsoShareThrough", { provider: providerName(u.provider) }) }}
+          <span v-if="!u.ready" class="font-normal text-faint">· {{ $t("share.inspector.needsSetUp") }}</span>
         </button>
       </div>
 
@@ -305,11 +305,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
         data-testid="share-note"
       >
         <Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p>
-          Quick links are for development. The URL changes whenever the tunnel restarts, traffic is capped at 200
-          concurrent requests, and server-sent events aren't supported. For a stable address, expose the site on
-          your own domain instead.
-        </p>
+        <p>{{ $t("share.inspector.quickNote") }}</p>
       </div>
       <div
         v-else-if="item.provider === 'ngrok'"
@@ -317,7 +313,7 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
         data-testid="share-note"
       >
         <Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p>ngrok's free plan shows a one-time warning page to browsers; webhooks and API clients aren't affected.</p>
+        <p>{{ $t("share.inspector.ngrokNote") }}</p>
       </div>
     </div>
   </InspectorFrame>

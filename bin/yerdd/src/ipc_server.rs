@@ -15,6 +15,8 @@ use yerd_ipc::{
     DEFAULT_MAX_FRAME,
 };
 
+use yerd_i18n::tr;
+
 use crate::error::DaemonError;
 use crate::state::DaemonState;
 use crate::{mutate, startup};
@@ -110,11 +112,15 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
             version,
             confirm_legacy,
         } => install_php_streamed(version, confirm_legacy, state.clone()).await,
-        Request::JobStatus { job_id, cursor } => state.jobs.poll(&job_id, cursor).await,
+        Request::JobStatus { job_id, cursor } => {
+            localize_unknown_job(state.jobs.poll(&job_id, cursor).await, &job_id, state)
+        }
         Request::SetInsightsEnabled { site, enabled } => {
             crate::insights::set_enabled(state, &site, enabled).await
         }
-        Request::JobCancel { job_id } => state.jobs.cancel(&job_id).await,
+        Request::JobCancel { job_id } => {
+            localize_unknown_job(state.jobs.cancel(&job_id).await, &job_id, state)
+        }
         Request::ApplyProjectConfig {
             path,
             contents,
@@ -238,7 +244,9 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                 None
             };
             match framework {
-                Some(framework) => crate::laravel_app::route_rules_unsupported(&name_lc, framework),
+                Some(framework) => {
+                    crate::laravel_app::route_rules_unsupported(state.lang(), &name_lc, framework)
+                }
                 None => handle_mutation(req, state).await,
             }
         }
@@ -375,7 +383,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         #[cfg(not(unix))]
         Request::RestartDaemon => Response::Error {
             code: ErrorCode::Internal,
-            message: "daemon restart is not supported on this platform".into(),
+            message: tr!(state.lang(), "daemon-ipc-restart-unsupported"),
         },
         Request::ListServices => crate::services::list_services(state).await,
         Request::AvailableServices => {
@@ -538,21 +546,37 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             },
             Ok(None) => Response::Error {
                 code: ErrorCode::NotFound,
-                message: format!("no captured mail with id {id}"),
+                message: tr!(state.lang(), "daemon-ipc-mail-not-found", id = id.as_str()),
             },
-            Err(e) => internal(format!("mail read failed: {e}")),
+            Err(e) => internal(tr!(
+                state.lang(),
+                "daemon-ipc-mail-read-failed",
+                error = e.to_string()
+            )),
         },
         Request::ClearMails => match state.mail_store.clear().await {
             Ok(()) => Response::Ok,
-            Err(e) => internal(format!("mail clear failed: {e}")),
+            Err(e) => internal(tr!(
+                state.lang(),
+                "daemon-ipc-mail-clear-failed",
+                error = e.to_string()
+            )),
         },
         Request::DeleteMails { ids } => match state.mail_store.delete_many(&ids).await {
             Ok(()) => Response::Ok,
-            Err(e) => internal(format!("mail delete failed: {e}")),
+            Err(e) => internal(tr!(
+                state.lang(),
+                "daemon-ipc-mail-delete-failed",
+                error = e.to_string()
+            )),
         },
         Request::MarkMailsRead { ids } => match state.mail_store.mark_read(&ids).await {
             Ok(()) => Response::Ok,
-            Err(e) => internal(format!("mail mark-read failed: {e}")),
+            Err(e) => internal(tr!(
+                state.lang(),
+                "daemon-ipc-mail-mark-read-failed",
+                error = e.to_string()
+            )),
         },
         Request::SetMailPort { port } => set_mail_port(port, state).await,
         Request::SetFallbackPorts { http, https } => set_fallback_ports(http, https, state).await,
@@ -560,6 +584,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::SetMailEnabled { enabled } => set_mail_enabled(enabled, state).await,
         Request::SetSymlinkProtection { enabled } => set_symlink_protection(enabled, state).await,
         Request::SetMcpEnabled { enabled } => set_mcp_enabled(enabled, state).await,
+        Request::SetLanguage { language } => set_language(language, state).await,
         Request::GetNetworkSettings => crate::network::get_settings(state).await,
         Request::SetNetworkSettings {
             mode,
@@ -643,7 +668,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::ExportProjectConfig { site } => crate::project_file::export(&site, state).await,
         _ => Response::Error {
             code: ErrorCode::Internal,
-            message: "unsupported request".into(),
+            message: tr!(state.lang(), "daemon-ipc-unsupported-request"),
         },
     }
 }
@@ -793,7 +818,13 @@ async fn available_php_with(
             .await
         {
             Ok(body) => body,
-            Err(e) => return internal(format!("couldn't load the PHP listing: {e}")),
+            Err(e) => {
+                return internal(tr!(
+                    state.lang(),
+                    "daemon-ipc-php-listing-failed",
+                    error = e.to_string()
+                ))
+            }
         };
     let legacy =
         crate::php_install::fetch_verified_listing(dl, public_key, yerd_php::Channel::Legacy)
@@ -1139,6 +1170,7 @@ async fn build_status_report(state: &DaemonState) -> yerd_ipc::StatusReport {
         lan_enabled,
         lan_ip,
         lan_setup_bound,
+        language: Some(state.lang()),
     }
 }
 
@@ -1216,12 +1248,21 @@ async fn run_doctor_fix(state: &DaemonState) -> Response {
                     Ok(_) => yerd_ipc::FixResult {
                         code: yerd_ipc::DiagnosisCode::FpmPoolFailed,
                         ok: true,
-                        message: format!("restarted PHP {v} FPM pool"),
+                        message: tr!(
+                            state.lang(),
+                            "daemon-ipc-doctor-fpm-restarted",
+                            version = v.to_string()
+                        ),
                     },
                     Err(e) => yerd_ipc::FixResult {
                         code: yerd_ipc::DiagnosisCode::FpmPoolFailed,
                         ok: false,
-                        message: format!("failed to restart PHP {v}: {e}"),
+                        message: tr!(
+                            state.lang(),
+                            "daemon-ipc-doctor-fpm-restart-failed",
+                            version = v.to_string(),
+                            error = e.to_string()
+                        ),
                     },
                 });
             }
@@ -1231,10 +1272,9 @@ async fn run_doctor_fix(state: &DaemonState) -> Response {
                     code: yerd_ipc::DiagnosisCode::PhpCaNotTrusted,
                     ok: rebuilt,
                     message: if rebuilt {
-                        "rebuilt the PHP CA bundle".to_owned()
+                        tr!(state.lang(), "daemon-ipc-doctor-ca-rebuilt")
                     } else {
-                        "could not rebuild the PHP CA bundle; see the daemon logs for details"
-                            .to_owned()
+                        tr!(state.lang(), "daemon-ipc-doctor-ca-rebuild-failed")
                     },
                 });
             }
@@ -1297,7 +1337,11 @@ async fn update_php(version: Option<yerd_core::PhpVersion>, state: &DaemonState)
             if crate::php_install::installed_patch(&state.dirs, v).is_none() {
                 return Response::Error {
                     code: ErrorCode::NotFound,
-                    message: format!("PHP {v} is not installed - run `yerd install php {v}`"),
+                    message: tr!(
+                        state.lang(),
+                        "daemon-ipc-php-not-installed-run-install",
+                        version = v.to_string()
+                    ),
                 };
             }
             vec![v]
@@ -1311,7 +1355,13 @@ async fn update_php(version: Option<yerd_core::PhpVersion>, state: &DaemonState)
         match crate::php_install::fetch_verified_listing(&dl, key, yerd_php::Channel::Stable).await
         {
             Ok(body) => Some(body),
-            Err(e) => return internal(format!("listing fetch/verify failed: {e}")),
+            Err(e) => {
+                return internal(tr!(
+                    state.lang(),
+                    "daemon-ipc-php-listing-verify-failed",
+                    error = e.to_string()
+                ))
+            }
         }
     } else {
         None
@@ -1337,9 +1387,7 @@ async fn update_php(version: Option<yerd_core::PhpVersion>, state: &DaemonState)
             yerd_php::Channel::Legacy => match legacy.as_deref() {
                 Some(body) => body,
                 None if version.is_some() => {
-                    return internal(
-                        "couldn't load the legacy PHP listing; try again later".to_owned(),
-                    )
+                    return internal(tr!(state.lang(), "daemon-ipc-php-legacy-listing-failed"))
                 }
                 None => continue,
             },
@@ -1446,15 +1494,18 @@ fn pools_needing_restart(
 /// carry the explicit `confirm_legacy` opt-in. Defence-in-depth behind the CLI
 /// `--legacy` flag / GUI confirmation checkbox: the daemon never installs a
 /// legacy version "by accident". `None` means the install may proceed.
-fn legacy_install_gate(version: yerd_core::PhpVersion, confirm_legacy: bool) -> Option<Response> {
+fn legacy_install_gate(
+    lang: yerd_core::Language,
+    version: yerd_core::PhpVersion,
+    confirm_legacy: bool,
+) -> Option<Response> {
     if version.is_legacy() && !confirm_legacy {
         return Some(Response::Error {
             code: ErrorCode::LegacyRestricted,
-            message: format!(
-                "PHP {version} is an out-of-support legacy version. Re-run with explicit \
-                 confirmation (CLI `--legacy`, or tick the confirmation box in the GUI). \
-                 Legacy versions get no security support, no code coverage (phpcover), and \
-                 no yerd-dumps, and cannot be set as the default."
+            message: tr!(
+                lang,
+                "daemon-ipc-php-legacy-needs-confirm",
+                version = version.to_string()
             ),
         });
     }
@@ -1478,7 +1529,7 @@ pub(crate) async fn install_php_with(
     state: &DaemonState,
     dl: &dyn yerd_php::Downloader,
 ) -> Response {
-    if let Some(rejection) = legacy_install_gate(version, confirm_legacy) {
+    if let Some(rejection) = legacy_install_gate(state.lang(), version, confirm_legacy) {
         return rejection;
     }
     let _guard = state.php_mutate.lock().await;
@@ -1538,7 +1589,7 @@ pub(crate) async fn install_php_streamed(
     confirm_legacy: bool,
     state: Arc<DaemonState>,
 ) -> Response {
-    if let Some(rejection) = legacy_install_gate(version, confirm_legacy) {
+    if let Some(rejection) = legacy_install_gate(state.lang(), version, confirm_legacy) {
         return rejection;
     }
     let (job_id, mut cancel) = state.jobs.create().await;
@@ -1573,7 +1624,7 @@ pub(crate) async fn install_php_streamed(
             }
         };
         let result = tokio::select! {
-            r = crate::php_install::install(version, &state.dirs, &dl, yerd_update::PHP_LISTING_PUBLIC_KEY, Some(&tx)) => Some(r),
+            r = crate::php_install::install(version, &state.dirs, &dl, yerd_update::PHP_LISTING_PUBLIC_KEY, Some((&tx, state.lang()))) => Some(r),
             _ = cancel.changed() => None,
         };
 
@@ -1748,11 +1799,19 @@ async fn trust_browsers(uninstall: bool, state: &DaemonState) -> Response {
         },
         Ok(Err(e)) => Response::Error {
             code: yerd_ipc::ErrorCode::Internal,
-            message: format!("browser NSS trust failed: {e}"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-nss-trust-failed",
+                error = e.to_string()
+            ),
         },
         Err(e) => Response::Error {
             code: yerd_ipc::ErrorCode::Internal,
-            message: format!("browser NSS trust task panicked: {e}"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-nss-trust-panicked",
+                error = e.to_string()
+            ),
         },
     }
 }
@@ -1928,7 +1987,11 @@ async fn install_tool(tool: &str, state: &DaemonState) -> Response {
     let Some(t) = crate::tools::Tool::parse(tool) else {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("unknown tool {tool:?}"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-unknown-tool",
+                tool = format!("{tool:?}")
+            ),
         };
     };
     let dl = crate::network::downloader(state).await;
@@ -1946,11 +2009,11 @@ async fn install_tool_with(
 ) -> Response {
     let previous = node_default_before_install(t, state).await;
     let proxy_env = crate::network::child_env_plan(state).await;
-    match crate::tools::install(t, &state.dirs, dl, &proxy_env, None).await {
+    match crate::tools::install(t, &state.dirs, dl, &proxy_env, state.lang(), None).await {
         Ok(()) => finish_tool_install(t, state, dl, previous).await,
         Err(e) => Response::Error {
             code: tool_error_code(&e),
-            message: e.to_string(),
+            message: e.localized(state.lang()),
         },
     }
 }
@@ -2003,7 +2066,11 @@ pub(crate) async fn install_tool_streamed(tool: String, state: Arc<DaemonState>)
     let Some(t) = crate::tools::Tool::parse(&tool) else {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("unknown tool {tool:?}"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-unknown-tool",
+                tool = format!("{tool:?}")
+            ),
         };
     };
     let (job_id, mut cancel) = state.jobs.create().await;
@@ -2029,7 +2096,7 @@ pub(crate) async fn install_tool_streamed(tool: String, state: Arc<DaemonState>)
         let previous = node_default_before_install(t, &state).await;
         let proxy_env = crate::network::child_env_plan(&state).await;
         let result = tokio::select! {
-            r = crate::tools::install(t, &state.dirs, &dl, &proxy_env, Some(&tx)) => Some(r),
+            r = crate::tools::install(t, &state.dirs, &dl, &proxy_env, state.lang(), Some(&tx)) => Some(r),
             _ = cancel.changed() => None,
         };
         drop(tx);
@@ -2054,7 +2121,11 @@ pub(crate) async fn install_tool_streamed(tool: String, state: Arc<DaemonState>)
             Some(Err(e)) => {
                 state
                     .jobs
-                    .finish(&id, yerd_ipc::JobState::Failed, Some(e.to_string()))
+                    .finish(
+                        &id,
+                        yerd_ipc::JobState::Failed,
+                        Some(e.localized(state.lang())),
+                    )
                     .await;
             }
             None => {
@@ -2083,13 +2154,17 @@ pub(crate) async fn uninstall_tool(tool: &str, state: &DaemonState) -> Response 
     let Some(t) = crate::tools::Tool::parse(tool) else {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("unknown tool {tool:?}"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-unknown-tool",
+                tool = format!("{tool:?}")
+            ),
         };
     };
     if t == crate::tools::Tool::Rustup {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: "Yerd doesn't uninstall rustup; remove it with `rustup self uninstall`, or with your package manager if it came from one".to_owned(),
+            message: tr!(state.lang(), "daemon-ipc-rustup-uninstall-refused"),
         };
     }
     let _mutate = state.tool_mutate.lock().await;
@@ -2126,7 +2201,11 @@ pub(crate) async fn uninstall_tool(tool: &str, state: &DaemonState) -> Response 
                 new.node.default = None;
                 new.node.sites.clear();
                 if let Err(e) = new.save(&state.config_path) {
-                    return internal(format!("config save failed: {e}"));
+                    return internal(tr!(
+                        state.lang(),
+                        "daemon-ipc-config-save-failed",
+                        error = e.to_string()
+                    ));
                 }
                 *guard = new;
             }
@@ -2135,7 +2214,7 @@ pub(crate) async fn uninstall_tool(tool: &str, state: &DaemonState) -> Response 
         }
         Err(e) => Response::Error {
             code: tool_error_code(&e),
-            message: e.to_string(),
+            message: e.localized(state.lang()),
         },
     }
 }
@@ -2170,9 +2249,18 @@ async fn restart_php(version: yerd_core::PhpVersion, state: &DaemonState) -> Res
         Ok(_) => Response::Ok,
         Err(yerd_php::PhpError::VersionNotInstalled { version }) => Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("PHP {version} is not installed"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-not-installed",
+                version = version.to_string()
+            ),
         },
-        Err(e) => internal(format!("restart of PHP {version} failed: {e}")),
+        Err(e) => internal(tr!(
+            state.lang(),
+            "daemon-ipc-php-restart-failed",
+            version = version.to_string(),
+            error = e.to_string()
+        )),
     }
 }
 
@@ -2205,6 +2293,7 @@ async fn restart_all_php(state: &DaemonState) -> Response {
 /// That retry answers with the plain PHP list like a real uninstall, so the
 /// CLI and GUI need no new response shape, and its errors never claim the
 /// version was removed by this request.
+#[allow(clippy::too_many_lines)]
 async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> Response {
     let installed = installed_versions(state);
     if !installed.contains(&version) {
@@ -2212,12 +2301,14 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
         let leftovers = if has_entry {
             Ok(true)
         } else {
-            xdebug_files_left(&state.dirs, version)
+            xdebug_files_left(state.lang(), &state.dirs, version)
         };
         return match leftovers {
-            Err(e) => internal(format!(
-                "couldn't check for leftover Xdebug files for PHP {version}: {e}; fix and retry \
-                 `yerd uninstall php {version}`"
+            Err(e) => internal(tr!(
+                state.lang(),
+                "daemon-ipc-xdebug-leftover-check-failed",
+                version = version.to_string(),
+                error = e
             )),
             Ok(true) => match remove_xdebug_leftovers(state, version).await {
                 Ok(()) => {
@@ -2227,14 +2318,20 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
                     );
                     php_versions_response(state).await
                 }
-                Err(e) => internal(format!(
-                    "couldn't remove leftover Xdebug files for PHP {version}: {e}; fix and \
-                     retry `yerd uninstall php {version}`"
+                Err(e) => internal(tr!(
+                    state.lang(),
+                    "daemon-ipc-xdebug-leftover-remove-failed",
+                    version = version.to_string(),
+                    error = e
                 )),
             },
             Ok(false) => Response::Error {
                 code: ErrorCode::NotFound,
-                message: format!("PHP {version} is not installed"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-php-not-installed",
+                    version = version.to_string()
+                ),
             },
         };
     }
@@ -2262,24 +2359,32 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
     if !sites_using.is_empty() {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: format!(
-                "PHP {version} is assigned to site(s): {} - reassign them first",
-                sites_using.join(", ")
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-in-use",
+                version = version.to_string(),
+                sites = sites_using.join(", ")
             ),
         };
     }
     if installed.len() <= 1 && total_sites > 0 {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: format!(
-                "can't uninstall PHP {version}: it's the last installed version and sites still exist"
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-last-version",
+                version = version.to_string()
             ),
         };
     }
     if version == default && installed.len() > 1 {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: format!("PHP {version} is the default - set another version as default first"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-is-default",
+                version = version.to_string()
+            ),
         };
     }
 
@@ -2290,16 +2395,23 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
         .join("php")
         .join(format!("php-{}.{}", version.major, version.minor));
     if let Err(e) = std::fs::remove_dir_all(&version_dir) {
-        return internal(format!("failed to remove PHP {version}: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-php-remove-failed",
+            version = version.to_string(),
+            error = e.to_string()
+        ));
     }
     let _ = std::fs::remove_file(crate::ext_install::pcov_so_path(&state.dirs, version));
     let cleanup = remove_xdebug_leftovers(state, version).await;
     refresh_php_binaries(state).await;
     reconcile_shims_now(state).await;
     if let Err(e) = cleanup {
-        return internal(format!(
-            "PHP {version} was removed, but its Xdebug cleanup failed: {e}. Fix that and run \
-             `yerd uninstall php {version}` to finish"
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-php-removed-xdebug-cleanup-failed",
+            version = version.to_string(),
+            error = e
         ));
     }
     tracing::info!(version = %version, "uninstalled PHP");
@@ -2324,6 +2436,7 @@ fn xdebug_files(
 /// A human message naming the path when one can't be inspected for any other
 /// reason, so the caller never reports a clean uninstall it couldn't verify.
 fn xdebug_files_left(
+    lang: yerd_core::Language,
     dirs: &yerd_platform::PlatformDirs,
     version: yerd_core::PhpVersion,
 ) -> Result<bool, String> {
@@ -2332,7 +2445,14 @@ fn xdebug_files_left(
         match std::fs::symlink_metadata(&path) {
             Ok(_) => left = true,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("couldn't inspect {} ({e})", path.display())),
+            Err(e) => {
+                return Err(tr!(
+                    lang,
+                    "daemon-ipc-path-inspect-failed",
+                    path = path.display().to_string(),
+                    error = e.to_string()
+                ))
+            }
         }
     }
     Ok(left)
@@ -2351,9 +2471,12 @@ async fn remove_xdebug_leftovers(
     let mut failed: Vec<String> = xdebug_files(&state.dirs, version)
         .iter()
         .filter_map(|path| match std::fs::remove_file(path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Some(format!("couldn't remove {} ({e})", path.display()))
-            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Some(tr!(
+                state.lang(),
+                "daemon-ipc-path-remove-failed",
+                path = path.display().to_string(),
+                error = e.to_string()
+            )),
             _ => None,
         })
         .collect();
@@ -2383,7 +2506,11 @@ async fn forget_xdebug(state: &DaemonState, version: yerd_core::PhpVersion) -> R
             match new.save(&state.config_path) {
                 Ok(()) => *cfg_guard = new,
                 Err(e) => {
-                    saved = Err(format!("dropping its Xdebug settings failed ({e})"));
+                    saved = Err(tr!(
+                        state.lang(),
+                        "daemon-ipc-xdebug-forget-failed",
+                        error = e.to_string()
+                    ));
                 }
             }
         }
@@ -2402,16 +2529,21 @@ async fn set_default_php(version: yerd_core::PhpVersion, state: &DaemonState) ->
     if version.is_legacy() {
         return Response::Error {
             code: ErrorCode::LegacyRestricted,
-            message: format!(
-                "PHP {version} is an out-of-support legacy version and cannot be the global \
-                 default. It can still serve individual sites and run via `php{version}`."
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-legacy-not-default",
+                version = version.to_string()
             ),
         };
     }
     if !crate::php_install::cli_binary_path(&state.dirs, version).exists() {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("PHP {version} is not installed - run `yerd install php {version}`"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-not-installed-run-install",
+                version = version.to_string()
+            ),
         };
     }
     {
@@ -2420,13 +2552,21 @@ async fn set_default_php(version: yerd_core::PhpVersion, state: &DaemonState) ->
         new.php.default = version;
         if let Some(yerd_bin) = yerd_sibling() {
             if let Err(e) = crate::php_install::set_default_shim(&state.dirs, &yerd_bin) {
-                return internal(format!("update php shim failed: {e}"));
+                return internal(tr!(
+                    state.lang(),
+                    "daemon-ipc-php-shim-failed",
+                    error = e.to_string()
+                ));
             }
         } else {
             tracing::warn!("cannot locate the `yerd` binary; skipping php shim update");
         }
         if let Err(e) = new.save(&state.config_path) {
-            return internal(format!("config save failed: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-ipc-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *cfg_guard = new;
     }
@@ -2445,10 +2585,18 @@ async fn set_mail_port(port: u16, state: &DaemonState) -> Response {
     let mut new = cfg_guard.clone();
     new.mail.port = port;
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     tracing::info!(port, "set mail port (effective on next restart)");
@@ -2467,11 +2615,7 @@ async fn set_fallback_ports(http: u16, https: u16, state: &DaemonState) -> Respo
     .await
     .unwrap_or(None);
     if redirect_active == Some(true) {
-        return internal(
-            "ports are elevated - remove the privileged-port redirect first (un-elevate ports), \
-             change the ports, then re-elevate"
-                .to_owned(),
-        );
+        return internal(tr!(state.lang(), "daemon-ipc-ports-elevated"));
     }
 
     let mut cfg_guard = state.config.lock().await;
@@ -2479,10 +2623,18 @@ async fn set_fallback_ports(http: u16, https: u16, state: &DaemonState) -> Respo
     new.ports.fallback_http = http;
     new.ports.fallback_https = https;
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     tracing::info!(
@@ -2503,17 +2655,25 @@ async fn set_dns_port(port: u16, state: &DaemonState) -> Response {
     if port == 0 {
         return Response::Error {
             code: yerd_ipc::ErrorCode::Internal,
-            message: "DNS port must be non-zero".to_owned(),
+            message: tr!(state.lang(), "daemon-ipc-dns-port-zero"),
         };
     }
     let mut cfg_guard = state.config.lock().await;
     let mut new = cfg_guard.clone();
     new.dns_port = port;
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     tracing::info!(port, "set DNS port (effective on next restart)");
@@ -2527,7 +2687,11 @@ async fn set_mail_enabled(enabled: bool, state: &DaemonState) -> Response {
     let mut new = cfg_guard.clone();
     new.mail.enabled = enabled;
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     tracing::info!(enabled, "set mail enabled (effective on next restart)");
@@ -2542,13 +2706,37 @@ async fn set_symlink_protection(enabled: bool, state: &DaemonState) -> Response 
     let mut new = cfg_guard.clone();
     new.symlink_protection = enabled;
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     state
         .symlink_protection
         .store(enabled, std::sync::atomic::Ordering::Relaxed);
     tracing::info!(enabled, "set symlink protection");
+    Response::Ok
+}
+
+/// Set the user-interface language. Persisted to config and mirrored into the
+/// state's live cell, so the next message the daemon renders uses it.
+async fn set_language(language: yerd_core::Language, state: &DaemonState) -> Response {
+    let mut cfg_guard = state.config.lock().await;
+    let mut new = cfg_guard.clone();
+    new.language = Some(language);
+    if let Err(e) = new.save(&state.config_path) {
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
+    }
+    *cfg_guard = new;
+    state.language.set(language);
+    state.site_processes.set_language(language);
+    tracing::info!(language = language.as_str(), "set language");
     Response::Ok
 }
 
@@ -2561,7 +2749,11 @@ async fn set_mcp_enabled(enabled: bool, state: &DaemonState) -> Response {
     let mut new = cfg_guard.clone();
     new.mcp_enabled = enabled;
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     tracing::info!(enabled, "set mcp enabled");
@@ -2583,7 +2775,11 @@ async fn set_lan_enabled(enabled: bool, state: &DaemonState) -> Response {
     let mut new = cfg_guard.clone();
     new.lan_enabled = enabled;
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     if !enabled {
@@ -2611,26 +2807,21 @@ const REMOTE_SETUP_CODE_TTL: std::time::Duration = std::time::Duration::from_sec
 async fn mint_remote_setup_code(state: &DaemonState) -> Response {
     let cfg_guard = state.config.lock().await;
     if !cfg_guard.lan_enabled {
-        return lan_not_ready("LAN mode is off - run `yerd lan enable` first".to_owned());
+        return lan_not_ready(tr!(state.lang(), "daemon-ipc-lan-off"));
     }
     let lan_setup_port = cfg_guard.lan_setup_port;
     if !state
         .lan_setup_bound
         .load(std::sync::atomic::Ordering::Relaxed)
     {
-        return lan_not_ready(
-            "the remote-setup listener isn't bound (restart the daemon after enabling LAN)"
-                .to_owned(),
-        );
+        return lan_not_ready(tr!(state.lang(), "daemon-ipc-lan-listener-unbound"));
     }
     let Some(lan_ip) = state.lan_ip else {
-        return lan_not_ready("the LAN IP isn't known (restart the daemon)".to_owned());
+        return lan_not_ready(tr!(state.lang(), "daemon-ipc-lan-ip-unknown"));
     };
 
     let Some(script_sha256) = state.lan_setup_script_sha256.lock().await.clone() else {
-        return lan_not_ready(
-            "the installer hash isn't ready (restart the daemon after enabling LAN)".to_owned(),
-        );
+        return lan_not_ready(tr!(state.lang(), "daemon-ipc-lan-hash-not-ready"));
     };
 
     let mut bytes = [0u8; 16];
@@ -2694,10 +2885,18 @@ async fn set_php_settings(
     }
 
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     let applied = new.php.settings.clone();
     let overrides = new.php.version_settings.clone();
@@ -2771,10 +2970,18 @@ async fn set_php_version_settings(
     }
 
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     drop(cfg_guard);
@@ -2811,7 +3018,12 @@ async fn set_php_directives(
         if let Some(hint) = yerd_core::php_directives::reserved(&key) {
             return Response::Error {
                 code: ErrorCode::InvalidPath,
-                message: format!("{key} is managed by Yerd: {hint}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-directive-managed",
+                    key = key.as_str(),
+                    hint = hint
+                ),
             };
         }
         if value.is_empty() {
@@ -2847,10 +3059,18 @@ async fn set_php_directives(
     }
 
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     drop(cfg_guard);
@@ -2920,10 +3140,18 @@ async fn set_php_pool_settings(
     }
 
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     drop(cfg_guard);
@@ -2946,7 +3174,11 @@ pub(crate) fn require_installed(
     }
     Some(Response::Error {
         code: ErrorCode::NotFound,
-        message: format!("PHP {version} is not installed - run `yerd install php {version}`"),
+        message: tr!(
+            state.lang(),
+            "daemon-ipc-php-not-installed-run-install",
+            version = version.to_string()
+        ),
     })
 }
 
@@ -3000,7 +3232,11 @@ async fn add_php_extension(
     if !php_bin.exists() {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("PHP {version} is not installed - run `yerd install php {version}`"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-not-installed-run-install",
+                version = version.to_string()
+            ),
         };
     }
     let name = name
@@ -3026,8 +3262,11 @@ async fn add_php_extension(
         {
             return Response::Error {
                 code: ErrorCode::AlreadyExists,
-                message: format!(
-                    "an extension named {name} is already registered for PHP {version}"
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-extension-exists",
+                    name = name.as_str(),
+                    version = version.to_string()
                 ),
             };
         }
@@ -3039,7 +3278,12 @@ async fn add_php_extension(
     {
         return Response::Error {
             code: ErrorCode::ExtensionLoadFailed,
-            message: format!("extension failed to load into PHP {version}: {e}"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-extension-load-failed",
+                version = version.to_string(),
+                error = e.to_string()
+            ),
         };
     }
 
@@ -3054,17 +3298,28 @@ async fn add_php_extension(
         if list.iter().any(|e| e.name == name) {
             return Response::Error {
                 code: ErrorCode::AlreadyExists,
-                message: format!(
-                    "an extension named {name} is already registered for PHP {version}"
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-extension-exists",
+                    name = name.as_str(),
+                    version = version.to_string()
                 ),
             };
         }
         list.push(yerd_config::ExtEntry { name, path, zend });
         if let Err(e) = new.validate() {
-            return internal(format!("config validation failed: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-ipc-config-validation-failed",
+                error = e.to_string()
+            ));
         }
         if let Err(e) = new.save(&state.config_path) {
-            return internal(format!("config save failed: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-ipc-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *cfg_guard = new;
     }
@@ -3086,8 +3341,10 @@ fn managed_xdebug_conflict(
     }
     Some(Response::Error {
         code: ErrorCode::AlreadyExists,
-        message: format!(
-            "Xdebug is managed by Yerd for PHP {version}; use `yerd xdebug on/off` instead"
+        message: tr!(
+            cfg.language.unwrap_or_default(),
+            "daemon-ipc-xdebug-managed",
+            version = version.to_string()
         ),
     })
 }
@@ -3106,7 +3363,12 @@ async fn remove_php_extension(
         let Some(list) = new.php.extensions.get_mut(&version) else {
             return Response::Error {
                 code: ErrorCode::NotFound,
-                message: format!("no extension named {name} registered for PHP {version}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-extension-not-found",
+                    name = name.as_str(),
+                    version = version.to_string()
+                ),
             };
         };
         let before = list.len();
@@ -3114,14 +3376,23 @@ async fn remove_php_extension(
         if list.len() == before {
             return Response::Error {
                 code: ErrorCode::NotFound,
-                message: format!("no extension named {name} registered for PHP {version}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-extension-not-found",
+                    name = name.as_str(),
+                    version = version.to_string()
+                ),
             };
         }
         if list.is_empty() {
             new.php.extensions.remove(&version);
         }
         if let Err(e) = new.save(&state.config_path) {
-            return internal(format!("config save failed: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-ipc-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *cfg_guard = new;
     }
@@ -3220,10 +3491,12 @@ fn php_error_code(e: &yerd_php::PhpError) -> ErrorCode {
 #[allow(clippy::too_many_lines)]
 pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Response {
     let canonical = match &req {
-        Request::Park { path } | Request::Link { path, .. } => match canonicalize_dir(path) {
-            Ok(p) => Some(p),
-            Err(resp) => return resp,
-        },
+        Request::Park { path } | Request::Link { path, .. } => {
+            match canonicalize_dir(state.lang(), path) {
+                Ok(p) => Some(p),
+                Err(resp) => return resp,
+            }
+        }
         _ => None,
     };
     let link_web_subpath = match &req {
@@ -3278,7 +3551,11 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     }
 
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
 
     let mut routing = match rebuild_for_mutation(&new, state) {
@@ -3308,7 +3585,11 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     );
 
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
 
     startup::publish_name_mirrors(state, &new).await;
@@ -3362,7 +3643,7 @@ async fn set_app_server(
     if detected || leftover {
         handle_mutation(req, state).await
     } else {
-        crate::laravel_app::not_app(&name_lc, framework)
+        crate::laravel_app::not_app(state.lang(), &name_lc, framework)
     }
 }
 
@@ -3392,9 +3673,17 @@ fn rebuild_for_mutation(
     startup::build_router(cfg, &state.dirs, &state.detect_cache).map_err(|e| match e {
         DaemonError::Core(yerd_core::CoreError::DuplicateSite { name }) => Response::Error {
             code: ErrorCode::AlreadyExists,
-            message: format!("duplicate site: {name}"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-duplicate-site",
+                name = name.as_str()
+            ),
         },
-        e => internal(format!("router rebuild failed: {e}")),
+        e => internal(tr!(
+            state.lang(),
+            "daemon-ipc-router-rebuild-failed",
+            error = e.to_string()
+        )),
     })
 }
 
@@ -3449,7 +3738,7 @@ pub(crate) async fn proxy_mutation(req: Request, state: &DaemonState) -> Respons
     if is_self_forward(url, &[state.http.bound, state.https.bound]) {
         return Response::Error {
             code: ErrorCode::InvalidPath,
-            message: "proxy target points at yerd's own listening port (routing loop)".to_owned(),
+            message: tr!(state.lang(), "daemon-ipc-proxy-self-loop"),
         };
     }
     handle_mutation(req, state).await
@@ -3654,10 +3943,18 @@ async fn handle_group_mutation(req: Request, state: &DaemonState) -> Response {
     };
 
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-validation-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
 
     if matches!(req, Request::SetSiteFavourite { .. }) {
@@ -3690,11 +3987,12 @@ fn resolve_web_root_mutation(
     path: Option<&str>,
 ) -> Result<mutate::Applied, Response> {
     let name_lc = name.to_ascii_lowercase();
+    let lang = new.language.unwrap_or_default();
 
     if let Some(site) = new.linked.iter_mut().find(|s| s.name() == name_lc) {
         let doc_root = site.document_root().to_path_buf();
         let rel = if let Some(p) = path {
-            resolve_web_root_within(&doc_root, p)?
+            resolve_web_root_within(lang, &doc_root, p)?
         } else {
             detect_web_subpath(&doc_root)
         };
@@ -3707,7 +4005,7 @@ fn resolve_web_root_mutation(
     if let Some(parked) = router.get(&name_lc) {
         let key = parked.document_root().to_string_lossy().into_owned();
         if let Some(p) = path {
-            let rel = resolve_web_root_within(parked.document_root(), p)?;
+            let rel = resolve_web_root_within(lang, parked.document_root(), p)?;
             new.overrides.entry(key).or_default().web_root = Some(rel.clone());
             return Ok(mutate::Applied {
                 summary: web_root_summary(&name_lc, &rel),
@@ -3720,7 +4018,11 @@ fn resolve_web_root_mutation(
             }
         }
         return Ok(mutate::Applied {
-            summary: format!("{name_lc} web root reset to auto-detect"),
+            summary: tr!(
+                yerd_core::Language::En,
+                "daemon-ipc-web-root-reset",
+                name = name_lc.as_str()
+            ),
         });
     }
 
@@ -3732,10 +4034,11 @@ fn resolve_web_root_mutation(
 
 /// One-line summary for a web-root change.
 fn web_root_summary(name: &str, rel: &str) -> String {
+    let lang = yerd_core::Language::En;
     if rel.is_empty() {
-        format!("{name} now served from its project root")
+        tr!(lang, "daemon-ipc-web-root-project", name = name)
     } else {
-        format!("{name} now served from {rel}")
+        tr!(lang, "daemon-ipc-web-root-set", name = name, path = rel)
     }
 }
 
@@ -3746,7 +4049,11 @@ fn web_root_summary(name: &str, rel: &str) -> String {
 /// before comparison so a `\\?\` verbatim prefix from `fs::canonicalize` on
 /// Windows doesn't spuriously fail the containment check against the
 /// non-verbatim stored `document_root`.
-fn resolve_web_root_within(doc_root: &Path, input: &str) -> Result<String, Response> {
+fn resolve_web_root_within(
+    lang: yerd_core::Language,
+    doc_root: &Path,
+    input: &str,
+) -> Result<String, Response> {
     let candidate = {
         let p = Path::new(input);
         if p.is_absolute() {
@@ -3756,19 +4063,21 @@ fn resolve_web_root_within(doc_root: &Path, input: &str) -> Result<String, Respo
         }
     };
     let canon_candidate = std::fs::canonicalize(&candidate)
-        .map_err(|e| invalid_path(format!("cannot resolve {}: {e}", candidate.display())))?;
+        .map_err(|e| invalid_path(cannot_resolve(lang, &candidate, &e)))?;
     if !canon_candidate.is_dir() {
-        return Err(invalid_path(format!(
-            "served path is not a directory: {}",
-            canon_candidate.display()
+        return Err(invalid_path(tr!(
+            lang,
+            "daemon-ipc-served-path-not-dir",
+            path = canon_candidate.display().to_string()
         )));
     }
     let canon_root = std::fs::canonicalize(doc_root)
-        .map_err(|e| invalid_path(format!("cannot resolve {}: {e}", doc_root.display())))?;
+        .map_err(|e| invalid_path(cannot_resolve(lang, doc_root, &e)))?;
     let rel = canon_candidate.strip_prefix(&canon_root).map_err(|_| {
-        invalid_path(format!(
-            "served path must be inside the site directory ({})",
-            canon_root.display()
+        invalid_path(tr!(
+            lang,
+            "daemon-ipc-served-path-outside",
+            path = canon_root.display().to_string()
         ))
     })?;
     Ok(rel.to_string_lossy().into_owned())
@@ -3776,14 +4085,43 @@ fn resolve_web_root_within(doc_root: &Path, input: &str) -> Result<String, Respo
 
 /// Canonicalise `path` and require it to be an existing directory, or return a
 /// ready-made `InvalidPath` error response.
-pub(crate) fn canonicalize_dir(path: &Path) -> Result<PathBuf, Response> {
+pub(crate) fn canonicalize_dir(
+    lang: yerd_core::Language,
+    path: &Path,
+) -> Result<PathBuf, Response> {
     match std::fs::canonicalize(path) {
         Ok(p) if p.is_dir() => Ok(p),
-        Ok(p) => Err(invalid_path(format!("not a directory: {}", p.display()))),
-        Err(e) => Err(invalid_path(format!(
-            "cannot resolve {}: {e}",
-            path.display()
+        Ok(p) => Err(invalid_path(tr!(
+            lang,
+            "daemon-ipc-not-a-directory",
+            path = p.display().to_string()
         ))),
+        Err(e) => Err(invalid_path(cannot_resolve(lang, path, &e))),
+    }
+}
+
+/// The "cannot resolve <path>" message for a failed canonicalisation.
+fn cannot_resolve(lang: yerd_core::Language, path: &Path, e: &std::io::Error) -> String {
+    tr!(
+        lang,
+        "daemon-ipc-cannot-resolve",
+        path = path.display().to_string(),
+        error = e.to_string()
+    )
+}
+
+/// Re-renders the job registry's unknown-job error in the state's language;
+/// the registry itself has no language. Every other response passes through.
+fn localize_unknown_job(resp: Response, job_id: &str, state: &DaemonState) -> Response {
+    match resp {
+        Response::Error {
+            code: ErrorCode::NotFound,
+            ..
+        } => Response::Error {
+            code: ErrorCode::NotFound,
+            message: tr!(state.lang(), "daemon-ipc-unknown-job", id = job_id),
+        },
+        other => other,
     }
 }
 
@@ -3824,14 +4162,16 @@ pub(crate) async fn install_node_with(
 ) -> Response {
     let _mutate = state.tool_mutate.lock().await;
     let had_default = node_had_default(state).await;
-    match crate::tools::node::install_release(&state.dirs, dl, Some(version), None).await {
+    match crate::tools::node::install_release(&state.dirs, dl, Some(version), state.lang(), None)
+        .await
+    {
         Ok(installed) => {
             crate::node_updates::store(state, installed.latest).await;
             after_node_install(state, &installed.exact, had_default, false).await
         }
         Err(e) => Response::Error {
             code: tool_error_code(&e),
-            message: e.to_string(),
+            message: e.localized(state.lang()),
         },
     }
 }
@@ -3876,7 +4216,7 @@ pub(crate) async fn install_node_streamed(
         let _guard = state.tool_mutate.lock().await;
         let had_default = node_had_default(&state).await;
         let result = tokio::select! {
-            r = crate::tools::node::install_release(&state.dirs, &dl, Some(&version), Some(&tx)) => Some(r),
+            r = crate::tools::node::install_release(&state.dirs, &dl, Some(&version), state.lang(), Some(&tx)) => Some(r),
             _ = cancel.changed() => None,
         };
         drop(tx);
@@ -3903,7 +4243,11 @@ pub(crate) async fn install_node_streamed(
             Some(Err(e)) => {
                 state
                     .jobs
-                    .finish(&id, yerd_ipc::JobState::Failed, Some(e.to_string()))
+                    .finish(
+                        &id,
+                        yerd_ipc::JobState::Failed,
+                        Some(e.localized(state.lang())),
+                    )
                     .await;
             }
             None => {
@@ -3935,7 +4279,11 @@ async fn after_node_install(
         let mut new = guard.clone();
         new.node.default = Some(exact.to_owned());
         if let Err(e) = new.save(&state.config_path) {
-            return internal(format!("config save failed: {e}"));
+            return internal(tr!(
+                state.lang(),
+                "daemon-ipc-config-save-failed",
+                error = e.to_string()
+            ));
         }
         *guard = new;
     }
@@ -3983,8 +4331,13 @@ async fn replace_superseded_node(
         new.node.default = plan.default;
         new.node.sites = plan.prefs;
         if new != *guard {
-            new.save(&state.config_path)
-                .map_err(|e| format!("config save failed: {e}"))?;
+            new.save(&state.config_path).map_err(|e| {
+                tr!(
+                    state.lang(),
+                    "daemon-ipc-config-save-failed",
+                    error = e.to_string()
+                )
+            })?;
             *guard = new;
         }
         plan.removed
@@ -3994,18 +4347,32 @@ async fn replace_superseded_node(
         .filter(|n| removed.contains(&n.version))
         .collect();
     let dirs = state.dirs.clone();
+    let lang = state.lang();
     let failures: Vec<String> = tokio::task::spawn_blocking(move || {
         releases
             .iter()
             .filter_map(|release| {
                 crate::tools::node::uninstall_version(&dirs, release, false)
                     .err()
-                    .map(|e| format!("removing Node {} failed: {e}", release.version))
+                    .map(|e| {
+                        tr!(
+                            lang,
+                            "daemon-ipc-node-remove-failed",
+                            version = release.version.as_str(),
+                            error = e.to_string()
+                        )
+                    })
             })
             .collect()
     })
     .await
-    .unwrap_or_else(|e| vec![format!("removing superseded Node patches failed: {e}")]);
+    .unwrap_or_else(|e| {
+        vec![tr!(
+            lang,
+            "daemon-ipc-node-prune-failed",
+            error = e.to_string()
+        )]
+    });
     if failures.is_empty() {
         Ok(())
     } else {
@@ -4089,7 +4456,11 @@ pub(crate) async fn save_node_version(
         new.node.default = Some(selected.version);
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *guard = new;
     Response::Ok
@@ -4111,10 +4482,16 @@ pub(crate) async fn site_project_root(
     let Some(root) = root else {
         return Err(Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("no site named '{name}'"),
+            message: tr!(state.lang(), "daemon-ipc-no-site-named", name = name),
         });
     };
-    std::fs::canonicalize(root).map_err(|e| internal(format!("cannot resolve site root: {e}")))
+    std::fs::canonicalize(root).map_err(|e| {
+        internal(tr!(
+            state.lang(),
+            "daemon-ipc-site-root-unresolved",
+            error = e.to_string()
+        ))
+    })
 }
 
 /// Every registered site's canonical project root, for naming preference roots.
@@ -4208,7 +4585,11 @@ async fn available_node_with(
             crate::node_updates::store(state, crate::tools::node::latest_by_major(&majors)).await;
             Response::AvailableNode { majors }
         }
-        Err(e) => internal(format!("couldn't load the Node release index: {e}")),
+        Err(e) => internal(tr!(
+            state.lang(),
+            "daemon-ipc-node-index-failed",
+            error = e.to_string()
+        )),
     }
 }
 
@@ -4221,8 +4602,10 @@ async fn uninstall_node(version: &str, state: &DaemonState) -> Response {
     if yerd_core::node::numeric_selector(target).map_or(true, |p| p.len() != 3) {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!(
-                "expected an exact installed Node version such as 24.1.0, got {version:?}"
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-node-version-expected",
+                version = format!("{version:?}")
             ),
         };
     }
@@ -4238,22 +4621,28 @@ async fn uninstall_node(version: &str, state: &DaemonState) -> Response {
         Err(yerd_core::node::UninstallRefusal::NotInstalled) => {
             return Response::Error {
                 code: ErrorCode::NotFound,
-                message: format!("Node {target} is not installed"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-node-not-installed",
+                    version = target
+                ),
             }
         }
         Err(yerd_core::node::UninstallRefusal::IsDefault) => {
             return Response::Error {
                 code: ErrorCode::InvalidPath,
-                message: format!(
-                    "Node {target} is the global default - set another version as default first"
-                ),
+                message: tr!(state.lang(), "daemon-ipc-node-is-default", version = target),
             }
         }
     };
     let Some(release) = installed.iter().find(|n| n.version == target) else {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("Node {target} is not installed"),
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-node-not-installed",
+                version = target
+            ),
         };
     };
     {
@@ -4265,7 +4654,11 @@ async fn uninstall_node(version: &str, state: &DaemonState) -> Response {
         }
         if new != *guard {
             if let Err(e) = new.save(&state.config_path) {
-                return internal(format!("config save failed: {e}"));
+                return internal(tr!(
+                    state.lang(),
+                    "daemon-ipc-config-save-failed",
+                    error = e.to_string()
+                ));
             }
             *guard = new;
         }
@@ -4277,7 +4670,7 @@ async fn uninstall_node(version: &str, state: &DaemonState) -> Response {
     ) {
         return Response::Error {
             code: tool_error_code(&e),
-            message: e.to_string(),
+            message: e.localized(state.lang()),
         };
     }
     reconcile_tool_shims_now(state).await;
@@ -4299,7 +4692,11 @@ async fn clear_node_version(site: &str, state: &DaemonState) -> Response {
     let mut new = guard.clone();
     new.node.sites.remove(&key);
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *guard = new;
     Response::Ok
@@ -4315,7 +4712,10 @@ async fn node_site_response(name: &str, state: &DaemonState) -> Response {
     let entry = match site_project_root(state, name).await {
         Ok(root) => resolve_node(name, &state.dirs, &root, configured.as_deref(), &prefs),
         Err(Response::Error { message, .. }) => node_error_entry(name, message),
-        Err(_) => node_error_entry(name, format!("cannot resolve site '{name}'")),
+        Err(_) => node_error_entry(
+            name,
+            tr!(state.lang(), "daemon-ipc-site-unresolved", name = name),
+        ),
     };
     Response::NodeSite {
         preference: entry.preference,
@@ -4343,19 +4743,31 @@ async fn node_sites_response(state: &DaemonState) -> Response {
         .map(|s| (s.name().to_owned(), s.document_root().to_path_buf()))
         .collect();
     let dirs = state.dirs.clone();
+    let lang = state.lang();
     let sweep = tokio::task::spawn_blocking(move || {
         sites
             .into_iter()
             .map(|(name, root)| match std::fs::canonicalize(root) {
                 Ok(root) => resolve_node(&name, &dirs, &root, configured.as_deref(), &prefs),
-                Err(e) => node_error_entry(&name, format!("cannot resolve site root: {e}")),
+                Err(e) => node_error_entry(
+                    &name,
+                    tr!(
+                        lang,
+                        "daemon-ipc-site-root-unresolved",
+                        error = e.to_string()
+                    ),
+                ),
             })
             .collect()
     })
     .await;
     match sweep {
         Ok(sites) => Response::NodeSites { sites },
-        Err(e) => internal(format!("node sites task failed: {e}")),
+        Err(e) => internal(tr!(
+            state.lang(),
+            "daemon-ipc-node-sites-task-failed",
+            error = e.to_string()
+        )),
     }
 }
 
@@ -6538,7 +6950,7 @@ Subject: Captured\r\n\r\nhi\r\n";
         std::fs::create_dir_all(ext_dir.parent().unwrap()).unwrap();
         std::fs::write(&ext_dir, b"not a directory").unwrap();
 
-        assert!(xdebug_files_left(&state.dirs, v85).is_err());
+        assert!(xdebug_files_left(yerd_core::Language::En, &state.dirs, v85).is_err());
         let resp = dispatch(Request::UninstallPhp { version: v85 }, &state).await;
         match resp {
             Response::Error { code, message } => {
@@ -6554,7 +6966,10 @@ Subject: Captured\r\n\r\nhi\r\n";
         }
 
         std::fs::remove_file(&ext_dir).unwrap();
-        assert_eq!(xdebug_files_left(&state.dirs, v85), Ok(false));
+        assert_eq!(
+            xdebug_files_left(yerd_core::Language::En, &state.dirs, v85),
+            Ok(false)
+        );
         let again = dispatch(Request::UninstallPhp { version: v85 }, &state).await;
         assert!(
             matches!(
@@ -8360,6 +8775,69 @@ Subject: Captured\r\n\r\nhi\r\n";
     }
 
     #[tokio::test]
+    async fn set_language_persists_config_updates_cell_and_status() {
+        use yerd_core::Language;
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        assert_eq!(state.lang(), Language::En);
+        assert_eq!(
+            build_status_report(&state).await.language,
+            Some(Language::En)
+        );
+
+        for language in [Language::Fr, Language::Es, Language::En] {
+            assert_eq!(
+                dispatch(Request::SetLanguage { language }, &state).await,
+                Response::Ok
+            );
+            assert_eq!(state.config.lock().await.language, Some(language));
+            assert_eq!(state.lang(), language);
+            let reloaded = yerd_config::Config::load(&state.config_path).unwrap();
+            assert_eq!(reloaded.language, Some(language));
+            assert_eq!(build_status_report(&state).await.language, Some(language));
+        }
+    }
+
+    /// A failing request on a state whose language cell is French renders its
+    /// error in French, and the same request on an English state stays English.
+    #[tokio::test]
+    async fn error_messages_follow_the_state_language() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let req = || Request::GetMail {
+            id: "nope".to_owned(),
+        };
+        assert_eq!(
+            dispatch(req(), &state).await,
+            Response::Error {
+                code: ErrorCode::NotFound,
+                message: "no captured mail with id nope".to_owned(),
+            }
+        );
+        state.language.set(yerd_core::Language::Fr);
+        assert_eq!(
+            dispatch(req(), &state).await,
+            Response::Error {
+                code: ErrorCode::NotFound,
+                message: "aucun e-mail capturé avec l'id nope".to_owned(),
+            }
+        );
+        state.language.set(yerd_core::Language::Es);
+        let Response::Error { message, .. } = respond(
+            Request::JobStatus {
+                job_id: "job-999".to_owned(),
+                cursor: 0,
+            },
+            &state,
+        )
+        .await
+        else {
+            panic!("expected an error");
+        };
+        assert_eq!(message, "tarea desconocida job-999");
+    }
+
+    #[tokio::test]
     async fn set_mcp_enabled_persists_config_and_appears_in_status() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
@@ -8673,9 +9151,13 @@ Subject: Captured\r\n\r\nhi\r\n";
 
     #[test]
     fn legacy_install_gate_blocks_only_unconfirmed_legacy() {
-        assert!(legacy_install_gate(PhpVersion::new(8, 5), false).is_none());
-        assert!(legacy_install_gate(PhpVersion::new(7, 4), true).is_none());
-        match legacy_install_gate(PhpVersion::new(7, 4), false) {
+        assert!(
+            legacy_install_gate(yerd_core::Language::En, PhpVersion::new(8, 5), false).is_none()
+        );
+        assert!(
+            legacy_install_gate(yerd_core::Language::En, PhpVersion::new(7, 4), true).is_none()
+        );
+        match legacy_install_gate(yerd_core::Language::En, PhpVersion::new(7, 4), false) {
             Some(Response::Error { code, .. }) => assert_eq!(code, ErrorCode::LegacyRestricted),
             other => panic!("expected LegacyRestricted, got {other:?}"),
         }

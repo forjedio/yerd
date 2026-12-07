@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { CloudDownload, Plus, Share2, SlidersHorizontal, Trash2, Wrench } from "lucide-vue-next";
 
@@ -50,7 +51,7 @@ import type {
 import {
   canStartNamed,
   checkProviderStart,
-  CLEANUP_UNKNOWN_MESSAGE,
+  cleanupUnknownMessage,
   cleanupFailedMessage,
   filterShares,
   loginUrlFrom,
@@ -68,6 +69,7 @@ import { copyUrlWithToast } from "@/lib/toastActions";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 
 const toast = useToast();
+const { t } = useI18n();
 const { connected, report, refresh: refreshDaemon } = useDaemon();
 const router = useRouter();
 const wide = useWideLayout();
@@ -236,17 +238,17 @@ async function doLogin(): Promise<void> {
     );
     if (final.state === "running") {
       await jobCancel(jobId).catch((e: unknown) =>
-        toast.error("Couldn't cancel the Cloudflare login", (e as IpcError).message),
+        toast.error(t("integrations.toast.cancelLoginFailed"), (e as IpcError).message),
       );
     }
     await reload();
     if (final.state === "succeeded") {
-      toast.success("Connected to Cloudflare");
+      toast.success(t("integrations.toast.connected"));
     } else if (final.state !== "running") {
-      toast.error("Cloudflare login failed", final.error ?? "login failed");
+      toast.error(t("integrations.toast.loginFailed"), final.error ?? t("integrations.toast.loginFailedDetail"));
     }
   } catch (e) {
-    toast.error("Cloudflare login failed", (e as IpcError).message);
+    toast.error(t("integrations.toast.loginFailed"), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -258,9 +260,9 @@ async function doCreateTunnel(name: string): Promise<void> {
   try {
     await createNamedTunnel(name);
     await reload();
-    toast.success(`Created tunnel ${name}`);
+    toast.success(t("integrations.toast.created", { name }));
   } catch (e) {
-    toast.error(`Couldn't create ${name}`, (e as IpcError).message);
+    toast.error(t("integrations.toast.createFailed", { name }), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -277,9 +279,9 @@ async function confirmDeleteTunnel(): Promise<void> {
     await deleteNamedTunnel(name);
     await reload();
     void refreshDaemon();
-    toast.success(`Deleted tunnel ${name}`);
+    toast.success(t("integrations.toast.deleted", { name }));
   } catch (e) {
-    toast.error(`Couldn't delete ${name}`, (e as IpcError).message);
+    toast.error(t("integrations.toast.deleteFailed", { name }), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -295,14 +297,17 @@ async function doStartNamed(): Promise<void> {
     applyTunnelStatus(r);
     const next = namedEntry(r.tunnels);
     if (next?.state === "running") {
-      toast.success("Tunnel online");
+      toast.success(t("integrations.toast.online"));
     } else if (next?.state === "failed") {
-      toast.info("Tunnel retrying", next.last_error ?? "It keeps retrying in the background");
+      toast.info(
+        t("integrations.toast.retrying"),
+        next.last_error ?? t("integrations.toast.retryingBody"),
+      );
     } else {
-      toast.info("Tunnel connecting", "It shows as online once Cloudflare's edge is reached");
+      toast.info(t("integrations.toast.connecting"), t("integrations.toast.connectingBody"));
     }
   } catch (e) {
-    toast.error("Couldn't start the tunnel", (e as IpcError).message);
+    toast.error(t("integrations.toast.startFailed"), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -328,10 +333,10 @@ async function doEnableSite(site: string, hostname: string): Promise<boolean> {
     setNamedSite(site, hostname);
     await reload();
     void refreshDaemon();
-    toast.success(`Exposed ${site}`, `https://${hostname}`);
+    toast.success(t("integrations.toast.exposed", { site }), `https://${hostname}`);
     return true;
   } catch (e) {
-    toast.error(`Couldn't expose ${site}`, (e as IpcError).message);
+    toast.error(t("integrations.toast.exposeFailed", { site }), (e as IpcError).message);
     return false;
   } finally {
     busy.value = null;
@@ -347,9 +352,9 @@ async function doDisableSite(site: string): Promise<void> {
     setNamedSite(site, null);
     await reload();
     void refreshDaemon();
-    toast.success(`Removed ${site} from the tunnel`);
+    toast.success(t("integrations.toast.removedSite", { site }));
   } catch (e) {
-    toast.error(`Couldn't remove ${site}`, (e as IpcError).message);
+    toast.error(t("integrations.toast.removeSiteFailed", { site }), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -368,27 +373,37 @@ async function doShare(site: string, provider: TunnelProvider, randomUrl: boolea
     void refreshDaemon();
     refreshProviders();
     if (check.unsupported) {
-      toast.error(`Couldn't share ${site}`, unsupportedProviderMessage(provider));
-      if (stray && !stopped) toast.error(`Couldn't stop the Cloudflare share of ${stray}`, cleanupFailedMessage(stray));
-      if (check.cleanupUnknown) toast.error("Check your Cloudflare shares", CLEANUP_UNKNOWN_MESSAGE);
+      toast.error(t("integrations.toast.shareFailed", { site }), unsupportedProviderMessage(provider));
+      if (stray && !stopped) {
+        toast.error(
+          t("integrations.toast.strayStopFailed", { site: stray }),
+          cleanupFailedMessage(stray),
+        );
+      }
+      if (check.cleanupUnknown) {
+        toast.error(t("integrations.toast.checkCloudflare"), cleanupUnknownMessage());
+      }
       return false;
     }
     const started = r.tunnels.find(
       (t) => t.kind === "quick" && t.site === site && (t.provider ?? "cloudflare") === provider,
     );
     if (started?.url) {
-      toast.success(`Sharing ${site}`, started.url);
+      toast.success(t("integrations.toast.sharing", { site }), started.url);
     } else if (started?.state === "failed") {
-      toast.info(`Sharing ${site}`, started.last_error ?? "Retrying");
+      toast.info(
+        t("integrations.toast.sharing", { site }),
+        started.last_error ?? t("integrations.toast.sharingRetrying"),
+      );
     } else {
-      toast.success(`Sharing ${site}`, "Connecting - the URL appears once it's online");
+      toast.success(t("integrations.toast.sharing", { site }), t("integrations.toast.sharingConnecting"));
     }
     if (started?.warnings?.length) {
-      toast.info(`Check ${site} while it's shared`, started.warnings.join("\n"), 10000);
+      toast.info(t("integrations.toast.checkShared", { site }), started.warnings.join("\n"), 10000);
     }
     return true;
   } catch (e) {
-    toast.error(`Couldn't share ${site}`, (e as IpcError).message);
+    toast.error(t("integrations.toast.shareFailed", { site }), (e as IpcError).message);
     return false;
   } finally {
     busy.value = null;
@@ -403,9 +418,9 @@ async function doStop(item: ShareItem): Promise<void> {
     applyTunnelStatus(r);
     void refreshDaemon();
     refreshProviders();
-    toast.success(`Stopped sharing ${site}`);
+    toast.success(t("integrations.toast.stopped", { site }));
   } catch (e) {
-    toast.error(`Couldn't stop ${site}`, (e as IpcError).message);
+    toast.error(t("integrations.toast.stopFailed", { site }), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -520,9 +535,13 @@ async function savePassword(password: string | null, close: () => void): Promise
   try {
     await setTunnelPassword(site, password);
     await reload();
-    toast.success(password === null ? `Removed the password for ${site}` : `Protected ${site}`);
+    toast.success(
+      password === null
+        ? t("integrations.toast.passwordRemoved", { site })
+        : t("integrations.toast.protected", { site }),
+    );
   } catch (e) {
-    toast.error(`Couldn't update the password for ${site}`, (e as IpcError).message);
+    toast.error(t("integrations.toast.passwordFailed", { site }), (e as IpcError).message);
   } finally {
     busy.value = null;
     passwordSite.value = null;
@@ -536,7 +555,7 @@ async function copyUrl(url: string): Promise<void> {
 
 /** Open an external URL through the Tauri opener, surfacing any failure. */
 function openExternal(url: string): void {
-  void openInBrowser(url).catch(() => toast.error("Couldn't open link"));
+  void openInBrowser(url).catch(() => toast.error(t("integrations.toast.openLinkFailed")));
 }
 
 /** Silent revalidation while a tunnel exists, so health changes show without a
@@ -559,7 +578,7 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Share" docs="/guide/sharing">
+    <PageHeader :title="$t('nav.share')" docs="/guide/sharing">
       <template #actions>
         <Button
           v-if="wide"
@@ -569,15 +588,15 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
           data-testid="open-providers"
           @click="openProviders()"
         >
-          <SlidersHorizontal /> Providers
+          <SlidersHorizontal /> {{ $t("integrations.providers") }}
         </Button>
         <Button
           v-else
           variant="outline"
           size="icon"
           class="size-8"
-          aria-label="Providers"
-          title="Providers"
+          :aria-label="$t('integrations.providers')"
+          :title="$t('integrations.providers')"
           :disabled="!data"
           data-testid="open-providers"
           @click="openProviders()"
@@ -585,7 +604,7 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
           <SlidersHorizontal />
         </Button>
         <Button size="sm" :disabled="shareDisabled" data-testid="open-share" @click="openShare()">
-          <Plus /> Share a site
+          <Plus /> {{ $t("integrations.shareSite") }}
         </Button>
       </template>
     </PageHeader>
@@ -604,9 +623,9 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
               <span class="flex size-11 items-center justify-center rounded-xl border bg-card text-muted-foreground">
                 <CloudDownload class="size-5" aria-hidden="true" />
               </span>
-              <p class="mt-4 text-[15px] font-semibold">Sharing needs a tunnel provider</p>
+              <p class="mt-4 text-[15px] font-semibold">{{ $t("integrations.empty.noProvider") }}</p>
               <p class="mt-1.5 max-w-sm text-[13px] text-muted-foreground">
-                Install cloudflared, ngrok or zrok from Tooling.
+                {{ $t("integrations.empty.noProviderBody") }}
               </p>
               <Button
                 size="sm"
@@ -615,19 +634,19 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
                 data-testid="open-tooling"
                 @click="goToTooling"
               >
-                <Wrench /> Open Tooling
+                <Wrench /> {{ $t("integrations.empty.openTooling") }}
               </Button>
             </template>
             <template v-else>
               <span class="flex size-11 items-center justify-center rounded-xl border bg-card text-muted-foreground">
                 <Share2 class="size-5" aria-hidden="true" />
               </span>
-              <p class="mt-4 text-[15px] font-semibold">Nothing shared yet</p>
+              <p class="mt-4 text-[15px] font-semibold">{{ $t("integrations.empty.nothing") }}</p>
               <p class="mt-1.5 max-w-sm text-[13px] text-muted-foreground">
-                Share a site to get a public URL you can send to anyone.
+                {{ $t("integrations.empty.nothingBody") }}
               </p>
               <Button size="sm" class="mt-5" :disabled="shareDisabled" @click="openShare()">
-                <Plus /> Share a site
+                <Plus /> {{ $t("integrations.shareSite") }}
               </Button>
             </template>
           </div>
@@ -678,7 +697,7 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
               @open="openExternal"
             />
             <p v-if="wide && !selected" class="flex h-full items-center justify-center text-[13px] text-faint">
-              Select a share to see its details.
+              {{ $t("integrations.selectHint") }}
             </p>
           </div>
         </div>
@@ -732,8 +751,8 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
 
     <ConfirmDialog
       v-model:open="deleteOpen"
-      :title="`Remove tunnel ${tunnel?.name ?? ''}?`"
-      confirm-label="Remove tunnel"
+      :title="$t('integrations.removeTunnel.title', { name: tunnel?.name ?? '' })"
+      :confirm-label="$t('integrations.removeTunnel.confirm')"
       tone="danger"
       :icon="Trash2"
       @confirm="confirmDeleteTunnel"
@@ -741,18 +760,23 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
       {{ removeTunnelCopy(exposedSites) }}
     </ConfirmDialog>
 
-    <Modal v-model:open="passwordOpen" title="Share password" @update:open="onPasswordOpenChange">
-      <p class="mb-3 text-sm text-muted-foreground">
-        Visitors to <strong class="font-mono text-foreground">{{ passwordSite }}</strong>
-        over the tunnel must sign in with this password (any username). Local
-        <span class="font-mono">.test</span> access is unaffected.
-      </p>
+    <Modal
+      v-model:open="passwordOpen"
+      :title="$t('integrations.password.title')"
+      @update:open="onPasswordOpenChange"
+    >
+      <i18n-t scope="global" keypath="integrations.password.body" tag="p" class="mb-3 text-sm text-muted-foreground">
+        <template #site>
+          <strong class="font-mono text-foreground">{{ passwordSite }}</strong>
+        </template>
+        <template #tld><span class="font-mono">.test</span></template>
+      </i18n-t>
       <Input
         id="share-password"
         v-model="passwordInput"
         type="password"
         autocomplete="new-password"
-        placeholder="Share password"
+        :placeholder="$t('integrations.password.title')"
       />
       <template #footer="{ close }">
         <Button
@@ -761,10 +785,12 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
           class="mr-auto text-destructive hover:bg-destructive/10 hover:text-destructive"
           @click="savePassword(null, close)"
         >
-          Remove password
+          {{ $t("integrations.password.remove") }}
         </Button>
-        <Button variant="ghost" @click="close">Cancel</Button>
-        <Button :disabled="passwordInput.length === 0" @click="savePassword(passwordInput, close)">Save</Button>
+        <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
+        <Button :disabled="passwordInput.length === 0" @click="savePassword(passwordInput, close)">
+          {{ $t("common.save") }}
+        </Button>
       </template>
     </Modal>
   </div>

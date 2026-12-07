@@ -20,6 +20,7 @@ vi.mock("@/composables/useToast", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }));
 
+import { setLocale } from "@/i18n";
 import { isLaravelStarter, preferredPhp, useComposerStarter } from "./useSiteStarters";
 import { useToolPrereqs } from "./useToolPrereqs";
 import type { ComposerFramework, ToolStatus } from "@/ipc/types";
@@ -65,6 +66,7 @@ beforeEach(() => {
 
 afterEach(() => {
   scopes.splice(0).forEach((s) => s.stop());
+  setLocale("en");
 });
 
 describe("preferredPhp", () => {
@@ -91,6 +93,13 @@ describe("useComposerStarter", () => {
     expect(starter.label).toBe(label);
     expect(starter.pkg).toBe(pkg);
     expect(starter.prereqSummary).toBe(`Creating a ${label} site needs PHP and Composer.`);
+  });
+
+  it("follows a language change in its translated text", async () => {
+    const { starter } = await setup("slim", ["8.4"]);
+    setLocale("fr");
+    expect(starter.prereqSummary).toBe("Créer un site Slim nécessite PHP et Composer.");
+    expect(starter.prereqRows[1]?.sub).toBe("Gestionnaire de dépendances");
   });
 
   it("builds a spec tagged with the framework on the newest supported PHP", async () => {

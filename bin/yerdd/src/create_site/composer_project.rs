@@ -15,6 +15,8 @@ use tokio::sync::watch;
 
 use yerd_ipc::{CreateSiteSpec, Framework};
 
+use yerd_i18n::tr;
+
 use super::{Composer, Outcome, StreamedOutcome};
 use crate::state::DaemonState;
 use crate::tools;
@@ -57,15 +59,17 @@ pub(super) async fn run(
     mut cancel_rx: watch::Receiver<bool>,
 ) -> Outcome {
     let dirs = &state.dirs;
+    let lang = state.lang();
     let project_dir = spec.parent_dir.join(name);
 
     state.jobs.set_phase(id, "Preflight").await;
 
     let php_cli = crate::php_install::cli_binary_path(dirs, spec.php);
     if !php_cli.is_file() {
-        return Outcome::Failed(format!(
-            "PHP {}.{} is not installed",
-            spec.php.major, spec.php.minor
+        return Outcome::Failed(tr!(
+            lang,
+            "daemon-create-php-not-installed",
+            version = format!("{}.{}", spec.php.major, spec.php.minor)
         ));
     }
 
@@ -77,17 +81,17 @@ pub(super) async fn run(
     let composer_phar = tools::composer::phar_path(dirs);
     let Some(composer) = super::resolve_composer(&composer_phar, &user_dirs, &data_bin, &dirs.data)
     else {
-        return Outcome::Failed("Composer is not installed - install it first".to_owned());
+        return Outcome::Failed(tr!(lang, "daemon-create-composer-missing"));
     };
 
-    if let Err(msg) = super::check_target_dir(&project_dir) {
+    if let Err(msg) = super::check_target_dir(lang, &project_dir) {
         return Outcome::Failed(msg);
     }
-    if let Err(msg) = super::probe_writable(&spec.parent_dir) {
+    if let Err(msg) = super::probe_writable(lang, &spec.parent_dir) {
         return Outcome::Failed(msg);
     }
 
-    let job_bin = match super::build_job_bin(job_dir, &php_cli, composer.managed_phar()) {
+    let job_bin = match super::build_job_bin(lang, job_dir, &php_cli, composer.managed_phar()) {
         Ok(b) => b,
         Err(msg) => return Outcome::Failed(msg),
     };
@@ -139,9 +143,10 @@ pub(super) async fn run(
     }
     if !project_dir.join("composer.json").is_file() {
         let _ = std::fs::remove_dir_all(&project_dir);
-        return Outcome::Failed(format!(
-            "composer {CREATE_PROJECT} finished without creating {}",
-            project_dir.display()
+        return Outcome::Failed(tr!(
+            lang,
+            "daemon-create-composer-no-project",
+            path = project_dir.display().to_string()
         ));
     }
 
@@ -152,7 +157,7 @@ pub(super) async fn run(
         let url = crate::public_url::site_url(state, &host, spec.secure).await;
         if let Err(msg) = write_codeigniter_env(&project_dir, &format!("{url}/")) {
             let _ = std::fs::remove_dir_all(&project_dir);
-            return Outcome::Failed(format!("could not write .env: {msg}"));
+            return Outcome::Failed(tr!(lang, "daemon-create-write-env-failed", error = msg));
         }
     }
 
@@ -160,14 +165,17 @@ pub(super) async fn run(
     if let Err(msg) =
         super::registration::register(name, &spec.parent_dir, &project_dir, spec, state).await
     {
-        return Outcome::Failed(format!("scaffolded, but registration failed: {msg}"));
+        return Outcome::Failed(tr!(lang, "daemon-create-registration-failed", error = msg));
     }
     let site = state.router.read().await.get(name).cloned();
     if let Some(site) = site {
         crate::codeigniter_url_sync::sync_base_url(&site, state).await;
     }
     let url = crate::public_url::browser_url(state, &host, spec.secure).await;
-    state.jobs.push_log(id, format!("serving {url}")).await;
+    state
+        .jobs
+        .push_log(id, tr!(lang, "daemon-create-serving", url = url))
+        .await;
     Outcome::Succeeded
 }
 

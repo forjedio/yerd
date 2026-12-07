@@ -14,6 +14,8 @@ use yerd_ipc::{
     AuthProvider, CreateSiteSpec, Database, JsRuntime, LaravelOptions, StarterKit, Testing,
 };
 
+use yerd_i18n::tr;
+
 use super::{Outcome, StreamedOutcome};
 use crate::state::DaemonState;
 use crate::tools::{self, Tool};
@@ -30,15 +32,17 @@ pub(super) async fn run(
     mut cancel_rx: watch::Receiver<bool>,
 ) -> Outcome {
     let dirs = &state.dirs;
+    let lang = state.lang();
     let project_dir = spec.parent_dir.join(name);
 
     state.jobs.set_phase(id, "Preflight").await;
 
     let php_cli = crate::php_install::cli_binary_path(dirs, spec.php);
     if !php_cli.is_file() {
-        return Outcome::Failed(format!(
-            "PHP {}.{} is not installed",
-            spec.php.major, spec.php.minor
+        return Outcome::Failed(tr!(
+            lang,
+            "daemon-create-php-not-installed",
+            version = format!("{}.{}", spec.php.major, spec.php.minor)
         ));
     }
 
@@ -51,7 +55,7 @@ pub(super) async fn run(
     let composer_phar = tools::composer::phar_path(dirs);
     let Some(composer) = super::resolve_composer(&composer_phar, &user_dirs, &data_bin, data_root)
     else {
-        return Outcome::Failed("Composer is not installed - install it first".to_owned());
+        return Outcome::Failed(tr!(lang, "daemon-create-composer-missing"));
     };
 
     let managed_installer = tools::laravel::installer_bin(dirs);
@@ -62,15 +66,13 @@ pub(super) async fn run(
     {
         ext
     } else {
-        return Outcome::Failed(
-            "the Laravel installer is not installed - install it first".to_owned(),
-        );
+        return Outcome::Failed(tr!(lang, "daemon-create-laravel-installer-missing"));
     };
 
-    if let Err(msg) = super::check_target_dir(&project_dir) {
+    if let Err(msg) = super::check_target_dir(lang, &project_dir) {
         return Outcome::Failed(msg);
     }
-    if let Err(msg) = super::probe_writable(&spec.parent_dir) {
+    if let Err(msg) = super::probe_writable(lang, &spec.parent_dir) {
         return Outcome::Failed(msg);
     }
 
@@ -82,22 +84,29 @@ pub(super) async fn run(
         return Outcome::Failed(msg);
     }
 
-    let job_bin = match super::build_job_bin(job_dir, &php_cli, composer.managed_phar()) {
+    let job_bin = match super::build_job_bin(lang, job_dir, &php_cli, composer.managed_phar()) {
         Ok(b) => b,
         Err(msg) => return Outcome::Failed(msg),
     };
     if options.js == JsRuntime::Pnpm {
         let Some(real_pnpm) = resolve_pnpm(state, &user_dirs, &data_bin) else {
-            return Outcome::Failed("pnpm was not found after installing it".to_owned());
+            return Outcome::Failed(tr!(lang, "daemon-create-pnpm-missing"));
         };
-        if let Err(msg) = super::write_pnpm_wrapper(&job_bin, &real_pnpm) {
+        if let Err(msg) = super::write_pnpm_wrapper(lang, &job_bin, &real_pnpm) {
             return Outcome::Failed(msg);
         }
     }
     if let Some(node) = &node {
         state
             .jobs
-            .push_log(id, format!("Using Node {}", node.version))
+            .push_log(
+                id,
+                tr!(
+                    lang,
+                    "daemon-create-using-node",
+                    version = node.version.as_str()
+                ),
+            )
             .await;
     }
     let path_env = super::composed_path(
@@ -110,9 +119,7 @@ pub(super) async fn run(
     let composer_home = tools::laravel::composer_home(dirs);
 
     if needs_git(options) && !git_available(&path_env).await {
-        return Outcome::Failed(
-            "git was not found on PATH - install git to use a starter kit or git init".to_owned(),
-        );
+        return Outcome::Failed(tr!(lang, "daemon-create-git-missing"));
     }
 
     state.jobs.set_phase(id, "Scaffolding").await;
@@ -154,21 +161,22 @@ pub(super) async fn run(
     if let Err(msg) =
         super::registration::register(name, &spec.parent_dir, &project_dir, spec, state).await
     {
-        return Outcome::Failed(format!("scaffolded, but registration failed: {msg}"));
+        return Outcome::Failed(tr!(lang, "daemon-create-registration-failed", error = msg));
     }
     if let Some(node) = &node {
         let _mutate = state.tool_mutate.lock().await;
         if let yerd_ipc::Response::Error { message, .. } =
             crate::ipc_server::save_node_version(&node.version, Some(name), state).await
         {
-            return Outcome::Failed(format!(
-                "scaffolded and registered, but saving the site's Node version failed: {message}"
-            ));
+            return Outcome::Failed(tr!(lang, "daemon-create-node-save-failed", error = message));
         }
     }
     let tld = state.config.lock().await.tld.as_str().to_owned();
     let url = crate::public_url::browser_url(state, &format!("{name}.{tld}"), spec.secure).await;
-    state.jobs.push_log(id, format!("serving {url}")).await;
+    state
+        .jobs
+        .push_log(id, tr!(lang, "daemon-create-serving", url = url))
+        .await;
     Outcome::Succeeded
 }
 

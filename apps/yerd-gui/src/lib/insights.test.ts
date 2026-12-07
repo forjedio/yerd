@@ -12,7 +12,7 @@ import type {
   SiteEntry,
 } from "@/ipc/types";
 import {
-  THRESHOLD_FIELDS,
+  thresholdFields,
   breakdownBar,
   chartGeometry,
   nextSort,
@@ -447,7 +447,7 @@ describe("parseThresholds", () => {
   });
 
   it("lists the five fields in the dialog's order", () => {
-    expect(THRESHOLD_FIELDS.map((f) => f.key)).toEqual([
+    expect(thresholdFields().map((f) => f.key)).toEqual([
       "n_plus_one_min",
       "duplicate_min",
       "slow_query_ms",

@@ -1,0 +1,89 @@
+### Daemon (yerdd) services messages (keys: daemon-*).
+
+## Services (services.rs)
+
+daemon-services-listing-unreachable = couldn't reach the services distribution: { $error }
+daemon-services-mongodb-feed-unreachable = couldn't reach MongoDB's downloads feed: { $error }
+daemon-services-mongodb-feed-timeout = couldn't reach MongoDB's downloads feed: no answer within { $seconds }s
+daemon-services-not-versioned = service { $id } is not installed by version
+daemon-services-no-versions = service { $id } has no versions to change
+daemon-services-not-per-site = service { $id } is not a per-site service
+daemon-services-requires-site = this service requires a linked site
+daemon-services-unknown-site = unknown site { $site }
+daemon-services-site-not-laravel-artisan = site { $site } is not a Laravel app (no artisan file)
+daemon-services-site-not-laravel = site { $site } is not a Laravel app
+daemon-services-instance-exists = { $id } already exists
+daemon-services-port-reserved = port { $port } is already reserved
+daemon-services-no-free-port = no free port available
+daemon-services-relink-persist-failed = persist config after re-link
+daemon-services-no-linked-site = per-site instance has no linked site
+daemon-services-port-in-use = port { $port } is already in use
+daemon-services-managed-directive = { $key } is managed by Yerd: { $hint }
+daemon-services-read-log-failed = read { $id } log: { $error }
+daemon-services-exited-unexpectedly = the service exited unexpectedly; view its logs for details
+daemon-services-version-not-installed = no { $name } version installed - run `yerd service install { $id }` first
+daemon-services-config-invalid = config validation failed: { $error }
+daemon-services-config-persist-failed = persist config: { $error }
+daemon-services-unknown-service = unknown service { $id }
+daemon-services-unknown-type = unknown service type { $id }
+daemon-services-no-overrides = { $name } does not support configuration overrides
+daemon-services-log-tail = last lines of the service log:
+daemon-services-check-override = check { $path } and `yerd service logs { $id }`
+
+## Databases (db_admin.rs)
+
+daemon-db-unknown-service = unknown service { $id }
+daemon-db-not-sql = { $service } does not host SQL databases
+daemon-db-start-first = start { $id } first - managing databases needs a running server
+daemon-db-missing-tool = this { $service } build does not include { $tool }
+daemon-db-refuse-drop-system = refusing to drop the system database { $name }
+daemon-db-refuse-restore-system = refusing to restore over the system database { $name }
+daemon-db-create-file-failed = create { $path }: { $error }
+daemon-db-open-failed = open { $path }: { $error }
+daemon-db-run-failed = run { $path }: { $error }
+daemon-db-write-failed = write { $path }: { $error }
+daemon-db-finalise-failed = finalise { $path }: { $error }
+daemon-db-feed-failed = feed { $path }: { $error }
+daemon-db-await-failed = await { $tool }: { $error }
+daemon-db-await-restore-failed = await restore: { $error }
+daemon-db-dump-no-pipes = dump tool produced no stdio pipes
+daemon-db-restore-no-pipes = restore client produced no stdio pipes
+daemon-db-client-failed = the database client exited with an error
+
+## S3 buckets (s3_admin.rs)
+
+daemon-s3-unknown-service = unknown service { $id }
+daemon-s3-start-first = start { $service } first - managing buckets needs the running gateway: yerd service start { $id }
+daemon-s3-credentials-missing = credentials file missing; restart { $id }
+daemon-s3-build-client-failed = build S3 client: { $error }
+daemon-s3-request-failed = S3 gateway request failed: { $error }
+daemon-s3-reply-failed = S3 gateway reply failed: { $error }
+daemon-s3-no-error-body = S3 gateway answered HTTP { $status } without an S3 error body
+daemon-s3-objects-undeletable = objects in bucket { $name } could not be deleted
+daemon-s3-bucket-exists = a bucket called { $name } already exists
+daemon-s3-no-bucket = no bucket called { $name }
+
+## PHP install progress (php_install.rs)
+
+daemon-php-install-resolving = Resolving PHP { $version }…
+daemon-php-install-found = Found PHP { $version } — downloading…
+daemon-php-install-finalising = Finalising install…
+
+## Yerd self-update (self_update.rs)
+
+daemon-update-install-mode-unknown = cannot determine the install mode: { $error }
+daemon-update-fetch-failed = could not fetch releases (offline or rate-limited)
+daemon-update-up-to-date = already up to date — nothing to stage
+daemon-update-target-vanished = internal: resolved target release vanished
+daemon-update-no-artifact = no installable artifact: { $error }
+daemon-update-artifact-download-failed = artifact download failed: { $error }
+daemon-update-signature-download-failed = signature download failed: { $error }
+daemon-update-checksums-download-failed = checksums download failed: { $error }
+daemon-update-checksum-failed = checksum verification failed: { $error }
+daemon-update-signature-failed = signature verification failed: { $error }
+daemon-update-unsafe-filename = unsafe asset filename: { $name }
+daemon-update-staging-dir-failed = could not create staging dir: { $error }
+daemon-update-write-artifact-failed = could not write staged artifact: { $error }
+daemon-update-write-signature-failed = could not write staged signature: { $error }
+daemon-update-config-invalid = config validation failed: { $error }
+daemon-update-config-save-failed = config save failed: { $error }

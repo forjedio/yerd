@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Copy, RefreshCw } from "lucide-vue-next";
 import { computed, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
@@ -21,15 +22,19 @@ const emit = defineEmits<{ "update:open": [boolean] }>();
 
 const POLL_MS = 2000;
 
+const { t } = useI18n();
 const toast = useToast();
 const logs = ref<GuiLogs | null>(null);
 const activeTab = ref<"gui" | "daemon">("gui");
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const tabOptions = [
-  { value: "gui", label: "GUI" },
-  { value: "daemon", label: "Daemon" },
-] as const;
+const tabOptions = computed(
+  () =>
+    [
+      { value: "gui", label: t("settings.logs.gui") },
+      { value: "daemon", label: t("settings.logs.daemon") },
+    ] as const,
+);
 
 const activeLines = computed(() =>
   activeTab.value === "gui" ? (logs.value?.guiLog ?? []) : (logs.value?.daemonLog ?? []),
@@ -42,7 +47,7 @@ async function fetchLogs(silent = false): Promise<void> {
   try {
     logs.value = await getGuiLogs();
   } catch (e) {
-    if (!silent) toast.error("Couldn't read logs", (e as IpcError).message);
+    if (!silent) toast.error(t("settings.logs.loadFailed"), (e as IpcError).message);
   }
 }
 
@@ -74,21 +79,21 @@ function onTab(value: string): void {
 
 async function copyActive(): Promise<void> {
   await copyWithToast(activeLines.value.join("\n"), {
-    title: "Copied logs",
-    detail: "Paste this when reporting the problem.",
+    title: t("settings.logs.copied"),
+    detail: t("daemon.diagnostics.copiedDetail"),
   });
 }
 </script>
 
 <template>
-  <DialogFrame :open="open" title="Logs" width="xl" @update:open="emit('update:open', $event)">
+  <DialogFrame :open="open" :title="$t('settings.logs.title')" width="xl" @update:open="emit('update:open', $event)">
     <template #header-extra>
       <SegmentedControl
         :model-value="activeTab"
         :options="tabOptions"
         size="md"
         variant="plain"
-        aria-label="Log source"
+        :aria-label="$t('settings.logs.source')"
         @update:model-value="onTab"
       />
     </template>
@@ -96,7 +101,7 @@ async function copyActive(): Promise<void> {
     <pre
       data-testid="gui-log"
       class="h-[min(32rem,65vh)] overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-sidebar p-3.5 font-mono text-[11px] leading-[20px] text-muted-foreground"
-    ><template v-if="activeLines.length">{{ activeLines.join("\n") }}</template><span v-else class="text-faint">No log entries yet.</span></pre>
+    ><template v-if="activeLines.length">{{ activeLines.join("\n") }}</template><span v-else class="text-faint">{{ $t("settings.logs.empty") }}</span></pre>
 
     <template #footer-start>
       <span
@@ -107,11 +112,11 @@ async function copyActive(): Promise<void> {
       >{{ activePath }}</span>
     </template>
     <template #footer>
-      <Button variant="outline" @click="fetchLogs()"><RefreshCw /> Refresh</Button>
+      <Button variant="outline" @click="fetchLogs()"><RefreshCw /> {{ $t("common.refresh") }}</Button>
       <Button variant="outline" :disabled="!activeLines.length" @click="copyActive">
-        <Copy /> Copy
+        <Copy /> {{ $t("common.copy") }}
       </Button>
-      <Button variant="outline" @click="emit('update:open', false)">Close</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.close") }}</Button>
     </template>
   </DialogFrame>
 </template>

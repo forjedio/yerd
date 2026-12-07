@@ -52,10 +52,10 @@ function save(): void {
 <template>
   <Modal
     :open="open"
-    :title="editing ? 'Edit response header' : 'Add response header'"
+    :title="editing ? $t('sites.headerDialog.editTitle') : $t('sites.headerDialog.addTitle')"
     @update:open="emit('update:open', $event)"
   >
-    <label for="header-name" class="block text-sm font-medium">Name</label>
+    <label for="header-name" class="block text-sm font-medium">{{ $t("sites.headerDialog.name") }}</label>
     <Input
       id="header-name"
       v-model="name"
@@ -64,7 +64,7 @@ function save(): void {
       :disabled="busy"
       @keydown.enter="save"
     />
-    <label for="header-value" class="mt-3 block text-sm font-medium">Value</label>
+    <label for="header-value" class="mt-3 block text-sm font-medium">{{ $t("sites.headerDialog.value") }}</label>
     <Input
       id="header-value"
       v-model="value"
@@ -74,18 +74,16 @@ function save(): void {
       @keydown.enter="save"
     />
     <InfoBanner v-if="proxy" class="mt-3">
-      Added to every response for this proxy, including errors and redirects. A header with the
-      same name sent by the upstream is replaced.
+      {{ $t("sites.headerDialog.proxyHint") }}
     </InfoBanner>
     <InfoBanner v-else class="mt-3">
-      Added to every response for this site, including errors and redirects, but not to responses
-      from proxy path rules. A header with the same name sent by the app is replaced.
+      {{ $t("sites.headerDialog.siteHint") }}
     </InfoBanner>
     <template #footer="{ close }">
-      <Button variant="ghost" :disabled="busy" @click="close">Cancel</Button>
+      <Button variant="ghost" :disabled="busy" @click="close">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!canSave" @click="save">
         <Spinner v-if="busy" class="size-4" />
-        {{ editing ? "Save" : "Add header" }}
+        {{ editing ? $t("common.save") : $t("sites.headers.add") }}
       </Button>
     </template>
   </Modal>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Plus, SlidersHorizontal, X } from "lucide-vue-next";
 
 import Button from "@/components/ui/Button.vue";
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
  */
 const props = defineProps<{ service: ServiceStatus }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 const overrides = ref<Record<string, string>>({});
@@ -57,7 +59,7 @@ async function reload(): Promise<void> {
     overrides.value = next;
   } catch (e) {
     if (id !== reloadId) return;
-    toast.error("Couldn't load overrides", (e as IpcError).message);
+    toast.error(t("services.overrides.loadFailed"), (e as IpcError).message);
   } finally {
     if (id === reloadId) loading.value = false;
   }
@@ -85,11 +87,11 @@ async function run(key: string, fn: () => Promise<void>): Promise<boolean> {
   busy.value = key;
   try {
     await fn();
-    toast.success(`Saved - restart ${s.display_name} to apply`);
+    toast.success(t("services.overrides.saved", { name: s.display_name }));
     await reload();
     return true;
   } catch (e) {
-    toast.error("Override change failed", (e as IpcError).message);
+    toast.error(t("services.overrides.failed"), (e as IpcError).message);
     return false;
   } finally {
     busy.value = null;
@@ -114,11 +116,10 @@ function remove(key: string): void {
   <section :class="cn(CARD, 'p-4')" data-testid="overrides-card">
     <h3 class="flex items-center gap-2 text-sm font-semibold">
       <SlidersHorizontal class="size-4 text-muted-foreground" aria-hidden="true" />
-      Config overrides
+      {{ $t("services.overrides.title") }}
     </h3>
     <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-      Written into {{ service.display_name }}'s config on every start. Restart
-      {{ service.display_name }} to apply a change.
+      {{ $t("services.overrides.intro", { name: service.display_name }) }}
     </p>
 
     <div v-if="loading && entries.length === 0" class="flex justify-center py-4">
@@ -134,22 +135,22 @@ function remove(key: string): void {
           type="button"
           class="flex size-6 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
           :disabled="busy !== null"
-          :aria-label="`Remove override ${key}`"
-          :title="`Remove ${key}`"
+          :aria-label="$t('services.overrides.removeLabel', { key })"
+          :title="$t('services.overrides.removeTitle', { key })"
           @click="remove(key)"
         >
           <X class="size-3.5" />
         </button>
       </li>
     </ul>
-    <p v-else class="mt-3 text-xs text-faint">No overrides yet.</p>
+    <p v-else class="mt-3 text-xs text-faint">{{ $t("services.overrides.empty") }}</p>
 
     <div v-if="adding" class="mt-3 space-y-2" @keydown.esc.stop="resetAddRow">
       <div class="flex gap-2">
         <input
           v-model="newKey"
           placeholder="max_connections"
-          aria-label="Override name"
+          :aria-label="$t('services.overrides.name')"
           spellcheck="false"
           :disabled="busy !== null"
           :class="cn(FIELD, 'min-w-0 flex-1')"
@@ -158,7 +159,7 @@ function remove(key: string): void {
         <input
           v-model="newValue"
           placeholder="500"
-          aria-label="Override value"
+          :aria-label="$t('services.overrides.value')"
           spellcheck="false"
           :disabled="busy !== null"
           :class="cn(FIELD, 'w-24')"
@@ -166,10 +167,10 @@ function remove(key: string): void {
         />
       </div>
       <div class="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" :disabled="busy !== null" @click="resetAddRow">Cancel</Button>
+        <Button variant="ghost" size="sm" :disabled="busy !== null" @click="resetAddRow">{{ $t("common.cancel") }}</Button>
         <Button size="sm" :disabled="!canAdd" @click="add">
           <Spinner v-if="busy?.startsWith('add:')" class="size-4" />
-          Add
+          {{ $t("common.add") }}
         </Button>
       </div>
     </div>
@@ -179,7 +180,7 @@ function remove(key: string): void {
       class="mt-3 inline-flex items-center gap-1.5 rounded text-[13px] font-medium text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       @click="adding = true"
     >
-      <Plus class="size-3.5" aria-hidden="true" /> Add override
+      <Plus class="size-3.5" aria-hidden="true" /> {{ $t("services.overrides.add") }}
     </button>
   </section>
 </template>

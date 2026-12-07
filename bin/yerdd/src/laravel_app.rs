@@ -18,6 +18,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::time::Duration;
+use yerd_core::Language;
+use yerd_i18n::tr;
 
 use yerd_config::{Config, LaravelRustSection};
 use yerd_core::laravel_app::{self as app, AppFramework};
@@ -324,15 +326,15 @@ async fn app_status_base(
     framework: AppFramework,
 ) -> Result<(u16, bool, PathBuf), Response> {
     if framework_of(state, name_lc).await != Some(framework) {
-        return Err(not_app(name_lc, framework));
+        return Err(not_app(state.lang(), name_lc, framework));
     }
     let Some(port) = state.app_ports.read().await.get(name_lc).copied() else {
-        return Err(not_app(name_lc, framework));
+        return Err(not_app(state.lang(), name_lc, framework));
     };
     let cfg = state.config.lock().await;
     let router = state.router.read().await;
     let Some(found) = router.get(name_lc) else {
-        return Err(not_app(name_lc, framework));
+        return Err(not_app(state.lang(), name_lc, framework));
     };
     let managed = crate::mutate::site_rule_key(&router, name_lc)
         .and_then(|(linked, key)| {
@@ -393,7 +395,7 @@ pub(crate) async fn laravel_go_status(state: &DaemonState, site: &str) -> Respon
         &root,
     )
     .await;
-    let go_problem = match crate::tools::go::go_verdict(&check) {
+    let go_problem = match crate::tools::go::go_verdict(&check, state.lang()) {
         crate::tools::go::GoVerdict::Ok => None,
         crate::tools::go::GoVerdict::Block(message)
         | crate::tools::go::GoVerdict::Unsure(message) => Some(message),
@@ -436,21 +438,32 @@ pub(crate) fn has_leftover_config(
 
 /// The refusal for a route rule on an app site: its own server does all
 /// routing, so a rule would be silently ignored.
-pub(crate) fn route_rules_unsupported(name_lc: &str, framework: AppFramework) -> Response {
+pub(crate) fn route_rules_unsupported(
+    lang: Language,
+    name_lc: &str,
+    framework: AppFramework,
+) -> Response {
     Response::Error {
         code: ErrorCode::InvalidSetting,
-        message: format!(
-            "{name_lc} is a {} site; its own server handles routing, so route rules don't apply",
-            framework.label()
+        message: tr!(
+            lang,
+            "daemon-app-route-rules-unsupported",
+            name = name_lc,
+            framework = framework.label()
         ),
     }
 }
 
 /// The `not_found` reply for a site that is not a `framework` site.
-pub(crate) fn not_app(name_lc: &str, framework: AppFramework) -> Response {
+pub(crate) fn not_app(lang: Language, name_lc: &str, framework: AppFramework) -> Response {
     Response::Error {
         code: ErrorCode::NotFound,
-        message: format!("{name_lc} is not a {} site", framework.label()),
+        message: tr!(
+            lang,
+            "daemon-mutate-not-framework-site",
+            name = name_lc,
+            framework = framework.label()
+        ),
     }
 }
 
@@ -1024,15 +1037,15 @@ mod tests {
     fn messages_name_the_framework() {
         let cases = [
             (
-                not_app("shop", AppFramework::Go),
+                not_app(Language::En, "shop", AppFramework::Go),
                 "shop is not a Laravel Go site",
             ),
             (
-                not_app("blog", AppFramework::Rust),
+                not_app(Language::En, "blog", AppFramework::Rust),
                 "blog is not a Laravel Rust site",
             ),
             (
-                route_rules_unsupported("shop", AppFramework::Go),
+                route_rules_unsupported(Language::En, "shop", AppFramework::Go),
                 "shop is a Laravel Go site; its own server handles routing, so route rules don't apply",
             ),
         ];

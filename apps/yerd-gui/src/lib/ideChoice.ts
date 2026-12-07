@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { IdeOption } from "@/ipc/types";
 
 /** What an "open in editor" click should actually do. */
@@ -9,10 +10,12 @@ export type IdeChoice =
  *  folder with the desktop's default handler". */
 const SYSTEM = "system";
 
-/** Button/tooltip wording for the system arm; also the name shown by the
+/** Button/tooltip wording, in the current language, for the system arm; also the name shown by the
  *  Sites inspector's `Use default (…)` editor entry when nothing is detected,
  *  and by the system entry in both editor pickers - one wording, one place. */
-export const SYSTEM_LABEL = "Open folder";
+export function systemLabel(): string {
+  return t("ide.openFolder");
+}
 
 /**
  * Resolve the preference chain: per-site override, then the global preference,
@@ -31,7 +34,7 @@ export function resolveIde(
 }
 
 function stored(value: string | null, detected: IdeOption[]): IdeChoice | null {
-  if (value === SYSTEM) return { kind: "system", label: SYSTEM_LABEL };
+  if (value === SYSTEM) return { kind: "system", label: systemLabel() };
   const match = detected.find((ide) => ide.id === value);
   return match ? { kind: "ide", id: match.id, label: match.label } : null;
 }
@@ -40,5 +43,5 @@ function autoDetected(detected: IdeOption[]): IdeChoice {
   const best = detected[0];
   return best
     ? { kind: "ide", id: best.id, label: best.label }
-    : { kind: "system", label: SYSTEM_LABEL };
+    : { kind: "system", label: systemLabel() };
 }

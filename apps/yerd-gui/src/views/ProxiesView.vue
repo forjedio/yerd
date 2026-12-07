@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { Plus, Trash2 } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
 
 import EditUpstreamDialog from "@/components/proxies/EditUpstreamDialog.vue";
 import NewProxyDialog, {
@@ -48,6 +49,7 @@ import {
 import type { SiteWarning } from "@/lib/sites";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 
+const { t } = useI18n();
 const toast = useToast();
 const { report } = useDaemon();
 const wide = useWideLayout();
@@ -83,8 +85,8 @@ const hasSecureProxy = computed(() => proxies.value.some((p) => p.secure));
 
 const caWarning = computed<SiteWarning | null>(() => {
   if (!report.value || !hasSecureProxy.value || report.value.ca.trusted_system !== false) return null;
-  const text = "Browsers will warn on HTTPS proxies until you trust Yerd's local certificate authority.";
-  return { key: "ca", text, compactText: text, action: "Trust now" };
+  const text = t("proxies.view.caWarning");
+  return { key: "ca", text, compactText: text, action: t("proxies.view.trustNow") };
 });
 
 // Per-row busy keys (`proxy:<name>` / `rule:<site><prefix>`), so a mutation on
@@ -147,12 +149,12 @@ async function toggleSecure(p: ProxyEntry): Promise<void> {
     await setSecure(p.name, next);
     toast.success(
       next
-        ? `HTTPS enabled for ${proxyHost(p, tld.value)}`
-        : `HTTPS disabled for ${proxyHost(p, tld.value)}`,
+        ? t("proxies.view.httpsEnabled", { host: proxyHost(p, tld.value) })
+        : t("proxies.view.httpsDisabled", { host: proxyHost(p, tld.value) }),
     );
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't change HTTPS", (e as IpcError).message);
+    toast.error(t("proxies.view.httpsFailed"), (e as IpcError).message);
   } finally {
     setBusy(key, false);
   }
@@ -180,13 +182,13 @@ async function confirmAddProxy({ name, url, secure }: AddProxyRequest): Promise<
     await addProxy(name, url);
     created = true;
     if (secure) await setSecure(name, true);
-    toast.success(`Added ${host}`, `Forwarding to ${upstreamLabel(url)}`);
+    toast.success(t("proxies.view.added", { host }), t("proxies.view.forwarding", { upstream: upstreamLabel(url) }));
   } catch (e) {
     const msg = (e as IpcError).message;
     if (created) {
-      toast.error(`Added ${host} on HTTP only`, `Couldn't enable HTTPS: ${msg}`);
+      toast.error(t("proxies.view.addedHttpOnly", { host }), t("proxies.view.httpsEnableFailed", { message: msg }));
     } else {
-      toast.error("Couldn't add proxy", msg);
+      toast.error(t("proxies.view.addProxyFailed"), msg);
     }
   } finally {
     await load({ force: true });
@@ -199,10 +201,13 @@ async function confirmAddRule({ site, prefix, url }: AddPathRequest): Promise<vo
   setBusy(key, true);
   try {
     await addProxyRule(site, prefix, url);
-    toast.success(`Added ${site}.${tld.value}${prefix}`, `Forwarding to ${upstreamLabel(url)}`);
+    toast.success(
+      t("proxies.view.added", { host: `${site}.${tld.value}${prefix}` }),
+      t("proxies.view.forwarding", { upstream: upstreamLabel(url) }),
+    );
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't add path", (e as IpcError).message);
+    toast.error(t("proxies.view.addPathFailed"), (e as IpcError).message);
   } finally {
     setBusy(key, false);
   }
@@ -222,15 +227,17 @@ function openEdit(item: ProxyItem): void {
 }
 
 const editHost = computed(() => {
-  const t = editTarget.value;
-  if (!t) return "";
-  return t.kind === "proxy" ? proxyHost(t.proxy, tld.value) : `${t.rule.site}.${tld.value}${t.rule.prefix}`;
+  const target = editTarget.value;
+  if (!target) return "";
+  return target.kind === "proxy"
+    ? proxyHost(target.proxy, tld.value)
+    : `${target.rule.site}.${tld.value}${target.rule.prefix}`;
 });
 
 const editCurrent = computed(() => {
-  const t = editTarget.value;
-  if (!t) return "";
-  return t.kind === "proxy" ? t.proxy.target : t.rule.target;
+  const target = editTarget.value;
+  if (!target) return "";
+  return target.kind === "proxy" ? target.proxy.target : target.rule.target;
 });
 
 async function confirmEditProxy(p: ProxyEntry, url: string): Promise<void> {
@@ -238,10 +245,13 @@ async function confirmEditProxy(p: ProxyEntry, url: string): Promise<void> {
   setBusy(key, true);
   try {
     await updateProxy(p.name, url);
-    toast.success(`Updated ${proxyHost(p, tld.value)}`, `Forwarding to ${upstreamLabel(url)}`);
+    toast.success(
+      t("proxies.view.updated", { host: proxyHost(p, tld.value) }),
+      t("proxies.view.forwarding", { upstream: upstreamLabel(url) }),
+    );
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't update proxy", (e as IpcError).message);
+    toast.error(t("proxies.view.updateProxyFailed"), (e as IpcError).message);
   } finally {
     setBusy(key, false);
   }
@@ -252,20 +262,23 @@ async function confirmEditRule(r: ProxyRuleEntry, url: string): Promise<void> {
   setBusy(key, true);
   try {
     await updateProxyRule(r.site, r.prefix, url);
-    toast.success(`Updated ${r.site}.${tld.value}${r.prefix}`, `Forwarding to ${upstreamLabel(url)}`);
+    toast.success(
+      t("proxies.view.updated", { host: `${r.site}.${tld.value}${r.prefix}` }),
+      t("proxies.view.forwarding", { upstream: upstreamLabel(url) }),
+    );
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't update path", (e as IpcError).message);
+    toast.error(t("proxies.view.updatePathFailed"), (e as IpcError).message);
   } finally {
     setBusy(key, false);
   }
 }
 
 function confirmEdit(url: string): void {
-  const t = editTarget.value;
-  if (!t) return;
-  if (t.kind === "proxy") void confirmEditProxy(t.proxy, url);
-  else void confirmEditRule(t.rule, url);
+  const target = editTarget.value;
+  if (!target) return;
+  if (target.kind === "proxy") void confirmEditProxy(target.proxy, url);
+  else void confirmEditRule(target.rule, url);
 }
 
 function onDomainsChanged(): void {
@@ -287,19 +300,19 @@ function openRemove(item: ProxyItem): void {
 }
 
 const removeCopy = computed(() => {
-  const t = removeTarget.value;
-  if (!t) return { title: "", body: "", label: "Remove" };
-  if (t.kind === "proxy") {
+  const target = removeTarget.value;
+  if (!target) return { title: "", body: "", label: t("common.remove") };
+  if (target.kind === "proxy") {
     return {
-      title: `Remove ${proxyHost(t.proxy, tld.value)}?`,
-      body: `Yerd stops serving this domain. Whatever runs on ${upstreamLabel(t.proxy.target)} keeps running.`,
-      label: "Remove proxy",
+      title: t("proxies.remove.title", { host: proxyHost(target.proxy, tld.value) }),
+      body: t("proxies.remove.proxyBody", { upstream: upstreamLabel(target.proxy.target) }),
+      label: t("proxies.remove.proxyLabel"),
     };
   }
   return {
-    title: `Remove ${t.rule.site}.${tld.value}${t.rule.prefix}?`,
-    body: `That path goes back to PHP. Whatever runs on ${upstreamLabel(t.rule.target)} keeps running.`,
-    label: "Remove path",
+    title: t("proxies.remove.title", { host: `${target.rule.site}.${tld.value}${target.rule.prefix}` }),
+    body: t("proxies.remove.pathBody", { upstream: upstreamLabel(target.rule.target) }),
+    label: t("proxies.remove.pathLabel"),
   };
 });
 
@@ -308,10 +321,10 @@ async function confirmRemoveProxy(p: ProxyEntry): Promise<void> {
   setBusy(key, true);
   try {
     await removeProxy(p.name);
-    toast.success(`Removed ${proxyHost(p, tld.value)}`);
+    toast.success(t("proxies.view.removed", { host: proxyHost(p, tld.value) }));
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't remove proxy", (e as IpcError).message);
+    toast.error(t("proxies.view.removeProxyFailed"), (e as IpcError).message);
   } finally {
     setBusy(key, false);
   }
@@ -322,20 +335,20 @@ async function confirmRemoveRule(r: ProxyRuleEntry): Promise<void> {
   setBusy(key, true);
   try {
     await removeProxyRule(r.site, r.prefix);
-    toast.success(`Removed ${r.site}.${tld.value}${r.prefix}`);
+    toast.success(t("proxies.view.removed", { host: `${r.site}.${tld.value}${r.prefix}` }));
     await load({ force: true });
   } catch (e) {
-    toast.error("Couldn't remove path", (e as IpcError).message);
+    toast.error(t("proxies.view.removePathFailed"), (e as IpcError).message);
   } finally {
     setBusy(key, false);
   }
 }
 
 function confirmRemove(): void {
-  const t = removeTarget.value;
-  if (!t) return;
-  if (t.kind === "proxy") void confirmRemoveProxy(t.proxy);
-  else void confirmRemoveRule(t.rule);
+  const target = removeTarget.value;
+  if (!target) return;
+  if (target.kind === "proxy") void confirmRemoveProxy(target.proxy);
+  else void confirmRemoveRule(target.rule);
 }
 
 onUnmounted(
@@ -364,9 +377,9 @@ const inspectorProps = computed(() => ({
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader title="Proxies" docs="/guide/proxies">
+    <PageHeader :title="$t('nav.proxies')" docs="/guide/proxies">
       <template #actions>
-        <Button size="sm" @click="openNew()"><Plus /> New proxy</Button>
+        <Button size="sm" @click="openNew()"><Plus /> {{ $t("proxies.newProxy") }}</Button>
       </template>
     </PageHeader>
 
@@ -381,7 +394,7 @@ const inspectorProps = computed(() => ({
         <div class="flex h-full min-h-0" :data-layout="wide ? 'wide' : 'compact'">
           <div class="flex min-w-0 flex-1 flex-col pl-4 pt-4">
             <div class="pr-4">
-              <FilterChips v-model="activeChip" :chips="chips" label="Filter proxies" />
+              <FilterChips v-model="activeChip" :chips="chips" :label="$t('proxies.view.filterLabel')" />
             </div>
 
             <ProxiesList
@@ -408,7 +421,7 @@ const inspectorProps = computed(() => ({
               @domains-changed="onDomainsChanged"
             />
             <p v-else class="flex h-full items-center justify-center text-[13px] text-faint">
-              Select a proxy to see its details.
+              {{ $t("proxies.view.selectHint") }}
             </p>
           </div>
         </div>

@@ -171,6 +171,10 @@ pub struct DaemonState {
     /// restart. The config mutex remains the durable source of truth; this
     /// atomic is the hot read the proxy consults per request.
     pub symlink_protection: Arc<AtomicBool>,
+    /// Live mirror of `config.language` (`None` reads as English), so request
+    /// handlers render user-facing text without taking the config lock. The
+    /// `SetLanguage` handler updates it together with the config.
+    pub language: yerd_i18n::LanguageCell,
     /// Set when the daemon could bind neither the desired nor the fallback web
     /// ports - it runs degraded (no proxy). Carries the fallback ports it failed
     /// on, surfaced in `Status` (`web_unbound`) so the UI/doctor can name them.
@@ -320,4 +324,11 @@ pub struct DaemonState {
     /// anchor `yerd remote-setup` prints for the operator to verify on the device
     /// before running the script. `None` until the endpoint binds this boot.
     pub lan_setup_script_sha256: Mutex<Option<String>>,
+}
+
+impl DaemonState {
+    /// The user-interface language daemon messages render in.
+    pub fn lang(&self) -> yerd_core::Language {
+        self.language.get()
+    }
 }

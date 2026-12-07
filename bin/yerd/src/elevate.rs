@@ -13,7 +13,7 @@ pub async fn run_elevate(
     _target: Option<crate::cli::ElevateTarget>,
     _undo: bool,
 ) -> std::process::ExitCode {
-    eprintln!("yerd: elevate is only supported on Unix (macOS/Linux)");
+    eprintln!("yerd: {}", crate::t!("cli-system-elevate-unix-only"));
     std::process::ExitCode::from(78)
 }
 
@@ -86,7 +86,7 @@ mod unix_impl {
     /// Entry point. Returns the process exit code; prints progress/errors.
     pub async fn run_elevate(target: Option<ElevateTarget>, undo: bool) -> ExitCode {
         if !is_root() {
-            eprintln!("yerd: elevate must run as root — try: sudo yerd elevate");
+            eprintln!("yerd: {}", crate::t!("cli-system-elevate-needs-root"));
             return ExitCode::from(77);
         }
 
@@ -118,7 +118,10 @@ mod unix_impl {
                     }
                 }
                 Err(e) => {
-                    eprintln!("    failed: {e}");
+                    eprintln!(
+                        "    {}",
+                        crate::t!("cli-system-elevate-failed", error = e.to_string())
+                    );
                     any_failed = true;
                 }
             }
@@ -137,7 +140,7 @@ mod unix_impl {
     /// NSS stores and print the outcome. The daemon runs unprivileged as the
     /// user, so the NSS databases stay user-owned even though this CLI is root.
     async fn report_browser_trust(undo: bool) {
-        println!("==> Browser trust (Brave / Chrome / Firefox)");
+        println!("==> {}", crate::t!("cli-system-elevate-browser-trust"));
         let req = Request::TrustBrowsers { uninstall: undo };
         for sock in socket_candidates() {
             match transport::exchange_at(&sock, &req).await {
@@ -147,31 +150,51 @@ mod unix_impl {
                     certutil_missing,
                 }) => {
                     if certutil_missing {
-                        println!("    certutil not found - browsers were not updated.");
-                        println!("    install it, then re-run `sudo yerd elevate trust`:");
+                        println!("    {}", crate::t!("cli-system-elevate-certutil-missing"));
+                        println!("    {}", crate::t!("cli-system-elevate-certutil-install"));
                         println!("      Debian/Ubuntu/Zorin:  sudo apt install libnss3-tools");
                         println!("      Fedora:               sudo dnf install nss-tools");
                         println!("      Arch:                 sudo pacman -S nss");
                     } else if undo {
-                        println!("    removed from {succeeded}/{attempted} browser store(s).");
-                    } else if attempted == 0 {
                         println!(
-                            "    no browser certificate store found yet - launch your browser \
-                             once, then re-run `sudo yerd elevate trust`."
+                            "    {}",
+                            crate::t!(
+                                "cli-system-elevate-browser-removed",
+                                succeeded = succeeded.to_string(),
+                                attempted = attempted
+                            )
                         );
+                    } else if attempted == 0 {
+                        println!("    {}", crate::t!("cli-system-elevate-browser-none"));
                     } else {
-                        println!("    trusted in {succeeded}/{attempted} browser store(s).");
+                        println!(
+                            "    {}",
+                            crate::t!(
+                                "cli-system-elevate-browser-trusted",
+                                succeeded = succeeded.to_string(),
+                                attempted = attempted
+                            )
+                        );
                     }
                     return;
                 }
                 Ok(other) => {
-                    eprintln!("    unexpected response updating browser trust: {other:?}");
+                    eprintln!(
+                        "    {}",
+                        crate::t!(
+                            "cli-system-elevate-browser-unexpected",
+                            response = format!("{other:?}")
+                        )
+                    );
                     return;
                 }
                 Err(_) => {}
             }
         }
-        eprintln!("    could not reach the daemon to update browser trust (is it running?).");
+        eprintln!(
+            "    {}",
+            crate::t!("cli-system-elevate-browser-unreachable")
+        );
     }
 
     /// Run a single target: build the invocation, spawn the helper (or print
@@ -185,10 +208,16 @@ mod unix_impl {
     ) -> Result<(), ClientError> {
         #[cfg(not(target_os = "macos"))]
         if (target == ElevateTarget::Ports || target == ElevateTarget::Lan) && undo {
-            println!("==> {target:?}: capabilities can't be dropped automatically.");
             println!(
-                "    run manually if desired: sudo setcap -r {}",
-                yerdd.display()
+                "==> {target:?}: {}",
+                crate::t!("cli-system-elevate-caps-not-dropped")
+            );
+            println!(
+                "    {}",
+                crate::t!(
+                    "cli-system-elevate-caps-manual",
+                    yerdd = yerdd.display().to_string()
+                )
             );
             return Ok(());
         }
@@ -205,7 +234,7 @@ mod unix_impl {
 
         match spawn_helper(helper, &inv)? {
             Some(0) => {
-                println!("    ok");
+                println!("    {}", crate::t!("cli-system-step-ok"));
                 #[cfg(target_os = "macos")]
                 for notice in notices {
                     println!("    {notice}");
@@ -213,55 +242,62 @@ mod unix_impl {
                 if !undo && (target == ElevateTarget::Ports || target == ElevateTarget::Lan) {
                     #[cfg(not(target_os = "macos"))]
                     {
-                        println!(
-                            "    restart the yerd daemon (as your user) for 80/443 to take effect."
-                        );
-                        println!(
-                            "    note: package upgrades reset setcap — re-run `elevate ports` then."
-                        );
+                        println!("    {}", crate::t!("cli-system-elevate-restart-for-ports"));
+                        println!("    {}", crate::t!("cli-system-elevate-setcap-reset-note"));
                     }
                     #[cfg(target_os = "macos")]
                     if target == ElevateTarget::Ports {
                         if forwarder_reaches_yerd() {
+                            println!("    {}", crate::t!("cli-system-elevate-forwarder-live"));
                             println!(
-                                "    the port forwarder is live now; no daemon restart needed."
-                            );
-                            println!(
-                                "    secure sites' HTTP→HTTPS redirects will drop the :{} port within a few seconds.",
-                                facts.https_port
+                                "    {}",
+                                crate::t!(
+                                    "cli-system-elevate-redirects-drop-port",
+                                    port = facts.https_port.to_string()
+                                )
                             );
                         } else {
                             println!(
-                                "    installed, but ports 80/443 aren't reaching Yerd yet; if another web \
-                                 server (Apache, nginx, Valet) holds 80/443, stop it and re-run \
-                                 `sudo yerd elevate ports`; see `yerd doctor`"
+                                "    {}",
+                                crate::t!("cli-system-elevate-forwarder-not-reaching")
                             );
                         }
                     } else {
                         println!(
-                            "    the LAN port forwarder is live now; other devices can reach 80/443 on {}.",
-                            facts
-                                .lan_ip
-                                .map_or_else(|| "your LAN IP".to_owned(), |ip| ip.to_string())
+                            "    {}",
+                            crate::t!(
+                                "cli-system-elevate-lan-forwarder-live",
+                                ip = facts.lan_ip.map_or_else(
+                                    || crate::t!("cli-system-elevate-your-lan-ip"),
+                                    |ip| ip.to_string()
+                                )
+                            )
                         );
                     }
                 }
                 Ok(())
             }
             Some(78) => {
-                println!("    skipped (unsupported on this host)");
+                println!(
+                    "    {}",
+                    crate::t!("cli-system-elevate-skipped-unsupported")
+                );
                 if target == ElevateTarget::Resolver {
-                    println!("    Linux resolver setup requires systemd-resolved, or NetworkManager with dnsmasq and nmcli installed.");
+                    println!(
+                        "    {}",
+                        crate::t!("cli-system-elevate-linux-resolver-needs")
+                    );
                 }
                 Ok(())
             }
-            Some(65) => Err(ClientError::Refused(declined_message(target).to_owned())),
-            Some(code) => Err(ClientError::Usage(format!(
-                "yerd-helper exited with status {code}"
+            Some(65) => Err(ClientError::Refused(declined_message(target))),
+            Some(code) => Err(ClientError::Usage(crate::t!(
+                "cli-system-elevate-helper-exited",
+                code = code.to_string()
             ))),
-            None => Err(ClientError::Usage(
-                "yerd-helper was terminated by a signal".to_owned(),
-            )),
+            None => Err(ClientError::Usage(crate::t!(
+                "cli-system-elevate-helper-signal"
+            ))),
         }
     }
 
@@ -286,13 +322,15 @@ mod unix_impl {
             (ElevateTarget::Trust, true) => HelperInvocation::UninstallCa { fp: fp()? },
             (ElevateTarget::Resolver, false) => {
                 if let Some(error) = &facts.dns_health_error {
-                    return Err(ClientError::Usage(format!(
-                        "could not verify Yerd's DNS health before resolver elevation: {error}"
+                    return Err(ClientError::Usage(crate::t!(
+                        "cli-system-elevate-dns-health-unknown",
+                        error = error
                     )));
                 }
                 if let Some(port) = facts.dns_unbound {
-                    return Err(ClientError::Usage(format!(
-                        "Yerd isn't serving DNS because it couldn't bind port {port} — free that port or change dns_port, then restart Yerd before elevating the resolver"
+                    return Err(ClientError::Usage(crate::t!(
+                        "cli-system-elevate-dns-unbound",
+                        port = port.to_string()
                     )));
                 }
                 HelperInvocation::InstallResolver {
@@ -309,18 +347,18 @@ mod unix_impl {
             },
             #[cfg(not(target_os = "macos"))]
             (ElevateTarget::Ports, true) => {
-                return Err(ClientError::Usage("ports cannot be reverted".to_owned()))
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-system-elevate-ports-no-revert"
+                )))
             }
             #[cfg(target_os = "macos")]
             (ElevateTarget::Ports, false) => {
                 if facts.http_port == 0 || facts.https_port == 0 {
-                    return Err(ClientError::Usage(
-                        "Yerd isn't serving any web ports yet (it couldn't bind them) — \
-                         set working fallback ports and restart before elevating"
-                            .to_owned(),
-                    ));
+                    return Err(ClientError::Usage(crate::t!(
+                        "cli-system-elevate-no-web-ports-fallback"
+                    )));
                 }
-                require_rootless_web_facts(facts, PORTS_RESTART_REMEDY)?;
+                require_rootless_web_facts(facts, &crate::t!("cli-system-elevate-ports-remedy"))?;
                 HelperInvocation::InstallPortRedirect {
                     http_from: 80,
                     http_to: facts.http_port,
@@ -337,26 +375,22 @@ mod unix_impl {
             },
             #[cfg(not(target_os = "macos"))]
             (ElevateTarget::Lan, true) => {
-                return Err(ClientError::Usage(
-                    "lan needs no revert on Linux (setcap stays; run `yerd lan disable`)"
-                        .to_owned(),
-                ))
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-system-elevate-lan-no-revert"
+                )))
             }
             #[cfg(target_os = "macos")]
             (ElevateTarget::Lan, false) => {
                 if facts.http_port == 0 || facts.https_port == 0 {
-                    return Err(ClientError::Usage(
-                        "Yerd isn't serving any web ports yet — set working ports and restart \
-                         before elevating"
-                            .to_owned(),
-                    ));
+                    return Err(ClientError::Usage(crate::t!(
+                        "cli-system-elevate-no-web-ports"
+                    )));
                 }
-                require_rootless_web_facts(facts, LAN_RESTART_REMEDY)?;
+                require_rootless_web_facts(facts, &crate::t!("cli-system-elevate-lan-remedy"))?;
                 if facts.lan_ip.is_none() {
-                    return Err(ClientError::Usage(
-                        "LAN IP unknown — run `yerd lan enable` (and check `yerd lan status`) first"
-                            .to_owned(),
-                    ));
+                    return Err(ClientError::Usage(crate::t!(
+                        "cli-system-elevate-lan-ip-unknown"
+                    )));
                 }
                 HelperInvocation::InstallLanPortRedirect {
                     http_from: 80,
@@ -375,40 +409,24 @@ mod unix_impl {
     #[cfg(target_os = "macos")]
     const PRIVILEGED_PORT_CEILING: u16 = 1024;
 
-    /// Recovery guidance for the `elevate ports` arm when the daemon still holds
-    /// a privileged port directly.
-    #[cfg(target_os = "macos")]
-    const PORTS_RESTART_REMEDY: &str =
-        "restart it (`yerd restart daemon`) so it binds its rootless ports, then re-run \
-         `sudo yerd elevate ports`; if LAN mode is on, also re-run `sudo yerd elevate lan`";
-
-    /// Recovery guidance for the `elevate lan` arm.
-    #[cfg(target_os = "macos")]
-    const LAN_RESTART_REMEDY: &str =
-        "restart it (`yerd restart daemon`) so it binds its rootless ports, then re-run \
-         `sudo yerd elevate lan` (and `sudo yerd elevate ports` if the host redirect has not \
-         been refreshed since the restart)";
-
     /// The non-root user the macOS port forwarder runs as. Elevation must come
     /// from a user account via sudo (or the app, which sets `SUDO_UID`), never
     /// from a root login, so the forwarder is never root.
     #[cfg(target_os = "macos")]
     fn forwarder_uid(facts: &Facts) -> Result<u32, ClientError> {
-        facts.invoking_uid.filter(|uid| *uid != 0).ok_or_else(|| {
-            ClientError::Usage(
-                "run elevate via sudo (or the app) from your user account".to_owned(),
-            )
-        })
+        facts
+            .invoking_uid
+            .filter(|uid| *uid != 0)
+            .ok_or_else(|| ClientError::Usage(crate::t!("cli-system-elevate-needs-user-account")))
     }
 
     /// Why the helper declined (exit 65). Its own stderr line, printed just
     /// above, names the exact cause.
-    fn declined_message(target: ElevateTarget) -> &'static str {
+    fn declined_message(target: ElevateTarget) -> String {
         if target == ElevateTarget::Trust {
-            "yerd-helper declined: it refused to remove a certificate it couldn't confirm \
-             is yerd's (or the input failed validation)"
+            crate::t!("cli-system-elevate-declined-trust")
         } else {
-            "yerd-helper declined: the request failed validation (see its message above)"
+            crate::t!("cli-system-elevate-declined")
         }
     }
 
@@ -428,25 +446,16 @@ mod unix_impl {
     /// The helper removes every legacy pf redirect on either op, so a run that
     /// doesn't reinstall a scope names the command that restores it.
     #[cfg(target_os = "macos")]
-    fn legacy_removal_notices(
-        target: ElevateTarget,
-        (loopback, lan): (bool, bool),
-    ) -> Vec<&'static str> {
+    fn legacy_removal_notices(target: ElevateTarget, (loopback, lan): (bool, bool)) -> Vec<String> {
         let mut out = Vec::new();
         if !matches!(target, ElevateTarget::Ports | ElevateTarget::Lan) {
             return out;
         }
         if loopback && target != ElevateTarget::Ports {
-            out.push(
-                "the old pf port redirect was removed; run `sudo yerd elevate ports` to restore \
-                 80/443 on this Mac",
-            );
+            out.push(crate::t!("cli-system-elevate-legacy-ports-removed"));
         }
         if lan && target != ElevateTarget::Lan {
-            out.push(
-                "the old pf LAN redirect was removed; run `sudo yerd elevate lan` to restore LAN \
-                 access on 80/443",
-            );
+            out.push(crate::t!("cli-system-elevate-legacy-lan-removed"));
         }
         out
     }
@@ -478,9 +487,11 @@ mod unix_impl {
     #[cfg(target_os = "macos")]
     fn require_rootless_web_facts(facts: &Facts, remedy: &str) -> Result<(), ClientError> {
         if facts.http_port < PRIVILEGED_PORT_CEILING || facts.https_port < PRIVILEGED_PORT_CEILING {
-            return Err(ClientError::Usage(format!(
-                "the daemon is holding a privileged port directly (http {}, https {}); {remedy}",
-                facts.http_port, facts.https_port
+            return Err(ClientError::Usage(crate::t!(
+                "cli-system-elevate-privileged-port-held",
+                http = facts.http_port.to_string(),
+                https = facts.https_port.to_string(),
+                remedy = remedy
             )));
         }
         Ok(())
@@ -489,47 +500,85 @@ mod unix_impl {
     fn describe(target: ElevateTarget, undo: bool, facts: &Facts) -> String {
         match (target, undo) {
             (ElevateTarget::Trust, false) => {
-                "trust: trusting the local CA in the system store".into()
+                format!("trust: {}", crate::t!("cli-system-elevate-describe-trust"))
             }
             (ElevateTarget::Trust, true) => {
-                "trust: removing the local CA from the system store".into()
+                format!(
+                    "trust: {}",
+                    crate::t!("cli-system-elevate-describe-untrust")
+                )
             }
-            (ElevateTarget::Resolver, false) => {
-                format!("resolver: routing *.{} → {}", facts.tld, facts.dns_addr)
-            }
+            (ElevateTarget::Resolver, false) => format!(
+                "resolver: {}",
+                crate::t!(
+                    "cli-system-elevate-describe-resolver",
+                    tld = &facts.tld,
+                    addr = facts.dns_addr.to_string()
+                )
+            ),
             #[cfg(target_os = "macos")]
             (ElevateTarget::Resolver, true) => format!(
-                "resolver: restoring your previous *.{} resolver (or removing yerd's route if none was backed up)",
-                facts.tld
+                "resolver: {}",
+                crate::t!(
+                    "cli-system-elevate-describe-resolver-restore",
+                    tld = &facts.tld
+                )
             ),
             #[cfg(not(target_os = "macos"))]
-            (ElevateTarget::Resolver, true) => {
-                format!("resolver: removing the *.{} route", facts.tld)
+            (ElevateTarget::Resolver, true) => format!(
+                "resolver: {}",
+                crate::t!(
+                    "cli-system-elevate-describe-resolver-remove",
+                    tld = &facts.tld
+                )
+            ),
+            #[cfg(not(target_os = "macos"))]
+            (ElevateTarget::Ports, false) => {
+                format!("ports: {}", crate::t!("cli-system-elevate-describe-setcap"))
             }
             #[cfg(not(target_os = "macos"))]
-            (ElevateTarget::Ports, false) => "ports: granting cap_net_bind_service to yerdd".into(),
-            #[cfg(not(target_os = "macos"))]
-            (ElevateTarget::Ports, true) => "ports: (no-op)".into(),
+            (ElevateTarget::Ports, true) => {
+                format!("ports: {}", crate::t!("cli-system-elevate-describe-noop"))
+            }
             #[cfg(target_os = "macos")]
             (ElevateTarget::Ports, false) => format!(
-                "ports: installing the launchd port forwarder 80→{}, 443→{}",
-                facts.http_port, facts.https_port
+                "ports: {}",
+                crate::t!(
+                    "cli-system-elevate-describe-forwarder",
+                    http = facts.http_port.to_string(),
+                    https = facts.https_port.to_string()
+                )
             ),
             #[cfg(target_os = "macos")]
-            (ElevateTarget::Ports, true) => "ports: removing the port forwarder".into(),
+            (ElevateTarget::Ports, true) => format!(
+                "ports: {}",
+                crate::t!("cli-system-elevate-describe-forwarder-remove")
+            ),
             #[cfg(not(target_os = "macos"))]
             (ElevateTarget::Lan, false) => {
-                "lan: granting cap_net_bind_service to yerdd (same as ports)".into()
+                format!(
+                    "lan: {}",
+                    crate::t!("cli-system-elevate-describe-lan-setcap")
+                )
             }
             #[cfg(not(target_os = "macos"))]
-            (ElevateTarget::Lan, true) => "lan: (no-op)".into(),
+            (ElevateTarget::Lan, true) => {
+                format!("lan: {}", crate::t!("cli-system-elevate-describe-noop"))
+            }
             #[cfg(target_os = "macos")]
             (ElevateTarget::Lan, false) => format!(
-                "lan: installing the launchd LAN port forwarder 80→{}, 443→{}",
-                facts.http_port, facts.https_port
+                "lan: {}",
+                crate::t!(
+                    "cli-system-elevate-describe-lan-forwarder",
+                    http = facts.http_port.to_string(),
+                    https = facts.https_port.to_string()
+                )
             ),
             #[cfg(target_os = "macos")]
-            (ElevateTarget::Lan, true) => "lan: removing the LAN port forwarder".into(),
+            (ElevateTarget::Lan, true) => format!(
+                "lan: {}",
+                crate::t!("cli-system-elevate-describe-lan-forwarder-remove")
+            ),
         }
     }
 
@@ -581,7 +630,7 @@ mod unix_impl {
             }
         }
         Err(last_err.unwrap_or_else(|| {
-            ClientError::DaemonUnreachable("start the yerd daemon first, then re-run".to_owned())
+            ClientError::DaemonUnreachable(crate::t!("cli-system-elevate-start-daemon-first"))
         }))
     }
 
@@ -622,30 +671,40 @@ mod unix_impl {
     /// binary. Deriving `yerdd` here (not from IPC) means a forged daemon can't
     /// point root's setcap at an arbitrary binary.
     pub(crate) fn sibling_binaries() -> Result<(PathBuf, PathBuf), ClientError> {
-        let exe = std::env::current_exe()
-            .map_err(|e| ClientError::Usage(format!("cannot resolve current exe: {e}")))?;
+        let exe = std::env::current_exe().map_err(|e| {
+            ClientError::Usage(crate::t!(
+                "cli-system-elevate-no-current-exe",
+                error = e.to_string()
+            ))
+        })?;
         let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
         let dir = exe
             .parent()
-            .ok_or_else(|| ClientError::Usage("current exe has no parent directory".to_owned()))?;
+            .ok_or_else(|| ClientError::Usage(crate::t!("cli-system-elevate-exe-no-parent")))?;
         Ok((dir.join("yerd-helper"), dir.join("yerdd")))
     }
 
     /// Require `path` to be owned by `uid` and not group/other-writable.
     fn require_user_owned(path: &Path, uid: u32) -> Result<(), ClientError> {
         use std::os::unix::fs::MetadataExt;
-        let md = std::fs::metadata(path)
-            .map_err(|e| ClientError::Usage(format!("cannot stat {}: {e}", path.display())))?;
+        let md = std::fs::metadata(path).map_err(|e| {
+            ClientError::Usage(crate::t!(
+                "cli-system-elevate-stat-failed",
+                path = path.display().to_string(),
+                error = e.to_string()
+            ))
+        })?;
         if md.uid() != uid {
-            return Err(ClientError::Usage(format!(
-                "{} is not owned by uid {uid}; refusing to trust it",
-                path.display()
+            return Err(ClientError::Usage(crate::t!(
+                "cli-system-elevate-not-owned",
+                path = path.display().to_string(),
+                uid = uid.to_string()
             )));
         }
         if md.mode() & 0o022 != 0 {
-            return Err(ClientError::Usage(format!(
-                "{} is group/world-writable; refusing to trust it",
-                path.display()
+            return Err(ClientError::Usage(crate::t!(
+                "cli-system-elevate-world-writable",
+                path = path.display().to_string()
             )));
         }
         Ok(())
@@ -659,7 +718,13 @@ mod unix_impl {
             .env_clear()
             .args(inv.to_argv())
             .status()
-            .map_err(|e| ClientError::Usage(format!("cannot run {}: {e}", helper.display())))?;
+            .map_err(|e| {
+                ClientError::Usage(crate::t!(
+                    "cli-system-elevate-run-failed",
+                    path = helper.display().to_string(),
+                    error = e.to_string()
+                ))
+            })?;
         Ok(status.code())
     }
 
@@ -828,8 +893,8 @@ mod unix_impl {
         #[test]
         fn legacy_removal_notices_name_the_scope_not_reinstalled() {
             use ElevateTarget::{Lan, Ports, Resolver};
-            let ports = |n: &[&str]| n.iter().any(|m| m.contains("elevate ports"));
-            let lan = |n: &[&str]| n.iter().any(|m| m.contains("elevate lan"));
+            let ports = |n: &[String]| n.iter().any(|m| m.contains("elevate ports"));
+            let lan = |n: &[String]| n.iter().any(|m| m.contains("elevate lan"));
 
             let n = legacy_removal_notices(Lan, (true, true));
             assert!(ports(&n) && !lan(&n));

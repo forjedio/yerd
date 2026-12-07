@@ -60,7 +60,7 @@ function fieldId(key: string): string {
           :data-row="row.key"
           :data-changed="markers && row.changed ? 'true' : undefined"
         >
-          <div class="flex min-h-10 items-center gap-2">
+          <div :class="cn('flex min-h-10 items-center gap-2', row.kind === 'toggle' && 'flex-wrap py-1')">
             <span
               v-if="markers"
               :class="cn('size-1.5 shrink-0 rounded-full', row.changed ? 'bg-brand' : 'bg-transparent')"
@@ -73,6 +73,7 @@ function fieldId(key: string): string {
                   :class="
                     cn(
                       'min-w-0 flex-1 cursor-help truncate text-[13px]',
+                      row.kind === 'toggle' && 'min-w-24',
                       !markers || row.changed ? 'text-foreground' : 'text-muted-foreground',
                     )
                   "
@@ -104,13 +105,14 @@ function fieldId(key: string): string {
                 class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[11px] text-faint"
                 aria-hidden="true"
               >
-                {{ row.unit }}
+                {{ $t("php.settings.unitSec") }}
               </span>
             </span>
 
             <SegmentedControl
               v-else-if="row.kind === 'toggle'"
               variant="plain"
+              class="ml-auto"
               :model-value="row.value"
               :options="row.options ?? []"
               :disabled="disabled"

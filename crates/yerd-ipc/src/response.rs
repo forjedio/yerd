@@ -1174,6 +1174,7 @@ mod variant_name_pinning {
                 lan_redirect_targets: None,
                 legacy_pf_redirect: None,
                 node_updates: 0,
+                language: Some(yerd_core::Language::En),
             }),
         });
         pin_response(Response::Diagnoses {

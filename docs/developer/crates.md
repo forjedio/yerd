@@ -41,6 +41,7 @@ set (it wraps macro-heavy generated Tauri code) but still bans
 | `yerd-php` | PHP-FPM pool supervision and version management; discovery, install, health-probing. | owns I/O (pure submodule) | [yerd-php](./crates/yerd-php) |
 | `yerd-services` | Local database / cache supervision (Redis/Valkey, MySQL, MariaDB, Postgres), version management, and SQL database administration. | owns I/O (pure submodule) | [yerd-services](./crates/yerd-services) |
 | `yerd-doctor` | Pure diagnosis and fix-planning for `yerd doctor`. Turns a `StatusReport` into findings and safe auto-fixes. | pure | [yerd-doctor](./crates/yerd-doctor) |
+| `yerd-i18n` | Compile-time embedded Project Fluent catalogs (English, French, Spanish) for the daemon, CLI, doctor and desktop bridge, plus the `tr!` lookup and a `LanguageCell`. | pure | [yerd-i18n](./crates/yerd-i18n) |
 | `yerd-platform` | OS abstraction layer: paths, trust store, resolver installer, port binder/redirector, metrics - one impl per OS. | owns I/O (pure submodule) | [yerd-platform](./crates/yerd-platform) |
 | `yerd-mail` | Built-in mail-capture SMTP sink plus its on-disk store. Accepts mail on a loopback port (Herd-style) and persists parsed messages for the GUI. Depends on `yerd-ipc` + `mail-parser`. | owns I/O | [yerd-mail](./crates/yerd-mail) |
 | `yerd-insights` | Insights: per-site request timing, query issue detection, minute rollups and the on-disk hour-file store. A sync, clock-free `pure` core (aggregator, histograms, route keys, SQL fingerprints, retention, codec) plus a small std-fs store the daemon runs on blocking threads. Depends on `yerd-ipc` + `flate2`. | pure core + std-fs store | [yerd-insights](./crates/yerd-insights) |
@@ -93,7 +94,7 @@ flowchart TD
     gui["yerd-gui (app)"]
     xtask["xtask (no internal deps)"]
     yerd["yerd (CLI)"]
-    yerdd["yerdd (depends on all fifteen libs)"]
+    yerdd["yerdd (depends on all sixteen libs)"]
     helper["yerd-helper"]
     forward["yerd-forward"]
 
@@ -105,6 +106,7 @@ flowchart TD
     services["yerd-services"]
     supervise["yerd-supervise"]
     doctor["yerd-doctor"]
+    i18n["yerd-i18n"]
     tls["yerd-tls"]
     platform["yerd-platform"]
     mail["yerd-mail"]
@@ -117,11 +119,14 @@ flowchart TD
 
     gui --> core
     gui --> ipc
+    gui --> config
+    gui --> i18n
     gui --> platform
     gui --> update
 
     yerd --> core
     yerd --> ipc
+    yerd --> i18n
     yerd --> platform
     yerd --> update
     yerd --> servicectl
@@ -144,6 +149,7 @@ flowchart TD
     yerdd --> supervise
     yerdd --> proxy
     yerdd --> doctor
+    yerdd --> i18n
     yerdd --> mail
     yerdd --> insights
     yerdd --> tunnel
@@ -157,6 +163,8 @@ flowchart TD
     proxy --> core
     doctor --> core
     doctor --> ipc
+    doctor --> i18n
+    i18n --> core
     mail --> ipc
     insights --> ipc
     php --> core
@@ -177,7 +185,8 @@ crate's `Cargo.toml`):
 - **`yerd-config`** → `yerd-core`
 - **`yerd-dns`** → `yerd-core`
 - **`yerd-proxy`** → `yerd-core`
-- **`yerd-doctor`** → `yerd-core`, `yerd-ipc`
+- **`yerd-doctor`** → `yerd-core`, `yerd-ipc`, `yerd-i18n`
+- **`yerd-i18n`** → `yerd-core`
 - **`yerd-platform`** → `yerd-tls`
 - **`yerd-supervise`** → *(none - workspace leaf)*
 - **`yerd-php`** → `yerd-core`, `yerd-platform`, `yerd-supervise`
@@ -189,9 +198,9 @@ crate's `Cargo.toml`):
 - **`yerd-service-ctl`** → *(none - workspace leaf)*
 - **`yerd-helper`** (bin) → `yerd-core`, `yerd-platform`
 - **`yerd-forward`** (bin) → `yerd-core`
-- **`yerd`** (bin) → `yerd-core`, `yerd-ipc` (`transport`), `yerd-platform`, `yerd-update`, `yerd-service-ctl`, `yerd-services`
-- **`yerd-gui`** (app) → `yerd-core`, `yerd-ipc` (`transport`), `yerd-platform`, `yerd-update`
-- **`yerdd`** (bin) → `yerd-core`, `yerd-config`, `yerd-ipc` (`transport`), `yerd-tls`, `yerd-platform`, `yerd-dns`, `yerd-supervise`, `yerd-php`, `yerd-services`, `yerd-proxy`, `yerd-doctor`, `yerd-mail`, `yerd-insights`, `yerd-tunnel`, `yerd-update` - **all fifteen libraries**
+- **`yerd`** (bin) → `yerd-core`, `yerd-ipc` (`transport`), `yerd-i18n`, `yerd-platform`, `yerd-update`, `yerd-service-ctl`, `yerd-services`
+- **`yerd-gui`** (app) → `yerd-core`, `yerd-ipc` (`transport`), `yerd-config`, `yerd-i18n`, `yerd-platform`, `yerd-update`
+- **`yerdd`** (bin) → `yerd-core`, `yerd-config`, `yerd-ipc` (`transport`), `yerd-tls`, `yerd-platform`, `yerd-dns`, `yerd-supervise`, `yerd-php`, `yerd-services`, `yerd-proxy`, `yerd-doctor`, `yerd-i18n`, `yerd-mail`, `yerd-insights`, `yerd-tunnel`, `yerd-update` - **all sixteen libraries**
 - **`xtask`** → *(no internal deps; `anyhow` + `clap` only)*
 
 ::: tip The daemon is the assembly point
@@ -223,6 +232,9 @@ in everything (timestamps, reports) explicitly.
   `StatusReport` to findings; `plan_auto_fixes()` returns the safe unprivileged
   `FixAction`s. The daemon performs the actual I/O and re-runs `diagnose()`
   afterwards.
+- **`yerd-i18n`** - no I/O, no async, no global mutable language. The `.ftl`
+  catalogs are embedded with `include_str!` and parsed once; callers pass the
+  `Language` they render in.
 - **`yerd-ipc`** - the default build is pure: *"no sockets, no async, no I/O."*
   Only the optional `transport` feature pulls in `tokio` for the shared async
   read/write helpers (the daemon and CLI both enable it).

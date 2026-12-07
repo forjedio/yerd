@@ -2,6 +2,7 @@
 import { ArrowRight, FileDown, ImageOff, Paperclip, Trash2, X } from "lucide-vue-next";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -64,6 +65,7 @@ const emit = defineEmits<{ delete: [id: string]; close: [] }>();
 
 type ReaderTab = "preview" | "text" | "headers";
 
+const { t } = useI18n();
 const toast = useToast();
 
 const tab = ref<ReaderTab>("preview");
@@ -83,7 +85,7 @@ watch(
 );
 
 const sender = computed(() => senderParts(props.detail?.from ?? ""));
-const subject = computed(() => props.detail?.subject?.trim() || "(no subject)");
+const subject = computed(() => props.detail?.subject?.trim() || t("mail.noSubject"));
 const attachments = computed<MailAttachment[]>(() => props.detail?.attachments ?? []);
 
 const remoteContent = computed(() => {
@@ -95,13 +97,13 @@ const remoteLabel = computed(() => remoteSummary(remoteContent.value, loadRemote
 
 /** Linkified plain-text body. Computed (not called inline in the template) so
  *  it only re-runs when the body changes, not on every 4s poll re-render. */
-const linkedTextBody = computed(() => linkifyText(props.detail?.text_body || "(empty message)"));
+const linkedTextBody = computed(() => linkifyText(props.detail?.text_body || t("mail.reader.emptyMessage")));
 
 function askDelete(): void {
   const d = props.detail;
   const id = d?.id ?? props.failedId;
   if (!id) return;
-  pendingDelete.value = { id, subject: d ? subject.value : "(unreadable message)" };
+  pendingDelete.value = { id, subject: d ? subject.value : t("mail.reader.unreadable") };
   confirmOpen.value = true;
 }
 
@@ -131,7 +133,7 @@ function openMailLink(url: string): void {
   lastOpenedLink = resolved;
   lastOpenedAt = now;
   void openInBrowser(resolved).catch((err) => {
-    toast.error("Couldn't open link", (err as IpcError).message || resolved);
+    toast.error(t("mail.reader.openLinkFailed"), (err as IpcError).message || resolved);
   });
 }
 
@@ -245,7 +247,7 @@ async function openAttachment(att: MailAttachment): Promise<void> {
     const path = await saveMailAttachment(att.filename, att.data);
     await openInEditor(path);
   } catch (e) {
-    toast.error("Couldn't open attachment", (e as IpcError).message || att.filename);
+    toast.error(t("mail.reader.openAttachmentFailed"), (e as IpcError).message || att.filename);
   }
 }
 
@@ -272,7 +274,7 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
               <span class="font-mono">&lt;{{ sender.address }}&gt;</span>
             </template>
             <span v-else class="font-mono">{{ sender.address }}</span>
-            <ArrowRight class="size-3 shrink-0" aria-label="to" />
+            <ArrowRight class="size-3 shrink-0" :aria-label="$t('mail.reader.to')" />
             <span class="font-mono">{{ detail.to.join(", ") }}</span>
             <span aria-hidden="true">·</span>
             <span>{{ readerTime(detail.date_epoch, now) }}</span>
@@ -280,15 +282,15 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
         </div>
         <Button variant="outline" size="sm" :disabled="deleting" @click="askDelete">
           <Trash2 />
-          Delete
+          {{ $t("common.delete") }}
         </Button>
         <Button
           v-if="closable"
           variant="outline"
           size="icon"
           class="size-8"
-          aria-label="Close message"
-          title="Close"
+          :aria-label="$t('mail.reader.close')"
+          :title="$t('common.close')"
           @click="emit('close')"
         >
           <X />
@@ -310,7 +312,7 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
             :key="`${i}:${att.filename}`"
             type="button"
             class="flex items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            :title="`Open ${att.filename} (${humaniseBytes(att.size)})`"
+            :title="$t('mail.reader.openAttachment', { name: att.filename, size: humaniseBytes(att.size) })"
             @click="void openAttachment(att)"
           >
             <FileDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -327,12 +329,12 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
       <TabsRoot v-model="tab" class="mt-4 flex min-h-0 flex-1 flex-col">
         <div class="flex shrink-0 flex-wrap items-center gap-3">
           <TabsList
-            aria-label="Message view"
+            :aria-label="$t('mail.reader.viewTabs')"
             class="flex items-center gap-0.5 rounded-[7px] border bg-muted p-0.5"
           >
-            <TabsTrigger value="preview" :class="TRIGGER" :disabled="!detail.html_body">Preview</TabsTrigger>
-            <TabsTrigger value="text" :class="TRIGGER">Text</TabsTrigger>
-            <TabsTrigger value="headers" :class="TRIGGER">Headers</TabsTrigger>
+            <TabsTrigger value="preview" :class="TRIGGER" :disabled="!detail.html_body">{{ $t("mail.reader.preview") }}</TabsTrigger>
+            <TabsTrigger value="text" :class="TRIGGER">{{ $t("mail.reader.text") }}</TabsTrigger>
+            <TabsTrigger value="headers" :class="TRIGGER">{{ $t("mail.reader.headers") }}</TabsTrigger>
           </TabsList>
           <p
             v-if="tab === 'preview' && remoteLabel"
@@ -345,10 +347,10 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
               type="button"
               class="font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               :aria-pressed="loadRemote"
-              :title="loadRemote ? 'Block remote images and stylesheets again' : 'Load remote images and stylesheets for this message'"
+              :title="loadRemote ? $t('mail.reader.blockRemote') : $t('mail.reader.loadRemote')"
               @click="loadRemote = !loadRemote"
             >
-              {{ loadRemote ? "Hide" : "Load" }}
+              {{ loadRemote ? $t("mail.reader.hide") : $t("mail.reader.load") }}
             </button>
           </p>
         </div>
@@ -378,7 +380,7 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
               </dl>
               <template v-if="remoteContent.length > 0">
                 <p class="mt-4 border-t pt-3 text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">
-                  Remote content
+                  {{ $t("mail.reader.remoteContent") }}
                 </p>
                 <dl class="mt-2 grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
                   <template v-for="item in remoteContent" :key="`${item.kind}:${item.url}`">
@@ -398,26 +400,26 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
       class="flex flex-1 flex-col items-center justify-center gap-3 text-center"
       data-testid="reader-failed"
     >
-      <p class="text-[13px] text-muted-foreground">This message couldn't be opened.</p>
+      <p class="text-[13px] text-muted-foreground">{{ $t("mail.reader.failed") }}</p>
       <Button variant="outline" size="sm" :disabled="deleting" @click="askDelete">
         <Trash2 />
-        Delete
+        {{ $t("common.delete") }}
       </Button>
     </div>
 
     <p v-else class="flex flex-1 items-center justify-center text-[13px] text-faint">
-      Select a message to read it.
+      {{ $t("mail.reader.selectPrompt") }}
     </p>
 
     <ConfirmDialog
       v-model:open="confirmOpen"
-      title="Delete this message?"
-      confirm-label="Delete"
+      :title="$t('mail.reader.confirmTitle')"
+      :confirm-label="$t('common.delete')"
       tone="danger"
       :icon="Trash2"
       @confirm="confirmDelete"
     >
-      “{{ pendingDelete?.subject }}” will be deleted. This can't be undone.
+      {{ $t("mail.reader.confirmBody", { subject: pendingDelete?.subject ?? "" }) }}
     </ConfirmDialog>
   </div>
 </template>

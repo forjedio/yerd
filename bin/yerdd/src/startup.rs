@@ -122,22 +122,58 @@ pub async fn bring_up(args: &ServeArgs) -> Result<Daemon, DaemonError> {
         .clone()
         .unwrap_or_else(|| dirs.config.join("yerd.toml"));
     let config = load_or_default_config(&cfg_path)?;
-    bring_up_with_dirs(dirs, config, cfg_path).await
+    let locale = Arc::new(yerd_platform::ActiveLocaleSource::new());
+    bring_up_with_dirs(dirs, config, cfg_path, Some(locale)).await
+}
+
+/// Seeds `cfg.language` from the OS locale `tag` when it has never been set.
+/// Returns whether it changed, so the caller knows to persist the config.
+///
+/// Only a locale naming a shipped language is saved. No tag, the neutral
+/// `C`/`POSIX` locale, or a language Yerd doesn't ship (such as `de_DE`)
+/// leaves it unset, so a later start can still seed it once the OS language
+/// changes or that language ships; the daemon renders English meanwhile.
+pub(crate) fn seed_language(cfg: &mut yerd_config::Config, tag: Option<&str>) -> bool {
+    if cfg.language.is_some() {
+        return false;
+    }
+    let Some(language) = tag.and_then(yerd_core::Language::matching_locale_tag) else {
+        return false;
+    };
+    cfg.language = Some(language);
+    true
+}
+
+/// Reads the OS locale off the runtime (the macOS source may run
+/// `defaults` with a timeout), but only when `cfg` has no language to keep.
+async fn os_locale_for_seed(
+    cfg: &yerd_config::Config,
+    locale: Option<Arc<dyn yerd_platform::LocaleSource + Send + Sync>>,
+) -> Option<String> {
+    let src = locale.filter(|_| cfg.language.is_none())?;
+    tokio::task::spawn_blocking(move || src.preferred_locale())
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Integration-test entry point.
 ///
 /// Skips `ActivePaths::resolve` so the test can hand the daemon a
 /// `tempfile`-rooted `PlatformDirs`. The body is identical to `bring_up`
-/// from step 2 onwards.
+/// from step 2 onwards. `locale` seeds an unset `language` once the instance
+/// lock is held; tests pass `None` so they never seed and stay English.
 #[doc(hidden)]
 #[allow(clippy::too_many_lines)]
 pub async fn bring_up_with_dirs(
     dirs: PlatformDirs,
     mut config: yerd_config::Config,
     config_path: PathBuf,
+    locale: Option<Arc<dyn yerd_platform::LocaleSource + Send + Sync>>,
 ) -> Result<Daemon, DaemonError> {
     let lock = InstanceLock::acquire(&dirs)?;
+    let os_locale = os_locale_for_seed(&config, locale).await;
+    let seeded = seed_language(&mut config, os_locale.as_deref());
 
     let bundled = discover_bundled(&dirs).map_err(DaemonError::from)?;
     let binaries: BTreeMap<PhpVersion, PathBuf> = bundled.into_iter().collect();
@@ -191,7 +227,7 @@ pub async fn bring_up_with_dirs(
         &framework_sites,
         crate::laravel_app::port_is_free,
     );
-    let startup_save_failed = (migrated || claimed || stamped || !new_app_sites.is_empty())
+    let startup_save_failed = (migrated || claimed || stamped || seeded || !new_app_sites.is_empty())
         && config.save(&config_path).map_or_else(
             |e| {
                 tracing::warn!(error = %e, "could not persist parked site names; the watcher retries");
@@ -414,6 +450,7 @@ pub async fn bring_up_with_dirs(
     };
     let mail_listening = mail_listener.is_some();
     let symlink_protection_on = config.symlink_protection;
+    let language = config.language.unwrap_or_default();
 
     let tunnel_listener = match tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await {
         Ok(listener) => Some(listener),
@@ -477,6 +514,7 @@ pub async fn bring_up_with_dirs(
         },
         redirect_https_port: Arc::new(std::sync::atomic::AtomicU16::new(bound_https)),
         symlink_protection: Arc::new(std::sync::atomic::AtomicBool::new(symlink_protection_on)),
+        language: yerd_i18n::LanguageCell::new(language),
         web_unbound,
         dns_unbound,
         boot_id: rand_boot_id(),
@@ -1647,6 +1685,50 @@ mod tests {
             cache: tmp.join("ca"),
             runtime: tmp.join("r"),
         }
+    }
+
+    #[test]
+    fn seed_language_only_fills_an_unset_language() {
+        use yerd_core::Language;
+        for (existing, locale, expected, changed) in [
+            (None, Some("fr_FR.UTF-8"), Some(Language::Fr), true),
+            (None, Some("es_419"), Some(Language::Es), true),
+            (None, Some("de_DE"), None, false),
+            (None, Some("pt_BR"), None, false),
+            (None, Some("en_US.UTF-8"), Some(Language::En), true),
+            (None, None, None, false),
+            (None, Some("C"), None, false),
+            (None, Some("C.UTF-8"), None, false),
+            (None, Some("POSIX"), None, false),
+            (Some(Language::Es), Some("fr_FR"), Some(Language::Es), false),
+            (Some(Language::En), Some("fr_FR"), Some(Language::En), false),
+            (Some(Language::Fr), None, Some(Language::Fr), false),
+        ] {
+            let mut cfg = yerd_config::Config::default();
+            cfg.language = existing;
+            assert_eq!(
+                seed_language(&mut cfg, locale),
+                changed,
+                "{existing:?} {locale:?}"
+            );
+            assert_eq!(cfg.language, expected, "{existing:?} {locale:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn os_locale_is_only_read_for_an_unset_language() {
+        use yerd_platform::FakeLocaleSource;
+        let src = || -> Option<Arc<dyn yerd_platform::LocaleSource + Send + Sync>> {
+            Some(Arc::new(FakeLocaleSource::with("fr_FR")))
+        };
+        let mut cfg = yerd_config::Config::default();
+        assert_eq!(
+            os_locale_for_seed(&cfg, src()).await.as_deref(),
+            Some("fr_FR")
+        );
+        assert_eq!(os_locale_for_seed(&cfg, None).await, None);
+        cfg.language = Some(yerd_core::Language::Es);
+        assert_eq!(os_locale_for_seed(&cfg, src()).await, None);
     }
 
     #[test]

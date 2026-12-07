@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import InfoBanner from "@/components/ui/InfoBanner.vue";
@@ -31,6 +32,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "update:open": [boolean]; submit: [domain: string] }>();
 
+const { t } = useI18n();
 const value = ref("");
 
 watch(
@@ -47,7 +49,7 @@ const shapeError = computed(() => {
   const shape = validateDomainShape(trimmed.value);
   if (shape) return shape;
   if (props.editingPrimary && trimmed.value.startsWith("*.")) {
-    return "The primary domain can't be a wildcard. Make another domain primary first.";
+    return t("sites.domainDialog.primaryWildcard");
   }
   return null;
 });
@@ -56,7 +58,7 @@ const unchanged = computed(
 );
 const tldHint = computed(() =>
   trimmed.value !== "" && shapeError.value === null && !isUnderTld(trimmed.value, props.tld)
-    ? `Expected to end in .${props.tld} - the daemon may reject this.`
+    ? t("sites.domainDialog.tldHint", { tld: props.tld })
     : null,
 );
 const canSave = computed(
@@ -75,10 +77,10 @@ function save(): void {
 <template>
   <Modal
     :open="open"
-    :title="editing ? 'Edit domain' : 'Add domain'"
+    :title="editing ? $t('sites.domains.edit') : $t('sites.domains.add')"
     @update:open="emit('update:open', $event)"
   >
-    <label for="add-domain" class="block text-sm font-medium">Domain</label>
+    <label for="add-domain" class="block text-sm font-medium">{{ $t("sites.domainDialog.domain") }}</label>
     <Input
       id="add-domain"
       v-model="value"
@@ -94,17 +96,19 @@ function save(): void {
       {{ tldHint }}
     </InfoBanner>
     <InfoBanner v-else class="mt-3">
-      An exact domain (<code class="font-mono">api.{{ name }}.{{ tld }}</code>) or a single-label
-      wildcard (<code class="font-mono">*.{{ name }}.{{ tld }}</code>).
+      <i18n-t scope="global" keypath="sites.domainDialog.explainer" tag="span">
+        <template #exact><code class="font-mono">api.{{ name }}.{{ tld }}</code></template>
+        <template #wildcard><code class="font-mono">*.{{ name }}.{{ tld }}</code></template>
+      </i18n-t>
     </InfoBanner>
     <InfoBanner v-if="editingPrimary && isWordpress" class="mt-3">
-      This is the primary domain of a WordPress site, so its site URL changes too.
+      {{ $t("sites.domainDialog.wordpressPrimary") }}
     </InfoBanner>
     <template #footer="{ close }">
-      <Button variant="ghost" :disabled="busy" @click="close">Cancel</Button>
+      <Button variant="ghost" :disabled="busy" @click="close">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!canSave" @click="save">
         <Spinner v-if="busy" class="size-4" />
-        {{ editing ? "Save" : "Add domain" }}
+        {{ editing ? $t("common.save") : $t("sites.domains.add") }}
       </Button>
     </template>
   </Modal>

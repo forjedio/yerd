@@ -74,15 +74,27 @@ impl Prompter for StdPrompter {
     }
 
     fn confirm(&mut self, label: &str, default: bool) -> io::Result<bool> {
-        let hint = if default { "Y/n" } else { "y/N" };
+        let hint = if default {
+            crate::t!("cli-prompt-hint-default-yes")
+        } else {
+            crate::t!("cli-prompt-hint-default-no")
+        };
+        let lang = crate::i18n::lang();
         loop {
             let answer = Self::read_answer(&format!("{label} [{hint}]: "))?;
-            match answer.to_ascii_lowercase().as_str() {
-                "" => return Ok(default),
-                "y" | "yes" => return Ok(true),
-                "n" | "no" => return Ok(false),
-                _ => self.say("  please answer y or n")?,
+            if answer.is_empty() {
+                return Ok(default);
             }
+            if crate::i18n::is_affirmative(lang, &answer) {
+                return Ok(true);
+            }
+            if crate::i18n::is_negative(lang, &answer) {
+                return Ok(false);
+            }
+            self.say(&format!(
+                "  {}",
+                crate::t!("cli-commands-init-answer-yes-or-no")
+            ))?;
         }
     }
 
@@ -101,7 +113,7 @@ pub async fn run(json: bool) -> ExitCode {
             return fail(
                 json,
                 &[],
-                &format!("cannot resolve the current directory: {e}"),
+                &crate::t!("cli-commands-init-no-cwd", error = e.to_string()),
                 2,
             )
         }
@@ -116,12 +128,21 @@ pub async fn run(json: bool) -> ExitCode {
         let trust_processes = match confirm_processes(&mut StdPrompter, &info, interactive) {
             Ok(trust) => trust,
             Err(e) => {
-                eprintln!("\nyerd: aborted ({e})");
+                eprintln!(
+                    "\nyerd: {}",
+                    crate::t!("cli-commands-init-aborted", error = e.to_string())
+                );
                 return ExitCode::from(1);
             }
         };
         if !json {
-            println!("Applying {}", info.file.display());
+            println!(
+                "{}",
+                crate::t!(
+                    "cli-commands-init-applying",
+                    file = info.file.display().to_string()
+                )
+            );
         }
         return follow(
             Request::ApplyProjectConfig {
@@ -139,7 +160,7 @@ pub async fn run(json: bool) -> ExitCode {
         return fail(
             json,
             &[],
-            &format!("no {PROJECT_FILE_NAME} here - run `yerd init` in a terminal to create one"),
+            &crate::t!("cli-commands-init-no-file", file = PROJECT_FILE_NAME),
             2,
         );
     }
@@ -155,11 +176,14 @@ pub async fn run(json: bool) -> ExitCode {
     match wizard(&mut StdPrompter, draft, note.as_deref(), tld.as_deref()) {
         Ok(Some(request)) => follow(request.into_request(cwd), json, "apply").await,
         Ok(None) => {
-            println!("Nothing written.");
+            println!("{}", crate::t!("cli-commands-init-nothing-written"));
             ExitCode::from(1)
         }
         Err(e) => {
-            eprintln!("\nyerd: aborted ({e})");
+            eprintln!(
+                "\nyerd: {}",
+                crate::t!("cli-commands-init-aborted", error = e.to_string())
+            );
             ExitCode::from(1)
         }
     }
@@ -213,10 +237,13 @@ pub fn draft_reply(reply: Result<Response, crate::ClientError>) -> Result<DraftI
         }
         Ok(Response::Error { message, .. }) => Err((message, 1)),
         Ok(_) => Err((
-            format!("unexpected response reading {PROJECT_FILE_NAME}"),
+            crate::t!(
+                "cli-commands-init-unexpected-reading",
+                file = PROJECT_FILE_NAME
+            ),
             74,
         )),
-        Err(e) => Err((e.to_string(), transport_code(&e))),
+        Err(e) => Err((e.user_message(), transport_code(&e))),
     }
 }
 
@@ -242,23 +269,28 @@ pub fn confirm_processes(
     let Some(digest) = &draft.processes_digest else {
         return Ok(None);
     };
-    p.say(&format!(
-        "{PROJECT_FILE_NAME} defines {} command(s) that Yerd will run for this site as you:",
-        draft.processes.len()
+    p.say(&crate::t!(
+        "cli-commands-init-processes-intro",
+        file = PROJECT_FILE_NAME,
+        count = draft.processes.len()
     ))?;
+    let site_root = crate::t!("cli-commands-init-site-root");
     for process in &draft.processes {
         p.say("")?;
         p.say(&format!(
-            "  {} ({}, {}, in {})",
-            process.name,
-            process.kind.as_str(),
-            process.mode.as_str(),
-            process.cwd.as_deref().unwrap_or("the site root")
+            "  {}",
+            crate::t!(
+                "cli-commands-init-process-line",
+                name = &process.name,
+                kind = process.kind.as_str(),
+                mode = process.mode.as_str(),
+                cwd = process.cwd.as_deref().unwrap_or(&site_root)
+            )
         ))?;
         p.say(&format!("    {}", process.command))?;
     }
     p.say("")?;
-    if p.confirm("Allow these commands to run for this site?", false)? {
+    if p.confirm(&crate::t!("cli-commands-init-allow-processes"), false)? {
         Ok(Some(digest.clone()))
     } else {
         Ok(None)
@@ -274,10 +306,10 @@ async fn daemon_tld() -> Option<String> {
 
 fn node_pin_note(dir: &Path) -> Option<String> {
     let pinned = yerd_platform::node::project_file(dir, Some(dir)).ok()??;
-    Some(format!(
-        "{} pins Node {}; it wins over a node version set here.",
-        pinned.kind.file_name(),
-        pinned.selector
+    Some(crate::t!(
+        "cli-commands-init-node-pin-note",
+        file = pinned.kind.file_name(),
+        selector = pinned.selector
     ))
 }
 
@@ -314,20 +346,36 @@ pub fn wizard(
     tld: Option<&str>,
 ) -> io::Result<Option<WizardResult>> {
     let mut file = draft;
-    let name = ask_until(p, "Site name", file.name.as_deref().unwrap_or(""), |a| {
-        yerd_core::normalize_site_name(a).ok_or_else(|| format!("{a:?} is not a valid site name"))
-    })?;
+    let name = ask_until(
+        p,
+        &crate::t!("cli-commands-init-ask-site-name"),
+        file.name.as_deref().unwrap_or(""),
+        |a| {
+            yerd_core::normalize_site_name(a).ok_or_else(|| {
+                crate::t!(
+                    "cli-commands-init-invalid-site-name",
+                    name = format!("{a:?}")
+                )
+            })
+        },
+    )?;
     file.name = Some(name);
     let php_default = file.php.map(|v| v.to_string()).unwrap_or_default();
-    let php = ask_until(p, "PHP version", &php_default, |a| {
-        PhpVersion::from_str(a).map_err(|e| e.to_string())
-    })?;
+    let php = ask_until(
+        p,
+        &crate::t!("cli-commands-init-ask-php"),
+        &php_default,
+        |a| PhpVersion::from_str(a).map_err(|e| e.to_string()),
+    )?;
     file.php = Some(php);
-    file.secure = Some(p.confirm("Serve over HTTPS?", file.secure.unwrap_or(false))?);
+    file.secure = Some(p.confirm(
+        &crate::t!("cli-commands-init-ask-https"),
+        file.secure.unwrap_or(false),
+    )?);
     if let Some(note) = node_note {
         p.say(note)?;
     }
-    let node_label = format!("Node version (blank = not managed, `{CLEAR_ANSWER}` clears)");
+    let node_label = crate::t!("cli-commands-init-ask-node", clear = CLEAR_ANSWER);
     file.node = ask_until(p, &node_label, file.node.as_deref().unwrap_or(""), |a| {
         optional(a).map_or(Ok(None), |sel| {
             yerd_core::node::validate_selector(sel).map(|()| Some(sel.to_owned()))
@@ -336,7 +384,7 @@ pub fn wizard(
     let services_default = render_services(&file.services);
     file.services = ask_until(
         p,
-        "Services (comma list of engine[@version], e.g. mysql@8.4, redis)",
+        &crate::t!("cli-commands-init-ask-services"),
         &services_default,
         |a| {
             let services = parse_services(a)?;
@@ -350,7 +398,7 @@ pub fn wizard(
     let domains_default = join(file.domains.iter().map(Domain::as_str));
     file.domains = ask_until(
         p,
-        "Extra domains without the TLD (comma list, e.g. admin.acme, *.acme)",
+        &crate::t!("cli-commands-init-ask-domains"),
         &domains_default,
         |a| {
             let mut domains = list(a)
@@ -364,7 +412,7 @@ pub fn wizard(
     let extensions_default = join(file.extensions.iter().map(String::as_str));
     file.extensions = ask_until(
         p,
-        "Required PHP extensions (comma list, e.g. redis, imagick)",
+        &crate::t!("cli-commands-init-ask-extensions"),
         &extensions_default,
         |a| {
             let mut extensions: Vec<String> = list(a).map(str::to_ascii_lowercase).collect();
@@ -384,7 +432,10 @@ pub fn wizard(
     let contents = file.to_toml();
     p.say("")?;
     p.say(&contents)?;
-    if p.confirm(&format!("Write {PROJECT_FILE_NAME} and apply it?"), true)? {
+    if p.confirm(
+        &crate::t!("cli-commands-init-confirm-write", file = PROJECT_FILE_NAME),
+        true,
+    )? {
         Ok(Some(WizardResult { contents }))
     } else {
         Ok(None)
@@ -394,8 +445,10 @@ pub fn wizard(
 fn extra_domain(answer: &str, tld: Option<&str>) -> Result<Domain, String> {
     let domain = Domain::parse_subpart(answer).map_err(|e| e.to_string())?;
     match tld {
-        Some(tld) if yerd_config::ends_with_tld(&domain, tld) => Err(format!(
-            "{answer} already ends in .{tld}; enter it without the TLD"
+        Some(tld) if yerd_config::ends_with_tld(&domain, tld) => Err(crate::t!(
+            "cli-commands-init-domain-has-tld",
+            domain = answer,
+            tld = tld
         )),
         _ => Ok(domain),
     }
@@ -463,7 +516,10 @@ fn parse_services(answer: &str) -> Result<BTreeMap<String, String>, String> {
             .insert(engine.clone(), version.to_owned())
             .is_some()
         {
-            return Err(format!("{engine} is listed twice"));
+            return Err(crate::t!(
+                "cli-commands-init-service-listed-twice",
+                engine = engine
+            ));
         }
     }
     Ok(services)
@@ -514,11 +570,11 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
             return fail(
                 json,
                 &[],
-                &format!("unexpected response starting the {what}"),
+                &crate::t!("cli-commands-init-unexpected-starting", what = what),
                 74,
             )
         }
-        Err(e) => return fail(json, &[], &e.to_string(), transport_code(&e)),
+        Err(e) => return fail(json, &[], &e.user_message(), transport_code(&e)),
     };
     let mut cursor = 0u64;
     let mut collected: Vec<String> = Vec::new();
@@ -548,11 +604,11 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
                 return fail(
                     json,
                     &collected,
-                    &format!("unexpected response polling the {what}"),
+                    &crate::t!("cli-commands-init-unexpected-polling", what = what),
                     74,
                 )
             }
-            Err(e) => return fail(json, &collected, &e.to_string(), transport_code(&e)),
+            Err(e) => return fail(json, &collected, &e.user_message(), transport_code(&e)),
         };
         cursor = next_cursor;
         if json {
@@ -581,7 +637,10 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
                 eprintln!("yerd: {e}");
             }
         } else if state == JobState::Cancelled {
-            eprintln!("yerd: {what} cancelled");
+            eprintln!(
+                "yerd: {}",
+                crate::t!("cli-commands-init-job-cancelled", what = what)
+            );
         }
         return if state == JobState::Succeeded {
             ExitCode::SUCCESS
@@ -637,7 +696,10 @@ async fn request_cancel(
     }
     *cancel_sent = true;
     while interrupts.try_recv().is_ok() {}
-    eprintln!("yerd: cancelling the {what} (Ctrl-C again to stop waiting)");
+    eprintln!(
+        "yerd: {}",
+        crate::t!("cli-commands-init-cancelling", what = what)
+    );
     let cancel = Request::JobCancel {
         job_id: job_id.clone(),
     };
@@ -645,7 +707,14 @@ async fn request_cancel(
         return false;
     };
     if let Some(problem) = cancel_problem(reply) {
-        eprintln!("yerd: couldn't cancel the {what}: {problem}");
+        eprintln!(
+            "yerd: {}",
+            crate::t!(
+                "cli-commands-init-cancel-failed",
+                what = what,
+                problem = problem
+            )
+        );
     }
     true
 }
@@ -655,8 +724,8 @@ fn cancel_problem(reply: Result<Response, crate::ClientError>) -> Option<String>
     match reply {
         Ok(Response::Ok) => None,
         Ok(Response::Error { message, .. }) => Some(message),
-        Ok(_) => Some("unexpected response".to_owned()),
-        Err(e) => Some(e.to_string()),
+        Ok(_) => Some(crate::t!("cli-commands-init-unexpected-response")),
+        Err(e) => Some(e.user_message()),
     }
 }
 

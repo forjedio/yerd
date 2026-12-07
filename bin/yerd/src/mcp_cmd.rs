@@ -424,6 +424,7 @@ mod tests {
             lan_redirect_targets: None,
             legacy_pf_redirect: None,
             node_updates: 0,
+            language: Some(yerd_core::Language::En),
         }
     }
 

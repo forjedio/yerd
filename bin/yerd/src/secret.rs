@@ -25,8 +25,12 @@ pub fn read_secret_line(prompt: &str) -> Result<String, ClientError> {
     } else {
         read_line(&mut stdin.lock())
     };
-    let line =
-        line.map_err(|e| ClientError::Usage(format!("could not read the token from stdin: {e}")))?;
+    let line = line.map_err(|e| {
+        ClientError::Usage(crate::t!(
+            "cli-secret-stdin-unreadable",
+            cause = e.to_string()
+        ))
+    })?;
     secret_from_line(&line)
 }
 
@@ -38,9 +42,7 @@ pub fn read_secret_line(prompt: &str) -> Result<String, ClientError> {
 pub fn secret_from_line(line: &str) -> Result<String, ClientError> {
     let token = line.trim();
     if token.is_empty() {
-        return Err(ClientError::Usage(
-            "no token given - pass it as an argument or on stdin".to_owned(),
-        ));
+        return Err(ClientError::Usage(crate::t!("cli-secret-missing")));
     }
     Ok(token.to_owned())
 }

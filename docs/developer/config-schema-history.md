@@ -28,7 +28,20 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v38 (current)
+### v39 (current)
+
+**Added:** the optional top-level `language` scalar: the interface language the daemon, the `yerd` CLI and the desktop app render in (`"en"`, `"fr"` or `"es"`). It is omitted until the daemon seeds it from the OS locale on its first start, so a file that predates it, or one from a daemon that has never started, carries no `language` key.
+
+```toml
+version = 39
+language = "fr"
+```
+
+**Migration from v38:** bare version bump - the key reads as unset when absent, and the daemon seeds it from the OS locale on its next start. Existing users on a French or Spanish OS therefore switch to that language on their first start after upgrading; `yerd language en` switches back.
+
+**To downgrade to v38:** stop the daemon, delete the `language = "…"` line and change `version = 39` to `version = 38` (a v38 daemon rejects the unknown key under `deny_unknown_fields`). No other data changes; an older build is English-only.
+
+### v38
 
 **Added:** the optional `[laravel_go]` table: the loopback port of each [Laravel Go](../guide/laravel-go) site, shaped exactly like `[laravel_rust]` (`[laravel_go.linked]` by site name, `[laravel_go.parked]` by byte-exact document root). Validation rejects a port of `0`, a linked key that names no `[[linked]]` site, and a port used twice anywhere across `[laravel_rust]` and `[laravel_go]`. The table is omitted while it is empty.
 

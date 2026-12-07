@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Copy, Eye, EyeOff, KeyRound } from "lucide-vue-next";
 
 import { CARD } from "@/components/ui/styles";
@@ -22,6 +23,7 @@ const props = defineProps<{
   credentials: S3PublicCredentials | null;
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 const secret = ref<string | null>(null);
@@ -47,7 +49,7 @@ async function fetchSecret(): Promise<string | null> {
     const c = await s3Credentials(true);
     return c.secret_key ?? null;
   } catch (e) {
-    toast.error("Couldn't read the secret key", (e as IpcError).message);
+    toast.error(t("services.credentials.secretFailed"), (e as IpcError).message);
     return null;
   } finally {
     fetching.value = false;
@@ -63,7 +65,7 @@ async function toggleSecret(): Promise<void> {
 }
 
 async function copy(text: string): Promise<void> {
-  await copyWithToast(text, { title: "Copied to clipboard" });
+  await copyWithToast(text, { title: t("services.logs.copied") });
 }
 
 async function copySecret(): Promise<void> {
@@ -82,31 +84,31 @@ const ICON_BTN =
   <section :class="cn(CARD, 'p-4')" data-testid="credentials-card">
     <h3 class="flex items-center gap-2 text-sm font-semibold">
       <KeyRound class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      Credentials
+      {{ $t("services.credentials.title") }}
     </h3>
     <p class="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-      Generated for this install. Any S3 client or SDK on this machine can use them.
+      {{ $t("services.credentials.intro") }}
     </p>
 
     <div class="mt-3 divide-y rounded-md border bg-sidebar">
       <div :class="FIELD_ROW">
         <div class="min-w-0 flex-1">
-          <span :class="LABEL">Endpoint</span>
+          <span :class="LABEL">{{ $t("services.credentials.endpoint") }}</span>
           <span :class="VALUE" data-testid="cred-endpoint">{{ endpoint }}</span>
         </div>
-        <button type="button" :class="ICON_BTN" aria-label="Copy endpoint" @click="copy(endpoint)">
+        <button type="button" :class="ICON_BTN" :aria-label="$t('services.credentials.copyEndpoint')" @click="copy(endpoint)">
           <Copy class="size-3.5" />
         </button>
       </div>
       <div :class="FIELD_ROW">
         <div class="min-w-0 flex-1">
-          <span :class="LABEL">Access key</span>
+          <span :class="LABEL">{{ $t("services.credentials.accessKey") }}</span>
           <span :class="VALUE" data-testid="cred-access">{{ accessKey || "…" }}</span>
         </div>
         <button
           type="button"
           :class="ICON_BTN"
-          aria-label="Copy access key"
+          :aria-label="$t('services.credentials.copyAccessKey')"
           :disabled="!accessKey"
           @click="copy(accessKey)"
         >
@@ -115,13 +117,13 @@ const ICON_BTN =
       </div>
       <div :class="FIELD_ROW">
         <div class="min-w-0 flex-1">
-          <span :class="LABEL">Secret key</span>
+          <span :class="LABEL">{{ $t("services.credentials.secretKey") }}</span>
           <span :class="VALUE" data-testid="cred-secret">{{ secret ?? SECRET_MASK }}</span>
         </div>
         <button
           type="button"
           :class="ICON_BTN"
-          :aria-label="secret === null ? 'Reveal secret key' : 'Hide secret key'"
+          :aria-label="secret === null ? $t('services.credentials.reveal') : $t('services.credentials.hide')"
           :aria-pressed="secret !== null"
           :disabled="fetching"
           @click="toggleSecret"
@@ -132,7 +134,7 @@ const ICON_BTN =
         <button
           type="button"
           :class="ICON_BTN"
-          aria-label="Copy secret key"
+          :aria-label="$t('services.credentials.copySecretKey')"
           :disabled="fetching"
           @click="copySecret"
         >

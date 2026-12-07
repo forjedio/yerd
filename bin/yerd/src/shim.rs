@@ -7,8 +7,19 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use yerd_core::PhpVersion;
+use yerd_core::{Language, PhpVersion};
 use yerd_platform::PlatformDirs;
+
+/// The language a shim's messages render in. Shims dispatch before `main`
+/// resolves the CLI language, so this resolves it lazily on first use, which
+/// keeps a shim's happy path from ever reading `yerd.toml`. Unit tests skip the
+/// disk read so they stay English.
+pub(crate) fn lang() -> Language {
+    if cfg!(not(test)) {
+        crate::i18n::ensure_init();
+    }
+    crate::i18n::lang()
+}
 
 /// Whether a `"major.minor"` minor string names a legacy version (< 8.2). A
 /// minor that doesn't parse is treated as non-legacy (it will fail elsewhere).
@@ -77,9 +88,7 @@ pub(crate) fn composer_phar(dirs: &PlatformDirs) -> PathBuf {
 /// shim and `yerd exec composer` fail identically.
 #[must_use]
 pub(crate) fn composer_missing_message() -> String {
-    "Composer is not installed — install it from the Tooling page \
-     (or run `yerd install tool composer`)"
-        .to_owned()
+    yerd_i18n::tr!(lang(), "cli-shims-composer-missing")
 }
 
 /// Path to a version's generated CLI ini (`{data}/php-cli-<minor>.ini`).
@@ -143,12 +152,9 @@ pub(crate) fn any_installed(dirs: &PlatformDirs) -> bool {
 #[must_use]
 pub(crate) fn no_default_php_message(dirs: &PlatformDirs) -> String {
     if any_installed(dirs) {
-        "No supported default PHP version. Legacy versions (7.4 / 8.0 / 8.1) can't be the \
-         default - install a supported version (e.g. `yerd install php 8.4`), or invoke a \
-         legacy version explicitly, e.g. `php7.4`."
-            .to_owned()
+        yerd_i18n::tr!(lang(), "cli-shims-no-supported-default-php")
     } else {
-        "no PHP installed - run `yerd install php <version>`".to_owned()
+        yerd_i18n::tr!(lang(), "cli-shims-no-php-installed")
     }
 }
 

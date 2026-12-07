@@ -23,7 +23,8 @@ import type {
   SiteEntry,
 } from "@/ipc/types";
 import { basename, CATEGORY_LABEL, formatClock, projectRelative, rowBody, statusTone } from "@/lib/dumps";
-import { type ChipTone, plural } from "@/lib/utils";
+import { t } from "@/i18n";
+import type { ChipTone } from "@/lib/utils";
 
 /** The range picker's options, in order. */
 export const RANGE_OPTIONS: readonly { value: InsightsRange; label: string }[] = [
@@ -41,11 +42,11 @@ export function isRange(v: unknown): v is InsightsRange {
 export function rangeLabel(range: InsightsRange): string {
   switch (range) {
     case "5m":
-      return "previous 5 min";
+      return t("insights.range.previous5m");
     case "1h":
-      return "previous hour";
+      return t("insights.range.previous1h");
     default:
-      return "previous 24 hours";
+      return t("insights.range.previous24h");
   }
 }
 
@@ -166,39 +167,47 @@ export function kpiTiles(o: InsightsOverview, maxQueries = 50): KpiTile[] {
   return [
     {
       key: "p50",
-      label: "P50 · warm",
+      label: t("insights.kpi.p50"),
       value: p50.value,
       unit: p50.unit,
       valueTone: "neutral",
-      sub: deltaShown ? `${formatMs(Math.abs(delta))} vs ${rangeLabel(o.range)}` : "Median warm request",
+      sub: deltaShown
+        ? t("insights.kpi.p50Delta", { delta: formatMs(Math.abs(delta)), range: rangeLabel(o.range) })
+        : t("insights.kpi.p50Sub"),
       subTone: deltaShown ? (delta < 0 ? "success" : "danger") : "neutral",
       trend: deltaShown ? (delta < 0 ? "down" : "up") : null,
     },
     {
       key: "p95",
-      label: "P95 · warm",
+      label: t("insights.kpi.p95"),
       value: p95.value,
       unit: p95.unit,
       valueTone: "neutral",
       sub: spike
-        ? `${formatMs(k.p95_spike_ms)} · spike at ${formatHourMinute(k.p95_spike_at_ms ?? 0)}`
-        : "Slowest 5% of warm requests",
+        ? t("insights.kpi.p95Spike", {
+            ms: formatMs(k.p95_spike_ms),
+            time: formatHourMinute(k.p95_spike_at_ms ?? 0),
+          })
+        : t("insights.kpi.p95Sub"),
       subTone: spike ? "warning" : "neutral",
       trend: spike ? "up" : null,
     },
     {
       key: "requests",
-      label: "Requests",
+      label: t("insights.kpi.requests"),
       value: formatCount(k.requests),
       unit: "",
       valueTone: "neutral",
-      sub: `${formatRate(k.per_minute)}/min · ${formatCount(k.static_skipped)} static skipped`,
+      sub: t("insights.kpi.requestsSub", {
+        rate: formatRate(k.per_minute),
+        skipped: formatCount(k.static_skipped),
+      }),
       subTone: "neutral",
       trend: null,
     },
     {
       key: "failed",
-      label: "Failed",
+      label: t("insights.kpi.failed"),
       value: k.requests ? k.failed_pct.toFixed(1) : "-",
       unit: k.requests ? "%" : "",
       valueTone: k.failed_pct > 0 ? "danger" : "neutral",
@@ -208,16 +217,18 @@ export function kpiTiles(o: InsightsOverview, maxQueries = 50): KpiTile[] {
     },
     {
       key: "queries",
-      label: "Queries / request",
+      label: t("insights.kpi.queries"),
       value: avg == null ? "-" : formatAvg(avg),
-      unit: avg == null ? "" : "avg",
+      unit: avg == null ? "" : t("insights.kpi.avg"),
       valueTone: "neutral",
       sub:
         k.queries_max > 0
-          ? `max ${formatCount(k.queries_max)}${k.queries_max_route ? ` on ${k.queries_max_route}` : ""}`
+          ? k.queries_max_route
+            ? t("insights.kpi.queriesMaxOn", { max: formatCount(k.queries_max), route: k.queries_max_route })
+            : t("insights.kpi.queriesMax", { max: formatCount(k.queries_max) })
           : avg == null
-            ? "Needs the Yerd PHP extension"
-            : "No queries yet",
+            ? t("insights.kpi.needsExtension")
+            : t("insights.kpi.noQueries"),
       subTone: k.queries_max > maxQueries ? "warning" : "neutral",
       trend: null,
     },
@@ -236,11 +247,14 @@ function formatAvg(avg: number): string {
 
 /** The line under the KPI tiles: cold starts set aside and recording losses. */
 export function statusLine(o: InsightsOverview): { cold: string | null; dropped: string; lossy: boolean } {
-  const cold = o.cold > 0 ? `${plural(o.cold, "cold request", "cold requests")} set aside (first hit after an idle worker spawn)` : null;
+  const cold = o.cold > 0 ? t("insights.statusLine.cold", { count: o.cold }, o.cold) : null;
   const lossy = o.dropped_requests > 0 || o.dropped_frames > 0;
   const dropped = lossy
-    ? `${plural(o.dropped_requests, "request", "requests")}, ${plural(o.dropped_frames, "frame", "frames")} dropped`
-    : "Every request recorded, 0 samples dropped";
+    ? t("insights.statusLine.dropped", {
+        requests: t("insights.count.requests", { count: o.dropped_requests }, o.dropped_requests),
+        frames: t("insights.count.frames", { count: o.dropped_frames }, o.dropped_frames),
+      })
+    : t("insights.statusLine.none");
   return { cold, dropped, lossy };
 }
 
@@ -305,7 +319,7 @@ export function chartGeometry(
   const top = Math.max(0, ...pts.map((p) => p.p95_ms ?? p.p50_ms ?? 0));
   const yMax = niceCeil(top * 1.15);
   const plotTop = height * 0.18;
-  const x = (t: number): number => (span > 0 ? ((t - first) / span) * width : width / 2);
+  const x = (ms: number): number => (span > 0 ? ((ms - first) / span) * width : width / 2);
   const y = (v: number): number => height - (Math.min(v, yMax) / yMax) * (height - plotTop);
   const r = (n: number): number => Math.round(n * 10) / 10;
 
@@ -366,7 +380,10 @@ export function chartGeometry(
     ? {
         x: r(x(spikePoint.t_ms)),
         y: r(y(spikePoint.p95_ms ?? 0)),
-        label: `p95 spike: ${formatMs(spikePoint.p95_ms ?? 0)} at ${formatHourMinute(spikePoint.t_ms)}`,
+        label: t("insights.chart.spike", {
+          ms: formatMs(spikePoint.p95_ms ?? 0),
+          time: formatHourMinute(spikePoint.t_ms),
+        }),
       }
     : null;
 
@@ -386,8 +403,8 @@ export interface ColumnSort<K extends string> {
 
 /** The accessible name of a sort button: its column and, when active, the direction. */
 export function sortButtonLabel<K extends string>(sort: ColumnSort<K>, key: K, label: string): string {
-  if (sort.key !== key) return `Sort by ${label.toLowerCase()}`;
-  return `${label}, sorted ${sort.dir === "asc" ? "ascending" : "descending"}`;
+  if (sort.key !== key) return t("insights.sort.by", { column: label.toLowerCase() });
+  return sort.dir === "asc" ? t("insights.sort.ascending", { column: label }) : t("insights.sort.descending", { column: label });
 }
 
 /** The sort after clicking `key`'s header: the same column flips, a new one starts at `first`. */
@@ -455,21 +472,33 @@ export const REQUEST_SORT: Record<RequestSortKey, (r: InsightsRequestSummary) =>
   queries: (r) => r.queries,
 };
 
-/** Display names of the time breakdown parts, in bar order. */
-export const PART_LABEL: Record<InsightsTimePart, string> = {
-  app: "PHP / application",
-  db: "Database",
-  http: "Outgoing HTTP",
-  wait: "Waiting for a worker",
-};
+/** The display name of a time breakdown part. */
+export function partLabel(part: InsightsTimePart): string {
+  switch (part) {
+    case "app":
+      return t("insights.part.app");
+    case "db":
+      return t("insights.part.db");
+    case "http":
+      return t("insights.part.http");
+    case "wait":
+      return t("insights.part.wait");
+  }
+}
 
-/** The short names the drill-in's legend uses. */
-export const PART_SHORT: Record<InsightsTimePart, string> = {
-  app: "App",
-  db: "Database",
-  http: "HTTP",
-  wait: "Queue wait",
-};
+/** The short name the drill-in's legend uses for a part. */
+export function partShort(part: InsightsTimePart): string {
+  switch (part) {
+    case "app":
+      return t("insights.partShort.app");
+    case "db":
+      return t("insights.part.db");
+    case "http":
+      return "HTTP";
+    case "wait":
+      return t("insights.partShort.wait");
+  }
+}
 
 /** The fill class of each part's bar segment and legend swatch. */
 export const PART_FILL: Record<InsightsTimePart, string> = {
@@ -504,7 +533,7 @@ export function breakdownBar(parts: readonly { part: InsightsTimePart; ms: numbe
     if (!p) return [];
     const share = p.share ?? (total > 0 ? Math.max(0, p.ms) / total : 0);
     if (share <= 0 && p.ms <= 0) return [];
-    return [{ part, label: PART_LABEL[part], short: PART_SHORT[part], fill: PART_FILL[part], ms: p.ms, share }];
+    return [{ part, label: partLabel(part), short: partShort(part), fill: PART_FILL[part], ms: p.ms, share }];
   });
 }
 
@@ -519,13 +548,20 @@ export function requestParts(s: InsightsRequestSummary): { part: InsightsTimePar
 }
 
 /** The issue type's tag text. */
-export const ISSUE_LABEL: Record<InsightsIssueKind, string> = {
-  n_plus_one: "N+1",
-  duplicate: "Duplicate",
-  slow_query: "Slow query",
-  large_read: "Large read",
-  too_many_queries: "Too many",
-};
+export function issueLabel(kind: InsightsIssueKind): string {
+  switch (kind) {
+    case "n_plus_one":
+      return "N+1";
+    case "duplicate":
+      return t("insights.issueKind.duplicate");
+    case "slow_query":
+      return t("insights.issueKind.slowQuery");
+    case "large_read":
+      return t("insights.issueKind.largeRead");
+    case "too_many_queries":
+      return t("insights.issueKind.tooMany");
+  }
+}
 
 /** The issue type's tag tone. */
 export const ISSUE_TONE: Record<InsightsIssueKind, ChipTone> = {
@@ -539,15 +575,30 @@ export const ISSUE_TONE: Record<InsightsIssueKind, ChipTone> = {
 /** An issue filter chip key. */
 export type IssueChipKey = "all" | InsightsIssueKind | "dismissed";
 
-const ISSUE_CHIP_ORDER: readonly { key: IssueChipKey; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "n_plus_one", label: "N+1" },
-  { key: "duplicate", label: "Duplicates" },
-  { key: "slow_query", label: "Slow" },
-  { key: "large_read", label: "Large read" },
-  { key: "too_many_queries", label: "Too many" },
-  { key: "dismissed", label: "Dismissed" },
+const ISSUE_CHIP_ORDER: readonly IssueChipKey[] = [
+  "all",
+  "n_plus_one",
+  "duplicate",
+  "slow_query",
+  "large_read",
+  "too_many_queries",
+  "dismissed",
 ];
+
+function issueChipLabel(key: IssueChipKey): string {
+  switch (key) {
+    case "all":
+      return t("insights.issueChip.all");
+    case "duplicate":
+      return t("insights.issueChip.duplicates");
+    case "slow_query":
+      return t("insights.issueChip.slow");
+    case "dismissed":
+      return t("insights.issueChip.dismissed");
+    default:
+      return issueLabel(key);
+  }
+}
 
 /** The issues a chip keeps: open ones of every kind (`all`), open ones of one
  *  kind, or the dismissed ones. */
@@ -563,7 +614,7 @@ export function issueChips(
   issues: readonly InsightsIssue[],
   active: IssueChipKey,
 ): { key: IssueChipKey; label: string; count: number }[] {
-  return ISSUE_CHIP_ORDER.map((c) => ({ ...c, count: issueFilter(issues, c.key).length })).filter(
+  return ISSUE_CHIP_ORDER.map((key) => ({ key, label: issueChipLabel(key), count: issueFilter(issues, key).length })).filter(
     (c) => c.key === "all" || c.key === "dismissed" || c.count > 0 || c.key === active,
   );
 }
@@ -589,7 +640,8 @@ export function callSite(file?: string, line?: number): string {
 
 /** The issue row's headline: its SQL, or a count for "too many queries". */
 export function issueTitle(i: InsightsIssue): string {
-  if (i.kind === "too_many_queries") return `${formatCount(i.max_in_request)} queries in one request`;
+  if (i.kind === "too_many_queries")
+    return t("insights.issue.queriesInOne", { count: formatCount(i.max_in_request) });
   return i.sql ?? i.hint;
 }
 
@@ -598,15 +650,15 @@ export function issueDetail(i: InsightsIssue): string {
   const what = ((): string => {
     switch (i.kind) {
       case "n_plus_one":
-        return `${i.max_in_request}× in one request`;
+        return t("insights.issue.timesInOne", { count: i.max_in_request });
       case "duplicate":
-        return `Same SQL and bindings ${i.max_in_request}× in one request`;
+        return t("insights.issue.sameBindings", { count: i.max_in_request });
       case "slow_query":
-        return plural(i.occurrences, "slow run", "slow runs");
+        return t("insights.count.slowRuns", { count: i.occurrences }, i.occurrences);
       case "large_read":
-        return `${plural(i.occurrences, "read", "reads")} without a limit`;
+        return t("insights.issue.readsWithoutLimit", { count: i.occurrences }, i.occurrences);
       default:
-        return plural(i.affected_requests, "request", "requests");
+        return t("insights.count.requests", { count: i.affected_requests }, i.affected_requests);
     }
   })();
   const parts = [what, callSite(i.file, i.line), i.kind === "too_many_queries" ? "" : i.hint];
@@ -627,46 +679,59 @@ export function issueImpact(i: InsightsIssue): string {
 export function requestIssueTitle(i: InsightsRequestIssue): string {
   switch (i.kind) {
     case "n_plus_one":
-      return `N+1: the same query ran ${i.count} times with different values`;
+      return t("insights.requestIssue.nPlusOne", { count: i.count });
     case "duplicate":
-      return `Duplicate: the identical query ran ${i.count} times`;
+      return t("insights.requestIssue.duplicate", { count: i.count });
     case "slow_query":
-      return `Slow query: ${formatMs(i.time_ms)}`;
+      return t("insights.requestIssue.slowQuery", { ms: formatMs(i.time_ms) });
     case "large_read":
-      return "Large read: many rows fetched without a limit";
+      return t("insights.requestIssue.largeRead");
     default:
-      return `Too many queries: ${i.count} in one request`;
+      return t("insights.requestIssue.tooMany", { count: i.count });
   }
 }
 
 /** The drill-in callout's detail line. */
 export function requestIssueDetail(i: InsightsRequestIssue): string {
   const where = i.file ? (i.line ? `${basename(i.file)}:${i.line}` : basename(i.file)) : "";
-  return [where, `${formatMs(i.time_ms)} of this request`, i.hint].filter(Boolean).join(" · ");
+  return [where, t("insights.requestIssue.ofRequest", { ms: formatMs(i.time_ms) }), i.hint].filter(Boolean).join(" · ");
 }
 
 /** The timeline chip keys. */
 export type TimelineChipKey = "all" | DumpCategory;
 
-const TIMELINE_CHIPS: readonly { key: DumpCategory; label: string }[] = [
-  { key: "query", label: "Queries" },
-  { key: "dump", label: "Dumps" },
-  { key: "cache", label: "Cache" },
-  { key: "log", label: "Logs" },
-  { key: "http", label: "HTTP" },
-  { key: "job", label: "Jobs" },
-  { key: "view", label: "Views" },
-];
+const TIMELINE_CHIPS: readonly DumpCategory[] = ["query", "dump", "cache", "log", "http", "job", "view"];
+
+function timelineChipLabel(key: DumpCategory): string {
+  switch (key) {
+    case "query":
+      return t("insights.timelineChip.query");
+    case "dump":
+      return t("insights.timelineChip.dump");
+    case "cache":
+      return t("insights.timelineChip.cache");
+    case "log":
+      return t("insights.timelineChip.log");
+    case "http":
+      return "HTTP";
+    case "job":
+      return t("insights.timelineChip.job");
+    case "view":
+      return t("insights.timelineChip.view");
+    case "request":
+      return t("insights.tag.request");
+  }
+}
 
 /** The timeline filter chips: All, then each category the request has, with counts. */
 export function timelineChips(events: readonly InsightsEvent[]): { key: TimelineChipKey; label: string; count: number }[] {
   const shown = events.filter((e) => e.category !== "request");
   const chips: { key: TimelineChipKey; label: string; count: number }[] = [
-    { key: "all", label: "All", count: shown.length },
+    { key: "all", label: t("insights.issueChip.all"), count: shown.length },
   ];
-  for (const c of TIMELINE_CHIPS) {
-    const count = shown.filter((e) => e.category === c.key).length;
-    if (count > 0) chips.push({ key: c.key, label: c.label, count });
+  for (const key of TIMELINE_CHIPS) {
+    const count = shown.filter((e) => e.category === key).length;
+    if (count > 0) chips.push({ key, label: timelineChipLabel(key), count });
   }
   return chips;
 }
@@ -730,7 +795,7 @@ function eventRow(e: InsightsEvent): TimelineEventRow {
 function childRow(e: InsightsEvent): TimelineEventRow {
   const row = eventRow(e);
   const b = e.payload.bindings;
-  return Array.isArray(b) && b.length > 0 ? { ...row, text: `bindings ${JSON.stringify(b)}` } : row;
+  return Array.isArray(b) && b.length > 0 ? { ...row, text: t("insights.timeline.bindings", { values: JSON.stringify(b) }) } : row;
 }
 
 /** One event's timeline text. Outgoing HTTP reads `METHOD url status`, cache
@@ -764,8 +829,10 @@ export function timelineEndMs(detail: InsightsRequestDetail): number {
  *  bar's Queue wait, so it is only mentioned here, not drawn. */
 export function doneLabel(s: InsightsRequestSummary): string {
   const end = phpEndMs(s).toFixed(1);
-  const base = s.ext_duration_ms != null ? `PHP finished at +${end} ms` : `Response sent at +${end} ms`;
-  return s.wait_ms != null && s.wait_ms > 0 ? `${base} · waited ${formatMs(s.wait_ms)} before PHP started` : base;
+  const base = s.ext_duration_ms != null ? t("insights.timeline.phpFinished", { end }) : t("insights.timeline.responseSent", { end });
+  return s.wait_ms != null && s.wait_ms > 0
+    ? `${base} · ${t("insights.timeline.waited", { ms: formatMs(s.wait_ms) })}`
+    : base;
 }
 
 /**
@@ -816,7 +883,7 @@ export function groupTimeline(detail: InsightsRequestDetail): TimelineRow[] {
   rows.push({
     type: "done",
     key: "done",
-    tag: "DONE",
+    tag: t("insights.timeline.done"),
     text: [statusText(s.status), formatBytes(s.bytes), s.content_type?.split(";")[0] ?? ""].filter(Boolean).join(" · "),
     offsetMs: phpEndMs(s),
   });
@@ -854,7 +921,7 @@ function ms1(ms: number): string {
 /** The marker's hover label, e.g. `+30.6 → +30.8 ms · 0.2 ms` or `at +35.5 ms`. */
 export function markerLabel(offsetMs: number | null, durMs: number | null): string {
   if (offsetMs == null) return "";
-  if (durMs == null) return `at +${ms1(offsetMs)} ms`;
+  if (durMs == null) return t("insights.timeline.at", { offset: ms1(offsetMs) });
   return `+${ms1(offsetMs)} → +${ms1(offsetMs + durMs)} ms · ${durMs < 0.1 ? "<0.1" : ms1(durMs)} ms`;
 }
 
@@ -880,21 +947,35 @@ export interface TrackSegment {
   fill: string;
 }
 
-const PHASE_LABEL: Record<LifecyclePhaseKey, string> = {
-  startup: "Startup",
-  boot: "Boot",
-  middleware: "Middleware",
-  controller: "Controller",
-  terminate: "Terminate",
-};
+function phaseLabel(key: LifecyclePhaseKey): string {
+  switch (key) {
+    case "startup":
+      return t("insights.phase.startup");
+    case "boot":
+      return t("insights.phase.boot");
+    case "middleware":
+      return t("insights.phase.middleware");
+    case "controller":
+      return t("insights.phase.controller");
+    case "terminate":
+      return t("insights.phase.terminate");
+  }
+}
 
-const PHASE_HINT: Record<LifecyclePhaseKey, string> = {
-  startup: "From PHP start to the first recorded Laravel milestone",
-  boot: "Framework boot: autoload, config, service providers and routes",
-  middleware: "Routing and middleware, before the controller runs",
-  controller: "The controller or route closure, until the response is built",
-  terminate: "Sending the response, then terminate work the client does not wait for",
-};
+function phaseHint(key: LifecyclePhaseKey): string {
+  switch (key) {
+    case "startup":
+      return t("insights.phaseHint.startup");
+    case "boot":
+      return t("insights.phaseHint.boot");
+    case "middleware":
+      return t("insights.phaseHint.middleware");
+    case "controller":
+      return t("insights.phaseHint.controller");
+    case "terminate":
+      return t("insights.phaseHint.terminate");
+  }
+}
 
 const PHASE_FILL: Record<LifecyclePhaseKey, string> = {
   startup: "bg-muted-foreground/50",
@@ -925,7 +1006,7 @@ export function lifecyclePhases(detail: InsightsRequestDetail, endMs: number): L
     const end = bounds[i + 1]?.startMs ?? endMs;
     const ms = end - b.startMs;
     if (ms <= 0) return [];
-    return [{ key: b.key, label: PHASE_LABEL[b.key], hint: PHASE_HINT[b.key], fill: PHASE_FILL[b.key], startMs: b.startMs, endMs: end, ms }];
+    return [{ key: b.key, label: phaseLabel(b.key), hint: phaseHint(b.key), fill: PHASE_FILL[b.key], startMs: b.startMs, endMs: end, ms }];
   });
 }
 
@@ -1025,22 +1106,32 @@ export function phaseTimeline(
   });
 }
 
-const SHORT_TAG: Record<DumpCategory, { short: string; label: string }> = {
-  query: { short: "Q", label: "Query" },
-  cache: { short: "C", label: "Cache" },
-  dump: { short: "D", label: "Dump" },
-  log: { short: "L", label: "Log" },
-  http: { short: "H", label: "Outgoing HTTP" },
-  job: { short: "J", label: "Job" },
-  view: { short: "V", label: "View" },
-  request: { short: "R", label: "Request" },
-};
+function shortTag(category: DumpCategory): { short: string; label: string } {
+  switch (category) {
+    case "query":
+      return { short: t("insights.tag.queryShort"), label: t("insights.tag.query") };
+    case "cache":
+      return { short: t("insights.tag.cacheShort"), label: t("insights.tag.cache") };
+    case "dump":
+      return { short: t("insights.tag.dumpShort"), label: t("insights.tag.dump") };
+    case "log":
+      return { short: t("insights.tag.logShort"), label: t("insights.tag.log") };
+    case "http":
+      return { short: t("insights.tag.httpShort"), label: t("insights.part.http") };
+    case "job":
+      return { short: t("insights.tag.jobShort"), label: t("insights.tag.job") };
+    case "view":
+      return { short: t("insights.tag.viewShort"), label: t("insights.tag.view") };
+    case "request":
+      return { short: t("insights.tag.requestShort"), label: t("insights.tag.request") };
+  }
+}
 
 /** A timeline row's one-character tag and its hover label. */
 export function timelineTag(r: TimelineRow): { short: string; label: string } {
-  if (r.type === "done") return { short: "✓", label: `Done: the response (${r.text})` };
-  if (r.type === "group") return { short: "N+1", label: `N+1: the same query ran ${r.issue.count}× with different bindings` };
-  return SHORT_TAG[r.event.category];
+  if (r.type === "done") return { short: "✓", label: t("insights.tag.done", { text: r.text }) };
+  if (r.type === "group") return { short: "N+1", label: t("insights.tag.group", { count: r.issue.count }) };
+  return shortTag(r.event.category);
 }
 
 /** What a row's copy button copies: a query's raw SQL (with its bindings when
@@ -1064,13 +1155,13 @@ export function filterTimeline(rows: readonly TimelineRow[], key: TimelineChipKe
 export function requestSubline(r: InsightsRequestSummary): string {
   const parts = [formatClock(r.ts_ms)];
   if (r.cold) {
-    parts.push("cold start, not in stats");
+    parts.push(t("insights.subline.cold"));
     return parts.join(" · ");
   }
-  if (r.traced || r.queries) parts.push(plural(r.queries, "query", "queries"));
-  if (r.dumps) parts.push(plural(r.dumps, "dump", "dumps"));
-  if (r.logs) parts.push(plural(r.logs, "log", "logs"));
-  if (r.aborted) parts.push("client went away");
+  if (r.traced || r.queries) parts.push(t("insights.count.queries", { count: r.queries }, r.queries));
+  if (r.dumps) parts.push(t("insights.count.dumps", { count: r.dumps }, r.dumps));
+  if (r.logs) parts.push(t("insights.count.logs", { count: r.logs }, r.logs));
+  if (r.aborted) parts.push(t("insights.subline.aborted"));
   return parts.join(" · ");
 }
 
@@ -1097,26 +1188,58 @@ export interface ThresholdField {
   min: number;
 }
 
-/** The five issue-detection thresholds, with the daemon's lower bounds. */
-export const THRESHOLD_FIELDS: readonly ThresholdField[] = [
-  { key: "n_plus_one_min", label: "N+1 queries", hint: "Same query shape from one call site, at least", unit: "times", min: 1 },
-  { key: "duplicate_min", label: "Duplicate queries", hint: "Identical SQL and bindings, at least", unit: "times", min: 2 },
-  { key: "slow_query_ms", label: "Slow query", hint: "A single query slower than", unit: "ms", min: 1 },
-  { key: "large_read_rows", label: "Large read", hint: "A read without LIMIT returning at least", unit: "rows", min: 1 },
-  { key: "max_queries", label: "Too many queries", hint: "A request running more than", unit: "queries", min: 1 },
-];
+/** The five issue-detection thresholds, with the daemon's lower bounds, in the current language. */
+export function thresholdFields(): ThresholdField[] {
+  return [
+    {
+      key: "n_plus_one_min",
+      label: t("insights.threshold.nPlusOne"),
+      hint: t("insights.threshold.nPlusOneHint"),
+      unit: t("insights.threshold.times"),
+      min: 1,
+    },
+    {
+      key: "duplicate_min",
+      label: t("insights.threshold.duplicate"),
+      hint: t("insights.threshold.duplicateHint"),
+      unit: t("insights.threshold.times"),
+      min: 2,
+    },
+    {
+      key: "slow_query_ms",
+      label: t("insights.issueKind.slowQuery"),
+      hint: t("insights.threshold.slowQueryHint"),
+      unit: "ms",
+      min: 1,
+    },
+    {
+      key: "large_read_rows",
+      label: t("insights.issueKind.largeRead"),
+      hint: t("insights.threshold.largeReadHint"),
+      unit: t("insights.threshold.rows"),
+      min: 1,
+    },
+    {
+      key: "max_queries",
+      label: t("insights.threshold.tooMany"),
+      hint: t("insights.threshold.tooManyHint"),
+      unit: t("insights.threshold.queries"),
+      min: 1,
+    },
+  ];
+}
 
 /** The threshold inputs as typed, keyed by field. */
 export type ThresholdDraft = Record<keyof InsightsThresholds, string>;
 
 /** The thresholds as editable strings. */
-export function thresholdDraft(t: InsightsThresholds): ThresholdDraft {
+export function thresholdDraft(th: InsightsThresholds): ThresholdDraft {
   return {
-    n_plus_one_min: String(t.n_plus_one_min),
-    duplicate_min: String(t.duplicate_min),
-    slow_query_ms: String(t.slow_query_ms),
-    large_read_rows: String(t.large_read_rows),
-    max_queries: String(t.max_queries),
+    n_plus_one_min: String(th.n_plus_one_min),
+    duplicate_min: String(th.duplicate_min),
+    slow_query_ms: String(th.slow_query_ms),
+    large_read_rows: String(th.large_read_rows),
+    max_queries: String(th.max_queries),
   };
 }
 
@@ -1130,11 +1253,11 @@ export function parseThresholds(
 ): { ok: true; thresholds: InsightsThresholds } | { ok: false; errors: Partial<Record<keyof InsightsThresholds, string>> } {
   const errors: Partial<Record<keyof InsightsThresholds, string>> = {};
   const out: Partial<InsightsThresholds> = {};
-  for (const f of THRESHOLD_FIELDS) {
+  for (const f of thresholdFields()) {
     const raw = draft[f.key].trim();
     const n = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
     if (!Number.isSafeInteger(n) || n < f.min || n > 4_294_967_295) {
-      errors[f.key] = `Enter a whole number of ${f.min} or more`;
+      errors[f.key] = t("insights.threshold.invalid", { min: f.min });
     } else {
       out[f.key] = n;
     }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Download } from "lucide-vue-next";
 
 import Button from "@/components/ui/Button.vue";
@@ -31,6 +32,8 @@ const emit = defineEmits<{
   install: [version: string];
 }>();
 
+const { t } = useI18n();
+
 const {
   data: majorsData,
   loading: majorsLoading,
@@ -44,7 +47,7 @@ const eolKnown = computed(() => majors.value.some((l) => typeof l.eol === "boole
 function lineLabel(l: MajorLine): string {
   const parts = [`Node ${l.major} (${l.latest})`];
   if (l.codename) parts.push(ltsLabel(l.codename));
-  if (l.eol === true) parts.push("EOL");
+  if (l.eol === true) parts.push(t("php.update.eol"));
   return parts.join(" - ");
 }
 
@@ -110,16 +113,16 @@ function submit(): void {
 <template>
   <DialogFrame
     :open="open"
-    title="Install a Node version"
+    :title="$t('node.install.title')"
     width="md"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
     <div class="space-y-4" data-testid="node-install-body">
       <InfoBanner v-if="majorsError" variant="destructive" data-testid="node-releases-error">
         <div class="flex flex-wrap items-center gap-2">
-          <span>Couldn't load the Node release list: {{ majorsError.message }}</span>
+          <span>{{ $t("node.install.loadFailed", { message: majorsError.message }) }}</span>
           <Button variant="outline" size="sm" @click="reloadMajors({ force: true })">
-            Retry
+            {{ $t("common.retry") }}
           </Button>
         </div>
       </InfoBanner>
@@ -132,7 +135,7 @@ function submit(): void {
             data-testid="node-exact-toggle"
           />
           <span id="node-exact-mode-label" class="cursor-pointer" @click="exactMode = !exactMode">
-            Install an exact version
+            {{ $t("node.install.exactToggle") }}
           </span>
         </div>
 
@@ -143,19 +146,19 @@ function submit(): void {
             data-testid="node-eol-toggle"
           />
           <span id="node-eol-mode-label" class="cursor-pointer" @click="showEol = !showEol">
-            Show end-of-life versions
+            {{ $t("node.install.showEol") }}
           </span>
         </div>
       </div>
 
       <div class="border-t pt-4">
-        <span class="text-[13px] font-medium">Version</span>
+        <span class="text-[13px] font-medium">{{ $t("node.install.version") }}</span>
         <div class="mt-2">
           <Input
             v-if="exactMode"
             v-model="exactVersion"
             placeholder="22.9.0"
-            aria-label="Exact Node version"
+            :aria-label="$t('node.install.exactLabel')"
             class="font-mono"
             @keydown.enter="submit"
           />
@@ -167,27 +170,24 @@ function submit(): void {
             v-model="selectedMajor"
             class="w-full"
             :options="installOptions"
-            aria-label="Node release to install"
+            :aria-label="$t('node.install.releaseLabel')"
           />
           <p v-else class="text-[13px] text-muted-foreground" data-testid="node-install-none">
             <template v-if="hasEolLines">
-              Every supported release line is already installed. Show end-of-life versions, or use
-              an exact version to install a specific patch.
+              {{ $t("node.install.allSupportedInstalled") }}
             </template>
             <template v-else>
-              Every listed release line is already installed. Use an exact version to install a
-              specific patch.
+              {{ $t("node.install.allListedInstalled") }}
             </template>
           </p>
         </div>
         <p class="mt-2 text-xs text-faint">
-          <template v-if="exactMode">
-            Any release from major 9 up, for example
-            <code class="font-mono font-semibold text-muted-foreground">22.9.0</code> or
-            <code class="font-mono font-semibold text-muted-foreground">18</code>.
-          </template>
+          <i18n-t scope="global" v-if="exactMode" keypath="node.install.exactHint" tag="span">
+            <template #full><code class="font-mono font-semibold text-muted-foreground">22.9.0</code></template>
+            <template #major><code class="font-mono font-semibold text-muted-foreground">18</code></template>
+          </i18n-t>
           <template v-else>
-            Installs the newest patch of the chosen line beside any you already have.
+            {{ $t("node.install.lineHint") }}
           </template>
         </p>
         <p
@@ -195,16 +195,16 @@ function submit(): void {
           class="mt-1 text-xs text-faint"
           data-testid="node-eol-unknown"
         >
-          End-of-life status unavailable.
+          {{ $t("node.install.eolUnknown") }}
         </p>
       </div>
     </div>
 
     <template #footer>
-      <Button variant="ghost" @click="emit('update:open', false)">Cancel</Button>
+      <Button variant="ghost" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!canInstall || locked" data-testid="node-install-submit" @click="submit">
         <Download aria-hidden="true" />
-        Install
+        {{ $t("common.install") }}
       </Button>
     </template>
   </DialogFrame>

@@ -9,9 +9,10 @@ import type {
   SiteFramework,
   StatusReport,
 } from "@/ipc/types";
+import { t } from "@/i18n";
 import { isInstalled } from "@/lib/services";
 import { asciiLower, memberGroup } from "@/lib/sites";
-import { humaniseUptime, plural } from "@/lib/utils";
+import { humaniseUptime } from "@/lib/utils";
 
 /**
  * Pure derivations behind the Overview screen. Everything here reads the daemon's
@@ -83,27 +84,31 @@ export function statusKind(report: StatusReport, siteCount: number): StatusKind 
 
 /** The headline for a status kind and site count. */
 export function siteHeadline(kind: StatusKind, siteCount: number): SiteHeadline {
-  if (kind === "ready") return { text: "No sites yet", showTld: false };
+  if (kind === "ready") return { text: t("overview.status.noSites"), showTld: false };
   if (kind === "not-serving") {
-    return { text: `0 of ${plural(siteCount, "site", "sites")}`, showTld: true };
+    return { text: t("overview.status.noneServing", { count: siteCount }, siteCount), showTld: true };
   }
-  return { text: plural(siteCount, "site", "sites"), showTld: true };
+  return { text: t("overview.status.siteCount", { count: siteCount }, siteCount), showTld: true };
 }
 
 /** The mono meta line under the headline, as segments the template joins with ` · `. */
 export function metaSegments(report: StatusReport): string[] {
   const out = [
-    `yerdd ${report.daemon_version || "unknown"}`,
-    `up ${humaniseUptime(report.uptime_secs)}`,
+    `yerdd ${report.daemon_version || t("overview.meta.unknownVersion")}`,
+    t("overview.meta.uptime", { uptime: humaniseUptime(report.uptime_secs) }),
     `pid ${report.daemon_pid}`,
   ];
   const { rows, running } = serviceSummary(report.services ?? []);
-  if (rows.length > 0) out.push(`${running} of ${plural(rows.length, "service", "services")} running`);
-  if (report.php.length === 0) out.push("no PHP installed");
+  if (rows.length > 0) {
+    out.push(t("overview.meta.servicesRunning", { running, count: rows.length }, rows.length));
+  }
+  if (report.php.length === 0) out.push(t("overview.meta.noPhp"));
   return out;
 }
 
-const DOCTOR_FIX = { label: "Fix", to: "/doctor" };
+function doctorFix(): { label: string; to: string } {
+  return { label: t("overview.health.fix"), to: "/doctor" };
+}
 
 /**
  * The environment strip's health chips. Each healthy CA or resolver check is
@@ -119,13 +124,13 @@ export function healthRows(report: StatusReport): HealthRow[] {
   const problems: HealthRow[] = [];
 
   const ca = report.ca.trusted_system;
-  if (ca === true) healthy.push({ key: "trust", tone: "ok", text: "Local CA trusted" });
+  if (ca === true) healthy.push({ key: "trust", tone: "ok", text: t("overview.health.caTrusted") });
   else {
     problems.push({
       key: "trust",
       tone: "warn",
-      text: ca === false ? "Local CA isn't trusted" : "Local CA trust is unknown",
-      link: DOCTOR_FIX,
+      text: ca === false ? t("overview.health.caUntrusted") : t("overview.health.caUnknown"),
+      link: doctorFix(),
     });
   }
 
@@ -135,11 +140,11 @@ export function healthRows(report: StatusReport): HealthRow[] {
     problems.push({
       key: "dns",
       tone: "bad",
-      text: `Couldn't bind DNS port ${dnsUnbound} — .${tld} names won't resolve`,
-      link: { label: "Change port", to: "/general" },
+      text: t("overview.health.dnsUnbound", { port: dnsUnbound, tld }),
+      link: { label: t("overview.health.changePort"), to: "/general" },
     });
   } else if (resolver === true) {
-    healthy.push({ key: "resolver", tone: "ok", text: `.${tld} resolver installed` });
+    healthy.push({ key: "resolver", tone: "ok", text: t("overview.health.resolverInstalled", { tld }) });
   }
   if (resolver !== true) {
     problems.push({
@@ -147,9 +152,9 @@ export function healthRows(report: StatusReport): HealthRow[] {
       tone: "warn",
       text:
         resolver === false
-          ? `.${tld} resolver isn't installed`
-          : `.${tld} resolver status is unknown`,
-      link: DOCTOR_FIX,
+          ? t("overview.health.resolverMissing", { tld })
+          : t("overview.health.resolverUnknown", { tld }),
+      link: doctorFix(),
     });
   }
 
@@ -157,16 +162,22 @@ export function healthRows(report: StatusReport): HealthRow[] {
     problems.push({
       key: "ports",
       tone: "bad",
-      text: `Couldn't bind web ports ${report.web_unbound.http}/${report.web_unbound.https} — they're in use`,
-      link: { label: "Change ports", to: "/general" },
+      text: t("overview.health.webUnbound", {
+        http: report.web_unbound.http,
+        https: report.web_unbound.https,
+      }),
+      link: { label: t("overview.health.changePorts"), to: "/general" },
     });
   } else if (!portsReady(report)) {
-    const cause = report.foreign_web_listener === true ? "busy" : "not forwarded";
+    const ports = { http: report.http.bound, https: report.https.bound };
     problems.push({
       key: "ports",
       tone: "warn",
-      text: `80/443 ${cause}, serving on :${report.http.bound} / :${report.https.bound}`,
-      link: DOCTOR_FIX,
+      text:
+        report.foreign_web_listener === true
+          ? t("overview.health.portsBusy", ports)
+          : t("overview.health.portsNotForwarded", ports),
+      link: doctorFix(),
     });
   }
 
@@ -251,12 +262,16 @@ export interface ReleaseSummary {
 
 /** The first feature and how many more, else the first fix, else the entry's summary. */
 export function releaseSummary(entry: ReleaseNotesEntry): ReleaseSummary {
-  const pick = (items: readonly ReleaseNoteItem[], one: string, many: string): ReleaseSummary => ({
+  const pick = (items: readonly ReleaseNoteItem[], more: (count: number) => string): ReleaseSummary => ({
     lead: items[0]?.title ?? "",
-    more: items.length > 1 ? `and ${plural(items.length - 1, `more ${one}`, `more ${many}`)}` : null,
+    more: items.length > 1 ? more(items.length - 1) : null,
   });
-  if (entry.features.length > 0) return pick(entry.features, "feature", "features");
-  if (entry.fixes.length > 0) return pick(entry.fixes, "fix", "fixes");
+  if (entry.features.length > 0) {
+    return pick(entry.features, (count) => t("overview.releases.moreFeatures", { count }, count));
+  }
+  if (entry.fixes.length > 0) {
+    return pick(entry.fixes, (count) => t("overview.releases.moreFixes", { count }, count));
+  }
   return { lead: entry.summary, more: null };
 }
 
@@ -265,10 +280,10 @@ export function releaseStats(entry: ReleaseNotesEntry): string[] {
   const all = [...entry.features, ...entry.fixes, ...entry.others];
   const authors = new Set(all.map((i) => i.author).filter((a): a is string => !!a));
   return [
-    plural(all.length, "pull request", "pull requests"),
-    plural(entry.features.length, "feature", "features"),
-    plural(entry.fixes.length, "fix", "fixes"),
-    plural(authors.size, "contributor", "contributors"),
+    t("overview.releases.pullRequests", { count: all.length }, all.length),
+    t("overview.releases.features", { count: entry.features.length }, entry.features.length),
+    t("overview.releases.fixes", { count: entry.fixes.length }, entry.fixes.length),
+    t("overview.releases.contributors", { count: authors.size }, authors.size),
   ];
 }
 

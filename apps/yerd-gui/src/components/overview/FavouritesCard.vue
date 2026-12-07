@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, Layers, Star } from "lucide-vue-next";
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { RouterLink, useRouter } from "vue-router";
 
 import OverviewSiteRow from "@/components/overview/OverviewSiteRow.vue";
@@ -29,14 +30,15 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: [] }>();
 
 const router = useRouter();
+const { t } = useI18n();
 const tab = ref<"pinned" | "recent">("pinned");
 
 const pinned = computed(() => pinnedView(props.sites, props.groups));
 const starredCount = computed(() => props.sites.filter((s) => s.favourite === true).length);
 const recent = computed(() => recentlyAdded(props.sites));
 const options = computed(() => [
-  { value: "pinned", label: `Pinned ${starredCount.value}` },
-  { value: "recent", label: "Recently added" },
+  { value: "pinned", label: t("overview.favourites.pinned", { count: starredCount.value }) },
+  { value: "recent", label: t("overview.favourites.recent") },
 ]);
 
 function onTab(value: string): void {
@@ -49,7 +51,7 @@ async function toggleStar(site: SiteEntry): Promise<void> {
   if (toggling.value) return;
   toggling.value = site.name;
   try {
-    await toastOnError("Couldn't change favourite", () =>
+    await toastOnError(t("overview.favourites.toggleFailed"), () =>
       setSiteFavourite(site.name, site.favourite !== true),
     );
     emit("changed");
@@ -75,14 +77,14 @@ function edit(site: SiteEntry): void {
         :options="options"
         variant="plain"
         size="md"
-        aria-label="Sites to show"
+        :aria-label="$t('overview.favourites.tabsLabel')"
         @update:model-value="onTab"
       />
       <RouterLink
         to="/sites"
         class="ml-auto inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-brand hover:underline"
       >
-        All {{ totalSites }} sites <ArrowRight class="size-3.5" aria-hidden="true" />
+        {{ $t("overview.favourites.allSites", { count: totalSites }, totalSites) }} <ArrowRight class="size-3.5" aria-hidden="true" />
       </RouterLink>
     </div>
 
@@ -95,9 +97,9 @@ function edit(site: SiteEntry): void {
         <span class="flex size-9 items-center justify-center rounded-full border bg-card">
           <Star class="size-4 text-muted-foreground" aria-hidden="true" />
         </span>
-        <p class="mt-3 text-sm font-semibold">No favourites yet</p>
+        <p class="mt-3 text-sm font-semibold">{{ $t("overview.favourites.emptyTitle") }}</p>
         <p class="mt-1 max-w-xs text-xs text-faint">
-          Star a site on the Sites page and it'll show up here.
+          {{ $t("overview.favourites.emptyBody") }}
         </p>
       </div>
 
@@ -112,7 +114,7 @@ function edit(site: SiteEntry): void {
             <Layers class="size-3.5 shrink-0 text-brand" aria-hidden="true" />
             <span class="truncate text-[13px] font-semibold">{{ g.name }}</span>
             <span class="shrink-0 text-xs text-faint">
-              {{ g.starred.length }}/{{ g.total }} sites starred
+              {{ $t("overview.favourites.groupStarred", { starred: g.starred.length, count: g.total }, g.total) }}
             </span>
           </div>
           <ul class="divide-y">
@@ -151,7 +153,7 @@ function edit(site: SiteEntry): void {
         data-testid="recent-empty"
         class="rounded-lg border border-dashed px-6 py-10 text-center text-xs text-faint"
       >
-        No recently added sites yet. Sites you link, create or park from now on appear here.
+        {{ $t("overview.favourites.recentEmpty") }}
       </p>
       <ul v-else data-testid="recent-list" class="divide-y">
         <li v-for="s in recent" :key="s.name">

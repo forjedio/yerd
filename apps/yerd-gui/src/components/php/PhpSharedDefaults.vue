@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { RotateCw, TriangleAlert } from "lucide-vue-next";
 
 import PhpSettingsGrid, { type SettingsGridRow } from "@/components/php/PhpSettingsGrid.vue";
@@ -12,15 +13,15 @@ import { useToast } from "@/composables/useToast";
 import { IpcError, listPhp, setPhpSettings } from "@/ipc/client";
 import type { PhpVersion, PhpVersionsResponse } from "@/ipc/types";
 import {
-  DISPLAY_ERRORS_HINT,
-  DISPLAY_ERRORS_OPTIONS,
-  FFI_HINT,
+  displayErrorsHint,
+  displayErrorsSharedOptions,
+  ffiHint,
   FFI_KEY,
-  FFI_LABEL,
-  FFI_SHORT_LABEL,
+  ffiLabel,
+  ffiShortLabel,
   GRID_ORDER,
-  LIBVIPS_HINT,
-  NO_FFI_VERSIONS_HINT,
+  libvipsHint,
+  noFfiVersionsHint,
   POOL_MAX_CHILDREN_KEY,
   TEXT_SETTINGS,
 } from "@/lib/phpSettings";
@@ -49,6 +50,7 @@ const emit = defineEmits<{
   dirty: [isDirty: boolean];
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const { mutate } = useResource("php", listPhp, { immediate: false });
 
@@ -134,17 +136,17 @@ const rows = computed<SettingsGridRow[]>(() =>
     if (key === "display_errors") {
       return {
         key,
-        label: "Display errors",
-        hint: DISPLAY_ERRORS_HINT,
+        label: t("phpVersionPanel.displayErrors"),
+        hint: displayErrorsHint(),
         kind: "toggle",
         value,
-        options: DISPLAY_ERRORS_OPTIONS,
+        options: displayErrorsSharedOptions(),
       };
     }
     if (key === FFI_KEY) {
-      return { key, label: FFI_SHORT_LABEL, hint: FFI_HINT, kind: "ffi", value };
+      return { key, label: ffiShortLabel(), hint: ffiHint(), kind: "ffi", value };
     }
-    const s = TEXT_SETTINGS.find((t) => t.key === key);
+    const s = TEXT_SETTINGS.find((setting) => setting.key === key);
     return {
       key,
       label: s?.label ?? key,
@@ -172,10 +174,10 @@ async function saveSettings(): Promise<void> {
     const r = await setPhpSettings(payload);
     applySettings(r.settings);
     mutate(() => r);
-    toast.success("PHP settings updated", "Pools restart to apply the changes.");
+    toast.success(t("php.shared.updated"), t("php.shared.poolsRestart"));
     emit("updated", r);
   } catch (e) {
-    toast.error("Couldn't update PHP settings", (e as IpcError).message);
+    toast.error(t("php.shared.updateFailed"), (e as IpcError).message);
   } finally {
     saving.value = false;
   }
@@ -186,26 +188,26 @@ async function saveSettings(): Promise<void> {
   <div class="flex flex-1 flex-col" data-testid="shared-defaults">
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1">
-        <h2 class="text-xl font-semibold tracking-[-0.2px]">Shared defaults</h2>
+        <h2 class="text-xl font-semibold tracking-[-0.2px]">{{ $t("php.shared.title") }}</h2>
         <p class="mt-1 text-xs text-faint">
-          Every installed version starts from these. Leave blank for PHP's own default.
+          {{ $t("php.shared.subtitle") }}
         </p>
       </div>
       <Button
         variant="outline"
         class="h-[34px] shrink-0 gap-1.5 px-3 text-[13px] font-semibold"
         :disabled="!anyRunning || restarting"
-        :title="anyRunning ? 'Restart every running PHP pool' : 'No pools are running'"
+        :title="anyRunning ? $t('php.shared.restartAllTitle') : $t('php.shared.noPoolsRunning')"
         @click="emit('restartAll')"
       >
         <Spinner v-if="restarting" class="size-4" />
         <RotateCw v-else />
-        Restart all pools
+        {{ $t("php.shared.restartAll") }}
       </Button>
       <slot name="header-extra" />
     </div>
 
-    <h3 class="mt-6 px-1 text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">Settings</h3>
+    <h3 class="mt-6 px-1 text-[11px] font-semibold uppercase tracking-[0.6px] text-faint">{{ $t("phpVersionPanel.settings") }}</h3>
 
     <PhpSettingsGrid
       class="mt-2"
@@ -219,7 +221,7 @@ async function saveSettings(): Promise<void> {
         <Switch
           :model-value="ffiOn"
           :disabled="ffiSwitchDisabled || saving"
-          :aria-label="FFI_LABEL"
+          :aria-label="ffiLabel()"
           data-testid="toggle-ffi"
           @update:model-value="setFfi"
         />
@@ -228,7 +230,7 @@ async function saveSettings(): Promise<void> {
 
     <div class="mt-2 space-y-1 px-1" data-testid="ffi-global">
       <p v-if="noFfiVersions" class="text-xs text-faint" data-testid="ffi-unavailable">
-        {{ NO_FFI_VERSIONS_HINT }}
+        {{ noFfiVersionsHint() }}
       </p>
       <p
         v-if="ffiOn && data?.libvips_found === false"
@@ -236,12 +238,12 @@ async function saveSettings(): Promise<void> {
         data-testid="libvips-hint"
       >
         <TriangleAlert class="size-3.5 shrink-0 text-warning" />
-        {{ LIBVIPS_HINT }}
+        {{ libvipsHint() }}
       </p>
     </div>
 
     <InspectorFooter :active="active">
-      <template #start>Saving restarts every running pool</template>
+      <template #start>{{ $t("php.shared.savingRestarts") }}</template>
       <Button
         class="h-[34px] px-4 text-[13px] font-semibold"
         :disabled="saving"
@@ -249,7 +251,7 @@ async function saveSettings(): Promise<void> {
         @click="saveSettings"
       >
         <Spinner v-if="saving" class="size-4" />
-        {{ saving ? "Applying…" : "Save changes" }}
+        {{ saving ? $t("php.applying") : $t("php.saveChanges") }}
       </Button>
     </InspectorFooter>
   </div>

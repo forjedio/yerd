@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   setAutostartDaemon: vi.fn(),
   setAutostartGui: vi.fn(),
   setAutostartGuiMinimized: vi.fn(),
+  setLanguage: vi.fn(),
   setMcpEnabled: vi.fn(),
   setPreferredIde: vi.fn(),
   setSymlinkProtection: vi.fn(),
@@ -69,6 +70,7 @@ vi.mock("@/ipc/client", () => ({
   setAutostartDaemon: mocks.setAutostartDaemon,
   setAutostartGui: mocks.setAutostartGui,
   setAutostartGuiMinimized: mocks.setAutostartGuiMinimized,
+  setLanguage: mocks.setLanguage,
   setMcpEnabled: mocks.setMcpEnabled,
   setPreferredIde: mocks.setPreferredIde,
   setSymlinkProtection: mocks.setSymlinkProtection,
@@ -87,6 +89,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import * as daemonModule from "@/composables/useDaemon";
 import { useToast } from "@/composables/useToast";
+import { setLocale } from "@/i18n";
 import { useTheme } from "@/lib/theme";
 
 import GeneralView from "./GeneralView.vue";
@@ -217,6 +220,7 @@ beforeEach(() => {
     mocks.setAutostartDaemon,
     mocks.setAutostartGui,
     mocks.setAutostartGuiMinimized,
+    mocks.setLanguage,
     mocks.setMcpEnabled,
     mocks.setPreferredIde,
     mocks.setSymlinkProtection,
@@ -228,6 +232,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setLocale("en");
   mounted.forEach((w) => w.unmount());
   mounted.length = 0;
   document.body.innerHTML = "";
@@ -291,6 +296,23 @@ describe("GeneralView startup and appearance", () => {
     mocks.getAutostart.mockResolvedValue(makeAutostart({ gui: false }));
     const w = await mountView();
     expect(switchFor(w, "Start the Yerd app minimized").attributes("disabled")).toBeDefined();
+  });
+
+  it("switches the language through the daemon and re-renders in it", async () => {
+    const w = await mountView();
+    expect(w.text()).toContain("Language");
+    await w.get('select[aria-label="Language"]').setValue("fr");
+    await flushPromises();
+    expect(mocks.setLanguage).toHaveBeenCalledWith("fr");
+    expect(w.find('select[aria-label="Langue"]').exists()).toBe(true);
+    expect(w.text()).toContain("Langue");
+  });
+
+  it("disables the language picker while the daemon is down", async () => {
+    daemon.connected.value = false;
+    const w = await mountView();
+    expect(w.get('select[aria-label="Language"]').attributes("disabled")).toBeDefined();
+    expect(mocks.setLanguage).not.toHaveBeenCalled();
   });
 
   it("sets the theme from the segmented control", async () => {

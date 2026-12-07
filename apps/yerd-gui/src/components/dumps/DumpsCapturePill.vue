@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Pause } from "lucide-vue-next";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 import type { DumpsStatusResponse } from "@/ipc/types";
 import { captureState, pillLabel } from "@/lib/dumps";
@@ -16,10 +17,11 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 
+const { t } = useI18n();
 const state = computed(() => captureState(props.status));
 const port = computed(() => props.status?.port ?? 0);
 const label = computed(() => pillLabel(state.value, port.value, props.compact ?? false));
-const title = computed(() => (state.value === "stopped" ? `Port ${port.value} in use, retrying` : undefined));
+const title = computed(() => (state.value === "stopped" ? t("dumps.pill.busyTitle", { port: String(port.value) }) : undefined));
 </script>
 
 <template>

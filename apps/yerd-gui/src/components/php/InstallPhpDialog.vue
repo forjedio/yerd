@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Check, Download, TriangleAlert } from "lucide-vue-next";
 import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
 
@@ -35,6 +36,7 @@ const emit = defineEmits<{
   install: [request: InstallRequest];
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const loading = ref(false);
 const supported = ref<InstallChoice[]>([]);
@@ -68,7 +70,7 @@ async function load(): Promise<void> {
     legacy.value = c.legacy;
     selected.value = c.defaultChoice;
   } catch (e) {
-    toast.error("Couldn't load installable versions", (e as IpcError).message);
+    toast.error(t("php.install.loadFailed"), (e as IpcError).message);
   } finally {
     loading.value = false;
   }
@@ -94,11 +96,11 @@ function submit(): void {
 
 const groups = computed(() =>
   [
-    { key: "supported", label: "Supported", note: "", rows: supported.value },
+    { key: "supported", label: t("php.install.supported"), note: "", rows: supported.value },
     {
       key: "legacy",
-      label: "Legacy",
-      note: "out of support — for maintaining old projects",
+      label: t("php.list.legacy"),
+      note: t("php.install.legacyNote"),
       rows: legacy.value,
     },
   ].filter((g) => g.rows.length > 0),
@@ -108,7 +110,7 @@ const groups = computed(() =>
 <template>
   <DialogFrame
     :open="open"
-    title="Install PHP"
+    :title="$t('php.install.title')"
     width="lg"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
@@ -117,7 +119,7 @@ const groups = computed(() =>
     <template v-else-if="hasChoices && anyInstallable">
       <RadioGroupRoot
         :model-value="selected"
-        aria-label="PHP version to install"
+        :aria-label="$t('php.install.versionLabel')"
         class="flex flex-col gap-4"
         @update:model-value="onPick"
       >
@@ -154,13 +156,13 @@ const groups = computed(() =>
               </span>
               <span class="flex-1 font-mono text-[13px] font-semibold">PHP {{ c.version }}</span>
               <span v-if="c.installed" class="flex items-center gap-1 text-xs text-faint">
-                <Check class="size-3.5" /> Installed
+                <Check class="size-3.5" /> {{ $t("php.list.installed") }}
               </span>
               <span
                 v-else
                 :class="cn('text-xs', c.version === selected ? 'text-brand' : 'text-muted-foreground')"
               >
-                Available
+                {{ $t("php.install.available") }}
               </span>
             </RadioGroupItem>
           </div>
@@ -174,11 +176,10 @@ const groups = computed(() =>
       >
         <p class="flex items-center gap-2 text-[13px] font-semibold">
           <TriangleAlert class="size-4 shrink-0 text-warning" />
-          PHP {{ selected }} is out of support
+          {{ $t("php.install.outOfSupport", { version: selected }) }}
         </p>
         <p class="mt-1.5 text-xs text-muted-foreground">
-          It may have unpatched security holes. It can't be the default, and has no
-          coverage or dump capture. Use it only to maintain old projects.
+          {{ $t("php.install.legacyWarning") }}
         </p>
         <label
           class="mt-3 flex cursor-pointer items-center gap-2.5 rounded-md border border-warning/30 bg-background/40 px-3 py-2 text-[13px] font-medium"
@@ -187,25 +188,24 @@ const groups = computed(() =>
             v-model="acknowledged"
             type="checkbox"
             class="size-4 accent-[hsl(var(--warning))]"
-            aria-label="I understand — install it anyway"
+            :aria-label="$t('php.install.acknowledge')"
             data-testid="legacy-ack"
           />
-          I understand — install it anyway
+          {{ $t("php.install.acknowledge") }}
         </label>
       </div>
     </template>
 
     <p v-else class="py-2 text-sm text-muted-foreground" data-testid="install-empty">
-      No installable versions to add - every version offered is already installed, or the list
-      couldn't be reached.
+      {{ $t("php.install.empty") }}
     </p>
 
-    <template #footer-start>Prebuilt static build · takes a few minutes</template>
+    <template #footer-start>{{ $t("php.install.footer") }}</template>
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!canInstall" data-testid="install-submit" @click="submit">
         <Download />
-        {{ selected ? `Install ${selected}` : "Install" }}
+        {{ selected ? $t("php.install.installVersion", { version: selected }) : $t("common.install") }}
       </Button>
     </template>
   </DialogFrame>

@@ -74,39 +74,38 @@ function enable(): void {
     />
 
     <section :class="SECTION" data-testid="zrok-machine">
-      <p :class="LABEL">Enable this machine</p>
+      <p :class="LABEL">{{ $t("share.zrok.enableMachine") }}</p>
       <template v-if="status.configured">
         <div :class="BOX">
-          <p class="flex-1 text-[13px] font-semibold">This machine</p>
+          <p class="flex-1 text-[13px] font-semibold">{{ $t("share.zrok.thisMachine") }}</p>
           <span :class="cn(CHIP, CHIP_TONE.success)" data-testid="zrok-enabled">
-            <span class="size-1.5 rounded-full bg-success" aria-hidden="true" /> Enabled
+            <span class="size-1.5 rounded-full bg-success" aria-hidden="true" /> {{ $t("common.enabled") }}
           </span>
           <Button size="sm" variant="outline" :disabled="locked" data-action="disable" @click="emit('disable')">
             <Spinner v-if="busy === 'zrok'" class="size-4" />
-            Disable
+            {{ $t("common.disable") }}
           </Button>
         </div>
-        <p :class="HELP">Disabling releases this machine from your zrok account. Enable again with any account token.</p>
+        <p :class="HELP">{{ $t("share.zrok.disableHelp") }}</p>
       </template>
       <template v-else>
         <div class="flex items-center gap-2">
           <Input
             v-model="tokenInput"
             type="password"
-            placeholder="Paste your zrok account token"
-            aria-label="zrok account token"
+            :placeholder="$t('share.zrok.tokenPlaceholder')"
+            :aria-label="$t('share.zrok.tokenLabel')"
             :class="cn(FIELD, 'flex-1')"
             :disabled="locked"
             @keydown.enter="installed && enable()"
           />
           <Button size="sm" :disabled="locked || !installed || !tokenInput.trim()" data-action="enable" @click="enable">
             <Spinner v-if="busy === 'zrok'" class="size-4" />
-            Enable
+            {{ $t("common.enable") }}
           </Button>
         </div>
         <p :class="HELP">
-          zrok is enabled once per machine. Yerd runs zrok2 enable with this token in its own zrok environment,
-          separate from ~/.zrok2.
+          {{ $t("share.zrok.enableHelp") }}
         </p>
       </template>
     </section>

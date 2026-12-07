@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RefreshCw, Undo2, Wrench } from "lucide-vue-next";
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import DoctorInspector, { type DoctorInspectorState } from "@/components/doctor/DoctorInspector.vue";
 import DoctorList from "@/components/doctor/DoctorList.vue";
@@ -17,6 +18,7 @@ import { defaultSelection, findingGroups, hasActionable, permissionKey } from "@
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { copyWithToast } from "@/lib/toastActions";
 
+const { t } = useI18n();
 const toast = useToast();
 const { refresh: refreshStatus } = useDaemon();
 
@@ -80,11 +82,11 @@ async function loadDiagnoses(notify = false): Promise<void> {
     const ds = await diagnose();
     if (run !== diagRun) return;
     diagnoses.value = ds;
-    if (notify) toast.success("Health re-checked");
+    if (notify) toast.success(t("doctor.view.rechecked"));
   } catch (e) {
     if (run !== diagRun) return;
     diagError.value = true;
-    toast.error("Couldn't run diagnostics", (e as IpcError).message);
+    toast.error(t("doctor.view.diagnoseFailed"), (e as IpcError).message);
   } finally {
     if (run === diagRun) {
       diagLoading.value = false;
@@ -104,19 +106,19 @@ async function runFixes(): Promise<void> {
     const r = await doctorFix();
     const ok = r.performed.filter((p) => p.ok).length;
     toast.success(
-      "Ran safe fixes",
-      `${ok}/${r.performed.length} applied · ${r.manual.length} need manual action`,
+      t("doctor.view.fixesRan"),
+      t("doctor.view.fixesSummary", { ok, total: r.performed.length, manual: r.manual.length }),
     );
     await Promise.all([loadDiagnoses(), refreshStatus()]);
   } catch (e) {
-    toast.error("Fix run failed", (e as IpcError).message);
+    toast.error(t("doctor.view.fixesFailed"), (e as IpcError).message);
   } finally {
     fixing.value = false;
   }
 }
 
 async function copyRemedy(text: string): Promise<void> {
-  await copyWithToast(text, { title: "Copied to clipboard" });
+  await copyWithToast(text, { title: t("doctor.view.copied") });
 }
 
 onMounted(() => void loadDiagnoses());
@@ -125,14 +127,14 @@ onUnmounted(registerViewActions({ refresh: () => void recheck() }));
 
 <template>
   <div class="flex h-full min-h-0 flex-col">
-    <PageHeader title="Doctor" docs="/guide/diagnostics">
+    <PageHeader :title="$t('nav.doctor')" docs="/guide/diagnostics">
       <template #actions>
         <Button
           variant="outline"
           size="icon"
           class="size-8 shrink-0"
           :disabled="diagLoading"
-          aria-label="Re-check health"
+          :aria-label="$t('doctor.view.recheckHealth')"
           @click="recheck"
         >
           <Spinner v-if="diagLoading" class="size-4" />
@@ -141,7 +143,7 @@ onUnmounted(registerViewActions({ refresh: () => void recheck() }));
         <Button size="sm" :disabled="!actionable || fixing" @click="runFixes">
           <Spinner v-if="fixing" class="size-4" />
           <Wrench v-else />
-          Run safe fixes
+          {{ $t("doctor.view.runFixes") }}
         </Button>
       </template>
     </PageHeader>
@@ -177,8 +179,8 @@ onUnmounted(registerViewActions({ refresh: () => void recheck() }));
 
     <ConfirmDialog
       v-model:open="unelevateOpen"
-      :title="unelevateCopy?.title ?? 'Revert privilege'"
-      confirm-label="Revert"
+      :title="unelevateCopy?.title ?? $t('doctor.view.revertTitle')"
+      :confirm-label="$t('doctor.inspector.revert')"
       tone="primary"
       :icon="Undo2"
       @confirm="confirmUnelevate"

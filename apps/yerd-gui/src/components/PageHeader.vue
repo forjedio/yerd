@@ -61,13 +61,13 @@ function onDoubleClick(event: MouseEvent): void {
     <button
       v-if="openPalette"
       type="button"
-      aria-label="Search or run a command"
+      :aria-label="$t('pageHeader.searchLabel')"
       class="flex h-8 min-w-0 max-w-[420px] flex-1 items-center gap-2 rounded-[7px] border bg-muted px-2.5 text-[13px] text-faint transition-colors hover:text-muted-foreground"
       @click="openPalette()"
     >
       <Search class="size-3.5 shrink-0" />
       <span class="min-w-0 flex-1 truncate text-left">
-        Search sites, services, or run a command…
+        {{ $t("pageHeader.searchPlaceholder") }}
       </span>
       <kbd
         class="shrink-0 rounded border bg-background px-1.5 font-sans text-[11px] leading-[18px] text-muted-foreground"
@@ -76,7 +76,7 @@ function onDoubleClick(event: MouseEvent): void {
     </button>
     <div class="flex min-w-max flex-1 basis-0 items-center justify-end gap-2">
       <Button v-if="docs" variant="outline" size="sm" @click="openDocs">
-        Docs
+        {{ $t("pageHeader.docs") }}
         <ArrowUpRight class="opacity-70" />
       </Button>
       <slot name="actions" />

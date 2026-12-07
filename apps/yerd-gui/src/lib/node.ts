@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type {
   MajorLine,
   NodePreferenceRef,
@@ -5,7 +6,6 @@ import type {
   NodeSiteEntry,
   NodeSource,
 } from "@/ipc/types";
-import { plural } from "@/lib/utils";
 
 /**
  * Pure derivations for the Node screen: labels, release tags, used-by counts
@@ -35,7 +35,7 @@ export function usedByCounts(entries: NodeSiteEntry[] | null): Record<string, nu
 /** The USED BY cell: `1 site`, `N sites`, or a dash for none or unknown. */
 export function usedByLabel(count: number | undefined): string {
   if (!count) return "—";
-  return plural(count, "site", "sites");
+  return t("node.usedBy", { count }, count);
 }
 
 /** Which release-index chips a release gets. */
@@ -68,9 +68,9 @@ export function sourceLabel(source?: NodeSource): string {
     case "node-version":
       return ".node-version";
     case "site":
-      return "saved";
+      return t("node.source.saved");
     case "default":
-      return "default";
+      return t("node.source.default");
     default:
       return "";
   }
@@ -90,7 +90,7 @@ export interface OffDefaultSite {
 
 function unresolvedSource(e: NodeSiteEntry): string {
   if (e.project_file) return sourceLabel(e.project_file.kind);
-  return e.preference ? "saved" : "";
+  return e.preference ? t("node.source.saved") : "";
 }
 
 /**
@@ -120,7 +120,7 @@ export function offDefaultSites(
         site: e.site,
         domain,
         source: unresolvedSource(e),
-        chip: e.missing ? `Node ${e.missing} missing` : "Unresolved",
+        chip: e.missing ? t("node.missing", { version: e.missing }) : t("node.unresolved"),
         unresolved: true,
         title: e.error,
       });

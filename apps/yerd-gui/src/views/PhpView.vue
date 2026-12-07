@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Download, RefreshCw, Trash2, Undo2 } from "lucide-vue-next";
 
 import AddExtensionModal from "@/components/AddExtensionModal.vue";
@@ -36,6 +37,7 @@ import { comparePhpVersions } from "@/lib/phpVersion";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { joinWithAnd } from "@/lib/utils";
 
+const { t } = useI18n();
 const toast = useToast();
 const { report, refresh } = useDaemon();
 const operations = useOperations();
@@ -86,7 +88,7 @@ const {
 } = useResource("php-extensions", listPhpExtensions);
 
 watch(extError, (e) => {
-  if (e && !extData.value) toast.error("Couldn't load extensions", e.message);
+  if (e && !extData.value) toast.error(t("php.view.loadExtensionsFailed"), e.message);
 });
 
 const versions = computed<PhpVersion[]>(() =>
@@ -135,14 +137,14 @@ const dirtyNames = computed<string[]>(() => {
     .map(([v]) => v)
     .sort((a, b) => comparePhpVersions(b, a))
     .map((v) => `PHP ${v}`);
-  if (sharedDirty.value) names.push("Shared defaults");
+  if (sharedDirty.value) names.push(t("php.shared.title"));
   return names;
 });
 
 const discardOpen = ref(false);
 
 const discardBody = computed(() => {
-  return `Your edits to ${joinWithAnd(dirtyNames.value)} haven't been saved.`;
+  return t("php.view.discardBody", { names: joinWithAnd(dirtyNames.value) });
 });
 
 function select(key: PhpSelection): void {
@@ -195,11 +197,13 @@ function refreshUpdates(): Promise<void> {
       const r = await checkPhpUpdates();
       mutate(() => ({ ...r, updates: r.updates ?? [] }));
       toast.success(
-        "Update check complete",
-        r.updates?.length ? `${r.updates.length} update(s) available` : "All up to date",
+        t("php.view.updateCheckDone"),
+        r.updates?.length
+          ? t("php.banner.updates", { count: r.updates.length }, r.updates.length)
+          : t("php.view.allUpToDate"),
       );
     } catch (e) {
-      toast.error("Update check failed", (e as IpcError).message);
+      toast.error(t("php.view.updateCheckFailed"), (e as IpcError).message);
     }
   });
 }
@@ -209,9 +213,9 @@ function makeDefault(v: PhpVersion): Promise<void> {
     try {
       await setDefaultPhp(v);
       mutate((cur) => (cur ? { ...cur, default: v } : cur));
-      toast.success(`PHP ${v} is now the default`);
+      toast.success(t("php.view.nowDefault", { version: v }));
     } catch (e) {
-      toast.error("Couldn't set default", (e as IpcError).message);
+      toast.error(t("php.view.setDefaultFailed"), (e as IpcError).message);
     }
   });
 }
@@ -220,10 +224,10 @@ function doUpdate(v: PhpVersion | null): Promise<void> {
   return runBusy(v ? `update:${v}` : "update:all", async () => {
     try {
       await updatePhp(v);
-      toast.success(v ? `Updated PHP ${v}` : "Updated all PHP versions");
+      toast.success(v ? t("php.view.updated", { version: v }) : t("php.view.updatedAll"));
       await Promise.all([reloadPhp({ force: true }), refresh()]);
     } catch (e) {
-      toast.error("Update failed", (e as IpcError).message);
+      toast.error(t("php.view.updateFailed"), (e as IpcError).message);
     }
   });
 }
@@ -236,26 +240,26 @@ function doRestart(v: PhpVersion): Promise<void> {
   return runBusy(`restart:${v}`, async () => {
     try {
       await restartPhp(v);
-      toast.success(`Restarted PHP ${v}`);
+      toast.success(t("php.view.restarted", { version: v }));
       await refresh();
     } catch (e) {
-      toast.error(`Couldn't restart PHP ${v}`, (e as IpcError).message);
+      toast.error(t("php.view.restartFailed", { version: v }), (e as IpcError).message);
     }
   });
 }
 
 async function doRestartAll(): Promise<void> {
   if (!anyRunning.value) {
-    toast.info("No running pools to restart");
+    toast.info(t("php.view.noPoolsToRestart"));
     return;
   }
   await runBusy("restart:all", async () => {
     try {
       await restartAllPhp();
-      toast.success("Restarted all running pools");
+      toast.success(t("php.view.restartedAll"));
       await refresh();
     } catch (e) {
-      toast.error("Couldn't restart pools", (e as IpcError).message);
+      toast.error(t("php.view.restartAllFailed"), (e as IpcError).message);
     }
   });
 }
@@ -278,9 +282,9 @@ async function confirmUninstall(): Promise<void> {
   await runBusy(`uninstall:${v}`, async () => {
     try {
       await uninstallPhp(v);
-      toast.success(`Uninstalled PHP ${v}`);
+      toast.success(t("php.view.uninstalled", { version: v }));
     } catch (e) {
-      toast.error(`Couldn't uninstall PHP ${v}`, (e as IpcError).message);
+      toast.error(t("php.view.uninstallFailed", { version: v }), (e as IpcError).message);
     }
     await reloadPhp({ force: true });
   });
@@ -320,7 +324,7 @@ async function confirmInstall({ version: v, legacy }: InstallRequest): Promise<v
   installTarget.value = v;
   installPhase.value = "running";
   installError.value = "";
-  operations.begin({ id: opId, kind: "php-install", label: `Installing PHP ${v}` });
+  operations.begin({ id: opId, kind: "php-install", label: t("php.progress.installing", { version: v }) });
   installOpen.value = false;
   installProgressOpen.value = true;
   try {
@@ -333,12 +337,12 @@ async function confirmInstall({ version: v, legacy }: InstallRequest): Promise<v
       legacy,
     );
     installPhase.value = "done";
-    toast.success(`Installed PHP ${v}`);
+    toast.success(t("php.view.installed", { version: v }));
     await Promise.all([reloadPhp({ force: true }), refresh()]);
   } catch (e) {
     installPhase.value = "error";
     installError.value = (e as IpcError).message;
-    toast.error(`Install of PHP ${v} failed`, (e as IpcError).message);
+    toast.error(t("php.view.installFailed", { version: v }), (e as IpcError).message);
   } finally {
     operations.end(opId);
   }
@@ -359,12 +363,12 @@ onUnmounted(
         <Button variant="outline" size="sm" :disabled="busy.includes('refresh')" @click="refreshUpdates">
           <Spinner v-if="busy.includes('refresh')" class="size-4" />
           <RefreshCw v-else />
-          Check for updates
+          {{ $t("php.view.checkUpdates") }}
         </Button>
         <Button size="sm" :disabled="installing" data-testid="install-php" @click="openInstall">
           <Spinner v-if="installing" class="size-4" />
           <Download v-else />
-          Install PHP
+          {{ $t("php.install.title") }}
         </Button>
       </template>
     </PageHeader>
@@ -444,20 +448,19 @@ onUnmounted(
 
     <ConfirmDialog
       v-model:open="uninstallOpen"
-      :title="`Uninstall PHP ${uninstallTarget ?? ''}?`"
-      confirm-label="Uninstall"
+      :title="$t('php.view.uninstallTitle', { version: uninstallTarget ?? '' })"
+      :confirm-label="$t('common.uninstall')"
       tone="danger"
       :icon="Trash2"
       @confirm="confirmUninstall"
     >
-      Its pool stops and the build is deleted. Yerd won't uninstall a version a site still uses,
-      or the default while other versions are installed.
+      {{ $t("php.view.uninstallBody") }}
     </ConfirmDialog>
 
     <ConfirmDialog
       v-model:open="discardOpen"
-      title="Discard unsaved changes?"
-      confirm-label="Discard"
+:title="$t('php.view.discardTitle')"
+      :confirm-label="$t('php.view.discard')"
       tone="danger"
       :icon="Undo2"
       @confirm="confirmDiscard"

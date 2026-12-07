@@ -28,7 +28,9 @@ use std::process::{Command, ExitCode};
 use yerd_core::{php_xdebug, PhpVersion};
 use yerd_platform::{ActivePaths, Paths, PlatformDirs};
 
-use crate::shim::{cli_binary, cli_phprc, fail, resolve_default_php};
+use yerd_i18n::tr;
+
+use crate::shim::{cli_binary, cli_phprc, fail, lang, resolve_default_php};
 
 /// Which PHP a debug alias targets.
 enum DebugSpec {
@@ -70,7 +72,13 @@ fn parse_debug_name(name: &str) -> Option<DebugSpec> {
 fn run(spec: &DebugSpec, forward: &[OsString]) -> ExitCode {
     let dirs = match ActivePaths::new().resolve() {
         Ok(d) => d,
-        Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+        Err(e) => {
+            return fail(tr!(
+                lang(),
+                "cli-shims-dirs-unresolved",
+                error = e.to_string()
+            ))
+        }
     };
     let (php_bin, minor) = match resolve_target(&dirs, spec) {
         Ok(t) => t,
@@ -86,31 +94,35 @@ fn run(spec: &DebugSpec, forward: &[OsString]) -> ExitCode {
     crate::shim::apply_network_env(&mut cmd, &dirs);
     let err = cmd.exec();
     if err.kind() == std::io::ErrorKind::NotFound {
-        return fail(format!(
-            "PHP binary not found at {} ({err}) - reinstall with `yerd install php {minor}`",
-            php_bin.display()
+        return fail(tr!(
+            lang(),
+            "cli-shims-debug-php-binary-missing",
+            path = php_bin.display().to_string(),
+            error = err.to_string(),
+            version = minor
         ));
     }
-    fail(format!("failed to exec {}: {err}", php_bin.display()))
+    fail(tr!(
+        lang(),
+        "cli-shims-exec-failed",
+        path = php_bin.display().to_string(),
+        error = err.to_string()
+    ))
 }
 
 /// The error when Yerd's base CLI ini doesn't exist: the daemon writes it while
 /// starting, so a running daemon has to be restarted to rewrite it.
-const MISSING_CLI_INI: &str = "Yerd's CLI php.ini is missing. If Yerd is running, restart it \
-     (`yerd restart daemon`, or quit and reopen the app); if it isn't, start Yerd (open the \
-     app, or start its background service). Wait for it to finish starting, then retry";
+fn missing_cli_ini_message() -> String {
+    tr!(lang(), "cli-shims-debug-missing-cli-ini")
+}
 
 /// The error for a missing `xdebug.so`: whether one is published for `minor` on
 /// this host decides between "not built here" and "run `yerd xdebug on` once".
 fn missing_so_message(available: bool, minor: &str) -> String {
     if available {
-        format!(
-            "Xdebug isn't downloaded for PHP {minor} yet - run `yerd xdebug on {minor}` once. \
-             That also turns on web debugging and restarts that version's pool; run \
-             `yerd xdebug off {minor}` afterwards if you only want the CLI (the download is kept)"
-        )
+        tr!(lang(), "cli-shims-debug-not-downloaded", version = minor)
     } else {
-        format!("Xdebug isn't built for PHP {minor} on this platform")
+        tr!(lang(), "cli-shims-debug-not-built", version = minor)
     }
 }
 
@@ -132,34 +144,50 @@ fn prepare_debug_ini(dirs: &PlatformDirs, minor: &str) -> Result<PathBuf, String
         return Err(missing_so_message(available, minor));
     }
     if !dirs.data.join("php-cli.ini").is_file() {
-        return Err(MISSING_CLI_INI.to_owned());
+        return Err(missing_cli_ini_message());
     }
     let base = match cli_phprc(dirs, minor) {
-        Some(ini) => std::fs::read_to_string(&ini)
-            .map_err(|e| format!("cannot read Yerd's CLI php.ini {}: {e}", ini.display()))?,
+        Some(ini) => std::fs::read_to_string(&ini).map_err(|e| {
+            tr!(
+                lang(),
+                "cli-shims-debug-read-cli-ini-failed",
+                path = ini.display().to_string(),
+                error = e.to_string()
+            )
+        })?,
         None => String::new(),
     };
     if let Some(name) = registered_xdebug(dirs, minor, &base) {
-        return Err(format!(
-            "Xdebug is already loaded for PHP {minor} by a hand-registered extension - remove it \
-             with `yerd php ext remove {minor} {name}` or use plain `php`"
+        return Err(tr!(
+            lang(),
+            "cli-shims-debug-already-loaded-named",
+            version = minor,
+            name = name
         ));
     }
     if php_xdebug::ini_loads_xdebug(&base) {
-        return Err(format!(
-            "Xdebug is already loaded for PHP {minor} by a hand-registered extension - remove it \
-             with `yerd php ext remove {minor} <name>` (see `yerd php ext list`) or use plain `php`"
+        return Err(tr!(
+            lang(),
+            "cli-shims-debug-already-loaded",
+            version = minor
         ));
     }
     let Some(debug_ini) = php_xdebug::render_debug_ini(&base, &so) else {
-        return Err(format!(
-            "cannot load Xdebug: {} isn't safe to use as an ini value (it must be valid UTF-8 with no control characters) - move Yerd's data directory to a path without those",
-            so.display()
+        return Err(tr!(
+            lang(),
+            "cli-shims-debug-unsafe-ini-path",
+            path = so.display().to_string()
         ));
     };
     let debug_ini_path = ext_dir.join("debug.ini");
-    crate::cover_shim::atomic_write(&debug_ini_path, debug_ini.as_bytes())
-        .map_err(|e| format!("cannot write {}: {e}", debug_ini_path.display()))?;
+    crate::cover_shim::atomic_write(&debug_ini_path, debug_ini.as_bytes()).map_err(|e| {
+        tr!(
+            lang(),
+            "cli-shims-write-failed",
+            path = debug_ini_path.display().to_string(),
+            error = e.to_string()
+        )
+    })?;
     Ok(debug_ini_path)
 }
 
@@ -196,9 +224,10 @@ fn resolve_target(dirs: &PlatformDirs, spec: &DebugSpec) -> Result<(PathBuf, Str
     match spec {
         DebugSpec::Version(maj, min) => {
             if PhpVersion::new(*maj, *min).is_legacy() {
-                return Err(format!(
-                    "Xdebug is not built for legacy PHP {maj}.{min} (< 8.2). Use a supported PHP \
-                     version."
+                return Err(tr!(
+                    lang(),
+                    "cli-shims-debug-legacy",
+                    version = format!("{maj}.{min}")
                 ));
             }
             let minor = format!("{maj}.{min}");
@@ -206,8 +235,10 @@ fn resolve_target(dirs: &PlatformDirs, spec: &DebugSpec) -> Result<(PathBuf, Str
             if php.is_file() {
                 Ok((php, minor))
             } else {
-                Err(format!(
-                    "PHP {minor} is not installed - run `yerd install php {minor}`"
+                Err(tr!(
+                    lang(),
+                    "cli-shims-debug-php-not-installed",
+                    version = minor
                 ))
             }
         }

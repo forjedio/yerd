@@ -12,7 +12,7 @@ import {
   overrideCount,
   POOL_MAX_CHILDREN_KEY,
   SETTING_KEYS,
-  XDEBUG_DIRECTIVES_HINT,
+  xdebugDirectivesHint,
 } from "./phpSettings";
 
 describe("effectiveValue", () => {
@@ -172,9 +172,9 @@ describe("displayErrorsPick", () => {
   });
 });
 
-describe("XDEBUG_DIRECTIVES_HINT", () => {
+describe("xdebugDirectivesHint", () => {
   it("names the Xdebug section without pointing at a position", () => {
-    expect(XDEBUG_DIRECTIVES_HINT).toContain("the Xdebug section sets");
-    expect(XDEBUG_DIRECTIVES_HINT).not.toContain("above");
+    expect(xdebugDirectivesHint()).toContain("the Xdebug section sets");
+    expect(xdebugDirectivesHint()).not.toContain("above");
   });
 });

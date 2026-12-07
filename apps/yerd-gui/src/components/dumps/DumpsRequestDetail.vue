@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Search, X } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import DumpsEventCard from "@/components/dumps/DumpsEventCard.vue";
 import Button from "@/components/ui/Button.vue";
@@ -32,6 +33,8 @@ const props = defineProps<{
   closable?: boolean;
 }>();
 
+const { t } = useI18n();
+
 const category = defineModel<ChipKey>("category", { required: true });
 const query = defineModel<string>("query", { required: true });
 
@@ -48,9 +51,9 @@ const cards = computed(() => {
 });
 
 const emptyTitle = computed(() => {
-  if (query.value.trim()) return `No events match “${query.value.trim()}”`;
-  if (category.value === "all") return "Only the request summary was captured";
-  return `No ${chipLabel(category.value).toLowerCase()} in this request`;
+  if (query.value.trim()) return t("dumps.detail.noMatch", { query: query.value.trim() });
+  if (category.value === "all") return t("dumps.detail.summaryOnly");
+  return t("dumps.detail.emptyCategory", { category: chipLabel(category.value).toLowerCase() });
 });
 
 async function openFilter(): Promise<void> {
@@ -103,7 +106,7 @@ const CHIP =
             </h2>
           </div>
           <p class="mt-1.5 text-xs text-muted-foreground" data-testid="detail-meta">
-            <template v-if="!request.summary">No request summary · </template>{{ metaLine(request) }}
+            <template v-if="!request.summary">{{ $t("dumps.noSummary") }} · </template>{{ metaLine(request) }}
           </p>
         </div>
         <Button
@@ -111,8 +114,8 @@ const CHIP =
           variant="outline"
           size="icon"
           class="size-8 shrink-0"
-          aria-label="Close"
-          title="Close"
+          :aria-label="$t('common.close')"
+          :title="$t('common.close')"
           @click="emit('close')"
         >
           <X />
@@ -120,7 +123,7 @@ const CHIP =
       </div>
 
       <div class="mt-4 flex shrink-0 items-start gap-3">
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1" role="radiogroup" aria-label="Event category">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1" role="radiogroup" :aria-label="$t('dumps.detail.category')">
           <button
             v-for="chip in CATEGORY_CHIPS"
             :key="chip.key"
@@ -151,8 +154,8 @@ const CHIP =
             ref="filterInput"
             v-model="query"
             class="h-[30px] pl-8 pr-2.5 text-[13px]"
-            placeholder="Filter events…"
-            aria-label="Filter events"
+            :placeholder="$t('dumps.detail.filterPlaceholder')"
+            :aria-label="$t('dumps.detail.filter')"
             data-testid="event-filter"
             @keydown.esc.stop.prevent="closeFilter"
             @blur="onFilterBlur"
@@ -163,8 +166,8 @@ const CHIP =
           variant="outline"
           size="icon"
           class="size-[30px] shrink-0"
-          aria-label="Filter events"
-          title="Filter events"
+          :aria-label="$t('dumps.detail.filter')"
+          :title="$t('dumps.detail.filter')"
           @click="openFilter"
         >
           <Search class="!size-3.5" />
@@ -187,14 +190,14 @@ const CHIP =
             class="mt-1.5 text-[13px] font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             @click="onEmptyAction"
           >
-            {{ query.trim() ? "Clear filter" : "Show all events" }}
+            {{ query.trim() ? $t("dumps.clearFilter") : $t("dumps.detail.showAll") }}
           </button>
         </div>
       </TooltipProvider>
     </template>
 
     <p v-else class="flex flex-1 items-center justify-center text-[13px] text-faint">
-      Select a request to see its events.
+      {{ $t("dumps.detail.selectPrompt") }}
     </p>
   </div>
 </template>

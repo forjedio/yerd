@@ -14,7 +14,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use yerd_core::PhpVersion;
+use yerd_core::{Language, PhpVersion};
+use yerd_i18n::tr;
 use yerd_php::{
     current_os_arch, is_safe_member, listing_sig_url, listing_url, Artifact, BinaryKind,
     Downloader, PhpError,
@@ -29,6 +30,9 @@ const PROGRESS_STEP: u64 = 4 * 1024 * 1024;
 
 /// Byte counts are formatted as integer tenths-of-a-MB to avoid a float cast and
 /// its precision lint.
+///
+/// The line is a wire token, never localised: the GUI parses
+/// `Downloading <label>: <n> MB[ / <n> MB]` to draw its progress bar.
 pub(crate) fn emit_byte_progress(
     tx: &ProgressTx,
     label: &str,
@@ -59,10 +63,14 @@ pub(crate) fn emit_byte_progress(
 /// installer uses, so a job handler can hand its sender to either.
 pub type ProgressTx = tokio::sync::mpsc::UnboundedSender<String>;
 
-/// Emit one progress line if a sink is attached.
-fn note(progress: Option<&ProgressTx>, msg: impl Into<String>) {
-    if let Some(tx) = progress {
-        let _ = tx.send(msg.into());
+/// A progress sink paired with the language its lines render in.
+pub type Progress<'a> = (&'a ProgressTx, Language);
+
+/// Emit one progress line, rendered by `msg` in the sink's language, if a
+/// sink is attached.
+fn note(progress: Option<Progress<'_>>, msg: impl FnOnce(Language) -> String) {
+    if let Some((tx, lang)) = progress {
+        let _ = tx.send(msg(lang));
     }
 }
 
@@ -103,24 +111,34 @@ pub(crate) async fn fetch_verified_listing(
 /// is verified against (prod passes [`yerd_update::PHP_LISTING_PUBLIC_KEY`]).
 ///
 /// When `progress` is set, coarse phase + byte-count updates are streamed to it
-/// (the GUI's streamed install polls these); pass `None` for the silent path.
+/// in its language (the GUI's streamed install polls these); pass `None` for
+/// the silent path.
 pub async fn install(
     version: PhpVersion,
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     public_key: &str,
-    progress: Option<&ProgressTx>,
+    progress: Option<Progress<'_>>,
 ) -> Result<(), PhpError> {
     let (os, arch) = current_os_arch()?;
     let channel = yerd_php::Channel::of(version);
-    note(progress, format!("Resolving PHP {version}…"));
+    note(progress, |lang| {
+        tr!(
+            lang,
+            "daemon-php-install-resolving",
+            version = version.to_string()
+        )
+    });
     let listing = fetch_verified_listing(dl, public_key, channel).await?;
     let artifact = yerd_php::resolve_from_listing(&listing, version, os, arch, channel)?;
     tracing::info!(%version, patch = %artifact.full_version, revision = artifact.revision, "resolved PHP build; downloading");
-    note(
-        progress,
-        format!("Found PHP {} — downloading…", artifact.full_version),
-    );
+    note(progress, |lang| {
+        tr!(
+            lang,
+            "daemon-php-install-found",
+            version = artifact.full_version.as_str()
+        )
+    });
 
     let php_root = dirs.data.join("php");
     fs_ctx(std::fs::create_dir_all(&php_root), &php_root)?;
@@ -137,7 +155,7 @@ pub async fn install(
         return Err(e);
     }
 
-    note(progress, "Finalising install…");
+    note(progress, |lang| tr!(lang, "daemon-php-install-finalising"));
     let final_dir = php_root.join(&artifact.install_dir_name);
     if final_dir.exists() {
         if let Err(e) = std::fs::remove_dir_all(&final_dir) {
@@ -238,7 +256,7 @@ async fn stage(
     artifact: &Artifact,
     dl: &dyn Downloader,
     staging: &Path,
-    progress: Option<&ProgressTx>,
+    progress: Option<Progress<'_>>,
 ) -> Result<(), PhpError> {
     fetch_and_extract(
         dl,
@@ -318,12 +336,12 @@ async fn fetch_and_extract(
     expected_sha256: &str,
     kind: BinaryKind,
     staging: &Path,
-    progress: Option<&ProgressTx>,
+    progress: Option<Progress<'_>>,
     label: &str,
 ) -> Result<(), PhpError> {
     tracing::info!(%url, "downloading PHP binary");
     let bytes = match progress {
-        Some(tx) => {
+        Some((tx, _)) => {
             let last = AtomicU64::new(u64::MAX);
             let cb = |done: u64, total: Option<u64>| {
                 emit_byte_progress(tx, label, done, total, &last);
@@ -1070,6 +1088,61 @@ mod tests {
     }
 
     const KEY: &str = yerd_update::PHP_LISTING_PUBLIC_KEY;
+
+    /// A French install localises its phase lines but keeps the byte-progress
+    /// lines byte-identical English, since the GUI parses them.
+    #[tokio::test]
+    async fn french_progress_keeps_the_download_line_english() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        let cli = gzip_tar_single("php", b"CLI-BYTES", 0o755);
+        let fpm = gzip_tar_single("php-fpm", b"FPM-BYTES", 0o755);
+        let signed = signed_manifest_for("8.5.7", "8.5", 1, &cli, &fpm);
+        let dl = FakeDownloader {
+            manifest: signed.manifest.clone(),
+            minisig: signed.minisig.clone(),
+            cli,
+            fpm,
+        };
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        install(
+            PhpVersion::new(8, 5),
+            &dirs,
+            &dl,
+            &signed.public_key,
+            Some((&tx, Language::Fr)),
+        )
+        .await
+        .unwrap();
+        drop(tx);
+        let mut lines = Vec::new();
+        while let Some(line) = rx.recv().await {
+            lines.push(line);
+        }
+        assert_eq!(
+            lines.first().map(String::as_str),
+            Some("Recherche de PHP 8.5…")
+        );
+        assert!(
+            lines
+                .iter()
+                .filter(|l| l.contains(" MB"))
+                .all(|l| l.starts_with("Downloading ")),
+            "{lines:?}"
+        );
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("Finalisation de l'installation…")
+        );
+    }
+
+    #[test]
+    fn byte_progress_line_is_the_parsed_english_format() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let last = AtomicU64::new(u64::MAX);
+        emit_byte_progress(&tx, "FPM", 1024 * 1024, Some(2 * 1024 * 1024), &last);
+        assert_eq!(rx.try_recv().unwrap(), "Downloading FPM: 1.0 MB / 2.0 MB");
+    }
 
     #[tokio::test]
     async fn install_lays_down_both_binaries_executable() {

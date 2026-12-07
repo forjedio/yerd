@@ -1,0 +1,44 @@
+//! Non-English CLI output. A separate test binary, so setting the process-wide
+//! language cell here can never race the English assertions elsewhere.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use yerd_core::Language;
+
+#[test]
+fn language_messages_follow_the_cell_and_the_new_language() {
+    yerd::i18n::init(Language::Fr);
+    assert_eq!(yerd::i18n::lang(), Language::Fr);
+    assert_eq!(yerd::language_current_message(), "Langue : Français (fr)");
+    assert_eq!(
+        yerd::language_set_message(Language::Es),
+        "Idioma cambiado a Español (es)."
+    );
+    assert_eq!(
+        yerd::language_set_message(Language::En),
+        "Language set to English (en)."
+    );
+    let down = yerd::ClientError::DaemonUnreachable("/tmp/yerd.sock: refused".into());
+    yerd::i18n::init(Language::Fr);
+    assert_eq!(
+        down.user_message(),
+        "le démon n'est pas en cours d'exécution : démarrez `yerdd` (/tmp/yerd.sock: refused)"
+    );
+    assert_eq!(
+        down.to_string(),
+        "daemon not running — start `yerdd` (/tmp/yerd.sock: refused)"
+    );
+    yerd::i18n::init(Language::Es);
+    assert_eq!(
+        down.user_message(),
+        "el demonio no está en ejecución: inicia `yerdd` (/tmp/yerd.sock: refused)"
+    );
+    yerd::i18n::init(Language::En);
+    assert_eq!(yerd::language_current_message(), "Language: English (en)");
+    assert_eq!(down.user_message(), down.to_string());
+}

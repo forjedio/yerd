@@ -18,6 +18,7 @@
 //! Network failure is tolerated: the periodic poll leaves the cache untouched,
 //! and `CheckUpdate` falls back to the cache with [`UpdateSource::Cached`].
 
+use yerd_i18n::tr;
 use yerd_ipc::{Response, StagedArtifact, UpdateSource};
 use yerd_php::Downloader;
 use yerd_platform::pure::install_receipt::{InstallMode, ReceiptError};
@@ -373,6 +374,7 @@ pub async fn check_update(
 /// `install_mode` (production passes [`yerd_platform::install_mode::detect`]) picks the headless tarball
 /// over the compiled package format; it is injected so tests don't depend on the
 /// test binary's directory. An `Err` refuses before anything is fetched.
+#[allow(clippy::too_many_lines)]
 pub async fn stage_update(
     channel_override: Option<yerd_ipc::Channel>,
     state: &DaemonState,
@@ -380,9 +382,16 @@ pub async fn stage_update(
     public_key: &str,
     install_mode: Result<InstallMode, ReceiptError>,
 ) -> Response {
+    let lang = state.lang();
     let mode = match install_mode {
         Ok(m) => m,
-        Err(e) => return internal(format!("cannot determine the install mode: {e}")),
+        Err(e) => {
+            return internal(tr!(
+                lang,
+                "daemon-update-install-mode-unknown",
+                error = e.to_string()
+            ))
+        }
     };
     let current = current_version();
     let channel = match channel_override {
@@ -391,14 +400,14 @@ pub async fn stage_update(
     };
 
     let Some(releases) = fetch_releases(dl, public_key).await else {
-        return internal("could not fetch releases (offline or rate-limited)".to_owned());
+        return internal(tr!(lang, "daemon-update-fetch-failed"));
     };
     let decision = select_target(&releases, channel, &current);
     let Some(target_ver) = decision.target.clone() else {
-        return internal("already up to date — nothing to stage".to_owned());
+        return internal(tr!(lang, "daemon-update-up-to-date"));
     };
     let Some(target_rel) = releases.iter().find(|r| r.version == target_ver) else {
-        return internal("internal: resolved target release vanished".to_owned());
+        return internal(tr!(lang, "daemon-update-target-vanished"));
     };
     let sel = match select_asset(
         target_rel,
@@ -406,44 +415,92 @@ pub async fn stage_update(
         PkgFormat::resolve(mode == InstallMode::Headless, PkgFormat::current()),
     ) {
         Ok(s) => s,
-        Err(e) => return internal(format!("no installable artifact: {e}")),
+        Err(e) => {
+            return internal(tr!(
+                lang,
+                "daemon-update-no-artifact",
+                error = e.to_string()
+            ))
+        }
     };
 
     let artifact = match dl.download(&sel.artifact.url).await {
         Ok(b) => b,
-        Err(e) => return internal(format!("artifact download failed: {e}")),
+        Err(e) => {
+            return internal(tr!(
+                lang,
+                "daemon-update-artifact-download-failed",
+                error = e.to_string()
+            ))
+        }
     };
     let sig = match dl.download(&sel.signature.url).await {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-        Err(e) => return internal(format!("signature download failed: {e}")),
+        Err(e) => {
+            return internal(tr!(
+                lang,
+                "daemon-update-signature-download-failed",
+                error = e.to_string()
+            ))
+        }
     };
     let sums = match dl.download(&sel.checksums.url).await {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-        Err(e) => return internal(format!("checksums download failed: {e}")),
+        Err(e) => {
+            return internal(tr!(
+                lang,
+                "daemon-update-checksums-download-failed",
+                error = e.to_string()
+            ))
+        }
     };
 
     if let Err(e) = verify_sha256(&artifact, &sums, &sel.artifact.name) {
-        return internal(format!("checksum verification failed: {e}"));
+        return internal(tr!(
+            lang,
+            "daemon-update-checksum-failed",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = verify_minisign(public_key, &sig, &artifact) {
-        return internal(format!("signature verification failed: {e}"));
+        return internal(tr!(
+            lang,
+            "daemon-update-signature-failed",
+            error = e.to_string()
+        ));
     }
 
     if !is_safe_filename(&sel.artifact.name) {
-        return internal(format!("unsafe asset filename: {:?}", sel.artifact.name));
+        return internal(tr!(
+            lang,
+            "daemon-update-unsafe-filename",
+            name = format!("{:?}", sel.artifact.name)
+        ));
     }
 
     let dir = state.dirs.cache.join("update");
     if let Err(e) = tokio::fs::create_dir_all(&dir).await {
-        return internal(format!("could not create staging dir: {e}"));
+        return internal(tr!(
+            lang,
+            "daemon-update-staging-dir-failed",
+            error = e.to_string()
+        ));
     }
     let path = dir.join(&sel.artifact.name);
     if let Err(e) = tokio::fs::write(&path, &artifact).await {
-        return internal(format!("could not write staged artifact: {e}"));
+        return internal(tr!(
+            lang,
+            "daemon-update-write-artifact-failed",
+            error = e.to_string()
+        ));
     }
     let sig_path = dir.join(format!("{}.minisig", sel.artifact.name));
     if let Err(e) = tokio::fs::write(&sig_path, sig.as_bytes()).await {
-        return internal(format!("could not write staged signature: {e}"));
+        return internal(tr!(
+            lang,
+            "daemon-update-write-signature-failed",
+            error = e.to_string()
+        ));
     }
 
     let kind = match sel.kind {
@@ -475,10 +532,18 @@ pub async fn set_update_channel(channel: yerd_ipc::Channel, state: &DaemonState)
     let mut new = cfg_guard.clone();
     new.update_channel.clone_from(&value);
     if let Err(e) = new.validate() {
-        return internal(format!("config validation failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-update-config-invalid",
+            error = e.to_string()
+        ));
     }
     if let Err(e) = new.save(&state.config_path) {
-        return internal(format!("config save failed: {e}"));
+        return internal(tr!(
+            state.lang(),
+            "daemon-update-config-save-failed",
+            error = e.to_string()
+        ));
     }
     *cfg_guard = new;
     tracing::info!(channel = %value, "set update channel");

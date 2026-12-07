@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Download, Ellipsis, Plug, Plus, Search, Trash2, Upload } from "lucide-vue-next";
 
 import { CONFIRM_BTN, FIELD, ROW } from "@/components/services/styles";
@@ -28,7 +29,7 @@ import type { ServiceStatus } from "@/ipc/types";
 import { databaseExportFilename } from "@/lib/databaseFilename";
 import {
   databasesFooter,
-  DB_NAME_HINT,
+  dbNameHint,
   fileName,
   groupDatabases,
   isValidDbName,
@@ -62,6 +63,7 @@ const emit = defineEmits<{
 
 const layerOpen = defineModel<boolean>("layerOpen", { default: false });
 
+const { t } = useI18n();
 const toast = useToast();
 
 const filter = ref("");
@@ -137,11 +139,11 @@ async function doCreateDb(): Promise<void> {
   busy.value = true;
   try {
     await createDatabase(props.service.service, name);
-    toast.success(`Created database ${name}`);
+    toast.success(t("services.databases.created", { name }));
     cancelCreate();
     emit("changed");
   } catch (e) {
-    toast.error("Couldn't create database", (e as IpcError).message);
+    toast.error(t("services.databases.createFailed"), (e as IpcError).message);
   } finally {
     busy.value = false;
   }
@@ -162,10 +164,10 @@ async function doDropDb(name: string): Promise<void> {
   confirm.value = null;
   try {
     await dropDatabase(props.service.service, name);
-    toast.success(`Dropped database ${name}`);
+    toast.success(t("services.databases.dropped", { name }));
     emit("changed");
   } catch (e) {
-    toast.error("Couldn't drop database", (e as IpcError).message);
+    toast.error(t("services.databases.dropFailed"), (e as IpcError).message);
   } finally {
     busy.value = false;
   }
@@ -177,9 +179,9 @@ async function doBackupDb(name: string): Promise<void> {
   busy.value = true;
   try {
     await backupDatabase(props.service.service, name, path);
-    toast.success(`Backed up ${name}`, `Saved to ${path}`);
+    toast.success(t("services.databases.backedUp", { name }), t("services.databases.savedTo", { path }));
   } catch (e) {
-    toast.error("Couldn't back up database", (e as IpcError).message);
+    toast.error(t("services.databases.backupFailed"), (e as IpcError).message);
   } finally {
     busy.value = false;
   }
@@ -199,10 +201,10 @@ async function doRestoreDb(): Promise<void> {
   confirm.value = null;
   try {
     await restoreDatabase(props.service.service, pending.name, pending.path);
-    toast.success(`Restored ${pending.name}`);
+    toast.success(t("services.databases.restored", { name: pending.name }));
     emit("changed");
   } catch (e) {
-    toast.error("Couldn't restore database", (e as IpcError).message);
+    toast.error(t("services.databases.restoreFailed"), (e as IpcError).message);
   } finally {
     busy.value = false;
   }
@@ -224,7 +226,7 @@ function cancelConfirm(): void {
 <template>
   <section :class="cn(CARD, 'flex min-w-0 flex-col')" data-testid="databases-card">
     <header class="flex h-[54px] shrink-0 items-center gap-2 px-4">
-      <h3 class="text-sm font-semibold">Databases</h3>
+      <h3 class="text-sm font-semibold">{{ $t("services.groups.databases") }}</h3>
       <span
         v-if="names"
         class="inline-flex h-[18px] items-center rounded bg-muted px-1.5 font-mono text-[11px] text-muted-foreground"
@@ -238,7 +240,7 @@ function cancelConfirm(): void {
         :disabled="!running || busy"
         @click="openCreate"
       >
-        <Plus class="size-3.5" aria-hidden="true" /> New database
+        <Plus class="size-3.5" aria-hidden="true" /> {{ $t("services.databases.new") }}
       </button>
     </header>
 
@@ -249,24 +251,24 @@ function cancelConfirm(): void {
           v-model="newName"
           :class="cn(FIELD, 'min-w-0 flex-1')"
           placeholder="my_app"
-          aria-label="New database name"
+          :aria-label="$t('services.databases.newName')"
           spellcheck="false"
           autocomplete="off"
           :disabled="busy"
           @keydown.enter="doCreateDb"
         />
-        <Button variant="ghost" size="sm" :disabled="busy" @click="cancelCreate">Cancel</Button>
+        <Button variant="ghost" size="sm" :disabled="busy" @click="cancelCreate">{{ $t("common.cancel") }}</Button>
         <Button size="sm" :disabled="!isValidDbName(trimmedName) || busy" @click="doCreateDb">
           <Spinner v-if="busy" class="size-4" />
-          Create
+          {{ $t("services.databases.create") }}
         </Button>
       </div>
-      <p v-if="nameInvalid" class="mt-1.5 text-xs text-destructive">{{ DB_NAME_HINT }}</p>
+      <p v-if="nameInvalid" class="mt-1.5 text-xs text-destructive">{{ dbNameHint() }}</p>
     </div>
 
     <template v-if="!running">
       <p class="border-t px-4 py-6 text-center text-[13px] text-muted-foreground">
-        Start {{ service.display_name }} to see its databases.
+        {{ $t("services.databases.startToSee", { name: service.display_name }) }}
       </p>
     </template>
 
@@ -280,16 +282,16 @@ function cancelConfirm(): void {
           <input
             v-model="filter"
             :class="cn(FIELD, 'w-full pl-8 font-sans')"
-            placeholder="Filter databases"
-            aria-label="Filter databases"
+            :placeholder="$t('services.databases.filter')"
+            :aria-label="$t('services.databases.filter')"
             spellcheck="false"
             autocomplete="off"
             @keydown.esc="clearFilter"
           />
         </div>
         <label class="flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 text-xs text-muted-foreground">
-          <Switch v-model="hideCopies" aria-label="Hide test copies" class="scale-90" />
-          Hide test copies
+          <Switch v-model="hideCopies" :aria-label="$t('services.databases.hideCopies')" class="scale-90" />
+          {{ $t("services.databases.hideCopies") }}
         </label>
       </div>
 
@@ -300,13 +302,13 @@ function cancelConfirm(): void {
         {{ error }}
       </p>
       <p v-else-if="!all.length" class="border-t px-4 py-6 text-center text-[13px] text-muted-foreground">
-        No databases yet.
+        {{ $t("services.connect.noDatabases") }}
       </p>
       <p
         v-else-if="!grouped.rows.length"
         class="border-t px-4 py-6 text-center text-[13px] text-muted-foreground"
       >
-        No databases match "{{ filter.trim() }}".
+        {{ $t("services.databases.noMatch", { filter: filter.trim() }) }}
       </p>
       <ul v-else class="max-h-[470px] overflow-y-auto border-t py-1" data-testid="databases-list">
         <li v-for="row in grouped.rows" :key="row.name" :data-db="row.name">
@@ -317,7 +319,9 @@ function cancelConfirm(): void {
             @keydown.esc.stop="cancelConfirm"
           >
             <span class="min-w-0 flex-1 text-xs text-destructive">
-              Delete <span class="font-mono">{{ row.name }}</span>? This can't be undone.
+              <i18n-t scope="global" keypath="services.databases.confirmDrop" tag="span">
+                <template #name><span class="font-mono">{{ row.name }}</span></template>
+              </i18n-t>
             </span>
             <button
               :ref="setCancelButton"
@@ -325,7 +329,7 @@ function cancelConfirm(): void {
               :class="cn(CONFIRM_BTN, 'text-muted-foreground hover:bg-accent hover:text-foreground')"
               @click="cancelConfirm"
             >
-              Cancel
+              {{ $t("common.cancel") }}
             </button>
             <button
               type="button"
@@ -333,7 +337,7 @@ function cancelConfirm(): void {
               :disabled="busy"
               @click="doDropDb(row.name)"
             >
-              Delete
+              {{ $t("common.delete") }}
             </button>
           </div>
           <div
@@ -343,8 +347,10 @@ function cancelConfirm(): void {
             @keydown.esc.stop="cancelConfirm"
           >
             <span class="min-w-0 flex-1 truncate text-xs text-warning" :title="confirm.path">
-              Overwrite <span class="font-mono">{{ row.name }}</span> with
-              <span class="font-mono">{{ fileName(confirm.path ?? "") }}</span>?
+              <i18n-t scope="global" keypath="services.databases.confirmRestore" tag="span">
+                <template #name><span class="font-mono">{{ row.name }}</span></template>
+                <template #file><span class="font-mono">{{ fileName(confirm.path ?? "") }}</span></template>
+              </i18n-t>
             </span>
             <button
               :ref="setCancelButton"
@@ -352,7 +358,7 @@ function cancelConfirm(): void {
               :class="cn(CONFIRM_BTN, 'text-muted-foreground hover:bg-accent hover:text-foreground')"
               @click="cancelConfirm"
             >
-              Cancel
+              {{ $t("common.cancel") }}
             </button>
             <button
               type="button"
@@ -360,7 +366,7 @@ function cancelConfirm(): void {
               :disabled="busy"
               @click="doRestoreDb"
             >
-              Restore
+              {{ $t("services.databases.restore") }}
             </button>
           </div>
           <div
@@ -371,33 +377,33 @@ function cancelConfirm(): void {
             <span
               v-if="row.copies"
               :class="cn('shrink-0 text-[11px]', row.name === connectDb ? 'text-brand' : 'text-faint')"
-              :title="`${row.copies} parallel test cop${row.copies === 1 ? 'y' : 'ies'} hidden`"
+              :title="$t('services.databases.copiesTitle', { count: row.copies }, row.copies)"
             >
-              + {{ row.copies }} test
+              {{ $t("services.databases.copiesBadge", { count: row.copies }) }}
             </span>
             <DropdownMenu v-model:open="menuOpen[row.name]" @vue:before-unmount="forgetMenu(row.name)">
               <DropdownMenuTrigger as-child>
                 <button
                   type="button"
                   class="flex size-6 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  :aria-label="`Actions for ${row.name}`"
+                  :aria-label="$t('services.databases.actionsFor', { name: row.name })"
                 >
                   <Ellipsis class="size-4" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-[220px]">
                 <DropdownMenuItem :disabled="busy" data-action="backup" @select="doBackupDb(row.name)">
-                  <Download class="size-4" /> Back up to file…
+                  <Download class="size-4" /> {{ $t("services.databases.backup") }}
                 </DropdownMenuItem>
                 <DropdownMenuItem :disabled="busy" data-action="restore" @select="startRestoreDb(row.name)">
-                  <Upload class="size-4" /> Restore from file…
+                  <Upload class="size-4" /> {{ $t("services.databases.restoreFrom") }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   :disabled="busy"
                   data-action="use"
                   @select="emit('useInConnect', row.name)"
                 >
-                  <Plug class="size-4" /> Use in Connect
+                  <Plug class="size-4" /> {{ $t("services.databases.useInConnect") }}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -406,7 +412,7 @@ function cancelConfirm(): void {
                   data-action="drop"
                   @select="askDrop(row.name)"
                 >
-                  <Trash2 class="size-4" /> Delete database
+                  <Trash2 class="size-4" /> {{ $t("services.databases.delete") }}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

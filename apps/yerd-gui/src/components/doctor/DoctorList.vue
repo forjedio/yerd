@@ -84,9 +84,9 @@ function rowClass(selected: boolean): string {
       </section>
     </template>
 
-    <section v-if="items.length" role="group" aria-label="System permissions" data-group="permissions">
+    <section v-if="items.length" role="group" :aria-label="$t('doctor.list.permissions')" data-group="permissions">
       <div class="flex items-end justify-between">
-        <p :class="LIST_LABEL">System permissions</p>
+        <p :class="LIST_LABEL">{{ $t("doctor.list.permissions") }}</p>
         <Button
           v-if="canFixAll"
           variant="ghost"
@@ -98,7 +98,7 @@ function rowClass(selected: boolean): string {
         >
           <Spinner v-if="busy === 'elevate:all'" class="size-3.5" />
           <Wrench v-else class="size-3.5" />
-          Fix all
+          {{ $t("doctor.list.fixAll") }}
         </Button>
       </div>
       <div class="flex flex-col gap-1">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, Copy, TriangleAlert } from "lucide-vue-next";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import type { DaemonDiagnostics } from "@/ipc/types";
@@ -10,6 +11,7 @@ import { copyWithToast } from "@/lib/toastActions";
 // host-computed `hints` (the actionable verdict), then an expandable raw section
 // (service-manager status + log tail) for support, plus a Copy button.
 const props = defineProps<{ diagnostics: DaemonDiagnostics }>();
+const { t } = useI18n();
 
 const hasRaw = computed(
   () =>
@@ -51,8 +53,8 @@ function asText(): string {
 
 async function copy(): Promise<void> {
   await copyWithToast(asText(), {
-    title: "Copied diagnostics",
-    detail: "Paste this when reporting the problem.",
+    title: t("daemon.diagnostics.copiedTitle"),
+    detail: t("daemon.diagnostics.copiedDetail"),
   });
 }
 </script>
@@ -61,7 +63,7 @@ async function copy(): Promise<void> {
   <div class="rounded-[10px] border border-destructive/40 bg-destructive/5 p-4 text-[13px]">
     <div class="flex items-center gap-2">
       <TriangleAlert class="size-4 shrink-0 text-destructive" aria-hidden="true" />
-      <p class="font-semibold">The daemon didn't come up</p>
+      <p class="font-semibold">{{ $t("daemon.diagnostics.title") }}</p>
     </div>
 
     <ul
@@ -71,8 +73,7 @@ async function copy(): Promise<void> {
       <li v-for="(hint, i) in diagnostics.hints" :key="i">{{ hint }}</li>
     </ul>
     <p v-else class="mt-2 text-muted-foreground">
-      We couldn't determine the cause automatically. Open the details below
-      and copy them when reporting the problem.
+      {{ $t("daemon.diagnostics.noHints") }}
     </p>
 
     <div
@@ -83,12 +84,12 @@ async function copy(): Promise<void> {
       <p v-for="(line, i) in excerpt" :key="i" class="truncate text-destructive" :title="line">
         {{ line }}
       </p>
-      <p class="mt-0.5 truncate text-faint">Spawn log</p>
+      <p class="mt-0.5 truncate text-faint">{{ $t("daemon.diagnostics.spawnLog") }}</p>
     </div>
 
     <div class="mt-3 flow-root">
       <Button variant="outline" size="sm" class="float-left mr-2" @click="copy">
-        <Copy /> Copy diagnostics
+        <Copy /> {{ $t("daemon.diagnostics.copy") }}
       </Button>
 
       <details v-if="hasRaw" class="group">
@@ -98,7 +99,7 @@ async function copy(): Promise<void> {
           <span
             class="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
           >
-            Show technical details
+            {{ $t("daemon.diagnostics.showDetails") }}
             <ChevronDown
               class="size-3.5 transition-transform group-open:rotate-180"
               aria-hidden="true"
@@ -107,28 +108,28 @@ async function copy(): Promise<void> {
         </summary>
         <div class="clear-left space-y-3 pt-3">
           <div v-if="diagnostics.serviceStatus">
-            <p class="text-xs font-medium text-muted-foreground">Service status</p>
+            <p class="text-xs font-medium text-muted-foreground">{{ $t("daemon.diagnostics.serviceStatus") }}</p>
             <pre
               class="mt-1 max-h-40 overflow-auto rounded-md bg-card p-2 font-mono text-xs dark:bg-background"
             >{{ diagnostics.serviceStatus }}</pre>
           </div>
           <div v-if="diagnostics.logTail.length">
             <p class="text-xs font-medium text-muted-foreground">
-              Daemon log - {{ diagnostics.logPath }}
+              {{ $t("daemon.diagnostics.daemonLog", { path: diagnostics.logPath }) }}
             </p>
             <pre
               class="mt-1 max-h-40 overflow-auto rounded-md bg-card p-2 font-mono text-xs dark:bg-background"
             >{{ diagnostics.logTail.join("\n") }}</pre>
           </div>
           <div v-if="diagnostics.spawnLogTail.length">
-            <p class="text-xs font-medium text-muted-foreground">Spawn log</p>
+            <p class="text-xs font-medium text-muted-foreground">{{ $t("daemon.diagnostics.spawnLog") }}</p>
             <pre
               class="mt-1 max-h-40 overflow-auto rounded-md bg-card p-2 font-mono text-xs dark:bg-background"
             >{{ diagnostics.spawnLogTail.join("\n") }}</pre>
           </div>
           <div v-if="diagnostics.repairLogTail.length">
             <p class="text-xs font-medium text-muted-foreground">
-              Daemon re-registration log
+              {{ $t("daemon.diagnostics.repairLog") }}
             </p>
             <pre
               class="mt-1 max-h-40 overflow-auto rounded-md bg-card p-2 font-mono text-xs dark:bg-background"

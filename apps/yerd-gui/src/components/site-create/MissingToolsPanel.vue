@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronRight, CircleCheck, Wrench } from "lucide-vue-next";
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
@@ -17,14 +18,22 @@ const props = defineProps<{
   prereqs: ToolPrereqs;
 }>();
 
-const COUNT_WORDS = ["no", "one", "two", "three", "four"];
+const { t } = useI18n();
+
+const countWords = computed(() => [
+  t("siteCreate.tools.count0"),
+  t("siteCreate.tools.count1"),
+  t("siteCreate.tools.count2"),
+  t("siteCreate.tools.count3"),
+  t("siteCreate.tools.count4"),
+]);
 
 const missing = computed(() => props.model.prereqRows.filter((r) => !r.ok).length);
 
 const title = computed(() => {
   const n = missing.value;
-  const count = COUNT_WORDS[n] ?? String(n);
-  return `${props.model.label} needs ${count} more ${n === 1 ? "tool" : "tools"}`;
+  const count = countWords.value[n] ?? String(n);
+  return t("siteCreate.tools.needs", { label: props.model.label, count }, n);
 });
 
 /** A fresh rustup install edits shell profiles itself, so the usual promise doesn't hold for it. */
@@ -49,11 +58,10 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
       <div class="min-w-0 pt-0.5">
         <p class="text-[15px] font-semibold">{{ title }}</p>
         <p v-if="installsRustup" class="mt-1 text-[13px] text-muted-foreground" data-testid="ns-rustup-note">
-          Yerd installs them for you, once. rustup installs Rust into ~/.cargo and adds it to your
-          shell profile.
+          {{ $t("siteCreate.tools.rustupNote") }}
         </p>
         <p v-else class="mt-1 text-[13px] text-muted-foreground">
-          Yerd installs them for you, once. Nothing is added to your shell profile.
+          {{ $t("siteCreate.tools.plainNote") }}
         </p>
         <p class="mt-1 text-xs text-faint">{{ model.prereqSummary }}</p>
       </div>
@@ -71,15 +79,15 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
           <p class="text-[11px] text-faint">{{ row.sub }}</p>
         </div>
         <span v-if="row.ok" class="flex shrink-0 items-center gap-1.5 text-xs font-medium text-success">
-          <CircleCheck class="size-3.5" /> {{ row.okLabel ?? "Installed" }}
+          <CircleCheck class="size-3.5" /> {{ row.okLabel ?? $t("siteCreate.tools.installed") }}
         </span>
         <span
           v-else-if="prereqs.installingTool === row.id"
           class="flex shrink-0 items-center gap-1.5 text-xs text-brand"
         >
-          <Spinner class="size-3.5" /> {{ row.busyLabel ?? "Installing" }}
+          <Spinner class="size-3.5" /> {{ row.busyLabel ?? $t("siteCreate.tools.installing") }}
         </span>
-        <span v-else-if="prereqs.installingAll" class="shrink-0 text-xs text-faint">Queued</span>
+        <span v-else-if="prereqs.installingAll" class="shrink-0 text-xs text-faint">{{ $t("siteCreate.tools.queued") }}</span>
         <Button
           v-else
           size="sm"
@@ -88,7 +96,7 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
           :title="row.blockedReason ?? ''"
           @click="row.install()"
         >
-          {{ row.actionLabel ?? "Install" }}
+          {{ row.actionLabel ?? $t("common.install") }}
         </Button>
       </div>
     </div>
@@ -100,7 +108,7 @@ const logBox = useAutoScroll(() => props.prereqs.installLog.length);
         @click="showLog = !showLog"
       >
         <component :is="showLog ? ChevronDown : ChevronRight" class="size-3.5" />
-        {{ showLog ? "Hide install log" : "Show install log" }}
+        {{ showLog ? $t("siteCreate.tools.hideLog") : $t("siteCreate.tools.showLog") }}
       </button>
       <pre
         v-if="showLog"

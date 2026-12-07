@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Plus, Route, Trash2 } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -15,6 +16,7 @@ const props = defineProps<{
   site: SiteEntry;
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 
 /** This panel owns its own data end to end. Routing rules are not part of
@@ -38,7 +40,7 @@ const siteRules = computed(() =>
 const prefixError = computed(() => {
   const v = newPrefix.value.trim();
   if (v === "") return null;
-  return v.startsWith("/") ? null : "A prefix must begin with '/'.";
+  return v.startsWith("/") ? null : t("siteRoutes.prefixError");
 });
 
 const canAdd = computed(
@@ -63,7 +65,7 @@ async function reload(): Promise<void> {
     rules.value = next;
   } catch (e) {
     if (id !== reloadId) return;
-    toast.error("Could not load routing rules", (e as IpcError).message);
+    toast.error(t("siteRoutes.loadFailed"), (e as IpcError).message);
   } finally {
     if (id === reloadId) loading.value = false;
   }
@@ -92,7 +94,7 @@ async function run(key: string, fn: () => Promise<void>, ok: string): Promise<vo
     toast.success(ok);
     await reload();
   } catch (e) {
-    toast.error("Routing change failed", (e as IpcError).message);
+    toast.error(t("siteRoutes.changeFailed"), (e as IpcError).message);
   } finally {
     busy.value = null;
   }
@@ -109,12 +111,12 @@ function add(): void {
       newPrefix.value = "";
       newTarget.value = "";
     },
-    `Added ${prefix} → ${target}`,
+    t("siteRoutes.added", { prefix, target }),
   );
 }
 
 function remove(prefix: string): void {
-  void run(`remove:${prefix}`, () => removeRouteRule(props.site.name, prefix), `Removed ${prefix}`);
+  void run(`remove:${prefix}`, () => removeRouteRule(props.site.name, prefix), t("siteRoutes.removed", { prefix }));
 }
 </script>
 
@@ -140,8 +142,8 @@ function remove(prefix: string): void {
             variant="ghost"
             size="icon"
             :disabled="busy !== null"
-            :title="`Remove ${r.prefix}`"
-            :aria-label="`Remove route ${r.prefix}`"
+            :title="$t('siteRoutes.removeTitle', { prefix: r.prefix })"
+            :aria-label="$t('siteRoutes.removeLabel', { prefix: r.prefix })"
             @click="remove(r.prefix)"
           >
             <Trash2 class="size-4" />
@@ -150,16 +152,16 @@ function remove(prefix: string): void {
       </li>
     </ul>
 
-    <EmptyState v-else :icon="Route" title="No custom routing rules for this site." />
+    <EmptyState v-else :icon="Route" :title="$t('siteRoutes.empty')" />
 
     <div>
-      <label for="add-route-prefix" class="text-sm font-medium">Add a custom rule</label>
+      <label for="add-route-prefix" class="text-sm font-medium">{{ $t("siteRoutes.addHeading") }}</label>
       <div class="mt-2 flex gap-2">
         <Input
           id="add-route-prefix"
           v-model="newPrefix"
           placeholder="/api"
-          aria-label="Route prefix"
+          :aria-label="$t('siteRoutes.prefixLabel')"
           class="min-w-0 flex-1"
           @keydown.enter="add"
         />
@@ -167,29 +169,30 @@ function remove(prefix: string): void {
           id="add-route-target"
           v-model="newTarget"
           placeholder="api/index.php"
-          aria-label="Route target"
+          :aria-label="$t('siteRoutes.targetLabel')"
           class="min-w-0 flex-1"
           @keydown.enter="add"
         />
         <Button :disabled="!canAdd" @click="add">
           <Spinner v-if="busy?.startsWith('add:')" class="size-4" />
-          <Plus v-else class="size-4" /> Add
+          <Plus v-else class="size-4" /> {{ $t("common.add") }}
         </Button>
       </div>
       <InfoBanner v-if="prefixError" variant="destructive" class="mt-4">
         {{ prefixError }}
       </InfoBanner>
       <InfoBanner v-else class="mt-4">
-        Requests under the prefix that match no real file are handled by the target, a path
-        relative to this site's web root. A <code class="font-mono">.php</code> target runs as a
-        nested front controller; anything else is served as a static file.
+        <i18n-t scope="global" keypath="siteRoutes.explainer" tag="span">
+          <template #php><code class="font-mono">.php</code></template>
+        </i18n-t>
       </InfoBanner>
     </div>
 
     <InfoBanner>
-      A site whose web root holds an <code class="font-mono">index.html</code> and no
-      <code class="font-mono">index.php</code> already routes deep links to it automatically, with
-      no rule needed.
+      <i18n-t scope="global" keypath="siteRoutes.spaNote" tag="span">
+        <template #html><code class="font-mono">index.html</code></template>
+        <template #php><code class="font-mono">index.php</code></template>
+      </i18n-t>
     </InfoBanner>
   </div>
 </template>

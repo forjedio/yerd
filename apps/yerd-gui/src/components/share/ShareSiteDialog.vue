@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from "vue-i18n";
 import { computed, ref, watch } from "vue";
 import { Globe, KeyRound, Link, Lock } from "lucide-vue-next";
 
@@ -71,6 +72,8 @@ const emit = defineEmits<{
   setup: [provider: TunnelProvider];
   "retry-providers": [];
 }>();
+
+const { t } = useI18n();
 
 const provider = ref<TunnelProvider>("cloudflare");
 const kind = ref<ShareKind>("quick");
@@ -164,9 +167,9 @@ const canShare = computed(() => {
 });
 
 const hostHint = computed(() => {
-  if (!props.zone) return "Yerd couldn't read your Cloudflare domain yet. Sharing on it unlocks once it's known.";
+  if (!props.zone) return t("share.dialog.zoneUnknown");
   const host = hostname.value.trim();
-  if (host && !isShareHostname(host, props.zone)) return `Use a hostname on ${props.zone}, like app.${props.zone}.`;
+  if (host && !isShareHostname(host, props.zone)) return t("share.dialog.hostOnZone", { zone: props.zone });
   return null;
 });
 
@@ -194,24 +197,24 @@ const OPTION_BTN =
 </script>
 
 <template>
-  <DialogFrame :open="open" title="Share a site" width="lg" @update:open="onOpen">
+  <DialogFrame :open="open" :title="$t('share.dialog.title')" width="lg" @update:open="onOpen">
     <div class="space-y-4">
       <div>
-        <span :class="LABEL">Site</span>
+        <span :class="LABEL">{{ $t("share.columns.site") }}</span>
         <Combobox
           v-model="site"
           :options="options"
-          placeholder="Choose a site…"
-          search-placeholder="Search sites…"
-          empty-text="No sites left to share this way."
-          aria-label="Site"
+          :placeholder="$t('share.dialog.chooseSite')"
+          :search-placeholder="$t('share.dialog.searchSites')"
+          :empty-text="$t('share.dialog.noSitesLeft')"
+          :aria-label="$t('share.columns.site')"
           :disabled="busy"
         />
       </div>
 
       <div>
-        <span :class="LABEL">Provider</span>
-        <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Provider">
+        <span :class="LABEL">{{ $t("share.columns.provider") }}</span>
+        <div class="grid grid-cols-3 gap-2" role="radiogroup" :aria-label="$t('share.columns.provider')">
           <button
             v-for="p in PROVIDER_ORDER"
             :key="p"
@@ -225,7 +228,7 @@ const OPTION_BTN =
           >
             <ProviderTile :provider="p" />
             <span class="text-[13px] font-semibold">{{ providerName(p) }}</span>
-            <span v-if="providersError" class="text-xs text-muted-foreground">Status unknown</span>
+            <span v-if="providersError" class="text-xs text-muted-foreground">{{ $t("share.dialog.statusUnknown") }}</span>
             <span v-else class="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span
                 :class="cn('size-1.5 shrink-0 rounded-full', readinessDot(statusOf(p)?.readiness ?? 'not_installed'))"
@@ -243,11 +246,11 @@ const OPTION_BTN =
         data-testid="providers-error"
       >
         <div class="min-w-0 flex-1">
-          <p class="text-[13px] font-semibold">Couldn't load tunnel providers</p>
+          <p class="text-[13px] font-semibold">{{ $t("share.cards.loadFailed") }}</p>
           <p class="mt-0.5 text-xs text-muted-foreground">{{ providersError }}</p>
         </div>
         <Button variant="outline" size="sm" :disabled="busy" data-testid="providers-retry" @click="emit('retry-providers')">
-          Retry
+          {{ $t("common.retry") }}
         </Button>
       </div>
 
@@ -257,17 +260,17 @@ const OPTION_BTN =
         data-testid="provider-not-ready"
       >
         <div class="min-w-0 flex-1">
-          <p class="text-[13px] font-semibold">{{ providerName(provider) }} needs setting up first</p>
-          <p class="mt-0.5 text-xs text-muted-foreground">Install it and finish its setup in Providers.</p>
+          <p class="text-[13px] font-semibold">{{ $t("share.dialog.needsSetup", { provider: providerName(provider) }) }}</p>
+          <p class="mt-0.5 text-xs text-muted-foreground">{{ $t("share.dialog.needsSetupHint") }}</p>
         </div>
         <Button variant="outline" size="sm" :disabled="busy" data-testid="provider-setup" @click="emit('setup', provider)">
-          <KeyRound /> Set up {{ providerName(provider) }}
+          <KeyRound /> {{ $t("share.dialog.setUp", { provider: providerName(provider) }) }}
         </Button>
       </div>
 
       <div v-else-if="provider === 'cloudflare'">
-        <span :class="LABEL">URL</span>
-        <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="URL">
+        <span :class="LABEL">{{ $t("share.dialog.url") }}</span>
+        <div class="grid grid-cols-2 gap-2" role="radiogroup" :aria-label="$t('share.dialog.url')">
           <button
             type="button"
             role="radio"
@@ -278,9 +281,9 @@ const OPTION_BTN =
             @click="pick('quick')"
           >
             <span class="flex items-center gap-2 text-[13px] font-semibold">
-              <Link class="size-3.5 text-muted-foreground" aria-hidden="true" /> Quick link
+              <Link class="size-3.5 text-muted-foreground" aria-hidden="true" /> {{ $t("share.kind.quickLink") }}
             </span>
-            <span class="text-xs text-muted-foreground">Temporary trycloudflare.com URL. No account needed.</span>
+            <span class="text-xs text-muted-foreground">{{ $t("share.dialog.quickDetail") }}</span>
           </button>
           <button
             type="button"
@@ -292,21 +295,21 @@ const OPTION_BTN =
             @click="pick('domain')"
           >
             <span class="flex items-center gap-2 text-[13px] font-semibold">
-              <Globe class="size-3.5 text-muted-foreground" aria-hidden="true" /> Your domain
+              <Globe class="size-3.5 text-muted-foreground" aria-hidden="true" /> {{ $t("share.kind.yourDomain") }}
             </span>
             <span class="text-xs text-muted-foreground" data-testid="domain-detail">
               <template v-if="domainReady">
-                Stable hostname on {{ zone ?? "your domain" }} through your tunnel.
+                {{ zone ? $t("share.dialog.domainDetail", { zone }) : $t("share.dialog.domainDetailNoZone") }}
               </template>
-              <template v-else>Needs a Cloudflare account and a tunnel. Set them up in Setup.</template>
+              <template v-else>{{ $t("share.dialog.domainNeeds") }}</template>
             </span>
           </button>
         </div>
       </div>
 
       <div v-else-if="provider === 'ngrok' && ngrokDomain">
-        <span :class="LABEL">URL</span>
-        <div class="flex flex-col gap-2" role="radiogroup" aria-label="URL">
+        <span :class="LABEL">{{ $t("share.dialog.url") }}</span>
+        <div class="flex flex-col gap-2" role="radiogroup" :aria-label="$t('share.dialog.url')">
           <button
             type="button"
             role="radio"
@@ -317,10 +320,10 @@ const OPTION_BTN =
             @click="pickUrl('static')"
           >
             <span class="min-w-0">
-              <span class="block text-[13px] font-semibold">Static domain</span>
+              <span class="block text-[13px] font-semibold">{{ $t("share.dialog.staticDomain") }}</span>
               <span class="block truncate font-mono text-xs text-muted-foreground">{{ ngrokDomain }}</span>
               <span v-if="domainHolder" class="block text-xs text-warning" data-testid="static-in-use">
-                In use by {{ domainHolder }}'s share
+                {{ $t("share.dialog.inUseBy", { site: domainHolder }) }}
               </span>
             </span>
           </button>
@@ -334,23 +337,23 @@ const OPTION_BTN =
             @click="pickUrl('random')"
           >
             <span class="min-w-0">
-              <span class="block text-[13px] font-semibold">Account URL</span>
-              <span class="block text-xs text-muted-foreground">The address ngrok assigns to your account</span>
+              <span class="block text-[13px] font-semibold">{{ $t("share.kind.accountUrl") }}</span>
+              <span class="block text-xs text-muted-foreground">{{ $t("share.kindDetail.ngrokAccount") }}</span>
             </span>
           </button>
         </div>
       </div>
 
       <div v-else>
-        <span :class="LABEL">URL</span>
+        <span :class="LABEL">{{ $t("share.dialog.url") }}</span>
         <p class="text-xs text-muted-foreground" data-testid="url-line">
-          <template v-if="provider === 'ngrok'">ngrok uses the address it assigns to your account. Save a static domain in Providers to use that instead.</template>
-          <template v-else>zrok gives the share a new public URL each time it starts.</template>
+          <template v-if="provider === 'ngrok'">{{ $t("share.dialog.ngrokLine") }}</template>
+          <template v-else>{{ $t("share.dialog.zrokLine") }}</template>
         </p>
       </div>
 
       <div v-if="providerReady && provider === 'cloudflare' && kind === 'domain'">
-        <label :class="LABEL" for="share-hostname">Public hostname</label>
+        <label :class="LABEL" for="share-hostname">{{ $t("share.dialog.publicHostname") }}</label>
         <Input
           id="share-hostname"
           class="font-mono"
@@ -363,22 +366,21 @@ const OPTION_BTN =
       </div>
 
       <InfoBanner v-if="site && sharedElsewhere.length" data-testid="shared-elsewhere">
-        {{ site }} is already shared through {{ joinWithAnd(sharedElsewhere) }}. This adds a second public URL; both
-        stay live.
+        {{ $t("share.dialog.sharedElsewhere", { site, providers: joinWithAnd(sharedElsewhere) }) }}
       </InfoBanner>
 
       <p v-if="chosen" class="flex items-center gap-2 text-xs text-muted-foreground" data-testid="share-publishes">
         <Lock class="size-3.5 shrink-0" aria-hidden="true" />
-        Publishes {{ chosen.name }}.{{ tld }} over {{ scheme(chosen) }} through {{ providerName(provider) }}.
+        {{ $t("share.dialog.publishes", { host: `${chosen.name}.${tld}`, scheme: scheme(chosen), provider: providerName(provider) }) }}
       </p>
     </div>
 
     <template #footer>
-      <Button variant="outline" :disabled="busy" @click="onOpen(false)">Cancel</Button>
+      <Button variant="outline" :disabled="busy" @click="onOpen(false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="!canShare" data-testid="share-submit" @click="submit">
         <Spinner v-if="busy" class="size-4" />
         <Globe v-else />
-        Share
+        {{ $t("share.dialog.share") }}
       </Button>
     </template>
   </DialogFrame>

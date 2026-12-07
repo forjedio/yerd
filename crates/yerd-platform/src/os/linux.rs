@@ -18,6 +18,7 @@ use directories::ProjectDirs;
 use crate::error::ops;
 use crate::ide::{DetectedIde, IdeLauncher, LaunchTarget};
 use crate::libvips::LibvipsProbe;
+use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
@@ -32,6 +33,7 @@ use crate::pure::ide_spec::{
     desktop_entry_matches, ide_cli_candidates_linux, spec_for, IdeSpec, IDE_SPECS,
 };
 use crate::pure::libvips;
+use crate::pure::locale::locale_from_env;
 use crate::pure::opener_spec::linux_default_openers;
 use crate::pure::system_proxy::parse_gsettings;
 use crate::pure::terminal_spec::{working_dir_flags, TERMINAL_SPECS};
@@ -949,6 +951,35 @@ impl SystemProxySource for LinuxSystemProxySource {
         cmd.args(["list-recursively", "org.gnome.system.proxy"]);
         let output = capture_stdout_with_timeout(&mut cmd, GSETTINGS_TIMEOUT)?;
         parse_gsettings(&output)
+    }
+}
+
+/// The POSIX locale environment of this process (`LC_ALL`, `LC_MESSAGES`,
+/// `LANG`) resolved by [`locale_from_env`].
+fn env_locale() -> Option<String> {
+    let read = |key: &str| std::env::var(key).ok();
+    locale_from_env(
+        read("LC_ALL").as_deref(),
+        read("LC_MESSAGES").as_deref(),
+        read("LANG").as_deref(),
+    )
+}
+
+/// Linux locale source: the POSIX locale environment only.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct LinuxLocaleSource;
+
+impl LinuxLocaleSource {
+    /// Construct.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl LocaleSource for LinuxLocaleSource {
+    fn preferred_locale(&self) -> Option<String> {
+        env_locale()
     }
 }
 

@@ -12,6 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use yerd_core::network::ResolvedProxy;
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{BucketSummary, ErrorCode, Response};
 use yerd_services::s3::{self, request, sigv4, xml, S3Failure, S3Request};
 use yerd_services::{
@@ -31,7 +33,7 @@ pub async fn list(state: &DaemonState) -> Response {
         Ok(c) => c,
         Err(r) => return r,
     };
-    let http = match ReqwestS3Http::new() {
+    let http = match ReqwestS3Http::new(ctx.lang) {
         Ok(h) => h,
         Err(r) => return r,
     };
@@ -47,7 +49,7 @@ pub async fn create(name: &str, state: &DaemonState) -> Response {
         Ok(c) => c,
         Err(r) => return r,
     };
-    let http = match ReqwestS3Http::new() {
+    let http = match ReqwestS3Http::new(ctx.lang) {
         Ok(h) => h,
         Err(r) => return r,
     };
@@ -60,7 +62,7 @@ pub async fn drop(name: &str, state: &DaemonState) -> Response {
         Ok(c) => c,
         Err(r) => return r,
     };
-    let http = match ReqwestS3Http::new() {
+    let http = match ReqwestS3Http::new(ctx.lang) {
         Ok(h) => h,
         Err(r) => return r,
     };
@@ -73,7 +75,7 @@ pub async fn stats(name: &str, state: &DaemonState) -> Response {
         Ok(c) => c,
         Err(r) => return r,
     };
-    let http = match ReqwestS3Http::new() {
+    let http = match ReqwestS3Http::new(ctx.lang) {
         Ok(h) => h,
         Err(r) => return r,
     };
@@ -86,8 +88,9 @@ pub async fn stats(name: &str, state: &DaemonState) -> Response {
 /// The endpoint uses the port the gateway is bound to when it is running, else
 /// the configured (or default) port.
 pub async fn credentials(show_secret: bool, state: &DaemonState) -> Response {
+    let lang = state.lang();
     let Some(def) = ServiceRegistry::builtin().get(s3::SERVICE_ID) else {
-        return unknown_service();
+        return unknown_service(lang);
     };
     let (configured_version, configured_port) = {
         let cfg = state.config.lock().await;
@@ -97,7 +100,7 @@ pub async fn credentials(show_secret: bool, state: &DaemonState) -> Response {
             inst.and_then(|i| i.port),
         )
     };
-    if let Err(r) = resolve_version(&def, configured_version.as_deref(), &state.dirs) {
+    if let Err(r) = resolve_version(lang, &def, configured_version.as_deref(), &state.dirs) {
         return r;
     }
     let creds = match credentials::load_or_create(&state.dirs, def.id()) {
@@ -144,6 +147,7 @@ fn endpoint(port: u16) -> String {
 struct S3Ctx {
     port: u16,
     creds: RootCredentials,
+    lang: Language,
 }
 
 impl S3Ctx {
@@ -154,6 +158,7 @@ impl S3Ctx {
             creds: &self.creds,
             now: unix_now,
             page_size: PAGE_SIZE,
+            lang: self.lang,
         }
     }
 }
@@ -161,8 +166,9 @@ impl S3Ctx {
 /// Check versitygw is installed and running, and gather its live port and
 /// credentials. The service-manager lock is released before any I/O.
 async fn prepare(state: &DaemonState) -> Result<S3Ctx, Response> {
+    let lang = state.lang();
     let Some(def) = ServiceRegistry::builtin().get(s3::SERVICE_ID) else {
-        return Err(unknown_service());
+        return Err(unknown_service(lang));
     };
     let configured = {
         let cfg = state.config.lock().await;
@@ -171,7 +177,7 @@ async fn prepare(state: &DaemonState) -> Result<S3Ctx, Response> {
             .get(def.id())
             .and_then(|i| i.version.clone())
     };
-    resolve_version(&def, configured.as_deref(), &state.dirs)?;
+    resolve_version(lang, &def, configured.as_deref(), &state.dirs)?;
     let snapshots = {
         let mut mgr = state.service_manager.lock().await;
         mgr.snapshots()
@@ -179,10 +185,11 @@ async fn prepare(state: &DaemonState) -> Result<S3Ctx, Response> {
     let Some(port) = live_port(&snapshots, def.id()) else {
         return Err(error(
             ErrorCode::Internal,
-            format!(
-                "start {} first - managing buckets needs the running gateway: yerd service start {}",
-                def.display_name(),
-                def.id()
+            tr!(
+                lang,
+                "daemon-s3-start-first",
+                service = def.display_name(),
+                id = def.id()
             ),
         ));
     };
@@ -191,12 +198,12 @@ async fn prepare(state: &DaemonState) -> Result<S3Ctx, Response> {
         Ok(None) => {
             return Err(error(
                 ErrorCode::Internal,
-                format!("credentials file missing; restart {}", def.id()),
+                tr!(lang, "daemon-s3-credentials-missing", id = def.id()),
             ))
         }
         Err(e) => return Err(error(ErrorCode::Internal, e.to_string())),
     };
-    Ok(S3Ctx { port, creds })
+    Ok(S3Ctx { port, creds, lang })
 }
 
 fn unix_now() -> u64 {
@@ -212,10 +219,14 @@ fn error(code: ErrorCode, message: impl Into<String>) -> Response {
     }
 }
 
-fn unknown_service() -> Response {
+fn unknown_service(lang: Language) -> Response {
     error(
         ErrorCode::NotFound,
-        format!("unknown service {:?}", s3::SERVICE_ID),
+        tr!(
+            lang,
+            "daemon-s3-unknown-service",
+            id = format!("{:?}", s3::SERVICE_ID)
+        ),
     )
 }
 
@@ -243,13 +254,19 @@ trait S3Http: Send + Sync {
 /// network factory, since the gateway is on loopback.
 struct ReqwestS3Http {
     client: reqwest::Client,
+    lang: Language,
 }
 
 impl ReqwestS3Http {
-    fn new() -> Result<Self, Response> {
+    fn new(lang: Language) -> Result<Self, Response> {
         crate::network::build_client(&ResolvedProxy::off())
-            .map(|client| Self { client })
-            .map_err(|e| error(ErrorCode::Internal, format!("build S3 client: {e}")))
+            .map(|client| Self { client, lang })
+            .map_err(|e| {
+                error(
+                    ErrorCode::Internal,
+                    tr!(lang, "daemon-s3-build-client-failed", error = e.as_str()),
+                )
+            })
     }
 }
 
@@ -270,12 +287,12 @@ impl S3Http for ReqwestS3Http {
         let resp = req
             .send()
             .await
-            .map_err(|e| format!("S3 gateway request failed: {e}"))?;
+            .map_err(|e| tr!(self.lang, "daemon-s3-request-failed", error = e.to_string()))?;
         let status = resp.status().as_u16();
         let body = resp
             .bytes()
             .await
-            .map_err(|e| format!("S3 gateway reply failed: {e}"))?;
+            .map_err(|e| tr!(self.lang, "daemon-s3-reply-failed", error = e.to_string()))?;
         Ok(HttpReply {
             status,
             body: body.to_vec(),
@@ -299,6 +316,7 @@ struct S3Admin<'a, T: S3Http> {
     creds: &'a RootCredentials,
     now: fn() -> u64,
     page_size: u32,
+    lang: Language,
 }
 
 impl<T: S3Http> S3Admin<'_, T> {
@@ -343,9 +361,10 @@ impl<T: S3Http> S3Admin<'_, T> {
                     body.message
                 },
             },
-            Err(_) => AdminError::Transport(format!(
-                "S3 gateway answered HTTP {} without an S3 error body",
-                reply.status
+            Err(_) => AdminError::Transport(tr!(
+                self.lang,
+                "daemon-s3-no-error-body",
+                status = reply.status.to_string()
             )),
         })
     }
@@ -403,8 +422,10 @@ impl<T: S3Http> S3Admin<'_, T> {
                 break;
             }
             if page.objects == previous {
-                return Err(AdminError::Transport(format!(
-                    "objects in bucket {name} could not be deleted"
+                return Err(AdminError::Transport(tr!(
+                    self.lang,
+                    "daemon-s3-objects-undeletable",
+                    name = name
                 )));
             }
             for (key, _) in &page.objects {
@@ -418,7 +439,7 @@ impl<T: S3Http> S3Admin<'_, T> {
     }
 }
 
-fn admin_error(e: AdminError, bucket: Option<&str>) -> Response {
+fn admin_error(lang: Language, e: AdminError, bucket: Option<&str>) -> Response {
     match e {
         AdminError::S3 {
             failure: S3Failure::AlreadyExists,
@@ -426,7 +447,7 @@ fn admin_error(e: AdminError, bucket: Option<&str>) -> Response {
         } => match bucket {
             Some(name) => error(
                 ErrorCode::AlreadyExists,
-                format!("a bucket called {name} already exists"),
+                tr!(lang, "daemon-s3-bucket-exists", name = name),
             ),
             None => error(ErrorCode::AlreadyExists, message),
         },
@@ -434,7 +455,10 @@ fn admin_error(e: AdminError, bucket: Option<&str>) -> Response {
             failure: S3Failure::NoSuchBucket,
             message,
         } => match bucket {
-            Some(name) => error(ErrorCode::NotFound, format!("no bucket called {name}")),
+            Some(name) => error(
+                ErrorCode::NotFound,
+                tr!(lang, "daemon-s3-no-bucket", name = name),
+            ),
             None => error(ErrorCode::NotFound, message),
         },
         AdminError::S3 {
@@ -453,7 +477,7 @@ async fn list_with<T: S3Http>(admin: &S3Admin<'_, T>) -> Response {
                 .map(|name| BucketSummary { name })
                 .collect(),
         },
-        Err(e) => admin_error(e, None),
+        Err(e) => admin_error(admin.lang, e, None),
     }
 }
 
@@ -467,21 +491,21 @@ async fn create_with<T: S3Http>(admin: &S3Admin<'_, T>, name: &str) -> Response 
     }
     match admin.create_bucket(name).await {
         Ok(()) => Response::Ok,
-        Err(e) => admin_error(e, Some(name)),
+        Err(e) => admin_error(admin.lang, e, Some(name)),
     }
 }
 
 async fn drop_with<T: S3Http>(admin: &S3Admin<'_, T>, name: &str) -> Response {
     match admin.drop_bucket(name).await {
         Ok(objects_removed) => Response::BucketDropped { objects_removed },
-        Err(e) => admin_error(e, Some(name)),
+        Err(e) => admin_error(admin.lang, e, Some(name)),
     }
 }
 
 async fn stats_with<T: S3Http>(admin: &S3Admin<'_, T>, name: &str) -> Response {
     match admin.bucket_stats(name).await {
         Ok((objects, bytes)) => Response::BucketStats { objects, bytes },
-        Err(e) => admin_error(e, Some(name)),
+        Err(e) => admin_error(admin.lang, e, Some(name)),
     }
 }
 
@@ -703,6 +727,7 @@ mod tests {
             creds,
             now: fixed_now,
             page_size,
+            lang: Language::En,
         }
     }
 
@@ -812,6 +837,21 @@ mod tests {
             assert_eq!(code, ErrorCode::NotFound);
             assert_eq!(msg, "no bucket called nope");
         }
+    }
+
+    #[tokio::test]
+    async fn bucket_errors_render_in_the_admin_language() {
+        let fake = FakeS3::default();
+        let c = creds();
+        let mut a = admin(&fake, &c, 2);
+        a.lang = Language::Fr;
+        let (code, msg) = err_parts(stats_with(&a, "nope").await);
+        assert_eq!(code, ErrorCode::NotFound);
+        assert_eq!(msg, "aucun bucket nommé nope");
+        a.lang = Language::Es;
+        assert_eq!(create_with(&a, "assets").await, Response::Ok);
+        let (_, msg) = err_parts(create_with(&a, "assets").await);
+        assert_eq!(msg, "ya existe un bucket llamado assets");
     }
 
     #[tokio::test]

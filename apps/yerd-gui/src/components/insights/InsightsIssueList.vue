@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight, RotateCcw, Sparkles, X } from "lucide-vue-next";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 import FilterChips from "@/components/ui/FilterChips.vue";
 import Spinner from "@/components/ui/Spinner.vue";
@@ -9,12 +10,12 @@ import type { InsightsBusy } from "@/composables/useInsights";
 import type { InsightsIssue } from "@/ipc/types";
 import { TAG } from "@/lib/dumps";
 import {
-  ISSUE_LABEL,
   ISSUE_TONE,
   issueChips,
   issueDetail,
   issueFilter,
   issueImpact,
+  issueLabel,
   issueTitle,
   methodTone,
   type IssueChipKey,
@@ -45,6 +46,7 @@ const emit = defineEmits<{
   dismiss: [key: string, dismissed: boolean];
 }>();
 
+const { t } = useI18n();
 const open = computed(() => issueFilter(props.issues, "all").length);
 const chips = computed(() => issueChips(props.issues, filter.value));
 const shown = computed(() => {
@@ -56,13 +58,16 @@ const hidden = computed(() => issueFilter(props.issues, filter.value).length - s
 const all = computed(() => issueFilter(props.issues, filter.value));
 
 async function copyOne(i: InsightsIssue): Promise<void> {
-  await copyWithToast(issuePrompt(i), { title: "AI prompt copied", detail: "Paste it into your coding agent." });
+  await copyWithToast(issuePrompt(i), {
+    title: t("insights.issues.promptCopied"),
+    detail: t("insights.issues.promptPaste"),
+  });
 }
 
 async function copyAll(): Promise<void> {
   await copyWithToast(issuesPrompt(all.value), {
-    title: "AI prompt copied",
-    detail: `${all.value.length} ${all.value.length === 1 ? "issue" : "issues"}. Paste it into your coding agent.`,
+    title: t("insights.issues.promptCopied"),
+    detail: t("insights.issues.promptPasteAll", { count: all.value.length }, all.value.length),
   });
 }
 
@@ -74,7 +79,7 @@ const ROW_ACTION =
 <template>
   <section :class="cn(CARD, 'flex min-w-0 flex-col')" data-testid="issue-list">
     <header class="flex min-h-[52px] items-center gap-3 border-b px-5 py-2">
-      <h3 class="font-mono text-[11px] uppercase tracking-[1.4px] text-faint">Detected issues</h3>
+      <h3 class="font-mono text-[11px] uppercase tracking-[1.4px] text-faint">{{ $t("insights.issues.title") }}</h3>
       <span
         :class="
           cn(
@@ -86,25 +91,25 @@ const ROW_ACTION =
       >
         {{ open }}
       </span>
-      <FilterChips v-model="filter" class="ml-auto" :chips="chips" label="Filter issues" />
+      <FilterChips v-model="filter" class="ml-auto" :chips="chips" :label="$t('insights.issues.filter')" />
       <button
         v-if="!limit"
         type="button"
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         :disabled="all.length === 0"
-        title="Copy a prompt asking an AI coding agent to investigate every issue listed"
+        :title="$t('insights.issues.copyAllTitle')"
         data-testid="copy-all-ai-prompt"
         @click="copyAll"
       >
         <Sparkles class="size-3.5" aria-hidden="true" />
-        Copy AI prompt
+        {{ $t("insights.issues.copyPrompt") }}
       </button>
     </header>
 
     <p v-if="shown.length === 0" class="px-5 py-8 text-center text-[13px] text-muted-foreground" data-testid="issues-empty">
-      <template v-if="filter === 'dismissed'">Nothing dismissed.</template>
-      <template v-else-if="issues.length === 0">No issues detected in this range.</template>
-      <template v-else>No open issues of this type.</template>
+      <template v-if="filter === 'dismissed'">{{ $t("insights.issues.noneDismissed") }}</template>
+      <template v-else-if="issues.length === 0">{{ $t("insights.issues.noneInRange") }}</template>
+      <template v-else>{{ $t("insights.issues.noneOfType") }}</template>
     </p>
 
     <ul v-else class="flex flex-col">
@@ -115,13 +120,13 @@ const ROW_ACTION =
         :data-issue="i.key"
       >
         <span :class="cn(TAG, CHIP_TONE[ISSUE_TONE[i.kind]], 'h-6 w-full justify-center uppercase tracking-[0.4px]')">
-          {{ ISSUE_LABEL[i.kind] }}
+          {{ issueLabel(i.kind) }}
         </span>
         <button
           type="button"
           class="min-w-0 rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default"
           :disabled="!i.last_request_id"
-          :title="i.last_request_id ? 'Open the latest affected request' : undefined"
+          :title="i.last_request_id ? $t('insights.issues.openLatest') : undefined"
           @click="emit('open', i)"
         >
           <span class="block truncate font-mono text-[13px] font-medium">{{ issueTitle(i) }}</span>
@@ -145,8 +150,8 @@ const ROW_ACTION =
           <button
             type="button"
             :class="ROW_ACTION"
-            aria-label="Copy AI prompt"
-            title="Copy a prompt asking an AI coding agent to investigate this"
+            :aria-label="$t('insights.issues.copyPrompt')"
+            :title="$t('insights.issues.copyOneTitle')"
             data-testid="copy-ai-prompt"
             @click="copyOne(i)"
           >
@@ -155,8 +160,8 @@ const ROW_ACTION =
           <button
             type="button"
             :class="ROW_ACTION"
-            :aria-label="i.dismissed ? 'Restore issue' : 'Dismiss issue'"
-            :title="i.dismissed ? 'Restore' : 'Dismiss'"
+            :aria-label="i.dismissed ? $t('insights.issues.restoreIssue') : $t('insights.issues.dismissIssue')"
+            :title="i.dismissed ? $t('insights.issues.restore') : $t('common.dismiss')"
             :disabled="busy === `dismiss:${i.key}`"
             data-testid="dismiss"
             @click="emit('dismiss', i.key, !i.dismissed)"
@@ -170,7 +175,7 @@ const ROW_ACTION =
       </li>
     </ul>
     <p v-if="hidden > 0" class="border-t px-5 py-2.5 text-xs text-muted-foreground">
-      {{ hidden }} more in the Issues tab
+      {{ $t("insights.issues.moreInTab", { count: hidden }) }}
     </p>
   </section>
 </template>

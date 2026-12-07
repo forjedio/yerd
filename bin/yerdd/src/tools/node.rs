@@ -10,6 +10,8 @@ use std::sync::atomic::AtomicU64;
 
 use serde::Deserialize;
 use yerd_core::node::{IndexRelease, MajorLine};
+use yerd_core::Language;
+use yerd_i18n::tr;
 
 use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
@@ -88,7 +90,7 @@ async fn fetch_index(dl: &dyn Downloader) -> Result<Vec<Release>, ToolError> {
 
 /// Install the latest LTS and retain the previous releases.
 pub async fn install(dirs: &PlatformDirs, dl: &dyn Downloader) -> Result<(), ToolError> {
-    let version = install_version(dirs, dl, None, None).await?;
+    let version = install_version(dirs, dl, None, Language::En, None).await?;
     let root = dirs.data.join("tools/node");
     std::fs::create_dir_all(&root).map_err(|e| ToolError::Io(e.to_string()))?;
     std::fs::write(root.join(".default"), version).map_err(|e| ToolError::Io(e.to_string()))
@@ -101,9 +103,10 @@ pub async fn install_version(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     selector: Option<&str>,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<String, ToolError> {
-    install_release(dirs, dl, selector, progress)
+    install_release(dirs, dl, selector, lang, progress)
         .await
         .map(|installed| installed.exact)
 }
@@ -122,6 +125,7 @@ pub(crate) async fn install_release(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     selector: Option<&str>,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<NodeInstall, ToolError> {
     if let Some(selector) = selector {
@@ -131,7 +135,11 @@ pub(crate) async fn install_release(
     let key = host_index_key().ok_or(ToolError::UnsupportedHost("Node.js"))?;
     note(
         progress,
-        format!("Resolving Node {}", selector.unwrap_or("lts/*")),
+        tr!(
+            lang,
+            "daemon-tools-node-resolving",
+            selector = selector.unwrap_or("lts/*")
+        ),
     );
     let releases: Vec<Release> = fetch_index(dl)
         .await?
@@ -169,7 +177,14 @@ pub(crate) async fn install_release(
     let want_sha = sha_for_asset(&String::from_utf8_lossy(&sums), &asset)
         .ok_or_else(|| ToolError::Download(format!("node: {asset} not in SHASUMS256.txt")))?;
 
-    note(progress, format!("Downloading {asset}"));
+    note(
+        progress,
+        tr!(
+            lang,
+            "daemon-tools-node-downloading",
+            asset = asset.as_str()
+        ),
+    );
     let bytes = match progress {
         Some(tx) => {
             let last = AtomicU64::new(u64::MAX);
@@ -181,10 +196,10 @@ pub(crate) async fn install_release(
         None => dl.download(&tarball_url).await,
     }
     .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    note(progress, "Verifying SHA-256");
+    note(progress, tr!(lang, "daemon-tools-node-verifying"));
     verify_sha256(&bytes, &want_sha, &asset)?;
 
-    note(progress, "Unpacking");
+    note(progress, tr!(lang, "daemon-tools-node-unpacking"));
     stage_at(
         &yerd_platform::node::versions_dir(dirs).join(&exact),
         &exact,
@@ -207,7 +222,15 @@ pub(crate) async fn install_release(
         },
     )?;
     tracing::info!(version = %version, "installed Node.js");
-    note(progress, format!("Installed Node {exact}"));
+    note(
+        progress,
+        tr!(
+            lang,
+            "daemon-tools-installed-version",
+            tool = "Node",
+            version = exact.as_str()
+        ),
+    );
     Ok(NodeInstall { exact, latest })
 }
 
@@ -473,7 +496,7 @@ mod tests {
         let dirs = dirs(tmp.path());
         let dl = fake(false);
         assert_eq!(
-            install_version(&dirs, &dl, Some("v22"), None)
+            install_version(&dirs, &dl, Some("v22"), yerd_core::Language::En, None)
                 .await
                 .unwrap(),
             "22.9.0"
@@ -493,23 +516,35 @@ mod tests {
         );
         assert!(versions.iter().all(|v| v.lts));
         assert_eq!(
-            install_version(&dirs, &dl, Some("node"), None)
+            install_version(&dirs, &dl, Some("node"), yerd_core::Language::En, None)
                 .await
                 .unwrap(),
             "25.1.0"
         );
         let bad = fake(true);
-        assert!(install_version(&dirs, &bad, Some("22"), None)
-            .await
-            .is_err());
+        assert!(
+            install_version(&dirs, &bad, Some("22"), yerd_core::Language::En, None)
+                .await
+                .is_err()
+        );
         let old = yerd_platform::node::resolve(&dirs, "22").unwrap();
         assert_eq!(std::fs::read(old.bin.join("node")).unwrap(), b"fake");
         let invalid = fake(false);
-        assert!(install_version(&dirs, &invalid, Some("../24"), None)
-            .await
-            .is_err());
+        assert!(install_version(
+            &dirs,
+            &invalid,
+            Some("../24"),
+            yerd_core::Language::En,
+            None
+        )
+        .await
+        .is_err());
         assert!(invalid.requests.lock().unwrap().is_empty());
-        assert!(install_version(&dirs, &dl, Some("23"), None).await.is_err());
+        assert!(
+            install_version(&dirs, &dl, Some("23"), yerd_core::Language::En, None)
+                .await
+                .is_err()
+        );
         super::super::uninstall(&dirs, super::super::Tool::Node).unwrap();
         assert!(yerd_platform::node::installed(&dirs).is_empty());
     }
@@ -523,11 +558,19 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs(tmp.path());
         let dl = fake(false);
-        assert!(install_version(&dirs, &dl, Some("26"), None).await.is_err());
-        assert!(install_version(&dirs, &dl, Some("8"), None).await.is_err());
+        assert!(
+            install_version(&dirs, &dl, Some("26"), yerd_core::Language::En, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            install_version(&dirs, &dl, Some("8"), yerd_core::Language::En, None)
+                .await
+                .is_err()
+        );
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         assert_eq!(
-            install_version(&dirs, &dl, Some("22"), Some(&tx))
+            install_version(&dirs, &dl, Some("22"), yerd_core::Language::En, Some(&tx))
                 .await
                 .unwrap(),
             "22.9.0"
@@ -545,7 +588,9 @@ mod tests {
         );
         let installed = yerd_platform::node::resolve(&dirs, "22").unwrap();
         assert_eq!(installed.codename.as_deref(), Some("Jod"));
-        install_version(&dirs, &dl, Some("25"), None).await.unwrap();
+        install_version(&dirs, &dl, Some("25"), yerd_core::Language::En, None)
+            .await
+            .unwrap();
         let current = yerd_platform::node::resolve(&dirs, "25").unwrap();
         assert!(!current.lts);
         assert_eq!(current.codename, None);
@@ -558,7 +603,7 @@ mod tests {
         let dl = fake(false);
         for (selector, expected) in [("lts/jod", "22.9.0"), ("lts/KRYPTON", "24.2.0")] {
             assert_eq!(
-                install_version(&dirs, &dl, Some(selector), None)
+                install_version(&dirs, &dl, Some(selector), yerd_core::Language::En, None)
                     .await
                     .unwrap(),
                 expected
@@ -571,9 +616,11 @@ mod tests {
             "24.2.0"
         );
         for selector in ["lts/carbon", "lts/hydrogen", "lts/"] {
-            assert!(install_version(&dirs, &dl, Some(selector), None)
-                .await
-                .is_err());
+            assert!(
+                install_version(&dirs, &dl, Some(selector), yerd_core::Language::En, None)
+                    .await
+                    .is_err()
+            );
         }
     }
 
@@ -611,7 +658,9 @@ mod tests {
         let dirs = dirs(tmp.path());
         let dl = fake(false);
         let listed = latest_by_major(&available(&dl, &[], "2026-11-17").await.unwrap());
-        let installed = install_release(&dirs, &dl, Some("22"), None).await.unwrap();
+        let installed = install_release(&dirs, &dl, Some("22"), yerd_core::Language::En, None)
+            .await
+            .unwrap();
         assert_eq!(installed.exact, "22.9.0");
         assert_eq!(installed.latest, listed);
         assert_eq!(latest_patches(&dl).await.unwrap(), listed);

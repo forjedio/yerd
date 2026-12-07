@@ -20,6 +20,7 @@ pub(crate) fn show_mails(app: &tauri::AppHandle) -> Result<(), GuiError> {
     let win = app
         .get_webview_window("mails")
         .ok_or_else(|| GuiError::internal("mails window is not configured"))?;
+    let _ = win.set_title(&crate::language::mails_title(crate::language::get()));
     crate::reveal_aux_window(&win, MAILS_SIZE.0, MAILS_SIZE.1);
     Ok(())
 }

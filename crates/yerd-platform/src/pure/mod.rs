@@ -13,6 +13,7 @@ pub mod install_receipt;
 pub mod launchd_daemon;
 pub mod launchd_ports;
 pub mod libvips;
+pub mod locale;
 pub mod networkmanager_dnsmasq;
 pub mod nss;
 pub mod opener_spec;

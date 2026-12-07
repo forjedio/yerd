@@ -34,6 +34,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::ToolStatus;
 use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
@@ -219,11 +221,15 @@ pub(crate) async fn latest(dl: &dyn Downloader) -> Result<String, ToolError> {
 pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
+    lang: Language,
     progress: Option<&ProgressTx>,
 ) -> Result<(), ToolError> {
     let (os, arch) = current_os_arch().map_err(|_| ToolError::UnsupportedHost("Go"))?;
     let (os, arch) = host_tokens(os, arch);
-    note(progress, "Fetching Go release info…");
+    note(
+        progress,
+        tr!(lang, "daemon-tools-fetching-release", tool = "Go"),
+    );
     let releases = fetch_feed(dl).await?;
     let (release, version) = latest_stable(&releases)
         .ok_or_else(|| ToolError::Download("go release feed: no stable release".to_owned()))?;
@@ -233,7 +239,10 @@ pub async fn install(
             release.version
         ))
     })?;
-    note(progress, format!("Downloading {filename}…"));
+    note(
+        progress,
+        tr!(lang, "daemon-tools-downloading", asset = filename.as_str()),
+    );
     let bytes = dl
         .download(&format!("{DL_BASE}/{filename}"))
         .await
@@ -382,33 +391,45 @@ fn min_version_text() -> String {
 }
 
 /// The verdict on the Go the managed Laravel Go server would run, with a fix
-/// the user can run in every message that isn't [`GoVerdict::Ok`].
-pub(crate) fn go_verdict(check: &GoCheck) -> GoVerdict {
+/// the user can run in every message that isn't [`GoVerdict::Ok`], rendered
+/// in `lang`.
+pub(crate) fn go_verdict(check: &GoCheck, lang: Language) -> GoVerdict {
     let min = min_version_text();
     match check {
-        GoCheck::Missing => GoVerdict::Block(format!(
-            "Go isn't installed. Laravel Go needs Go {min} or newer: run `yerd install tool go`, or click Install on the Go card in Yerd's Tooling."
-        )),
-        GoCheck::PathUnknown => GoVerdict::Unsure(format!(
-            "Yerd couldn't read your login shell's PATH, so it can't tell which Go the site will use. Laravel Go needs {min} or newer; `yerd install tool go` installs one that always comes first."
-        )),
-        GoCheck::Managed { path, version: None } | GoCheck::External { path, version: None } => {
-            GoVerdict::Unsure(format!(
-                "Yerd couldn't read the version of the Go at {}. Laravel Go needs {min} or newer; if the site doesn't start, run `yerd install tool go`.",
-                path.display()
-            ))
+        GoCheck::Missing => GoVerdict::Block(tr!(lang, "daemon-tools-go-missing", min = min)),
+        GoCheck::PathUnknown => {
+            GoVerdict::Unsure(tr!(lang, "daemon-tools-go-path-unknown", min = min))
         }
         GoCheck::Managed {
+            path,
+            version: None,
+        }
+        | GoCheck::External {
+            path,
+            version: None,
+        } => GoVerdict::Unsure(tr!(
+            lang,
+            "daemon-tools-go-version-unknown",
+            path = path.display().to_string(),
+            min = min
+        )),
+        GoCheck::Managed {
             version: Some(v), ..
-        } if !meets_minimum(v) => GoVerdict::Block(format!(
-            "Yerd's Go {v} is older than {min}, which Laravel Go needs. Run `yerd install tool go` to update it (or use Update on the Go row in Yerd's Tooling once it shows an update)."
+        } if !meets_minimum(v) => GoVerdict::Block(tr!(
+            lang,
+            "daemon-tools-go-managed-too-old",
+            version = v,
+            min = min
         )),
         GoCheck::External {
             path,
             version: Some(v),
-        } if !meets_minimum(v) => GoVerdict::Block(format!(
-            "Go {v} installed at {}, needs {min} or newer. Run `yerd install tool go`, or click Install Go on the Go card in Yerd's Tooling; Yerd's Go goes ahead of it on the PATH.",
-            path.display()
+        } if !meets_minimum(v) => GoVerdict::Block(tr!(
+            lang,
+            "daemon-tools-go-external-too-old",
+            version = v,
+            path = path.display().to_string(),
+            min = min
         )),
         GoCheck::Managed { .. } | GoCheck::External { .. } => GoVerdict::Ok,
     }
@@ -418,34 +439,50 @@ pub(crate) fn go_verdict(check: &GoCheck) -> GoVerdict {
 /// `None` when its version is known and meets [`MIN_VERSION`]. Unlike
 /// [`go_verdict`], an unknown version or an unreadable login `PATH` blocks too:
 /// creating compiles the app straight away, and an unverified toolchain could
-/// fail or fetch a newer one. Every message names the fix.
-pub(crate) fn create_block(check: &GoCheck) -> Option<String> {
+/// fail or fetch a newer one. Every message names the fix and is rendered in
+/// `lang`.
+pub(crate) fn create_block(check: &GoCheck, lang: Language) -> Option<String> {
     let min = min_version_text();
-    let install_fix = "click Install Go in New site or Tooling, or run `yerd install tool go`.";
+    let install_fix = tr!(lang, "daemon-tools-go-create-fix");
     match check {
-        GoCheck::Missing => Some(format!(
-            "Go isn't installed. Laravel Go needs Go {min} or newer: click Install Go in New site or on the Go card in Tooling, or run `yerd install tool go`."
+        GoCheck::Missing => Some(tr!(lang, "daemon-tools-go-create-missing", min = min)),
+        GoCheck::PathUnknown => Some(tr!(
+            lang,
+            "daemon-tools-go-create-path-unknown",
+            min = min,
+            fix = install_fix
         )),
-        GoCheck::PathUnknown => Some(format!(
-            "Yerd couldn't read your login shell's PATH to find Go. Laravel Go needs {min} or newer: {install_fix}"
-        )),
-        GoCheck::Managed { path, version: None } | GoCheck::External { path, version: None } => {
-            Some(format!(
-                "Yerd couldn't read the version of the Go at {}. Laravel Go needs {min} or newer: {install_fix}",
-                path.display()
-            ))
+        GoCheck::Managed {
+            path,
+            version: None,
         }
+        | GoCheck::External {
+            path,
+            version: None,
+        } => Some(tr!(
+            lang,
+            "daemon-tools-go-create-version-unknown",
+            path = path.display().to_string(),
+            min = min,
+            fix = install_fix
+        )),
         GoCheck::Managed {
             version: Some(v), ..
-        } if !meets_minimum(v) => Some(format!(
-            "Go {v} installed, needs {min} or newer: click Update Go in New site, or use Update on the Go row in Yerd's Tooling, or run `yerd install tool go`."
+        } if !meets_minimum(v) => Some(tr!(
+            lang,
+            "daemon-tools-go-create-managed-too-old",
+            version = v,
+            min = min
         )),
         GoCheck::External {
             path,
             version: Some(v),
-        } if !meets_minimum(v) => Some(format!(
-            "Go {v} installed at {}, needs {min} or newer: click Install Go in New site or Tooling (Yerd's Go goes ahead of it on the PATH), or run `yerd install tool go`.",
-            path.display()
+        } if !meets_minimum(v) => Some(tr!(
+            lang,
+            "daemon-tools-go-create-external-too-old",
+            version = v,
+            path = path.display().to_string(),
+            min = min
         )),
         GoCheck::Managed { .. } | GoCheck::External { .. } => None,
     }
@@ -496,8 +533,14 @@ pub(crate) struct RuntimePreflight;
 
 #[async_trait::async_trait]
 impl crate::site_processes::GoPreflight for RuntimePreflight {
-    async fn block_reason(&self, dirs: &PlatformDirs, site_root: &Path) -> Option<String> {
-        match go_verdict(&runtime_check(&super::bin_dir(dirs), &dirs.data, site_root).await) {
+    async fn block_reason(
+        &self,
+        dirs: &PlatformDirs,
+        site_root: &Path,
+        lang: Language,
+    ) -> Option<String> {
+        let check = runtime_check(&super::bin_dir(dirs), &dirs.data, site_root).await;
+        match go_verdict(&check, lang) {
             GoVerdict::Block(message) => Some(message),
             GoVerdict::Ok | GoVerdict::Unsure(_) => None,
         }
@@ -828,9 +871,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = crate::test_support::dirs_in(tmp.path());
         let tgz = go_tarball();
-        install(&dirs, &online(&sha256_hex(&tgz), tgz), None)
-            .await
-            .unwrap();
+        install(
+            &dirs,
+            &online(&sha256_hex(&tgz), tgz),
+            yerd_core::Language::En,
+            None,
+        )
+        .await
+        .unwrap();
 
         assert_eq!(
             super::super::installed_version(&dirs, Tool::Go, None).as_deref(),
@@ -872,9 +920,14 @@ mod tests {
     async fn install_rejects_a_wrong_checksum() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = crate::test_support::dirs_in(tmp.path());
-        let err = install(&dirs, &online(&"f".repeat(64), go_tarball()), None)
-            .await
-            .unwrap_err();
+        let err = install(
+            &dirs,
+            &online(&"f".repeat(64), go_tarball()),
+            yerd_core::Language::En,
+            None,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, ToolError::Sha256Mismatch(_)), "{err:?}");
         assert!(!tool_dir(&dirs, Tool::Go).exists());
     }
@@ -883,9 +936,14 @@ mod tests {
     async fn install_fails_closed_without_a_host_archive() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = crate::test_support::dirs_in(tmp.path());
-        let err = install(&dirs, &online("not-a-sha", go_tarball()), None)
-            .await
-            .unwrap_err();
+        let err = install(
+            &dirs,
+            &online("not-a-sha", go_tarball()),
+            yerd_core::Language::En,
+            None,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, ToolError::Download(_)), "{err:?}");
         assert!(!tool_dir(&dirs, Tool::Go).exists());
 
@@ -893,7 +951,9 @@ mod tests {
             FEED_URL,
             r#"[{"version":"go1.27.4","stable":true,"files":[]}]"#,
         );
-        let err = install(&dirs, &feed_only, None).await.unwrap_err();
+        let err = install(&dirs, &feed_only, yerd_core::Language::En, None)
+            .await
+            .unwrap_err();
         assert!(matches!(err, ToolError::Download(_)), "{err:?}");
         assert!(!tool_dir(&dirs, Tool::Go).exists());
     }
@@ -903,9 +963,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = crate::test_support::dirs_in(tmp.path());
         let tgz = tarball(&[("go/VERSION", b"go1.27.4\n"), ("go/bin/go", b"#!fake-go")]);
-        let err = install(&dirs, &online(&sha256_hex(&tgz), tgz), None)
-            .await
-            .unwrap_err();
+        let err = install(
+            &dirs,
+            &online(&sha256_hex(&tgz), tgz),
+            yerd_core::Language::En,
+            None,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, ToolError::Unpack(_)), "{err:?}");
         assert!(!tool_dir(&dirs, Tool::Go).exists());
     }
@@ -1007,7 +1072,7 @@ mod tests {
             ("managed at the minimum", yerds(Some("1.27.4")), GoVerdict::Ok),
         ];
         for (name, check, want) in cases {
-            assert_eq!(go_verdict(&check), want, "{name}");
+            assert_eq!(go_verdict(&check, yerd_core::Language::En), want, "{name}");
         }
     }
 
@@ -1025,7 +1090,7 @@ mod tests {
             },
         ];
         for check in checks {
-            let GoVerdict::Block(message) = go_verdict(&check) else {
+            let GoVerdict::Block(message) = go_verdict(&check, yerd_core::Language::En) else {
                 panic!("{check:?} should block");
             };
             assert!(message.contains("`yerd install tool go`"), "{message}");
@@ -1086,7 +1151,7 @@ mod tests {
             ("external newer patch", external(Some("1.27.4")), None),
         ];
         for (name, check, want) in cases {
-            let got = create_block(&check);
+            let got = create_block(&check, yerd_core::Language::En);
             assert_eq!(got.as_deref(), want, "{name}");
             let Some(message) = got else { continue };
             assert!(message.contains("`yerd install tool go`"), "{name}");
@@ -1095,9 +1160,11 @@ mod tests {
                 "{name}"
             );
         }
-        assert!(create_block(&yerds(Some("1.26.1")))
-            .unwrap()
-            .contains("Update on the Go row"));
+        assert!(
+            create_block(&yerds(Some("1.26.1")), yerd_core::Language::En)
+                .unwrap()
+                .contains("Update on the Go row")
+        );
     }
 
     #[cfg(unix)]
@@ -1148,7 +1215,7 @@ mod tests {
                 version: Some("1.27.4".to_owned()),
             }
         );
-        assert_eq!(go_verdict(&check), GoVerdict::Ok);
+        assert_eq!(go_verdict(&check, yerd_core::Language::En), GoVerdict::Ok);
     }
 
     #[cfg(unix)]

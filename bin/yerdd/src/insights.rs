@@ -29,6 +29,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, watch, Mutex};
 use tokio::task::JoinHandle;
 
+use yerd_i18n::tr;
 use yerd_insights::pure::aggregator::select_requests;
 use yerd_insights::pure::contract::features_param;
 use yerd_insights::pure::model::parse_key_hex;
@@ -465,7 +466,10 @@ pub async fn status(state: &DaemonState) -> Response {
 pub async fn set_enabled(state: &Arc<DaemonState>, site: &str, enabled: bool) -> Response {
     let key = site.trim().to_lowercase();
     if key.is_empty() {
-        return error(ErrorCode::NotFound, "site name is empty");
+        return error(
+            ErrorCode::NotFound,
+            tr!(state.lang(), "daemon-insights-site-empty"),
+        );
     }
     let capture = {
         let mut cfg = state.config.lock().await;
@@ -478,7 +482,14 @@ pub async fn set_enabled(state: &Arc<DaemonState>, site: &str, enabled: bool) ->
         if changed {
             if let Err(e) = cfg.save(&state.config_path) {
                 cfg.insights.sites = before;
-                return error(ErrorCode::Internal, format!("failed to save config: {e}"));
+                return error(
+                    ErrorCode::Internal,
+                    tr!(
+                        state.lang(),
+                        "daemon-insights-save-failed",
+                        error = e.to_string()
+                    ),
+                );
             }
         }
         state
@@ -516,7 +527,7 @@ pub async fn set_thresholds(state: &DaemonState, t: &yerd_ipc::InsightsThreshold
     if !next.is_valid() {
         return error(
             ErrorCode::InvalidSetting,
-            "thresholds must be at least 1, and the duplicate minimum at least 2",
+            tr!(state.lang(), "daemon-insights-thresholds-invalid"),
         );
     }
     {
@@ -525,7 +536,14 @@ pub async fn set_thresholds(state: &DaemonState, t: &yerd_ipc::InsightsThreshold
         cfg.insights.thresholds = next;
         if let Err(e) = cfg.save(&state.config_path) {
             cfg.insights.thresholds = before;
-            return error(ErrorCode::Internal, format!("failed to save config: {e}"));
+            return error(
+                ErrorCode::Internal,
+                tr!(
+                    state.lang(),
+                    "daemon-insights-save-failed",
+                    error = e.to_string()
+                ),
+            );
         }
         state
             .insights
@@ -636,11 +654,25 @@ pub async fn get_request(state: &DaemonState, site: &str, id: &str, ts_ms: u64) 
                 request: Box::new(d),
             }
         }
-        Ok(Ok(None)) => error(ErrorCode::NotFound, format!("no recorded request {id}")),
-        Ok(Err(e)) => error(ErrorCode::Internal, format!("insights read failed: {e}")),
+        Ok(Ok(None)) => error(
+            ErrorCode::NotFound,
+            tr!(state.lang(), "daemon-insights-no-request", id = id),
+        ),
+        Ok(Err(e)) => error(
+            ErrorCode::Internal,
+            tr!(
+                state.lang(),
+                "daemon-insights-read-failed",
+                error = e.to_string()
+            ),
+        ),
         Err(e) => error(
             ErrorCode::Internal,
-            format!("insights read task failed: {e}"),
+            tr!(
+                state.lang(),
+                "daemon-insights-read-task-failed",
+                error = e.to_string()
+            ),
         ),
     }
 }
@@ -651,7 +683,7 @@ pub async fn dismiss(state: &DaemonState, site: &str, key: &str, dismissed: bool
     let Some(key) = parse_key_hex(key) else {
         return error(
             ErrorCode::InvalidSetting,
-            format!("invalid issue key `{key}`"),
+            tr!(state.lang(), "daemon-insights-invalid-key", key = key),
         );
     };
     let _flushing = state.insights.flushing.lock().await;
@@ -676,10 +708,21 @@ pub async fn clear(state: &DaemonState, site: &str) -> Response {
     let owned = site.to_owned();
     match tokio::task::spawn_blocking(move || store.clear_site(&owned)).await {
         Ok(Ok(())) => Response::Ok,
-        Ok(Err(e)) => error(ErrorCode::Internal, format!("insights clear failed: {e}")),
+        Ok(Err(e)) => error(
+            ErrorCode::Internal,
+            tr!(
+                state.lang(),
+                "daemon-insights-clear-failed",
+                error = e.to_string()
+            ),
+        ),
         Err(e) => error(
             ErrorCode::Internal,
-            format!("insights clear task failed: {e}"),
+            tr!(
+                state.lang(),
+                "daemon-insights-clear-task-failed",
+                error = e.to_string()
+            ),
         ),
     }
 }

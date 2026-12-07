@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AppWindow } from "lucide-vue-next";
 import { ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import DumpsRequestDetail from "@/components/dumps/DumpsRequestDetail.vue";
 import DumpsRequestList from "@/components/dumps/DumpsRequestList.vue";
@@ -19,6 +20,7 @@ import { toastOnError } from "@/lib/toastActions";
  */
 const props = defineProps<{ site: string | null; tld: string; wide: boolean; paused: boolean }>();
 
+const { t } = useI18n();
 const dumps = useDumps({
   pollWhileHidden: false,
   follow: () => props.wide,
@@ -47,7 +49,7 @@ function onSelect(key: string): void {
 }
 
 async function openWindow(): Promise<void> {
-  await toastOnError("Couldn't open the dumps window", () => showDumpsWindow());
+  await toastOnError(t("insights.liveFeed.openFailed"), () => showDumpsWindow());
 }
 
 defineExpose({ refresh: () => dumps.refresh() });
@@ -63,9 +65,9 @@ defineExpose({ refresh: () => dumps.refresh() });
       "
     >
       <div class="flex justify-end pr-4">
-        <Button variant="ghost" size="sm" title="Open the live feed in a separate window" @click="openWindow">
+        <Button variant="ghost" size="sm" :title="$t('insights.liveFeed.popOutTitle')" @click="openWindow">
           <AppWindow />
-          Pop out
+          {{ $t("insights.liveFeed.popOut") }}
         </Button>
       </div>
       <DumpsRequestList
@@ -89,7 +91,7 @@ defineExpose({ refresh: () => dumps.refresh() });
       <InspectorFrame
         :mode="wide ? 'panel' : 'drawer'"
         :shown="wide ? requests.length > 0 : drawerOpen && !!selected"
-        label="Request"
+        :label="$t('insights.tag.request')"
         testid="live-detail"
         wide-drawer
         @close="drawerOpen = false"

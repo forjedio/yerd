@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
+use yerd_i18n::tr;
 use yerd_ipc::{Contributor, ReleaseNoteItem, ReleaseNotesEntry, Response};
 use yerd_php::Downloader;
 use yerd_release_manifest::{
@@ -182,7 +183,11 @@ pub async fn release_notes_with(
                 tracing::debug!(error = %e, "release notes refresh failed, serving stale");
                 notes_response(payload)
             }
-            None => internal(format!("couldn't load release notes: {e}")),
+            None => internal(tr!(
+                state.lang(),
+                "daemon-about-release-notes-failed",
+                error = e.as_str()
+            )),
         },
     }
 }
@@ -210,7 +215,11 @@ pub async fn contributors_with(state: &DaemonState, dl: &dyn Downloader, now: In
                 tracing::debug!(error = %e, "contributors refresh failed, serving stale");
                 contributors_response(list)
             }
-            None => internal(format!("couldn't load contributors: {e}")),
+            None => internal(tr!(
+                state.lang(),
+                "daemon-about-contributors-failed",
+                error = e.as_str()
+            )),
         },
     }
 }

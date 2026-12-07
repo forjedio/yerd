@@ -1,0 +1,20 @@
+[package]
+name                   = "yerd-i18n"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+publish.workspace      = true
+description            = "Pure, compile-time embedded Fluent translation catalogs for Yerd."
+
+[dependencies]
+yerd-core     = { path = "../yerd-core" }
+fluent-bundle = { workspace = true }
+unic-langid   = { workspace = true }
+thiserror     = { workspace = true }
+
+[dev-dependencies]
+fluent-syntax = { workspace = true }
+
+[lints]
+workspace = true

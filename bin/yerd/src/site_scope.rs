@@ -221,8 +221,8 @@ fn candidates(dirs: &PlatformDirs) -> Result<Vec<Candidate>, DaemonUnavailable> 
 /// `NoScope` arm.
 pub fn warn_daemon_unavailable() {
     eprintln!(
-        "yerd: warning: could not reach the yerd daemon to check for a site-pinned PHP \
-         version — using the global default"
+        "yerd: warning: {}",
+        crate::t!("cli-scope-daemon-unavailable")
     );
 }
 

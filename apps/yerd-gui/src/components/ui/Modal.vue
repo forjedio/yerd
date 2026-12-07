@@ -80,7 +80,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKey));
           <button
             v-if="dismissible"
             type="button"
-            aria-label="Close"
+            :aria-label="$t('common.close')"
             class="-mr-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             @click="close"
           >

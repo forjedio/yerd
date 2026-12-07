@@ -2,6 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
 
 import { useToast } from "@/composables/useToast";
+import { t } from "@/i18n";
 import {
   clearInsights,
   dismissInsightsIssue,
@@ -378,7 +379,7 @@ export function useInsights(): Insights {
 
   function setEnabled(next: boolean, name: string | null = site.value): Promise<void> {
     if (!name) return Promise.resolve();
-    return run("enabled", next ? "Couldn't start recording" : "Couldn't stop recording", async () => {
+    return run("enabled", next ? t("insights.errors.start") : t("insights.errors.stop"), async () => {
       await setInsightsEnabled(name, next);
       if (!next) markPaused(name, false);
       await refresh();
@@ -388,7 +389,7 @@ export function useInsights(): Insights {
   function pause(): Promise<void> {
     const name = site.value;
     if (!name) return Promise.resolve();
-    return run("enabled", "Couldn't pause recording", async () => {
+    return run("enabled", t("insights.errors.pause"), async () => {
       await setInsightsEnabled(name, false);
       markPaused(name, true);
       await refresh();
@@ -398,7 +399,7 @@ export function useInsights(): Insights {
   function clear(): Promise<void> {
     const name = site.value;
     if (!name) return Promise.resolve();
-    return run("clear", "Couldn't clear Insights", async () => {
+    return run("clear", t("insights.errors.clear"), async () => {
       await clearInsights(name);
       resetData();
       await refresh();
@@ -408,7 +409,7 @@ export function useInsights(): Insights {
   function dismiss(key: string, dismissed: boolean): Promise<void> {
     const name = site.value;
     if (!name) return Promise.resolve();
-    return run(`dismiss:${key}`, dismissed ? "Couldn't dismiss the issue" : "Couldn't restore the issue", async () => {
+    return run(`dismiss:${key}`, dismissed ? t("insights.errors.dismiss") : t("insights.errors.restore"), async () => {
       await dismissInsightsIssue(name, key, dismissed);
       const d = detail.value;
       if (site.value === name && d?.issues.some((i) => i.key === key)) {
@@ -418,10 +419,10 @@ export function useInsights(): Insights {
     });
   }
 
-  async function setThresholds(t: InsightsThresholds): Promise<boolean> {
+  async function setThresholds(thresholds: InsightsThresholds): Promise<boolean> {
     let saved = false;
-    await run("thresholds", "Couldn't save the thresholds", async () => {
-      await setInsightsThresholds(t);
+    await run("thresholds", t("insights.errors.thresholds"), async () => {
+      await setInsightsThresholds(thresholds);
       saved = true;
       await refresh();
     });

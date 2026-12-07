@@ -8,6 +8,7 @@
  */
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 
+import { t } from "@/i18n";
 import type {
   AutostartState,
   CliPathStatus,
@@ -34,6 +35,7 @@ import type {
   InsightsThresholds,
   InfoResponse,
   JobProgressResponse,
+  Language,
   MailDetail,
   MailSummary,
   MajorLine,
@@ -1383,6 +1385,25 @@ export async function setMcpEnabled(enabled: boolean): Promise<void> {
   ensureOk(await call<Response>("set_mcp_enabled", { enabled }));
 }
 
+/** Persist a new interface language in the daemon. The bridge then switches
+ *  the tray, the native menus and every window to it. */
+export async function setLanguage(language: Language): Promise<void> {
+  ensureOk(await call<Response>("set_language", { language }));
+}
+
+/** Pick the interface language during first-run onboarding. Unlike
+ *  {@link setLanguage} it also works before the daemon is running: the app
+ *  switches at once and the bridge saves the choice when the daemon comes up. */
+export async function chooseLanguage(language: Language): Promise<void> {
+  await call<null>("choose_language", { language });
+}
+
+/** The language the desktop app is rendering in (from the daemon's config, or
+ *  the OS locale before the daemon has ever run). */
+export async function clientLanguage(): Promise<string> {
+  return call<string>("client_language");
+}
+
 /** Read the outbound-proxy settings and the proxy they resolve to (redacted). */
 export async function getNetworkSettings(): Promise<NetworkSettings> {
   const r = ensureOk(await call<Response>("get_network_settings"));
@@ -1541,7 +1562,7 @@ export async function pickExtensionFile(): Promise<string | null> {
   const picked = await open({
     directory: false,
     multiple: false,
-    filters: [{ name: "PHP extension", extensions: ["so"] }],
+    filters: [{ name: t("dialogs.phpExtensionFilter"), extensions: ["so"] }],
   });
   return typeof picked === "string" ? picked : null;
 }

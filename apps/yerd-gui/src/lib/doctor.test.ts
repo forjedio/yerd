@@ -7,7 +7,7 @@ import {
   hasActionable,
   permissionCopy,
   permissionKey,
-  SEVERITY_CHIP,
+  severityChip,
 } from "./doctor";
 import type { PrivilegeItem } from "./elevation";
 
@@ -77,7 +77,7 @@ describe("defaultSelection", () => {
   });
 });
 
-describe("hasActionable and SEVERITY_CHIP", () => {
+describe("hasActionable and severityChip", () => {
   it.each([
     [[d("no_sites", "ok")], false],
     [[d("no_sites", "ok"), d("bin_dir_not_on_path", "warn")], true],
@@ -87,7 +87,11 @@ describe("hasActionable and SEVERITY_CHIP", () => {
   });
 
   it("labels each severity", () => {
-    expect(SEVERITY_CHIP).toEqual({ fail: "Problem", warn: "Warning", ok: "Info" });
+    expect([severityChip("fail"), severityChip("warn"), severityChip("ok")]).toEqual([
+      "Problem",
+      "Warning",
+      "Info",
+    ]);
   });
 });
 

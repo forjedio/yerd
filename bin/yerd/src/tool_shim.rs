@@ -15,7 +15,9 @@ use std::process::{Command, ExitCode};
 
 use yerd_platform::{ActivePaths, Paths, PlatformDirs};
 
-use crate::shim::fail;
+use yerd_i18n::tr;
+
+use crate::shim::{fail, lang};
 
 /// Which managed tool a shim name belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +70,7 @@ pub(crate) fn resolve_target(
         if path.is_file() {
             Ok(path)
         } else {
-            Err(format!("{tool} is not installed"))
+            Err(tr!(lang(), "cli-shims-tool-not-installed", tool = tool))
         }
     };
     match kind {
@@ -92,17 +94,23 @@ pub(crate) fn resolve_target(
 /// but could not be read, since "no default is set" would then be misleading.
 fn no_default_reason(load_error: Option<&yerd_config::ConfigError>) -> String {
     match load_error {
-        None => "no default Node version is set".to_owned(),
+        None => tr!(lang(), "cli-shims-tool-no-node-default"),
         Some(yerd_config::ConfigError::Io { source, .. })
             if source.kind() == std::io::ErrorKind::NotFound =>
         {
-            "no default Node version is set".to_owned()
+            tr!(lang(), "cli-shims-tool-no-node-default")
         }
-        Some(yerd_config::ConfigError::UnsupportedVersion { found, current }) => format!(
-            "yerd.toml was written by a newer Yerd (config schema v{found}, this yerd reads v{current}); \
-update Yerd so its CLI matches the daemon"
+        Some(yerd_config::ConfigError::UnsupportedVersion { found, current }) => tr!(
+            lang(),
+            "cli-shims-tool-config-too-new",
+            found = found.to_string(),
+            current = current.to_string()
         ),
-        Some(e) => format!("could not read yerd.toml: {e}"),
+        Some(e) => tr!(
+            lang(),
+            "cli-shims-tool-config-unreadable",
+            error = e.to_string()
+        ),
     }
 }
 
@@ -120,13 +128,22 @@ pub fn dispatch() -> Option<ExitCode> {
 fn run(name: &str, kind: TargetKind) -> ExitCode {
     let dirs = match ActivePaths::new().resolve() {
         Ok(d) => d,
-        Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+        Err(e) => {
+            return fail(tr!(
+                lang(),
+                "cli-shims-dirs-unresolved",
+                error = e.to_string()
+            ))
+        }
     };
     let target = match resolve_target(&dirs, name, kind) {
         Ok(t) => t,
         Err(e) => {
-            return fail(format!(
-                "{name} is not available ({e}) — reinstall it from the Tooling page"
+            return fail(tr!(
+                lang(),
+                "cli-shims-tool-unavailable",
+                name = name,
+                error = e
             ))
         }
     };
@@ -137,9 +154,12 @@ fn run(name: &str, kind: TargetKind) -> ExitCode {
         cmd.env_remove("GOROOT");
     }
     let err = cmd.exec();
-    fail(format!(
-        "failed to exec {} ({err}) — reinstall {name} from the Tooling page",
-        target.display()
+    fail(tr!(
+        lang(),
+        "cli-shims-tool-exec-failed",
+        path = target.display().to_string(),
+        error = err.to_string(),
+        name = name
     ))
 }
 

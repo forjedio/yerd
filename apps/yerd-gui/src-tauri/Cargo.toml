@@ -20,6 +20,10 @@ tauri-build = { version = "2", features = [] }
 yerd-core     = { path = "../../../crates/yerd-core" }
 yerd-ipc      = { path = "../../../crates/yerd-ipc", features = ["transport"] }
 yerd-platform = { path = "../../../crates/yerd-platform" }
+# The persisted `language` is the bridge's fallback while the daemon is down,
+# matching the CLI; `yerd-i18n` holds the tray and native-menu catalogs.
+yerd-config   = { path = "../../../crates/yerd-config" }
+yerd-i18n     = { path = "../../../crates/yerd-i18n" }
 # Pure `is_check_due` due-check for the launch-time auto-update trigger
 # (tray.rs) - reuses the same decision crate the daemon uses rather than
 # reimplementing the cadence in the GUI.
@@ -99,7 +103,6 @@ pem                    = { workspace = true }
 [dev-dependencies]
 tokio       = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
 tempfile    = { workspace = true }
-yerd-config = { path = "../../../crates/yerd-config" }
 
 # This crate wraps a macro-heavy framework (Tauri). It deliberately does NOT opt
 # into the strict workspace lints (pedantic / missing_docs would fire on

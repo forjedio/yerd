@@ -103,7 +103,7 @@ mod tests {
         let missing_php_dir = tmp.path().join("legacy");
         std::fs::create_dir_all(&missing_php_dir).unwrap();
 
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone())
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), None)
             .await
             .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");

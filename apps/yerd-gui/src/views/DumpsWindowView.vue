@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, PinOff } from "lucide-vue-next";
 import { onMounted, onUnmounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import DumpsCapturePill from "@/components/dumps/DumpsCapturePill.vue";
 import DumpsRequestDetail from "@/components/dumps/DumpsRequestDetail.vue";
@@ -26,6 +27,7 @@ import { cn } from "@/lib/utils";
  * form comes from one daemon status read. The title bar carries the site, the
  * capture pill and pin on top; setup stays in the main window.
  */
+const { t } = useI18n();
 const toast = useToast();
 const site = ref<string | null>(storedInsightsSite());
 const tld = ref("test");
@@ -79,7 +81,7 @@ async function toggleAlwaysOnTop(): Promise<void> {
     await getCurrentWindow().setAlwaysOnTop(next);
     alwaysOnTop.value = next;
   } catch (e) {
-    toast.error("Couldn't pin window", String(e));
+    toast.error(t("dumps.window.pinFailed"), String(e));
   }
 }
 
@@ -104,15 +106,15 @@ const ICON_BUTTON =
 
 <template>
   <div class="flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
-    <TitleBar :title="site ? `Live feed · ${site}` : 'Live feed'">
+    <TitleBar :title="site ? `${$t('dumps.window.title')} · ${site}` : $t('dumps.window.title')">
       <template #actions>
         <DumpsCapturePill :status="status" compact />
         <button
           type="button"
           :class="cn(ICON_BUTTON, alwaysOnTop && 'bg-brand/15 text-brand hover:bg-brand/20 hover:text-brand')"
           :aria-pressed="alwaysOnTop"
-          :aria-label="alwaysOnTop ? 'Unpin window' : 'Keep window on top'"
-          :title="alwaysOnTop ? 'Unpin window' : 'Keep window on top'"
+          :aria-label="alwaysOnTop ? $t('dumps.window.unpin') : $t('dumps.window.pin')"
+          :title="alwaysOnTop ? $t('dumps.window.unpin') : $t('dumps.window.pin')"
           @click="toggleAlwaysOnTop"
         >
           <PinOff v-if="alwaysOnTop" class="size-3.5" />

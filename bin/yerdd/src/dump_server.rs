@@ -15,6 +15,7 @@ use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use yerd_i18n::tr;
 
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
@@ -556,7 +557,11 @@ pub async fn set_feature(state: &DaemonState, feature: String, enabled: bool) ->
     if !FEATURES.contains(&feature.as_str()) {
         return Response::Error {
             code: yerd_ipc::ErrorCode::NotFound,
-            message: format!("unknown dump feature: {feature}"),
+            message: tr!(
+                state.lang(),
+                "daemon-dumps-unknown-feature",
+                feature = feature
+            ),
         };
     }
     apply_config(state, |d| {
@@ -571,7 +576,7 @@ pub async fn set_port(state: &DaemonState, port: u16) -> Response {
     if port == 0 {
         return Response::Error {
             code: yerd_ipc::ErrorCode::Internal,
-            message: "dump server port must be non-zero".into(),
+            message: tr!(state.lang(), "daemon-dumps-port-zero"),
         };
     }
     if port == state.config.lock().await.dumps.port {
@@ -582,7 +587,12 @@ pub async fn set_port(state: &DaemonState, port: u16) -> Response {
         Err(e) => {
             return Response::Error {
                 code: yerd_ipc::ErrorCode::PortInUse,
-                message: format!("cannot bind dump server port {port}: {e}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-dumps-port-bind-failed",
+                    port = port.to_string(),
+                    error = e.to_string()
+                ),
             };
         }
     }
@@ -602,7 +612,11 @@ async fn apply_config<F: FnOnce(&mut DumpsSection)>(state: &DaemonState, mutate:
         if let Err(e) = cfg.save(&state.config_path) {
             return Response::Error {
                 code: yerd_ipc::ErrorCode::Internal,
-                message: format!("failed to save config: {e}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-insights-save-failed",
+                    error = e.to_string()
+                ),
             };
         }
         cfg.dumps.clone()

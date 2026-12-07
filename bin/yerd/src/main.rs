@@ -3,7 +3,7 @@
 
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 
 use yerd::cli::Cli;
 
@@ -40,6 +40,7 @@ fn main() -> ExitCode {
     if let Some(code) = yerd::service_client_shim::dispatch() {
         return code;
     }
+    yerd::i18n::ensure_init();
     if let Some(code) = yerd::apply::run_from_env() {
         return code;
     }
@@ -53,14 +54,26 @@ fn main() -> ExitCode {
         return code;
     }
 
-    let cli = Cli::parse();
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let mut command =
+        yerd::i18n::localize_command(Cli::command(), yerd::i18n::help_language(&args));
+    let matches = command
+        .try_get_matches_from_mut(args)
+        .unwrap_or_else(|e| e.exit());
+    let cli = match Cli::from_arg_matches(&matches) {
+        Ok(cli) => cli,
+        Err(e) => e.format(&mut command).exit(),
+    };
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
     {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("yerd: cannot build tokio runtime: {e}");
+            eprintln!(
+                "yerd: {}",
+                yerd::t!("cli-main-runtime-failed", cause = e.to_string())
+            );
             return ExitCode::from(70);
         }
     };

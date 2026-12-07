@@ -6,6 +6,7 @@ export type ProxyNameState = "free" | "taken" | "unknown";
 <script setup lang="ts">
 import { Copy, CornerDownRight, ExternalLink, Globe, Pencil, Trash2, X } from "lucide-vue-next";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 import SiteDomainsCard from "@/components/sites/SiteDomainsCard.vue";
 import SiteHeadersCard from "@/components/sites/SiteHeadersCard.vue";
@@ -52,6 +53,8 @@ const emit = defineEmits<{
   domainsChanged: [];
 }>();
 
+const { t } = useI18n();
+
 const drawer = computed(() => props.mode === "drawer");
 const shown = computed(() => (drawer.value ? !!props.open : true) && props.item !== null);
 const proxy = computed(() => (props.item?.kind === "proxy" ? props.item.proxy : null));
@@ -68,12 +71,12 @@ const openHint = computed(() => {
   const p = proxy.value;
   if (!p) return "";
   return unbound.value
-    ? `${proxyHost(p, props.tld)} is reachable only when .${props.tld} DNS resolution is active`
+    ? t("proxies.inspector.unboundHint", { host: proxyHost(p, props.tld), tld: props.tld })
     : openTitle(proxyAsSite(p), props.report);
 });
 
 async function openProxy(): Promise<void> {
-  await toastOnError("Couldn't open proxy", () => openInBrowser(url.value));
+  await toastOnError(t("proxies.inspector.openFailed"), () => openInBrowser(url.value));
 }
 
 async function copyUrl(): Promise<void> {
@@ -88,7 +91,7 @@ const LABEL = `mb-2 px-1 ${SECTION_LABEL}`;
   <InspectorFrame
     :mode="mode"
     :shown="shown"
-    label="Proxy details"
+    :label="$t('proxies.inspector.label')"
     testid="proxy-inspector"
     backdrop-class="proxy-inspector-backdrop"
     @close="emit('close')"
@@ -108,11 +111,11 @@ const LABEL = `mb-2 px-1 ${SECTION_LABEL}`;
           <p class="mt-1.5 flex items-center gap-1.5 text-xs text-faint" data-testid="proxy-subtitle">
             <template v-if="proxy">
               <Globe class="size-3 shrink-0" aria-hidden="true" />
-              <span class="truncate">Whole-domain proxy · every request goes to the upstream</span>
+              <span class="truncate">{{ $t("proxies.inspector.wholeDomainSubtitle") }}</span>
             </template>
             <template v-else-if="rule">
               <CornerDownRight class="size-3 shrink-0" aria-hidden="true" />
-              <span class="truncate">Path on a site · PHP serves the rest of {{ rule.site }}.{{ tld }}</span>
+              <span class="truncate">{{ $t("proxies.inspector.pathSubtitle", { host: `${rule.site}.${tld}` }) }}</span>
             </template>
           </p>
         </div>
@@ -121,7 +124,7 @@ const LABEL = `mb-2 px-1 ${SECTION_LABEL}`;
           variant="outline"
           size="icon"
           class="size-8 shrink-0"
-          aria-label="Close proxy details"
+          :aria-label="$t('proxies.inspector.close')"
           @click="emit('close')"
         >
           <X />
@@ -136,26 +139,26 @@ const LABEL = `mb-2 px-1 ${SECTION_LABEL}`;
           :aria-label="openHint"
           @click="openProxy"
         >
-          <ExternalLink /> Open
+          <ExternalLink /> {{ $t("common.open") }}
         </Button>
         <Button variant="outline" :class="INSPECTOR_TOOL" @click="copyUrl">
-          <Copy /> Copy URL
+          <Copy /> {{ $t("proxies.inspector.copyUrl") }}
         </Button>
       </div>
 
       <div class="mt-7 space-y-7">
         <section>
-          <h3 :class="LABEL">Route</h3>
+          <h3 :class="LABEL">{{ $t("proxies.inspector.route") }}</h3>
           <div class="divide-y rounded-[10px] border bg-card" data-testid="route-card">
             <div :class="ROW">
               <div class="min-w-0">
-                <p class="text-[13px] font-semibold">Forward to</p>
+                <p class="text-[13px] font-semibold">{{ $t("proxies.forwardTo") }}</p>
                 <p class="truncate font-mono text-xs text-muted-foreground" data-testid="forward-to">
                   {{ proxy ? proxy.target : rule?.target }}
                 </p>
               </div>
               <p v-if="managedBy" class="shrink-0 text-[11px] text-faint" data-testid="managed-by">
-                Managed by {{ managedBy }}
+                {{ $t("proxies.inspector.managedBy", { name: managedBy }) }}
               </p>
               <Button
                 v-else
@@ -165,7 +168,7 @@ const LABEL = `mb-2 px-1 ${SECTION_LABEL}`;
                 data-testid="edit-upstream"
                 @click="emit('edit', item)"
               >
-                <Pencil /> Edit
+                <Pencil /> {{ $t("common.edit") }}
               </Button>
             </div>
             <div v-if="proxy" :class="ROW">
@@ -203,8 +206,7 @@ const LABEL = `mb-2 px-1 ${SECTION_LABEL}`;
           class="text-[13px] text-faint"
           data-testid="headers-shadowed"
         >
-          A site named {{ proxy.name }} takes this proxy's name, so its response headers can't be
-          edited until the site is removed or renamed.
+          {{ $t("proxies.inspector.headersShadowed", { name: proxy.name }) }}
         </p>
       </div>
 
@@ -216,7 +218,7 @@ const LABEL = `mb-2 px-1 ${SECTION_LABEL}`;
           data-testid="inspector-footer-action"
           @click="emit('remove', item)"
         >
-          <Trash2 /> {{ proxy ? "Remove proxy…" : "Remove path…" }}
+          <Trash2 /> {{ proxy ? $t("proxies.inspector.removeProxy") : $t("proxies.inspector.removePath") }}
         </Button>
       </InspectorFooter>
     </div>

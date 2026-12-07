@@ -4,7 +4,7 @@ import {
   siteShare,
   canStartNamed,
   checkProviderStart,
-  CLEANUP_UNKNOWN_MESSAGE,
+  cleanupUnknownMessage,
   cleanupFailedMessage,
   cloudflaredLine,
   filterShares,
@@ -191,7 +191,7 @@ describe("checkProviderStart", () => {
   });
 
   it("points at the Share page when the stray share is unknown", () => {
-    expect(CLEANUP_UNKNOWN_MESSAGE).toContain("check the Share page");
+    expect(cleanupUnknownMessage()).toContain("check the Share page");
   });
 
   it("points at the Share page when cleanup fails", () => {

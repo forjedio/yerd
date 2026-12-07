@@ -131,6 +131,13 @@ pub enum CoreError {
         input: String,
     },
 
+    /// A string was not a [`Language`](crate::Language) code.
+    #[error("invalid language {input:?}: expected en, fr, or es")]
+    InvalidLanguage {
+        /// The raw input.
+        input: String,
+    },
+
     /// A string failed to parse as an outbound
     /// [`ProxyUrl`](crate::network::ProxyUrl). Carries no input, so the message
     /// can never echo a proxy password.
@@ -690,6 +697,7 @@ mod tests {
         }
 
         let _ = CoreError::InvalidProxyMode { input: "x".into() };
+        let _ = CoreError::InvalidLanguage { input: "x".into() };
         let _ = CoreError::InvalidProxyUrl {
             reason: ProxyUrlErrorReason::Empty,
         };

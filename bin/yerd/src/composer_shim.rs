@@ -17,7 +17,9 @@ use std::process::{Command, ExitCode};
 
 use yerd_platform::{ActivePaths, Paths};
 
-use crate::shim::{cli_phprc, fail, resolve_default_php};
+use yerd_i18n::tr;
+
+use crate::shim::{cli_phprc, fail, lang, resolve_default_php};
 
 /// If `argv[0]` is `composer`, run the bundled phar under the default PHP and
 /// return its exit code (on success `exec` replaces the process and never
@@ -35,7 +37,13 @@ pub fn dispatch() -> Option<ExitCode> {
 fn run() -> ExitCode {
     let dirs = match ActivePaths::new().resolve() {
         Ok(d) => d,
-        Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+        Err(e) => {
+            return fail(tr!(
+                lang(),
+                "cli-shims-dirs-unresolved",
+                error = e.to_string()
+            ))
+        }
     };
 
     let Some((php_bin, minor)) = resolve_default_php(&dirs) else {
@@ -55,12 +63,19 @@ fn run() -> ExitCode {
     crate::shim::apply_network_env(&mut cmd, &dirs);
     let err = cmd.exec();
     if err.kind() == std::io::ErrorKind::NotFound {
-        return fail(format!(
-            "PHP binary not found at {} ({err}) — reinstall with `yerd install php`",
-            php_bin.display()
+        return fail(tr!(
+            lang(),
+            "cli-shims-php-binary-missing",
+            path = php_bin.display().to_string(),
+            error = err.to_string()
         ));
     }
-    fail(format!("failed to exec {}: {err}", php_bin.display()))
+    fail(tr!(
+        lang(),
+        "cli-shims-exec-failed",
+        path = php_bin.display().to_string(),
+        error = err.to_string()
+    ))
 }
 
 #[cfg(test)]

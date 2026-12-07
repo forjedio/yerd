@@ -354,7 +354,7 @@ pub struct SetupState {
 }
 
 /// Resolve yerd's platform dirs (config/data/…) from the host environment.
-fn resolve_dirs() -> Option<yerd_platform::PlatformDirs> {
+pub(crate) fn resolve_dirs() -> Option<yerd_platform::PlatformDirs> {
     use yerd_platform::{ActivePaths, Paths};
     ActivePaths::new().resolve().ok()
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, ChevronDown, Copy, Inbox, MailX, Trash2 } from "lucide-vue-next";
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -50,17 +51,18 @@ const emit = defineEmits<{
   turnOn: [];
 }>();
 
+const { t } = useI18n();
 const confirmOpen = ref(false);
 
 const recipients = (m: MailSummary): string => m.to.join(", ");
-const subject = (m: MailSummary): string => m.subject?.trim() || "(no subject)";
+const subject = (m: MailSummary): string => m.subject?.trim() || t("mail.noSubject");
 const unreadRow = (m: MailSummary): boolean => m.read === false;
 
 const captureOff = computed(() => !!props.capture && !props.capture.enabled);
 const emptyCopy = computed(() =>
   props.capture
-    ? `Point your app's mailer at 127.0.0.1:${props.capture.port} and anything it sends lands here.`
-    : "Point your app's mailer at Yerd's SMTP server and anything it sends lands here.",
+    ? t("mail.inbox.emptyWithPort", { address: `127.0.0.1:${props.capture.port}` })
+    : t("mail.inbox.empty"),
 );
 
 const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-center gap-x-3";
@@ -69,13 +71,13 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
 <template>
   <div class="flex min-h-0 flex-col" data-testid="mail-inbox" :data-layout="layout">
     <div class="flex h-[46px] shrink-0 items-center gap-2 pr-4">
-      <h3 class="text-[15px] font-semibold">Inbox</h3>
+      <h3 class="text-[15px] font-semibold">{{ $t("mail.inbox.title") }}</h3>
       <span
         v-if="unread > 0"
         class="rounded-full bg-brand/[0.14] px-2 py-0.5 text-[11px] font-medium text-brand"
         data-testid="unread-chip"
       >
-        {{ unread }} unread
+        {{ $t("mail.inbox.unread", { count: unread }) }}
       </span>
       <div class="ml-auto flex items-center gap-2">
         <DropdownMenu>
@@ -85,10 +87,10 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
               size="sm"
               class="h-[30px] max-w-[180px] gap-1.5 px-2.5"
               :disabled="total === 0 && !app"
-              aria-label="Filter by app"
+              :aria-label="$t('mail.inbox.filterByApp')"
               data-testid="app-filter"
             >
-              <span class="truncate">{{ app || "All apps" }}</span>
+              <span class="truncate">{{ app || $t("mail.inbox.allApps") }}</span>
               <ChevronDown class="text-muted-foreground" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
@@ -98,7 +100,7 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
               data-app=""
               @select="app = ''"
             >
-              <span class="flex-1 truncate">All apps</span>
+              <span class="flex-1 truncate">{{ $t("mail.inbox.allApps") }}</span>
               <span class="font-mono text-[11px] text-faint">{{ total }}</span>
               <Check :class="cn('size-3.5 text-brand', app === '' ? 'opacity-100' : 'opacity-0')" aria-hidden="true" />
             </DropdownMenuItem>
@@ -120,8 +122,8 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
           size="icon"
           class="size-[30px]"
           :disabled="total === 0 || clearing"
-          aria-label="Clear all messages"
-          title="Clear all messages"
+          :aria-label="$t('mail.inbox.clearAll')"
+          :title="$t('mail.inbox.clearAll')"
           @click="confirmOpen = true"
         >
           <Spinner v-if="clearing" class="size-3.5" />
@@ -141,7 +143,7 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
         data-testid="inbox-error"
       >
         <p class="text-[13px] text-muted-foreground">{{ error }}</p>
-        <Button variant="outline" size="sm" class="mt-4" @click="emit('retry')">Retry</Button>
+        <Button variant="outline" size="sm" class="mt-4" @click="emit('retry')">{{ $t("common.retry") }}</Button>
       </div>
 
       <div
@@ -154,16 +156,16 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
           <Inbox v-else class="size-5" aria-hidden="true" />
         </span>
         <template v-if="captureOff">
-          <p class="mt-4 text-[15px] font-semibold">Mail capture is off</p>
-          <p class="mt-1.5 max-w-sm text-[13px] text-muted-foreground">Turn it on to catch what your apps send.</p>
-          <Button size="sm" class="mt-5" @click="emit('turnOn')">Turn on</Button>
+          <p class="mt-4 text-[15px] font-semibold">{{ $t("mail.inbox.offTitle") }}</p>
+          <p class="mt-1.5 max-w-sm text-[13px] text-muted-foreground">{{ $t("mail.inbox.offBody") }}</p>
+          <Button size="sm" class="mt-5" @click="emit('turnOn')">{{ $t("mail.inbox.turnOn") }}</Button>
         </template>
         <template v-else>
-          <p class="mt-4 text-[15px] font-semibold">No mail yet</p>
+          <p class="mt-4 text-[15px] font-semibold">{{ $t("mail.inbox.emptyTitle") }}</p>
           <p class="mt-1.5 max-w-sm text-[13px] text-muted-foreground">{{ emptyCopy }}</p>
           <Button v-if="capture" variant="outline" size="sm" class="mt-5" @click="emit('copyEnv')">
             <Copy />
-            Copy Laravel .env
+            {{ $t("mail.inbox.copyEnv") }}
           </Button>
         </template>
       </div>
@@ -173,13 +175,13 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
         class="flex h-full flex-col items-center justify-center px-6 py-16 text-center"
         data-testid="inbox-filtered-empty"
       >
-        <p class="text-[15px] font-semibold">No mail from {{ app }}</p>
+        <p class="text-[15px] font-semibold">{{ $t("mail.inbox.noMailFrom", { app }) }}</p>
         <button
           type="button"
           class="mt-1.5 text-[13px] font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           @click="app = ''"
         >
-          Show all apps
+          {{ $t("mail.inbox.showAllApps") }}
         </button>
       </div>
 
@@ -199,7 +201,7 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
           @click="emit('select', m.id)"
         >
           <span class="flex w-2 shrink-0 justify-center pt-[5px]">
-            <span v-if="unreadRow(m)" class="size-[7px] rounded-full bg-brand" aria-label="Unread" />
+            <span v-if="unreadRow(m)" class="size-[7px] rounded-full bg-brand" :aria-label="$t('mail.inbox.unreadDot')" />
           </span>
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="flex items-baseline gap-2">
@@ -232,7 +234,8 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
           :class="cn(TABLE_COLS, 'px-2.5 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-[0.6px] text-faint')"
           aria-hidden="true"
         >
-          <span class="pl-4">Subject</span><span>App</span><span>To</span><span>Received</span>
+          <span class="pl-4">{{ $t("mail.inbox.colSubject") }}</span><span>{{ $t("mail.inbox.colApp") }}</span
+          ><span>{{ $t("mail.inbox.colTo") }}</span><span>{{ $t("mail.inbox.colReceived") }}</span>
         </div>
         <button
           v-for="m in mails"
@@ -249,7 +252,7 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
         >
           <span class="flex min-w-0 items-center gap-2">
             <span class="flex w-2 shrink-0 justify-center">
-              <span v-if="unreadRow(m)" class="size-[7px] rounded-full bg-brand" aria-label="Unread" />
+              <span v-if="unreadRow(m)" class="size-[7px] rounded-full bg-brand" :aria-label="$t('mail.inbox.unreadDot')" />
             </span>
             <span :class="cn('truncate text-[13px]', unreadRow(m) ? 'font-semibold text-foreground' : 'text-muted-foreground')">
               {{ subject(m) }}
@@ -271,13 +274,13 @@ const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_120px_200px_100px] items-cente
 
     <ConfirmDialog
       v-model:open="confirmOpen"
-      :title="total === 1 ? 'Clear 1 message?' : `Clear all ${total} messages?`"
-      confirm-label="Clear all"
+      :title="$t('mail.inbox.confirmTitle', { count: total }, total)"
+      :confirm-label="$t('mail.inbox.confirmLabel')"
       tone="danger"
       :icon="Trash2"
       @confirm="emit('clearAll')"
     >
-      Every captured email is deleted, whichever app filter is showing. This can't be undone.
+      {{ $t("mail.inbox.confirmBody") }}
     </ConfirmDialog>
   </div>
 </template>

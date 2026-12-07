@@ -34,7 +34,7 @@ pub fn run(action: DaemonAction) -> ExitCode {
 /// Non-Unix: there is no headless service registration here.
 #[cfg(not(unix))]
 pub fn run(_action: DaemonAction) -> ExitCode {
-    eprintln!("yerd: `yerd daemon` is only supported on macOS and Linux");
+    eprintln!("yerd: {}", crate::t!("cli-commands-daemon-unsupported-os"));
     ExitCode::from(EX_CONFIG)
 }
 
@@ -59,8 +59,7 @@ fn check_receipt(mode: Result<InstallMode, ReceiptError>) -> Result<(), Refusal>
     match mode {
         Ok(InstallMode::Headless) => Ok(()),
         Ok(InstallMode::Package) => Err(Refusal::new(
-            "this yerd belongs to the desktop app, which manages the daemon itself; \
-             `yerd daemon install` is for headless installs",
+            crate::t!("cli-commands-daemon-package-install"),
             EX_CONFIG,
         )),
         Err(e) => Err(Refusal::new(e.to_string(), EX_CONFIG)),
@@ -96,27 +95,24 @@ fn linux_install_check(
 ) -> Result<(), Refusal> {
     if root {
         return Err(Refusal::new(
-            "run `yerd daemon install` as your own user, not with sudo: it registers a \
-             systemd user service",
+            crate::t!("cli-commands-daemon-linux-install-as-root"),
             EX_NOPERM,
         ));
     }
     if systemd_unsafe_path(own_yerdd) {
         return Err(Refusal::new(
-            format!(
-                "{} contains whitespace or one of % $ \" ' \\, which systemd's ExecStart= \
-                 would rewrite; reinstall to a plain path (set YERD_INSTALL_DIR for the \
-                 install script) and retry",
-                own_yerdd.display()
+            crate::t!(
+                "cli-commands-daemon-systemd-unsafe-path",
+                path = own_yerdd.display().to_string()
             ),
             EX_CONFIG,
         ));
     }
     if desktop_app {
         return Err(Refusal::new(
-            format!(
-                "the desktop app is installed ({LINUX_DESKTOP_YERDD}) and manages the daemon; \
-                 uninstall one of the two installs first"
+            crate::t!(
+                "cli-commands-daemon-linux-desktop-installed",
+                path = LINUX_DESKTOP_YERDD
             ),
             EX_CONFIG,
         ));
@@ -127,17 +123,17 @@ fn linux_install_check(
     match yerd_service_ctl::unit_exec_start(unit) {
         Some(exec) if Path::new(exec) == own_yerdd => Ok(()),
         Some(exec) => Err(Refusal::new(
-            format!(
-                "{} already runs {exec}, from another Yerd install (the desktop app?); \
-                 uninstall that install first",
-                unit_path.display()
+            crate::t!(
+                "cli-commands-daemon-unit-other-install",
+                unit = unit_path.display().to_string(),
+                exec = exec
             ),
             EX_CONFIG,
         )),
         None => Err(Refusal::new(
-            format!(
-                "{} exists but was not written by Yerd; remove it and retry",
-                unit_path.display()
+            crate::t!(
+                "cli-commands-daemon-unit-foreign",
+                unit = unit_path.display().to_string()
             ),
             EX_CONFIG,
         )),
@@ -154,14 +150,16 @@ fn linux_register_preconditions(
 ) -> Result<(), Refusal> {
     if !manager_reachable {
         return Err(Refusal::new(
-            "no systemd --user manager is reachable for this user, so the daemon can't be \
-             registered; log in to a full session (or enable linger) and retry. The running \
-             daemon was left alone",
+            crate::t!("cli-commands-daemon-no-user-manager"),
             EX_CONFIG,
         ));
     }
-    unit_writable
-        .map_err(|e| Refusal::new(format!("{e}; the running daemon was left alone"), EX_CONFIG))
+    unit_writable.map_err(|e| {
+        Refusal::new(
+            crate::t!("cli-commands-daemon-unit-not-writable", error = e),
+            EX_CONFIG,
+        )
+    })
 }
 
 /// What macOS `install` saw before deciding.
@@ -188,30 +186,28 @@ struct MacInstallFacts {
 fn macos_install_check(facts: &MacInstallFacts, yerd: &Path) -> Result<u32, Refusal> {
     if !facts.root {
         return Err(Refusal::new(
-            format!(
-                "registering the daemon to start at boot needs root. Run:\n  sudo {} daemon install",
-                yerd.display()
+            crate::t!(
+                "cli-commands-daemon-install-needs-root",
+                yerd = yerd.display().to_string()
             ),
             EX_NOPERM,
         ));
     }
     let Some(uid) = facts.sudo_uid else {
         return Err(Refusal::new(
-            "run `yerd daemon install` through sudo from the account the daemon should run as",
+            crate::t!("cli-commands-daemon-install-needs-sudo-uid"),
             EX_NOPERM,
         ));
     };
     if facts.gui_app {
         return Err(Refusal::new(
-            "the desktop app is installed (Yerd.app in /Applications or ~/Applications) and \
-             manages the daemon; uninstall one of the two installs first",
+            crate::t!("cli-commands-daemon-macos-desktop-installed"),
             EX_CONFIG,
         ));
     }
     if facts.gui_agent {
         return Err(Refusal::new(
-            "the desktop app's daemon is registered with launchd for this user; uninstall the \
-             desktop app first",
+            crate::t!("cli-commands-daemon-macos-desktop-agent"),
             EX_CONFIG,
         ));
     }
@@ -221,18 +217,17 @@ fn macos_install_check(facts: &MacInstallFacts, yerd: &Path) -> Result<u32, Refu
         .filter(|job| job.user != facts.user)
     {
         return Err(Refusal::new(
-            format!(
-                "the daemon job is registered for another account ({}, running {}); \
-                 uninstall that install first",
-                job.user, job.yerdd
+            crate::t!(
+                "cli-commands-daemon-job-other-account",
+                user = &job.user,
+                yerdd = &job.yerdd
             ),
             EX_CONFIG,
         ));
     }
     if !facts.system_plist && facts.daemon_running {
         return Err(Refusal::new(
-            "a daemon you started by hand is running; run `yerd daemon stop` (as yourself, \
-             without sudo) first",
+            crate::t!("cli-commands-daemon-hand-started-running"),
             EX_CONFIG,
         ));
     }
@@ -262,16 +257,15 @@ fn registered_job_matches(
     match registered {
         Some(job) if job.user == user && Path::new(&job.yerdd) == yerdd => Ok(()),
         Some(job) => Err(Refusal::new(
-            format!(
-                "the registered daemon job runs {} as {}, not this install; start it with that \
-                 install's yerd, or re-register with `sudo <this yerd> daemon install`",
-                job.yerdd, job.user
+            crate::t!(
+                "cli-commands-daemon-job-other-install",
+                yerdd = &job.yerdd,
+                user = &job.user
             ),
             EX_CONFIG,
         )),
         None => Err(Refusal::new(
-            "the registered daemon job's plist can't be read as one Yerd wrote; re-register \
-             with `sudo <this yerd> daemon install`",
+            crate::t!("cli-commands-daemon-job-unreadable"),
             EX_CONFIG,
         )),
     }
@@ -304,9 +298,9 @@ fn macos_start_plan(
 ) -> Result<MacStart, Refusal> {
     let not_registered = || {
         Refusal::new(
-            format!(
-                "no headless daemon job is registered; run `sudo {} daemon install` first",
-                yerd.display()
+            crate::t!(
+                "cli-commands-daemon-job-not-registered",
+                yerd = yerd.display().to_string()
             ),
             EX_CONFIG,
         )
@@ -317,7 +311,7 @@ fn macos_start_plan(
         (true, Some(uid), true) => Ok(MacStart::Helper(uid)),
         (true, Some(_), false) => Err(not_registered()),
         (true, None, _) => Err(Refusal::new(
-            "run `yerd daemon start` through sudo from the account the daemon runs as",
+            crate::t!("cli-commands-daemon-start-needs-sudo-uid"),
             EX_NOPERM,
         )),
     }
@@ -328,9 +322,7 @@ fn macos_start_plan(
 fn as_user_check(root: bool, verb: &str) -> Result<(), Refusal> {
     if root {
         return Err(Refusal::new(
-            format!(
-                "run `yerd daemon {verb}` as yourself, without sudo: the daemon runs as your user"
-            ),
+            crate::t!("cli-commands-daemon-run-as-user", verb = verb),
             EX_USAGE,
         ));
     }
@@ -339,18 +331,15 @@ fn as_user_check(root: bool, verb: &str) -> Result<(), Refusal> {
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn needs_root_hint(yerd: &Path) -> String {
-    format!(
-        "the daemon is a system launchd job, so starting it needs root. Run:\n  sudo {} daemon start",
-        yerd.display()
+    crate::t!(
+        "cli-commands-daemon-start-needs-root",
+        yerd = yerd.display().to_string()
     )
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn linger_hint(user: &str) -> String {
-    format!(
-        "linger is off, so the daemon only runs while you are logged in. To start it at boot \
-         with nobody logged in, run:\n  sudo loginctl enable-linger {user}"
-    )
+    crate::t!("cli-commands-daemon-linger-hint", user = user)
 }
 
 #[cfg(unix)]
@@ -400,11 +389,11 @@ mod unix_impl {
             .join("yerdd");
         yerd_service_ctl::ServiceCtl::new(yerdd).stop();
         if os::wait_for_exit() {
-            println!("yerd: daemon stopped");
+            println!("yerd: {}", crate::t!("cli-commands-daemon-stopped"));
             Ok(())
         } else {
             Err(Refusal::new(
-                "the daemon is still running after the stop request",
+                crate::t!("cli-commands-daemon-still-running"),
                 super::EX_TEMPFAIL,
             ))
         }
@@ -416,18 +405,18 @@ mod unix_impl {
 
         super::check_receipt(install_mode::detect())?;
         let yerdd = own_dir()?.join("yerdd");
-        let unit_path = yerd_service_ctl::systemd_unit_path().ok_or_else(|| {
-            Refusal::new(
-                "cannot resolve the systemd user unit directory ($HOME is unset)",
-                EX_CONFIG,
-            )
-        })?;
+        let unit_path = yerd_service_ctl::systemd_unit_path()
+            .ok_or_else(|| Refusal::new(crate::t!("cli-commands-daemon-no-unit-dir"), EX_CONFIG))?;
         let existing = match std::fs::read_to_string(&unit_path) {
             Ok(content) => Some(content),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => {
                 return Err(Refusal::new(
-                    format!("cannot read {}: {e}", unit_path.display()),
+                    crate::t!(
+                        "cli-commands-daemon-cannot-read",
+                        path = unit_path.display().to_string(),
+                        error = e.to_string()
+                    ),
                     EX_CONFIG,
                 ));
             }
@@ -443,9 +432,9 @@ mod unix_impl {
         )?;
         if !yerdd.is_file() {
             return Err(Refusal::new(
-                format!(
-                    "{} is missing; reinstall with the install script",
-                    yerdd.display()
+                crate::t!(
+                    "cli-commands-daemon-yerdd-missing",
+                    path = yerdd.display().to_string()
                 ),
                 EX_CONFIG,
             ));
@@ -457,21 +446,28 @@ mod unix_impl {
         yerd_service_ctl::ServiceCtl::new(&yerdd).stop();
         if !yerd_service_ctl::wait_for_exit() {
             return Err(Refusal::new(
-                "the old daemon did not exit; stop it and retry",
+                crate::t!("cli-commands-daemon-old-did-not-exit"),
                 super::EX_TEMPFAIL,
             ));
         }
-        let linger = yerd_service_ctl::install_linux_unit(&yerdd)
-            .map_err(|e| Refusal::new(format!("registering the daemon failed: {e}"), 1))?;
+        let linger = yerd_service_ctl::install_linux_unit(&yerdd).map_err(|e| {
+            Refusal::new(
+                crate::t!("cli-commands-daemon-register-failed", error = e.to_string()),
+                1,
+            )
+        })?;
         println!(
-            "yerd: registered the systemd user service `yerd` ({}) running {}",
-            unit_path.display(),
-            yerdd.display()
+            "yerd: {}",
+            crate::t!(
+                "cli-commands-daemon-registered-systemd",
+                unit = unit_path.display().to_string(),
+                yerdd = yerdd.display().to_string()
+            )
         );
-        println!("yerd: the daemon is running");
+        println!("yerd: {}", crate::t!("cli-commands-daemon-running"));
         match linger {
             LingerOutcome::Enabled => {
-                println!("yerd: linger is on, so it starts at boot without a login");
+                println!("yerd: {}", crate::t!("cli-commands-daemon-linger-on"));
             }
             LingerOutcome::NotEnabled => {
                 println!(
@@ -489,8 +485,13 @@ mod unix_impl {
         let yerdd = own_dir()?.join("yerdd");
         yerd_service_ctl::ServiceCtl::new(yerdd)
             .start()
-            .map_err(|e| Refusal::new(format!("starting the daemon failed: {e}"), 1))?;
-        println!("yerd: daemon started");
+            .map_err(|e| {
+                Refusal::new(
+                    crate::t!("cli-commands-daemon-start-failed", error = e.to_string()),
+                    1,
+                )
+            })?;
+        println!("yerd: {}", crate::t!("cli-commands-daemon-started"));
         Ok(())
     }
 
@@ -522,9 +523,13 @@ mod unix_impl {
         let uid = super::macos_install_check(&facts, &yerd)?;
         os::run_install_daemon_job(uid)?;
         println!(
-            "yerd: registered the launchd system job {DAEMON_LABEL} ({DAEMON_PLIST}); \
-             the daemon runs as {} and starts at boot",
-            user_name(uid)
+            "yerd: {}",
+            crate::t!(
+                "cli-commands-daemon-registered-launchd",
+                label = DAEMON_LABEL,
+                plist = DAEMON_PLIST,
+                user = user_name(uid)
+            )
         );
         Ok(())
     }
@@ -552,7 +557,13 @@ mod unix_impl {
                     yerd_service_ctl::ServiceError::NeedsRoot => {
                         Refusal::new(super::needs_root_hint(&yerd), super::EX_NOPERM)
                     }
-                    other => Refusal::new(format!("starting the daemon failed: {other}"), 1),
+                    other => Refusal::new(
+                        crate::t!(
+                            "cli-commands-daemon-start-failed",
+                            error = other.to_string()
+                        ),
+                        1,
+                    ),
                 })?,
             super::MacStart::Helper(uid) => {
                 if !super::helper_start_needed(
@@ -561,20 +572,20 @@ mod unix_impl {
                     &dir.join("yerdd"),
                     os::daemon_running_for(uid),
                 )? {
-                    println!("yerd: the daemon is already running");
+                    println!("yerd: {}", crate::t!("cli-commands-daemon-already-running"));
                     return Ok(());
                 }
                 os::run_install_daemon_job(uid)?;
             }
         }
-        println!("yerd: daemon started");
+        println!("yerd: {}", crate::t!("cli-commands-daemon-started"));
         Ok(())
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     fn install() -> Result<(), Refusal> {
         Err(Refusal::new(
-            "`yerd daemon install` is only supported on macOS and Linux",
+            crate::t!("cli-commands-daemon-install-unsupported-os"),
             EX_CONFIG,
         ))
     }
@@ -582,7 +593,7 @@ mod unix_impl {
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     fn start() -> Result<(), Refusal> {
         Err(Refusal::new(
-            "`yerd daemon start` is only supported on macOS and Linux",
+            crate::t!("cli-commands-daemon-start-unsupported-os"),
             EX_CONFIG,
         ))
     }
@@ -599,24 +610,44 @@ mod unix_impl {
         /// unit dir, then open an existing unit for append or create and remove
         /// a probe file beside a missing one.
         pub fn probe_unit_writable(unit_path: &Path, exists: bool) -> Result<(), String> {
-            let parent = unit_path
-                .parent()
-                .ok_or_else(|| format!("{} has no parent directory", unit_path.display()))?;
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+            let parent = unit_path.parent().ok_or_else(|| {
+                crate::t!(
+                    "cli-commands-daemon-no-parent-dir",
+                    path = unit_path.display().to_string()
+                )
+            })?;
+            std::fs::create_dir_all(parent).map_err(|e| {
+                crate::t!(
+                    "cli-commands-daemon-cannot-create",
+                    path = parent.display().to_string(),
+                    error = e.to_string()
+                )
+            })?;
             if exists {
                 return std::fs::OpenOptions::new()
                     .append(true)
                     .open(unit_path)
                     .map(drop)
-                    .map_err(|e| format!("cannot write {}: {e}", unit_path.display()));
+                    .map_err(|e| {
+                        crate::t!(
+                            "cli-commands-daemon-cannot-write",
+                            path = unit_path.display().to_string(),
+                            error = e.to_string()
+                        )
+                    });
             }
             let probe = parent.join(format!(".yerd.service.probe-{}", std::process::id()));
             std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&probe)
-                .map_err(|e| format!("cannot write to {}: {e}", parent.display()))?;
+                .map_err(|e| {
+                    crate::t!(
+                        "cli-commands-daemon-cannot-write-to",
+                        path = parent.display().to_string(),
+                        error = e.to_string()
+                    )
+                })?;
             let _ = std::fs::remove_file(&probe);
             Ok(())
         }
@@ -689,10 +720,13 @@ mod unix_impl {
             match elevate::spawn_helper(&helper, &HelperInvocation::InstallDaemonJob { uid }) {
                 Ok(Some(0)) => Ok(()),
                 Ok(Some(code)) => Err(Refusal::new(
-                    format!("yerd-helper could not register the daemon job (exit {code})"),
+                    crate::t!("cli-commands-daemon-helper-failed", code = code.to_string()),
                     u8::try_from(code).unwrap_or(1),
                 )),
-                Ok(None) => Err(Refusal::new("yerd-helper was killed by a signal", 1)),
+                Ok(None) => Err(Refusal::new(
+                    crate::t!("cli-commands-daemon-helper-signalled"),
+                    1,
+                )),
                 Err(e) => Err(Refusal::new(e.to_string(), 1)),
             }
         }

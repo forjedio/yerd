@@ -45,6 +45,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use yerd_core::tunnel_provider::TunnelProvider;
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{
     CloudflaredStatus, ErrorCode, Response, TunnelInfo, TunnelKind as WireKind, TunnelRunState,
 };
@@ -107,7 +109,11 @@ pub(super) fn launch_spec(
         if let Err(e) = crate::secure_fs::create_private_dir(parent) {
             return Err(Response::Error {
                 code: ErrorCode::Internal,
-                message: format!("could not prepare tunnel log dir: {e}"),
+                message: tr!(
+                    state.lang(),
+                    "daemon-tunnel-log-dir-failed",
+                    error = e.to_string()
+                ),
             });
         }
     }
@@ -123,13 +129,20 @@ pub(super) fn launch_spec(
 
 /// Write `{data}/tunnel/quick.yml` (0600, atomically), the explicit ingress-free
 /// config every quick tunnel runs with, and return its path.
-fn write_quick_config(dirs: &PlatformDirs) -> Result<PathBuf, String> {
+fn write_quick_config(lang: Language, dirs: &PlatformDirs) -> Result<PathBuf, String> {
     let dir = install::tunnel_dir(dirs);
     crate::secure_fs::create_private_dir(&dir)
-        .map_err(|e| format!("could not prepare tunnel dir: {e}"))?;
+        .map_err(|e| tr!(lang, "daemon-tunnel-dir-failed", error = e.to_string()))?;
     let path = dir.join("quick.yml");
     yerd_php::io::atomic_write::write(&path, yerd_tunnel::config::render_quick_config().as_bytes())
-        .map_err(|e| format!("write quick tunnel config: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                lang,
+                "daemon-tunnel-write-config-failed",
+                config = "quick tunnel",
+                error = e.to_string()
+            )
+        })?;
     Ok(path)
 }
 
@@ -261,22 +274,23 @@ fn is_downgrade(existing: Option<&install::Resolved>, fresh: Option<&install::Re
 /// keeps restarting until stopped. The site's share preflight warnings are
 /// recomputed and cached on every call; they never block the start.
 pub async fn start_quick_tunnel(site: &str, state: &Arc<DaemonState>) -> Response {
+    let lang = state.lang();
     let Some(resolved) = resolved_cloudflared(state).await else {
-        return named::not_installed();
+        return named::not_installed(lang);
     };
 
     let Some((name, _host)) = resolve_site(state, site).await else {
         return Response::Error {
             code: ErrorCode::NotFound,
-            message: format!("no site named {site:?}"),
+            message: tr!(lang, "daemon-tunnel-no-site", site = format!("{site:?}")),
         };
     };
 
     let Some(port) = state.tunnel_origin_port else {
-        return origin_not_running();
+        return origin_not_running(lang);
     };
     refresh_share_warnings(state, &name).await;
-    let config_path = match write_quick_config(&state.dirs) {
+    let config_path = match write_quick_config(lang, &state.dirs) {
         Ok(path) => path,
         Err(message) => {
             return Response::Error {
@@ -293,12 +307,12 @@ pub async fn start_quick_tunnel(site: &str, state: &Arc<DaemonState>) -> Respons
     launch_and_settle(state, &name, &name, spec, TunnelKind::Quick).await
 }
 
-/// How a start failure names what it was starting.
-fn share_label(kind: TunnelKind) -> &'static str {
+/// How a start failure names what it was starting, in `lang`.
+pub(super) fn share_label(lang: Language, kind: TunnelKind) -> String {
     match kind {
-        TunnelKind::Quick | TunnelKind::Named => "tunnel",
-        TunnelKind::Ngrok { .. } => "ngrok share",
-        TunnelKind::Zrok => "zrok share",
+        TunnelKind::Quick | TunnelKind::Named => tr!(lang, "daemon-tunnel-label-tunnel"),
+        TunnelKind::Ngrok { .. } => tr!(lang, "daemon-tunnel-label-ngrok"),
+        TunnelKind::Zrok => tr!(lang, "daemon-tunnel-label-zrok"),
     }
 }
 
@@ -311,23 +325,35 @@ pub(super) async fn launch_and_settle(
     spec: LaunchSpec,
     kind: TunnelKind,
 ) -> Response {
+    let lang = state.lang();
     match supervise::launch(state, key, spec, kind).await {
-        Ok(launched) => settle_launched(state, key, name, share_label(kind), launched).await,
-        Err(e) => launch_error(kind, name, &e),
+        Ok(launched) => settle_launched(state, key, name, &share_label(lang, kind), launched).await,
+        Err(e) => launch_error(lang, kind, name, &e),
     }
 }
 
 /// The reply when [`supervise::launch`] refused a start: the binary vanished
 /// before the manager lock was held, or the manager is shutting down.
-pub(super) fn launch_error(kind: TunnelKind, name: &str, e: &yerd_tunnel::TunnelError) -> Response {
+pub(super) fn launch_error(
+    lang: Language,
+    kind: TunnelKind,
+    name: &str,
+    e: &yerd_tunnel::TunnelError,
+) -> Response {
     match (e, provider_of(kind)) {
         (yerd_tunnel::TunnelError::NotInstalled, TunnelProvider::Cloudflare) => {
-            named::not_installed()
+            named::not_installed(lang)
         }
-        (yerd_tunnel::TunnelError::NotInstalled, provider) => shares::not_installed(provider),
+        (yerd_tunnel::TunnelError::NotInstalled, provider) => shares::not_installed(lang, provider),
         (e, _) => Response::Error {
             code: ErrorCode::Internal,
-            message: format!("could not start {} for {name}: {e}", share_label(kind)),
+            message: tr!(
+                lang,
+                "daemon-tunnel-start-failed",
+                program = share_label(lang, kind),
+                name = name,
+                reason = e.to_string()
+            ),
         },
     }
 }
@@ -366,20 +392,28 @@ pub(super) async fn settle_launched(
             if let Err(e) = stopped {
                 tracing::warn!(site = %name, error = %e, "could not stop a failed share");
             }
-            let reason = last_error.unwrap_or_else(|| "it did not come online in time".to_owned());
+            let lang = state.lang();
+            let reason =
+                last_error.unwrap_or_else(|| tr!(lang, "daemon-tunnel-not-online-in-time"));
             Response::Error {
                 code: ErrorCode::Internal,
-                message: format!("could not start {program} for {name}: {reason}"),
+                message: tr!(
+                    lang,
+                    "daemon-tunnel-start-failed",
+                    program = program,
+                    name = name,
+                    reason = reason
+                ),
             }
         }
     }
 }
 
 /// The reply when the tunnel origin listener failed to bind at startup.
-pub(super) fn origin_not_running() -> Response {
+pub(super) fn origin_not_running(lang: Language) -> Response {
     Response::Error {
         code: ErrorCode::Internal,
-        message: "tunnel origin listener is not running".into(),
+        message: tr!(lang, "daemon-tunnel-origin-not-running"),
     }
 }
 
@@ -471,7 +505,12 @@ pub async fn stop_tunnel(
     if let Err(e) = stopped {
         return Response::Error {
             code: ErrorCode::Internal,
-            message: format!("could not stop tunnel for {site}: {e}"),
+            message: tr!(
+                state.lang(),
+                "daemon-tunnel-stop-failed",
+                site = site,
+                error = e.to_string()
+            ),
         };
     }
     tunnels_response(state).await
@@ -878,14 +917,17 @@ pub(crate) async fn lock_for_cloudflared_uninstall(
     let Ok(mutate) = state.tunnel_mutate.try_lock() else {
         return Err(Response::Error {
             code: ErrorCode::InvalidPath,
-            message: "a tunnel operation is in progress - try again when it finishes".into(),
+            message: tr!(state.lang(), "daemon-tunnel-operation-in-progress"),
         });
     };
     let mut manager = state.tunnel_manager.lock().await;
     if has_share_of(&mut manager, TunnelProvider::Cloudflare) {
         return Err(Response::Error {
             code: ErrorCode::InvalidPath,
-            message: "stop every tunnel before uninstalling cloudflared".into(),
+            message: tr!(
+                state.lang(),
+                "daemon-tunnel-stop-before-uninstall-cloudflared"
+            ),
         });
     }
     Ok(CloudflaredUninstallGuard {
@@ -919,7 +961,11 @@ pub(crate) async fn lock_for_provider_uninstall(
         let name = provider.as_str();
         return Err(Response::Error {
             code: ErrorCode::InvalidPath,
-            message: format!("stop every {name} share before uninstalling {name}"),
+            message: tr!(
+                state.lang(),
+                "daemon-tunnel-stop-before-uninstall",
+                name = name
+            ),
         });
     }
     Ok(manager)

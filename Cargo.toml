@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members  = ["crates/yerd-core", "crates/yerd-ipc", "crates/yerd-config", "crates/yerd-tls", "crates/yerd-platform", "crates/yerd-dns", "crates/yerd-supervise", "crates/yerd-php", "crates/yerd-services", "crates/yerd-tunnel", "crates/yerd-proxy", "crates/yerd-doctor", "crates/yerd-mail", "crates/yerd-mcp", "crates/yerd-insights", "crates/yerd-update", "crates/yerd-release-manifest", "crates/yerd-service-ctl", "crates/yerd-depcheck", "bin/yerd-helper", "bin/yerd-forward", "bin/yerdd", "bin/yerd", "apps/yerd-gui/src-tauri", "xtask"]
+members  = ["crates/yerd-core", "crates/yerd-ipc", "crates/yerd-config", "crates/yerd-tls", "crates/yerd-platform", "crates/yerd-dns", "crates/yerd-supervise", "crates/yerd-php", "crates/yerd-services", "crates/yerd-tunnel", "crates/yerd-proxy", "crates/yerd-doctor", "crates/yerd-i18n", "crates/yerd-mail", "crates/yerd-mcp", "crates/yerd-insights", "crates/yerd-update", "crates/yerd-release-manifest", "crates/yerd-service-ctl", "crates/yerd-depcheck", "bin/yerd-helper", "bin/yerd-forward", "bin/yerdd", "bin/yerd", "apps/yerd-gui/src-tauri", "xtask"]
 
 [workspace.package]
 version      = "2.1.1-rc.1"
@@ -74,6 +74,12 @@ mail-parser        = { version = "0.11", default-features = false, features = ["
 # from folder-derived site names. A patch release ships each list update, so
 # refresh it with `cargo update -p psl`.
 psl                = "2.1"
+# Project Fluent for the Rust-side translation catalogs (`yerd-i18n`).
+# `fluent-syntax` is only used by the catalog completeness tests to walk the
+# AST. unic-langid's default features (macros, serde) are not needed.
+fluent-bundle      = "0.16"
+fluent-syntax      = "0.12"
+unic-langid        = { version = "0.9", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code  = "forbid"
@@ -133,6 +139,10 @@ strip = "symbols"
 #     the 3.x line on macOS. Cargo.lock pins it to 3.6.0 via
 #     `cargo update -p security-framework@3.7.0 --precise 3.6.0` to preserve
 #     the library MSRV.
+#   * tinystr 0.8.1+ requires rustc 1.81+; it comes in via
+#     `fluent-bundle -> unic-langid -> unic-langid-impl` (yerd-i18n). Cargo.lock
+#     pins it to 0.8.0 (rust-version 1.71.1) via
+#     `cargo update -p tinystr --precise 0.8.0` to preserve the library MSRV.
 #   * zip (bin/yerdd, for Bun's archive) is held at 2.x: zip 4+ requires
 #     edition2024 / rust-version 1.88. The `version = "2"` req keeps the resolver
 #     on the 2.x line; do not bump to 4 until MSRV moves past edition2024. Built

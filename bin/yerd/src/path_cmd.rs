@@ -24,9 +24,10 @@ pub fn run(_action: PathAction) -> ExitCode {
     let hint = ActivePaths::new()
         .resolve()
         .map(|d| d.data.join("bin").display().to_string())
-        .unwrap_or_else(|_| "yerd's bin directory".to_owned());
+        .unwrap_or_else(|_| crate::t!("cli-shims-path-bin-dir-fallback"));
     eprintln!(
-        "yerd: `yerd path` is not yet supported on this platform — add {hint} to PATH manually"
+        "yerd: {}",
+        crate::t!("cli-shims-path-unsupported-platform", hint = hint)
     );
     ExitCode::FAILURE
 }
@@ -77,7 +78,12 @@ mod unix {
     pub fn run(action: PathAction) -> ExitCode {
         let bin_dirs = match ActivePaths::new().resolve() {
             Ok(d) => own_path_dirs(d.data.join("bin")),
-            Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+            Err(e) => {
+                return fail(crate::t!(
+                    "cli-shims-dirs-unresolved",
+                    error = e.to_string()
+                ))
+            }
         };
         let bin_dirs: Vec<&Path> = bin_dirs.iter().map(PathBuf::as_path).collect();
 
@@ -89,7 +95,8 @@ mod unix {
 
         let Some(shell) = shell else {
             eprintln!(
-                "yerd: could not detect your shell from $SHELL. Add this to your shell's startup file:\n\n{}",
+                "yerd: {}\n\n{}",
+                crate::t!("cli-shims-path-shell-undetected"),
                 render_block(Shell::Posix, &bin_dirs)
             );
             return ExitCode::FAILURE;
@@ -97,7 +104,7 @@ mod unix {
 
         let home = match std::env::var_os("HOME") {
             Some(h) if !h.is_empty() => PathBuf::from(h),
-            _ => return fail("$HOME is not set".to_owned()),
+            _ => return fail(crate::t!("cli-shims-path-home-unset")),
         };
 
         let install = matches!(action, PathAction::Install);
@@ -160,8 +167,11 @@ mod unix {
         }
         if added && !quiet {
             println!(
-                "\nyerd: added {} to your PATH. Open a new terminal to use installed tools.",
-                bin_dir.display()
+                "\nyerd: {}",
+                crate::t!(
+                    "cli-shims-path-added-after-tool",
+                    dir = bin_dir.display().to_string()
+                )
             );
         }
     }
@@ -299,9 +309,9 @@ mod unix {
 
         if let Ok(current) = std::fs::read_to_string(dest) {
             if current != prev {
-                return Err(std::io::Error::other(
-                    "file changed on disk since it was read",
-                ));
+                return Err(std::io::Error::other(crate::t!(
+                    "cli-shims-path-file-changed"
+                )));
             }
         }
 
@@ -317,15 +327,19 @@ mod unix {
                 return;
             }
             if install {
-                println!("yerd: PATH already configured — nothing to do.");
+                println!("yerd: {}", crate::t!("cli-shims-path-already-configured"));
             } else {
-                println!("yerd: no yerd PATH block found — nothing to remove.");
+                println!("yerd: {}", crate::t!("cli-shims-path-no-block"));
             }
             return;
         }
-        let verb = if install { "Added to" } else { "Removed from" };
         for f in touched {
-            println!("{verb} {}", f.display());
+            let file = f.display().to_string();
+            if install {
+                println!("{}", crate::t!("cli-shims-path-added-to", file = file));
+            } else {
+                println!("{}", crate::t!("cli-shims-path-removed-from", file = file));
+            }
         }
         if install {
             let first = touched
@@ -336,13 +350,17 @@ mod unix {
                 .iter()
                 .map(|d| d.display().to_string())
                 .collect::<Vec<_>>()
-                .join(" and ");
-            let verb = if bin_dirs.len() > 1 { "are" } else { "is" };
+                .join(&crate::t!("cli-shims-path-dirs-joiner"));
             println!(
-                "\n{dirs} {verb} now on PATH for new shells. Open a new terminal, or run:\n  source {first}",
+                "\n{}\n  source {first}",
+                crate::t!(
+                    "cli-shims-path-now-on-path",
+                    dirs = dirs,
+                    count = bin_dirs.len()
+                ),
             );
         } else {
-            println!("\nOpen a new terminal for the change to take effect.");
+            println!("\n{}", crate::t!("cli-shims-path-open-new-terminal"));
         }
     }
 

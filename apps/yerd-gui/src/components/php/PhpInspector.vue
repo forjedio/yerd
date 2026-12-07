@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Download, Ellipsis, RotateCw, Star, Trash2, X } from "lucide-vue-next";
 
 import PhpVersionPanel from "@/components/PhpVersionPanel.vue";
@@ -61,6 +62,8 @@ const emit = defineEmits<{
   sharedDirty: [isDirty: boolean];
 }>();
 
+const { t } = useI18n();
+
 const drawer = computed(() => props.mode === "drawer");
 const version = computed<PhpVersion | null>(() => (props.selected === "shared" ? null : props.selected));
 const isInstalled = computed(() => !!version.value && props.installed.includes(version.value));
@@ -89,8 +92,8 @@ watch([version, isInstalled], () => {
 const dotClass = computed(() => runStateDotClass(pool.value?.state));
 
 const makeDefaultTitle = computed(() => {
-  if (version.value === props.defaultVersion) return "Already the default";
-  if (legacy.value) return "Legacy versions can't be the default";
+  if (version.value === props.defaultVersion) return t("php.inspector.alreadyDefault");
+  if (legacy.value) return t("php.inspector.legacyNoDefault");
   return undefined;
 });
 
@@ -105,7 +108,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
   <InspectorFrame
     :mode="mode"
     :shown="shown"
-    label="PHP details"
+    :label="$t('php.inspector.label')"
     testid="php-inspector"
     backdrop-class="php-inspector-backdrop"
     :layer-open="isLayerOpen"
@@ -128,7 +131,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
             variant="outline"
             size="icon"
             class="size-[34px] shrink-0"
-            aria-label="Close PHP details"
+            :aria-label="$t('php.inspector.close')"
             @click="emit('close')"
           >
             <X />
@@ -143,9 +146,9 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
               PHP {{ version }}
             </span>
             <span v-if="version === defaultVersion" :class="cn(CHIP, CHIP_TONE.brand)">
-              <Star class="size-3" aria-hidden="true" /> Default
+              <Star class="size-3" aria-hidden="true" /> {{ $t("php.list.default") }}
             </span>
-            <span v-if="legacy" :class="cn(CHIP, CHIP_TONE.warning)">Legacy</span>
+            <span v-if="legacy" :class="cn(CHIP, CHIP_TONE.warning)">{{ $t("php.list.legacy") }}</span>
           </h2>
           <p class="mt-1.5 flex items-center gap-1.5 text-xs text-faint" data-testid="version-status">
             <template v-if="isInstalled">
@@ -154,7 +157,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
                 {{ statusLine(pool, "inspector") }} · {{ updateLabel(update, legacy).suffix }}
               </span>
             </template>
-            <template v-else>Not installed</template>
+            <template v-else>{{ $t("php.list.notInstalledGroup") }}</template>
           </p>
         </div>
         <template v-if="isInstalled">
@@ -162,12 +165,12 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
             variant="outline"
             :class="INSPECTOR_TOOL"
             :disabled="!canRestart || busy.includes(`restart:${version}`)"
-            :title="canRestart ? undefined : 'The pool is idle; it starts on the next request'"
+            :title="canRestart ? undefined : $t('php.inspector.poolIdle')"
             @click="emit('restart', version)"
           >
             <Spinner v-if="busy.includes(`restart:${version}`)" class="size-4" />
             <RotateCw v-else />
-            Restart pool
+            {{ $t("php.inspector.restartPool") }}
           </Button>
           <DropdownMenu v-model:open="headerMenuOpen">
             <DropdownMenuTrigger as-child>
@@ -175,7 +178,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
                 variant="outline"
                 size="icon"
                 class="size-[34px] shrink-0"
-                :aria-label="`More actions for PHP ${version}`"
+                :aria-label="$t('php.inspector.moreActions', { version })"
               >
                 <Ellipsis />
               </Button>
@@ -187,7 +190,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
                 data-action="make-default"
                 @select="emit('makeDefault', version)"
               >
-                <Star class="size-4" /> Make default
+                <Star class="size-4" /> {{ $t("php.inspector.makeDefault") }}
               </DropdownMenuItem>
               <DropdownMenuItem
                 v-if="update"
@@ -195,7 +198,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
                 data-action="update"
                 @select="emit('update', version)"
               >
-                <Download class="size-4" /> {{ updating ? "Updating…" : `Update to ${update.latest}` }}
+                <Download class="size-4" /> {{ updating ? $t("php.inspector.updating") : $t("php.inspector.updateTo", { version: update.latest }) }}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -203,7 +206,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
                 data-action="uninstall"
                 @select="emit('uninstall', version)"
               >
-                <Trash2 class="size-4" /> Uninstall PHP {{ version }}…
+                <Trash2 class="size-4" /> {{ $t("php.inspector.uninstall", { version }) }}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -213,7 +216,7 @@ const CHIP = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[1
           variant="outline"
           size="icon"
           class="size-[34px] shrink-0"
-          aria-label="Close PHP details"
+          :aria-label="$t('php.inspector.close')"
           @click="emit('close')"
         >
           <X />

@@ -12,7 +12,8 @@ use yerd_core::network::{OutboundProxyMode, ProxyUrl};
 use yerd_core::site_process::{SiteProcessDefaults, SiteProcessSet};
 use yerd_core::tunnel_provider::TunnelProvider;
 use yerd_core::{
-    Domain, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind, Tld,
+    Domain, Language, PhpVersion, ProxyRule, ProxySite, ResponseHeader, RouteRule, Site, SiteKind,
+    Tld,
 };
 
 /// Top-level on-disk config.
@@ -62,6 +63,10 @@ pub struct Config {
     /// and the device installer script; see `yerd remote-setup`). Config-derived
     /// so isolated dev instances don't collide. Default: [`DEFAULT_LAN_SETUP_PORT`].
     pub lan_setup_port: u16,
+    /// The user-interface language the daemon, CLI and GUI render in.
+    /// `None` until the daemon seeds it from the OS locale on first start;
+    /// readers treat `None` as English.
+    pub language: Option<Language>,
     /// HTTP / HTTPS listen ports.
     pub ports: Ports,
     /// PHP defaults.
@@ -147,6 +152,7 @@ impl Default for Config {
             mcp_enabled: DEFAULT_MCP_ENABLED,
             lan_enabled: DEFAULT_LAN_ENABLED,
             lan_setup_port: DEFAULT_LAN_SETUP_PORT,
+            language: None,
             ports: Ports::default(),
             php: PhpSection::default(),
             node: NodeSection::default(),

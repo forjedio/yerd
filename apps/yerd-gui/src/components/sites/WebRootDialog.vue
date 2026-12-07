@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Copy, FolderOpen } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import InfoBanner from "@/components/ui/InfoBanner.vue";
@@ -27,6 +28,7 @@ const emit = defineEmits<{
   changeWebRoot: [site: SiteEntry, path: string];
 }>();
 
+const { t } = useI18n();
 const toast = useToast();
 const webRoot = ref("");
 const changed = computed(() => !props.busy && webRoot.value.trim() !== (props.site.web_subpath ?? ""));
@@ -53,17 +55,21 @@ async function chooseWebRoot(): Promise<void> {
     if (!directory) return;
     const relative = relativeWebRoot(props.site.document_root, directory);
     if (relative === null) {
-      toast.error("Invalid web root", "Choose a directory inside the site folder.");
+      toast.error(t("sites.webRoot.invalid"), t("sites.webRoot.invalidDetail"));
       return;
     }
     webRoot.value = relative;
   } catch (error) {
-    toast.error("Couldn't choose web root", (error as IpcError).message);
+    toast.error(t("sites.webRoot.chooseFailed"), (error as IpcError).message);
   }
 }
 
 async function copyWebRoot(): Promise<void> {
-  await copyWithToast(webRoot.value, { title: "Copied web root" }, "Couldn't copy web root");
+  await copyWithToast(
+    webRoot.value,
+    { title: t("sites.webRoot.copied") },
+    t("sites.webRoot.copyFailed"),
+  );
 }
 
 function save(close: () => void): void {
@@ -73,8 +79,8 @@ function save(close: () => void): void {
 </script>
 
 <template>
-  <Modal :open="open" title="Change web root" @update:open="emit('update:open', $event)">
-    <label class="block text-sm font-medium" for="site-web-root">Web root</label>
+  <Modal :open="open" :title="$t('sites.webRoot.title')" @update:open="emit('update:open', $event)">
+    <label class="block text-sm font-medium" for="site-web-root">{{ $t("sites.webRoot.label") }}</label>
     <div class="mt-1.5 flex gap-2">
       <Input
         id="site-web-root"
@@ -82,13 +88,13 @@ function save(close: () => void): void {
         class="h-8 min-w-0 font-mono"
         :disabled="busy"
         placeholder="public"
-        aria-label="Site web root"
+        :aria-label="$t('sites.webRoot.inputLabel')"
         @keydown.enter="changed && save(() => emit('update:open', false))"
       />
       <Button
         variant="outline"
         :disabled="busy"
-        aria-label="Choose web root directory"
+        :aria-label="$t('sites.webRoot.choose')"
         @click="chooseWebRoot"
       >
         <FolderOpen class="size-4" />
@@ -96,24 +102,25 @@ function save(close: () => void): void {
       <Button
         variant="outline"
         :disabled="busy"
-        aria-label="Copy web root"
-        title="Copy web root"
+        :aria-label="$t('sites.webRoot.copy')"
+        :title="$t('sites.webRoot.copy')"
         @click="copyWebRoot"
       >
         <Copy class="size-4" />
       </Button>
     </div>
     <InfoBanner class="mt-3">
-      Directory served as the document root, relative to the site folder (e.g.
-      <code class="font-mono">public</code>). Leave blank to auto-detect.
+      <i18n-t scope="global" keypath="sites.webRoot.explainer" tag="span">
+        <template #example><code class="font-mono">public</code></template>
+      </i18n-t>
     </InfoBanner>
     <template #footer="{ close }">
-      <Button variant="ghost" @click="close">Cancel</Button>
+      <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>
       <Button
         :disabled="!changed"
         @click="save(close)"
       >
-        Save
+        {{ $t("common.save") }}
       </Button>
     </template>
   </Modal>

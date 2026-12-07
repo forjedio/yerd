@@ -14,6 +14,8 @@
  */
 import type { InjectionKey } from "vue";
 
+import { t } from "@/i18n";
+
 import type { Chord } from "./chord";
 import type { ViewActions } from "./useViewActions";
 
@@ -47,7 +49,15 @@ export interface ShortcutCtx {
 
 export interface Command {
   id: string;
-  title: string;
+  /** Catalog key of the title, translated at render time by {@link commandTitle}. */
+  titleKey?: string;
+  /** Title params; each value is itself a catalog key, translated with the title. */
+  titleParams?: Record<string, string>;
+  /** Title params passed through verbatim, e.g. a site's domain. */
+  titleArgs?: Record<string, string>;
+  /** A literal title, for entries that have no catalog key. */
+  title?: string;
+  /** Stable group id; known ids render through {@link groupLabel}, others (site domains) verbatim. */
   group: string;
   /** The key chord, when bound. Some palette entries have none, e.g. the dynamic per-site commands. */
   chord?: Chord;
@@ -62,26 +72,53 @@ export interface Command {
 /** Main-window palette navigation targets (not in sidebar order). Nine bind
  *  ⌘1…⌘9 via an explicit `digit`; Node, Proxies and Share have no digit (the
  *  digit slots are full), so they are reachable from the command palette only. */
-export const VIEW_TARGETS: { path: string; title: string; digit?: number }[] = [
-  { path: "/overview", title: "Overview", digit: 1 },
-  { path: "/php", title: "PHP", digit: 2 },
-  { path: "/node", title: "Node" },
-  { path: "/sites", title: "Sites", digit: 3 },
-  { path: "/tooling", title: "Tooling", digit: 4 },
-  { path: "/services", title: "Services", digit: 5 },
-  { path: "/proxies", title: "Proxies" },
-  { path: "/mail", title: "Mail", digit: 6 },
-  { path: "/insights", title: "Insights", digit: 7 },
-  { path: "/integrations", title: "Share" },
-  { path: "/general", title: "Settings", digit: 8 },
-  { path: "/doctor", title: "Doctor", digit: 9 },
+export const VIEW_TARGETS: { path: string; titleKey: string; digit?: number }[] = [
+  { path: "/overview", titleKey: "nav.overview", digit: 1 },
+  { path: "/php", titleKey: "nav.php", digit: 2 },
+  { path: "/node", titleKey: "nav.node" },
+  { path: "/sites", titleKey: "nav.sites", digit: 3 },
+  { path: "/tooling", titleKey: "nav.tooling", digit: 4 },
+  { path: "/services", titleKey: "nav.services", digit: 5 },
+  { path: "/proxies", titleKey: "nav.proxies" },
+  { path: "/mail", titleKey: "nav.mail", digit: 6 },
+  { path: "/insights", titleKey: "nav.insights", digit: 7 },
+  { path: "/integrations", titleKey: "nav.share" },
+  { path: "/general", titleKey: "nav.settings", digit: 8 },
+  { path: "/doctor", titleKey: "nav.doctor", digit: 9 },
 ];
+
+const GROUP_KEYS: Record<string, string> = {
+  "Go to": "shortcuts.groups.goTo",
+  General: "shortcuts.groups.general",
+  Actions: "shortcuts.groups.actions",
+  Sites: "shortcuts.groups.sites",
+  View: "shortcuts.groups.view",
+  Window: "shortcuts.groups.window",
+};
+
+/** The display title of a command or native shortcut in the current language. */
+export function commandTitle(
+  cmd: Pick<Command, "title" | "titleKey" | "titleParams" | "titleArgs">,
+): string {
+  if (!cmd.titleKey) return cmd.title ?? "";
+  const params = Object.fromEntries(
+    Object.entries(cmd.titleParams ?? {}).map(([name, key]) => [name, t(key)]),
+  );
+  return t(cmd.titleKey, { ...params, ...cmd.titleArgs });
+}
+
+/** The display label of a command group id; unknown ids (site domains) are shown as-is. */
+export function groupLabel(group: string): string {
+  const key = GROUP_KEYS[group];
+  return key ? t(key) : group;
+}
 
 /** Build the full command catalog. Pure: no side effects until a `run` fires. */
 export function buildCommands(): Command[] {
   const nav: Command[] = VIEW_TARGETS.map((v) => ({
     id: `nav:${v.path}`,
-    title: `Go to ${v.title}`,
+    titleKey: "shortcuts.commands.goTo",
+    titleParams: { page: v.titleKey },
     group: "Go to",
     ...(v.digit ? { chord: { mod: true, code: `Digit${v.digit}` } } : {}),
     scopes: ["main"],
@@ -92,7 +129,7 @@ export function buildCommands(): Command[] {
   const rest: Command[] = [
     {
       id: "palette",
-      title: "Command palette",
+      titleKey: "shortcuts.commands.palette",
       group: "General",
       chord: { mod: true, key: "k" },
       scopes: ["main"],
@@ -100,7 +137,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "cheatsheet",
-      title: "Keyboard shortcuts",
+      titleKey: "shortcuts.commands.cheatsheet",
       group: "General",
       chord: { mod: true, key: "/" },
       scopes: ["main"],
@@ -109,7 +146,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "settings",
-      title: "Open Settings",
+      titleKey: "shortcuts.commands.settings",
       group: "General",
       chord: { mod: true, key: "," },
       scopes: ["main"],
@@ -118,7 +155,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "restart-daemon",
-      title: "Restart daemon",
+      titleKey: "shortcuts.commands.restartDaemon",
       group: "Actions",
       chord: { mod: true, shift: true, key: "r" },
       scopes: ["main"],
@@ -127,7 +164,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "toggle-theme",
-      title: "Toggle light / dark theme",
+      titleKey: "shortcuts.commands.toggleTheme",
       group: "Actions",
       chord: { mod: true, shift: true, key: "l" },
       scopes: ALL,
@@ -136,7 +173,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "open-mail",
-      title: "Open Mail viewer",
+      titleKey: "shortcuts.commands.openMail",
       group: "Actions",
       chord: { mod: true, shift: true, key: "m" },
       scopes: ["main"],
@@ -145,7 +182,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "open-dumps",
-      title: "Open Dumps viewer",
+      titleKey: "shortcuts.commands.openDumps",
       group: "Actions",
       chord: { mod: true, shift: true, key: "d" },
       scopes: ["main"],
@@ -154,7 +191,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "link-site",
-      title: "Link Site",
+      titleKey: "shortcuts.commands.linkSite",
       group: "Sites",
       chord: { mod: true, shift: true, key: "n" },
       scopes: ["main"],
@@ -163,7 +200,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "park-folder",
-      title: "Park Folder",
+      titleKey: "shortcuts.commands.parkFolder",
       group: "Sites",
       chord: { mod: true, shift: true, key: "p" },
       scopes: ["main"],
@@ -172,7 +209,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "find",
-      title: "Find in view",
+      titleKey: "shortcuts.commands.find",
       group: "Actions",
       chord: { mod: true, key: "f" },
       scopes: ["main", "dumps"],
@@ -180,7 +217,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "new",
-      title: "New / Add",
+      titleKey: "shortcuts.commands.new",
       group: "Actions",
       chord: { mod: true, key: "n" },
       scopes: ["main"],
@@ -188,7 +225,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "refresh",
-      title: "Refresh view",
+      titleKey: "shortcuts.commands.refresh",
       group: "Actions",
       chord: { mod: true, key: "r" },
       scopes: ALL,
@@ -196,7 +233,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "dumps-prev-tab",
-      title: "Previous tab",
+      titleKey: "shortcuts.commands.prevTab",
       group: "View",
       chord: { ctrl: true, shift: true, code: "Tab" },
       scopes: ["dumps"],
@@ -204,7 +241,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "dumps-next-tab",
-      title: "Next tab",
+      titleKey: "shortcuts.commands.nextTab",
       group: "View",
       chord: { ctrl: true, code: "Tab" },
       scopes: ["dumps"],
@@ -212,7 +249,7 @@ export function buildCommands(): Command[] {
     },
     {
       id: "close-window",
-      title: "Close window",
+      titleKey: "shortcuts.commands.closeWindow",
       group: "Window",
       chord: { mod: true, key: "w" },
       scopes: ALL,
@@ -230,7 +267,8 @@ export function buildCommands(): Command[] {
  * so it returns nothing (its Ctrl+W close is a real dispatched command).
  */
 export interface NativeShortcut {
-  title: string;
+  /** Catalog key of the title. */
+  titleKey: string;
   chord: Chord;
   group: string;
 }
@@ -239,9 +277,9 @@ export interface NativeShortcut {
 export function nativeShortcuts(isMac: boolean): NativeShortcut[] {
   if (!isMac) return [];
   return [
-    { title: "Minimise window", chord: { mod: true, key: "m" }, group: "Window" },
-    { title: "Close window", chord: { mod: true, key: "w" }, group: "Window" },
-    { title: "Quit Yerd", chord: { mod: true, key: "q" }, group: "Window" },
+    { titleKey: "shortcuts.commands.minimiseWindow", chord: { mod: true, key: "m" }, group: "Window" },
+    { titleKey: "shortcuts.commands.closeWindow", chord: { mod: true, key: "w" }, group: "Window" },
+    { titleKey: "shortcuts.commands.quit", chord: { mod: true, key: "q" }, group: "Window" },
   ];
 }
 

@@ -148,7 +148,7 @@ const LINK =
   <InspectorFrame
     :mode="mode"
     :shown="shown"
-    label="Service details"
+    :label="$t('services.inspector.label')"
     testid="service-inspector"
     backdrop-class="service-inspector-backdrop"
     wide-drawer
@@ -185,7 +185,7 @@ const LINK =
 
         <div class="flex shrink-0 items-center gap-2">
           <Button variant="outline" :class="INSPECTOR_TOOL" data-action="logs" @click="emit('logs')">
-            <FileText /> Logs
+            <FileText /> {{ $t("services.logs.title") }}
           </Button>
           <Button
             v-if="canStart(service)"
@@ -197,7 +197,7 @@ const LINK =
           >
             <Spinner v-if="actionBusy('start')" class="size-4" />
             <Play v-else />
-            Start
+            {{ $t("common.start") }}
           </Button>
           <Button
             v-if="state === 'running'"
@@ -209,7 +209,7 @@ const LINK =
           >
             <Spinner v-if="actionBusy('restart')" class="size-4" />
             <RotateCw v-else />
-            Restart
+            {{ $t("common.restart") }}
           </Button>
           <Button
             v-if="canStop(service)"
@@ -221,7 +221,7 @@ const LINK =
           >
             <Spinner v-if="actionBusy('stop')" class="size-4" />
             <Square v-else />
-            Stop
+            {{ $t("common.stop") }}
           </Button>
           <DropdownMenu v-model:open="headerMenuOpen" @vue:before-unmount="headerMenuOpen = false">
             <DropdownMenuTrigger as-child>
@@ -229,7 +229,7 @@ const LINK =
                 variant="outline"
                 size="icon"
                 class="size-[34px] shrink-0"
-                :aria-label="`More actions for ${service.display_name}`"
+                :aria-label="$t('services.inspector.moreActions', { name: service.display_name })"
               >
                 <Ellipsis />
               </Button>
@@ -242,7 +242,7 @@ const LINK =
                 data-action="remove"
                 @select="emit('remove')"
               >
-                <Trash2 class="size-4" /> Remove this instance
+                <Trash2 class="size-4" /> {{ $t("services.inspector.removeInstance") }}
               </DropdownMenuItem>
               <DropdownMenuItem
                 v-else
@@ -251,7 +251,8 @@ const LINK =
                 data-action="uninstall"
                 @select="emit('uninstall')"
               >
-                <Trash2 class="size-4" /> Uninstall {{ service.display_name }} {{ uninstallVersion(service) }}…
+                <Trash2 class="size-4" />
+                {{ $t("services.inspector.uninstall", { name: service.display_name, version: uninstallVersion(service) }) }}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -260,7 +261,7 @@ const LINK =
             variant="outline"
             size="icon"
             class="size-[34px] shrink-0"
-            aria-label="Close service details"
+            :aria-label="$t('services.inspector.close')"
             @click="emit('close')"
           >
             <X />
@@ -270,42 +271,46 @@ const LINK =
 
       <div :class="cn(CARD, 'mt-5 grid min-h-[62px] grid-cols-3 divide-x')" data-testid="service-facts">
         <div :class="CELL">
-          <span :class="CELL_LABEL">Address</span>
+          <span :class="CELL_LABEL">{{ $t("services.inspector.address") }}</span>
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate font-mono text-[13px]">{{ address(service) }}</span>
-            <button type="button" :class="LINK" :disabled="rowBusy" @click="emit('editPort')">Edit port</button>
+            <button type="button" :class="LINK" :disabled="rowBusy" @click="emit('editPort')">
+              {{ $t("services.inspector.editPort") }}
+            </button>
           </span>
         </div>
         <div v-if="perSite" :class="CELL" data-testid="fact-site">
-          <span :class="CELL_LABEL">Site</span>
+          <span :class="CELL_LABEL">{{ $t("services.inspector.site") }}</span>
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate font-mono text-[13px]">{{ siteDomain(service, tld, sites) }}</span>
             <button
               type="button"
               :class="LINK"
               :disabled="!linkedSite"
-              :title="linkedSite ? undefined : 'Site not found'"
+              :title="linkedSite ? undefined : $t('services.inspector.siteNotFound')"
               @click="linkedSite && emit('openSite', linkedSite)"
             >
-              Open
+              {{ $t("common.open") }}
             </button>
           </span>
         </div>
         <div v-else :class="CELL" data-testid="fact-version">
-          <span :class="CELL_LABEL">Version</span>
+          <span :class="CELL_LABEL">{{ $t("services.change.version") }}</span>
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate font-mono text-[13px]">{{ versionLabel(service) }}</span>
-            <button type="button" :class="LINK" :disabled="rowBusy" @click="emit('changeVersion')">Change</button>
+            <button type="button" :class="LINK" :disabled="rowBusy" @click="emit('changeVersion')">
+              {{ $t("services.inspector.change") }}
+            </button>
           </span>
         </div>
         <div :class="CELL">
-          <span :class="CELL_LABEL">Start with Yerd</span>
+          <span :class="CELL_LABEL">{{ $t("services.add.autostart") }}</span>
           <span class="flex items-center gap-2">
-            <span class="min-w-0 flex-1 text-[13px]">{{ service.enabled ? "On" : "Off" }}</span>
+            <span class="min-w-0 flex-1 text-[13px]">{{ service.enabled ? $t("common.on") : $t("common.off") }}</span>
             <Switch
               :model-value="service.enabled"
               :disabled="rowBusy"
-              :aria-label="`Start ${service.display_name} with Yerd`"
+              :aria-label="$t('services.inspector.autostartFor', { name: service.display_name })"
               @update:model-value="(v: boolean) => emit('toggleAutostart', v)"
             />
           </span>

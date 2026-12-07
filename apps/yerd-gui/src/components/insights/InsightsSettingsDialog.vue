@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
@@ -10,7 +11,7 @@ import { SECTION_LABEL } from "@/components/ui/styles";
 import { dumpsStatus, setDumpFeature, setDumpsEnabled } from "@/ipc/client";
 import type { DumpExtStatus, DumpsStatusResponse, InsightsThresholds } from "@/ipc/types";
 import { DUMP_SIGNALS } from "@/lib/dumps";
-import { parseThresholds, THRESHOLD_FIELDS, type ThresholdDraft, thresholdDraft } from "@/lib/insights";
+import { parseThresholds, type ThresholdDraft, thresholdDraft, thresholdFields } from "@/lib/insights";
 import { toastOnError } from "@/lib/toastActions";
 import { CHIP_TONE, cn } from "@/lib/utils";
 
@@ -37,6 +38,8 @@ const emit = defineEmits<{
   changePort: [];
 }>();
 
+const { t } = useI18n();
+
 const EMPTY: ThresholdDraft = {
   n_plus_one_min: "",
   duplicate_min: "",
@@ -53,6 +56,7 @@ const capture = ref<DumpsStatusResponse | null>(null);
 const captureError = ref<string | null>(null);
 const captureBusy = ref<string | null>(null);
 
+const fields = computed(() => thresholdFields());
 const parsed = computed(() => parseThresholds(draft.value));
 const errors = computed(() => (parsed.value.ok ? {} : parsed.value.errors));
 const showErrors = computed(() => touched.value || attempted.value);
@@ -74,9 +78,9 @@ watch(
 
 watch(
   () => props.thresholds,
-  (t) => {
-    if (!props.open || seeded.value || touched.value || !t) return;
-    draft.value = thresholdDraft(t);
+  (next) => {
+    if (!props.open || seeded.value || touched.value || !next) return;
+    draft.value = thresholdDraft(next);
     seeded.value = true;
   },
 );
@@ -107,31 +111,33 @@ function featureOn(key: string): boolean {
 
 async function toggleCapture(next: boolean): Promise<void> {
   captureBusy.value = "enabled";
-  await toastOnError(next ? "Couldn't turn capture on" : "Couldn't turn capture off", () => setDumpsEnabled(next));
+  await toastOnError(next ? t("insights.settings.captureOnFailed") : t("insights.settings.captureOffFailed"), () =>
+    setDumpsEnabled(next),
+  );
   await loadCapture();
   captureBusy.value = null;
 }
 
 async function toggleFeature(key: string, next: boolean): Promise<void> {
   captureBusy.value = `feature:${key}`;
-  await toastOnError("Couldn't change the captured signals", () => setDumpFeature(key, next));
+  await toastOnError(t("insights.settings.signalsFailed"), () => setDumpFeature(key, next));
   await loadCapture();
   captureBusy.value = null;
 }
 
 function extChip(ext: DumpExtStatus): { text: string; class: string } {
-  if (ext.legacy) return { text: "TOO OLD: TIMING ONLY", class: CHIP_TONE.warning };
-  if (ext.present) return { text: "INSTALLED", class: CHIP_TONE.success };
-  return { text: "NOT INSTALLED", class: CHIP_TONE.warning };
+  if (ext.legacy) return { text: t("insights.settings.extTooOld"), class: CHIP_TONE.warning };
+  if (ext.present) return { text: t("insights.settings.extInstalled"), class: CHIP_TONE.success };
+  return { text: t("insights.settings.extMissing"), class: CHIP_TONE.warning };
 }
 </script>
 
 <template>
-  <DialogFrame :open="open" title="Insights settings" width="lg" @update:open="emit('update:open', $event)">
-    <p :class="SECTION_LABEL">Issue thresholds</p>
-    <p class="mt-1 text-xs text-muted-foreground">Changes apply to requests recorded from now on.</p>
+  <DialogFrame :open="open" :title="$t('insights.actions.settings')" width="lg" @update:open="emit('update:open', $event)">
+    <p :class="SECTION_LABEL">{{ $t("insights.settings.thresholds") }}</p>
+    <p class="mt-1 text-xs text-muted-foreground">{{ $t("insights.settings.thresholdsHint") }}</p>
     <div class="mt-3 flex flex-col gap-3">
-      <div v-for="f in THRESHOLD_FIELDS" :key="f.key" class="flex items-start gap-4" :data-threshold="f.key">
+      <div v-for="f in fields" :key="f.key" class="flex items-start gap-4" :data-threshold="f.key">
         <div class="min-w-0 flex-1">
           <p class="text-[13px] font-semibold">{{ f.label }}</p>
           <p class="mt-0.5 text-xs text-muted-foreground">{{ f.hint }} {{ draft[f.key] || "N" }} {{ f.unit }}</p>
@@ -153,35 +159,35 @@ function extChip(ext: DumpExtStatus): { text: string; class: string } {
     <div class="mt-5 border-t pt-4">
       <div class="flex items-start gap-4">
         <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold">Capture from the PHP extension</p>
+          <p class="text-sm font-semibold">{{ $t("insights.settings.capture") }}</p>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Queries, dumps, logs and jobs for recording sites. Off keeps timing only.
+            {{ $t("insights.settings.captureHint") }}
           </p>
         </div>
         <Switch
           class="mt-0.5"
           :model-value="enabled"
           :disabled="!capture || captureBusy === 'enabled'"
-          aria-label="Capture from the PHP extension"
+          :aria-label="$t('insights.settings.capture')"
           @update:model-value="toggleCapture"
         />
       </div>
 
       <div class="mt-4 flex items-end gap-4">
         <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold">Dump server</p>
+          <p class="text-sm font-semibold">{{ $t("insights.settings.dumpServer") }}</p>
           <p v-if="capture" class="mt-0.5 text-xs text-muted-foreground" data-testid="dump-server-address">
             <span class="font-mono text-foreground">127.0.0.1:{{ capture.port }}</span>
-            · {{ capture.running ? "running" : "stopped" }}
+            · {{ capture.running ? $t("insights.settings.running") : $t("insights.settings.stopped") }}
           </p>
-          <p v-else-if="!captureError" class="mt-0.5 text-xs text-muted-foreground">Checking…</p>
+          <p v-else-if="!captureError" class="mt-0.5 text-xs text-muted-foreground">{{ $t("insights.settings.checking") }}</p>
         </div>
         <button
           type="button"
           class="shrink-0 text-xs font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           @click="emit('changePort')"
         >
-          Change port
+          {{ $t("insights.settings.changePort") }}
         </button>
       </div>
 
@@ -190,19 +196,19 @@ function extChip(ext: DumpExtStatus): { text: string; class: string } {
         class="mt-3 flex items-start gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2"
         data-testid="capture-error"
       >
-        <p class="min-w-0 flex-1 text-xs text-destructive">Couldn't read the capture status: {{ captureError }}</p>
+        <p class="min-w-0 flex-1 text-xs text-destructive">{{ $t("insights.settings.statusFailed", { error: captureError }) }}</p>
         <button
           type="button"
           class="shrink-0 text-xs font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           @click="loadCapture"
         >
-          Retry
+          {{ $t("common.retry") }}
         </button>
       </div>
     </div>
 
     <div class="mt-5 border-t pt-4">
-      <p :class="SECTION_LABEL">Captured signals</p>
+      <p :class="SECTION_LABEL">{{ $t("insights.settings.signals") }}</p>
       <div :class="cn('mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 transition-opacity', !enabled && 'opacity-60')">
         <div v-for="signal in DUMP_SIGNALS" :key="signal.key" class="flex items-center justify-between gap-4">
           <span class="text-[13px]">{{ signal.label }}</span>
@@ -215,16 +221,16 @@ function extChip(ext: DumpExtStatus): { text: string; class: string } {
         </div>
       </div>
       <p v-if="capture && !enabled" class="mt-3 text-xs text-muted-foreground">
-        Turn on Capture from the PHP extension to change these.
+        {{ $t("insights.settings.signalsOff") }}
       </p>
     </div>
 
     <div class="mt-5 border-t pt-4">
-      <p :class="SECTION_LABEL">PHP extension</p>
+      <p :class="SECTION_LABEL">{{ $t("insights.settings.extension") }}</p>
       <p v-if="!capture" class="mt-3 text-[13px] text-muted-foreground" data-testid="ext-unknown">
-        {{ captureError ? "Unavailable until the capture status loads." : "Checking…" }}
+        {{ captureError ? $t("insights.settings.extUnavailable") : $t("insights.settings.checking") }}
       </p>
-      <p v-else-if="extensions.length === 0" class="mt-3 text-[13px] text-muted-foreground">No PHP versions installed.</p>
+      <p v-else-if="extensions.length === 0" class="mt-3 text-[13px] text-muted-foreground">{{ $t("insights.settings.noVersions") }}</p>
       <ul v-else class="mt-2 flex flex-col">
         <li
           v-for="ext in extensions"
@@ -244,10 +250,10 @@ function extChip(ext: DumpExtStatus): { text: string; class: string } {
     </div>
 
     <template #footer>
-      <Button variant="outline" @click="emit('update:open', false)">Cancel</Button>
+      <Button variant="outline" @click="emit('update:open', false)">{{ $t("common.cancel") }}</Button>
       <Button :disabled="saving || (showErrors && !parsed.ok)" data-testid="save-thresholds" @click="save">
         <Spinner v-if="saving" class="text-current" />
-        Save
+        {{ $t("common.save") }}
       </Button>
     </template>
   </DialogFrame>

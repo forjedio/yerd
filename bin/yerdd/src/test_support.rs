@@ -197,6 +197,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         },
         redirect_https_port: Arc::new(std::sync::atomic::AtomicU16::new(8443)),
         symlink_protection: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        language: yerd_i18n::LanguageCell::default(),
         web_unbound: None,
         dns_unbound: None,
         boot_id: 1,

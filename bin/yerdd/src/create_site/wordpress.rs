@@ -13,6 +13,8 @@ use std::sync::Arc;
 use tokio::sync::watch;
 use yerd_services::{database, ServiceDefinition, ServiceRegistry, ServiceVersion};
 
+use yerd_core::Language;
+use yerd_i18n::tr;
 use yerd_ipc::{CreateSiteSpec, WordPressDbEngine, WordPressOptions};
 
 use super::{Outcome, StreamedOutcome};
@@ -31,31 +33,41 @@ pub(super) async fn run(
     mut cancel_rx: watch::Receiver<bool>,
 ) -> Outcome {
     let dirs = &state.dirs;
+    let lang = state.lang();
     let project_dir = spec.parent_dir.join(name);
 
     state.jobs.set_phase(id, "Preflight").await;
 
     let php_cli = crate::php_install::cli_binary_path(dirs, spec.php);
     if !php_cli.is_file() {
-        return Outcome::Failed(format!(
-            "PHP {}.{} is not installed",
-            spec.php.major, spec.php.minor
+        return Outcome::Failed(tr!(
+            lang,
+            "daemon-create-php-not-installed",
+            version = format!("{}.{}", spec.php.major, spec.php.minor)
         ));
     }
     let phprc = crate::php_install::cli_phprc(dirs, spec.php);
     if let Err(e) = validate_admin_credentials(options) {
-        return Outcome::Failed(format!("invalid WordPress admin account: {e}"));
+        return Outcome::Failed(tr!(
+            lang,
+            "daemon-create-wp-invalid-admin",
+            error = e.message(lang)
+        ));
     }
 
-    if let Err(msg) = super::check_target_dir(&project_dir) {
+    if let Err(msg) = super::check_target_dir(lang, &project_dir) {
         return Outcome::Failed(msg);
     }
-    if let Err(msg) = super::probe_writable(&spec.parent_dir) {
+    if let Err(msg) = super::probe_writable(lang, &spec.parent_dir) {
         return Outcome::Failed(msg);
     }
     let db_name = resolve_db_name(name, options);
     if let Err(e) = database::validate_db_name(&db_name) {
-        return Outcome::Failed(format!("invalid database name: {e}"));
+        return Outcome::Failed(tr!(
+            lang,
+            "daemon-create-invalid-db-name",
+            error = e.to_string()
+        ));
     }
 
     if let Err(msg) = ensure_wp_cli(id, state).await {
@@ -63,10 +75,10 @@ pub(super) async fn run(
     }
     let boot_fs = tools::wp_cli::boot_path(dirs);
     if !boot_fs.is_file() {
-        return Outcome::Failed(format!(
-            "WP-CLI is installed but {} is missing - reinstall WP-CLI from the Tooling page \
-             (or run `yerd install tool wp-cli`)",
-            boot_fs.display()
+        return Outcome::Failed(tr!(
+            lang,
+            "daemon-create-wp-cli-boot-missing",
+            path = boot_fs.display().to_string()
         ));
     }
     if super::is_cancelled(&cancel_rx) {
@@ -75,7 +87,7 @@ pub(super) async fn run(
 
     state.jobs.set_phase(id, "Provisioning database").await;
     let Some(def) = ServiceRegistry::builtin().get(engine_type_id(options.database.engine)) else {
-        return Outcome::Failed("unknown database engine".to_owned());
+        return Outcome::Failed(tr!(lang, "daemon-create-unknown-db-engine"));
     };
     if let Err(msg) = ensure_database_engine(id, &def, state).await {
         return Outcome::Failed(msg);
@@ -86,7 +98,13 @@ pub(super) async fn run(
     let db_created = match crate::db_admin::create(def.id(), &db_name, state).await {
         yerd_ipc::Response::Ok => true,
         yerd_ipc::Response::Error { message, .. } => return Outcome::Failed(message),
-        other => return Outcome::Failed(format!("unexpected response: {other:?}")),
+        other => {
+            return Outcome::Failed(tr!(
+                lang,
+                "daemon-create-unexpected-response",
+                response = format!("{other:?}")
+            ))
+        }
     };
     if super::is_cancelled(&cancel_rx) {
         rollback(&project_dir, db_created, &def, &db_name, state).await;
@@ -210,13 +228,20 @@ pub(super) async fn run(
     if let Err(msg) =
         super::registration::register(name, &spec.parent_dir, &project_dir, spec, state).await
     {
-        return Outcome::Failed(format!("scaffolded, but registration failed: {msg}"));
+        return Outcome::Failed(tr!(lang, "daemon-create-registration-failed", error = msg));
     }
     enable_default_admin_login(name, state).await;
     let scheme = if spec.secure { "https" } else { "http" };
     state
         .jobs
-        .push_log(id, format!("serving {scheme}://{name}.{tld}"))
+        .push_log(
+            id,
+            tr!(
+                lang,
+                "daemon-create-serving",
+                url = format!("{scheme}://{name}.{tld}")
+            ),
+        )
         .await;
     Outcome::Succeeded
 }
@@ -240,11 +265,7 @@ async fn ensure_wp_cli(id: &str, state: &Arc<DaemonState>) -> Result<(), String>
         return Ok(());
     }
     if tools::installed_version(&state.dirs, Tool::Composer, None).is_none() {
-        return Err(
-            "Yerd's own Composer is required to build WP-CLI (an external one can't) - \
-                    install it from the Tooling page, or run `yerd install tool composer`"
-                .to_owned(),
-        );
+        return Err(tr!(state.lang(), "daemon-create-wp-cli-needs-composer"));
     }
     super::ensure_managed_tool(id, Tool::WpCli, state).await
 }
@@ -316,7 +337,14 @@ async fn apply_permalink_structure(
                 .jobs
                 .push_log(
                     id,
-                    format!("warning: couldn't set pretty permalinks: {msg}"),
+                    format!(
+                        "warning: {}",
+                        tr!(
+                            state.lang(),
+                            "daemon-create-wp-permalinks-failed",
+                            error = msg
+                        )
+                    ),
                 )
                 .await;
             PermalinkOutcome::Applied
@@ -374,7 +402,11 @@ async fn run_wp_step(
 ) -> StreamedOutcome {
     let Some((boot_dir, boot_name, full_args)) = wp_step_invocation(boot_fs, project_dir, args)
     else {
-        return StreamedOutcome::Failed(format!("{}: not a valid file path", boot_fs.display()));
+        return StreamedOutcome::Failed(tr!(
+            state.lang(),
+            "daemon-create-invalid-file-path",
+            path = boot_fs.display().to_string()
+        ));
     };
 
     let php_flags: Vec<String> = crate::tools::wp_cli::QUIET_DEPRECATIONS
@@ -445,19 +477,23 @@ pub(super) async fn ensure_database_engine(
         )
     };
 
-    let version =
-        match crate::services::resolve_version(def, configured_version.as_deref(), &state.dirs) {
-            Ok(v) => v,
-            Err(_not_found) => {
-                state
-                    .jobs
-                    .set_phase(id, format!("Installing {}", def.display_name()))
-                    .await;
-                let installed = resolve_and_install_latest(def, state).await?;
-                crate::ipc_server::reconcile_client_shims_now(state).await;
-                installed
-            }
-        };
+    let version = match crate::services::resolve_version(
+        state.lang(),
+        def,
+        configured_version.as_deref(),
+        &state.dirs,
+    ) {
+        Ok(v) => v,
+        Err(_not_found) => {
+            state
+                .jobs
+                .set_phase(id, format!("Installing {}", def.display_name()))
+                .await;
+            let installed = resolve_and_install_latest(def, state).await?;
+            crate::ipc_server::reconcile_client_shims_now(state).await;
+            installed
+        }
+    };
 
     crate::services::ensure_and_persist(
         state,
@@ -470,7 +506,7 @@ pub(super) async fn ensure_database_engine(
         overrides,
     )
     .await
-    .map_err(response_message)
+    .map_err(|resp| response_message(state.lang(), resp))
 }
 
 /// Fetch the services listing, pick the newest build available for this
@@ -486,15 +522,22 @@ async fn resolve_and_install_latest(
     let listing_bytes = dl
         .download(&yerd_services::listing_url())
         .await
-        .map_err(|e| format!("couldn't reach the services distribution: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                state.lang(),
+                "daemon-create-services-unreachable",
+                error = e.to_string()
+            )
+        })?;
     let listing = String::from_utf8_lossy(&listing_bytes).into_owned();
     let version = yerd_services::available_versions(&listing, def.id(), os, arch)
         .into_iter()
         .last()
         .ok_or_else(|| {
-            format!(
-                "no {} build is available for this platform",
-                def.display_name()
+            tr!(
+                state.lang(),
+                "daemon-create-no-build",
+                name = def.display_name()
             )
         })?;
     crate::service_install::install(def.id(), def.server_binary(), &version, &state.dirs, &dl)
@@ -517,10 +560,14 @@ pub(super) async fn service_port(
         .unwrap_or(def.default_port())
 }
 
-fn response_message(resp: yerd_ipc::Response) -> String {
+fn response_message(lang: Language, resp: yerd_ipc::Response) -> String {
     match resp {
         yerd_ipc::Response::Error { message, .. } => message,
-        other => format!("unexpected response: {other:?}"),
+        other => tr!(
+            lang,
+            "daemon-create-unexpected-response",
+            response = format!("{other:?}")
+        ),
     }
 }
 
@@ -605,16 +652,18 @@ enum AdminCredentialsError {
     InvalidEmail,
 }
 
-impl std::fmt::Display for AdminCredentialsError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl AdminCredentialsError {
+    /// The rejection reason, rendered in `lang`.
+    fn message(&self, lang: Language) -> String {
         match self {
-            AdminCredentialsError::EmptyUser => f.write_str("admin username must not be empty"),
-            AdminCredentialsError::PasswordTooShort => write!(
-                f,
-                "admin password must be at least {MIN_ADMIN_PASSWORD_LEN} characters"
+            AdminCredentialsError::EmptyUser => tr!(lang, "daemon-create-wp-admin-user-empty"),
+            AdminCredentialsError::PasswordTooShort => tr!(
+                lang,
+                "daemon-create-wp-admin-password-short",
+                min = MIN_ADMIN_PASSWORD_LEN.to_string()
             ),
             AdminCredentialsError::InvalidEmail => {
-                f.write_str("admin email is not a valid address")
+                tr!(lang, "daemon-create-wp-admin-email-invalid")
             }
         }
     }

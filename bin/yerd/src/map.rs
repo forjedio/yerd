@@ -42,10 +42,9 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         } => {
             let version = parse_php(first)?;
             if version.is_legacy() {
-                return Err(ClientError::Usage(format!(
-                    "PHP {version} is an out-of-support legacy version and cannot be the global \
-                     default (`yerd use`). It can still serve individual sites (`yerd use <site> \
-                     {version}`) and run via `php{version}`."
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-map-php-legacy-not-default",
+                    version = version.to_string()
                 )));
             }
             Request::SetDefaultPhp { version }
@@ -105,11 +104,9 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         } => {
             let parsed = parse_php(version)?;
             if parsed.is_legacy() && !*legacy {
-                return Err(ClientError::Usage(format!(
-                    "PHP {parsed} is an out-of-support legacy version. It may contain unpatched \
-                     security vulnerabilities, has no code coverage (phpcover) and no yerd-dumps, \
-                     and cannot be set as the default. Re-run with `--legacy` to install it \
-                     anyway: `yerd install php {parsed} --legacy`."
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-map-php-legacy-needs-flag",
+                    version = parsed.to_string()
                 )));
             }
             Request::InstallPhp {
@@ -128,9 +125,9 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
                 }
             }
             Some(_) => {
-                return Err(ClientError::Usage(
-                    "only Node supports a tool version selector".to_owned(),
-                ))
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-map-tool-version-node-only"
+                )))
             }
         },
         Command::Restart {
@@ -182,8 +179,9 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
             action: crate::cli::NodeAction::Uninstall { version },
         } => {
             if yerd_core::node::numeric_selector(version).map_or(true, |p| p.len() != 3) {
-                return Err(ClientError::Usage(format!(
-                    "expected an exact installed Node version such as 22.12.0, got {version:?}"
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-map-node-exact-version",
+                    version = format!("{version:?}")
                 )));
             }
             Request::UninstallNode {
@@ -219,11 +217,7 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
             force,
         } => {
             if *yes || *edge || *stable || *force {
-                return Err(ClientError::Usage(
-                    "--yes/--edge/--stable/--force apply to `yerd update` (no subcommand); \
-                     `yerd update php` takes none of them"
-                        .to_owned(),
-                ));
+                return Err(ClientError::Usage(crate::t!("cli-map-update-php-no-flags")));
             }
             Request::UpdatePhp {
                 version: version.as_deref().map(parse_php).transpose()?,
@@ -342,12 +336,24 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
             action: crate::cli::LanAction::Disable,
         } => Request::SetLanEnabled { enabled: false },
         Command::RemoteSetup => Request::MintRemoteSetupCode,
+        Command::Language { language } => language_request(*language).ok_or_else(|| {
+            ClientError::Usage("language without an argument is handled locally".to_owned())
+        })?,
         Command::Network {
             action: crate::cli::NetworkAction::Proxy { action },
         } => network_proxy_request(action),
         Command::Xdebug { action } => xdebug_request(action)?,
         Command::LaravelRust { action } => laravel_rust_request(action)?,
         Command::LaravelGo { action } => laravel_go_request(action)?,
+    })
+}
+
+/// The request `yerd language [<lang>]` sends: `SetLanguage` with an argument,
+/// none without one (the current language is read locally).
+#[must_use]
+pub fn language_request(arg: Option<crate::cli::LanguageArg>) -> Option<Request> {
+    arg.map(|l| Request::SetLanguage {
+        language: l.language(),
     })
 }
 
@@ -559,31 +565,49 @@ fn network_proxy_request(action: &crate::cli::OutboundProxyAction) -> Request {
 /// Human view of [`Response::NetworkSettings`]: the mode, the proxy in use
 /// (redacted) with its source, and the bypass list.
 fn format_network_settings(s: &yerd_ipc::NetworkSettings) -> String {
-    let mut out = format!("mode: {}", s.mode.as_str());
+    let mut out = crate::t!("cli-map-network-mode", mode = s.mode.as_str());
     if s.http_proxy.is_some() || s.https_proxy.is_some() {
+        let same = crate::t!("cli-map-network-same-as-http");
         let _ = write!(
             out,
-            "\nmanual: http {} / https {}",
-            s.http_proxy.as_deref().unwrap_or("-"),
-            s.https_proxy.as_deref().unwrap_or("same as http")
+            "\n{}",
+            crate::t!(
+                "cli-map-network-manual",
+                http = s.http_proxy.as_deref().unwrap_or("-"),
+                https = s.https_proxy.as_deref().unwrap_or(&same)
+            )
         );
     }
     match &s.effective {
         Some(e) if e.http_proxy.is_some() || e.https_proxy.is_some() => {
+            let direct = crate::t!("cli-map-network-direct");
             let _ = write!(
                 out,
-                "\nin use: http {} / https {} (from {})",
-                e.http_proxy.as_deref().unwrap_or("direct"),
-                e.https_proxy.as_deref().unwrap_or("direct"),
-                e.source.label()
+                "\n{}",
+                crate::t!(
+                    "cli-map-network-in-use",
+                    http = e.http_proxy.as_deref().unwrap_or(&direct),
+                    https = e.https_proxy.as_deref().unwrap_or(&direct),
+                    source = e.source.label()
+                )
             );
-            let _ = write!(out, "\nbypass: {}", e.bypass.join(", "));
+            let _ = write!(
+                out,
+                "\n{}",
+                crate::t!("cli-map-network-bypass", list = e.bypass.join(", "))
+            );
         }
-        Some(_) => out.push_str("\nin use: direct (no proxy)"),
+        Some(_) => {
+            let _ = write!(out, "\n{}", crate::t!("cli-map-network-in-use-direct"));
+        }
         None => {}
     }
     if !s.no_proxy.is_empty() {
-        let _ = write!(out, "\nyour bypass entries: {}", s.no_proxy.join(", "));
+        let _ = write!(
+            out,
+            "\n{}",
+            crate::t!("cli-map-network-your-bypass", list = s.no_proxy.join(", "))
+        );
     }
     out
 }
@@ -591,14 +615,15 @@ fn format_network_settings(s: &yerd_ipc::NetworkSettings) -> String {
 /// Human view of [`Response::NetworkTest`]; a failed test exits 1.
 fn format_network_test(r: &yerd_ipc::NetworkTestResult) -> Rendered {
     let route = match &r.via {
-        Some(via) => format!("via {via} ({})", r.source.label()),
-        None => "direct".to_owned(),
+        Some(via) => crate::t!("cli-map-network-via", via = via, source = r.source.label()),
+        None => crate::t!("cli-map-network-direct"),
     };
     let status = r.status.map_or_else(String::new, |s| format!(" HTTP {s}"));
     if r.ok {
         Rendered::ok(format!("ok: {}{status} {route}", r.url))
     } else {
-        let reason = r.error.as_deref().unwrap_or("request failed");
+        let failed = crate::t!("cli-map-network-request-failed");
+        let reason = r.error.as_deref().unwrap_or(&failed);
         Rendered::err(format!("failed: {}{status} {route}: {reason}", r.url))
     }
 }
@@ -706,15 +731,18 @@ fn service_override_to_request(action: &ServiceAction) -> Result<Request, Client
         .split_once(':')
         .map_or(service.as_str(), |(ty, _)| ty);
     let Some(dialect) = yerd_core::service_directives::dialect_for(type_id) else {
-        return Err(ClientError::Usage(format!(
-            "{service} does not support configuration overrides"
+        return Err(ClientError::Usage(crate::t!(
+            "cli-map-service-no-overrides",
+            service = service
         )));
     };
     yerd_core::service_directives::validate_name(key)
         .map_err(|e| ClientError::Usage(e.to_string()))?;
     if let Some(hint) = yerd_core::service_directives::reserved(dialect, key) {
-        return Err(ClientError::Usage(format!(
-            "{key} is managed by Yerd: {hint}"
+        return Err(ClientError::Usage(crate::t!(
+            "cli-map-managed-by-yerd",
+            key = key,
+            hint = hint.to_string()
         )));
     }
     if let Some(v) = value {
@@ -814,8 +842,10 @@ fn proxy_request(action: &crate::cli::ProxyAction) -> Result<Request, ClientErro
                     url: url.clone(),
                 }
             } else if second.starts_with('/') {
-                return Err(ClientError::Usage(format!(
-                    "missing upstream URL for rule {first}{second}: usage is yerd proxy edit <site> <prefix> <url>"
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-map-proxy-edit-missing-url",
+                    site = first,
+                    prefix = second
                 )));
             } else {
                 validate_target_name(first)?;
@@ -907,8 +937,9 @@ fn header_request(action: &crate::cli::HeaderAction) -> Result<Request, ClientEr
 /// exit-2 error before connecting. The daemon is authoritative.
 fn validate_prefix(prefix: &str) -> Result<(), ClientError> {
     if !prefix.starts_with('/') {
-        return Err(ClientError::Usage(format!(
-            "invalid path prefix {prefix:?}: must begin with '/'"
+        return Err(ClientError::Usage(crate::t!(
+            "cli-map-invalid-prefix",
+            prefix = format!("{prefix:?}")
         )));
     }
     Ok(())
@@ -920,23 +951,29 @@ fn validate_prefix(prefix: &str) -> Result<(), ClientError> {
 /// `[a-z0-9.*-]`, at least two labels, non-empty labels, and `*` only as the
 /// leftmost label.
 fn validate_domain(domain: &str) -> Result<(), ClientError> {
-    let bad = |msg: &str| ClientError::Usage(format!("invalid domain {domain:?}: {msg}"));
+    let bad = |reason: String| {
+        ClientError::Usage(crate::t!(
+            "cli-map-invalid-domain",
+            domain = format!("{domain:?}"),
+            reason = reason
+        ))
+    };
     if domain.is_empty() {
-        return Err(bad("must not be empty"));
+        return Err(bad(crate::t!("cli-map-domain-empty")));
     }
     let lowered = domain.to_ascii_lowercase();
     let trimmed = lowered.strip_suffix('.').unwrap_or(&lowered);
     let labels: Vec<&str> = trimmed.split('.').collect();
     if labels.len() < 2 {
-        return Err(bad("must be a full domain including the TLD"));
+        return Err(bad(crate::t!("cli-map-domain-needs-tld")));
     }
     for (i, label) in labels.iter().enumerate() {
         if label.is_empty() {
-            return Err(bad("contains an empty label"));
+            return Err(bad(crate::t!("cli-map-domain-empty-label")));
         }
         if *label == "*" {
             if i != 0 {
-                return Err(bad("'*' is only allowed as the leftmost label"));
+                return Err(bad(crate::t!("cli-map-domain-wildcard-leftmost")));
             }
             continue;
         }
@@ -944,7 +981,7 @@ fn validate_domain(domain: &str) -> Result<(), ClientError> {
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         {
-            return Err(bad("labels may only contain [a-z0-9-] (or a leading '*')"));
+            return Err(bad(crate::t!("cli-map-domain-bad-chars")));
         }
     }
     Ok(())
@@ -1008,7 +1045,7 @@ fn tunnel_request(action: &TunnelAction) -> Result<Request, ClientError> {
         } => {
             let token = token
                 .clone()
-                .ok_or_else(|| ClientError::Usage("token required".to_owned()))?;
+                .ok_or_else(|| ClientError::Usage(crate::t!("cli-map-token-required")))?;
             return tunnel_secret_request(action, token);
         }
         TunnelAction::Ngrok {
@@ -1092,15 +1129,15 @@ pub fn check_provider_start(
 /// running that couldn't be identified.
 #[must_use]
 pub fn cleanup_unknown_message() -> String {
-    "a Cloudflare quick link may have been started and still be public - check `yerd tunnel status` and stop it with `yerd tunnel stop <site> --provider cloudflare`".to_owned()
+    crate::t!("cli-map-cleanup-unknown")
 }
 
 /// The error shown when the running daemon can't share through `provider`.
 #[must_use]
 pub fn unsupported_provider_message(provider: TunnelProvider) -> String {
-    format!(
-        "The running Yerd daemon doesn't support {} sharing yet - restart Yerd and try again",
-        provider.display_name()
+    crate::t!(
+        "cli-map-unsupported-provider",
+        provider = provider.display_name()
     )
 }
 
@@ -1108,15 +1145,13 @@ pub fn unsupported_provider_message(provider: TunnelProvider) -> String {
 /// stopped, naming the command that stops it by hand.
 #[must_use]
 pub fn cleanup_failed_message(site: &str) -> String {
-    format!(
-        "{site} may still be public through its Cloudflare quick link - stop it with `yerd tunnel stop {site} --provider cloudflare`"
-    )
+    crate::t!("cli-map-cleanup-failed", site = site)
 }
 
 /// The stderr prompt for a token-taking tunnel action whose token was
 /// omitted, so the CLI reads it from stdin; `None` for every other action.
 #[must_use]
-pub fn stdin_secret_prompt(action: &TunnelAction) -> Option<&'static str> {
+pub fn stdin_secret_prompt(action: &TunnelAction) -> Option<String> {
     match action {
         TunnelAction::Ngrok {
             action:
@@ -1124,10 +1159,10 @@ pub fn stdin_secret_prompt(action: &TunnelAction) -> Option<&'static str> {
                     token: None,
                     clear: false,
                 },
-        } => Some("Paste your ngrok authtoken: "),
+        } => Some(crate::t!("cli-map-prompt-ngrok-token")),
         TunnelAction::Zrok {
             action: ZrokAction::Enable { token: None },
-        } => Some("Paste your zrok account token: "),
+        } => Some(crate::t!("cli-map-prompt-zrok-token")),
         _ => None,
     }
 }
@@ -1190,12 +1225,10 @@ pub(crate) fn change_version_note(
     target: &str,
 ) -> Option<String> {
     if service == "meilisearch" {
-        return Some(
-            "warning: Meilisearch indexes do not transfer between versions; \
-             rebuild them with Laravel Scout (scout:sync-index-settings and scout:import). \
-             The previous version's data is retained until uninstall --purge."
-                .to_owned(),
-        );
+        return Some(format!(
+            "warning: {}",
+            crate::t!("cli-map-meilisearch-note")
+        ));
     }
     if !change_version_needs_previous(service) {
         return None;
@@ -1206,10 +1239,13 @@ pub(crate) fn change_version_note(
     let (old, new) = (old.release_line(), new.release_line());
     (old != new).then(|| {
         format!(
-            "note: {name} {new} uses its own data directory (empty unless you've run {new} \
-             before); your {old} data stays in data-{old} and comes back if you switch back to \
-             {old}.",
-            name = def.display_name()
+            "note: {}",
+            crate::t!(
+                "cli-map-release-line-note",
+                name = def.display_name(),
+                new = new.to_string(),
+                old = old.to_string()
+            )
         )
     })
 }
@@ -1230,9 +1266,7 @@ pub fn tunnel_secret_request(action: &TunnelAction, token: String) -> Result<Req
         TunnelAction::Zrok {
             action: ZrokAction::Enable { .. },
         } => Ok(Request::EnableZrok { token }),
-        _ => Err(ClientError::Usage(
-            "this tunnel action takes no token".to_owned(),
-        )),
+        _ => Err(ClientError::Usage(crate::t!("cli-map-no-token-action"))),
     }
 }
 
@@ -1283,8 +1317,13 @@ fn db_request(action: &DbAction) -> Request {
 }
 
 fn parse_php(s: &str) -> Result<PhpVersion, ClientError> {
-    s.parse::<PhpVersion>()
-        .map_err(|e| ClientError::Usage(format!("invalid PHP version {s:?}: {e}")))
+    s.parse::<PhpVersion>().map_err(|e| {
+        ClientError::Usage(crate::t!(
+            "cli-map-invalid-php-version",
+            input = format!("{s:?}"),
+            error = e.to_string()
+        ))
+    })
 }
 
 /// Map a `yerd php ext` action to its wire request, validating the version and
@@ -1301,7 +1340,7 @@ fn php_ext_to_request(action: &crate::cli::PhpExtAction) -> Result<Request, Clie
             let v = parse_php(version)?;
             let path_str = path
                 .to_str()
-                .ok_or_else(|| ClientError::Usage("extension path must be valid UTF-8".to_owned()))?
+                .ok_or_else(|| ClientError::Usage(crate::t!("cli-map-ext-path-utf8")))?
                 .to_owned();
             let derived = name
                 .clone()
@@ -1333,8 +1372,10 @@ fn php_ini_to_request(action: &crate::cli::PhpIniAction) -> Result<Request, Clie
         yerd_core::php_directives::validate_name(name)
             .map_err(|e| ClientError::Usage(e.to_string()))?;
         if let Some(hint) = yerd_core::php_directives::reserved(name) {
-            return Err(ClientError::Usage(format!(
-                "{name} is managed by Yerd: {hint}"
+            return Err(ClientError::Usage(crate::t!(
+                "cli-map-managed-by-yerd",
+                key = name,
+                hint = hint.to_string()
             )));
         }
         if let Some(v) = value {
@@ -1453,8 +1494,9 @@ pub fn render_domains(
 
     if let Some(f) = filter {
         if selected.is_empty() {
-            return Rendered::err(format!(
-                "no site named {f:?} (a proxy's domains are listed by `yerd proxy list`)"
+            return Rendered::err(crate::t!(
+                "cli-map-domains-no-site",
+                name = format!("{f:?}")
             ));
         }
     }
@@ -1478,7 +1520,7 @@ pub fn render_domains(
     }
 
     if selected.is_empty() {
-        return Rendered::ok("No sites yet.".to_owned());
+        return Rendered::ok(crate::t!("cli-map-domains-none"));
     }
     let mut out = String::new();
     for e in selected {
@@ -1487,7 +1529,7 @@ pub fn render_domains(
             .iter()
             .map(|d| {
                 if *d == primary {
-                    format!("{d} (primary)")
+                    crate::t!("cli-map-primary-suffix", domain = d)
                 } else {
                     d.clone()
                 }
@@ -1496,7 +1538,11 @@ pub fn render_domains(
             .join(", ");
         let _ = write!(out, "{}: {list}", e.site.name());
         if let Some(by) = &e.apex_shadowed_by {
-            let _ = write!(out, "  [apex shadowed by {by}]");
+            let _ = write!(
+                out,
+                "  [{}]",
+                crate::t!("cli-map-apex-shadowed-by", by = by)
+            );
         }
         out.push('\n');
     }
@@ -1528,33 +1574,61 @@ fn format_update_status(
     ahead_of_stable: bool,
     source: UpdateSource,
 ) -> String {
-    let unknown = "unknown";
-    let mut out = String::new();
-    let _ = writeln!(out, "Current:       {current}");
-    let _ = writeln!(out, "Latest stable: {}", latest_stable.unwrap_or(unknown));
-    let _ = writeln!(out, "Latest edge:   {}", latest_edge.unwrap_or(unknown));
-    let _ = writeln!(out, "Channel:       {}", channel_str(channel));
+    let unknown = crate::t!("cli-map-unknown");
     let status = match (available, target) {
-        (true, Some(t)) => format!("update available: {t}"),
-        _ if ahead_of_stable => "up to date (on a pre-release ahead of stable)".to_owned(),
-        _ => "up to date".to_owned(),
+        (true, Some(t)) => crate::t!("cli-map-update-available", version = t),
+        _ if ahead_of_stable => crate::t!("cli-map-update-up-to-date-prerelease"),
+        _ => crate::t!("cli-map-update-up-to-date"),
     };
-    let _ = writeln!(out, "Status:        {status}");
     let src = match source {
-        UpdateSource::Cached => "cached (offline - last known values)",
-        _ => "live",
+        UpdateSource::Cached => crate::t!("cli-map-update-source-cached"),
+        _ => crate::t!("cli-map-update-source-live"),
     };
-    let _ = write!(out, "Source:        {src}");
-    out
+    aligned_rows(
+        &[
+            (crate::t!("cli-map-update-current"), current.to_owned()),
+            (
+                crate::t!("cli-map-update-latest-stable"),
+                latest_stable.unwrap_or(&unknown).to_owned(),
+            ),
+            (
+                crate::t!("cli-map-update-latest-edge"),
+                latest_edge.unwrap_or(&unknown).to_owned(),
+            ),
+            (
+                crate::t!("cli-map-update-channel"),
+                channel_str(channel).to_owned(),
+            ),
+            (crate::t!("cli-map-update-status"), status),
+            (crate::t!("cli-map-update-source"), src),
+        ],
+        1,
+    )
+}
+
+/// Rows of `label value`, the values aligned one column past the widest
+/// label plus `gap` spaces. Widths count chars, so accented labels align.
+fn aligned_rows(rows: &[(String, String)], gap: usize) -> String {
+    let width = rows
+        .iter()
+        .map(|(label, _)| label.chars().count())
+        .max()
+        .unwrap_or(0)
+        + gap;
+    rows.iter()
+        .map(|(label, value)| format!("{label:<width$}{value}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Validate a PHP setting name (always) and value (when setting, not unsetting)
 /// client-side, so a typo is a clean usage error before connecting.
 fn validate_php_setting(setting: &str, value: Option<&str>) -> Result<(), ClientError> {
     if !yerd_core::php_settings::is_supported(setting) {
-        return Err(ClientError::Usage(format!(
-            "unknown PHP setting {setting:?}; supported: {}",
-            yerd_core::php_settings::supported_names().join(", ")
+        return Err(ClientError::Usage(crate::t!(
+            "cli-map-unknown-php-setting",
+            setting = format!("{setting:?}"),
+            supported = yerd_core::php_settings::supported_names().join(", ")
         )));
     }
     if let Some(v) = value {
@@ -1569,7 +1643,13 @@ fn validate_php_setting(setting: &str, value: Option<&str>) -> Result<(), Client
 pub(crate) fn validate_name(name: &str) -> Result<(), ClientError> {
     Site::linked(name, "/", PhpVersion::new(8, 3))
         .map(|_| ())
-        .map_err(|e| ClientError::Usage(format!("invalid site name {name:?}: {e}")))
+        .map_err(|e| {
+            ClientError::Usage(crate::t!(
+                "cli-map-invalid-site-name",
+                name = format!("{name:?}"),
+                error = e.to_string()
+            ))
+        })
 }
 
 /// Validate a name that may denote either a site or a whole-host proxy, for the
@@ -1581,7 +1661,13 @@ pub(crate) fn validate_name(name: &str) -> Result<(), ClientError> {
 pub(crate) fn validate_target_name(name: &str) -> Result<(), ClientError> {
     yerd_core::validate_proxy_name(name)
         .map(|_| ())
-        .map_err(|e| ClientError::Usage(format!("invalid site or proxy name {name:?}: {e}")))
+        .map_err(|e| {
+            ClientError::Usage(crate::t!(
+                "cli-map-invalid-target-name",
+                name = format!("{name:?}"),
+                error = e.to_string()
+            ))
+        })
 }
 
 /// The result of rendering a response: text to print and a process exit code.
@@ -1616,13 +1702,23 @@ impl Rendered {
 /// The installed Node releases left after an uninstall, newest first.
 fn format_node_versions(installed: &[yerd_ipc::NodeRelease]) -> String {
     if installed.is_empty() {
-        return "no Node releases installed".to_owned();
+        return crate::t!("cli-map-node-none");
     }
     let lines: Vec<String> = installed
         .iter()
-        .map(|n| format!("{}{}", n.version, if n.default { " (default)" } else { "" }))
+        .map(|n| {
+            if n.default {
+                crate::t!("cli-map-default-suffix", value = n.version.as_str())
+            } else {
+                n.version.clone()
+            }
+        })
         .collect();
-    format!("installed Node releases:\n{}", lines.join("\n"))
+    format!(
+        "{}\n{}",
+        crate::t!("cli-map-node-installed"),
+        lines.join("\n")
+    )
 }
 
 /// Turn a blocking install request into its streamed job equivalent, so the
@@ -1713,24 +1809,24 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
             types
                 .iter()
                 .map(|t| {
-                    let installed = if t.already_installed {
-                        " (installed)"
+                    let name = if t.already_installed {
+                        crate::t!("cli-map-installed-suffix", value = t.display_name.as_str())
                     } else {
-                        ""
+                        t.display_name.clone()
                     };
-                    format!("{} - {}{installed}", t.type_id, t.display_name)
+                    format!("{} - {name}", t.type_id)
                 })
                 .collect::<Vec<_>>()
                 .join("\n"),
         ),
         Response::ServiceInstanceId { id } => Rendered::ok(id.clone()),
         Response::ServiceLogs { lines } => Rendered::ok(if lines.is_empty() {
-            "no log output".to_owned()
+            crate::t!("cli-map-no-log-output")
         } else {
             lines.join("\n")
         }),
         Response::ServiceOverrides { overrides } => Rendered::ok(if overrides.is_empty() {
-            "no overrides".to_owned()
+            crate::t!("cli-map-no-overrides")
         } else {
             overrides
                 .iter()
@@ -1739,7 +1835,7 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
                 .join("\n")
         }),
         Response::Databases { databases } => Rendered::ok(if databases.is_empty() {
-            "no databases".to_owned()
+            crate::t!("cli-map-no-databases")
         } else {
             databases
                 .iter()
@@ -1748,7 +1844,7 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
                 .join("\n")
         }),
         Response::Buckets { buckets } => Rendered::ok(if buckets.is_empty() {
-            "no buckets".to_owned()
+            crate::t!("cli-map-no-buckets")
         } else {
             buckets
                 .iter()
@@ -1756,22 +1852,30 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
                 .collect::<Vec<_>>()
                 .join("\n")
         }),
-        Response::BucketStats { objects, bytes } => Rendered::ok(format!(
-            "{objects} objects, {} ({bytes} bytes)",
-            fmt_bytes(*bytes)
+        Response::BucketStats { objects, bytes } => Rendered::ok(crate::t!(
+            "cli-map-bucket-stats",
+            objects = *objects,
+            size = fmt_bytes(*bytes),
+            bytes = *bytes
         )),
-        Response::BucketDropped { objects_removed } => Rendered::ok(format!(
-            "deleted bucket - {objects_removed} objects removed"
+        Response::BucketDropped { objects_removed } => Rendered::ok(crate::t!(
+            "cli-map-bucket-dropped",
+            objects = *objects_removed
         )),
         Response::S3Credentials {
             endpoint,
             access_key,
             secret_key,
         } => Rendered::ok(format!(
-            "endpoint: {endpoint}\naccess key: {access_key}\nsecret key: {}",
-            secret_key
-                .as_deref()
-                .unwrap_or("(hidden - pass --show-secret)")
+            "{}\n{}\n{}",
+            crate::t!("cli-map-s3-endpoint", endpoint = endpoint),
+            crate::t!("cli-map-s3-access-key", key = access_key),
+            crate::t!(
+                "cli-map-s3-secret-key",
+                key = secret_key
+                    .clone()
+                    .unwrap_or_else(|| crate::t!("cli-map-s3-secret-hidden"))
+            )
         )),
         Response::Mails { mails } => Rendered::ok(format_mails(mails)),
         Response::Mail { mail } => Rendered::ok(format_mail(mail)),
@@ -1828,7 +1932,7 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
         }
         Response::LaravelRustStatus { status } => Rendered::ok(format_laravel_rust_status(status)),
         Response::LaravelGoStatus { status } => Rendered::ok(format_laravel_go_status(status)),
-        _ => Rendered::err("unexpected response from daemon".to_owned()),
+        _ => Rendered::err(crate::t!("cli-map-unexpected-response")),
     }
 }
 
@@ -1854,38 +1958,44 @@ pub fn render_xdebug_status(resp: &Response, json: bool) -> Rendered {
         return render(resp, json);
     }
     if installed.is_empty() {
-        return Rendered::ok(format!(
-            "no PHP versions installed (default: {default}) - `yerd install php {default}`"
+        return Rendered::ok(crate::t!(
+            "cli-map-php-none-installed",
+            default = default.to_string()
         ));
     }
     let labels: Vec<String> = installed
         .iter()
         .map(|v| {
             if v == default {
-                format!("{v} (default)")
+                crate::t!("cli-map-default-suffix", value = v.to_string())
             } else {
                 v.to_string()
             }
         })
         .collect();
-    let width = labels.iter().map(String::len).max().unwrap_or(0);
+    let width = labels.iter().map(|l| l.chars().count()).max().unwrap_or(0);
     let mut out = String::new();
     for (v, label) in installed.iter().zip(&labels) {
         let available = xdebug_versions.contains(v);
         let state = match xdebug.get(v) {
-            Some(s) if s.enabled && available => {
-                format!("on   modes: {}  start: {}", s.mode_value(), s.start)
-            }
-            Some(s) if s.enabled => "on (not available on this platform, not loaded)".to_owned(),
-            _ if available => "off".to_owned(),
-            _ => "not available".to_owned(),
+            Some(s) if s.enabled && available => crate::t!(
+                "cli-map-xdebug-on-modes",
+                modes = s.mode_value(),
+                start = s.start.to_string()
+            ),
+            Some(s) if s.enabled => crate::t!("cli-map-xdebug-on-not-loaded"),
+            _ if available => crate::t!("cli-map-xdebug-off"),
+            _ => crate::t!("cli-map-xdebug-not-available"),
         };
         let _ = writeln!(out, "PHP {label:<width$}  {state}");
     }
     let _ = write!(
         out,
-        "\nYour IDE should listen on port {} by default (match any `xdebug.client_port` override).",
-        yerd_core::php_xdebug::CLIENT_PORT
+        "\n{}",
+        crate::t!(
+            "cli-map-xdebug-ide-port",
+            port = yerd_core::php_xdebug::CLIENT_PORT.to_string()
+        )
     );
     Rendered::ok(out)
 }
@@ -1929,16 +2039,20 @@ fn select_routes<'a>(
 fn format_proxies(proxies: &[yerd_ipc::ProxyEntry], rules: &[yerd_ipc::ProxyRuleEntry]) -> String {
     use std::fmt::Write as _;
     if proxies.is_empty() && rules.is_empty() {
-        return "no proxies configured".to_owned();
+        return crate::t!("cli-map-proxies-none");
     }
     let mut out = String::new();
     if !proxies.is_empty() {
-        out.push_str("Whole-host proxies:\n");
+        let _ = writeln!(out, "{}", crate::t!("cli-map-proxies-whole-host"));
         for p in proxies {
             let scheme = if p.secure { "https" } else { "http" };
             let _ = writeln!(out, "  {} ({scheme}) -> {}", p.name, p.target);
             if !p.domains.is_empty() {
-                let _ = writeln!(out, "    domains: {}", format_proxy_domains(p));
+                let _ = writeln!(
+                    out,
+                    "    {}",
+                    crate::t!("cli-map-proxies-domains", list = format_proxy_domains(p))
+                );
             }
         }
     }
@@ -1946,11 +2060,15 @@ fn format_proxies(proxies: &[yerd_ipc::ProxyEntry], rules: &[yerd_ipc::ProxyRule
         if !out.is_empty() {
             out.push('\n');
         }
-        out.push_str("Path rules:\n");
+        let _ = writeln!(out, "{}", crate::t!("cli-map-proxies-path-rules"));
         for r in rules {
             let _ = write!(out, "  {} {} -> {}", r.site, r.prefix, r.target);
             if let Some(service) = &r.managed_by {
-                let _ = write!(out, " (managed by {service})");
+                let _ = write!(
+                    out,
+                    " {}",
+                    crate::t!("cli-map-managed-by", service = service)
+                );
             }
             out.push('\n');
         }
@@ -1966,7 +2084,7 @@ fn format_proxy_domains(proxy: &yerd_ipc::ProxyEntry) -> String {
         .iter()
         .map(|d| {
             if proxy.primary_domain.as_ref() == Some(d) {
-                format!("{d} (primary)")
+                crate::t!("cli-map-primary-suffix", domain = d)
             } else {
                 d.clone()
             }
@@ -2017,11 +2135,11 @@ fn format_response_headers(
     let selected = select_response_headers(headers, filter);
     if selected.is_empty() {
         return match filter {
-            Some(site) => format!("no response headers configured for {site}"),
-            None => "no response headers configured".to_owned(),
+            Some(site) => crate::t!("cli-map-headers-none-for", site = site),
+            None => crate::t!("cli-map-headers-none"),
         };
     }
-    let mut out = String::from("Response headers:\n");
+    let mut out = format!("{}\n", crate::t!("cli-map-headers-title"));
     for h in selected {
         let _ = writeln!(out, "  {} {}: {}", h.site, h.name, h.value);
     }
@@ -2034,11 +2152,11 @@ fn format_routes(rules: &[yerd_ipc::RouteRuleEntry], filter: Option<&str>) -> St
     let selected = select_routes(rules, filter);
     if selected.is_empty() {
         return match filter {
-            Some(site) => format!("no routing rules configured for {site}"),
-            None => "no routing rules configured".to_owned(),
+            Some(site) => crate::t!("cli-map-routes-none-for", site = site),
+            None => crate::t!("cli-map-routes-none"),
         };
     }
-    let mut out = String::from("Routing rules:\n");
+    let mut out = format!("{}\n", crate::t!("cli-map-routes-title"));
     for r in selected {
         let _ = writeln!(out, "  {} {} -> {}", r.site, r.prefix, r.target);
     }
@@ -2062,29 +2180,47 @@ pub fn doctor_exit_code(resp: &Response) -> u8 {
     }
 }
 
+/// A cell of a tab-separated table. Column headers and status values stay
+/// English in every language so scripts can match on them; free text in a
+/// table still follows the user's language.
+macro_rules! en {
+    ($id:literal $(, $k:ident = $v:expr)* $(,)?) => {
+        yerd_i18n::tr!(yerd_core::Language::En, $id $(, $k = $v)*)
+    };
+}
+
 /// Renders the `yerd sites` table. The optional WORDPRESS and DOMAIN columns are
 /// added only when at least one listed site needs them, so the common case's
 /// table stays unchanged; full per-site domain lists live in `yerd domain list`.
 fn format_sites(sites: &[SiteEntry]) -> String {
     if sites.is_empty() {
-        return "no sites".to_owned();
+        return crate::t!("cli-map-sites-none");
     }
     let show_wordpress = sites.iter().any(|entry| entry.is_wordpress);
     let show_domain = sites
         .iter()
         .any(|e| e.primary_domain.is_some() || e.apex_shadowed_by.is_some());
-    let mut out = String::from("NAME\tKIND\tPHP\tSECURE\tSERVED\tDOCROOT\tFRONT-CTRL");
+    let mut columns = vec![
+        en!("cli-map-col-name"),
+        en!("cli-map-col-kind"),
+        en!("cli-map-col-php"),
+        en!("cli-map-col-secure"),
+        en!("cli-map-col-served"),
+        en!("cli-map-col-docroot"),
+        en!("cli-map-col-front-ctrl"),
+    ];
     if show_domain {
-        out.push_str("\tDOMAIN");
+        columns.push(en!("cli-map-col-domain"));
     }
     if show_wordpress {
-        out.push_str("\tWORDPRESS");
+        columns.push(en!("cli-map-col-wordpress"));
     }
+    let mut out = columns.join("\t");
     for entry in sites {
         let s = &entry.site;
         let kind = match s.kind() {
-            SiteKind::Parked => "parked",
-            SiteKind::Linked => "linked",
+            SiteKind::Parked => en!("cli-map-site-parked"),
+            SiteKind::Linked => en!("cli-map-site-linked"),
         };
         let app = entry
             .framework
@@ -2097,11 +2233,11 @@ fn format_sites(sites: &[SiteEntry]) -> String {
             s.web_subpath().display().to_string()
         };
         let front = if app.is_some() {
-            "-"
+            "-".to_owned()
         } else if entry.uses_front_controller {
-            "index.php"
+            "index.php".to_owned()
         } else {
-            "direct"
+            en!("cli-map-site-direct")
         };
         let php = match app {
             Some(framework) => framework.server_process_name().to_owned(),
@@ -2120,14 +2256,18 @@ fn format_sites(sites: &[SiteEntry]) -> String {
         );
         if show_domain {
             let domain = match (&entry.primary_domain, &entry.apex_shadowed_by) {
-                (_, Some(by)) => format!("apex shadowed by {by}"),
+                (_, Some(by)) => crate::t!("cli-map-apex-shadowed-by", by = by),
                 (Some(p), None) => p.clone(),
                 (None, None) => "-".to_owned(),
             };
             let _ = write!(out, "\t{domain}");
         }
         if show_wordpress {
-            let wp = if entry.is_wordpress { "yes" } else { "-" };
+            let wp = if entry.is_wordpress {
+                en!("cli-map-yes")
+            } else {
+                "-".to_owned()
+            };
             let _ = write!(out, "\t{wp}");
         }
     }
@@ -2138,69 +2278,85 @@ fn format_sites(sites: &[SiteEntry]) -> String {
 /// `trust_proxies` warning when `src/app.rs` lacks the call.
 fn format_laravel_rust_status(status: &yerd_ipc::LaravelRustStatus) -> String {
     let mut out = format!(
-        "{}: Laravel Rust app on 127.0.0.1:{}\n",
-        status.site, status.port
+        "{}\n",
+        crate::t!(
+            "cli-map-laravel-rust-app-on",
+            site = status.site.as_str(),
+            port = status.port.to_string()
+        )
     );
-    if status.managed {
-        let _ = write!(
-            out,
-            "Yerd runs `npm run dev` on the first request (process {}), after a one-time \
-             `npm install` when node_modules is missing. Run it yourself instead: \
-             yerd laravel-rust off {}",
-            yerd_core::laravel_rust::SERVER_PROCESS,
-            status.site
-        );
-    } else {
-        let _ = write!(
-            out,
-            "Yerd does not run it. Start it in the site folder with:\n  {}\n\
-             or let Yerd run it: yerd laravel-rust on {}",
-            status.manual_command, status.site
-        );
-    }
+    out.push_str(&app_runner_text(
+        status.managed,
+        yerd_core::laravel_rust::SERVER_PROCESS,
+        &format!("yerd laravel-rust off {}", status.site),
+        &status.manual_command,
+        &format!("yerd laravel-rust on {}", status.site),
+    ));
     if let Some(snippet) = &status.trust_proxies_hint {
         let _ = write!(
             out,
-            "\n\nwarning: src/app.rs has no trust_proxies call, so the app will not trust \
-             Yerd's X-Forwarded-* headers (HTTPS and host). Add:\n  {snippet}"
+            "\n\nwarning: {}\n  {snippet}",
+            crate::t!("cli-map-laravel-rust-trust-proxies")
         );
     }
     out
+}
+
+/// Who runs a Laravel Rust or Go app: Yerd on demand (`managed`), naming the
+/// process and the opt-out command, or the user, naming how to start it and
+/// the opt-in command.
+fn app_runner_text(
+    managed: bool,
+    process: &str,
+    off_command: &str,
+    manual_command: &str,
+    on_command: &str,
+) -> String {
+    if managed {
+        crate::t!(
+            "cli-map-app-managed",
+            process = process,
+            command = off_command
+        )
+    } else {
+        format!(
+            "{}\n  {manual_command}\n{}",
+            crate::t!("cli-map-app-unmanaged-start"),
+            crate::t!("cli-map-app-unmanaged-let", command = on_command)
+        )
+    }
 }
 
 /// Renders `yerd laravel-go status`: any Go problem first, then the port, who
 /// runs the app, and the `m.Proxies` warning when `bootstrap/app.go` lacks it.
 fn format_laravel_go_status(status: &yerd_ipc::LaravelGoStatus) -> String {
     let mut out = format!(
-        "{}: Laravel Go app on 127.0.0.1:{}\n",
-        status.site, status.port
+        "{}\n",
+        crate::t!(
+            "cli-map-laravel-go-app-on",
+            site = status.site.as_str(),
+            port = status.port.to_string()
+        )
     );
     if let Some(problem) = &status.go_problem {
-        let _ = writeln!(out, "Go needs attention: {problem}\n");
-    }
-    if status.managed {
-        let _ = write!(
+        let _ = writeln!(
             out,
-            "Yerd runs `npm run dev` on the first request (process {}), after a one-time \
-             `npm install` when node_modules is missing. Run it yourself instead: \
-             yerd laravel-go off {}",
-            yerd_core::laravel_app::AppFramework::Go.server_process_name(),
-            status.site
-        );
-    } else {
-        let _ = write!(
-            out,
-            "Yerd does not run it. Start it in the site folder with:\n  {}\n\
-             or let Yerd run it: yerd laravel-go on {}",
-            status.manual_command, status.site
+            "{}\n",
+            crate::t!("cli-map-laravel-go-problem", problem = problem.as_str())
         );
     }
+    out.push_str(&app_runner_text(
+        status.managed,
+        yerd_core::laravel_app::AppFramework::Go.server_process_name(),
+        &format!("yerd laravel-go off {}", status.site),
+        &status.manual_command,
+        &format!("yerd laravel-go on {}", status.site),
+    ));
     if let Some(snippet) = &status.trust_proxies_hint {
         let _ = write!(
             out,
-            "\n\nwarning: bootstrap/app.go doesn't set m.Proxies, so the app ignores \
-             Yerd's X-Forwarded-* headers and builds http:// URLs on HTTPS. Add inside the \
-             Middleware func:\n  {snippet}"
+            "\n\nwarning: {}\n  {snippet}",
+            crate::t!("cli-map-laravel-go-trust-proxies")
         );
     }
     out
@@ -2208,7 +2364,7 @@ fn format_laravel_go_status(status: &yerd_ipc::LaravelGoStatus) -> String {
 
 fn format_parked(paths: &[String]) -> String {
     if paths.is_empty() {
-        return "no parked folders".to_owned();
+        return crate::t!("cli-map-parked-none");
     }
     paths.join("\n")
 }
@@ -2224,26 +2380,22 @@ fn format_parked(paths: &[String]) -> String {
 fn format_remote_setup(url: &str, script_sha256: &str, expires_in_secs: u64) -> String {
     let mins = expires_in_secs / 60;
     format!(
-        "Run this on the OTHER device (needs sudo, curl, and openssl):\n\
+        "{}\n\
          \n\
          \x20 curl -fsS --retry 3 -o yerd-setup.sh '{url}' && [ \"$(openssl dgst -sha256 -r yerd-setup.sh | cut -d' ' -f1)\" = \"{script_sha256}\" ] && sudo bash yerd-setup.sh\n\
          \n\
-         How it works: it downloads Yerd's self-contained installer over HTTP, checks\n\
-         its SHA-256 matches the one ON THIS SCREEN (the trust anchor), then runs it -\n\
-         installing the embedded CA (system store plus Firefox/Chromium/Brave on Linux)\n\
-         and pointing .test at this host. If the hash does not match, the '&&' chain\n\
-         stops before sudo runs. The code expires in {mins} minutes and is single-use.\n\
-         The hash is what makes this safe - do not skip it. To undo on the device\n\
-         later:  sudo bash yerd-setup.sh uninstall"
+         {}",
+        crate::t!("cli-map-remote-setup-intro"),
+        crate::t!("cli-map-remote-setup-how", minutes = mins)
     )
 }
 
-fn format_service_state(s: ServiceRunState) -> &'static str {
+fn format_service_state(s: ServiceRunState) -> String {
     match s {
-        ServiceRunState::Running => "running",
-        ServiceRunState::Stopped => "stopped",
-        ServiceRunState::Failed => "failed",
-        _ => "unknown",
+        ServiceRunState::Running => en!("cli-map-state-running"),
+        ServiceRunState::Stopped => en!("cli-map-state-stopped"),
+        ServiceRunState::Failed => en!("cli-map-state-failed"),
+        _ => en!("cli-map-unknown"),
     }
 }
 
@@ -2257,12 +2409,17 @@ fn flatten_cell(s: &str) -> String {
 /// Render `yerd mail list` - a tab-separated table of captured emails.
 fn format_mails(mails: &[yerd_ipc::MailSummary]) -> String {
     if mails.is_empty() {
-        return "no captured emails".to_owned();
+        return crate::t!("cli-map-mails-none");
     }
-    let mut out = String::from("ID\tFROM\tSUBJECT");
+    let mut out = [
+        en!("cli-map-col-id"),
+        en!("cli-map-col-from"),
+        en!("cli-map-col-subject"),
+    ]
+    .join("\t");
     for m in mails {
         let subject = if m.subject.is_empty() {
-            "(no subject)".to_owned()
+            crate::t!("cli-map-mail-no-subject")
         } else {
             flatten_cell(&m.subject)
         };
@@ -2274,30 +2431,44 @@ fn format_mails(mails: &[yerd_ipc::MailSummary]) -> String {
 /// Render `yerd mail show <id>` - headers followed by the text body (falling
 /// back to a note when only an HTML body is present).
 fn format_mail(mail: &yerd_ipc::MailDetail) -> String {
-    let mut out = String::new();
-    let _ = writeln!(out, "From:    {}", mail.from);
-    let _ = writeln!(out, "To:      {}", mail.to.join(", "));
-    let _ = writeln!(out, "Subject: {}", mail.subject);
-    out.push('\n');
+    let mut out = aligned_rows(
+        &[
+            (crate::t!("cli-map-mail-from"), mail.from.clone()),
+            (crate::t!("cli-map-mail-to"), mail.to.join(", ")),
+            (crate::t!("cli-map-mail-subject"), mail.subject.clone()),
+        ],
+        1,
+    );
+    out.push_str("\n\n");
     match (&mail.text_body, &mail.html_body) {
         (Some(text), _) => out.push_str(text),
-        (None, Some(_)) => out.push_str("(HTML-only message - open it in the GUI viewer)"),
-        (None, None) => out.push_str("(empty message)"),
+        (None, Some(_)) => out.push_str(&crate::t!("cli-map-mail-html-only")),
+        (None, None) => out.push_str(&crate::t!("cli-map-mail-empty")),
     }
     out
 }
 
 fn format_services(services: &[ServiceStatus]) -> String {
     if services.is_empty() {
-        return "no services".to_owned();
+        return crate::t!("cli-map-services-none");
     }
-    let mut out = String::from("SERVICE\tSTATE\tPORT\tVERSION\tENABLED\tINSTALLED");
+    let mut out = [
+        en!("cli-map-col-service"),
+        en!("cli-map-col-state"),
+        en!("cli-map-col-port"),
+        en!("cli-map-col-version"),
+        en!("cli-map-col-enabled"),
+        en!("cli-map-col-installed"),
+    ]
+    .join("\t");
     for s in services {
         if s.installed_versions.is_empty() {
             let _ = write!(
                 out,
-                "\n{}\tnot installed\t-\t-\t{}\t-",
-                s.service, s.enabled
+                "\n{}\t{}\t-\t-\t{}\t-",
+                s.service,
+                en!("cli-map-not-installed"),
+                s.enabled
             );
             continue;
         }
@@ -2329,27 +2500,40 @@ fn tool_min_version(id: &str) -> Option<&'static str> {
 /// Render `yerd tools` as a tab-separated table (tool, status, commands, location).
 fn format_tools(tools: &[ToolStatus]) -> String {
     if tools.is_empty() {
-        return "no tools".to_owned();
+        return crate::t!("cli-map-tools-none");
     }
-    let mut out = String::from("TOOL\tSTATUS\tCOMMANDS\tLOCATION");
+    let mut out = [
+        en!("cli-map-col-tool"),
+        en!("cli-map-col-status"),
+        en!("cli-map-col-commands"),
+        en!("cli-map-col-location"),
+    ]
+    .join("\t");
     for t in tools {
         let base = if t.installed {
-            t.version.as_deref().unwrap_or("installed").to_owned()
+            t.version
+                .clone()
+                .unwrap_or_else(|| en!("cli-map-tool-installed"))
         } else if t.external {
-            t.external_version
-                .as_deref()
-                .map_or_else(|| "external".to_owned(), |v| format!("external {v}"))
+            t.external_version.as_deref().map_or_else(
+                || en!("cli-map-tool-external"),
+                |v| en!("cli-map-tool-external-version", version = v),
+            )
         } else if t.external_path.is_some() {
-            let found = t
-                .external_version
-                .as_deref()
-                .map_or_else(|| "found".to_owned(), |v| format!("found {v}"));
+            let found = t.external_version.as_deref().map_or_else(
+                || en!("cli-map-tool-found"),
+                |v| en!("cli-map-tool-found-version", version = v),
+            );
             match tool_min_version(&t.id) {
-                Some(min) => format!("not installed ({found}, needs {min}+)"),
-                None => format!("not installed ({found})"),
+                Some(min) => en!(
+                    "cli-map-tool-not-installed-found-needs",
+                    found = found,
+                    min = min
+                ),
+                None => en!("cli-map-tool-not-installed-found", found = found),
             }
         } else {
-            "not installed".to_owned()
+            en!("cli-map-not-installed")
         };
         let status = if t.installed && !t.components.is_empty() {
             let parts: Vec<String> = t
@@ -2375,23 +2559,39 @@ fn format_tools(tools: &[ToolStatus]) -> String {
 fn format_tunnels(tunnels: &[TunnelInfo], cloudflared: &CloudflaredStatus) -> String {
     let cf = if cloudflared.installed {
         cloudflared.version.as_deref().map_or_else(
-            || "cloudflared: installed".to_owned(),
+            || format!("cloudflared: {}", crate::t!("cli-map-tool-installed")),
             |v| format!("cloudflared: {v}"),
         )
     } else {
-        "cloudflared: not installed (run `yerd install tool cloudflared`)".to_owned()
+        format!(
+            "cloudflared: {}",
+            crate::t!("cli-map-tunnels-cloudflared-missing")
+        )
     };
     if tunnels.is_empty() {
-        return format!("{cf}\nno active tunnels");
+        return format!("{cf}\n{}", crate::t!("cli-map-tunnels-none"));
     }
-    let mut out = format!("{cf}\n\nSITE\tPROVIDER\tSTATE\tURL");
+    let mut out = format!(
+        "{cf}\n\n{}",
+        [
+            en!("cli-map-col-site"),
+            en!("cli-map-col-provider"),
+            en!("cli-map-col-state"),
+            en!("cli-map-col-url"),
+        ]
+        .join("\t")
+    );
     for t in tunnels {
         let target = t.url.as_deref().or(t.hostname.as_deref()).unwrap_or("-");
-        let protected = if t.protected { "\t(password)" } else { "" };
-        let static_domain = if t.static_domain {
-            " (static domain)"
+        let protected = if t.protected {
+            format!("\t{}", en!("cli-map-tunnel-password"))
         } else {
-            ""
+            String::new()
+        };
+        let static_domain = if t.static_domain {
+            format!(" {}", en!("cli-map-tunnel-static-domain"))
+        } else {
+            String::new()
         };
         let _ = write!(
             out,
@@ -2418,12 +2618,18 @@ fn format_tunnel_providers(
     default_provider: yerd_core::tunnel_provider::TunnelProvider,
 ) -> String {
     use yerd_core::tunnel_provider::{ProviderReadiness, TunnelProvider};
-    let mut out = String::from("PROVIDER\tSTATUS\tBINARY\tSETTINGS");
+    let mut out = [
+        en!("cli-map-col-provider"),
+        en!("cli-map-col-status"),
+        en!("cli-map-col-binary"),
+        en!("cli-map-col-settings"),
+    ]
+    .join("\t");
     for p in providers {
         let status = match p.readiness {
-            ProviderReadiness::Ready => "ready",
-            ProviderReadiness::NeedsSetup => "needs setup",
-            ProviderReadiness::NotInstalled => "not installed",
+            ProviderReadiness::Ready => en!("cli-map-provider-ready"),
+            ProviderReadiness::NeedsSetup => en!("cli-map-provider-needs-setup"),
+            ProviderReadiness::NotInstalled => en!("cli-map-not-installed"),
         };
         let bin_name = match p.provider {
             TunnelProvider::Cloudflare => "cloudflared",
@@ -2444,23 +2650,33 @@ fn format_tunnel_providers(
             (None, _) => {}
         }
         if let Some(update) = &p.update_available {
-            let _ = write!(binary, " - update {update} in Tooling");
+            let _ = write!(
+                binary,
+                " - {}",
+                crate::t!("cli-map-provider-update", version = update.as_str())
+            );
         }
         let settings = match p.provider {
-            TunnelProvider::Cloudflare if p.configured => "account connected".to_owned(),
-            TunnelProvider::Cloudflare => "no account".to_owned(),
+            TunnelProvider::Cloudflare if p.configured => {
+                crate::t!("cli-map-provider-account-connected")
+            }
+            TunnelProvider::Cloudflare => crate::t!("cli-map-provider-no-account"),
             TunnelProvider::Ngrok => {
-                let token = p
-                    .authtoken_hint
-                    .as_deref()
-                    .map_or_else(|| "no token".to_owned(), |h| format!("token {h}"));
+                let token = p.authtoken_hint.as_deref().map_or_else(
+                    || crate::t!("cli-map-provider-no-token"),
+                    |h| crate::t!("cli-map-provider-token", hint = h),
+                );
                 match &p.domain {
-                    Some(domain) => format!("{token}, domain {domain}"),
+                    Some(domain) => crate::t!(
+                        "cli-map-provider-token-domain",
+                        token = token,
+                        domain = domain.as_str()
+                    ),
                     None => token,
                 }
             }
-            TunnelProvider::Zrok if p.configured => "enabled".to_owned(),
-            TunnelProvider::Zrok => "not enabled".to_owned(),
+            TunnelProvider::Zrok if p.configured => crate::t!("cli-map-provider-enabled"),
+            TunnelProvider::Zrok => crate::t!("cli-map-provider-not-enabled"),
         };
         let _ = write!(
             out,
@@ -2470,8 +2686,11 @@ fn format_tunnel_providers(
     }
     let _ = write!(
         out,
-        "\n\ndefault for new shares: {}",
-        default_provider.display_name()
+        "\n\n{}",
+        crate::t!(
+            "cli-map-provider-default",
+            provider = default_provider.display_name()
+        )
     );
     out
 }
@@ -2479,13 +2698,13 @@ fn format_tunnel_providers(
 /// The human state label. Every reported failure is being retried: the daemon
 /// removes a quick share whose first start fails rather than reporting it, so a
 /// failed tunnel of either kind reads as retrying.
-fn tunnel_state_label(t: &TunnelInfo) -> &'static str {
+fn tunnel_state_label(t: &TunnelInfo) -> String {
     match t.state {
-        TunnelRunState::Running => "online",
-        TunnelRunState::Failed => "failed, retrying",
-        TunnelRunState::Connecting => "connecting",
-        TunnelRunState::Reconnecting => "reconnecting",
-        _ => "unknown",
+        TunnelRunState::Running => en!("cli-map-tunnel-online"),
+        TunnelRunState::Failed => en!("cli-map-tunnel-retrying"),
+        TunnelRunState::Connecting => en!("cli-map-tunnel-connecting"),
+        TunnelRunState::Reconnecting => en!("cli-map-tunnel-reconnecting"),
+        _ => en!("cli-map-unknown"),
     }
 }
 
@@ -2495,21 +2714,34 @@ fn format_named_tunnels(
     zone: Option<&str>,
 ) -> String {
     let mut out = if tunnels.is_empty() {
-        "no named tunnels".to_owned()
+        crate::t!("cli-map-named-tunnels-none")
     } else {
-        let mut s = String::from("NAME\tUUID");
+        let mut s = [en!("cli-map-col-name"), "UUID".to_owned()].join("\t");
         for t in tunnels {
             let _ = write!(s, "\n{}\t{}", t.name, t.uuid);
         }
         s
     };
     if let Some(zone) = zone {
-        let _ = write!(out, "\n\nauthorized domain: {zone}");
+        let _ = write!(
+            out,
+            "\n\n{}",
+            crate::t!("cli-map-named-tunnels-zone", zone = zone)
+        );
     }
     if !sites.is_empty() {
-        out.push_str("\n\nEXPOSED SITE\tHOSTNAME");
+        let _ = write!(
+            out,
+            "\n\n{}\t{}",
+            en!("cli-map-col-exposed-site"),
+            en!("cli-map-col-hostname")
+        );
         for s in sites {
-            let protected = if s.protected { "\t(password)" } else { "" };
+            let protected = if s.protected {
+                format!("\t{}", en!("cli-map-tunnel-password"))
+            } else {
+                String::new()
+            };
             let _ = write!(out, "\n{}\t{}{}", s.site, s.hostname, protected);
         }
     }
@@ -2518,9 +2750,14 @@ fn format_named_tunnels(
 
 fn format_available_services(services: &[ServiceAvailability]) -> String {
     if services.is_empty() {
-        return "no services available".to_owned();
+        return crate::t!("cli-map-services-none-available");
     }
-    let mut out = String::from("SERVICE\tAVAILABLE\tINSTALLED");
+    let mut out = [
+        en!("cli-map-col-service"),
+        en!("cli-map-col-available"),
+        en!("cli-map-col-installed"),
+    ]
+    .join("\t");
     for s in services {
         let available = if s.available.is_empty() {
             "-".to_owned()
@@ -2550,18 +2787,26 @@ fn format_php_versions(
     pool: &std::collections::BTreeMap<PhpVersion, std::collections::BTreeMap<String, String>>,
 ) -> String {
     let versions = if installed.is_empty() {
-        format!("no PHP versions installed (default: {default}) - `yerd install php {default}`")
+        crate::t!("cli-map-php-none-installed", default = default.to_string())
     } else {
         installed
             .iter()
             .map(|v| {
                 let mut line = if *v == default {
-                    format!("{v} (default)")
+                    crate::t!("cli-map-default-suffix", value = v.to_string())
                 } else {
                     v.to_string()
                 };
                 if let Some(u) = updates.iter().find(|u| u.version == *v) {
-                    let _ = write!(line, " - update available: {} → {}", u.installed, u.latest);
+                    let _ = write!(
+                        line,
+                        " - {}",
+                        crate::t!(
+                            "cli-map-php-update-available",
+                            installed = u.installed.clone(),
+                            latest = u.latest.clone()
+                        )
+                    );
                 }
                 line
             })
@@ -2570,7 +2815,7 @@ fn format_php_versions(
     };
     let mut out = versions;
     if !settings.is_empty() {
-        out.push_str("\n\nsettings:");
+        let _ = write!(out, "\n\n{}", crate::t!("cli-map-php-settings"));
         for (k, v) in settings {
             let _ = write!(out, "\n  {k} = {v}");
         }
@@ -2583,8 +2828,8 @@ fn format_php_versions(
             for (k, val) in map {
                 let _ = write!(
                     out,
-                    "\n  {k} = {val}  (overrides {})",
-                    global_of(settings, k)
+                    "\n  {k} = {val}  {}",
+                    crate::t!("cli-map-php-overrides", value = global_of(settings, k))
                 );
             }
         }
@@ -2598,11 +2843,19 @@ fn format_php_versions(
             Some(n) => {
                 let _ = write!(
                     out,
-                    "\n  pm.max_children = {n}  (overrides default {default})"
+                    "\n  pm.max_children = {n}  {}",
+                    crate::t!(
+                        "cli-map-php-overrides-default",
+                        default = default.to_string()
+                    )
                 );
             }
             None => {
-                let _ = write!(out, "\n  pm.max_children = {default}  (default)");
+                let _ = write!(
+                    out,
+                    "\n  pm.max_children = {default}  {}",
+                    crate::t!("cli-map-default-tag")
+                );
             }
         }
     }
@@ -2612,9 +2865,10 @@ fn format_php_versions(
 /// The global value a per-version override shadows, for display; "PHP default"
 /// when the setting isn't set globally.
 fn global_of(settings: &std::collections::BTreeMap<String, String>, key: &str) -> String {
-    settings
-        .get(key)
-        .map_or_else(|| "PHP default".to_owned(), |v| format!("global {v}"))
+    settings.get(key).map_or_else(
+        || crate::t!("cli-map-php-default"),
+        |v| crate::t!("cli-map-php-global", value = v),
+    )
 }
 
 /// Render the installable versions, tagging the ones already installed. Legacy
@@ -2626,11 +2880,11 @@ fn format_available_php(
     legacy: &[PhpVersion],
 ) -> String {
     if available.is_empty() && legacy.is_empty() {
-        return "no installable PHP versions found for this platform".to_owned();
+        return crate::t!("cli-map-php-none-available");
     }
     let tag = |v: &PhpVersion| {
         if installed.contains(v) {
-            format!("{v} (installed)")
+            crate::t!("cli-map-installed-suffix", value = v.to_string())
         } else {
             v.to_string()
         }
@@ -2640,7 +2894,7 @@ fn format_available_php(
         if !out.is_empty() {
             out.push_str("\n\n");
         }
-        out.push_str("Legacy (out of support - no coverage, no dumps, cannot be default):\n");
+        let _ = writeln!(out, "{}", crate::t!("cli-map-php-legacy-heading"));
         out.push_str(&legacy.iter().map(&tag).collect::<Vec<_>>().join("\n"));
     }
     out
@@ -2653,7 +2907,7 @@ fn format_php_extensions(
 ) -> String {
     use std::fmt::Write as _;
     if by_version.is_empty() {
-        return "no custom PHP extensions registered".to_owned();
+        return crate::t!("cli-map-php-ext-none");
     }
     let mut out = String::new();
     for (v, exts) in by_version {
@@ -2664,7 +2918,11 @@ fn format_php_extensions(
             } else {
                 "extension"
             };
-            let missing = if e.present { "" } else { "  (missing!)" };
+            let missing = if e.present {
+                String::new()
+            } else {
+                format!("  {}", crate::t!("cli-map-php-ext-missing"))
+            };
             let _ = writeln!(out, "  {} [{kind}] {}{missing}", e.name, e.path);
         }
     }
@@ -2672,66 +2930,126 @@ fn format_php_extensions(
 }
 
 /// Render a [`StatusReport`] as a human-readable block.
+#[allow(clippy::too_many_lines)]
 fn format_status(r: &StatusReport) -> String {
     use std::fmt::Write;
+    let daemon = crate::t!("cli-map-status-label-daemon");
+    let version_label = crate::t!("cli-map-status-label-version");
+    let tld = crate::t!("cli-map-status-label-tld");
+    let http = crate::t!("cli-map-status-label-http");
+    let https = crate::t!("cli-map-status-label-https");
+    let ports = crate::t!("cli-map-status-label-ports");
+    let dns = crate::t!("cli-map-status-label-dns");
+    let ca = crate::t!("cli-map-status-label-ca");
+    let resolver = crate::t!("cli-map-status-label-resolver");
+    let load = crate::t!("cli-map-status-label-load");
+    let sites = crate::t!("cli-map-status-label-sites");
+    let php = crate::t!("cli-map-status-label-php");
+    let width = [
+        &daemon,
+        &version_label,
+        &tld,
+        &http,
+        &https,
+        &ports,
+        &dns,
+        &ca,
+        &resolver,
+        &load,
+        &sites,
+        &php,
+    ]
+    .iter()
+    .map(|l| l.chars().count())
+    .max()
+    .unwrap_or(0)
+        + 2;
+    let row = |label: &str, value: &str| format!("{label:<width$}{value}");
     let mut s = String::new();
     let rss = r
         .daemon_rss_bytes
         .map(|b| format!(", rss {}", fmt_bytes(b)))
         .unwrap_or_default();
-    let _ = writeln!(
-        s,
-        "daemon    running (pid {}, up {}{})",
-        r.daemon_pid,
-        fmt_duration(r.uptime_secs),
-        rss
+    let running = crate::t!(
+        "cli-map-status-daemon-running",
+        pid = r.daemon_pid.to_string(),
+        uptime = fmt_duration(r.uptime_secs),
+        rss = rss
     );
+    let _ = writeln!(s, "{}", row(&daemon, &running));
     let version = if r.daemon_version.is_empty() {
-        "unknown"
+        crate::t!("cli-map-unknown")
     } else {
-        &r.daemon_version
+        r.daemon_version.clone()
     };
-    let _ = writeln!(s, "version   {version}");
-    let _ = writeln!(s, "tld       .{}", r.tld);
+    let _ = writeln!(s, "{}", row(&version_label, &version));
+    let _ = writeln!(s, "{}", row(&tld, &format!(".{}", r.tld)));
     let redirected = r.port_redirect == Some(true);
     if let Some(u) = r.web_unbound {
         let _ = writeln!(
             s,
-            "http      not serving - couldn't bind {} (run `yerd doctor`)",
-            u.http
+            "{}",
+            row(
+                &http,
+                &crate::t!("cli-map-status-http-unbound", port = u.http.to_string())
+            )
         );
-        let _ = writeln!(s, "https     not serving - couldn't bind {}", u.https);
+        let _ = writeln!(
+            s,
+            "{}",
+            row(
+                &https,
+                &crate::t!("cli-map-status-https-unbound", port = u.https.to_string())
+            )
+        );
     } else {
-        let _ = writeln!(s, "http      {}", fmt_port(r.http, redirected));
-        let _ = writeln!(s, "https     {}", fmt_port(r.https, redirected));
+        let _ = writeln!(s, "{}", row(&http, &fmt_port(r.http, redirected)));
+        let _ = writeln!(s, "{}", row(&https, &fmt_port(r.https, redirected)));
     }
     if r.foreign_web_listener == Some(true) {
         let _ = writeln!(
             s,
-            "ports     conflict: another process is using 80/443 (run `yerd doctor`)"
+            "{}",
+            row(&ports, &crate::t!("cli-map-status-ports-conflict"))
         );
     }
     if let Some(line) = redirect_stale_line(r) {
-        let _ = writeln!(s, "{line}");
+        let _ = writeln!(s, "{}", row(&ports, &line));
     }
     if let Some(port) = r.dns_unbound {
         let _ = writeln!(
             s,
-            "dns       not resolving - couldn't bind port {port} (run `yerd doctor`)"
+            "{}",
+            row(
+                &dns,
+                &crate::t!("cli-map-status-dns-unbound", port = port.to_string())
+            )
         );
     } else {
-        let _ = writeln!(s, "dns       {}", r.dns_addr);
+        let _ = writeln!(s, "{}", row(&dns, &r.dns_addr.to_string()));
     }
     let _ = writeln!(
         s,
-        "ca        trusted: {}  ({})",
-        fmt_tristate(r.ca.trusted_system),
-        r.ca.path.display()
+        "{}",
+        row(
+            &ca,
+            &crate::t!(
+                "cli-map-status-ca-trusted",
+                trusted = fmt_tristate(r.ca.trusted_system),
+                path = r.ca.path.display().to_string()
+            )
+        )
     );
     let _ = writeln!(
         s,
-        "resolver  installed: {}",
-        fmt_tristate(r.resolver_installed)
+        "{}",
+        row(
+            &resolver,
+            &crate::t!(
+                "cli-map-status-resolver-installed",
+                installed = fmt_tristate(r.resolver_installed)
+            )
+        )
     );
     if r.resolver_installed == Some(false) && r.web_unbound.is_none() {
         let port = if r.http.bound == 80 {
@@ -2739,32 +3057,47 @@ fn format_status(r: &StatusReport) -> String {
         } else {
             format!(":{}", r.http.bound)
         };
-        let _ = writeln!(
-            s,
-            "          → not installed: reach sites at http://localhost{port}/~<name>.{}",
-            r.tld
+        let hint = crate::t!(
+            "cli-map-status-resolver-hint",
+            port = port,
+            tld = r.tld.as_str()
         );
+        let _ = writeln!(s, "{}", row("", &format!("→ {hint}")));
     }
     if let Some([one, five, fifteen]) = r.load_avg {
         let _ = writeln!(
             s,
-            "load      {} {} {}",
-            fmt_centi(one),
-            fmt_centi(five),
-            fmt_centi(fifteen)
+            "{}",
+            row(
+                &load,
+                &format!(
+                    "{} {} {}",
+                    fmt_centi(one),
+                    fmt_centi(five),
+                    fmt_centi(fifteen)
+                )
+            )
         );
     }
     let _ = writeln!(
         s,
-        "sites     {} parked, {} linked, {} secured",
-        r.sites.parked, r.sites.linked, r.sites.secured
+        "{}",
+        row(
+            &sites,
+            &crate::t!(
+                "cli-map-status-sites",
+                parked = r.sites.parked,
+                linked = r.sites.linked,
+                secured = r.sites.secured
+            )
+        )
     );
 
     if r.php.is_empty() {
-        let _ = write!(s, "\nphp       none installed");
+        let _ = write!(s, "\n{}", row(&php, &crate::t!("cli-map-status-php-none")));
         return s;
     }
-    let _ = write!(s, "\nphp");
+    let _ = write!(s, "\n{php}");
     for p in &r.php {
         let _ = write!(s, "{}", format_php_pool_line(p, r.default_php));
     }
@@ -2775,15 +3108,15 @@ fn format_status(r: &StatusReport) -> String {
 fn format_php_pool_line(p: &PhpPoolStatus, default_php: PhpVersion) -> String {
     use std::fmt::Write;
     let default = if p.version == default_php {
-        " (default)"
+        format!(" {}", crate::t!("cli-map-default-tag"))
     } else {
-        ""
+        String::new()
     };
     let state = match p.state {
-        PoolRunState::Running => "running",
-        PoolRunState::Stopped => "stopped",
-        PoolRunState::Failed => "failed",
-        _ => "?",
+        PoolRunState::Running => crate::t!("cli-map-state-running"),
+        PoolRunState::Stopped => crate::t!("cli-map-state-stopped"),
+        PoolRunState::Failed => crate::t!("cli-map-state-failed"),
+        _ => "?".to_owned(),
     };
     let mut line = format!("\n  {}{default}  {state}", p.version);
     if let Some(pid) = p.pid {
@@ -2805,7 +3138,7 @@ fn format_php_pool_line(p: &PhpPoolStatus, default_php: PhpVersion) -> String {
 fn format_doctor(items: &[Diagnosis]) -> String {
     use std::fmt::Write;
     if items.is_empty() {
-        return "no findings".to_owned();
+        return crate::t!("cli-map-doctor-no-findings");
     }
     let mut s = String::new();
     for (i, d) in items.iter().enumerate() {
@@ -2828,16 +3161,16 @@ fn format_fix(report: &FixReport) -> String {
     use std::fmt::Write;
     let mut s = String::new();
     if report.performed.is_empty() {
-        s.push_str("no automatic fixes were applicable");
+        s.push_str(&crate::t!("cli-map-doctor-no-fixes"));
     } else {
-        s.push_str("applied fixes:");
+        s.push_str(&crate::t!("cli-map-doctor-applied-fixes"));
         for f in &report.performed {
             let mark = if f.ok { "✓" } else { "✗" };
             let _ = write!(s, "\n  {mark} {}", f.message);
         }
     }
     if !report.manual.is_empty() {
-        s.push_str("\n\nstill needs attention:");
+        let _ = write!(s, "\n\n{}", crate::t!("cli-map-doctor-needs-attention"));
         for d in &report.manual {
             let _ = write!(s, "\n  {} {}", severity_mark(d.severity), d.title);
             if let Some(remedy) = &d.remedy {
@@ -2859,41 +3192,38 @@ fn severity_mark(sev: Severity) -> &'static str {
 
 fn fmt_port(p: PortStatus, redirected: bool) -> String {
     if p.fell_back {
-        let tag = if redirected { "redirected" } else { "fallback" };
+        let tag = if redirected {
+            crate::t!("cli-map-port-redirected")
+        } else {
+            crate::t!("cli-map-port-fallback")
+        };
         format!("{} → {} ({tag})", p.requested, p.bound)
     } else {
         p.bound.to_string()
     }
 }
 
-fn fmt_tristate(b: Option<bool>) -> &'static str {
+fn fmt_tristate(b: Option<bool>) -> String {
     match b {
-        Some(true) => "yes",
-        Some(false) => "no",
-        None => "unknown",
+        Some(true) => crate::t!("cli-map-yes"),
+        Some(false) => crate::t!("cli-map-no"),
+        None => crate::t!("cli-map-unknown"),
     }
 }
 
-/// A `ports` status line when an installed macOS port forwarder targets a port the
-/// daemon is no longer serving. The host (loopback) case takes precedence and
-/// names both elevate commands; a LAN-only mismatch (host fine) names the LAN
-/// step. `None` when nothing is stale. Mirrors the doctor's stale findings.
+/// The `ports` status message when an installed macOS port forwarder targets a
+/// port the daemon is no longer serving. The host (loopback) case takes
+/// precedence and names both elevate commands; a LAN-only mismatch (host fine)
+/// names the LAN step. `None` when nothing is stale. Mirrors the doctor's stale
+/// findings.
 fn redirect_stale_line(r: &StatusReport) -> Option<String> {
     let mismatched =
         |t: yerd_ipc::PortRedirectTargets| t.http != r.http.bound || t.https != r.https.bound;
     if r.port_redirect_targets.is_some_and(mismatched) {
-        return Some(
-            "ports     stale redirect: forwarder targets a dead port (run `sudo yerd elevate ports`, \
-             then `sudo yerd elevate lan` if LAN is on; see `yerd doctor`)"
-                .to_owned(),
-        );
+        return Some(crate::t!("cli-map-status-stale-redirect"));
     }
     if r.lan_enabled && r.lan_redirect_targets.is_some_and(mismatched) {
-        return Some(
-            "ports     stale LAN redirect: other devices reach a dead port (run \
-             `sudo yerd elevate lan`; see `yerd doctor`)"
-                .to_owned(),
-        );
+        return Some(crate::t!("cli-map-status-stale-lan-redirect"));
     }
     None
 }
@@ -3743,6 +4073,31 @@ mod tests {
             to_request(&Command::RemoteSetup).unwrap(),
             Request::MintRemoteSetupCode
         );
+    }
+
+    #[test]
+    fn language_maps_to_set_language_only_with_an_argument() {
+        use crate::cli::LanguageArg;
+        for (arg, expected) in [
+            (LanguageArg::En, yerd_core::Language::En),
+            (LanguageArg::Fr, yerd_core::Language::Fr),
+            (LanguageArg::Es, yerd_core::Language::Es),
+        ] {
+            let want = Request::SetLanguage { language: expected };
+            assert_eq!(language_request(Some(arg)), Some(want.clone()));
+            assert_eq!(
+                to_request(&Command::Language {
+                    language: Some(arg)
+                })
+                .unwrap(),
+                want
+            );
+        }
+        assert_eq!(language_request(None), None);
+        assert!(matches!(
+            to_request(&Command::Language { language: None }),
+            Err(ClientError::Usage(_))
+        ));
     }
 
     #[test]
@@ -5046,6 +5401,7 @@ mod tests {
             lan_redirect_targets: None,
             legacy_pf_redirect: None,
             node_updates: 0,
+            language: Some(yerd_core::Language::En),
         }
     }
 
@@ -6851,7 +7207,7 @@ mod tests {
                 target: Some(crate::cli::ElevateTarget::Trust),
             },
             Command::Unelevate {
-                target: Some(crate::cli::ElevateTarget::Resolver),
+                target: Some(crate::cli::UnelevateTarget::Resolver),
             },
             Command::Path {
                 action: crate::cli::PathAction::Install,

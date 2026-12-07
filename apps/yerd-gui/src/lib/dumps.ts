@@ -5,7 +5,8 @@
  */
 import type { DumpCategory, DumpEvent, DumpsResponse, DumpsStatusResponse } from "@/ipc/types";
 import { logRowBody } from "@/lib/dumpLog";
-import { type ChipTone, plural } from "@/lib/utils";
+import { t } from "@/i18n";
+import type { ChipTone } from "@/lib/utils";
 
 /** A payload value as display text; `null` and `undefined` read as empty. */
 export function str(v: unknown): string {
@@ -81,7 +82,7 @@ export function rowCount(e: DumpEvent): string | null {
   if (e.category !== "query") return null;
   const rc = e.payload.row_count;
   if (typeof rc !== "number") return null;
-  return plural(rc, "row", "rows");
+  return t("dumps.rows", { count: rc }, rc);
 }
 
 /** The card body: the SQL, dump text, log line, job, view, URL or cache key. */
@@ -289,20 +290,37 @@ export function requestCards(req: DumpRequest): DumpEvent[] {
 export type ChipKey = DumpCategory | "all";
 
 /** The detail's category chips, in drawn order. */
-export const CATEGORY_CHIPS: readonly { key: ChipKey; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "dump", label: "Dumps" },
-  { key: "query", label: "Queries" },
-  { key: "job", label: "Jobs" },
-  { key: "view", label: "Views" },
-  { key: "log", label: "Logs" },
-  { key: "cache", label: "Cache" },
-  { key: "http", label: "HTTP" },
-];
+export const CATEGORY_CHIPS: readonly { key: ChipKey; readonly label: string }[] = (
+  ["all", "dump", "query", "job", "view", "log", "cache", "http"] as const
+).map((key) => ({
+  key,
+  get label() {
+    return chipLabel(key);
+  },
+}));
 
-/** The chip label of a key. */
+/** The chip label of a key, in the current language. */
 export function chipLabel(key: ChipKey): string {
-  return CATEGORY_CHIPS.find((c) => c.key === key)?.label ?? key;
+  switch (key) {
+    case "all":
+      return t("dumps.chips.all");
+    case "dump":
+      return t("dumps.chips.dump");
+    case "query":
+      return t("dumps.chips.query");
+    case "job":
+      return t("dumps.chips.job");
+    case "view":
+      return t("dumps.chips.view");
+    case "log":
+      return t("dumps.chips.log");
+    case "cache":
+      return t("dumps.chips.cache");
+    case "http":
+      return "HTTP";
+    case "request":
+      return t("dumps.chips.request");
+  }
 }
 
 /** Card counts per chip for one request; `all` counts every card. */
@@ -376,7 +394,7 @@ export function formatClock(ms: number): string {
 
 /** "1 event" / "n events". */
 export function eventsLabel(n: number): string {
-  return plural(n, "event", "events");
+  return t("dumps.events", { count: n }, n);
 }
 
 /** The detail's meta line; parts the request lacks are left out, and the site
@@ -385,7 +403,7 @@ export function metaLine(req: DumpRequest): string {
   const parts = [req.summary ? req.site : "", formatClock(req.startedMs)];
   if (req.summary?.durationMs != null) parts.push(formatDuration(req.summary.durationMs));
   parts.push(eventsLabel(req.events.length));
-  if (req.summary?.ip) parts.push(`from ${req.summary.ip}`);
+  if (req.summary?.ip) parts.push(t("dumps.fromIp", { ip: req.summary.ip }));
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -403,11 +421,11 @@ export function captureState(status: DumpsStatusResponse | null): CaptureState {
 export function pillLabel(state: CaptureState, port: number, compact: boolean): string {
   switch (state) {
     case "live":
-      return compact ? `Live · ${port}` : `Intercepting on ${port}`;
+      return compact ? t("dumps.pill.live", { port: String(port) }) : t("dumps.pill.intercepting", { port: String(port) });
     case "paused":
-      return "Paused";
+      return t("dumps.pill.paused");
     case "stopped":
-      return compact ? "Stopped" : "Dump server stopped";
+      return compact ? t("dumps.pill.stopped") : t("dumps.pill.serverStopped");
     default:
       return "";
   }
@@ -439,14 +457,54 @@ export interface DumpSignal {
   label: string;
 }
 
-/** The daemon's per-feature switches, with the draft's labels. */
+/** The daemon's per-feature switches; each label is translated when read. */
 export const DUMP_SIGNALS: readonly DumpSignal[] = [
-  { key: "dumps", label: "Dumps (dump / dd)" },
-  { key: "queries", label: "Eloquent queries" },
-  { key: "jobs", label: "Dispatched jobs" },
-  { key: "views", label: "Blade views" },
-  { key: "requests", label: "Incoming requests" },
-  { key: "logs", label: "Log writes" },
-  { key: "cache", label: "Cache events" },
-  { key: "http", label: "Outgoing HTTP (off by default)" },
+  {
+    key: "dumps",
+    get label() {
+      return t("dumps.signals.dumps");
+    },
+  },
+  {
+    key: "queries",
+    get label() {
+      return t("dumps.signals.queries");
+    },
+  },
+  {
+    key: "jobs",
+    get label() {
+      return t("dumps.signals.jobs");
+    },
+  },
+  {
+    key: "views",
+    get label() {
+      return t("dumps.signals.views");
+    },
+  },
+  {
+    key: "requests",
+    get label() {
+      return t("dumps.signals.requests");
+    },
+  },
+  {
+    key: "logs",
+    get label() {
+      return t("dumps.signals.logs");
+    },
+  },
+  {
+    key: "cache",
+    get label() {
+      return t("dumps.signals.cache");
+    },
+  },
+  {
+    key: "http",
+    get label() {
+      return t("dumps.signals.http");
+    },
+  },
 ];

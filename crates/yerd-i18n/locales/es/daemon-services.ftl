@@ -1,0 +1,89 @@
+### Daemon (yerdd) services messages (keys: daemon-*).
+
+## Services (services.rs)
+
+daemon-services-listing-unreachable = no se pudo acceder a la distribución de servicios: { $error }
+daemon-services-mongodb-feed-unreachable = no se pudo acceder a la fuente de descargas de MongoDB: { $error }
+daemon-services-mongodb-feed-timeout = no se pudo acceder a la fuente de descargas de MongoDB: sin respuesta en { $seconds } s
+daemon-services-not-versioned = el servicio { $id } no se instala por versión
+daemon-services-no-versions = el servicio { $id } no tiene versiones que cambiar
+daemon-services-not-per-site = el servicio { $id } no es un servicio por sitio
+daemon-services-requires-site = este servicio necesita un sitio enlazado
+daemon-services-unknown-site = sitio desconocido { $site }
+daemon-services-site-not-laravel-artisan = el sitio { $site } no es una aplicación Laravel (no hay archivo artisan)
+daemon-services-site-not-laravel = el sitio { $site } no es una aplicación Laravel
+daemon-services-instance-exists = { $id } ya existe
+daemon-services-port-reserved = el puerto { $port } ya está reservado
+daemon-services-no-free-port = no hay ningún puerto libre disponible
+daemon-services-relink-persist-failed = no se pudo guardar la configuración tras volver a enlazar
+daemon-services-no-linked-site = la instancia por sitio no tiene un sitio enlazado
+daemon-services-port-in-use = el puerto { $port } ya está en uso
+daemon-services-managed-directive = { $key } lo gestiona Yerd: { $hint }
+daemon-services-read-log-failed = leer el registro de { $id }: { $error }
+daemon-services-exited-unexpectedly = el servicio se cerró de forma inesperada; consulta sus registros para más detalles
+daemon-services-version-not-installed = no hay ninguna versión de { $name } instalada - ejecuta primero `yerd service install { $id }`
+daemon-services-config-invalid = la validación de la configuración falló: { $error }
+daemon-services-config-persist-failed = guardar la configuración: { $error }
+daemon-services-unknown-service = servicio desconocido { $id }
+daemon-services-unknown-type = tipo de servicio desconocido { $id }
+daemon-services-no-overrides = { $name } no admite sobrescrituras de configuración
+daemon-services-log-tail = últimas líneas del registro del servicio:
+daemon-services-check-override = revisa { $path } y `yerd service logs { $id }`
+
+## Databases (db_admin.rs)
+
+daemon-db-unknown-service = servicio desconocido { $id }
+daemon-db-not-sql = { $service } no aloja bases de datos SQL
+daemon-db-start-first = inicia primero { $id } - gestionar bases de datos requiere un servidor en ejecución
+daemon-db-missing-tool = esta compilación de { $service } no incluye { $tool }
+daemon-db-refuse-drop-system = no se puede eliminar la base de datos del sistema { $name }
+daemon-db-refuse-restore-system = no se puede restaurar sobre la base de datos del sistema { $name }
+daemon-db-create-file-failed = crear { $path }: { $error }
+daemon-db-open-failed = abrir { $path }: { $error }
+daemon-db-run-failed = ejecutar { $path }: { $error }
+daemon-db-write-failed = escribir { $path }: { $error }
+daemon-db-finalise-failed = finalizar { $path }: { $error }
+daemon-db-feed-failed = enviar { $path }: { $error }
+daemon-db-await-failed = esperar a { $tool }: { $error }
+daemon-db-await-restore-failed = esperar la restauración: { $error }
+daemon-db-dump-no-pipes = la herramienta de volcado no proporcionó flujos de entrada/salida
+daemon-db-restore-no-pipes = el cliente de restauración no proporcionó flujos de entrada/salida
+daemon-db-client-failed = el cliente de base de datos terminó con un error
+
+## S3 buckets (s3_admin.rs)
+
+daemon-s3-unknown-service = servicio desconocido { $id }
+daemon-s3-start-first = inicia primero { $service } - gestionar buckets requiere que la pasarela esté en ejecución: yerd service start { $id }
+daemon-s3-credentials-missing = falta el archivo de credenciales; reinicia { $id }
+daemon-s3-build-client-failed = crear el cliente S3: { $error }
+daemon-s3-request-failed = la petición a la pasarela S3 falló: { $error }
+daemon-s3-reply-failed = la respuesta de la pasarela S3 falló: { $error }
+daemon-s3-no-error-body = la pasarela S3 respondió HTTP { $status } sin un cuerpo de error S3
+daemon-s3-objects-undeletable = no se pudieron eliminar los objetos del bucket { $name }
+daemon-s3-bucket-exists = ya existe un bucket llamado { $name }
+daemon-s3-no-bucket = no existe ningún bucket llamado { $name }
+
+## PHP install progress (php_install.rs)
+
+daemon-php-install-resolving = Buscando PHP { $version }…
+daemon-php-install-found = PHP { $version } encontrado — descargando…
+daemon-php-install-finalising = Finalizando la instalación…
+
+## Yerd self-update (self_update.rs)
+
+daemon-update-install-mode-unknown = no se puede determinar el modo de instalación: { $error }
+daemon-update-fetch-failed = no se pudieron obtener las versiones (sin conexión o límite de peticiones alcanzado)
+daemon-update-up-to-date = ya está actualizado — no hay nada que preparar
+daemon-update-target-vanished = error interno: la versión de destino resuelta desapareció
+daemon-update-no-artifact = no hay ningún artefacto instalable: { $error }
+daemon-update-artifact-download-failed = la descarga del artefacto falló: { $error }
+daemon-update-signature-download-failed = la descarga de la firma falló: { $error }
+daemon-update-checksums-download-failed = la descarga de las sumas de comprobación falló: { $error }
+daemon-update-checksum-failed = la verificación de la suma de comprobación falló: { $error }
+daemon-update-signature-failed = la verificación de la firma falló: { $error }
+daemon-update-unsafe-filename = nombre de archivo de artefacto inseguro: { $name }
+daemon-update-staging-dir-failed = no se pudo crear la carpeta de preparación: { $error }
+daemon-update-write-artifact-failed = no se pudo escribir el artefacto preparado: { $error }
+daemon-update-write-signature-failed = no se pudo escribir la firma preparada: { $error }
+daemon-update-config-invalid = la validación de la configuración falló: { $error }
+daemon-update-config-save-failed = no se pudo guardar la configuración: { $error }

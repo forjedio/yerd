@@ -42,7 +42,8 @@ use yerd_core::site_process::{
     ProcessMode, SiteAction, SiteEvent, SitePhase, SiteProcess, SiteProcessDefaults,
     SiteProcessSet, LOADING_RETRY_AFTER,
 };
-use yerd_core::{SiteKind, SiteRouter};
+use yerd_core::{Language, SiteKind, SiteRouter};
+use yerd_i18n::{tr, LanguageCell};
 use yerd_ipc::{
     ErrorCode, ProcessRunState, Response, SiteProcessPhase, SiteProcessSpec, SiteProcessStatus,
     SiteProcessesEntry,
@@ -101,8 +102,14 @@ pub fn new_registry(shell: LaunchShell) -> DaemonSiteProcesses {
 #[async_trait::async_trait]
 pub trait GoPreflight: Send + Sync {
     /// The message, with its fix, that stops the spawn; `None` to go ahead.
-    /// `site_root` is the server's working directory, where the check runs.
-    async fn block_reason(&self, dirs: &PlatformDirs, site_root: &Path) -> Option<String>;
+    /// `site_root` is the server's working directory, where the check runs;
+    /// the message is rendered in `lang`.
+    async fn block_reason(
+        &self,
+        dirs: &PlatformDirs,
+        site_root: &Path,
+        lang: Language,
+    ) -> Option<String>;
 }
 
 /// Resolve the user's shell for site processes on the blocking pool, since
@@ -183,6 +190,9 @@ pub(crate) struct Shared<S, C, P> {
     defaults: Mutex<SiteProcessDefaults>,
     shutting_down: AtomicBool,
     next_id: AtomicU64,
+    /// The language failure messages render in, refreshed from the daemon
+    /// state whenever a request or reconcile passes through the registry.
+    language: LanguageCell,
 }
 
 impl<S, C, P> Shared<S, C, P> {
@@ -205,6 +215,10 @@ impl<S, C, P> Shared<S, C, P> {
     pub(crate) fn is_shutting_down(&self) -> bool {
         self.shutting_down.load(Ordering::SeqCst)
     }
+
+    pub(crate) fn lang(&self) -> Language {
+        self.language.get()
+    }
 }
 
 /// A poisoned lock still holds consistent registry state (no code panics while
@@ -222,10 +236,10 @@ struct Failure {
 }
 
 impl Failure {
-    fn from_snapshot(process: &str, snapshot: Option<&ProcessSnapshot>) -> Self {
+    fn from_snapshot(lang: Language, process: &str, snapshot: Option<&ProcessSnapshot>) -> Self {
         let message = snapshot
             .and_then(|s| s.last_error.clone())
-            .unwrap_or_else(|| format!("{process} stopped before it was ready"));
+            .unwrap_or_else(|| tr!(lang, "daemon-processes-stopped-early", name = process));
         Self {
             process: process.to_owned(),
             message,
@@ -629,6 +643,7 @@ where
                 defaults: Mutex::new(SiteProcessDefaults::default()),
                 shutting_down: AtomicBool::new(false),
                 next_id: AtomicU64::new(1),
+                language: LanguageCell::default(),
             }),
             sites: RwLock::new(HashMap::new()),
             applied: tokio::sync::Mutex::new(BTreeMap::new()),
@@ -642,6 +657,7 @@ where
     async fn refresh_launch(&self, state: &DaemonState) {
         let ctx = LaunchCtx::build(state, self.shared.shell.clone()).await;
         *lock(&self.shared.launch) = Some(ctx);
+        self.shared.language.set(state.lang());
     }
 
     async fn runtime(&self, site: &str) -> Option<Arc<SiteRuntime>> {
@@ -755,7 +771,11 @@ where
             .and_then(|s| s.current.as_ref())
             .is_some_and(|h| h.id == id);
         if current && core.phase == SitePhase::Ready {
-            core.failure = Some(Failure::from_snapshot(name, Some(snapshot)));
+            core.failure = Some(Failure::from_snapshot(
+                self.shared.lang(),
+                name,
+                Some(snapshot),
+            ));
             self.apply(rt, &mut core, SiteEvent::ProcessGaveUp);
         }
     }
@@ -817,7 +837,8 @@ where
                 () = cancelled(&mut cancel) => return,
             };
             if !outcome.as_ref().is_some_and(ProcessSnapshot::succeeded) {
-                let failure = Failure::from_snapshot(process.name(), outcome.as_ref());
+                let failure =
+                    Failure::from_snapshot(self.shared.lang(), process.name(), outcome.as_ref());
                 self.warmup_failed(&rt, generation, failure);
                 return;
             }
@@ -852,7 +873,7 @@ where
                 () = cancelled(&mut cancel) => return,
             };
             if let Err((name, snapshot)) = result {
-                let failure = Failure::from_snapshot(&name, snapshot.as_ref());
+                let failure = Failure::from_snapshot(self.shared.lang(), &name, snapshot.as_ref());
                 self.warmup_failed(&rt, generation, failure);
                 return;
             }
@@ -861,7 +882,7 @@ where
             if core.generation != generation || core.phase != SitePhase::WarmingUp {
                 return;
             }
-            match Self::daemons_not_running(&core, &on_request) {
+            match Self::daemons_not_running(self.shared.lang(), &core, &on_request) {
                 Err(failure) => {
                     self.fail_warmup(&rt, &mut core, failure);
                     return;
@@ -882,6 +903,7 @@ where
     /// snapshots of those not `Running` now (crashed after reporting ready
     /// and retrying), which the warm-up waits on again.
     fn daemons_not_running(
+        lang: Language,
         core: &Core,
         on_request: &[&SiteProcess],
     ) -> Result<Vec<(String, watch::Receiver<ProcessSnapshot>)>, Failure> {
@@ -891,11 +913,11 @@ where
             .filter(|p| p.kind() == ProcessKind::Daemon)
         {
             let Some(h) = core.slots.get(p.name()).and_then(|s| s.current.as_ref()) else {
-                return Err(Failure::from_snapshot(p.name(), None));
+                return Err(Failure::from_snapshot(lang, p.name(), None));
             };
             let snapshot = h.snapshot.borrow();
             if !h.is_live() || snapshot.state == ProcessRunState::Failed {
-                return Err(Failure::from_snapshot(p.name(), Some(&*snapshot)));
+                return Err(Failure::from_snapshot(lang, p.name(), Some(&*snapshot)));
             }
             if snapshot.state != ProcessRunState::Running {
                 retrying.push((p.name().to_owned(), h.snapshot.clone()));
@@ -987,7 +1009,7 @@ where
             Gate::Loading => Admission::WarmingUp {
                 retry_after: LOADING_RETRY_AFTER,
             },
-            Gate::ShowFailure => failed_admission(failure, cooldown_left),
+            Gate::ShowFailure => failed_admission(self.shared.lang(), failure, cooldown_left),
             Gate::Hold => {
                 let settled = tokio::time::timeout(
                     defaults.hold(),
@@ -1004,7 +1026,7 @@ where
                         Admission::Ready(Some(lease))
                     }
                     Ok(Ok(snapshot)) if snapshot.phase == SitePhase::Failed => {
-                        failed_admission(snapshot.failure.clone(), cooldown)
+                        failed_admission(self.shared.lang(), snapshot.failure.clone(), cooldown)
                     }
                     _ => Admission::WarmingUp {
                         retry_after: LOADING_RETRY_AFTER,
@@ -1045,6 +1067,12 @@ where
         let max_bytes = self.shared.defaults().log_max_bytes();
         let root = spawn::root_dir(&dirs);
         let _ = tokio::task::spawn_blocking(move || spawn::rotate_logs(&root, max_bytes)).await;
+    }
+
+    /// Switch the language driver messages render in, as soon as the user
+    /// changes it rather than at the next reconcile.
+    pub fn set_language(&self, language: Language) {
+        self.shared.language.set(language);
     }
 
     /// Run [`Self::sweep`] and [`Self::rotate_logs`] every [`SWEEP_INTERVAL`]
@@ -1100,6 +1128,7 @@ where
     /// changed. Registers everything synchronously; the drivers and stops run
     /// as tasks, so this never waits out a stop grace.
     pub async fn reconcile(self: &Arc<Self>, state: &DaemonState, launch: Launch) {
+        self.shared.language.set(state.lang());
         let ctx = LaunchCtx::build(state, self.shared.shell.clone()).await;
         let mut applied = self.applied.lock().await;
         let (desired, defaults) = {
@@ -1215,7 +1244,7 @@ where
 
     async fn unknown_site(&self, state: &DaemonState, site: &str) -> Response {
         if state.router.read().await.get(site).is_some() {
-            return not_found(format!("site {site} has no processes"));
+            return not_found(tr!(state.lang(), "daemon-processes-none", site = site));
         }
         let cfg = state.config.lock().await;
         not_found(crate::mutate::not_found_site(&cfg, site).to_string())
@@ -1271,19 +1300,20 @@ where
         site: &str,
         name: Option<&str>,
     ) -> Response {
+        let lang = state.lang();
         let site = site.to_ascii_lowercase();
         let Some(rt) = self.live_runtime(&site).await else {
             return self.unknown_site(state, &site).await;
         };
         if self.shared.is_shutting_down() {
-            return start_failed("Yerd is shutting down");
+            return start_failed(tr!(state.lang(), "daemon-processes-shutting-down"));
         }
         self.refresh_launch(state).await;
         rt.touch(self.now());
         let started = {
             let mut core = lock(&rt.core);
             if self.shared.is_shutting_down() {
-                return start_failed("Yerd is shutting down");
+                return start_failed(tr!(state.lang(), "daemon-processes-shutting-down"));
             }
             if core.removed {
                 None
@@ -1292,7 +1322,14 @@ where
                     None => core.set.processes().to_vec(),
                     Some(n) => match core.set.get(n) {
                         Some(p) => vec![p.clone()],
-                        None => return not_found(format!("site {site} has no process named {n}")),
+                        None => {
+                            return not_found(tr!(
+                                state.lang(),
+                                "daemon-mutate-no-process",
+                                name = site.as_str(),
+                                process = n
+                            ))
+                        }
                     },
                 };
                 let wake = targets.iter().any(|p| p.mode() == ProcessMode::OnRequest);
@@ -1327,15 +1364,21 @@ where
                     Some(s) if s.phase == SitePhase::Ready => {}
                     Some(s) => {
                         return Err(s.failure.map_or_else(
-                            || format!("{site}'s processes stopped before they were ready"),
+                            || {
+                                tr!(
+                                    lang,
+                                    "daemon-processes-site-stopped-early",
+                                    site = site.as_str()
+                                )
+                            },
                             |f| f.describe(),
                         ));
                     }
-                    None => return Err(format!("{site}'s processes are gone")),
+                    None => return Err(tr!(lang, "daemon-processes-gone", site = site.as_str())),
                 }
             }
             await_all_settled(waits).await.map_err(|(name, snapshot)| {
-                Failure::from_snapshot(&name, snapshot.as_ref()).describe()
+                Failure::from_snapshot(lang, &name, snapshot.as_ref()).describe()
             })
         })
         .await;
@@ -1344,10 +1387,13 @@ where
             Ok(Ok(())) => Response::Ok,
             Ok(Err(message)) => start_failed(message),
             Err(_) => {
-                let running = Self::starting_process(&rt).unwrap_or_else(|| "a process".to_owned());
-                start_failed(format!(
-                    "still starting after {} s ({running} is running); check yerd processes list",
-                    START_WAIT.as_secs()
+                let running = Self::starting_process(&rt)
+                    .unwrap_or_else(|| tr!(lang, "daemon-processes-a-process"));
+                start_failed(tr!(
+                    lang,
+                    "daemon-processes-still-starting",
+                    seconds = START_WAIT.as_secs().to_string(),
+                    running = running
                 ))
             }
         }
@@ -1372,6 +1418,7 @@ where
     /// runtime) are captured once, with their names and stop graces, and that same set decides the
     /// deadline (the longest grace plus the SIGKILL wait, at least 60 s) and,
     /// if it passes, which processes the `Internal` error names.
+    #[allow(clippy::too_many_lines)]
     pub async fn stop(
         self: &Arc<Self>,
         state: &DaemonState,
@@ -1388,7 +1435,14 @@ where
                 None => core.set.processes().to_vec(),
                 Some(n) => match core.set.get(n) {
                     Some(p) => vec![p.clone()],
-                    None => return not_found(format!("site {site} has no process named {n}")),
+                    None => {
+                        return not_found(tr!(
+                            state.lang(),
+                            "daemon-mutate-no-process",
+                            name = site.as_str(),
+                            process = n
+                        ))
+                    }
                 },
             };
             let stops_set =
@@ -1467,10 +1521,12 @@ where
         }
         Response::Error {
             code: ErrorCode::Internal,
-            message: format!(
-                "site {site}: still stopping after {} s: {}",
-                wait.as_secs(),
-                still.join(", ")
+            message: tr!(
+                state.lang(),
+                "daemon-processes-still-stopping",
+                site = site,
+                seconds = wait.as_secs().to_string(),
+                names = still.join(", ")
             ),
         }
     }
@@ -1494,26 +1550,34 @@ where
             return self.unknown_site(state, &site).await;
         };
         if self.shared.is_shutting_down() {
-            return start_failed("Yerd is shutting down");
+            return start_failed(tr!(state.lang(), "daemon-processes-shutting-down"));
         }
         self.refresh_launch(state).await;
         rt.touch(self.now());
         let rx = {
             let mut core = lock(&rt.core);
             let Some(process) = core.set.get(name).cloned() else {
-                return not_found(format!("site {site} has no process named {name}"));
+                return not_found(tr!(
+                    state.lang(),
+                    "daemon-mutate-no-process",
+                    name = site.as_str(),
+                    process = name
+                ));
             };
             if process.kind() == ProcessKind::Run {
                 return Response::Error {
                     code: ErrorCode::InvalidSetting,
-                    message: format!("{name} runs once, so there is nothing to restart"),
+                    message: tr!(state.lang(), "daemon-processes-runs-once", name = name),
                 };
             }
             if core.removed || core.slots.get(name).and_then(Slot::live).is_none() {
                 None
             } else if process.mode() == ProcessMode::OnRequest && core.phase != SitePhase::Ready {
-                return start_failed(format!(
-                    "{site}'s processes are starting or stopping; restart {name} once they are running"
+                return start_failed(tr!(
+                    state.lang(),
+                    "daemon-processes-busy",
+                    site = site.as_str(),
+                    name = name
                 ));
             } else {
                 core.slots
@@ -1531,12 +1595,14 @@ where
         rt.touch(self.now());
         match outcome {
             Ok(Ok(())) => Response::Ok,
-            Ok(Err((name, snapshot))) => {
-                start_failed(Failure::from_snapshot(&name, snapshot.as_ref()).describe())
-            }
-            Err(_) => start_failed(format!(
-                "{name} is still starting after {} s; check yerd processes list",
-                START_WAIT.as_secs()
+            Ok(Err((name, snapshot))) => start_failed(
+                Failure::from_snapshot(state.lang(), &name, snapshot.as_ref()).describe(),
+            ),
+            Err(_) => start_failed(tr!(
+                state.lang(),
+                "daemon-processes-name-still-starting",
+                name = name,
+                seconds = START_WAIT.as_secs().to_string()
             )),
         }
     }
@@ -1589,7 +1655,12 @@ where
             core.set.get(name).is_some() || core.slots.contains_key(name)
         };
         if !known {
-            return not_found(format!("site {site} has no process named {name}"));
+            return not_found(tr!(
+                state.lang(),
+                "daemon-mutate-no-process",
+                name = site.as_str(),
+                process = name
+            ));
         }
         let path = spawn::log_path(&state.dirs, &site, name);
         let lines = usize::try_from(lines).unwrap_or(usize::MAX);
@@ -1725,10 +1796,10 @@ fn inherited_drivers(rt: &SiteRuntime) -> BTreeMap<String, Slot> {
         .collect()
 }
 
-fn failed_admission(failure: Option<Failure>, retry_after: Duration) -> Admission {
+fn failed_admission(lang: Language, failure: Option<Failure>, retry_after: Duration) -> Admission {
     let failure = failure.unwrap_or_else(|| Failure {
         process: String::new(),
-        message: "site processes failed to start".to_owned(),
+        message: tr!(lang, "daemon-processes-failed-to-start"),
         tail: Vec::new(),
     });
     Admission::Failed {
@@ -1795,7 +1866,13 @@ pub async fn order_like_project(
         let mut cfg_guard = state.config.lock().await;
         let mut new = cfg_guard.clone();
         let (linked, key) = crate::mutate::site_rule_key(&*state.router.read().await, &name_lc)
-            .ok_or_else(|| format!("no site named '{name_lc}'"))?;
+            .ok_or_else(|| {
+                tr!(
+                    state.lang(),
+                    "daemon-project-no-site-named",
+                    name = name_lc.as_str()
+                )
+            })?;
         let map = if linked {
             &mut new.site_processes.linked
         } else {
@@ -1813,10 +1890,21 @@ pub async fn order_like_project(
             entry.set.wake_on_shared(),
             ordered,
         )
-        .map_err(|e| format!("invalid processes: {e}"))?;
-        new.validate()
-            .map_err(|e| format!("config validation failed: {e}"))?;
-        save_off_executor(&new, &state.config_path).await?;
+        .map_err(|e| {
+            tr!(
+                state.lang(),
+                "daemon-mutate-invalid-processes",
+                error = e.to_string()
+            )
+        })?;
+        new.validate().map_err(|e| {
+            tr!(
+                state.lang(),
+                "daemon-processes-config-invalid",
+                error = e.to_string()
+            )
+        })?;
+        save_off_executor(state.lang(), &new, &state.config_path).await?;
         *cfg_guard = new;
     }
     reconcile(state, Launch::Now).await;
@@ -1826,6 +1914,7 @@ pub async fn order_like_project(
 /// Save `cfg` to `path` on the blocking pool, so a slow disk never stalls the
 /// async executor while the caller holds the config lock.
 async fn save_off_executor(
+    lang: Language,
     cfg: &yerd_config::Config,
     path: &std::path::Path,
 ) -> Result<(), String> {
@@ -1833,8 +1922,20 @@ async fn save_off_executor(
     let path = path.to_path_buf();
     tokio::task::spawn_blocking(move || cfg.save(&path))
         .await
-        .map_err(|e| format!("config save failed: {e}"))?
-        .map_err(|e| format!("config save failed: {e}"))
+        .map_err(|e| {
+            tr!(
+                lang,
+                "daemon-processes-config-save-failed",
+                error = e.to_string()
+            )
+        })?
+        .map_err(|e| {
+            tr!(
+                lang,
+                "daemon-processes-config-save-failed",
+                error = e.to_string()
+            )
+        })
 }
 
 /// Record `digest` as the `.yerd.toml` `[[processes]]` block the user
@@ -1853,7 +1954,13 @@ pub async fn record_project_trust(
     let mut cfg_guard = state.config.lock().await;
     let mut new = cfg_guard.clone();
     let (linked, key) = crate::mutate::site_rule_key(&*state.router.read().await, &name_lc)
-        .ok_or_else(|| format!("no site named '{name_lc}'"))?;
+        .ok_or_else(|| {
+            tr!(
+                state.lang(),
+                "daemon-project-no-site-named",
+                name = name_lc.as_str()
+            )
+        })?;
     let map = if linked {
         &mut new.site_processes.linked
     } else {
@@ -1864,9 +1971,14 @@ pub async fn record_project_trust(
         return Ok(());
     }
     entry.project_trust = Some(digest.to_owned());
-    new.validate()
-        .map_err(|e| format!("config validation failed: {e}"))?;
-    save_off_executor(&new, &state.config_path).await?;
+    new.validate().map_err(|e| {
+        tr!(
+            state.lang(),
+            "daemon-processes-config-invalid",
+            error = e.to_string()
+        )
+    })?;
+    save_off_executor(state.lang(), &new, &state.config_path).await?;
     *cfg_guard = new;
     Ok(())
 }

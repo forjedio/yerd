@@ -187,7 +187,7 @@ mod tests {
         );
         let cfg_path = dirs.config.join("yerd.toml");
 
-        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path)
+        let daemon = yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path, None)
             .await
             .expect("bring_up_with_dirs");
         let sock = dirs.runtime.join("yerd.sock");

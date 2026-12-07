@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, type ComputedRef, type Ref } fro
 
 import { useDaemon } from "@/composables/useDaemon";
 import { useToast } from "@/composables/useToast";
+import { t } from "@/i18n";
 import {
   applyUpdate,
   cachedUpdateStatus,
@@ -101,16 +102,16 @@ export function useUpdateCheck(): UpdateCheck {
    *  the toast doesn't claim "latest version". */
   function notifyResult(s: UpdateStatusResponse): void {
     if (s.available && s.target) {
-      toast.success("Update available", `Version ${s.target} can be installed.`);
-    } else if (s.ahead_of_stable) {
-      toast.info("Up to date", "You're on a pre-release ahead of stable.");
-    } else if (s.source === "cached") {
-      toast.info(
-        "Couldn't reach the update server",
-        "Showing the last cached result - you may be offline.",
+      toast.success(
+        t("updates.toastAvailable"),
+        t("updates.toastAvailableDetail", { version: s.target }),
       );
+    } else if (s.ahead_of_stable) {
+      toast.info(t("updates.upToDate"), t("updates.toastPrerelease"));
+    } else if (s.source === "cached") {
+      toast.info(t("updates.toastOfflineTitle"), t("updates.toastOfflineDetail"));
     } else {
-      toast.success("Up to date", "You're on the latest version.");
+      toast.success(t("updates.upToDate"), t("updates.toastLatest"));
     }
   }
 
@@ -126,7 +127,7 @@ export function useUpdateCheck(): UpdateCheck {
       if (notify) notifyResult(s);
     } catch (e) {
       if (seq !== checkSeq) return;
-      if (notify) toast.error("Couldn't check for updates", (e as IpcError).message);
+      if (notify) toast.error(t("updates.checkFailed"), (e as IpcError).message);
     } finally {
       if (seq === checkSeq) checking.value = false;
     }
@@ -141,7 +142,7 @@ export function useUpdateCheck(): UpdateCheck {
       await applyUpdate(channel.value);
     } catch (e) {
       applying.value = false;
-      toast.error("Couldn't apply the update", (e as IpcError).message);
+      toast.error(t("updates.applyFailed"), (e as IpcError).message);
     }
   }
 
@@ -155,7 +156,7 @@ export function useUpdateCheck(): UpdateCheck {
       await check();
     } catch (e) {
       channel.value = previous;
-      toast.error("Couldn't change the update channel", (e as IpcError).message);
+      toast.error(t("updates.channelFailed"), (e as IpcError).message);
     }
   }
 

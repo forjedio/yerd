@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 
+import { t } from "@/i18n";
 import { usePoll } from "@/composables/usePoll";
 import { useToast } from "@/composables/useToast";
 import {
@@ -137,7 +138,7 @@ export function useMailbox(options: MailboxOptions): Mailbox {
       if (fromUser) void markRead(id);
     } catch (e) {
       if (seq !== selectSeq) return;
-      toast.error("Couldn't open the email", (e as IpcError).message);
+      toast.error(t("mail.toast.openFailed"), (e as IpcError).message);
       detail.value = null;
       failedId.value = id;
     } finally {
@@ -165,10 +166,10 @@ export function useMailbox(options: MailboxOptions): Mailbox {
       hide([id]);
       if (selectedId.value === id) clearSelection();
       await refresh();
-      toast.success("Message deleted");
+      toast.success(t("mail.toast.deleted"));
       return true;
     } catch (e) {
-      toast.error("Couldn't delete the message", (e as IpcError).message);
+      toast.error(t("mail.toast.deleteFailed"), (e as IpcError).message);
       return false;
     } finally {
       busy.value = null;
@@ -184,10 +185,10 @@ export function useMailbox(options: MailboxOptions): Mailbox {
       clearSelection();
       app.value = "";
       await refresh();
-      toast.success("Mailbox cleared");
+      toast.success(t("mail.toast.cleared"));
       return true;
     } catch (e) {
-      toast.error("Couldn't clear the mailbox", (e as IpcError).message);
+      toast.error(t("mail.toast.clearFailed"), (e as IpcError).message);
       return false;
     } finally {
       busy.value = null;

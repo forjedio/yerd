@@ -38,6 +38,7 @@ yerd-supervise = { path = "../../crates/yerd-supervise" }
 yerd-tunnel    = { path = "../../crates/yerd-tunnel" }
 yerd-proxy     = { path = "../../crates/yerd-proxy" }
 yerd-doctor    = { path = "../../crates/yerd-doctor" }
+yerd-i18n      = { path = "../../crates/yerd-i18n" }
 yerd-mail      = { path = "../../crates/yerd-mail" }
 yerd-insights  = { path = "../../crates/yerd-insights" }
 yerd-update    = { path = "../../crates/yerd-update" }

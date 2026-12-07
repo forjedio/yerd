@@ -1,6 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
+import { t } from "@/i18n";
 import type { PoolRunState, ServiceRunState } from "@/ipc/types";
 
 /** shadcn-vue's `cn`: merge conditional class lists, de-duping Tailwind utils. */
@@ -8,15 +9,10 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-/** A count with its noun, e.g. `1 site` or `3 sites`. */
-export function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-/** Joins names for prose: `a`, `a and b`, `a, b and c`. */
+/** Joins names for prose in the current language: `a`, `a and b`, `a, b and c`. */
 export function joinWithAnd(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return t("common.joinAnd", { head: names.slice(0, -1).join(", "), last: names[names.length - 1] });
 }
 
 /** The colour family of a tinted chip or tag, mapped to theme tokens by {@link CHIP_TONE}. */
@@ -50,11 +46,11 @@ export function runStateDotClass(state: PoolRunState | ServiceRunState | null | 
 export function poolStateLabel(state: PoolRunState | null | undefined): string {
   switch (state) {
     case "running":
-      return "running";
+      return t("php.poolState.running");
     case "failed":
-      return "failed";
+      return t("php.poolState.failed");
     default:
-      return "idle"; // stopped / not-yet-reported → idle, ready on demand
+      return t("php.poolState.idle");
   }
 }
 
@@ -74,19 +70,18 @@ export function humaniseUptime(secs: number): string {
 }
 
 /** Render a past Unix-epoch (seconds) as a coarse, single-unit "… ago" string
- *  (e.g. "5 minutes ago", "2 hours ago", "3 days ago"). */
+ *  in the current language (e.g. "5 minutes ago", "2 hours ago", "3 days ago").
+ *  Each unit is floored so age isn't overstated (59m31s stays minutes), and
+ *  anything under 45 seconds is "just now". */
 export function humaniseAgo(epochSecs: number, nowSecs: number = Date.now() / 1000): string {
   const diff = Math.floor(nowSecs - epochSecs);
-  if (!Number.isFinite(diff) || diff < 45) return "just now";
-  // Floor within each unit so age isn't overstated (e.g. 59m31s stays minutes,
-  // 23h31m stays hours) rather than rounding up into the next unit. `mins` is
-  // clamped to >= 1 since the sub-45s window is already "just now".
+  if (!Number.isFinite(diff) || diff < 45) return t("time.justNow");
   const mins = Math.max(1, Math.floor(diff / 60));
-  if (mins < 60) return `${mins} minute${mins === 1 ? "" : "s"} ago`;
+  if (mins < 60) return t("time.minutesAgo", { count: mins }, mins);
   const hours = Math.floor(diff / 3_600);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  if (hours < 24) return t("time.hoursAgo", { count: hours }, hours);
   const days = Math.floor(diff / 86_400);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+  return t("time.daysAgo", { count: days }, days);
 }
 
 /** Render bytes as a short human string (e.g. `1536` -> `1.5 MB` base-2). */

@@ -28,28 +28,28 @@ const logBox = useAutoScroll(() => props.lines.length);
 <template>
   <DialogFrame
     :open="open"
-    title="Connect Cloudflare account"
+    :title="$t('share.login.title')"
     width="lg"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
     <p class="text-[13px] text-muted-foreground">
-      A browser window should have opened to authorise Yerd. If it didn't, open the link below.
+      {{ $t("share.login.body") }}
     </p>
     <div v-if="url" :class="cn(CARD, 'mt-3 flex h-12 items-center gap-3 pl-3 pr-2')" data-testid="login-url">
       <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ url }}</span>
       <Button size="sm" variant="outline" class="shrink-0" @click="emit('openUrl', url)">
-        <Globe /> Open in browser
+        <Globe /> {{ $t("share.login.openInBrowser") }}
       </Button>
     </div>
     <pre
       ref="logBox"
       class="mt-3 h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-sidebar p-3 font-mono text-[11px] leading-relaxed text-muted-foreground"
       data-testid="login-log"
-    >{{ lines.join("\n") || "Waiting for Cloudflare login…" }}</pre>
+    >{{ lines.join("\n") || $t("share.login.waiting") }}</pre>
 
     <template #footer>
       <Spinner v-if="running" class="size-4 text-brand" />
-      <Button variant="outline" :disabled="running" @click="emit('update:open', false)">Done</Button>
+      <Button variant="outline" :disabled="running" @click="emit('update:open', false)">{{ $t("common.done") }}</Button>
     </template>
   </DialogFrame>
 </template>

@@ -20,7 +20,9 @@ use std::process::{Command, ExitCode};
 
 use yerd_platform::{ActivePaths, Paths, PlatformDirs};
 
-use crate::shim::{cli_phprc, fail, resolve_default_php};
+use yerd_i18n::tr;
+
+use crate::shim::{cli_phprc, fail, lang, resolve_default_php};
 use crate::site_scope::{site_scope, ScopeResolution};
 
 /// Silences PHP-engine `E_DEPRECATED` notices from WP-CLI's own bundled
@@ -84,7 +86,13 @@ pub fn dispatch() -> Option<ExitCode> {
 fn run() -> ExitCode {
     let dirs = match ActivePaths::new().resolve() {
         Ok(d) => d,
-        Err(e) => return fail(format!("cannot resolve yerd directories: {e}")),
+        Err(e) => {
+            return fail(tr!(
+                lang(),
+                "cli-shims-dirs-unresolved",
+                error = e.to_string()
+            ))
+        }
     };
     let cwd = std::env::current_dir()
         .ok()
@@ -105,9 +113,10 @@ fn run() -> ExitCode {
         // falling back - the loud failure the pin is there to produce.)
         ScopeResolution::Scoped(s) => s.served_root.is_some().then_some(s),
         ScopeResolution::MatchedPhpMissing { php_version } => {
-            return fail(format!(
-                "this site is pinned to PHP {php_version}, which is not installed — run \
-                 `yerd install php {php_version}`"
+            return fail(tr!(
+                lang(),
+                "cli-shims-exec-pinned-php-missing",
+                version = php_version.to_string()
             ));
         }
         // Deliberately silent on an unanswered lookup, unlike `yerd exec`:
@@ -134,14 +143,14 @@ fn run() -> ExitCode {
         .join("php")
         .join("boot-fs.php");
     if !boot_fs.is_file() {
-        return fail(
-            "WP-CLI is not installed — install it from the Tooling page \
-             (or run `yerd install tool wp-cli`)"
-                .to_owned(),
-        );
+        return fail(tr!(lang(), "cli-shims-wp-cli-missing"));
     }
     let Some((boot_dir, boot_name)) = split_boot_fs(&boot_fs) else {
-        return fail(format!("{}: not a valid file path", boot_fs.display()));
+        return fail(tr!(
+            lang(),
+            "cli-shims-wp-invalid-path",
+            path = boot_fs.display().to_string()
+        ));
     };
 
     let mut cmd = Command::new(&php_bin);
@@ -162,12 +171,19 @@ fn run() -> ExitCode {
 
     let err = cmd.exec();
     if err.kind() == std::io::ErrorKind::NotFound {
-        return fail(format!(
-            "PHP binary not found at {} ({err}) — reinstall with `yerd install php`",
-            php_bin.display()
+        return fail(tr!(
+            lang(),
+            "cli-shims-php-binary-missing",
+            path = php_bin.display().to_string(),
+            error = err.to_string()
         ));
     }
-    fail(format!("failed to exec {}: {err}", php_bin.display()))
+    fail(tr!(
+        lang(),
+        "cli-shims-exec-failed",
+        path = php_bin.display().to_string(),
+        error = err.to_string()
+    ))
 }
 
 /// Split `boot_fs` into its own directory and bare file name, so it can be
