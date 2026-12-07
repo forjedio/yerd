@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useThemeStrings } from '../../i18n'
 import { parseCell, type Cell } from './cells'
 
 // One cell of a comparison table. Yerd's column (`primary`) gets a solid brand
@@ -8,8 +9,12 @@ import { parseCell, type Cell } from './cells'
 const props = defineProps<{ value: Cell; primary?: boolean }>()
 
 const cell = computed(() => parseCell(props.value))
+const s = useThemeStrings()
 const label = computed(
-  () => ({ yes: 'Yes', no: 'No', partial: 'Partly', text: '' })[cell.value.mark],
+  () =>
+    ({ yes: s.value.markYes, no: s.value.markNo, partial: s.value.markPartly, text: '' })[
+      cell.value.mark
+    ],
 )
 </script>
 

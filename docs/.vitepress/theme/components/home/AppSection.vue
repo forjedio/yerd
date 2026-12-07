@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useData } from 'vitepress'
 import SectionHead from './SectionHead.vue'
 import { openLightbox } from '../../composables/lightbox'
+import { localizedImage } from '../../i18n'
 
 export interface Shot {
   light: string
@@ -18,6 +20,8 @@ defineProps<{
   chipsLabel: string
   chips: string[]
 }>()
+
+const { localeIndex } = useData()
 </script>
 
 <template>
@@ -33,13 +37,13 @@ defineProps<{
       >
         <img
           class="themed-img--light"
-          :src="primary.light"
+          :src="localizedImage(primary.light, localeIndex)"
           :alt="primary.alt"
           loading="lazy"
         />
         <img
           class="themed-img--dark"
-          :src="primary.dark"
+          :src="localizedImage(primary.dark, localeIndex)"
           :alt="primary.alt"
           loading="lazy"
         />
@@ -56,13 +60,13 @@ defineProps<{
         >
           <img
             class="themed-img--light"
-            :src="shot.light"
+            :src="localizedImage(shot.light, localeIndex)"
             :alt="shot.alt"
             loading="lazy"
           />
           <img
             class="themed-img--dark"
-            :src="shot.dark"
+            :src="localizedImage(shot.dark, localeIndex)"
             :alt="shot.alt"
             loading="lazy"
           />

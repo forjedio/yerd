@@ -1,0 +1,192 @@
+# Référence du fichier de projet (.yerd.toml) {#project-file-reference-yerd-toml}
+
+`.yerd.toml` est le fichier par projet, commité, que lisent [`yerd init`](./cli/init)
+et l'application de bureau. Il se trouve dans le répertoire racine du projet (le
+dossier que vous liez, pas sa racine web `public/`). Cette page liste chaque clé
+et chaque règle ; le [guide du fichier de projet](../guide/project-file) explique
+le fonctionnement.
+
+::: tip Différent de `yerd.toml`
+[`yerd.toml`](./configuration) est l'état propre à Yerd, par utilisateur, géré
+par le démon. `.yerd.toml` est un petit fichier de projet que vous commitez.
+L'appliquer écrit dans l'état du site au sein de `yerd.toml` ; les requêtes sont
+toujours servies d'après `yerd.toml`, jamais d'après le fichier de projet.
+:::
+
+## Exemple {#example}
+
+```toml
+# Yerd project file. Commit it, then teammates run `yerd init`.
+# Reference: https://yerd.app/reference/project-file
+
+name = "acme"
+php = "8.4"
+secure = true
+node = "22"
+domains = ["*.acme", "admin.acme"]
+extensions = ["imagick", "redis"]
+
+[headers]
+Access-Control-Allow-Origin = "*"
+
+[proxy_rules]
+"/app" = "http://127.0.0.1:3000"
+
+[services]
+mysql = "8.4"
+redis = "*"
+
+[[processes]]
+name = "vite"
+command = "npm run dev"
+ready = { file = "public/hot" }
+```
+
+## Champs {#fields}
+
+Toutes les clés sont facultatives. Un fichier vide est valide et lie le dossier
+sous son nom de dossier.
+
+| Clé | Type | Validation | À l'application | Réécrite par |
+| --- | --- | --- | --- | --- |
+| `name` | chaîne | Un [nom de site](../guide/sites#site-name-rules). Il est normalisé comme le nom d'un dossier parqué (en minuscules, les autres caractères changés en tirets), et un nom dont il ne reste rien de valide est refusé. | Lie un nouveau dossier sous ce nom ; absent, c'est le nom du dossier. Un dossier parqué portant un autre nom est lié sous celui-ci. Un dossier déjà lié sous un autre nom est laissé tel quel, avec un avertissement. | Jamais modifiée par la réécriture. L'export ne la remplit que si elle est absente. |
+| `php` | chaîne | Une version de PHP, `"major.minor"` (par exemple `"8.3"`). | Installe la version si elle manque (sauf les anciennes versions), puis la définit sur le site. Absente, la version de PHP du site n'est pas touchée. | `yerd use` |
+| `secure` | booléen | | Active ou désactive le HTTPS. Absente, il reste tel quel. | `yerd secure` / `yerd unsecure` |
+| `node` | chaîne | Un sélecteur Node : une version majeure (`"22"`), une version mineure ou complète (`"22.12.0"`), `"node"` (la plus récente), `"lts/*"` ou `"lts/<codename>"`. | Installe une version correspondante s'il n'y en a aucune, puis l'enregistre comme préférence Node du site. Absente, Yerd ne gère pas Node pour le projet. | `yerd node use <v> --site` la définit ; `yerd node unset --site` la supprime. |
+| `domains` | tableau de chaînes | Des domaines **sans le TLD** : `"admin.acme"`, `"*.acme"`, `"acme-api"`. Les doublons sont ignorés. Un domaine qui se termine par votre TLD (`"admin.acme.test"`) est refusé avant que quoi que ce soit ne soit appliqué. | Chacun est ajouté au site avec votre TLD en suffixe. Un domaine déjà servi par un autre site donne un avertissement. | `yerd domain add` / `remove` / `reset` ; `yerd domain primary` ajoute un nouveau domaine (le domaine principal n'est pas enregistré) |
+| `extensions` | tableau de chaînes | Des noms de modules PHP en lettres minuscules, chiffres et `_`. Les doublons sont ignorés. | Seulement vérifiées, par rapport à la version de PHP du site. Une extension manquante donne un avertissement. | Pas réécrite. |
+| `[headers]` | table, nom = valeur | Chacun doit être un [en-tête de réponse](./cli/headers#validation) valide ; deux noms qui ne diffèrent que par la casse sont refusés. | Chacun est défini sur le site et remplace un en-tête du même nom. | `yerd header set` / `remove` |
+| `[proxy_rules]` | table, préfixe de chemin = URL | Un préfixe de chemin commençant par `/` et une cible `http://` ou `https://`, comme pour [`yerd proxy add`](./cli/proxies). Deux règles ne peuvent pas partager un préfixe. | Chacune est ajoutée ; un préfixe que le site possède déjà avec une autre cible est redirigé vers la nouvelle. | `yerd proxy add` / `edit` / `remove` sur une règle de chemin |
+| `[services]` | table, moteur = version | Le moteur est l'un de `mysql`, `mariadb`, `postgres`, `mongodb`, `redis`, `meilisearch`. La version est `"*"` ou un préfixe à points comme `"8.4"`. | Voir [Versions des services](#service-versions). | Pas réécrite. |
+| `idle_timeout` | entier | En minutes, au moins 1. | Définit le délai d'inactivité des [processus](../guide/site-processes) du site. Absente, il n'est pas touché. | Pas réécrite. L'export l'inclut. |
+| `[[processes]]` | tableau de tables | Voir [Processus](#processes). | Ajoute ou met à jour chaque processus après que vous avez confirmé les commandes, puis les range dans l'ordre du fichier, puisque les processus `run` s'exécutent dans cet ordre. Les processus du site absents du fichier ne sont pas touchés et passent après. | Pas réécrite. L'export les inclut. |
+
+Toute autre clé est une erreur qui nomme cette clé, si bien qu'une faute de
+frappe comme `phpp` échoue bruyamment au lieu d'être ignorée. Il n'y a pas de
+clé de version de schéma.
+
+### Versions des services {#service-versions}
+
+Une version est comparée **partie par partie** aux libellés publiés exacts
+(`8.4.9`, `17.10`) :
+
+| Valeur | Correspond à | Ne correspond pas à |
+| --- | --- | --- |
+| `"8.4"` | `8.4.0`, `8.4.9` | `8.40.1`, `8.3.2` |
+| `"8"` | `8.0.2`, `8.4.9` | `9.0.0` |
+| `"*"` | tout | |
+
+À l'application, pour chaque service :
+
+- une version correspondante est installée : elle est démarrée si elle ne tourne
+  pas ;
+- rien n'est installé : la version disponible la plus récente correspondant à la
+  valeur est installée et démarrée ;
+- seules des versions non correspondantes sont installées : un avertissement
+  avec la commande `yerd service change-version <engine> <version>`, et rien ne
+  change ;
+- le service est configuré pour exécuter une version qui ne correspond pas : le
+  même avertissement, même quand une version correspondante est aussi présente
+  sur le disque (seule compte la version qu'il exécute) ;
+- rien n'est installé et aucune version disponible ne correspond : l'élément
+  échoue.
+
+Les versions disponibles de MongoDB se limitent au correctif courant de chaque
+branche (voir [MongoDB](../guide/services#mongodb)) : épinglez donc une version
+majeure ou mineure (`"8"`, `"8.0"`), qui se résout en la version correspondante
+la plus récente, plutôt qu'un correctif complet, qui ne peut plus être installé
+une fois que MongoDB publie le suivant. Une version correspondante déjà installée
+satisfait toujours l'épinglage, car les versions installées sont vérifiées avant
+le flux. L'installation de MongoDB ajoute son avis de licence SSPL à la sortie de l'application.
+
+### Processus {#processes}
+
+Chaque table `[[processes]]` est un [processus de site](../guide/site-processes),
+avec les mêmes champs que [`yerd processes add`](./cli/processes#add-and-edit) :
+
+| Clé | Type | Requise | Signification |
+| --- | --- | --- | --- |
+| `name` | chaîne | oui | `[a-z0-9][a-z0-9_-]*`, 32 caractères au plus, unique dans le fichier. |
+| `command` | chaîne | oui | La ligne de commande, exécutée via le shell de connexion de l'utilisateur. |
+| `cwd` | chaîne | | Répertoire de travail relatif à la racine du projet. Doit rester à l'intérieur. |
+| `kind` | chaîne | | `"daemon"` (par défaut) ou `"run"`. |
+| `mode` | chaîne | | `"on_request"` (par défaut), `"always"` ou `"manual"`. |
+| `ready` | table en ligne | | `{ tcp = 5173 }`, `{ file = "public/hot" }` ou `{ delay = 5 }`. Absente, cela signifie toujours en cours d'exécution après le contrôle de vie global. |
+| `stop_signal` | chaîne | | `"term"` (par défaut), `"int"` ou `"quit"`. |
+| `stop_grace` | entier | | Secondes entre le signal d'arrêt et un arrêt forcé. Absente, la valeur globale par défaut s'applique. |
+
+```toml
+idle_timeout = 30
+
+[[processes]]
+name = "migrate"
+command = "php artisan migrate --force"
+kind = "run"
+
+[[processes]]
+name = "horizon"
+command = "php artisan horizon"
+stop_grace = 70
+```
+
+Toute autre clé dans une table de processus est une erreur.
+
+**Confirmation.** Les processus d'un fichier de projet sont des commandes qui
+s'exécutent sur la machine de quiconque l'applique ; ils ne sont donc jamais
+importés en silence. `yerd init` affiche chaque processus en entier (nom, type,
+mode, répertoire de travail et la commande complète) et demande d'abord ;
+l'application de bureau affiche la même liste. Yerd enregistre une empreinte du
+bloc que vous avez approuvé : une application ultérieure des mêmes processus ne
+redemande pas, et toute modification (une commande, une option, l'ordre)
+redemande. Refuser, ou lancer `yerd init` sans terminal, applique le reste du
+fichier et ignore les processus avec un avertissement.
+
+### Extensions {#extensions}
+
+Les noms de modules sont comparés sans tenir compte de la casse, les espaces
+valant `_` et un préfixe `zend_` étant retiré, si bien que `opcache` correspond au
+`Zend OPcache` de PHP. Une extension compte comme disponible quand elle est
+compilée dans le build PHP du site, est une [extension personnalisée](./cli/php)
+enregistrée pour cette version, est `xdebug` avec Xdebug activé pour cette
+version, ou est `pcov` avec le pcov fourni par Yerd présent pour cette version.
+pcov est réservé à la CLI : il se charge via les commandes `phpcover` /
+`php<version>cover`, pas dans `php` ni dans PHP-FPM, et l'application le signale.
+Les extensions chargées autrement (une ligne `extension=` que vous avez ajoutée
+vous-même à un `php.ini`) ne sont pas détectées, car la vérification exécute PHP
+sans fichiers ini. Sinon, l'application avertit en donnant le correctif :
+`yerd xdebug on <version>` pour `xdebug`, ou `yerd php ext add <version> <path-to.so>`.
+
+## Comment Yerd écrit le fichier {#how-yerd-writes-the-file}
+
+Yerd écrit `.yerd.toml` à la fin de l'assistant `yerd init`, quand vous exportez
+un site depuis l'application de bureau et quand une modification d'un site est
+réécrite. Chaque écriture produit le fichier entier de la même manière :
+
+- le commentaire d'en-tête de deux lignes ;
+- `name`, `php`, `secure`, `node`, `domains`, `extensions`, `idle_timeout`, dans
+  cet ordre ;
+- puis les tables `[headers]`, `[proxy_rules]` et `[services]`, et les tables
+  `[[processes]]` en dernier, dans leur ordre déclaré ;
+- les tableaux et les clés de table triés, les clés et tables vides omises.
+
+Vos propres commentaires et mise en forme ne sont pas conservés. Une réécriture
+n'a lieu que si le fichier existe déjà et que son contenu analysé change, et
+seule la clé modifiée diffère. Le fichier est écrit de façon atomique (un fichier
+temporaire dans le même dossier, puis un renommage) avec le mode `0644`.
+
+## Fichiers refusés {#refused-files}
+
+Yerd ne lit ni n'écrit un `.yerd.toml` qui :
+
+- est un lien symbolique ou autre chose qu'un fichier ordinaire ;
+- dépasse 64 Kio ;
+- échoue à l'analyse ou à la validation (la réécriture n'y touche pas non plus).
+
+`yerd init` et l'application de bureau signalent un tel fichier comme invalide,
+avec la raison.
+
+## Voir aussi {#see-also}
+
+- [Guide du fichier de projet](../guide/project-file) - fonctionnement, synchronisation et limites.
+- [`yerd init`](./cli/init) - la commande.
+- [Référence de la configuration](./configuration) - le `yerd.toml` propre à Yerd.

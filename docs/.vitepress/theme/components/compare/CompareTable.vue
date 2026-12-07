@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useThemeStrings } from '../../i18n'
 import CompareMark from './CompareMark.vue'
 import type { Column, RowGroup } from './cells'
 
@@ -7,6 +8,8 @@ import type { Column, RowGroup } from './cells'
 // every column rather than spanning the row and cutting the card in pieces.
 // The feature column sticks on narrow screens while the tools scroll under it.
 defineProps<{ columns: Column[]; groups: RowGroup[]; caption: string }>()
+
+const s = useThemeStrings()
 </script>
 
 <template>
@@ -15,7 +18,7 @@ defineProps<{ columns: Column[]; groups: RowGroup[]; caption: string }>()
       <caption class="y-cmp-table__caption">{{ caption }}</caption>
       <thead>
         <tr>
-          <th scope="col" class="y-cmp-table__feature"><span class="y-cmp-table__sr">Feature</span></th>
+          <th scope="col" class="y-cmp-table__feature"><span class="y-cmp-table__sr">{{ s.feature }}</span></th>
           <th
             v-for="col in columns"
             :key="col.name"

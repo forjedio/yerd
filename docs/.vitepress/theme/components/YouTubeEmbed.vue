@@ -3,9 +3,11 @@
 // clicked, so a page of videos doesn't pull in YouTube's iframe/JS for
 // videos nobody plays. Swaps to the real youtube-nocookie.com embed on click.
 import { ref } from 'vue'
+import { useThemeStrings } from '../i18n'
 
 const props = defineProps<{ id: string; title: string }>()
 const playing = ref(false)
+const s = useThemeStrings()
 
 const thumbnail = `https://i.ytimg.com/vi/${props.id}/maxresdefault.jpg`
 const embedUrl = `https://www.youtube-nocookie.com/embed/${props.id}?autoplay=1&rel=0`
@@ -17,7 +19,7 @@ const embedUrl = `https://www.youtube-nocookie.com/embed/${props.id}?autoplay=1&
       v-if="!playing"
       type="button"
       class="yt-embed__facade"
-      :aria-label="`Play video: ${title}`"
+      :aria-label="s.playVideo(title)"
       @click="playing = true"
     >
       <img :src="thumbnail" :alt="title" loading="lazy" class="yt-embed__thumb" />

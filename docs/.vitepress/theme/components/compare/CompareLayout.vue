@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useData, withBase } from 'vitepress'
 import ClosingSection from '../home/ClosingSection.vue'
 import type { HeroAction } from '../home/HeroSection.vue'
+import { localePath, toLocaleKey, useThemeStrings } from '../../i18n'
 import SectionHead from '../home/SectionHead.vue'
 import CompareTable from './CompareTable.vue'
 import type { Column, RowGroup } from './cells'
@@ -46,7 +47,8 @@ interface Frontmatter {
   closing: { lines: string[]; sub: string; actions: HeroAction[] }
 }
 
-const { frontmatter } = useData()
+const { frontmatter, localeIndex } = useData()
+const s = useThemeStrings()
 const fm = computed(() => frontmatter.value as Frontmatter)
 
 const others = computed(() => comparisons.filter((c) => c.slug !== fm.value.slug))
@@ -75,7 +77,7 @@ const others = computed(() => comparisons.filter((c) => c.slug !== fm.value.slug
       </div>
     </section>
 
-    <section v-if="fm.verdict" class="y-section y-cmp-verdict" aria-label="The short version">
+    <section v-if="fm.verdict" class="y-section y-cmp-verdict" :aria-label="s.shortVersion">
       <div class="y-cmp-verdict__card is-primary">
         <h2 class="y-cmp-verdict__title">{{ fm.verdict.yerd.title }}</h2>
         <ul>
@@ -99,9 +101,8 @@ const others = computed(() => comparisons.filter((c) => c.slug !== fm.value.slug
           <a :href="source.link" target="_blank" rel="noopener">{{ source.text }}</a
           >{{ i < fm.table.sources.length - 1 ? ', ' : '.' }}
         </template>
-        Prices and features change; the linked pages are the authority. Spotted something out of
-        date?
-        <a href="https://github.com/forjedio/yerd/issues" target="_blank" rel="noopener">Tell us</a>.
+        {{ s.sourcesNote }}
+        <a href="https://github.com/forjedio/yerd/issues" target="_blank" rel="noopener">{{ s.tellUs }}</a>.
       </p>
     </section>
 
@@ -149,16 +150,16 @@ const others = computed(() => comparisons.filter((c) => c.slug !== fm.value.slug
       <SectionHead v-bind="fm.others" />
       <ul class="y-cmp-others">
         <li v-for="c in others" :key="c.slug">
-          <a class="y-cmp-others__link" :href="withBase(`/vs/${c.slug}`)">
+          <a class="y-cmp-others__link" :href="withBase(localePath(`/vs/${c.slug}`, localeIndex))">
             <span class="y-cmp-others__name">Yerd vs {{ c.name }}</span>
-            <span class="y-cmp-others__blurb">{{ c.blurb }}</span>
+            <span class="y-cmp-others__blurb">{{ c.blurb[toLocaleKey(localeIndex)] }}</span>
             <span class="y-cmp-others__arrow" aria-hidden="true">→</span>
           </a>
         </li>
         <li v-if="fm.slug">
-          <a class="y-cmp-others__link" :href="withBase('/vs/')">
-            <span class="y-cmp-others__name">All alternatives, side by side</span>
-            <span class="y-cmp-others__blurb">Yerd, Herd, Lerd, Flock and EnvKit in one table.</span>
+          <a class="y-cmp-others__link" :href="withBase(localePath('/vs/', localeIndex))">
+            <span class="y-cmp-others__name">{{ s.allAlternatives }}</span>
+            <span class="y-cmp-others__blurb">{{ s.allAlternativesBlurb }}</span>
             <span class="y-cmp-others__arrow" aria-hidden="true">→</span>
           </a>
         </li>

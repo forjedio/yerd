@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { useThemeStrings } from '../../i18n'
 
 // Sticky chapter strip under the navbar. Highlights the section currently in
 // the reading band and scrolls the strip so the active chip stays visible.
 const props = defineProps<{ items: { id: string; label: string; number?: string }[] }>()
 
+const s = useThemeStrings()
 const active = ref('')
 const strip = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
@@ -38,7 +40,7 @@ onUnmounted(() => observer?.disconnect())
 </script>
 
 <template>
-  <nav class="y-rel-nav" aria-label="Release sections">
+  <nav class="y-rel-nav" :aria-label="s.release.sectionsLabel">
     <div ref="strip" class="y-rel-nav__strip">
       <a
         v-for="item in items"

@@ -1,0 +1,26 @@
+import { basename, dirname } from 'node:path'
+import { defineLoader } from 'vitepress'
+
+/** File names of the localised screenshot variants under public/images/<locale>/. */
+export interface ImageVariants {
+  fr: string[]
+  es: string[]
+}
+
+declare const data: ImageVariants
+export { data }
+
+// Build-time manifest of the localised screenshots that exist, so the theme
+// only ever points at a variant that is really there (a missing directory
+// simply yields an empty list and every image falls back to English).
+export default defineLoader({
+  watch: ['../../public/images/fr/*.png', '../../public/images/es/*.png'],
+  load(files: string[]): ImageVariants {
+    const names = (locale: string): string[] =>
+      files
+        .filter((f) => basename(dirname(f)) === locale)
+        .map((f) => basename(f))
+        .sort()
+    return { fr: names('fr'), es: names('es') }
+  },
+})

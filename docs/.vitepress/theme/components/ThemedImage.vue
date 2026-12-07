@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import { useData } from 'vitepress'
 import { openLightbox } from '../composables/lightbox'
+import { localizedImage, useThemeStrings } from '../i18n'
 
 // Renders both the light and dark screenshot; custom.css hides the off-theme
 // one via the `.dark` class VitePress sets on <html> before paint, so there's
 // no flash on load or on theme switch. Clicking opens it in the global lightbox.
+// Localised pages show the locale's variant when one exists (see i18n.ts).
 const props = defineProps<{ light: string; dark: string; alt?: string }>();
+const { localeIndex } = useData()
+const s = useThemeStrings()
 
 function open(): void {
   openLightbox({ light: props.light, dark: props.dark, alt: props.alt })
@@ -15,10 +20,10 @@ function open(): void {
   <button
     type="button"
     class="themed-img-button"
-    :aria-label="alt ? `Enlarge: ${alt}` : 'Enlarge screenshot'"
+    :aria-label="alt ? s.enlarge(alt) : s.enlargeScreenshot"
     @click="open"
   >
-    <img :src="light" :alt="alt" loading="lazy" class="themed-img themed-img--light" />
-    <img :src="dark" :alt="alt" loading="lazy" class="themed-img themed-img--dark" />
+    <img :src="localizedImage(light, localeIndex)" :alt="alt" loading="lazy" class="themed-img themed-img--light" />
+    <img :src="localizedImage(dark, localeIndex)" :alt="alt" loading="lazy" class="themed-img themed-img--dark" />
   </button>
 </template>

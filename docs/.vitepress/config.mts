@@ -1,5 +1,7 @@
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import llmstxt from 'vitepress-plugin-llms'
+import { es, esSearch } from './locales/es'
+import { fr, frSearch } from './locales/fr'
 
 // Shared SEO strings (reused for the meta description, social cards, and the
 // per-page tags injected by `transformPageData`).
@@ -9,11 +11,52 @@ const SITE_DESCRIPTION =
 // The query string busts social-platform caches; bump it whenever the card changes.
 const OG_IMAGE = 'https://yerd.app/images/social-card.png?v=2'
 
+// The site's languages: English at the root, French and Spanish under a prefix
+// that mirrors the English path (`/fr/guide/sites` for `/guide/sites`).
+const LOCALES = [
+  { key: 'root', prefix: '', hreflang: 'en' },
+  { key: 'fr', prefix: 'fr/', hreflang: 'fr' },
+  { key: 'es', prefix: 'es/', hreflang: 'es' },
+]
+
+// Sitemap hreflang codes, keyed by each locale's `lang`.
+const HREFLANG: Record<string, string> = { 'en-US': 'en', fr: 'fr', es: 'es' }
+
+// Name of the "Compare" breadcrumb on the /vs/ pages, per locale.
+const COMPARE_CRUMB: Record<string, string> = {
+  root: 'Compare',
+  fr: 'Comparer',
+  es: 'Comparar',
+}
+
+// Code-copy button title for the non-English locales (VitePress has one
+// global title, rendered as `title="Copy Code"`).
+const COPY_CODE_TITLE: Record<string, string> = {
+  fr: 'Copier le code',
+  es: 'Copiar código',
+}
+
+// Splits a source path into its locale key and the path below the prefix.
+function splitLocale(rel: string): { key: string; base: string } {
+  const locale = LOCALES.find((l) => l.prefix !== '' && rel.startsWith(l.prefix))
+  return locale
+    ? { key: locale.key, base: rel.slice(locale.prefix.length) }
+    : { key: 'root', base: rel }
+}
+
+// Absolute clean URL of a page from its locale prefix and base source path.
+function pageUrl(prefix: string, base: string): string {
+  const path = base.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+  return `https://yerd.app/${prefix}${path}`
+}
+
 // Rich-result data for the "Yerd vs X" pages: their FAQ as an FAQPage, and a
-// breadcrumb trail back through the /vs/ hub.
+// breadcrumb trail back through the locale's /vs/ hub.
 function compareStructuredData(
   pageData: { title: string; frontmatter: Record<string, any> },
   canonical: string,
+  key: string,
+  prefix: string,
 ): [string, Record<string, string>, string][] {
   const ld = (data: object): [string, Record<string, string>, string] => [
     'script',
@@ -21,10 +64,10 @@ function compareStructuredData(
     JSON.stringify({ '@context': 'https://schema.org', ...data }),
   ]
   const crumbs = [
-    { name: 'Yerd', item: 'https://yerd.app/' },
-    { name: 'Compare', item: 'https://yerd.app/vs/' },
+    { name: 'Yerd', item: `https://yerd.app/${prefix}` },
+    { name: COMPARE_CRUMB[key], item: `https://yerd.app/${prefix}vs/` },
   ]
-  if (canonical !== 'https://yerd.app/vs/') {
+  if (canonical !== `https://yerd.app/${prefix}vs/`) {
     crumbs.push({ name: pageData.title, item: canonical })
   }
   const tags = [
@@ -57,9 +100,32 @@ export default withMermaid({
   description: SITE_DESCRIPTION,
   lang: 'en-US',
 
-  // Canonical host for the generated sitemap and absolute URLs.
+  // English stays at the root; fr/es pages live under docs/fr and docs/es.
+  locales: {
+    root: { label: 'English', lang: 'en-US' },
+    fr,
+    es,
+  },
+
+  // Canonical host for the generated sitemap and absolute URLs. VitePress
+  // groups each page with its translations; `transformItems` maps their
+  // `lang` to hreflang codes and adds x-default. Items in a group share one
+  // `links` array, so each item gets a fresh copy instead of a mutation.
   sitemap: {
     hostname: 'https://yerd.app',
+    transformItems(items) {
+      return items.map((item) => {
+        if (!item.links) return item
+        const en = item.links.find((l) => l.lang === 'en-US')
+        return {
+          ...item,
+          links: [
+            ...item.links.map((l) => ({ ...l, lang: HREFLANG[l.lang] ?? l.lang })),
+            ...(en ? [{ lang: 'x-default', url: en.url }] : []),
+          ],
+        }
+      })
+    },
   },
 
   // Clean URLs (`/guide/getting-started` instead of `.html`).
@@ -150,14 +216,21 @@ export default withMermaid({
 
   // Per-page SEO: a canonical URL plus page-specific og:/twitter: title and
   // description, so inner pages aren't all tagged with the homepage's metadata.
-  transformPageData(pageData) {
-    const isHome = pageData.relativePath === 'index.md'
-    const path = pageData.relativePath
-      .replace(/(^|\/)index\.md$/, '$1')
-      .replace(/\.md$/, '')
-    const canonical = `https://yerd.app/${path}`
-    const title = isHome ? SITE_TITLE : `${pageData.title} | Yerd`
-    const description = pageData.description || SITE_DESCRIPTION
+  // Pages that exist in more than one language also get hreflang alternates and
+  // `frontmatter.alternates` (read by the theme); English-only pages get the
+  // `y-untranslated` page class, which hides the language menu there.
+  transformPageData(pageData, { siteConfig }) {
+    const { key, base } = splitLocale(pageData.relativePath)
+    const prefix = key === 'root' ? '' : `${key}/`
+    const isHome = base === 'index.md'
+    const canonical = pageUrl(prefix, base)
+    const title = isHome ? pageData.title : `${pageData.title} | Yerd`
+    const description =
+      pageData.description ||
+      siteConfig.userConfig.locales?.[key]?.description ||
+      SITE_DESCRIPTION
+    const pages = new Set(siteConfig.pages)
+    const alternates = LOCALES.filter((l) => pages.has(l.prefix + base))
     pageData.frontmatter.head ??= []
     pageData.frontmatter.head.push(
       ['link', { rel: 'canonical', href: canonical }],
@@ -167,9 +240,41 @@ export default withMermaid({
       ['meta', { name: 'twitter:title', content: title }],
       ['meta', { name: 'twitter:description', content: description }],
     )
-    if (pageData.frontmatter.layout === 'CompareLayout') {
-      pageData.frontmatter.head.push(...compareStructuredData(pageData, canonical))
+    if (alternates.length >= 2) {
+      pageData.frontmatter.head.push(
+        ...alternates.map((l) => [
+          'link',
+          { rel: 'alternate', hreflang: l.hreflang, href: pageUrl(l.prefix, base) },
+        ]),
+        ['link', { rel: 'alternate', hreflang: 'x-default', href: pageUrl('', base) }],
+      )
+      pageData.frontmatter.alternates = alternates.map((l) => l.key)
+    } else {
+      pageData.frontmatter.pageClass = [pageData.frontmatter.pageClass, 'y-untranslated']
+        .filter(Boolean)
+        .join(' ')
     }
+    if (pageData.frontmatter.layout === 'CompareLayout') {
+      pageData.frontmatter.head.push(
+        ...compareStructuredData(pageData, canonical, key, prefix),
+      )
+    }
+  },
+
+  // VitePress has one global code-copy title, so fr/es fences swap it here.
+  // This is the render behind both the static HTML and the page's client
+  // chunk, so the title survives client-side navigation. withMermaid chains
+  // this after its own plugin.
+  markdown: {
+    config(md) {
+      const fence = md.renderer.rules.fence
+      if (!fence) return
+      md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+        const html = fence(tokens, idx, options, env, self)
+        const title = COPY_CODE_TITLE[env.localeIndex]
+        return title ? html.replace('title="Copy Code"', `title="${title}"`) : html
+      }
+    },
   },
 
   // Render node labels as HTML so long text wraps instead of being clipped,
@@ -187,6 +292,8 @@ export default withMermaid({
         domain: 'https://yerd.app',
         title: SITE_TITLE,
         description: SITE_DESCRIPTION,
+        // The fr/es pages would triple llms-full.txt with duplicate content.
+        ignoreFiles: ['fr/**', 'es/**'],
       }),
     ],
   },
@@ -393,6 +500,12 @@ export default withMermaid({
 
     search: {
       provider: 'local',
+      options: {
+        locales: {
+          fr: { translations: frSearch },
+          es: { translations: esSearch },
+        },
+      },
     },
 
     footer: {
