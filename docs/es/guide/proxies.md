@@ -1,57 +1,56 @@
-<!-- i18n:seed -->
-# Reverse Proxies
+# Proxies inversos {#reverse-proxies}
 
-Yerd can put a `.test` address in front of a service it doesn't run itself - a
-Reverb server, a Node or Vite dev server, a Docker container, anything already
-listening on a port. The service gets Yerd's DNS, its trusted HTTPS, and a clean
-`.test` hostname, with no extra config on the service's side.
+Yerd puede poner una dirección `.test` delante de un servicio que no ejecuta él mismo: un
+servidor de Reverb, un servidor de desarrollo de Node o Vite, un contenedor de Docker, cualquier cosa que ya
+escuche en un puerto. El servicio obtiene el DNS de Yerd, su HTTPS de confianza y un nombre de host
+`.test` limpio, sin configuración adicional en el lado del servicio.
 
-There are two shapes, and you'll usually want the second for Laravel work:
+Hay dos formas, y para trabajar con Laravel normalmente querrás la segunda:
 
-- A **whole-host proxy** gives a service its own hostname: `reverb.test` → a
-  service on `localhost:8080`.
-- A **path rule** routes one path *on an existing site* to a service:
-  `myapp.test/app` → a service, while every other path on `myapp.test` is still
-  served by PHP. This keeps everything **same-origin**, which is exactly what
-  Laravel Reverb needs (`wss://myapp.test/app`) so cookies and CORS work without
-  a second domain.
+- Un **proxy de host completo** da a un servicio su propio nombre de host: `reverb.test` → un
+  servicio en `localhost:8080`.
+- Una **regla de ruta** dirige una ruta *de un sitio existente* a un servicio:
+  `myapp.test/app` → un servicio, mientras PHP sigue sirviendo todas las demás rutas de `myapp.test`.
+  Así todo queda en el **mismo origen**, que es justo lo que
+  necesita Laravel Reverb (`wss://myapp.test/app`) para que las cookies y CORS funcionen sin
+  un segundo dominio.
 
-Unlike [Herd](https://herd.laravel.com), which writes an nginx vhost, Yerd's
-proxy is built into its own request path - there's nothing to configure and no
-web server to reload.
+A diferencia de [Herd](https://herd.laravel.com), que escribe un vhost de nginx, el
+proxy de Yerd está integrado en su propio recorrido de peticiones: no hay nada que configurar ni
+servidor web que recargar.
 
-## Whole-host proxies
+## Proxies de host completo {#whole-host-proxies}
 
-Point a new `.test` host at a running service:
+Apunta un nuevo host `.test` a un servicio en ejecución:
 
 ```sh
 yerd proxy add reverb http://localhost:8080
 ```
 
-Now `http://reverb.test/` reaches the service. Serve it over HTTPS the same way
-you would a site - a proxy is secured on its own name:
+Ahora `http://reverb.test/` llega al servicio. Sírvelo por HTTPS igual que
+harías con un sitio; un proxy se protege con su propio nombre:
 
 ```sh
 yerd secure reverb
 # https://reverb.test/  (trusted cert, HTTP redirects to HTTPS)
 ```
 
-Point it somewhere else with `yerd proxy edit reverb http://localhost:8081`.
-Its extra domains, wildcards and HTTPS setting stay as they are. Remove it with
+Apúntalo a otro destino con `yerd proxy edit reverb http://localhost:8081`.
+Sus dominios adicionales, comodines y ajuste de HTTPS se quedan como están. Quítalo con
 `yerd proxy remove reverb`.
 
-### Names and extra domains
+### Nombres y dominios adicionales {#names-and-extra-domains}
 
-A proxy's name may be **dotted**, so its own address can be a subdomain:
+El nombre de un proxy puede **llevar puntos**, así que su propia dirección puede ser un subdominio:
 
 ```sh
 yerd proxy add api.account http://127.0.0.1:9011
 # http://api.account.test/
 ```
 
-Beyond that address, a whole-host proxy carries extra domains, subdomains, and
-wildcards exactly as a site does - through the same [`yerd domain`](../reference/cli/domains)
-commands, with the proxy name where a site name would go:
+Además de esa dirección, un proxy de host completo admite dominios adicionales, subdominios y
+comodines exactamente igual que un sitio, mediante los mismos comandos [`yerd domain`](../reference/cli/domains),
+con el nombre del proxy donde iría el nombre de un sitio:
 
 ```sh
 yerd proxy add account-dev http://127.0.0.1:48087
@@ -60,107 +59,107 @@ yerd domain add account-dev '*.account-dev.test'
 yerd domain primary account-dev custom-domain.test
 ```
 
-`yerd proxy list` shows a customised proxy's domains beneath it and marks the
-primary; `yerd domain list` stays site-only. In the desktop app the same controls
-are the **Domains** card in a proxy's inspector on the Proxies page.
+`yerd proxy list` muestra debajo de un proxy personalizado sus dominios y marca el
+principal; `yerd domain list` sigue siendo solo para sitios. En la app de escritorio, los mismos controles
+son la tarjeta **Dominios** del inspector de un proxy en la página Proxies.
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="The Proxies page: whole-domain proxies and paths on sites, with a proxy's route (Forward to with its Edit button), HTTPS switch and domains in the inspector" />
+<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="La página Proxies: proxies de dominio completo y rutas de sitios, con la ruta de un proxy (Reenviar a con su botón Editar), el interruptor de HTTPS y los dominios en el inspector" />
 
-A domain can only be claimed by one site or proxy. If two claim the same one,
-every **site** is considered before any proxy, and a domain added explicitly
-beats a claim on a default apex - a proxy that loses one domain keeps its
-others, and [`yerd doctor`](../reference/cli/diagnostics) reports each contested
-domain with its winner.
+Un dominio solo puede reclamarlo un sitio o un proxy. Si dos reclaman el mismo,
+se tiene en cuenta cada **sitio** antes que cualquier proxy, y un dominio añadido explícitamente
+gana a la reclamación de un dominio raíz predeterminado; un proxy que pierde un dominio conserva los
+demás, y [`yerd doctor`](../reference/cli/diagnostics) informa de cada dominio en disputa
+con su ganador.
 
-## Path rules (the Reverb case)
+## Reglas de ruta (el caso de Reverb) {#path-rules-the-reverb-case}
 
-Attach a path to an existing site. Say `myapp` is a Laravel app and Reverb is
-running on `:8080`:
+Asocia una ruta a un sitio existente. Supongamos que `myapp` es una app Laravel y Reverb se
+ejecuta en `:8080`:
 
 ```sh
 yerd proxy add myapp /app http://127.0.0.1:8080
 ```
 
-- `https://myapp.test/` and everything else → **PHP** (Laravel), unchanged.
-- `https://myapp.test/app` (and `/app/...`) → **Reverb**, websockets included.
+- `https://myapp.test/` y todo lo demás → **PHP** (Laravel), sin cambios.
+- `https://myapp.test/app` (y `/app/...`) → **Reverb**, websockets incluidos.
 
-The rule inherits the site's TLS, so once `myapp` is secured the `/app` path is
-too - your JS client connects to `wss://myapp.test/app` on the same origin. The
-full path is passed through to the upstream unchanged (`/app/...` reaches
-Reverb as `/app/...`), which is what Reverb expects.
+La regla hereda el TLS del sitio, así que en cuanto `myapp` está protegido, la ruta `/app` también
+lo está: tu cliente JS se conecta a `wss://myapp.test/app` en el mismo origen. La
+ruta completa se pasa al destino sin cambios (`/app/...` llega a
+Reverb como `/app/...`), que es lo que Reverb espera.
 
-Point a rule at a different upstream with
-`yerd proxy edit myapp /app http://127.0.0.1:8081`; the site and path stay as
-they are. Rules a service manages (such as the `/app` rule a site's Reverb
-service adds) follow the service's port and can't be edited directly: change it
-with `yerd service set-port reverb:myapp <port>` instead. Remove a rule with
+Apunta una regla a otro destino con
+`yerd proxy edit myapp /app http://127.0.0.1:8081`; el sitio y la ruta se quedan
+como están. Las reglas que gestiona un servicio (como la regla `/app` que añade el servicio
+Reverb de un sitio) siguen el puerto del servicio y no se pueden editar directamente: cámbialo
+con `yerd service set-port reverb:myapp <port>`. Quita una regla con
 `yerd proxy remove myapp /app`.
 
-In the desktop app, **New proxy** on the Proxies page adds either shape: pick
-**A whole domain** or **A path on a site**, then the name or the site and path,
-and the upstream.
+En la app de escritorio, **Nuevo proxy** en la página Proxies añade cualquiera de las dos formas: elige
+**Un dominio completo** o **Una ruta de un sitio**, luego el nombre o el sitio y la ruta,
+y el destino.
 
-<ThemedImage light="/images/proxies-new-light.png" dark="/images/proxies-new-dark.png" alt="The New proxy dialog in A path on a site mode, forwarding invoicing.test/app to 127.0.0.1:8081" />
+<ThemedImage light="/images/proxies-new-light.png" dark="/images/proxies-new-dark.png" alt="El diálogo Nuevo proxy en modo Una ruta de un sitio, reenviando invoicing.test/app a 127.0.0.1:8081" />
 
-To change an existing proxy's or path's upstream, select it and use the
-**Edit** button on its "Forward to" row in the inspector. The dialog takes the
-same `http://` address as New proxy, and **Save** stays disabled until the
-address actually changes. A path a service manages shows "Managed by" in place
-of the button.
+Para cambiar el destino de un proxy o una ruta existente, selecciónalo y usa el
+botón **Editar** de su fila "Reenviar a" en el inspector. El diálogo admite la
+misma dirección `http://` que Nuevo proxy, y **Guardar** sigue desactivado hasta que la
+dirección cambia de verdad. Una ruta que gestiona un servicio muestra "Gestionado por" en lugar
+del botón.
 
-<ThemedImage light="/images/proxies-edit-light.png" dark="/images/proxies-edit-dark.png" alt="The Edit upstream dialog for account.test, changing its Forward to address from 127.0.0.1:48087 to 127.0.0.1:48088" />
+<ThemedImage light="/images/proxies-edit-light.png" dark="/images/proxies-edit-dark.png" alt="El diálogo Editar destino de account.test, cambiando su dirección Reenviar a de 127.0.0.1:48087 a 127.0.0.1:48088" />
 
-## Upstreams and headers
+## Destinos y encabezados {#upstreams-and-headers}
 
-The upstream is `http://host:port` or `https://host:port`. In the desktop app
-a missing scheme means `http://`, and a bare port (`3000`) means that port on
-`127.0.0.1`. For an `https://` upstream, Yerd verifies the certificate for a genuine public host but **skips
-verification for a local host** (`localhost`, a loopback/private IP, or a `.test`
-name) - self-signed dev backends are the norm there.
+El destino es `http://host:port` o `https://host:port`. En la app de escritorio,
+si falta el esquema se entiende `http://`, y un puerto a secas (`3000`) significa ese puerto en
+`127.0.0.1`. Para un destino `https://`, Yerd verifica el certificado de un host público real, pero **omite
+la verificación para un host local** (`localhost`, una IP de loopback o privada, o un nombre
+`.test`): ahí lo normal son backends de desarrollo con certificados autofirmados.
 
-Yerd preserves the original `Host` header (many upstreams key vhosts on it) and
-adds `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Real-IP`.
-Websocket upgrades are tunnelled through. If the upstream is down, a request
-returns **`502 Bad Gateway`** rather than hanging.
+Yerd conserva el encabezado `Host` original (muchos destinos eligen el vhost según él) y
+añade `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` y `X-Real-IP`.
+Las actualizaciones a websocket se transmiten por el túnel. Si el destino está caído, la petición
+devuelve **`502 Bad Gateway`** en lugar de quedarse colgada.
 
-::: warning You can't proxy to Yerd itself
-A target that points back into Yerd - a `.test` host, or `localhost` on the port
-Yerd's own proxy is listening on - is rejected, because it would loop forever.
-Point the target at the service's real port instead. In rootless mode Yerd binds
-`8080`/`8443`, so a dev server on one of those ports will need to move.
+::: warning No puedes hacer proxy hacia el propio Yerd
+Un destino que apunta de vuelta a Yerd (un host `.test`, o `localhost` en el puerto
+en el que escucha el propio proxy de Yerd) se rechaza, porque entraría en un bucle infinito.
+Apunta el destino al puerto real del servicio. En modo sin root Yerd usa
+`8080`/`8443`, así que un servidor de desarrollo en uno de esos puertos tendrá que cambiar.
 :::
 
-## Response headers
+## Encabezados de respuesta {#response-headers}
 
-A whole-host proxy can add its own response headers, the same way a
-[site can](./sites#response-headers). The common case is CORS for a frontend
-dev server or Node app that another local site calls. A site's name takes
-priority over a proxy's: if a site is also named `frontend`, the command below
-changes that site's headers, and the proxy can't be reached by this name until
-the site is removed or renamed.
+Un proxy de host completo puede añadir sus propios encabezados de respuesta, igual que
+[un sitio](./sites#response-headers). El caso habitual es CORS para un servidor de desarrollo
+de frontend o una app de Node a la que llama otro sitio local. El nombre de un sitio tiene
+prioridad sobre el de un proxy: si un sitio también se llama `frontend`, el comando de abajo
+cambia los encabezados de ese sitio, y no se puede llegar al proxy con este nombre hasta
+que se quite o se renombre el sitio.
 
 ```sh
 yerd header set frontend Access-Control-Allow-Origin https://app.test
 ```
 
-The header goes on every response for the proxy, on all of its domains: the
-upstream's responses, Yerd's `502` when the upstream is down, the HTTPS
-redirect and WebSocket handshakes. A same-named header from the upstream is
-replaced. In the desktop app, a whole-domain proxy's inspector has a
-**Response headers** card with **Add header**, **Edit** and **Remove**. Path
-rules don't take headers. See [Response headers](../reference/cli/headers) for
-the validation rules.
+El encabezado se añade a todas las respuestas del proxy, en todos sus dominios: las
+respuestas del destino, el `502` de Yerd cuando el destino está caído, la redirección a
+HTTPS y los handshakes de WebSocket. Un encabezado del mismo nombre que venga del destino se
+sustituye. En la app de escritorio, el inspector de un proxy de dominio completo tiene una
+tarjeta **Encabezados de respuesta** con **Añadir encabezado**, **Editar** y **Quitar**. Las reglas
+de ruta no admiten encabezados. Consulta [Encabezados de respuesta](../reference/cli/headers) para
+las reglas de validación.
 
-<ThemedImage light="/images/proxies-header-dialog-light.png" dark="/images/proxies-header-dialog-dark.png" alt="The Add response header dialog for the frontend.test proxy, with the name Access-Control-Allow-Origin and the value https://app.test" />
+<ThemedImage light="/images/proxies-header-dialog-light.png" dark="/images/proxies-header-dialog-dark.png" alt="El diálogo Añadir encabezado de respuesta del proxy frontend.test, con el nombre Access-Control-Allow-Origin y el valor https://app.test" />
 
-## Listing what's configured
+## Ver lo que está configurado {#listing-what-s-configured}
 
 ```sh
 yerd proxy list
 ```
 
-shows every whole-host proxy and every per-site path rule. `yerd --json proxy
-list` gives the same data as JSON for scripting or the desktop app.
+muestra todos los proxies de host completo y todas las reglas de ruta por sitio. `yerd --json proxy
+list` da los mismos datos en JSON para scripts o para la app de escritorio.
 
-For the full command surface, flags, and validation rules, see the
-[Proxies CLI reference](../reference/cli/proxies).
+Para todos los comandos, opciones y reglas de validación, consulta la
+[referencia de la CLI de Proxies](../reference/cli/proxies).

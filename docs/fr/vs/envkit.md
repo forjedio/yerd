@@ -2,86 +2,86 @@
 layout: CompareLayout
 pageClass: compare-page
 slug: envkit
-title: 'EnvKit Alternative: Yerd vs EnvKit'
-description: Comparing EnvKit and Yerd? Both are free local PHP environments. Yerd is open source under MIT, small and native, with arm64 Linux builds and a headless install. An honest Yerd vs EnvKit comparison.
+title: 'Alternative à EnvKit : Yerd vs EnvKit'
+description: Vous comparez EnvKit et Yerd ? Les deux sont des environnements PHP locaux gratuits. Yerd est open source sous licence MIT, léger et natif, avec des builds Linux arm64 et une installation sans interface. Un comparatif honnête entre Yerd et EnvKit.
 
 hero:
-  pill: COMPARISON · UPDATED DECEMBER 2026
+  pill: COMPARATIF · MIS À JOUR EN DÉCEMBRE 2026
   lines:
     - YERD VS ENVKIT.
-  accent: OPEN SOURCE, BY DESIGN.
-  tagline: EnvKit and Yerd are both free, all-in-one local stacks for PHP. EnvKit's source is closed. Yerd's is MIT-licensed, built from one small Rust daemon you can read end to end.
+  accent: OPEN SOURCE PAR CONCEPTION.
+  tagline: EnvKit et Yerd sont deux stacks locales tout-en-un et gratuites pour PHP. Le code source d'EnvKit est fermé. Celui de Yerd est sous licence MIT, construit autour d'un petit démon Rust que vous pouvez lire de bout en bout.
   actions:
     - theme: brand
-      text: Get started →
+      text: Commencer →
       link: /fr/guide/getting-started
     - theme: alt
-      text: Compare features
+      text: Comparer les fonctionnalités
       link: '#features'
 
 verdict:
   yerd:
-    title: Choose Yerd if
+    title: Choisissez Yerd si
     points:
-      - You want the source code, under a licence that lets you fork it and ship it.
-      - You run Linux on arm64, or want Yerd headless on a server.
-      - You want to share sites on your own domain, or through ngrok or zrok.
-      - You want one small Rust daemon you can read end to end.
+      - Vous voulez le code source, sous une licence qui vous permet de le forker et de le distribuer.
+      - Vous utilisez Linux sur arm64, ou voulez Yerd sans interface sur un serveur.
+      - Vous voulez partager des sites sur votre propre domaine, ou via ngrok ou zrok.
+      - Vous voulez un seul petit démon Rust que vous pouvez lire de bout en bout.
   them:
-    title: Choose EnvKit if
+    title: Choisissez EnvKit si
     points:
-      - You are on Windows. EnvKit runs there and Yerd doesn't yet.
-      - You need Typesense, Memcached, Apache or FrankenPHP, or phpMyAdmin and pgAdmin in one click.
-      - You want a Git panel and a Tinker REPL inside the app.
-      - You are moving from Laragon, XAMPP or WampServer and want an importer.
+      - Vous êtes sous Windows. EnvKit y fonctionne, Yerd pas encore.
+      - Vous avez besoin de Typesense, Memcached, Apache ou FrankenPHP, ou de phpMyAdmin et pgAdmin en un clic.
+      - Vous voulez un panneau Git et un REPL Tinker dans l'application.
+      - Vous venez de Laragon, XAMPP ou WampServer et voulez un outil d'import.
 
 table:
-  eyebrow: FEATURE BY FEATURE
-  heading: BOTH FREE. ONLY ONE IS OPEN.
-  sub: Both give every project a trusted .test domain, a PHP version of its own, databases and mail capture. Here is how they differ.
-  caption: Feature comparison between Yerd and EnvKit
+  eyebrow: FONCTIONNALITÉ PAR FONCTIONNALITÉ
+  heading: TOUS DEUX GRATUITS. UN SEUL EST OUVERT.
+  sub: Les deux donnent à chaque projet un domaine .test de confiance, sa propre version de PHP, des bases de données et la capture des e-mails. Voici en quoi ils diffèrent.
+  caption: Comparatif des fonctionnalités de Yerd et EnvKit
   columns:
     - name: Yerd
       primary: true
     - name: EnvKit
   groups:
-    - name: Platform and licence
+    - name: Plateforme et licence
       rows:
-        - feature: Price
-          cells: [Free, Free]
+        - feature: Prix
+          cells: [Gratuit, Gratuit]
         - feature: Open source (MIT)
-          cells: [yes, 'no: Closed source']
+          cells: [yes, 'no: Propriétaire']
         - feature: macOS (Apple Silicon)
           cells: [yes, yes]
         - feature: Linux
-          cells: ['yes: x86-64 and arm64', 'partial: x86-64 only']
+          cells: ['yes: x86-64 et arm64', 'partial: x86-64 uniquement']
         - feature: Windows
-          cells: ['no: Planned', yes]
-        - feature: Headless install for servers and CI
-          cells: [yes, 'Not documented']
-    - name: Sites and runtimes
+          cells: ['no: Prévu', yes]
+        - feature: Installation sans interface pour serveurs et CI
+          cells: [yes, 'Non documenté']
+    - name: Sites et runtimes
       rows:
-        - feature: .test domains with trusted HTTPS
+        - feature: Domaines .test avec HTTPS de confiance
           cells: [yes, yes]
-        - feature: PHP version per site
+        - feature: Version de PHP par site
           cells: [yes, yes]
-        - feature: Node version per site
+        - feature: Version de Node par site
           cells: [yes, yes]
-        - feature: Choice of web server
-          cells: ['no: Built-in proxy', 'yes: nginx, Apache, Caddy, FrankenPHP']
-        - feature: Queue workers, scheduler and Vite per site
-          cells: ['yes: Start on request, stop when idle', yes]
-        - feature: Laravel Rust and Laravel Go apps
-          cells: [yes, 'yes: Beta']
-        - feature: Command line
+        - feature: Choix du serveur web
+          cells: ['no: Proxy intégré', 'yes: nginx, Apache, Caddy, FrankenPHP']
+        - feature: Workers de file d'attente, planificateur et Vite par site
+          cells: ['yes: Démarrés à la demande, arrêtés quand inactifs', yes]
+        - feature: Applications Laravel Rust et Laravel Go
+          cells: [yes, 'yes: Bêta']
+        - feature: Ligne de commande
           cells: [yes, yes]
-        - feature: Committed project file
+        - feature: Fichier de projet versionné
           cells: ['yes: .yerd.toml', 'yes: envkit.json']
-    - name: Services and debugging
+    - name: Services et débogage
       rows:
         - feature: MySQL, MariaDB, PostgreSQL, Redis
           cells: [yes, yes]
-        - feature: Meilisearch and S3 storage
+        - feature: Meilisearch et stockage S3
           cells: [yes, yes]
         - feature: MongoDB
           cells: [yes, yes]
@@ -89,105 +89,104 @@ table:
           cells: [no, yes]
         - feature: phpMyAdmin, pgAdmin
           cells: [no, yes]
-        - feature: Mail capture
+        - feature: Capture des e-mails
           cells: [yes, yes]
-        - feature: Dumps, queries and N+1 detection
+        - feature: Dumps, requêtes et détection des N+1
           cells: [yes, yes]
         - feature: Xdebug
           cells: [yes, yes]
-        - feature: Git panel and Tinker in the app
+        - feature: Panneau Git et Tinker dans l'application
           cells: [no, yes]
-    - name: Sharing and AI
+    - name: Partage et IA
       rows:
-        - feature: Public share links
+        - feature: Liens de partage publics
           cells: ['yes: Cloudflare, ngrok, zrok', 'yes: Cloudflare']
-        - feature: Share on your own domain
-          cells: [yes, 'partial: envkit.net subdomains']
-        - feature: LAN access from your phone
-          cells: ['yes: One-command device setup (beta)', 'partial: Copy hosts-file lines by hand']
-        - feature: MCP server for AI agents
+        - feature: Partage sur votre propre domaine
+          cells: [yes, 'partial: Sous-domaines envkit.net']
+        - feature: Accès LAN depuis votre téléphone
+          cells: ['yes: Configuration de l''appareil en une commande (bêta)', 'partial: Lignes du fichier hosts à copier à la main']
+        - feature: Serveur MCP pour les agents IA
           cells: [yes, yes]
-  checked: EnvKit details checked on 4 December 2026 against
+  checked: Informations sur EnvKit vérifiées le 4 décembre 2026 sur
   sources:
     - text: envkit.net
       link: https://envkit.net
-    - text: EnvKit's own Yerd comparison
+    - text: le comparatif avec Yerd publié par EnvKit
       link: https://envkit.net/vs/yerd
 
 gains:
-  eyebrow: WHAT YOU GAIN
-  heading: WHY OPEN SOURCE MATTERS HERE.
+  eyebrow: CE QUE VOUS Y GAGNEZ
+  heading: POURQUOI L'OPEN SOURCE COMPTE ICI.
   items:
-    - title: Read what runs as you
-      text: A local dev tool installs a certificate authority and edits your DNS. With Yerd you can read exactly how, in one public repository.
+    - title: Lisez ce qui tourne sous votre nom
+      text: Un outil de développement local installe une autorité de certification et modifie votre DNS. Avec Yerd, vous pouvez lire exactement comment, dans un seul dépôt public.
       link: /fr/guide/elevation
-    - title: A licence you can build on
-      text: MIT means you can fork Yerd, patch it for your team, or ship it inside your own tooling. Closed source can't promise that.
+    - title: Une licence sur laquelle bâtir
+      text: Le MIT vous permet de forker Yerd, de le patcher pour votre équipe ou de l'intégrer à vos propres outils. Un logiciel propriétaire ne peut pas le promettre.
       link: https://github.com/forjedio/yerd
-    - title: Small and native
-      text: One Rust daemon under 32 MB, with PHP and services downloaded only when you ask for them. No bundled runtimes you never use.
+    - title: Léger et natif
+      text: Un seul démon Rust de moins de 32 Mo, avec PHP et les services téléchargés uniquement quand vous les demandez. Aucun runtime embarqué dont vous ne vous servez jamais.
       link: /fr/guide/introduction
-    - title: More ways to share
-      text: Cloudflare quick links or a named tunnel on your own domain, ngrok and zrok, plus a one-command setup that lets your phone trust Yerd over the LAN.
+    - title: Plus de façons de partager
+      text: Liens rapides Cloudflare ou tunnel nommé sur votre propre domaine, ngrok et zrok, plus une configuration en une commande qui permet à votre téléphone de faire confiance à Yerd via le LAN.
       link: /fr/guide/sharing
-    - title: Linux on arm64, and servers
-      text: Packages for x86-64 and arm64 Debian, Ubuntu and Fedora, an Arch package, and a headless install for servers and CI.
+    - title: Linux sur arm64, et les serveurs
+      text: Des paquets pour Debian, Ubuntu et Fedora en x86-64 et arm64, un paquet Arch, et une installation sans interface pour les serveurs et la CI.
       link: /fr/guide/headless
-    - title: Rootless by design
-      text: One sudo yerd elevate at setup, then the daemon, CLI and app all run as you. Only one tiny helper ever touches the system.
+    - title: Sans root par conception
+      text: Un seul sudo yerd elevate à l'installation, puis le démon, la CLI et l'application tournent tous sous votre utilisateur. Un seul petit assistant touche au système.
       link: /fr/guide/elevation
 
 fits:
-  eyebrow: TO BE FAIR
-  heading: WHERE ENVKIT IS THE BETTER CHOICE.
-  sub: EnvKit packs a lot into one free app, and for some setups it fits better.
+  eyebrow: EN TOUTE HONNÊTETÉ
+  heading: QUAND ENVKIT EST LE MEILLEUR CHOIX.
+  sub: EnvKit réunit beaucoup de choses dans une seule application gratuite, et pour certaines configurations, il convient mieux.
   items:
-    - title: You're on Windows
-      text: EnvKit runs on Windows 10 and 11. Yerd is macOS and Linux only for now.
-    - title: You need Typesense or Apache
-      text: EnvKit bundles Typesense and Memcached, and lets you pick nginx, Apache, Caddy or FrankenPHP. Yerd does none of these.
-    - title: You want admin UIs built in
-      text: phpMyAdmin, pgAdmin and mongo-express are one click away in EnvKit. With Yerd you bring your own database client.
-    - title: You're leaving Laragon or XAMPP
-      text: EnvKit can import your sites from Laragon, XAMPP, WampServer and Herd. Yerd has no importer.
+    - title: Vous êtes sous Windows
+      text: EnvKit fonctionne sous Windows 10 et 11. Yerd est pour l'instant limité à macOS et Linux.
+    - title: Vous avez besoin de Typesense ou d'Apache
+      text: EnvKit intègre Typesense et Memcached, et vous laisse choisir nginx, Apache, Caddy ou FrankenPHP. Yerd ne fait rien de tout cela.
+    - title: Vous voulez des interfaces d'administration intégrées
+      text: phpMyAdmin, pgAdmin et mongo-express sont à un clic dans EnvKit. Avec Yerd, vous utilisez votre propre client de base de données.
+    - title: Vous quittez Laragon ou XAMPP
+      text: EnvKit peut importer vos sites depuis Laragon, XAMPP, WampServer et Herd. Yerd n'a pas d'outil d'import.
 
 switching:
-  eyebrow: MOVING FROM ENVKIT
-  heading: SAME PROJECTS, NOW ON OPEN SOURCE.
-  text: Stop EnvKit so it releases ports 80 and 443, install Yerd and park the folder your projects live in. Every project comes back on its own .test domain. You can try Yerd first on ports 8080 and 8443 without elevating.
+  eyebrow: VENIR D'ENVKIT
+  heading: LES MÊMES PROJETS, DÉSORMAIS EN OPEN SOURCE.
+  text: Arrêtez EnvKit pour qu'il libère les ports 80 et 443, installez Yerd et parquez le dossier où se trouvent vos projets. Chaque projet revient sur son propre domaine .test. Vous pouvez d'abord essayer Yerd sur les ports 8080 et 8443 sans élévation.
   link:
-    text: Read the switching guide
+    text: Lire le guide de migration
     href: /fr/guide/switching-to-yerd
 
 faq:
   head:
     eyebrow: QUESTIONS
-    heading: YERD VS ENVKIT, ANSWERED.
+    heading: YERD VS ENVKIT, EN RÉPONSES.
   items:
-    - q: Is EnvKit open source?
-      a: No. EnvKit is free to use, but its source code is not public. Yerd is open source under the MIT licence.
-    - q: Are Yerd and EnvKit both free?
-      a: Yes. Neither has a paid tier or needs an account.
-    - q: Does Yerd run on Windows?
-      a: Not yet. Yerd runs on Apple Silicon Macs and on Debian, Ubuntu, Arch and Fedora Linux. Windows support is planned.
-    - q: Can I run Yerd and EnvKit on the same machine?
-      a: Not both on ports 80 and 443. Stop EnvKit first, or run Yerd unelevated on ports 8080 and 8443 while you try it.
+    - q: EnvKit est-il open source ?
+      a: Non. EnvKit est gratuit, mais son code source n'est pas public. Yerd est open source sous licence MIT.
+    - q: Yerd et EnvKit sont-ils tous deux gratuits ?
+      a: Oui. Aucun n'a d'offre payante ni ne demande de compte.
+    - q: Yerd fonctionne-t-il sous Windows ?
+      a: Pas encore. Yerd fonctionne sur les Mac Apple Silicon et sous Linux Debian, Ubuntu, Arch et Fedora. La prise en charge de Windows est prévue.
+    - q: Puis-je utiliser Yerd et EnvKit sur la même machine ?
+      a: Pas tous les deux sur les ports 80 et 443. Arrêtez d'abord EnvKit, ou faites tourner Yerd sans élévation sur les ports 8080 et 8443 pendant votre essai.
 
 others:
-  eyebrow: MORE COMPARISONS
-  heading: COMPARE YERD WITH OTHER TOOLS.
+  eyebrow: AUTRES COMPARATIFS
+  heading: COMPARER YERD À D'AUTRES OUTILS.
 
 closing:
   lines:
-    - YOUR WHOLE PHP STACK,
-    - AND THE SOURCE TO GO WITH IT.
-  sub: Free and MIT-licensed. macOS and Linux. No account, no subscription.
+    - TOUTE VOTRE STACK PHP,
+    - ET LE CODE SOURCE QUI VA AVEC.
+  sub: Gratuit et sous licence MIT. macOS et Linux. Pas de compte, pas d'abonnement.
   actions:
     - theme: brand
-      text: Get started →
+      text: Commencer →
       link: /fr/guide/getting-started
     - theme: alt
-      text: View on GitHub
+      text: Voir sur GitHub
       link: https://github.com/forjedio/yerd
 ---
-<!-- i18n:seed -->

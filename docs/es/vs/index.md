@@ -1,28 +1,28 @@
 ---
 layout: CompareLayout
 pageClass: compare-page
-title: 'Laravel Herd Alternatives Compared: Yerd, Lerd, Flock and EnvKit'
-description: The best Laravel Herd alternatives for macOS and Linux, compared side by side. Yerd, Lerd, Flock and EnvKit on price, licence, platforms, services and features, including when each is the right pick.
+title: 'Alternativas a Laravel Herd comparadas: Yerd, Lerd, Flock y EnvKit'
+description: Las mejores alternativas a Laravel Herd para macOS y Linux, comparadas lado a lado. Yerd, Lerd, Flock y EnvKit en precio, licencia, plataformas, servicios y funciones, y cuándo conviene cada una.
 
 hero:
-  pill: COMPARISON · UPDATED DECEMBER 2026
+  pill: COMPARACIÓN · ACTUALIZADA EN DICIEMBRE DE 2026
   lines:
-    - LARAVEL HERD ALTERNATIVES,
-  accent: SIDE BY SIDE.
-  tagline: Herd set the bar for local PHP. Today there are several ways to get .test sites, trusted HTTPS and per-site PHP. Here is how Yerd, Herd, Lerd, Flock and EnvKit compare, and which one suits you.
+    - ALTERNATIVAS A LARAVEL HERD,
+  accent: LADO A LADO.
+  tagline: Herd puso el listón del PHP local. Hoy hay varias formas de tener sitios .test, HTTPS de confianza y PHP por sitio. Así se comparan Yerd, Herd, Lerd, Flock y EnvKit, y cuál te conviene.
   actions:
     - theme: brand
-      text: Get started with Yerd →
+      text: Empieza con Yerd →
       link: /es/guide/getting-started
     - theme: alt
-      text: See the table
+      text: Ver la tabla
       link: '#features'
 
 table:
-  eyebrow: ALL FIVE, ONE TABLE
-  heading: THE SHORT VERSION.
-  sub: Every tool here serves .test sites over trusted HTTPS with a PHP version per project, and all of them have an MCP server for AI agents. These are the rows where they differ.
-  caption: Feature comparison of Yerd, Laravel Herd, Lerd, Flock and EnvKit
+  eyebrow: LAS CINCO, EN UNA TABLA
+  heading: EN POCAS PALABRAS.
+  sub: Todas estas herramientas sirven sitios .test por HTTPS de confianza con una versión de PHP por proyecto, y todas tienen un servidor MCP para agentes de IA. Estas son las filas en las que se diferencian.
+  caption: Comparación de funciones de Yerd, Laravel Herd, Lerd, Flock y EnvKit
   columns:
     - name: Yerd
       primary: true
@@ -31,35 +31,35 @@ table:
     - name: Flock
     - name: EnvKit
   groups:
-    - name: Platform and licence
+    - name: Plataforma y licencia
       rows:
-        - feature: Price
-          cells: [Free, 'Free, Pro $99/yr', Free, Free, Free]
-        - feature: Open source (MIT)
+        - feature: Precio
+          cells: [Gratis, 'Gratis, Pro 99 $/año', Gratis, Gratis, Gratis]
+        - feature: Código abierto (MIT)
           cells: [yes, no, yes, 'partial: AGPL-3.0', no]
         - feature: macOS
-          cells: [yes, yes, 'partial: Podman VM', yes, yes]
+          cells: [yes, yes, 'partial: VM de Podman', yes, yes]
         - feature: Linux
           cells: [yes, no, yes, yes, yes]
         - feature: Windows
-          cells: ['no: Planned', yes, 'partial: WSL2', yes, yes]
-        - feature: Runs without containers
+          cells: ['no: Previsto', yes, 'partial: WSL2', yes, yes]
+        - feature: Funciona sin contenedores
           cells: [yes, yes, no, yes, yes]
-    - name: Included free
+    - name: Incluido gratis
       rows:
         - feature: MySQL, PostgreSQL, Redis
           cells: [yes, 'partial: Pro', yes, yes, yes]
-        - feature: Mail capture
+        - feature: Captura de correo
           cells: [yes, 'partial: Pro', yes, yes, yes]
-        - feature: Dumps and query capture
+        - feature: Captura de dumps y consultas
           cells: [yes, 'partial: Pro', yes, yes, yes]
-    - name: Workflow
+    - name: Flujo de trabajo
       rows:
-        - feature: Queue and Vite processes per site
+        - feature: Procesos de colas y Vite por sitio
           cells: [yes, yes, yes, no, yes]
-        - feature: Public share links
-          cells: ['yes: Cloudflare, ngrok, zrok', 'yes: Expose', 'yes: Six providers', 'yes: Cloudflare', yes]
-  checked: Checked on 4 December 2026 against
+        - feature: Enlaces públicos para compartir
+          cells: ['yes: Cloudflare, ngrok, zrok', 'yes: Expose', 'yes: Seis proveedores', 'yes: Cloudflare', yes]
+  checked: Comprobado el 4 de diciembre de 2026 en
   sources:
     - text: herd.laravel.com
       link: https://herd.laravel.com
@@ -71,48 +71,47 @@ table:
       link: https://envkit.net
 
 fits:
-  eyebrow: THE QUICK ANSWER
-  heading: WHICH ONE SHOULD YOU PICK?
-  sub: There is no single best tool for everyone. This is our honest take, including where Yerd isn't the answer.
+  eyebrow: LA RESPUESTA RÁPIDA
+  heading: ¿CUÁL DEBERÍAS ELEGIR?
+  sub: No hay una herramienta ideal para todo el mundo. Esta es nuestra opinión sincera, incluido dónde Yerd no es la respuesta.
   items:
-    - title: Free, open source, macOS and Linux - Yerd
-      text: Native processes from one daemon under 32 MB, a desktop app and a full CLI, with databases, mail and Insights included. MIT-licensed, rootless in daily use.
-    - title: Windows - Herd, Flock or EnvKit
-      text: Yerd doesn't run on Windows yet. Herd is the most polished there, Flock is open source and native, and EnvKit is free and closed source.
-    - title: Deploying with Forge or Laravel Cloud - Herd
-      text: Herd deploys, syncs .env files and opens SSH sessions from the app. None of the others integrate with Laravel's hosting.
-    - title: Unusual services or full isolation - Lerd
-      text: Lerd's container store covers OpenSearch, Solr, Kafka and LocalStack, at the cost of running Podman, and a VM on macOS.
+    - title: Gratis, de código abierto, macOS y Linux - Yerd
+      text: Procesos nativos desde un solo demonio de menos de 32 MB, una app de escritorio y una CLI completa, con bases de datos, correo e Insights incluidos. Licencia MIT, sin root en el día a día.
+    - title: Windows - Herd, Flock o EnvKit
+      text: Yerd todavía no funciona en Windows. Herd es el más pulido ahí, Flock es de código abierto y nativo, y EnvKit es gratis y de código cerrado.
+    - title: Despliegues con Forge o Laravel Cloud - Herd
+      text: Herd despliega, sincroniza archivos .env y abre sesiones SSH desde la app. Ninguno de los demás se integra con el hosting de Laravel.
+    - title: Servicios poco comunes o aislamiento total - Lerd
+      text: El catálogo de contenedores de Lerd incluye OpenSearch, Solr, Kafka y LocalStack, a costa de ejecutar Podman, y una VM en macOS.
 
 faq:
   head:
-    eyebrow: QUESTIONS
-    heading: HERD ALTERNATIVES, ANSWERED.
+    eyebrow: PREGUNTAS
+    heading: ALTERNATIVAS A HERD, RESPONDIDAS.
   items:
-    - q: What is the best Laravel Herd alternative for Linux?
-      a: Herd has no Linux build. Yerd, Lerd and Flock all run on Linux. Yerd and Flock run natively with no containers; Lerd uses rootless Podman. Yerd is MIT-licensed, ships packages for Debian, Ubuntu, Arch and Fedora on x86-64 and arm64, and includes a desktop app and a full CLI.
-    - q: Is there a free alternative to Herd Pro?
-      a: Yes. Yerd, Lerd, Flock and EnvKit are all free. Yerd includes MySQL, MariaDB, PostgreSQL, MongoDB, Redis, Meilisearch, S3 storage, mail capture and Insights with no paid tier.
-    - q: Which Herd alternatives are open source?
-      a: Yerd and Lerd are MIT-licensed, and Flock is AGPL-3.0. Laravel Herd and EnvKit are closed source.
-    - q: Which alternatives avoid Docker?
-      a: Yerd, Flock, EnvKit and Herd run PHP and services as native processes. Lerd uses rootless Podman containers rather than Docker.
+    - q: ¿Cuál es la mejor alternativa a Laravel Herd para Linux?
+      a: Herd no tiene versión para Linux. Yerd, Lerd y Flock funcionan en Linux. Yerd y Flock se ejecutan de forma nativa, sin contenedores; Lerd usa Podman sin root. Yerd tiene licencia MIT, ofrece paquetes para Debian, Ubuntu, Arch y Fedora en x86-64 y arm64, e incluye una app de escritorio y una CLI completa.
+    - q: ¿Hay una alternativa gratuita a Herd Pro?
+      a: Sí. Yerd, Lerd, Flock y EnvKit son gratis. Yerd incluye MySQL, MariaDB, PostgreSQL, MongoDB, Redis, Meilisearch, almacenamiento S3, captura de correo e Insights sin ningún plan de pago.
+    - q: ¿Qué alternativas a Herd son de código abierto?
+      a: Yerd y Lerd tienen licencia MIT, y Flock es AGPL-3.0. Laravel Herd y EnvKit son de código cerrado.
+    - q: ¿Qué alternativas evitan Docker?
+      a: Yerd, Flock, EnvKit y Herd ejecutan PHP y los servicios como procesos nativos. Lerd usa contenedores de Podman sin root en lugar de Docker.
 
 others:
-  eyebrow: IN DEPTH
-  heading: READ A FULL COMPARISON.
+  eyebrow: EN DETALLE
+  heading: LEE UNA COMPARACIÓN COMPLETA.
 
 closing:
   lines:
-    - LOCAL PHP,
-    - WITHOUT THE WEIGHT.
-  sub: Free and MIT-licensed. macOS and Linux. No account, no subscription.
+    - PHP LOCAL,
+    - SIN EL PESO.
+  sub: Gratis y con licencia MIT. macOS y Linux. Sin cuenta y sin suscripción.
   actions:
     - theme: brand
-      text: Get started →
+      text: Empezar →
       link: /es/guide/getting-started
     - theme: alt
-      text: View on GitHub
+      text: Ver en GitHub
       link: https://github.com/forjedio/yerd
 ---
-<!-- i18n:seed -->

@@ -1,203 +1,202 @@
-<!-- i18n:seed -->
-# Sites
+# Sites {#sites}
 
-A **site** is a target Yerd serves on the `.test` TLD. Each one has a name, a document root, a **served web root** (auto-detected per framework), a PHP version, and an HTTPS flag. The daemon keeps a registry and resolves every request's `Host:` header to exactly one site.
+Un **site** est une cible que Yerd sert sur le TLD `.test`. Chacun a un nom, une racine de document, une **racine web servie** (détectée automatiquement selon le framework), une version de PHP et un indicateur HTTPS. Le démon tient un registre et associe l'en-tête `Host:` de chaque requête à exactement un site.
 
-You register sites two ways:
+Vous enregistrez des sites de deux façons :
 
-- **Parking** points Yerd at a *parent* directory, and every child folder becomes a site (`<folder>.test`). Good for a `~/Sites` workspace you add to often.
-- **Linking** registers *one* directory under a name you choose. Good for a project outside your parked workspace, or when the site name shouldn't match the folder name.
+- Le **parcage** fait pointer Yerd vers un répertoire *parent*, et chaque dossier enfant devient un site (`<folder>.test`). Idéal pour un espace de travail `~/Sites` auquel vous ajoutez souvent des projets.
+- La **liaison** enregistre *un seul* répertoire sous le nom de votre choix. Idéal pour un projet hors de votre espace de travail parqué, ou quand le nom du site ne doit pas correspondre au nom du dossier.
 
-Both route identically; only the registration differs.
+Les deux sont routés de la même manière ; seul l'enregistrement diffère.
 
-A [Laravel Rust](./laravel-rust) or [Laravel Go](./laravel-go) project is a site too, but it has no PHP version or
-web root: Yerd forwards its requests to the app's own server and runs that server
-for you.
+Un projet [Laravel Rust](./laravel-rust) ou [Laravel Go](./laravel-go) est aussi un site, mais il n'a ni version de PHP ni
+racine web : Yerd transmet ses requêtes au serveur propre de l'application et exécute ce serveur
+pour vous.
 
-## In the desktop app
+## Dans l'application de bureau {#in-the-desktop-app}
 
-The **Sites** page (under **Environment** in the sidebar) is the home base for managing your sites. It lists every `.test` site in grouped sections beside an inspector for the selected site, with **Park folder**, **New group** and **New site** in the toolbar. Most day-to-day site work happens here without touching the terminal.
+La page **Sites** (sous **Environnement** dans la barre latérale) est le point central de la gestion de vos sites. Elle liste tous les sites `.test` en sections groupées à côté d'un inspecteur pour le site sélectionné, avec **Parquer un dossier**, **Nouveau groupe** et **Nouveau site** dans la barre d'outils. L'essentiel du travail quotidien sur les sites se fait ici sans toucher au terminal.
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="The Sites page in the Yerd desktop app" />
+<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="La page Sites dans l'application de bureau Yerd" />
 
-- **Park folder** opens a directory picker and parks it; **New group** creates an empty [group](#site-groups); **New site** opens the [New site](#create-a-new-site) dialog.
-- An **amber strip** under the toolbar flags anything that makes sites harder to reach: web ports 80/443 busy or not forwarded (so URLs carry a port), or Yerd's local CA not trusted (browsers warn on HTTPS). Its **Run Doctor** / **Trust now** action opens Doctor (see [Diagnostics](./diagnostics)).
-- **Filter chips** across the top narrow the list: **All**, **HTTPS**, **Linked**, one chip per detected framework (Laravel, WordPress, ...), and **Not on** the default PHP, each with its count. The filter field beside them (⌘F / Ctrl+F) searches names, paths and every domain a site answers on. When nothing matches, you can **Create** a site with that name or **Clear filter**.
-- The list is **sectioned**: your [groups](#site-groups) first, then one section per parked folder (with its ungrouped sites), then **Linked** sites. Sections collapse, and a long section shows its first ten sites with a **+ N more** line. A folder section's header has **Reveal** and **Unpark…** (shown on hover).
-- Each row shows the site's domain and path, a `+N alias` count when it answers on extra domains, a lock when it's served over HTTPS, and its PHP version (amber when it differs from the default).
-- With the list focused, **↑/↓** move the selection, **Return** opens the site in your browser, **⌘E** / **Ctrl+E** opens it in your editor and **⌘T** / **Ctrl+T** in a terminal; **⌘C** / **Ctrl+C** copies its URL. In the narrow table, **Space** or **→** opens the selected site's inspector. These keys only act on a site you can see in the list.
+- **Parquer un dossier** ouvre un sélecteur de répertoire et parque le dossier choisi ; **Nouveau groupe** crée un [groupe](#site-groups) vide ; **Nouveau site** ouvre la boîte de dialogue [Nouveau site](#create-a-new-site).
+- Un **bandeau orange** sous la barre d'outils signale tout ce qui rend les sites plus difficiles à atteindre : ports web 80/443 occupés ou non redirigés (les URL portent alors un port), ou AC locale de Yerd non approuvée (les navigateurs avertissent en HTTPS). Son action **Lancer le diagnostic** / **Approuver** ouvre Diagnostic (voir [Diagnostics](./diagnostics)).
+- Des **puces de filtre** en haut restreignent la liste : **Tous**, **HTTPS**, **Liés**, une puce par framework détecté (Laravel, WordPress, ...), et **Hors** la version de PHP par défaut, chacune avec son nombre. Le champ de filtre à côté (⌘F / Ctrl+F) cherche dans les noms, les chemins et tous les domaines auxquels un site répond. Quand rien ne correspond, vous pouvez **Créer** un site portant ce nom ou **Effacer le filtre**.
+- La liste est **organisée en sections** : vos [groupes](#site-groups) d'abord, puis une section par dossier parqué (avec ses sites hors groupe), puis les sites **Liés**. Les sections se replient, et une section longue affiche ses dix premiers sites avec une ligne **+ N de plus**. L'en-tête d'une section de dossier propose **Afficher le dossier** et **Déparquer le dossier…** (visibles au survol).
+- Chaque ligne affiche le domaine et le chemin du site, un compteur `+N alias` quand il répond sur des domaines supplémentaires, un cadenas quand il est servi en HTTPS, et sa version de PHP (en orange quand elle diffère de la version par défaut).
+- Quand la liste a le focus, **↑/↓** déplacent la sélection, **Entrée** ouvre le site dans votre navigateur, **⌘E** / **Ctrl+E** l'ouvre dans votre éditeur et **⌘T** / **Ctrl+T** dans un terminal ; **⌘C** / **Ctrl+C** copie son URL. Dans le tableau étroit, **Espace** ou **→** ouvre l'inspecteur du site sélectionné. Ces touches n'agissent que sur un site visible dans la liste.
 
-In a wide window (the default size) the inspector sits beside the list. It keeps showing the site you picked even when a filter or a change (say, turning HTTPS off under the **HTTPS** chip) hides it from the list. In a narrower window the list becomes a table with **PHP**, **Node**, **Framework** and **TLS** columns, and clicking a row slides the inspector in from the right (Escape or the backdrop closes it). See [Smaller windows](./desktop-app#smaller-windows).
+Dans une fenêtre large (la taille par défaut), l'inspecteur se trouve à côté de la liste. Il continue d'afficher le site choisi même quand un filtre ou une modification (par exemple désactiver le HTTPS sous la puce **HTTPS**) le masque dans la liste. Dans une fenêtre plus étroite, la liste devient un tableau avec les colonnes **PHP**, **Node**, **Framework** et **TLS**, et cliquer sur une ligne fait glisser l'inspecteur depuis la droite (Échap ou un clic sur l'arrière-plan le ferme). Voir [Fenêtres plus petites](./desktop-app#smaller-windows).
 
-### The site inspector
+### L'inspecteur de site {#the-site-inspector}
 
-- **Open site**, a **star** (adds the site to the Overview's favourites), **Editor**, **Terminal** and **Finder** (**Files** on Linux), plus a **⋯** menu.
-- The site's **URL** with a copy button; a non-standard port is highlighted.
-- **Environment**: the **PHP version**, the site's **Node version** (see [Node](./node#per-site-versions)), **HTTPS**, **WordPress auto-login** for WordPress sites, the detected **framework** and whether the site is **parked** or **linked**. With the keyboard, the arrow keys move between the PHP or Node versions and **Space** switches to the focused one.
-- **Domains**: every domain the site answers on, tagged primary or wildcard. Each row has **Make primary** (star), **Edit** and **Remove**; **Add domain** and Edit open a small dialog, and **Reset to default** beside the heading returns the site to its apex only.
-- **Response headers**: the site's custom response headers, each with **Edit** and **Remove**; **Add header** opens a dialog.
-- **Unpark folder…** (a parked site) or **Remove site…** (a linked site) at the bottom. Unpark stops serving the whole parked folder, every site in it, not just this one; the confirmation says how many sites that is. Both ask for confirmation; your files are never deleted.
+- **Ouvrir le site**, une **étoile** (ajoute le site aux favoris de l'Aperçu), **Éditeur**, **Terminal** et **Finder** (**Fichiers** sous Linux), plus un menu **⋯**.
+- L'**URL** du site avec un bouton de copie ; un port non standard est mis en évidence.
+- **Environnement** : la **Version de PHP**, la **Version de Node** du site (voir [Node](./node#per-site-versions)), **HTTPS**, **Connexion auto WordPress** pour les sites WordPress, le **framework** détecté et si le site est **parqué** ou **lié**. Au clavier, les flèches passent d'une version de PHP ou de Node à l'autre et **Espace** bascule sur celle qui a le focus.
+- **Domaines** : chaque domaine auquel le site répond, marqué principal ou générique. Chaque ligne propose **Définir comme principal** (étoile), **Modifier** et **Supprimer** ; **Ajouter un domaine** et Modifier ouvrent une petite boîte de dialogue, et **Rétablir par défaut** à côté du titre ramène le site à son seul apex.
+- **En-têtes de réponse** : les en-têtes de réponse personnalisés du site, chacun avec **Modifier** et **Supprimer** ; **Ajouter un en-tête** ouvre une boîte de dialogue.
+- **Déparquer le dossier…** (site parqué) ou **Supprimer le site…** (site lié) en bas. Déparquer cesse de servir tout le dossier parqué, chacun de ses sites et pas seulement celui-ci ; la confirmation indique combien de sites sont concernés. Les deux demandent confirmation ; vos fichiers ne sont jamais supprimés.
 
-<ThemedImage light="/images/site-inspector-domains-light.png" dark="/images/site-inspector-domains-dark.png" alt="The site inspector scrolled to its Domains card (a primary domain, an alias, a subdomain and a wildcard) and its Response headers card" />
+<ThemedImage light="/images/site-inspector-domains-light.png" dark="/images/site-inspector-domains-dark.png" alt="L'inspecteur de site défilé jusqu'à sa carte Domaines (un domaine principal, un alias, un sous-domaine et un domaine générique) et sa carte En-têtes de réponse" />
 
-<ThemedImage light="/images/site-unpark-confirm-light.png" dark="/images/site-unpark-confirm-dark.png" alt="The Unpark ~/Sites? confirmation, saying 8 sites in the folder stop being served" />
+<ThemedImage light="/images/site-unpark-confirm-light.png" dark="/images/site-unpark-confirm-dark.png" alt="La confirmation Déparquer ~/Sites ?, indiquant que 8 sites du dossier ne seront plus servis" />
 
-The **⋯** menu has **Copy URL**, **Share publicly…**, **Change web root…** (not for WordPress), **Move to group**, **Routing rules…** (including the front-controller switch), **Editor** (a per-site editor override), **WP Admin** for WordPress sites or **Insights** (opens the Insights page on that site) for others, and **Unpark** or **Remove site…**.
+Le menu **⋯** propose **Copier l'URL**, **Partager publiquement…**, **Modifier la racine web…** (sauf pour WordPress), **Déplacer vers un groupe**, **Règles de routage…** (avec l'interrupteur du contrôleur frontal), **Éditeur** (un éditeur propre au site), **WP Admin** pour les sites WordPress ou **Insights** (ouvre la page Insights sur ce site) pour les autres, et **Déparquer** ou **Supprimer le site…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="The site inspector's ⋯ menu open, with the Move to group submenu showing No group, Client work and New group…" />
+<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="Le menu ⋯ de l'inspecteur de site ouvert, avec le sous-menu Déplacer vers un groupe affichant Aucun groupe, Projets clients et Nouveau groupe…" />
 
-For the full tour of the app, see [Features](./desktop-app#sites).
+Pour la visite complète de l'application, voir [Fonctionnalités](./desktop-app#sites).
 
-### Site groups
+### Groupes de sites {#site-groups}
 
-Sites can be organised into named groups - a GUI-only, cosmetic layer for scanning a large site list (client work, personal projects, whatever grouping makes sense to you). Groups don't affect routing, PHP, or HTTPS; the CLI has no concept of them.
+Les sites peuvent être organisés en groupes nommés : une couche purement cosmétique, propre à l'interface graphique, pour parcourir une longue liste de sites (travail client, projets personnels, tout regroupement qui a du sens pour vous). Les groupes n'affectent ni le routage, ni PHP, ni le HTTPS ; la CLI ne les connaît pas.
 
-- **Create a group and move a site into it** from the site's **⋯** menu → **Move to group** → **New group…**, then **Create & move**. **New group** in the toolbar creates an empty one.
-- **Move a site** between groups, or back out with **No group**, from the same **Move to group** menu.
-- **Reorder groups** with the up/down arrows next to a group's name (shown on hover).
-- **Rename or delete a group** from the pencil icon next to it, which opens one **Edit group** dialog: change the name and **Save**, or click **Delete group** for a second confirmation step naming the group. Deleting a group doesn't remove its sites - they go back to their folder's section (or **Linked**).
-- Groups are listed first and collapse like every section; collapsed state is remembered.
-- A site with no group, or whose group was deleted, sits in its parked folder's section, or in **Linked**.
+- **Créer un groupe et y déplacer un site** depuis le menu **⋯** du site → **Déplacer vers un groupe** → **Nouveau groupe…**, puis **Créer et déplacer**. **Nouveau groupe** dans la barre d'outils crée un groupe vide.
+- **Déplacer un site** d'un groupe à l'autre, ou le sortir avec **Aucun groupe**, depuis le même menu **Déplacer vers un groupe**.
+- **Réordonner les groupes** avec les flèches haut/bas à côté du nom d'un groupe (visibles au survol).
+- **Renommer ou supprimer un groupe** via l'icône crayon à côté, qui ouvre une boîte de dialogue **Modifier le groupe** : changez le nom et cliquez sur **Enregistrer**, ou cliquez sur **Supprimer le groupe** pour une seconde étape de confirmation qui nomme le groupe. Supprimer un groupe ne supprime pas ses sites : ils retournent dans la section de leur dossier (ou dans **Liés**).
+- Les groupes sont listés en premier et se replient comme toutes les sections ; l'état replié est mémorisé.
+- Un site sans groupe, ou dont le groupe a été supprimé, se trouve dans la section de son dossier parqué, ou dans **Liés**.
 
-Group names are unique case-insensitively (like site names) and can't be `Unallocated`, which stays reserved.
+Les noms de groupe sont uniques sans distinction de casse (comme les noms de site) et ne peuvent pas être `Unallocated`, qui reste réservé.
 
-<ThemedImage light="/images/site-new-group-light.png" dark="/images/site-new-group-dark.png" alt="The New group popover from Move to group, naming a new group Side projects with a Create & move button" />
+<ThemedImage light="/images/site-new-group-light.png" dark="/images/site-new-group-dark.png" alt="La fenêtre contextuelle Nouveau groupe ouverte depuis Déplacer vers un groupe, nommant un nouveau groupe Projets perso avec un bouton Créer et déplacer" />
 
-### Link an existing folder
+### Lier un dossier existant {#link-an-existing-folder}
 
-**New site** → **Existing folder** (or the command palette's **Link site**) opens **Link an existing folder**: choose the project folder, name the site (prefilled from the folder), and pick its PHP version and HTTPS. **Link site** registers it as a [linked](#linking-a-directory) site.
+**Nouveau site** → **Dossier existant** (ou **Lier le site** dans la palette de commandes) ouvre **Lier un dossier existant** : choisissez le dossier du projet, nommez le site (prérempli d'après le dossier), puis choisissez sa version de PHP et le HTTPS. **Lier le site** l'enregistre comme site [lié](#linking-a-directory).
 
-If the folder has a committed [`.yerd.toml`](./project-file), the dialog offers to apply it instead: the site name, PHP, HTTPS and the rest come from the file.
+Si le dossier contient un [`.yerd.toml`](./project-file) commité, la boîte de dialogue propose de l'appliquer à la place : le nom du site, PHP, HTTPS et le reste proviennent du fichier.
 
-<ThemedImage light="/images/site-link-folder-light.png" dark="/images/site-link-folder-dark.png" alt="The Link an existing folder dialog with ~/Code/storefront chosen, the site name storefront, PHP 8.4 and the HTTPS switch" />
+<ThemedImage light="/images/site-link-folder-light.png" dark="/images/site-link-folder-dark.png" alt="La boîte de dialogue Lier un dossier existant avec ~/Code/storefront choisi, le nom de site storefront, PHP 8.4 et l'interrupteur HTTPS" />
 
-## Create a new site
+## Créer un nouveau site {#create-a-new-site}
 
-Beyond registering folders you already have, the app can **scaffold a brand-new project** for you. **New site** opens one dialog in two steps, **Project** then **Options**, that runs the framework's installer under the PHP version you pick and registers the result as a `.test` site automatically.
+Au-delà de l'enregistrement de dossiers existants, l'application peut **générer un tout nouveau projet** pour vous. **Nouveau site** ouvre une boîte de dialogue en deux étapes, **Projet** puis **Options**, qui exécute l'installateur du framework avec la version de PHP choisie et enregistre automatiquement le résultat comme site `.test`.
 
-**Project** asks for:
+**Projet** demande :
 
-- **Start from** - **Laravel** (PHP, Rust or Go), **WordPress** or **Slim**, or **Another starter** (CodeIgniter, CakePHP) from a searchable list. **Existing folder** links a folder you already have instead. Switching starters keeps everything else you've typed.
-- **Project name** - the site is served at `<name>.test`; the line under it shows the URL and the folder that will be created. A name an existing site already uses (linked or parked, in any letter case) is refused.
-- **Language** - asked after the project name when **Laravel** is picked: **PHP** (the default), **Rust** for a [Laravel Rust](#laravel-rust) app or **Go** for a [Laravel Go](#laravel-go) app. Clicking the Laravel tile again keeps your choice; coming back to it from another starter picks PHP.
-- **Location** - pick the parent folder. If it's a [parked](#parking-a-directory) root the new site is served automatically; **Choose another folder…** picks any other folder, and the site is [linked](#linking-a-directory) there under the project name.
-- **PHP version** - the version the site (and the installer) runs on. Only versions the starter supports are offered. Laravel Rust and Laravel Go have no PHP picker, since the app runs its own server.
-- **HTTPS** - serve it over TLS from day one (you can toggle this later too).
+- **Partir de** : **Laravel** (PHP, Rust ou Go), **WordPress** ou **Slim**, ou **Autre modèle** (CodeIgniter, CakePHP) dans une liste avec recherche. **Dossier existant** lie plutôt un dossier que vous avez déjà. Changer de modèle conserve tout ce que vous avez déjà saisi.
+- **Nom du projet** : le site est servi à `<name>.test` ; la ligne en dessous indique l'URL et le dossier qui sera créé. Un nom déjà utilisé par un site existant (lié ou parqué, quelle que soit la casse) est refusé.
+- **Langage** : demandé après le nom du projet quand **Laravel** est choisi : **PHP** (par défaut), **Rust** pour une application [Laravel Rust](#laravel-rust) ou **Go** pour une application [Laravel Go](#laravel-go). Cliquer de nouveau sur la tuile Laravel conserve votre choix ; y revenir depuis un autre modèle sélectionne PHP.
+- **Emplacement** : choisissez le dossier parent. S'il s'agit d'une racine [parquée](#parking-a-directory), le nouveau site est servi automatiquement ; **Choisir un autre dossier…** permet de choisir n'importe quel autre dossier, et le site y est [lié](#linking-a-directory) sous le nom du projet.
+- **Version de PHP** : la version sur laquelle tourne le site (et l'installateur). Seules les versions prises en charge par le modèle sont proposées. Laravel Rust et Laravel Go n'ont pas de sélecteur de PHP, car l'application exécute son propre serveur.
+- **HTTPS** : servez-le en TLS dès le premier jour (vous pourrez aussi changer cela plus tard).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and PHP chosen under Language, the project name bookings, the ~/Sites location, PHP 8.4 and HTTPS on" />
+<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="L'étape Projet de la boîte de dialogue Nouveau site avec la tuile Laravel sélectionnée et PHP choisi sous Langage, le nom de projet bookings, l'emplacement ~/Sites, PHP 8.4 et HTTPS activé" />
 
-**Next** checks the starter's toolchain. If something is missing, a **Missing tools** step lists each tool and **Install missing tools** installs them (once, without touching your shell profile; rustup, needed for Laravel Rust, is the exception and adds `~/.cargo/bin` to it). For Laravel Go it lists Go, offering **Install Go**, or **Update Go** when Yerd's Go is older than 1.27, and **Update Laravel CLI** when the installed Laravel CLI is older than 0.5.0, then continues to **Options**. Tools you already have [installed externally](./tooling#external-tools), such as a global Composer, count.
+**Suivant** vérifie les outils requis par le modèle. S'il manque quelque chose, une étape **Outils manquants** liste chaque outil et **Installer les outils manquants** les installe (une seule fois, sans toucher à votre profil shell ; rustup, nécessaire pour Laravel Rust, fait exception et y ajoute `~/.cargo/bin`). Pour Laravel Go, elle liste Go en proposant **Installer Go**, ou **Mettre à jour Go** quand le Go de Yerd est antérieur à 1.27, et **Mettre à jour la CLI Laravel** quand la CLI Laravel installée est antérieure à 0.5.0, puis passe à **Options**. Les outils que vous avez déjà [installés en dehors de Yerd](./tooling#external-tools), comme un Composer global, sont pris en compte.
 
-**Create site** switches the dialog to a progress view: each phase ticks off with the installer's latest output under the running one, and **Hide log** / **Show log** toggles the full log. You can close the dialog, or leave the Sites page, while it runs - creation keeps going in the background, shows in the sidebar's activity indicator, and a notification announces when it finishes or fails - and reopening **New site** shows its progress. Only one site is created at a time. Likewise, closing the dialog while **Install missing tools** runs leaves the install going, and reopening shows it. When it's done, the dialog shows the URL and a summary, with **Open in editor**, **Finder** and **Open site**. If it fails, **Back** returns to Options with your choices kept.
+**Créer le site** fait passer la boîte de dialogue en vue de progression : chaque phase est cochée au fur et à mesure, avec la dernière sortie de l'installateur sous la phase en cours, et **Masquer le journal** / **Afficher le journal** affiche ou masque le journal complet. Vous pouvez fermer la boîte de dialogue, ou quitter la page Sites, pendant l'opération : la création se poursuit en arrière-plan, apparaît dans l'indicateur d'activité de la barre latérale, et une notification annonce sa fin ou son échec ; rouvrir **Nouveau site** affiche sa progression. Un seul site est créé à la fois. De même, fermer la boîte de dialogue pendant **Installer les outils manquants** laisse l'installation se poursuivre, et la rouvrir l'affiche. Une fois terminé, la boîte de dialogue affiche l'URL et un résumé, avec **Ouvrir dans l'éditeur**, **Finder** et **Ouvrir le site**. En cas d'échec, **Retour** ramène aux Options en conservant vos choix.
 
-<ThemedImage light="/images/create-laravel-3-light.png" dark="/images/create-laravel-3-dark.png" alt="The New site dialog creating storefront.test: Preflight done, Scaffolding running, and the installer's log below" />
+<ThemedImage light="/images/create-laravel-3-light.png" dark="/images/create-laravel-3-dark.png" alt="La boîte de dialogue Nouveau site en train de créer storefront.test : Vérifications terminées, Génération du projet en cours, et le journal de l'installateur en dessous" />
 
-### Laravel
+### Laravel {#laravel}
 
-::: tip Prerequisites
-Creating a Laravel site needs a PHP version between 8.3 and 8.5, **Composer**, and the **Laravel installer**, which Yerd's own Composer builds. The frontend build pulls in Node, Bun, or pnpm when it's missing. pnpm also needs Node, so choosing it installs whichever of the two is missing (a Node already on your `PATH` counts).
+::: tip Prérequis
+Créer un site Laravel nécessite une version de PHP entre 8.3 et 8.5, **Composer** et l'**Installateur Laravel**, que construit le Composer de Yerd. La compilation du frontend installe Node, Bun ou pnpm s'il manque. pnpm a aussi besoin de Node : le choisir installe celui des deux qui manque (un Node déjà présent dans votre `PATH` compte).
 :::
 
-**Options** for Laravel:
+**Options** pour Laravel :
 
-- **Starter kit** - **None** (a plain skeleton, no auth scaffolding), the official **React**, **Vue**, or **Svelte** kits (Inertia + TypeScript), **Livewire** (Blade + PHP), or **Community kit** to scaffold from any `--using <package>`.
-- **Authentication** (with a kit) - **Built-in**, **WorkOS**, or **None** (official kits only: installs the kit's blank variant with no auth scaffolding, so Team support and class components are hidden), plus **Team support**, and **Standalone Livewire class components** for Livewire.
-- **Testing** - **Pest** or **PHPUnit**.
-- **Database** - SQLite, MySQL, MariaDB, PostgreSQL, or SQL Server.
-- **Frontend dependencies** - how the frontend is installed and built, for every kit (each ships a Vite build): **npm** (the default), **Bun**, **pnpm**, or **Later** to skip it.
-- **Node version** - shown when two or more Yerd [Node releases](./node) are installed and the frontend isn't skipped: **Default** or a specific release, used for the build and saved as the new site's [Node version](./node#per-site-versions).
-- **Initialise git** and **Laravel Boost** (installs [Boost](https://laravel.com/docs) for AI-assisted coding).
+- **Kit de démarrage** : **Aucun** (un squelette simple, sans authentification), les kits officiels **React**, **Vue** ou **Svelte** (Inertia + TypeScript), **Livewire** (Blade + PHP), ou **Kit communautaire** pour générer le projet à partir de n'importe quel `--using <package>`.
+- **Authentification** (avec un kit) : **Intégrée**, **WorkOS** ou **Aucune** (kits officiels uniquement : installe la variante vierge du kit, sans authentification, si bien que Gestion des équipes et les composants de classe sont masqués), plus **Gestion des équipes**, et **Composants de classe Livewire autonomes** pour Livewire.
+- **Tests** : **Pest** ou **PHPUnit**.
+- **Base de données** : SQLite, MySQL, MariaDB, PostgreSQL ou SQL Server.
+- **Dépendances frontend** : comment le frontend est installé et compilé, pour chaque kit (chacun fournit une compilation Vite) : **npm** (par défaut), **Bun**, **pnpm**, ou **Plus tard** pour passer cette étape.
+- **Version de Node** : affiché quand au moins deux [versions de Node](./node) de Yerd sont installées et que le frontend n'est pas ignoré : **Par défaut** ou une version précise, utilisée pour la compilation et enregistrée comme [version de Node](./node#per-site-versions) du nouveau site.
+- **Initialiser git** et **Laravel Boost** (installe [Boost](https://laravel.com/docs) pour coder avec l'IA).
 
-A **What Yerd will do** strip shows the `laravel new` command your choices produce and what Yerd installs around it. The progress phases are **Preflight → Scaffolding → Registering with Yerd → Ready**.
+Un bandeau **Ce que Yerd va faire** affiche la commande `laravel new` produite par vos choix et ce que Yerd installe autour. Les phases de progression sont **Vérifications → Génération du projet → Enregistrement dans Yerd → Prêt**.
 
-<ThemedImage light="/images/create-laravel-2-light.png" dark="/images/create-laravel-2-dark.png" alt="The New Laravel site Options step with the Vue starter kit, built-in auth, Pest, SQLite, npm, the Node version picker and the What Yerd will do strip" />
+<ThemedImage light="/images/create-laravel-2-light.png" dark="/images/create-laravel-2-dark.png" alt="L'étape Options du nouveau site Laravel avec le kit de démarrage Vue, l'authentification intégrée, Pest, SQLite, npm, le sélecteur de version de Node et le bandeau Ce que Yerd va faire" />
 
-<ThemedImage light="/images/create-laravel-4-light.png" dark="/images/create-laravel-4-dark.png" alt="The finished New Laravel site dialog: storefront.test is ready, with Open in editor, Finder and Open site" />
+<ThemedImage light="/images/create-laravel-4-light.png" dark="/images/create-laravel-4-dark.png" alt="La boîte de dialogue du nouveau site Laravel terminée : storefront.test est prêt, avec Ouvrir dans l'éditeur, Finder et Ouvrir le site" />
 
-### WordPress
+### WordPress {#wordpress}
 
-::: tip Prerequisites
-Creating a WordPress site needs a PHP version and **WP-CLI**. WP-CLI must be Yerd's own build - Yerd runs it directly rather than through a `wp` on your `PATH`, so an [externally installed](./tooling#external-tools) `wp` doesn't count and your own copy is left alone. Yerd's **Composer** builds WP-CLI, so it's listed too while WP-CLI still needs installing - see [Tooling](./tooling).
+::: tip Prérequis
+Créer un site WordPress nécessite une version de PHP et **WP-CLI**. WP-CLI doit être la version de Yerd : Yerd l'exécute directement plutôt que via un `wp` de votre `PATH`, si bien qu'un `wp` [installé en dehors de Yerd](./tooling#external-tools) ne compte pas et que votre propre copie n'est pas touchée. Le **Composer** de Yerd construit WP-CLI, il est donc aussi listé tant que WP-CLI reste à installer ; voir [Outils](./tooling).
 :::
 
-Pick **WordPress** under **Start from** on the Project step; only PHP versions WordPress supports are offered.
+Choisissez **WordPress** sous **Partir de** à l'étape Projet ; seules les versions de PHP prises en charge par WordPress sont proposées.
 
-<ThemedImage light="/images/create-wordpress-1-light.png" dark="/images/create-wordpress-1-dark.png" alt="The New site dialog's Project step with WordPress selected and the project name journal" />
+<ThemedImage light="/images/create-wordpress-1-light.png" dark="/images/create-wordpress-1-dark.png" alt="L'étape Projet de la boîte de dialogue Nouveau site avec WordPress sélectionné et le nom de projet journal" />
 
-**Options** for WordPress:
+**Options** pour WordPress :
 
-- **Site title** - WordPress's own site name, set at install time.
-- **Admin username / email / password** - the first administrator account. **Generate** fills in a random password; the daemon re-validates all three server-side regardless of what the dialog sent.
-- **Core version** - a specific WordPress release compatible with the chosen PHP, or **Latest**; and the **Locale** (e.g. `en_US`, `en_GB`).
-- **Database engine** - **MySQL** or **MariaDB** (the only two WordPress core itself supports), preselecting one that's already running.
-- **Database name** and **table prefix** - the name is derived from the project name until you edit it.
+- **Titre du site** : le nom du site propre à WordPress, défini à l'installation.
+- **Identifiant admin / E-mail admin / Mot de passe admin** : le premier compte administrateur. **Générer** remplit un mot de passe aléatoire ; le démon revalide les trois côté serveur, quoi qu'ait envoyé la boîte de dialogue.
+- **Version du cœur** : une version précise de WordPress compatible avec le PHP choisi, ou **Dernière** ; et la **Langue** (par ex. `en_US`, `en_GB`).
+- **Moteur de base de données** : **MySQL** ou **MariaDB** (les deux seuls que WordPress prend en charge nativement), en présélectionnant celui qui tourne déjà.
+- **Nom de la base** et **préfixe des tables** : le nom est dérivé du nom du projet tant que vous ne le modifiez pas.
 
-Yerd provisions the database as part of creating the site, installing/starting the chosen engine first if it isn't already running - see [Services & Databases](./services). It then runs WP-CLI's `core download`/`config create`/`core install` and sets pretty permalinks. The phases are **Preflight → Provisioning database → Downloading WordPress → Configuring → Installing → Registering with Yerd → Ready**, and the Done screen adds **WP Admin** to sign in as the administrator you just created (see below).
+Yerd crée la base de données pendant la création du site, en installant/démarrant d'abord le moteur choisi s'il ne tourne pas déjà ; voir [Services et bases de données](./services). Il exécute ensuite `core download`/`config create`/`core install` de WP-CLI et active les permaliens lisibles. Les phases sont **Vérifications → Création de la base de données → Téléchargement de WordPress → Configuration → Installation → Enregistrement dans Yerd → Prêt**, et l'écran final ajoute **WP Admin** pour vous connecter en tant que l'administrateur que vous venez de créer (voir plus bas).
 
-<ThemedImage light="/images/create-wordpress-2-light.png" dark="/images/create-wordpress-2-dark.png" alt="The New WordPress site Options step: site title, admin username, email and password, core version, locale, and the MySQL database settings" />
+<ThemedImage light="/images/create-wordpress-2-light.png" dark="/images/create-wordpress-2-dark.png" alt="L'étape Options du nouveau site WordPress : titre du site, identifiant, e-mail et mot de passe admin, version du cœur, langue et réglages de la base MySQL" />
 
-<ThemedImage light="/images/create-wordpress-3-light.png" dark="/images/create-wordpress-3-dark.png" alt="The New site dialog creating journal.test, with the database provisioned, WordPress downloaded and Configuring running" />
+<ThemedImage light="/images/create-wordpress-3-light.png" dark="/images/create-wordpress-3-dark.png" alt="La boîte de dialogue Nouveau site en train de créer journal.test, avec la base de données créée, WordPress téléchargé et Configuration en cours" />
 
-<ThemedImage light="/images/create-wordpress-4-light.png" dark="/images/create-wordpress-4-dark.png" alt="The finished New WordPress site dialog: journal.test is ready, with Open in editor, Finder, WP Admin and Open site" />
+<ThemedImage light="/images/create-wordpress-4-light.png" dark="/images/create-wordpress-4-dark.png" alt="La boîte de dialogue du nouveau site WordPress terminée : journal.test est prêt, avec Ouvrir dans l'éditeur, Finder, WP Admin et Ouvrir le site" />
 
-### Laravel Rust
+### Laravel Rust {#laravel-rust}
 
-::: tip Prerequisites
-Creating a Laravel Rust site needs **rustup** with **Rust 1.99 or newer**. Yerd installs Node when it's missing and downloads the Laravel CLI on first use.
+::: tip Prérequis
+Créer un site Laravel Rust nécessite **rustup** avec **Rust 1.99 ou plus récent**. Yerd installe Node s'il manque et télécharge la CLI Laravel à la première utilisation.
 :::
 
-Pick **Laravel** under **Start from**, type the **Project name**, then pick **Rust** under **Language**. The Project step drops the PHP picker, since the app runs its own server, and the name must start with a letter and use only letters, digits and `-`.
+Choisissez **Laravel** sous **Partir de**, saisissez le **Nom du projet**, puis choisissez **Rust** sous **Langage**. L'étape Projet retire le sélecteur de PHP, car l'application exécute son propre serveur, et le nom doit commencer par une lettre et ne contenir que des lettres, des chiffres et `-`.
 
-<ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Rust chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+<ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="L'étape Projet de la boîte de dialogue Nouveau site avec la tuile Laravel sélectionnée et Rust choisi sous Langage, le nom de projet orders, l'emplacement ~/Sites, HTTPS activé et aucun sélecteur de version de PHP" />
 
-**Options** for Laravel Rust is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**, the last two using Yerd's service and a database named after the site. The phases are **Preflight → Provisioning database** (PostgreSQL and MySQL only) **→ Scaffolding → Configuring → Migrating → Registering with Yerd → Ready**. The full walkthrough, with what each step does, is in [Create a new Laravel Rust site](./laravel-rust#create-a-new-laravel-rust-site).
+Les **Options** de Laravel Rust se résument à la **Base de données** : **SQLite** (par défaut), **PostgreSQL** ou **MySQL**, ces deux dernières utilisant le service de Yerd et une base nommée d'après le site. Les phases sont **Vérifications → Création de la base de données** (PostgreSQL et MySQL uniquement) **→ Génération du projet → Configuration → Migrations → Enregistrement dans Yerd → Prêt**. Le guide complet, avec le détail de chaque étape, se trouve dans [Créer un nouveau site Laravel Rust](./laravel-rust#create-a-new-laravel-rust-site).
 
-### Laravel Go
+### Laravel Go {#laravel-go}
 
-::: tip Prerequisites
-Creating a Laravel Go site needs **Go 1.27 or newer** and, once one is installed, a **Laravel CLI** of 0.5.0 or newer. Yerd installs Node when it's missing and downloads the latest Laravel CLI on first use.
+::: tip Prérequis
+Créer un site Laravel Go nécessite **Go 1.27 ou plus récent** et, une fois Go installé, une **CLI Laravel** en version 0.5.0 ou plus récente. Yerd installe Node s'il manque et télécharge la dernière CLI Laravel à la première utilisation.
 :::
 
-Pick **Laravel** under **Start from**, type the **Project name**, then pick **Go** under **Language**. As for Laravel Rust, there is no PHP picker, and the name must start with a letter and use only letters, digits and `-`. **Options** is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**. The full walkthrough is in [Create a new Laravel Go site](./laravel-go#create-a-new-laravel-go-site).
+Choisissez **Laravel** sous **Partir de**, saisissez le **Nom du projet**, puis choisissez **Go** sous **Langage**. Comme pour Laravel Rust, il n'y a pas de sélecteur de PHP, et le nom doit commencer par une lettre et ne contenir que des lettres, des chiffres et `-`. Les **Options** se résument à la **Base de données** : **SQLite** (par défaut), **PostgreSQL** ou **MySQL**. Le guide complet se trouve dans [Créer un nouveau site Laravel Go](./laravel-go#create-a-new-laravel-go-site).
 
-<ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Go chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+<ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="L'étape Projet de la boîte de dialogue Nouveau site avec la tuile Laravel sélectionnée et Go choisi sous Langage, le nom de projet orders, l'emplacement ~/Sites, HTTPS activé et aucun sélecteur de version de PHP" />
 
-### CodeIgniter, CakePHP and Slim
+### CodeIgniter, CakePHP et Slim {#codeigniter-cakephp-and-slim}
 
-These are scaffolded from the framework's official Composer template with `composer create-project`; there are no options beyond Project.
+Ces projets sont générés à partir du modèle Composer officiel du framework avec `composer create-project` ; il n'y a pas d'options au-delà de l'étape Projet.
 
-| Framework | Template | PHP |
+| Framework | Modèle | PHP |
 |---|---|---|
 | CodeIgniter 4 | `codeigniter4/appstarter` | 8.1+ |
 | CakePHP | `cakephp/app` | 8.1+ |
 | Slim 4 | `slim/skeleton` | 7.4+ |
 
-::: tip Prerequisites
-These need a PHP version the framework supports and **Composer**. An [externally installed](./tooling#external-tools) Composer works too.
+::: tip Prérequis
+Ils nécessitent une version de PHP prise en charge par le framework et **Composer**. Un Composer [installé en dehors de Yerd](./tooling#external-tools) fonctionne aussi.
 :::
 
-The web root is detected automatically: `public/` for CodeIgniter and Slim, `webroot/` for CakePHP. A new CodeIgniter site also gets a `.env` created from its `env` template, with `CI_ENVIRONMENT = development` and `app.baseURL` set to the site's URL, so errors show while you work. Yerd keeps an active `app.baseURL` in step when you later toggle HTTPS or change the site's primary domain. A commented-out one is left alone. No database is created. Configure one in the project as usual - see [Services & Databases](./services).
+La racine web est détectée automatiquement : `public/` pour CodeIgniter et Slim, `webroot/` pour CakePHP. Un nouveau site CodeIgniter reçoit aussi un `.env` créé à partir de son modèle `env`, avec `CI_ENVIRONMENT = development` et `app.baseURL` réglé sur l'URL du site, pour que les erreurs s'affichent pendant que vous travaillez. Yerd maintient à jour un `app.baseURL` actif quand vous changez ensuite le HTTPS ou le domaine principal du site. Une ligne commentée n'est pas touchée. Aucune base de données n'est créée. Configurez-en une dans le projet comme d'habitude ; voir [Services et bases de données](./services).
 
-## WordPress one-click admin login
+## Connexion admin WordPress en un clic {#wordpress-one-click-admin-login}
 
-A WordPress site created through **New site** has **one-click admin login** turned on by default: opening **WP Admin** signs you in as the site's administrator instead of showing WordPress's own login screen. Existing or parked WordPress sites can opt in the same way.
+Un site WordPress créé via **Nouveau site** a la **connexion admin en un clic** activée par défaut : ouvrir **WP Admin** vous connecte en tant qu'administrateur du site au lieu d'afficher l'écran de connexion de WordPress. Les sites WordPress existants ou parqués peuvent l'activer de la même façon.
 
-- A WordPress site's inspector has **WP Admin** in its **⋯** menu, which opens the site's `/wp-admin/` pre-authenticated when one-click login is on.
-- Turn it on or off, and choose **who** to sign in as, from the inspector's **Environment** card: the **WordPress auto-login** switch and a **Sign in as** picker (defaults to the earliest-created administrator). If the admin list can't be read (for example, the site's database is stopped), the card says so with a **Retry** link and leaves your setting as it is.
+- L'inspecteur d'un site WordPress propose **WP Admin** dans son menu **⋯**, qui ouvre le `/wp-admin/` du site déjà authentifié quand la connexion en un clic est activée.
+- Activez-la ou désactivez-la, et choisissez **sous quel compte** vous connecter, depuis la carte **Environnement** de l'inspecteur : l'interrupteur **Connexion auto WordPress** et un sélecteur **Se connecter en tant que** (par défaut, le premier administrateur créé). Si la liste des administrateurs ne peut pas être lue (par exemple, la base de données du site est arrêtée), la carte le signale avec un lien **Réessayer** et laisse votre réglage tel quel.
 
-<ThemedImage light="/images/site-wordpress-light.png" dark="/images/site-wordpress-dark.png" alt="The inspector for blog.test, a WordPress site, with the WordPress auto-login switch on and Sign in as set to Alex Morgan" />
+<ThemedImage light="/images/site-wordpress-light.png" dark="/images/site-wordpress-dark.png" alt="L'inspecteur de blog.test, un site WordPress, avec l'interrupteur Connexion auto WordPress activé et Se connecter en tant que réglé sur Alex Morgan" />
 
-::: info How it works
-Opening **WP Admin** mints a short-lived, single-use login token and appends it to the `/wp-admin/` URL. The proxy recognises and consumes the token on the first request, signing you in before redirecting - it's never valid a second time, and it does nothing outside that one request. If the resolver is off ([Localhost Access](./localhost-access)) or minting fails for any reason, **WP Admin** falls back to WordPress's ordinary login screen instead.
+::: info Fonctionnement
+Ouvrir **WP Admin** génère un jeton de connexion à usage unique et de courte durée, et l'ajoute à l'URL `/wp-admin/`. Le proxy reconnaît et consomme le jeton à la première requête, vous connecte puis redirige : il n'est jamais valide une seconde fois, et il n'a aucun effet en dehors de cette requête. Si le résolveur est désactivé ([Accès localhost](./localhost-access)) ou si la génération échoue pour une raison quelconque, **WP Admin** se rabat sur l'écran de connexion ordinaire de WordPress.
 :::
 
-## From the command line
+## Depuis la ligne de commande {#from-the-command-line}
 
-Everything the Sites page does maps to a `yerd` command. These are the same operations against the same daemon, so anything you do here shows up in the app immediately.
+Tout ce que fait la page Sites correspond à une commande `yerd`. Ce sont les mêmes opérations sur le même démon : tout ce que vous faites ici apparaît immédiatement dans l'application.
 
-### Parking a directory
+### Parquer un répertoire {#parking-a-directory}
 
-`yerd park <dir>` registers a directory as a **parked root**. Each immediate child directory becomes a site named after the folder:
+`yerd park <dir>` enregistre un répertoire comme **racine parquée**. Chaque sous-répertoire direct devient un site nommé d'après le dossier :
 
 ```sh
 yerd park ~/Sites
@@ -208,46 +207,46 @@ yerd park ~/Sites
 #   ~/Sites/example.mysite.com   ->  http://example-mysite.test
 ```
 
-Add a folder and its site is live; delete it and the site disappears. The child folder is the document root.
+Ajoutez un dossier et son site est en ligne ; supprimez-le et le site disparaît. Le dossier enfant est la racine de document.
 
-A folder named after a domain drops its public suffix: `.com`, `.co.uk`, `.app`, `.github.io` and every other suffix on the [Public Suffix List](https://publicsuffix.org/) (including hosting suffixes such as `.us.com` or `.netlify.app`). Any dots left over, and other characters a site name can't hold, become `-`. A folder with no known suffix keeps its usual name (`foo.local` is `foo-local.test`), and so does a folder that is nothing but a suffix (`com`).
+Un dossier nommé d'après un domaine perd son suffixe public : `.com`, `.co.uk`, `.app`, `.github.io` et tous les autres suffixes de la [Public Suffix List](https://publicsuffix.org/) (y compris les suffixes d'hébergement comme `.us.com` ou `.netlify.app`). Les points restants, et les autres caractères qu'un nom de site ne peut pas contenir, deviennent `-`. Un dossier sans suffixe connu garde son nom habituel (`foo.local` devient `foo-local.test`), de même qu'un dossier qui n'est qu'un suffixe (`com`).
 
-If the shorter name is already taken, by another folder, a [linked](#linking-a-directory) site, a [proxy](./proxies) or a domain you added to another site, the folder keeps its full name instead. When two or more folders would shorten to the same name, none of them gets it: with both `laravel.com` and `laravel.org` parked, they are `laravel-com.test` and `laravel-org.test`, and the short name comes back once only one is left. Once a folder is served under its shorter name, Yerd remembers that it holds it, so adding a folder later never takes the name away: a new `laravel.app` next to an existing `laravel.com` (served as `laravel.test`) becomes `laravel-app.test`, and a new plain `laravel` folder is hidden (the daemon log says which folder holds the name). Remove or rename the folder that holds the name to release it.
+Si le nom raccourci est déjà pris, par un autre dossier, un site [lié](#linking-a-directory), un [proxy](./proxies) ou un domaine que vous avez ajouté à un autre site, le dossier garde son nom complet. Quand plusieurs dossiers se raccourciraient en un même nom, aucun ne l'obtient : avec `laravel.com` et `laravel.org` tous deux parqués, ils deviennent `laravel-com.test` et `laravel-org.test`, et le nom court revient dès qu'il n'en reste qu'un. Une fois qu'un dossier est servi sous son nom raccourci, Yerd retient qu'il le détient, si bien qu'un dossier ajouté plus tard ne le lui prend jamais : un nouveau `laravel.app` à côté d'un `laravel.com` existant (servi en `laravel.test`) devient `laravel-app.test`, et un nouveau dossier `laravel` tout court est masqué (le journal du démon indique quel dossier détient le nom). Supprimez ou renommez le dossier qui détient le nom pour le libérer.
 
-::: info Upgrading from an earlier version
-Parked sites in domain-named folders change name the first time the new version starts (`laravel-com.test` becomes `laravel.test`). Yerd moves their favourite star, group, sharing hostname and password, per-site services and domain settings to the new name, and points a WordPress site's address and a CodeIgniter `app.baseURL` at the new URL once its services are running. Update bookmarks and any other URL your app stores, such as Laravel's `APP_URL`. A [proxy](./proxies) that a folder like this used to hide (a `laravel-com` proxy next to a `laravel.com` folder) starts being served once the folder takes its shorter name.
+::: info Mise à niveau depuis une version antérieure
+Les sites parqués dans des dossiers nommés d'après un domaine changent de nom au premier démarrage de la nouvelle version (`laravel-com.test` devient `laravel.test`). Yerd reporte sur le nouveau nom leur étoile de favori, leur groupe, leur nom d'hôte et mot de passe de partage, leurs services par site et leurs réglages de domaines, et fait pointer l'adresse d'un site WordPress et l'`app.baseURL` d'un CodeIgniter vers la nouvelle URL dès que leurs services tournent. Mettez à jour vos favoris et toute autre URL stockée par votre application, comme l'`APP_URL` de Laravel. Un [proxy](./proxies) qu'un tel dossier masquait (un proxy `laravel-com` à côté d'un dossier `laravel.com`) commence à être servi dès que le dossier prend son nom raccourci.
 :::
 
-::: tip
-You can park multiple roots. They all contribute children to one flat namespace of `.test` names.
+::: tip Astuce
+Vous pouvez parquer plusieurs racines. Elles alimentent toutes un même espace de noms `.test` à plat.
 :::
 
-To stop serving a parked root, un-park it. This removes only the parked root, not any linked sites:
+Pour cesser de servir une racine parquée, déparquez-la. Cela ne supprime que la racine parquée, pas les sites liés :
 
 ```sh
 yerd unpark ~/Sites
 ```
 
-Un-parking matches the stored path exactly. List the parked roots first if you're unsure what was registered:
+Le déparcage compare exactement le chemin enregistré. Listez d'abord les racines parquées si vous ne savez plus ce qui a été enregistré :
 
 ```sh
 yerd list parked
 ```
 
-::: info
-`yerd list parked` shows every parked root, including empty ones. An empty root produces no sites, so it won't appear in `yerd sites`, but it's still parked.
+::: info Info
+`yerd list parked` affiche toutes les racines parquées, y compris les vides. Une racine vide ne produit aucun site et n'apparaît donc pas dans `yerd sites`, mais elle reste parquée.
 :::
 
-### Linking a directory
+### Lier un répertoire {#linking-a-directory}
 
-`yerd link <name> <dir>` registers a single directory as a named site. The name becomes `<name>.test`; the directory is its document root:
+`yerd link <name> <dir>` enregistre un seul répertoire comme site nommé. Le nom devient `<name>.test` ; le répertoire est sa racine de document :
 
 ```sh
 yerd link my-app ~/code/my-app
 #   ->  http://my-app.test
 ```
 
-Name and directory are both optional shorthand for the current directory:
+Le nom et le répertoire sont tous deux facultatifs, avec le répertoire courant comme valeur implicite :
 
 ```sh
 cd ~/code/my-app
@@ -257,43 +256,43 @@ yerd link my-app       # same, with an explicit name
 yerd link ../other-app # links a relative path, named "other-app" after its folder
 ```
 
-A folder-derived name follows the same rule as parking, so `~/code/laravel.com` links as
-`laravel`. A single positional argument is treated as a directory (and the name derived from its
-folder) when it contains a path separator or is `.`/`..`; otherwise it's treated as a
-bare name and the current directory is linked. Web-root detection (`public/` for
-Laravel, etc. - see [Web root](#web-root-the-served-directory)) runs automatically the
-first time a site is linked, so a Laravel app's `SERVED` directory is usually already
-correct with no extra `yerd root` step.
+Un nom dérivé du dossier suit la même règle que le parcage : `~/code/laravel.com` est donc lié sous
+`laravel`. Un argument positionnel unique est traité comme un répertoire (et le nom dérivé de son
+dossier) quand il contient un séparateur de chemin ou vaut `.`/`..` ; sinon il est traité comme un
+simple nom et c'est le répertoire courant qui est lié. La détection de la racine web (`public/` pour
+Laravel, etc. ; voir [Racine web](#web-root-the-served-directory)) s'exécute automatiquement la
+première fois qu'un site est lié : le répertoire `SERVED` d'une application Laravel est donc généralement déjà
+correct, sans étape `yerd root` supplémentaire.
 
-To remove it, unlink by name:
+Pour le retirer, déliez-le par son nom :
 
 ```sh
 yerd unlink my-app
 ```
 
-For a project with a committed [`.yerd.toml`](./project-file), run
-[`yerd init`](../reference/cli/init) instead: it links the folder and applies the
-PHP version, HTTPS, domains and services the file declares.
+Pour un projet avec un [`.yerd.toml`](./project-file) commité, lancez plutôt
+[`yerd init`](../reference/cli/init) : il lie le dossier et applique la version
+de PHP, le HTTPS, les domaines et les services déclarés dans le fichier.
 
-### Site name rules
+### Règles de nommage des sites {#site-name-rules}
 
-A site name is a single DNS label, validated and lowercased before it reaches the daemon (a bad name fails as a usage error, no connection made):
+Un nom de site est un libellé DNS unique, validé et mis en minuscules avant d'atteindre le démon (un nom invalide échoue en erreur d'utilisation, sans connexion) :
 
-- ASCII letters, digits, and hyphen only (`[a-z0-9-]`).
-- No dots; a name is one label, not a domain.
-- No leading or trailing hyphen.
-- 1-63 characters.
-- Case-insensitive: `My-App` is stored and served as `my-app`.
+- Lettres ASCII, chiffres et trait d'union uniquement (`[a-z0-9-]`).
+- Pas de points ; un nom est un libellé, pas un domaine.
+- Pas de trait d'union au début ni à la fin.
+- 1 à 63 caractères.
+- Insensible à la casse : `My-App` est enregistré et servi en tant que `my-app`.
 
-Valid: `my-app`, `api2`, `wp-site`. Invalid: `my.app`, `my_app`, `-app`, `app-`.
+Valides : `my-app`, `api2`, `wp-site`. Invalides : `my.app`, `my_app`, `-app`, `app-`.
 
-::: warning
-Names are unique. Since they're lowercased first, `Foo` and `foo` collide, so the second registration is a duplicate.
+::: warning Attention
+Les noms sont uniques. Comme ils sont d'abord mis en minuscules, `Foo` et `foo` entrent en collision : le second enregistrement est un doublon.
 :::
 
-### Listing your sites
+### Lister vos sites {#listing-your-sites}
 
-`yerd sites` lists every site (parked and linked) with its kind, PHP version, secure flag, served subdirectory, and document root:
+`yerd sites` liste tous les sites (parqués et liés) avec leur type, leur version de PHP, leur indicateur de sécurité, leur sous-répertoire servi et leur racine de document :
 
 ```sh
 yerd sites
@@ -306,38 +305,38 @@ my-app   linked   8.3   true     /        /Users/you/code/my-app
 shop     parked   8.5   false    public   /Users/you/Sites/shop
 ```
 
-The `SERVED` column is the web root relative to the document root; `/` means the project root itself is served.
+La colonne `SERVED` est la racine web relative à la racine de document ; `/` signifie que la racine du projet elle-même est servie.
 
-Sites print in name order; an empty registry prints `no sites`. Add `--json` for machine-readable output:
+Les sites sont affichés par ordre de nom ; un registre vide affiche `no sites`. Ajoutez `--json` pour une sortie exploitable par une machine :
 
 ```sh
 yerd sites --json
 ```
 
-### Command reference
+### Référence des commandes {#command-reference}
 
-| Command | What it does |
+| Commande | Rôle |
 |---|---|
-| `yerd park <dir>` | Park a directory; each child folder is served at `<name>.test`. |
-| `yerd unpark <dir>` | Un-park a directory. Linked sites are untouched. |
-| `yerd link [name] [dir]` | Serve a directory as a named site; both args are optional shorthand for the current directory. |
-| `yerd unlink <name>` | Remove a site by name. |
-| `yerd sites` | List every site (name, kind, PHP, secure, served path, doc-root). |
-| `yerd list parked` | List parked roots, including empty ones. |
-| `yerd secure <name>` / `yerd unsecure <name>` | Turn HTTPS on / off for a site. |
-| `yerd root <name> <path>` | Set the served directory (web root) for a site. |
-| `yerd root <name> --auto` | Reset a site to automatic web-root detection. |
-| `yerd domain <list\|add\|remove\|primary\|reset>` | Manage a site's domains (primary, aliases, subdomains, wildcards). See [Domains](../reference/cli/domains). |
+| `yerd park <dir>` | Parque un répertoire ; chaque dossier enfant est servi à `<name>.test`. |
+| `yerd unpark <dir>` | Déparque un répertoire. Les sites liés ne sont pas touchés. |
+| `yerd link [name] [dir]` | Sert un répertoire comme site nommé ; les deux arguments sont facultatifs et valent par défaut le répertoire courant. |
+| `yerd unlink <name>` | Supprime un site par son nom. |
+| `yerd sites` | Liste tous les sites (nom, type, PHP, sécurité, chemin servi, racine de document). |
+| `yerd list parked` | Liste les racines parquées, y compris les vides. |
+| `yerd secure <name>` / `yerd unsecure <name>` | Active / désactive le HTTPS pour un site. |
+| `yerd root <name> <path>` | Définit le répertoire servi (racine web) d'un site. |
+| `yerd root <name> --auto` | Rétablit la détection automatique de la racine web pour un site. |
+| `yerd domain <list\|add\|remove\|primary\|reset>` | Gère les domaines d'un site (principal, alias, sous-domaines, domaines génériques). Voir [Domaines](../reference/cli/domains). |
 
-For per-site PHP, see [PHP Versions](./php-versions). For the full command surface, see the [CLI Reference](../reference/cli/sites).
+Pour le PHP par site, voir [Versions de PHP](./php-versions). Pour l'ensemble des commandes, voir la [référence CLI](../reference/cli/sites).
 
-## How routing works
+## Fonctionnement du routage {#how-routing-works}
 
-Yerd normalises the `Host:` header and resolves it to a site using the rules below.
+Yerd normalise l'en-tête `Host:` et l'associe à un site selon les règles ci-dessous.
 
-### The `.test` TLD
+### Le TLD `.test` {#the-test-tld}
 
-By default Yerd serves on `.test`, a reserved TLD that's safe for local development. A host only resolves if it ends in the configured TLD:
+Par défaut, Yerd sert sur `.test`, un TLD réservé et sans risque pour le développement local. Un hôte n'est résolu que s'il se termine par le TLD configuré :
 
 ```
 blog.test        ->  site "blog"
@@ -345,25 +344,25 @@ blog.example     ->  no match (wrong TLD)
 blog.notthetest  ->  no match (suffix collision doesn't count)
 ```
 
-The bare TLD (`test`, or `test.`) has no site label and never resolves.
+Le TLD seul (`test`, ou `test.`) n'a pas de libellé de site et n'est jamais résolu.
 
-::: info
-The TLD is configurable (for example `dev.local`); the default is `.test`, and `yerd status` shows the active one. See [DNS &amp; .test Domains](./dns) for how `*.test` requests reach the daemon.
+::: info Info
+Le TLD est configurable (par exemple `dev.local`) ; la valeur par défaut est `.test`, et `yerd status` affiche celui qui est actif. Voir [DNS et domaines .test](./dns) pour savoir comment les requêtes `*.test` atteignent le démon.
 :::
 
-### Host cleanup
+### Nettoyage de l'hôte {#host-cleanup}
 
-Matching is case-insensitive and tolerant of cosmetic bits clients send. Before matching, Yerd:
+La correspondance est insensible à la casse et tolère les détails cosmétiques envoyés par les clients. Avant la correspondance, Yerd :
 
-- Lowercases the host (`FOO.TEST` matches `foo`).
-- Strips a port (`foo.test:8443` becomes `foo.test`; a trailing `:` is fine).
-- Strips one trailing FQDN dot (`foo.test.` becomes `foo.test`).
+- Met l'hôte en minuscules (`FOO.TEST` correspond à `foo`).
+- Retire un port (`foo.test:8443` devient `foo.test` ; un `:` final est accepté).
+- Retire un point final de FQDN (`foo.test.` devient `foo.test`).
 
-Hosts that can't be a `.test` name never match: IPv6 literals (`[::1]`), non-ASCII (`föö.test`), an empty host, a leading dot, or a malformed port (`foo.test:abc`).
+Les hôtes qui ne peuvent pas être un nom `.test` ne correspondent jamais : littéraux IPv6 (`[::1]`), caractères non ASCII (`föö.test`), hôte vide, point initial ou port mal formé (`foo.test:abc`).
 
-### Domains, subdomains, and wildcards
+### Domaines, sous-domaines et domaines génériques {#domains-subdomains-and-wildcards}
 
-By default a site answers for **exactly one** host: its apex `<name>.test`. A site can hold more than one domain, and can answer subdomains and wildcards, but each is **explicit** - you register it with [`yerd domain`](../reference/cli/domains). After confirming the host ends in `.test`, Yerd resolves it with one exact lookup, then one single-label wildcard lookup:
+Par défaut, un site répond pour **un seul** hôte : son apex `<name>.test`. Un site peut porter plusieurs domaines et répondre à des sous-domaines et des domaines génériques, mais chacun est **explicite** : vous l'enregistrez avec [`yerd domain`](../reference/cli/domains). Après avoir vérifié que l'hôte se termine par `.test`, Yerd le résout avec une recherche exacte, puis une recherche générique sur un seul libellé :
 
 ```text
 foo.test          ->  foo            (exact apex)
@@ -373,11 +372,11 @@ api.foo.test      ->  foo            (once `*.foo.test` is added to foo)
 x.api.foo.test    ->  no match       (a wildcard matches one label; needs `*.api.foo.test`)
 ```
 
-**This changed in v2.** Earlier builds made every subdomain fall through to its parent site implicitly. That catch-all is gone: `api.foo.test` is a 404 until you register it. Re-enable the old behavior for a site with `yerd domain add foo '*.foo.test'`. The upside is that `foo.test` and `*.foo.test` can now be **two different sites**.
+**Ceci a changé en v2.** Les versions antérieures renvoyaient implicitement chaque sous-domaine vers son site parent. Ce comportement fourre-tout a disparu : `api.foo.test` renvoie une 404 tant que vous ne l'enregistrez pas. Rétablissez l'ancien comportement pour un site avec `yerd domain add foo '*.foo.test'`. L'avantage est que `foo.test` et `*.foo.test` peuvent désormais être **deux sites différents**.
 
-**Exact beats wildcard.** The exact lookup runs first, so a registered `api.foo.test` (exact) wins over a `*.foo.test` wildcard on another site. A wildcard is never a site's primary (canonical) domain - only exact domains can be primary.
+**L'exact l'emporte sur le générique.** La recherche exacte s'exécute en premier : un `api.foo.test` enregistré (exact) l'emporte donc sur un domaine générique `*.foo.test` d'un autre site. Un domaine générique n'est jamais le domaine principal (canonique) d'un site : seuls les domaines exacts peuvent être principaux.
 
-Manage a site's domains from the CLI:
+Gérez les domaines d'un site depuis la CLI :
 
 ```sh
 yerd domain list blog                  # show blog's domains, primary marked
@@ -388,60 +387,60 @@ yerd domain remove blog blog.test      # drop a domain (a site keeps >=1 exact)
 yerd domain reset blog                 # back to the default apex only
 ```
 
-For a WordPress site, changing the primary domain also rewrites its `siteurl`/`home`. In the desktop app the same lives in the site inspector's **Domains** card, where **Add domain** and each row's **Edit** open this dialog:
+Pour un site WordPress, changer le domaine principal réécrit aussi ses `siteurl`/`home`. Dans l'application de bureau, la même chose se trouve dans la carte **Domaines** de l'inspecteur de site, où **Ajouter un domaine** et le bouton **Modifier** de chaque ligne ouvrent cette boîte de dialogue :
 
-<ThemedImage light="/images/site-domain-dialog-light.png" dark="/images/site-domain-dialog-dark.png" alt="The Add domain dialog with api.acme-shop.test typed in" />
+<ThemedImage light="/images/site-domain-dialog-light.png" dark="/images/site-domain-dialog-dark.png" alt="La boîte de dialogue Ajouter un domaine avec api.acme-shop.test saisi" />
 
-See the [domains reference](../reference/cli/domains) for the full command surface and rules.
+Consultez la [référence des domaines](../reference/cli/domains) pour l'ensemble des commandes et des règles.
 
-### Document roots and the served web root
+### Racines de document et racine web servie {#document-roots-and-the-served-web-root}
 
-The **document root** is the project directory a site maps to: the child folder for a parked site, or the path you passed to `yerd link`. It's shown in `yerd sites`.
+La **racine de document** est le répertoire de projet auquel un site est associé : le dossier enfant pour un site parqué, ou le chemin passé à `yerd link`. Elle est affichée dans `yerd sites`.
 
-The directory actually served to the browser is the document root's **web root** - which, for most modern frameworks, is a subdirectory rather than the project root itself. Yerd detects this automatically (see [Web root](#web-root-the-served-directory) below), so a Laravel app parked at `~/Sites/blog` is served from `~/Sites/blog/public` without any configuration.
+Le répertoire réellement servi au navigateur est la **racine web** de la racine de document, qui, pour la plupart des frameworks modernes, est un sous-répertoire plutôt que la racine du projet elle-même. Yerd la détecte automatiquement (voir [Racine web](#web-root-the-served-directory) plus bas) : une application Laravel parquée dans `~/Sites/blog` est ainsi servie depuis `~/Sites/blog/public` sans aucune configuration.
 
-### The secure (HTTPS) flag
+### L'indicateur de sécurité (HTTPS) {#the-secure-https-flag}
 
-Sites start insecure (HTTP only). Securing one serves it over HTTPS with a certificate from Yerd's local CA:
+Les sites démarrent non sécurisés (HTTP uniquement). Sécuriser un site le sert en HTTPS avec un certificat de l'AC locale de Yerd :
 
 ```sh
 yerd secure my-app      # serve over HTTPS
 yerd unsecure my-app    # back to HTTP only
 ```
 
-::: tip
-`yerd secure` promotes a parked site to a tracked (linked) entry so the flag has somewhere to live, then flips it. See [HTTPS &amp; Certificates](./https) for how the CA and per-site certificates work.
+::: tip Astuce
+`yerd secure` promeut un site parqué en entrée suivie (liée) pour que l'indicateur ait un endroit où être stocké, puis l'active. Voir [HTTPS et certificats](./https) pour le fonctionnement de l'AC et des certificats par site.
 :::
 
-## Web root (the served directory)
+## Racine web (le répertoire servi) {#web-root-the-served-directory}
 
-Most PHP frameworks don't serve from the project root - they put a front controller in a subdirectory and keep application code out of the document root. Yerd detects the right directory automatically and serves it, so you don't hand-configure a web server:
+La plupart des frameworks PHP ne servent pas depuis la racine du projet : ils placent un contrôleur frontal dans un sous-répertoire et gardent le code de l'application hors de la racine de document. Yerd détecte automatiquement le bon répertoire et le sert, pour que vous n'ayez pas à configurer un serveur web à la main :
 
-| Framework | Served from |
+| Framework | Servi depuis |
 |---|---|
 | Laravel, Symfony (4+), CodeIgniter 4 | `public/` |
 | CakePHP | `webroot/` |
 | Drupal (Composer), Yii2 | `web/` |
 | Magento 2 | `pub/` |
-| WordPress, plain PHP | the project root |
+| WordPress, PHP simple | la racine du projet |
 
-Detection runs in the daemon when a site is registered and whenever its project changes - it reads `composer.json`, looks for framework marker files (`artisan`, `wp-config.php`, `bin/console`, …), and probes for a front controller (`index.php`) in the conventional subdirectories. A site with nothing to detect yet (an empty folder) serves the project root for now, and Yerd watches it so that **cloning a project into a parked folder makes it serve from the right directory within a second or so - no restart, no refresh**.
+La détection s'exécute dans le démon quand un site est enregistré et chaque fois que son projet change : elle lit `composer.json`, cherche les fichiers marqueurs des frameworks (`artisan`, `wp-config.php`, `bin/console`, …) et cherche un contrôleur frontal (`index.php`) dans les sous-répertoires conventionnels. Un site où il n'y a encore rien à détecter (un dossier vide) sert pour l'instant la racine du projet, et Yerd le surveille : **cloner un projet dans un dossier parqué le fait servir depuis le bon répertoire en une seconde environ, sans redémarrage ni actualisation**.
 
-The served path shows up in `yerd sites` (the `SERVED` column, `/` meaning the project root itself).
+Le chemin servi apparaît dans `yerd sites` (la colonne `SERVED`, `/` désignant la racine du projet elle-même).
 
-::: info Static files are served directly
-A request that resolves to a real file under the served root (a stylesheet, image, `favicon.ico`, compiled JS, …) is returned straight from disk by the proxy, with a guessed `Content-Type` - it never touches PHP. A directory request (including the site root) falls back to `index.html` or `index.htm` from that directory when there's no `index.php` there, so a plain static site (no PHP at all) works with no extra configuration. Everything else is handed to the framework's front controller (`index.php`). PHP source files are never served as static bytes. A symlink is allowed to point anywhere inside the site's project directory - so Laravel's `public/storage -> ../storage/app/public` link works with no extra setup - but a symlink that escapes the project directory entirely is refused with an explicit `403 Forbidden` naming the requested path, rather than being silently handed to PHP.
+::: info Les fichiers statiques sont servis directement
+Une requête qui correspond à un vrai fichier sous la racine servie (une feuille de style, une image, `favicon.ico`, du JS compilé, …) est renvoyée directement depuis le disque par le proxy, avec un `Content-Type` déduit : elle ne passe jamais par PHP. Une requête de répertoire (y compris la racine du site) se rabat sur `index.html` ou `index.htm` de ce répertoire quand il n'y a pas d'`index.php`, si bien qu'un site purement statique (sans aucun PHP) fonctionne sans configuration supplémentaire. Tout le reste est confié au contrôleur frontal du framework (`index.php`). Les fichiers source PHP ne sont jamais servis comme octets statiques. Un lien symbolique peut pointer n'importe où à l'intérieur du répertoire du projet du site, ce qui permet au lien `public/storage -> ../storage/app/public` de Laravel de fonctionner sans configuration, mais un lien symbolique qui sort entièrement du répertoire du projet est refusé avec un `403 Forbidden` explicite nommant le chemin demandé, au lieu d'être transmis silencieusement à PHP.
 :::
 
-::: info Directory requests get a trailing-slash redirect
-On a site running in **direct** mode - front controller off, where named `.php` files are executable by URL - a `GET /sub` naming a real directory answers `301` to `/sub/`, exactly as Apache's `DirectorySlash` and nginx's `try_files $uri $uri/` do. The slashed form is then resolved normally: `sub/index.php` if it has one, otherwise `sub/index.html`. This is what makes a legacy multi-directory PHP app work - without it, `/sub` fell through to the *root* `index.php`, and an app whose root script redirects into the subdirectory looped until the browser gave up.
+::: info Les requêtes de répertoire reçoivent une redirection avec barre oblique finale
+Sur un site en mode **direct** (contrôleur frontal désactivé, où les fichiers `.php` nommés sont exécutables via leur URL), un `GET /sub` désignant un vrai répertoire répond `301` vers `/sub/`, exactement comme le font `DirectorySlash` d'Apache et `try_files $uri $uri/` de nginx. La forme avec barre oblique est ensuite résolue normalement : `sub/index.php` s'il existe, sinon `sub/index.html`. C'est ce qui permet à une ancienne application PHP multi-répertoires de fonctionner : sans cela, `/sub` retombait sur l'`index.php` *racine*, et une application dont le script racine redirige vers le sous-répertoire bouclait jusqu'à ce que le navigateur abandonne.
 
-Front-controller sites are deliberately unaffected: there, `/sub` is a framework route, not a directory. The redirect is also limited to `GET` and `HEAD`, so a `POST` is never redirected.
+Les sites avec contrôleur frontal ne sont volontairement pas concernés : pour eux, `/sub` est une route du framework, pas un répertoire. La redirection est aussi limitée à `GET` et `HEAD`, si bien qu'un `POST` n'est jamais redirigé.
 :::
 
-### Overriding the served path
+### Remplacer le chemin servi {#overriding-the-served-path}
 
-When detection guesses wrong, or you have an unconventional layout, set the served directory explicitly:
+Quand la détection se trompe, ou si votre organisation n'est pas conventionnelle, définissez explicitement le répertoire servi :
 
 ```sh
 yerd root my-app public      # serve my-app.test from <docroot>/public
@@ -449,19 +448,19 @@ yerd root my-app web/app     # a nested directory is fine
 yerd root my-app --auto      # forget the override; go back to auto-detection
 ```
 
-`yerd root <site>` with no path also resets to auto-detection. The path is relative to the site's directory (an absolute path inside it works too); Yerd validates that it resolves to a directory **inside** the project and rejects anything that escapes it. A manual override always wins and is never overwritten by re-detection.
+`yerd root <site>` sans chemin rétablit aussi la détection automatique. Le chemin est relatif au répertoire du site (un chemin absolu à l'intérieur fonctionne aussi) ; Yerd vérifie qu'il correspond à un répertoire **à l'intérieur** du projet et refuse tout ce qui en sort. Un remplacement manuel l'emporte toujours et n'est jamais écrasé par une nouvelle détection.
 
-::: tip In the desktop app
-The [Sites view](./desktop-app#sites) shows the served path in the site inspector, and its **⋯** menu → **Change web root…** sets it directly - leave the field blank to go back to auto-detection.
+::: tip Dans l'application de bureau
+La [vue Sites](./desktop-app#sites) affiche le chemin servi dans l'inspecteur de site, et son menu **⋯** → **Modifier la racine web…** le définit directement ; laissez le champ vide pour revenir à la détection automatique.
 :::
 
-<ThemedImage light="/images/site-web-root-light.png" dark="/images/site-web-root-dark.png" alt="The Change web root dialog with public as the web root" />
+<ThemedImage light="/images/site-web-root-light.png" dark="/images/site-web-root-dark.png" alt="La boîte de dialogue Modifier la racine web avec public comme racine web" />
 
-## Routing rules
+## Règles de routage {#routing-rules}
 
-Detection and the web root cover the common layouts, but two shapes need a rule.
+La détection et la racine web couvrent les organisations courantes, mais deux cas nécessitent une règle.
 
-A **legacy portal with a nested app** - an older PHP site that grew a Yii or CodeIgniter API in a subdirectory - has *two* front controllers, and only the root one is found automatically. A rule points the rest at the nested one:
+Un **ancien portail avec une application imbriquée** (un vieux site PHP auquel s'est greffée une API Yii ou CodeIgniter dans un sous-répertoire) a *deux* contrôleurs frontaux, et seul celui de la racine est trouvé automatiquement. Une règle envoie le reste vers celui qui est imbriqué :
 
 ```sh
 yerd route add portal /api api/index.php
@@ -469,41 +468,41 @@ yerd route add portal /api api/index.php
 # portal.test/anything-else   → the root index.php
 ```
 
-A **JavaScript SPA** needs history-API deep links to serve the app shell:
+Une **SPA JavaScript** a besoin que les liens profonds de l'API History servent le shell de l'application :
 
 ```sh
 yerd route add dashboard / index.html
 # dashboard.test/settings/profile → index.html
 ```
 
-A rule only applies when the request matched no real file, so assets and real directories keep winning. A site whose web root holds an `index.html` and no `index.php` gets the SPA behaviour automatically, with no rule at all.
+Une règle ne s'applique que lorsque la requête ne correspond à aucun vrai fichier : les ressources et les vrais répertoires restent prioritaires. Un site dont la racine web contient un `index.html` sans `index.php` obtient automatiquement le comportement SPA, sans aucune règle.
 
-In the desktop app, the site's **⋯** menu → **Routing rules…** lists the rules, adds and removes them, and holds the **Route through front controller** switch:
+Dans l'application de bureau, le menu **⋯** du site → **Règles de routage…** liste les règles, permet d'en ajouter et d'en supprimer, et contient l'interrupteur **Router via le contrôleur frontal** :
 
-<ThemedImage light="/images/site-routing-rules-light.png" dark="/images/site-routing-rules-dark.png" alt="The Routing rules dialog for portal.test, with the front-controller switch on and rules sending /api to api/index.php and /reports to reports/index.html" />
+<ThemedImage light="/images/site-routing-rules-light.png" dark="/images/site-routing-rules-dark.png" alt="La boîte de dialogue Règles de routage pour portal.test, avec l'interrupteur du contrôleur frontal activé et des règles envoyant /api vers api/index.php et /reports vers reports/index.html" />
 
-See [Routing rules](../reference/cli/routes) for the full semantics, and note this is different from a [reverse proxy path rule](./proxies), which forwards to a separate running service rather than to a file inside the site.
+Consultez [Règles de routage](../reference/cli/routes) pour la sémantique complète, et notez que c'est différent d'une [règle de chemin de proxy inverse](./proxies), qui transmet vers un service distinct en cours d'exécution plutôt que vers un fichier du site.
 
-## Response headers
+## En-têtes de réponse {#response-headers}
 
-A site can send extra HTTP headers on every response. The common case is CORS between two local sites, a frontend on `app.test` calling a backend on `api.test`:
+Un site peut envoyer des en-têtes HTTP supplémentaires sur chaque réponse. Le cas courant est le CORS entre deux sites locaux, un frontend sur `app.test` appelant un backend sur `api.test` :
 
 ```sh
 yerd header set api Access-Control-Allow-Origin https://app.test
 # every api.test response now carries Access-Control-Allow-Origin: https://app.test
 ```
 
-A configured header replaces any same-named header the app sends, and applies to PHP responses, static files, Yerd's own error pages and redirects alike. Set headers from the **Response headers** card in the desktop app's site inspector (each row has **Edit** and **Remove**; **Add header** opens a dialog), or see [Response headers](../reference/cli/headers) for the full semantics.
+Un en-tête configuré remplace tout en-tête de même nom envoyé par l'application, et s'applique aussi bien aux réponses PHP qu'aux fichiers statiques, aux pages d'erreur de Yerd et aux redirections. Définissez les en-têtes depuis la carte **En-têtes de réponse** de l'inspecteur de site dans l'application de bureau (chaque ligne propose **Modifier** et **Supprimer** ; **Ajouter un en-tête** ouvre une boîte de dialogue), ou consultez [En-têtes de réponse](../reference/cli/headers) pour la sémantique complète.
 
-<ThemedImage light="/images/site-header-dialog-light.png" dark="/images/site-header-dialog-dark.png" alt="The Add response header dialog with the name Access-Control-Allow-Credentials and the value true" />
+<ThemedImage light="/images/site-header-dialog-light.png" dark="/images/site-header-dialog-dark.png" alt="La boîte de dialogue Ajouter un en-tête de réponse avec le nom Access-Control-Allow-Credentials et la valeur true" />
 
-## Streaming responses (SSE / Livewire `wire:stream`)
+## Réponses en streaming (SSE / Livewire `wire:stream`) {#streaming-responses-sse-livewire-wire-stream}
 
-Streamed responses pass straight through as PHP flushes them - server-sent events, `response()->stream()`, Livewire's `wire:stream`, and token-by-token AI output all reach the browser incrementally. There is no setting to turn on and no header to send: `X-Accel-Buffering: no` is unnecessary (Yerd consumes it rather than forwarding it), and a response that sets no `Content-Length` is sent chunked.
+Les réponses en streaming passent directement à mesure que PHP les vide : les server-sent events, `response()->stream()`, le `wire:stream` de Livewire et la sortie d'IA jeton par jeton arrivent toutes progressivement dans le navigateur. Il n'y a aucun réglage à activer ni aucun en-tête à envoyer : `X-Accel-Buffering: no` est inutile (Yerd le consomme au lieu de le transmettre), et une réponse sans `Content-Length` est envoyée en chunked.
 
-Each open stream occupies one PHP-FPM worker for as long as it stays open, so a page holding several event streams, or a few tabs left open on one, can reach the per-version ceiling of 16 workers and leave later requests queueing. Raise it with [`yerd php pool`](./php-versions#pool-size) if you work with streaming regularly.
+Chaque flux ouvert occupe un worker PHP-FPM tant qu'il reste ouvert : une page qui maintient plusieurs flux d'événements, ou quelques onglets laissés ouverts dessus, peut atteindre le plafond de 16 workers par version et mettre en file d'attente les requêtes suivantes. Augmentez-le avec [`yerd php pool`](./php-versions#pool-size) si vous travaillez régulièrement avec du streaming.
 
-If a stream still arrives in one burst, the buffering is on the application side. Check `output_buffering` and any `ob_*` handlers your framework installs, and `zlib.output_compression`, which buffers to compress:
+Si un flux arrive encore d'un seul bloc, la mise en tampon se fait côté application. Vérifiez `output_buffering` et les éventuels gestionnaires `ob_*` installés par votre framework, ainsi que `zlib.output_compression`, qui met en tampon pour compresser :
 
 ```php
 while (ob_get_level() > 0) {
@@ -512,12 +511,12 @@ while (ob_get_level() > 0) {
 flush();
 ```
 
-## Related
+## Voir aussi {#related}
 
-- [Project File](./project-file) - commit a `.yerd.toml` so `yerd init` sets a project up after a clone.
-- [PHP Versions](./php-versions) - set the global default and pin a site to a version.
-- [Routing rules](../reference/cli/routes) - nested front controllers and SPA deep links.
-- [Response headers](../reference/cli/headers) - custom headers on every response, such as CORS.
-- [HTTPS &amp; Certificates](./https) - the local CA and the `secure` flag.
-- [DNS &amp; .test Domains](./dns) - how `*.test` requests reach the daemon.
-- [Configuration Reference](../reference/configuration) - where sites and the TLD are stored.
+- [Fichier de projet](./project-file) : commitez un `.yerd.toml` pour que `yerd init` configure un projet après un clone.
+- [Versions de PHP](./php-versions) : définir la version globale par défaut et fixer la version d'un site.
+- [Règles de routage](../reference/cli/routes) : contrôleurs frontaux imbriqués et liens profonds de SPA.
+- [En-têtes de réponse](../reference/cli/headers) : en-têtes personnalisés sur chaque réponse, comme le CORS.
+- [HTTPS et certificats](./https) : l'AC locale et l'indicateur `secure`.
+- [DNS et domaines .test](./dns) : comment les requêtes `*.test` atteignent le démon.
+- [Référence de configuration](../reference/configuration) : où sont stockés les sites et le TLD.

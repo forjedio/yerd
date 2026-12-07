@@ -2,206 +2,205 @@
 layout: CompareLayout
 pageClass: compare-page
 slug: laravel-herd
-title: 'Laravel Herd Alternative for macOS & Linux: Yerd vs Herd'
-description: Looking for a Laravel Herd alternative? Yerd is free, MIT-licensed and runs on Linux and macOS, with databases, mail capture and Insights included at no cost. An honest Yerd vs Herd comparison.
+title: 'Alternative à Laravel Herd pour macOS et Linux : Yerd vs Herd'
+description: Vous cherchez une alternative à Laravel Herd ? Yerd est gratuit, sous licence MIT et fonctionne sous Linux et macOS, avec bases de données, capture des e-mails et Insights inclus sans frais. Un comparatif honnête entre Yerd et Herd.
 
 hero:
-  pill: COMPARISON · UPDATED DECEMBER 2026
+  pill: COMPARATIF · MIS À JOUR EN DÉCEMBRE 2026
   lines:
     - YERD VS LARAVEL HERD.
-  accent: THE OPEN-SOURCE ALTERNATIVE.
-  tagline: Herd made .test domains and one-click PHP feel effortless. Yerd gives you the same experience on Linux as well as macOS, free and MIT-licensed, with the databases, mail and Insights that Herd keeps behind Pro.
+  accent: L'ALTERNATIVE OPEN SOURCE.
+  tagline: Herd a rendu les domaines .test et PHP en un clic d'une simplicité déconcertante. Yerd vous offre la même expérience sous Linux comme sous macOS, gratuitement et sous licence MIT, avec les bases de données, les e-mails et Insights que Herd réserve à Pro.
   actions:
     - theme: brand
-      text: Get started →
+      text: Commencer →
       link: /fr/guide/getting-started
     - theme: alt
-      text: Compare features
+      text: Comparer les fonctionnalités
       link: '#features'
 
 verdict:
   yerd:
-    title: Choose Yerd if
+    title: Choisissez Yerd si
     points:
-      - You develop on Linux, or switch between a Mac and a Linux machine.
-      - You want MySQL, PostgreSQL, Redis, mail capture and N+1 detection without a $99 subscription.
-      - You want a tool you can read, audit, fork and contribute to.
-      - You would rather nothing runs as administrator in day-to-day work.
+      - Vous développez sous Linux, ou passez d'un Mac à une machine Linux.
+      - Vous voulez MySQL, PostgreSQL, Redis, la capture des e-mails et la détection des N+1 sans abonnement à 99 $.
+      - Vous voulez un outil que vous pouvez lire, auditer, forker et auquel vous pouvez contribuer.
+      - Vous préférez que rien ne tourne en administrateur au quotidien.
   them:
-    title: Choose Laravel Herd if
+    title: Choisissez Laravel Herd si
     points:
-      - You are on Windows. Yerd does not run there yet.
-      - You deploy with Forge or Laravel Cloud and want it in the same app.
-      - You need Typesense or a built-in SPX profiler.
-      - You want the tool the Laravel team builds and recommends.
+      - Vous êtes sous Windows. Yerd n'y fonctionne pas encore.
+      - Vous déployez avec Forge ou Laravel Cloud et voulez le faire depuis la même application.
+      - Vous avez besoin de Typesense ou d'un profileur SPX intégré.
+      - Vous voulez l'outil que l'équipe Laravel développe et recommande.
 
 table:
-  eyebrow: FEATURE BY FEATURE
-  heading: WHERE THEY DIFFER, AND WHERE THEY DON'T.
-  sub: Both serve .test sites over trusted HTTPS with a different PHP version per project. The differences are platforms, price and what you get for free.
-  caption: Feature comparison between Yerd and Laravel Herd
+  eyebrow: FONCTIONNALITÉ PAR FONCTIONNALITÉ
+  heading: OÙ ILS DIFFÈRENT, ET OÙ ILS SE RESSEMBLENT.
+  sub: Les deux servent des sites .test en HTTPS de confiance avec une version de PHP différente par projet. Les différences portent sur les plateformes, le prix et ce que vous obtenez gratuitement.
+  caption: Comparatif des fonctionnalités de Yerd et Laravel Herd
   columns:
     - name: Yerd
       primary: true
     - name: Laravel Herd
   groups:
-    - name: Platform and licence
+    - name: Plateforme et licence
       rows:
-        - feature: Price
-          cells: ['Free, everything included', 'Free tier, Pro from $99/yr']
+        - feature: Prix
+          cells: ['Gratuit, tout inclus', 'Offre gratuite, Pro à partir de 99 $/an']
         - feature: Open source (MIT)
-          cells: [yes, 'no: Proprietary']
+          cells: [yes, 'no: Propriétaire']
         - feature: macOS (Apple Silicon)
           cells: [yes, yes]
         - feature: Linux
-          hint: Debian, Ubuntu, Arch and Fedora packages
-          cells: [yes, 'no: Not available yet']
+          hint: Paquets Debian, Ubuntu, Arch et Fedora
+          cells: [yes, 'no: Pas encore disponible']
         - feature: Windows
-          cells: ['no: Planned', yes]
-        - feature: Headless install for servers and CI
+          cells: ['no: Prévu', yes]
+        - feature: Installation sans interface pour serveurs et CI
           cells: [yes, no]
-    - name: Sites and runtimes
+    - name: Sites et runtimes
       rows:
-        - feature: .test domains with trusted HTTPS
+        - feature: Domaines .test avec HTTPS de confiance
           cells: [yes, yes]
-        - feature: PHP version per site
-          cells: ['yes: 7.4 to 8.5', 'yes: 7.4 to 8.5']
-        - feature: Node version per site
+        - feature: Version de PHP par site
+          cells: ['yes: 7.4 à 8.5', 'yes: 7.4 à 8.5']
+        - feature: Version de Node par site
           cells: [yes, yes]
-        - feature: Rootless in daily use
-          hint: No administrator service running in the background
-          cells: [yes, 'no: Admin helper service']
-        - feature: Reverse proxies
-          cells: ['yes: Whole host and path rules', 'yes: Whole host']
-        - feature: Committed project file
+        - feature: Sans droits root au quotidien
+          hint: Aucun service administrateur ne tourne en arrière-plan
+          cells: [yes, 'no: Service d''aide administrateur']
+        - feature: Proxys inverses
+          cells: ['yes: Hôte entier et règles de chemin', 'yes: Hôte entier']
+        - feature: Fichier de projet versionné
           cells: ['yes: .yerd.toml', 'yes: herd.yml']
-        - feature: Laravel Rust and Laravel Go apps
-          cells: [yes, 'partial: macOS only']
-        - feature: Queue, Horizon and Vite processes per site
-          cells: ['yes: Start on request, stop when idle', 'yes: artisan dev']
+        - feature: Applications Laravel Rust et Laravel Go
+          cells: [yes, 'partial: macOS uniquement']
+        - feature: Processus de file d'attente, Horizon et Vite par site
+          cells: ['yes: Démarrés à la demande, arrêtés quand inactifs', 'yes: artisan dev']
     - name: Services
       rows:
         - feature: MySQL, MariaDB, PostgreSQL, Redis
-          cells: ['yes: Free', 'partial: Pro']
+          cells: ['yes: Gratuit', 'partial: Pro']
         - feature: Meilisearch
-          cells: ['yes: Free', 'partial: Pro']
-        - feature: S3-compatible storage
-          cells: ['yes: Free', 'partial: Pro']
+          cells: ['yes: Gratuit', 'partial: Pro']
+        - feature: Stockage compatible S3
+          cells: ['yes: Gratuit', 'partial: Pro']
         - feature: Laravel Reverb
-          cells: ['yes: Free', 'partial: Pro']
+          cells: ['yes: Gratuit', 'partial: Pro']
         - feature: MongoDB
-          cells: ['yes: Free', 'partial: Pro']
+          cells: ['yes: Gratuit', 'partial: Pro']
         - feature: Typesense
           cells: [no, 'partial: Pro']
-    - name: Debugging
+    - name: Débogage
       rows:
-        - feature: Mail capture
-          cells: ['yes: Free', 'partial: Pro']
-        - feature: Dumps, queries and N+1 detection
-          cells: ['yes: Insights, free', 'partial: Insights, Pro']
+        - feature: Capture des e-mails
+          cells: ['yes: Gratuit', 'partial: Pro']
+        - feature: Dumps, requêtes et détection des N+1
+          cells: ['yes: Insights, gratuit', 'partial: Insights, Pro']
         - feature: Xdebug
-          cells: ['yes: Per-version switch', 'yes: Auto-detection on Pro']
-        - feature: Code coverage
+          cells: ['yes: Interrupteur par version', 'yes: Détection automatique avec Pro']
+        - feature: Couverture de code
           cells: ['yes: pcov', yes]
-        - feature: Profiler
+        - feature: Profileur
           cells: [no, 'yes: SPX']
-        - feature: Tinker in the app
+        - feature: Tinker dans l'application
           cells: [no, 'partial: Pro']
-    - name: Sharing, AI and deploys
+    - name: Partage, IA et déploiements
       rows:
-        - feature: Public share links
+        - feature: Liens de partage publics
           cells: ['yes: Cloudflare, ngrok, zrok', 'yes: Expose']
-        - feature: MCP server for AI agents
+        - feature: Serveur MCP pour les agents IA
           cells: [yes, yes]
-        - feature: Built-in agent workspace
+        - feature: Espace de travail intégré pour agents
           cells: [no, 'yes: Herd Studio']
-        - feature: Forge and Laravel Cloud deploys
+        - feature: Déploiements Forge et Laravel Cloud
           cells: [no, yes]
-  checked: Herd details checked on 4 December 2026 against
+  checked: Informations sur Herd vérifiées le 4 décembre 2026 sur
   sources:
     - text: herd.laravel.com
       link: https://herd.laravel.com
-    - text: the Herd docs
+    - text: la documentation de Herd
       link: https://herd.laravel.com/docs
-    - text: the Herd 2 announcement
+    - text: l'annonce de Herd 2
       link: https://laravel-news.com/laravel-herd-2
 
 gains:
-  eyebrow: WHAT YOU GAIN
-  heading: WHY HERD USERS MOVE TO YERD.
+  eyebrow: CE QUE VOUS Y GAGNEZ
+  heading: POURQUOI LES UTILISATEURS DE HERD PASSENT À YERD.
   items:
-    - title: Linux, finally
-      text: Herd has no Linux build. Yerd ships .deb, .rpm and Arch packages for x86-64 and arm64, with the same app and CLI as on the Mac.
+    - title: Linux, enfin
+      text: Herd n'a pas de version Linux. Yerd fournit des paquets .deb, .rpm et Arch pour x86-64 et arm64, avec la même application et la même CLI que sur Mac.
       link: /fr/guide/getting-started
-    - title: No Pro tier
-      text: Databases, MongoDB, Redis, Meilisearch, S3 storage, Reverb, mail and Insights are all free. Nothing is locked, nothing expires.
+    - title: Pas d'offre Pro
+      text: Bases de données, MongoDB, Redis, Meilisearch, stockage S3, Reverb, e-mails et Insights sont tous gratuits. Rien n'est verrouillé, rien n'expire.
       link: /fr/guide/services
-    - title: Rootless by design
-      text: One sudo yerd elevate at setup, then the daemon, CLI and app all run as you. Only one tiny helper ever touches the system.
+    - title: Sans root par conception
+      text: Un seul sudo yerd elevate à l'installation, puis le démon, la CLI et l'application tournent tous sous votre utilisateur. Un seul petit assistant touche au système.
       link: /fr/guide/elevation
-    - title: Open and auditable
-      text: MIT-licensed Rust, with the whole stack in one public repository. Read it, fork it, or send a pull request.
+    - title: Ouvert et auditable
+      text: Du Rust sous licence MIT, avec toute la stack dans un seul dépôt public. Lisez-le, forkez-le ou envoyez une pull request.
       link: https://github.com/forjedio/yerd
-    - title: Three tunnel providers
-      text: Share through Cloudflare, ngrok or zrok, including a named Cloudflare tunnel on your own domain, and open sites on your phone over the LAN.
+    - title: Trois fournisseurs de tunnel
+      text: Partagez via Cloudflare, ngrok ou zrok, y compris avec un tunnel Cloudflare nommé sur votre propre domaine, et ouvrez vos sites sur votre téléphone via le LAN.
       link: /fr/guide/sharing
-    - title: Small and native
-      text: One Rust daemon under 32 MB, no Electron, no containers. PHP builds download only when you ask for them.
+    - title: Léger et natif
+      text: Un seul démon Rust de moins de 32 Mo, pas d'Electron, pas de conteneurs. Les builds PHP ne se téléchargent que lorsque vous les demandez.
       link: /fr/guide/introduction
 
 fits:
-  eyebrow: TO BE FAIR
-  heading: WHERE HERD IS THE BETTER CHOICE.
-  sub: Herd is a polished tool from the Laravel team, and for some people it is the right one.
+  eyebrow: EN TOUTE HONNÊTETÉ
+  heading: QUAND HERD EST LE MEILLEUR CHOIX.
+  sub: Herd est un outil abouti signé par l'équipe Laravel, et pour certains, c'est le bon.
   items:
-    - title: You work on Windows
-      text: Herd runs natively on Windows 10 and 11. Yerd is macOS and Linux only for now.
-    - title: You deploy with Forge or Laravel Cloud
-      text: Herd can deploy, SSH and sync .env files with Forge, and push to Laravel Cloud, from the same window. Yerd has no deploy integration.
-    - title: You need Typesense or a profiler
-      text: Herd Pro bundles Typesense, and every tier includes an SPX profiler. Yerd offers neither yet.
-    - title: You want an AI workspace and worktree sites
-      text: Herd Studio gives agents a chat, diff view and terminal, and Workspaces give each git worktree its own site and database copy.
+    - title: Vous travaillez sous Windows
+      text: Herd fonctionne nativement sous Windows 10 et 11. Yerd est pour l'instant limité à macOS et Linux.
+    - title: Vous déployez avec Forge ou Laravel Cloud
+      text: Herd peut déployer, ouvrir une session SSH et synchroniser les fichiers .env avec Forge, et pousser vers Laravel Cloud, depuis la même fenêtre. Yerd n'a aucune intégration de déploiement.
+    - title: Vous avez besoin de Typesense ou d'un profileur
+      text: Herd Pro intègre Typesense, et toutes les offres incluent un profileur SPX. Yerd ne propose encore ni l'un ni l'autre.
+    - title: Vous voulez un espace de travail IA et des sites par worktree
+      text: Herd Studio offre aux agents un chat, une vue des différences et un terminal, et les Workspaces donnent à chaque worktree git son propre site et sa propre copie de base de données.
 
 switching:
-  eyebrow: MOVING FROM HERD
-  heading: SWITCH IN AN AFTERNOON, OR JUST TRY IT.
-  text: Your projects stay where they are. Stop Herd so it releases ports 80 and 443, install Yerd, park the same folder, and every site answers on the same .test domain. You can also run Yerd beside Herd on ports 8080 and 8443 without changing anything.
+  eyebrow: VENIR DE HERD
+  heading: MIGREZ EN UN APRÈS-MIDI, OU ESSAYEZ SIMPLEMENT.
+  text: Vos projets restent où ils sont. Arrêtez Herd pour qu'il libère les ports 80 et 443, installez Yerd, parquez le même dossier, et chaque site répond sur le même domaine .test. Vous pouvez aussi faire tourner Yerd à côté de Herd sur les ports 8080 et 8443 sans rien changer.
   link:
-    text: Read the switching guide
+    text: Lire le guide de migration
     href: /fr/guide/switching-to-yerd
 
 faq:
   head:
     eyebrow: QUESTIONS
-    heading: YERD VS HERD, ANSWERED.
+    heading: YERD VS HERD, EN RÉPONSES.
   items:
-    - q: Is Yerd a free alternative to Laravel Herd Pro?
-      a: Yes. Yerd has no paid tier. MySQL, MariaDB, PostgreSQL, MongoDB, Redis (Valkey), Meilisearch, S3 storage, Reverb, mail capture and Insights, which flags N+1 and slow queries, are all included for free.
-    - q: Does Laravel Herd run on Linux?
-      a: Not as of December 2026. Herd's site says Linux support is being worked on but is not ready. Yerd runs on Debian, Ubuntu, Arch and Fedora today, as well as on Apple Silicon Macs.
-    - q: Can I run Yerd and Herd on the same Mac?
-      a: Not both on ports 80 and 443 at once. Stop Herd before you elevate Yerd, or leave Herd running and reach Yerd's sites on ports 8080 and 8443 while you try it.
-    - q: Do my Herd projects need changes to run in Yerd?
-      a: No. Yerd serves folders, so park the same directory and your sites keep their .test names. Yerd installs its own PHP builds, so install the versions your projects use.
-    - q: Is Yerd made by the Laravel team?
-      a: No. Yerd is an independent open-source project by Forjed. It is not affiliated with Laravel or Beyond Code.
+    - q: Yerd est-il une alternative gratuite à Laravel Herd Pro ?
+      a: Oui. Yerd n'a pas d'offre payante. MySQL, MariaDB, PostgreSQL, MongoDB, Redis (Valkey), Meilisearch, le stockage S3, Reverb, la capture des e-mails et Insights, qui signale les requêtes N+1 et lentes, sont tous inclus gratuitement.
+    - q: Laravel Herd fonctionne-t-il sous Linux ?
+      a: Pas en décembre 2026. Le site de Herd indique que la prise en charge de Linux est en cours mais pas encore prête. Yerd fonctionne dès aujourd'hui sur Debian, Ubuntu, Arch et Fedora, ainsi que sur les Mac Apple Silicon.
+    - q: Puis-je utiliser Yerd et Herd sur le même Mac ?
+      a: Pas tous les deux sur les ports 80 et 443 en même temps. Arrêtez Herd avant d'élever Yerd, ou laissez Herd tourner et accédez aux sites de Yerd sur les ports 8080 et 8443 pendant votre essai.
+    - q: Mes projets Herd doivent-ils être modifiés pour fonctionner avec Yerd ?
+      a: Non. Yerd sert des dossiers, donc parquez le même répertoire et vos sites gardent leurs noms .test. Yerd installe ses propres builds PHP, donc installez les versions qu'utilisent vos projets.
+    - q: Yerd est-il développé par l'équipe Laravel ?
+      a: Non. Yerd est un projet open source indépendant de Forjed. Il n'est affilié ni à Laravel ni à Beyond Code.
 
 others:
-  eyebrow: MORE COMPARISONS
-  heading: COMPARE YERD WITH OTHER TOOLS.
+  eyebrow: AUTRES COMPARATIFS
+  heading: COMPARER YERD À D'AUTRES OUTILS.
 
 closing:
   lines:
-    - THE HERD EXPERIENCE,
-    - FREE ON MAC AND LINUX.
-  sub: Free and MIT-licensed. macOS and Linux. No account, no subscription.
+    - L'EXPÉRIENCE HERD,
+    - GRATUITE SUR MAC ET LINUX.
+  sub: Gratuit et sous licence MIT. macOS et Linux. Pas de compte, pas d'abonnement.
   actions:
     - theme: brand
-      text: Get started →
+      text: Commencer →
       link: /fr/guide/getting-started
     - theme: alt
-      text: View on GitHub
+      text: Voir sur GitHub
       link: https://github.com/forjedio/yerd
 ---
-<!-- i18n:seed -->

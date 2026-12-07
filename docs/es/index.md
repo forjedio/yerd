@@ -3,126 +3,126 @@ layout: HomeLayout
 pageClass: home-page
 
 # A descriptive <title> for the homepage (the default would just be "Yerd").
-title: Yerd - Local PHP development environment for macOS & Linux
+title: Yerd - Entorno de desarrollo PHP local para macOS y Linux
 titleTemplate: false
-description: Serve every project in a folder on its own .test domain over HTTPS, run a different PHP version per site, and manage databases, mail and tooling from one Rust daemon under 32 MB. Free, MIT-licensed, rootless, and Docker-free.
+description: Sirve cada proyecto de una carpeta en su propio dominio .test por HTTPS, usa una versión de PHP distinta en cada sitio y gestiona bases de datos, correo y herramientas desde un solo demonio en Rust de menos de 32 MB. Gratis, con licencia MIT, sin root y sin Docker.
 
 hero:
-  pill: OPEN SOURCE · ROOTLESS · MIT
+  pill: CÓDIGO ABIERTO · SIN ROOT · MIT
   # Shown in place of the pill while set; remove to bring the pill back.
   announce:
-    badge: NEW
-    text: YERD 2.1.1 · SEE WHAT'S NEW
+    badge: NUEVO
+    text: YERD 2.1.1 · DESCUBRE LAS NOVEDADES
     link: /releases/v2-1-1
   lines:
-    - LOCAL PHP,
-    - WITHOUT THE
-  accent: WEIGHT.
-  tagline: Every project in a parked folder is live on its own .test domain - HTTPS, per-site PHP, databases and mail. One tiny Rust daemon, and no Docker anywhere.
+    - PHP LOCAL,
+    - SIN EL
+  accent: PESO.
+  tagline: Cada proyecto de una carpeta estacionada está en línea en su propio dominio .test, con HTTPS, PHP por sitio, bases de datos y correo. Un diminuto demonio en Rust, y ni rastro de Docker.
   actions:
     - theme: brand
-      text: Get started →
+      text: Empezar →
       link: /es/guide/getting-started
     - theme: alt
-      text: View on GitHub
+      text: Ver en GitHub
       link: https://github.com/forjedio/yerd
   platforms: macOS (Apple Silicon) · Debian · Ubuntu · Arch · Fedora
   shot:
     light: /images/sites-light.png
     dark: /images/sites-dark.png
-    alt: The Sites page in the Yerd desktop app, with a site's details open beside the list
+    alt: La página Sitios de la app de escritorio de Yerd, con los detalles de un sitio abiertos junto a la lista
 
 stats:
   - value: < 32 MB
-    label: ONE RUST DAEMON
+    label: UN DEMONIO EN RUST
   - value: '0'
-    label: CONTAINERS OR VMS
+    label: CONTENEDORES O MÁQUINAS VIRTUALES
   - value: 1 CMD
-    label: FOLDER TO LIVE SITES
+    label: DE CARPETA A SITIOS EN LÍNEA
   - value: MIT
-    label: FREE AND OPEN SOURCE
+    label: GRATIS Y DE CÓDIGO ABIERTO
 
 footprint:
-  eyebrow: FOOTPRINT
-  heading: THE BLUE SLIVER IS YERD.
-  sub: The bar below stands for 1.6 GB - about what a container runtime costs you before a single site is served. Yerd's daemon is the few pixels glowing on the left.
+  eyebrow: HUELLA
+  heading: LA FRANJA AZUL ES YERD.
+  sub: La barra de abajo representa 1,6 GB, más o menos lo que te cuesta un entorno de contenedores antes de servir un solo sitio. El demonio de Yerd son los pocos píxeles que brillan a la izquierda.
   scaleMax: 1600
-  ticks: ['0', 400 MB, 800 MB, 1.2 GB, 1.6 GB]
+  ticks: ['0', 400 MB, 800 MB, '1,2 GB', '1,6 GB']
   yerd:
     label: YERD · < 32 MB
     mb: 32
   middle:
-    label: ELECTRON APP · ~180 MB
+    label: APP DE ELECTRON · ~180 MB
     mb: 180
   full:
-    label: CONTAINER RUNTIME · ~1.6 GB
+    label: ENTORNO DE CONTENEDORES · ~1,6 GB
 
 capabilities:
-  eyebrow: WHAT IT DOES
-  heading: EVERY CAPABILITY HAS A COMMAND.
-  sub: The desktop app and the CLI drive the same daemon. Whatever you can click, you can script.
+  eyebrow: QUÉ HACE
+  heading: CADA FUNCIÓN TIENE SU COMANDO.
+  sub: La app de escritorio y la CLI controlan el mismo demonio. Todo lo que puedes hacer con un clic, lo puedes automatizar.
   items:
     - icon: grid
-      title: Zero-config sites
-      details: Drop a project into a parked folder and it is live at its own .test domain straight away.
+      title: Sitios sin configuración
+      details: Pon un proyecto en una carpeta estacionada y estará en línea al instante en su propio dominio .test.
       command: yerd park ~/Code
       link: /es/guide/sites
     - icon: lock
-      title: Automatic HTTPS
-      details: A local certificate authority issues a per-site certificate on demand. No mkcert, no browser warnings.
+      title: HTTPS automático
+      details: Una autoridad de certificación local emite un certificado por sitio cuando hace falta. Sin mkcert y sin avisos del navegador.
       command: yerd secure my-app
       link: /es/guide/https
     - icon: stack
-      title: Per-site PHP
-      details: Install as many PHP versions as you need, set a global default, then pin the sites that disagree.
+      title: PHP por sitio
+      details: Instala tantas versiones de PHP como necesites, define una predeterminada global y fija la versión de los sitios que necesiten otra.
       command: yerd use 8.4
       link: /es/guide/php-versions
     - icon: database
-      title: Databases & caches
-      details: MySQL, MariaDB, PostgreSQL, MongoDB, Redis and Meilisearch, supervised as native processes and started with the daemon.
+      title: Bases de datos y cachés
+      details: MySQL, MariaDB, PostgreSQL, MongoDB, Redis y Meilisearch, supervisados como procesos nativos e iniciados con el demonio.
       command: yerd db create app
       link: /es/guide/services
     - icon: mail
-      title: Mail, caught locally
-      details: Every message your apps send is captured on the machine and readable in the app. Nothing escapes.
+      title: Correo capturado en local
+      details: Cada mensaje que envían tus apps se captura en la máquina y se lee en la app. No se escapa nada.
       command: yerd mail list
       link: /es/guide/mail
     - icon: shield
-      title: Self-diagnosing
-      details: Status shows what is running. Doctor tells you exactly what is broken, and repairs the safe problems.
+      title: Autodiagnóstico
+      details: El estado muestra qué está en marcha. Diagnóstico te dice exactamente qué falla y repara los problemas seguros.
       command: yerd doctor fix
       link: /es/guide/diagnostics
 
 steps:
-  eyebrow: FROM ZERO
-  heading: THREE COMMANDS TO A WORKING SITE.
+  eyebrow: DESDE CERO
+  heading: TRES COMANDOS HASTA UN SITIO QUE FUNCIONA.
   items:
     - command: yerd install php 8.5
-      details: PHP is not bundled. Yerd downloads a prebuilt static build on demand and supervises its FPM pool for you.
+      details: PHP no viene incluido. Yerd descarga una compilación estática ya preparada cuando la necesitas y supervisa su pool de FPM por ti.
     - command: yerd park ~/Code
-      details: Every project inside the folder is served on its own .test domain, immediately and with no config file.
+      details: Cada proyecto de la carpeta se sirve en su propio dominio .test, al momento y sin archivo de configuración.
     - command: yerd secure my-app
-      details: A certificate issued on demand by your own local CA. Green padlock, no browser warnings, no mkcert.
+      details: Un certificado emitido al momento por tu propia CA local. Candado verde, sin avisos del navegador y sin mkcert.
 
 app:
-  eyebrow: THE APP
-  heading: ONE WINDOW OVER THE WHOLE TOOLCHAIN.
-  sub: Sites, PHP versions, services, mail and Laravel telemetry - the desktop app is a thin window over the same daemon the CLI drives.
+  eyebrow: LA APP
+  heading: UNA VENTANA PARA TODA LA CADENA DE HERRAMIENTAS.
+  sub: Sitios, versiones de PHP, servicios, correo y telemetría de Laravel. La app de escritorio es una ventana ligera sobre el mismo demonio que controla la CLI.
   primary:
     light: /images/overview-light.png
     dark: /images/overview-dark.png
-    alt: The Yerd desktop app Overview dashboard
+    alt: El panel Resumen de la app de escritorio de Yerd
   secondary:
     - light: /images/mail-light.png
       dark: /images/mail-dark.png
-      alt: The Mail page in the Yerd desktop app, with a captured email open
+      alt: La página Correo de la app de escritorio de Yerd, con un correo capturado abierto
     - light: /images/services-light.png
       dark: /images/services-dark.png
-      alt: The Services page in the Yerd desktop app
+      alt: La página Servicios de la app de escritorio de Yerd
   captions:
-    - OVERVIEW · every project and service at a glance
-    - MAIL · SERVICES · managed in place
-  chipsLabel: ALSO INSTALLED ON DEMAND
+    - RESUMEN · todos los proyectos y servicios de un vistazo
+    - CORREO · SERVICIOS · gestionados en el mismo sitio
+  chipsLabel: TAMBIÉN SE INSTALAN CUANDO HACEN FALTA
   chips:
     - MySQL
     - MariaDB
@@ -130,31 +130,30 @@ app:
     - MongoDB
     - Redis
     - Meilisearch
-    - SMTP mail
+    - Correo SMTP
     - Composer
     - Node
     - Bun
     - pnpm
-    - Laravel dumps
-    - LAN sharing
+    - Dumps de Laravel
+    - Acceso por LAN
 
 compare:
-  eyebrow: COMPARE
-  heading: HOW YERD STACKS UP.
-  sub: Honest, side-by-side comparisons with the other local PHP tools, including where they are the better pick.
-  more: See every alternative in one table
+  eyebrow: COMPARAR
+  heading: CÓMO SE COMPARA YERD.
+  sub: Comparaciones honestas, lado a lado, con las demás herramientas de PHP local, incluso donde ellas son mejor opción.
+  more: Ver todas las alternativas en una tabla
 
 closing:
   lines:
-    - STOP RUNNING A DATA CENTRE
-    - TO BUILD A WEBSITE.
-  sub: Free and MIT-licensed. macOS and Linux. No account, no subscription.
+    - DEJA DE MONTAR UN CENTRO DE DATOS
+    - PARA HACER UNA WEB.
+  sub: Gratis y con licencia MIT. macOS y Linux. Sin cuenta y sin suscripción.
   actions:
     - theme: brand
-      text: Get started →
+      text: Empezar →
       link: /es/guide/getting-started
     - theme: alt
-      text: View on GitHub
+      text: Ver en GitHub
       link: https://github.com/forjedio/yerd
 ---
-<!-- i18n:seed -->

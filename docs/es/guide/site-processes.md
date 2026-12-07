@@ -1,196 +1,195 @@
-<!-- i18n:seed -->
-# Site Processes
+# Procesos de sitio {#site-processes}
 
-Most projects need more than PHP to work in the browser: a Vite dev server for
-the front end, a Horizon or queue worker for jobs, maybe a scheduler. Site
-processes let Yerd run those commands for you. Each one belongs to a site, starts
-when you open that site, and stops again once you have left it alone for a
-while, so a project you are not working on costs no memory or CPU.
+La mayoría de los proyectos necesitan algo más que PHP para funcionar en el navegador: un servidor
+de desarrollo de Vite para el frontend, un worker de Horizon o de colas para las tareas, quizá un programador. Los
+procesos de sitio dejan que Yerd ejecute esos comandos por ti. Cada uno pertenece a un sitio, se inicia
+cuando abres ese sitio y se vuelve a detener cuando lo has dejado sin usar un
+rato, así que un proyecto en el que no estás trabajando no consume memoria ni CPU.
 
-A [Laravel Rust](./laravel-rust) site gets its server process, `laravel-rust`,
-added automatically, and a [Laravel Go](./laravel-go) site gets `laravel-go`; you
-don't need to add them here.
+Un sitio de [Laravel Rust](./laravel-rust) recibe automáticamente su proceso de servidor, `laravel-rust`,
+y un sitio de [Laravel Go](./laravel-go) recibe `laravel-go`; no
+tienes que añadirlos aquí.
 
 ```sh
 yerd processes add acme-shop vite "npm run dev" --ready file:public/hot
 yerd processes add acme-shop horizon "php artisan horizon"
 ```
 
-Open `https://acme-shop.test` and Yerd starts both, waits until they are ready,
-then serves the page. Fifteen minutes after the last request it stops them.
+Abre `https://acme-shop.test` y Yerd inicia ambos, espera a que estén listos
+y luego sirve la página. Quince minutos después de la última petición, los detiene.
 
-## How it works
+## Cómo funciona {#how-it-works}
 
-Every process has a **mode** that says when it runs:
+Cada proceso tiene un **modo** que indica cuándo se ejecuta:
 
-| Mode | Starts | Stops |
+| Modo | Se inicia | Se detiene |
 | --- | --- | --- |
-| **On request** (the default) | With the first request to the site. | After the site has been idle for the idle timeout (15 minutes by default). |
-| **Always** | When Yerd starts. | Only when you stop it or Yerd stops. Never idle-stopped. |
-| **Manual** | Only when you start it (`yerd processes start`, or the Play button). | When you stop it, or when Yerd stops. |
+| **Bajo demanda** (el predeterminado) | Con la primera petición al sitio. | Cuando el sitio lleva inactivo el tiempo de inactividad (15 minutos por defecto). |
+| **Siempre** | Cuando arranca Yerd. | Solo cuando lo detienes o se detiene Yerd. Nunca se detiene por inactividad. |
+| **Manual** | Solo cuando lo inicias tú (`yerd processes start`, o el botón de reproducir). | Cuando lo detienes, o cuando se detiene Yerd. |
 
-And a **kind** that says what Yerd waits for:
+Y un **tipo** que indica a qué espera Yerd:
 
-- A **daemon** (the default) is a long-running command such as `npm run dev` or
-  `php artisan horizon`. It counts as ready when its readiness check passes, and
-  Yerd restarts it if it crashes. One that keeps crashing is marked failed.
-- A **run once** process is a step such as `php artisan migrate --force`. It must
-  finish with exit code 0 before the site serves. Run-once processes go first,
-  one at a time in the order you added them, and the daemons start together
-  after them.
+- Un **demonio** (el predeterminado) es un comando de larga duración como `npm run dev` o
+  `php artisan horizon`. Cuenta como listo cuando pasa su comprobación de disponibilidad, y
+  Yerd lo reinicia si falla. Uno que falla una y otra vez se marca como fallido.
+- Un proceso de **ejecución única** es un paso como `php artisan migrate --force`. Debe
+  terminar con código de salida 0 antes de que se sirva el sitio. Los procesos de ejecución única van primero,
+  de uno en uno y en el orden en que los añadiste, y los demonios se inician juntos
+  después.
 
-### The first request
+### La primera petición {#the-first-request}
 
-When an on-request site is cold, the first browser page load starts its
-processes and shows a loading page until they are ready. The page polls quietly
-in the background and carries on to your page by itself, so there is nothing to
-click.
+Cuando un sitio bajo demanda está en frío, la primera carga de página en el navegador inicia sus
+procesos y muestra una página de carga hasta que están listos. La página consulta discretamente
+en segundo plano y pasa a tu página por sí sola, así que no hay nada que
+pulsar.
 
-**Show output** on the page expands a live view of what the site's on-request
-processes have printed since they started (the last 200 lines of each, labelled
-with the process name when there are several). It follows the newest line as it
-arrives, unless you scroll up to read something. The panel only appears on this
-machine: LAN devices and share visitors never see process output.
+**Show output** en la página despliega una vista en directo de lo que han impreso los procesos
+bajo demanda del sitio desde que se iniciaron (las últimas 200 líneas de cada uno, etiquetadas
+con el nombre del proceso cuando hay varios). Sigue la línea más reciente a medida que
+llega, salvo que te desplaces hacia arriba para leer algo. El panel solo aparece en esta
+máquina: los dispositivos de la LAN y los visitantes de un enlace compartido nunca ven la salida de los procesos.
 
-<ThemedImage light="/images/site-process-loading-light.png" dark="/images/site-process-loading-dark.png" alt="The loading page for acme-shop.test: the Yerd logo inside a spinning ring, 'Starting acme-shop.test', a 'Starting processes 0:04' status pill, and a 'Why am I seeing this?' section explaining that the site's processes start on the first request and stop when idle" />
+<ThemedImage light="/images/site-process-loading-light.png" dark="/images/site-process-loading-dark.png" alt="La página de carga de acme-shop.test: el logotipo de Yerd dentro de un anillo giratorio, 'Starting acme-shop.test', una píldora de estado 'Starting processes 0:04' y una sección 'Why am I seeing this?' que explica que los procesos del sitio se inician con la primera petición y se detienen cuando está inactivo" />
 
-Requests that are not page loads (`fetch()` calls, API clients, form posts, asset
-requests) never get the loading page. Yerd holds them until the processes are
-ready, for up to the hold time (30 seconds by default). If they are still
-starting after that, the request gets a `503` with a `Retry-After` header and the
-text `Site processes are starting, retry shortly.`
+Las peticiones que no son cargas de página (llamadas `fetch()`, clientes de API, envíos de formularios, peticiones
+de recursos) nunca reciben la página de carga. Yerd las retiene hasta que los procesos están
+listos, durante como mucho el tiempo de espera (30 segundos por defecto). Si después de eso siguen
+iniciándose, la petición recibe un `503` con un encabezado `Retry-After` y el
+texto `Site processes are starting, retry shortly.`
 
-### When a process fails
+### Cuando un proceso falla {#when-a-process-fails}
 
-If a run-once process exits with a non-zero code, or a daemon exits or never
-becomes ready, the site shows a failure page instead. It names the process, shows
-the end of its log, and offers a **Try again** button once the failure cooldown
-(10 seconds by default) has passed.
+Si un proceso de ejecución única sale con un código distinto de cero, o un demonio sale o nunca
+llega a estar listo, el sitio muestra en su lugar una página de error. Nombra el proceso, muestra
+el final de su registro y ofrece un botón **Try again** en cuanto ha pasado la pausa tras
+fallo (10 segundos por defecto).
 
-<ThemedImage light="/images/site-process-failed-light.png" dark="/images/site-process-failed-dark.png" alt="The failure page: 'acme-shop.test couldn't start', 'The vite process failed: vite exited (exit 1)', the last 11 lines of the vite log ending in 'Cannot find module @vitejs/plugin-vue', a 'Try again in 7s' button, the command to print the full log, and an explanation of why the page is shown" />
+<ThemedImage light="/images/site-process-failed-light.png" dark="/images/site-process-failed-dark.png" alt="La página de error: 'acme-shop.test couldn't start', 'The vite process failed: vite exited (exit 1)', las últimas 11 líneas del registro de vite que terminan en 'Cannot find module @vitejs/plugin-vue', un botón 'Try again in 7s', el comando para mostrar el registro completo y una explicación de por qué se muestra la página" />
 
-The log usually says what went wrong: a missing `npm install`, a port already in
-use, a typo in the command. Fix it, then try again.
+El registro suele decir qué ha ido mal: falta un `npm install`, un puerto ya está en
+uso, una errata en el comando. Corrígelo y vuelve a intentarlo.
 
-Visitors through a [share](./sharing) or from another device on your
-[network](./localhost-access) see a plain "is unavailable" page instead, with no
-process name, command or log, so nothing about your machine leaves it.
+Los visitantes que llegan a través de un [enlace compartido](./sharing) o desde otro dispositivo de tu
+[red](./localhost-access) ven en su lugar una página sencilla de "no disponible", sin
+nombre de proceso, comando ni registro, así que nada sobre tu máquina sale de ella.
 
-## Managing processes in the desktop app
+## Gestionar procesos en la app de escritorio {#managing-processes-in-the-desktop-app}
 
-Open **Sites**, select the site, and scroll to **Processes** in the inspector.
+Abre **Sitios**, selecciona el sitio y desplázate hasta **Procesos** en el inspector.
 
-<ThemedImage light="/images/site-processes-light.png" dark="/images/site-processes-dark.png" alt="The Processes card for acme-shop.test with the site Running: migrate (Run once, On request, Exited 0), vite (Daemon, On request, Running, ready on file public/hot), horizon (Daemon, On request, Running) and schedule (Daemon, Manual, Stopped), each with log, edit and remove buttons, plus Settings, Start all and Stop all in the header" />
+<ThemedImage light="/images/site-processes-light.png" dark="/images/site-processes-dark.png" alt="La tarjeta Procesos de acme-shop.test con el sitio en ejecución: migrate (Ejecución única, Bajo demanda, salió con 0), vite (Demonio, Bajo demanda, En ejecución, listo con el archivo public/hot), horizon (Demonio, Bajo demanda, En ejecución) y schedule (Demonio, Manual, Detenido), cada uno con botones de registro, edición y eliminación, además de Ajustes, Iniciar todo y Detener todo en la cabecera" />
 
-- **Start all** and **Stop all** in the header start or stop the whole site.
-  On-request processes always start and stop together, because the site needs
-  them all to serve.
-- **Restart** (the circular arrow) restarts one running daemon on its own and
-  leaves the rest running. This is useful for Horizon or a queue worker, which
-  load your code once and do not see later changes until restarted.
-- **Start** and **Stop** on a row appear only for always and manual processes,
-  which run on their own.
-- **Logs**, **Edit** and **Remove** are on every row.
+- **Iniciar todo** y **Detener todo** en la cabecera inician o detienen todo el sitio.
+  Los procesos bajo demanda siempre se inician y se detienen juntos, porque el sitio los necesita
+  todos para servir.
+- **Reiniciar** (la flecha circular) reinicia un solo demonio en ejecución y
+  deja el resto funcionando. Es útil para Horizon o un worker de colas, que
+  cargan tu código una vez y no ven los cambios posteriores hasta que se reinician.
+- **Iniciar** y **Detener** en una fila solo aparecen para los procesos de modo siempre y manual,
+  que se ejecutan por su cuenta.
+- **Registros**, **Editar** y **Quitar** están en todas las filas.
 
-### Adding a process
+### Añadir un proceso {#adding-a-process}
 
-**Add process** opens a dialog. **Start from** fills in a common command, which
-you can then change: Vite, Horizon, Queue worker, Scheduler, Reverb or
-Migrations. A preset the site already uses is greyed out.
+**Añadir proceso** abre un diálogo. **Partir de** rellena un comando habitual, que
+luego puedes cambiar: Vite, Horizon, Worker de colas, Programador, Reverb o
+Migraciones. Una plantilla que el sitio ya usa aparece atenuada.
 
-<ThemedImage light="/images/site-process-add-light.png" dark="/images/site-process-add-dark.png" alt="The Add process dialog with the Queue worker preset selected: name 'queue', kind Daemon, command 'php artisan queue:work', working directory left at the site root, Starts set to On request, Ready when 'Still running after a few seconds', stop signal SIGTERM and a stop grace of 70 seconds" />
+<ThemedImage light="/images/site-process-add-light.png" dark="/images/site-process-add-dark.png" alt="El diálogo Añadir proceso con la plantilla Worker de colas seleccionada: nombre 'queue', tipo Demonio, comando 'php artisan queue:work', directorio de trabajo en la raíz del sitio, Se inicia en Bajo demanda, Listo cuando 'Sigue activo tras unos segundos', señal de parada SIGTERM y un margen de parada de 70 segundos" />
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| **Name** | Lowercase letters, digits, `-` and `_`, up to 32 characters, unique within the site. |
-| **Daemon / Run once** | The kind, described above. |
-| **Command** | The command line, run through your login shell (see [The environment](#the-environment)). |
-| **Working directory** | Relative to the site's root folder. Leave it empty to use the root. |
-| **Starts** | The mode: On request, Always or Manual. |
-| **Ready when** | How a daemon proves it is ready (see [Readiness checks](#readiness-checks)). |
-| **Stop signal** | What Yerd sends to stop it: `SIGTERM`, `SIGINT` or `SIGQUIT`. |
-| **Stop grace** | Seconds to wait after the stop signal before killing it. Empty uses the global default. |
+| **Nombre** | Letras minúsculas, dígitos, `-` y `_`, hasta 32 caracteres, único dentro del sitio. |
+| **Demonio / Ejecución única** | El tipo, descrito más arriba. |
+| **Comando** | La línea de comandos, que se ejecuta mediante tu shell de inicio de sesión (consulta [El entorno](#the-environment)). |
+| **Directorio de trabajo** | Relativo a la carpeta raíz del sitio. Déjalo vacío para usar la raíz. |
+| **Se inicia** | El modo: Bajo demanda, Siempre o Manual. |
+| **Listo cuando** | Cómo demuestra un demonio que está listo (consulta [Comprobaciones de disponibilidad](#readiness-checks)). |
+| **Señal de parada** | Lo que envía Yerd para detenerlo: `SIGTERM`, `SIGINT` o `SIGQUIT`. |
+| **Margen de parada** | Segundos de espera tras la señal de parada antes de matarlo. Vacío usa el valor predeterminado global. |
 
-::: tip Queue workers and Horizon
-Horizon and `queue:work` take `SIGTERM` as "finish the current job, then exit".
-Horizon waits up to its longest supervisor `timeout` for that, 60 seconds by
-default, so the Horizon and Queue worker presets set a stop grace of 70 seconds
-rather than killing a job part way through. An idle worker still exits at once.
-If you raise a queue's `timeout`, raise the stop grace to match.
+::: tip Workers de colas y Horizon
+Horizon y `queue:work` interpretan `SIGTERM` como "termina la tarea actual y luego sal".
+Horizon espera para ello hasta el `timeout` más largo de sus supervisores, 60 segundos por
+defecto, así que las plantillas Horizon y Worker de colas fijan un margen de parada de 70 segundos
+en lugar de matar una tarea a medias. Un worker inactivo sigue saliendo al instante.
+Si subes el `timeout` de una cola, sube el margen de parada para que coincida.
 :::
 
-### Logs
+### Registros {#logs}
 
-**Logs** on a row shows the last 200 lines of that process's output. **Refresh**
-reloads them.
+**Registros** en una fila muestra las últimas 200 líneas de la salida de ese proceso. **Actualizar**
+las vuelve a cargar.
 
-<ThemedImage light="/images/site-process-logs-light.png" dark="/images/site-process-logs-dark.png" alt="The vite logs dialog showing Vite's startup banner, the local URL, the Laravel plugin's APP_URL line and three hot-module-reload updates" />
+<ThemedImage light="/images/site-process-logs-light.png" dark="/images/site-process-logs-dark.png" alt="El diálogo de registros de vite mostrando el banner de inicio de Vite, la URL local, la línea APP_URL del plugin de Laravel y tres actualizaciones de recarga de módulos en caliente" />
 
-Logs live in Yerd's state directory under `site-processes/<site>/<name>.log`. When
-one reaches the log rotation size (10 MB by default) it is moved to
-`<name>.log.1`, replacing the previous one, and a fresh log starts.
+Los registros se guardan en el directorio de estado de Yerd, en `site-processes/<site>/<name>.log`. Cuando
+uno alcanza el tamaño de rotación de registros (10 MB por defecto), se mueve a
+`<name>.log.1`, sustituyendo al anterior, y empieza un registro nuevo.
 
-### Site settings
+### Ajustes del sitio {#site-settings}
 
-**Settings** in the card header holds the two values a site can override:
+**Ajustes** en la cabecera de la tarjeta contiene los dos valores que un sitio puede cambiar:
 
-<ThemedImage light="/images/site-process-settings-light.png" dark="/images/site-process-settings-dark.png" alt="The Process settings dialog: 'Stop when idle for (minutes)' showing 15 (default), and 'Wake from shares and LAN' set to Default (on)" />
+<ThemedImage light="/images/site-process-settings-light.png" dark="/images/site-process-settings-dark.png" alt="El diálogo Ajustes de procesos: 'Detener tras inactividad (minutos)' mostrando 15 (predeterminado), y 'Despertar con enlaces compartidos y LAN' en Predeterminado (activado)" />
 
-- **Stop when idle for** is the site's idle timeout in minutes. Leave it empty to
-  follow the global default.
-- **Wake from shares and LAN** decides whether a request through a share or from
-  another device can start stopped processes. When it is off, those requests are
-  served without starting anything, so start the processes yourself before you
-  share the site.
+- **Detener tras inactividad** es el tiempo de inactividad del sitio en minutos. Déjalo vacío para
+  seguir el valor predeterminado global.
+- **Despertar con enlaces compartidos y LAN** decide si una petición a través de un enlace compartido o desde
+  otro dispositivo puede iniciar procesos detenidos. Cuando está desactivado, esas peticiones se
+  sirven sin iniciar nada, así que inicia tú los procesos antes de
+  compartir el sitio.
 
-### Global defaults
+### Valores predeterminados globales {#global-defaults}
 
-**Settings → General → Site processes** sets the defaults every site uses unless
-it overrides them. Each field shows its built-in value until you change it.
+**Ajustes → General → Procesos de sitios** fija los valores predeterminados que usa cada sitio salvo que
+los cambie. Cada campo muestra su valor integrado hasta que lo cambias.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="The Site processes card in General settings with every field at its default: idle timeout 15 minutes, request hold 30 s, failure cooldown 10 s, run timeout 600 s, alive check 3 s, stop grace 10 s, log rotation 10 MB, and Wake from shares and LAN on" />
+<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="La tarjeta Procesos de sitios en los ajustes generales con todos los campos en su valor predeterminado: tiempo de inactividad 15 minutos, espera de petición 30 s, pausa tras fallo 10 s, límite de ejecución 600 s, comprobación de actividad 3 s, margen de parada 10 s, rotación de registros 10 MB, y Despertar con enlaces compartidos y LAN activado" />
 
-| Setting | Default | Meaning |
+| Ajuste | Predeterminado | Significado |
 | --- | --- | --- |
-| Idle timeout | 15 min | How long a site can go without a request before its on-request processes stop. |
-| Request hold | 30 s | How long a non-page request waits for processes to start before it gets a `503`. |
-| Failure cooldown | 10 s | How long a failure is shown before the next request tries again. |
-| Run timeout | 600 s | How long one run-once process may take before it counts as failed. |
-| Alive check | 3 s | How long a daemon with no other readiness check must keep running to count as ready. |
-| Stop grace | 10 s | Seconds between the stop signal and a forced kill. |
-| Log rotation | 10 MB | The size at which a process log is rotated. |
-| Wake from shares and LAN | On | Whether shared and LAN requests may start processes. |
+| Tiempo de inactividad | 15 min | Cuánto tiempo puede pasar un sitio sin peticiones antes de que se detengan sus procesos bajo demanda. |
+| Espera de petición | 30 s | Cuánto espera una petición que no es de página a que se inicien los procesos antes de recibir un `503`. |
+| Pausa tras fallo | 10 s | Cuánto tiempo se muestra un fallo antes de que la siguiente petición lo vuelva a intentar. |
+| Límite de ejecución | 600 s | Cuánto puede tardar un proceso de ejecución única antes de contar como fallido. |
+| Comprobación de actividad | 3 s | Cuánto debe seguir en marcha un demonio sin otra comprobación de disponibilidad para contar como listo. |
+| Margen de parada | 10 s | Segundos entre la señal de parada y la terminación forzada. |
+| Rotación de registros | 10 MB | El tamaño a partir del cual se rota el registro de un proceso. |
+| Despertar con enlaces compartidos y LAN | Activado | Si las peticiones compartidas y de la LAN pueden iniciar procesos. |
 
-Changes apply from the next start or stop; running processes are not restarted.
+Los cambios se aplican a partir del siguiente inicio o parada; los procesos en ejecución no se reinician.
 
-## Readiness checks
+## Comprobaciones de disponibilidad {#readiness-checks}
 
-Yerd only serves the site once every daemon is ready. Pick the check that matches
-what the command does:
+Yerd solo sirve el sitio cuando todos los demonios están listos. Elige la comprobación que encaje con
+lo que hace el comando:
 
-| Check | CLI | Ready when |
+| Comprobación | CLI | Listo cuando |
 | --- | --- | --- |
-| Default | `--ready default` | The process is still running after the alive check (3 seconds). Fine for workers such as Horizon. |
-| Port | `--ready tcp:5173` | Something accepts connections on that local port. |
-| File | `--ready file:public/hot` | The file exists, relative to the working directory. The Laravel Vite plugin writes `public/hot` once the dev server is up, which makes this the best check for Vite. |
-| Delay | `--ready delay:5` | That many seconds have passed and the process is still running. |
+| Predeterminada | `--ready default` | El proceso sigue en marcha tras la comprobación de actividad (3 segundos). Sirve para workers como Horizon. |
+| Puerto | `--ready tcp:5173` | Algo acepta conexiones en ese puerto local. |
+| Archivo | `--ready file:public/hot` | El archivo existe, relativo al directorio de trabajo. El plugin de Vite para Laravel escribe `public/hot` en cuanto el servidor de desarrollo está en marcha, lo que la convierte en la mejor comprobación para Vite. |
+| Retardo | `--ready delay:5` | Han pasado esos segundos y el proceso sigue en marcha. |
 
-## The environment
+## El entorno {#the-environment}
 
-Each command runs as you, through your login shell, so it sees the same `PATH`
-and variables as a terminal would. Yerd's own `php`, `composer`, `node`, `npm`
-and the other [tooling](./tooling) shims come first on `PATH`, so `php artisan`
-uses the site's PHP version and `npm` uses the site's [Node version](./node).
-[Outbound proxy](./corporate-networks) settings are passed through as well.
+Cada comando se ejecuta como tu usuario, mediante tu shell de inicio de sesión, así que ve el mismo `PATH`
+y las mismas variables que vería una terminal. Los shims propios de Yerd `php`, `composer`, `node`, `npm`
+y las demás [herramientas](./tooling) van primero en el `PATH`, así que `php artisan`
+usa la versión de PHP del sitio y `npm` usa la [versión de Node](./node) del sitio.
+Los ajustes del [proxy de salida](./corporate-networks) también se transmiten.
 
-Each process runs in its own process group. Stopping it sends the stop signal to
-the whole group, waits for the stop grace, then kills whatever is left, so child
-processes such as esbuild do not linger.
+Cada proceso se ejecuta en su propio grupo de procesos. Detenerlo envía la señal de parada a
+todo el grupo, espera el margen de parada y luego mata lo que quede, así que los procesos
+hijos como esbuild no se quedan colgados.
 
-## Sharing processes with your team
+## Compartir procesos con tu equipo {#sharing-processes-with-your-team}
 
-A project's [`.yerd.toml`](./project-file) can declare its processes so that
-`yerd init` sets them up for everyone:
+El [`.yerd.toml`](./project-file) de un proyecto puede declarar sus procesos para que
+`yerd init` los configure para todos:
 
 ```toml
 idle_timeout = 30
@@ -210,17 +209,17 @@ name = "horizon"
 command = "php artisan horizon"
 ```
 
-Because these are commands Yerd will run on your machine, `yerd init` prints
-every one of them in full and asks before importing them. The desktop app asks
-the same way. Yerd remembers exactly what you approved; if the file's processes
-change later, it asks again. If you decline, or run `yerd init` without a
-terminal, the rest of the file is applied and the processes are skipped with a
-warning. See the [project file reference](../reference/project-file#processes)
-for every key.
+Como son comandos que Yerd ejecutará en tu máquina, `yerd init` los muestra
+todos completos y pregunta antes de importarlos. La app de escritorio pregunta
+de la misma forma. Yerd recuerda exactamente lo que aprobaste; si los procesos del archivo
+cambian más adelante, vuelve a preguntar. Si los rechazas, o ejecutas `yerd init` sin una
+terminal, se aplica el resto del archivo y los procesos se omiten con una
+advertencia. Consulta la [referencia del archivo de proyecto](../reference/project-file#processes)
+para todas las claves.
 
-## From the command line
+## Desde la línea de comandos {#from-the-command-line}
 
-Everything above is available through [`yerd processes`](../reference/cli/processes):
+Todo lo anterior está disponible mediante [`yerd processes`](../reference/cli/processes):
 
 ```sh
 yerd processes list                       # every site's processes and state

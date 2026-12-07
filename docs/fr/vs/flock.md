@@ -2,86 +2,86 @@
 layout: CompareLayout
 pageClass: compare-page
 slug: flock
-title: 'Flock PHP Alternative: Yerd vs Flock'
-description: Comparing Flock and Yerd for local Laravel and PHP development? Both run natively with no Docker. Yerd adds MIT licensing, PHP 7.4 to 8.5 on every OS, LAN sharing and per-site workers. An honest comparison.
+title: 'Alternative à Flock PHP : Yerd vs Flock'
+description: Vous comparez Flock et Yerd pour le développement Laravel et PHP en local ? Les deux tournent nativement, sans Docker. Yerd y ajoute la licence MIT, PHP 7.4 à 8.5 sur tous les OS, le partage sur le LAN et des workers par site. Un comparatif honnête.
 
 hero:
-  pill: COMPARISON · UPDATED DECEMBER 2026
+  pill: COMPARATIF · MIS À JOUR EN DÉCEMBRE 2026
   lines:
     - YERD VS FLOCK.
-  accent: TWO NATIVE TOOLS, COMPARED.
-  tagline: Flock and Yerd agree on the big things - native processes, no Docker, no paid tier, open source. Where they differ is the licence, the reach of the CLI and the day-to-day Laravel workflow.
+  accent: DEUX OUTILS NATIFS, COMPARÉS.
+  tagline: Flock et Yerd s'accordent sur l'essentiel - processus natifs, pas de Docker, pas d'offre payante, open source. Ils diffèrent sur la licence, la portée de la CLI et le flux de travail Laravel au quotidien.
   actions:
     - theme: brand
-      text: Get started →
+      text: Commencer →
       link: /fr/guide/getting-started
     - theme: alt
-      text: Compare features
+      text: Comparer les fonctionnalités
       link: '#features'
 
 verdict:
   yerd:
-    title: Choose Yerd if
+    title: Choisissez Yerd si
     points:
-      - You want a permissive MIT licence rather than AGPL-3.0.
-      - You maintain older apps on PHP 7.4 or 8.0 on a Mac or Linux.
-      - You want queue workers, Horizon and Vite started per site and stopped when idle.
-      - You test on your phone over the LAN, or share through ngrok or zrok as well as Cloudflare.
+      - Vous voulez une licence MIT permissive plutôt que l'AGPL-3.0.
+      - Vous maintenez d'anciennes applications sous PHP 7.4 ou 8.0 sur Mac ou Linux.
+      - Vous voulez des workers de file d'attente, Horizon et Vite démarrés par site et arrêtés quand ils sont inactifs.
+      - Vous testez sur votre téléphone via le LAN, ou partagez via ngrok ou zrok en plus de Cloudflare.
   them:
-    title: Choose Flock if
+    title: Choisissez Flock si
     points:
-      - You are on Windows. Flock runs there natively and Yerd doesn't yet.
-      - You need Typesense, pgvector or TimescaleDB.
-      - You use git worktrees and want each branch served automatically.
-      - You want FrankenPHP or Octane, or a fully native UI on each OS.
+      - Vous êtes sous Windows. Flock y fonctionne nativement, Yerd pas encore.
+      - Vous avez besoin de Typesense, pgvector ou TimescaleDB.
+      - Vous utilisez des worktrees git et voulez que chaque branche soit servie automatiquement.
+      - Vous voulez FrankenPHP ou Octane, ou une interface entièrement native sur chaque OS.
 
 table:
-  eyebrow: FEATURE BY FEATURE
-  heading: CLOSE COUSINS, DIFFERENT STRENGTHS.
-  sub: Both serve .test sites over trusted HTTPS from native processes, with no containers and no account. Here is where they part ways.
-  caption: Feature comparison between Yerd and Flock
+  eyebrow: FONCTIONNALITÉ PAR FONCTIONNALITÉ
+  heading: PROCHES COUSINS, POINTS FORTS DIFFÉRENTS.
+  sub: Les deux servent des sites .test en HTTPS de confiance à partir de processus natifs, sans conteneurs et sans compte. Voici où leurs chemins se séparent.
+  caption: Comparatif des fonctionnalités de Yerd et Flock
   columns:
     - name: Yerd
       primary: true
     - name: Flock
   groups:
-    - name: Platform and licence
+    - name: Plateforme et licence
       rows:
-        - feature: Price
-          cells: [Free, Free]
+        - feature: Prix
+          cells: [Gratuit, Gratuit]
         - feature: Open source (MIT)
           cells: [yes, 'partial: AGPL-3.0']
         - feature: macOS (Apple Silicon)
-          cells: [yes, 'yes: macOS 15 or newer']
+          cells: [yes, 'yes: macOS 15 ou plus récent']
         - feature: Linux
           cells: ['yes: Debian, Ubuntu, Arch, Fedora', 'yes: Ubuntu 24.04+, Fedora, Arch']
         - feature: Windows
-          cells: ['no: Planned', yes]
-    - name: Sites and runtimes
+          cells: ['no: Prévu', yes]
+    - name: Sites et runtimes
       rows:
-        - feature: Native processes, no Docker or VM
+        - feature: Processus natifs, sans Docker ni VM
           cells: [yes, yes]
-        - feature: .test domains with trusted HTTPS
+        - feature: Domaines .test avec HTTPS de confiance
           cells: [yes, yes]
-        - feature: PHP version per site
-          cells: ['yes: 7.4 to 8.5', 'partial: 8.1 to 8.5 on macOS and Linux']
-        - feature: Node version per site
+        - feature: Version de PHP par site
+          cells: ['yes: 7.4 à 8.5', 'partial: 8.1 à 8.5 sur macOS et Linux']
+        - feature: Version de Node par site
           cells: [yes, yes]
-        - feature: Queue, Horizon and Vite processes per site
-          cells: ['yes: Start on request, stop when idle', no]
-        - feature: Reverse proxies with path rules
-          cells: [yes, 'partial: Whole host']
-        - feature: Laravel Rust and Laravel Go apps
-          cells: [yes, 'partial: Laravel Rust only']
-        - feature: FrankenPHP and Octane worker mode
+        - feature: Processus de file d'attente, Horizon et Vite par site
+          cells: ['yes: Démarrés à la demande, arrêtés quand inactifs', no]
+        - feature: Proxys inverses avec règles de chemin
+          cells: [yes, 'partial: Hôte entier']
+        - feature: Applications Laravel Rust et Laravel Go
+          cells: [yes, 'partial: Laravel Rust uniquement']
+        - feature: FrankenPHP et mode worker d'Octane
           cells: [no, yes]
-        - feature: Git worktree sites
+        - feature: Sites par worktree git
           cells: [no, yes]
-    - name: Services and debugging
+    - name: Services et débogage
       rows:
         - feature: MySQL, MariaDB, PostgreSQL, Redis (Valkey)
           cells: [yes, yes]
-        - feature: Meilisearch and S3 storage
+        - feature: Meilisearch et stockage S3
           cells: [yes, yes]
         - feature: PostGIS
           cells: [yes, yes]
@@ -89,109 +89,108 @@ table:
           cells: [yes, yes]
         - feature: Typesense, pgvector, TimescaleDB
           cells: [no, yes]
-        - feature: Mail capture
+        - feature: Capture des e-mails
           cells: [yes, yes]
-        - feature: Dumps and queries, no package needed
+        - feature: Dumps et requêtes, sans paquet à installer
           cells: [yes, yes]
-        - feature: Automatic N+1 and slow query flags
+        - feature: Signalement automatique des requêtes N+1 et lentes
           cells: ['yes: Insights', no]
         - feature: Xdebug
           cells: [yes, yes]
-        - feature: Code coverage
+        - feature: Couverture de code
           cells: ['yes: pcov', 'yes: pcov']
-    - name: Sharing and AI
+    - name: Partage et IA
       rows:
-        - feature: Public share links
+        - feature: Liens de partage publics
           cells: ['yes: Cloudflare, ngrok, zrok', 'yes: Cloudflare']
-        - feature: Cloudflare tunnel on your own domain
+        - feature: Tunnel Cloudflare sur votre propre domaine
           cells: [yes, no]
-        - feature: LAN access from your phone
-          cells: ['yes: Beta', no]
-        - feature: MCP server for AI agents
+        - feature: Accès LAN depuis votre téléphone
+          cells: ['yes: Bêta', no]
+        - feature: Serveur MCP pour les agents IA
           cells: [yes, yes]
-  checked: Flock details checked on 4 December 2026 against
+  checked: Informations sur Flock vérifiées le 4 décembre 2026 sur
   sources:
     - text: flockphp.com
       link: https://flockphp.com
-    - text: the Flock repository and docs
+    - text: le dépôt et la documentation de Flock
       link: https://github.com/flock-php/flock
 
 gains:
-  eyebrow: WHAT YOU GAIN
-  heading: WHY PICK YERD OVER FLOCK.
+  eyebrow: CE QUE VOUS Y GAGNEZ
+  heading: POURQUOI CHOISIR YERD PLUTÔT QUE FLOCK.
   items:
-    - title: A permissive licence
-      text: Yerd is MIT. Use it, fork it or build on it inside your company without AGPL's network-use obligations.
+    - title: Une licence permissive
+      text: Yerd est sous MIT. Utilisez-le, forkez-le ou construisez dessus au sein de votre entreprise, sans les obligations d'usage réseau de l'AGPL.
       link: https://github.com/forjedio/yerd
-    - title: Legacy PHP, everywhere
-      text: PHP 7.4, 8.0 and 8.1 install on macOS and Linux behind an explicit opt-in, next to every supported release.
+    - title: L'ancien PHP, partout
+      text: PHP 7.4, 8.0 et 8.1 s'installent sur macOS et Linux après une activation explicite, à côté de toutes les versions prises en charge.
       link: /fr/guide/php-versions#legacy-php-versions
-    - title: Workers that sleep
-      text: Add Vite, Horizon or a queue worker to a site. Yerd starts them on the first request and stops them after 15 idle minutes.
+    - title: Des workers qui se mettent en veille
+      text: Ajoutez Vite, Horizon ou un worker de file d'attente à un site. Yerd les démarre à la première requête et les arrête après 15 minutes d'inactivité.
       link: /fr/guide/site-processes
-    - title: More ways to share
-      text: Cloudflare quick links and named tunnels on your own domain, ngrok, zrok, and LAN access with a one-command phone setup.
+    - title: Plus de façons de partager
+      text: Liens rapides Cloudflare et tunnels nommés sur votre propre domaine, ngrok, zrok, et accès LAN avec une configuration du téléphone en une commande.
       link: /fr/guide/sharing
-    - title: Insights, not just dumps
-      text: Per-route request timings, with N+1, duplicate and slow queries flagged for you, alongside the live dump and query feed.
+    - title: Insights, pas seulement des dumps
+      text: Les temps de requête par route, avec les requêtes N+1, dupliquées et lentes signalées pour vous, en plus du flux en direct des dumps et des requêtes.
       link: /fr/guide/laravel-dumps
-    - title: Servers and CI too
-      text: A CLI-only tarball and install script run Yerd headless on a server, with the same commands as the desktop.
+    - title: Serveurs et CI aussi
+      text: Une archive CLI seule et un script d'installation font tourner Yerd sans interface sur un serveur, avec les mêmes commandes que sur le bureau.
       link: /fr/guide/headless
 
 fits:
-  eyebrow: TO BE FAIR
-  heading: WHERE FLOCK IS THE BETTER CHOICE.
-  sub: Flock is a well-built tool with a clear focus, and in a few areas it is ahead.
+  eyebrow: EN TOUTE HONNÊTETÉ
+  heading: QUAND FLOCK EST LE MEILLEUR CHOIX.
+  sub: Flock est un outil bien conçu, avec un objectif clair, et il a de l'avance sur certains points.
   items:
-    - title: You're on Windows
-      text: Flock runs natively on Windows 10 and 11 with a WinUI app. Yerd is macOS and Linux only for now.
-    - title: You need a wider service catalogue
-      text: Flock ships Typesense, pgvector and TimescaleDB. Yerd does not.
-    - title: You work in git worktrees
-      text: Flock serves each worktree at its branch subdomain and sets up dependencies, .env and the database for you.
-    - title: You want hardened public shares
-      text: Flock's shares turn debug off, block tools like Telescope and Horizon, and can require an email one-time code. Its CA is also name-constrained to your local TLD.
+    - title: Vous êtes sous Windows
+      text: Flock fonctionne nativement sous Windows 10 et 11 avec une application WinUI. Yerd est pour l'instant limité à macOS et Linux.
+    - title: Vous avez besoin d'un catalogue de services plus large
+      text: Flock fournit Typesense, pgvector et TimescaleDB. Yerd, non.
+    - title: Vous travaillez dans des worktrees git
+      text: Flock sert chaque worktree sur le sous-domaine de sa branche et prépare pour vous les dépendances, le .env et la base de données.
+    - title: Vous voulez des partages publics renforcés
+      text: Les partages de Flock désactivent le mode debug, bloquent des outils comme Telescope et Horizon, et peuvent exiger un code à usage unique envoyé par e-mail. Son autorité de certification est en outre limitée à votre TLD local.
 
 switching:
-  eyebrow: MOVING FROM FLOCK
-  heading: SAME FOLDERS, SAME .TEST NAMES.
-  text: Stop Flock so it releases ports 80 and 443, install Yerd, and park the folder your projects live in. Sites come back on the same .test domains. To try first, skip elevation and use ports 8080 and 8443.
+  eyebrow: VENIR DE FLOCK
+  heading: MÊMES DOSSIERS, MÊMES NOMS .TEST.
+  text: Arrêtez Flock pour qu'il libère les ports 80 et 443, installez Yerd et parquez le dossier où se trouvent vos projets. Les sites reviennent sur les mêmes domaines .test. Pour essayer d'abord, sautez l'élévation et utilisez les ports 8080 et 8443.
   link:
-    text: Read the switching guide
+    text: Lire le guide de migration
     href: /fr/guide/switching-to-yerd
 
 faq:
   head:
     eyebrow: QUESTIONS
-    heading: YERD VS FLOCK, ANSWERED.
+    heading: YERD VS FLOCK, EN RÉPONSES.
   items:
-    - q: Are Yerd and Flock both free?
-      a: Yes. Neither has a paid tier or needs an account. Yerd is MIT-licensed and Flock is AGPL-3.0.
-    - q: Do Yerd and Flock use Docker?
-      a: Neither does. Both run PHP, the web server and databases as native processes on your machine.
-    - q: Which one supports older PHP versions?
-      a: Yerd installs PHP 7.4, 8.0 and 8.1 on macOS and Linux as an opt-in legacy channel, as well as 8.2 to 8.5. Flock supports 8.1 to 8.5 on macOS and Linux, and adds 7.4 and 8.0 on Windows.
-    - q: Can Yerd run Laravel queue workers and Vite for me?
-      a: Yes. Site processes start Vite, Horizon, queue workers or any command when you open the site, wait until they are ready, and stop them when the site goes idle.
-    - q: Can I run Yerd and Flock together?
-      a: Not both on ports 80 and 443. Stop one before elevating the other, or run Yerd unelevated on ports 8080 and 8443.
+    - q: Yerd et Flock sont-ils tous deux gratuits ?
+      a: Oui. Aucun n'a d'offre payante ni ne demande de compte. Yerd est sous licence MIT et Flock sous AGPL-3.0.
+    - q: Yerd et Flock utilisent-ils Docker ?
+      a: Ni l'un ni l'autre. Les deux exécutent PHP, le serveur web et les bases de données comme des processus natifs sur votre machine.
+    - q: Lequel prend en charge les anciennes versions de PHP ?
+      a: Yerd installe PHP 7.4, 8.0 et 8.1 sur macOS et Linux via un canal legacy optionnel, en plus de 8.2 à 8.5. Flock prend en charge 8.1 à 8.5 sur macOS et Linux, et ajoute 7.4 et 8.0 sous Windows.
+    - q: Yerd peut-il lancer les workers de file d'attente Laravel et Vite pour moi ?
+      a: Oui. Les processus de site démarrent Vite, Horizon, des workers de file d'attente ou n'importe quelle commande quand vous ouvrez le site, attendent qu'ils soient prêts, et les arrêtent quand le site devient inactif.
+    - q: Puis-je utiliser Yerd et Flock ensemble ?
+      a: Pas tous les deux sur les ports 80 et 443. Arrêtez l'un avant d'élever l'autre, ou faites tourner Yerd sans élévation sur les ports 8080 et 8443.
 
 others:
-  eyebrow: MORE COMPARISONS
-  heading: COMPARE YERD WITH OTHER TOOLS.
+  eyebrow: AUTRES COMPARATIFS
+  heading: COMPARER YERD À D'AUTRES OUTILS.
 
 closing:
   lines:
-    - NATIVE PHP DEVELOPMENT,
-    - MIT-LICENSED AND COMPLETE.
-  sub: Free and MIT-licensed. macOS and Linux. No account, no subscription.
+    - LE DÉVELOPPEMENT PHP NATIF,
+    - SOUS LICENCE MIT ET COMPLET.
+  sub: Gratuit et sous licence MIT. macOS et Linux. Pas de compte, pas d'abonnement.
   actions:
     - theme: brand
-      text: Get started →
+      text: Commencer →
       link: /fr/guide/getting-started
     - theme: alt
-      text: View on GitHub
+      text: Voir sur GitHub
       link: https://github.com/forjedio/yerd
 ---
-<!-- i18n:seed -->

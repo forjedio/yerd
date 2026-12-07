@@ -1,21 +1,21 @@
-<!-- i18n:seed -->
-# Project File (.yerd.toml)
+# Fichier de projet (.yerd.toml) {#project-file-yerd-toml}
 
-A `.yerd.toml` in a project's root describes how Yerd should serve that
-project: its site name, PHP version, HTTPS, an optional Node version, extra
-domains, response headers, path proxy rules, the services it needs and the PHP
-extensions it expects. Commit it, and a teammate gets a working site with two
-commands:
+Un `.yerd.toml` à la racine d'un projet décrit comment Yerd doit servir ce
+projet : son nom de site, sa version de PHP, le HTTPS, une version de Node
+facultative, des domaines supplémentaires, des en-têtes de réponse, des règles
+de proxy par chemin, les services dont il a besoin et les extensions PHP qu'il
+attend. Commitez-le, et un collègue obtient un site fonctionnel en deux
+commandes :
 
 ```sh
 git clone git@github.com:acme/shop.git && cd shop
 yerd init
 ```
 
-`yerd init` reads the file, links the folder, installs the PHP and Node
-versions it asks for when they're missing, installs and starts its services,
-and reports every item as it goes. Running it again changes nothing that already
-matches.
+`yerd init` lit le fichier, lie le dossier, installe les versions de PHP et de
+Node demandées si elles manquent, installe et démarre ses services, et rend
+compte de chaque élément au fur et à mesure. Le relancer ne change rien à ce qui
+correspond déjà.
 
 ```toml
 # Yerd project file. Commit it, then teammates run `yerd init`.
@@ -39,23 +39,24 @@ mysql = "8.4"
 redis = "*"
 ```
 
-Every key is optional. See the [`.yerd.toml` reference](../reference/project-file)
-for each field, its validation and how it is written.
+Toutes les clés sont facultatives. Consultez la [référence de `.yerd.toml`](../reference/project-file)
+pour chaque champ, sa validation et la façon dont il est écrit.
 
-::: tip `.yerd.toml` is not `yerd.toml`
-[`yerd.toml`](../reference/configuration) is Yerd's own per-user state file,
-owned by the daemon. `.yerd.toml` (with the leading dot) is a small file you
-commit inside a project. Yerd reads it only when you apply it; it is never
-consulted while serving requests.
+::: tip `.yerd.toml` n'est pas `yerd.toml`
+[`yerd.toml`](../reference/configuration) est le fichier d'état propre à Yerd,
+par utilisateur, géré par le démon. `.yerd.toml` (avec le point initial) est un
+petit fichier que vous commitez dans un projet. Yerd ne le lit que lorsque vous
+l'appliquez ; il n'est jamais consulté pendant le traitement des requêtes.
 :::
 
-## Creating one
+## En créer un {#creating-one}
 
-Run `yerd init` in a project folder that has no `.yerd.toml`. A short wizard
-asks for the site name, PHP version, HTTPS, Node version, services, extra
-domains and required PHP extensions, each prefilled from the site already
-serving the folder (or from the folder name and your default PHP for a new
-one). It then shows the file it will write and asks before writing it:
+Lancez `yerd init` dans un dossier de projet qui n'a pas de `.yerd.toml`. Un
+court assistant demande le nom du site, la version de PHP, le HTTPS, la version
+de Node, les services, les domaines supplémentaires et les extensions PHP
+requises, chacun prérempli d'après le site qui sert déjà le dossier (ou d'après
+le nom du dossier et votre PHP par défaut pour un nouveau site). Il affiche
+ensuite le fichier qu'il va écrire et demande confirmation avant de l'écrire :
 
 ```text
 $ yerd init
@@ -72,20 +73,22 @@ Required PHP extensions (comma list, e.g. redis, imagick): redis
 Write .yerd.toml and apply it? [Y/n]:
 ```
 
-The site's existing response headers and path proxy rules are carried into the
-file without a question. The daemon writes the file and applies it straight
-away. The wizard needs a terminal: without one (or with `--json`), `yerd init`
-in a folder without a file exits with a usage error.
+Les en-têtes de réponse et les règles de proxy par chemin existants du site sont
+repris dans le fichier sans question. Le démon écrit le fichier et l'applique
+aussitôt. L'assistant a besoin d'un terminal : sans terminal (ou avec `--json`),
+`yerd init` dans un dossier sans fichier se termine sur une erreur d'utilisation.
 
-To write the file from a site's current settings without any questions, use
-**Export to .yerd.toml** in the desktop app (see [below](#in-the-desktop-app)).
+Pour écrire le fichier d'après les réglages actuels d'un site sans aucune
+question, utilisez **Exporter vers .yerd.toml** dans l'application de bureau
+(voir [plus bas](#in-the-desktop-app)).
 
-## Applying one
+## En appliquer un {#applying-one}
 
-With a `.yerd.toml` present, `yerd init` applies it and prints one line per
-item. The only question it asks is whether to run the file's
-[`[[processes]]`](./site-processes#sharing-processes-with-your-team), and only
-when they declare commands you haven't approved yet:
+Quand un `.yerd.toml` est présent, `yerd init` l'applique et affiche une ligne
+par élément. La seule question qu'il pose est de savoir s'il faut exécuter les
+[`[[processes]]`](./site-processes#sharing-processes-with-your-team) du fichier,
+et seulement lorsqu'ils déclarent des commandes que vous n'avez pas encore
+approuvées :
 
 ```text
 $ yerd init
@@ -103,176 +106,198 @@ unchanged: extension redis
 done: 8 applied, 2 unchanged, 0 warning(s), 0 failed
 ```
 
-Each line starts with what happened: `applied:`, `installed:`, `started:`,
-`unchanged:`, `warning:` or `failed:`. The job runs in the daemon, so the
-desktop app and the CLI apply a file identically.
+Chaque ligne commence par ce qui s'est passé : `applied:`, `installed:`,
+`started:`, `unchanged:`, `warning:` ou `failed:`. La tâche s'exécute dans le
+démon, si bien que l'application de bureau et la CLI appliquent un fichier de
+manière identique.
 
-What apply does, in order:
+Ce que fait l'application, dans l'ordre :
 
-1. **Site.** A folder that isn't a site yet is linked under `name` (or the
-   folder name when `name` is absent, the same rule as `yerd link`). A folder
-   that is already linked keeps its name. A parked folder whose name differs
-   from `name` is linked under `name`; its parked PHP version and HTTPS setting
-   carry over unless the file sets them, and so does a web root you set by
-   hand (otherwise the linked site auto-detects it).
-2. **PHP, HTTPS, domains, headers and path rules.** Each declared value is set
-   on the site. Domains get your TLD appended, so `admin.acme` becomes
-   `admin.acme.test`. A path rule whose prefix the site already has with a
-   different upstream is repointed.
-3. **Node.** The `node` selector becomes the site's saved Node preference.
-4. **Processes.** Each `[[processes]]` entry is added to the site, or replaces
-   the same-named process, then the site's processes are put in the file's
-   order (any you added locally go after them), and `idle_timeout` is set. Because these are commands
-   that will run on your machine, apply first shows every one in full and asks;
-   see [Site Processes](./site-processes#sharing-processes-with-your-team).
-5. **Services.** Each service is installed and started as needed.
-6. **Extensions.** Each extension is checked against the site's PHP version.
+1. **Site.** Un dossier qui n'est pas encore un site est lié sous `name` (ou sous
+   le nom du dossier quand `name` est absent, la même règle que `yerd link`). Un
+   dossier déjà lié garde son nom. Un dossier parqué dont le nom diffère de
+   `name` est lié sous `name` ; sa version de PHP et son réglage HTTPS de dossier
+   parqué sont conservés sauf si le fichier les définit, de même qu'une racine
+   web définie à la main (sinon le site lié la détecte automatiquement).
+2. **PHP, HTTPS, domaines, en-têtes et règles de chemin.** Chaque valeur déclarée
+   est appliquée au site. Votre TLD est ajouté aux domaines, donc `admin.acme`
+   devient `admin.acme.test`. Une règle de chemin dont le site possède déjà le
+   préfixe avec une autre cible est redirigée vers la nouvelle.
+3. **Node.** Le sélecteur `node` devient la préférence Node enregistrée du site.
+4. **Processus.** Chaque entrée `[[processes]]` est ajoutée au site, ou remplace
+   le processus du même nom, puis les processus du site sont rangés dans l'ordre
+   du fichier (ceux que vous avez ajoutés localement passent après), et
+   `idle_timeout` est défini. Comme ce sont des commandes qui s'exécuteront sur
+   votre machine, l'application les affiche d'abord toutes en entier et demande
+   confirmation ; voir [Processus des sites](./site-processes#sharing-processes-with-your-team).
+5. **Services.** Chaque service est installé et démarré si nécessaire.
+6. **Extensions.** Chaque extension est vérifiée par rapport à la version de PHP
+   du site.
 
-Apply only **adds and updates**. Nothing missing from the file is removed: a
-domain, header or path rule you added locally stays.
+L'application ne fait qu'**ajouter et mettre à jour**. Rien de ce qui manque dans
+le fichier n'est supprimé : un domaine, un en-tête ou une règle de chemin ajouté
+localement reste en place.
 
-### Installs
+### Installations {#installs}
 
-Apply installs what the file needs and you don't have yet: a PHP version, a
-Node release matching `node`, and service engines. Each install is its own
-`installed:` line, and only happens when you run `yerd init` or apply from the
-app. Legacy PHP versions (before 8.2) are never installed this way: that item
-fails with the `yerd install php <version> --legacy` command to run first.
+L'application installe ce dont le fichier a besoin et que vous n'avez pas
+encore : une version de PHP, une version de Node correspondant à `node`, et des
+moteurs de services. Chaque installation fait l'objet de sa propre ligne
+`installed:`, et n'a lieu que lorsque vous lancez `yerd init` ou appliquez le
+fichier depuis l'application. Les anciennes versions de PHP (antérieures à 8.2)
+ne sont jamais installées ainsi : l'élément échoue en indiquant la commande
+`yerd install php <version> --legacy` à lancer au préalable.
 
-### Warnings and failures
+### Avertissements et échecs {#warnings-and-failures}
 
-Apply never overrides something that belongs elsewhere. These are reported as
-`warning:` lines and the job still succeeds:
+L'application ne remplace jamais ce qui relève d'ailleurs. Ces cas sont signalés
+par des lignes `warning:` et la tâche réussit malgré tout :
 
-- a domain another site already serves (`...; skipped`);
-- a folder linked under a different name than `name`;
-- a service installed only at a version outside the declared one (with the
-  `yerd service change-version` command to switch it);
-- a required extension that isn't available (with the `yerd xdebug on` or
-  `yerd php ext add` command to fix it);
-- a `.nvmrc` or `.node-version` that pins a different Node version.
+- un domaine déjà servi par un autre site (`...; skipped`) ;
+- un dossier lié sous un autre nom que `name` ;
+- un service installé uniquement dans une version hors de celle déclarée (avec
+  la commande `yerd service change-version` pour en changer) ;
+- une extension requise indisponible (avec la commande `yerd xdebug on` ou
+  `yerd php ext add` pour y remédier) ;
+- un `.nvmrc` ou `.node-version` qui fixe une autre version de Node.
 
-A `failed:` line is an item that couldn't be applied, such as a download
-that failed while offline or a legacy PHP version that isn't installed. The
-other items still run, the site stays linked, and the job ends as failed with
-"N item(s) could not be applied". `yerd init` then exits `1`. Fix the cause
-and run `yerd init` again.
+Une ligne `failed:` désigne un élément qui n'a pas pu être appliqué, comme un
+téléchargement échoué hors ligne ou une ancienne version de PHP non installée.
+Les autres éléments s'exécutent quand même, le site reste lié, et la tâche se
+termine en échec avec « N éléments n'ont pas pu être appliqués ». `yerd init`
+se termine alors avec le code `1`. Corrigez la cause et relancez `yerd init`.
 
-## Services and version prefixes
+## Services et préfixes de version {#services-and-version-prefixes}
 
-A service's value is a version **prefix**, compared part by part: `"8.4"`
-matches `8.4.9` but not `8.40.1`, `"8"` matches any `8.x`, and `"*"` matches
-any version.
+La valeur d'un service est un **préfixe** de version, comparé segment par
+segment : `"8.4"` correspond à `8.4.9` mais pas à `8.40.1`, `"8"` correspond à
+n'importe quel `8.x`, et `"*"` à n'importe quelle version.
 
-- A matching version is installed: it is started if it isn't running.
-- Nothing is installed: the newest available version matching the prefix is
-  installed and started.
-- Only other versions are installed, or the service is set to run one that
-  doesn't match: a warning, and nothing is switched.
+- Une version correspondante est installée : elle est démarrée si elle ne tourne
+  pas.
+- Rien n'est installé : la version disponible la plus récente correspondant au
+  préfixe est installée et démarrée.
+- Seules d'autres versions sont installées, ou le service est réglé pour en
+  exécuter une qui ne correspond pas : un avertissement, et rien n'est changé.
 
-The engines are `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` and
-`meilisearch`. For `mongodb`, pin a major or minor (`mongodb = "8"`): MongoDB
-only offers the current patch of each release line, so a full patch can't be
-newly installed once the next one ships. A matching version that is already
-installed still satisfies the pin, since installed versions are checked first.
-Apply doesn't create databases; use [`yerd db create`](../reference/cli/db).
+Les moteurs sont `mysql`, `mariadb`, `postgres`, `mongodb`, `redis` et
+`meilisearch`. Pour `mongodb`, fixez une version majeure ou mineure
+(`mongodb = "8"`) : MongoDB ne propose que le dernier correctif de chaque
+branche, si bien qu'un correctif précis ne peut plus être installé une fois le
+suivant publié. Une version correspondante déjà installée satisfait toujours la
+contrainte, car les versions installées sont vérifiées en premier.
+L'application ne crée pas de bases de données ; utilisez [`yerd db create`](../reference/cli/db).
 
-## Keeping the file in sync
+## Garder le fichier synchronisé {#keeping-the-file-in-sync}
 
-Once a project has a `.yerd.toml`, changing the site with the usual commands
-or in the desktop app writes the change back into the file:
+Dès qu'un projet a un `.yerd.toml`, modifier le site avec les commandes
+habituelles ou dans l'application de bureau réécrit la modification dans le
+fichier :
 
-| Change | Updates |
+| Modification | Met à jour |
 | --- | --- |
-| `yerd use`, the PHP picker | `php` |
-| `yerd secure` / `unsecure`, the HTTPS switch | `secure` |
+| `yerd use`, le sélecteur de PHP | `php` |
+| `yerd secure` / `unsecure`, l'interrupteur HTTPS | `secure` |
 | `yerd domain add` / `remove` / `primary` / `reset` | `domains` |
 | `yerd header set` / `remove` | `[headers]` |
-| `yerd proxy add` / `edit` / `remove` for a path rule | `[proxy_rules]` |
+| `yerd proxy add` / `edit` / `remove` pour une règle de chemin | `[proxy_rules]` |
 | `yerd node use <v> --site`, `yerd node unset --site` | `node` |
 
-Only the key that changed is touched. The file is only updated when it already
-exists (Yerd never creates one on its own), and it is rewritten only when its
-content actually changes. Making a new domain primary adds it to `domains`
-(which domain is primary is not stored in the file). Services, extensions,
-processes and the idle timeout are not written back; exporting the site from the
-desktop app includes its processes.
+Seule la clé modifiée est touchée. Le fichier n'est mis à jour que s'il existe
+déjà (Yerd n'en crée jamais un de lui-même), et il n'est réécrit que si son
+contenu change réellement. Définir un nouveau domaine comme principal l'ajoute à
+`domains` (le fichier n'enregistre pas quel domaine est principal). Les
+services, les extensions, les processus et le délai d'inactivité ne sont pas
+réécrits ; exporter le site depuis l'application de bureau inclut ses
+processus.
 
-::: warning Comments are not preserved
-When Yerd rewrites the file it renders it fresh: keys in a fixed order, arrays
-and tables sorted, and the two-line header comment at the top. Any comments or
-formatting of your own are lost on the first write-back.
+::: warning Les commentaires ne sont pas conservés
+Quand Yerd réécrit le fichier, il le régénère entièrement : clés dans un ordre
+fixe, tableaux et tables triés, et le commentaire d'en-tête de deux lignes en
+haut. Vos propres commentaires et votre mise en forme sont perdus dès la
+première réécriture.
 :::
 
-A `.yerd.toml` that is a symlink, larger than 64 KiB, or invalid is never
-rewritten, and `yerd init` refuses to apply it.
+Un `.yerd.toml` qui est un lien symbolique, qui dépasse 64 Kio ou qui est
+invalide n'est jamais réécrit, et `yerd init` refuse de l'appliquer.
 
-## Node precedence
+## Priorité de Node {#node-precedence}
 
-The `node` key sets the site's **saved Node preference**, the same one
-`yerd node use <version> --site` sets. Node's usual order still applies:
+La clé `node` définit la **préférence Node enregistrée** du site, la même que
+celle définie par `yerd node use <version> --site`. L'ordre habituel de Node
+s'applique toujours :
 
-1. the nearest `.nvmrc` or `.node-version`, looking in the current directory
-   and then each parent up to the project directory (in a directory that has
-   both, `.nvmrc` wins; a file nearer the current directory wins over one
-   further up, whichever kind it is),
-2. then the saved preference (what `node` sets),
-3. then the global default.
+1. le `.nvmrc` ou `.node-version` le plus proche, en cherchant dans le
+   répertoire courant puis dans chaque parent jusqu'au répertoire du projet
+   (dans un répertoire qui contient les deux, `.nvmrc` l'emporte ; un fichier
+   plus proche du répertoire courant l'emporte sur un fichier plus haut, quel
+   que soit son type),
+2. puis la préférence enregistrée (ce que définit `node`),
+3. puis la valeur globale par défaut.
 
-So a `.nvmrc` naming a different version wins over `node`; apply warns about it
-and the wizard mentions it before the Node question. Leave `node` out to keep
-Yerd from managing Node for the project at all. See [Node.js](./node#per-site-versions).
+Un `.nvmrc` qui indique une autre version l'emporte donc sur `node` ;
+l'application le signale par un avertissement et l'assistant le mentionne avant
+la question sur Node. Omettez `node` pour que Yerd ne gère pas du tout Node pour
+le projet. Voir [Node.js](./node#per-site-versions).
 
-## In the desktop app
+## Dans l'application de bureau {#in-the-desktop-app}
 
-- **Link an existing folder** looks for a `.yerd.toml` as soon as you choose a
-  folder or type its path. When there is one, it shows **This folder has a
-  .yerd.toml** with an **Apply it after linking** switch, on by default. The
-  site name then comes from the file and the PHP and HTTPS controls are hidden;
-  **Link site** applies the file, and a toast reports the result with its
-  warning count. Turn the switch off to link the folder under a name you
-  choose, with the default PHP version and HTTPS off; the PHP and HTTPS
-  controls stay hidden because changing either later also updates the
-  committed `.yerd.toml`. An invalid file is reported in the dialog and you
-  can still link normally. If you click **Link site** before the lookup
-  finishes and it finds a file, nothing is linked yet: the dialog shows the
-  file and waits for a second click.
-- A site's **···** menu has **Apply .yerd.toml**, which applies the file in the
-  site's folder (useful for parked sites, which never pass through the Link
-  dialog), and **Export to .yerd.toml**, which writes the site's current PHP,
-  HTTPS, domains, headers, path rules and Node preference to the file. Export
-  keeps the file's `name`, `[services]` and `extensions`, and a `node`
-  selector that matches the saved preference (so `node = "22"` stays after a
-  newer 22.x is installed). When a parked folder has also been linked under
-  another name, the file belongs to the linked site: exporting the parked
-  one is refused with an error naming the linked site to export instead.
+- **Lier un dossier existant** cherche un `.yerd.toml` dès que vous choisissez
+  un dossier ou saisissez son chemin. S'il en trouve un, il affiche **Ce dossier
+  contient un .yerd.toml.** avec un interrupteur **L'appliquer après la
+  liaison**, activé par défaut. Le nom du site vient alors du fichier et les
+  champs PHP et HTTPS sont masqués ; **Lier le site** applique le fichier, et une
+  notification indique le résultat avec son nombre d'avertissements. Désactivez
+  l'interrupteur pour lier le dossier sous un nom de votre choix, avec la version
+  de PHP par défaut et le HTTPS désactivé ; les champs PHP et HTTPS restent
+  masqués car modifier l'un ou l'autre ensuite met aussi à jour le `.yerd.toml`
+  commité. Un fichier invalide est signalé dans la boîte de dialogue et vous
+  pouvez quand même lier normalement. Si vous cliquez sur **Lier le site** avant
+  la fin de la recherche et qu'elle trouve un fichier, rien n'est encore lié : la
+  boîte de dialogue affiche le fichier et attend un second clic.
+- Le menu **···** d'un site propose **Appliquer .yerd.toml**, qui applique le
+  fichier présent dans le dossier du site (utile pour les sites parqués, qui ne
+  passent jamais par la boîte de dialogue de liaison), et **Exporter vers
+  .yerd.toml**, qui écrit dans le fichier le PHP, le HTTPS, les domaines, les
+  en-têtes, les règles de chemin et la préférence Node actuels du site. L'export
+  conserve le `name`, les `[services]` et les `extensions` du fichier, ainsi
+  qu'un sélecteur `node` correspondant à la préférence enregistrée (donc
+  `node = "22"` reste après l'installation d'une 22.x plus récente). Quand un
+  dossier parqué a aussi été lié sous un autre nom, le fichier appartient au site
+  lié : l'export du site parqué est refusé avec une erreur qui nomme le site lié
+  à exporter à la place.
 
-## Limitations
+## Limites {#limitations}
 
-- **Parked folders keep their parked name too.** Applying a file whose `name`
-  differs from a parked folder's name links the folder under `name`, but the
-  parked hostname keeps routing to it as well until you unpark the parent
-  directory or rename the folder.
-- **Whole-host proxies aren't supported.** `[proxy_rules]` covers path rules on
-  the site, including the Reverb case; whole-host proxies are global names not
-  tied to a project, so add them with [`yerd proxy add`](../reference/cli/proxies).
-- **Extensions are only checked.** Xdebug, FFI and custom extensions apply to
-  every site on a PHP version, and a custom extension is a path on one machine,
-  so apply reports what's missing and never changes them. It recognises
-  extensions compiled into PHP, registered custom extensions, Xdebug when it
-  is on, and the bundled pcov, which is CLI-only (use `phpcover`).
-- **Node only.** Bun is a single, global tool in Yerd with no per-site version,
-  so it can't be declared.
-- **No per-site services.** A site's Reverb service (`reverb:<site>`) and other
-  per-site services aren't part of the file.
-- **Primary domains** and suppressed default domains aren't represented.
-- **Symlinks are refused.** A `.yerd.toml` that is a symlink isn't read,
-  applied or rewritten.
-- **Comments are lost** when Yerd writes the file back (see above).
+- **Les dossiers parqués gardent aussi leur nom de dossier parqué.** Appliquer
+  un fichier dont le `name` diffère du nom d'un dossier parqué lie le dossier
+  sous `name`, mais le nom d'hôte parqué continue aussi de pointer vers lui
+  jusqu'à ce que vous déparquiez le répertoire parent ou renommiez le dossier.
+- **Les proxys d'hôte entier ne sont pas pris en charge.** `[proxy_rules]`
+  couvre les règles de chemin du site, y compris le cas Reverb ; les proxys
+  d'hôte entier sont des noms globaux non rattachés à un projet, ajoutez-les
+  donc avec [`yerd proxy add`](../reference/cli/proxies).
+- **Les extensions sont seulement vérifiées.** Xdebug, FFI et les extensions
+  personnalisées s'appliquent à tous les sites d'une version de PHP, et une
+  extension personnalisée est un chemin propre à une machine : l'application
+  signale donc ce qui manque sans jamais les modifier. Elle reconnaît les
+  extensions compilées dans PHP, les extensions personnalisées enregistrées,
+  Xdebug quand il est activé, et pcov fourni avec Yerd, réservé à la CLI
+  (utilisez `phpcover`).
+- **Node uniquement.** Bun est un outil unique et global dans Yerd, sans version
+  par site : il ne peut donc pas être déclaré.
+- **Pas de services par site.** Le service Reverb d'un site (`reverb:<site>`) et
+  les autres services par site ne font pas partie du fichier.
+- **Les domaines principaux** et les domaines par défaut supprimés ne sont pas
+  représentés.
+- **Les liens symboliques sont refusés.** Un `.yerd.toml` qui est un lien
+  symbolique n'est ni lu, ni appliqué, ni réécrit.
+- **Les commentaires sont perdus** quand Yerd réécrit le fichier (voir
+  ci-dessus).
 
-## See also
+## Voir aussi {#see-also}
 
-- [`.yerd.toml` reference](../reference/project-file) - every field and rule.
-- [`yerd init`](../reference/cli/init) - the command, its output and exit codes.
-- [Sites](./sites) - parking, linking and domains.
-- [Services & Databases](./services) - installing and running engines.
+- [Référence de `.yerd.toml`](../reference/project-file) : chaque champ et chaque règle.
+- [`yerd init`](../reference/cli/init) : la commande, sa sortie et ses codes de sortie.
+- [Sites](./sites) : parcage, liaison et domaines.
+- [Services et bases de données](./services) : installer et exécuter les moteurs.
