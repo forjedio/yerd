@@ -1,265 +1,263 @@
-<!-- i18n:seed -->
-# Laravel Rust
+# Laravel Rust {#laravel-rust}
 
-Laravel Rust apps are not PHP: each one
-runs its own HTTP server. Yerd still gives them a `.test` domain, HTTPS, extra
-domains, response headers, sharing and LAN access. It forwards the site's
-requests to the app on a local port instead of to PHP-FPM, and can start the app
-for you when you open the site.
+Las apps de Laravel Rust no son PHP: cada una
+ejecuta su propio servidor HTTP. Aun así, Yerd les da un dominio `.test`, HTTPS,
+dominios adicionales, encabezados de respuesta, compartir y acceso por LAN. Reenvía
+las peticiones del sitio a la app en un puerto local en lugar de a PHP-FPM, y puede
+iniciar la app por ti cuando abres el sitio.
 
-## Create a new Laravel Rust site
+## Crear un sitio Laravel Rust nuevo {#create-a-new-laravel-rust-site}
 
-Yerd can create a new Laravel Rust app for you with the official Laravel CLI
-(`laravel new <name> --rust`), set up its database, register it and serve it
-straight away. There is nothing to run afterwards: the first visit builds and
-starts the app (see [Running the app](#running-the-app)).
+Yerd puede crear por ti una app Laravel Rust nueva con la CLI oficial de Laravel
+(`laravel new <name> --rust`), preparar su base de datos, registrarla y servirla
+al momento. No hay nada que ejecutar después: la primera visita compila e
+inicia la app (consulta [Ejecutar la app](#running-the-app)).
 
-### What you need
+### Qué necesitas {#what-you-need}
 
-- **Rust 1.99 or newer, through rustup.** Yerd checks before it creates
-  anything and stops with a message when Rust is missing, too old, or rustup has
-  no usable toolchain. Install or update it from the rustup row in
-  [Tooling](./tooling), or run `yerd install tool rustup`, which runs
-  `rustup update stable` when rustup is already there. Yerd uses rustup's own `rustc` in `~/.cargo/bin`, even
-  when a Homebrew or distro Rust comes earlier on your `PATH`.
-- **A C toolchain** to build the app: on macOS the Xcode Command Line Tools
-  (`xcode-select --install`), on Linux a C linker (`cc`, for example from
-  `build-essential`) plus `curl` and `tar`.
-- **Node.** Yerd installs it when it's missing.
-- **The Laravel CLI.** Yerd downloads it into its own data folder on first use.
-  It is not added to your `PATH`, and a Composer-installed `laravel` is left
-  alone.
+- **Rust 1.99 o posterior, mediante rustup.** Yerd lo comprueba antes de crear
+  nada y se detiene con un mensaje cuando falta Rust, es demasiado antiguo o rustup
+  no tiene una cadena de herramientas utilizable. Instálalo o actualízalo desde la fila de rustup en
+  [Herramientas](./tooling), o ejecuta `yerd install tool rustup`, que ejecuta
+  `rustup update stable` cuando rustup ya está instalado. Yerd usa el propio `rustc` de rustup en `~/.cargo/bin`, incluso
+  cuando un Rust de Homebrew o de la distribución aparece antes en tu `PATH`.
+- **Una cadena de herramientas de C** para compilar la app: en macOS las Xcode Command Line Tools
+  (`xcode-select --install`), en Linux un enlazador de C (`cc`, por ejemplo de
+  `build-essential`) además de `curl` y `tar`.
+- **Node.** Yerd lo instala cuando falta.
+- **La CLI de Laravel.** Yerd la descarga en su propia carpeta de datos en el primer uso.
+  No se añade a tu `PATH`, y un `laravel` instalado con Composer no se toca.
 
-### In the desktop app
+### En la app de escritorio {#in-the-desktop-app}
 
-1. On the **Sites** page, click **New site** and pick the **Laravel** tile.
-   Type the **Project name**: it must start with a letter and use only letters,
-   digits and `-`. Then choose **Rust** under **Language**. There is no PHP
-   picker, since the app runs its own server. Choose the **Location** and whether to serve it over **HTTPS**, then
-   **Next: Options**.
+1. En la página **Sitios**, haz clic en **Nuevo sitio** y elige el mosaico **Laravel**.
+   Escribe el **Nombre del proyecto**: debe empezar por una letra y usar solo letras,
+   dígitos y `-`. Luego elige **Rust** en **Lenguaje**. No hay selector de
+   PHP, ya que la app ejecuta su propio servidor. Elige la **Ubicación** y si se sirve por **HTTPS**, y luego
+   **Siguiente: opciones**.
 
-   <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Rust chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+   <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Rust elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
 
-   If rustup is missing, a **Missing tools** step offers to install it first.
-   When rustup is there but Rust is older than 1.99, the row says which version
-   you have and offers **Update Rust**, which runs `rustup update stable`
-   (**Install missing tools** does the same). The CLI equivalent is
-   `yerd install tool rustup`. If your default toolchain is pinned or a nightly,
-   updating stable doesn't change it: the row then tells you to run
+   Si falta rustup, un paso **Herramientas que faltan** ofrece instalarlo primero.
+   Cuando rustup está pero Rust es anterior a 1.99, la fila indica qué versión
+   tienes y ofrece **Actualizar Rust**, que ejecuta `rustup update stable`
+   (**Instalar lo que falta** hace lo mismo). El equivalente en la CLI es
+   `yerd install tool rustup`. Si tu cadena de herramientas predeterminada está fijada o es una nightly,
+   actualizar stable no la cambia: la fila te indica entonces que ejecutes
    `rustup default stable`.
 
-2. **Options** asks only for the **Database**. The **What Yerd will do** strip
-   shows the commands the job runs. Click **Create site**.
+2. **Opciones** solo pide la **Base de datos**. La franja **Lo que hará Yerd**
+   muestra los comandos que ejecuta el trabajo. Haz clic en **Crear sitio**.
 
-   <ThemedImage light="/images/create-laravel-rust-2-light.png" dark="/images/create-laravel-rust-2-dark.png" alt="The New Laravel Rust site Options step: the Database choice with SQLite selected (PostgreSQL and MySQL beside it), and the What Yerd will do strip listing laravel new orders --rust and laravel migrate" />
+   <ThemedImage light="/images/create-laravel-rust-2-light.png" dark="/images/create-laravel-rust-2-dark.png" alt="El paso Opciones del nuevo sitio Laravel Rust: la elección de Base de datos con SQLite seleccionada (PostgreSQL y MySQL al lado), y la franja Lo que hará Yerd con laravel new orders --rust y laravel migrate" />
 
-3. The progress view ticks off each phase with the latest output under the
-   running one. **Scaffolding** downloads the starter app, runs `npm install`
-   and compiles it, so the first create can take several minutes. You can close
-   the dialog: creating carries on in the background.
+3. La vista de progreso marca cada fase, con la última salida bajo la que está
+   en curso. **Generando el proyecto** descarga la app inicial, ejecuta `npm install`
+   y la compila, así que la primera creación puede tardar varios minutos. Puedes cerrar
+   el diálogo: la creación sigue en segundo plano.
 
-   <ThemedImage light="/images/create-laravel-rust-3-light.png" dark="/images/create-laravel-rust-3-dark.png" alt="The New site dialog creating orders.test after 1 minute 35 seconds: Preflight done, Scaffolding running with the cargo build output in the log below, then Configuring, Migrating, Registering with Yerd and Ready still to come" />
+   <ThemedImage light="/images/create-laravel-rust-3-light.png" dark="/images/create-laravel-rust-3-dark.png" alt="El diálogo Nuevo sitio creando orders.test tras 1 minuto y 35 segundos: Comprobaciones terminado, Generando el proyecto en curso con la salida de cargo build en el registro de abajo, y Configurando, Migrando, Registrando en Yerd y Listo aún pendientes" />
 
-4. When it's done the dialog shows the site's address with **Open in editor**,
-   **Finder** and **Open site**.
+4. Al terminar, el diálogo muestra la dirección del sitio con **Abrir en el editor**,
+   **Finder** y **Abrir sitio**.
 
-   <ThemedImage light="/images/create-laravel-rust-4-light.png" dark="/images/create-laravel-rust-4-dark.png" alt="The finished New Laravel Rust site dialog: orders.test is ready at https://orders.test, Laravel Rust with SQLite, took 4m 12s, with Open in editor, Finder and Open site" />
+   <ThemedImage light="/images/create-laravel-rust-4-light.png" dark="/images/create-laravel-rust-4-dark.png" alt="El diálogo del nuevo sitio Laravel Rust terminado: orders.test está listo en https://orders.test, Laravel Rust con SQLite, tardó 4m 12s, con Abrir en el editor, Finder y Abrir sitio" />
 
-### From the CLI
+### Desde la CLI {#from-the-cli}
 
 ```sh
 yerd laravel-rust new orders
 yerd laravel-rust new storefront --path ~/Sites --database postgres --secure
 ```
 
-The app is created in the current directory unless `--path` names another
-folder; `--database` picks the database and `--secure` serves it over HTTPS. The
-command follows the job's output until it finishes. See
+La app se crea en el directorio actual salvo que `--path` indique otra
+carpeta; `--database` elige la base de datos y `--secure` la sirve por HTTPS. El
+comando sigue la salida del trabajo hasta que termina. Consulta
 [`yerd laravel-rust new`](../reference/cli/laravel-rust#create-a-site).
 
-### The database
+### La base de datos {#the-database}
 
-The **database** is **SQLite** by default: a file inside the project, nothing to
-run. **PostgreSQL** and **MySQL** use Yerd's own service, installing and
-starting it when needed, and create a database named after the site (hyphens
-become underscores). Yerd switches the app's `laravel-rust` Cargo feature and
-the `DB_CONNECTION` and `DATABASE_URL` lines in `.env` to match, then runs
-`laravel migrate` so the first page works.
+La **base de datos** es **SQLite** por defecto: un archivo dentro del proyecto, sin nada
+que ejecutar. **PostgreSQL** y **MySQL** usan el servicio propio de Yerd, que lo instala e
+inicia cuando hace falta, y crean una base de datos con el nombre del sitio (los guiones
+pasan a ser guiones bajos). Yerd cambia la feature de Cargo `laravel-rust` de la app y
+las líneas `DB_CONNECTION` y `DATABASE_URL` de `.env` para que coincidan, y luego ejecuta
+`laravel migrate` para que la primera página funcione.
 
-### What happens
+### Qué ocurre {#what-happens}
 
-| Phase | What Yerd does |
+| Fase | Qué hace Yerd |
 | --- | --- |
-| Preflight | Checks the name and folder, checks Rust, installs Node if needed and fetches the Laravel CLI. Nothing is created yet. |
-| Provisioning database | PostgreSQL and MySQL only: starts the service and creates the database. |
-| Scaffolding | Runs `laravel new <name> --rust`: downloads the starter, runs `npm install`, compiles it and generates `APP_KEY`. |
-| Configuring | Switches the Cargo feature and `.env` to the chosen database. |
-| Migrating | Runs `laravel migrate`. |
-| Registering with Yerd | Serves the folder as a site. It is detected as Laravel Rust, gets its port and the `laravel-rust` process, and `APP_URL` is set to its address. |
+| Comprobaciones | Comprueba el nombre y la carpeta, comprueba Rust, instala Node si hace falta y obtiene la CLI de Laravel. Todavía no se crea nada. |
+| Creando la base de datos | Solo PostgreSQL y MySQL: inicia el servicio y crea la base de datos. |
+| Generando el proyecto | Ejecuta `laravel new <name> --rust`: descarga la plantilla inicial, ejecuta `npm install`, la compila y genera `APP_KEY`. |
+| Configurando | Cambia la feature de Cargo y `.env` a la base de datos elegida. |
+| Migrando | Ejecuta `laravel migrate`. |
+| Registrando en Yerd | Sirve la carpeta como sitio. Se detecta como Laravel Rust, recibe su puerto y el proceso `laravel-rust`, y `APP_URL` se ajusta a su dirección. |
 
-Building and migrating get up to an hour, for slow first compiles. If a step
-up to and including migrating fails or is cancelled, Yerd removes the new folder
-and drops a database it created. Once migrating has finished, a cancel is too
-late: Yerd still registers the site and sets `APP_URL`, and keeps the folder and
-database. Yerd refuses to create into a folder that already has
-files in it. An existing empty folder is replaced: it is removed before the
-Laravel CLI recreates it, and is not put back if the create fails. The Laravel
-CLI may keep a small update check cache in `~/.laravel/`.
+La compilación y la migración tienen hasta una hora, para las primeras compilaciones lentas. Si un paso
+hasta la migración incluida falla o se cancela, Yerd elimina la carpeta nueva
+y borra la base de datos que haya creado. Una vez terminada la migración, cancelar llega
+tarde: Yerd registra el sitio igualmente y ajusta `APP_URL`, y conserva la carpeta y la
+base de datos. Yerd se niega a crear en una carpeta que ya tiene
+archivos. Una carpeta vacía existente se reemplaza: se elimina antes de que la
+CLI de Laravel la vuelva a crear, y no se restaura si la creación falla. La CLI de
+Laravel puede dejar una pequeña caché de comprobación de actualizaciones en `~/.laravel/`.
 
-With the CLI, Ctrl-C cancels the create the same way: before migrating has
-finished, Yerd stops the build, removes the new folder and drops a database it
-created; after that the create completes as normal. Press Ctrl-C again to stop
-waiting.
+Con la CLI, Ctrl-C cancela la creación del mismo modo: antes de que termine la migración,
+Yerd detiene la compilación, elimina la carpeta nueva y borra la base de datos que haya
+creado; después, la creación termina con normalidad. Pulsa Ctrl-C otra vez para dejar
+de esperar.
 
-## Detection
+## Detección {#detection}
 
-A parked or linked folder is a Laravel Rust site when its `Cargo.toml` lists
-`laravel-rust` under `[dependencies]`. Yerd labels the site **Laravel Rust** in
-the desktop app and `laravel-rust` in the PHP column of `yerd sites`, and never
-serves it with PHP. A new folder in a parked directory is picked up as soon as it
-appears; a linked site, or a parked site Yerd already knows, is re-detected on the
-next site change, rescan or daemon restart.
+Una carpeta estacionada o enlazada es un sitio Laravel Rust cuando su `Cargo.toml` incluye
+`laravel-rust` en `[dependencies]`. Yerd etiqueta el sitio como **Laravel Rust** en
+la app de escritorio y `laravel-rust` en la columna PHP de `yerd sites`, y nunca
+lo sirve con PHP. Una carpeta nueva en un directorio estacionado se detecta en cuanto
+aparece; un sitio enlazado, o un sitio estacionado que Yerd ya conoce, se vuelve a detectar en el
+siguiente cambio de sitio, nuevo escaneo o reinicio del demonio.
 
-A renamed dependency (`framework = { package = "laravel-rust", ... }`) counts
-too. A dependency declared only through `[workspace.dependencies]` is not
-detected.
+Una dependencia renombrada (`framework = { package = "laravel-rust", ... }`) también
+cuenta. Una dependencia declarada solo mediante `[workspace.dependencies]` no se
+detecta.
 
-In the desktop app, select the site on the **Sites** page. The inspector shows the
-framework as **Laravel Rust** and hides the PHP-only settings. Its **Laravel Rust**
-card shows the address Yerd forwards to, the **Run with Yerd** switch, and a
-warning when the app doesn't trust Yerd's proxy yet (see
-[Trusting Yerd's proxy headers](#trusting-yerd-s-proxy-headers)).
+En la app de escritorio, selecciona el sitio en la página **Sitios**. El inspector muestra el
+framework como **Laravel Rust** y oculta los ajustes exclusivos de PHP. Su tarjeta **Laravel Rust**
+muestra la dirección a la que reenvía Yerd, el interruptor **Ejecutar con Yerd** y un
+aviso cuando la app aún no confía en el proxy de Yerd (consulta
+[Confiar en los encabezados de proxy de Yerd](#trusting-yerd-s-proxy-headers)).
 
-<ThemedImage light="/images/laravel-rust-site-light.png" dark="/images/laravel-rust-site-dark.png" alt="The Sites page with storefront.test selected: the list labels it Laravel Rust with no PHP version, and the inspector shows Framework 'Laravel Rust, served by its own server', then a Laravel Rust card with the address 127.0.0.1:8100, the Run with Yerd switch turned on, and a 'Proxy not trusted' warning with the trust_proxies line to copy" />
+<ThemedImage light="/images/laravel-rust-site-light.png" dark="/images/laravel-rust-site-dark.png" alt="La página Sitios con storefront.test seleccionado: la lista lo etiqueta como Laravel Rust sin versión de PHP, y el inspector muestra el framework 'Laravel Rust, servido por su propio servidor' y luego una tarjeta Laravel Rust con la dirección 127.0.0.1:8100, el interruptor Ejecutar con Yerd activado y un aviso 'Proxy sin marcar como de confianza' con la línea trust_proxies para copiar" />
 
-## The port
+## El puerto {#the-port}
 
-Each Laravel Rust site gets its own loopback port from the range `8100`-`8999`.
-Yerd picks a port that is free and that no other Yerd setting (services, mail,
-web, DNS or LAN setup ports, or a local proxy target) uses, saves it in its config, and keeps it: the
-site gets the same port after a restart. Every request to the site's domains,
-over HTTP or HTTPS, is forwarded to `127.0.0.1:<port>` (or `[::1]:<port>` when
-the app listens only on IPv6) with its `Host` header
-intact, `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` added, and
-WebSocket upgrades passed through.
+Cada sitio Laravel Rust recibe su propio puerto de loopback del rango `8100`-`8999`.
+Yerd elige un puerto libre que ningún otro ajuste de Yerd (servicios, correo,
+web, DNS o puertos de configuración de LAN, o el destino de un proxy local) use, lo guarda en su configuración y lo conserva: el
+sitio recibe el mismo puerto tras un reinicio. Cada petición a los dominios del sitio,
+por HTTP o HTTPS, se reenvía a `127.0.0.1:<port>` (o a `[::1]:<port>` cuando
+la app solo escucha en IPv6) con su encabezado `Host`
+intacto, añadiendo `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto`, y
+dejando pasar las actualizaciones a WebSocket.
 
-See the port with:
+Consulta el puerto con:
 
 ```sh
 yerd laravel-rust status my-app
 ```
 
-## Running the app
+## Ejecutar la app {#running-the-app}
 
-### Yerd runs it for you
+### Yerd la ejecuta por ti {#yerd-runs-it-for-you}
 
-There is nothing to set up. When Yerd first detects a Laravel Rust site it adds a
-[site process](./site-processes) named `laravel-rust` that runs
+No hay nada que configurar. Cuando Yerd detecta por primera vez un sitio Laravel Rust, añade un
+[proceso del sitio](./site-processes) llamado `laravel-rust` que ejecuta
 
 ```sh
 [ -d node_modules ] || npm install && SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev
 ```
 
-in the site folder on the first request, so a fresh clone gets its `npm install`
-once and an installed one starts straight away. Yerd shows the loading page while
-the app builds and starts, keeps it running while you use the site, and stops it
-after 30 idle minutes (or the global idle timeout when that is longer), since a
-cold restart can mean a slow `cargo build`. A per-site idle timeout set on the
-site's **Processes** card wins over both.
+en la carpeta del sitio con la primera petición, de modo que un clon recién hecho ejecuta su `npm install`
+una vez y uno ya instalado arranca al momento. Yerd muestra la página de carga mientras
+la app se compila e inicia, la mantiene en marcha mientras usas el sitio y la detiene
+tras 30 minutos de inactividad (o el tiempo de inactividad global cuando es mayor), ya que un
+reinicio en frío puede suponer un `cargo build` lento. Un tiempo de inactividad por sitio fijado en la
+tarjeta **Procesos** del sitio tiene prioridad sobre ambos.
 
-To run the app yourself instead, turn it off:
+Para ejecutar la app tú mismo, desactívalo:
 
 ```sh
 yerd laravel-rust off my-app
 ```
 
-or switch off **Run with Yerd** in the site's **Laravel Rust** card in the desktop
-app. Yerd remembers the choice: the process is not added back on a rescan or
-restart. Removing the site (unlinking it, or unparking its folder) forgets it, so
-adding the site again turns the server back on. `yerd laravel-rust on my-app`
-turns it back on.
+o desactiva **Ejecutar con Yerd** en la tarjeta **Laravel Rust** del sitio en la app de
+escritorio. Yerd recuerda la elección: el proceso no se vuelve a añadir en un nuevo escaneo o
+reinicio. Quitar el sitio (desenlazarlo o desestacionar su carpeta) lo olvida, así que
+al volver a añadir el sitio el servidor se activa de nuevo. `yerd laravel-rust on my-app`
+lo vuelve a activar.
 
-### Run it yourself
+### Ejecutarla tú mismo {#run-it-yourself}
 
-While Yerd is not running it, `yerd laravel-rust status` and the desktop app show
-the command to run in the site folder, with the site's port filled in:
+Mientras Yerd no la ejecuta, `yerd laravel-rust status` y la app de escritorio muestran
+el comando que debes ejecutar en la carpeta del sitio, con el puerto del sitio ya incluido:
 
 ```sh
 SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev
 ```
 
-## The first build and rebuilds
+## La primera compilación y las recompilaciones {#the-first-build-and-rebuilds}
 
-A cold `cargo build` can take several minutes, so the managed `laravel-rust`
-process gets up to 20 minutes to start listening on its port, instead of the
-usual minute. Open **Show output** on the loading page to watch the build as it
-happens. While the app is compiling, or restarting after you save a file,
-nothing listens on the port. Yerd shows the self-refreshing loading page to a
-browser in that gap, and a `503` with `Retry-After` to anything else, instead of
-an error, and carries on to your page once the app is back.
+Un `cargo build` en frío puede tardar varios minutos, así que el proceso gestionado `laravel-rust`
+tiene hasta 20 minutos para empezar a escuchar en su puerto, en lugar del
+minuto habitual. Abre **Show output** en la página de carga para seguir la compilación mientras
+ocurre. Mientras la app se compila, o se reinicia después de guardar un archivo,
+nada escucha en el puerto. En ese intervalo, Yerd muestra a un
+navegador la página de carga, que se actualiza sola, y a cualquier otro cliente un `503` con `Retry-After`, en lugar de
+un error, y pasa a tu página en cuanto la app vuelve.
 
-<ThemedImage light="/images/laravel-rust-loading-light.png" dark="/images/laravel-rust-loading-dark.png" alt="The loading page for storefront.test: 'Starting processes 1:05', with Show output expanded to a panel of the current run's output: the server's cargo build compiling crates, labelled [server], and the Vite dev server's ready lines, labelled [vite]" />
+<ThemedImage light="/images/laravel-rust-loading-light.png" dark="/images/laravel-rust-loading-dark.png" alt="La página de carga de storefront.test: 'Starting processes 1:05', con Show output desplegado en un panel con la salida de la ejecución actual: el cargo build del servidor compilando crates, etiquetado [server], y las líneas de listo del servidor de desarrollo de Vite, etiquetadas [vite]" />
 
-The output panel follows the newest line as it arrives, unless you scroll up to
-read something. It shows only on requests from this machine: a phone on your LAN
-or a visitor to a shared link sees the loading page without it.
+El panel de salida sigue la línea más reciente a medida que llega, salvo que te desplaces hacia arriba para
+leer algo. Solo aparece en peticiones desde esta máquina: un teléfono de tu LAN
+o un visitante de un enlace compartido ve la página de carga sin él.
 
-The loading page also appears when you run the app yourself and it is not
-running. If it never goes away, check the build output:
+La página de carga también aparece cuando ejecutas la app tú mismo y no está
+en marcha. Si nunca desaparece, revisa la salida de la compilación:
 
 ```sh
 yerd processes logs my-app laravel-rust
 ```
 
-or **Logs** on the `laravel-rust` row of the site's **Processes** card.
+o **Registros** en la fila `laravel-rust` de la tarjeta **Procesos** del sitio.
 
-## cargo and node
+## cargo y node {#cargo-and-node}
 
-The process runs through your login shell like every site process. Yerd's
-managed `node` and `npm` come first on `PATH`, then `~/.cargo/bin` (where rustup
-installs `cargo`) when it exists, then your login `PATH`. So the app builds with
-rustup's toolchain, the same one Yerd checks when creating an app, even when a
-Homebrew or distro Rust comes earlier on your login `PATH`. Other site processes
-keep `~/.cargo/bin` at the end. You can install rustup from the desktop app's
-[Tooling](./tooling) page.
+El proceso se ejecuta a través de tu shell de inicio de sesión, como todo proceso del sitio. Los
+`node` y `npm` gestionados por Yerd van primero en el `PATH`, luego `~/.cargo/bin` (donde rustup
+instala `cargo`) cuando existe, y después el `PATH` de tu sesión. Así la app se compila con
+la cadena de herramientas de rustup, la misma que Yerd comprueba al crear una app, incluso cuando un
+Rust de Homebrew o de la distribución aparece antes en el `PATH` de tu sesión. Los demás procesos del sitio
+mantienen `~/.cargo/bin` al final. Puedes instalar rustup desde la página
+[Herramientas](./tooling) de la app de escritorio.
 
-## Trusting Yerd's proxy headers
+## Confiar en los encabezados de proxy de Yerd {#trusting-yerd-s-proxy-headers}
 
-The app only believes the `X-Forwarded-*` headers when it is told to trust the
-proxy. Without that it builds `http://` links on an HTTPS site. When
-`src/app.rs` has no `trust_proxies` call, `yerd laravel-rust status` and the
-desktop app show a warning with the line to add to your middleware setup:
+La app solo cree los encabezados `X-Forwarded-*` cuando se le indica que confíe en el
+proxy. Sin eso, genera enlaces `http://` en un sitio HTTPS. Cuando
+`src/app.rs` no tiene ninguna llamada a `trust_proxies`, `yerd laravel-rust status` y la
+app de escritorio muestran un aviso con la línea que debes añadir a la configuración de tu middleware:
 
 ```rust
 middleware.trust_proxies(["127.0.0.1", "::1"]);
 ```
 
-Yerd never edits your source.
+Yerd nunca edita tu código fuente.
 
-## APP_URL
+## APP_URL {#app-url}
 
-When the site's `.env` has an active `APP_URL=` line, Yerd keeps it in step with
-the site's address: Yerd first detecting the site, turning HTTPS on or off,
-changing the primary domain, or turning **Run with Yerd** on rewrites it to
-`https://my-app.test` (or the current scheme and domain). A commented-out or missing `APP_URL` is left alone.
+Cuando el `.env` del sitio tiene una línea `APP_URL=` activa, Yerd la mantiene al día con
+la dirección del sitio: que Yerd detecte el sitio por primera vez, activar o desactivar HTTPS,
+cambiar el dominio principal o activar **Ejecutar con Yerd** la reescribe a
+`https://my-app.test` (o al esquema y dominio actuales). Un `APP_URL` comentado o ausente no se toca.
 
-## Good to know
+## Conviene saber {#good-to-know}
 
-- Renaming the `laravel-rust` process with `yerd processes edit` turns it into an
-  ordinary process: it loses the 20-minute start allowance and the switch reads
-  as off. `yerd laravel-rust on` then refuses while that process waits on the
-  site's port; remove it or rename it back to `laravel-rust`.
-- A process you named `laravel-rust` yourself is replaced by `on` and removed by
-  `off`. Only the exact command Yerd writes gets the 20-minute start allowance.
-- Route rules (`yerd route add`) are refused on a Laravel Rust site: its own server
-  does all routing.
-- The `laravel-rust` process is never written to a [project file](./project-file)
-  export, because its command contains this machine's port.
-- PHP settings, Xdebug and Insights do not apply to Laravel Rust sites.
+- Renombrar el proceso `laravel-rust` con `yerd processes edit` lo convierte en un
+  proceso normal: pierde el margen de 20 minutos para arrancar y el interruptor aparece
+  desactivado. `yerd laravel-rust on` se niega entonces mientras ese proceso espere en el
+  puerto del sitio; elimínalo o vuelve a llamarlo `laravel-rust`.
+- Un proceso al que tú mismo llamaste `laravel-rust` se reemplaza con `on` y se elimina con
+  `off`. Solo el comando exacto que escribe Yerd recibe el margen de 20 minutos para arrancar.
+- Las reglas de enrutamiento (`yerd route add`) se rechazan en un sitio Laravel Rust: su propio servidor
+  hace todo el enrutamiento.
+- El proceso `laravel-rust` nunca se escribe en una exportación del [archivo de proyecto](./project-file),
+  porque su comando contiene el puerto de esta máquina.
+- Los ajustes de PHP, Xdebug e Insights no se aplican a los sitios Laravel Rust.
 
-## See also
+## Consulta también {#see-also}
 
-- [`yerd laravel-rust`](../reference/cli/laravel-rust) - the command reference.
-- [Create a new site](./sites#create-a-new-site) - the New site dialog.
-- [Site Processes](./site-processes) - how on-demand processes start, wait and stop.
-- [Configuration Reference](../reference/configuration#laravel-rust) - the `[laravel_rust]` table.
+- [`yerd laravel-rust`](../reference/cli/laravel-rust) - la referencia del comando.
+- [Crear un sitio nuevo](./sites#create-a-new-site) - el diálogo Nuevo sitio.
+- [Procesos del sitio](./site-processes) - cómo se inician, esperan y detienen los procesos bajo demanda.
+- [Referencia de configuración](../reference/configuration#laravel-rust) - la tabla `[laravel_rust]`.

@@ -1,279 +1,278 @@
-<!-- i18n:seed -->
-# PHP Versions
+# Versiones de PHP {#php-versions}
 
-Yerd runs **any number of PHP versions side by side** and lets you pick which one each site uses. PHP isn't bundled, so the install stays small. The first time you ask for a version, Yerd downloads a prebuilt, statically-linked PHP build that Yerd publishes itself (signed and checksummed) and supervises one PHP-FPM pool per version behind the [reverse proxy](./sites).
+Yerd ejecuta **tantas versiones de PHP como quieras en paralelo** y te deja elegir cuál usa cada sitio. PHP no viene incluido, así que la instalación sigue siendo pequeña. La primera vez que pides una versión, Yerd descarga una compilación de PHP precompilada y enlazada estáticamente que publica el propio Yerd (firmada y con suma de comprobación) y supervisa un pool de PHP-FPM por versión detrás del [proxy inverso](./sites).
 
-## In the desktop app
+## En la app de escritorio {#in-the-desktop-app}
 
-The fastest way to manage PHP is the **PHP** page (under the **Environment** group) in the [desktop app](./desktop-app#php). It's a live view of every installed version and the controls to change them, with no commands to remember.
+La forma más rápida de gestionar PHP es la página **PHP** (en el grupo **Entorno**) de la [app de escritorio](./desktop-app#php). Es una vista en vivo de cada versión instalada y de los controles para cambiarlas, sin comandos que recordar.
 
-<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="The PHP page: Shared defaults and PHP 8.4, 8.3 and 7.4 in the list, an update banner for 8.3, and PHP 8.4's inspector with its settings grid, extra extensions, ini directives and Xdebug switch" />
+<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="La página PHP: Valores compartidos y PHP 8.4, 8.3 y 7.4 en la lista, un aviso de actualización para 8.3, y el inspector de PHP 8.4 con su cuadrícula de ajustes, extensiones adicionales, directivas ini e interruptor de Xdebug" />
 
-- The list starts with a **Shared defaults** row, then your installed versions, newest first. Each version shows a **Default** or **Legacy** chip, its patch and live FPM pool state (running, idle or failed), **Xdebug on** when its pool loads [Xdebug](./xdebug), and either an update chip (e.g. `↑ 8.4.15`) or a faint **customised** tag when it has its own configuration. **Install another version** sits at the end. On a narrower window the list becomes a table (patch, FPM, memory (RSS), Xdebug and update columns) and picking a row opens its details in a drawer.
+- La lista empieza con una fila **Valores compartidos** y luego tus versiones instaladas, de la más nueva a la más antigua. Cada versión muestra una etiqueta **Predeterminada** o **Antigua**, su parche y el estado en vivo de su pool FPM (en ejecución, inactivo o con error), **Xdebug activado** cuando su pool carga [Xdebug](./xdebug), y una etiqueta de actualización (p. ej. `↑ 8.4.15`) o una tenue etiqueta **personalizada** cuando tiene su propia configuración. **Instalar otra versión** está al final. En una ventana más estrecha la lista se convierte en una tabla (columnas de parche, FPM, memoria (RSS), Xdebug y actualización) y al elegir una fila sus detalles se abren en un panel lateral.
 
-  <ThemedImage light="/images/php-compact-light.png" dark="/images/php-compact-dark.png" alt="The PHP page at a narrower window size: a table with patch, FPM, memory, Xdebug and update columns for each version" />
+  <ThemedImage light="/images/php-compact-light.png" dark="/images/php-compact-dark.png" alt="La página PHP con una ventana más estrecha: una tabla con columnas de parche, FPM, memoria, Xdebug y actualización para cada versión" />
 
-- **Check for updates** re-checks for patch updates. When any are pending, a banner under the list offers **Update** (one version) or **Update all** - [updates are notify-only](#updates-are-notify-only).
-- **Install PHP** opens one list of installable versions: supported ones first, then the [legacy minors](#legacy-php-versions) (7.4 / 8.0 / 8.1), with installed versions marked. Picking a legacy version shows an out-of-support warning and an **I understand — install it anyway** checkbox that must be ticked before **Install** is enabled. A progress dialog shows the download; you can close it and Yerd keeps installing in the background (the sidebar shows the install, and a notification says when it's done).
+- **Buscar actualizaciones** vuelve a buscar actualizaciones de parche. Cuando hay alguna pendiente, un aviso bajo la lista ofrece **Actualizar** (una versión) o **Actualizar todo**: [las actualizaciones solo se notifican](#updates-are-notify-only).
+- **Instalar PHP** abre una única lista de versiones instalables: primero las que tienen soporte y luego las [versiones menores antiguas](#legacy-php-versions) (7.4 / 8.0 / 8.1), con las instaladas marcadas. Elegir una versión antigua muestra un aviso de falta de soporte y una casilla **Lo entiendo — instalarla de todos modos** que hay que marcar antes de que se active **Instalar**. Un diálogo de progreso muestra la descarga; puedes cerrarlo y Yerd sigue instalando en segundo plano (la barra lateral muestra la instalación y una notificación avisa cuando termina).
 
-  <ThemedImage light="/images/php-install-light.png" dark="/images/php-install-dark.png" alt="The Install PHP dialog: supported versions 8.5 to 8.2 above the legacy 8.1, 8.0 and 7.4, with legacy 8.1 picked and its out-of-support warning and confirmation checkbox" />
+  <ThemedImage light="/images/php-install-light.png" dark="/images/php-install-dark.png" alt="El diálogo Instalar PHP: las versiones con soporte de 8.5 a 8.2 por encima de las antiguas 8.1, 8.0 y 7.4, con la antigua 8.1 elegida y su aviso de falta de soporte y la casilla de confirmación" />
 
-- Picking a version shows its inspector: its status, **Restart pool** (when the pool is running or failed), and a `···` menu with **Make default** (disabled for the default and for legacy versions), **Update to …** (when available) and **Uninstall PHP …**.
-- The inspector's **Settings** grid overrides the [shared defaults](#tuning-php-settings) for that version (empty fields inherit them; see [Per-version configuration](#per-version-configuration)). Changed rows get a blue dot, and **Reset to shared** blanks them all. The grid also holds **FPM workers** (how many PHP workers that version may run at once) and, when the build includes FFI, **FFI in web requests**. **Save changes**, in a bar pinned to the bottom of the inspector, applies the fields you changed (anything set meanwhile from the CLI is kept) and restarts only that version's pool.
+- Al elegir una versión se muestra su inspector: su estado, **Reiniciar pool** (cuando el pool está en ejecución o con error) y un menú `···` con **Hacer predeterminada** (desactivado para la predeterminada y para las versiones antiguas), **Actualizar a …** (cuando está disponible) y **Desinstalar PHP …**.
+- La cuadrícula **Ajustes** del inspector sobrescribe los [valores compartidos](#tuning-php-settings) para esa versión (los campos vacíos los heredan; consulta [Configuración por versión](#per-version-configuration)). Las filas cambiadas llevan un punto azul, y **Volver a los comunes** las vacía todas. La cuadrícula también incluye **Workers FPM** (cuántos workers de PHP puede ejecutar esa versión a la vez) y, cuando la compilación incluye FFI, **FFI en peticiones web**. **Guardar cambios**, en una barra fija al pie del inspector, aplica los campos que cambiaste (se conserva lo que se haya fijado mientras tanto desde la CLI) y reinicia solo el pool de esa versión.
 
-  <ThemedImage light="/images/php-version-settings-light.png" dark="/images/php-version-settings-dark.png" alt="PHP 8.3's inspector with two unsaved changes: Memory limit 1G and FPM workers 24 marked with blue dots, the other fields showing the inherited shared values, and the pinned Save changes bar" />
+  <ThemedImage light="/images/php-version-settings-light.png" dark="/images/php-version-settings-dark.png" alt="El inspector de PHP 8.3 con dos cambios sin guardar: Límite de memoria 1G y Workers FPM 24 marcados con puntos azules, el resto de campos con los valores compartidos heredados, y la barra fija Guardar cambios" />
 
-- Below the grid, **Extra extensions** registers [custom extensions](#custom-extensions) and **Other ini directives** edits free-form directives (e.g. `apc.shm_size = 128M`); both apply as you add, edit or remove. The **Xdebug** section holds the [bundled Xdebug](./xdebug) switch, its modes and its start trigger.
-- The **Shared defaults** pane edits the [global ini defaults](#tuning-php-settings) applied to every version, plus the FFI switch and **Restart all pools**. Leave a field blank to use PHP's built-in default; **Save changes** (pinned at the bottom) applies only the fields you changed and restarts every running pool.
+- Bajo la cuadrícula, **Extensiones adicionales** registra [extensiones personalizadas](#custom-extensions) y **Otras directivas ini** edita directivas libres (p. ej. `apc.shm_size = 128M`); ambas se aplican a medida que añades, editas o quitas. La sección **Xdebug** contiene el interruptor de [Xdebug incluido](./xdebug), sus modos y su disparador de inicio.
+- El panel **Valores compartidos** edita los [valores ini predeterminados globales](#tuning-php-settings) aplicados a todas las versiones, además del interruptor de FFI y **Reiniciar todos los pools**. Deja un campo vacío para usar el valor predeterminado de PHP; **Guardar cambios** (fijo al pie) aplica solo los campos que cambiaste y reinicia todos los pools en ejecución.
 
-  <ThemedImage light="/images/php-shared-defaults-light.png" dark="/images/php-shared-defaults-dark.png" alt="The Shared defaults pane: memory, upload, execution and error settings applied to every version, the FFI in web requests switch and Restart all pools" />
+  <ThemedImage light="/images/php-shared-defaults-light.png" dark="/images/php-shared-defaults-dark.png" alt="El panel Valores compartidos: ajustes de memoria, subida, ejecución y errores aplicados a todas las versiones, el interruptor FFI en peticiones web y Reiniciar todos los pools" />
 
-- Unsaved edits are marked in the list and survive switching between versions; closing the drawer with unsaved edits asks first.
+- Las ediciones sin guardar se marcan en la lista y se conservan al cambiar de versión; cerrar el panel lateral con ediciones sin guardar pide confirmación.
 
-## From the command line
+## Desde la línea de comandos {#from-the-command-line}
 
-### Installing a version
+### Instalar una versión {#installing-a-version}
 
 ```sh
 yerd install php 8.5
 ```
 
-Yerd detects your platform (`linux`/`macos`, `x86_64`/`aarch64`), fetches Yerd's signed `php.json` manifest, resolves the single published build for your platform and minor, downloads the CLI and FPM tarballs, verifies each against its published SHA-256, then atomically swaps them into place. The manifest is the source of truth for what's installable, so a new PHP patch becomes available as soon as Yerd's build pipeline publishes it.
+Yerd detecta tu plataforma (`linux`/`macos`, `x86_64`/`aarch64`), obtiene el manifiesto firmado `php.json` de Yerd, resuelve la única compilación publicada para tu plataforma y versión menor, descarga los tarballs de CLI y FPM, verifica cada uno con su SHA-256 publicado y luego los coloca en su sitio de forma atómica. El manifiesto es la fuente de verdad de lo que se puede instalar, así que un nuevo parche de PHP está disponible en cuanto la cadena de compilación de Yerd lo publica.
 
-Installs are **idempotent**: running it again replaces the directory with a fresh download of the current build. If the version isn't published for your platform, the install fails cleanly and writes nothing. The running daemon picks up a new version automatically, no restart required.
+Las instalaciones son **idempotentes**: volver a ejecutarla reemplaza el directorio con una descarga nueva de la compilación actual. Si la versión no está publicada para tu plataforma, la instalación falla limpiamente sin escribir nada. El demonio en marcha detecta una versión nueva automáticamente, sin necesidad de reiniciar.
 
-::: info A version is always a major.minor
-A "PHP version" means a `major.minor` pair like `8.5`, never a full patch like `8.3.12`. Yerd installs and tracks the latest patch of the minor you ask for, and updates move you to a newer patch of that same minor. Input is `8.5` (or `php8.5`); major must be `5..=9`, minor `0..=99`.
+::: info Una versión siempre es major.minor
+Una "versión de PHP" significa un par `major.minor` como `8.5`, nunca un parche completo como `8.3.12`. Yerd instala y sigue el último parche de la versión menor que pides, y las actualizaciones te llevan a un parche más nuevo de esa misma versión menor. La entrada es `8.5` (o `php8.5`); la versión mayor debe estar en `5..=9` y la menor en `0..=99`.
 :::
 
-::: info Downloads are signed and hash-verified
-The `php.json` manifest is signed with a dedicated minisign key whose public half is embedded in Yerd; the daemon verifies that signature before trusting the manifest, then verifies each downloaded tarball against the SHA-256 the manifest lists. Because PHP runs as you, this verification is on the install critical path, not just updates.
+::: info Las descargas están firmadas y verificadas por hash
+El manifiesto `php.json` está firmado con una clave minisign dedicada cuya mitad pública va integrada en Yerd; el demonio verifica esa firma antes de confiar en el manifiesto y luego verifica cada tarball descargado con el SHA-256 que indica el manifiesto. Como PHP se ejecuta con tu usuario, esta verificación forma parte del camino crítico de instalación, no solo de las actualizaciones.
 :::
 
-### Legacy PHP versions
+### Versiones de PHP antiguas {#legacy-php-versions}
 
-Yerd also serves three **out-of-support** minors - **7.4**, **8.0**, and **8.1** -
-from a separate, independently-signed `php-legacy.json` manifest. It's the same
-minisign key and the same per-tarball SHA-256 verification as `php.json`, just a
-different listing.
+Yerd también sirve tres versiones menores **sin soporte** (**7.4**, **8.0** y **8.1**)
+desde un manifiesto `php-legacy.json` aparte y firmado de forma independiente. Usa la misma
+clave minisign y la misma verificación SHA-256 por tarball que `php.json`; solo cambia
+el listado.
 
-These versions are past their upstream end of life and may contain **unpatched
-security vulnerabilities**, so installing one requires an explicit opt-in:
+Estas versiones han superado su fin de vida oficial y pueden contener **vulnerabilidades
+de seguridad sin parchear**, así que instalar una requiere una aceptación explícita:
 
 ```sh
 yerd install php 7.4 --legacy
 ```
 
-Running `yerd install php 7.4` without `--legacy` refuses and prints an
-out-of-support warning instead of installing. In the desktop app, the
-**Install PHP** dialog lists the legacy minors under their own **Legacy**
-heading; picking one shows an out-of-support warning and a mandatory
-confirmation checkbox ("I understand — install it anyway") before the Install
-button is enabled.
+Ejecutar `yerd install php 7.4` sin `--legacy` se niega e imprime un
+aviso de falta de soporte en lugar de instalar. En la app de escritorio, el diálogo
+**Instalar PHP** lista las versiones menores antiguas bajo su propio encabezado; elegir una
+muestra un aviso de falta de soporte y una casilla de confirmación obligatoria
+("Lo entiendo — instalarla de todos modos") antes de que se active el botón
+Instalar.
 
-A legacy version carries hard restrictions once installed:
+Una versión antigua tiene restricciones estrictas una vez instalada:
 
-- **Cannot be the global default.** `yerd use 7.4` is refused; the desktop app
-  disables **Make default** for legacy versions.
-- **No code coverage.** `phpcover`, `php7.4cover` / `php8.0cover` / `php8.1cover`,
-  and `yerd coverage` all error rather than run - see [Code Coverage](./code-coverage).
-- **Insights is timing only.** Requests are still timed, but there are no
-  queries, dumps or cold starts; Insights settings marks legacy rows **TOO OLD:
-  TIMING ONLY** - see [Insights](./laravel-dumps).
-- **No `pcov` or `yerd-dump` `.so` builds.** Neither extension is built for EOL
-  PHP, which is why coverage and Insights' extension data don't work on legacy versions.
+- **No puede ser la predeterminada global.** `yerd use 7.4` se rechaza; la app de escritorio
+  desactiva **Hacer predeterminada** para las versiones antiguas.
+- **Sin cobertura de código.** `phpcover`, `php7.4cover` / `php8.0cover` / `php8.1cover`
+  y `yerd coverage` dan error en lugar de ejecutarse; consulta [Cobertura de código](./code-coverage).
+- **Insights solo mide tiempos.** Las peticiones se siguen cronometrando, pero no hay
+  consultas, dumps ni arranques en frío; los ajustes de Insights marcan las filas antiguas como **DEMASIADO ANTIGUA:
+  SOLO TIEMPOS**; consulta [Insights](./laravel-dumps).
+- **Sin compilaciones `.so` de `pcov` ni de `yerd-dump`.** Ninguna de las dos extensiones se compila para PHP
+  sin soporte, por eso la cobertura y los datos de la extensión de Insights no funcionan en las versiones antiguas.
 
-A legacy version **can** still be assigned to an individual site
-(`yerd use my-app 7.4`), just not as the global default. See
-[Per-site versions](#per-site-versions).
+Una versión antigua **sí** puede asignarse a un sitio concreto
+(`yerd use my-app 7.4`), solo que no como predeterminada global. Consulta
+[Versiones por sitio](#per-site-versions).
 
-### Bundled extensions
+### Extensiones incluidas {#bundled-extensions}
 
-Yerd's builds ship the **bulk** extension set, so a real-world Laravel app has
-what it needs out of the box - highlights include **`intl`** (ICU, required by
-Laravel's `Number` helper), **`sodium`**, **`mysqli`**, **`gd`**, **`imagick`**,
-**`redis`**, **`opcache`**, and **`swoole`**. Database access is covered by the
-**`pdo_mysql`**, **`pdo_pgsql`**, and **`pdo_sqlite`** PDO drivers (so
-`PDO::getAvailableDrivers()` returns all three) alongside the native `mysqli`,
-`pgsql`, and `sqlite3` extensions. Coverage is provided separately by `pcov` - see
-[Code Coverage](./code-coverage).
+Las compilaciones de Yerd traen el conjunto de extensiones **bulk**, así que una app Laravel real tiene
+lo que necesita desde el primer momento. Entre lo más destacado están **`intl`** (ICU, necesaria para
+el helper `Number` de Laravel), **`sodium`**, **`mysqli`**, **`gd`**, **`imagick`**,
+**`redis`**, **`opcache`** y **`swoole`**. El acceso a bases de datos lo cubren los
+drivers PDO **`pdo_mysql`**, **`pdo_pgsql`** y **`pdo_sqlite`** (así que
+`PDO::getAvailableDrivers()` devuelve los tres) junto a las extensiones nativas `mysqli`,
+`pgsql` y `sqlite3`. La cobertura la proporciona aparte `pcov`; consulta
+[Cobertura de código](./code-coverage).
 
-The authoritative list for any install is `php -m` (via the
-[`php` shim](#the-global-default)); the full set for the current builds is below.
-It rarely changes between patch updates.
+La lista de referencia para cualquier instalación es `php -m` (mediante el
+[shim `php`](#the-global-default)); el conjunto completo de las compilaciones actuales está abajo.
+Rara vez cambia entre actualizaciones de parche.
 
 <details>
-<summary><b>Full bundled extension list</b> (PHP 8.5; 8.4 is identical minus <code>lexbor</code> and <code>uri</code>)</summary>
+<summary><b>Lista completa de extensiones incluidas</b> (PHP 8.5; 8.4 es idéntica salvo <code>lexbor</code> y <code>uri</code>)</summary>
 
-Entries marked *(core)* are part of every standard PHP build; the rest are the
-extras Yerd's "bulk" build adds. Two extensions are **new in PHP 8.5** and absent
-on 8.4, as noted.
+Las entradas marcadas *(núcleo)* forman parte de toda compilación estándar de PHP; el resto son los
+extras que añade la compilación "bulk" de Yerd. Dos extensiones son **nuevas en PHP 8.5** y no están
+en 8.4, como se indica.
 
-| Extension | What it does |
+| Extensión | Qué hace |
 | --- | --- |
-| `apcu` | In-process shared-memory cache (APCu) for storing user data across a pool's requests. |
-| `bcmath` | Arbitrary-precision decimal arithmetic for money and other exact-math needs. |
-| `bz2` | bzip2 stream compression and decompression. |
-| `calendar` | Conversions between calendar systems (Julian day count, Gregorian, Jewish, French). |
-| `Core` | *(core)* The PHP engine itself: language constructs and built-in functions. |
-| `ctype` | *(core)* Fast character-class checks such as `ctype_digit()` and `ctype_alpha()`. |
-| `curl` | Network transfers via libcurl (HTTP/S, FTP, and more); the default backend for Guzzle. |
-| `date` | *(core)* Date and time handling, including `DateTime` and timezone data. |
-| `dba` | Key/value database abstraction over dbm-style engines (GDBM and friends). |
-| `dom` | *(core)* Tree-based DOM API for reading and manipulating XML and HTML documents. |
-| `event` | libevent bindings for event-driven, non-blocking I/O loops. |
-| `exif` | Reads EXIF metadata (camera, orientation, GPS) embedded in image files. |
-| `ffi` | Foreign Function Interface: call native C libraries from PHP, as php-vips does with libvips. See [FFI and php-vips](#ffi-and-php-vips). |
-| `fileinfo` | *(core)* Detects a file's MIME type from its contents rather than its name. |
-| `filter` | *(core)* Validates and sanitizes data with `filter_var()` (emails, URLs, ints, …). |
-| `ftp` | Client-side FTP protocol support. |
-| `gd` | Image creation and manipulation: resize, crop, draw, and convert common formats. |
-| `gmp` | Arbitrary-precision integer arithmetic via GNU MP, faster than `bcmath` for big integers. |
-| `hash` | *(core)* General hashing framework (`hash()`, HMAC) covering many algorithms. |
-| `iconv` | *(core)* Character-set conversion between text encodings. |
-| `imagick` | ImageMagick bindings for advanced image processing and a wide range of formats. |
-| `imap` | Access to IMAP, POP3, and NNTP mailboxes. |
-| `intl` | Unicode/ICU internationalization: number and date formatting, collation, transliteration - required by Laravel's `Number` helper. |
-| `json` | *(core)* JSON encoding and decoding. |
-| `ldap` | LDAP directory client (OpenLDAP), including paged-results controls for Active Directory and similar servers. |
-| `lexbor` | **New in PHP 8.5.** The Lexbor HTML5 engine powering the new `\Dom\HTMLDocument` parser. |
-| `libxml` | *(core)* The shared libxml2 foundation the other XML extensions build on. |
-| `mbstring` | Multibyte-safe string functions for UTF-8 and other encodings. |
-| `mysqli` | The improved, feature-complete MySQL/MariaDB driver. |
-| `mysqlnd` | The native driver backend that `mysqli` and PDO's MySQL driver run on. |
-| `openssl` | TLS, symmetric/asymmetric encryption, signatures, and X.509 certificate handling. |
-| `opentelemetry` | Engine hooks that let OpenTelemetry auto-instrument code for tracing and metrics. |
-| `pcntl` | Unix process control (fork, signals, `waitpid`) for CLI worker processes. |
-| `pcre` | *(core)* Perl-compatible regular expressions, i.e. the `preg_*` functions. |
-| `PDO` | *(core)* The database-access abstraction layer; the bundled drivers cover MySQL, PostgreSQL, and SQLite. |
-| `pdo_mysql` | PDO driver for MySQL/MariaDB. |
-| `pdo_pgsql` | PDO driver for PostgreSQL. |
-| `pdo_sqlite` | PDO driver for SQLite. |
-| `pgsql` | Native PostgreSQL client library (libpq-backed `pg_*` functions). |
-| `Phar` | *(core)* PHP Archive support: bundle a whole application into one distributable file. |
-| `posix` | POSIX system-call bindings (users, groups, process info) on Unix. |
-| `protobuf` | Google Protocol Buffers runtime for compact, fast binary (de)serialization. |
-| `random` | *(core)* The modern randomness API (`Randomizer` engines, `random_int()`). |
-| `readline` | Interactive line editing and history for CLI and REPL programs. |
-| `redis` | Client for the Redis / Valkey in-memory data store (phpredis). |
-| `Reflection` | *(core)* Runtime introspection of classes, functions, and attributes. |
-| `session` | *(core)* Server-side session state management. |
-| `shmop` | Direct read/write access to shared-memory segments. |
-| `SimpleXML` | *(core)* Simple object-oriented access to XML documents. |
-| `soap` | SOAP client and server for XML web services. |
-| `sockets` | Low-level BSD sockets API for building custom network protocols. |
-| `sodium` | *(core)* Modern libsodium cryptography: authenticated encryption, signing, and hashing. |
-| `SPL` | *(core)* Standard PHP Library: data-structure classes, iterators, and interfaces. |
-| `sqlite3` | The self-contained, embedded SQLite database engine. |
-| `standard` | *(core)* PHP's standard function library (strings, arrays, math, files, URLs, …). |
-| `swoole` | Coroutine-based async runtime and high-performance server framework. |
-| `sysvmsg` | System V message-queue inter-process communication. |
-| `sysvsem` | System V semaphores for coordinating processes. |
-| `sysvshm` | System V shared-memory inter-process communication. |
-| `tokenizer` | *(core)* Tokenizes PHP source code; used by linters and static analysis tools. |
-| `uri` | **New in PHP 8.5.** A built-in, spec-compliant URI parser (RFC 3986 and WHATWG). |
-| `xml` | *(core)* Event-based (SAX/Expat) XML parsing. |
-| `xmlreader` | *(core)* Pull-based streaming reader for large XML documents. |
-| `xmlwriter` | *(core)* Streaming writer for generating XML. |
-| `xsl` | XSLT 1.0 stylesheet transformations over the DOM. |
-| `Zend OPcache` | Caches compiled PHP bytecode in shared memory so scripts aren't re-parsed each request (a Zend extension). The JIT works alongside `swoole`. |
-| `zip` | Reading and writing ZIP archives. |
-| `zlib` | gzip / deflate stream compression. |
+| `apcu` | Caché en memoria compartida dentro del proceso (APCu) para guardar datos de usuario entre las peticiones de un pool. |
+| `bcmath` | Aritmética decimal de precisión arbitraria para dinero y otros cálculos exactos. |
+| `bz2` | Compresión y descompresión de flujos bzip2. |
+| `calendar` | Conversiones entre sistemas de calendario (día juliano, gregoriano, judío, francés). |
+| `Core` | *(núcleo)* El propio motor de PHP: construcciones del lenguaje y funciones integradas. |
+| `ctype` | *(núcleo)* Comprobaciones rápidas de clases de caracteres como `ctype_digit()` y `ctype_alpha()`. |
+| `curl` | Transferencias de red mediante libcurl (HTTP/S, FTP y más); el backend predeterminado de Guzzle. |
+| `date` | *(núcleo)* Manejo de fechas y horas, incluidos `DateTime` y los datos de zonas horarias. |
+| `dba` | Abstracción de bases de datos clave/valor sobre motores de tipo dbm (GDBM y similares). |
+| `dom` | *(núcleo)* API DOM basada en árbol para leer y manipular documentos XML y HTML. |
+| `event` | Bindings de libevent para bucles de E/S no bloqueantes y dirigidos por eventos. |
+| `exif` | Lee los metadatos EXIF (cámara, orientación, GPS) incrustados en archivos de imagen. |
+| `ffi` | Foreign Function Interface: llama a bibliotecas C nativas desde PHP, como hace php-vips con libvips. Consulta [FFI y php-vips](#ffi-and-php-vips). |
+| `fileinfo` | *(núcleo)* Detecta el tipo MIME de un archivo a partir de su contenido en lugar de su nombre. |
+| `filter` | *(núcleo)* Valida y sanea datos con `filter_var()` (correos, URL, enteros, …). |
+| `ftp` | Soporte del protocolo FTP en el lado del cliente. |
+| `gd` | Creación y manipulación de imágenes: redimensionar, recortar, dibujar y convertir formatos comunes. |
+| `gmp` | Aritmética de enteros de precisión arbitraria mediante GNU MP, más rápida que `bcmath` para enteros grandes. |
+| `hash` | *(núcleo)* Framework general de hash (`hash()`, HMAC) que cubre muchos algoritmos. |
+| `iconv` | *(núcleo)* Conversión de juegos de caracteres entre codificaciones de texto. |
+| `imagick` | Bindings de ImageMagick para procesamiento avanzado de imágenes y una amplia gama de formatos. |
+| `imap` | Acceso a buzones IMAP, POP3 y NNTP. |
+| `intl` | Internacionalización Unicode/ICU: formato de números y fechas, ordenación, transliteración; necesaria para el helper `Number` de Laravel. |
+| `json` | *(núcleo)* Codificación y decodificación JSON. |
+| `ldap` | Cliente de directorio LDAP (OpenLDAP), con controles de resultados paginados para Active Directory y servidores similares. |
+| `lexbor` | **Nueva en PHP 8.5.** El motor HTML5 Lexbor en el que se basa el nuevo parser `\Dom\HTMLDocument`. |
+| `libxml` | *(núcleo)* La base compartida de libxml2 sobre la que se construyen las demás extensiones XML. |
+| `mbstring` | Funciones de cadenas seguras para multibyte, para UTF-8 y otras codificaciones. |
+| `mysqli` | El driver de MySQL/MariaDB mejorado y completo. |
+| `mysqlnd` | El backend de driver nativo sobre el que funcionan `mysqli` y el driver MySQL de PDO. |
+| `openssl` | TLS, cifrado simétrico/asimétrico, firmas y manejo de certificados X.509. |
+| `opentelemetry` | Hooks del motor que permiten a OpenTelemetry instrumentar el código automáticamente para trazas y métricas. |
+| `pcntl` | Control de procesos Unix (fork, señales, `waitpid`) para procesos worker de CLI. |
+| `pcre` | *(núcleo)* Expresiones regulares compatibles con Perl, es decir, las funciones `preg_*`. |
+| `PDO` | *(núcleo)* La capa de abstracción de acceso a bases de datos; los drivers incluidos cubren MySQL, PostgreSQL y SQLite. |
+| `pdo_mysql` | Driver PDO para MySQL/MariaDB. |
+| `pdo_pgsql` | Driver PDO para PostgreSQL. |
+| `pdo_sqlite` | Driver PDO para SQLite. |
+| `pgsql` | Biblioteca cliente nativa de PostgreSQL (funciones `pg_*` basadas en libpq). |
+| `Phar` | *(núcleo)* Soporte de PHP Archive: empaqueta una aplicación entera en un único archivo distribuible. |
+| `posix` | Bindings de llamadas al sistema POSIX (usuarios, grupos, información de procesos) en Unix. |
+| `protobuf` | Runtime de Google Protocol Buffers para (de)serialización binaria compacta y rápida. |
+| `random` | *(núcleo)* La API moderna de aleatoriedad (motores `Randomizer`, `random_int()`). |
+| `readline` | Edición de líneas interactiva e historial para programas de CLI y REPL. |
+| `redis` | Cliente para el almacén de datos en memoria Redis / Valkey (phpredis). |
+| `Reflection` | *(núcleo)* Introspección en tiempo de ejecución de clases, funciones y atributos. |
+| `session` | *(núcleo)* Gestión del estado de sesión en el servidor. |
+| `shmop` | Acceso directo de lectura/escritura a segmentos de memoria compartida. |
+| `SimpleXML` | *(núcleo)* Acceso sencillo y orientado a objetos a documentos XML. |
+| `soap` | Cliente y servidor SOAP para servicios web XML. |
+| `sockets` | API de sockets BSD de bajo nivel para construir protocolos de red propios. |
+| `sodium` | *(núcleo)* Criptografía moderna con libsodium: cifrado autenticado, firma y hash. |
+| `SPL` | *(núcleo)* Standard PHP Library: clases de estructuras de datos, iteradores e interfaces. |
+| `sqlite3` | El motor de base de datos SQLite, autocontenido y embebido. |
+| `standard` | *(núcleo)* La biblioteca de funciones estándar de PHP (cadenas, arrays, matemáticas, archivos, URL, …). |
+| `swoole` | Runtime asíncrono basado en corrutinas y framework de servidor de alto rendimiento. |
+| `sysvmsg` | Comunicación entre procesos mediante colas de mensajes de System V. |
+| `sysvsem` | Semáforos de System V para coordinar procesos. |
+| `sysvshm` | Comunicación entre procesos mediante memoria compartida de System V. |
+| `tokenizer` | *(núcleo)* Divide en tokens el código fuente PHP; lo usan linters y herramientas de análisis estático. |
+| `uri` | **Nueva en PHP 8.5.** Un parser de URI integrado y conforme a la especificación (RFC 3986 y WHATWG). |
+| `xml` | *(núcleo)* Análisis de XML basado en eventos (SAX/Expat). |
+| `xmlreader` | *(núcleo)* Lector en streaming de tipo pull para documentos XML grandes. |
+| `xmlwriter` | *(núcleo)* Escritor en streaming para generar XML. |
+| `xsl` | Transformaciones con hojas de estilo XSLT 1.0 sobre el DOM. |
+| `Zend OPcache` | Guarda en caché en memoria compartida el bytecode PHP compilado, para no volver a analizar los scripts en cada petición (una extensión Zend). El JIT funciona junto a `swoole`. |
+| `zip` | Lectura y escritura de archivos ZIP. |
+| `zlib` | Compresión de flujos gzip / deflate. |
 
 </details>
 
-Need something not in this set? Register your own with
+¿Necesitas algo que no está en este conjunto? Registra el tuyo con
 [`yerd php ext`](#custom-extensions).
 
-[Legacy versions](#legacy-php-versions) (7.4 / 8.0 / 8.1) ship a smaller, uniform
-extension set built once across all three EOL minors, dropping `ffi` and a few
-extensions that need PHP 8.0+ or a newer `swoole` than 7.4 can run.
+Las [versiones antiguas](#legacy-php-versions) (7.4 / 8.0 / 8.1) traen un conjunto de extensiones más pequeño
+y uniforme, compilado una vez para las tres versiones menores sin soporte, sin `ffi` ni algunas
+extensiones que necesitan PHP 8.0+ o un `swoole` más nuevo del que puede ejecutar 7.4.
 
 <details>
-<summary><b>Legacy build extension list</b> (7.4 / 8.0 / 8.1 - identical across all three)</summary>
+<summary><b>Lista de extensiones de la compilación antigua</b> (7.4 / 8.0 / 8.1, idéntica en las tres)</summary>
 
-| Extension | What it does |
+| Extensión | Qué hace |
 | --- | --- |
-| `apcu` | In-process shared-memory cache (APCu) for storing user data across a pool's requests. |
-| `bcmath` | Arbitrary-precision decimal arithmetic for money and other exact-math needs. |
-| `bz2` | bzip2 stream compression and decompression. |
-| `calendar` | Conversions between calendar systems (Julian day count, Gregorian, Jewish, French). |
-| `ctype` | Fast character-class checks such as `ctype_digit()` and `ctype_alpha()`. |
-| `curl` | Network transfers via libcurl (HTTP/S, FTP, and more); the default backend for Guzzle. |
-| `dba` | Key/value database abstraction over dbm-style engines (GDBM and friends). |
-| `dom` | Tree-based DOM API for reading and manipulating XML and HTML documents. |
-| `event` | libevent bindings for event-driven, non-blocking I/O loops. |
-| `exif` | Reads EXIF metadata (camera, orientation, GPS) embedded in image files. |
-| `fileinfo` | Detects a file's MIME type from its contents rather than its name. |
-| `filter` | Validates and sanitizes data with `filter_var()` (emails, URLs, ints, …). |
-| `ftp` | Client-side FTP protocol support. |
-| `gd` | Image creation and manipulation: resize, crop, draw, and convert common formats. |
-| `gmp` | Arbitrary-precision integer arithmetic via GNU MP, faster than `bcmath` for big integers. |
-| `iconv` | Character-set conversion between text encodings. |
-| `imagick` | ImageMagick bindings for advanced image processing and a wide range of formats. |
-| `imap` | Access to IMAP, POP3, and NNTP mailboxes. |
-| `intl` | Unicode/ICU internationalization: number and date formatting, collation, transliteration. |
-| `ldap` | LDAP directory client (OpenLDAP), including paged-results controls for Active Directory and similar servers. |
-| `mbregex` | Multibyte-aware regular expressions (the `mb_ereg*` functions). |
-| `mbstring` | Multibyte-safe string functions for UTF-8 and other encodings. |
-| `mysqli` | The improved, feature-complete MySQL/MariaDB driver. |
-| `mysqlnd` | The native driver backend that `mysqli` and PDO's MySQL driver run on. |
-| `opcache` | Caches compiled PHP bytecode in shared memory so scripts aren't re-parsed each request. |
-| `openssl` | TLS, symmetric/asymmetric encryption, signatures, and X.509 certificate handling. |
-| `pcntl` | Unix process control (fork, signals, `waitpid`) for CLI worker processes. |
-| `pdo` | The database-access abstraction layer. |
-| `pdo_mysql` | PDO driver for MySQL/MariaDB. |
-| `pdo_pgsql` | PDO driver for PostgreSQL. |
-| `pdo_sqlite` | PDO driver for SQLite. |
-| `pgsql` | Native PostgreSQL client library (libpq-backed `pg_*` functions). |
-| `phar` | PHP Archive support: bundle a whole application into one distributable file. |
-| `posix` | POSIX system-call bindings (users, groups, process info) on Unix. |
-| `protobuf` | Google Protocol Buffers runtime for compact, fast binary (de)serialization. |
-| `readline` | Interactive line editing and history for CLI and REPL programs. |
-| `redis` | Client for the Redis / Valkey in-memory data store (phpredis). |
-| `session` | Server-side session state management. |
-| `shmop` | Direct read/write access to shared-memory segments. |
-| `simplexml` | Simple object-oriented access to XML documents. |
-| `soap` | SOAP client and server for XML web services. |
-| `sockets` | Low-level BSD sockets API for building custom network protocols. |
-| `sodium` | Modern libsodium cryptography: authenticated encryption, signing, and hashing. |
-| `sqlite3` | The self-contained, embedded SQLite database engine. |
-| `sysvmsg` | System V message-queue inter-process communication. |
-| `sysvsem` | System V semaphores for coordinating processes. |
-| `sysvshm` | System V shared-memory inter-process communication. |
-| `tokenizer` | Tokenizes PHP source code; used by linters and static analysis tools. |
-| `xml` | Event-based (SAX/Expat) XML parsing. |
-| `xmlreader` | Pull-based streaming reader for large XML documents. |
-| `xmlwriter` | Streaming writer for generating XML. |
-| `xsl` | XSLT 1.0 stylesheet transformations over the DOM. |
-| `zip` | Reading and writing ZIP archives. |
-| `zlib` | gzip / deflate stream compression. |
+| `apcu` | Caché en memoria compartida dentro del proceso (APCu) para guardar datos de usuario entre las peticiones de un pool. |
+| `bcmath` | Aritmética decimal de precisión arbitraria para dinero y otros cálculos exactos. |
+| `bz2` | Compresión y descompresión de flujos bzip2. |
+| `calendar` | Conversiones entre sistemas de calendario (día juliano, gregoriano, judío, francés). |
+| `ctype` | Comprobaciones rápidas de clases de caracteres como `ctype_digit()` y `ctype_alpha()`. |
+| `curl` | Transferencias de red mediante libcurl (HTTP/S, FTP y más); el backend predeterminado de Guzzle. |
+| `dba` | Abstracción de bases de datos clave/valor sobre motores de tipo dbm (GDBM y similares). |
+| `dom` | API DOM basada en árbol para leer y manipular documentos XML y HTML. |
+| `event` | Bindings de libevent para bucles de E/S no bloqueantes y dirigidos por eventos. |
+| `exif` | Lee los metadatos EXIF (cámara, orientación, GPS) incrustados en archivos de imagen. |
+| `fileinfo` | Detecta el tipo MIME de un archivo a partir de su contenido en lugar de su nombre. |
+| `filter` | Valida y sanea datos con `filter_var()` (correos, URL, enteros, …). |
+| `ftp` | Soporte del protocolo FTP en el lado del cliente. |
+| `gd` | Creación y manipulación de imágenes: redimensionar, recortar, dibujar y convertir formatos comunes. |
+| `gmp` | Aritmética de enteros de precisión arbitraria mediante GNU MP, más rápida que `bcmath` para enteros grandes. |
+| `iconv` | Conversión de juegos de caracteres entre codificaciones de texto. |
+| `imagick` | Bindings de ImageMagick para procesamiento avanzado de imágenes y una amplia gama de formatos. |
+| `imap` | Acceso a buzones IMAP, POP3 y NNTP. |
+| `intl` | Internacionalización Unicode/ICU: formato de números y fechas, ordenación, transliteración. |
+| `ldap` | Cliente de directorio LDAP (OpenLDAP), con controles de resultados paginados para Active Directory y servidores similares. |
+| `mbregex` | Expresiones regulares compatibles con multibyte (las funciones `mb_ereg*`). |
+| `mbstring` | Funciones de cadenas seguras para multibyte, para UTF-8 y otras codificaciones. |
+| `mysqli` | El driver de MySQL/MariaDB mejorado y completo. |
+| `mysqlnd` | El backend de driver nativo sobre el que funcionan `mysqli` y el driver MySQL de PDO. |
+| `opcache` | Guarda en caché en memoria compartida el bytecode PHP compilado, para no volver a analizar los scripts en cada petición. |
+| `openssl` | TLS, cifrado simétrico/asimétrico, firmas y manejo de certificados X.509. |
+| `pcntl` | Control de procesos Unix (fork, señales, `waitpid`) para procesos worker de CLI. |
+| `pdo` | La capa de abstracción de acceso a bases de datos. |
+| `pdo_mysql` | Driver PDO para MySQL/MariaDB. |
+| `pdo_pgsql` | Driver PDO para PostgreSQL. |
+| `pdo_sqlite` | Driver PDO para SQLite. |
+| `pgsql` | Biblioteca cliente nativa de PostgreSQL (funciones `pg_*` basadas en libpq). |
+| `phar` | Soporte de PHP Archive: empaqueta una aplicación entera en un único archivo distribuible. |
+| `posix` | Bindings de llamadas al sistema POSIX (usuarios, grupos, información de procesos) en Unix. |
+| `protobuf` | Runtime de Google Protocol Buffers para (de)serialización binaria compacta y rápida. |
+| `readline` | Edición de líneas interactiva e historial para programas de CLI y REPL. |
+| `redis` | Cliente para el almacén de datos en memoria Redis / Valkey (phpredis). |
+| `session` | Gestión del estado de sesión en el servidor. |
+| `shmop` | Acceso directo de lectura/escritura a segmentos de memoria compartida. |
+| `simplexml` | Acceso sencillo y orientado a objetos a documentos XML. |
+| `soap` | Cliente y servidor SOAP para servicios web XML. |
+| `sockets` | API de sockets BSD de bajo nivel para construir protocolos de red propios. |
+| `sodium` | Criptografía moderna con libsodium: cifrado autenticado, firma y hash. |
+| `sqlite3` | El motor de base de datos SQLite, autocontenido y embebido. |
+| `sysvmsg` | Comunicación entre procesos mediante colas de mensajes de System V. |
+| `sysvsem` | Semáforos de System V para coordinar procesos. |
+| `sysvshm` | Comunicación entre procesos mediante memoria compartida de System V. |
+| `tokenizer` | Divide en tokens el código fuente PHP; lo usan linters y herramientas de análisis estático. |
+| `xml` | Análisis de XML basado en eventos (SAX/Expat). |
+| `xmlreader` | Lector en streaming de tipo pull para documentos XML grandes. |
+| `xmlwriter` | Escritor en streaming para generar XML. |
+| `xsl` | Transformaciones con hojas de estilo XSLT 1.0 sobre el DOM. |
+| `zip` | Lectura y escritura de archivos ZIP. |
+| `zlib` | Compresión de flujos gzip / deflate. |
 
-Dropped versus the stable builds:
+Lo que falta respecto a las compilaciones estables:
 
-- **`opentelemetry`** - requires PHP 8.0+, which breaks the 7.4 build outright.
-- **`swoole`** - the pinned `swoole` build needs a newer PHP than 7.4 and would
-  fragment across the three EOL minors, so it's dropped to keep one uniform
-  legacy set.
-- **`swoole-hook-mysql`** - depends on `swoole`.
-- **`ffi`** - only the stable builds ship it, which is why the
-  [Allow FFI in web requests](#ffi-and-php-vips) setting doesn't apply to legacy
-  versions.
-- **`pcov` and `yerd-dump`** - the external `.so` partners from
-  [`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext) aren't
-  built for EOL PHP, which is why [coverage](./code-coverage) and
-  [Insights](./laravel-dumps) queries and dumps don't work on legacy versions.
+- **`opentelemetry`**: requiere PHP 8.0+, lo que rompe directamente la compilación de 7.4.
+- **`swoole`**: la compilación fijada de `swoole` necesita un PHP más nuevo que 7.4 y se
+  fragmentaría entre las tres versiones menores sin soporte, así que se omite para mantener un único
+  conjunto antiguo uniforme.
+- **`swoole-hook-mysql`**: depende de `swoole`.
+- **`ffi`**: solo la traen las compilaciones estables, por eso el ajuste
+  [Permitir FFI en peticiones web](#ffi-and-php-vips) no se aplica a las versiones
+  antiguas.
+- **`pcov` y `yerd-dump`**: los `.so` externos complementarios de
+  [`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext) no se
+  compilan para PHP sin soporte, por eso la [cobertura](./code-coverage) y las consultas y
+  dumps de [Insights](./laravel-dumps) no funcionan en las versiones antiguas.
 
 </details>
 
-### Custom extensions
+### Extensiones personalizadas {#custom-extensions}
 
-When you need an extension Yerd's builds don't ship (a PECL module like `scrypt`,
-or your own compiled `.so`), register it with `yerd php ext`. Yerd loads it into
-**both** the web (FPM) runtime and the CLI for that version, so `extension_loaded()`
-returns `true` on a `.test` route and `php -m` lists it - the two used to diverge.
-Composer and the Laravel installer run with the same per-version CLI ini, so
-Composer's platform check sees the extension too.
+Cuando necesitas una extensión que las compilaciones de Yerd no incluyen (un módulo PECL como `scrypt`,
+o tu propio `.so` compilado), regístrala con `yerd php ext`. Yerd la carga en
+**ambos** entornos, el web (FPM) y la CLI de esa versión, así que `extension_loaded()`
+devuelve `true` en una ruta `.test` y `php -m` la lista (antes ambos podían diferir).
+Composer y el instalador de Laravel se ejecutan con el mismo ini de CLI por versión, así que
+la comprobación de plataforma de Composer también ve la extensión.
 
 ```sh
 yerd php ext add 8.5 /opt/homebrew/lib/php/pecl/20250925/scrypt.so
@@ -281,43 +280,43 @@ yerd php ext list
 yerd php ext remove 8.5 scrypt
 ```
 
-In the desktop app, **Add extension** in a version's inspector does the same: choose the `.so`, optionally name it, and switch on **Load as a Zend extension** for Zend extensions.
+En la app de escritorio, **Añadir extensión** en el inspector de una versión hace lo mismo: elige el `.so`, ponle un nombre si quieres y activa **Cargar como extensión Zend** para las extensiones Zend.
 
-<ThemedImage light="/images/php-add-extension-light.png" dark="/images/php-add-extension-dark.png" alt="The Add an extension to PHP 8.4 dialog, with a swoole.so path chosen, the name swoole and the Zend extension switch off" />
+<ThemedImage light="/images/php-add-extension-light.png" dark="/images/php-add-extension-dark.png" alt="El diálogo para añadir una extensión a PHP 8.4, con una ruta swoole.so elegida, el nombre swoole y el interruptor de extensión Zend desactivado" />
 
-- **Extensions are tied to a PHP version.** A native `.so` is compiled against one
-  PHP *minor*, so you register it under the version it was built for (`8.5` above);
-  it loads only for that version.
-- **Every add is load-probed.** Before saving, Yerd actually loads the `.so` into
-  that version's PHP and rejects it if it can't load - a wrong-version build, a
-  missing dependency, or a Zend extension registered without `--zend` fails with a
-  clear message instead of silently breaking your pools.
-- **Zend extensions** (opcache-style) use `--zend`:
+- **Las extensiones están ligadas a una versión de PHP.** Un `.so` nativo se compila para una
+  versión *menor* de PHP, así que lo registras bajo la versión para la que se compiló (`8.5` arriba);
+  solo se carga para esa versión.
+- **Cada alta se prueba cargándola.** Antes de guardar, Yerd carga de verdad el `.so` en
+  el PHP de esa versión y lo rechaza si no puede cargarse: una compilación de otra versión, una
+  dependencia que falta o una extensión Zend registrada sin `--zend` fallan con un
+  mensaje claro en lugar de romper tus pools en silencio.
+- **Las extensiones Zend** (del estilo de opcache) usan `--zend`:
   `yerd php ext add 8.5 /path/ioncube_loader.so --zend`.
-- **Xdebug is built in.** Don't register your own `xdebug.so`: turn on the
-  bundled one with `yerd xdebug on` (see [Debugging with Xdebug](./xdebug)).
-  Yerd refuses to load Xdebug twice for the same version.
-- **Naming.** The removal handle defaults to the `.so` filename (`scrypt` above);
-  override it with `--name`.
-- **Missing files** are handled gracefully: if a registered `.so` later disappears
-  (e.g. Homebrew bumps its PECL directory on upgrade), Yerd skips it with a warning
-  rather than failing to start the pool, and `yerd php ext list` marks it
+- **Xdebug viene integrado.** No registres tu propio `xdebug.so`: activa el
+  incluido con `yerd xdebug on` (consulta [Depuración con Xdebug](./xdebug)).
+  Yerd se niega a cargar Xdebug dos veces para la misma versión.
+- **Nombres.** El identificador para quitarla es por defecto el nombre del archivo `.so` (`scrypt` arriba);
+  cámbialo con `--name`.
+- **Los archivos que faltan** se gestionan sin problemas: si un `.so` registrado desaparece más tarde
+  (p. ej. Homebrew cambia su directorio PECL al actualizarse), Yerd lo omite con un aviso
+  en lugar de no poder iniciar el pool, y `yerd php ext list` lo marca como
   `(missing!)`.
-- **Now bundled?** If you registered your own build of an extension Yerd now
-  ships (such as `ldap` or `ffi`), remove it with `yerd php ext remove`. Loading
-  it twice makes PHP warn `Module "ldap" is already loaded`.
+- **¿Ahora viene incluida?** Si registraste tu propia compilación de una extensión que Yerd ya
+  incluye (como `ldap` o `ffi`), quítala con `yerd php ext remove`. Cargarla
+  dos veces hace que PHP avise con `Module "ldap" is already loaded`.
 
-Adding or removing an extension restarts that version's running FPM pool to apply
-it. In the desktop app, the same registry lives in the **Extra extensions** card
-of a version's inspector on the **PHP** page: pick the version in the list, then
-**Add extension** and **Choose** to browse for a `.so`. An extension whose file has gone
-missing is flagged, and its `⋯` menu can seed a matching ini directive. Registered
-extensions are stored per version in the config file - see the
-[Configuration Reference](../reference/configuration#php).
+Añadir o quitar una extensión reinicia el pool FPM en ejecución de esa versión para
+aplicarlo. En la app de escritorio, el mismo registro está en la tarjeta **Extensiones adicionales**
+del inspector de una versión en la página **PHP**: elige la versión en la lista y luego
+**Añadir extensión** y **Elegir** para buscar un `.so`. Una extensión cuyo archivo ha
+desaparecido se marca, y su menú `⋯` puede crear una directiva ini correspondiente. Las extensiones
+registradas se guardan por versión en el archivo de configuración; consulta la
+[Referencia de configuración](../reference/configuration#php).
 
-### How versions are stored
+### Cómo se guardan las versiones {#how-versions-are-stored}
 
-Each install lands under the per-user data directory:
+Cada instalación queda en el directorio de datos del usuario:
 
 ```text
 {data}/php/php-8.5/bin/php          # the CLI interpreter
@@ -327,60 +326,60 @@ Each install lands under the per-user data directory:
 {data}/bin/php8.5                   # a per-version CLI shim
 ```
 
-The dir is named for the **major.minor** (`php-8.5`); `.yerd-version` records the exact patch (`8.5.6`). Update checks read that marker to decide whether a newer patch exists. The daemon discovers installed versions by walking this directory and finding each `sbin/php-fpm` at startup.
+El directorio lleva el nombre de la versión **major.minor** (`php-8.5`); `.yerd-version` registra el parche exacto (`8.5.6`). Las comprobaciones de actualizaciones leen ese marcador para decidir si existe un parche más nuevo. Al arrancar, el demonio descubre las versiones instaladas recorriendo este directorio y buscando cada `sbin/php-fpm`.
 
-### The global default
+### La predeterminada global {#the-global-default}
 
-Yerd has one **global default** version, used for the `php` shim at `{data}/bin/php` and as the fallback for any site that hasn't pinned its own. Set it with one argument:
+Yerd tiene una versión **predeterminada global**, que usa el shim `php` en `{data}/bin/php` y que sirve de respaldo para cualquier sitio que no haya fijado la suya. Se fija con un argumento:
 
 ```sh
 yerd install php 8.5
 yerd use 8.5
 ```
 
-A fresh config defaults to **PHP 8.3**, but you'll usually set your own right after installing.
+Una configuración nueva usa por defecto **PHP 8.3**, pero normalmente fijarás la tuya justo después de instalar.
 
-::: warning Legacy versions can't be the default
-A [legacy version](#legacy-php-versions) (7.4 / 8.0 / 8.1) is ineligible as the
-global default - `yerd use 7.4` is refused client-side, and the desktop app
-disables **Make default** for legacy versions. It can still be pinned to an
-individual site.
+::: warning Las versiones antiguas no pueden ser la predeterminada
+Una [versión antigua](#legacy-php-versions) (7.4 / 8.0 / 8.1) no puede ser la
+predeterminada global: `yerd use 7.4` se rechaza en el cliente, y la app de escritorio
+desactiva **Hacer predeterminada** para las versiones antiguas. Aun así, puede fijarse para un
+sitio concreto.
 :::
 
-::: tip Add the shim dir to your PATH
-Put `{data}/bin` (Yerd prints the exact path) on your `PATH` so a bare `php` matches the version your sites run. The bare `php` shim resolves the current default at run time, so `yerd use` takes effect immediately with nothing to re-point.
+::: tip Añade el directorio de shims a tu PATH
+Pon `{data}/bin` (Yerd imprime la ruta exacta) en tu `PATH` para que un `php` a secas coincida con la versión que ejecutan tus sitios. El shim `php` resuelve la predeterminada actual en tiempo de ejecución, así que `yerd use` surte efecto al instante sin nada que volver a apuntar.
 :::
 
-Alongside the default `php` shim, Yerd maintains a `php<version>` shim for each installed version (`php8.4`, `php8.3`, ...) so you can reach a specific version directly, plus `phpcover` / `php<version>cover` shims that run PHP with the pcov coverage driver enabled. See [Code Coverage](./code-coverage). Each shim runs the right PHP with that version's ini and any [custom extensions](#custom-extensions) you've registered.
+Junto al shim `php` predeterminado, Yerd mantiene un shim `php<version>` para cada versión instalada (`php8.4`, `php8.3`, ...) para que puedas llegar a una versión concreta directamente, además de los shims `phpcover` / `php<version>cover`, que ejecutan PHP con el driver de cobertura pcov activado. Consulta [Cobertura de código](./code-coverage). Cada shim ejecuta el PHP correcto con el ini de esa versión y las [extensiones personalizadas](#custom-extensions) que hayas registrado.
 
-### Per-site versions
+### Versiones por sitio {#per-site-versions}
 
-Any site can pin its own version. Pass `yerd use` two arguments, a site name and a version:
+Cualquier sitio puede fijar su propia versión. Pasa a `yerd use` dos argumentos, un nombre de sitio y una versión:
 
 ```sh
 yerd use my-app 8.3
 ```
 
-Now `my-app.test` runs on 8.3 while every other site follows the global default.
+Ahora `my-app.test` se ejecuta con 8.3 mientras los demás sitios siguen la predeterminada global.
 
-| Site setting | Effective version |
+| Ajuste del sitio | Versión efectiva |
 |---|---|
-| Pinned (`yerd use <site> 8.3`) | `8.3` |
-| Not pinned | the global default |
+| Fijada (`yerd use <site> 8.3`) | `8.3` |
+| Sin fijar | la predeterminada global |
 
-Clearing a pin reverts the site to whatever the global default is at the time.
+Quitar una versión fijada devuelve el sitio a la predeterminada global que haya en ese momento.
 
-Check what each site resolves to with `yerd sites`, which lists every site with its kind, PHP version, HTTPS state, and document root. See [Sites](./sites) for parking and linking.
+Comprueba a qué resuelve cada sitio con `yerd sites`, que lista todos los sitios con su tipo, versión de PHP, estado de HTTPS y raíz de documentos. Consulta [Sitios](./sites) para estacionar y enlazar.
 
-::: warning Pin a version you've installed
-Pinning a site (or the default) to an uninstalled version means there's no FPM binary to start when a request arrives. Install it first (`yerd install php 8.3`), then pin. `yerd doctor` flags a pool that can't start.
+::: warning Fija una versión que tengas instalada
+Fijar un sitio (o la predeterminada) a una versión no instalada significa que no hay binario FPM que iniciar cuando llega una petición. Instálala primero (`yerd install php 8.3`) y luego fíjala. `yerd doctor` señala un pool que no puede arrancar.
 :::
 
-### Site-aware CLI: `yerd exec` and `yerd which`
+### CLI consciente del sitio: `yerd exec` y `yerd which` {#site-aware-cli-yerd-exec-and-yerd-which}
 
-A site's version governs how it is **served**, but the bare `php` and `composer` shims always use the **global default**. So inside a site on 8.3 while your default is 8.5, `php artisan` and `composer install` run on 8.5 - a different version than the site's own web requests.
+La versión de un sitio determina cómo se **sirve**, pero los shims `php` y `composer` a secas siempre usan la **predeterminada global**. Así que dentro de un sitio con 8.3 mientras tu predeterminada es 8.5, `php artisan` y `composer install` se ejecutan con 8.5, una versión distinta de la de las peticiones web del propio sitio.
 
-`yerd exec` closes that gap. It runs a tool under the version of the site containing your current directory:
+`yerd exec` cierra esa brecha. Ejecuta una herramienta con la versión del sitio que contiene tu directorio actual:
 
 ```sh
 cd ~/Sites/my-app     # served on 8.3
@@ -389,14 +388,14 @@ yerd exec php artisan migrate
 yerd exec composer install
 ```
 
-Everything after the tool is passed straight through, so no `--` separator is needed - which also means yerd's own flags (`--site`, `--json`) must come **before** the tool:
+Todo lo que va después de la herramienta se reenvía tal cual, así que no hace falta el separador `--`; eso también significa que las opciones propias de yerd (`--site`, `--json`) deben ir **antes** de la herramienta:
 
 ```sh
 yerd exec --site my-app php -v      # from anywhere
 yerd exec composer show --json      # --json here belongs to Composer
 ```
 
-`yerd which php` prints the absolute path of the binary `yerd exec` would use, resolved identically:
+`yerd which php` imprime la ruta absoluta del binario que usaría `yerd exec`, resuelto de forma idéntica:
 
 ```sh
 $ cd ~/Sites/my-app && yerd which php
@@ -406,23 +405,23 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` is `site` when the version came from a site and `default` otherwise (with `site` then `null`), so scripts can tell the two apart.
+`source` es `site` cuando la versión viene de un sitio y `default` en otro caso (y entonces `site` es `null`), para que los scripts puedan distinguirlos.
 
-How resolution falls out:
+Cómo se resuelve:
 
-| Where you run it | Which PHP |
+| Dónde lo ejecutas | Qué PHP |
 |---|---|
-| Inside a registered site | that site's stored version |
-| Outside every site | the global default |
-| With `--site <name>` | that site's stored version, from anywhere |
+| Dentro de un sitio registrado | la versión guardada de ese sitio |
+| Fuera de todos los sitios | la predeterminada global |
+| Con `--site <name>` | la versión guardada de ese sitio, desde cualquier lugar |
 
-::: warning A linked site's version doesn't follow the default
-Every registered site resolves to a concrete version, so `source` is `site` even for one you never ran `yerd use <site> <version>` against - there is no "unpinned" state to report.
+::: warning La versión de un sitio enlazado no sigue a la predeterminada
+Todo sitio registrado se resuelve a una versión concreta, así que `source` es `site` incluso en uno contra el que nunca ejecutaste `yerd use <site> <version>`: no existe un estado "sin fijar" que informar.
 
-The two site kinds get that version differently, which matters when you change the global default:
+Los dos tipos de sitio obtienen esa versión de forma distinta, lo que importa cuando cambias la predeterminada global:
 
-- **Linked** sites **snapshot** the default at link time. Changing the default later does not move them.
-- **Parked** sites follow the current default, unless you've pinned one explicitly.
+- Los sitios **enlazados** toman una **instantánea** de la predeterminada al enlazarlos. Cambiar la predeterminada más tarde no los mueve.
+- Los sitios **estacionados** siguen la predeterminada actual, salvo que hayas fijado uno explícitamente.
 
 ```sh
 yerd link my-app      # default is 8.4 → my-app stores 8.4
@@ -431,65 +430,65 @@ php -v                # 8.5 - the bare shim follows the default
 yerd exec php -v      # 8.4 - my-app is still *served* on 8.4
 ```
 
-`yerd exec` is right here: it matches how the site actually runs. But it is deliberately not the same as "inherits the default". To move a linked site too, pin it explicitly with `yerd use my-app 8.5`. `yerd sites` shows what each site currently resolves to.
+`yerd exec` acierta aquí: coincide con cómo se ejecuta realmente el sitio. Pero a propósito no equivale a "hereda la predeterminada". Para mover también un sitio enlazado, fíjalo explícitamente con `yerd use my-app 8.5`. `yerd sites` muestra a qué resuelve cada sitio en ese momento.
 :::
 
-Two deliberate failure rules:
+Dos reglas de fallo deliberadas:
 
-- **A stored-but-uninstalled version is an error**, not a silent fallback: running under an unrelated default PHP with no indication why is worse than stopping. Install it (`yerd install php 8.3`) and retry.
-- **`--site` never falls back.** You named a site, so an unknown name - or a daemon that isn't running to resolve it - is an error rather than a quiet switch to the default. Without `--site`, an unreachable daemon just means "not inside a site", and the global default is used - with a warning on stderr, since inside a site that would otherwise silently run the wrong version.
+- **Una versión guardada pero no instalada es un error**, no un respaldo silencioso: ejecutarse con un PHP predeterminado que no tiene nada que ver, sin indicar por qué, es peor que detenerse. Instálala (`yerd install php 8.3`) y vuelve a intentarlo.
+- **`--site` nunca recurre a la predeterminada.** Nombraste un sitio, así que un nombre desconocido (o un demonio que no está en marcha para resolverlo) es un error y no un cambio silencioso a la predeterminada. Sin `--site`, un demonio inaccesible solo significa "no estás dentro de un sitio", y se usa la predeterminada global, con un aviso en stderr, ya que dentro de un sitio eso ejecutaría en silencio la versión equivocada.
 
-`yerd exec composer` runs the same bundled phar the `composer` shim does, just under the site's PHP (and that version's CLI ini).
+`yerd exec composer` ejecuta el mismo phar incluido que el shim `composer`, solo que con el PHP del sitio (y el ini de CLI de esa versión).
 
-::: tip The shims are unchanged
-`php`, `php<version>`, and `composer` behave exactly as before - `php` still means the global default everywhere. `yerd exec` is an addition, not a change in what your existing commands do.
+::: tip Los shims no cambian
+`php`, `php<version>` y `composer` se comportan exactamente igual que antes: `php` sigue significando la predeterminada global en todas partes. `yerd exec` es un añadido, no un cambio en lo que hacen tus comandos existentes.
 :::
 
-Because everything after the tool is forwarded, `-h`/`--help` reach the tool too: `yerd exec composer --help` prints Composer's help. Use `yerd help exec` for the command's own. See the [Exec and Which reference](../reference/cli/exec) for the full flag surface and exit codes.
+Como todo lo que va después de la herramienta se reenvía, `-h`/`--help` también llegan a la herramienta: `yerd exec composer --help` imprime la ayuda de Composer. Usa `yerd help exec` para la del propio comando. Consulta la [referencia de Exec y Which](../reference/cli/exec) para todas las opciones y códigos de salida.
 
-### Listing versions
+### Listar versiones {#listing-versions}
 
 ```sh
 yerd list php
 ```
 
-This shows every installed version, marks the default, and flags any with a newer patch available. Update flags come from the **daemon's cache** by default, so no network call is made and the command is instant.
+Muestra todas las versiones instaladas, marca la predeterminada y señala las que tienen un parche más nuevo disponible. Por defecto, los indicadores de actualización vienen de la **caché del demonio**, así que no se hace ninguna llamada de red y el comando es instantáneo.
 
-| Command | What you get |
+| Comando | Qué obtienes |
 |---|---|
-| `yerd list php` | Installed versions, default, cached update flags (no network) |
-| `yerd list php --check` | Same, but polls the distribution now to refresh update flags |
-| `yerd list php --available` | Versions installable from the distribution, tagging installed ones |
+| `yerd list php` | Versiones instaladas, predeterminada, indicadores de actualización en caché (sin red) |
+| `yerd list php --check` | Lo mismo, pero consulta ahora la distribución para refrescar los indicadores de actualización |
+| `yerd list php --available` | Versiones instalables desde la distribución, marcando las instaladas |
 
-`--available` takes precedence over `--check`. Add `--json` (a global flag) for machine-readable output.
+`--available` tiene prioridad sobre `--check`. Añade `--json` (una opción global) para una salida legible por máquina.
 
-### Updates are notify-only
+### Las actualizaciones solo se notifican {#updates-are-notify-only}
 
-Yerd checks for newer **patches** of the minors you have and tells you about them, but never installs on its own. The daemon periodically polls the distribution, compares each installed minor's latest patch against its `.yerd-version` marker, and on a newer patch logs:
+Yerd busca **parches** más nuevos de las versiones menores que tienes y te avisa, pero nunca instala por su cuenta. El demonio consulta periódicamente la distribución, compara el último parche de cada versión menor instalada con su marcador `.yerd-version` y, ante un parche más nuevo, registra:
 
 ```text
 a newer PHP patch is available (run `yerd update php`)
 ```
 
-It records this in the cache `yerd list php` reads. The poll is failure-tolerant: a network or platform failure is logged quietly and your cached state is left untouched.
+Lo anota en la caché que lee `yerd list php`. La consulta tolera fallos: un fallo de red o de plataforma se registra discretamente y tu estado en caché no se toca.
 
-Update on your terms:
+Actualiza cuando tú quieras:
 
 ```sh
 yerd update php 8.5     # update just 8.5 to its latest patch
 yerd update php         # update every installed version
 ```
 
-An update is the same atomic install flow: it moves `8.5.4` → `8.5.6` and never jumps to a different minor. To move minors, run `yerd install php 8.6` and `yerd use 8.6` explicitly.
+Una actualización es el mismo flujo de instalación atómico: pasa de `8.5.4` → `8.5.6` y nunca salta a otra versión menor. Para cambiar de versión menor, ejecuta explícitamente `yerd install php 8.6` y `yerd use 8.6`.
 
-::: tip Nothing updates behind your back
-Updates are strictly notify-only. The only automatic network call is the lightweight update check, which downloads nothing but a directory listing. Yerd downloads or swaps a PHP version only when you run `yerd update php`.
+::: tip Nada se actualiza a tus espaldas
+Las actualizaciones solo se notifican, sin excepción. La única llamada de red automática es la ligera comprobación de actualizaciones, que no descarga nada más que un listado. Yerd solo descarga o sustituye una versión de PHP cuando ejecutas `yerd update php`.
 :::
 
-### Tuning PHP settings
+### Ajustar la configuración de PHP {#tuning-php-settings}
 
-Yerd keeps a small set of **global PHP ini defaults** that are applied to *every*
-installed version's FPM pool. Set and clear them with `set` / `unset`:
+Yerd mantiene un pequeño conjunto de **valores ini de PHP predeterminados globales** que se aplican al pool FPM de *todas*
+las versiones instaladas. Fíjalos y quítalos con `set` / `unset`:
 
 ```sh
 yerd set php memory_limit 512M
@@ -497,22 +496,22 @@ yerd set php upload_max_filesize 64M
 yerd unset php memory_limit          # reset to PHP's built-in default
 ```
 
-Only an allowlisted set of directives is accepted (e.g. `memory_limit`,
+Solo se aceptan las directivas de una lista permitida (p. ej. `memory_limit`,
 `max_execution_time`, `upload_max_filesize`, `post_max_size`, `display_errors`,
-`error_reporting`), and the value is validated client-side before it's sent, so a
-typo is a clean error rather than a broken pool. The configured values are echoed
-back by `yerd list php` under a `settings:` block. See the [PHP CLI
-reference](../reference/cli/php#global-php-ini-settings) for the full list and the
-[Configuration Reference](../reference/configuration#php) for how they're stored
-and rendered into FPM config.
+`error_reporting`), y el valor se valida en el cliente antes de enviarse, así que una
+errata da un error limpio en lugar de un pool roto. `yerd list php` muestra los valores
+configurados en un bloque `settings:`. Consulta la [referencia de la CLI
+de PHP](../reference/cli/php#global-php-ini-settings) para la lista completa y la
+[Referencia de configuración](../reference/configuration#php) para ver cómo se guardan
+y se vuelcan en la configuración de FPM.
 
-#### FFI and php-vips
+#### FFI y php-vips {#ffi-and-php-vips}
 
-The stable builds (8.2+) include the `ffi` extension, so FFI libraries such as
-[php-vips](https://github.com/libvips/php-vips) work. PHP's default
-`ffi.enable=preload` already allows FFI from the CLI (artisan, queue workers,
-tests), but php-vips doesn't support preloading, so web requests fail until you
-turn on **Allow FFI in web requests**:
+Las compilaciones estables (8.2+) incluyen la extensión `ffi`, así que funcionan las bibliotecas FFI como
+[php-vips](https://github.com/libvips/php-vips). El valor predeterminado de PHP
+`ffi.enable=preload` ya permite FFI desde la CLI (artisan, workers de colas,
+pruebas), pero php-vips no admite la precarga, así que las peticiones web fallan hasta que
+activas **Permitir FFI en peticiones web**:
 
 ```sh
 yerd set php ffi.enable on               # every version whose build has FFI
@@ -520,110 +519,110 @@ yerd set php ffi.enable on --only 8.5    # just one version
 yerd unset php ffi.enable                # back to PHP's preload default
 ```
 
-It's off by default. When on, Yerd writes `php_admin_value[ffi.enable] = true`
-into the FPM pools of 8.2+ versions that include FFI, and never into
-[legacy](#legacy-php-versions) pools. Turning it on lets site code call native C
-libraries, so leave it off unless you need it. The same switch is on the
-**PHP** page of the desktop app, and agents can set it globally through the
-MCP `set_php_setting` tool.
+Está desactivado por defecto. Al activarlo, Yerd escribe `php_admin_value[ffi.enable] = true`
+en los pools FPM de las versiones 8.2+ que incluyen FFI, y nunca en los pools
+[antiguos](#legacy-php-versions). Activarlo permite que el código del sitio llame a bibliotecas C
+nativas, así que déjalo desactivado salvo que lo necesites. El mismo interruptor está en la página
+**PHP** de la app de escritorio, y los agentes pueden activarlo globalmente mediante la
+herramienta MCP `set_php_setting`.
 
-Native libraries aren't bundled. Install libvips yourself: `brew install vips`
-on macOS, `libvips42` (or `libvips42t64`) on Debian/Ubuntu, `vips` on Fedora,
-or `libvips` on Arch. The desktop app shows a hint when FFI is on but libvips
-isn't found.
+Las bibliotecas nativas no vienen incluidas. Instala libvips tú mismo: `brew install vips`
+en macOS, `libvips42` (o `libvips42t64`) en Debian/Ubuntu, `vips` en Fedora
+o `libvips` en Arch. La app de escritorio muestra una pista cuando FFI está activado pero no
+se encuentra libvips.
 
-### Per-version configuration
+### Configuración por versión {#per-version-configuration}
 
-Every setting can also be pinned for a **single** installed version with the
-`--only` flag - the override wins over the global default for that version only,
-and applies to both its FPM pool and its CLI:
+Cualquier ajuste también puede fijarse para una **sola** versión instalada con la
+opción `--only`: la sobrescritura tiene prioridad sobre la predeterminada global solo para esa versión,
+y se aplica tanto a su pool FPM como a su CLI:
 
 ```sh
 yerd set php memory_limit 1G --only 8.3   # only PHP 8.3 gets 1G
 yerd unset php memory_limit --only 8.3    # 8.3 inherits the global value again
 ```
 
-Beyond the allowlist, `yerd php ini` sets **free-form ini directives** per
-version - typically the settings of a custom extension. Loading and
-configuring one is two commands:
+Más allá de la lista permitida, `yerd php ini` fija **directivas ini libres** por
+versión, normalmente los ajustes de una extensión personalizada. Cargar y
+configurar una son dos comandos:
 
 ```sh
 yerd php ext add 8.3 /opt/php/pecl/mongodb.so   # load the extension
 yerd php ini set 8.3 mongodb.debug stderr       # configure it
 ```
 
-For Xdebug, use the built-in toggle instead: `yerd xdebug on 8.3` downloads and
-loads it with sensible defaults, and `yerd php ini` is only needed to override
-those (see [Debugging with Xdebug](./xdebug#changing-the-port-and-other-settings)).
+Para Xdebug, usa en su lugar el interruptor integrado: `yerd xdebug on 8.3` lo descarga y
+lo carga con valores razonables, y `yerd php ini` solo hace falta para sobrescribirlos
+(consulta [Depuración con Xdebug](./xdebug#changing-the-port-and-other-settings)).
 
-Directive names and values are shape-checked so they can never corrupt the
-generated config, but Yerd doesn't second-guess their meaning - a directive PHP
-doesn't recognise is simply ignored by PHP. A per-version change restarts only
-that version's pool, and per-version configuration survives uninstalling and
-reinstalling the version.
+Los nombres y valores de las directivas se comprueban en su forma para que nunca puedan corromper la
+configuración generada, pero Yerd no cuestiona su significado: una directiva que PHP
+no reconoce simplemente la ignora PHP. Un cambio por versión reinicia solo
+el pool de esa versión, y la configuración por versión sobrevive a desinstalar y
+reinstalar la versión.
 
-#### Pool size
+#### Tamaño del pool {#pool-size}
 
-`yerd php pool` sets how many PHP workers a version may run at once - FPM's
-`pm.max_children`, applied to that version's web pool only:
+`yerd php pool` fija cuántos workers de PHP puede ejecutar una versión a la vez: el
+`pm.max_children` de FPM, aplicado solo al pool web de esa versión:
 
 ```sh
 yerd php pool set 8.4 max_children 32   # raise the ceiling for PHP 8.4
 yerd php pool unset 8.4 max_children    # back to the default of 16
 ```
 
-The default is 16 and the range is 1 to 1024. Yerd runs pools on demand, so
-workers start as requests arrive rather than being held open: a higher ceiling
-costs nothing while the pool is idle. Raise it when requests start queueing
-behind long-running work - queue workers, parallel test runs, or a lot of open
-tabs hitting the same site. Note that `pm.*` names are pool settings rather than
-ini directives, so `yerd php ini` refuses them and points here.
+El valor predeterminado es 16 y el rango va de 1 a 1024. Yerd ejecuta los pools bajo demanda, así que
+los workers arrancan a medida que llegan peticiones en lugar de mantenerse abiertos: un límite más alto
+no cuesta nada mientras el pool está inactivo. Súbelo cuando las peticiones empiecen a hacer cola
+detrás de trabajos largos: workers de colas, ejecuciones de pruebas en paralelo o muchas pestañas
+abiertas contra el mismo sitio. Ten en cuenta que los nombres `pm.*` son ajustes del pool y no
+directivas ini, así que `yerd php ini` los rechaza y te remite aquí.
 
-In the desktop app the same lives in a version's inspector on the PHP page: pick
-a version from the list to get its **Settings** grid (empty fields inherit the
-shared defaults, and **FPM workers** is the pool size), its **Extra extensions**
-and its **Other ini directives**. A version that still has extensions
-registered after being uninstalled stays in the list, so those registrations can
-be removed. See the
-[PHP CLI reference](../reference/cli/php#custom-ini-directives) for the rules
-and the denylist of directives Yerd manages elsewhere.
+En la app de escritorio, lo mismo está en el inspector de una versión en la página PHP: elige
+una versión de la lista para ver su cuadrícula **Ajustes** (los campos vacíos heredan los
+valores compartidos, y **Workers FPM** es el tamaño del pool), sus **Extensiones adicionales**
+y sus **Otras directivas ini**. Una versión que sigue teniendo extensiones
+registradas después de desinstalarla permanece en la lista, para que esos registros puedan
+quitarse. Consulta la
+[referencia de la CLI de PHP](../reference/cli/php#custom-ini-directives) para las reglas
+y la lista de directivas que Yerd gestiona en otro lugar.
 
-### Command summary
+### Resumen de comandos {#command-summary}
 
-| Command | What it does |
+| Comando | Qué hace |
 |---|---|
-| `yerd install php <version>` | Download + install the latest patch of a minor. |
-| `yerd use <version>` | Set the global default version (and the `php` shim). |
-| `yerd use <site> <version>` | Pin one site to a version. |
-| `yerd exec [--site <name>] <php\|composer> [args…]` | Run a tool under the site's own version instead of the global default. |
-| `yerd which [--site <name>] php` | Print the PHP binary `yerd exec` would use. |
-| `yerd list php [--check]` | List installed versions; `--check` refreshes update flags. |
-| `yerd list php --available` | List versions installable from the distribution. |
-| `yerd update php [<version>]` | Update one (or all) versions to the latest patch. |
-| `yerd uninstall php <version>` | Remove a version's files (blocked if a site uses it). |
-| `yerd restart php [<version>]` | Restart one (or all) running FPM pools. |
-| `yerd set php <setting> <value> [--only <version>]` | Set a global PHP ini default, or a per-version override with `--only`. |
-| `yerd unset php <setting> [--only <version>]` | Reset a global setting to PHP's built-in value. With `--only`, remove one version's override so the global value applies again. |
-| `yerd php ini set <version> <name> <value>` | Set a free-form ini directive (e.g. `apc.shm_size`) for one version. |
-| `yerd php ini unset <version> <name>` | Remove a free-form ini directive. |
-| `yerd php ini list` | Show per-version overrides, directives, and pool sizes. |
-| `yerd php pool set <version> max_children <n>` | Set how many PHP workers that version may run at once (1-1024, default 16). |
-| `yerd php pool unset <version> max_children` | Reset the worker ceiling to the default. |
-| `yerd php pool list` | Show per-version overrides, directives, and pool sizes. |
-| `yerd php ext add <version> <path> [--zend] [--name <name>]` | Register a custom extension (load-probed) for a version. |
-| `yerd php ext remove <version> <name>` | Remove a registered extension. |
-| `yerd php ext list` | List registered custom extensions, grouped by version. |
-| `yerd xdebug on [<version>] [--mode …] [--trigger\|--always]` | Turn on the [bundled Xdebug](./xdebug) for a version (default PHP when omitted). |
-| `yerd xdebug off [<version>]` | Turn it off again. |
-| `yerd xdebug status` | Show Xdebug state for every installed version. |
+| `yerd install php <version>` | Descarga e instala el último parche de una versión menor. |
+| `yerd use <version>` | Fija la versión predeterminada global (y el shim `php`). |
+| `yerd use <site> <version>` | Fija un sitio a una versión. |
+| `yerd exec [--site <name>] <php\|composer> [args…]` | Ejecuta una herramienta con la versión propia del sitio en lugar de la predeterminada global. |
+| `yerd which [--site <name>] php` | Imprime el binario de PHP que usaría `yerd exec`. |
+| `yerd list php [--check]` | Lista las versiones instaladas; `--check` refresca los indicadores de actualización. |
+| `yerd list php --available` | Lista las versiones instalables desde la distribución. |
+| `yerd update php [<version>]` | Actualiza una versión (o todas) al último parche. |
+| `yerd uninstall php <version>` | Elimina los archivos de una versión (se bloquea si un sitio la usa). |
+| `yerd restart php [<version>]` | Reinicia uno (o todos) los pools FPM en ejecución. |
+| `yerd set php <setting> <value> [--only <version>]` | Fija un valor ini de PHP predeterminado global, o una sobrescritura por versión con `--only`. |
+| `yerd unset php <setting> [--only <version>]` | Devuelve un ajuste global al valor integrado de PHP. Con `--only`, quita la sobrescritura de una versión para que vuelva a aplicarse el valor global. |
+| `yerd php ini set <version> <name> <value>` | Fija una directiva ini libre (p. ej. `apc.shm_size`) para una versión. |
+| `yerd php ini unset <version> <name>` | Quita una directiva ini libre. |
+| `yerd php ini list` | Muestra las sobrescrituras por versión, las directivas y los tamaños de pool. |
+| `yerd php pool set <version> max_children <n>` | Fija cuántos workers de PHP puede ejecutar esa versión a la vez (1-1024, por defecto 16). |
+| `yerd php pool unset <version> max_children` | Devuelve el límite de workers al valor predeterminado. |
+| `yerd php pool list` | Muestra las sobrescrituras por versión, las directivas y los tamaños de pool. |
+| `yerd php ext add <version> <path> [--zend] [--name <name>]` | Registra una extensión personalizada (probada al cargar) para una versión. |
+| `yerd php ext remove <version> <name>` | Quita una extensión registrada. |
+| `yerd php ext list` | Lista las extensiones personalizadas registradas, agrupadas por versión. |
+| `yerd xdebug on [<version>] [--mode …] [--trigger\|--always]` | Activa el [Xdebug incluido](./xdebug) para una versión (el PHP predeterminado si se omite). |
+| `yerd xdebug off [<version>]` | Lo vuelve a desactivar. |
+| `yerd xdebug status` | Muestra el estado de Xdebug de cada versión instalada. |
 
-Add `--json` to any command for machine-readable output.
+Añade `--json` a cualquier comando para una salida legible por máquina.
 
-## Related
+## Relacionado {#related}
 
-- [Sites](./sites) - parking, linking, and how a request reaches an FPM pool.
-- [HTTPS & Certificates](./https) - trusted HTTPS per site.
-- [Diagnostics](./diagnostics) - `yerd status` and `yerd doctor` for when a pool won't start.
-- [CLI Reference](../reference/cli/) - every command and flag.
-- [Configuration Reference](../reference/configuration) - where the default and per-site pins live on disk.
-- [yerd-php crate](/developer/crates/yerd-php) - the supervisor, version resolution, and download internals.
+- [Sitios](./sites) - estacionar, enlazar y cómo llega una petición a un pool FPM.
+- [HTTPS y certificados](./https) - HTTPS de confianza por sitio.
+- [Diagnóstico](./diagnostics) - `yerd status` y `yerd doctor` para cuando un pool no arranca.
+- [Referencia de la CLI](../reference/cli/) - todos los comandos y opciones.
+- [Referencia de configuración](../reference/configuration) - dónde se guardan en disco la predeterminada y las versiones fijadas por sitio.
+- [Crate yerd-php](/developer/crates/yerd-php) - el supervisor, la resolución de versiones y los detalles internos de las descargas.

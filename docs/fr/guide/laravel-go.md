@@ -1,256 +1,274 @@
-<!-- i18n:seed -->
-# Laravel Go
+# Laravel Go {#laravel-go}
 
-Laravel Go apps (Laravel for Go) are not PHP: each one runs its own HTTP
-server. Like [Laravel Rust](./laravel-rust) apps, Yerd still gives them a
-`.test` domain, HTTPS, extra domains, response headers, sharing and LAN access.
-It forwards the site's requests to the app on a local port instead of to
-PHP-FPM, and starts the app for you when you open the site.
+Les applications Laravel Go (Laravel pour Go) ne sont pas en PHP : chacune
+exécute son propre serveur HTTP. Comme pour les applications
+[Laravel Rust](./laravel-rust), Yerd leur donne quand même un domaine `.test`,
+HTTPS, des domaines supplémentaires, des en-têtes de réponse, le partage et
+l'accès LAN. Il transmet les requêtes du site à l'application sur un port local
+au lieu de PHP-FPM, et démarre l'application pour vous quand vous ouvrez le
+site.
 
-## Create a new Laravel Go site
+## Créer un nouveau site Laravel Go {#create-a-new-laravel-go-site}
 
-Yerd can create a new Laravel Go app for you with the official Laravel CLI
-(`laravel new <name> --go`), set up its database, register it and serve it
-straight away. There is nothing to run afterwards: the first visit builds and
-starts the app (see [Running the app](#running-the-app)).
+Yerd peut créer pour vous une nouvelle application Laravel Go avec la CLI
+Laravel officielle (`laravel new <name> --go`), configurer sa base de données,
+l'enregistrer et la servir immédiatement. Il n'y a rien à lancer ensuite : la
+première visite compile et démarre l'application (voir
+[Exécuter l'application](#running-the-app)).
 
-### What you need
+### Ce qu'il vous faut {#what-you-need}
 
-- **Go 1.27 or newer.** Yerd checks the Go the create will use (Yerd's own Go
-  first, then the first `go` on your login shell's `PATH`, see
-  [Go 1.27](#go-1-27)) before it creates anything, and stops with a message
-  when Go is missing, too old, or its version can't be read. Click
-  **Install Go** (or **Update Go** for an older Yerd Go) in New site, use the
-  Go row in [Tooling](./tooling), or run `yerd install tool go`.
-- **Node.** Yerd installs it when it's missing.
-- **The Laravel CLI, 0.5.0 or newer.** Yerd downloads the latest release on
-  first use. When an older one is installed, New site shows
-  **Update Laravel CLI**; `yerd install tool laravel-cli` does the same. It is
-  not added to your `PATH`, and a Composer-installed `laravel` is left alone
-  (see [Tooling](./tooling#laravel-cli)).
+- **Go 1.27 ou plus récent.** Yerd vérifie le Go que la création utilisera (le
+  Go de Yerd d'abord, puis le premier `go` du `PATH` de votre shell de
+  connexion, voir [Go 1.27](#go-1-27)) avant de créer quoi que ce soit, et
+  s'arrête avec un message quand Go est absent, trop ancien, ou que sa version
+  est illisible. Cliquez sur **Installer Go** (ou **Mettre à jour Go** pour un
+  Go de Yerd plus ancien) dans Nouveau site, utilisez la ligne Go de la page
+  [Outils](./tooling), ou exécutez `yerd install tool go`.
+- **Node.** Yerd l'installe s'il est absent.
+- **La CLI Laravel, 0.5.0 ou plus récente.** Yerd télécharge la dernière release
+  à la première utilisation. Quand une version plus ancienne est installée,
+  Nouveau site affiche **Mettre à jour la CLI Laravel** ;
+  `yerd install tool laravel-cli` fait de même. Elle n'est pas ajoutée à votre
+  `PATH`, et un `laravel` installé via Composer n'est pas touché (voir
+  [Outils](./tooling#laravel-cli)).
 
-### In the desktop app
+### Dans l'application de bureau {#in-the-desktop-app}
 
-1. On the **Sites** page, click **New site** and pick the **Laravel** tile.
-   Type the **Project name**: it must start with a letter and use only letters,
-   digits and `-`. Then choose **Go** under **Language**. There is no PHP
-   picker, since the app runs its own server. Choose the **Location** and whether to
-   serve it over **HTTPS**, then **Next: Options**.
+1. Sur la page **Sites**, cliquez sur **Nouveau site** et choisissez la tuile
+   **Laravel**. Saisissez le **Nom du projet** : il doit commencer par une lettre
+   et ne contenir que des lettres, des chiffres et `-`. Choisissez ensuite
+   **Go** sous **Langage**. Il n'y a pas de sélecteur de PHP, puisque
+   l'application exécute son propre serveur. Choisissez l'**Emplacement** et s'il
+   faut servir le site en **HTTPS**, puis **Suivant : options**.
 
-   <ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Go chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+   <ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="L'étape Projet de la boîte de dialogue Nouveau site, avec la tuile Laravel sélectionnée et Go choisi sous Langage, le nom de projet orders, l'emplacement ~/Sites et HTTPS activé, sans sélecteur de version de PHP" />
 
-   If Go is missing or too old, or the installed Laravel CLI is older than
-   0.5.0, a **Missing tools** step lists what needs attention with an
-   **Install Go**, **Update Go** or **Update Laravel CLI** button
-   (**Install missing tools** runs them all).
+   Si Go est absent ou trop ancien, ou si la CLI Laravel installée est antérieure
+   à 0.5.0, une étape **Outils manquants** liste ce qui demande votre attention
+   avec un bouton **Installer Go**, **Mettre à jour Go** ou
+   **Mettre à jour la CLI Laravel** (**Installer les outils manquants** les
+   exécute tous).
 
-2. **Options** asks only for the **Database**. The **What Yerd will do** strip
-   shows the commands the job runs. Click **Create site**.
+2. **Options** ne demande que la **Base de données**. Le bandeau
+   **Ce que Yerd va faire** montre les commandes que la tâche exécute. Cliquez
+   sur **Créer le site**.
 
-   <ThemedImage light="/images/create-laravel-go-2-light.png" dark="/images/create-laravel-go-2-dark.png" alt="The New Laravel Go site Options step: the Database choice with SQLite selected (PostgreSQL and MySQL beside it), and the What Yerd will do strip listing laravel new orders --go, go mod tidy and laravel migrate" />
+   <ThemedImage light="/images/create-laravel-go-2-light.png" dark="/images/create-laravel-go-2-dark.png" alt="L'étape Options du nouveau site Laravel Go : le choix de base de données avec SQLite sélectionné (PostgreSQL et MySQL à côté), et le bandeau Ce que Yerd va faire listant laravel new orders --go, go mod tidy et laravel migrate" />
 
-3. The progress view ticks off each phase with the latest output under the
-   running one. **Scaffolding** downloads the starter app, runs `npm install`
-   and compiles it. You can close the dialog: creating carries on in the
-   background.
+3. La vue de progression coche chaque phase et affiche la dernière sortie sous
+   celle en cours. **Génération du projet** télécharge l'application de départ,
+   lance `npm install` et la compile. Vous pouvez fermer la boîte de dialogue :
+   la création continue en arrière-plan.
 
-   <ThemedImage light="/images/create-laravel-go-3-light.png" dark="/images/create-laravel-go-3-dark.png" alt="The New site dialog creating orders.test after 25 seconds: Preflight done, Scaffolding running with the npm and Go module download output in the log below, then Configuring, Migrating, Registering with Yerd and Ready still to come" />
+   <ThemedImage light="/images/create-laravel-go-3-light.png" dark="/images/create-laravel-go-3-dark.png" alt="La boîte de dialogue Nouveau site en train de créer orders.test après 25 secondes : Vérifications terminées, Génération du projet en cours avec la sortie de npm et du téléchargement des modules Go dans le journal en dessous, puis Configuration, Migrations, Enregistrement dans Yerd et Prêt encore à venir" />
 
-4. When it's done the dialog shows the site's address with **Open in editor**,
-   **Finder** and **Open site**.
+4. Une fois terminé, la boîte de dialogue affiche l'adresse du site avec
+   **Ouvrir dans l'éditeur**, **Finder** et **Ouvrir le site**.
 
-   <ThemedImage light="/images/create-laravel-go-4-light.png" dark="/images/create-laravel-go-4-dark.png" alt="The finished New Laravel Go site dialog: orders.test is ready at https://orders.test, Laravel Go with SQLite, took 48s, with Open in editor, Finder and Open site" />
+   <ThemedImage light="/images/create-laravel-go-4-light.png" dark="/images/create-laravel-go-4-dark.png" alt="La boîte de dialogue du nouveau site Laravel Go terminée : orders.test est prêt sur https://orders.test, Laravel Go avec SQLite, en 48 s, avec Ouvrir dans l'éditeur, Finder et Ouvrir le site" />
 
-### From the CLI
+### Depuis la CLI {#from-the-cli}
 
 ```sh
 yerd laravel-go new shop
 yerd laravel-go new storefront --path ~/Sites --database postgres --secure
 ```
 
-The app is created in the current directory unless `--path` names another
-folder; `--database` picks the database and `--secure` serves it over HTTPS. The
-command follows the job's output until it finishes. See
+L'application est créée dans le répertoire courant, sauf si `--path` désigne un
+autre dossier ; `--database` choisit la base de données et `--secure` la sert en
+HTTPS. La commande suit la sortie de la tâche jusqu'à la fin. Voir
 [`yerd laravel-go new`](../reference/cli/laravel-go#create-a-site).
 
-### The database
+### La base de données {#the-database}
 
-The **database** is **SQLite** by default: a file in the project's `storage/`
-folder, nothing to run. **PostgreSQL** and **MySQL** use Yerd's own service,
-installing and starting it when needed, and create a database named after the
-site (hyphens become underscores). Yerd sets `DATABASE_URL` in `.env` to match;
-the app picks its database driver from that URL, so there is no
-`DB_CONNECTION`. The starter app is set up for PostgreSQL, so for SQLite and
-MySQL Yerd also switches the driver in `bootstrap/app.go` (the import and the
-`Drivers` entry, as the framework's installation guide describes) and runs
-`go mod tidy`. Then it runs `laravel migrate` so the first page works.
+La **base de données** est **SQLite** par défaut : un fichier dans le dossier
+`storage/` du projet, rien à lancer. **PostgreSQL** et **MySQL** utilisent le
+service de Yerd, qu'il installe et démarre si nécessaire, et créent une base de
+données nommée d'après le site (les tirets deviennent des underscores). Yerd
+règle `DATABASE_URL` dans le `.env` en conséquence ; l'application choisit son
+pilote de base de données à partir de cette URL, il n'y a donc pas de
+`DB_CONNECTION`. L'application de départ est configurée pour PostgreSQL : pour
+SQLite et MySQL, Yerd change donc aussi le pilote dans `bootstrap/app.go`
+(l'import et l'entrée `Drivers`, comme le décrit le guide d'installation du
+framework) et lance `go mod tidy`. Il lance ensuite `laravel migrate` pour que
+la première page fonctionne.
 
-### What happens
+### Ce qui se passe {#what-happens}
 
-| Phase | What Yerd does |
+| Phase | Ce que fait Yerd |
 | --- | --- |
-| Preflight | Checks the name and folder, checks Go, installs Node if needed, and fetches or checks the Laravel CLI. Nothing is created yet. |
-| Provisioning database | PostgreSQL and MySQL only: starts the service and creates the database. |
-| Scaffolding | Runs `laravel new <name> --go`: downloads the starter, runs `npm install`, compiles it and generates `APP_KEY`. |
-| Configuring | Sets `DATABASE_URL`, and for SQLite and MySQL switches the driver in `bootstrap/app.go` and runs `go mod tidy`. |
-| Migrating | Runs `laravel migrate`. |
-| Registering with Yerd | Serves the folder as a site. It is detected as Laravel Go, gets its port and the `laravel-go` process, and `APP_URL` is set to its address. |
+| Vérifications | Vérifie le nom et le dossier, vérifie Go, installe Node si nécessaire, et récupère ou vérifie la CLI Laravel. Rien n'est encore créé. |
+| Création de la base de données | PostgreSQL et MySQL uniquement : démarre le service et crée la base de données. |
+| Génération du projet | Lance `laravel new <name> --go` : télécharge l'application de départ, lance `npm install`, la compile et génère `APP_KEY`. |
+| Configuration | Règle `DATABASE_URL` et, pour SQLite et MySQL, change le pilote dans `bootstrap/app.go` et lance `go mod tidy`. |
+| Migrations | Lance `laravel migrate`. |
+| Enregistrement dans Yerd | Sert le dossier comme site. Il est détecté comme Laravel Go, reçoit son port et le processus `laravel-go`, et `APP_URL` est réglé sur son adresse. |
 
-`go mod tidy` runs with the same Go that Preflight checked, through Yerd's
-[outbound proxy](./corporate-networks) settings; Yerd sets no `GOTOOLCHAIN` or `GOFLAGS`.
-If a step up to and including migrating fails or is cancelled, Yerd removes the
-new folder and drops a database it created. Once migrating has finished, a
-cancel is too late: Yerd still registers the site and sets `APP_URL`. Yerd
-refuses to create into a folder that already has files in it. With the CLI,
-Ctrl-C cancels the create the same way.
+`go mod tidy` s'exécute avec le même Go que celui vérifié par l'étape
+Vérifications, en passant par les réglages de [proxy sortant](./corporate-networks)
+de Yerd ; Yerd ne définit ni `GOTOOLCHAIN` ni `GOFLAGS`. Si une étape jusqu'aux
+migrations incluses échoue ou est annulée, Yerd supprime le nouveau dossier et
+supprime la base de données qu'il a créée. Une fois les migrations terminées, il
+est trop tard pour annuler : Yerd enregistre quand même le site et règle
+`APP_URL`. Yerd refuse de créer dans un dossier qui contient déjà des fichiers.
+Avec la CLI, Ctrl-C annule la création de la même manière.
 
-## Detection
+## Détection {#detection}
 
-A parked or linked folder is a Laravel Go site when its root `go.mod` requires
-`go.laravel.com`, or a major version of it such as `go.laravel.com/v2`, in a
-single-line `require` or a `require ( ... )` block. Another module under that
-path (such as `go.laravel.com/inertia`), a `replace` line, or a `go.work`
-workspace doesn't count. Yerd labels the site
-**Laravel Go** in the desktop app and `laravel-go` in the PHP column of
-`yerd sites`, and never serves it with PHP. A new folder in a parked directory
-is picked up as soon as it appears, and editing `go.mod` is noticed on the next
-rescan.
+Un dossier parqué ou lié est un site Laravel Go quand le `go.mod` à sa racine
+requiert `go.laravel.com`, ou une version majeure de celui-ci comme
+`go.laravel.com/v2`, dans un `require` sur une seule ligne ou dans un bloc
+`require ( ... )`. Un autre module sous ce chemin (comme
+`go.laravel.com/inertia`), une ligne `replace` ou un workspace `go.work` ne
+comptent pas. Yerd étiquette le site **Laravel Go** dans l'application de bureau
+et `laravel-go` dans la colonne PHP de `yerd sites`, et ne le sert jamais avec
+PHP. Un nouveau dossier dans un répertoire parqué est pris en compte dès qu'il
+apparaît, et une modification de `go.mod` est remarquée au prochain rescan.
 
-In the desktop app, select the site on the **Sites** page. The inspector shows
-the framework as **Laravel Go** and hides the PHP-only settings. Its
-**Laravel Go** card shows the address Yerd forwards to, the **Run with Yerd**
-switch, a warning when Go needs attention (see [Go 1.27](#go-1-27)), and a
-warning when the app doesn't trust Yerd's proxy yet (see
-[Trusting Yerd's proxy headers](#trusting-yerd-s-proxy-headers)).
+Dans l'application de bureau, sélectionnez le site sur la page **Sites**.
+L'inspecteur affiche le framework **Laravel Go** et masque les réglages propres
+à PHP. Sa carte **Laravel Go** affiche l'adresse vers laquelle Yerd transmet,
+l'interrupteur **Exécuter avec Yerd**, un avertissement quand Go demande votre
+attention (voir [Go 1.27](#go-1-27)), et un avertissement quand l'application ne
+fait pas encore confiance au proxy de Yerd (voir
+[Faire confiance aux en-têtes de proxy de Yerd](#trusting-yerd-s-proxy-headers)).
 
-## The port
+## Le port {#the-port}
 
-Each Laravel Go site gets its own loopback port from the same range and rules
-as Laravel Rust sites, `8100`-`8999`: a port that is free and that no other Yerd
-setting or site uses. Yerd saves it in its config and keeps it across restarts.
-Every request to the site's domains, over HTTP or HTTPS, is forwarded to
-`127.0.0.1:<port>` with its `Host` header intact, `X-Forwarded-For`,
-`X-Forwarded-Host` and `X-Forwarded-Proto` added, and WebSocket upgrades passed
-through.
+Chaque site Laravel Go reçoit son propre port de loopback, selon la même plage
+et les mêmes règles que les sites Laravel Rust, `8100`-`8999` : un port libre
+qu'aucun autre réglage ni site de Yerd n'utilise. Yerd l'enregistre dans sa
+configuration et le conserve d'un redémarrage à l'autre. Chaque requête vers les
+domaines du site, en HTTP ou en HTTPS, est transmise à `127.0.0.1:<port>` avec
+son en-tête `Host` intact, les en-têtes `X-Forwarded-For`, `X-Forwarded-Host` et
+`X-Forwarded-Proto` ajoutés, et les upgrades WebSocket transmis.
 
 ```sh
 yerd laravel-go status shop
 ```
 
-## Running the app
+## Exécuter l'application {#running-the-app}
 
-### Yerd runs it for you
+### Yerd l'exécute pour vous {#yerd-runs-it-for-you}
 
-When Yerd first detects a Laravel Go site it adds a
-[site process](./site-processes) named `laravel-go` that runs
+Quand Yerd détecte un site Laravel Go pour la première fois, il ajoute un
+[processus de site](./site-processes) nommé `laravel-go` qui exécute
 
 ```sh
 [ -d node_modules ] || npm install && SERVER_HOST=127.0.0.1 SERVER_PORT=<port> npm run dev
 ```
 
-in the site folder on the first request. The `npm install` runs once, when
-`node_modules` is missing. The app's `npm run dev` starts air, which builds and
-runs the Go server and rebuilds it when you save a `.go` file, `go.mod`,
-`go.sum` or `.env`, alongside Vite.
+dans le dossier du site à la première requête. Le `npm install` ne s'exécute
+qu'une fois, quand `node_modules` est absent. Le `npm run dev` de l'application
+démarre air, qui compile et exécute le serveur Go et le recompile quand vous
+enregistrez un fichier `.go`, `go.mod`, `go.sum` ou `.env`, en parallèle de
+Vite.
 
-Yerd shows the loading page while the app builds and starts. A first `go build`
-downloads the app's modules, so the `laravel-go` process gets up to 20 minutes
-to start listening on its port. Open **Show output** on the loading page to
-watch it. Yerd keeps the app running while you use the site and stops it after
-30 idle minutes (or the global idle timeout when that is longer). A per-site
-idle timeout on the site's **Processes** card wins over both.
+Yerd affiche la page d'attente pendant que l'application se compile et démarre.
+Un premier `go build` télécharge les modules de l'application : le processus
+`laravel-go` dispose donc de jusqu'à 20 minutes pour commencer à écouter sur son
+port. Ouvrez **Show output** sur la page d'attente pour suivre l'opération. Yerd
+laisse l'application tourner pendant que vous utilisez le site et l'arrête après
+30 minutes d'inactivité (ou après le délai d'inactivité global s'il est plus
+long). Un délai d'inactivité propre au site, dans la carte **Processus** du
+site, l'emporte sur les deux.
 
-To run the app yourself instead, turn it off:
+Pour exécuter l'application vous-même, désactivez-le :
 
 ```sh
 yerd laravel-go off shop
 ```
 
-or switch off **Run with Yerd** on the site's **Laravel Go** card. Yerd
-remembers the choice across rescans and restarts. `yerd laravel-go on shop`
-turns it back on.
+ou désactivez **Exécuter avec Yerd** dans la carte **Laravel Go** du site. Yerd
+retient ce choix lors des rescans et des redémarrages.
+`yerd laravel-go on shop` le réactive.
 
-### Run it yourself
+### L'exécuter vous-même {#run-it-yourself}
 
-While Yerd is not running it, `yerd laravel-go status` and the desktop app show
-the command to run in the site folder, with the site's port filled in:
+Tant que Yerd ne l'exécute pas, `yerd laravel-go status` et l'application de
+bureau affichent la commande à lancer dans le dossier du site, avec le port du
+site déjà renseigné :
 
 ```sh
 SERVER_HOST=127.0.0.1 SERVER_PORT=8101 npm run dev
 ```
 
-### The skeleton's queue worker
+### Le worker de file du squelette {#the-skeleton-s-queue-worker}
 
-The new-app skeleton's `npm run dev` also starts a queue worker, under
-`concurrently --kill-others`. The skeleton's `.env` points at PostgreSQL, so
-without a reachable database the worker can exit and take the server down with
-it. Point `.env` at a database that is running (for example one of Yerd's
-[services](./services)), or remove `dev:queue` from the `dev` script in
-`package.json`.
+Le `npm run dev` du squelette de nouvelle application démarre aussi un worker de
+file, sous `concurrently --kill-others`. Le `.env` du squelette pointe vers
+PostgreSQL : sans base de données joignable, le worker peut donc s'arrêter et
+entraîner le serveur avec lui. Faites pointer le `.env` vers une base de données
+en cours d'exécution (par exemple l'un des [services](./services) de Yerd), ou
+retirez `dev:queue` du script `dev` dans `package.json`.
 
-### Logs
+### Journaux {#logs}
 
 ```sh
 yerd processes logs shop laravel-go
 ```
 
-or **Logs** on the `laravel-go` row of the site's **Processes** card.
+ou **Journaux** sur la ligne `laravel-go` de la carte **Processus** du site.
 
-## Go 1.27
+## Go 1.27 {#go-1-27}
 
-Laravel Go needs Go 1.27 or newer. The `laravel-go` process runs the first `go`
-on its `PATH`:
+Laravel Go nécessite Go 1.27 ou plus récent. Le processus `laravel-go` exécute le
+premier `go` de son `PATH` :
 
-1. Yerd's own Go, when you have installed it from [Tooling](./tooling) or with
-   `yerd install tool go`. It comes first.
-2. Otherwise, the first `go` on your login shell's `PATH`.
+1. Le Go de Yerd, si vous l'avez installé depuis [Outils](./tooling) ou avec
+   `yerd install tool go`. Il passe en premier.
+2. Sinon, le premier `go` du `PATH` de votre shell de connexion.
 
-Just before it starts the process, Yerd runs that same `go`'s `go version` in
-the site folder with `GOTOOLCHAIN=local`, so a version manager (asdf, mise,
-goenv) picks the Go your project pins, as it will for the server, and no
-toolchain is downloaded. Yerd stops the start when Go is missing or too old. The loading page then
-shows why, with the fix, and so do the **Processes** card, the **Laravel Go**
-card and `yerd laravel-go status`:
+Juste avant de démarrer le processus, Yerd exécute le `go version` de ce même
+`go` dans le dossier du site avec `GOTOOLCHAIN=local` : un gestionnaire de
+versions (asdf, mise, goenv) choisit ainsi le Go que votre projet épingle, comme
+il le fera pour le serveur, et aucune toolchain n'est téléchargée. Yerd bloque le
+démarrage quand Go est absent ou trop ancien. La page d'attente en indique alors
+la raison, avec la solution, tout comme la carte **Processus**, la carte
+**Laravel Go** et `yerd laravel-go status` :
 
-| What Yerd found | Message |
+| Ce que Yerd a trouvé | Message |
 | --- | --- |
-| No Go at all | "Go isn't installed. Laravel Go needs Go 1.27 or newer: run `yerd install tool go`, or click Install on the Go card in Yerd's Tooling." |
-| Your Go is older | "Go 1.26.1 installed at /usr/local/go/bin/go, needs 1.27 or newer. Run `yerd install tool go`, or click Install Go on the Go card in Yerd's Tooling; Yerd's Go goes ahead of it on the PATH." |
-| Yerd's Go is older | "Yerd's Go 1.26.1 is older than 1.27, which Laravel Go needs. Run `yerd install tool go` to update it (or use Update on the Go row in Yerd's Tooling once it shows an update)." |
+| Aucun Go | « Go n'est pas installé. Laravel Go nécessite Go 1.27 ou une version plus récente : exécutez `yerd install tool go`, ou cliquez sur Installer dans la carte Go de l'onglet Outils de Yerd. » |
+| Votre Go est plus ancien | « Go 1.26.1 est installé à /usr/local/go/bin/go, mais 1.27 ou une version plus récente est requis. Exécutez `yerd install tool go`, ou cliquez sur Installer Go dans la carte Go de l'onglet Outils de Yerd ; le Go de Yerd passe avant lui dans le PATH. » |
+| Le Go de Yerd est plus ancien | « Le Go 1.26.1 de Yerd est antérieur à 1.27, la version requise par Laravel Go. Exécutez `yerd install tool go` pour le mettre à jour (ou utilisez Mettre à jour sur la ligne Go de l'onglet Outils de Yerd dès qu'une mise à jour y apparaît). » |
 
-Installing Yerd's Go leaves yours alone: it only goes ahead of it for the
-processes Yerd runs. After a failure, the next request tries again once the
-failure cooldown has passed.
+Installer le Go de Yerd ne touche pas au vôtre : il passe seulement avant lui
+pour les processus que Yerd exécute. Après un échec, la requête suivante réessaie
+une fois le délai d'attente après échec écoulé.
 
-Sometimes Yerd can't tell. When it can't read your login shell's `PATH`, or a
-`go` doesn't report its version, the card and `yerd laravel-go status` say so,
-but the process still starts. If it then fails, its output on the loading page
-says why, and `yerd install tool go` gives you a Go that always comes first.
+Parfois, Yerd ne peut pas trancher. Quand il ne peut pas lire le `PATH` de votre
+shell de connexion, ou qu'un `go` n'indique pas sa version, la carte et
+`yerd laravel-go status` le signalent, mais le processus démarre quand même.
+S'il échoue ensuite, sa sortie sur la page d'attente en donne la raison, et
+`yerd install tool go` vous fournit un Go qui passe toujours en premier.
 
-The **Laravel Go** card checks Go when you select the site. After installing Go,
-select the site again to refresh it.
+La carte **Laravel Go** vérifie Go quand vous sélectionnez le site. Après avoir
+installé Go, sélectionnez de nouveau le site pour la rafraîchir.
 
-### GOTOOLCHAIN
+### GOTOOLCHAIN {#gotoolchain}
 
-Yerd leaves `GOTOOLCHAIN` alone: the process inherits yours, so a Go 1.27 or
-newer can still download a newer toolchain that a project's `go.mod` asks for.
-The version check, though, looks only at the Go that is installed
-(`GOTOOLCHAIN=local`), and an older Go is stopped even if it could have
-switched to a newer toolchain by itself. Whether it can depends on how it was
-packaged (some Linux packages set `GOTOOLCHAIN=local`), on network access and
-on the checksum database, and can't be checked safely without running `go` in
-your project. Install Yerd's Go to be sure.
+Yerd ne touche pas à `GOTOOLCHAIN` : le processus hérite de la vôtre, si bien
+qu'un Go 1.27 ou plus récent peut toujours télécharger une toolchain plus
+récente demandée par le `go.mod` d'un projet. La vérification de version, en
+revanche, ne regarde que le Go installé (`GOTOOLCHAIN=local`), et un Go plus
+ancien est bloqué même s'il aurait pu basculer de lui-même vers une toolchain
+plus récente. Cela dépend de la façon dont il a été empaqueté (certains paquets
+Linux définissent `GOTOOLCHAIN=local`), de l'accès réseau et de la base de
+données de sommes de contrôle, et ne peut pas être vérifié sans risque sans
+exécuter `go` dans votre projet. Installez le Go de Yerd pour en être sûr.
 
-## Trusting Yerd's proxy headers
+## Faire confiance aux en-têtes de proxy de Yerd {#trusting-yerd-s-proxy-headers}
 
-A Laravel Go app ignores `X-Forwarded-*` headers from proxies it doesn't list,
-and there is no environment variable to change that. Without them it builds
-`http://` links on an HTTPS site. The host is already right, because Yerd keeps
-the original `Host` header.
+Une application Laravel Go ignore les en-têtes `X-Forwarded-*` provenant de
+proxys qu'elle ne liste pas, et aucune variable d'environnement ne permet de
+changer cela. Sans eux, elle génère des liens `http://` sur un site HTTPS.
+L'hôte est déjà correct, car Yerd conserve l'en-tête `Host` d'origine.
 
-When `bootstrap/app.go` has no `m.Proxies` line, `yerd laravel-go status` and
-the desktop app show a warning with the line to add inside the `Middleware`
-func:
+Quand `bootstrap/app.go` ne contient aucune ligne `m.Proxies`,
+`yerd laravel-go status` et l'application de bureau affichent un avertissement
+avec la ligne à ajouter dans la fonction `Middleware` :
 
 ```go
 Middleware: func(m *laravel.Middleware, cfg *config.Config) {
@@ -259,31 +277,32 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 },
 ```
 
-Yerd never edits your source.
+Yerd ne modifie jamais votre code source.
 
-## APP_URL
+## APP_URL {#app-url}
 
-When the site's `.env` has an active `APP_URL=` line, Yerd keeps it in step with
-the site's address: Yerd first detecting the site, turning HTTPS on or off,
-changing the primary domain, or turning **Run with Yerd** on rewrites it to
-`https://shop.test` (or the current scheme and domain). A commented-out or
-missing `APP_URL` is left alone.
+Quand le `.env` du site contient une ligne `APP_URL=` active, Yerd la maintient
+en phase avec l'adresse du site : la première détection du site par Yerd,
+l'activation ou la désactivation de HTTPS, le changement du domaine principal ou
+l'activation de **Exécuter avec Yerd** la réécrivent en `https://shop.test` (ou
+avec le schéma et le domaine actuels). Une `APP_URL` commentée ou absente n'est
+pas touchée.
 
-## Good to know
+## Bon à savoir {#good-to-know}
 
-- Renaming the `laravel-go` process turns it into an ordinary process: it loses
-  the 20-minute start allowance and the Go check, and `yerd laravel-go on`
-  refuses while it waits on the site's port.
-- Route rules (`yerd route add`) are refused on a Laravel Go site: its own
-  server does all routing.
-- The `laravel-go` process is never written to a
-  [project file](./project-file) export.
-- PHP settings, Xdebug and Insights do not apply to Laravel Go sites.
+- Renommer le processus `laravel-go` en fait un processus ordinaire : il perd le
+  délai de démarrage de 20 minutes et la vérification de Go, et
+  `yerd laravel-go on` refuse tant qu'il attend sur le port du site.
+- Les règles de routage (`yerd route add`) sont refusées sur un site Laravel
+  Go : son propre serveur gère tout le routage.
+- Le processus `laravel-go` n'est jamais écrit lors d'un export vers un
+  [fichier de projet](./project-file).
+- Les réglages PHP, Xdebug et Insights ne s'appliquent pas aux sites Laravel Go.
 
-## See also
+## Voir aussi {#see-also}
 
-- [`yerd laravel-go`](../reference/cli/laravel-go) - the command reference.
-- [Laravel Rust](./laravel-rust) - the same serving model for Laravel Rust apps.
-- [Site Processes](./site-processes) - how on-demand processes start, wait and stop.
-- [Tooling](./tooling) - installing Yerd's Go.
-- [Configuration Reference](../reference/configuration#laravel-go) - the `[laravel_go]` table.
+- [`yerd laravel-go`](../reference/cli/laravel-go) - la référence de la commande.
+- [Laravel Rust](./laravel-rust) - le même modèle de service pour les applications Laravel Rust.
+- [Processus des sites](./site-processes) - comment les processus à la demande démarrent, attendent et s'arrêtent.
+- [Outils](./tooling) - installer le Go de Yerd.
+- [Référence de configuration](../reference/configuration#laravel-go) - la table `[laravel_go]`.
