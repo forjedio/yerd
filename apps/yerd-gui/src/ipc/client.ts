@@ -1391,6 +1391,13 @@ export async function setLanguage(language: Language): Promise<void> {
   ensureOk(await call<Response>("set_language", { language }));
 }
 
+/** Pick the interface language during first-run onboarding. Unlike
+ *  {@link setLanguage} it also works before the daemon is running: the app
+ *  switches at once and the bridge saves the choice when the daemon comes up. */
+export async function chooseLanguage(language: Language): Promise<void> {
+  await call<null>("choose_language", { language });
+}
+
 /** The language the desktop app is rendering in (from the daemon's config, or
  *  the OS locale before the daemon has ever run). */
 export async function clientLanguage(): Promise<string> {

@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   FolderPlus,
+  Languages,
   Rocket,
 } from "lucide-vue-next";
 import { computed, onMounted, ref, watch } from "vue";
@@ -26,8 +27,10 @@ import { MIN_PORT, MAX_PORT, useFallbackPorts } from "@/composables/useFallbackP
 import { useOnboarding } from "@/composables/useOnboarding";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useToast } from "@/composables/useToast";
+import { LANGUAGE_OPTIONS, parseLanguage, setLocale } from "@/i18n";
 import {
   availablePhp,
+  chooseLanguage,
   cliPathStatus,
   getAutostart,
   installCliToPath,
@@ -40,14 +43,14 @@ import {
   setAutostartGui,
   setAutostartGuiMinimized,
 } from "@/ipc/client";
-import type { AutostartState, CliPathStatus, PhpVersion } from "@/ipc/types";
+import type { AutostartState, CliPathStatus, Language, PhpVersion } from "@/ipc/types";
 
 // A first-run guided setup, shown only on a never-set-up machine (see
 // useOnboarding). Step 1 (start the daemon) is required; PHP, parking a folder,
 // and elevation are each skippable. Finishing lands on the Overview.
 const router = useRouter();
 const toast = useToast();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { connected, report, refresh } = useDaemon();
 const { finish } = useOnboarding();
 
@@ -60,6 +63,23 @@ const STEPS = [
 ] as const;
 
 const step = ref(1);
+
+// The app starts in the detected OS language; the first screen lets the user
+// change it before the daemon exists (the bridge saves it once it starts).
+const selectedLanguage = computed(() => parseLanguage(locale.value));
+const languageBusy = ref(false);
+
+async function onChooseLanguage(next: Language): Promise<void> {
+  languageBusy.value = true;
+  try {
+    await chooseLanguage(next);
+    setLocale(next);
+  } catch (e) {
+    toast.error(t("settings.language.failed"), (e as IpcError).message);
+  } finally {
+    languageBusy.value = false;
+  }
+}
 
 // ── step 1: daemon ──
 // The start→wait→diagnose skeleton lives in the composable; onboarding injects
@@ -373,6 +393,17 @@ function onBack(): void {
           <p class="mt-1 text-sm text-muted-foreground">
             {{ $t("welcome.intro") }}
           </p>
+          <div v-if="step === 1" class="mt-4 flex items-center gap-2" data-testid="welcome-language">
+            <Languages class="size-4 text-muted-foreground" aria-hidden="true" />
+            <Select
+              :model-value="selectedLanguage"
+              :options="LANGUAGE_OPTIONS"
+              :disabled="languageBusy"
+              :aria-label="$t('settings.language.label')"
+              class="h-8 w-[160px]"
+              @update:model-value="onChooseLanguage"
+            />
+          </div>
         </div>
 
         <ol class="mb-8 flex items-center justify-center gap-2">

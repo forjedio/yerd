@@ -10,6 +10,7 @@
 //! poll the daemon themselves).
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tauri::{AppHandle, Emitter, Manager};
 use yerd_core::Language;
@@ -51,6 +52,59 @@ pub(crate) fn seed(app: &AppHandle) {
             adopt(&app, lang);
         }
     });
+}
+
+/// A language the user picked while the daemon was down (first-run
+/// onboarding). The tray poller saves it to the daemon once it answers.
+static PENDING: Mutex<Option<Language>> = Mutex::new(None);
+
+fn pending() -> MutexGuard<'static, Option<Language>> {
+    PENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Adopts `lang` now and keeps it to save once the daemon is reachable.
+pub(crate) fn queue(app: &AppHandle, lang: Language) {
+    *pending() = Some(lang);
+    observe(app, lang);
+}
+
+/// Takes the queued choice, if any.
+pub(crate) fn take_pending() -> Option<Language> {
+    pending().take()
+}
+
+/// Puts back a queued choice the daemon could not take yet, unless a newer one
+/// was queued meanwhile.
+pub(crate) fn requeue(lang: Language) {
+    pending().get_or_insert(lang);
+}
+
+/// What the tray poller does with a queued choice, given the language the
+/// daemon reported on this tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PendingAction {
+    /// Nothing queued.
+    None,
+    /// The daemon is unreachable: keep the choice for a later tick.
+    Keep(Language),
+    /// The daemon already has it.
+    Done(Language),
+    /// Send it to the daemon.
+    Push(Language),
+}
+
+/// Decides [`PendingAction`] from the daemon's `reported` language (`None`
+/// while it is down) and the `queued` choice.
+pub(crate) fn pending_action(
+    reported: Option<Language>,
+    queued: Option<Language>,
+) -> PendingAction {
+    match (reported, queued) {
+        (_, None) => PendingAction::None,
+        (None, Some(chosen)) => PendingAction::Keep(chosen),
+        (Some(daemon), Some(chosen)) if daemon == chosen => PendingAction::Done(chosen),
+        (Some(_), Some(chosen)) => PendingAction::Push(chosen),
+    }
 }
 
 /// Adopts `lang` as the daemon's or the user's choice: see [`adopt`].
@@ -115,6 +169,24 @@ mod tests {
         assert_eq!(mails_title(Language::En), "Mails");
         assert_eq!(dumps_title(Language::Fr), "Dumps Yerd");
         assert_eq!(mails_title(Language::Es), "Correos");
+    }
+
+    #[test]
+    fn pending_action_cases() {
+        use Language::{En, Fr};
+        for (reported, queued, expected) in [
+            (Some(En), None, PendingAction::None),
+            (None, None, PendingAction::None),
+            (None, Some(Fr), PendingAction::Keep(Fr)),
+            (Some(Fr), Some(Fr), PendingAction::Done(Fr)),
+            (Some(En), Some(Fr), PendingAction::Push(Fr)),
+        ] {
+            assert_eq!(
+                pending_action(reported, queued),
+                expected,
+                "{reported:?} {queued:?}"
+            );
+        }
     }
 
     #[test]

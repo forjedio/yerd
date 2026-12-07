@@ -40,7 +40,8 @@ a few seconds; the next `yerd` command uses the new language straight away.
   user's setting, not root's.
 
 The language can also be changed in the desktop app under **Settings › General
-› Appearance › Language**.
+› Appearance › Language**, or on the first screen of the first-run onboarding,
+before the daemon is running (the choice is saved once it starts).
 
 ## What stays English
 

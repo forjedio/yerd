@@ -237,7 +237,8 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 /// tick whose fetch overlapped a starting transition can't overwrite its
 /// transient menu (see the module concurrency note). The daemon's language is
 /// applied only when it differs from the previous tick's, so a reply fetched
-/// before a local `set_language` can't switch the GUI back.
+/// before a local `set_language` can't switch the GUI back; a language queued
+/// during onboarding is saved to the daemon first (see [`settle_pending`]).
 pub(crate) fn spawn_tray_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut last: Option<TrayState> = None;
@@ -249,7 +250,8 @@ pub(crate) fn spawn_tray_poller(app: AppHandle) {
                 continue;
             }
             let state = fetch_state().await;
-            if let Some(lang) = state.reported_language {
+            let reported = settle_pending(state.reported_language).await;
+            if let Some(lang) = reported {
                 if last_reported != Some(lang) {
                     last_reported = Some(lang);
                     crate::language::observe(&app, lang);
@@ -283,6 +285,32 @@ fn default_php_choices(php: &[PhpPoolStatus]) -> Vec<String> {
 
 /// Fetch daemon status into a snapshot, plus the cached (network-free) update
 /// target. An unreachable daemon yields the "stopped" snapshot.
+/// Saves a language picked while the daemon was down (see
+/// [`crate::language::queue`]) once the daemon answers, and returns the
+/// language the GUI should follow on this tick.
+async fn settle_pending(reported: Option<Language>) -> Option<Language> {
+    use crate::language::{pending_action, requeue, take_pending, PendingAction};
+    match pending_action(reported, take_pending()) {
+        PendingAction::None => reported,
+        PendingAction::Keep(chosen) => {
+            requeue(chosen);
+            reported
+        }
+        PendingAction::Done(chosen) => Some(chosen),
+        PendingAction::Push(chosen) => {
+            match exchange_timeout(&Request::SetLanguage { language: chosen }, PROBE_TIMEOUT).await
+            {
+                Ok(Response::Ok) => Some(chosen),
+                Err(e) if e.code == "unreachable" => {
+                    requeue(chosen);
+                    reported
+                }
+                _ => reported,
+            }
+        }
+    }
+}
+
 async fn fetch_state() -> TrayState {
     let report = match exchange_timeout(&Request::Status, PROBE_TIMEOUT).await {
         Ok(Response::Status { report }) => report,

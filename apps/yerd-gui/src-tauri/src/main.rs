@@ -188,6 +188,7 @@ fn main() {
             commands::set_mcp_enabled,
             commands::client_language,
             commands::set_language,
+            commands::choose_language,
             commands::get_network_settings,
             commands::set_network_settings,
             commands::test_network,
