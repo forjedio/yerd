@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SectionHead from '../home/SectionHead.vue'
+import { useThemeStrings } from '../../i18n'
 import { REPO } from './types'
 
 // Contributor cards: avatar, name, handle, a "first contribution" badge, and
@@ -24,6 +25,8 @@ defineProps<{
   people: Person[]
   footnote?: string
 }>()
+
+const s = useThemeStrings()
 </script>
 
 <template>
@@ -47,7 +50,7 @@ defineProps<{
           <img
             class="y-person__avatar"
             :src="`https://github.com/${person.login}.png?size=112`"
-            :alt="`${person.name}'s GitHub avatar`"
+            :alt="s.release.avatarAlt(person.name)"
             width="56"
             height="56"
             loading="lazy"
@@ -58,7 +61,7 @@ defineProps<{
           </span>
         </a>
         <p v-if="person.first" class="y-person__badge">
-          <span class="y-pill__dot" />FIRST CONTRIBUTION
+          <span class="y-pill__dot" />{{ s.release.firstContribution }}
         </p>
         <p v-else-if="person.role" class="y-person__badge is-muted">
           {{ person.role }}

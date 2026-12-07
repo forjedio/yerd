@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, type PropType } from 'vue'
+import { useData } from 'vitepress'
+import { localizedImage, useThemeStrings } from '../../i18n'
 import type { Shot } from './types'
 
 // A before/after slider. The "after" shot fills the frame and the "before" shot
@@ -12,18 +14,20 @@ defineProps({
   after: { type: Object as PropType<LabelledShot>, required: true },
 })
 
+const { localeIndex } = useData()
+const s = useThemeStrings()
 const position = ref(50)
 </script>
 
 <template>
   <div class="y-compare" :style="{ '--y-pos': `${position}%` }">
     <div class="y-compare__layer">
-      <img class="themed-img--light" :src="after.light" :alt="after.alt" loading="lazy" />
-      <img class="themed-img--dark" :src="after.dark" :alt="after.alt" loading="lazy" />
+      <img class="themed-img--light" :src="localizedImage(after.light, localeIndex)" :alt="after.alt" loading="lazy" />
+      <img class="themed-img--dark" :src="localizedImage(after.dark, localeIndex)" :alt="after.alt" loading="lazy" />
     </div>
     <div class="y-compare__layer y-compare__layer--before">
-      <img class="themed-img--light" :src="before.light" :alt="before.alt" loading="lazy" />
-      <img class="themed-img--dark" :src="before.dark" :alt="before.alt" loading="lazy" />
+      <img class="themed-img--light" :src="localizedImage(before.light, localeIndex)" :alt="before.alt" loading="lazy" />
+      <img class="themed-img--dark" :src="localizedImage(before.dark, localeIndex)" :alt="before.alt" loading="lazy" />
     </div>
 
     <span class="y-compare__label y-compare__label--before">{{ before.label }}</span>
@@ -44,7 +48,7 @@ const position = ref(50)
       min="0"
       max="100"
       step="0.5"
-      :aria-label="`Drag to compare ${before.label} with ${after.label}`"
+      :aria-label="s.release.compareLabel(before.label, after.label)"
     />
   </div>
 </template>

@@ -7,12 +7,13 @@
  *
  * Source checks, on the Markdown under fr/ and es/:
  *   S1  the same pages exist as the in-scope English set (index, guide,
- *       reference, vs), with no extras on either side
+ *       reference, vs, releases), with no extras on either side
  *   S2  fenced code blocks (mermaid aside) match English byte for byte, in order,
  *       including the info string
  *   S3  every /images/... path in a `light`/`dark` attribute or frontmatter key
  *       exists under public/
- *   S4  no absolute in-scope link (/guide, /reference, /vs) lacks the locale prefix
+ *   S4  no absolute in-scope link (/guide, /reference, /vs, /releases) lacks the
+ *       locale prefix
  *
  * Built check, on .vitepress/dist (missing dist always fails, even with --warn):
  *   B1  heading ids of each fr/es page equal the English ones, in order
@@ -28,12 +29,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, '.vitepress', 'dist')
 const PUBLIC = join(ROOT, 'public')
 const LOCALES = ['fr', 'es']
-const SECTIONS = ['guide', 'reference', 'vs']
+const SECTIONS = ['guide', 'reference', 'vs', 'releases']
 const SEED_MARKER = '<!-- i18n:seed -->'
 const FENCE_OPEN = /^\s*(`{3,}|~{3,})(.*)$/
 const IMAGE_REF = /\b(?:light|dark)\s*[=:]\s*["']?(\/images\/[^"'\s>?#]+)/g
-const UNPREFIXED_MD_LINK = /\]\(\/(guide|reference|vs)(?=[/)#?]|$)/g
-const UNPREFIXED_FM_LINK = /^\s*-?\s*(?:link|href):\s*["']?\/(guide|reference|vs)(?=[/"'\s#?]|$)/
+const UNPREFIXED_MD_LINK = /\]\(\/(guide|reference|vs|releases)(?=[/)#?]|$)/g
+const UNPREFIXED_FM_LINK = /^\s*-?\s*(?:link|href):\s*["']?\/(guide|reference|vs|releases)(?=[/"'\s#?]|$)/
 const HEADING = /<h([1-6])\b[^>]*\bid="([^"]*)"[^>]*>([\s\S]*?)<\/h\1>/g
 
 /** Lists every `.md` file under `dir`, as paths relative to `base`. */

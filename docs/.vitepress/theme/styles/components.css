@@ -306,7 +306,7 @@ html:not(.dark) .themed-img--dark {
 }
 
 /* ---- Language menus ----
- * English-only pages (developer docs, release notes) have no translation, and
+ * English-only pages (the developer docs) have no translation, and
  * the built-in menu would link them to a 404 under /fr/ or /es/, so hide it.
  */
 .Layout.y-untranslated .VPNavBarTranslations,

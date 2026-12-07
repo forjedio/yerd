@@ -3,7 +3,7 @@ import type { DefaultTheme, UserConfig } from 'vitepress'
 type Locale = NonNullable<UserConfig<DefaultTheme.Config>['locales']>[string]
 
 // French locale: translated nav, sidebars and default-theme labels for /fr/.
-// Developer docs and release notes stay English, so their links are unprefixed.
+// Developer docs stay English, so their links are unprefixed.
 export const fr: Locale = {
   label: 'Français',
   lang: 'fr',
@@ -23,8 +23,8 @@ export const fr: Locale = {
       {
         text: 'v2.1.x',
         items: [
-          { text: 'Nouveautés de la 2.1.1', link: '/releases/v2-1-1' },
-          { text: 'Nouveautés de la 2.1', link: '/releases/v2-1-0' },
+          { text: 'Nouveautés de la 2.1.1', link: '/fr/releases/v2-1-1' },
+          { text: 'Nouveautés de la 2.1', link: '/fr/releases/v2-1-0' },
           {
             text: 'Journal des modifications',
             link: 'https://github.com/forjedio/yerd/releases',

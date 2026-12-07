@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useThemeStrings } from '../../i18n'
 import { REPO } from './types'
 
 // PR number chips plus "with @login" credits for community authors.
 defineProps<{ prs?: number[]; credit?: string[] }>()
+
+const s = useThemeStrings()
 </script>
 
 <template>
@@ -17,7 +20,7 @@ defineProps<{ prs?: number[]; credit?: string[] }>()
       >#{{ pr }}</a
     >
     <span v-if="credit?.length" class="y-credits__by">
-      with
+      {{ s.release.creditWith }}
       <a
         v-for="login in credit"
         :key="login"

@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useData } from 'vitepress'
 import { openLightbox } from '../../composables/lightbox'
+import { localizedImage, useThemeStrings } from '../../i18n'
 import ReleaseCredits from './ReleaseCredits.vue'
 import ReleaseShot from './ReleaseShot.vue'
 import ReleaseTerminal from './ReleaseTerminal.vue'
@@ -13,6 +15,9 @@ defineProps({
   chapter: { type: Object as PropType<Chapter>, required: true },
   flip: { type: Boolean, default: false },
 })
+
+const { localeIndex } = useData()
+const s = useThemeStrings()
 </script>
 
 <template>
@@ -43,11 +48,15 @@ defineProps({
         <button
           type="button"
           class="y-bento__btn"
-          :aria-label="`Enlarge: ${shot.alt}`"
+          :aria-label="s.enlarge(shot.alt)"
           @click="openLightbox(shot)"
         >
-          <img class="themed-img--light" :src="shot.light" :alt="shot.alt" loading="lazy" />
-          <img class="themed-img--dark" :src="shot.dark" :alt="shot.alt" loading="lazy" />
+          <img
+            class="themed-img--light"
+            :src="localizedImage(shot.light, localeIndex)" :alt="shot.alt" loading="lazy" />
+          <img
+            class="themed-img--dark"
+            :src="localizedImage(shot.dark, localeIndex)" :alt="shot.alt" loading="lazy" />
         </button>
         <span v-if="shot.caption" class="y-bento__cap">{{ shot.caption }}</span>
       </li>
@@ -68,7 +77,7 @@ defineProps({
             <li v-for="b in row.bullets" :key="b">{{ b }}</li>
           </ul>
           <ReleaseCredits :prs="row.prs" :credit="row.credit" />
-          <a v-if="row.link" class="y-row__link" :href="row.link">Read the guide →</a>
+          <a v-if="row.link" class="y-row__link" :href="row.link">{{ s.release.readGuide }}</a>
         </div>
         <div
           class="y-row__media"

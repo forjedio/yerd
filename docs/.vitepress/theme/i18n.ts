@@ -21,6 +21,21 @@ export interface ThemeStrings {
   allAlternatives: string
   allAlternativesBlurb: string
   banner: { text: string; action: string; dismiss: string; regionLabel: string }
+  release: ReleaseStrings
+}
+
+/** Chrome of the release-notes pages, around the frontmatter content. */
+export interface ReleaseStrings {
+  sectionsLabel: string
+  contributors: string
+  fixes: string
+  upgrade: string
+  fixTag: string
+  readGuide: string
+  creditWith: string
+  firstContribution: string
+  avatarAlt: (name: string) => string
+  compareLabel: (before: string, after: string) => string
 }
 
 /** Theme strings per locale. French uses "vous", Spanish uses "tú". */
@@ -46,6 +61,18 @@ export const STRINGS: Record<LocaleKey, ThemeStrings> = {
       dismiss: 'No thanks',
       regionLabel: 'Language suggestion',
     },
+    release: {
+      sectionsLabel: 'Release sections',
+      contributors: 'Contributors',
+      fixes: 'Fixes',
+      upgrade: 'Upgrade',
+      fixTag: 'FIX',
+      readGuide: 'Read the guide →',
+      creditWith: 'with',
+      firstContribution: 'FIRST CONTRIBUTION',
+      avatarAlt: (name) => `${name}'s GitHub avatar`,
+      compareLabel: (before, after) => `Drag to compare ${before} with ${after}`,
+    },
   },
   fr: {
     enlarge: (alt) => `Agrandir : ${alt}`,
@@ -68,6 +95,18 @@ export const STRINGS: Record<LocaleKey, ThemeStrings> = {
       dismiss: 'Non merci',
       regionLabel: 'Suggestion de langue',
     },
+    release: {
+      sectionsLabel: 'Sections de la version',
+      contributors: 'Contributeurs',
+      fixes: 'Correctifs',
+      upgrade: 'Mise à niveau',
+      fixTag: 'CORRECTIF',
+      readGuide: 'Lire le guide →',
+      creditWith: 'avec',
+      firstContribution: 'PREMIÈRE CONTRIBUTION',
+      avatarAlt: (name) => `Avatar GitHub de ${name}`,
+      compareLabel: (before, after) => `Faites glisser pour comparer ${before} et ${after}`,
+    },
   },
   es: {
     enlarge: (alt) => `Ampliar: ${alt}`,
@@ -89,6 +128,18 @@ export const STRINGS: Record<LocaleKey, ThemeStrings> = {
       action: 'Leer en español',
       dismiss: 'No, gracias',
       regionLabel: 'Sugerencia de idioma',
+    },
+    release: {
+      sectionsLabel: 'Secciones de la versión',
+      contributors: 'Colaboradores',
+      fixes: 'Correcciones',
+      upgrade: 'Actualizar',
+      fixTag: 'CORRECCIÓN',
+      readGuide: 'Leer la guía →',
+      creditWith: 'con',
+      firstContribution: 'PRIMERA CONTRIBUCIÓN',
+      avatarAlt: (name) => `Avatar de GitHub de ${name}`,
+      compareLabel: (before, after) => `Arrastra para comparar ${before} con ${after}`,
     },
   },
 }

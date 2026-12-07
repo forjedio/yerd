@@ -13,7 +13,7 @@ hero:
   announce:
     badge: NOUVEAU
     text: YERD 2.1.1 · DÉCOUVREZ LES NOUVEAUTÉS
-    link: /releases/v2-1-1
+    link: /fr/releases/v2-1-1
   lines:
     - PHP EN LOCAL,
     - SANS LA
