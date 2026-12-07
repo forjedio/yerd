@@ -2180,6 +2180,15 @@ pub fn doctor_exit_code(resp: &Response) -> u8 {
     }
 }
 
+/// A cell of a tab-separated table. Column headers and status values stay
+/// English in every language so scripts can match on them; free text in a
+/// table still follows the user's language.
+macro_rules! en {
+    ($id:literal $(, $k:ident = $v:expr)* $(,)?) => {
+        yerd_i18n::tr!(yerd_core::Language::En, $id $(, $k = $v)*)
+    };
+}
+
 /// Renders the `yerd sites` table. The optional WORDPRESS and DOMAIN columns are
 /// added only when at least one listed site needs them, so the common case's
 /// table stays unchanged; full per-site domain lists live in `yerd domain list`.
@@ -2192,26 +2201,26 @@ fn format_sites(sites: &[SiteEntry]) -> String {
         .iter()
         .any(|e| e.primary_domain.is_some() || e.apex_shadowed_by.is_some());
     let mut columns = vec![
-        crate::t!("cli-map-col-name"),
-        crate::t!("cli-map-col-kind"),
-        crate::t!("cli-map-col-php"),
-        crate::t!("cli-map-col-secure"),
-        crate::t!("cli-map-col-served"),
-        crate::t!("cli-map-col-docroot"),
-        crate::t!("cli-map-col-front-ctrl"),
+        en!("cli-map-col-name"),
+        en!("cli-map-col-kind"),
+        en!("cli-map-col-php"),
+        en!("cli-map-col-secure"),
+        en!("cli-map-col-served"),
+        en!("cli-map-col-docroot"),
+        en!("cli-map-col-front-ctrl"),
     ];
     if show_domain {
-        columns.push(crate::t!("cli-map-col-domain"));
+        columns.push(en!("cli-map-col-domain"));
     }
     if show_wordpress {
-        columns.push(crate::t!("cli-map-col-wordpress"));
+        columns.push(en!("cli-map-col-wordpress"));
     }
     let mut out = columns.join("\t");
     for entry in sites {
         let s = &entry.site;
         let kind = match s.kind() {
-            SiteKind::Parked => crate::t!("cli-map-site-parked"),
-            SiteKind::Linked => crate::t!("cli-map-site-linked"),
+            SiteKind::Parked => en!("cli-map-site-parked"),
+            SiteKind::Linked => en!("cli-map-site-linked"),
         };
         let app = entry
             .framework
@@ -2228,7 +2237,7 @@ fn format_sites(sites: &[SiteEntry]) -> String {
         } else if entry.uses_front_controller {
             "index.php".to_owned()
         } else {
-            crate::t!("cli-map-site-direct")
+            en!("cli-map-site-direct")
         };
         let php = match app {
             Some(framework) => framework.server_process_name().to_owned(),
@@ -2255,7 +2264,7 @@ fn format_sites(sites: &[SiteEntry]) -> String {
         }
         if show_wordpress {
             let wp = if entry.is_wordpress {
-                crate::t!("cli-map-yes")
+                en!("cli-map-yes")
             } else {
                 "-".to_owned()
             };
@@ -2383,10 +2392,10 @@ fn format_remote_setup(url: &str, script_sha256: &str, expires_in_secs: u64) -> 
 
 fn format_service_state(s: ServiceRunState) -> String {
     match s {
-        ServiceRunState::Running => crate::t!("cli-map-state-running"),
-        ServiceRunState::Stopped => crate::t!("cli-map-state-stopped"),
-        ServiceRunState::Failed => crate::t!("cli-map-state-failed"),
-        _ => crate::t!("cli-map-unknown"),
+        ServiceRunState::Running => en!("cli-map-state-running"),
+        ServiceRunState::Stopped => en!("cli-map-state-stopped"),
+        ServiceRunState::Failed => en!("cli-map-state-failed"),
+        _ => en!("cli-map-unknown"),
     }
 }
 
@@ -2403,9 +2412,9 @@ fn format_mails(mails: &[yerd_ipc::MailSummary]) -> String {
         return crate::t!("cli-map-mails-none");
     }
     let mut out = [
-        crate::t!("cli-map-col-id"),
-        crate::t!("cli-map-col-from"),
-        crate::t!("cli-map-col-subject"),
+        en!("cli-map-col-id"),
+        en!("cli-map-col-from"),
+        en!("cli-map-col-subject"),
     ]
     .join("\t");
     for m in mails {
@@ -2444,12 +2453,12 @@ fn format_services(services: &[ServiceStatus]) -> String {
         return crate::t!("cli-map-services-none");
     }
     let mut out = [
-        crate::t!("cli-map-col-service"),
-        crate::t!("cli-map-col-state"),
-        crate::t!("cli-map-col-port"),
-        crate::t!("cli-map-col-version"),
-        crate::t!("cli-map-col-enabled"),
-        crate::t!("cli-map-col-installed"),
+        en!("cli-map-col-service"),
+        en!("cli-map-col-state"),
+        en!("cli-map-col-port"),
+        en!("cli-map-col-version"),
+        en!("cli-map-col-enabled"),
+        en!("cli-map-col-installed"),
     ]
     .join("\t");
     for s in services {
@@ -2458,7 +2467,7 @@ fn format_services(services: &[ServiceStatus]) -> String {
                 out,
                 "\n{}\t{}\t-\t-\t{}\t-",
                 s.service,
-                crate::t!("cli-map-not-installed"),
+                en!("cli-map-not-installed"),
                 s.enabled
             );
             continue;
@@ -2494,37 +2503,37 @@ fn format_tools(tools: &[ToolStatus]) -> String {
         return crate::t!("cli-map-tools-none");
     }
     let mut out = [
-        crate::t!("cli-map-col-tool"),
-        crate::t!("cli-map-col-status"),
-        crate::t!("cli-map-col-commands"),
-        crate::t!("cli-map-col-location"),
+        en!("cli-map-col-tool"),
+        en!("cli-map-col-status"),
+        en!("cli-map-col-commands"),
+        en!("cli-map-col-location"),
     ]
     .join("\t");
     for t in tools {
         let base = if t.installed {
             t.version
                 .clone()
-                .unwrap_or_else(|| crate::t!("cli-map-tool-installed"))
+                .unwrap_or_else(|| en!("cli-map-tool-installed"))
         } else if t.external {
             t.external_version.as_deref().map_or_else(
-                || crate::t!("cli-map-tool-external"),
-                |v| crate::t!("cli-map-tool-external-version", version = v),
+                || en!("cli-map-tool-external"),
+                |v| en!("cli-map-tool-external-version", version = v),
             )
         } else if t.external_path.is_some() {
             let found = t.external_version.as_deref().map_or_else(
-                || crate::t!("cli-map-tool-found"),
-                |v| crate::t!("cli-map-tool-found-version", version = v),
+                || en!("cli-map-tool-found"),
+                |v| en!("cli-map-tool-found-version", version = v),
             );
             match tool_min_version(&t.id) {
-                Some(min) => crate::t!(
+                Some(min) => en!(
                     "cli-map-tool-not-installed-found-needs",
                     found = found,
                     min = min
                 ),
-                None => crate::t!("cli-map-tool-not-installed-found", found = found),
+                None => en!("cli-map-tool-not-installed-found", found = found),
             }
         } else {
-            crate::t!("cli-map-not-installed")
+            en!("cli-map-not-installed")
         };
         let status = if t.installed && !t.components.is_empty() {
             let parts: Vec<String> = t
@@ -2565,22 +2574,22 @@ fn format_tunnels(tunnels: &[TunnelInfo], cloudflared: &CloudflaredStatus) -> St
     let mut out = format!(
         "{cf}\n\n{}",
         [
-            crate::t!("cli-map-col-site"),
-            crate::t!("cli-map-col-provider"),
-            crate::t!("cli-map-col-state"),
-            crate::t!("cli-map-col-url"),
+            en!("cli-map-col-site"),
+            en!("cli-map-col-provider"),
+            en!("cli-map-col-state"),
+            en!("cli-map-col-url"),
         ]
         .join("\t")
     );
     for t in tunnels {
         let target = t.url.as_deref().or(t.hostname.as_deref()).unwrap_or("-");
         let protected = if t.protected {
-            format!("\t{}", crate::t!("cli-map-tunnel-password"))
+            format!("\t{}", en!("cli-map-tunnel-password"))
         } else {
             String::new()
         };
         let static_domain = if t.static_domain {
-            format!(" {}", crate::t!("cli-map-tunnel-static-domain"))
+            format!(" {}", en!("cli-map-tunnel-static-domain"))
         } else {
             String::new()
         };
@@ -2610,17 +2619,17 @@ fn format_tunnel_providers(
 ) -> String {
     use yerd_core::tunnel_provider::{ProviderReadiness, TunnelProvider};
     let mut out = [
-        crate::t!("cli-map-col-provider"),
-        crate::t!("cli-map-col-status"),
-        crate::t!("cli-map-col-binary"),
-        crate::t!("cli-map-col-settings"),
+        en!("cli-map-col-provider"),
+        en!("cli-map-col-status"),
+        en!("cli-map-col-binary"),
+        en!("cli-map-col-settings"),
     ]
     .join("\t");
     for p in providers {
         let status = match p.readiness {
-            ProviderReadiness::Ready => crate::t!("cli-map-provider-ready"),
-            ProviderReadiness::NeedsSetup => crate::t!("cli-map-provider-needs-setup"),
-            ProviderReadiness::NotInstalled => crate::t!("cli-map-not-installed"),
+            ProviderReadiness::Ready => en!("cli-map-provider-ready"),
+            ProviderReadiness::NeedsSetup => en!("cli-map-provider-needs-setup"),
+            ProviderReadiness::NotInstalled => en!("cli-map-not-installed"),
         };
         let bin_name = match p.provider {
             TunnelProvider::Cloudflare => "cloudflared",
@@ -2691,11 +2700,11 @@ fn format_tunnel_providers(
 /// failed tunnel of either kind reads as retrying.
 fn tunnel_state_label(t: &TunnelInfo) -> String {
     match t.state {
-        TunnelRunState::Running => crate::t!("cli-map-tunnel-online"),
-        TunnelRunState::Failed => crate::t!("cli-map-tunnel-retrying"),
-        TunnelRunState::Connecting => crate::t!("cli-map-tunnel-connecting"),
-        TunnelRunState::Reconnecting => crate::t!("cli-map-tunnel-reconnecting"),
-        _ => crate::t!("cli-map-unknown"),
+        TunnelRunState::Running => en!("cli-map-tunnel-online"),
+        TunnelRunState::Failed => en!("cli-map-tunnel-retrying"),
+        TunnelRunState::Connecting => en!("cli-map-tunnel-connecting"),
+        TunnelRunState::Reconnecting => en!("cli-map-tunnel-reconnecting"),
+        _ => en!("cli-map-unknown"),
     }
 }
 
@@ -2707,7 +2716,7 @@ fn format_named_tunnels(
     let mut out = if tunnels.is_empty() {
         crate::t!("cli-map-named-tunnels-none")
     } else {
-        let mut s = [crate::t!("cli-map-col-name"), "UUID".to_owned()].join("\t");
+        let mut s = [en!("cli-map-col-name"), "UUID".to_owned()].join("\t");
         for t in tunnels {
             let _ = write!(s, "\n{}\t{}", t.name, t.uuid);
         }
@@ -2724,12 +2733,12 @@ fn format_named_tunnels(
         let _ = write!(
             out,
             "\n\n{}\t{}",
-            crate::t!("cli-map-col-exposed-site"),
-            crate::t!("cli-map-col-hostname")
+            en!("cli-map-col-exposed-site"),
+            en!("cli-map-col-hostname")
         );
         for s in sites {
             let protected = if s.protected {
-                format!("\t{}", crate::t!("cli-map-tunnel-password"))
+                format!("\t{}", en!("cli-map-tunnel-password"))
             } else {
                 String::new()
             };
@@ -2744,9 +2753,9 @@ fn format_available_services(services: &[ServiceAvailability]) -> String {
         return crate::t!("cli-map-services-none-available");
     }
     let mut out = [
-        crate::t!("cli-map-col-service"),
-        crate::t!("cli-map-col-available"),
-        crate::t!("cli-map-col-installed"),
+        en!("cli-map-col-service"),
+        en!("cli-map-col-available"),
+        en!("cli-map-col-installed"),
     ]
     .join("\t");
     for s in services {

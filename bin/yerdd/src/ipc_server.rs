@@ -2735,6 +2735,7 @@ async fn set_language(language: yerd_core::Language, state: &DaemonState) -> Res
     }
     *cfg_guard = new;
     state.language.set(language);
+    state.site_processes.set_language(language);
     tracing::info!(language = language.as_str(), "set language");
     Response::Ok
 }
@@ -3997,7 +3998,7 @@ fn resolve_web_root_mutation(
         };
         site.set_web_subpath(&rel);
         return Ok(mutate::Applied {
-            summary: web_root_summary(lang, &name_lc, &rel),
+            summary: web_root_summary(&name_lc, &rel),
         });
     }
 
@@ -4007,7 +4008,7 @@ fn resolve_web_root_mutation(
             let rel = resolve_web_root_within(lang, parked.document_root(), p)?;
             new.overrides.entry(key).or_default().web_root = Some(rel.clone());
             return Ok(mutate::Applied {
-                summary: web_root_summary(lang, &name_lc, &rel),
+                summary: web_root_summary(&name_lc, &rel),
             });
         }
         if let Some(ov) = new.overrides.get_mut(&key) {
@@ -4017,7 +4018,11 @@ fn resolve_web_root_mutation(
             }
         }
         return Ok(mutate::Applied {
-            summary: tr!(lang, "daemon-ipc-web-root-reset", name = name_lc.as_str()),
+            summary: tr!(
+                yerd_core::Language::En,
+                "daemon-ipc-web-root-reset",
+                name = name_lc.as_str()
+            ),
         });
     }
 
@@ -4028,7 +4033,8 @@ fn resolve_web_root_mutation(
 }
 
 /// One-line summary for a web-root change.
-fn web_root_summary(lang: yerd_core::Language, name: &str, rel: &str) -> String {
+fn web_root_summary(name: &str, rel: &str) -> String {
+    let lang = yerd_core::Language::En;
     if rel.is_empty() {
         tr!(lang, "daemon-ipc-web-root-project", name = name)
     } else {

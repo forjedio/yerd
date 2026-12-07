@@ -11,6 +11,7 @@ cli-prompt-hint-default-no = y/N
 cli-error-daemon-not-running = daemon not running — start `yerdd` ({ $cause })
 cli-error-ipc = ipc: { $cause }
 cli-error-platform = platform: { $cause }
+cli-error-fingerprint = invalid CA fingerprint: expected 64 lowercase hex characters
 
 ## Top-level dispatch (lib.rs, main.rs)
 

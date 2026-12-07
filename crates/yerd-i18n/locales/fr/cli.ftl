@@ -11,6 +11,7 @@ cli-prompt-hint-default-no = o/N
 cli-error-daemon-not-running = le démon n'est pas en cours d'exécution : démarrez `yerdd` ({ $cause })
 cli-error-ipc = ipc : { $cause }
 cli-error-platform = plateforme : { $cause }
+cli-error-fingerprint = empreinte de l'AC invalide : 64 caractères hexadécimaux en minuscules attendus
 
 ## Top-level dispatch (lib.rs, main.rs)
 

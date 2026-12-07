@@ -657,7 +657,8 @@ async fn a_blocked_go_preflight_fails_the_go_server_without_spawning() {
 #[tokio::test(start_paused = true)]
 async fn the_go_preflight_renders_in_the_registry_language() {
     let h = harness(Vec::new()).await;
-    h.reg.shared.language.set(Language::Fr);
+    h.reg.set_language(Language::Fr);
+    assert_eq!(h.reg.shared.lang(), Language::Fr);
     h.preflight.block_with(Some(GO_MISSING));
     let handle = h.driver(go_server(8100));
     settled(&handle).await;

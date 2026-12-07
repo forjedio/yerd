@@ -337,7 +337,7 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     set_main_window_icon(app);
     #[cfg(target_os = "linux")]
     disable_webview_zoom(app);
-    language::seed();
+    language::seed(app.handle());
     language::apply_window_titles(app.handle(), language::get());
     #[cfg(target_os = "macos")]
     app.set_menu(build_app_menu(app.handle(), language::get())?)?;

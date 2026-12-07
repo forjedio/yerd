@@ -235,10 +235,13 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 /// Skips while a transition owns the menu, diffs the snapshot to avoid needless
 /// rebuilds, and re-checks `TRANSITION` under `MENU_LOCK` before applying so a
 /// tick whose fetch overlapped a starting transition can't overwrite its
-/// transient menu (see the module concurrency note).
+/// transient menu (see the module concurrency note). The daemon's language is
+/// applied only when it differs from the previous tick's, so a reply fetched
+/// before a local `set_language` can't switch the GUI back.
 pub(crate) fn spawn_tray_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut last: Option<TrayState> = None;
+        let mut last_reported: Option<Language> = None;
         let mut interval = tokio::time::interval(POLL_INTERVAL);
         loop {
             interval.tick().await;
@@ -246,11 +249,14 @@ pub(crate) fn spawn_tray_poller(app: AppHandle) {
                 continue;
             }
             let state = fetch_state().await;
+            if let Some(lang) = state.reported_language {
+                if last_reported != Some(lang) {
+                    last_reported = Some(lang);
+                    crate::language::observe(&app, lang);
+                }
+            }
             if last.as_ref() == Some(&state) {
                 continue;
-            }
-            if let Some(lang) = state.reported_language {
-                crate::language::observe(&app, lang);
             }
             let dark = dark_menu_bar();
             let variant = cached_variant();

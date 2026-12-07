@@ -28,7 +28,7 @@ fn linked_site() -> SiteEntry {
 }
 
 #[test]
-fn french_tables_headings_and_plurals() {
+fn french_tables_keep_english_columns_with_french_prose_and_plurals() {
     yerd::i18n::init(Language::Fr);
 
     let sites = yerd::map::render(
@@ -40,9 +40,9 @@ fn french_tables_headings_and_plurals() {
     let header = sites.stdout.lines().next().unwrap();
     assert_eq!(
         header,
-        "NOM\tTYPE\tPHP\tSÉCURISÉ\tSERVI\tRACINE\tCONTRÔLEUR"
+        "NAME\tKIND\tPHP\tSECURE\tSERVED\tDOCROOT\tFRONT-CTRL"
     );
-    assert!(sites.stdout.contains("\tlié\t"), "{}", sites.stdout);
+    assert!(sites.stdout.contains("\tlinked\t"), "{}", sites.stdout);
     assert!(sites.stdout.contains("\tdirect"), "{}", sites.stdout);
 
     let empty = yerd::map::render(&Response::Sites { sites: vec![] }, false);

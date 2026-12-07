@@ -43,7 +43,7 @@ use crate::pure::ide_spec::{
     IDE_SPECS,
 };
 use crate::pure::libvips;
-use crate::pure::locale::{locale_from_env, parse_apple_languages};
+use crate::pure::locale::{is_neutral_locale, locale_from_env, parse_apple_languages};
 use crate::pure::system_proxy::{parse_scutil_proxy, MacProxySettings};
 use crate::pure::{
     launchd_ports, pem_match, pf_anchor, port_plan, process_signal, ps_metrics, resolver_file,
@@ -992,7 +992,9 @@ fn env_locale() -> Option<String> {
 
 /// macOS locale source: the POSIX locale environment first (Terminal sets
 /// `LANG`), then the user's first `AppleLanguages` preference, which is what a
-/// launchd daemon or a Finder-launched app sees.
+/// launchd daemon or a Finder-launched app sees. A neutral `C`/`POSIX` value in
+/// the environment says nothing about the user's language, so it falls through
+/// to `AppleLanguages` too.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MacosLocaleSource;
 
@@ -1006,12 +1008,14 @@ impl MacosLocaleSource {
 
 impl LocaleSource for MacosLocaleSource {
     fn preferred_locale(&self) -> Option<String> {
-        env_locale().or_else(|| {
-            let mut cmd = Command::new("/usr/bin/defaults");
-            cmd.args(["read", "-g", "AppleLanguages"]);
-            let output = capture_stdout_with_timeout(&mut cmd, DEFAULTS_TIMEOUT)?;
-            parse_apple_languages(&output)
-        })
+        env_locale()
+            .filter(|tag| !is_neutral_locale(tag))
+            .or_else(|| {
+                let mut cmd = Command::new("/usr/bin/defaults");
+                cmd.args(["read", "-g", "AppleLanguages"]);
+                let output = capture_stdout_with_timeout(&mut cmd, DEFAULTS_TIMEOUT)?;
+                parse_apple_languages(&output)
+            })
     }
 }
 

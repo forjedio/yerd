@@ -9,6 +9,8 @@
 //! `language-changed` to every webview (the dumps and mails windows do not
 //! poll the daemon themselves).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::{AppHandle, Emitter, Manager};
 use yerd_core::Language;
 use yerd_i18n::LanguageCell;
@@ -25,26 +27,42 @@ pub(crate) fn get() -> Language {
     LANG.get()
 }
 
-/// Seeds the language from the persisted config, else the OS locale.
-pub(crate) fn seed() {
-    LANG.set(resolve_seed());
-}
+/// Set once the daemon or the user has chosen a language, so a late OS-locale
+/// seed never overrides it.
+static CHOSEN: AtomicBool = AtomicBool::new(false);
 
-fn resolve_seed() -> Language {
+/// Seeds the language from the persisted config. Without one, the app starts
+/// in English and the OS locale is read off the main thread (the macOS lookup
+/// can run `defaults` for up to a few seconds), then adopted unless the daemon
+/// has reported a language first.
+pub(crate) fn seed(app: &AppHandle) {
     let configured = crate::autostart::resolve_dirs()
         .and_then(|dirs| yerd_config::Config::load(&dirs.config.join("yerd.toml")).ok())
         .and_then(|cfg| cfg.language);
-    if configured.is_some() {
-        return yerd_i18n::resolve_language(configured, None);
+    if let Some(lang) = configured {
+        LANG.set(lang);
+        return;
     }
-    let os = ActiveLocaleSource::new().preferred_locale();
-    yerd_i18n::resolve_language(None, os.as_deref())
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let os = ActiveLocaleSource::new().preferred_locale();
+        let lang = yerd_i18n::resolve_language(None, os.as_deref());
+        if !CHOSEN.load(Ordering::Acquire) {
+            adopt(&app, lang);
+        }
+    });
+}
+
+/// Adopts `lang` as the daemon's or the user's choice: see [`adopt`].
+pub(crate) fn observe(app: &AppHandle, lang: Language) {
+    CHOSEN.store(true, Ordering::Release);
+    adopt(app, lang);
 }
 
 /// Adopts `lang` when it differs from the current language: updates the cell,
 /// retitles the auxiliary windows, rebuilds the macOS app menu and tells every
 /// webview.
-pub(crate) fn observe(app: &AppHandle, lang: Language) {
+fn adopt(app: &AppHandle, lang: Language) {
     if LANG.get() == lang {
         return;
     }

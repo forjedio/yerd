@@ -1069,6 +1069,12 @@ where
         let _ = tokio::task::spawn_blocking(move || spawn::rotate_logs(&root, max_bytes)).await;
     }
 
+    /// Switch the language driver messages render in, as soon as the user
+    /// changes it rather than at the next reconcile.
+    pub fn set_language(&self, language: Language) {
+        self.shared.language.set(language);
+    }
+
     /// Run [`Self::sweep`] and [`Self::rotate_logs`] every [`SWEEP_INTERVAL`]
     /// until shutdown.
     pub fn spawn_idle_sweeper(

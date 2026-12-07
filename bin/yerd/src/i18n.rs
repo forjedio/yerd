@@ -147,7 +147,7 @@ pub fn eager_language(configured: Option<Language>, env_tag: Option<&str>) -> Op
 }
 
 /// Where the language is read from: the invoking user's `yerd.toml` when
-/// elevated (`sudo` carries their uid and home), else this process's own.
+/// elevated (`sudo` or `pkexec` carries their uid), else this process's own.
 #[must_use]
 pub fn config_path(sudo: Option<(u32, PathBuf)>, own: Option<PlatformDirs>) -> Option<PathBuf> {
     let dirs = match sudo {
@@ -157,16 +157,19 @@ pub fn config_path(sudo: Option<(u32, PathBuf)>, own: Option<PlatformDirs>) -> O
     Some(dirs.config.join("yerd.toml"))
 }
 
-/// The elevated caller's uid and home, when `SUDO_UID` names a known user.
+/// The elevated caller's uid and home, when `SUDO_UID` (sudo) or
+/// `PKEXEC_UID` (pkexec) names a known user.
 #[cfg(unix)]
 fn invoking_user() -> Option<(u32, PathBuf)> {
     use nix::unistd::{Uid, User};
-    let uid = crate::elevate::sudo_uid()?;
+    let pkexec = || std::env::var("PKEXEC_UID").ok()?.parse().ok();
+    let uid = crate::elevate::sudo_uid().or_else(pkexec)?;
     let user = User::from_uid(Uid::from_raw(uid)).ok()??;
     Some((uid, user.dir))
 }
 
-/// Elevation via `SUDO_UID` is unix-only; elsewhere the own config is used.
+/// Elevation via `SUDO_UID`/`PKEXEC_UID` is unix-only; elsewhere the own
+/// config is used.
 #[cfg(not(unix))]
 fn invoking_user() -> Option<(u32, PathBuf)> {
     None

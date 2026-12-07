@@ -50,11 +50,12 @@ pub enum MutateError {
     InvalidSetting(String),
 }
 
-/// A successfully applied mutation, carrying a one-line human summary for the
-/// CLI.
+/// A successfully applied mutation, carrying a one-line summary for the daemon
+/// log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Applied {
-    /// Short human-readable description of what changed.
+    /// Short description of what changed. Always English, like the rest of the
+    /// log, whatever language the user picked.
     pub summary: String,
 }
 
@@ -184,9 +185,17 @@ fn apply_park(cfg: &mut Config, canonical: Option<PathBuf>) -> Result<Applied, M
     let added = cfg.parked.paths.insert(stored.clone());
     Ok(Applied {
         summary: if added {
-            tr!(lang, "daemon-mutate-parked", path = stored)
+            tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-parked",
+                path = stored
+            )
         } else {
-            tr!(lang, "daemon-mutate-already-parked", path = stored)
+            tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-already-parked",
+                path = stored
+            )
         },
     })
 }
@@ -245,7 +254,11 @@ fn apply_link(
     }
     cfg.linked.push(site);
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-linked", name = name_lc),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-linked",
+            name = name_lc
+        ),
     })
 }
 
@@ -259,7 +272,6 @@ fn apply_link(
 /// directory is still the child of another parked root (nested roots) stays
 /// discoverable as a parked site, so it is kept.
 fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
-    let lang = cfg.language.unwrap_or_default();
     let removed = cfg.parked.paths.remove(path);
     let remaining = &cfg.parked.paths;
     let keep = |docroot: &str| !is_under_root(docroot, path) || parent_in(remaining, docroot);
@@ -274,9 +286,17 @@ fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
         .retain(|docroot, _| keep(docroot));
     Applied {
         summary: if removed {
-            tr!(lang, "daemon-mutate-unparked", path = path)
+            tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-unparked",
+                path = path
+            )
         } else {
-            tr!(lang, "daemon-mutate-not-parked", path = path)
+            tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-not-parked",
+                path = path
+            )
         },
     }
 }
@@ -367,7 +387,11 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
             .or_insert(added_at.unwrap_or(0));
     }
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-unlinked", name = name_lc),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-unlinked",
+            name = name_lc
+        ),
     })
 }
 
@@ -431,13 +455,12 @@ fn apply_set_php(
     name: &str,
     version: PhpVersion,
 ) -> Result<Applied, MutateError> {
-    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     if let Some(site) = cfg.linked.iter_mut().find(|s| s.name() == name_lc) {
         site.set_php(version);
         Ok(Applied {
             summary: tr!(
-                lang,
+                yerd_core::Language::En,
                 "daemon-mutate-uses-php",
                 name = name_lc,
                 version = version.to_string()
@@ -448,7 +471,7 @@ fn apply_set_php(
         cfg.overrides.entry(key).or_default().php = Some(version);
         Ok(Applied {
             summary: tr!(
-                lang,
+                yerd_core::Language::En,
                 "daemon-mutate-uses-php",
                 name = name_lc,
                 version = version.to_string()
@@ -606,7 +629,12 @@ fn apply_add_proxy(
     }
     cfg.proxies.push(proxy);
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-proxy-added", name = name_lc, url = url),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-proxy-added",
+            name = name_lc,
+            url = url
+        ),
     })
 }
 
@@ -627,7 +655,11 @@ fn apply_remove_proxy(cfg: &mut Config, name: &str) -> Result<Applied, MutateErr
     cfg.domains.proxy.remove(&name_lc);
     cfg.response_headers.proxy.remove(&name_lc);
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-proxy-removed", name = name_lc),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-proxy-removed",
+            name = name_lc
+        ),
     })
 }
 
@@ -647,7 +679,7 @@ fn apply_update_proxy(cfg: &mut Config, name: &str, url: &str) -> Result<Applied
     proxy.set_target(target);
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-proxy-updated",
             name = name_lc,
             url = url
@@ -703,7 +735,7 @@ fn apply_add_proxy_rule(
         )));
     }
     let summary = tr!(
-        lang,
+        yerd_core::Language::En,
         "daemon-mutate-proxy-rule-added",
         name = name_lc.as_str(),
         prefix = rule.prefix(),
@@ -758,7 +790,7 @@ fn apply_update_proxy_rule(
     rule.set_target(target);
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-proxy-rule-updated",
             name = name_lc,
             prefix = wanted,
@@ -808,7 +840,7 @@ fn apply_remove_proxy_rule(
     }
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-proxy-rule-removed",
             name = name_lc,
             prefix = wanted
@@ -854,7 +886,7 @@ fn apply_add_route_rule(
         )));
     }
     let summary = tr!(
-        lang,
+        yerd_core::Language::En,
         "daemon-mutate-route-added",
         name = name_lc.as_str(),
         prefix = rule.prefix(),
@@ -905,7 +937,7 @@ fn apply_remove_route_rule(
     }
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-route-removed",
             name = name_lc,
             prefix = wanted
@@ -1083,7 +1115,7 @@ fn apply_add_site_process(
         )));
     }
     let summary = tr!(
-        lang,
+        yerd_core::Language::En,
         "daemon-mutate-process-added",
         process = process.name(),
         name = name_lc.as_str()
@@ -1125,7 +1157,7 @@ fn apply_update_site_process(
         )));
     }
     let summary = tr!(
-        lang,
+        yerd_core::Language::En,
         "daemon-mutate-process-updated",
         process = name,
         name = name_lc.as_str()
@@ -1166,7 +1198,7 @@ fn apply_remove_site_process(
     }
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-process-removed",
             process = name,
             name = name_lc
@@ -1222,7 +1254,7 @@ fn apply_set_app_server(
         replace_processes(lang, entry, processes)?;
         return Ok(Applied {
             summary: tr!(
-                lang,
+                yerd_core::Language::En,
                 "daemon-mutate-app-server-on",
                 name = name_lc.as_str(),
                 port = port.to_string()
@@ -1238,7 +1270,11 @@ fn apply_set_app_server(
     }
     prune_site_process_entry(cfg, router, &name_lc);
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-app-server-off", name = name_lc),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-app-server-off",
+            name = name_lc
+        ),
     })
 }
 
@@ -1290,7 +1326,7 @@ fn apply_set_site_process_settings(
     prune_site_process_entry(cfg, router, &name_lc);
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-process-settings-updated",
             name = name_lc
         ),
@@ -1347,7 +1383,10 @@ fn apply_set_site_process_defaults(
     })?;
     cfg.site_process_defaults = next;
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-process-defaults-updated"),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-process-defaults-updated"
+        ),
     })
 }
 
@@ -1417,7 +1456,7 @@ fn apply_set_response_header(
     let summary = if let Some(existing) = headers.iter_mut().find(|h| h.has_name(&header_name)) {
         *existing = header;
         tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-header-replaced",
             header = header_name,
             name = name_lc
@@ -1425,7 +1464,7 @@ fn apply_set_response_header(
     } else {
         headers.push(header);
         tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-header-set",
             header = header_name,
             name = name_lc
@@ -1468,7 +1507,7 @@ fn apply_remove_response_header(
     }
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-header-removed",
             header = name,
             name = name_lc
@@ -1674,7 +1713,7 @@ fn apply_add_domain(
     prune_delta(cfg, &target);
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-domain-added",
             domain = fqdn,
             name = name_lc
@@ -1729,7 +1768,7 @@ fn apply_remove_domain(
     prune_delta(cfg, &target);
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-domain-removed",
             domain = fqdn,
             name = name_lc
@@ -1774,7 +1813,7 @@ fn apply_set_primary_domain(
     prune_delta(cfg, &target);
     Ok(Applied {
         summary: tr!(
-            lang,
+            yerd_core::Language::En,
             "daemon-mutate-primary-set",
             name = name_lc,
             domain = fqdn
@@ -1787,7 +1826,6 @@ fn apply_reset_domains(
     router: &SiteRouter,
     name: &str,
 ) -> Result<Applied, MutateError> {
-    let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let target = resolve_domain_target(cfg, router, &name_lc)?;
     match target {
@@ -1802,7 +1840,11 @@ fn apply_reset_domains(
         }
     }
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-domains-reset", name = name_lc),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-domains-reset",
+            name = name_lc
+        ),
     })
 }
 
@@ -1840,7 +1882,11 @@ fn apply_create_group(cfg: &mut Config, name: &str) -> Result<Applied, MutateErr
     }
     cfg.groups.order.push(name.to_owned());
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-group-created", name = name),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-group-created",
+            name = name
+        ),
     })
 }
 
@@ -1848,7 +1894,6 @@ fn apply_create_group(cfg: &mut Config, name: &str) -> Result<Applied, MutateErr
 /// drop every membership pointing at it, so its sites fall back to the synthetic
 /// "Unallocated" bucket. Idempotent - an absent group is a successful no-op.
 fn apply_delete_group(cfg: &mut Config, name: &str) -> Applied {
-    let lang = cfg.language.unwrap_or_default();
     let existed = cfg
         .groups
         .order
@@ -1860,9 +1905,17 @@ fn apply_delete_group(cfg: &mut Config, name: &str) -> Applied {
         .retain(|_, g| !g.eq_ignore_ascii_case(name));
     Applied {
         summary: if existed {
-            tr!(lang, "daemon-mutate-group-deleted", name = name)
+            tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-group-deleted",
+                name = name
+            )
         } else {
-            tr!(lang, "daemon-mutate-not-a-group", name = name)
+            tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-not-a-group",
+                name = name
+            )
         },
     }
 }
@@ -1884,7 +1937,7 @@ fn apply_set_group_order(cfg: &mut Config, order: &[String]) -> Result<Applied, 
     }
     cfg.groups.order = order.to_vec();
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-groups-reordered"),
+        summary: tr!(yerd_core::Language::En, "daemon-mutate-groups-reordered"),
     })
 }
 
@@ -1924,7 +1977,7 @@ fn apply_set_site_group(
             .insert(site_lc.clone(), canonical.clone());
         Ok(Applied {
             summary: tr!(
-                lang,
+                yerd_core::Language::En,
                 "daemon-mutate-site-grouped",
                 site = site_lc.as_str(),
                 group = canonical
@@ -1933,7 +1986,11 @@ fn apply_set_site_group(
     } else {
         cfg.groups.members.remove(&site_lc);
         Ok(Applied {
-            summary: tr!(lang, "daemon-mutate-site-ungrouped", site = site_lc),
+            summary: tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-site-ungrouped",
+                site = site_lc
+            ),
         })
     }
 }
@@ -1958,12 +2015,20 @@ fn apply_set_site_favourite(
     if favourite {
         cfg.favourites.sites.insert(site_lc.clone());
         Ok(Applied {
-            summary: tr!(lang, "daemon-mutate-site-starred", site = site_lc),
+            summary: tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-site-starred",
+                site = site_lc
+            ),
         })
     } else {
         cfg.favourites.sites.remove(&site_lc);
         Ok(Applied {
-            summary: tr!(lang, "daemon-mutate-site-unstarred", site = site_lc),
+            summary: tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-site-unstarred",
+                site = site_lc
+            ),
         })
     }
 }
@@ -2025,7 +2090,12 @@ fn apply_rename_group(cfg: &mut Config, from: &str, to: &str) -> Result<Applied,
         }
     }
     Ok(Applied {
-        summary: tr!(lang, "daemon-mutate-group-renamed", from = from, to = to),
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-group-renamed",
+            from = from,
+            to = to
+        ),
     })
 }
 

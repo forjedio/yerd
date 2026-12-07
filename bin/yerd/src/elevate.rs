@@ -671,20 +671,29 @@ mod unix_impl {
     /// binary. Deriving `yerdd` here (not from IPC) means a forged daemon can't
     /// point root's setcap at an arbitrary binary.
     pub(crate) fn sibling_binaries() -> Result<(PathBuf, PathBuf), ClientError> {
-        let exe = std::env::current_exe()
-            .map_err(|e| ClientError::Usage(format!("cannot resolve current exe: {e}")))?;
+        let exe = std::env::current_exe().map_err(|e| {
+            ClientError::Usage(crate::t!(
+                "cli-system-elevate-no-current-exe",
+                error = e.to_string()
+            ))
+        })?;
         let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
         let dir = exe
             .parent()
-            .ok_or_else(|| ClientError::Usage("current exe has no parent directory".to_owned()))?;
+            .ok_or_else(|| ClientError::Usage(crate::t!("cli-system-elevate-exe-no-parent")))?;
         Ok((dir.join("yerd-helper"), dir.join("yerdd")))
     }
 
     /// Require `path` to be owned by `uid` and not group/other-writable.
     fn require_user_owned(path: &Path, uid: u32) -> Result<(), ClientError> {
         use std::os::unix::fs::MetadataExt;
-        let md = std::fs::metadata(path)
-            .map_err(|e| ClientError::Usage(format!("cannot stat {}: {e}", path.display())))?;
+        let md = std::fs::metadata(path).map_err(|e| {
+            ClientError::Usage(crate::t!(
+                "cli-system-elevate-stat-failed",
+                path = path.display().to_string(),
+                error = e.to_string()
+            ))
+        })?;
         if md.uid() != uid {
             return Err(ClientError::Usage(crate::t!(
                 "cli-system-elevate-not-owned",
@@ -709,7 +718,13 @@ mod unix_impl {
             .env_clear()
             .args(inv.to_argv())
             .status()
-            .map_err(|e| ClientError::Usage(format!("cannot run {}: {e}", helper.display())))?;
+            .map_err(|e| {
+                ClientError::Usage(crate::t!(
+                    "cli-system-elevate-run-failed",
+                    path = helper.display().to_string(),
+                    error = e.to_string()
+                ))
+            })?;
         Ok(status.code())
     }
 

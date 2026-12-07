@@ -48,7 +48,7 @@ impl ClientError {
             Self::Ipc(e) => crate::t!("cli-error-ipc", cause = e.to_string()),
             Self::Platform(e) => crate::t!("cli-error-platform", cause = e.to_string()),
             Self::Usage(message) | Self::Refused(message) => message.clone(),
-            Self::Fingerprint(e) => e.to_string(),
+            Self::Fingerprint(_) => crate::t!("cli-error-fingerprint"),
         }
     }
 

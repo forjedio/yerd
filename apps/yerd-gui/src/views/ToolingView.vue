@@ -264,7 +264,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
       >
         <section data-testid="tooling-installed">
           <h2 :class="[SECTION_LABEL, 'mb-3 flex gap-2']">
-            <span>{{ $t("tooling.view.installed") }}</span>
+            <span>{{ $t("tooling.view.installedHeading") }}</span>
             <span data-testid="tooling-installed-count">{{ split.installed.length }}</span>
           </h2>
 

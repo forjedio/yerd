@@ -46,6 +46,10 @@ shows text to a user: the daemon, the CLI, the doctor and the Tauri bridge.
   `jobs.set_phase(..)` argument, which the GUI matches against its phase lists)
   and the PHP install `Downloading {file}: X MB / Y MB` progress line, which
   the GUI parses.
+- Column headers and status values of the CLI's tab-separated lists render
+  through `map.rs`'s `en!` macro (always English) so scripts can match them;
+  free text in those lists uses `t!`. Daemon log-only text (such as
+  `mutate::Applied.summary`) is built with `Language::En`.
 
 ## Tests / invariants
 

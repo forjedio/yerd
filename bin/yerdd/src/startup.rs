@@ -129,17 +129,18 @@ pub async fn bring_up(args: &ServeArgs) -> Result<Daemon, DaemonError> {
 /// Seeds `cfg.language` from the OS locale `tag` when it has never been set.
 /// Returns whether it changed, so the caller knows to persist the config.
 ///
-/// No tag, or the neutral `C`/`POSIX` locale, leaves the language unset so a
-/// later start (or a client) can still seed it from a real locale; the daemon
-/// renders English meanwhile.
+/// Only a locale naming a shipped language is saved. No tag, the neutral
+/// `C`/`POSIX` locale, or a language Yerd doesn't ship (such as `de_DE`)
+/// leaves it unset, so a later start can still seed it once the OS language
+/// changes or that language ships; the daemon renders English meanwhile.
 pub(crate) fn seed_language(cfg: &mut yerd_config::Config, tag: Option<&str>) -> bool {
     if cfg.language.is_some() {
         return false;
     }
-    let Some(tag) = tag.filter(|tag| !yerd_platform::pure::locale::is_neutral_locale(tag)) else {
+    let Some(language) = tag.and_then(yerd_core::Language::matching_locale_tag) else {
         return false;
     };
-    cfg.language = Some(yerd_core::Language::from_locale_tag(tag));
+    cfg.language = Some(language);
     true
 }
 
@@ -1692,7 +1693,8 @@ mod tests {
         for (existing, locale, expected, changed) in [
             (None, Some("fr_FR.UTF-8"), Some(Language::Fr), true),
             (None, Some("es_419"), Some(Language::Es), true),
-            (None, Some("de_DE"), Some(Language::En), true),
+            (None, Some("de_DE"), None, false),
+            (None, Some("pt_BR"), None, false),
             (None, Some("en_US.UTF-8"), Some(Language::En), true),
             (None, None, None, false),
             (None, Some("C"), None, false),

@@ -1212,7 +1212,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_yerd"))
             .args(["daemon", "install"])
-            .env("LC_ALL", "C")
+            .env("LC_ALL", "en_US.UTF-8")
             .env("HOME", home.path())
             .env("XDG_CONFIG_HOME", home.path().join(".config"))
             .output()

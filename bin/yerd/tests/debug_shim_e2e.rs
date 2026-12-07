@@ -55,7 +55,7 @@ mod tests {
         Command::new(program)
             .args(args)
             .env_clear()
-            .env("LC_ALL", "C")
+            .env("LC_ALL", "en_US.UTF-8")
             .env("HOME", home)
             .env("XDG_DATA_HOME", home.join(".local").join("share"))
             .env("XDG_CONFIG_HOME", home.join(".config"))

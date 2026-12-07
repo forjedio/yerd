@@ -2727,6 +2727,7 @@
       "updatedRust": "Rust mis à jour",
       "updated": "{name} mis à jour",
       "installed": "{name} installé",
+      "installedHeading": "Installés",
       "updateRustFailed": "Impossible de mettre à jour Rust",
       "installFailed": "Échec de l'installation de {name}",
       "revealFailed": "Impossible d'afficher {path}",

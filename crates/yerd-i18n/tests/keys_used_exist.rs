@@ -1,7 +1,7 @@
-//! Every literal message id passed to `tr!(lang, "...")` or `t!("...")` in the
-//! daemon, the CLI, the doctor and the desktop bridge exists in the English
-//! catalog. Uses a small hand-written scanner over the sources rather than a
-//! regex dependency.
+//! Every literal message id passed to `tr!(lang, "...")`, `t!("...")` or the
+//! CLI's English-only `en!("...")` in the daemon, the CLI, the doctor and the
+//! desktop bridge exists in the English catalog. Uses a small hand-written
+//! scanner over the sources rather than a regex dependency.
 
 #![allow(
     clippy::unwrap_used,
@@ -69,7 +69,7 @@ fn keys_in_source(source: &str) -> Vec<String> {
         .join("\n");
     let code = code.as_str();
     let mut keys = Vec::new();
-    for (macro_name, takes_lang) in [("tr!(", true), ("t!(", false)] {
+    for (macro_name, takes_lang) in [("tr!(", true), ("t!(", false), ("en!(", false)] {
         let mut from = 0;
         while let Some(at) = code[from..].find(macro_name) {
             let start = from + at;

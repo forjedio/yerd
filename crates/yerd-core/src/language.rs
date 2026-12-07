@@ -57,6 +57,14 @@ impl Language {
     /// English.
     #[must_use]
     pub fn from_locale_tag(tag: &str) -> Self {
+        Self::matching_locale_tag(tag).unwrap_or(Self::En)
+    }
+
+    /// The shipped language an OS locale tag names (`en`, `fr` or `es` as its
+    /// primary subtag, as in [`Self::from_locale_tag`]), or `None` for any
+    /// other language and for `C`, `POSIX` or an empty tag.
+    #[must_use]
+    pub fn matching_locale_tag(tag: &str) -> Option<Self> {
         let primary = tag
             .split(['-', '_', '.', '@'])
             .next()
@@ -64,9 +72,10 @@ impl Language {
             .trim()
             .to_ascii_lowercase();
         match primary.as_str() {
-            "fr" => Self::Fr,
-            "es" => Self::Es,
-            _ => Self::En,
+            "en" => Some(Self::En),
+            "fr" => Some(Self::Fr),
+            "es" => Some(Self::Es),
+            _ => None,
         }
     }
 }
@@ -112,6 +121,24 @@ mod tests {
             ("french", Language::En),
         ] {
             assert_eq!(Language::from_locale_tag(tag), expected, "{tag:?}");
+        }
+    }
+
+    #[test]
+    fn matching_locale_tag_cases() {
+        for (tag, expected) in [
+            ("fr_FR.UTF-8", Some(Language::Fr)),
+            ("es_419", Some(Language::Es)),
+            ("en_GB", Some(Language::En)),
+            ("EN-us", Some(Language::En)),
+            ("de_DE", None),
+            ("pt-BR", None),
+            ("C", None),
+            ("C.UTF-8", None),
+            ("POSIX", None),
+            ("", None),
+        ] {
+            assert_eq!(Language::matching_locale_tag(tag), expected, "{tag:?}");
         }
     }
 

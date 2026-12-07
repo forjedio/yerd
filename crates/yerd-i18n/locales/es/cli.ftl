@@ -11,6 +11,7 @@ cli-prompt-hint-default-no = s/N
 cli-error-daemon-not-running = el demonio no está en ejecución: inicia `yerdd` ({ $cause })
 cli-error-ipc = ipc: { $cause }
 cli-error-platform = plataforma: { $cause }
+cli-error-fingerprint = huella de la CA no válida: se esperan 64 caracteres hexadecimales en minúsculas
 
 ## Top-level dispatch (lib.rs, main.rs)
 
