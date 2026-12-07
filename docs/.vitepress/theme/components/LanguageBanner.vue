@@ -3,15 +3,15 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useData, useRoute, withBase } from 'vitepress'
 import { STRINGS } from '../i18n'
 
-// Offers French, Spanish or Dutch readers the page they are on in their language,
-// keyed on the browser's first language. It never redirects, renders nothing
-// on the server, and stays away once the reader picks a language or dismisses
-// it (the choice is kept in localStorage).
+// Offers French, Spanish, Dutch or German readers the page they are on in their
+// language, keyed on the browser's first language. It never redirects, renders
+// nothing on the server, and stays away once the reader picks a language or
+// dismisses it (the choice is kept in localStorage).
 const STORAGE_KEY = 'yerd.docs.lang-banner'
 
 const { frontmatter, localeIndex, page } = useData()
 const route = useRoute()
-const target = ref<'fr' | 'es' | 'nl' | null>(null)
+const target = ref<'fr' | 'es' | 'nl' | 'de' | null>(null)
 const hash = ref('')
 
 const strings = computed(() => (target.value ? STRINGS[target.value].banner : null))
@@ -46,7 +46,7 @@ function evaluate(): void {
   if (localeIndex.value !== 'root' || stored() !== null) return
   const lang = (navigator.languages?.[0] ?? navigator.language ?? '').toLowerCase().split('-')[0]
   const alternates: string[] = frontmatter.value.alternates ?? []
-  if ((lang === 'fr' || lang === 'es' || lang === 'nl') && alternates.includes(lang)) {
+  if ((lang === 'fr' || lang === 'es' || lang === 'nl' || lang === 'de') && alternates.includes(lang)) {
     target.value = lang
   }
 }

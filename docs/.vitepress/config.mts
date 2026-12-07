@@ -1,5 +1,6 @@
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import llmstxt from 'vitepress-plugin-llms'
+import { de, deSearch } from './locales/de'
 import { es, esSearch } from './locales/es'
 import { fr, frSearch } from './locales/fr'
 import { nl, nlSearch } from './locales/nl'
@@ -12,17 +13,18 @@ const SITE_DESCRIPTION =
 // The query string busts social-platform caches; bump it whenever the card changes.
 const OG_IMAGE = 'https://yerd.app/images/social-card.png?v=2'
 
-// The site's languages: English at the root, French, Spanish and Dutch under a
-// prefix that mirrors the English path (`/fr/guide/sites` for `/guide/sites`).
+// The site's languages: English at the root, French, Spanish, Dutch and German
+// under a prefix that mirrors the English path (`/fr/guide/sites` for `/guide/sites`).
 const LOCALES = [
   { key: 'root', prefix: '', hreflang: 'en' },
   { key: 'fr', prefix: 'fr/', hreflang: 'fr' },
   { key: 'es', prefix: 'es/', hreflang: 'es' },
   { key: 'nl', prefix: 'nl/', hreflang: 'nl' },
+  { key: 'de', prefix: 'de/', hreflang: 'de' },
 ]
 
 // Sitemap hreflang codes, keyed by each locale's `lang`.
-const HREFLANG: Record<string, string> = { 'en-US': 'en', fr: 'fr', es: 'es', nl: 'nl' }
+const HREFLANG: Record<string, string> = { 'en-US': 'en', fr: 'fr', es: 'es', nl: 'nl', de: 'de' }
 
 // Name of the "Compare" breadcrumb on the /vs/ pages, per locale.
 const COMPARE_CRUMB: Record<string, string> = {
@@ -30,6 +32,7 @@ const COMPARE_CRUMB: Record<string, string> = {
   fr: 'Comparer',
   es: 'Comparar',
   nl: 'Vergelijken',
+  de: 'Vergleich',
 }
 
 // Code-copy button title for the non-English locales (VitePress has one
@@ -38,6 +41,7 @@ const COPY_CODE_TITLE: Record<string, string> = {
   fr: 'Copier le code',
   es: 'Copiar código',
   nl: 'Code kopiëren',
+  de: 'Code kopieren',
 }
 
 // Splits a source path into its locale key and the path below the prefix.
@@ -104,13 +108,14 @@ export default withMermaid({
   description: SITE_DESCRIPTION,
   lang: 'en-US',
 
-  // English stays at the root; fr/es/nl pages live under docs/fr, docs/es and
-  // docs/nl.
+  // English stays at the root; fr/es/nl/de pages live under docs/fr, docs/es,
+  // docs/nl and docs/de.
   locales: {
     root: { label: 'English', lang: 'en-US' },
     fr,
     es,
     nl,
+    de,
   },
 
   // Canonical host for the generated sitemap and absolute URLs. VitePress
@@ -267,7 +272,7 @@ export default withMermaid({
     }
   },
 
-  // VitePress has one global code-copy title, so fr/es/nl fences swap it here.
+  // VitePress has one global code-copy title, so fr/es/nl/de fences swap it here.
   // This is the render behind both the static HTML and the page's client
   // chunk, so the title survives client-side navigation. withMermaid chains
   // this after its own plugin.
@@ -298,8 +303,8 @@ export default withMermaid({
         domain: 'https://yerd.app',
         title: SITE_TITLE,
         description: SITE_DESCRIPTION,
-        // The fr/es/nl pages would multiply llms-full.txt with duplicate content.
-        ignoreFiles: ['fr/**', 'es/**', 'nl/**'],
+        // The fr/es/nl/de pages would multiply llms-full.txt with duplicate content.
+        ignoreFiles: ['fr/**', 'es/**', 'nl/**', 'de/**'],
       }),
     ],
   },
@@ -511,6 +516,7 @@ export default withMermaid({
           fr: { translations: frSearch },
           es: { translations: esSearch },
           nl: { translations: nlSearch },
+          de: { translations: deSearch },
         },
       },
     },

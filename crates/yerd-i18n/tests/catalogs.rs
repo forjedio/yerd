@@ -1,7 +1,7 @@
 //! Completeness checks for the embedded Fluent catalogs: every file parses
-//! cleanly, no id is defined twice in a language, the translations (fr, es
-//! and nl) define exactly the en ids (per-command `help-*` ids excepted), and
-//! every id uses the same `$variables` in every language.
+//! cleanly, no id is defined twice in a language, the translations (fr, es,
+//! nl and de) define exactly the en ids (per-command `help-*` ids excepted),
+//! and every id uses the same `$variables` in every language.
 
 #![allow(
     clippy::unwrap_used,
@@ -122,7 +122,7 @@ fn every_catalog_parses_without_errors_or_duplicates() {
 #[test]
 fn fr_and_es_define_exactly_the_english_ids() {
     let en: BTreeSet<String> = checked(Language::En).into_keys().collect();
-    for lang in [Language::Fr, Language::Es, Language::Nl] {
+    for lang in [Language::Fr, Language::Es, Language::Nl, Language::De] {
         let other: BTreeSet<String> = checked(lang).into_keys().collect();
         let missing: Vec<_> = en.difference(&other).collect();
         let stale: Vec<_> = other.difference(&en).collect();
@@ -137,7 +137,7 @@ fn fr_and_es_define_exactly_the_english_ids() {
 #[test]
 fn every_id_uses_the_same_variables_in_every_language() {
     let en = checked(Language::En);
-    for lang in [Language::Fr, Language::Es, Language::Nl] {
+    for lang in [Language::Fr, Language::Es, Language::Nl, Language::De] {
         for (id, vars) in checked(lang) {
             if let Some(expected) = en.get(&id) {
                 assert_eq!(&vars, expected, "{}: {id}", lang.as_str());

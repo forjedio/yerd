@@ -4,9 +4,9 @@ applyTo: "crates/yerd-i18n/**/*.rs"
 
 # yerd-i18n — Rust-side translation catalogs
 
-Project Fluent catalogs (English, French, Spanish, Dutch) for every Rust
-surface that shows text to a user: the daemon, the CLI, the doctor and the Tauri
-bridge.
+Project Fluent catalogs (English, French, Spanish, Dutch, German) for every Rust
+surface that shows text to a user: the daemon, the CLI, the doctor and the
+Tauri bridge.
 
 **Layer:** strictly pure. Sync, no I/O, no async. Depends only on `yerd-core`
 (for `Language`) and the Fluent crates. Crate root carries
@@ -38,8 +38,10 @@ bridge.
   the key-usage test can find them. Enum-to-text goes through a `match` that
   returns literal keys. The CLI help walker is the only computed-key exception.
 - English text moves into the catalog verbatim. Every key added to `en` gets a
-  French (formal "vous"), a Spanish ("tú") and a Dutch (informal "je")
-  translation in the same change.
+  French (formal "vous"), a Spanish ("tú"), a Dutch (informal "je") and a
+  German (informal "du") translation in the same change.
+- French puts an ASCII space before `:`, `?` and `!`; German puts none and
+  quotes prose with „…“.
 - Ports, versions, PIDs and paths are passed as text; only counts that select a
   plural form are passed as numbers. Bundles never use Unicode isolation marks.
 - Job-log wire prefixes (`warning:`, `failed:`, `error: `, `{site}: `) never go
@@ -55,8 +57,8 @@ bridge.
 
 ## Tests / invariants
 
-- `tests/catalogs.rs` — every file parses with no duplicate ids; fr, es and
-  nl define exactly the en ids (per-command `help-*` ids excepted, those are
+- `tests/catalogs.rs` — every file parses with no duplicate ids; fr, es, nl and
+  de define exactly the en ids (per-command `help-*` ids excepted, those are
   checked against the clap tree by the CLI); every id uses the same
   `$variables` in every language.
 - `tests/keys_used_exist.rs` — every literal id used by the daemon, CLI, doctor
@@ -65,6 +67,6 @@ bridge.
 ## Review checklist
 
 - [ ] No I/O, env read or global mutable state added.
-- [ ] New keys exist in en, fr, es and nl with the same variables.
+- [ ] New keys exist in en, fr, es, nl and de with the same variables.
 - [ ] Call sites use literal keys; wire prefixes stay outside the catalogs.
 - [ ] `cargo test -p yerd-i18n` passes.

@@ -41,7 +41,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 | `mcp_enabled` | booléen            | Exposer les outils de Yerd aux agents IA locaux via MCP (`yerd mcp`). | `false`     |
 | `lan_enabled` | booléen            | Exposer les sites `.test` aux autres appareils du réseau local ([`yerd lan`](cli/lan)). | `false` |
 | `lan_setup_port` | entier (u16)    | Port du point d'accès de configuration des appareils distants du réseau local. | `7073` |
-| `language`  | chaîne               | Langue d'interface de la CLI et de l'application de bureau : `"en"`, `"fr"`, `"es"` ou `"nl"` ([`yerd language`](cli/language)). | initialisée depuis la locale de l'OS |
+| `language`  | chaîne               | Langue d'interface de la CLI et de l'application de bureau : `"en"`, `"fr"`, `"es"`, `"nl"` ou `"de"` ([`yerd language`](cli/language)). | initialisée depuis la locale de l'OS |
 | `ports`     | table                | Ports d'écoute HTTP / HTTPS.                                      | `80` / `443`   |
 | `php`       | table                | Valeurs PHP par défaut, réglages ini globaux, surcharges par version et réglages de pool. | voir ci-dessous |
 | `parked`    | table                | Chemins des répertoires parqués.                                  | vide           |
@@ -108,9 +108,9 @@ Le drapeau contrôle la *découverte* des outils, pas l'accès. Tout processus e
 
 ### `language` {#language}
 
-La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol) ou `"nl"` (néerlandais). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Général › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
+La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais) ou `"de"` (allemand). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Général › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
 
-La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, `nl*` le néerlandais, toute autre l'anglais. Cela inclut les utilisateurs existants qui mettent à jour depuis une version sans ce réglage : sur un OS en français, en espagnol ou en néerlandais, leur premier démarrage après la mise à jour passe Yerd dans cette langue. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
+La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, toute autre l'anglais. Cela inclut les utilisateurs existants qui mettent à jour depuis une version sans ce réglage : sur un OS en français, en espagnol, en néerlandais ou en allemand, leur premier démarrage après la mise à jour passe Yerd dans cette langue. Sur un OS en allemand, la clé restait absente dans les versions sans l'allemand : le premier démarrage après la mise à jour vers une version qui le propose l'initialise donc à `"de"`. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
 
 Le texte traduit sert uniquement à l'affichage. Les sorties lisibles par une machine (`--json`, les `code`s d'erreur, les noms d'outils MCP) et les lignes de journal restent en anglais, tout comme les messages qui viennent d'autres outils exécutés par Yerd.
 

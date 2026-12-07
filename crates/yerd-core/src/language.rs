@@ -25,13 +25,15 @@ pub enum Language {
     Es,
     /// Dutch.
     Nl,
+    /// German.
+    De,
 }
 
 impl Language {
     /// Every language, in display order.
-    pub const ALL: [Self; 4] = [Self::En, Self::Fr, Self::Es, Self::Nl];
+    pub const ALL: [Self; 5] = [Self::En, Self::Fr, Self::Es, Self::Nl, Self::De];
 
-    /// The wire and config spelling (`en`, `fr`, `es`, `nl`).
+    /// The wire and config spelling (`en`, `fr`, `es`, `nl`, `de`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -39,11 +41,12 @@ impl Language {
             Self::Fr => "fr",
             Self::Es => "es",
             Self::Nl => "nl",
+            Self::De => "de",
         }
     }
 
     /// The language's own name for itself (`English`, `Français`, `Español`,
-    /// `Nederlands`).
+    /// `Nederlands`, `Deutsch`).
     #[must_use]
     pub fn native_name(self) -> &'static str {
         match self {
@@ -51,22 +54,23 @@ impl Language {
             Self::Fr => "Français",
             Self::Es => "Español",
             Self::Nl => "Nederlands",
+            Self::De => "Deutsch",
         }
     }
 
     /// Maps an OS locale tag to a language.
     ///
     /// Only the primary subtag counts: everything from the first `-`, `_`, `.`
-    /// or `@` on is ignored, and case does not matter. `fr`, `es` and `nl` pick
-    /// their language; anything else, including `C`, `POSIX` and an empty tag, is
-    /// English.
+    /// or `@` on is ignored, and case does not matter. `fr`, `es`, `nl` and `de`
+    /// pick their language; anything else, including `C`, `POSIX` and an empty
+    /// tag, is English.
     #[must_use]
     pub fn from_locale_tag(tag: &str) -> Self {
         Self::matching_locale_tag(tag).unwrap_or(Self::En)
     }
 
-    /// The shipped language an OS locale tag names (`en`, `fr`, `es` or `nl`
-    /// as its primary subtag, as in [`Self::from_locale_tag`]), or `None` for any
+    /// The shipped language an OS locale tag names (`en`, `fr`, `es`, `nl` or
+    /// `de` as its primary subtag, as in [`Self::from_locale_tag`]), or `None` for any
     /// other language and for `C`, `POSIX` or an empty tag.
     #[must_use]
     pub fn matching_locale_tag(tag: &str) -> Option<Self> {
@@ -81,6 +85,7 @@ impl Language {
             "fr" => Some(Self::Fr),
             "es" => Some(Self::Es),
             "nl" => Some(Self::Nl),
+            "de" => Some(Self::De),
             _ => None,
         }
     }
@@ -95,6 +100,7 @@ impl FromStr for Language {
             "fr" => Ok(Self::Fr),
             "es" => Ok(Self::Es),
             "nl" => Ok(Self::Nl),
+            "de" => Ok(Self::De),
             _ => Err(CoreError::InvalidLanguage {
                 input: s.to_owned(),
             }),
@@ -122,7 +128,11 @@ mod tests {
             ("NL", Language::Nl),
             ("en_GB", Language::En),
             ("en-US", Language::En),
-            ("de_DE", Language::En),
+            ("de_DE", Language::De),
+            ("de-AT", Language::De),
+            ("de_CH.UTF-8", Language::De),
+            ("DE", Language::De),
+            ("it_IT", Language::En),
             ("C", Language::En),
             ("C.UTF-8", Language::En),
             ("POSIX", Language::En),
@@ -142,7 +152,7 @@ mod tests {
             ("nl_NL", Some(Language::Nl)),
             ("en_GB", Some(Language::En)),
             ("EN-us", Some(Language::En)),
-            ("de_DE", None),
+            ("de_DE", Some(Language::De)),
             ("pt-BR", None),
             ("C", None),
             ("C.UTF-8", None),
@@ -160,6 +170,7 @@ mod tests {
             (Language::Fr, "fr", "Français"),
             (Language::Es, "es", "Español"),
             (Language::Nl, "nl", "Nederlands"),
+            (Language::De, "de", "Deutsch"),
         ] {
             assert_eq!(lang.as_str(), code);
             assert_eq!(lang.native_name(), name);
@@ -167,14 +178,20 @@ mod tests {
         }
         assert_eq!(
             Language::ALL,
-            [Language::En, Language::Fr, Language::Es, Language::Nl]
+            [
+                Language::En,
+                Language::Fr,
+                Language::Es,
+                Language::Nl,
+                Language::De
+            ]
         );
         assert_eq!(Language::default(), Language::En);
     }
 
     #[test]
     fn from_str_rejects_unknown_codes() {
-        for input in ["", "de", "EN", "fr_FR", "english"] {
+        for input in ["", "it", "DE", "EN", "fr_FR", "english"] {
             assert!(input.parse::<Language>().is_err(), "{input:?}");
         }
     }

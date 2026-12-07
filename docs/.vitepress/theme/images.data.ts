@@ -6,6 +6,7 @@ export interface ImageVariants {
   fr: string[]
   es: string[]
   nl: string[]
+  de: string[]
 }
 
 declare const data: ImageVariants
@@ -19,6 +20,7 @@ export default defineLoader({
     '../../public/images/fr/*.png',
     '../../public/images/es/*.png',
     '../../public/images/nl/*.png',
+    '../../public/images/de/*.png',
   ],
   load(files: string[]): ImageVariants {
     const names = (locale: string): string[] =>
@@ -26,6 +28,6 @@ export default defineLoader({
         .filter((f) => basename(dirname(f)) === locale)
         .map((f) => basename(f))
         .sort()
-    return { fr: names('fr'), es: names('es'), nl: names('nl') }
+    return { fr: names('fr'), es: names('es'), nl: names('nl'), de: names('de') }
   },
 })

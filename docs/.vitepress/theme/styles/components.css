@@ -307,7 +307,7 @@ html:not(.dark) .themed-img--dark {
 
 /* ---- Language menus ----
  * English-only pages (the developer docs) have no translation, and
- * the built-in menu would link them to a 404 under /fr/ or /es/, so hide it.
+ * the built-in menu would link them to a 404 under /fr/, /es/, /nl/ or /de/, so hide it.
  */
 .Layout.y-untranslated .VPNavBarTranslations,
 .Layout.y-untranslated .VPNavScreenTranslations,
@@ -322,4 +322,8 @@ html:not(.dark) .themed-img--dark {
 
 :lang(nl) {
   --vp-code-copy-copied-text-content: 'Gekopieerd';
+}
+
+:lang(de) {
+  --vp-code-copy-copied-text-content: 'Kopiert';
 }

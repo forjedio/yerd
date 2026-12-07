@@ -8785,7 +8785,13 @@ Subject: Captured\r\n\r\nhi\r\n";
             Some(Language::En)
         );
 
-        for language in [Language::Fr, Language::Es, Language::Nl, Language::En] {
+        for language in [
+            Language::Fr,
+            Language::Es,
+            Language::Nl,
+            Language::De,
+            Language::En,
+        ] {
             assert_eq!(
                 dispatch(Request::SetLanguage { language }, &state).await,
                 Response::Ok

@@ -107,6 +107,7 @@ describe("WelcomeView language picker", () => {
       "Français",
       "Español",
       "Nederlands",
+      "Deutsch",
     ]);
   });
 

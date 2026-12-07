@@ -1,0 +1,42 @@
+# Rechteerhöhung {#elevation}
+
+`elevate` und `unelevate` führen eine einmalige Einrichtung von Rechten auf Systemebene durch und müssen mit `sudo` ausgeführt werden. Anders als jeder andere Befehl entsprechen sie **keiner** einzelnen IPC-Anfrage: Die CLI holt schreibgeschützte Angaben von deinem laufenden Daemon und startet dann für jede privilegierte Operation den geprüften `yerd-helper`. (Der Versuch, sie über IPC zu leiten, ist ein ausdrücklicher Bedienfehler.)
+
+| Befehl | Beschreibung |
+| --- | --- |
+| `sudo yerd elevate [TARGET]` | yerd Rechte auf Systemebene gewähren. Ohne Ziel = alles gewähren. |
+| `sudo yerd unelevate [TARGET]` | Rückgängig machen, was `elevate` eingerichtet hat. Ohne Ziel = alles zurücknehmen. |
+
+## Ziele {#targets}
+
+| Ziel | Beschreibung |
+| --- | --- |
+| `trust` | Der lokalen CA im Zertifikatsspeicher des Systems vertrauen. |
+| `resolver` | `*.<tld>`-Anfragen an den DNS-Responder von yerd leiten. |
+| `ports` | Dem Daemon erlauben, die privilegierten Ports 80/443 zu binden. |
+| `lan` | 80/443 von **anderen Geräten** im LAN erreichen (siehe [LAN-Freigabe](./lan)). |
+
+```sh
+sudo yerd elevate            # grant all three, in order: trust -> resolver -> ports
+sudo yerd elevate trust      # just trust the local CA
+sudo yerd elevate resolver   # just route *.test to the yerd DNS responder
+sudo yerd elevate ports      # just allow binding 80/443
+sudo yerd elevate lan        # allow LAN devices to reach 80/443 (after `yerd lan enable`)
+sudo yerd unelevate          # revert everything
+sudo yerd unelevate trust    # just untrust the CA
+sudo yerd unelevate lan      # remove the LAN port forwarder (macOS)
+```
+
+Ohne Ziel wenden `elevate`/`unelevate` **nur** die drei Kernziele in der Reihenfolge `trust -> resolver -> ports` an. `lan` ist getrennt und optional: Es gehört **nicht** zum „alles“ ohne Ziel, und du führst es erst nach `yerd lan enable` aus, sodass `unelevate` ohne Ziel die LAN-Umleitung nicht entfernt. Ein vollständiges [`yerd uninstall`](./uninstall) baut zusätzlich auch die LAN-Portweiterleitung ab, sodass nach einer kompletten Deinstallation nichts zurückbleibt.
+
+::: warning Unterschiede zwischen Plattformen
+- **Linux:** `ports` ist eine einmalige `setcap cap_net_bind_service`-Berechtigung für `yerdd`. Starte den Daemon danach neu, damit 80/443 wirksam werden. Es gibt keine saubere Umkehroperation, daher gibt `unelevate ports` nur den manuellen `setcap -r`-Befehl aus, statt ihn auszuführen. Paket-Upgrades setzen `setcap` zurück, führe danach also `elevate ports` erneut aus. `lan` nutzt dieselbe `setcap`-Berechtigung (ein Wildcard-Bind braucht dieselbe Capability), daher ist `elevate lan` unter Linux gleichbedeutend mit `elevate ports`.
+- **macOS:** `ports` installiert zwei LaunchDaemons im Besitz von root (`dev.yerd.ports.http` / `dev.yerd.ports.https`), sodass launchd auf `127.0.0.1:80`/`443` lauscht und das Relay `yerd-forward` als dein Benutzer startet, das 80 an den HTTP-Port ohne Root-Rechte des Daemons und 443 an seinen HTTPS-Port weiterreicht. Es wirkt sofort (ohne Daemon-Neustart), übersteht Neustarts, und `unelevate ports` entfernt es. Führe es über `sudo` aus deinem eigenen Konto aus, nicht aus einer root-Anmeldung. Danach prüft es, ob Port 80 Yerd erreicht, und fordert dich andernfalls auf, jeden anderen Webserver (Apache, nginx, Valet) zu stoppen und es erneut auszuführen. `lan` installiert ein **separates** Paar (`dev.yerd.lan.ports.http` / `dev.yerd.lan.ports.https`) auf `0.0.0.0:80`/`443`, damit andere Geräte 80/443 erreichen; es setzt `ports` für den Zugriff auf dem eigenen Rechner voraus, und `unelevate lan` entfernt nur das LAN-Paar.
+- **Upgrade unter macOS:** Ältere Versionen nutzten eine `pf`-Umleitung. Jedes `elevate`/`unelevate` von `ports` oder `lan` unter macOS entfernt zuerst diesen alten pf-Zustand (für die Loopback- und die LAN-Umleitung), führe also nach dem Upgrade einmal `sudo yerd elevate ports` aus, dazu `sudo yerd elevate lan`, wenn du LAN-Zugriff genutzt hast. Entfernt ein Lauf eine alte Umleitung, die er nicht ersetzt (zum Beispiel entfernt `elevate lan` die alte Loopback-Umleitung), sagt dir die CLI, welcher Befehl sie wiederherstellt. Details und Befehle zum manuellen Entfernen findest du unter [Rechteerhöhung und Berechtigungen](../../guide/elevation#ports).
+
+Auf einem Host, auf dem ein Ziel nicht unterstützt wird (zum Beispiel `resolver` ohne systemd-resolved oder NetworkManager), wird dieser Schritt **übersprungen**, nicht als fehlgeschlagen gewertet, und es werden Hinweise ausgegeben. Die Unterstützung für NetworkManager erfordert `dnsmasq` und `nmcli`.
+:::
+
+`sudo yerd uninstall` nimmt alle drei zurück (es führt dasselbe `unelevate` aus), wenn yerd vollständig entfernt wird; siehe [Deinstallation](./uninstall). Beim Entfernen einer CA aus dem Zertifikatsspeicher bestätigt `yerd-helper` zuerst, dass das gefundene Zertifikat Yerds eigenes ist (Subject CN `Yerd Local CA`), und verweigert sonst, sodass ein falscher Fingerabdruck keine fremde vertrauenswürdige Root-CA löschen kann.
+
+Die [Anleitung zu Rechteerhöhung und Berechtigungen](../../guide/elevation) erklärt das Sicherheitsmodell und die Grenze von `yerd-helper` im Detail.

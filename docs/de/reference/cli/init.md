@@ -1,0 +1,138 @@
+# Init {#init}
+
+`yerd init` wendet die [`.yerd.toml`](../project-file) des aktuellen
+Verzeichnisses an oder erstellt eine mit einem kurzen Assistenten und wendet sie
+dann an. Die [Anleitung zur Projektdatei](../../guide/project-file) beschreibt
+den Ablauf; diese Seite ist die Befehlsreferenz.
+
+## Befehle {#commands}
+
+| Befehl | Beschreibung | Beispiel |
+| --- | --- | --- |
+| `yerd init` | `./.yerd.toml` anwenden oder, wenn es keine gibt, den Assistenten zum Erstellen ausführen. | `cd ~/code/shop && yerd init` |
+
+```sh
+# A teammate's clone: the file is committed, so this just applies it
+git clone git@github.com:acme/shop.git && cd shop
+yerd init
+
+# Run it again at any time; anything already in place is "unchanged"
+yerd init
+
+# In CI or a script: apply and get one JSON object back
+yerd --json init
+```
+
+## `yerd init` {#yerd-init}
+
+Nimmt keine Argumente; arbeitet immer im aktuellen Verzeichnis. Der Daemon
+liest, schreibt und wendet die Datei an, sodass das Ergebnis dasselbe ist wie
+beim Anwenden aus der Desktop-App.
+
+### Mit einer `.yerd.toml` {#with-a-yerd-toml}
+
+Gibt `<path> wird angewendet` aus und dann eine Zeile pro Element, während der
+Daemon es anwendet:
+
+| Präfix | Bedeutung |
+| --- | --- |
+| `angewendet:` | Das Element wurde an die Datei angepasst (einschließlich `<name> verknüpft`). |
+| `installiert:` | Eine fehlende PHP-Version, ein fehlendes Node-Release oder eine fehlende Dienst-Engine wurde installiert. |
+| `gestartet:` | Ein installierter Dienst wurde gestartet. |
+| `unverändert:` | Das Element passte bereits. |
+| `warning:` | Das Element wurde nicht angetastet, zum Beispiel eine Domain, die eine andere Site ausliefert (`...; übersprungen`), ein Dienst, der in einer anderen Version installiert ist, oder eine fehlende Erweiterung. Der Befehl ist trotzdem erfolgreich. |
+| `failed:` | Das Element konnte nicht angewendet werden, zum Beispiel wegen eines fehlgeschlagenen Downloads. Andere Elemente laufen trotzdem. |
+
+Die letzte Zeile ist eine Zusammenfassung wie
+`fertig: 3 angewendet, 5 unverändert, 1 Warnung(en), 0 fehlgeschlagen`. Jedes
+`failed:`-Element beendet den Lauf mit
+`yerd: N Element(e) konnten nicht angewendet werden` und Exit-Code `1`. Viele
+Zeilen enthalten den Befehl, der das Problem behebt, etwa
+`yerd install php 8.1 --legacy`, `yerd service change-version mysql <version>`,
+`yerd xdebug on 8.4` oder `yerd php ext add 8.4 <path-to.so>`.
+
+Eine `.yerd.toml`, die ungültig, ein Symlink oder größer als 64 KiB ist, wird
+abgelehnt, bevor irgendetwas angewendet wird, mit Angabe des Grundes
+(Exit-Code `1`).
+
+### Ohne `.yerd.toml` {#without-a-yerd-toml}
+
+Führt einen Assistenten im Terminal aus. Jede Frage zeigt ihren Standardwert in
+Klammern; drücke Enter, um ihn zu übernehmen. Die Standardwerte stammen von der
+Site, die den Ordner bereits ausliefert, oder bei einer neuen Site vom
+Ordnernamen und deiner Standard-PHP-Version.
+
+| Frage | Akzeptiert |
+| --- | --- |
+| `Site-Name` | Einen Site-Namen; er wird wie der Name eines geparkten Ordners normalisiert. |
+| `PHP-Version` | `major.minor`, etwa `8.4`. |
+| `Über HTTPS ausliefern?` | `j` oder `n`. |
+| ``Node-Version (leer = nicht verwaltet, `none` entfernt sie)`` | Einen Node-Selektor wie `22` oder `lts/*`. Leer behält den Standard; `none` lässt Node unverwaltet. |
+| `Dienste (kommagetrennte Liste von engine[@version], z. B. mysql@8.4, redis)` | Engines mit optionalem Versionspräfix; ohne Version gilt jede (`*`). |
+| `Zusätzliche Domains ohne TLD (kommagetrennte Liste, z. B. admin.acme, *.acme)` | Domains, Subdomains und Wildcards ohne `.test`; eine Antwort, die auf deine TLD endet, wird erneut abgefragt. |
+| `Benötigte PHP-Erweiterungen (kommagetrennte Liste, z. B. redis, imagick)` | Modulnamen. |
+
+Bei jeder Liste entfernt `none` den vorausgefüllten Wert. Eine ungültige
+Antwort gibt den Grund aus und fragt erneut. Hat der Ordner eine `.nvmrc` oder
+`.node-version`, weist ein Hinweis vor der Node-Frage darauf hin, dass sie
+Vorrang vor einer hier gesetzten Version hat. Die vorhandenen Antwort-Header
+und Pfad-Proxy-Regeln der Site werden ohne Nachfrage übernommen.
+
+Der Assistent gibt dann die Datei aus und fragt
+`.yerd.toml schreiben und anwenden? [J/n]`. Bei Ja wird die Datei geschrieben
+und wie oben angewendet. Bei Nein wird `Nichts geschrieben.` ausgegeben und der
+Befehl endet mit `1`.
+
+Der Assistent braucht ein interaktives Terminal. Ist stdin kein Terminal oder
+wird `--json` verwendet, gibt `yerd init` in einem Ordner ohne `.yerd.toml`
+``yerd: hier gibt es keine .yerd.toml - führe `yerd init` in einem Terminal aus, um eine zu erstellen``
+auf stderr aus und endet mit `2` (mit `--json` wird zusätzlich das unten
+gezeigte Fehlerobjekt auf stdout ausgegeben). Ein vorzeitiges Ende der Eingabe
+(Ctrl-D) bricht ab, ohne etwas zu schreiben.
+
+### JSON-Ausgabe {#json-output}
+
+`yerd --json init` (nur mit vorhandener Datei) gibt während des Laufs nichts aus
+und dann ein Objekt, wenn der Job endet:
+
+```json
+{
+  "state": "succeeded",
+  "log": [
+    "unchanged: site shop",
+    "unchanged: PHP 8.4",
+    "done: 0 applied, 2 unchanged, 0 warning(s), 0 failed"
+  ],
+  "error": null
+}
+```
+
+`state` ist `succeeded`, `failed` oder `cancelled`; `error` ist die
+Fehlermeldung des Jobs oder `null`. Jeder andere Fehler gibt ebenfalls genau ein
+Objekt aus, mit `state` `failed`, dem Grund in `error` und in `log` allen vor
+dem Fehler empfangenen Zeilen (leer, wenn das Anwenden nie begonnen hat), und
+endet dann mit dem unten genannten Code. Das betrifft das Lesen der Datei (eine
+ungültige `.yerd.toml` oder einen Ordner, der nicht existiert), einen nicht
+laufenden Daemon oder eine abgebrochene Verbindung, keine `.yerd.toml` im
+Ordner sowie einen Daemon, der das Anwenden nicht starten oder verfolgen will.
+Derselbe Grund wird außerdem als `yerd: <reason>` auf stderr ausgegeben.
+
+```json
+{ "state": "failed", "log": [], "error": "<reason>" }
+```
+
+### Exit-Codes {#exit-codes}
+
+| Code | Bedeutung |
+| --- | --- |
+| `0` | Die Datei wurde angewendet (Warnungen eingeschlossen). |
+| `1` | Ein Element ist fehlgeschlagen, der Job wurde abgebrochen, der Daemon hat die Datei abgelehnt (einschließlich einer ungültigen `.yerd.toml`), oder der Assistent wurde abgelehnt oder abgebrochen. |
+| `2` | Keine `.yerd.toml` und kein Terminal für den Assistenten (oder `--json`). |
+| `69` | Der Daemon läuft nicht. |
+| `74` | Ein anderer Transport- oder I/O-Fehler. |
+
+## Siehe auch {#see-also}
+
+- [Anleitung zur Projektdatei](../../guide/project-file) – Ablauf, Synchronisierung durch Zurückschreiben und Einschränkungen.
+- [`.yerd.toml`-Referenz](../project-file) – jeder Schlüssel und jede Regel.
+- [Sites](./sites) – `yerd link` und Verwandte.

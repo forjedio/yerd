@@ -130,7 +130,7 @@ pub async fn bring_up(args: &ServeArgs) -> Result<Daemon, DaemonError> {
 /// Returns whether it changed, so the caller knows to persist the config.
 ///
 /// Only a locale naming a shipped language is saved. No tag, the neutral
-/// `C`/`POSIX` locale, or a language Yerd doesn't ship (such as `de_DE`)
+/// `C`/`POSIX` locale, or a language Yerd doesn't ship (such as `pt_BR`)
 /// leaves it unset, so a later start can still seed it once the OS language
 /// changes or that language ships; the daemon renders English meanwhile.
 pub(crate) fn seed_language(cfg: &mut yerd_config::Config, tag: Option<&str>) -> bool {
@@ -1694,7 +1694,7 @@ mod tests {
             (None, Some("fr_FR.UTF-8"), Some(Language::Fr), true),
             (None, Some("es_419"), Some(Language::Es), true),
             (None, Some("nl_NL.UTF-8"), Some(Language::Nl), true),
-            (None, Some("de_DE"), None, false),
+            (None, Some("de_DE"), Some(Language::De), true),
             (None, Some("pt_BR"), None, false),
             (None, Some("en_US.UTF-8"), Some(Language::En), true),
             (None, None, None, false),

@@ -195,6 +195,7 @@ mod tests {
             (Some(Language::Es), Some("fr_FR.UTF-8"), Language::Es),
             (None, Some("nl_NL.UTF-8"), Language::Nl),
             (None, Some("fr_FR.UTF-8"), Language::Fr),
+            (None, Some("de_CH.UTF-8"), Language::De),
             (None, Some("C"), Language::En),
             (None, None, Language::En),
         ] {

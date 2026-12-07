@@ -106,5 +106,20 @@ fn init_and_processes_render_in_french_spanish_and_dutch() {
         ".yerd.toml definieert 2 opdrachten die Yerd voor deze site onder jouw gebruiker uitvoert:"
     );
     assert_eq!(yerd::processes_cmd::format_logs(&[]), "geen loguitvoer");
+
+    yerd::i18n::init(Language::De);
+    let mut p = Recorder::default();
+    confirm_processes(&mut p, &draft, true).unwrap();
+    assert_eq!(
+        p.said[0],
+        ".yerd.toml definiert 1 Befehl, den Yerd für diese Site unter deinem Benutzer ausführt:"
+    );
+    assert!(p
+        .said
+        .contains(&"  vite (daemon, on_request, in dem Site-Stammverzeichnis)".to_owned()));
+    assert_eq!(
+        yerd::processes_cmd::format_site_processes(&[], None),
+        "keine Prozesse konfiguriert"
+    );
     yerd::i18n::init(Language::En);
 }

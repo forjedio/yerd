@@ -47,6 +47,17 @@ fn language_messages_follow_the_cell_and_the_new_language() {
         down.user_message(),
         "daemon draait niet: start `yerdd` (/tmp/yerd.sock: refused)"
     );
+    yerd::i18n::init(Language::De);
+    assert_eq!(yerd::i18n::lang(), Language::De);
+    assert_eq!(yerd::language_current_message(), "Sprache: Deutsch (de)");
+    assert_eq!(
+        yerd::language_set_message(Language::De),
+        "Sprache auf Deutsch (de) gesetzt."
+    );
+    assert_eq!(
+        down.user_message(),
+        "Daemon läuft nicht: starte `yerdd` (/tmp/yerd.sock: refused)"
+    );
     yerd::i18n::init(Language::En);
     assert_eq!(yerd::language_current_message(), "Language: English (en)");
     assert_eq!(down.user_message(), down.to_string());

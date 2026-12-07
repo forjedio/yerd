@@ -88,7 +88,7 @@ pub fn may_show_help(args: &[OsString]) -> bool {
 
 /// Whether `answer` to a yes/no prompt means yes in `lang`. English `y` and
 /// `yes` are always accepted; French adds `o`/`oui`, Spanish `s`/`sí`/`si`,
-/// Dutch `j`/`ja`.
+/// Dutch and German `j`/`ja`.
 /// Case and surrounding whitespace are ignored.
 #[must_use]
 pub fn is_affirmative(lang: Language, answer: &str) -> bool {
@@ -97,21 +97,21 @@ pub fn is_affirmative(lang: Language, answer: &str) -> bool {
         Language::En => &[],
         Language::Fr => &["o", "oui"],
         Language::Es => &["s", "sí", "si"],
-        Language::Nl => &["j", "ja"],
+        Language::Nl | Language::De => &["j", "ja"],
     };
     matches!(answer.as_str(), "y" | "yes") || localised.contains(&answer.as_str())
 }
 
 /// Whether `answer` to a yes/no prompt means no in `lang`. English `n` and
-/// `no` are always accepted; French adds `non`, Dutch `nee`. Spanish `n`/`no`
-/// match English.
+/// `no` are always accepted; French adds `non`, Dutch `nee`, German `nein`.
+/// Spanish `n`/`no` match English.
 #[must_use]
 pub fn is_negative(lang: Language, answer: &str) -> bool {
     let answer = answer.trim().to_lowercase();
     matches!(answer.as_str(), "n" | "no")
         || matches!(
             (lang, answer.as_str()),
-            (Language::Fr, "non") | (Language::Nl, "nee")
+            (Language::Fr, "non") | (Language::Nl, "nee") | (Language::De, "nein")
         )
 }
 
@@ -276,8 +276,8 @@ fn help_template(cmd: &clap::Command, lang: Language) -> String {
 
 /// Every `help-*` key the command tree implies, with its English text: one
 /// per visible command's `about` and `long_about` and per visible argument's
-/// `help` and `long_help`. French, Spanish and Dutch must carry exactly
-/// this set.
+/// `help` and `long_help`. French, Spanish, Dutch and German must carry
+/// exactly this set.
 #[must_use]
 pub fn expected_help_keys(cmd: &clap::Command) -> Vec<(String, String)> {
     let mut keys = Vec::new();
@@ -336,7 +336,8 @@ mod tests {
             (None, Some("fr_FR.UTF-8"), Some(Language::Fr)),
             (None, Some("es_419"), Some(Language::Es)),
             (None, Some("nl_BE"), Some(Language::Nl)),
-            (None, Some("de_DE"), Some(Language::En)),
+            (None, Some("de_DE"), Some(Language::De)),
+            (None, Some("pt_BR"), Some(Language::En)),
             (None, Some("C"), None),
             (None, Some("POSIX"), None),
             (None, None, None),
@@ -421,6 +422,12 @@ mod tests {
             (Language::Nl, "nee", false, true),
             (Language::Nl, "n", false, true),
             (Language::Nl, "oui", false, false),
+            (Language::De, "j", true, false),
+            (Language::De, "Ja", true, false),
+            (Language::De, "y", true, false),
+            (Language::De, "nein", false, true),
+            (Language::De, "n", false, true),
+            (Language::De, "oui", false, false),
         ] {
             assert_eq!(is_affirmative(lang, answer), yes, "{lang:?} {answer:?}");
             assert_eq!(is_negative(lang, answer), no, "{lang:?} {answer:?}");
@@ -444,7 +451,7 @@ mod tests {
         let expected_ids: BTreeSet<String> = expected.iter().map(|(k, _)| k.clone()).collect();
         assert_eq!(expected_ids.len(), expected.len(), "duplicate help keys");
         assert!(catalog_help_ids(Language::En).is_empty());
-        for lang in [Language::Fr, Language::Es, Language::Nl] {
+        for lang in [Language::Fr, Language::Es, Language::Nl, Language::De] {
             let have = catalog_help_ids(lang);
             let missing: Vec<String> = expected
                 .iter()
@@ -493,6 +500,31 @@ mod tests {
             .map(|c| c.render_long_help().to_string())
             .unwrap_or_default();
         let long = yerd_i18n::tr(Language::Fr, "help-update-long", &[]);
+        assert!(long.contains("\n\n"), "{long:?}");
+        assert!(update.contains(&long), "{update}");
+    }
+
+    #[test]
+    fn german_help_translates_about_args_and_headings() {
+        let mut cmd = localize_command(crate::cli::Cli::command(), Language::De);
+        let root = cmd.render_help().to_string();
+        assert!(
+            root.starts_with(&yerd_i18n::tr(Language::De, "help-yerd", &[])),
+            "{root}"
+        );
+        assert!(
+            root.contains(&yerd_i18n::tr(Language::De, "help-sites", &[])),
+            "{root}"
+        );
+        assert!(root.contains("Verwendung: yerd"), "{root}");
+        assert!(root.contains("\nBefehle:\n"), "{root}");
+        assert!(root.contains("\nOptionen:\n"), "{root}");
+        assert!(!root.contains("Usage:"), "{root}");
+        let update = cmd
+            .find_subcommand_mut("update")
+            .map(|c| c.render_long_help().to_string())
+            .unwrap_or_default();
+        let long = yerd_i18n::tr(Language::De, "help-update-long", &[]);
         assert!(long.contains("\n\n"), "{long:?}");
         assert!(update.contains(&long), "{update}");
     }

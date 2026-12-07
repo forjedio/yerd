@@ -140,6 +140,7 @@ fn language_serialises_as_lowercase_code() {
         (Language::Fr, r#""fr""#),
         (Language::Es, r#""es""#),
         (Language::Nl, r#""nl""#),
+        (Language::De, r#""de""#),
     ] {
         assert_eq!(serde_json::to_string(&language).unwrap(), expected);
         assert_eq!(

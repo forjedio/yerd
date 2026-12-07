@@ -9,7 +9,7 @@ the desktop app (windows, tray and menus) and the daemon's own messages.
 | Command | Description |
 | --- | --- |
 | `yerd language` | Print the current language. Works with the daemon stopped. |
-| `yerd language <en\|fr\|es\|nl>` | Switch to English, French, Spanish or Dutch. Needs the daemon running. |
+| `yerd language <en\|fr\|es\|nl\|de>` | Switch to English, French, Spanish, Dutch or German. Needs the daemon running. |
 
 Both accept `--json`, which prints `{"language":"fr"}`.
 
@@ -20,6 +20,7 @@ yerd language          # Language: English (en)
 yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
 yerd language nl       # Taal ingesteld op Nederlands (nl).
+yerd language de       # Sprache auf Deutsch (de) gesetzt.
 ```
 
 The confirmation is printed in the new language. The desktop app follows within
@@ -29,14 +30,18 @@ a few seconds; the next `yerd` command uses the new language straight away.
 
 - **After the daemon's first start:** the `language` saved in `yerd.toml`.
 - **Before that:** the OS locale. A `fr*` locale picks French, `es*` picks
-  Spanish, `nl*` picks Dutch, anything else English. The daemon seeds the setting from the same
-  locale on its first start and saves it, but only when the locale is English,
-  French, Spanish or Dutch: on any other locale it stays unset, so Yerd picks the
+  Spanish, `nl*` picks Dutch, `de*` picks German, anything else English. The
+  daemon seeds the setting from the same locale on its first start and saves
+  it, but only when the locale is English, French, Spanish, Dutch or German: on
+  any other locale it stays unset, so Yerd picks the
   language up later if you switch the OS to one it ships. On macOS a neutral
   `LANG=C` or `LC_ALL=C` in your shell falls through to the system language.
 - **Upgrading from a release without the setting:** the first start after the
-  upgrade counts as a first start, so on a French, Spanish or Dutch OS Yerd
-  switches to that language. Run `yerd language en` to switch back.
+  upgrade counts as a first start, so on a French, Spanish, Dutch or German OS
+  Yerd switches to that language. The same goes for a German OS whose language
+  was never set because German had not shipped yet: the first start after
+  upgrading to a release with German switches Yerd to German. Run
+  `yerd language en` to switch back.
 - **Elevated commands** (`sudo yerd …`, `pkexec yerd …`) read the invoking
   user's setting, not root's.
 

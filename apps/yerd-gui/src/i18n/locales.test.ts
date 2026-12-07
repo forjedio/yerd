@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import de from "./locales/de.json";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
 import fr from "./locales/fr.json";
@@ -31,6 +32,7 @@ const others = {
   fr: flatten(fr as Tree),
   es: flatten(es as Tree),
   nl: flatten(nl as Tree),
+  de: flatten(de as Tree),
 };
 
 describe("GUI catalogs", () => {

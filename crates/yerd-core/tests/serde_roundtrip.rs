@@ -117,7 +117,11 @@ fn language_round_trips_through_json_and_toml() {
         let toml_text = toml::to_string(&shape).unwrap();
         assert_eq!(toml::from_str::<Shape>(&toml_text).unwrap(), shape);
     }
-    assert!(serde_json::from_str::<Language>(r#""de""#).is_err());
+    assert_eq!(
+        serde_json::from_str::<Language>(r#""de""#).unwrap(),
+        Language::De
+    );
+    assert!(serde_json::from_str::<Language>(r#""it""#).is_err());
 }
 
 #[test]

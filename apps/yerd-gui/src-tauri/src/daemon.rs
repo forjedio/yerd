@@ -677,6 +677,7 @@ mod tests {
                 "Error al iniciar: boom",
             ),
             (Language::Nl, "oudere versie van Yerd", "Startfout: boom"),
+            (Language::De, "älteren Yerd-Version", "Startfehler: boom"),
         ];
         for (lang, skew, start) in cases {
             let hints = compute_hints(
