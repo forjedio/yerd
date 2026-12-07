@@ -170,3 +170,8 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # Reports fr/es drift (pages, code blocks, images, links, anchors)
+      # without failing the job.
+      - name: Check translations (warn only)
+        run: npm run check:i18n -- --warn

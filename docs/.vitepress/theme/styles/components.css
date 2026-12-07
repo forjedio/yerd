@@ -240,3 +240,18 @@ html:not(.dark) .themed-img--dark {
   height: 100%;
   border: 0;
 }
+
+/* ---- Language menus ----
+ * English-only pages (developer docs, release notes) have no translation, and
+ * the built-in menu would link them to a 404 under /fr/ or /es/, so hide it.
+ */
+.Layout.y-untranslated .VPNavBarTranslations,
+.Layout.y-untranslated .VPNavScreenTranslations,
+.Layout.y-untranslated .VPNavBarExtra .translations {
+  display: none;
+}
+
+/* The default theme only localises the "Copied" tooltip for some languages. */
+:lang(fr) {
+  --vp-code-copy-copied-text-content: 'Copié';
+}
