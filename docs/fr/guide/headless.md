@@ -1,93 +1,100 @@
 ---
-description: Install Yerd without the desktop app - just the CLI and daemon - on a Linux or macOS server, and keep the daemon running at boot with nobody logged in.
+description: Installez Yerd sans l'application de bureau - uniquement la CLI et le démon - sur un serveur Linux ou macOS, et gardez le démon actif au démarrage sans qu'aucun utilisateur soit connecté.
 ---
-<!-- i18n:seed -->
 
-# Headless Install (Servers)
+# Installation sans interface (serveurs) {#headless-install-servers}
 
-The [desktop app](./getting-started) is the recommended way to run Yerd on your
-own machine. On a **server** - a Linux VM, a box in a rack, a Mac mini you only
-reach over SSH - you don't want a GUI, its WebKit/GTK dependencies, or a login
-session. The **headless install** gives you just the parts that do the work:
+L'[application de bureau](./getting-started) est la manière recommandée
+d'utiliser Yerd sur votre propre machine. Sur un **serveur** - une VM Linux, une
+machine en baie, un Mac mini que vous n'atteignez qu'en SSH - vous ne voulez ni
+interface graphique, ni ses dépendances WebKit/GTK, ni session de connexion.
+L'**installation sans interface** vous fournit uniquement les éléments qui font
+le travail :
 
-| Binary | Role |
+| Binaire | Rôle |
 |---|---|
-| `yerdd` | The [daemon](./daemon): proxy, DNS, PHP-FPM pools, services. |
-| `yerd` | The [CLI](../reference/cli/) - everything the app can do, from a terminal. |
-| `yerd-helper` | The audited one-shot helper for the few [privileged steps](./elevation). |
-| `yerd-forward` | macOS only: the port forwarder behind `sudo yerd elevate ports`. |
+| `yerdd` | Le [démon](./daemon) : proxy, DNS, pools PHP-FPM, services. |
+| `yerd` | La [CLI](../reference/cli/) - tout ce que fait l'application, depuis un terminal. |
+| `yerd-helper` | L'assistant ponctuel audité pour les quelques [étapes privilégiées](./elevation). |
+| `yerd-forward` | macOS uniquement : le redirecteur de ports derrière `sudo yerd elevate ports`. |
 
-It runs the same way as a desktop install: **rootless**. The daemon runs as
-your user; `sudo` appears only for one-time setup steps.
+Il fonctionne comme une installation de bureau : **sans root**. Le démon
+s'exécute sous votre compte ; `sudo` n'apparaît que pour des étapes de
+configuration ponctuelles.
 
-::: info Supported platforms
-Linux **x86-64** and **arm64** with **glibc 2.34 or newer** and `systemd`
-(e.g. Ubuntu 22.04, Debian 12, RHEL/Rocky 9, Fedora, Arch, or later), and
-macOS on **Apple Silicon**. musl distros such as Alpine, older glibc (Debian
-11, Ubuntu 20.04), Intel Macs and Windows are not supported. The install
-script checks the glibc version before downloading anything.
+::: info Plateformes prises en charge
+Linux **x86-64** et **arm64** avec **glibc 2.34 ou plus récent** et `systemd`
+(par exemple Ubuntu 22.04, Debian 12, RHEL/Rocky 9, Fedora, Arch ou plus
+récent), et macOS sur **Apple Silicon**. Les distributions musl comme Alpine,
+les glibc plus anciennes (Debian 11, Ubuntu 20.04), les Mac Intel et Windows ne
+sont pas pris en charge. Le script d'installation vérifie la version de glibc
+avant de télécharger quoi que ce soit.
 :::
 
-## Install
+## Installation {#install}
 
-Run the install script as **your normal user** (not root):
+Lancez le script d'installation avec **votre utilisateur habituel** (pas root) :
 
 ```sh
 curl -fsSL https://yerd.app/install.sh | sh
 ```
 
-It:
+Il :
 
-1. Detects your OS and architecture.
-2. Downloads the matching headless tarball for the latest **stable** release.
-3. Checks the download against the release's `SHA256SUMS`.
-4. Installs the binaries into `~/.yerd/bin`.
-5. If you re-ran the script to upgrade and this install's daemon is running,
-   restarts it onto the new version: through its `yerd` systemd unit on Linux,
-   in place on macOS. A daemon you started by hand on Linux is left running;
-   restart it yourself.
-6. Runs `yerd path install` so `yerd` (and the `php`/`composer` shims) are on
-   your `PATH`. Open a new shell, or `source` your shell profile, to pick it up.
+1. Détecte votre système d'exploitation et votre architecture.
+2. Télécharge l'archive sans interface correspondante pour la dernière version
+   **stable**.
+3. Vérifie le téléchargement avec le `SHA256SUMS` de la version.
+4. Installe les binaires dans `~/.yerd/bin`.
+5. Si vous avez relancé le script pour mettre à jour et que le démon de cette
+   installation tourne, le redémarre sur la nouvelle version : via son unité
+   systemd `yerd` sur Linux, sur place sur macOS. Un démon que vous avez lancé
+   à la main sur Linux reste actif ; redémarrez-le vous-même.
+6. Exécute `yerd path install` pour que `yerd` (et les shims `php`/`composer`)
+   soient dans votre `PATH`. Ouvrez un nouveau shell, ou faites un `source` de
+   votre profil shell, pour en bénéficier.
 
-It refuses to run as root, refuses on Linux without glibc 2.34+, and refuses
-if the desktop app is already installed
-(see [Coexisting with the desktop app](#coexisting-with-the-desktop-app)).
+Il refuse de s'exécuter en root, refuse sur Linux sans glibc 2.34+, et refuse si
+l'application de bureau est déjà installée
+(voir [Cohabitation avec l'application de bureau](#coexisting-with-the-desktop-app)).
 
-### Options
+### Options {#options}
 
-Set these environment variables on the `sh` side of the pipe:
+Définissez ces variables d'environnement du côté `sh` du pipe :
 
-| Variable | Effect |
+| Variable | Effet |
 |---|---|
-| `YERD_VERSION=<tag>` | Install a specific release (e.g. `v2.2.0`, or a release candidate such as `v2.2.0-rc.1`; the leading `v` is optional) instead of the latest stable. Downloads come from `files.yerd.app`. |
-| `YERD_INSTALL_DIR=<dir>` | Install somewhere other than `~/.yerd/bin`. Pick a directory you own, so self-update never needs root. The path can't contain spaces, `%`, `$`, quotes or backslashes (systemd would rewrite them in the service's command line), so the script refuses it. |
-| `YERD_NO_MODIFY_PATH=1` | Don't touch your shell profile; add the install directory to `PATH` yourself. |
+| `YERD_VERSION=<tag>` | Installe une version précise (par exemple `v2.2.0`, ou une release candidate comme `v2.2.0-rc.1` ; le `v` initial est facultatif) au lieu de la dernière version stable. Les téléchargements proviennent de `files.yerd.app`. |
+| `YERD_INSTALL_DIR=<dir>` | Installe ailleurs que dans `~/.yerd/bin`. Choisissez un répertoire qui vous appartient, pour que la mise à jour automatique n'ait jamais besoin de root. Le chemin ne peut pas contenir d'espaces, de `%`, de `$`, de guillemets ni de barres obliques inverses (systemd les réécrirait dans la ligne de commande du service) : le script le refuse alors. |
+| `YERD_NO_MODIFY_PATH=1` | Ne modifie pas votre profil shell ; ajoutez vous-même le répertoire d'installation au `PATH`. |
 
 ```sh
 curl -fsSL https://yerd.app/install.sh | YERD_VERSION=v2.2.0 sh
 ```
 
-::: tip No stable headless build yet?
-Without `YERD_VERSION`, the script only looks at the latest **stable** release
-and never falls back to a release candidate. If that release has no headless
-tarball for your platform, it stops and tells you to set `YERD_VERSION`.
+::: tip Pas encore de build stable sans interface ?
+Sans `YERD_VERSION`, le script ne regarde que la dernière version **stable** et
+ne se rabat jamais sur une release candidate. Si cette version n'a pas d'archive
+sans interface pour votre plateforme, il s'arrête et vous indique de définir
+`YERD_VERSION`.
 :::
 
-### Installing by hand
+### Installation manuelle {#installing-by-hand}
 
-Each release on the [releases page](https://github.com/forjedio/yerd/releases)
-carries one tarball per platform:
+Chaque version de la [page des versions](https://github.com/forjedio/yerd/releases)
+fournit une archive par plateforme :
 
-| Platform | Tarball |
+| Plateforme | Archive |
 |---|---|
 | Linux (x86-64) | `Yerd_Linux_x86_64_v<ver>.headless.tar.gz` |
 | Linux (arm64) | `Yerd_Linux_Arm64_v<ver>.headless.tar.gz` |
 | macOS (Apple Silicon) | `Yerd_MacOS_AppleSilicon_v<ver>.headless.tar.gz` |
 
-Each one unpacks to a `yerd/` directory holding the binaries and a small
-`yerd-install-receipt` file. Check it against `SHA256SUMS` (and, if you have
-[minisign](https://jedisct1.github.io/minisign/), its `.minisig`), then copy the
-**whole** directory's contents, receipt included, into a directory you own:
+Chacune se décompresse en un répertoire `yerd/` contenant les binaires et un
+petit fichier `yerd-install-receipt`. Vérifiez-la avec `SHA256SUMS` (et, si vous
+avez [minisign](https://jedisct1.github.io/minisign/), avec son `.minisig`),
+puis copiez **tout** le contenu du répertoire, reçu compris, dans un répertoire
+qui vous appartient :
 
 ```sh
 tar -xzf Yerd_Linux_x86_64_v<ver>.headless.tar.gz
@@ -96,90 +103,101 @@ cp yerd/* ~/.yerd/bin/
 ~/.yerd/bin/yerd path install
 ```
 
-::: warning Keep the receipt
-`yerd-install-receipt` is how Yerd knows it is a headless install. Self-update
-uses it to fetch the headless tarball rather than the desktop app's package,
-and `yerd daemon install` refuses to run without it. Keep it next to the
-binaries. Without it, Yerd assumes a desktop install, and `yerd update`
-refuses to update rather than install the desktop package over your
-headless binaries. Reinstall with the script to restore it.
+::: warning Conservez le reçu
+`yerd-install-receipt` est ce qui permet à Yerd de savoir qu'il s'agit d'une
+installation sans interface. La mise à jour automatique l'utilise pour
+récupérer l'archive sans interface plutôt que le paquet de l'application de
+bureau, et `yerd daemon install` refuse de s'exécuter sans lui. Gardez-le à côté
+des binaires. Sans lui, Yerd suppose une installation de bureau, et
+`yerd update` refuse de mettre à jour plutôt que d'installer le paquet de bureau
+par-dessus vos binaires sans interface. Réinstallez avec le script pour le
+restaurer.
 :::
 
-## Run the daemon as a service
+## Exécuter le démon comme service {#run-the-daemon-as-a-service}
 
-The CLI doesn't start the daemon on its own. Register it as a service once and
-it starts now **and at every boot**, whether or not anyone logs in.
+La CLI ne démarre pas le démon d'elle-même. Enregistrez-le une fois comme
+service et il démarre immédiatement **et à chaque démarrage de la machine**,
+que quelqu'un se connecte ou non.
 
-### Linux
+### Linux {#linux}
 
 ```sh
 yerd daemon install
 ```
 
-As your user (never with `sudo`), this:
+Sous votre compte (jamais avec `sudo`), cette commande :
 
-- writes the systemd user unit `~/.config/systemd/user/yerd.service`,
-- runs `systemctl --user enable --now yerd`,
-- enables **lingering** for your account (`loginctl enable-linger`), so your
-  user services start at boot and keep running after you log out.
+- écrit l'unité utilisateur systemd `~/.config/systemd/user/yerd.service`,
+- exécute `systemctl --user enable --now yerd`,
+- active le **lingering** pour votre compte (`loginctl enable-linger`), afin que
+  vos services utilisateur démarrent au boot et continuent de tourner après
+  votre déconnexion.
 
-If a `yerdd` you started by hand is already running, it is stopped first.
+Si un `yerdd` que vous avez lancé à la main tourne déjà, il est d'abord arrêté.
 
-Some distros only let an administrator enable lingering. If so, the command
-says so; run the line it prints:
+Certaines distributions ne permettent qu'à un administrateur d'activer le
+lingering. Dans ce cas, la commande vous le signale ; exécutez la ligne
+qu'elle affiche :
 
 ```sh
 sudo loginctl enable-linger "$USER"
 ```
 
-Manage it like any user service:
+Gérez-le comme n'importe quel service utilisateur :
 
 ```sh
 systemctl --user status yerd
 journalctl --user -u yerd -f
 ```
 
-### macOS
+### macOS {#macos}
 
 ```sh
 sudo ~/.yerd/bin/yerd daemon install
 ```
 
-A login-session LaunchAgent (what the desktop app uses) doesn't run until
-someone logs in at the Mac. So a headless install registers a **LaunchDaemon**
-instead: a root-owned `/Library/LaunchDaemons/dev.yerd.daemon.plist`, written by
-the audited `yerd-helper`, with `UserName` set to **you**. launchd starts it at
-boot, but `yerdd` still runs as your user, never as root. The `sudo` is only for
-writing that plist, the same model as `sudo yerd elevate ports`.
+Un LaunchAgent de session (celui qu'utilise l'application de bureau) ne
+s'exécute pas tant que personne ne s'est connecté sur le Mac. Une installation
+sans interface enregistre donc plutôt un **LaunchDaemon** : un
+`/Library/LaunchDaemons/dev.yerd.daemon.plist` appartenant à root, écrit par le
+`yerd-helper` audité, avec `UserName` défini sur **vous**. launchd le démarre au
+boot, mais `yerdd` s'exécute toujours sous votre compte, jamais en root. Le
+`sudo` ne sert qu'à écrire ce plist, selon le même modèle que
+`sudo yerd elevate ports`.
 
-If a `yerdd` you started by hand is still running, the command refuses. Run
-`yerd daemon stop` (as yourself, without `sudo`) first.
+Si un `yerdd` que vous avez lancé à la main tourne encore, la commande refuse.
+Exécutez d'abord `yerd daemon stop` (sous votre compte, sans `sudo`).
 
-::: tip Why the absolute path?
-`sudo` resets `PATH` to a fixed `secure_path` that doesn't include
-`~/.yerd/bin`, so `sudo yerd …` won't find the binary. Use the full path for
-every `sudo` command on this page.
+::: tip Pourquoi le chemin absolu ?
+`sudo` remplace le `PATH` par un `secure_path` fixe qui n'inclut pas
+`~/.yerd/bin`, si bien que `sudo yerd …` ne trouve pas le binaire. Utilisez le
+chemin complet pour chaque commande `sudo` de cette page.
 :::
 
-::: warning FileVault blocks unattended boot
-With FileVault on (the default on new Macs), an Apple Silicon Mac waits for
-the disk to be unlocked after a reboot, and the daemon can't start until it
-is. On macOS 26 or later with Remote Login on, you can unlock it remotely by
-logging in over SSH. On older macOS nothing runs, not even SSH, until someone
-unlocks it at the Mac. Either way someone has to unlock it, so for a truly
-unattended server turn FileVault off. To keep it on, reboot with
-`sudo fdesetup authrestart`, which unlocks the disk once for the next boot.
+::: warning FileVault bloque le démarrage sans surveillance
+Avec FileVault activé (la valeur par défaut sur les Mac récents), un Mac Apple
+Silicon attend que le disque soit déverrouillé après un redémarrage, et le démon
+ne peut pas démarrer avant. Sur macOS 26 ou plus récent avec la Connexion à
+distance activée, vous pouvez le déverrouiller à distance en vous connectant en
+SSH. Sur les macOS plus anciens, rien ne s'exécute, pas même SSH, tant que
+quelqu'un ne l'a pas déverrouillé devant le Mac. Dans tous les cas, quelqu'un
+doit le déverrouiller : pour un serveur réellement sans surveillance,
+désactivez FileVault. Pour le garder, redémarrez avec
+`sudo fdesetup authrestart`, qui déverrouille le disque une fois pour le
+prochain démarrage.
 :::
 
-::: warning Keep sites out of protected folders
-macOS privacy controls (TCC) guard `~/Documents`, `~/Desktop` and
-`~/Downloads`. A background daemon can't show the "allow access" prompt, so
-sites in those folders fail with permission errors. Keep projects elsewhere
-(e.g. `~/Sites`), or grant `yerdd` **Full Disk Access** in System Settings →
-Privacy & Security.
+::: warning Gardez les sites hors des dossiers protégés
+Les contrôles de confidentialité de macOS (TCC) protègent `~/Documents`,
+`~/Desktop` et `~/Downloads`. Un démon en arrière-plan ne peut pas afficher la
+demande « autoriser l'accès », si bien que les sites situés dans ces dossiers
+échouent avec des erreurs de permission. Placez vos projets ailleurs (par
+exemple `~/Sites`), ou accordez à `yerdd` l'**accès complet au disque** dans
+Réglages Système → Confidentialité et sécurité.
 :::
 
-### Start and stop
+### Démarrer et arrêter {#start-and-stop}
 
 ```sh
 yerd daemon stop                     # stop it (it stays down until started)
@@ -188,13 +206,14 @@ sudo ~/.yerd/bin/yerd daemon start   # macOS: starting a LaunchDaemon needs root
 yerd restart daemon                  # restart in place, no sudo on either OS
 ```
 
-`yerd daemon stop` always runs as you, without `sudo`. The service still starts
-at the next boot. On macOS, `sudo … daemon start` only starts a job registered
-for this install and your account; another install's job is left alone.
+`yerd daemon stop` s'exécute toujours sous votre compte, sans `sudo`. Le service
+redémarre quand même au prochain boot. Sur macOS, `sudo … daemon start` ne
+démarre qu'une tâche enregistrée pour cette installation et votre compte ; la
+tâche d'une autre installation n'est pas touchée.
 
-## Set up PHP and sites
+## Configurer PHP et les sites {#set-up-php-and-sites}
 
-From here everything is the normal CLI. A minimal first run:
+À partir d'ici, tout passe par la CLI habituelle. Un premier lancement minimal :
 
 ```sh
 yerd install php 8.5
@@ -203,100 +222,113 @@ yerd park ~/Sites
 yerd status
 ```
 
-See the [CLI Reference](../reference/cli/) for the rest.
+Consultez la [référence CLI](../reference/cli/) pour le reste.
 
-## Elevation over SSH
+## Élévation via SSH {#elevation-over-ssh}
 
-`sudo yerd elevate` works over SSH, using the absolute path:
+`sudo yerd elevate` fonctionne via SSH, avec le chemin absolu :
 
 ```sh
 sudo ~/.yerd/bin/yerd elevate            # trust, resolver, ports
 sudo ~/.yerd/bin/yerd elevate ports      # just 80/443
 ```
 
-What each step does is covered in [Elevation & Privileges](./elevation). A few
-things are specific to servers:
+Le rôle de chaque étape est décrit dans [Élévation et privilèges](./elevation).
+Quelques points sont propres aux serveurs :
 
-- **Ports on Linux.** `elevate ports` grants `~/.yerd/bin/yerdd` the
-  `cap_net_bind_service` capability. File capabilities are wiped whenever the
-  binary is replaced, so **after every self-update** the daemon drops back to
-  `8080`/`8443` until you re-run `sudo ~/.yerd/bin/yerd elevate ports` and
-  then `yerd restart daemon` (the capability applies when `yerdd` next
-  starts). If the daemon had the capability before the update, the updater
-  reminds you.
-- **`nosuid` home directories.** If `/home` is mounted `nosuid`, the kernel
-  ignores file capabilities there and the daemon stays on `8080`/`8443`. Either
-  live with the high ports, or install to a directory on a filesystem without
-  `nosuid` using `YERD_INSTALL_DIR`.
-- **CA trust on macOS needs a local session.** Since macOS 11, trusting a
-  certificate pops up a confirmation dialog, and an SSH session has no screen to
-  show it on. So `elevate trust` can't complete there. This only affects
-  HTTPS requests made *on the server itself*. Either trust the CA once from a
-  local or Screen Sharing session, or skip it.
+- **Ports sur Linux.** `elevate ports` accorde à `~/.yerd/bin/yerdd` la
+  capability `cap_net_bind_service`. Les capabilities de fichier sont effacées
+  chaque fois que le binaire est remplacé : **après chaque mise à jour
+  automatique**, le démon revient donc à `8080`/`8443` jusqu'à ce que vous
+  relanciez `sudo ~/.yerd/bin/yerd elevate ports` puis `yerd restart daemon`
+  (la capability s'applique au prochain démarrage de `yerdd`). Si le démon
+  avait la capability avant la mise à jour, l'outil de mise à jour vous le
+  rappelle.
+- **Répertoires personnels `nosuid`.** Si `/home` est monté en `nosuid`, le
+  noyau y ignore les capabilities de fichier et le démon reste sur
+  `8080`/`8443`. Accommodez-vous des ports élevés, ou installez dans un
+  répertoire situé sur un système de fichiers sans `nosuid` grâce à
+  `YERD_INSTALL_DIR`.
+- **L'approbation de l'autorité de certification sur macOS exige une session
+  locale.** Depuis macOS 11, approuver un certificat affiche une boîte de
+  dialogue de confirmation, et une session SSH n'a pas d'écran pour
+  l'afficher. `elevate trust` ne peut donc pas aboutir dans ce cas. Cela ne
+  concerne que les requêtes HTTPS faites *sur le serveur lui-même*. Approuvez
+  l'autorité une fois depuis une session locale ou de Partage d'écran, ou
+  passez cette étape.
 
-### Reaching sites from other machines
+### Accéder aux sites depuis d'autres machines {#reaching-sites-from-other-machines}
 
-A headless server is usually browsed from another machine. Use
-[LAN sharing](../reference/cli/lan) to expose `.test` sites to your network,
-and `yerd remote-setup` to make each client device trust Yerd's CA and resolve
-`.test`. That's how clients get HTTPS without browser warnings, whatever the
-server itself trusts.
+Un serveur sans interface est généralement consulté depuis une autre machine.
+Utilisez le [partage LAN](../reference/cli/lan) pour exposer les sites `.test`
+sur votre réseau, et `yerd remote-setup` pour que chaque appareil client
+approuve l'autorité de certification de Yerd et résolve `.test`. C'est ainsi que
+les clients obtiennent le HTTPS sans avertissement du navigateur, quoi que le
+serveur lui-même approuve.
 
-## Updating
+## Mise à jour {#updating}
 
 ```sh
 yerd update          # check
 yerd update --yes    # download, verify, install, restart
 ```
 
-A headless install updates **in place**. The daemon downloads the headless
-tarball for your platform and checks its SHA-256 and minisign signature. The
-CLI checks the signature again, swaps each binary atomically in your install
-directory (keeping a backup, and rolling back if any step fails), and restarts
-the daemon. If a newer release adds a file to the tarball, it is installed
-alongside the rest. Your install directory is yours, so no `sudo` is needed. Channels
-(`--edge`/`--stable`) work as described in [Self-Update](../reference/cli/update).
+Une installation sans interface se met à jour **sur place**. Le démon télécharge
+l'archive sans interface pour votre plateforme et vérifie son SHA-256 et sa
+signature minisign. La CLI vérifie à nouveau la signature, remplace chaque
+binaire de manière atomique dans votre répertoire d'installation (en gardant une
+sauvegarde et en revenant en arrière si une étape échoue), puis redémarre le
+démon. Si une version plus récente ajoute un fichier à l'archive, il est
+installé avec les autres. Votre répertoire d'installation vous appartient : nul
+besoin de `sudo`. Les canaux (`--edge`/`--stable`) fonctionnent comme décrit
+dans [Mise à jour automatique](../reference/cli/update).
 
-On Linux, if you use ports 80/443, run `sudo ~/.yerd/bin/yerd elevate ports`
-and then `yerd restart daemon` afterwards ([why](#elevation-over-ssh)).
+Sur Linux, si vous utilisez les ports 80/443, exécutez ensuite
+`sudo ~/.yerd/bin/yerd elevate ports` puis `yerd restart daemon`
+([pourquoi](#elevation-over-ssh)).
 
-## Coexisting with the desktop app
+## Cohabitation avec l'application de bureau {#coexisting-with-the-desktop-app}
 
-Run **either** a headless install **or** the desktop app on one machine, not
-both. They share the same daemon, socket and config, so Yerd refuses to mix
-them rather than guess:
+Utilisez **soit** une installation sans interface, **soit** l'application de
+bureau sur une même machine, pas les deux. Elles partagent le même démon, le
+même socket et la même configuration ; Yerd refuse donc de les mélanger plutôt
+que de deviner :
 
-- `install.sh` refuses when `Yerd.app` is in `/Applications` or
-  `~/Applications` (macOS), or `/usr/bin/yerdd` exists (Linux).
-- `yerd daemon install` refuses when the desktop app or its daemon registration
-  is present.
-- `yerd update` refuses if the CLI you ran and the daemon belong to different
-  installs, and tells you which `yerd` to use.
+- `install.sh` refuse lorsque `Yerd.app` se trouve dans `/Applications` ou
+  `~/Applications` (macOS), ou que `/usr/bin/yerdd` existe (Linux).
+- `yerd daemon install` refuse lorsque l'application de bureau ou
+  l'enregistrement de son démon est présent.
+- `yerd update` refuse si la CLI que vous avez lancée et le démon appartiennent
+  à des installations différentes, et vous indique quel `yerd` utiliser.
 
-To switch, [uninstall](#uninstall) one before installing the other.
+Pour changer, [désinstallez](#uninstall) l'une avant d'installer l'autre.
 
-## Uninstall
+## Désinstallation {#uninstall}
 
 ```sh
 sudo ~/.yerd/bin/yerd uninstall
 ```
 
-Like a desktop uninstall, this stops the daemon and removes your config, data
-and the binaries in `~/.yerd/bin`, receipt included. On Linux it also removes
-the `yerd` systemd user unit. Running it with `sudo` also reverts any `elevate`
-changes and, on macOS, removes the `dev.yerd.daemon` LaunchDaemon.
+Comme pour une désinstallation de bureau, cette commande arrête le démon et
+supprime votre configuration, vos données et les binaires de `~/.yerd/bin`, reçu
+compris. Sur Linux, elle supprime aussi l'unité utilisateur systemd `yerd`.
+L'exécuter avec `sudo` annule également toutes les modifications d'`elevate` et,
+sur macOS, supprime le LaunchDaemon `dev.yerd.daemon`.
 
-On Linux you can run `yerd uninstall` without `sudo`. It removes everything it
-can and prints the commands to revert the `elevate` changes yourself. On macOS,
-once `yerd daemon install` has registered the LaunchDaemon, uninstall **requires**
-`sudo`. Without it, the command refuses before changing anything, because
-launchd would keep restarting the daemon while its files were being deleted.
+Sur Linux, vous pouvez exécuter `yerd uninstall` sans `sudo`. La commande
+supprime tout ce qu'elle peut et affiche les commandes permettant d'annuler
+vous-même les modifications d'`elevate`. Sur macOS, une fois que
+`yerd daemon install` a enregistré le LaunchDaemon, la désinstallation **exige**
+`sudo`. Sans lui, la commande refuse avant de modifier quoi que ce soit, car
+launchd continuerait de redémarrer le démon pendant la suppression de ses
+fichiers.
 
-On Linux, lingering is left enabled, because other user services may rely on
-it. Turn it off yourself if nothing else needs it:
+Sur Linux, le lingering reste activé, car d'autres services utilisateur peuvent
+en dépendre. Désactivez-le vous-même si rien d'autre n'en a besoin :
 
 ```sh
 sudo loginctl disable-linger "$USER"
 ```
 
-See the [Uninstall reference](../reference/cli/uninstall) for the full list.
+Consultez la [référence de désinstallation](../reference/cli/uninstall) pour la
+liste complète.

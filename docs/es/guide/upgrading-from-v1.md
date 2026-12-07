@@ -1,61 +1,60 @@
-<!-- i18n:seed -->
-# Upgrade Guide
+# Guía de actualización {#upgrade-guide}
 
-Coming from the original Go-based Yerd (`LumoSolutions/yerd`, "v1")? This page covers what changed and how to move your local sites to v2.
+¿Vienes del Yerd original basado en Go (`LumoSolutions/yerd`, "v1")? Esta página explica qué ha cambiado y cómo trasladar tus sitios locales a la v2.
 
-::: warning This is a replacement, not an in-place upgrade.
-Yerd v2 (`forjedio/yerd`) is a ground-up Rust rewrite. Different binaries, a different on-disk layout, an incompatible config format, and a redesigned command set. There is no automatic migration. You uninstall v1 and set up v2 fresh.
+::: warning Es un reemplazo, no una actualización en el sitio.
+Yerd v2 (`forjedio/yerd`) es una reescritura completa en Rust. Binarios distintos, una estructura en disco distinta, un formato de configuración incompatible y un conjunto de comandos rediseñado. No hay migración automática. Desinstalas la v1 y configuras la v2 desde cero.
 :::
 
-## What changed
+## Qué ha cambiado {#what-changed}
 
-| Area | v1 (Go) | v2 (Rust) |
+| Área | v1 (Go) | v2 (Rust) |
 |---|---|---|
-| Privileges | leaned on `sudo` for most operations | rootless; elevates once, then runs as your user |
-| PHP | built from source | prebuilt, signed static builds downloaded on demand |
-| Platforms | - | macOS + Linux today (Windows on the [roadmap](./services)) |
-| Config & layout | v1's format | new, incompatible TOML config and layout |
-| Commands | v1's names | redesigned; don't assume names carry over |
+| Privilegios | dependía de `sudo` para la mayoría de las operaciones | sin root; se eleva una vez y después se ejecuta con tu usuario |
+| PHP | compilado desde el código fuente | compilaciones estáticas, firmadas y ya preparadas, descargadas bajo demanda |
+| Plataformas | - | macOS + Linux hoy (Windows en la [hoja de ruta](./services)) |
+| Configuración y estructura | el formato de la v1 | configuración TOML y estructura nuevas e incompatibles |
+| Comandos | los nombres de la v1 | rediseñados; no des por hecho que los nombres se mantienen |
 
-So v2 installs small and fast (no compiler needed for PHP), doesn't ask for your password every time you touch a site, and behaves the same across operating systems.
+Así, la v2 se instala de forma ligera y rápida (no hace falta compilador para PHP), no te pide la contraseña cada vez que tocas un sitio y se comporta igual en todos los sistemas operativos.
 
-::: info Rootless by design
-`sudo` appears in only two places: installing the system package (normal for any `.deb`/`.pkg.tar.zst`), and the one-time `sudo yerd elevate`. After that, day-to-day use never touches root. See [Elevation & Privileges](./elevation).
+::: info Sin root por diseño
+`sudo` solo aparece en dos sitios: al instalar el paquete del sistema (lo normal para cualquier `.deb`/`.pkg.tar.zst`) y en el `sudo yerd elevate` de una sola vez. Después, el uso diario nunca toca root. Consulta [Elevación y privilegios](./elevation).
 :::
 
-## What does not carry over
+## Qué no se traslada {#what-does-not-carry-over}
 
-- **v1 config is not read.** v2 uses its own TOML config; see the [Configuration Reference](../reference/configuration).
-- **PHP versions are not reused.** Reinstall the versions you need (fast, no compilation).
-- **Sites are not migrated.** Re-park and re-link them with the v2 commands below.
-- **Command names may differ.** Use the [CLI Reference](../reference/cli/) or `yerd --help`.
-- **The local CA is regenerated.** You trust the new CA once during setup.
+- **La configuración de la v1 no se lee.** La v2 usa su propia configuración TOML; consulta la [Referencia de configuración](../reference/configuration).
+- **Las versiones de PHP no se reutilizan.** Reinstala las versiones que necesites (rápido, sin compilar).
+- **Los sitios no se migran.** Vuelve a estacionarlos y enlazarlos con los comandos de la v2 que verás abajo.
+- **Los nombres de los comandos pueden cambiar.** Usa la [Referencia CLI](../reference/cli/) o `yerd --help`.
+- **La CA local se regenera.** Confías en la nueva CA una vez durante la configuración.
 
-## Migration, step by step
+## Migración paso a paso {#migration-step-by-step}
 
-### 1. Stop and remove the v1 install
+### 1. Detén y elimina la instalación de la v1 {#_1-stop-and-remove-the-v1-install}
 
-Shut down anything v1 is running so it can't fight v2 over ports 80/443, the DNS resolver, or your `.test` domains. Stop its daemon/service, then uninstall the Go binary and its files.
+Apaga todo lo que esté ejecutando la v1 para que no se pelee con la v2 por los puertos 80/443, el resolvedor DNS o tus dominios `.test`. Detén su demonio/servicio y después desinstala el binario de Go y sus archivos.
 
-If v1 changed your system DNS resolver or installed a CA into your trust store, undo those too (v1's own uninstall is the right tool). A stale resolver or trusted CA is the most common cause of "it half-works" symptoms after switching.
+Si la v1 cambió el resolvedor DNS de tu sistema o instaló una CA en tu almacén de confianza, deshaz eso también (la propia desinstalación de la v1 es la herramienta adecuada). Un resolvedor obsoleto o una CA de confianza antigua es la causa más habitual de los síntomas de "funciona a medias" tras el cambio.
 
-::: tip
-After removing v1, reboot or flush DNS so the OS forgets v1's resolver before v2 installs its own.
+::: tip Consejo
+Tras eliminar la v1, reinicia o vacía el DNS para que el sistema operativo olvide el resolvedor de la v1 antes de que la v2 instale el suyo.
 :::
 
-### 2. Install Yerd v2
+### 2. Instala Yerd v2 {#_2-install-yerd-v2}
 
-Follow **[Getting Started](./getting-started)** to install the app and go through its first-run onboarding journey - it installs and starts the daemon for you. You can install a PHP version and park a projects folder there too, or hold off and do it explicitly in the migration-specific steps below.
+Sigue **[Primeros pasos](./getting-started)** para instalar la app y completar su recorrido de bienvenida del primer inicio: instala e inicia el demonio por ti. También puedes instalar ahí una versión de PHP y estacionar una carpeta de proyectos, o esperar y hacerlo de forma explícita en los pasos específicos de la migración que siguen.
 
-### 3. Run the one-time privileged setup
+### 3. Ejecuta la configuración privilegiada de una sola vez {#_3-run-the-one-time-privileged-setup}
 
-The only command that uses root in normal use. It trusts the local CA, routes `*.test` to Yerd's DNS responder, and lets the daemon bind ports 80/443:
+El único comando que usa root en el uso normal. Confía en la CA local, dirige `*.test` al servidor DNS de Yerd y permite que el demonio enlace los puertos 80/443:
 
 ```sh
 sudo yerd elevate
 ```
 
-You can grant the pieces individually:
+Puedes conceder las partes por separado:
 
 ```sh
 sudo yerd elevate trust       # trust the local CA in the system store
@@ -63,28 +62,28 @@ sudo yerd elevate resolver    # route *.test queries to Yerd's DNS responder
 sudo yerd elevate ports       # allow the daemon to bind ports 80/443
 ```
 
-Reverse any of these with `sudo yerd unelevate` (optionally `trust`, `resolver`, or `ports`). See [Elevation & Privileges](./elevation).
+Revierte cualquiera de ellas con `sudo yerd unelevate` (opcionalmente `trust`, `resolver` o `ports`). Consulta [Elevación y privilegios](./elevation).
 
-::: tip Ports without elevation
-Skip `sudo yerd elevate ports` and the daemon falls back to `8080`/`8443`. `yerd doctor` reports what's in effect.
+::: tip Puertos sin elevación
+Omite `sudo yerd elevate ports` y el demonio recurre a `8080`/`8443`. `yerd doctor` informa de lo que está en vigor.
 :::
 
-### 4. Reinstall the PHP versions you need
+### 4. Reinstala las versiones de PHP que necesites {#_4-reinstall-the-php-versions-you-need}
 
-These download prebuilt static builds, so it's quick:
+Se descargan compilaciones estáticas ya preparadas, así que es rápido:
 
 ```sh
 yerd install php 8.5
 yerd install php 8.3
 ```
 
-Set a global default (this drives the terminal `php` shim and the per-site fallback):
+Establece una predeterminada global (determina el shim `php` de la terminal y la versión de respaldo por sitio):
 
 ```sh
 yerd use 8.5
 ```
 
-Check what's installed and what updates are available:
+Comprueba qué hay instalado y qué actualizaciones hay disponibles:
 
 ```sh
 yerd list php                 # installed versions + the global default
@@ -92,53 +91,53 @@ yerd list php --available     # versions installable from the distribution
 yerd list php --check         # refresh "update available" status (polls now)
 ```
 
-See [PHP Versions](./php-versions) for installs, updates, and per-site pinning.
+Consulta [Versiones de PHP](./php-versions) para instalaciones, actualizaciones y fijar versiones por sitio.
 
-### 5. Re-park and re-link your sites
+### 5. Vuelve a estacionar y enlazar tus sitios {#_5-re-park-and-re-link-your-sites}
 
-To turn a directory whose sub-folders should each become a `.test` site, **park** it:
+Para convertir un directorio cuyas subcarpetas deben ser cada una un sitio `.test`, **estaciónalo**:
 
 ```sh
 yerd park ~/Sites
 #   ~/Sites/blog  ->  http://blog.test
 ```
 
-For a single project served under a name you choose, **link** it:
+Para un único proyecto servido con un nombre que elijas tú, **enlázalo**:
 
 ```sh
 yerd link my-app ~/code/my-app
 #   ->  http://my-app.test
 ```
 
-Verify:
+Verifica:
 
 ```sh
 yerd sites                    # every parked or linked site
 yerd list parked              # the registered parked directory roots
 ```
 
-Later, `yerd unlink <name>` removes a linked site and `yerd unpark <path>` un-parks a directory. See [Sites](./sites).
+Más adelante, `yerd unlink <name>` elimina un sitio enlazado y `yerd unpark <path>` desestaciona un directorio. Consulta [Sitios](./sites).
 
-### 6. Turn HTTPS back on per site
+### 6. Vuelve a activar HTTPS por sitio {#_6-turn-https-back-on-per-site}
 
-HTTPS isn't on by default. Promote the sites that need it:
+HTTPS no está activado por defecto. Actívalo en los sitios que lo necesiten:
 
 ```sh
 yerd secure my-app
 #   ->  https://my-app.test  (trusted, via the local CA)
 ```
 
-Use `yerd unsecure <name>` to turn it off. Since the CA was trusted in step 3, secured sites get a green padlock with no browser warnings. See [HTTPS & Certificates](./https).
+Usa `yerd unsecure <name>` para desactivarlo. Como confiaste en la CA en el paso 3, los sitios seguros muestran un candado verde sin avisos del navegador. Consulta [HTTPS y certificados](./https).
 
-### 7. Pin per-site PHP versions (optional)
+### 7. Fija versiones de PHP por sitio (opcional) {#_7-pin-per-site-php-versions-optional}
 
-The two-argument form of `yerd use` targets a single site:
+La forma de dos argumentos de `yerd use` se aplica a un único sitio:
 
 ```sh
 yerd use my-app 8.3
 ```
 
-### 8. Confirm everything is healthy
+### 8. Confirma que todo está en buen estado {#_8-confirm-everything-is-healthy}
 
 ```sh
 yerd status                   # daemon, proxy, DNS, ports, CA, PHP health
@@ -146,39 +145,39 @@ yerd doctor                   # diagnose common problems
 yerd doctor fix               # attempt safe, unprivileged repairs
 ```
 
-`yerd doctor` is most useful right after migrating: it flags a left-over v1 resolver, a port conflict, or an untrusted CA and tells you what to do. Add `--json` for machine-readable output. See [Diagnostics](./diagnostics).
+`yerd doctor` es especialmente útil justo después de migrar: señala un resolvedor que haya quedado de la v1, un conflicto de puertos o una CA sin confianza, y te dice qué hacer. Añade `--json` para obtener una salida legible por máquina. Consulta [Diagnóstico](./diagnostics).
 
-## Command map
+## Tabla de comandos {#command-map}
 
-Commands you'll use most while migrating. For the rest, see `yerd --help` and the [CLI Reference](../reference/cli/).
+Los comandos que más usarás durante la migración. Para el resto, consulta `yerd --help` y la [Referencia CLI](../reference/cli/).
 
-| Task | v2 command |
+| Tarea | Comando de la v2 |
 |---|---|
-| Park a directory of projects | `yerd park <dir>` |
-| Link one project as a named site | `yerd link <name> <dir>` |
-| Remove a linked site | `yerd unlink <name>` |
-| Un-park a directory | `yerd unpark <dir>` |
-| List sites | `yerd sites` |
-| List parked roots | `yerd list parked` |
-| Install a PHP version | `yerd install php <version>` |
-| Set the global PHP default | `yerd use <version>` |
-| Pin a site's PHP version | `yerd use <site> <version>` |
-| List / update PHP | `yerd list php` · `yerd update php [<version>]` |
-| HTTPS on / off | `yerd secure <site>` · `yerd unsecure <site>` |
-| Manage a site's domains | `yerd domain list\|add\|remove\|primary\|reset <site>` |
-| One-time privileged setup | `sudo yerd elevate [trust\|resolver\|ports]` |
-| Reverse setup | `sudo yerd unelevate [...]` |
-| Health & repair | `yerd status` · `yerd doctor` · `yerd doctor fix` |
+| Estacionar un directorio de proyectos | `yerd park <dir>` |
+| Enlazar un proyecto como sitio con nombre | `yerd link <name> <dir>` |
+| Eliminar un sitio enlazado | `yerd unlink <name>` |
+| Desestacionar un directorio | `yerd unpark <dir>` |
+| Listar los sitios | `yerd sites` |
+| Listar las raíces estacionadas | `yerd list parked` |
+| Instalar una versión de PHP | `yerd install php <version>` |
+| Establecer la versión de PHP predeterminada global | `yerd use <version>` |
+| Fijar la versión de PHP de un sitio | `yerd use <site> <version>` |
+| Listar / actualizar PHP | `yerd list php` · `yerd update php [<version>]` |
+| Activar / desactivar HTTPS | `yerd secure <site>` · `yerd unsecure <site>` |
+| Gestionar los dominios de un sitio | `yerd domain list\|add\|remove\|primary\|reset <site>` |
+| Configuración privilegiada de una sola vez | `sudo yerd elevate [trust\|resolver\|ports]` |
+| Revertir la configuración | `sudo yerd unelevate [...]` |
+| Estado y reparación | `yerd status` · `yerd doctor` · `yerd doctor fix` |
 
-v2 lets a site answer multiple domains, subdomains, and wildcards through `yerd domain` (see the [domains reference](../reference/cli/domains)). Unlike some setups, subdomains are explicit: a site answers only its exact apex until you add more.
+La v2 permite que un sitio responda a varios dominios, subdominios y comodines mediante `yerd domain` (consulta la [referencia de dominios](../reference/cli/domains)). A diferencia de otras configuraciones, los subdominios son explícitos: un sitio solo responde a su dominio raíz exacto hasta que añadas más.
 
-::: details Lineage
-Yerd v2 is a ground-up rewrite of our own v1 package ([`LumoSolutions/yerd`](https://github.com/LumoSolutions/yerd)). v1 is reference-only: no command-surface or config-format compatibility. The full project lives at [github.com/forjedio/yerd](https://github.com/forjedio/yerd).
+::: details Linaje
+Yerd v2 es una reescritura completa de nuestro propio paquete v1 ([`LumoSolutions/yerd`](https://github.com/LumoSolutions/yerd)). La v1 es solo de referencia: no hay compatibilidad de comandos ni de formato de configuración. El proyecto completo está en [github.com/forjedio/yerd](https://github.com/forjedio/yerd).
 :::
 
-## Where to go next
+## Adónde ir después {#where-to-go-next}
 
-- New to the concepts? See the [Introduction](./introduction) and [Features](./desktop-app).
-- Setting up from scratch: [Getting Started](./getting-started).
-- The full command list: [CLI Reference](../reference/cli/).
-- The new config format and layout: [Configuration Reference](../reference/configuration).
+- ¿Los conceptos son nuevos para ti? Consulta la [Introducción](./introduction) y [Funciones](./desktop-app).
+- Configurar desde cero: [Primeros pasos](./getting-started).
+- La lista completa de comandos: [Referencia CLI](../reference/cli/).
+- El nuevo formato de configuración y la estructura: [Referencia de configuración](../reference/configuration).

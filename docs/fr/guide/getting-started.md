@@ -1,46 +1,47 @@
 ---
-description: Install the Yerd desktop app and use its first-run onboarding journey to get from a clean machine to your first site live at https://my-app.test.
+description: Installez l'application de bureau Yerd et laissez-vous guider par le parcours d'accueil du premier lancement, d'une machine vierge jusqu'à votre premier site en ligne sur https://my-app.test.
 ---
-<!-- i18n:seed -->
 
-# Getting Started
+# Premiers pas {#getting-started}
 
-This guide takes you from a clean machine to your first site live at
-`https://my-app.test`, using the **Yerd desktop app** - the recommended,
-GUI-first way to run Yerd.
+Ce guide vous mène d'une machine vierge à votre premier site en ligne sur
+`https://my-app.test`, avec l'**application de bureau Yerd** - la manière
+recommandée, centrée sur l'interface graphique, d'utiliser Yerd.
 
-Yerd runs entirely **as your user**. `sudo` shows up in exactly two
-non-ongoing places: installing the system package (standard for any
-`.deb`/`.pkg.tar.zst`/`.rpm`), and a single, optional, **one-time** privileged
-setup step that the app walks you through. Day-to-day use never touches root.
+Yerd s'exécute entièrement **sous votre compte utilisateur**. `sudo` n'apparaît
+qu'à deux endroits, et jamais de façon récurrente : l'installation du paquet
+système (comme pour tout `.deb`/`.pkg.tar.zst`/`.rpm`) et une unique étape de
+configuration privilégiée, facultative et **ponctuelle**, que l'application vous
+fait suivre. L'utilisation quotidienne ne touche jamais à root.
 
-::: info Supported platforms
-Yerd ships a single desktop app for **macOS** (Apple Silicon) and **Linux**
-(Debian/Ubuntu `.deb` for x86-64 and arm64, an Arch `.pkg.tar.zst` for x86-64,
-and a Fedora `.rpm` for x86-64 and arm64). The daemon, the `yerd` CLI, and the
-privileged
-helper are all bundled inside it - there is nothing else to install. PHP itself is
-**not** bundled - Yerd downloads prebuilt static PHP builds on demand once you
-pick a version, so the install stays tiny and fast.
+::: info Plateformes prises en charge
+Yerd fournit une seule application de bureau pour **macOS** (Apple Silicon) et
+**Linux** (`.deb` Debian/Ubuntu pour x86-64 et arm64, `.pkg.tar.zst` Arch pour
+x86-64 et `.rpm` Fedora pour x86-64 et arm64). Le démon, la CLI `yerd` et
+l'assistant privilégié sont tous inclus - il n'y a rien d'autre à installer. PHP
+lui-même n'est **pas** inclus : Yerd télécharge à la demande des builds PHP
+statiques précompilés dès que vous choisissez une version, si bien que
+l'installation reste légère et rapide.
 :::
 
-::: warning Intel Macs not supported
-Yerd supports Apple Silicon (arm64) Macs only. There are no Intel (x86-64)
-macOS builds.
+::: warning Mac Intel non pris en charge
+Yerd prend en charge uniquement les Mac Apple Silicon (arm64). Il n'existe pas de
+build macOS pour Intel (x86-64).
 :::
 
-::: tip Installing on a server?
-On a machine you only reach over SSH, skip the desktop app and use the
-[headless install](./headless): just the CLI, daemon and helper, set up with one
-`curl | sh` command, with the daemon starting at boot.
+::: tip Installation sur un serveur ?
+Sur une machine que vous n'atteignez qu'en SSH, laissez de côté l'application de
+bureau et utilisez l'[installation sans interface](./headless) : uniquement la
+CLI, le démon et l'assistant, installés avec une seule commande `curl | sh`, le
+démon démarrant au boot.
 :::
 
-## Install
+## Installation {#install}
 
-Grab the latest **stable release** from the
-[releases page](https://github.com/forjedio/yerd/releases):
+Récupérez la dernière **version stable** depuis la
+[page des versions](https://github.com/forjedio/yerd/releases) :
 
-| Platform | Architecture | Download |
+| Plateforme | Architecture | Téléchargement |
 |---|---|---|
 | macOS | Apple Silicon | `Yerd_MacOS_AppleSilicon_v<ver>.dmg` |
 | Debian / Ubuntu | x86-64 | `Yerd_Linux_x86_64_v<ver>.deb` |
@@ -49,9 +50,9 @@ Grab the latest **stable release** from the
 | Fedora | x86-64 | `Yerd_Linux_x86_64_v<ver>.rpm` |
 | Fedora | arm64 | `Yerd_Linux_Arm64_v<ver>.rpm` |
 
-Then install it. On macOS, open the `.dmg` and drag Yerd to Applications. On
-Linux, install the package with your package manager (use `Arm64` in place of
-`x86_64` on an arm64 machine):
+Installez-la ensuite. Sur macOS, ouvrez le `.dmg` et faites glisser Yerd dans
+Applications. Sur Linux, installez le paquet avec votre gestionnaire de paquets
+(remplacez `x86_64` par `Arm64` sur une machine arm64) :
 
 ::: code-group
 
@@ -70,175 +71,205 @@ sudo dnf install ./Yerd_Linux_x86_64_v<ver>.rpm
 :::
 
 ::: tip Arch Linux
-Remove any leftover `/usr/bin/yerd` from the old v1 (Go) project first - pacman
-won't install over a file it doesn't own - and `pacman -Syu` before installing so
-the bundled GUI's WebKit/GTK libraries match your system.
+Supprimez d'abord tout `/usr/bin/yerd` restant de l'ancien projet v1 (Go) -
+pacman refuse d'écraser un fichier qui ne lui appartient pas - et lancez
+`pacman -Syu` avant l'installation pour que les bibliothèques WebKit/GTK de
+l'interface incluse correspondent à votre système.
 
-If you are upgrading from Yerd v2.0.3 or earlier, in-app update cannot see this
-release, so reinstall once by hand with the same
-`sudo pacman -U ./Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` command from the
-[releases page](https://github.com/forjedio/yerd/releases); your settings and
-sites are preserved, since it is a normal package upgrade, and in-app updates
-work again from this version on.
+Si vous mettez à jour depuis Yerd v2.0.3 ou antérieur, la mise à jour intégrée
+ne voit pas cette version : réinstallez donc une fois à la main avec la même
+commande `sudo pacman -U ./Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` depuis la
+[page des versions](https://github.com/forjedio/yerd/releases). Vos réglages et
+vos sites sont conservés, puisqu'il s'agit d'une mise à niveau de paquet normale,
+et les mises à jour intégrées fonctionnent de nouveau à partir de cette version.
 :::
 
-<ThemedImage light="/images/dmg-install.png" dark="/images/dmg-install.png" alt="macOS .dmg installer window: drag Yerd into the Applications folder" />
+<ThemedImage light="/images/dmg-install.png" dark="/images/dmg-install.png" alt="Fenêtre de l'installateur .dmg macOS : faites glisser Yerd dans le dossier Applications" />
 
-The macOS `.dmg` installer window - drag **Yerd** onto **Applications** to install.
+La fenêtre de l'installateur `.dmg` macOS - faites glisser **Yerd** sur
+**Applications** pour l'installer.
 
-On macOS that makes setup essentially **drag-and-drop**: drag Yerd to
-Applications and launch it. On Linux the package puts `yerd` on your `PATH`
-automatically. Everything else below happens inside the app.
+Sur macOS, l'installation se résume donc à un **glisser-déposer** : faites
+glisser Yerd dans Applications et lancez-le. Sur Linux, le paquet place `yerd`
+dans votre `PATH` automatiquement. Tout le reste ci-dessous se passe dans
+l'application.
 
-::: tip Prefer the terminal, or building from source?
-Everything in this guide has a `yerd` CLI equivalent - see the [CLI Reference](../reference/cli/).
-The app comes with the CLI bundled: open **Settings → Terminal CLI** and click
-**Install** on macOS (the Linux package puts it on `PATH` automatically). To
-build and run from source instead, see [Building from Source](/developer/building).
+::: tip Vous préférez le terminal, ou compiler depuis les sources ?
+Tout ce qui figure dans ce guide a un équivalent en CLI `yerd` - consultez la
+[référence CLI](../reference/cli/). L'application inclut la CLI : ouvrez
+**Réglages → CLI du terminal** et cliquez sur **Installer** sur macOS (le paquet
+Linux la place automatiquement dans le `PATH`). Pour compiler et exécuter depuis
+les sources, consultez [Building from Source](/developer/building).
 :::
 
-## First launch: the onboarding journey
+## Premier lancement : le parcours d'accueil {#first-launch-the-onboarding-journey}
 
-The first time you open Yerd on a fresh machine, it greets you with a short,
-guided **onboarding journey** instead of dropping you straight into the
-dashboard. It walks you through the handful of one-time steps that turn a
-clean install into a working `.test` environment: starting the daemon,
-installing a PHP version, pointing Yerd at your projects, and granting the OS
-privileges for HTTPS and ports 80/443.
+La première fois que vous ouvrez Yerd sur une machine neuve, il vous accueille
+avec un court **parcours d'accueil** guidé au lieu de vous déposer directement
+sur le tableau de bord. Il vous fait suivre les quelques étapes ponctuelles qui
+transforment une installation vierge en environnement `.test` fonctionnel :
+démarrer le démon, installer une version de PHP, indiquer à Yerd où se trouvent
+vos projets et accorder les privilèges système nécessaires au HTTPS et aux ports
+80/443.
 
-The journey opens in your system's language when Yerd speaks it (English,
-French or Spanish), and the first screen has a language picker if you'd rather
-use another. Your choice is saved once the daemon is running, and the `yerd`
-CLI follows it too. You can change it later under **Settings › General ›
-Appearance › Language** (see [`yerd language`](../reference/cli/language)).
+Le parcours s'ouvre dans la langue de votre système si Yerd la parle (anglais,
+français ou espagnol), et le premier écran propose un sélecteur de langue si
+vous préférez en utiliser une autre. Votre choix est enregistré dès que le démon
+tourne, et la CLI `yerd` le suit également. Vous pourrez le modifier plus tard
+dans **Réglages › Général › Apparence › Langue** (voir
+[`yerd language`](../reference/cli/language)).
 
-Every step except the daemon install has a **Skip for now**, and you can move
-**Back** at any point - nothing you skip is lost, it just lives on its normal
-page in the app. Following it end to end gets you from install to serving
-sites in a couple of minutes.
+Chaque étape, sauf l'installation du démon, propose **Passer pour l'instant**, et
+vous pouvez revenir en arrière avec **Retour** à tout moment - rien de ce que
+vous passez n'est perdu, cela reste simplement disponible sur sa page habituelle
+dans l'application. En le suivant jusqu'au bout, vous passez de l'installation à
+des sites servis en quelques minutes.
 
-### Step 1 - Install the daemon
+### Étape 1 - Installer le démon {#step-1-install-the-daemon}
 
-<ThemedImage light="/images/welcome1-light.png" dark="/images/welcome1-dark.png" alt="Welcome journey step 1: install and start the Yerd daemon" />
+<ThemedImage light="/images/welcome1-light.png" dark="/images/welcome1-dark.png" alt="Étape 1 du parcours d'accueil : installer et démarrer le démon Yerd" />
 
-The journey opens by introducing **`yerdd`**, the small background service that
-does all the real work - it supervises PHP-FPM, serves your `.test` sites over
-HTTP/HTTPS, answers DNS, and runs databases. The app is just a client of it and
-**never runs as root**.
+Le parcours commence par présenter **`yerdd`**, le petit service d'arrière-plan
+qui fait tout le vrai travail - il supervise PHP-FPM, sert vos sites `.test` en
+HTTP/HTTPS, répond aux requêtes DNS et exécute les bases de données.
+L'application n'en est qu'un client et **ne s'exécute jamais en root**.
 
-Click **Install & start daemon**. The button keeps spinning until the daemon
-actually connects, then turns into a green **Running** badge and **Continue**
-unlocks. This is the one required step - everything after it is skippable.
+Cliquez sur **Installer et démarrer le démon**. Le bouton tourne jusqu'à ce que
+le démon se connecte réellement, puis devient un badge vert **Actif** et
+**Continuer** se déverrouille. C'est la seule étape obligatoire - toutes les
+suivantes peuvent être passées.
 
-Installing the daemon here also sets sensible login defaults: the **daemon and
-the app both start at login**, with the **app started minimized** to the tray.
-Change any of the three later under **Settings → Startup**.
+Installer le démon ici définit aussi des réglages de connexion par défaut
+raisonnables : **le démon et l'application démarrent tous deux à la
+connexion**, l'**application démarrant réduite** dans la barre d'état. Modifiez
+l'un de ces trois réglages plus tard dans **Réglages → Démarrage**.
 
-::: tip macOS background approval
-On macOS the daemon registers as a background **SMAppService** login item (it
-shows as "Yerd" in System Settings → Login Items). If macOS asks you to
-approve it first, the step shows an **Open Login Items** button to take you
-there; once approved it connects automatically.
+::: tip Autorisation en arrière-plan sur macOS
+Sur macOS, le démon s'enregistre comme élément de connexion **SMAppService** en
+arrière-plan (il apparaît sous le nom « Yerd » dans Réglages Système →
+Ouverture). Si macOS vous demande d'abord de l'autoriser, l'étape affiche un
+bouton **Ouvrir les réglages Ouverture** pour vous y emmener ; une fois
+l'autorisation donnée, la connexion se fait automatiquement.
 :::
 
-### Step 2 - Install a PHP version
+### Étape 2 - Installer une version de PHP {#step-2-install-a-php-version}
 
-<ThemedImage light="/images/welcome2-light.png" dark="/images/welcome2-dark.png" alt="Welcome journey step 2: install a PHP version" />
+<ThemedImage light="/images/welcome2-light.png" dark="/images/welcome2-dark.png" alt="Étape 2 du parcours d'accueil : installer une version de PHP" />
 
-Pick a PHP version to install - the **latest** is selected for you, and the
-**first version you install automatically becomes your default**. It downloads
-a prebuilt, self-contained build (this can take a minute or two with no
-progress bar). Add or change versions any time later on the [PHP page](./php-versions).
+Choisissez une version de PHP à installer - la **plus récente** est
+présélectionnée, et la **première version que vous installez devient
+automatiquement celle par défaut**. Yerd télécharge un build précompilé et
+autonome (cela peut prendre une minute ou deux, sans barre de progression).
+Ajoutez ou changez de version à tout moment plus tard sur la
+[page PHP](./php-versions).
 
-Not ready? Click **Skip for now** and install one later.
+Pas encore prêt ? Cliquez sur **Passer pour l'instant** et installez-en une plus
+tard.
 
-### Step 3 - Park a projects folder
+### Étape 3 - Parquer un dossier de projets {#step-3-park-a-projects-folder}
 
-<ThemedImage light="/images/welcome3-light.png" dark="/images/welcome3-dark.png" alt="Welcome journey step 3: park a projects folder" />
+<ThemedImage light="/images/welcome3-light.png" dark="/images/welcome3-dark.png" alt="Étape 3 du parcours d'accueil : parquer un dossier de projets" />
 
-Point Yerd at a folder of projects and every subfolder is served automatically
-at `<name>.test`. Click **Choose a folder…**, pick your `~/Sites` (or wherever
-your projects live), and you're done. This is the fastest way to get many
-sites at once; you can also link individual projects later. See [Sites](./sites)
-for the difference between parking and linking.
+Indiquez à Yerd un dossier de projets et chaque sous-dossier est servi
+automatiquement sur `<name>.test`. Cliquez sur **Choisir un dossier…**,
+sélectionnez votre `~/Sites` (ou l'emplacement de vos projets), et c'est fait.
+C'est le moyen le plus rapide d'obtenir de nombreux sites d'un coup ; vous
+pouvez aussi lier des projets individuels plus tard. Consultez [Sites](./sites)
+pour la différence entre parquer et lier.
 
-Skippable - park a folder whenever you're ready.
+Facultatif - parquez un dossier quand vous serez prêt.
 
-### Step 4 - Trust &amp; system access
+### Étape 4 - Confiance et accès système {#step-4-trust-amp-system-access}
 
-<ThemedImage light="/images/welcome4-light.png" dark="/images/welcome4-dark.png" alt="Welcome journey step 4: trust the local CA, install the .test resolver, and bind privileged ports" />
+<ThemedImage light="/images/welcome4-light.png" dark="/images/welcome4-dark.png" alt="Étape 4 du parcours d'accueil : approuver l'autorité de certification locale, installer le résolveur .test et utiliser les ports privilégiés" />
 
-For HTTPS on `.test` and serving on the standard ports 80/443, Yerd needs three
-OS-level privileges:
+Pour le HTTPS sur `.test` et le service sur les ports standard 80/443, Yerd a
+besoin de trois privilèges au niveau du système :
 
-- **Trust the local CA** so browsers accept your `.test` HTTPS certificates
-  without warnings.
-- **Install the `.test` resolver** so `*.test` names resolve to Yerd.
-- **Bind privileged ports 80/443** (otherwise Yerd falls back to `8080`/`8443`).
+- **Approuver l'autorité de certification locale** pour que les navigateurs
+  acceptent vos certificats HTTPS `.test` sans avertissement.
+- **Installer le résolveur `.test`** pour que les noms `*.test` soient résolus
+  vers Yerd.
+- **Utiliser les ports privilégiés 80/443** (sinon Yerd se rabat sur
+  `8080`/`8443`).
 
-Use **Fix all** to grant them in one go - you'll be asked for your password by
-the OS. This step is optional; you can do it later from the [Doctor page](./diagnostics),
-and Yerd works on high ports until you do. For exactly what runs and why it's
-safe, see [Elevation &amp; Privileges](./elevation).
+Utilisez **Tout corriger** pour les accorder en une fois - le système vous
+demandera votre mot de passe. Cette étape est facultative ; vous pourrez la
+faire plus tard depuis la [page Diagnostic](./diagnostics), et Yerd fonctionne
+sur des ports élevés en attendant. Pour savoir exactement ce qui s'exécute et
+pourquoi c'est sûr, consultez [Élévation et privilèges](./elevation).
 
-::: tip Reverting later
-Anything you grant here is reversible from Doctor (or `sudo yerd unelevate`).
-See [Elevation & Privileges](./elevation) for details.
+::: tip Revenir en arrière plus tard
+Tout ce que vous accordez ici est réversible depuis Diagnostic (ou avec
+`sudo yerd unelevate`). Consultez [Élévation et privilèges](./elevation) pour
+les détails.
 :::
 
-### Step 5 - You're all set
+### Étape 5 - Tout est prêt {#step-5-you-re-all-set}
 
-<ThemedImage light="/images/welcome5-light.png" dark="/images/welcome5-dark.png" alt="Welcome journey step 5: setup complete" />
+<ThemedImage light="/images/welcome5-light.png" dark="/images/welcome5-dark.png" alt="Étape 5 du parcours d'accueil : configuration terminée" />
 
-That's it. Click **Get started** and Yerd marks setup complete and drops you on
-the **Overview** dashboard.
+C'est tout. Cliquez sur **Commencer** : Yerd marque la configuration comme
+terminée et vous dépose sur le tableau de bord **Aperçu**.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="The Yerd desktop app, landed on the Overview dashboard" />
+<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="L'application de bureau Yerd, ouverte sur le tableau de bord Aperçu" />
 
-The journey won't show again on this machine - next time the app opens
-straight into the dashboard, or the **Start Yerd** screen if the daemon happens
-to be stopped. If you ever want to see it again, run
-[`yerd uninstall`](../reference/cli/uninstall) to reset to a clean state, then
-reopen the app. See the [Features](./desktop-app) guide for the full tour of
-every page.
+Le parcours ne s'affichera plus sur cette machine - la prochaine fois,
+l'application s'ouvrira directement sur le tableau de bord, ou sur l'écran
+**Démarrer Yerd** si le démon est arrêté. Si vous souhaitez le revoir un jour,
+lancez [`yerd uninstall`](../reference/cli/uninstall) pour revenir à un état
+vierge, puis rouvrez l'application. Consultez le guide
+[Fonctionnalités](./desktop-app) pour la visite complète de chaque page.
 
-## Serve, secure, and check on your first site
+## Servir, sécuriser et vérifier votre premier site {#serve-secure-and-check-on-your-first-site}
 
-Whatever you skipped in the journey lives on its normal page in the app:
+Tout ce que vous avez passé dans le parcours se trouve sur sa page habituelle
+dans l'application :
 
-- **PHP** - install or switch versions, set a global default, or pin one site.
-- **Sites** - park a folder, link a single project, and toggle HTTPS per site.
-- **Doctor** - grant or revert the CA/resolver/ports privileges, and see a
-  health check with one-click fixes.
+- **PHP** - installez ou changez de version, définissez une version globale par
+  défaut, ou fixez-en une pour un site.
+- **Sites** - parquez un dossier, liez un projet individuel et activez le HTTPS
+  site par site.
+- **Diagnostic** - accordez ou révoquez les privilèges autorité de
+  certification/résolveur/ports, et consultez une vérification de santé avec
+  des corrections en un clic.
 
-Open `https://my-app.test` once it's parked or linked and secured - that's it.
+Ouvrez `https://my-app.test` une fois le projet parqué ou lié, et sécurisé - c'est
+tout.
 
-## Uninstall
+## Désinstallation {#uninstall}
 
-To remove Yerd completely, run the bare `uninstall` command (no subcommand)
-from a terminal. It prompts for confirmation, then tears down the daemon, the
-PATH entry, all config/data/downloads, and the binaries:
+Pour supprimer complètement Yerd, lancez la commande `uninstall` seule (sans
+sous-commande) depuis un terminal. Elle demande une confirmation, puis supprime
+le démon, l'entrée du PATH, toute la configuration, les données et les
+téléchargements, ainsi que les binaires :
 
 ```sh
 sudo yerd uninstall      # recommended - also reverts the one-time elevate changes
 yerd uninstall           # without root - removes everything except the elevate changes
 ```
 
-Run it with **`sudo`** so it can also reverse the `elevate` system changes (the
-CA in your trust store, the `*.test` resolver, and the macOS port redirect).
-Those need root to undo, and they **can't** be undone once the binaries are
-gone - so without `sudo`, yerd warns you and prints the exact manual commands to
-clean them up later. Add `--yes` to skip the prompt in scripts. A `.deb` install
-is removed the usual way (`sudo apt purge yerd`); the macOS app is dragged to the
-Trash. Full details in the [Uninstall reference](../reference/cli/uninstall).
+Lancez-la avec **`sudo`** pour qu'elle annule aussi les modifications système
+d'`elevate` (l'autorité de certification dans votre magasin de confiance, le
+résolveur `*.test` et la redirection de ports macOS). Celles-ci nécessitent root
+pour être annulées, et elles **ne peuvent plus** l'être une fois les binaires
+supprimés - sans `sudo`, yerd vous avertit donc et affiche les commandes exactes
+à exécuter manuellement pour les nettoyer plus tard. Ajoutez `--yes` pour passer
+la confirmation dans des scripts. Une installation `.deb` se supprime de la
+manière habituelle (`sudo apt purge yerd`) ; l'application macOS se glisse dans
+la Corbeille. Tous les détails se trouvent dans la
+[référence de désinstallation](../reference/cli/uninstall).
 
-## Where to next
+## Et ensuite {#where-to-next}
 
-- [Features](./desktop-app) - a tour of every page in the app.
-- [Sites](./sites) - parking, linking, and per-site settings in depth.
-- [PHP Versions](./php-versions) - pools, ini defaults, and updates.
-- [HTTPS & Certificates](./https) and [DNS & .test Domains](./dns).
-- [Elevation & Privileges](./elevation) - exactly what the one-time setup grants.
-- [Headless Install](./headless) - running Yerd on a server without the app.
-- [CLI Reference](../reference/cli/) and
-  [Configuration Reference](../reference/configuration) for the full surface.
+- [Fonctionnalités](./desktop-app) - une visite de chaque page de l'application.
+- [Sites](./sites) - le parcage, la liaison et les réglages par site en détail.
+- [Versions de PHP](./php-versions) - pools, valeurs ini par défaut et mises à jour.
+- [HTTPS et certificats](./https) et [DNS et domaines .test](./dns).
+- [Élévation et privilèges](./elevation) - exactement ce qu'accorde la
+  configuration ponctuelle.
+- [Installation sans interface](./headless) - exécuter Yerd sur un serveur sans
+  l'application.
+- [Référence CLI](../reference/cli/) et
+  [référence de configuration](../reference/configuration) pour l'ensemble des
+  possibilités.

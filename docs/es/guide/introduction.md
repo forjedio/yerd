@@ -1,45 +1,44 @@
-<!-- i18n:seed -->
-# What is Yerd?
+# ¿Qué es Yerd? {#what-is-yerd}
 
-Yerd is a fast, rootless, open-source local PHP development environment. It serves your projects on `.test` domains over HTTP and HTTPS, runs a different PHP version per site, and manages everything from one small background daemon. No Docker, no `sudo` for daily work, no subscription.
+Yerd es un entorno de desarrollo PHP local rápido, sin root y de código abierto. Sirve tus proyectos en dominios `.test` por HTTP y HTTPS, ejecuta una versión de PHP distinta en cada sitio y lo gestiona todo desde un pequeño demonio en segundo plano. Sin Docker, sin `sudo` para el trabajo diario y sin suscripción.
 
-If you've used [Laravel Herd](https://herd.laravel.com), you know the appeal: open `https://my-app.test` and it just works - the right PHP version, a trusted certificate, no fuss. Yerd does the same, on macOS and Linux, and it's fully open-source.
+Si has usado [Laravel Herd](https://herd.laravel.com), ya conoces el atractivo: abres `https://my-app.test` y simplemente funciona: la versión de PHP correcta, un certificado de confianza, sin complicaciones. Yerd hace lo mismo, en macOS y Linux, y es completamente de código abierto.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="The Yerd desktop app Overview dashboard" />
+<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="El panel Resumen de la app de escritorio de Yerd" />
 
-## Why Yerd?
+## ¿Por qué Yerd? {#why-yerd}
 
-Setting up local PHP the traditional way means stitching together a web server, a DNS tool, a certificate workflow, and some way to juggle PHP versions. Docker hides the wiring but trades it for image pulls and a VM you didn't want. Yerd gives you the same result as plain, native processes:
+Montar PHP en local de la forma tradicional implica combinar un servidor web, una herramienta DNS, un flujo para certificados y alguna manera de alternar entre versiones de PHP. Docker oculta ese cableado, pero a cambio de descargas de imágenes y una máquina virtual que no querías. Yerd te da el mismo resultado con procesos nativos y sencillos:
 
-- **Zero-config sites.** Drop a project into a parked folder and it's instantly live at `<name>.test` - no config files, no virtual hosts. [Sites →](./sites)
-- **HTTPS that just works.** Yerd issues a trusted certificate for every site on demand: a green padlock, no browser warnings, no `mkcert` dance. [HTTPS →](./https)
-- **Any PHP version, per site.** Install as many versions as you need and point each project at the one it wants. [PHP versions →](./php-versions)
-- **Rootless by design.** After a single one-time setup, nothing runs as administrator - the daemon, CLI, and app all run as you. [Elevation →](./elevation)
-- **Tiny and native.** One small daemon (under 32 MB), no containers, no VM, no Electron. PHP builds download only when you ask.
-- **Batteries included.** Databases, caches and search (MySQL, MariaDB, PostgreSQL, MongoDB, Redis via Valkey, Meilisearch), mail capture, live Laravel dump streaming, and one-click public [sharing](./sharing) over Cloudflare Tunnel are built in - not bolt-ons.
-- **Laravel Rust apps too.** A [Laravel Rust](./laravel-rust) project gets the same `.test` domain and HTTPS. Yerd builds and runs the app's own server when you open the site, with no setup. [Laravel Rust →](./laravel-rust) [Laravel Go](./laravel-go) apps are served the same way.
-- **Self-diagnosing.** Built-in health checks show what's wrong and repair the safe problems for you. [Diagnostics →](./diagnostics)
+- **Sitios sin configuración.** Pon un proyecto en una carpeta estacionada y estará disponible al instante en `<name>.test`, sin archivos de configuración ni hosts virtuales. [Sitios →](./sites)
+- **HTTPS que simplemente funciona.** Yerd emite bajo demanda un certificado de confianza para cada sitio: candado verde, sin avisos del navegador y sin pelearte con `mkcert`. [HTTPS →](./https)
+- **Cualquier versión de PHP, por sitio.** Instala tantas versiones como necesites y asigna a cada proyecto la que quiera. [Versiones de PHP →](./php-versions)
+- **Sin root por diseño.** Tras una única configuración inicial, nada se ejecuta como administrador: el demonio, la CLI y la app se ejecutan con tu usuario. [Elevación →](./elevation)
+- **Ligero y nativo.** Un pequeño demonio (menos de 32 MB), sin contenedores, sin máquina virtual y sin Electron. Las compilaciones de PHP solo se descargan cuando las pides.
+- **Todo incluido.** Bases de datos, cachés y búsqueda (MySQL, MariaDB, PostgreSQL, MongoDB, Redis mediante Valkey, Meilisearch), captura de correo, envío en directo de los dumps de Laravel y [uso compartido](./sharing) público con un clic mediante Cloudflare Tunnel vienen integrados, no como añadidos.
+- **También apps de Laravel Rust.** Un proyecto de [Laravel Rust](./laravel-rust) obtiene el mismo dominio `.test` y HTTPS. Yerd compila y ejecuta el propio servidor de la app cuando abres el sitio, sin configuración. [Laravel Rust →](./laravel-rust) Las apps de [Laravel Go](./laravel-go) se sirven de la misma forma.
+- **Autodiagnóstico.** Las comprobaciones de estado integradas muestran qué falla y reparan por ti los problemas seguros. [Diagnóstico →](./diagnostics)
 
-## One tool, two ways to drive it
+## Una herramienta, dos formas de manejarla {#one-tool-two-ways-to-drive-it}
 
-Under the hood Yerd is a single background daemon that owns everything - your sites, PHP, HTTPS, and DNS. You drive it however you like:
+Por dentro, Yerd es un único demonio en segundo plano que se encarga de todo: tus sitios, PHP, HTTPS y DNS. Lo manejas como prefieras:
 
-- the **[desktop app](./desktop-app)** - a native tray app (shown above), or
-- the **[`yerd` command line](../reference/cli/)** - first-class and fully scriptable.
+- la **[app de escritorio](./desktop-app)**, una app nativa en la bandeja del sistema (la que se ve arriba), o
+- la **[línea de comandos `yerd`](../reference/cli/)**, de primera clase y totalmente automatizable.
 
-Both are just clients of the same daemon, so a change in one shows up in the other immediately - they can never disagree about what's running.
+Ambas son simples clientes del mismo demonio, así que un cambio en una aparece en la otra al instante: nunca pueden discrepar sobre lo que está en marcha.
 
-## How it works
+## Cómo funciona {#how-it-works}
 
-When you open `https://my-app.test`:
+Cuando abres `https://my-app.test`:
 
-1. Yerd's built-in DNS answers `*.test` with your own machine (`127.0.0.1`).
-2. Its reverse proxy matches the address to a site and hands the request to the right PHP version.
-3. For secured sites it serves HTTPS using a certificate from Yerd's own local certificate authority - trusted once, valid everywhere.
+1. El DNS integrado de Yerd responde a `*.test` con tu propia máquina (`127.0.0.1`).
+2. Su proxy inverso asocia la dirección con un sitio y pasa la petición a la versión de PHP correcta.
+3. En los sitios seguros sirve HTTPS con un certificado de la autoridad de certificación local de Yerd: se confía en ella una vez y vale en todas partes.
 
-That's the whole path, and it all lives inside the one daemon. Curious about the internals? See the [Architecture](/developer/architecture) overview.
+Ese es todo el recorrido, y todo vive dentro del único demonio. ¿Te interesan los detalles internos? Consulta la descripción de la [arquitectura](/developer/architecture).
 
-## A quick taste
+## Una pequeña muestra {#a-quick-taste}
 
 ```sh
 yerd install php 8.5          # grab a PHP version
@@ -48,17 +47,17 @@ yerd secure my-app            # turn on trusted HTTPS
 # open https://my-app.test - done
 ```
 
-The [Getting Started](./getting-started) guide walks through it from a clean machine.
+La guía [Primeros pasos](./getting-started) lo recorre desde una máquina limpia.
 
-## Who Yerd is for
+## Para quién es Yerd {#who-yerd-is-for}
 
-- **PHP and Laravel developers** who want Herd-style `.test` sites and trusted HTTPS on macOS or Linux.
-- **Anyone juggling multiple PHP versions** who needs a specific one per project.
-- **People who'd rather not run Docker** for local dev and prefer light, native processes.
-- **Open-source-minded developers** who want a tool they can read, audit, and contribute to.
+- **Desarrolladores de PHP y Laravel** que quieren sitios `.test` al estilo de Herd y HTTPS de confianza en macOS o Linux.
+- **Quien alterna entre varias versiones de PHP** y necesita una concreta para cada proyecto.
+- **Quien prefiere no usar Docker** para el desarrollo local y opta por procesos nativos y ligeros.
+- **Desarrolladores afines al código abierto** que quieren una herramienta que puedan leer, auditar y a la que puedan contribuir.
 
-## Next steps
+## Próximos pasos {#next-steps}
 
-- [Getting Started](./getting-started) - install Yerd and serve your first site.
-- [Features](./desktop-app) - a tour of everything Yerd can do, screen by screen.
-- [Compare](/es/vs/) - how Yerd stacks up against [Laravel Herd](/es/vs/laravel-herd), [Lerd](/es/vs/lerd), [Flock](/es/vs/flock) and [EnvKit](/es/vs/envkit).
+- [Primeros pasos](./getting-started): instala Yerd y sirve tu primer sitio.
+- [Funciones](./desktop-app): un recorrido por todo lo que Yerd puede hacer, pantalla a pantalla.
+- [Comparativas](/es/vs/): cómo se compara Yerd con [Laravel Herd](/es/vs/laravel-herd), [Lerd](/es/vs/lerd), [Flock](/es/vs/flock) y [EnvKit](/es/vs/envkit).

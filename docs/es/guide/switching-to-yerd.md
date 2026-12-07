@@ -1,79 +1,78 @@
 ---
-description: A step-by-step guide to switching to Yerd from Laravel Herd, Valet, or Lerd - stop the other tool's services first, elevate Yerd, verify, and how to switch back cleanly.
+description: "Una guía paso a paso para cambiar a Yerd desde Laravel Herd, Valet o Lerd: detén primero los servicios de la otra herramienta, eleva Yerd, verifica y vuelve atrás limpiamente si quieres."
 ---
-<!-- i18n:seed -->
 
-# Switching to Yerd
+# Cambiar a Yerd {#switching-to-yerd}
 
-Yerd, [Laravel Herd](https://herd.laravel.com), [Valet](https://laravel.com/docs/valet), and [Lerd](https://github.com/lerd-env/lerd) all do the same OS-level job for local development, which means they all reach for the **same three system resources**:
+Yerd, [Laravel Herd](https://herd.laravel.com), [Valet](https://laravel.com/docs/valet) y [Lerd](https://github.com/lerd-env/lerd) hacen el mismo trabajo a nivel de sistema operativo para el desarrollo local, lo que significa que todos recurren a los **mismos tres recursos del sistema**:
 
-- **Ports 80 and 443** - only one process can listen on each at a time.
-- **The `*.test` resolver** - one OS resolver route per TLD (`/etc/resolver/test` on macOS, or systemd-resolved/NetworkManager snippets on Linux).
-- **A trusted local CA** - each tool installs its own into the system trust store.
+- **Los puertos 80 y 443**: solo un proceso puede escuchar en cada uno a la vez.
+- **El resolvedor de `*.test`**: una ruta de resolución del sistema por TLD (`/etc/resolver/test` en macOS, o fragmentos de systemd-resolved/NetworkManager en Linux).
+- **Una CA local de confianza**: cada herramienta instala la suya en el almacén de confianza del sistema.
 
-Because those are single-owner, **two tools can't run at once** without fighting over ports and DNS. Switching is therefore mostly about handing those three things over cleanly: stop the old tool, let Yerd take the ports/resolver, and (if you ever go back) hand them back.
+Como cada uno solo puede tener un dueño, **dos herramientas no pueden funcionar a la vez** sin pelearse por los puertos y el DNS. Por eso, cambiar consiste sobre todo en traspasar esas tres cosas limpiamente: detener la herramienta antigua, dejar que Yerd tome los puertos y el resolvedor, y (si alguna vez vuelves) devolvérselos.
 
-::: tip The one rule
-**Stop the other tool's services before you `sudo yerd elevate`.** Everything else is detail.
+::: tip La única regla
+**Detén los servicios de la otra herramienta antes de ejecutar `sudo yerd elevate`.** Todo lo demás son detalles.
 :::
 
-Still deciding? See how Yerd [compares with Herd, Lerd, Flock and EnvKit](/es/vs/).
+¿Aún lo estás decidiendo? Mira cómo [se compara Yerd con Herd, Lerd, Flock y EnvKit](/es/vs/).
 
-This guide is for switching *machines you already use* for PHP dev. On a clean machine there's nothing to migrate - just follow [Getting Started](./getting-started).
+Esta guía es para cambiar en *máquinas que ya usas* para desarrollar en PHP. En una máquina limpia no hay nada que migrar: sigue [Primeros pasos](./getting-started).
 
-## Before you start
+## Antes de empezar {#before-you-start}
 
-- **Your project code is safe.** None of these tools own your source - they just serve folders. Switching changes *what's serving* `*.test`, not your files. You don't need to move or copy any project.
-- **PHP versions don't carry over.** Yerd installs its own [prebuilt PHP builds](./php-versions); it doesn't reuse Herd/Valet/Homebrew PHP. [Getting Started](./getting-started) walks through installing the version(s) you need.
-- **You can keep the old tool installed.** You don't have to uninstall Herd/Valet/Lerd to try Yerd - you just can't have both *serving* at the same time. Keeping it installed makes switching back trivial.
+- **El código de tus proyectos está a salvo.** Ninguna de estas herramientas es dueña de tu código fuente: solo sirven carpetas. Cambiar modifica *quién sirve* `*.test`, no tus archivos. No necesitas mover ni copiar ningún proyecto.
+- **Las versiones de PHP no se trasladan.** Yerd instala sus propias [compilaciones de PHP ya preparadas](./php-versions); no reutiliza el PHP de Herd/Valet/Homebrew. [Primeros pasos](./getting-started) explica cómo instalar las versiones que necesitas.
+- **Puedes mantener instalada la herramienta antigua.** No tienes que desinstalar Herd/Valet/Lerd para probar Yerd; simplemente no puedes tener ambas *sirviendo* a la vez. Mantenerla instalada hace que volver atrás sea trivial.
 
-::: warning Subdomains are apex-only by default
-If you relied on Valet/Herd resolving *any* subdomain of a site (`api.my-app.test`, `admin.my-app.test`, ...) implicitly, note that in Yerd a site answers only its exact apex `my-app.test` by default. Register the ones you need explicitly, or re-add the old catch-all behaviour with `yerd domain add my-app '*.my-app.test'`. See the [domains reference](../reference/cli/domains).
+::: warning Los subdominios son solo del dominio raíz por defecto
+Si dependías de que Valet/Herd resolviera implícitamente *cualquier* subdominio de un sitio (`api.my-app.test`, `admin.my-app.test`, ...), ten en cuenta que en Yerd un sitio responde por defecto solo a su dominio raíz exacto `my-app.test`. Registra explícitamente los que necesites, o recupera el antiguo comportamiento comodín con `yerd domain add my-app '*.my-app.test'`. Consulta la [referencia de dominios](../reference/cli/domains).
 :::
 
-## Step 1 - Stop the other tool
+## Paso 1: detener la otra herramienta {#step-1-stop-the-other-tool}
 
-Stop whatever currently serves `*.test` so it releases ports 80/443 and stops answering `.test` DNS. Pick your tool:
+Detén lo que esté sirviendo `*.test` ahora mismo para que libere los puertos 80/443 y deje de responder al DNS de `.test`. Elige tu herramienta:
 
-### From Laravel Herd
+### Desde Laravel Herd {#from-laravel-herd}
 
-Herd runs `nginx` + `dnsmasq` as background services.
+Herd ejecuta `nginx` + `dnsmasq` como servicios en segundo plano.
 
-- **Quit Herd** (or, in the app, pause/stop its services), **or** from the terminal:
+- **Cierra Herd** (o, en la app, pausa/detén sus servicios), **o** desde la terminal:
   ```sh
   herd stop          # stop Herd's nginx/php/dnsmasq services
   ```
-- Herd may relaunch its services on login. If you're switching for good, quit Herd fully (and consider removing it from Login Items) so it doesn't grab port 80 again on your next reboot.
+- Herd puede volver a lanzar sus servicios al iniciar sesión. Si cambias de forma definitiva, cierra Herd por completo (y plantéate quitarlo de los Ítems de inicio) para que no vuelva a quedarse con el puerto 80 en el próximo reinicio.
 
-### From Laravel Valet
+### Desde Laravel Valet {#from-laravel-valet}
 
-Valet runs `nginx` + `dnsmasq` via Homebrew.
+Valet ejecuta `nginx` + `dnsmasq` mediante Homebrew.
 
 ```sh
 valet stop         # stop nginx + dnsmasq (releases 80/443 and *.test DNS)
 ```
 
-To go further and have Valet remove its own DNS/loopback hooks too:
+Para ir más allá y que Valet elimine también sus propios ganchos de DNS/loopback:
 
 ```sh
 valet uninstall    # removes Valet's nginx/dnsmasq config (keeps your sites list)
 ```
 
-`valet stop` is enough to switch; `valet uninstall` is for a permanent move.
+`valet stop` basta para cambiar; `valet uninstall` es para una migración permanente.
 
-### From Lerd
+### Desde Lerd {#from-lerd}
 
-Lerd runs your stack in **rootless Podman containers**.
+Lerd ejecuta tu stack en **contenedores Podman sin root**.
 
 ```sh
 lerd stop          # stop Lerd's containers (frees 80/443)
 ```
 
-If a stray container still holds a port, stop it directly with `podman stop <name>` (or `podman ps` to find it).
+Si algún contenedor suelto sigue ocupando un puerto, detenlo directamente con `podman stop <name>` (o usa `podman ps` para encontrarlo).
 
-### Any other tool
+### Cualquier otra herramienta {#any-other-tool}
 
-The principle is the same: **stop whatever is listening on 80/443 and answering `*.test`.** To find a squatter on the ports:
+El principio es el mismo: **detén lo que esté escuchando en 80/443 y respondiendo a `*.test`.** Para encontrar quién ocupa los puertos:
 
 ```sh
 # macOS / Linux - who holds 80 and 443?
@@ -81,102 +80,102 @@ sudo lsof -nP -iTCP:80 -sTCP:LISTEN
 sudo lsof -nP -iTCP:443 -sTCP:LISTEN
 ```
 
-## Step 2 - Install Yerd
+## Paso 2: instalar Yerd {#step-2-install-yerd}
 
-With the other tool stopped, follow **[Getting Started](./getting-started)** to install Yerd and go through its first-run onboarding journey - it installs and starts the daemon, installs a PHP version, and parks a projects folder, all from the app.
+Con la otra herramienta detenida, sigue **[Primeros pasos](./getting-started)** para instalar Yerd y completar su recorrido de bienvenida del primer inicio: instala e inicia el demonio, instala una versión de PHP y estaciona una carpeta de proyectos, todo desde la app.
 
-You can do all of this **before** elevating: without elevation Yerd serves on the [rootless fallback ports](./elevation#the-rootless-fallback) `8080`/`8443`, so you can sanity-check it (`http://my-app.test:8080`) while the old tool is stopped.
+Puedes hacer todo esto **antes** de elevar: sin elevación, Yerd sirve en los [puertos alternativos sin root](./elevation#the-rootless-fallback) `8080`/`8443`, así que puedes comprobar que funciona (`http://my-app.test:8080`) mientras la herramienta antigua está detenida.
 
-## Step 3 - Elevate Yerd
+## Paso 3: elevar Yerd {#step-3-elevate-yerd}
 
-Hand the three system hooks to Yerd. In the desktop app this is the **Doctor → Fix all** button; from the terminal:
+Entrega a Yerd los tres ganchos del sistema. En la app de escritorio es el botón **Diagnóstico → Corregir todo**; desde la terminal:
 
 ```sh
 sudo yerd elevate          # trust the CA · route *.test · allow 80/443
 ```
 
-This trusts Yerd's local CA, points the `*.test` resolver at Yerd's DNS, and lets the daemon serve on 80/443 (a launchd port forwarder on macOS, `setcap` on Linux). See [Elevation & Privileges](./elevation) for exactly what each step does.
+Esto confía en la CA local de Yerd, apunta el resolvedor de `*.test` al DNS de Yerd y permite que el demonio sirva en 80/443 (un reenviador de puertos de launchd en macOS, `setcap` en Linux). Consulta [Elevación y privilegios](./elevation) para saber exactamente qué hace cada paso.
 
-::: tip macOS backs up your old resolver
-On macOS, if a `/etc/resolver/test` already exists (a Valet/Herd leftover), `yerd elevate resolver` **saves a backup** before replacing it - so [switching back](#switching-back) can restore your previous DNS exactly. Linux has no backup mechanism; the drop-in is simply added/removed.
+::: tip macOS guarda una copia de tu resolvedor anterior
+En macOS, si ya existe un `/etc/resolver/test` (un resto de Valet/Herd), `yerd elevate resolver` **guarda una copia de seguridad** antes de reemplazarlo, para que [volver atrás](#switching-back) pueda restaurar exactamente tu DNS anterior. Linux no tiene mecanismo de copia de seguridad; el archivo drop-in simplemente se añade o se elimina.
 :::
 
-## Step 4 - Verify
+## Paso 4: verificar {#step-4-verify}
 
 ```sh
 yerd doctor        # checks CA trust, the *.test resolver, ports, PHP, and sites
 ```
 
-`doctor` is the source of truth for a clean switch. Watch for:
+`doctor` es la referencia para comprobar que el cambio es limpio. Fíjate en:
 
-- **`ForeignWebListener`** - something *other than Yerd* is still holding 80 or 443. That's the old tool not fully stopped (go back to [Step 1](#step-1-stop-the-other-tool)). Yerd detects this by checking for its own `Server: yerd` marker on the port.
-- **Ports fell back to 8080/8443** - elevation didn't take the privileged ports (often the same cause). Re-stop the other tool and re-run `sudo yerd elevate ports`.
-- **Resolver / CA not configured** - re-run the matching `sudo yerd elevate <target>`.
+- **`ForeignWebListener`**: algo *que no es Yerd* sigue ocupando el 80 o el 443. Es la herramienta antigua, que no se ha detenido del todo (vuelve al [Paso 1](#step-1-stop-the-other-tool)). Yerd lo detecta comprobando si el puerto tiene su propia marca `Server: yerd`.
+- **Los puertos han vuelto a 8080/8443**: la elevación no ha conseguido los puertos privilegiados (a menudo por la misma causa). Vuelve a detener la otra herramienta y ejecuta de nuevo `sudo yerd elevate ports`.
+- **Resolvedor / CA sin configurar**: vuelve a ejecutar el `sudo yerd elevate <target>` correspondiente.
 
-Then open `https://my-app.test` - padlock and all.
+Después abre `https://my-app.test`, con candado incluido.
 
-::: warning Flush DNS / restart the browser
-After the resolver changes, your OS or browser may still cache the old answer (or an HSTS/redirect from the previous tool). If a `.test` site won't resolve or shows a cert warning:
+::: warning Vacía el DNS / reinicia el navegador
+Tras los cambios en el resolvedor, tu sistema operativo o tu navegador pueden seguir guardando en caché la respuesta antigua (o un HSTS/redirección de la herramienta anterior). Si un sitio `.test` no se resuelve o muestra un aviso de certificado:
 
 ```sh
 # macOS - flush the DNS cache
 sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder
 ```
 
-On Linux, Yerd reloads the detected supported resolver manager for you. Restart the browser if a site is stuck on the old CA or an HTTPS redirect.
+En Linux, Yerd recarga por ti el gestor de resolución compatible que detecta. Reinicia el navegador si un sitio se queda atascado en la CA antigua o en una redirección HTTPS.
 :::
 
-## Running side by side (without switching)
+## Usarlas en paralelo (sin cambiar) {#running-side-by-side-without-switching}
 
-If you only want to *try* Yerd without giving up your current tool, **don't elevate**. Leave the other tool owning 80/443 and `*.test`, and reach Yerd's sites on its rootless ports instead:
+Si solo quieres *probar* Yerd sin renunciar a tu herramienta actual, **no lo eleves**. Deja que la otra herramienta siga siendo dueña de 80/443 y de `*.test`, y accede a los sitios de Yerd en sus puertos sin root:
 
 - `http://my-app.test:8080` / `https://my-app.test:8443`
 
-This avoids any conflict - but it's a trial mode, not the "just type the URL" experience. To make Yerd the default, stop the other tool and elevate.
+Así se evita cualquier conflicto, pero es un modo de prueba, no la experiencia de "escribir la URL y listo". Para que Yerd sea la opción predeterminada, detén la otra herramienta y eleva Yerd.
 
-## Switching back
+## Volver atrás {#switching-back}
 
-Switching back is the reverse: hand the three hooks back to the other tool.
+Volver atrás es el proceso inverso: devolver los tres ganchos a la otra herramienta.
 
-1. **Un-elevate Yerd** so it releases the resolver, CA trust, and ports:
+1. **Revierte la elevación de Yerd** para que libere el resolvedor, la confianza en la CA y los puertos:
    ```sh
    sudo yerd unelevate        # revert all three
    ```
-   - On **macOS**, `unelevate resolver` **restores the resolver backup** taken in Step 3 (returning DNS to its pre-Yerd state), and `unelevate ports` removes the port forwarder. If you used [LAN access](../reference/cli/lan), also run `sudo yerd unelevate lan`, or the LAN forwarder keeps holding 80/443 and the other tool can't bind them.
-   - On **Linux**, it removes all Yerd-owned systemd-resolved and NetworkManager resolver snippets. `setcap` has no clean reverse, so `unelevate ports` just prints the manual command (`sudo setcap -r <path-to-yerdd>`) - harmless to leave, but run it if you want it gone.
+   - En **macOS**, `unelevate resolver` **restaura la copia de seguridad del resolvedor** hecha en el Paso 3 (devolviendo el DNS a su estado anterior a Yerd), y `unelevate ports` elimina el reenviador de puertos. Si usaste el [acceso por LAN](../reference/cli/lan), ejecuta también `sudo yerd unelevate lan`; si no, el reenviador de LAN sigue ocupando 80/443 y la otra herramienta no puede enlazarlos.
+   - En **Linux**, elimina todos los fragmentos de resolución de systemd-resolved y NetworkManager que pertenecen a Yerd. `setcap` no tiene una reversión limpia, así que `unelevate ports` solo imprime el comando manual (`sudo setcap -r <path-to-yerdd>`): no pasa nada por dejarlo, pero ejecútalo si quieres eliminarlo.
 
-2. **Stop Yerd's daemon** so it isn't holding ports when the other tool starts:
+2. **Detén el demonio de Yerd** para que no ocupe los puertos cuando arranque la otra herramienta:
    ```sh
    yerd stop          # or quit the desktop app (which stops the daemon)
    ```
 
-3. **Start the other tool's services again** and let it re-claim the ports, DNS, and its own CA:
+3. **Vuelve a iniciar los servicios de la otra herramienta** y deja que recupere los puertos, el DNS y su propia CA:
    ```sh
    valet start        # Valet  (or `valet install` if you uninstalled it)
    # herd start / launch Herd
    # lerd start
    ```
 
-4. **Flush DNS** (see the warning above) and restart your browser.
+4. **Vacía el DNS** (consulta el aviso anterior) y reinicia el navegador.
 
-::: tip Both CAs trusted is fine
-Switching back doesn't *require* removing Yerd's CA - having more than one trusted local CA in your system store is harmless (the browser trusts certs from any of them). `sudo yerd unelevate trust` removes Yerd's if you want a tidy store; the helper only ever removes the cert whose subject is `Yerd Local CA`, never anyone else's root.
+::: tip No pasa nada por confiar en ambas CA
+Volver atrás no *requiere* eliminar la CA de Yerd: tener más de una CA local de confianza en el almacén del sistema es inofensivo (el navegador confía en los certificados de cualquiera de ellas). `sudo yerd unelevate trust` elimina la de Yerd si quieres un almacén ordenado; el asistente solo elimina el certificado cuyo sujeto es `Yerd Local CA`, nunca la raíz de nadie más.
 :::
 
-## Removing Yerd entirely
+## Eliminar Yerd por completo {#removing-yerd-entirely}
 
-If you're not coming back, do a full uninstall - which runs the same `unelevate` (all three targets) **before** deleting the binaries, so the system changes are reversed while `yerd-helper` still exists to reverse them:
+Si no vas a volver, haz una desinstalación completa, que ejecuta el mismo `unelevate` (los tres objetivos) **antes** de borrar los binarios, para que los cambios del sistema se reviertan mientras `yerd-helper` sigue existiendo para revertirlos:
 
 ```sh
 sudo yerd uninstall        # un-elevates, then removes daemon, config, data, binaries
 ```
 
-Run it **with `sudo`** - the trust/resolver/port changes can't be undone once the helper is gone. See the [Uninstall reference](../reference/cli/uninstall).
+Ejecútalo **con `sudo`**: los cambios de confianza/resolvedor/puertos no se pueden deshacer una vez que el asistente ha desaparecido. Consulta la [referencia de Desinstalar](../reference/cli/uninstall).
 
-## See also
+## Consulta también {#see-also}
 
-- [Getting Started](./getting-started) - install and first site
-- [Elevation & Privileges](./elevation) - exactly what `elevate`/`unelevate` change
-- [DNS & .test Domains](./dns) - how `*.test` resolution works
-- [HTTPS & Certificates](./https) - the local CA and per-site certs
-- [Diagnostics](./diagnostics) - `yerd doctor` and what it checks
+- [Primeros pasos](./getting-started): instalación y primer sitio
+- [Elevación y privilegios](./elevation): exactamente qué cambian `elevate`/`unelevate`
+- [DNS y dominios .test](./dns): cómo funciona la resolución de `*.test`
+- [HTTPS y certificados](./https): la CA local y los certificados por sitio
+- [Diagnóstico](./diagnostics): `yerd doctor` y lo que comprueba

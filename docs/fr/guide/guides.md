@@ -1,26 +1,25 @@
 ---
-description: Short video walkthroughs of installing Yerd, setting up services and tooling, and creating your first Laravel site.
+description: Courtes vidéos expliquant comment installer Yerd, configurer les services et les outils, et créer votre premier site Laravel.
 ---
-<!-- i18n:seed -->
 
-# Guides
+# Guides {#guides}
 
-Prefer to watch instead of read? These short videos walk through the same ground as the written guides - installing Yerd, serving your first site, and setting up the extras.
+Vous préférez regarder plutôt que lire ? Ces courtes vidéos couvrent le même terrain que les guides écrits - installer Yerd, servir votre premier site et configurer les extras.
 
-## Installing Yerd
+## Installer Yerd {#installing-yerd}
 
-<YouTubeEmbed id="CvpXfS_GFnI" title="Installing Yerd - Local PHP, without the friction" />
+<YouTubeEmbed id="CvpXfS_GFnI" title="Installer Yerd - Le PHP local, sans friction" />
 
-Download the app, install it, and get through the first-run onboarding journey. See the written version in [Getting Started](./getting-started).
+Téléchargez l'application, installez-la et suivez le parcours d'accueil du premier lancement. La version écrite se trouve dans [Premiers pas](./getting-started).
 
-## Services & additional tooling
+## Services et outils supplémentaires {#services-additional-tooling}
 
-<YouTubeEmbed id="ho4IwTX_D9U" title="Yerd Services - Additional tooling & services" />
+<YouTubeEmbed id="ho4IwTX_D9U" title="Services Yerd - Outils et services supplémentaires" />
 
-Databases, caches, and the developer tools (Composer, Node, Bun, pnpm) Yerd can install and supervise for you. See [Services & Databases](./services) and [Tooling](./tooling).
+Les bases de données, les caches et les outils de développement (Composer, Node, Bun, pnpm) que Yerd peut installer et superviser pour vous. Consultez [Services et bases de données](./services) et [Outils](./tooling).
 
-## Creating a new Laravel site
+## Créer un nouveau site Laravel {#creating-a-new-laravel-site}
 
-<YouTubeEmbed id="72IixZhMwR8" title="Yerd - Creating a new Laravel site" />
+<YouTubeEmbed id="72IixZhMwR8" title="Yerd - Créer un nouveau site Laravel" />
 
-Park or link a project and serve it at its own `.test` domain. See [Sites](./sites) for the full walkthrough.
+Parquez ou liez un projet et servez-le sur son propre domaine `.test`. Consultez [Sites](./sites) pour le guide complet.
