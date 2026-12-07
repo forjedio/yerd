@@ -501,7 +501,7 @@ Estado persistente para [compartir sitios](../guide/sharing): túneles con nombr
 
 | Clave / subtabla | Forma                     | Significado                                                    |
 | ---------------- | ------------------------- | ------------------------------------------------------------- |
-| `default_provider` | `cloudflare` \| `ngrok` \| `zrok` | El proveedor que usan las nuevas comparticiones. Por defecto `cloudflare` (omitido del archivo mientras lo sea). |
+| `default_provider` | `cloudflare` \| `ngrok` \| `zrok` | El proveedor que usan los nuevos enlaces compartidos. Por defecto `cloudflare` (omitido del archivo mientras lo sea). |
 | `[tunnel.named]` | mapa `name → uuid`        | Los túneles con nombre creados en tu cuenta de Cloudflare.    |
 | `[tunnel.sites]` | mapa `site → hostname`    | Nombres de host públicos por sitio expuestos a través del túnel con nombre. |
 | `[tunnel.passwords]` | mapa `site → password` | Contraseñas de compartición por sitio (autenticación HTTP básica, cualquier nombre de usuario) para todos los tipos de túnel. |

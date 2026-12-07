@@ -54,7 +54,7 @@ export const fr: Locale = {
             { text: 'Sites', link: '/fr/guide/sites' },
             { text: 'Fichier de projet', link: '/fr/guide/project-file' },
             { text: 'Proxys inverses', link: '/fr/guide/proxies' },
-            { text: 'Processus de site', link: '/fr/guide/site-processes' },
+            { text: 'Processus des sites', link: '/fr/guide/site-processes' },
             { text: 'Laravel Rust', link: '/fr/guide/laravel-rust' },
             { text: 'Laravel Go', link: '/fr/guide/laravel-go' },
             { text: 'Versions de PHP', link: '/fr/guide/php-versions' },
