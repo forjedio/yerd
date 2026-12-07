@@ -1,51 +1,50 @@
-<!-- i18n:seed -->
-# AI Agents
+# Agents IA {#ai-agents}
 
-Yerd ships an [MCP](https://modelcontextprotocol.io) server, so AI coding agents
-— Claude Code, Cursor, VS Code Copilot, and anything else that speaks the
-protocol — can drive your local environment directly: list and create sites, set
-PHP versions, wire up proxies, create databases, and read the mail and dumps your
-apps produce.
+Yerd intègre un serveur [MCP](https://modelcontextprotocol.io), afin que les agents de code IA
+(Claude Code, Cursor, VS Code Copilot et tout autre outil qui parle le
+protocole) puissent piloter directement votre environnement local : lister et créer des sites, définir
+les versions de PHP, configurer des proxys, créer des bases de données et lire les e-mails et les dumps que vos
+apps produisent.
 
-It is **off by default**. Nothing is exposed until you turn it on.
+Il est **désactivé par défaut**. Rien n'est exposé tant que vous ne l'activez pas.
 
-## Enable it
+## L'activer {#enable-it}
 
-Open Yerd → **Settings** → **Integrations and security** → **AI agents (MCP)** and turn on
-the switch.
+Ouvrez Yerd → **Réglages** → **Intégrations et sécurité** → **Agents IA (MCP)** et activez
+l'interrupteur.
 
-The switch writes `mcp_enabled` to your config; Yerd's daemon does not run a
-server for it. Each agent session runs a short-lived `yerd mcp` process that
-reads the setting and serves tools over its own stdin/stdout.
+L'interrupteur écrit `mcp_enabled` dans votre configuration ; le démon de Yerd ne fait tourner aucun
+serveur pour cela. Chaque session d'agent lance un processus `yerd mcp` éphémère qui
+lit le réglage et sert les outils sur ses propres stdin/stdout.
 
-That means:
+Cela signifie que :
 
-- **Turning it on** reaches agent sessions that are already running — their next
-  tool call goes through. No restart needed.
-- **Turning it off** applies to sessions started afterwards. A session already
-  using Yerd keeps working until it restarts.
+- **L'activer** atteint les sessions d'agent déjà en cours : leur prochain
+  appel d'outil passe. Aucun redémarrage nécessaire.
+- **Le désactiver** s'applique aux sessions démarrées ensuite. Une session qui utilise déjà
+  Yerd continue de fonctionner jusqu'à son redémarrage.
 
-::: warning Not a security boundary
-The toggle is a convenience control, not a sandbox. Any program running as your
-user can already talk to Yerd's daemon through its socket — that is how the
-`yerd` CLI works. Turning this off stops agents from *discovering* Yerd's tools;
-it does not isolate Yerd from local software.
+::: warning Pas une frontière de sécurité
+L'interrupteur est une commodité, pas un bac à sable. Tout programme qui s'exécute sous votre
+utilisateur peut déjà parler au démon de Yerd via son socket : c'est ainsi que fonctionne la
+CLI `yerd`. Le désactiver empêche les agents de *découvrir* les outils de Yerd ;
+cela n'isole pas Yerd des logiciels locaux.
 :::
 
-## Register Yerd with your agent
+## Enregistrer Yerd auprès de votre agent {#register-yerd-with-your-agent}
 
-You only do this once. The `yerd` binary must be on your `PATH` — on macOS use
-Settings → Integrations and security → **Terminal CLI** → Install to put it there.
-While the MCP server is on, **Connect an agent** on the same row shows the
-commands below with copy buttons.
+Vous ne le faites qu'une fois. Le binaire `yerd` doit être dans votre `PATH` : sous macOS, utilisez
+Réglages → Intégrations et sécurité → **CLI du terminal** → Installer pour l'y placer.
+Tant que le serveur MCP est activé, **Connecter un agent** sur la même ligne affiche les
+commandes ci-dessous avec des boutons de copie.
 
-For Claude Code:
+Pour Claude Code :
 
 ```sh
 claude mcp add --scope user yerd -- yerd mcp
 ```
 
-For agents that use a JSON config file (Cursor, VS Code, and most others):
+Pour les agents qui utilisent un fichier de configuration JSON (Cursor, VS Code et la plupart des autres) :
 
 ```json
 {
@@ -58,75 +57,75 @@ For agents that use a JSON config file (Cursor, VS Code, and most others):
 }
 ```
 
-The GUI card shows both, with a copy button, once the server is enabled.
+La carte de l'interface graphique affiche les deux, avec un bouton de copie, une fois le serveur activé.
 
-To check it worked in Claude Code, run `/mcp` — `yerd` should be listed as
-connected, with its tools available.
+Pour vérifier que cela fonctionne dans Claude Code, lancez `/mcp` : `yerd` doit apparaître comme
+connecté, avec ses outils disponibles.
 
-## What agents can do
+## Ce que les agents peuvent faire {#what-agents-can-do}
 
-| Area | Tools |
+| Domaine | Outils |
 | --- | --- |
 | Sites | `list_sites`, `create_site`, `link_site`, `park_directory`, `list_parked`, `set_site_php`, `set_site_secure` |
-| Domains | `add_domain`, `remove_domain` |
-| Proxies | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (upstreams must be local) |
-| PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (turn Xdebug on/off for a version, with optional modes and always/trigger start; leave out `enabled` to change only modes or start and keep the current on/off state; at least one of `enabled`, `modes` or `start` is required) |
+| Domaines | `add_domain`, `remove_domain` |
+| Proxys | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (les cibles doivent être locales) |
+| PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (active ou désactive Xdebug pour une version, avec des modes et un démarrage always/trigger facultatifs ; omettez `enabled` pour ne changer que les modes ou le démarrage et conserver l'état actuel ; au moins l'un de `enabled`, `modes` ou `start` est requis) |
 | Services | `list_services`, `list_databases`, `create_database` |
-| Mail | `set_mail_enabled`, `list_mails`, `get_mail` |
-| Dumps | `set_dumps_enabled` (turns extension capture on or off globally; per-site recording is enabled in [Insights](./laravel-dumps)), `dumps_status`, `list_dumps` |
-| Health | `status`, `diagnose`, `job_status` |
+| E-mails | `set_mail_enabled`, `list_mails`, `get_mail` |
+| Dumps | `set_dumps_enabled` (active ou désactive globalement la capture par l'extension ; l'enregistrement par site s'active dans [Insights](./laravel-dumps)), `dumps_status`, `list_dumps` |
+| Santé | `status`, `diagnose`, `job_status` |
 
-### What agents cannot do
+### Ce que les agents ne peuvent pas faire {#what-agents-cannot-do}
 
-There are **no destructive tools**. An agent can create and configure, but it
-cannot drop a database, uninstall PHP or a service, unlink or unpark a site,
-clear your captured mail or dumps, or share a site publicly through a tunnel.
+Il n'y a **aucun outil destructeur**. Un agent peut créer et configurer, mais il
+ne peut pas supprimer une base de données, désinstaller PHP ou un service, délier ou déparquer un site,
+effacer vos e-mails ou dumps capturés, ni partager publiquement un site via un tunnel.
 
-**Nothing an agent can do sends your data off the machine.** Proxy upstreams are
-restricted to this machine (`localhost`, `127.0.0.0/8`, `::1`), even though
-`yerd proxy add` itself accepts any host. A proxy rule pointing a `.test` site at
-a remote server would make your browser hand that server the site's cookies and
-tokens, over an origin your system already trusts — so an agent may not create
-one, for the same reason it may not open a tunnel.
+**Rien de ce qu'un agent peut faire n'envoie vos données hors de la machine.** Les cibles de proxy sont
+limitées à cette machine (`localhost`, `127.0.0.0/8`, `::1`), même si
+`yerd proxy add` accepte lui-même n'importe quel hôte. Une règle de proxy faisant pointer un site `.test` vers
+un serveur distant amènerait votre navigateur à remettre à ce serveur les cookies et les
+jetons du site, via une origine à laquelle votre système fait déjà confiance : un agent ne peut donc pas en créer
+une, pour la même raison qu'il ne peut pas ouvrir de tunnel.
 
-Both limits exist because an agent acts on what it reads, and what it reads can
-be wrong or hostile. Use `yerd` or the app for anything on these lists — as a
-human, deliberately.
+Ces deux limites existent parce qu'un agent agit sur ce qu'il lit, et ce qu'il lit peut
+être erroné ou malveillant. Utilisez `yerd` ou l'application pour tout ce qui figure dans ces listes, en tant
+qu'humain, de façon délibérée.
 
-## Long-running work
+## Travaux de longue durée {#long-running-work}
 
-`create_site` and `install_php` take far longer than a single call, so they start
-a background job and return a `job_id` straight away. The agent then polls
-`job_status` with that id — passing the `next_cursor` from each poll to get only
-new log lines — until `state` reads `succeeded`, `failed`, or `cancelled`. Yerd
-tells the agent this in the tool's own description, so it handles the flow
-itself.
+`create_site` et `install_php` prennent bien plus de temps qu'un seul appel ; ils lancent donc
+une tâche en arrière-plan et renvoient immédiatement un `job_id`. L'agent interroge ensuite
+`job_status` avec cet identifiant (en passant le `next_cursor` de chaque interrogation pour n'obtenir que
+les nouvelles lignes de journal) jusqu'à ce que `state` indique `succeeded`, `failed` ou `cancelled`. Yerd
+l'indique à l'agent dans la description même de l'outil, si bien qu'il gère ce déroulement
+lui-même.
 
-`set_xdebug` is the one exception that answers in a single call: turning Xdebug
-on may first download a few MB, so that call is allowed up to two minutes
-instead of the usual ten seconds.
+`set_xdebug` est la seule exception qui répond en un seul appel : activer Xdebug
+peut d'abord nécessiter de télécharger quelques Mo, c'est pourquoi cet appel peut durer jusqu'à deux minutes
+au lieu des dix secondes habituelles.
 
-Jobs are held in memory. If the daemon restarts mid-job, the id is gone: the
-agent is told as much and asked to verify the outcome directly (with
-`list_sites` or `list_php`) rather than assuming it failed.
+Les tâches sont gardées en mémoire. Si le démon redémarre en cours de tâche, l'identifiant disparaît :
+l'agent en est informé et invité à vérifier le résultat directement (avec
+`list_sites` ou `list_php`) plutôt que de supposer un échec.
 
-## Troubleshooting
+## Dépannage {#troubleshooting}
 
-**The server shows as connected but every tool says it is disabled.** The toggle
-is off. Turn it on in Settings → Integrations and security; the running session picks it up on its
-next call.
+**Le serveur apparaît comme connecté mais chaque outil indique qu'il est désactivé.** L'interrupteur
+est désactivé. Activez-le dans Réglages → Intégrations et sécurité ; la session en cours le prend en compte à son
+prochain appel.
 
-**The server fails to start / shows red.** The agent could not run `yerd mcp` —
-almost always `yerd` not being on the `PATH` the agent inherits. Install the
-Terminal CLI (Settings → Integrations and security), then restart the agent so it picks up the new
+**Le serveur ne démarre pas / s'affiche en rouge.** L'agent n'a pas pu lancer `yerd mcp`,
+presque toujours parce que `yerd` n'est pas dans le `PATH` dont hérite l'agent. Installez la
+CLI du terminal (Réglages → Intégrations et sécurité), puis redémarrez l'agent pour qu'il prenne en compte le nouveau
 `PATH`.
 
-**Tools report the daemon is not running.** Yerd itself is stopped. Open the Yerd
-app (or run `yerdd`) and retry.
+**Les outils indiquent que le démon ne tourne pas.** Yerd lui-même est arrêté. Ouvrez
+l'application Yerd (ou lancez `yerdd`) et réessayez.
 
-## See also
+## Voir aussi {#see-also}
 
-- [`yerd mcp`](../reference/cli/mcp) - the command reference and its stdio contract.
-- [Mail Capture](./mail) and [Insights](./laravel-dumps) - the features
-  behind the mail and dump tools.
-- [The Daemon](./daemon) - what agents are actually talking to.
+- [`yerd mcp`](../reference/cli/mcp) : la référence de la commande et son contrat stdio.
+- [Capture des e-mails](./mail) et [Insights](./laravel-dumps) : les fonctionnalités
+  derrière les outils mail et dumps.
+- [Le démon](./daemon) : ce à quoi les agents parlent réellement.

@@ -1,42 +1,46 @@
-<!-- i18n:seed -->
-# Debugging with Xdebug
+# Déboguer avec Xdebug {#debugging-with-xdebug}
 
-Yerd ships [**Xdebug**](https://xdebug.org) 3.5 for PHP 8.2-8.5, so you can
-step-debug your `.test` sites, profile slow requests, or debug a CLI command
-without building or registering an extension yourself. It's a **per-version
-switch**: turn it on for the PHP version you're debugging, and every other
-version keeps running at full speed.
+Yerd fournit [**Xdebug**](https://xdebug.org) 3.5 pour PHP 8.2-8.5, pour que vous
+puissiez déboguer pas à pas vos sites `.test`, profiler les requêtes lentes ou
+déboguer une commande CLI sans compiler ni enregistrer d'extension vous-même.
+C'est un **interrupteur par version** : activez-le pour la version de PHP que
+vous déboguez, et toutes les autres versions continuent de tourner à pleine
+vitesse.
 
-::: info Zero overhead while it's off
-When a version's Xdebug is off, Yerd doesn't load it at all: that version's
-PHP-FPM pool starts exactly as it would without Xdebug support. Plain `php`,
-`composer` and `laravel` never load it either. Xdebug is only loaded where you
-asked for it.
+::: info Aucun surcoût quand il est désactivé
+Quand Xdebug est désactivé pour une version, Yerd ne le charge pas du tout : le
+pool PHP-FPM de cette version démarre exactement comme sans prise en charge de
+Xdebug. Les commandes `php`, `composer` et `laravel` habituelles ne le chargent
+jamais non plus. Xdebug n'est chargé que là où vous l'avez demandé.
 :::
 
-## Turning it on
+## L'activer {#turning-it-on}
 
-### In the desktop app
+### Dans l'application de bureau {#in-the-desktop-app}
 
-Open the **PHP** page, pick a version in the list, and flip the switch in the
-**Xdebug** section of its inspector. The switch applies straight away: the first
-time, Yerd downloads Xdebug for that version, checks it loads, and restarts that
-version's pool with it. The list then shows **Xdebug on** for the version.
+Ouvrez la page **PHP**, choisissez une version dans la liste et basculez
+l'interrupteur dans la section **Xdebug** de son inspecteur. L'interrupteur
+s'applique immédiatement : la première fois, Yerd télécharge Xdebug pour cette
+version, vérifie qu'il se charge et redémarre le pool de cette version avec lui.
+La liste affiche ensuite **Xdebug activé** pour la version.
 
-<ThemedImage light="/images/xdebug-settings-light.png" dark="/images/xdebug-settings-dark.png" alt="The PHP page with PHP 8.4 selected and scrolled to its Xdebug section: the switch on, Step debugging and Development helpers modes selected, the Only with a trigger start option with an Apply button, and the IDE port hint; the list shows Xdebug on for 8.4" />
+<ThemedImage light="/images/xdebug-settings-light.png" dark="/images/xdebug-settings-dark.png" alt="La page PHP avec PHP 8.4 sélectionné et défilée jusqu'à sa section Xdebug : l'interrupteur activé, les modes Débogage pas à pas et Aides au développement sélectionnés, l'option de démarrage Uniquement avec un déclencheur avec un bouton Appliquer, et l'indication du port de l'IDE ; la liste affiche Xdebug activé pour 8.4" />
 
-The same section lets you pick the [modes](#modes) and choose whether Xdebug
-starts on **every request** or only **on a trigger**. Those are staged: change
-them, then press **Apply**. Apply saves only what you changed and leaves the
-switch as it is, so you can set up a version's modes while Xdebug is off. If
-you have unapplied edits when you turn the switch **on**, they're saved with it,
-no **Apply** needed. Turning it **off** leaves them staged.
+La même section permet de choisir les [modes](#modes) et de décider si Xdebug
+démarre à **chaque requête** ou seulement **avec un déclencheur**. Ces choix
+sont mis en attente : modifiez-les, puis appuyez sur **Appliquer**. Appliquer
+n'enregistre que ce que vous avez modifié et laisse l'interrupteur tel quel, ce
+qui permet de configurer les modes d'une version pendant que Xdebug est
+désactivé. Si vous avez des modifications non appliquées au moment
+d'**activer** l'interrupteur, elles sont enregistrées avec lui, sans passer par
+**Appliquer**. Le **désactiver** les laisse en attente.
 
-The first time you turn a version on, the download and load check can take a
-moment. If it hasn't finished within 90 seconds, Yerd gives up, tells you it
-timed out, and changes nothing; check your connection and try again.
+La première fois que vous activez une version, le téléchargement et la
+vérification du chargement peuvent prendre un moment. S'ils ne sont pas terminés
+en 90 secondes, Yerd abandonne, vous signale le dépassement du délai et ne
+change rien ; vérifiez votre connexion et réessayez.
 
-### From the command line
+### Depuis la ligne de commande {#from-the-command-line}
 
 ```sh
 yerd xdebug on          # your default PHP version
@@ -45,43 +49,47 @@ yerd xdebug status      # which versions have it on
 yerd xdebug off 8.4     # back to full speed
 ```
 
-Only that version's pool restarts. Sites on other versions aren't touched. See
-the [`yerd xdebug` reference](../reference/cli/xdebug) for every flag.
+Seul le pool de cette version redémarre. Les sites sur d'autres versions ne sont
+pas touchés. Consultez la [référence de `yerd xdebug`](../reference/cli/xdebug)
+pour toutes les options.
 
-AI agents connected through [`yerd mcp`](./ai-agents) can do the same with the
-`set_xdebug` tool. Its `enabled` argument is optional: leave it out to change
-only the modes or start and keep Xdebug on or off as it is.
+Les agents IA connectés via [`yerd mcp`](./ai-agents) peuvent faire de même avec
+l'outil `set_xdebug`. Son argument `enabled` est facultatif : omettez-le pour ne
+changer que les modes ou le démarrage et laisser Xdebug activé ou désactivé tel
+quel.
 
-## What Yerd sets up
+## Ce que Yerd configure {#what-yerd-sets-up}
 
-Out of the box, turning Xdebug on gives you:
+D'emblée, activer Xdebug vous donne :
 
-| Setting | Value | Why |
+| Réglage | Valeur | Pourquoi |
 | --- | --- | --- |
-| Mode | `debug` | Step debugging. |
-| Start | every request (`xdebug.start_with_request = yes`) | Your IDE gets a connection as soon as you load a page. |
-| IDE address | `127.0.0.1:9003` | The Xdebug 3 default port on your own machine. |
-| Logging | quiet (`xdebug.log_level = 0`) | No "Could not connect to debugging client" message on every request when your IDE isn't listening. |
-| JIT | disabled (`opcache.jit = disable`) | Xdebug and the OPcache JIT can't run together. OPcache itself stays on. |
+| Mode | `debug` | Débogage pas à pas. |
+| Démarrage | à chaque requête (`xdebug.start_with_request = yes`) | Votre IDE reçoit une connexion dès que vous chargez une page. |
+| Adresse de l'IDE | `127.0.0.1:9003` | Le port par défaut de Xdebug 3, sur votre propre machine. |
+| Journalisation | silencieuse (`xdebug.log_level = 0`) | Pas de message « Could not connect to debugging client » à chaque requête quand votre IDE n'écoute pas. |
+| JIT | désactivé (`opcache.jit = disable`) | Xdebug et le JIT d'OPcache ne peuvent pas fonctionner ensemble. OPcache lui-même reste actif. |
 
-So the only thing left to do is tell your IDE to listen on port 9003 (or on
-your own `xdebug.client_port`, if you [override it](#changing-the-port-and-other-settings)).
+Il ne vous reste donc qu'à demander à votre IDE d'écouter sur le port 9003 (ou
+sur votre propre `xdebug.client_port`, si vous le
+[surchargez](#changing-the-port-and-other-settings)).
 
-::: tip Turn it off when you're done
-Even with nobody listening, Xdebug slows every request it's loaded into. Turn
-it off when you've finished debugging, or switch to [trigger mode](#trigger-mode)
-so it only starts when you ask.
+::: tip Désactivez-le quand vous avez terminé
+Même quand personne n'écoute, Xdebug ralentit chaque requête dans laquelle il
+est chargé. Désactivez-le quand vous avez fini de déboguer, ou passez en
+[mode déclencheur](#trigger-mode) pour qu'il ne démarre que sur demande.
 :::
 
-## Setting up your IDE
+## Configurer votre IDE {#setting-up-your-ide}
 
-Your sites are served straight from your project folders, so file paths are the
-same for Xdebug and your editor and **no path mappings are needed**.
+Vos sites sont servis directement depuis vos dossiers de projet : les chemins
+de fichiers sont donc identiques pour Xdebug et votre éditeur, et **aucun
+mappage de chemins n'est nécessaire**.
 
-### VS Code
+### VS Code {#vs-code}
 
-Install the [PHP Debug](https://marketplace.visualstudio.com/items?itemName=xdebug.php-debug)
-extension, then add a `.vscode/launch.json` to your project:
+Installez l'extension [PHP Debug](https://marketplace.visualstudio.com/items?itemName=xdebug.php-debug),
+puis ajoutez un `.vscode/launch.json` à votre projet :
 
 ```json
 {
@@ -97,173 +105,190 @@ extension, then add a `.vscode/launch.json` to your project:
 }
 ```
 
-Start **Listen for Xdebug** from the Run and Debug panel, set a breakpoint, and
-load the page in your browser.
+Lancez **Listen for Xdebug** depuis le panneau Exécuter et déboguer, placez un
+point d'arrêt et chargez la page dans votre navigateur.
 
-### PhpStorm
+### PhpStorm {#phpstorm}
 
-1. In **Settings → PHP → Debug**, make sure the Xdebug **Debug port** includes
-   `9003` (the default is `9000,9003`).
-2. Click **Start Listening for PHP Debug Connections** in the toolbar.
-3. Set a breakpoint and load the page. The first time, PhpStorm asks you to
-   accept the incoming connection from your site; accept it and it creates a
-   server entry for that `.test` host.
+1. Dans **Settings → PHP → Debug**, vérifiez que le **Debug port** de Xdebug
+   inclut `9003` (la valeur par défaut est `9000,9003`).
+2. Cliquez sur **Start Listening for PHP Debug Connections** dans la barre
+   d'outils.
+3. Placez un point d'arrêt et chargez la page. La première fois, PhpStorm vous
+   demande d'accepter la connexion entrante de votre site ; acceptez-la et il
+   crée une entrée de serveur pour cet hôte `.test`.
 
-::: info Opened the project through a symlink?
-If you opened the project in your editor through a different path than the one
-Yerd serves (for example via a symlink), Xdebug reports the real path and
-breakpoints won't match. Open the real folder, or add a path mapping.
+::: info Projet ouvert via un lien symbolique ?
+Si vous avez ouvert le projet dans votre éditeur via un autre chemin que celui
+que Yerd sert (par exemple via un lien symbolique), Xdebug signale le chemin
+réel et les points d'arrêt ne correspondront pas. Ouvrez le dossier réel, ou
+ajoutez un mappage de chemins.
 :::
 
-## Trigger mode
+## Mode déclencheur {#trigger-mode}
 
-Starting on every request is the easiest way in, but it means every page load
-(including assets served by PHP and background `fetch` calls) tries to start a
-session. **Trigger mode** only starts one when the request asks for it:
+Démarrer à chaque requête est le plus simple pour commencer, mais cela signifie
+que chaque chargement de page (y compris les ressources servies par PHP et les
+appels `fetch` en arrière-plan) tente d'ouvrir une session. Le **mode
+déclencheur** n'en ouvre une que lorsque la requête le demande :
 
 ```sh
 yerd xdebug on 8.4 --trigger
 ```
 
-or choose the trigger option in the desktop app's Xdebug section and press
-**Apply**.
+ou choisissez l'option de déclencheur dans la section Xdebug de l'application de
+bureau et appuyez sur **Appliquer**.
 
-The trigger is a cookie, query or POST parameter, and which one works depends
-on the mode:
+Le déclencheur est un cookie, un paramètre de requête ou un paramètre POST, et
+celui qui fonctionne dépend du mode :
 
-- **`XDEBUG_TRIGGER`** starts every mode: debugging, profiling and tracing. Add
-  `?XDEBUG_TRIGGER=1` to a URL, or set it as a cookie.
-- **`XDEBUG_SESSION`** only starts **step debugging**. It won't produce a
-  profile or a trace.
+- **`XDEBUG_TRIGGER`** démarre tous les modes : débogage, profilage et traçage.
+  Ajoutez `?XDEBUG_TRIGGER=1` à une URL, ou définissez-le comme cookie.
+- **`XDEBUG_SESSION`** ne démarre que le **débogage pas à pas**. Il ne produit
+  ni profil ni trace.
 
-The easiest way to set a trigger is an Xdebug helper extension for your browser
-(search your browser's extension store for "Xdebug helper"): click its icon,
-choose **Debug** (or **Profile** / **Trace**), and reload. Go back to
-every-request mode with `yerd xdebug on 8.4 --always`.
+Le moyen le plus simple de définir un déclencheur est une extension d'aide
+Xdebug pour votre navigateur (cherchez « Xdebug helper » dans la boutique
+d'extensions de votre navigateur) : cliquez sur son icône, choisissez **Debug**
+(ou **Profile** / **Trace**) et rechargez. Revenez au mode « à chaque requête »
+avec `yerd xdebug on 8.4 --always`.
 
-## Modes
+## Modes {#modes}
 
-Xdebug does more than step debugging. Pick any combination with `--mode` (or the
-checkboxes in the desktop app):
+Xdebug ne fait pas que du débogage pas à pas. Choisissez n'importe quelle
+combinaison avec `--mode` (ou les cases à cocher de l'application de bureau) :
 
-| Mode | What it does |
+| Mode | Ce qu'il fait |
 | --- | --- |
-| `debug` | Step debugging with your IDE (the default). |
-| `develop` | Development helpers: richer `var_dump()` output and stack traces on errors. |
-| `coverage` | Code coverage, including branch and path coverage. |
-| `profile` | Writes a cachegrind profile per request. |
-| `trace` | Writes a function trace per request. |
-| `gcstats` | Garbage-collection statistics, collected automatically from the start of each request. That automatic collection only happens when every request starts a session, never from a trigger, so Yerd won't turn Xdebug on with `gcstats` and trigger mode together. (Calling `xdebug_start_gcstats()` from your own code starts collection explicitly instead, whatever the start setting.) Turning Xdebug off is always allowed, even with that pair saved. |
+| `debug` | Débogage pas à pas avec votre IDE (par défaut). |
+| `develop` | Aides au développement : sortie de `var_dump()` plus riche et traces de pile en cas d'erreur. |
+| `coverage` | Couverture de code, y compris la couverture des branches et des chemins. |
+| `profile` | Écrit un profil cachegrind par requête. |
+| `trace` | Écrit une trace des fonctions par requête. |
+| `gcstats` | Statistiques du ramasse-miettes, collectées automatiquement dès le début de chaque requête. Cette collecte automatique n'a lieu que lorsque chaque requête ouvre une session, jamais via un déclencheur ; Yerd refuse donc d'activer Xdebug avec `gcstats` et le mode déclencheur en même temps. (Appeler `xdebug_start_gcstats()` depuis votre propre code démarre explicitement la collecte, quel que soit le réglage de démarrage.) Désactiver Xdebug est toujours permis, même avec cette paire enregistrée. |
 
 ```sh
 yerd xdebug on 8.4 --mode debug,develop
 ```
 
-At least one mode is needed. To turn Xdebug off, use `yerd xdebug off` (`off` is
-not a mode). Your choice is remembered, so `yerd xdebug off` followed by
-`yerd xdebug on` brings back the same modes and start.
+Au moins un mode est nécessaire. Pour désactiver Xdebug, utilisez
+`yerd xdebug off` (`off` n'est pas un mode). Votre choix est mémorisé, donc
+`yerd xdebug off` suivi de `yerd xdebug on` rétablit les mêmes modes et le même
+démarrage.
 
-::: warning Profiling and tracing are heavy
-`profile` and `trace` write a file for **every** request they run on, and slow
-those requests down a lot. Pair them with `--trigger` so you only profile the
-requests you choose.
+::: warning Le profilage et le traçage sont lourds
+`profile` et `trace` écrivent un fichier pour **chaque** requête sur laquelle
+ils s'exécutent, et ralentissent fortement ces requêtes. Associez-les à
+`--trigger` pour ne profiler que les requêtes que vous choisissez.
 :::
 
-### Profile and trace output
+### Sortie des profils et des traces {#profile-and-trace-output}
 
-When `profile`, `trace` or `gcstats` is selected, Yerd points `xdebug.output_dir`
-at an `xdebug` folder in its data directory and creates it for you:
+Quand `profile`, `trace` ou `gcstats` est sélectionné, Yerd fait pointer
+`xdebug.output_dir` vers un dossier `xdebug` de son répertoire de données et le
+crée pour vous :
 
-| OS | Output folder |
+| OS | Dossier de sortie |
 | --- | --- |
 | macOS | `~/Library/Application Support/io.yerd.Yerd/xdebug` |
-| Linux | `~/.local/share/yerd/xdebug` (or `$XDG_DATA_HOME/yerd/xdebug`) |
+| Linux | `~/.local/share/yerd/xdebug` (ou `$XDG_DATA_HOME/yerd/xdebug`) |
 
-Profiles are named `cachegrind.out.<pid>` and open in KCachegrind,
-QCachegrind or PhpStorm's profiler viewer. The folder isn't cleaned up for you,
-so delete old files when you're done. To write somewhere else, override the
-directory (see the next section).
+Les profils sont nommés `cachegrind.out.<pid>` et s'ouvrent dans KCachegrind,
+QCachegrind ou le visualiseur de profils de PhpStorm. Le dossier n'est pas
+nettoyé pour vous : supprimez les anciens fichiers quand vous avez terminé. Pour
+écrire ailleurs, surchargez le répertoire (voir la section suivante).
 
-If Yerd can't create that folder while Xdebug is on with one of those modes (for
-example because a file already sits at that path), the request fails with an
-error that names the folder and says what to fix, and nothing is saved. Fix the
-path and send the same request again: Yerd creates the folder then, even though
-the settings themselves haven't changed.
+Si Yerd ne peut pas créer ce dossier alors que Xdebug est activé avec l'un de
+ces modes (par exemple parce qu'un fichier occupe déjà ce chemin), la requête
+échoue avec une erreur qui nomme le dossier et indique quoi corriger, et rien
+n'est enregistré. Corrigez le chemin et renvoyez la même requête : Yerd crée
+alors le dossier, même si les réglages eux-mêmes n'ont pas changé.
 
-## Changing the port and other settings
+## Changer le port et d'autres réglages {#changing-the-port-and-other-settings}
 
-The defaults suit a local IDE, but you can override them per version with
-[`yerd php ini`](../reference/cli/php#custom-ini-directives). For example, to
-keep an older IDE setup that listens on Xdebug 2's port:
+Les valeurs par défaut conviennent à un IDE local, mais vous pouvez les
+surcharger par version avec
+[`yerd php ini`](../reference/cli/php#custom-ini-directives). Par exemple, pour
+conserver une ancienne configuration d'IDE qui écoute sur le port de Xdebug 2 :
 
 ```sh
 yerd php ini set 8.4 xdebug.client_port 9000
 ```
 
-Your own `xdebug.client_host`, `xdebug.client_port`, `xdebug.log_level`,
-`xdebug.output_dir`, `xdebug.idekey` and other `xdebug.*` directives win over
-Yerd's values. Three settings belong to the toggle and can only be changed
-through it: `xdebug.mode` and `xdebug.start_with_request` (use `--mode` and
-`--trigger` / `--always`), and `opcache.jit`, which stays disabled while Xdebug
-is on. A directive you set with one of those names is ignored for that version's
-pool until you turn Xdebug off.
+Vos propres directives `xdebug.client_host`, `xdebug.client_port`,
+`xdebug.log_level`, `xdebug.output_dir`, `xdebug.idekey` et autres `xdebug.*`
+l'emportent sur les valeurs de Yerd. Trois réglages appartiennent à
+l'interrupteur et ne peuvent être modifiés que par lui : `xdebug.mode` et
+`xdebug.start_with_request` (utilisez `--mode` et `--trigger` / `--always`), et
+`opcache.jit`, qui reste désactivé tant que Xdebug est activé. Une directive
+que vous définissez avec l'un de ces noms est ignorée pour le pool de cette
+version jusqu'à ce que vous désactiviez Xdebug.
 
-While Xdebug is on, a version's pool also ignores `XDEBUG_MODE`, `XDEBUG_CONFIG`
-and the trigger variables (such as `XDEBUG_SESSION`) in the daemon's
-environment, so a shell variable can't quietly change the toggle's settings. Use
-`yerd php ini` for anything you would have put in `XDEBUG_CONFIG`.
+Quand Xdebug est activé, le pool d'une version ignore aussi `XDEBUG_MODE`,
+`XDEBUG_CONFIG` et les variables de déclenchement (comme `XDEBUG_SESSION`)
+présentes dans l'environnement du démon, pour qu'une variable du shell ne puisse
+pas modifier discrètement les réglages de l'interrupteur. Utilisez
+`yerd php ini` pour tout ce que vous auriez mis dans `XDEBUG_CONFIG`.
 
-## Debugging CLI commands with `phpdebug`
+## Déboguer des commandes CLI avec `phpdebug` {#debugging-cli-commands-with-phpdebug}
 
-The web toggle only affects your sites. To debug an artisan command, a queue job
-run by hand or a single test, run it through a **debug shim**:
+L'interrupteur web n'affecte que vos sites. Pour déboguer une commande artisan,
+un job de file d'attente lancé à la main ou un test isolé, exécutez-le via un
+**shim de débogage** :
 
 ```sh
 phpdebug artisan migrate:fresh --seed
 php8.4debug vendor/bin/phpunit --filter InvoiceTest
 ```
 
-- **`phpdebug`** runs your [default](./php-versions#the-global-default) PHP
-  version with Xdebug loaded.
-- **`php<version>debug`** (for example `php8.4debug`) pins a version. There's one
-  for each installed version that Xdebug is published for on your platform, so
-  legacy versions and Intel Macs don't get one.
+- **`phpdebug`** exécute votre version de PHP [par défaut](./php-versions#the-global-default)
+  avec Xdebug chargé.
+- **`php<version>debug`** (par exemple `php8.4debug`) épingle une version. Il en
+  existe un pour chaque version installée pour laquelle Xdebug est publié sur
+  votre plateforme ; les versions anciennes et les Mac Intel n'en ont donc pas.
 
-Yerd only manages a debug alias that is a link pointing at a `yerd` wrapper
-binary, including an older copy left behind when the app moved. If anything else
-already sits at `{data}/bin/phpdebug` (or at a versioned debug alias), including
-a link to some other program or a dangling link to some other missing target,
-Yerd leaves it alone and logs a warning instead of replacing it. Rename or remove that file and restart Yerd to get the debug shim.
+Yerd ne gère qu'un alias de débogage qui est un lien pointant vers un binaire
+d'enveloppe `yerd`, y compris une ancienne copie laissée lors d'un déplacement
+de l'application. Si quoi que ce soit d'autre se trouve déjà à
+`{data}/bin/phpdebug` (ou à un alias de débogage versionné), y compris un lien
+vers un autre programme ou un lien cassé vers une autre cible manquante, Yerd
+n'y touche pas et journalise un avertissement au lieu de le remplacer.
+Renommez ou supprimez ce fichier et redémarrez Yerd pour obtenir le shim de
+débogage.
 
-They live in `{data}/bin` next to the `php` and `phpcover` shims, so once that
-folder is on your `PATH` they work everywhere. They use the same defaults as the
-web toggle and pick up your per-version `yerd php ini` directives, whether or not
-the version's web toggle is on. Your `xdebug.*` directives override the shim's
-defaults, but the OPcache JIT always stays disabled under a debug shim.
+Ils se trouvent dans `{data}/bin` à côté des shims `php` et `phpcover` : une
+fois ce dossier dans votre `PATH`, ils fonctionnent partout. Ils utilisent les
+mêmes valeurs par défaut que l'interrupteur web et reprennent vos directives
+`yerd php ini` par version, que l'interrupteur web de la version soit activé ou
+non. Vos directives `xdebug.*` surchargent les valeurs par défaut du shim, mais
+le JIT d'OPcache reste toujours désactivé sous un shim de débogage.
 
-A debug shim needs that version's Xdebug download. If it isn't there yet, the
-shim tells you to run `yerd xdebug on <version>` once. That also turns on
-debugging for your sites; if you only want the CLI, run
-`yerd xdebug off <version>` straight afterwards. The download is kept.
+Un shim de débogage a besoin du téléchargement de Xdebug pour cette version.
+S'il n'est pas encore là, le shim vous invite à exécuter une fois
+`yerd xdebug on <version>`. Cela active aussi le débogage pour vos sites ; si
+vous ne voulez que la CLI, exécutez `yerd xdebug off <version>` juste après. Le
+téléchargement est conservé.
 
-::: info Updates follow the web toggle
-While a version's web toggle is on, Yerd checks its `xdebug.so` against the
-latest release every time the daemon starts and updates it if needed. A version
-you only use through `phpdebug` keeps the copy it already downloaded; turn its
-toggle on once to refresh it.
+::: info Les mises à jour suivent l'interrupteur web
+Tant que l'interrupteur web d'une version est activé, Yerd compare son
+`xdebug.so` à la dernière version publiée à chaque démarrage du démon et le met
+à jour si nécessaire. Une version que vous n'utilisez que via `phpdebug` garde
+la copie déjà téléchargée ; activez son interrupteur une fois pour la rafraîchir.
 :::
 
-Only the shim's own process (and PHP processes it starts by absolute path,
-such as PHPUnit's child processes) load Xdebug. A child that runs `php` from your
-`PATH` gets the plain `php` shim, without Xdebug.
+Seul le processus du shim lui-même (et les processus PHP qu'il lance par chemin
+absolu, comme les processus enfants de PHPUnit) charge Xdebug. Un processus
+enfant qui exécute `php` depuis votre `PATH` obtient le shim `php` habituel,
+sans Xdebug.
 
-### Code coverage with Xdebug
+### Couverture de code avec Xdebug {#code-coverage-with-xdebug}
 
-Yerd also bundles pcov, which is the faster way to get line coverage: see
-[Code Coverage](./code-coverage) and `phpcover`. Use Xdebug's coverage when you
-need **branch or path coverage**, which pcov doesn't do. Xdebug's own
-`XDEBUG_MODE` variable switches the debug shim from debugging to coverage for
-one run:
+Yerd fournit aussi pcov, qui est le moyen le plus rapide d'obtenir la couverture
+des lignes : voir [Couverture de code](./code-coverage) et `phpcover`. Utilisez
+la couverture de Xdebug quand vous avez besoin de la **couverture des branches
+ou des chemins**, que pcov ne fournit pas. La variable `XDEBUG_MODE` propre à
+Xdebug fait passer le shim de débogage du débogage à la couverture le temps
+d'une exécution :
 
 ```sh
 XDEBUG_MODE=coverage phpdebug vendor/bin/phpunit --coverage-text
@@ -272,61 +297,67 @@ XDEBUG_MODE=coverage phpdebug vendor/bin/phpunit --path-coverage --coverage-html
 
 | | `phpcover` (pcov) | `XDEBUG_MODE=coverage phpdebug` |
 | --- | --- | --- |
-| Line coverage | yes | yes |
-| Branch / path coverage | no | yes |
-| Speed | fast | noticeably slower |
-| Download | automatic with every PHP install | on the first `yerd xdebug on <version>` |
+| Couverture des lignes | oui | oui |
+| Couverture des branches / chemins | non | oui |
+| Vitesse | rapide | nettement plus lent |
+| Téléchargement | automatique avec chaque installation de PHP | au premier `yerd xdebug on <version>` |
 
-## Where it's available
+## Disponibilité {#where-it-s-available}
 
-Xdebug is built for **PHP 8.2, 8.3, 8.4 and 8.5** on:
+Xdebug est compilé pour **PHP 8.2, 8.3, 8.4 et 8.5** sur :
 
-- **macOS** on Apple Silicon
-- **Linux** on x86_64 and aarch64
+- **macOS** sur Apple Silicon
+- **Linux** sur x86_64 et aarch64
 
-It isn't available for [legacy PHP](./php-versions#legacy-php-versions) (7.4,
-8.0, 8.1) or on Intel Macs. Those versions show as **not available** in
-`yerd xdebug status` and the desktop app, and `yerd xdebug on` explains why. The
-`.so` is downloaded from the [`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext)
-releases, verified by SHA-256, and stored at
-`{data}/php-ext/php-<version>/xdebug.so`. Uninstalling a PHP version removes its
-copy and its Xdebug settings.
+Il n'est pas disponible pour les [versions anciennes de PHP](./php-versions#legacy-php-versions)
+(7.4, 8.0, 8.1) ni sur les Mac Intel. Ces versions apparaissent comme
+**indisponible** dans `yerd xdebug status` et l'application de bureau, et
+`yerd xdebug on` explique pourquoi. Le `.so` est téléchargé depuis les versions
+publiées de [`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext),
+vérifié par SHA-256 et stocké dans `{data}/php-ext/php-<version>/xdebug.so`.
+Désinstaller une version de PHP supprime sa copie et ses réglages Xdebug.
 
-## Troubleshooting
+## Dépannage {#troubleshooting}
 
-**The breakpoint is never hit.**
+**Le point d'arrêt n'est jamais atteint.**
 
-- Check that your IDE is actually listening on Xdebug's port: **9003** by
-  default, or the `xdebug.client_port` you set for that version.
-  `lsof -nP -iTCP:9003 -sTCP:LISTEN` (with your port in place of 9003) should
-  show your editor. If another program holds the port, stop it or
-  [move Xdebug to another port](#changing-the-port-and-other-settings).
-- Check Xdebug is on for the version that site uses: `yerd xdebug status`, and
-  `yerd sites` for the site's PHP version.
-- In [trigger mode](#trigger-mode), make sure the helper extension is set to
-  **Debug** and reload the page.
-- Xdebug connects from PHP to your IDE over `127.0.0.1`, so a firewall rarely
-  gets in the way. If your IDE runs somewhere else (a VM, a container, a remote
-  machine), set `xdebug.client_host` to its address with `yerd php ini set` and
-  allow inbound connections on that port (9003 unless you changed
-  `xdebug.client_port`) in that machine's firewall.
-- To see what Xdebug is doing, point its log at a file you can write to and
-  raise the log level for a moment, then read that file after loading the page:
-  `yerd php ini set 8.4 xdebug.log /tmp/xdebug.log` and
-  `yerd php ini set 8.4 xdebug.log_level 7`. Setting only the level writes
-  nothing, because Xdebug has no log file by default. `unset` both afterwards.
+- Vérifiez que votre IDE écoute réellement sur le port de Xdebug : **9003** par
+  défaut, ou le `xdebug.client_port` que vous avez défini pour cette version.
+  `lsof -nP -iTCP:9003 -sTCP:LISTEN` (avec votre port à la place de 9003) doit
+  afficher votre éditeur. Si un autre programme occupe le port, arrêtez-le ou
+  [déplacez Xdebug sur un autre port](#changing-the-port-and-other-settings).
+- Vérifiez que Xdebug est activé pour la version qu'utilise ce site :
+  `yerd xdebug status`, et `yerd sites` pour la version de PHP du site.
+- En [mode déclencheur](#trigger-mode), assurez-vous que l'extension d'aide est
+  réglée sur **Debug** et rechargez la page.
+- Xdebug se connecte de PHP à votre IDE via `127.0.0.1`, donc un pare-feu gêne
+  rarement. Si votre IDE tourne ailleurs (une VM, un conteneur, une machine
+  distante), définissez `xdebug.client_host` sur son adresse avec
+  `yerd php ini set` et autorisez les connexions entrantes sur ce port (9003,
+  sauf si vous avez modifié `xdebug.client_port`) dans le pare-feu de cette
+  machine.
+- Pour voir ce que fait Xdebug, dirigez son journal vers un fichier accessible
+  en écriture et augmentez temporairement le niveau de journalisation, puis
+  lisez ce fichier après avoir chargé la page :
+  `yerd php ini set 8.4 xdebug.log /tmp/xdebug.log` et
+  `yerd php ini set 8.4 xdebug.log_level 7`. Définir seulement le niveau
+  n'écrit rien, car Xdebug n'a pas de fichier journal par défaut. Faites `unset`
+  sur les deux ensuite.
 
-**Composer or a tool drops Xdebug when run under `phpdebug`.** Composer, PHPStan,
-Psalm and other tools use [`composer/xdebug-handler`](https://github.com/composer/xdebug-handler),
-which restarts the process without Xdebug to keep it fast. To debug one of them,
-set the tool's opt-out variable, e.g.
-`COMPOSER_ALLOW_XDEBUG=1 phpdebug path/to/composer.phar install` for Composer
-(other tools document their own `<TOOL>_ALLOW_XDEBUG` variable or flag). The plain
-`composer` shim never loads Xdebug, so normal Composer runs aren't affected.
+**Composer ou un outil abandonne Xdebug quand il est lancé via `phpdebug`.**
+Composer, PHPStan, Psalm et d'autres outils utilisent
+[`composer/xdebug-handler`](https://github.com/composer/xdebug-handler), qui
+relance le processus sans Xdebug pour rester rapide. Pour déboguer l'un d'eux,
+définissez la variable de désactivation de l'outil, par exemple
+`COMPOSER_ALLOW_XDEBUG=1 phpdebug path/to/composer.phar install` pour Composer
+(les autres outils documentent leur propre variable ou option
+`<TOOL>_ALLOW_XDEBUG`). Le shim `composer` habituel ne charge jamais Xdebug, donc
+les exécutions normales de Composer ne sont pas affectées.
 
-**"a hand-registered Xdebug … is loaded".** You registered your own `xdebug.so`
-with `yerd php ext add` before Xdebug was built in. Loading two copies breaks
-PHP, so Yerd refuses. Remove yours and use the bundled one:
+**« a hand-registered Xdebug … is loaded ».** Vous avez enregistré votre propre
+`xdebug.so` avec `yerd php ext add` avant que Xdebug soit intégré. Charger deux
+copies casse PHP, donc Yerd refuse. Supprimez la vôtre et utilisez celle
+fournie :
 
 ```sh
 yerd php ext list                  # find the name, e.g. xdebug
@@ -334,28 +365,31 @@ yerd php ext remove 8.4 xdebug
 yerd xdebug on 8.4
 ```
 
-If you had also set `xdebug.mode` with `yerd php ini`, you can remove it too
-(`yerd php ini unset 8.4 xdebug.mode`): the toggle sets it now.
+Si vous aviez aussi défini `xdebug.mode` avec `yerd php ini`, vous pouvez le
+supprimer également (`yerd php ini unset 8.4 xdebug.mode`) : l'interrupteur le
+définit désormais.
 
-**"Xdebug is not built for PHP … on …".** That version or your platform isn't
-[covered](#where-it-s-available). Use a supported version for the site you're
-debugging.
+**« Xdebug is not built for PHP … on … ».** Cette version ou votre plateforme
+n'est pas [prise en charge](#where-it-s-available). Utilisez une version prise
+en charge pour le site que vous déboguez.
 
-**"couldn't download Xdebug for PHP …".** The first `on` needs to download the
-extension. Check your connection, or your [outbound proxy](./corporate-networks)
-if you're behind one, and try again. Nothing is saved when the download fails.
+**« couldn't download Xdebug for PHP … ».** Le premier `on` doit télécharger
+l'extension. Vérifiez votre connexion, ou votre
+[proxy sortant](./corporate-networks) si vous êtes derrière un proxy, et
+réessayez. Rien n'est enregistré quand le téléchargement échoue.
 
-**Turning Xdebug on times out.** The download and load check have 90 seconds to
-finish. When they don't, Yerd stops with an `xdebug_unavailable` error saying it
-timed out, and nothing changes: Xdebug stays as it was. A slow or stalled
-connection is the usual cause; try again.
+**L'activation de Xdebug expire.** Le téléchargement et la vérification du
+chargement disposent de 90 secondes. Au-delà, Yerd s'arrête avec une erreur
+`xdebug_unavailable` indiquant le dépassement du délai, et rien ne change :
+Xdebug reste dans son état précédent. Une connexion lente ou bloquée en est la
+cause habituelle ; réessayez.
 
-**The page is slow even with no IDE open.** That's Xdebug starting a session on
-every request. Turn it off, or switch to [trigger mode](#trigger-mode).
+**La page est lente même sans IDE ouvert.** C'est Xdebug qui ouvre une session à
+chaque requête. Désactivez-le, ou passez en [mode déclencheur](#trigger-mode).
 
-## Related
+## Voir aussi {#related}
 
-- [`yerd xdebug` reference](../reference/cli/xdebug) - every command, flag and error.
-- [PHP Versions](./php-versions) - per-version settings, custom extensions and ini directives.
-- [Code Coverage](./code-coverage) - pcov and the `phpcover` shims.
-- [Configuration Reference](../reference/configuration#php) - how `[php.xdebug]` is stored.
+- [Référence de `yerd xdebug`](../reference/cli/xdebug) - chaque commande, option et erreur.
+- [Versions de PHP](./php-versions) - réglages par version, extensions personnalisées et directives ini.
+- [Couverture de code](./code-coverage) - pcov et les shims `phpcover`.
+- [Référence de configuration](../reference/configuration#php) - comment `[php.xdebug]` est stocké.

@@ -1,84 +1,90 @@
-<!-- i18n:seed -->
-# Tooling
+# Outils {#tooling}
 
-Yerd can install the **developer tools** a typical PHP/Laravel/WordPress project
-reaches for - [Composer](https://getcomposer.org), [Bun](https://bun.sh), [pnpm](https://pnpm.io), the **Laravel installer**,
-**WP-CLI**, **cloudflared** (the Cloudflare Tunnel connector used for
-[sharing](./sharing)), the **ngrok** and **zrok** tunnel agents, and **Go** - the same way it installs [PHP versions](./php-versions):
-self-contained binaries fetched on demand (the Laravel installer and WP-CLI are
-built via Composer) and dropped onto your `PATH`. No system package manager, no
-global install, nothing to uninstall by hand. Already have one installed
-elsewhere? Yerd [detects it](#external-tools) and, for most tools, uses it
-instead.
+Yerd peut installer les **outils de développement** dont un projet
+PHP/Laravel/WordPress typique a besoin - [Composer](https://getcomposer.org), [Bun](https://bun.sh), [pnpm](https://pnpm.io), l'**installateur Laravel**,
+**WP-CLI**, **cloudflared** (le connecteur Cloudflare Tunnel utilisé pour le
+[partage](./sharing)), les agents de tunnel **ngrok** et **zrok**, et **Go** - de la même manière qu'il installe les [versions de PHP](./php-versions) :
+des binaires autonomes récupérés à la demande (l'installateur Laravel et WP-CLI
+sont construits via Composer) et placés dans votre `PATH`. Pas de gestionnaire
+de paquets système, pas d'installation globale, rien à désinstaller à la main.
+Vous en avez déjà un installé ailleurs ? Yerd [le détecte](#external-tools) et,
+pour la plupart des outils, l'utilise à la place.
 
-Node.js has its own page with side-by-side versions, a global default and
-per-site preferences: see [Node.js](./node).
+Node.js a sa propre page avec des versions côte à côte, une version globale par
+défaut et des préférences par site : voir [Node.js](./node).
 
-| Tool | `id` | Provides | Source |
+| Outil | `id` | Fournit | Source |
 |---|---|---|---|
 | Composer | `composer` | `composer` | getcomposer.org (phar) |
 | Bun | `bun` | `bun`, `bunx` | github.com/oven-sh/bun |
 | pnpm | `pnpm` | `pnpm`, `pnpx` | github.com/pnpm/pnpm |
-| Laravel installer | `laravel` | `laravel` | Composer (`laravel/installer`) |
+| Installateur Laravel | `laravel` | `laravel` | Composer (`laravel/installer`) |
 | WP-CLI | `wp-cli` | `wp` | Composer (`wp-cli/wp-cli-bundle`) |
 | cloudflared | `cloudflared` | `cloudflared` | github.com/cloudflare/cloudflared |
-| ngrok | `ngrok` | `ngrok` | ngrok.com (official download archive) |
+| ngrok | `ngrok` | `ngrok` | ngrok.com (archive de téléchargement officielle) |
 | zrok | `zrok` | `zrok2` | github.com/openziti/zrok |
-| rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (official `rustup-init`, installs to `~/.cargo`) |
-| Go | `go` | `go`, `gofmt` | go.dev (official release tarball) |
-| Laravel CLI | `laravel-cli` | none (not on your `PATH`) | github.com/laravel/cli-releases |
+| rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (`rustup-init` officiel, s'installe dans `~/.cargo`) |
+| Go | `go` | `go`, `gofmt` | go.dev (archive officielle de la version) |
+| CLI Laravel | `laravel-cli` | aucune (hors de votre `PATH`) | github.com/laravel/cli-releases |
 
-rustup provides the `cargo` that [Laravel Rust](./laravel-rust) sites build with.
-Go is what [Laravel Go](./laravel-go) sites need, at version 1.27 or newer. Yerd's Go comes first on the `PATH` of the `laravel-go` process, ahead of any other Go you have.
+rustup fournit le `cargo` avec lequel les sites [Laravel Rust](./laravel-rust) sont construits.
+Go est ce dont les sites [Laravel Go](./laravel-go) ont besoin, en version 1.27 ou plus récente. Le Go de Yerd passe en premier dans le `PATH` du processus `laravel-go`, devant tout autre Go que vous avez.
 
-::: tip Why bundle these?
-A fresh machine that has Yerd shouldn't also need Homebrew, `nvm`, or a global
-Composer just to run a Laravel app with a Vite front-end. Yerd keeps these tools
-in its own data directory, isolated from anything else on your system, and
-removes them cleanly on uninstall.
+::: tip Pourquoi les fournir ?
+Une machine neuve équipée de Yerd ne devrait pas avoir besoin en plus de
+Homebrew, de `nvm` ou d'un Composer global simplement pour faire tourner une
+application Laravel avec un front Vite. Yerd conserve ces outils dans son propre
+répertoire de données, isolés du reste de votre système, et les supprime
+proprement à la désinstallation.
 :::
 
-## In the desktop app
+## Dans l'application de bureau {#in-the-desktop-app}
 
-Open the **Tooling** page from the sidebar (under the **Developer** group). It
-lists the developer tools Yerd manages in two groups:
+Ouvrez la page **Outils** depuis la barre latérale (sous le groupe
+**Développeur**). Elle liste les outils de développement gérés par Yerd en deux
+groupes :
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="The Tooling page: Composer (with an update to 2.9.1), the Laravel installer, WP-CLI, cloudflared, ngrok and zrok installed, and Bun (found externally in /opt/homebrew/bin) and pnpm available" />
+<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="La page Outils : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel, WP-CLI, cloudflared, ngrok et zrok installés, et Bun (trouvé en externe dans /opt/homebrew/bin) et pnpm disponibles" />
 
-- **Installed** lists each installed tool (**Composer**, **Bun**, **pnpm**, the
-  **Laravel installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**) with its version and the commands it
-  provides. When Yerd knows a newer version exists, an amber **↑** chip shows it
-  beside the version and **Update** installs it; otherwise **Update** is
-  disabled. Yerd checks for tool updates every 12 hours, and
-  `yerd install tool <id>` always fetches the latest release. The trash button
-  uninstalls the tool after a confirmation; `cloudflared` can't be uninstalled
-  while a tunnel is running.
-- **rustup** lives in `~/.cargo`, so its row shows the `cargo` and `rustc`
-  versions and has no trash button. Its **Update** is available whenever
-  rustup is installed and runs `rustup update stable --no-self-update`; the
-  **↑** chip shows the latest stable Rust from the 12-hour check when your
-  default `rustc` is older. Yerd never updates rustup itself and never
-  uninstalls it.
-- **Available** shows a card for each tool you haven't installed, with an
-  **Install** button that fetches the latest release.
-- A tool you've installed yourself shows an **External** chip, where it was
-  found on your `PATH` (with a button to reveal it), and **Install Yerd's
-  copy** - see [External tools](#external-tools) below.
-- The Laravel installer and WP-CLI are built with Composer, so until Yerd's own
-  Composer is installed their card reads *Needs Composer - install it first*
-  (which installs Composer) and **Install** stays disabled.
-- While a tool installs its card shows progress and **Show log**; if the install
-  fails the card shows the error with **Show log** and **Try again**. Closing
-  the log doesn't stop the install.
+- **Installés** liste chaque outil installé (**Composer**, **Bun**, **pnpm**,
+  l'**installateur Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**,
+  **Go**, **CLI Laravel**) avec sa version et les commandes qu'il fournit. Quand
+  Yerd sait qu'une version plus récente existe, une pastille ambre **↑**
+  l'affiche à côté de la version et **Mettre à jour** l'installe ; sinon,
+  **Mettre à jour** est désactivé. Yerd vérifie les mises à jour des outils
+  toutes les 12 heures, et `yerd install tool <id>` récupère toujours la
+  dernière version. Le bouton corbeille désinstalle l'outil après confirmation ;
+  `cloudflared` ne peut pas être désinstallé tant qu'un tunnel est actif.
+- **rustup** se trouve dans `~/.cargo` : sa ligne affiche donc les versions de
+  `cargo` et `rustc` et n'a pas de bouton corbeille. Son bouton **Mettre à
+  jour** est disponible dès que rustup est installé et exécute
+  `rustup update stable --no-self-update` ; la pastille **↑** affiche la
+  dernière version stable de Rust issue de la vérification toutes les 12 heures
+  quand votre `rustc` par défaut est plus ancien. Yerd ne met jamais à jour
+  rustup lui-même et ne le désinstalle jamais.
+- **Disponibles** affiche une carte pour chaque outil que vous n'avez pas
+  installé, avec un bouton **Installer** qui récupère la dernière version.
+- Un outil que vous avez installé vous-même affiche une pastille **Externe**,
+  l'emplacement où il a été trouvé dans votre `PATH` (avec un bouton pour
+  l'afficher), et **Installer la copie de Yerd** - voir
+  [Outils externes](#external-tools) ci-dessous.
+- L'installateur Laravel et WP-CLI sont construits avec Composer : tant que le
+  Composer de Yerd n'est pas installé, leur carte indique *Nécessite Composer -
+  installez-le d'abord* (ce qui installe Composer) et **Installer** reste
+  désactivé.
+- Pendant l'installation d'un outil, sa carte affiche la progression et **Voir
+  le journal** ; si l'installation échoue, la carte affiche l'erreur avec **Voir
+  le journal** et **Réessayer**. Fermer le journal n'arrête pas l'installation.
 
-  <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="The Updating Composer log dialog streaming the download, checksum and install steps, with Keeps going if you close this" />
+  <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="La boîte de dialogue du journal Mise à jour de Composer, qui affiche en continu les étapes de téléchargement, de somme de contrôle et d'installation, avec Continue si vous fermez ceci" />
 
-- Each tool except the Laravel CLI is placed on your `PATH` alongside PHP and
-  managed entirely by Yerd, so it won't collide with a system install. The
-  Laravel CLI has no `PATH` shim: `laravel` in your terminal is the Laravel
-  installer, not this CLI (see [Laravel CLI](#laravel-cli)).
+- Chaque outil, sauf la CLI Laravel, est placé dans votre `PATH` à côté de PHP
+  et entièrement géré par Yerd, pour ne pas entrer en conflit avec une
+  installation système. La CLI Laravel n'a pas de shim dans le `PATH` : `laravel`
+  dans votre terminal est l'installateur Laravel, pas cette CLI (voir
+  [CLI Laravel](#laravel-cli)).
 
-## From the command line
+## Depuis la ligne de commande {#from-the-command-line}
 
 ```sh
 yerd tools                      # list the tools and their install status
@@ -91,148 +97,169 @@ yerd install tool laravel-cli   # the official Laravel CLI, for New site
 yerd uninstall tool bun         # remove a tool and its PATH commands
 ```
 
-`yerd install tool <id>` is idempotent - run it again to update to the current
-latest. See the [Tooling CLI reference](../reference/cli/tooling) for the exact
-command surface.
+`yerd install tool <id>` est idempotent - relancez-le pour mettre à jour vers
+la dernière version. Consultez la [référence CLI des outils](../reference/cli/tooling)
+pour l'interface exacte des commandes.
 
-::: tip Updating WP-CLI
-Because Yerd's `wp-cli` is a Composer install rather than a phar, WP-CLI's own
-`wp cli update` (its phar self-update subcommand) isn't applicable and will
-error - use `yerd install tool wp-cli` (or **Update** on the Tooling page)
-instead, the same way you wouldn't run `composer self-update` on Yerd's managed
-Composer.
+::: tip Mettre à jour WP-CLI
+Comme le `wp-cli` de Yerd est une installation Composer et non un phar, la
+commande `wp cli update` de WP-CLI (sa sous-commande d'auto-mise à jour du phar)
+ne s'applique pas et échouera - utilisez plutôt `yerd install tool wp-cli` (ou
+**Mettre à jour** sur la page Outils), de la même façon que vous n'exécuteriez
+pas `composer self-update` sur le Composer géré par Yerd.
 :::
 
-::: tip Updating Rust
-Click **Update** on the rustup row, or run `yerd install tool rustup`, to bring
-the stable Rust toolchain up to date. If your default toolchain is pinned or a
-nightly, switch it with `rustup default stable` afterwards.
+::: tip Mettre à jour Rust
+Cliquez sur **Mettre à jour** sur la ligne rustup, ou exécutez
+`yerd install tool rustup`, pour mettre à jour la chaîne d'outils Rust stable.
+Si votre chaîne d'outils par défaut est épinglée ou en nightly, basculez-la
+ensuite avec `rustup default stable`.
 :::
 
-::: tip Updating ngrok
-Update ngrok with **Update** on the Tooling page or `yerd install tool ngrok`,
-not `ngrok update`: ngrok's self-update rewrites Yerd's managed binary behind
-its back, so Tooling would keep showing the old version.
+::: tip Mettre à jour ngrok
+Mettez à jour ngrok avec **Mettre à jour** sur la page Outils ou
+`yerd install tool ngrok`, pas avec `ngrok update` : l'auto-mise à jour de ngrok
+réécrit le binaire géré par Yerd à son insu, et la page Outils continuerait
+d'afficher l'ancienne version.
 :::
 
 ::: tip Go
-Yerd installs one Go, the latest stable release, and sets no `GOPATH`,
-`GOMODCACHE`, `GOTOOLCHAIN` or `GOPROXY`. Modules and downloaded toolchains go
-to `~/go` as usual, and a project whose `go.mod` asks for a newer Go makes `go`
-fetch that toolchain itself. Update Yerd's Go with **Update** on the Tooling
-page or `yerd install tool go`, not by replacing its files. Yerd's `go` and
-`gofmt` ignore a `GOROOT` set in your shell, so an old `export GOROOT=...` from
-another Go install can't point them at the wrong standard library.
+Yerd installe un seul Go, la dernière version stable, et ne définit ni `GOPATH`,
+ni `GOMODCACHE`, ni `GOTOOLCHAIN`, ni `GOPROXY`. Les modules et les chaînes
+d'outils téléchargées vont dans `~/go` comme d'habitude, et un projet dont le
+`go.mod` demande un Go plus récent fait récupérer cette chaîne d'outils par `go`
+lui-même. Mettez à jour le Go de Yerd avec **Mettre à jour** sur la page Outils
+ou `yerd install tool go`, pas en remplaçant ses fichiers. Les commandes `go` et
+`gofmt` de Yerd ignorent un `GOROOT` défini dans votre shell, pour qu'un ancien
+`export GOROOT=...` provenant d'une autre installation de Go ne puisse pas les
+faire pointer vers la mauvaise bibliothèque standard.
 :::
 
-## Laravel CLI
+## CLI Laravel {#laravel-cli}
 
-The **Laravel CLI** (`laravel-cli`) is the official Laravel command line tool
-that [New site](./sites#create-a-new-site) runs to create
-[Laravel Rust](./laravel-rust) and [Laravel Go](./laravel-go) apps. Yerd
-downloads it on first use, or when you install it here, and checks it against
-the GitHub release `digest` and the release's `sha256.sum` before it is
-installed. It is not put on your `PATH`, so `laravel` stays the
-[Laravel installer](#from-the-command-line) (or your own Composer-installed
-`laravel`); its Tooling row shows no commands and reads *Not on your PATH*.
-Laravel Go needs 0.5.0 or newer: **Update** on its row, **Update Laravel CLI**
-in New site, or `yerd install tool laravel-cli` fetches the latest release.
-Uninstalling it removes it from Yerd's data folder; the next create downloads
-it again.
+La **CLI Laravel** (`laravel-cli`) est l'outil officiel en ligne de commande de
+Laravel que [Nouveau site](./sites#create-a-new-site) exécute pour créer des
+applications [Laravel Rust](./laravel-rust) et [Laravel Go](./laravel-go). Yerd
+la télécharge à la première utilisation, ou quand vous l'installez ici, et la
+vérifie avec le `digest` de la version GitHub et le `sha256.sum` de la version
+avant de l'installer. Elle n'est pas placée dans votre `PATH` : `laravel` reste
+donc l'[installateur Laravel](#from-the-command-line) (ou votre propre `laravel`
+installé via Composer) ; sa ligne dans Outils n'affiche aucune commande et
+indique *Hors de votre PATH*. Laravel Go nécessite la version 0.5.0 ou plus
+récente : **Mettre à jour** sur sa ligne, **Mettre à jour la CLI Laravel** dans
+Nouveau site, ou `yerd install tool laravel-cli` récupère la dernière version.
+La désinstaller la supprime du dossier de données de Yerd ; la création suivante
+la télécharge de nouveau.
 
-## External tools
+## Outils externes {#external-tools}
 
-You don't have to let Yerd manage most of these tools. If you already have
-`composer`, `node`, `bun`, `pnpm`, the `laravel` installer, `ngrok`, `zrok2`, or
-`go` available on your `PATH` -
-via Homebrew, `nvm`/`fnm`, a global `composer require`, etc. - Yerd **detects**
-it and treats it as already available:
+Vous n'êtes pas obligé de laisser Yerd gérer la plupart de ces outils. Si vous
+avez déjà `composer`, `node`, `bun`, `pnpm`, l'installateur `laravel`, `ngrok`,
+`zrok2` ou `go` disponible dans votre `PATH` - via Homebrew, `nvm`/`fnm`, un
+`composer require` global, etc. - Yerd le **détecte** et le considère comme déjà
+disponible :
 
-- On the **Tooling** page the tool shows an **External** chip and the location
-  your terminal runs it from - it's yours to manage, not Yerd's. You can still
-  press **Install Yerd's copy**, which goes ahead of yours on your `PATH` and
-  which you'll need if you want Yerd to build the Laravel installer or WP-CLI.
-- The [Laravel site wizard](./sites#create-a-new-laravel-site) and site scaffolding
-  accept external Composer / Node / Bun / pnpm / Laravel as satisfying their
-  prerequisites, so you won't be asked to install a second copy. Externally
-  installed Composer and the Laravel installer still run under the **Yerd PHP
-  version you select**, so versions stay consistent.
+- Sur la page **Outils**, l'outil affiche une pastille **Externe** et
+  l'emplacement depuis lequel votre terminal l'exécute - c'est à vous de le
+  gérer, pas à Yerd. Vous pouvez toujours appuyer sur **Installer la copie de
+  Yerd**, qui passe devant la vôtre dans votre `PATH` et dont vous aurez besoin
+  si vous voulez que Yerd construise l'installateur Laravel ou WP-CLI.
+- L'[assistant de site Laravel](./sites#create-a-new-laravel-site) et la
+  génération de sites acceptent un Composer / Node / Bun / pnpm / Laravel externe
+  comme satisfaisant leurs prérequis, pour qu'on ne vous demande pas d'installer
+  une deuxième copie. Le Composer et l'installateur Laravel installés en externe
+  s'exécutent quand même avec la **version de PHP de Yerd que vous
+  sélectionnez**, pour que les versions restent cohérentes.
 
-A couple of things to know:
+Quelques points à connaître :
 
-- **WP-CLI is the exception: an external `wp` doesn't count.** Yerd runs WP-CLI
-  by executing its own build directly rather than by calling `wp` on your `PATH`,
-  so it always needs its own copy and never reports one you installed yourself as
-  *External*. Your `wp` keeps working exactly as before; the
-  [WordPress site wizard](./sites#create-a-new-wordpress-site) will simply offer
-  to install Yerd's WP-CLI as a prerequisite.
-- **Managed tools win.** If a tool is both Yerd-installed and on your `PATH`, the
-  Yerd-managed one takes precedence (its `{data}/bin` shim is earlier on `PATH`).
-  That includes `composer`, so installing Yerd's copy changes which `composer`
-  your other projects get.
-- **Building the *managed* Laravel installer or WP-CLI needs Yerd's own
-  Composer.** An external Composer is fine for *scaffolding*, but it can't build
-  Yerd's managed `laravel`/`wp-cli` tools - so their **Install** stays disabled
-  until you install Yerd's Composer. For the Laravel installer you can skip that
-  entirely and keep using your external copy; WP-CLI has no such fallback, per
-  the exception above.
-- **An external Go counts only at 1.27 or newer.** Yerd runs your `go version`
-  to read it. An older Go isn't shown as *External*: its card says "Go 1.26.1
-  installed at …, needs 1.27 or newer" and offers **Install Go**, or run
-  `yerd install tool go`. Yerd's Go goes ahead of yours on your `PATH`, so your
-  terminal's `go` becomes the new one; yours is left in place to update or
-  remove yourself. This also applies when your `go env -w GOTOOLCHAIN` would
-  select a newer toolchain: Yerd judges the `go` binary itself. `yerd tools`
-  shows it as `not installed (found 1.26.1, needs 1.27+)`.
-- **zrok is detected as `zrok2`.** zrok v2's official binary is `zrok2`, and
-  that's the name Yerd looks for. Homebrew's `zrok` formula installs it as
-  `zrok`, which isn't detected as External; install Yerd's copy to get `zrok2`.
+- **WP-CLI est l'exception : un `wp` externe ne compte pas.** Yerd exécute
+  WP-CLI en lançant directement son propre build plutôt qu'en appelant `wp` dans
+  votre `PATH` ; il a donc toujours besoin de sa propre copie et ne signale
+  jamais comme *Externe* une copie que vous avez installée vous-même. Votre `wp`
+  continue de fonctionner exactement comme avant ;
+  l'[assistant de site WordPress](./sites#create-a-new-wordpress-site) proposera
+  simplement d'installer le WP-CLI de Yerd comme prérequis.
+- **Les outils gérés l'emportent.** Si un outil est à la fois installé par Yerd
+  et présent dans votre `PATH`, celui géré par Yerd est prioritaire (son shim
+  `{data}/bin` est plus tôt dans le `PATH`). Cela inclut `composer` : installer
+  la copie de Yerd change donc le `composer` qu'utilisent vos autres projets.
+- **Construire l'installateur Laravel ou WP-CLI *gérés* nécessite le Composer de
+  Yerd.** Un Composer externe convient pour la *génération de sites*, mais il ne
+  peut pas construire les outils gérés `laravel`/`wp-cli` de Yerd - leur bouton
+  **Installer** reste donc désactivé jusqu'à ce que vous installiez le Composer
+  de Yerd. Pour l'installateur Laravel, vous pouvez vous en passer entièrement
+  et continuer à utiliser votre copie externe ; WP-CLI n'a pas cette
+  alternative, comme indiqué ci-dessus.
+- **Un Go externe ne compte qu'en version 1.27 ou plus récente.** Yerd exécute
+  votre `go version` pour la lire. Un Go plus ancien n'apparaît pas comme
+  *Externe* : sa carte indique « Go 1.26.1 installé dans …, nécessite 1.27 ou
+  plus récent » et propose **Installer Go**, ou exécutez `yerd install tool go`.
+  Le Go de Yerd passe devant le vôtre dans votre `PATH`, donc le `go` de votre
+  terminal devient le nouveau ; le vôtre reste en place, à vous de le mettre à
+  jour ou de le supprimer. Cela s'applique aussi quand votre
+  `go env -w GOTOOLCHAIN` sélectionnerait une chaîne d'outils plus récente : Yerd
+  juge le binaire `go` lui-même. `yerd tools` l'affiche comme
+  `not installed (found 1.26.1, needs 1.27+)`.
+- **zrok est détecté sous le nom `zrok2`.** Le binaire officiel de zrok v2 est
+  `zrok2`, et c'est le nom que Yerd cherche. La formule `zrok` de Homebrew
+  l'installe sous le nom `zrok`, qui n'est pas détecté comme Externe ;
+  installez la copie de Yerd pour obtenir `zrok2`.
 
-::: tip How detection works
-Because the daemon runs with a minimal environment, Yerd reads your login shell's
-`PATH` to find tools your terminal can see (Homebrew, `fnm`, a global Composer
-bin, …). It only looks **outside** its own `{data}/bin`, so a Yerd shim is never
-mistaken for an external install.
+::: tip Fonctionnement de la détection
+Comme le démon s'exécute avec un environnement minimal, Yerd lit le `PATH` de
+votre shell de connexion pour trouver les outils visibles par votre terminal
+(Homebrew, `fnm`, le dossier bin d'un Composer global, …). Il ne cherche
+qu'**en dehors** de son propre `{data}/bin`, pour qu'un shim de Yerd ne soit
+jamais pris pour une installation externe.
 :::
 
-## How it works
+## Fonctionnement {#how-it-works}
 
-The model mirrors [PHP versions](./php-versions) and [services](./services):
+Le modèle reprend celui des [versions de PHP](./php-versions) et des
+[services](./services) :
 
-- **Self-contained binaries.** Each tool is a relocatable build - Bun, cloudflared, ngrok and zrok are single binaries, pnpm is a native
-  binary with its bundled `dist/`, Go is the official toolchain tree, Composer is a phar run
-  by Yerd's managed PHP. Nothing is compiled and nothing touches system paths.
-- **Verified downloads.** Every artifact is checked against the publisher's
-  `SHASUMS256.txt` (Bun), the GitHub release `digest` (pnpm, cloudflared, zrok),
-  the SHA256 listed on ngrok's official download archive (ngrok), the sha256
-  in go.dev's download feed (Go), or
-  `composer.phar.sha256sum` (Composer) before it
-  is installed. A missing checksum refuses the install.
-- **Installed under Yerd's data dir.** Tools live in `{data}/tools/<id>/`
-  (e.g. `~/Library/Application Support/io.yerd.Yerd/tools` on macOS), a sibling of
-  your PHP installs - so a PHP update never disturbs them.
-- **Exposed on `PATH`.** Their commands are symlinked into `{data}/bin`, the same
-  directory that holds the `php`/`php<ver>` shims. Put that directory on your
-  `PATH` once (see below) and `composer`, `node`, `npm`, `bun`, … just work.
-- **Proxy-aware.** Each command runs through Yerd, which fills in the
-  [outbound proxy](./corporate-networks) when your shell doesn't name a proxy
-  of its own; that includes `ngrok`, `zrok2` and `go`. `cloudflared` is the exception: Yerd downloads it through the
-  proxy, but its command links straight to the binary and tunnels run without
-  proxy settings.
-- **Rootless.** Everything runs as your user, no elevation.
+- **Binaires autonomes.** Chaque outil est un build relocalisable - Bun,
+  cloudflared, ngrok et zrok sont des binaires uniques, pnpm est un binaire
+  natif accompagné de son `dist/`, Go est l'arborescence officielle de la chaîne
+  d'outils, Composer est un phar exécuté par le PHP géré par Yerd. Rien n'est
+  compilé et rien ne touche aux chemins système.
+- **Téléchargements vérifiés.** Chaque artefact est vérifié avant installation
+  avec le `SHASUMS256.txt` de l'éditeur (Bun), le `digest` de la version GitHub
+  (pnpm, cloudflared, zrok), le SHA256 indiqué dans l'archive de téléchargement
+  officielle de ngrok (ngrok), le sha256 du flux de téléchargement de go.dev
+  (Go) ou `composer.phar.sha256sum` (Composer). Une somme de contrôle manquante
+  fait refuser l'installation.
+- **Installés dans le répertoire de données de Yerd.** Les outils se trouvent
+  dans `{data}/tools/<id>/` (par ex.
+  `~/Library/Application Support/io.yerd.Yerd/tools` sur macOS), à côté de vos
+  installations de PHP - une mise à jour de PHP ne les perturbe donc jamais.
+- **Exposés dans le `PATH`.** Leurs commandes sont liées symboliquement dans
+  `{data}/bin`, le même répertoire que les shims `php`/`php<ver>`. Ajoutez ce
+  répertoire à votre `PATH` une fois (voir ci-dessous) et `composer`, `node`,
+  `npm`, `bun`, … fonctionnent directement.
+- **Compatibles avec le proxy.** Chaque commande passe par Yerd, qui renseigne
+  le [proxy sortant](./corporate-networks) quand votre shell n'indique pas de
+  proxy à lui ; cela inclut `ngrok`, `zrok2` et `go`. `cloudflared` est
+  l'exception : Yerd le télécharge via le proxy, mais sa commande pointe
+  directement vers le binaire et les tunnels s'exécutent sans réglages de proxy.
+- **Sans privilèges root.** Tout s'exécute sous votre utilisateur, sans
+  élévation.
 
-## Put Yerd's bin directory on your PATH
+## Ajouter le répertoire bin de Yerd à votre PATH {#put-yerd-s-bin-directory-on-your-path}
 
-The tool commands live in Yerd's `{data}/bin` directory. Installing your first
-tool from the CLI **adds it to your shell automatically** - so usually there's
-nothing to do. If you installed via the desktop app, or want to manage the entry
-yourself, run it once:
+Les commandes des outils se trouvent dans le répertoire `{data}/bin` de Yerd.
+Installer votre premier outil depuis la CLI **l'ajoute automatiquement à votre
+shell** - il n'y a donc généralement rien à faire. Si vous avez installé via
+l'application de bureau, ou si vous voulez gérer l'entrée vous-même, exécutez
+une fois :
 
 ```sh
 yerd path install     # adds {data}/bin to your shell startup file
 ```
 
-Open a new terminal afterwards (or `source` your shell file). Then:
+Ouvrez ensuite un nouveau terminal (ou faites `source` sur votre fichier de
+shell). Puis :
 
 ```sh
 which composer        # → …/io.yerd.Yerd/bin/composer
@@ -241,63 +268,68 @@ npm --version
 bun --version
 ```
 
-`yerd path install` writes a small, guarded block to your shell's startup file
-(`.zshrc`, `config.fish`, or for Bash `.bashrc` plus the login file Bash
-actually reads: `.bash_profile`, else `.bash_login`, else `.profile`, creating
-`.bash_profile` only when none exists). `yerd path uninstall`
-removes it; `yerd path print` shows the snippet without touching any file.
+`yerd path install` écrit un petit bloc protégé dans le fichier de démarrage de
+votre shell (`.zshrc`, `config.fish`, ou pour Bash `.bashrc` plus le fichier de
+connexion que Bash lit réellement : `.bash_profile`, sinon `.bash_login`, sinon
+`.profile`, en ne créant `.bash_profile` que si aucun n'existe).
+`yerd path uninstall` le supprime ; `yerd path print` affiche l'extrait sans
+toucher à aucun fichier.
 
-::: info Coexisting with Herd, Homebrew, or nvm
-Yerd's `bin` directory is **prepended** to `PATH`, so its `node`/`composer` take
-precedence over other copies on your machine. If you'd rather your existing
-tools win, put their directories earlier in your shell file. Nothing Yerd
-installs ever shadows a tool you didn't ask it to manage.
+::: info Cohabiter avec Herd, Homebrew ou nvm
+Le répertoire `bin` de Yerd est **ajouté en tête** du `PATH`, donc ses
+`node`/`composer` sont prioritaires sur les autres copies de votre machine. Si
+vous préférez que vos outils existants l'emportent, placez leurs répertoires plus tôt
+dans votre fichier de shell. Rien de ce qu'installe Yerd ne masque jamais un
+outil que vous ne lui avez pas demandé de gérer.
 :::
 
-## Composer needs PHP
+## Composer a besoin de PHP {#composer-needs-php}
 
-Composer is a phar, so it runs under Yerd's managed PHP - `composer` resolves to
-your [default PHP version](./php-versions). Install at least one PHP version
-first (`yerd install php 8.4`); otherwise `composer` reports that no PHP is
-available. Node, Bun, and pnpm are standalone and have no such dependency.
+Composer est un phar, il s'exécute donc avec le PHP géré par Yerd - `composer`
+se résout vers votre [version de PHP par défaut](./php-versions). Installez
+d'abord au moins une version de PHP (`yerd install php 8.4`) ; sinon,
+`composer` signale qu'aucun PHP n'est disponible. Node, Bun et pnpm sont
+autonomes et n'ont pas cette dépendance.
 
-The `composer` shim always uses the **global default**, including inside a site
-pinned to another version. To run Composer under a site's pinned version instead,
-use `yerd exec composer …` - it runs the same phar under that site's PHP. See
-[Site-aware CLI](./php-versions#site-aware-cli-yerd-exec-and-yerd-which). The
-shim itself is unchanged.
+Le shim `composer` utilise toujours la **version globale par défaut**, y compris
+dans un site épinglé sur une autre version. Pour exécuter Composer avec la
+version épinglée d'un site, utilisez `yerd exec composer …` - il exécute le même
+phar avec le PHP de ce site. Voir
+[CLI adaptée au site](./php-versions#site-aware-cli-yerd-exec-and-yerd-which).
+Le shim lui-même n'est pas modifié.
 
-::: tip ext-intl and friends
-Yerd's PHP builds ship the **bulk** extension set, including
-`intl`, `sodium`, `mysqli`, and more - so Composer packages that require them
-install without extra steps. See [PHP Versions](./php-versions) for the bundled
-extension list.
+::: tip ext-intl et compagnie
+Les builds PHP de Yerd fournissent le jeu d'extensions **bulk**, qui inclut
+`intl`, `sodium`, `mysqli` et d'autres - les paquets Composer qui en ont besoin
+s'installent donc sans étape supplémentaire. Consultez
+[Versions de PHP](./php-versions) pour la liste des extensions fournies.
 :::
 
-## Where things live
+## Emplacement des fichiers {#where-things-live}
 
-| Path | Contents |
+| Chemin | Contenu |
 |---|---|
-| `{data}/tools/composer/composer.phar` | The Composer phar. |
-| `{data}/tools/bun/bun-<os>-<arch>/bun` | The Bun binary. |
-| `{data}/tools/pnpm/pnpm-<os>-<arch>/pnpm` | The pnpm binary (`pnpx` beside it). |
-| `{data}/tools/laravel/bin/laravel` | The Laravel installer (built via Composer). |
-| `{data}/tools/wp-cli/vendor/wp-cli/wp-cli/php/boot-fs.php` | WP-CLI (built via Composer). |
-| `{data}/tools/cloudflared/cloudflared` | The cloudflared binary. |
-| `{data}/tools/ngrok/ngrok` | The ngrok binary. |
-| `{data}/tools/zrok/zrok2` | The zrok binary. |
-| `{data}/tools/go/go/bin/{go,gofmt}` | The Go toolchain. |
-| `{data}/tools/laravel-cli/laravel` | The Laravel CLI (no `PATH` shim). |
-| `{data}/bin/{composer,bun,bunx,pnpm,pnpx,laravel,wp,cloudflared,ngrok,zrok2,go,gofmt}` | The `PATH` shims (Node's are on the [Node.js](./node#where-things-live) page). `cloudflared` links straight to the managed binary. |
-| `{data}/bin/{mysql,mysqldump,mariadb,mariadb-dump,psql,pg_dump,pg_dumpall,pg_restore,createdb,valkey-cli}` | Service client commands, present while the engine is installed. See [Services & Databases](./services#client-commands-on-your-path). |
+| `{data}/tools/composer/composer.phar` | Le phar de Composer. |
+| `{data}/tools/bun/bun-<os>-<arch>/bun` | Le binaire de Bun. |
+| `{data}/tools/pnpm/pnpm-<os>-<arch>/pnpm` | Le binaire de pnpm (`pnpx` à côté). |
+| `{data}/tools/laravel/bin/laravel` | L'installateur Laravel (construit via Composer). |
+| `{data}/tools/wp-cli/vendor/wp-cli/wp-cli/php/boot-fs.php` | WP-CLI (construit via Composer). |
+| `{data}/tools/cloudflared/cloudflared` | Le binaire de cloudflared. |
+| `{data}/tools/ngrok/ngrok` | Le binaire de ngrok. |
+| `{data}/tools/zrok/zrok2` | Le binaire de zrok. |
+| `{data}/tools/go/go/bin/{go,gofmt}` | La chaîne d'outils Go. |
+| `{data}/tools/laravel-cli/laravel` | La CLI Laravel (pas de shim dans le `PATH`). |
+| `{data}/bin/{composer,bun,bunx,pnpm,pnpx,laravel,wp,cloudflared,ngrok,zrok2,go,gofmt}` | Les shims du `PATH` (ceux de Node sont sur la page [Node.js](./node#where-things-live)). `cloudflared` pointe directement vers le binaire géré. |
+| `{data}/bin/{mysql,mysqldump,mariadb,mariadb-dump,psql,pg_dump,pg_dumpall,pg_restore,createdb,valkey-cli}` | Commandes clientes des services, présentes tant que le moteur est installé. Voir [Services et bases de données](./services#client-commands-on-your-path). |
 
-`{data}` is Yerd's per-user data directory (`yerd status` and
-`yerd path print` both show the exact path for your platform).
+`{data}` est le répertoire de données de Yerd propre à chaque utilisateur
+(`yerd status` et `yerd path print` affichent tous deux le chemin exact pour
+votre plateforme).
 
-## See also
+## Voir aussi {#see-also}
 
-- [Tooling CLI reference](../reference/cli/tooling) - every command and flag.
-- [Node.js](./node) - Node versions, defaults and per-site preferences.
-- [PHP Versions](./php-versions) - the version model these tools follow.
-- [Services & Databases](./services) - the same install-on-demand approach for
-  databases and caches.
+- [Référence CLI des outils](../reference/cli/tooling) - chaque commande et option.
+- [Node.js](./node) - versions de Node, valeurs par défaut et préférences par site.
+- [Versions de PHP](./php-versions) - le modèle de versions que suivent ces outils.
+- [Services et bases de données](./services) - la même approche d'installation à
+  la demande pour les bases de données et les caches.

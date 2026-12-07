@@ -1,134 +1,150 @@
-<!-- i18n:seed -->
-# Services & Databases
+# Services et bases de données {#services-databases}
 
-Yerd installs and supervises local **database, cache, search, and S3 storage** engines as native,
-per-user processes - the way [DBngin](https://dbngin.com) does, but folded into
-the same [`yerdd` daemon](./daemon) that already runs your sites, PHP, HTTPS, and
-DNS. No Docker, no containers, no VM. A single `yerd status` shows the whole
-stack.
+Yerd installe et supervise des moteurs locaux de **base de données, de cache, de
+recherche et de stockage S3** sous forme de processus natifs propres à chaque
+utilisateur - à la manière de [DBngin](https://dbngin.com), mais intégrés au
+même [démon `yerdd`](./daemon) qui fait déjà tourner vos sites, PHP, HTTPS et le
+DNS. Pas de Docker, pas de conteneurs, pas de VM. Un seul `yerd status` affiche
+toute la pile.
 
-The seven engines:
+Les sept moteurs :
 
-| Service | `id` | Kind | Default port |
+| Service | `id` | Type | Port par défaut |
 |---|---|---|---|
-| Redis (Valkey) | `redis` | Cache / key-value | 6379 |
-| MySQL | `mysql` | SQL database | 3306 |
-| MariaDB | `mariadb` | SQL database | 3306 |
-| PostgreSQL | `postgres` | SQL database | 5432 |
-| MongoDB | `mongodb` | Document database | 27017 |
-| Meilisearch | `meilisearch` | Search index | 7700 |
-| S3 (versitygw) | `versitygw` | S3-compatible object storage | 7070 |
+| Redis (Valkey) | `redis` | Cache / clé-valeur | 6379 |
+| MySQL | `mysql` | Base de données SQL | 3306 |
+| MariaDB | `mariadb` | Base de données SQL | 3306 |
+| PostgreSQL | `postgres` | Base de données SQL | 5432 |
+| MongoDB | `mongodb` | Base de données orientée documents | 27017 |
+| Meilisearch | `meilisearch` | Index de recherche | 7700 |
+| S3 (versitygw) | `versitygw` | Stockage d'objets compatible S3 | 7070 |
 
-::: info Redis is served by Valkey
-The `redis` slot is filled by **Valkey**, the BSD-licensed fork, because recent
-Redis releases are no longer cleanly redistributable. It is wire-compatible, so
-your Redis clients work unchanged. Yerd shows it as `Redis (Valkey)`.
+::: info Redis est servi par Valkey
+L'emplacement `redis` est occupé par **Valkey**, le fork sous licence BSD, car
+les versions récentes de Redis ne sont plus redistribuables proprement. Il est
+compatible au niveau du protocole, donc vos clients Redis fonctionnent sans
+modification. Yerd l'affiche comme `Redis (Valkey)`.
 :::
 
-::: tip Engine availability
-All seven engines are implemented end-to-end. Whether a specific engine/version
-installs depends on whether a prebuilt build is published for your platform in
-Yerd's hosted distribution (or, for MongoDB, in
-[MongoDB's own downloads](#mongodb)) - run `yerd service available` to see what
-you can install right now. MySQL/MariaDB share port 3306, so only one can be
-enabled on it at a time.
+::: tip Disponibilité des moteurs
+Les sept moteurs sont entièrement implémentés. Qu'un moteur ou une version
+précis s'installe dépend de la publication d'un build précompilé pour votre
+plateforme dans la distribution hébergée par Yerd (ou, pour MongoDB, dans
+[les téléchargements de MongoDB](#mongodb)) - exécutez `yerd service available`
+pour voir ce que vous pouvez installer dès maintenant. MySQL et MariaDB
+partagent le port 3306, donc un seul des deux peut y être activé à la fois.
 :::
 
-## How it works
+## Fonctionnement {#how-it-works}
 
-Service support follows the same model as [PHP versions](./php-versions):
+La prise en charge des services suit le même modèle que les
+[versions de PHP](./php-versions) :
 
-- **Native processes, not Docker.** Prebuilt binaries are downloaded on demand
-  from Yerd's own hosted distribution, then run as your user on loopback.
-  MongoDB is the exception: Yerd downloads MongoDB's official builds straight
-  from MongoDB (see [MongoDB](#mongodb)).
-- **Supervised.** `yerdd` runs one process per enabled service, restarts it on
-  crash with backoff, and reports health - the same supervision substrate the PHP
-  pools use ([`yerd-supervise`](/developer/crates/yerd-supervise)).
-- **Rootless.** Everything runs as your user with no elevation. See the
-  [privilege model](./elevation).
-- **Local-dev posture.** Engines bind to loopback only, and the database and
-  cache engines accept passwordless connections from your user. S3 storage is
-  the exception: S3 requires signed requests, so it uses
-  [generated access keys](#access-keys). This is convenient for local
-  development and is not meant to be exposed to a network.
+- **Des processus natifs, pas Docker.** Des binaires précompilés sont
+  téléchargés à la demande depuis la distribution hébergée par Yerd, puis
+  exécutés sous votre utilisateur sur l'interface de bouclage. MongoDB est
+  l'exception : Yerd télécharge les builds officiels de MongoDB directement
+  depuis MongoDB (voir [MongoDB](#mongodb)).
+- **Supervisés.** `yerdd` exécute un processus par service activé, le redémarre
+  en cas de plantage avec un délai progressif et remonte son état de santé - la
+  même base de supervision que les pools PHP
+  ([`yerd-supervise`](/developer/crates/yerd-supervise)).
+- **Sans privilèges root.** Tout s'exécute sous votre utilisateur, sans
+  élévation. Voir le [modèle de privilèges](./elevation).
+- **Pensés pour le développement local.** Les moteurs n'écoutent que sur
+  l'interface de bouclage, et les moteurs de base de données et de cache
+  acceptent les connexions sans mot de passe depuis votre utilisateur. Le
+  stockage S3 est l'exception : S3 exige des requêtes signées, il utilise donc
+  des [clés d'accès générées](#access-keys). C'est pratique pour le
+  développement local et n'est pas fait pour être exposé sur un réseau.
 
-## In the desktop app
+## Dans l'application de bureau {#in-the-desktop-app}
 
-The [desktop app](./desktop-app) surfaces every engine on its **Services** page,
-under the **Developer** group in the sidebar.
+L'[application de bureau](./desktop-app) présente chaque moteur sur sa page
+**Services**, sous le groupe **Développeur** de la barre latérale.
 
-<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="The Services page in the Yerd desktop app" />
+<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="La page Services de l'application de bureau Yerd" />
 
-**Add service** opens a one-step
-dialog: pick a tile (installed engines read *Added*), then the version (or, for
-Reverb, the Laravel site), the port (the next free one is filled in) and whether
-it starts with Yerd. The daemon auto-starts every engine set to start with Yerd,
-so what you install stays running across reboots.
+**Ajouter un service** ouvre une boîte de dialogue en une seule étape :
+choisissez une tuile (les moteurs installés indiquent *Ajouté*), puis la version
+(ou, pour Reverb, le site Laravel), le port (le prochain port libre est
+pré-rempli) et s'il démarre avec Yerd. Le démon démarre automatiquement chaque
+moteur réglé pour démarrer avec Yerd, de sorte que ce que vous installez reste
+actif d'un redémarrage à l'autre.
 
-<ThemedImage light="/images/services-add-light.png" dark="/images/services-add-dark.png" alt="The Add a service dialog with MariaDB picked, its version, the next free port and Start with Yerd" />
+<ThemedImage light="/images/services-add-light.png" dark="/images/services-add-dark.png" alt="La boîte de dialogue Ajouter un service avec MariaDB choisi, sa version, le prochain port libre et Démarrer avec Yerd" />
 
-The list groups services under **Databases**, **Cache & search**, **Storage**
-and **Per-site**, each row showing its version, state, port and (for a running
-SQL engine) how many databases it holds, or (for running S3 storage) how many
-buckets. Selecting one opens its inspector:
+La liste regroupe les services sous **Bases de données**, **Cache et
+recherche**, **Stockage** et **Par site** ; chaque ligne affiche sa version, son
+état, son port et (pour un moteur SQL en cours d'exécution) le nombre de bases
+de données qu'il contient, ou (pour un stockage S3 en cours d'exécution) le
+nombre de buckets. En sélectionner un ouvre son inspecteur :
 
-- **Logs** opens a live tail of the service log (the last 500 lines, refreshed
-  every two seconds, with Copy). **Start**, **Restart** and **Stop** appear when
-  they apply.
+- **Journaux** ouvre un suivi en direct du journal du service (les 500 dernières
+  lignes, actualisées toutes les deux secondes, avec Copier). **Démarrer**,
+  **Redémarrer** et **Arrêter** apparaissent quand ils s'appliquent.
 
-  <ThemedImage light="/images/services-logs-light.png" dark="/images/services-logs-dark.png" alt="The MySQL logs dialog, a live tail of the service log with an error line in red" />
+  <ThemedImage light="/images/services-logs-light.png" dark="/images/services-logs-dark.png" alt="La boîte de dialogue des journaux de MySQL, un suivi en direct du journal du service avec une ligne d'erreur en rouge" />
 
-- The `···` menu holds **Uninstall** for an engine, with an *Also delete the
-  stored data* option (without it your data stays on disk for a reinstall), or
-  **Remove this instance** for a per-site Reverb.
-- The facts strip shows the **Address** with **Edit port** (applies on next
-  start), the **Version** with **Change** or, for Reverb, the **Site** with
-  **Open**, and the **Start with Yerd** switch. **Change** installs the chosen
-  version, restarts the engine onto it and removes the old binaries. It
-  preselects the newest version newer than the one you run, and won't move
-  MySQL, MariaDB or PostgreSQL to an older version, since an older engine can't
-  read data a newer one wrote. MySQL, MariaDB and Redis keep their data across
-  the change, as does PostgreSQL within one major. A new PostgreSQL major starts
-  with an empty cluster: the old major's databases stay on disk (each major has
-  its own data directory) and come back if you switch back to that major.
-  MongoDB works the same way per release line (`8.0`, `8.2`, ...): each line
-  has its own data directory (empty the first time you use that line), and the
-  old line's data comes back if you switch back to it, so **Change** can move MongoDB to an
-  older release line too. Meilisearch indexes don't carry over; rebuild them with
-  Laravel Scout.
+- Le menu `···` contient **Désinstaller** pour un moteur, avec une option
+  *Supprimer aussi les données stockées* (sans elle, vos données restent sur le
+  disque en vue d'une réinstallation), ou **Supprimer cette instance** pour un
+  Reverb par site.
+- La bande d'informations affiche l'**Adresse** avec **Modifier le port**
+  (appliqué au prochain démarrage), la **Version** avec **Changer** ou, pour
+  Reverb, le **Site** avec **Ouvrir**, et l'interrupteur **Démarrer avec Yerd**.
+  **Changer** installe la version choisie, redémarre le moteur sur celle-ci et
+  supprime les anciens binaires. Il présélectionne la version la plus récente
+  parmi celles plus récentes que la vôtre, et ne fait jamais passer MySQL,
+  MariaDB ou PostgreSQL à une version plus ancienne, car un moteur plus ancien
+  ne peut pas lire les données écrites par un plus récent. MySQL, MariaDB et
+  Redis conservent leurs données lors du changement, de même que PostgreSQL au
+  sein d'une même majeure. Une nouvelle majeure de PostgreSQL démarre avec un
+  cluster vide : les bases de données de l'ancienne majeure restent sur le
+  disque (chaque majeure a son propre répertoire de données) et reviennent si
+  vous repassez à cette majeure. MongoDB fonctionne de la même manière par
+  branche de versions (`8.0`, `8.2`, ...) : chaque branche a son propre
+  répertoire de données (vide la première fois que vous utilisez cette
+  branche), et les données de l'ancienne branche reviennent si vous y repassez ;
+  **Changer** peut donc aussi faire passer MongoDB à une branche plus ancienne.
+  Les index Meilisearch ne sont pas conservés ; reconstruisez-les avec Laravel
+  Scout.
 
-  <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="The Change MySQL version dialog, preselecting a newer version" />
+  <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="La boîte de dialogue Changer la version de MySQL, qui présélectionne une version plus récente" />
 
-- **Databases** (SQL engines): **New database**, a filter, and **Hide test
-  copies**, which folds Laravel's parallel-testing copies (`app_test_1`, …)
-  under the database they came from. Each row's `···` menu offers **Back up to
-  file…**, **Restore from file…**, **Use in Connect** and **Delete database**;
-  delete and restore confirm in the row itself.
+- **Bases de données** (moteurs SQL) : **Ajouter**, un filtre, et **Masquer les
+  copies de test**, qui regroupe les copies de test parallèle de Laravel
+  (`app_test_1`, …) sous la base de données dont elles proviennent. Le menu
+  `···` de chaque ligne propose **Sauvegarder dans un fichier…**, **Restaurer
+  depuis un fichier…**, **Utiliser pour la connexion** et **Supprimer la base de
+  données** ; la suppression et la restauration se confirment dans la ligne
+  elle-même.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Use in Connect and Delete database" />
+  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Utiliser pour la connexion et Supprimer la base de données" />
 
-- **Connect a Laravel app**: the ready-made `.env` block for the engine, with a
-  database picker that fills in `DB_DATABASE` for SQL engines, and **Copy for
-  .env**. MongoDB shows a fixed block (see [MongoDB](#mongodb)). A Reverb instance shows its server and browser (Echo) halves side by
-  side.
+- **Connecter une app Laravel** : le bloc `.env` prêt à l'emploi pour le moteur,
+  avec un sélecteur de base de données qui renseigne `DB_DATABASE` pour les
+  moteurs SQL, et **Copier pour .env**. MongoDB affiche un bloc fixe (voir
+  [MongoDB](#mongodb)). Une instance Reverb affiche côte à côte sa partie
+  serveur et sa partie navigateur (Echo).
 
-  <ThemedImage light="/images/services-reverb-light.png" dark="/images/services-reverb-dark.png" alt="A per-site Reverb instance in the Services inspector, with its server and browser .env blocks side by side" />
+  <ThemedImage light="/images/services-reverb-light.png" dark="/images/services-reverb-dark.png" alt="Une instance Reverb par site dans l'inspecteur Services, avec ses blocs .env serveur et navigateur côte à côte" />
 
-- **Config overrides**: your own engine config directives (config-backed engines
-  only; see [below](#service-configuration-overrides)). They apply on the next
-  restart.
-- **Buckets** and **Credentials** (S3 storage only; see
-  [S3 storage (versitygw)](#s3-storage-versitygw)).
+- **Surcharges de configuration** : vos propres directives de configuration du
+  moteur (moteurs à fichier de configuration uniquement ; voir
+  [plus bas](#service-configuration-overrides)). Elles s'appliquent au prochain
+  redémarrage.
+- **Buckets** et **Identifiants** (stockage S3 uniquement ; voir
+  [Stockage S3 (versitygw)](#s3-storage-versitygw)).
 
-In a narrow window the list becomes a table (version, port, status, details)
-and the inspector slides in as a drawer when you click a row.
+Dans une fenêtre étroite, la liste devient un tableau (version, port, état,
+détails) et l'inspecteur s'ouvre en tiroir quand vous cliquez sur une ligne.
 
-<ThemedImage light="/images/services-compact-light.png" dark="/images/services-compact-dark.png" alt="The Services page in a narrow window, listing services as a table with version, port, status and details" />
+<ThemedImage light="/images/services-compact-light.png" dark="/images/services-compact-dark.png" alt="La page Services dans une fenêtre étroite, listant les services sous forme de tableau avec version, port, état et détails" />
 
-## From the command line
+## Depuis la ligne de commande {#from-the-command-line}
 
-### Managing services
+### Gérer les services {#managing-services}
 
 ```sh
 yerd service available            # versions installable for your platform
@@ -152,13 +168,14 @@ yerd service uninstall redis 8          # remove binaries, keep data
 yerd service uninstall redis 8 --purge  # remove binaries AND data
 ```
 
-See the [Services CLI reference](../reference/cli/services) for every flag.
+Consultez la [référence CLI des services](../reference/cli/services) pour toutes
+les options.
 
-### Managing databases
+### Gérer les bases de données {#managing-databases}
 
-For the SQL engines (`mysql`, `mariadb`, `postgres`), Yerd can create, drop, list,
-back up, and restore databases without you reaching for a separate client. The
-engine must be running.
+Pour les moteurs SQL (`mysql`, `mariadb`, `postgres`), Yerd peut créer,
+supprimer, lister, sauvegarder et restaurer des bases de données sans que vous
+ayez besoin d'un client séparé. Le moteur doit être en cours d'exécution.
 
 ```sh
 yerd db create mysql my_app
@@ -168,20 +185,23 @@ yerd db restore mysql my_app ./my_app.sql     # replay into an existing db
 yerd db drop mysql my_app
 ```
 
-Database names are validated to a strict allowlist (letters, digits, and
-underscores; must start with a letter or `_`; at most 63 characters) so the
-generated SQL is injection-proof. Engine-internal databases are protected and
-can't be dropped. `backup` writes to a temp file and atomically renames it, so a
-failed dump never clobbers an existing one. See the [Databases CLI
-reference](../reference/cli/db) for details.
+Les noms de bases de données sont validés selon une liste stricte de caractères
+autorisés (lettres, chiffres et tirets bas ; doit commencer par une lettre ou
+`_` ; 63 caractères au maximum), pour que le SQL généré soit à l'abri des
+injections. Les bases de données internes du moteur sont protégées et ne
+peuvent pas être supprimées. `backup` écrit dans un fichier temporaire puis le
+renomme de façon atomique, pour qu'un dump raté n'écrase jamais un dump
+existant. Consultez la [référence CLI des bases de
+données](../reference/cli/db) pour les détails.
 
-## S3 storage (versitygw)
+## Stockage S3 (versitygw) {#s3-storage-versitygw}
 
-The `versitygw` service is a local, S3-compatible object store for code that
-talks to Amazon S3 - Laravel's `s3` filesystem disk, the AWS SDKs, or any other
-S3 client. It runs the [Versity S3 Gateway](https://github.com/versity/versitygw)
-with its POSIX backend: every bucket is a plain folder and every object a plain
-file under the service's data directory.
+Le service `versitygw` est un stockage d'objets local compatible S3 pour le code
+qui communique avec Amazon S3 - le disque `s3` du système de fichiers de
+Laravel, les SDK AWS ou tout autre client S3. Il exécute la
+[Versity S3 Gateway](https://github.com/versity/versitygw) avec son backend
+POSIX : chaque bucket est un simple dossier et chaque objet un simple fichier
+dans le répertoire de données du service.
 
 ```sh
 yerd service available                  # find the published versitygw version
@@ -192,41 +212,44 @@ yerd s3 creds --show-secret             # endpoint + keys for your .env
 
 | | |
 |---|---|
-| Endpoint | `http://127.0.0.1:7070` (change it with `yerd service set-port versitygw <port>`) |
-| Region | `us-east-1` |
-| Addressing | Path-style (`http://127.0.0.1:7070/<bucket>/<key>`) |
-| Buckets on disk | `<data>/services/versitygw/data/<bucket>/` |
-| Access keys | `<state>/services/versitygw/credentials` |
+| Point de terminaison | `http://127.0.0.1:7070` (modifiable avec `yerd service set-port versitygw <port>`) |
+| Région | `us-east-1` |
+| Adressage | Style chemin (`http://127.0.0.1:7070/<bucket>/<key>`) |
+| Buckets sur le disque | `<data>/services/versitygw/data/<bucket>/` |
+| Clés d'accès | `<state>/services/versitygw/credentials` |
 
-`<data>` is `~/Library/Application Support/io.yerd.Yerd` on macOS and
-`~/.local/share/yerd` on Linux; `<state>` is `~/Library/Application
-Support/io.yerd.Yerd` on macOS and `~/.local/state/yerd` on Linux. The gateway
-binds to `127.0.0.1` only and serves no web UI or admin port.
+`<data>` vaut `~/Library/Application Support/io.yerd.Yerd` sur macOS et
+`~/.local/share/yerd` sur Linux ; `<state>` vaut `~/Library/Application
+Support/io.yerd.Yerd` sur macOS et `~/.local/state/yerd` sur Linux. La
+passerelle n'écoute que sur `127.0.0.1` et ne sert ni interface web ni port
+d'administration.
 
-### Access keys
+### Clés d'accès {#access-keys}
 
-Yerd generates one access key (`yerd_` followed by 10 letters and digits) and a
-40-character secret key the first time it starts the gateway, or the first time
-you ask for them with `yerd s3 creds`. They are written to the `credentials`
-file above, readable only by your user (mode `0600`), and are handed to the
-gateway through its environment - they never appear in `yerd.toml`, on a
-process command line, or in a log. The same pair is reused on every start,
-restart and version change.
+Yerd génère une clé d'accès (`yerd_` suivi de 10 lettres et chiffres) et une clé
+secrète de 40 caractères la première fois qu'il démarre la passerelle, ou la
+première fois que vous les demandez avec `yerd s3 creds`. Elles sont écrites
+dans le fichier `credentials` ci-dessus, lisible uniquement par votre
+utilisateur (mode `0600`), et transmises à la passerelle via son environnement -
+elles n'apparaissent jamais dans `yerd.toml`, sur la ligne de commande d'un
+processus ni dans un journal. La même paire est réutilisée à chaque démarrage,
+redémarrage et changement de version.
 
-`yerd s3 creds` prints the endpoint and access key; add `--show-secret` to
-include the secret. If you edit the file by hand and break it, Yerd refuses to
-start the gateway and names the file rather than silently rotating the keys:
-delete it and restart `versitygw` to generate a new pair.
+`yerd s3 creds` affiche le point de terminaison et la clé d'accès ; ajoutez
+`--show-secret` pour inclure la clé secrète. Si vous modifiez le fichier à la
+main et le cassez, Yerd refuse de démarrer la passerelle et nomme le fichier
+plutôt que de renouveler les clés en silence : supprimez-le et redémarrez
+`versitygw` pour générer une nouvelle paire.
 
-### Connect a Laravel app
+### Connecter une app Laravel {#connect-a-laravel-app}
 
-Laravel's S3 driver needs the Flysystem adapter:
+Le pilote S3 de Laravel nécessite l'adaptateur Flysystem :
 
 ```sh
 composer require league/flysystem-aws-s3-v3 "^3.0"
 ```
 
-Then point the `s3` disk at Yerd:
+Faites ensuite pointer le disque `s3` vers Yerd :
 
 ```ini
 FILESYSTEM_DISK=s3
@@ -238,53 +261,61 @@ AWS_ENDPOINT=http://127.0.0.1:7070
 AWS_USE_PATH_STYLE_ENDPOINT=true
 ```
 
-`AWS_USE_PATH_STYLE_ENDPOINT=true` is required: a `<bucket>.127.0.0.1` host does
-not resolve. Yerd does not create buckets for you, so create the one you name
-in `AWS_BUCKET` first.
+`AWS_USE_PATH_STYLE_ENDPOINT=true` est obligatoire : un hôte
+`<bucket>.127.0.0.1` ne se résout pas. Yerd ne crée pas les buckets pour vous :
+créez d'abord celui que vous indiquez dans `AWS_BUCKET`.
 
-### Managing buckets
+### Gérer les buckets {#managing-buckets}
 
-The [`yerd s3`](../reference/cli/s3) commands list, create and delete buckets
-and show a bucket's object count and size. They talk to the gateway over the S3
-API, so versitygw must be **running**; a stopped gateway gets
-`start S3 (versitygw) first`. Deleting a bucket deletes every object in it first,
-one at a time, so a bucket with many objects takes a while.
+Les commandes [`yerd s3`](../reference/cli/s3) listent, créent et suppriment
+des buckets et affichent le nombre d'objets et la taille d'un bucket. Elles
+communiquent avec la passerelle via l'API S3, donc versitygw doit être **en
+cours d'exécution** ; une passerelle arrêtée renvoie
+`start S3 (versitygw) first`. Supprimer un bucket supprime d'abord chaque objet
+qu'il contient, un par un, donc un bucket contenant beaucoup d'objets prend un
+certain temps.
 
-In the desktop app, the S3 inspector holds three cards:
+Dans l'application de bureau, l'inspecteur S3 contient trois cartes :
 
-- **Buckets**: **New bucket** (the name is checked as you type), a filter, and
-  one row per bucket with its object count and size, plus a total in the
-  footer. Each row's `···` menu offers **Use in Connect** and **Delete bucket**,
-  which confirms in the row itself. When the gateway is stopped the card says
-  so and offers **Start S3**; your buckets stay on disk.
-- **Connect a Laravel app**: the `.env` block above with a bucket picker. The
-  secret is masked on screen; **Copy for .env** copies it in full.
-- **Credentials**: the endpoint, access key and secret key, each with a copy
-  button. The secret stays masked until you reveal it.
+- **Buckets** : **Nouveau bucket** (le nom est vérifié pendant la saisie), un
+  filtre, et une ligne par bucket avec son nombre d'objets et sa taille, plus un
+  total en pied de carte. Le menu `···` de chaque ligne propose **Utiliser pour
+  la connexion** et **Supprimer le bucket**, qui se confirme dans la ligne
+  elle-même. Quand la passerelle est arrêtée, la carte l'indique et propose
+  **Démarrer S3** ; vos buckets restent sur le disque.
+- **Connecter une app Laravel** : le bloc `.env` ci-dessus avec un sélecteur de
+  bucket. La clé secrète est masquée à l'écran ; **Copier pour .env** la copie
+  en entier.
+- **Identifiants** : le point de terminaison, la clé d'accès et la clé secrète,
+  chacun avec un bouton de copie. La clé secrète reste masquée jusqu'à ce que
+  vous l'affichiez.
 
-### Uninstalling
+### Désinstallation {#uninstalling}
 
-`yerd service uninstall versitygw <version>` (or **Uninstall** in the inspector)
-removes the binary and keeps your buckets and access keys, so reinstalling picks
-both back up. `--purge` (*Also delete the stored buckets* in the app) also
-deletes every bucket and the `credentials` file; the next install generates new
-keys, so update any `.env` that used the old ones. If another installed version
-of versitygw still uses the same buckets, the purge is refused and nothing is
-removed.
+`yerd service uninstall versitygw <version>` (ou **Désinstaller** dans
+l'inspecteur) supprime le binaire et conserve vos buckets et vos clés d'accès,
+qu'une réinstallation retrouve donc. `--purge` (*Supprimer aussi les buckets
+stockés* dans l'application) supprime aussi chaque bucket et le fichier
+`credentials` ; l'installation suivante génère de nouvelles clés, donc mettez à
+jour tout `.env` qui utilisait les anciennes. Si une autre version installée de
+versitygw utilise encore les mêmes buckets, la purge est refusée et rien n'est
+supprimé.
 
-::: info Filesystem requirements
-The POSIX backend stores object metadata in extended attributes, so the data
-directory must be on a filesystem that supports user xattrs (APFS, ext4, btrfs
-and XFS all do; some tmpfs and network mounts don't). If it doesn't, the gateway
-fails to start and `yerd service logs versitygw` shows why.
+::: info Exigences du système de fichiers
+Le backend POSIX stocke les métadonnées des objets dans des attributs étendus,
+donc le répertoire de données doit se trouver sur un système de fichiers qui
+prend en charge les xattrs utilisateur (APFS, ext4, btrfs et XFS les prennent
+tous en charge ; certains tmpfs et montages réseau non). Sinon, la passerelle
+ne démarre pas et `yerd service logs versitygw` indique pourquoi.
 :::
 
-## Client commands on your PATH
+## Commandes clientes dans votre PATH {#client-commands-on-your-path}
 
-When an engine is installed, Yerd puts the command-line clients its build ships
-in `{data}/bin`, the same directory as the managed `php` and `composer` commands:
+Quand un moteur est installé, Yerd place les clients en ligne de commande
+fournis par son build dans `{data}/bin`, le même répertoire que les commandes
+gérées `php` et `composer` :
 
-| Service | Commands |
+| Service | Commandes |
 |---|---|
 | MySQL | `mysql`, `mysqldump` |
 | MariaDB | `mariadb`, `mariadb-dump` |
@@ -292,42 +323,47 @@ in `{data}/bin`, the same directory as the managed `php` and `composer` commands
 | Redis (Valkey) | `valkey-cli` |
 | MongoDB | `mongosh` |
 
-Each command runs the client from the version Yerd runs: the configured version
-if it is installed, otherwise the newest installed version. Changing or
-upgrading a service's version needs no relinking, and uninstalling an engine's
-last version removes its commands. Run `yerd path install` once to add
-`{data}/bin` to your `PATH`.
+Chaque commande exécute le client de la version que Yerd fait tourner : la
+version configurée si elle est installée, sinon la version installée la plus
+récente. Changer ou mettre à niveau la version d'un service ne nécessite aucune
+nouvelle liaison, et désinstaller la dernière version d'un moteur supprime ses
+commandes. Exécutez `yerd path install` une fois pour ajouter `{data}/bin` à
+votre `PATH`.
 
-The clients connect to Yerd's instance by default:
+Par défaut, les clients se connectent à l'instance de Yerd :
 
-- **MySQL / MariaDB** connect over Yerd's Unix socket (the shim sets
-  `MYSQL_UNIX_PORT`), so they work on any port.
-- **PostgreSQL** gets `PGHOST=127.0.0.1`, `PGPORT` set to the service's port,
-  and `PGUSER=postgres` (the superuser Yerd creates), unless you name a host
-  yourself (`-h`, a `host=` or `service=` connection string, a URI with a
-  host, or `PGHOST`/`PGHOSTADDR`/`PGSERVICE` in your environment), in which
-  case none of them is added.
-- **Valkey** gets `-p <port>` when the service is not on the default 6379.
-- **mongosh** gets `--port <port>` when the service is not on the default
-  27017, unless you name a server yourself (`--host`, `--port`, or a
-  `mongodb://` URI, `mongodb+srv://` URI or `host:port/db` address as the
-  first argument that isn't a flag or a `.js`/`.mongodb` script). The
-  value after a flag such as `--eval`, `--file` or `--password` is never read
-  as an address, so `mongosh --eval 'db.t.find({a: 1})'` still reaches Yerd's
-  port. `--nodb` also turns the port off. It also
-  gets Yerd's [outbound proxy](./corporate-networks) settings, since it can reach
-  remote servers.
+- **MySQL / MariaDB** se connectent via le socket Unix de Yerd (le shim définit
+  `MYSQL_UNIX_PORT`), ils fonctionnent donc sur n'importe quel port.
+- **PostgreSQL** reçoit `PGHOST=127.0.0.1`, `PGPORT` réglé sur le port du
+  service, et `PGUSER=postgres` (le superutilisateur créé par Yerd), sauf si
+  vous indiquez vous-même un hôte (`-h`, une chaîne de connexion `host=` ou
+  `service=`, une URI avec un hôte, ou `PGHOST`/`PGHOSTADDR`/`PGSERVICE` dans
+  votre environnement), auquel cas aucun d'eux n'est ajouté.
+- **Valkey** reçoit `-p <port>` quand le service n'est pas sur le port par
+  défaut 6379.
+- **mongosh** reçoit `--port <port>` quand le service n'est pas sur le port par
+  défaut 27017, sauf si vous indiquez vous-même un serveur (`--host`, `--port`,
+  ou une URI `mongodb://`, une URI `mongodb+srv://` ou une adresse
+  `host:port/db` comme premier argument qui n'est ni une option ni un script
+  `.js`/`.mongodb`). La valeur qui suit une option comme `--eval`, `--file` ou
+  `--password` n'est jamais lue comme une adresse, donc
+  `mongosh --eval 'db.t.find({a: 1})'` atteint toujours le port de Yerd.
+  `--nodb` désactive aussi le port. Il reçoit également les réglages du
+  [proxy sortant](./corporate-networks) de Yerd, puisqu'il peut joindre des
+  serveurs distants.
 
-Your own settings always win: an explicit `-h`, `-S`, or `--protocol` flag, a
-`[client]` `host` or `socket` in `~/.my.cnf`, a Postgres `-U`/`--username` or
-a user in a connection string or URI, or your own `MYSQL_UNIX_PORT`, `PGHOST`,
-`PGPORT`, or `PGUSER`. Note that pointing a MySQL/MariaDB client at TCP (with
-`-h` or `MYSQL_HOST`) disables the socket default, so a non-default port then
-also needs `-P` or `MYSQL_TCP_PORT`.
+Vos propres réglages l'emportent toujours : une option `-h`, `-S` ou
+`--protocol` explicite, un `host` ou un `socket` dans la section `[client]` de
+`~/.my.cnf`, un `-U`/`--username` Postgres ou un utilisateur dans une chaîne de
+connexion ou une URI, ou vos propres `MYSQL_UNIX_PORT`, `PGHOST`, `PGPORT` ou
+`PGUSER`. Notez que pointer un client MySQL/MariaDB vers TCP (avec `-h` ou
+`MYSQL_HOST`) désactive le socket par défaut ; un port autre que celui par
+défaut nécessite alors aussi `-P` ou `MYSQL_TCP_PORT`.
 
-Passwords are never injected. MySQL and MariaDB take the user as usual, while
-Postgres connects to Yerd's instance as the `postgres` superuser unless you pass
-`-U` or set `PGUSER`:
+Les mots de passe ne sont jamais injectés. MySQL et MariaDB prennent
+l'utilisateur comme d'habitude, tandis que Postgres se connecte à l'instance de
+Yerd en tant que superutilisateur `postgres`, sauf si vous passez `-U` ou
+définissez `PGUSER` :
 
 ```sh
 mysql -u root my_app
@@ -337,20 +373,23 @@ valkey-cli ping
 mongosh --eval 'db.runCommand({ ping: 1 })'
 ```
 
-If you created a Postgres role matching your OS username and relied on
-connecting as it by default, export `PGUSER` with that name to keep doing so.
+Si vous avez créé un rôle Postgres correspondant à votre nom d'utilisateur
+système et comptiez sur une connexion par défaut avec ce rôle, exportez `PGUSER`
+avec ce nom pour continuer ainsi.
 
-::: warning Shadowing other clients
-Once `{data}/bin` is on your `PATH`, Yerd's `mysql`, `psql`, and friends take
-precedence over clients installed another way (for example with Homebrew)
-wherever `{data}/bin` comes first.
+::: warning Masquage d'autres clients
+Une fois `{data}/bin` dans votre `PATH`, les `mysql`, `psql` et autres de Yerd
+sont prioritaires sur les clients installés autrement (par exemple avec
+Homebrew) partout où `{data}/bin` vient en premier.
 :::
 
-## Configuration
+## Configuration {#configuration}
 
-Installed services are recorded in your [config file](../reference/configuration)
-under per-service `[services.<id>]` tables, each carrying the pinned `version`,
-the `port`, and an `enabled` flag (a record of the last start/stop intent):
+Les services installés sont enregistrés dans votre
+[fichier de configuration](../reference/configuration) sous des tables
+`[services.<id>]` par service, chacune portant la `version` épinglée, le `port`
+et un indicateur `enabled` (une trace de la dernière intention de
+démarrage/arrêt) :
 
 ```toml
 [services.redis]
@@ -359,36 +398,40 @@ port = 6379
 enabled = true
 ```
 
-You normally don't hand-edit this - drive it through the CLI (or the
-[desktop app](./desktop-app)), which keeps the config and the running processes in
-sync. Your own engine directives live alongside it in a `[services.<id>.overrides]`
-sub-table; see [Service configuration overrides](#service-configuration-overrides)
-below.
+Vous n'avez normalement pas à modifier ceci à la main - passez par la CLI (ou
+l'[application de bureau](./desktop-app)), qui garde la configuration et les
+processus en cours synchronisés. Vos propres directives de moteur se trouvent à
+côté, dans une sous-table `[services.<id>.overrides]` ; voir
+[Surcharges de configuration des services](#service-configuration-overrides)
+ci-dessous.
 
-### Auto-start on boot
+### Démarrage automatique {#auto-start-on-boot}
 
-The daemon auto-starts **every installed engine** when it starts (in the
-background, so a slow database cold-boot never delays the proxy or DNS). The
-`enabled` flag does **not** gate this - a service you `stop` returns on the next
-daemon start. To keep an engine off for good, `uninstall` it.
+Le démon démarre automatiquement **chaque moteur installé** à son lancement (en
+arrière-plan, pour qu'un démarrage à froid lent d'une base de données ne
+retarde jamais le proxy ni le DNS). L'indicateur `enabled` ne conditionne
+**pas** ce comportement - un service que vous arrêtez avec `stop` revient au
+prochain démarrage du démon. Pour qu'un moteur reste arrêté définitivement,
+désinstallez-le avec `uninstall`.
 
-::: tip MySQL and MariaDB share port 3306
-Only one can listen on `3306` at a time. If both are installed, whichever binds
-first wins and the other logs a non-fatal "port in use" and stays down. Run a
-single SQL engine, or give one a different `port`.
+::: tip MySQL et MariaDB partagent le port 3306
+Un seul peut écouter sur `3306` à la fois. Si les deux sont installés, le
+premier à se lier au port l'emporte et l'autre journalise une erreur non fatale
+« port in use » et reste arrêté. Utilisez un seul moteur SQL, ou attribuez à
+l'un d'eux un `port` différent.
 :::
 
-## Service configuration overrides
+## Surcharges de configuration des services {#service-configuration-overrides}
 
-Yerd owns each config-backed engine's config file and **regenerates it on every
-start** - that is what keeps the port, the data directory, the socket, the log
-path, and the loopback-only binding in step with the rest of Yerd. The cost used
-to be that any directive you added to that file by hand vanished the next time
-the service started.
+Yerd possède le fichier de configuration de chaque moteur qui en utilise un et
+**le régénère à chaque démarrage** - c'est ce qui garde le port, le répertoire
+de données, le socket, le chemin du journal et l'écoute limitée au bouclage en
+phase avec le reste de Yerd. L'inconvénient était que toute directive ajoutée à
+la main dans ce fichier disparaissait au démarrage suivant du service.
 
-It doesn't any more. Every engine that has a config file now reads two extra
-files from a `conf.d/` directory beside it, and both are read **after** Yerd's own
-settings:
+Ce n'est plus le cas. Chaque moteur doté d'un fichier de configuration lit
+désormais deux fichiers supplémentaires depuis un répertoire `conf.d/` voisin,
+et tous deux sont lus **après** les réglages de Yerd :
 
 ```text
 <state>/services/mysql/
@@ -398,31 +441,34 @@ settings:
    └─ 50-local.cnf           # yours - created once, never rewritten
 ```
 
-`<state>` is `~/Library/Application Support/io.yerd.Yerd` on macOS and
-`~/.local/state/yerd` on Linux. The extension is `.cnf` for MySQL/MariaDB and
-`.conf` for PostgreSQL and Redis, because MySQL's include directive reads only
-`*.cnf`.
+`<state>` vaut `~/Library/Application Support/io.yerd.Yerd` sur macOS et
+`~/.local/state/yerd` sur Linux. L'extension est `.cnf` pour MySQL/MariaDB et
+`.conf` pour PostgreSQL et Redis, car la directive d'inclusion de MySQL ne lit
+que les fichiers `*.cnf`.
 
-The generated config ends with the engine's own native include: `!includedir` for
-MySQL/MariaDB, `include_dir` for PostgreSQL, and - since Redis/Valkey has no
-directory form - two explicit `include` lines naming both files in order. Every
-one of those reads its files last and in name order, which is where the
-precedence comes from.
+La configuration générée se termine par l'inclusion native du moteur :
+`!includedir` pour MySQL/MariaDB, `include_dir` pour PostgreSQL et - comme
+Redis/Valkey n'a pas de forme répertoire - deux lignes `include` explicites
+qui nomment les deux fichiers dans l'ordre. Chacune de ces inclusions lit ses
+fichiers en dernier et dans l'ordre des noms, d'où vient la priorité.
 
-**Precedence:** `50-local` beats `10-yerd`, which beats Yerd's own defaults.
+**Priorité :** `50-local` l'emporte sur `10-yerd`, qui l'emporte sur les valeurs
+par défaut de Yerd.
 
-::: info Which engines support this
-`mysql`, `mariadb`, `postgres`, and `redis`. Meilisearch, MongoDB and S3
-(versitygw) take their settings from command-line flags and environment
-variables rather than a config file, so they refuse with `does not support configuration overrides` (the same goes for
-per-site app servers such as Reverb). In the desktop app the **Config
-overrides** card simply doesn't appear for them.
+::: info Moteurs pris en charge
+`mysql`, `mariadb`, `postgres` et `redis`. Meilisearch, MongoDB et S3
+(versitygw) prennent leurs réglages dans des options de ligne de commande et des
+variables d'environnement plutôt que dans un fichier de configuration, ils
+refusent donc avec `does not support configuration overrides` (il en va de même
+pour les serveurs d'application par site comme Reverb). Dans l'application de
+bureau, la carte **Surcharges de configuration** n'apparaît tout simplement pas
+pour eux.
 :::
 
-### Setting an override
+### Définir une surcharge {#setting-an-override}
 
-The common case - matching the settings of the production MySQL server your app
-actually runs against:
+Le cas courant - reproduire les réglages du serveur MySQL de production sur
+lequel votre application tourne réellement :
 
 ```sh
 yerd service set mysql max_allowed_packet 256M
@@ -437,48 +483,52 @@ yerd service overrides mysql
 yerd service restart mysql
 ```
 
-`yerd service unset mysql sql_mode` drops one again. Each override is stored in
-`yerd.toml` (so it survives a restart, an upgrade, and a `change-version`) and
-rendered into `10-yerd.cnf` on every start. The desktop app has the same thing
-in the **Config overrides** card of a service's inspector.
+`yerd service unset mysql sql_mode` en supprime une. Chaque surcharge est
+stockée dans `yerd.toml` (elle survit donc à un redémarrage, à une mise à
+niveau et à un `change-version`) et rendue dans `10-yerd.cnf` à chaque
+démarrage. L'application de bureau offre la même chose dans la carte
+**Surcharges de configuration** de l'inspecteur d'un service.
 
-::: warning Restart to apply
-Setting an override never restarts anything, exactly like
-`yerd service set-port`. The engine picks it up the next time it starts - run
-`yerd service restart <service>` when you're ready.
+::: warning Redémarrez pour appliquer
+Définir une surcharge ne redémarre jamais rien, exactement comme
+`yerd service set-port`. Le moteur la prend en compte au prochain démarrage -
+exécutez `yerd service restart <service>` quand vous êtes prêt.
 :::
 
-### Which file should I edit?
+### Quel fichier modifier ? {#which-file-should-i-edit}
 
-| What you want | Where it goes |
+| Ce que vous voulez | Où le mettre |
 |---|---|
-| A directive with a name and a value - `max_connections`, `maxmemory`, `work_mem` | `yerd service set`, which renders it into `10-yerd.<ext>` |
-| Comments, grouped stanzas, long blocks, or anything you want to keep formatted your way | your editor, in `conf.d/50-local.<ext>` |
-| The port, data directory, socket, pid file, log path, or the loopback binding | nowhere - Yerd manages these (use `yerd service set-port` for the port) |
+| Une directive avec un nom et une valeur - `max_connections`, `maxmemory`, `work_mem` | `yerd service set`, qui la rend dans `10-yerd.<ext>` |
+| Des commentaires, des blocs groupés, de longs blocs, ou tout ce que vous voulez garder formaté à votre façon | votre éditeur, dans `conf.d/50-local.<ext>` |
+| Le port, le répertoire de données, le socket, le fichier pid, le chemin du journal ou l'écoute sur le bouclage | nulle part - Yerd les gère (utilisez `yerd service set-port` pour le port) |
 
-`50-local.<ext>` is created once, as an all-comments stub explaining the rules,
-and **never rewritten** - it is yours, so what you put there survives every
-restart. It is read last, so it also wins over anything set with
-`yerd service set`. If you delete it, Yerd recreates the stub on the next start.
+`50-local.<ext>` est créé une seule fois, sous forme d'ébauche entièrement
+commentée qui explique les règles, et **n'est jamais réécrit** - il vous
+appartient, donc ce que vous y mettez survit à chaque redémarrage. Il est lu en
+dernier, il l'emporte donc aussi sur tout ce qui est défini avec
+`yerd service set`. Si vous le supprimez, Yerd recrée l'ébauche au démarrage
+suivant.
 
-Directives Yerd manages itself are rejected when you set them through
-`yerd service set` or the desktop app, with a hint naming the command that does
-own them:
+Les directives que Yerd gère lui-même sont rejetées quand vous les définissez
+via `yerd service set` ou l'application de bureau, avec une indication nommant
+la commande qui les gère :
 
 ```sh
 yerd service set mysql port 3307
 # error: port is managed by Yerd: the port is managed with `yerd service set-port <service>`
 ```
 
-The check folds letter case in every engine, and `-` against `_` for
-MySQL/MariaDB, so `Bind_Address` is caught just as `bind-address` is - the engines
-themselves are that lenient, and an override that slipped through could unpin the
-loopback-only binding.
+La vérification ignore la casse pour tous les moteurs, et ne distingue pas `-`
+de `_` pour MySQL/MariaDB, donc `Bind_Address` est intercepté tout comme
+`bind-address` - les moteurs eux-mêmes sont aussi tolérants, et une surcharge
+qui passerait au travers pourrait lever l'écoute limitée au bouclage.
 
-`50-local.<ext>` is a different matter. Yerd never rewrites that file and the
-engine reads it directly, so nothing can *refuse* what you put there: a reserved
-directive in it does take effect. `yerd doctor` is the safety net, reporting each
-one with the file, the line, and the same hint:
+`50-local.<ext>` est un autre cas. Yerd ne réécrit jamais ce fichier et le
+moteur le lit directement, donc rien ne peut *refuser* ce que vous y mettez :
+une directive réservée qui s'y trouve prend bel et bien effet. `yerd doctor`
+sert de filet de sécurité, en signalant chacune avec le fichier, la ligne et la
+même indication :
 
 ```sh
 yerd doctor
@@ -487,29 +537,33 @@ yerd doctor
 #     is managed by Yerd: Yerd pins this service to loopback
 ```
 
-Run it after hand-editing. It is a warning, not a block, so a directive that
-unpins the loopback binding will stay in effect until you remove it and restart.
+Exécutez-le après une modification à la main. C'est un avertissement, pas un
+blocage : une directive qui lève l'écoute limitée au bouclage restera en
+vigueur jusqu'à ce que vous la supprimiez et redémarriez.
 
-::: tip Some directives accumulate rather than replace
-Last-wins holds for ordinary scalar directives. A few are additive: MySQL's
-`plugin-load-add` and Redis' `save` / `client-output-buffer-limit` **append** to
-Yerd's value instead of replacing it. And in PostgreSQL, anything written by
-`ALTER SYSTEM` lands in `postgresql.auto.conf`, which is read after every include
-and therefore outranks both files. The stub comments in `50-local.<ext>` repeat
-the caveat for the engine you're looking at.
+::: tip Certaines directives s'accumulent au lieu de remplacer
+La règle du dernier gagnant vaut pour les directives scalaires ordinaires.
+Quelques-unes sont cumulatives : `plugin-load-add` de MySQL et `save` /
+`client-output-buffer-limit` de Redis **s'ajoutent** à la valeur de Yerd au lieu
+de la remplacer. Et dans PostgreSQL, tout ce qui est écrit par `ALTER SYSTEM`
+atterrit dans `postgresql.auto.conf`, qui est lu après toutes les inclusions et
+l'emporte donc sur les deux fichiers. Les commentaires de l'ébauche
+`50-local.<ext>` rappellent cette mise en garde pour le moteur concerné.
 :::
 
-### Getting a directive wrong
+### Se tromper de directive {#getting-a-directive-wrong}
 
-Yerd checks the **shape** of a name and value - a name starts with a letter or
-`_` and uses only letters, digits, `.`, `_`, `-`; a value carries no control
-characters, `;` or `#`, and stays under 512 bytes. It does not check the meaning:
-Yerd holds no table of every directive of every engine, so a well-formed
-directive the engine doesn't recognise is accepted here and rejected there.
+Yerd vérifie la **forme** d'un nom et d'une valeur - un nom commence par une
+lettre ou `_` et n'utilise que des lettres, des chiffres, `.`, `_` et `-` ; une
+valeur ne contient ni caractères de contrôle, ni `;`, ni `#`, et reste sous 512
+octets. Il ne vérifie pas le sens : Yerd ne possède pas de table de toutes les
+directives de tous les moteurs, donc une directive bien formée que le moteur ne
+reconnaît pas est acceptée ici et rejetée là-bas.
 
-Most engines refuse to start at all on an unknown option, and they say so while
-parsing the file. So if a restart fails after an override, the error carries the
-tail of the engine's own log and the path of the hand-edit file:
+La plupart des moteurs refusent purement et simplement de démarrer avec une
+option inconnue, et le signalent lors de l'analyse du fichier. Si un redémarrage
+échoue après une surcharge, l'erreur contient donc la fin du journal du moteur
+et le chemin du fichier à modifier à la main :
 
 ```sh
 yerd service restart mysql
@@ -519,20 +573,21 @@ yerd service restart mysql
 # check ~/Library/Application Support/io.yerd.Yerd/services/mysql/conf.d/50-local.cnf and `yerd service logs mysql`
 ```
 
-The message always names the hand-edit file, since that is the one Yerd can't
-inspect for you. If the offending line came from `yerd service set` instead,
-`yerd service overrides mysql` lists what's set; drop it with
-`yerd service unset` and restart again.
+Le message nomme toujours le fichier à modifier à la main, puisque c'est celui
+que Yerd ne peut pas inspecter pour vous. Si la ligne fautive vient plutôt de
+`yerd service set`, `yerd service overrides mysql` liste ce qui est défini ;
+supprimez-la avec `yerd service unset` et redémarrez de nouveau.
 
-`yerd doctor` also reads `50-local.<ext>` for every override-capable engine and
-raises a warning per line that names a directive Yerd manages or that isn't a
-directive at all, with the file and line number. It never edits the file - that
-one is yours, which is the whole point of it.
+`yerd doctor` lit aussi `50-local.<ext>` pour chaque moteur qui prend en charge
+les surcharges et émet un avertissement pour chaque ligne qui nomme une
+directive gérée par Yerd ou qui n'est pas du tout une directive, avec le
+fichier et le numéro de ligne. Il ne modifie jamais le fichier - celui-ci vous
+appartient, et c'est tout l'intérêt.
 
-## MongoDB
+## MongoDB {#mongodb}
 
-The `mongodb` service runs **MongoDB Community Server** on `127.0.0.1:27017`,
-with the `mongosh` shell on your PATH.
+Le service `mongodb` exécute **MongoDB Community Server** sur
+`127.0.0.1:27017`, avec le shell `mongosh` dans votre PATH.
 
 ```sh
 yerd service available               # MongoDB's current patch of each release line
@@ -540,112 +595,123 @@ yerd service install mongodb 8.0.38  # download, verify, install and start
 mongosh                              # connects to Yerd's instance
 ```
 
-::: info Licensing: SSPL, downloaded from MongoDB
-MongoDB Community Server is licensed by MongoDB, Inc. under the
+::: info Licence : SSPL, téléchargé depuis MongoDB
+MongoDB Community Server est distribué par MongoDB, Inc. sous la
 [Server Side Public License (SSPL)](https://www.mongodb.com/legal/licensing/server-side-public-license).
-Yerd hosts and redistributes nothing for it: every install downloads MongoDB's
-official, unmodified archives directly from MongoDB's servers
-(`fastdl.mongodb.org` for the server, `downloads.mongodb.com` for `mongosh`),
-through Yerd's [outbound proxy](./corporate-networks) settings, and checks each
-one against the SHA-256 MongoDB publishes before unpacking it. If the newest
-`mongosh` fails that check (MongoDB's feed has listed a wrong digest for a new
-release before), Yerd tries up to two older `mongosh` releases instead of
-skipping the check; a server archive that fails it stops the install. A one-line
-notice says so when you install MongoDB: the CLI prints it for `install`,
-`change-version` and `add`, the desktop app shows it in the **Add service**
-dialog, and `yerd init` adds it to the apply output.
+Yerd n'héberge ni ne redistribue rien pour lui : chaque installation télécharge
+les archives officielles et non modifiées de MongoDB directement depuis les
+serveurs de MongoDB (`fastdl.mongodb.org` pour le serveur,
+`downloads.mongodb.com` pour `mongosh`), en passant par les réglages du
+[proxy sortant](./corporate-networks) de Yerd, et vérifie chacune avec le
+SHA-256 publié par MongoDB avant de la décompresser. Si le `mongosh` le plus
+récent échoue à cette vérification (le flux de MongoDB a déjà indiqué un
+mauvais condensat pour une nouvelle version), Yerd essaie jusqu'à deux versions
+plus anciennes de `mongosh` au lieu de sauter la vérification ; une archive de
+serveur qui échoue arrête l'installation. Un avis d'une ligne le signale quand
+vous installez MongoDB : la CLI l'affiche pour `install`, `change-version` et
+`add`, l'application de bureau l'affiche dans la boîte de dialogue **Ajouter un
+service**, et `yerd init` l'ajoute à la sortie de l'application.
 :::
 
-<ThemedImage light="/images/services-add-mongodb-light.png" dark="/images/services-add-mongodb-dark.png" alt="The Add a service dialog with MongoDB picked, version 8.0.38, port 27017, Start with Yerd on and the SSPL licence notice below" />
+<ThemedImage light="/images/services-add-mongodb-light.png" dark="/images/services-add-mongodb-dark.png" alt="La boîte de dialogue Ajouter un service avec MongoDB choisi, la version 8.0.38, le port 27017, Démarrer avec Yerd activé et l'avis de licence SSPL en dessous" />
 
-### Versions
+### Versions {#versions}
 
-The version list comes from MongoDB's downloads feed, which lists only the
-**current patch of each release line** (for example `8.0.38`, `7.0.48`). Once
-MongoDB ships `8.0.39`, `8.0.38` can no longer be newly installed. A copy you
-already have keeps running, and still satisfies a `.yerd.toml` pin that matches
-it, because installed versions are checked before the feed. On the CLI,
-`install`, `change-version` and `add` take an exact version from
-`yerd service available`; a prefix such as `8` is not resolved there. In
-[`.yerd.toml`](./project-file), pin a prefix instead:
+La liste des versions provient du flux de téléchargements de MongoDB, qui ne
+liste que le **correctif actuel de chaque branche de versions** (par exemple
+`8.0.38`, `7.0.48`). Dès que MongoDB publie `8.0.39`, `8.0.38` ne peut plus être
+installé à neuf. Une copie que vous avez déjà continue de tourner, et satisfait
+toujours un épinglage `.yerd.toml` qui lui correspond, car les versions
+installées sont vérifiées avant le flux. En CLI, `install`, `change-version` et
+`add` prennent une version exacte issue de `yerd service available` ; un
+préfixe comme `8` n'y est pas résolu. Dans [`.yerd.toml`](./project-file),
+épinglez plutôt un préfixe :
 
 ```toml
 [services]
 mongodb = "8"   # or "8.0"
 ```
 
-When nothing matching is installed, it resolves to the newest matching version
-the feed offers. Release lines without a build for your platform are left out (for example,
-MongoDB 6.0 has no macOS build in the feed).
+Quand aucune version correspondante n'est installée, il se résout vers la
+version correspondante la plus récente proposée par le flux. Les branches sans
+build pour votre plateforme sont omises (par exemple, MongoDB 6.0 n'a pas de
+build macOS dans le flux).
 
-### Which build Yerd picks
+### Build choisi par Yerd {#which-build-yerd-picks}
 
-- **macOS**: the `arm64` or `x86_64` build for your Mac.
-- **Linux**: Yerd reads `/etc/os-release` and uses MongoDB's build for your
-  distribution and release when the feed has one: Ubuntu, Debian, RHEL and its
-  rebuilds (CentOS, Rocky, AlmaLinux, Oracle Linux), Amazon Linux and SUSE.
-  For RHEL-family hosts it picks the closest `rhel` build that isn't newer than
-  your minor release. If every `rhel` build for your major is newer than your
-  minor (for example only `rhel93` on a RHEL 9.1 host), it takes the lowest one
-  for that major, which may expect newer system libraries than you have. On Ubuntu 22.04 or later and Debian 12 or later with no
-  build of their own, on derivatives such as Linux Mint, and on any other
-  distribution (Arch, Fedora, ...), it falls back to the **Ubuntu 22.04
-  build**, or the oldest newer Ubuntu build the release line offers.
-- **No fallback**: RHEL and its rebuilds, Amazon Linux, SUSE, Ubuntu before
-  22.04 and Debian before 12 never get the Ubuntu build, since it needs a newer
-  glibc and OpenSSL 3 than they ship. A release line MongoDB doesn't build for
-  your release is simply not offered.
+- **macOS** : le build `arm64` ou `x86_64` adapté à votre Mac.
+- **Linux** : Yerd lit `/etc/os-release` et utilise le build MongoDB de votre
+  distribution et de sa version quand le flux en propose un : Ubuntu, Debian,
+  RHEL et ses recompilations (CentOS, Rocky, AlmaLinux, Oracle Linux), Amazon
+  Linux et SUSE. Pour les hôtes de la famille RHEL, il choisit le build `rhel`
+  le plus proche qui ne soit pas plus récent que votre version mineure. Si tous
+  les builds `rhel` de votre majeure sont plus récents que votre mineure (par
+  exemple seulement `rhel93` sur un hôte RHEL 9.1), il prend le plus bas pour
+  cette majeure, qui peut exiger des bibliothèques système plus récentes que
+  les vôtres. Sur Ubuntu 22.04 ou plus récent et Debian 12 ou plus récent sans
+  build dédié, sur les dérivées comme Linux Mint, et sur toute autre
+  distribution (Arch, Fedora, ...), il se rabat sur le **build Ubuntu 22.04**,
+  ou sur le plus ancien build Ubuntu plus récent proposé par la branche.
+- **Pas de solution de repli** : RHEL et ses recompilations, Amazon Linux, SUSE,
+  Ubuntu avant 22.04 et Debian avant 12 n'obtiennent jamais le build Ubuntu,
+  car il exige une glibc plus récente et OpenSSL 3, qu'ils ne fournissent pas.
+  Une branche que MongoDB ne compile pas pour votre version n'est tout
+  simplement pas proposée.
 
-::: warning The Ubuntu fallback needs OpenSSL 3 and libcurl
-MongoDB's Linux builds link against the system's OpenSSL and libcurl. The
-Ubuntu fallback needs **OpenSSL 3** (`libssl.so.3`) and **libcurl** installed.
-If they are missing, the install succeeds but `mongod` fails to start, and
-`yerd service logs mongodb` shows the loader error.
+::: warning Le repli Ubuntu nécessite OpenSSL 3 et libcurl
+Les builds Linux de MongoDB sont liés à l'OpenSSL et au libcurl du système. Le
+repli Ubuntu nécessite que **OpenSSL 3** (`libssl.so.3`) et **libcurl** soient
+installés. S'ils manquent, l'installation réussit mais `mongod` ne démarre pas,
+et `yerd service logs mongodb` affiche l'erreur du chargeur.
 :::
 
-MongoDB's own hardware requirements apply too: MongoDB 5.0 and later need a CPU
-with AVX on x86_64, and ARMv8.2-A on aarch64 (a Raspberry Pi 4 can't run it).
+Les exigences matérielles de MongoDB s'appliquent aussi : MongoDB 5.0 et
+versions ultérieures nécessitent un processeur avec AVX sur x86_64, et ARMv8.2-A
+sur aarch64 (un Raspberry Pi 4 ne peut pas le faire tourner).
 
-On Linux the shell is the self-contained `mongosh` build, so it runs whichever
-server build was picked.
+Sur Linux, le shell est le build autonome de `mongosh`, il fonctionne donc avec
+le build de serveur choisi, quel qu'il soit.
 
-### Data and version changes
+### Données et changements de version {#data-and-version-changes}
 
-Data lives in one directory per release line (`data-8.0`, `data-8.2`,
-`data-7.0`, ... under `<data>/services/mongodb/`), because a MongoDB data
-directory is tied to its release line. Switching to another release line, newer
-or older, uses that line's own data directory, which is empty unless you have
-run that line before; the old line's data stays on disk and comes back if you switch back to that line, and the CLI and the
-desktop app both say so when you switch. Yerd doesn't migrate data between
-release lines or touch `featureCompatibilityVersion`; use `mongodump` and
-`mongorestore` (MongoDB Database Tools, installed separately) to carry data
-across. A newer patch of the same line keeps the data.
+Les données se trouvent dans un répertoire par branche de versions (`data-8.0`,
+`data-8.2`, `data-7.0`, ... sous `<data>/services/mongodb/`), car un répertoire
+de données MongoDB est lié à sa branche. Passer à une autre branche, plus
+récente ou plus ancienne, utilise le répertoire de données propre à cette
+branche, qui est vide si vous ne l'avez jamais utilisée ; les données de
+l'ancienne branche restent sur le disque et reviennent si vous y repassez, et la
+CLI comme l'application de bureau le signalent lors du changement. Yerd ne
+migre pas les données entre branches et ne touche pas à
+`featureCompatibilityVersion` ; utilisez `mongodump` et `mongorestore` (MongoDB
+Database Tools, à installer séparément) pour transférer les données. Un
+correctif plus récent de la même branche conserve les données.
 
-`yerd service uninstall mongodb <version>` keeps the data directory;
-`--purge` deletes that release line's data directory, unless another installed
-version of the same release line still uses it, in which case the purge is
-refused and nothing is removed.
+`yerd service uninstall mongodb <version>` conserve le répertoire de données ;
+`--purge` supprime le répertoire de données de cette branche, sauf si une autre
+version installée de la même branche l'utilise encore, auquel cas la purge est
+refusée et rien n'est supprimé.
 
-MongoDB has no SQL databases, so the `yerd db` commands and the desktop app's
-**Databases** card don't apply to it: MongoDB creates a database the first time
-you write to it. There is no authentication; `mongod` binds to `127.0.0.1`
-only, like every other engine.
+MongoDB n'a pas de bases de données SQL, donc les commandes `yerd db` et la
+carte **Bases de données** de l'application de bureau ne s'y appliquent pas :
+MongoDB crée une base de données la première fois que vous y écrivez. Il n'y a
+pas d'authentification ; `mongod` n'écoute que sur `127.0.0.1`, comme tous les
+autres moteurs.
 
-### Connect a Laravel app
+### Connecter une app Laravel {#connect-a-laravel-app-1}
 
-Laravel talks to MongoDB through the
-[`mongodb/laravel-mongodb`](https://www.mongodb.com/docs/drivers/php/laravel-mongodb/)
-package, which needs the `mongodb` PHP extension. Yerd doesn't bundle that
-extension: build or install `mongodb.so` (for example with PECL) and load it
-into a PHP version with [`yerd php ext add`](./php-versions#custom-extensions):
+Laravel communique avec MongoDB via le paquet
+[`mongodb/laravel-mongodb`](https://www.mongodb.com/docs/drivers/php/laravel-mongodb/),
+qui nécessite l'extension PHP `mongodb`. Yerd ne fournit pas cette extension :
+compilez ou installez `mongodb.so` (par exemple avec PECL) et chargez-la dans
+une version de PHP avec [`yerd php ext add`](./php-versions#custom-extensions) :
 
 ```sh
 yerd php ext add 8.4 /path/to/mongodb.so
 composer require mongodb/laravel-mongodb
 ```
 
-Laravel's default `config/database.php` has no `mongodb` connection, so add
-one that reads the two variables below:
+Le `config/database.php` par défaut de Laravel n'a pas de connexion `mongodb`,
+ajoutez-en donc une qui lit les deux variables ci-dessous :
 
 ```php
 'connections' => [
@@ -658,8 +724,8 @@ one that reads the two variables below:
 ],
 ```
 
-Then point Laravel at Yerd's instance (the desktop app's **Connect** card shows
-this block with your port):
+Faites ensuite pointer Laravel vers l'instance de Yerd (la carte **Connecter**
+de l'application de bureau affiche ce bloc avec votre port) :
 
 ```ini
 DB_CONNECTION=mongodb
@@ -667,83 +733,90 @@ MONGODB_URI=mongodb://127.0.0.1:27017
 MONGODB_DATABASE=your_database
 ```
 
-<ThemedImage light="/images/services-mongodb-light.png" dark="/images/services-mongodb-dark.png" alt="MongoDB 8.0.38 selected on the Services page, its inspector showing the address 127.0.0.1:27017 and the Connect card with the laravel-mongodb .env block" />
+<ThemedImage light="/images/services-mongodb-light.png" dark="/images/services-mongodb-dark.png" alt="MongoDB 8.0.38 sélectionné sur la page Services, son inspecteur affichant l'adresse 127.0.0.1:27017 et la carte Connecter avec le bloc .env de laravel-mongodb" />
 
-## PostgreSQL: base and PostGIS (`full`) builds
+## PostgreSQL : builds de base et PostGIS (`full`) {#postgresql-base-and-postgis-full-builds}
 
-PostgreSQL ships in **two flavours**, and you choose which one you install by its
-version label. `full` is the PostGIS variant, appended to the version as a
-`<version>-full` label:
+PostgreSQL est livré en **deux variantes**, et vous choisissez celle que vous
+installez par son libellé de version. `full` est la variante PostGIS, ajoutée à
+la version sous la forme d'un libellé `<version>-full` :
 
-| Label | What you get | Compressed size | License |
+| Libellé | Ce que vous obtenez | Taille compressée | Licence |
 |---|---|---|---|
-| `17` | The lean base build. | ≈ 6.5 MB | 100% PostgreSQL License (permissive) |
-| `17-full` | The base plus **PostGIS** and its geospatial stack. | ≈ 60-64 MB | GPL-encumbered (see below) |
+| `17` | Le build de base allégé. | ≈ 6,5 Mo | 100 % PostgreSQL License (permissive) |
+| `17-full` | La base plus **PostGIS** et sa pile géospatiale. | ≈ 60-64 Mo | Soumis à la GPL (voir ci-dessous) |
 
 ```sh
 yerd service install postgres 17        # lean base
 yerd service install postgres 17-full   # PostGIS build
 ```
 
-Both show up as distinct installable versions in `yerd service available` and in
-the desktop app's version picker. The build is downloaded once per install and
-cached.
+Les deux apparaissent comme des versions installables distinctes dans
+`yerd service available` et dans le sélecteur de version de l'application de
+bureau. Le build est téléchargé une fois par installation et mis en cache.
 
-### What each build bundles
+### Contenu de chaque build {#what-each-build-bundles}
 
-Both builds ship the standard contrib extensions - `pg_stat_statements`,
+Les deux builds fournissent les extensions contrib standard - `pg_stat_statements`,
 `pg_trgm`, `citext`, `unaccent`, `hstore`, `ltree`, `btree_gin`, `btree_gist`,
 `fuzzystrmatch`, `tablefunc`, `intarray`, `cube`, `earthdistance`,
 `postgres_fdw`, `dblink`, `pageinspect`, `amcheck`, `pgstattuple`,
-`pg_buffercache` - plus **`pgvector`** (Linux and macOS).
+`pg_buffercache` - plus **`pgvector`** (Linux et macOS).
 
-The **`full`** build adds the geospatial and crypto stack on top:
+Le build **`full`** y ajoute la pile géospatiale et cryptographique :
 
-- **PostGIS** with raster and topology: `postgis`, `postgis_raster`,
+- **PostGIS** avec raster et topologie : `postgis`, `postgis_raster`,
   `postgis_topology`, `postgis_tiger_geocoder`, `address_standardizer`.
-- `pgcrypto`, `uuid-ossp`, `sslinfo`, and `xml2`.
+- `pgcrypto`, `uuid-ossp`, `sslinfo` et `xml2`.
 
-### Base and `full` share one datadir - switch between them freely
+### La base et `full` partagent un même répertoire de données - passez librement de l'un à l'autre {#base-and-full-share-one-datadir-switch-between-them-freely}
 
-`17` and `17-full` are separate *installs* but **share a single data directory**
-(Postgres datadirs are pinned to the major version, and the `full` variant maps to
-the same major). So you can install the base build, create databases, then switch
-with `yerd service change-version postgres 17-full` (or back) **without losing your
-data** - the databases carry across the switch.
+`17` et `17-full` sont des *installations* distinctes mais **partagent un seul
+répertoire de données** (les répertoires de données de Postgres sont liés à la
+version majeure, et la variante `full` correspond à la même majeure). Vous
+pouvez donc installer le build de base, créer des bases de données, puis
+basculer avec `yerd service change-version postgres 17-full` (ou revenir)
+**sans perdre vos données** - les bases de données sont conservées lors du
+changement.
 
-One caveat: PostGIS objects created while running `full` need the PostGIS `.so` to
-be *used*. The base build still starts against the shared datadir and your regular
-tables are fine, but queries that touch PostGIS types or functions only work while
-`full` is running - so enable `full` before you start using PostGIS.
+Une mise en garde : les objets PostGIS créés sous `full` nécessitent le `.so`
+de PostGIS pour être *utilisés*. Le build de base démarre quand même sur le
+répertoire de données partagé et vos tables ordinaires sont intactes, mais les
+requêtes qui touchent aux types ou fonctions PostGIS ne fonctionnent que
+lorsque `full` tourne - activez donc `full` avant de commencer à utiliser
+PostGIS.
 
-Because both flavours share the datadir, `yerd service uninstall postgres <label>
---purge` is refused while the other flavour (or another version of that major) is
-still installed, so its databases are never deleted from under it. Uninstall the
-other one first, or uninstall without `--purge` to keep the data.
+Comme les deux variantes partagent le répertoire de données,
+`yerd service uninstall postgres <label> --purge` est refusé tant que l'autre
+variante (ou une autre version de cette majeure) est encore installée, pour que
+ses bases de données ne soient jamais supprimées sous ses pieds. Désinstallez
+d'abord l'autre, ou désinstallez sans `--purge` pour conserver les données.
 
-::: warning `full` is GPL-encumbered
-The base build stays **100% PostgreSQL License** (permissive). The `full` build
-bundles GPL/LGPL components - **PostGIS** is GPLv2 and **GEOS** is LGPL-2.1 (PROJ,
-GDAL, json-c, and protobuf-c are permissive). Install `full` only if that
-licensing suits your project. Each component's notice ships inside the downloaded
-tarball (`LICENSE-postgis`, `LICENSE-geos`, `LICENSE-proj`, `LICENSE-gdal`, and
-friends).
+::: warning `full` est soumis à la GPL
+Le build de base reste **100 % PostgreSQL License** (permissive). Le build
+`full` inclut des composants GPL/LGPL - **PostGIS** est sous GPLv2 et **GEOS**
+sous LGPL-2.1 (PROJ, GDAL, json-c et protobuf-c sont permissifs). N'installez
+`full` que si cette licence convient à votre projet. L'avis de chaque composant
+est inclus dans l'archive téléchargée (`LICENSE-postgis`, `LICENSE-geos`,
+`LICENSE-proj`, `LICENSE-gdal`, etc.).
 :::
 
-Backup and restore are unchanged - both builds ship the same `pg_dump` /
-`pg_restore` / `psql` tools, so [`yerd db backup` / `restore`](../reference/cli/db)
-work identically. A dump that uses PostGIS objects only restores into a `full`
-target, because those objects need the PostGIS `.so`.
+La sauvegarde et la restauration sont inchangées - les deux builds fournissent
+les mêmes outils `pg_dump` / `pg_restore` / `psql`, donc
+[`yerd db backup` / `restore`](../reference/cli/db) fonctionnent de la même
+façon. Un dump qui utilise des objets PostGIS ne se restaure que dans une cible
+`full`, car ces objets nécessitent le `.so` de PostGIS.
 
-## Windows and Redis licensing
+## Windows et licence de Redis {#windows-and-redis-licensing}
 
-[Windows service support is still on the roadmap](/developer/cross-platform)
-alongside the rest of the Windows platform work. On macOS and Linux every
-engine runs today (subject to a published build for your architecture).
+[La prise en charge des services sur Windows est encore prévue](/developer/cross-platform),
+avec le reste du travail sur la plateforme Windows. Sur macOS et Linux, chaque
+moteur fonctionne dès aujourd'hui (sous réserve d'un build publié pour votre
+architecture).
 
-## See also
+## Voir aussi {#see-also}
 
-- [Services CLI reference](../reference/cli/services), [Databases CLI reference](../reference/cli/db) and [S3 CLI reference](../reference/cli/s3)
-- [PHP Versions](./php-versions) - the supervision model services share
-- [Configuration Reference](../reference/configuration) - the `[services.<id>]` tables
-- [yerd-services](/developer/crates/yerd-services) and [yerd-supervise](/developer/crates/yerd-supervise) - the crates behind this
+- [Référence CLI des services](../reference/cli/services), [référence CLI des bases de données](../reference/cli/db) et [référence CLI S3](../reference/cli/s3)
+- [Versions de PHP](./php-versions) - le modèle de supervision que partagent les services
+- [Référence de configuration](../reference/configuration) - les tables `[services.<id>]`
+- [yerd-services](/developer/crates/yerd-services) et [yerd-supervise](/developer/crates/yerd-supervise) - les crates qui en sont à l'origine

@@ -1,328 +1,327 @@
-<!-- i18n:seed -->
-# Insights
+# Insights {#insights}
 
-**Insights** shows how a site's requests perform and where its database work goes
-wrong. Add a site, and Yerd times every PHP request it serves,
-groups them by route, and flags query problems such as N+1s, duplicate queries,
-slow queries and oversized reads. Alongside the numbers you get the **Live Feed**:
-`dump()` / `dd()` output, queries, jobs, views, logs, cache events and outgoing
-HTTP calls, streamed as your app runs.
+**Insights** muestra cómo rinden las peticiones de un sitio y dónde falla su trabajo con la
+base de datos. Añade un sitio y Yerd cronometra cada petición PHP que sirve,
+las agrupa por ruta y señala problemas de consultas como N+1, consultas duplicadas,
+consultas lentas y lecturas demasiado grandes. Junto a las cifras tienes el **Feed en vivo**:
+la salida de `dump()` / `dd()`, consultas, jobs, vistas, logs, eventos de caché y llamadas
+HTTP salientes, transmitidos mientras se ejecuta tu app.
 
-It all lives on the **Insights** page under the **Developer** group in the
-[desktop app](./desktop-app)'s side navigation. **Your application needs no
-changes**: no `composer require`, no service provider, no `auto_prepend_file`.
+Todo está en la página **Insights**, en el grupo **Desarrollo** de la
+navegación lateral de la [app de escritorio](./desktop-app). **Tu aplicación no necesita
+cambios**: ni `composer require`, ni service provider, ni `auto_prepend_file`.
 
-::: info Recording is per site
-Insights records nothing until you start recording a site, and starting one site
-leaves every other site untouched. Sites that aren't recording cost next to
-nothing: no timing is kept for them and the PHP extension does no work for their
-requests.
+::: info La grabación es por sitio
+Insights no graba nada hasta que empiezas a grabar un sitio, e iniciar uno
+no afecta a ningún otro. Los sitios que no se graban apenas cuestan
+nada: no se guardan tiempos para ellos y la extensión PHP no hace ningún trabajo en sus
+peticiones.
 :::
 
-::: tip Works best with Laravel
-Timing, routes and status codes work for any PHP site Yerd serves through
-PHP-FPM. Queries and dumps are framework-agnostic (queries are observed at the
-`PDO` level). Route templates such as `/orders/{order}`, and the jobs, views, logs
-and cache categories, come from Laravel; other apps are grouped by their
-normalised URL path, or by script for sites that run `.php` files directly.
+::: tip Funciona mejor con Laravel
+Los tiempos, las rutas y los códigos de estado funcionan con cualquier sitio PHP que Yerd sirva mediante
+PHP-FPM. Las consultas y los dumps no dependen del framework (las consultas se observan a nivel de
+`PDO`). Las plantillas de ruta como `/orders/{order}`, y las categorías de jobs, vistas, logs
+y caché, vienen de Laravel; las demás apps se agrupan por su ruta de URL
+normalizada, o por script en los sitios que ejecutan archivos `.php` directamente.
 :::
 
-## Start recording
+## Empezar a grabar {#start-recording}
 
-1. Open **Insights**. Until a site is being recorded, the page says **No sites
-   are being recorded**; click **Add a site** (or the **+ Add a site** tab in
-   the bar under the page header).
-2. Pick a site from the searchable list (favourites first). Yerd starts recording
-   it straight away and gives it a tab.
-3. Load any page on the site. Static files (CSS, JS, images) are skipped and
-   counted separately; the first PHP request appears within a couple of seconds.
+1. Abre **Insights**. Mientras no se grabe ningún sitio, la página dice **No se está grabando
+   ningún sitio**; haz clic en **Añadir un sitio** (o en la pestaña **+ Añadir un sitio** de
+   la barra bajo la cabecera de la página).
+2. Elige un sitio de la lista con búsqueda (primero los favoritos). Yerd empieza a grabarlo
+   de inmediato y le da una pestaña.
+3. Carga cualquier página del sitio. Los archivos estáticos (CSS, JS, imágenes) se omiten y se
+   cuentan aparte; la primera petición PHP aparece en un par de segundos.
 
-<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="The Insights page with no sites being recorded: the site bar shows only + Add a site, and the page explains Insights with an Add a site button" />
+<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="La página Insights sin ningún sitio grabándose: la barra de sitios muestra solo + Añadir un sitio, y la página explica Insights con un botón Añadir un sitio" />
 
-### Site tabs
+### Pestañas de sitio {#site-tabs}
 
-Every site you are recording, or have paused, gets a tab in the bar under the
-page header, favourites first. Click a tab to switch site; the bar scrolls when
-there are many. A green dot means the site is recording and a grey one that it
-is paused.
+Cada sitio que estás grabando, o que has pausado, tiene una pestaña en la barra bajo la
+cabecera de la página, primero los favoritos. Haz clic en una pestaña para cambiar de sitio; la barra se desplaza cuando
+hay muchos. Un punto verde indica que el sitio se está grabando y uno gris que
+está en pausa.
 
-- **+** opens the site picker to add another site. Sites that already have a tab
-  are greyed out.
-- **×** on a tab stops recording that site and closes the tab. Its data stays
-  on disk until it ages out (see [Storage](#storage)).
+- **+** abre el selector de sitios para añadir otro. Los sitios que ya tienen pestaña
+  aparecen atenuados.
+- **×** en una pestaña deja de grabar ese sitio y cierra la pestaña. Sus datos se quedan
+  en disco hasta que caducan (consulta [Almacenamiento](#storage)).
 
-If you open a site that has no tab (for example from a site's **⋯ ▸ Insights**
-menu), you see what was recorded for it in the last 24 hours, or, when there is
-nothing, a **Start recording** button. If its data is older than the selected
-range, the page also offers **Show the last 24 hours**. A paused site with nothing recorded yet
-offers **Resume recording**.
+Si abres un sitio que no tiene pestaña (por ejemplo, desde el menú **⋯ ▸ Insights**
+de un sitio), ves lo que se grabó para él en las últimas 24 horas o, si no hay
+nada, un botón **Iniciar la grabación**. Si sus datos son anteriores al intervalo
+seleccionado, la página también ofrece **Mostrar las últimas 24 horas**. Un sitio en pausa sin nada grabado todavía
+ofrece **Reanudar la grabación**.
 
-### Page controls
+### Controles de la página {#page-controls}
 
-The right of the page header holds:
+La parte derecha de la cabecera de la página contiene:
 
-- **5m / 1h / 24h** picks the time range every tab shows.
-- **Pause** stops recording the open site but keeps its tab and everything
-  recorded, so you can keep reading it without new requests coming in. Press it
-  again to resume. Use **×** on the tab instead when you are done with a site.
-- The **trash** button clears everything recorded for the site (requests, chart
-  points and dismissed issues). Recording stays on, paused or off as it was.
-- The **sliders** button opens [Insights settings](#thresholds-and-capture-settings).
+- **5m / 1h / 24h** elige el intervalo de tiempo que muestran todas las pestañas.
+- **Pausar** deja de grabar el sitio abierto, pero conserva su pestaña y todo lo
+  grabado, para que puedas seguir consultándolo sin que entren peticiones nuevas. Vuelve a pulsarlo
+  para reanudar. Usa la **×** de la pestaña cuando hayas terminado con un sitio.
+- El botón de **papelera** borra todo lo grabado para el sitio (peticiones, puntos del
+  gráfico y problemas descartados). La grabación sigue activada, en pausa o desactivada, como estaba.
+- El botón de **controles deslizantes** abre los [Ajustes de Insights](#thresholds-and-capture-settings).
 
-Which sites are recording is saved in Yerd's config, so it survives restarts.
-Which sites are paused is remembered by the desktop app on this machine.
+Qué sitios se están grabando se guarda en la configuración de Yerd, así que sobrevive a los reinicios.
+Qué sitios están en pausa lo recuerda la app de escritorio en esta máquina.
 
-The page has four tabs: **Overview**, **Requests**, **Issues** and **Live Feed**.
+La página tiene cuatro pestañas: **Resumen**, **Peticiones**, **Problemas** y **Feed en vivo**.
 
-## Overview
+## Resumen {#overview}
 
-The Overview summarises the selected range:
+El Resumen sintetiza el intervalo seleccionado:
 
-- **KPI tiles:** **P50 · warm** and **P95 · warm** (median and 95th-percentile
-  response time of warm requests), **Requests** (with a per-minute rate and the
-  number of static files skipped), **Failed** (the share of requests that returned a
-  5xx or never reached PHP, with the 5xx and 4xx counts), and **Queries / request** (the average, plus the most
-  queries a single request ran and on which route). On 5m and 1h, the P50 tile
-  compares with the previous window of the same length, and the P95 tile points
-  out a spike when one point in the range was much slower than the rest.
-- **Status line:** how many [cold requests](#cold-starts) were set aside, and
-  whether anything was dropped ("Every request recorded, 0 samples dropped", or
-  how many requests and extension frames were lost).
-- **Latency over time:** the p50 line, the p95 band and error dots across the
-  range. Minutes with no warm requests are bridged by a dashed line and a muted
-  band, and an amber dot marks the p95 spike (hover it for the time and value).
-- **Where the time goes:** an average warm request split into **PHP /
-  application**, **Database**, **Outgoing HTTP** and **Waiting for a worker**.
-- **Detected issues:** the top issues in the range (see [Issues](#issues)).
-- **Routes / Requests / Queries:** routes with their method, issue types,
-  request count, latency (p50, with p95 beneath), queries per request and share
-  of the total time; the slowest 10 requests in the range; and the most
-  expensive query shapes with their run count, total and mean time. Click a
-  column header to sort by it, and again to reverse it. Routes start sorted by
-  route, A to Z; sort by **Time share** to put the heaviest first. Routes and
-  queries are the top 50 by total time, and the caption says so when a site has
-  more.
+- **Indicadores KPI:** **P50 · en caliente** y **P95 · en caliente** (mediana y percentil 95 del
+  tiempo de respuesta de las peticiones en caliente), **Peticiones** (con una tasa por minuto y el
+  número de archivos estáticos omitidos), **Con error** (la proporción de peticiones que devolvieron un
+  5xx o nunca llegaron a PHP, con los recuentos de 5xx y 4xx) y **Consultas / petición** (la media, más el
+  máximo de consultas que ejecutó una sola petición y en qué ruta). En 5m y 1h, el indicador P50
+  se compara con la ventana anterior de la misma duración, y el indicador P95 señala
+  un pico cuando un punto del intervalo fue mucho más lento que el resto.
+- **Línea de estado:** cuántas [peticiones en frío](#cold-starts) se apartaron, y
+  si se perdió algo ("Todas las peticiones grabadas, 0 muestras perdidas", o
+  cuántas peticiones y tramas de la extensión se perdieron).
+- **Latencia en el tiempo:** la línea p50, la banda p95 y puntos de error a lo largo del
+  intervalo. Los minutos sin peticiones en caliente se unen con una línea discontinua y una banda
+  atenuada, y un punto ámbar marca el pico p95 (pasa el ratón por encima para ver la hora y el valor).
+- **En qué se va el tiempo:** una petición en caliente media dividida en **PHP /
+  aplicación**, **Base de datos**, **HTTP saliente** y **Esperando un worker**.
+- **Problemas detectados:** los principales problemas del intervalo (consulta [Problemas](#issues)).
+- **Rutas / Peticiones / Consultas:** las rutas con su método, tipos de problema,
+  número de peticiones, latencia (p50, con el p95 debajo), consultas por petición y parte
+  del tiempo total; las 10 peticiones más lentas del intervalo; y las formas de consulta
+  más costosas con su número de ejecuciones, tiempo total y tiempo medio. Haz clic en la cabecera de una
+  columna para ordenar por ella, y otra vez para invertir el orden. Las rutas empiezan ordenadas por
+  ruta, de la A a la Z; ordena por **% del tiempo** para poner primero las más pesadas. Las rutas y
+  las consultas son las 50 principales por tiempo total, y el pie lo indica cuando un sitio tiene
+  más.
 
-<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="The Insights Overview for acme.test over the last hour, with site tabs for acme, crm, acme-api, a paused invoicing and portal: KPI tiles for P50, P95, requests, failed and queries per request, the cold-request status line, the latency chart with a few empty minutes bridged and an amber p95 spike dot, where the time goes, and the detected issues list" />
+<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="El Resumen de Insights de acme.test en la última hora, con pestañas de sitio para acme, crm, acme-api, un invoicing en pausa y portal: indicadores de P50, P95, peticiones, errores y consultas por petición, la línea de estado de peticiones en frío, el gráfico de latencia con algunos minutos vacíos unidos y un punto ámbar de pico p95, en qué se va el tiempo y la lista de problemas detectados" />
 
-The time is the proxy's: what the browser actually waited for. Work your app does
-after the response has been sent (for example Laravel's terminate middleware) is
-not counted.
+El tiempo es el del proxy: lo que el navegador esperó realmente. El trabajo que hace tu app
+después de enviar la respuesta (por ejemplo, el middleware terminate de Laravel) no
+se cuenta.
 
-## Requests
+## Peticiones {#requests}
 
-The **Requests** tab lists recorded requests with their method, path, status,
-time, query and dump counts. Filter by path, status or route, and switch between
-**Slow first** and **Recent**.
+La pestaña **Peticiones** lista las peticiones grabadas con su método, ruta, estado,
+tiempo y recuentos de consultas y dumps. Filtra por ruta de URL, estado o ruta, y alterna entre
+**Lentas primero** y **Recientes**.
 
-Pick a request to see where its time went:
+Elige una petición para ver en qué se fue su tiempo:
 
-- **Header and breakdown:** the route, status and time, and a bar splitting the
-  request into application, database, HTTP and queue-wait time.
-- **Issues:** each issue the request triggered, with icon buttons to **open the
-  code in your editor**, **copy an AI prompt** that asks a coding agent to
-  investigate and fix it, and **dismiss** it. Two or more issues share one
-  warning box that starts collapsed to a count ("3 issues identified"); click it
-  to expand. A dismissed issue shrinks to a one-line note with **Restore**.
-- **Event timeline:** the request's queries, dumps, cache, log, HTTP, job and
-  view events, each with a short type tag (hover for the name), a copy button,
-  and a track showing where in the request it started and ended. Chips filter
-  the timeline by type, and the repeated queries of an N+1 are grouped into one
-  row you can expand to see each binding.
-- **Laravel phases:** for Laravel apps the timeline is grouped into **Boot**,
-  **Middleware**, **Controller** and **Terminate**, in order, each with its
-  start, duration and event count. Click a phase to collapse or expand it.
-  Phases need the [updated PHP extension](#the-php-extension); other apps get a
-  flat timeline.
+- **Cabecera y desglose:** la ruta, el estado y el tiempo, y una barra que divide la
+  petición en tiempo de aplicación, base de datos, HTTP y espera en cola.
+- **Problemas:** cada problema que provocó la petición, con botones de icono para **abrir el
+  código en tu editor**, **copiar un prompt de IA** que pide a un agente de código
+  investigarlo y corregirlo, y **descartarlo**. Dos o más problemas comparten un mismo
+  cuadro de aviso que empieza contraído en un recuento ("3 problemas detectados"); haz clic en él
+  para desplegarlo. Un problema descartado se reduce a una nota de una línea con **Restaurar**.
+- **Cronología de eventos:** las consultas, dumps, caché, logs, HTTP, jobs y
+  vistas de la petición, cada uno con una breve etiqueta de tipo (pasa el ratón para ver el nombre), un botón para copiar
+  y una pista que muestra dónde empezó y terminó dentro de la petición. Las etiquetas filtran
+  la cronología por tipo, y las consultas repetidas de un N+1 se agrupan en una
+  fila que puedes desplegar para ver cada binding.
+- **Fases de Laravel:** en las apps Laravel, la cronología se agrupa en **Boot**,
+  **Middleware**, **Controlador** y **Terminate**, en orden, cada una con su
+  inicio, duración y número de eventos. Haz clic en una fase para contraerla o desplegarla.
+  Las fases necesitan la [extensión PHP actualizada](#the-php-extension); las demás apps tienen una
+  cronología plana.
 
-In a narrow window the list becomes a table and the request opens in a drawer.
+En una ventana estrecha, la lista se convierte en una tabla y la petición se abre en un panel lateral.
 
-<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="The Requests tab with GET /orders/1042 selected: its time breakdown bar, a collapsed box reading 3 issues identified, and the event timeline grouped into Boot, Middleware and Controller phases with the 48 repeated queries in one row" />
+<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="La pestaña Peticiones con GET /orders/1042 seleccionada: su barra de desglose de tiempos, un cuadro contraído que dice 3 problemas detectados y la cronología de eventos agrupada en las fases Boot, Middleware y Controlador, con las 48 consultas repetidas en una fila" />
 
-## Issues
+## Problemas {#issues}
 
-Insights checks the queries of every request against five rules:
+Insights comprueba las consultas de cada petición con cinco reglas:
 
-| Issue | Flagged when |
+| Problema | Se señala cuando |
 |---|---|
-| **N+1** | The same query shape runs from the same line of code at least 5 times in one request, with different values (bound or inline). |
-| **Duplicate** | The exact same SQL with the same bindings runs at least twice in one request. |
-| **Slow query** | A single query takes longer than 100 ms. |
-| **Large read** | A read without `LIMIT` returns at least 1,000 rows. |
-| **Too many queries** | A request runs more than 50 queries. |
+| **N+1** | La misma forma de consulta se ejecuta desde la misma línea de código al menos 5 veces en una petición, con valores distintos (enlazados o en línea). |
+| **Duplicada** | Exactamente el mismo SQL con los mismos bindings se ejecuta al menos dos veces en una petición. |
+| **Consulta lenta** | Una sola consulta tarda más de 100 ms. |
+| **Lectura grande** | Una lectura sin `LIMIT` devuelve al menos 1.000 filas. |
+| **Demasiadas consultas** | Una petición ejecuta más de 50 consultas. |
 
-The numbers are the defaults; change them in
-[the settings](#thresholds-and-capture-settings). The **Issues** tab lists every
-issue in the range with how often it happened, how many requests it affected and
-the time it cost, and chips narrow the list to one type. Each issue can copy an
-AI prompt for a coding agent, and **Copy AI prompt** above the list copies one
-prompt covering every issue shown. **Dismiss** an issue you
-don't intend to fix; it moves under the **Dismissed** chip and stops counting
-toward the badge next to **Insights** in the sidebar, which shows the open
-issues across your recording sites.
+Las cifras son los valores por defecto; cámbialas en
+[los ajustes](#thresholds-and-capture-settings). La pestaña **Problemas** lista todos los
+problemas del intervalo con cuántas veces ocurrieron, a cuántas peticiones afectaron y
+el tiempo que costaron, y las etiquetas acotan la lista a un tipo. Cada problema puede copiar un
+prompt de IA para un agente de código, y **Copiar prompt de IA**, encima de la lista, copia un
+prompt que cubre todos los problemas mostrados. **Descarta** un problema que
+no pienses corregir; pasa a la etiqueta **Descartados** y deja de contar
+para la insignia junto a **Insights** en la barra lateral, que muestra los problemas abiertos
+de los sitios que estás grabando.
 
-<ThemedImage light="/images/insights-issues-light.png" dark="/images/insights-issues-dark.png" alt="The Issues tab listing five open issues for acme.test: two N+1s, a duplicate query, a slow query and a large read, each with its route and time cost, plus type chips and a Dismissed chip" />
+<ThemedImage light="/images/insights-issues-light.png" dark="/images/insights-issues-dark.png" alt="La pestaña Problemas con cinco problemas abiertos de acme.test: dos N+1, una consulta duplicada, una consulta lenta y una lectura grande, cada uno con su ruta y su coste en tiempo, más las etiquetas de tipo y una etiqueta Descartados" />
 
-## Live Feed
+## Feed en vivo {#live-feed}
 
-The **Live Feed** tab is the raw event stream for the selected site, grouped by
-request: dumps, queries, jobs, views, request summaries, log writes, cache events
-and outgoing HTTP calls. A request's detail has category chips with per-request
-counts, an event filter, and a caller badge on each event: hover it for the
-project-relative path, click it to open the file in your editor.
+La pestaña **Feed en vivo** es el flujo de eventos en bruto del sitio seleccionado, agrupado por
+petición: dumps, consultas, jobs, vistas, resúmenes de peticiones, escrituras de log, eventos de caché
+y llamadas HTTP salientes. El detalle de una petición tiene etiquetas de categoría con recuentos
+por petición, un filtro de eventos y una insignia de origen en cada evento: pasa el ratón por encima para ver la
+ruta relativa al proyecto y haz clic para abrir el archivo en tu editor.
 
-By default the feed keeps the **25 most recent requests**. Turn on **Keep
-history** to keep every request instead, up to a buffer of 2,000 events. The
-trash button above the list clears it.
+Por defecto, el feed conserva las **25 peticiones más recientes**. Activa **Conservar
+historial** para conservar todas las peticiones, hasta un búfer de 2.000 eventos. El
+botón de papelera encima de la lista lo vacía.
 
-**Pop out** opens the feed in its own **Live feed** window, so you can keep it
-beside your editor and browser. It follows the site selected in Insights, shows
-it in its title bar, and has a **pin on top** button. The tray's **Dumps** item
-and `⇧⌘D` (`Ctrl+Shift+D`) open the same window.
+**Separar** abre el feed en su propia ventana **Feed en vivo**, para que puedas tenerlo
+junto a tu editor y tu navegador. Sigue al sitio seleccionado en Insights, lo muestra
+en su barra de título y tiene un botón para **mantenerla encima**. El elemento **Dumps** de la bandeja
+y `⇧⌘D` (`Ctrl+Shift+D`) abren la misma ventana.
 
-<ThemedImage light="/images/insights-live-feed-light.png" dark="/images/insights-live-feed-dark.png" alt="The pop-out Live feed window for acme with the dump server live on port 2304: recent requests on the left and GET /orders/1042 selected, showing its cache hit, queries, an Order model dump, a queued job and a Blade view" />
+<ThemedImage light="/images/insights-live-feed-light.png" dark="/images/insights-live-feed-dark.png" alt="La ventana separada Feed en vivo de acme con el servidor de dumps activo en el puerto 2304: las peticiones recientes a la izquierda y GET /orders/1042 seleccionada, con su acierto de caché, consultas, un dump del modelo Order, un job en cola y una vista Blade" />
 
-The Live feed only shows sites that are recording, since those are the only
-requests the extension reports.
+El Feed en vivo solo muestra los sitios que se están grabando, ya que son las únicas
+peticiones de las que informa la extensión.
 
-| Category | What it captures |
+| Categoría | Qué captura |
 |---|---|
-| **Dumps** | `dump()`, `dd()`, `ddd()` calls (rendered HTML plus a plain-text fallback) |
-| **Queries** | Eloquent / PDO database queries, with SQL, bindings, and timing |
-| **Jobs** | Dispatched queue jobs and their outcome (processing / processed / failed) |
-| **Views** | Rendered Blade views and their bound data keys |
-| **Requests** | A summary of each incoming HTTP request (method, URI, status, duration) |
-| **Logs** | Log writes, with level and context |
-| **Cache** | Cache hits, misses, writes, and forgets |
-| **HTTP** | Outgoing HTTP client calls (curl / Guzzle / PSR-18) |
+| **Dumps** | Llamadas a `dump()`, `dd()` y `ddd()` (HTML renderizado más una alternativa en texto plano) |
+| **Consultas** | Consultas de base de datos de Eloquent / PDO, con SQL, bindings y tiempos |
+| **Jobs** | Jobs de cola despachados y su resultado (processing / processed / failed) |
+| **Vistas** | Vistas Blade renderizadas y las claves de los datos que reciben |
+| **Peticiones** | Un resumen de cada petición HTTP entrante (método, URI, estado, duración) |
+| **Logs** | Escrituras de log, con nivel y contexto |
+| **Caché** | Aciertos, fallos, escrituras y borrados de caché |
+| **HTTP** | Llamadas salientes del cliente HTTP (curl / Guzzle / PSR-18) |
 
-A log entry's context array is printed as indented JSON under its message, and
-entries with no context show just the level and message. Every context value is
-shown, including ones that aren't strings: numbers, booleans and `null` appear as
-text (`"1"`, `"true"`, `"null"`), and arrays and objects as their dump-style
-rendering.
+El array de contexto de una entrada de log se imprime como JSON indentado bajo su mensaje, y las
+entradas sin contexto muestran solo el nivel y el mensaje. Se muestra cada valor del contexto,
+incluidos los que no son cadenas: los números, los booleanos y `null` aparecen como
+texto (`"1"`, `"true"`, `"null"`), y los arrays y objetos con su representación
+al estilo de dump.
 
-## Cold starts
+## Arranques en frío {#cold-starts}
 
-PHP-FPM starts workers on demand and stops them when idle, so the first request
-after a quiet spell pays for a fresh worker. Insights spots these **cold
-starts** (the first request a new worker serves), keeps them out of the latency
-figures so they don't distort p50 and p95, and counts them in the status line.
-They still appear in the request list, marked **cold start, not in stats**.
+PHP-FPM inicia los workers bajo demanda y los detiene cuando están inactivos, así que la primera petición
+tras un rato de calma paga por un worker nuevo. Insights detecta estos **arranques
+en frío** (la primera petición que sirve un worker nuevo), los deja fuera de las cifras de
+latencia para que no distorsionen el p50 y el p95, y los cuenta en la línea de estado.
+Siguen apareciendo en la lista de peticiones, marcados como **arranque en frío, fuera de las estadísticas**.
 
-Cold-start detection needs the [updated PHP extension](#the-php-extension).
+La detección de arranques en frío necesita la [extensión PHP actualizada](#the-php-extension).
 
-## Thresholds and capture settings
+## Umbrales y ajustes de captura {#thresholds-and-capture-settings}
 
-The **sliders** button in the toolbar opens **Insights settings**:
+El botón de **controles deslizantes** de la barra de herramientas abre los **Ajustes de Insights**:
 
-- **Issue thresholds:** **N+1 queries** (at least 5 times), **Duplicate queries**
-  (at least 2 times; one query is never a duplicate), **Slow query** (slower
-  than 100 ms), **Large read** (at least 1,000 rows) and **Too many queries**
-  (more than 50). Every value must be at least 1. Changes apply to requests
-  recorded from then on.
-- **Capture from the PHP extension:** the global switch for extension data on
-  every recording site. Off keeps timing only: requests are still timed and
-  grouped, but no queries, dumps or other events are collected and the Live feed
-  stays empty.
-- **Dump server:** the loopback address the extension reports to
-  (`127.0.0.1:2304` by default) and whether it's running. **Change port** opens
-  **Settings ▸ Application Ports**.
-- **Captured signals:** one switch per Live feed category. **Outgoing HTTP** is
-  off by default because it adds a little overhead; the others are on. Changes
-  take effect on the next request, with no PHP restart.
-- **PHP extension:** each installed PHP version with **INSTALLED**, **NOT
-  INSTALLED**, or **TOO OLD: TIMING ONLY** for legacy versions.
+- **Umbrales de problemas:** **Consultas N+1** (al menos 5 veces), **Consultas duplicadas**
+  (al menos 2 veces; una sola consulta nunca es un duplicado), **Consulta lenta** (más lenta
+  que 100 ms), **Lectura grande** (al menos 1.000 filas) y **Demasiadas consultas**
+  (más de 50). Cada valor debe ser al menos 1. Los cambios se aplican a las peticiones
+  grabadas a partir de ese momento.
+- **Captura desde la extensión PHP:** el interruptor global para los datos de la extensión en
+  todos los sitios que se graban. Desactivado conserva solo los tiempos: las peticiones se siguen cronometrando y
+  agrupando, pero no se recogen consultas, dumps ni otros eventos, y el Feed en vivo
+  queda vacío.
+- **Servidor de dumps:** la dirección de loopback a la que informa la extensión
+  (`127.0.0.1:2304` por defecto) y si está en ejecución. **Cambiar puerto** abre
+  **Ajustes ▸ Puertos de la aplicación**.
+- **Señales capturadas:** un interruptor por categoría del Feed en vivo. **HTTP saliente** está
+  desactivado por defecto porque añade algo de sobrecarga; los demás están activados. Los cambios
+  se aplican en la siguiente petición, sin reiniciar PHP.
+- **Extensión PHP:** cada versión de PHP instalada con **INSTALADA**, **NO
+  INSTALADA** o **DEMASIADO ANTIGUA: SOLO TIEMPOS** para las versiones antiguas.
 
-<ThemedImage light="/images/insights-settings-light.png" dark="/images/insights-settings-dark.png" alt="The Insights settings dialog: the five issue thresholds, the Capture from the PHP extension switch, the dump server on 127.0.0.1:2304 with Change port, the captured signal switches with Outgoing HTTP off, and the extension status for PHP 7.4, 8.3, 8.4 and 8.5" />
+<ThemedImage light="/images/insights-settings-light.png" dark="/images/insights-settings-dark.png" alt="El diálogo Ajustes de Insights: los cinco umbrales de problemas, el interruptor Captura desde la extensión PHP, el servidor de dumps en 127.0.0.1:2304 con Cambiar puerto, los interruptores de señales capturadas con HTTP saliente desactivado y el estado de la extensión para PHP 7.4, 8.3, 8.4 y 8.5" />
 
-## The PHP extension
+## La extensión PHP {#the-php-extension}
 
-Timing comes from Yerd's proxy and works with any PHP version. Everything else
-(queries, dumps, cold starts, Laravel route names) comes from a native PHP
-extension, `yerd-dump`, that observes your app at the engine level.
+Los tiempos vienen del proxy de Yerd y funcionan con cualquier versión de PHP. Todo lo demás
+(consultas, dumps, arranques en frío, nombres de ruta de Laravel) viene de una extensión
+nativa de PHP, `yerd-dump`, que observa tu app a nivel del motor.
 
-Yerd downloads it automatically while capture is on (the default): on startup it fetches the matching build for
-**each installed PHP version** from the
-[`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext) releases,
-verifies it by SHA-256, and stores it alongside your PHP installs at
-`{data}/php-ext/php-<version>/yerd-dump.so`. When a newer build replaces the one
-on disk, Yerd restarts just that version's running PHP-FPM pool so it loads. The
-same check runs each time you start recording a site, so a newer build is
-picked up without restarting Yerd.
+Yerd la descarga automáticamente mientras la captura está activada (el valor por defecto): al arrancar, obtiene la compilación correspondiente para
+**cada versión de PHP instalada** de las versiones publicadas de
+[`forjedio/yerd-php-ext`](https://github.com/forjedio/yerd-php-ext),
+la verifica por SHA-256 y la guarda junto a tus instalaciones de PHP en
+`{data}/php-ext/php-<version>/yerd-dump.so`. Cuando una compilación más nueva sustituye a la que hay
+en disco, Yerd reinicia solo el pool PHP-FPM en marcha de esa versión para que la cargue. La
+misma comprobación se ejecuta cada vez que empiezas a grabar un sitio, así que una compilación más nueva
+se recoge sin reiniciar Yerd.
 
-::: info Timing only without the updated extension
-Insights needs a release of the extension that speaks Yerd's current protocol. An
-older build is loaded but stays inert, so it never captures every site at once.
-Until the update is in place, recording sites show timing only, with the hint
-**"Timing only: install or update the Yerd PHP extension to see queries, dumps
-and cold starts."**
+::: info Solo tiempos sin la extensión actualizada
+Insights necesita una versión de la extensión que hable el protocolo actual de Yerd. Una
+compilación más antigua se carga pero queda inerte, así que nunca captura todos los sitios a la vez.
+Hasta que la actualización esté instalada, los sitios que se graban muestran solo tiempos, con la indicación
+**"Solo tiempos: instala o actualiza la extensión PHP de Yerd para ver consultas, dumps
+y arranques en frío."**
 :::
 
-::: info Needs a matching released build
-The extension is ABI-specific: there is one build per PHP minor, per OS, per
-architecture. If a build for your exact PHP version and platform hasn't been
-published yet, Yerd quietly skips that version, and its sites get timing only
-until a matching build ships. The settings dialog shows, per installed PHP
-version, whether the extension is present.
+::: info Necesita una compilación publicada que coincida
+La extensión es específica de la ABI: hay una compilación por versión menor de PHP, por sistema operativo y por
+arquitectura. Si todavía no se ha publicado una compilación para tu versión exacta de PHP y tu plataforma,
+Yerd omite esa versión sin avisar, y sus sitios solo tienen tiempos
+hasta que se publique una compilación que coincida. El diálogo de ajustes muestra, para cada versión de PHP
+instalada, si la extensión está presente.
 
-The download is **best-effort**: a network or verification failure is logged and
-leaves your sites running normally, just without extension data.
+La descarga es de **mejor esfuerzo**: un fallo de red o de verificación se registra y
+deja tus sitios funcionando con normalidad, solo que sin datos de la extensión.
 :::
 
-::: warning Legacy PHP is timing only
-[Legacy PHP versions](./php-versions#legacy-php-versions) (7.4 / 8.0 / 8.1) have
-no `yerd-dump` build. Sites on them still get request timing, routes by path and
-status codes, but no queries, dumps or cold-start detection. The settings dialog
-marks them **TOO OLD: TIMING ONLY**.
+::: warning El PHP antiguo solo tiene tiempos
+Las [versiones antiguas de PHP](./php-versions#legacy-php-versions) (7.4 / 8.0 / 8.1) no tienen
+compilación de `yerd-dump`. Los sitios que las usan siguen teniendo tiempos de petición, rutas por URL y
+códigos de estado, pero no consultas, dumps ni detección de arranques en frío. El diálogo de ajustes
+las marca como **DEMASIADO ANTIGUA: SOLO TIEMPOS**.
 :::
 
-## Storage
+## Almacenamiento {#storage}
 
-Insights keeps a rolling **24 hours** per site:
+Insights conserva un periodo móvil de **24 horas** por sitio:
 
-- The last few minutes live in memory; older data is written to disk in batches
-  (every 5 minutes, or sooner on a busy site), so recording never waits on the
-  disk.
-- Data is kept under Yerd's state directory in an `insights/` folder, one folder
-  per site, and **survives daemon restarts and reboots**.
-- Data older than 24 hours is deleted automatically, and all sites together are
-  capped at **2 GiB**. If a very busy site pushes past the cap, the oldest hours
-  across all sites go first.
-- Stopping a site's recording writes out what it has; the data stays viewable
-  until it ages out. Use the trash button to delete it straight away.
+- Los últimos minutos están en memoria; los datos más antiguos se escriben en disco por lotes
+  (cada 5 minutos, o antes en un sitio con mucho tráfico), así que la grabación nunca espera al
+  disco.
+- Los datos se guardan en el directorio de estado de Yerd, en una carpeta `insights/`, con una carpeta
+  por sitio, y **sobreviven a los reinicios del demonio y del equipo**.
+- Los datos de más de 24 horas se eliminan automáticamente, y todos los sitios juntos tienen
+  un límite de **2 GiB**. Si un sitio con mucho tráfico supera el límite, se eliminan primero las horas más antiguas
+  de todos los sitios.
+- Al detener la grabación de un sitio se escribe lo que tiene; los datos siguen visibles
+  hasta que caducan. Usa el botón de papelera para eliminarlos en el momento.
 
-A daemon crash can lose the last unwritten batch (up to about 5 minutes).
+Un fallo del demonio puede perder el último lote sin escribir (hasta unos 5 minutos).
 
-## How it works
+## Cómo funciona {#how-it-works}
 
-**The proxy is the clock, the extension is the narrator.** For a recording site,
-Yerd's built-in proxy times every request it hands to PHP-FPM, from arrival to
-the last byte of the response, and gives the request a unique trace id. It passes
-that id to PHP with the request, and the `yerd-dump` extension tags everything it
-observes during the request with it, then sends a short summary at the end
-(including which worker served it and the Laravel route that matched). Yerd's
-[daemon](./daemon) joins the two by id, works out the route, the time breakdown
-and any issues, and adds the request to per-minute summaries for the charts.
+**El proxy es el reloj; la extensión, el narrador.** Para un sitio que se graba,
+el proxy integrado de Yerd cronometra cada petición que entrega a PHP-FPM, desde su llegada hasta
+el último byte de la respuesta, y le asigna un trace id único. Pasa
+ese id a PHP con la petición, y la extensión `yerd-dump` etiqueta con él todo lo que
+observa durante la petición, y al final envía un breve resumen
+(incluido qué worker la sirvió y qué ruta de Laravel coincidió). El
+[demonio](./daemon) de Yerd une ambos por el id, calcula la ruta, el desglose de tiempos
+y cualquier problema, y añade la petición a los resúmenes por minuto de los gráficos.
 
-For sites that aren't recording, the proxy sends no trace id and the extension
-does nothing for the request: no file read, no socket, no events.
+En los sitios que no se graban, el proxy no envía ningún trace id y la extensión
+no hace nada en la petición: ni lectura de archivos, ni socket, ni eventos.
 
-The extension sends its events over a small TCP server the daemon runs on
-**loopback only** (`127.0.0.1`, default port **2304**). Everything stays on your
-machine: nothing is sent anywhere else, and if the port is already in use the
-daemon logs it and retries rather than failing. Recording is never allowed to
-take your sites down or slow them noticeably.
+La extensión envía sus eventos a un pequeño servidor TCP que el demonio ejecuta **solo en
+loopback** (`127.0.0.1`, puerto **2304** por defecto). Todo se queda en tu
+máquina: no se envía nada a ningún otro sitio, y si el puerto ya está en uso, el
+demonio lo registra y vuelve a intentarlo en lugar de fallar. La grabación nunca puede
+tumbar tus sitios ni ralentizarlos de forma apreciable.
 
-::: info No CLI commands
-Insights is driven from the desktop app; there are no `yerd` CLI subcommands for
-it. Its settings are stored in your [config file](../reference/configuration):
-the recording sites and thresholds under `[insights]`, and the capture switch,
-port and captured signals under `[dumps]`. The app keeps both in sync.
+::: info Sin comandos de CLI
+Insights se controla desde la app de escritorio; no hay subcomandos de la CLI `yerd` para
+ello. Sus ajustes se guardan en tu [archivo de configuración](../reference/configuration):
+los sitios que se graban y los umbrales en `[insights]`, y el interruptor de captura, el
+puerto y las señales capturadas en `[dumps]`. La app mantiene ambos sincronizados.
 :::
 
-## See also
+## Consulta también {#see-also}
 
-- [PHP Versions](./php-versions) - the FPM pools the extension loads into.
-- [The Desktop App](./desktop-app) - where the Insights page and the Live feed window live.
-- [Configuration Reference](../reference/configuration) - the `[insights]` and `[dumps]` tables on disk.
+- [Versiones de PHP](./php-versions) - los pools FPM en los que se carga la extensión.
+- [La app de escritorio](./desktop-app) - donde viven la página Insights y la ventana Feed en vivo.
+- [Referencia de configuración](../reference/configuration) - las tablas `[insights]` y `[dumps]` en disco.

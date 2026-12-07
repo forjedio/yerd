@@ -1,90 +1,108 @@
-<!-- i18n:seed -->
-# Node.js
+# Node.js {#node-js}
 
-Yerd installs [Node.js](https://nodejs.org) (with `npm` and `npx`) as
-self-contained releases in its own data directory, side by side, so different
-projects can use different versions without `nvm`, Homebrew or a system install.
-One release is the **global default**; a project can ask for another with an
-`.nvmrc` or `.node-version` file, or a saved per-site preference.
+Yerd installe [Node.js](https://nodejs.org) (avec `npm` et `npx`) sous forme de
+versions autonomes dans son propre répertoire de données, côte à côte, pour que
+différents projets puissent utiliser différentes versions sans `nvm`, Homebrew
+ni installation système. Une version est la **version globale par défaut** ; un
+projet peut en demander une autre avec un fichier `.nvmrc` ou `.node-version`,
+ou une préférence enregistrée par site.
 
-## In the desktop app
+## Dans l'application de bureau {#in-the-desktop-app}
 
-Open the **Node** page from the sidebar (under **Environment**):
+Ouvrez la page **Node** depuis la barre latérale (sous **Environnement**) :
 
-<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="The Node page: Node 24.11.1 (the default, LTS Krypton, used by 7 sites) and Node 22.21.0 (LTS Jod, 2 sites), the How a site picks its Node card, and Sites not on the default listing api.test and crm.test on Node 22 and legacy-app.test with Node 18 missing" />
+<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="La page Node : Node 24.11.1 (la version par défaut, LTS Krypton, utilisée par 7 sites) et Node 22.21.0 (LTS Jod, 2 sites), la carte Comment un site choisit son Node, et Sites hors de la version par défaut listant api.test et crm.test sur Node 22 et legacy-app.test avec Node 18 manquant" />
 
-- **Refresh** and **Install** sit in the page toolbar. A banner notes that bare
-  `node`, `npm` and `npx` always use the global default.
-- **Installed versions** lists each release with chips: a star on the global
-  default, its LTS codename, and **Current** or **EOL** once the release index
-  has been loaded this session (by **Install** or **Refresh**). **Used by**
-  counts the sites that resolve to that release, and **Update** shows a pending
-  newer patch of that major. Each row's `⋯` menu offers **Update to …**,
-  **Make default** and **Uninstall…**. The daemon checks for
-  newer patches every 12 hours alongside the PHP update check (only while a
-  Node release is installed; notify-only, nothing is downloaded but the
-  release index). Pending updates show as a count on the sidebar's **Node**
-  item, a red dot on the tray icon, and an **Update Node** tray item that
-  opens this page. **Refresh** checks immediately.
-- **How a site picks its Node** shows the resolution order (`.nvmrc`,
-  `.node-version`, the saved preference, then the global default), and **Sites
-  not on the default** lists every site whose Node differs from the default,
-  with where it came from. Sites whose file or preference names a release that
-  isn't installed are listed with a red chip.
-- **Install** opens a dialog with a dropdown of the release lines you don't
-  have yet, newest first, each showing its newest patch, LTS codename, and an
-  **EOL** badge for end-of-life majors; the newest supported LTS is preselected.
-  End-of-life majors are hidden unless you turn on **Show end-of-life
-  versions**. A switch in the dialog lets you type an exact version instead. Majors below 9
-  aren't offered. If the release schedule can't be fetched the list still
-  loads, without EOL badges.
+- **Actualiser** et **Installer** se trouvent dans la barre d'outils de la page.
+  Un bandeau rappelle que `node`, `npm` et `npx` seuls utilisent toujours la
+  version globale par défaut.
+- **Versions installées** liste chaque version avec des pastilles : une étoile
+  sur la version globale par défaut, son nom de code LTS, et **Current** ou
+  **EOL** une fois l'index des versions chargé pendant la session (par
+  **Installer** ou **Actualiser**). **Utilisée par** compte les sites qui se
+  résolvent vers cette version, et **Mettre à jour** signale un correctif plus
+  récent en attente pour cette majeure. Le menu `⋯` de chaque ligne propose
+  **Mettre à jour vers …**, **Définir par défaut** et **Désinstaller…**. Le démon
+  vérifie les nouveaux correctifs toutes les 12 heures en même temps que la
+  vérification des mises à jour de PHP (uniquement quand une version de Node est
+  installée ; simple notification, rien n'est téléchargé hormis l'index des
+  versions). Les mises à jour en attente apparaissent sous forme de compteur sur
+  l'entrée **Node** de la barre latérale, d'un point rouge sur l'icône de la
+  barre d'état et d'une entrée **Mettre à jour Node** dans son menu, qui ouvre
+  cette page. **Actualiser** vérifie immédiatement.
+- **Comment un site choisit son Node** montre l'ordre de résolution (`.nvmrc`,
+  `.node-version`, la préférence enregistrée, puis la version globale par
+  défaut), et **Sites hors de la version par défaut** liste chaque site dont le
+  Node diffère de la version par défaut, avec son origine. Les sites dont le
+  fichier ou la préférence désigne une version non installée sont listés avec
+  une pastille rouge.
+- **Installer** ouvre une boîte de dialogue avec une liste déroulante des
+  branches que vous n'avez pas encore, de la plus récente à la plus ancienne,
+  chacune avec son dernier correctif, son nom de code LTS et un badge **EOL**
+  pour les majeures en fin de vie ; la LTS prise en charge la plus récente est
+  présélectionnée. Les majeures en fin de vie sont masquées sauf si vous activez
+  **Afficher les versions en fin de vie**. Un interrupteur dans la boîte de
+  dialogue permet de saisir une version exacte à la place. Les majeures
+  inférieures à 9 ne sont pas proposées. Si le calendrier des versions ne peut
+  pas être récupéré, la liste se charge quand même, sans badges EOL.
 
-<ThemedImage light="/images/node-install-light.png" dark="/images/node-install-dark.png" alt="The Install a Node version dialog, with the exact-version and end-of-life switches and Node 26 (LTS Lithium) preselected" />
+<ThemedImage light="/images/node-install-light.png" dark="/images/node-install-dark.png" alt="La boîte de dialogue Installer une version de Node, avec les interrupteurs de version exacte et de fin de vie, et Node 26 (LTS Lithium) présélectionné" />
 
-- Installs run in the background with a live log; **Hide** closes it while the
-  install keeps going, and the operations indicator keeps tracking it. Other version actions are disabled until the
-  install finishes. The first install becomes the global default.
-- **Update** installs the newest patch of that major and replaces the old one:
-  the global default and saved site preferences that named the old version move
-  to the new patch, then the old patch is uninstalled. A project `.nvmrc` or
-  `.node-version` pinning the old exact version shows the usual install hint.
-  The first time Yerd starts after upgrading, it keeps only the newest
-  installed patch of each major, removing every older side-by-side patch (not
-  only ones left by earlier Updates); saved preferences that named a removed
-  patch move to the kept one.
-- **Uninstall** removes a single release. While other releases are installed, a
-  release can't be removed if the global default would then resolve to nothing
-  (for example an exact default naming it) - set another default first. Removing the last release is allowed and clears the default. Saved site
-  preferences that resolve only to the removed release are cleared; the
-  confirmation lists them first, and those sites fall back to their project file
-  or the global default.
+- Les installations s'exécutent en arrière-plan avec un journal en direct ;
+  **Masquer** le ferme pendant que l'installation continue, et l'indicateur
+  d'opérations continue de la suivre. Les autres actions sur les versions sont
+  désactivées jusqu'à la fin de l'installation. La première installation devient
+  la version globale par défaut.
+- **Mettre à jour** installe le dernier correctif de cette majeure et remplace
+  l'ancien : la version globale par défaut et les préférences de site
+  enregistrées qui désignaient l'ancienne version passent au nouveau correctif,
+  puis l'ancien correctif est désinstallé. Un `.nvmrc` ou `.node-version` de
+  projet qui épingle l'ancienne version exacte affiche l'indication
+  d'installation habituelle. Au premier démarrage après une mise à niveau, Yerd
+  ne conserve que le correctif installé le plus récent de chaque majeure et
+  supprime tous les correctifs plus anciens installés côte à côte (pas seulement
+  ceux laissés par des mises à jour précédentes) ; les préférences enregistrées
+  qui désignaient un correctif supprimé passent à celui conservé.
+- **Désinstaller** supprime une seule version. Tant que d'autres versions sont
+  installées, une version ne peut pas être supprimée si la version globale par
+  défaut ne se résoudrait alors plus vers rien (par exemple une valeur par défaut
+  exacte qui la désigne) - définissez d'abord une autre version par défaut.
+  Supprimer la dernière version est autorisé et efface la valeur par défaut. Les
+  préférences de site enregistrées qui ne se résolvent que vers la version
+  supprimée sont effacées ; la confirmation les liste d'abord, et ces sites se
+  rabattent sur leur fichier de projet ou sur la version globale par défaut.
 
-## Per-site versions
+## Versions par site {#per-site-versions}
 
-Each site's inspector on the Sites page has a **Node version** row in its
-Environment card: pick a saved preference, or **Default** to clear it (the
-project file, then the global default, decide). The line under it says which
-release builds use and why, and a warning shows when a project file takes
-precedence over the saved preference.
-A committed [`.yerd.toml`](./project-file#node-precedence) can set this
-preference too, through its `node` key.
-`node` and `npm` on your PATH still use the global default; run `yerd exec node …`
-or `yerd exec npm …` in the project folder to use the site's version. Nothing installs
-automatically: when the project file or saved preference names a version that
-isn't installed, the row shows the error with an **Install Node X** button that
-installs it right there (with live progress), and a link to the Node page.
+L'inspecteur de chaque site, sur la page Sites, comporte une ligne **Version de
+Node** dans sa carte Environnement : choisissez une préférence enregistrée, ou
+**Par défaut** pour l'effacer (le fichier de projet, puis la version globale par
+défaut, décident). La ligne en dessous indique la version utilisée pour les
+builds et pourquoi, et un avertissement s'affiche quand un fichier de projet
+prend le pas sur la préférence enregistrée.
+Un [`.yerd.toml`](./project-file#node-precedence) versionné peut aussi définir
+cette préférence, via sa clé `node`.
+`node` et `npm` dans votre PATH utilisent toujours la version globale par
+défaut ; exécutez `yerd exec node …` ou `yerd exec npm …` dans le dossier du
+projet pour utiliser la version du site. Rien ne s'installe automatiquement :
+quand le fichier de projet ou la préférence enregistrée désigne une version non
+installée, la ligne affiche l'erreur avec un bouton **Installer Node X** qui
+l'installe sur place (avec la progression en direct), et un lien vers la page
+Node.
 
-<ThemedImage light="/images/node-site-selectversion-light.png" dark="/images/node-site-selectversion-dark.png" alt="The inspector for api.test: Node version 24 saved as a preference, with a warning that the project's .nvmrc (22) takes precedence" />
+<ThemedImage light="/images/node-site-selectversion-light.png" dark="/images/node-site-selectversion-dark.png" alt="L'inspecteur de api.test : version de Node 24 enregistrée comme préférence, avec un avertissement indiquant que le .nvmrc du projet (22) est prioritaire" />
 
-When you create a Laravel site from **New site**, its Options step has a **Node
-version** picker once two or more releases are installed: the build uses that
-release and it's saved as the new site's preference.
+Quand vous créez un site Laravel depuis **Nouveau site**, son étape Options
+comporte un sélecteur **Version de Node** dès que deux versions ou plus sont
+installées : le build utilise cette version, et elle est enregistrée comme
+préférence du nouveau site.
 
-<ThemedImage light="/images/node-newsite-version-light.png" dark="/images/node-newsite-version-dark.png" alt="The New Laravel site Options step with Node 22.21.0 picked as the Node version" />
+<ThemedImage light="/images/node-newsite-version-light.png" dark="/images/node-newsite-version-dark.png" alt="L'étape Options du nouveau site Laravel avec Node 22.21.0 choisi comme version de Node" />
 
-## From the command line
+## Depuis la ligne de commande {#from-the-command-line}
 
-Node releases can be installed side by side and selected from the CLI:
+Les versions de Node peuvent être installées côte à côte et sélectionnées depuis
+la CLI :
 
 ```sh
 yerd install tool node 24
@@ -96,31 +114,33 @@ yerd node uninstall 22.9.0
 yerd exec npm install
 ```
 
-`yerd exec node`, `npm`, and `npx` honor a project's `.nvmrc` or `.node-version`
-(including `lts/*` and `lts/<codename>` such as `lts/iron`), then its saved
-preference, then the global default. Bare `node`, `npm`, and `npx` on your `PATH`
-always use the global default; run `yerd exec npm …` inside a project to use its
-version. CLI installs stream their progress and keep an existing default.
-`yerd uninstall tool node` removes every release and clears the default and all
-site preferences. See [Node version commands](../reference/cli/tooling#node-versions)
-and [resolution rules](../reference/cli/exec#node-resolution).
+`yerd exec node`, `npm` et `npx` respectent le `.nvmrc` ou le `.node-version`
+d'un projet (y compris `lts/*` et `lts/<codename>` comme `lts/iron`), puis sa
+préférence enregistrée, puis la version globale par défaut. `node`, `npm` et
+`npx` seuls dans votre `PATH` utilisent toujours la version globale par défaut ;
+exécutez `yerd exec npm …` dans un projet pour utiliser sa version. Les
+installations en CLI affichent leur progression en continu et conservent une
+valeur par défaut existante. `yerd uninstall tool node` supprime toutes les
+versions et efface la valeur par défaut ainsi que toutes les préférences de
+site. Voir [Commandes de version de Node](../reference/cli/tooling#node-versions)
+et [règles de résolution](../reference/cli/exec#node-resolution).
 
-## Where things live
+## Emplacement des fichiers {#where-things-live}
 
-| Path | Contents |
+| Chemin | Contenu |
 |---|---|
-| `{data}/tools/node-versions/<version>/` | One unpacked Node release (side by side). |
-| `{data}/tools/node/node-<ver>-<os>-<arch>/` | A legacy single-version Node install, still usable. |
-| `{data}/bin/{node,npm,npx}` | The `PATH` shims, pointing at the global default. |
+| `{data}/tools/node-versions/<version>/` | Une version de Node décompressée (côte à côte). |
+| `{data}/tools/node/node-<ver>-<os>-<arch>/` | Une ancienne installation de Node à version unique, toujours utilisable. |
+| `{data}/bin/{node,npm,npx}` | Les shims du `PATH`, qui pointent vers la version globale par défaut. |
 
-Downloads are verified against the release's `SHASUMS256.txt` before they are
-unpacked. `{data}` is Yerd's per-user data directory (`yerd status` shows it);
-put `{data}/bin` on your `PATH` as described in
-[Tooling](./tooling#put-yerd-s-bin-directory-on-your-path).
+Les téléchargements sont vérifiés avec le `SHASUMS256.txt` de la version avant
+d'être décompressés. `{data}` est le répertoire de données de Yerd propre à
+chaque utilisateur (`yerd status` l'affiche) ; ajoutez `{data}/bin` à votre
+`PATH` comme décrit dans [Outils](./tooling#put-yerd-s-bin-directory-on-your-path).
 
-## See also
+## Voir aussi {#see-also}
 
-- [Node version commands](../reference/cli/tooling#node-versions) - the CLI surface.
-- [Node resolution](../reference/cli/exec#node-resolution) - how `yerd exec` picks a version.
-- [Configuration: Node preferences](../reference/configuration#node-preferences).
-- [Tooling](./tooling) - Composer, Bun, pnpm, the Laravel installer and WP-CLI.
+- [Commandes de version de Node](../reference/cli/tooling#node-versions) - l'interface CLI.
+- [Résolution de Node](../reference/cli/exec#node-resolution) - comment `yerd exec` choisit une version.
+- [Configuration : préférences Node](../reference/configuration#node-preferences).
+- [Outils](./tooling) - Composer, Bun, pnpm, l'installateur Laravel et WP-CLI.

@@ -1,59 +1,58 @@
-<!-- i18n:seed -->
-# Mail Capture
+# Captura de correo {#mail-capture}
 
-Yerd ships a built-in **mail-capture SMTP server** - a local sink that catches
-every email your apps "send" and keeps it for you to inspect, Herd-style. Point
-your app's mailer at it and password resets, order confirmations, and queued
-notifications land in Yerd instead of a real inbox. Nothing is ever relayed:
-**captured mail never leaves your machine**.
+Yerd incluye un **servidor SMTP de captura de correo** integrado: un sumidero local que atrapa
+cada correo que tus apps "envían" y lo guarda para que lo inspecciones, al estilo de Herd. Apunta
+el mailer de tu app hacia él y los restablecimientos de contraseña, las confirmaciones de pedido y las
+notificaciones en cola llegan a Yerd en lugar de a una bandeja de entrada real. Nunca se reenvía nada:
+**el correo capturado nunca sale de tu máquina**.
 
-It's the local-dev counterpart to Mailpit / MailHog / Mailtrap, except there's
-nothing to install or run - it's part of the [`yerdd` daemon](./daemon) that
-already runs your sites, PHP, HTTPS, and DNS.
+Es el equivalente para desarrollo local de Mailpit / MailHog / Mailtrap, salvo que no hay
+nada que instalar ni ejecutar: forma parte del [demonio `yerdd`](./daemon) que
+ya ejecuta tus sitios, PHP, HTTPS y DNS.
 
-## In the desktop app
+## En la app de escritorio {#in-the-desktop-app}
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="The Mail page: the inbox beside an HTML order confirmation on the Preview tab, with its PDF attachment and one blocked remote image" />
+<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="La página Correo: la bandeja de entrada junto a una confirmación de pedido en HTML en la pestaña Vista previa, con su adjunto PDF y una imagen remota bloqueada" />
 
-The [desktop app](./desktop-app) surfaces mail capture on its own **Mail** page,
-under the **Developer** group in the sidebar. It's the richest way to drive
-capture and read what's been caught.
+La [app de escritorio](./desktop-app) muestra la captura de correo en su propia página **Correo**,
+en el grupo **Desarrollo** de la barra lateral. Es la forma más completa de controlar
+la captura y leer lo que se ha atrapado.
 
-- The page is the **inbox**: the captured messages on the left (unread ones
-  marked with a dot and counted beside **Inbox**) and the open message on the
-  right. In a narrow window the list becomes a table and a message opens in a
-  drawer.
-- The toolbar shows the **capture status**: **Capturing on 2525** when the
-  listener is up, **Port 2525 in use** when capture is on but the port was busy
-  at startup, or **Capture off**. Right after you toggle capture it reads
-  **Restart Yerd to apply** until the daemon restarts.
-- **Setup** holds the **Capture outgoing mail** switch, the SMTP address with a
-  **Change port** link to Settings ▸ Application Ports (both changes take
-  effect on the next daemon restart), and the Laravel `.env` mail keys
-  (`MAIL_HOST`, `MAIL_PORT`, …) ready to copy, with an editable From name and
-  address.
-- **All apps** filters the inbox to one sending app (the sender's display name,
-  else the site that sent it, else the address), and the trash button clears
-  every captured message.
-- The pop-out button opens the separate **Mails** window with the same inbox and
-  reader, so you can keep captured mail next to your editor and browser.
+- La página es la **bandeja de entrada**: los mensajes capturados a la izquierda (los no leídos
+  marcados con un punto y contados junto a **Bandeja de entrada**) y el mensaje abierto a la
+  derecha. En una ventana estrecha, la lista se convierte en una tabla y un mensaje se abre en un
+  panel lateral.
+- La barra de herramientas muestra el **estado de la captura**: **Capturando en 2525** cuando el
+  receptor está activo, **Puerto 2525 en uso** cuando la captura está activada pero el puerto estaba ocupado
+  al arrancar, o **Captura desactivada**. Justo después de activar o desactivar la captura muestra
+  **Reinicia Yerd para aplicar** hasta que el demonio se reinicia.
+- **Configuración** contiene el interruptor **Capturar el correo saliente**, la dirección SMTP con un
+  enlace **Cambiar puerto** a Ajustes ▸ Puertos de la aplicación (ambos cambios se aplican
+  en el próximo reinicio del demonio) y las claves de correo del `.env` de Laravel
+  (`MAIL_HOST`, `MAIL_PORT`, …) listas para copiar, con un nombre y una
+  dirección de remitente editables.
+- **Todas las apps** filtra la bandeja de entrada por una app remitente (el nombre visible del remitente,
+  si no el sitio que lo envió, si no la dirección), y el botón de papelera borra
+  todos los mensajes capturados.
+- El botón para separar abre la ventana **Correos** independiente, con la misma bandeja de entrada y el mismo
+  lector, para que puedas tener el correo capturado junto a tu editor y tu navegador.
 
-<ThemedImage light="/images/mail-setup-light.png" dark="/images/mail-setup-dark.png" alt="The Mail setup dialog: the capture switch, the SMTP address with Change port, and the Laravel .env keys filled in from the From name and address" />
+<ThemedImage light="/images/mail-setup-light.png" dark="/images/mail-setup-dark.png" alt="El diálogo de configuración del correo: el interruptor de captura, la dirección SMTP con Cambiar puerto y las claves del .env de Laravel rellenadas con el nombre y la dirección del remitente" />
 
-In a narrow window the inbox becomes a table with the sending app, recipient
-and time, and a message opens in a drawer over it:
+En una ventana estrecha, la bandeja de entrada se convierte en una tabla con la app remitente, el destinatario
+y la hora, y un mensaje se abre en un panel lateral sobre ella:
 
-<ThemedImage light="/images/mail-compact-light.png" dark="/images/mail-compact-dark.png" alt="The Mail page in a narrow window, listing captured mail as a table" />
+<ThemedImage light="/images/mail-compact-light.png" dark="/images/mail-compact-dark.png" alt="La página Correo en una ventana estrecha, con el correo capturado en forma de tabla" />
 
-Captured mail is tracked as **read or unread**. New messages count toward an
-unread badge that shows in three places: a pill on the sidebar **Mail** item
-(click it to open the Mails window), an orange dot on the tray icon, and a
-**Mail (N)** label in the tray menu. Clicking a message marks it read, and unread
-messages are highlighted in the list - the message auto-selected on open stays
-unread until you click it - so the badge always reflects what you haven't looked
-at yet.
+El correo capturado se marca como **leído o no leído**. Los mensajes nuevos cuentan para una
+insignia de no leídos que aparece en tres sitios: una píldora en el elemento **Correo** de la barra lateral
+(haz clic para abrir la ventana Correos), un punto naranja en el icono de la bandeja y una
+etiqueta **Correo (N)** en el menú de la bandeja. Al hacer clic en un mensaje se marca como leído, y los mensajes
+no leídos se resaltan en la lista (el mensaje seleccionado automáticamente al abrir sigue
+sin leer hasta que haces clic en él), así que la insignia siempre refleja lo que aún no has
+mirado.
 
-## From the command line
+## Desde la línea de comandos {#from-the-command-line}
 
 ```sh
 # Mail capture is already on (loopback SMTP on 127.0.0.1:2525).
@@ -64,31 +63,31 @@ yerd mail show 000003   # one email's headers + body
 yerd mail clear         # delete everything captured so far
 ```
 
-## On by default
+## Activada por defecto {#on-by-default}
 
-Mail capture is **enabled by default**. The daemon binds a tiny SMTP listener on
-`127.0.0.1:2525` (the `DEFAULT_MAIL_PORT`) at startup - no setup, no elevation, no
-`.test` resolution required. It speaks just enough SMTP for a dev mailer (`EHLO`,
-`MAIL FROM`, `RCPT TO`, `DATA`, `QUIT`); there is **no AUTH and no TLS**, and every
-recipient is accepted.
+La captura de correo está **activada por defecto**. El demonio abre un pequeño receptor SMTP en
+`127.0.0.1:2525` (el `DEFAULT_MAIL_PORT`) al arrancar: sin configuración, sin elevación, sin
+necesidad de resolución `.test`. Habla el SMTP justo para un mailer de desarrollo (`EHLO`,
+`MAIL FROM`, `RCPT TO`, `DATA`, `QUIT`); **no hay AUTH ni TLS**, y se acepta cualquier
+destinatario.
 
-::: info Local only, never relayed
-The server is a *sink*, not a relay. A captured message is written to disk and
-surfaced for inspection - it is never forwarded to a real mail server, so you can
-exercise your app's email flows with zero risk of a stray message reaching a real
-person.
+::: info Solo local, nunca se reenvía
+El servidor es un *sumidero*, no un relé. Un mensaje capturado se escribe en disco y
+se muestra para inspeccionarlo: nunca se reenvía a un servidor de correo real, así que puedes
+probar los flujos de correo de tu app sin ningún riesgo de que un mensaje perdido llegue a una
+persona real.
 :::
 
-::: tip Bind failure is non-fatal
-If port `2525` is already in use (another capture tool, say), the daemon logs a
-warning and runs with capture *not listening* - your sites are never taken down by
-a busy mail port. `yerd status` reports whether the listener actually bound.
+::: tip Un fallo al abrir el puerto no es fatal
+Si el puerto `2525` ya está en uso (por otra herramienta de captura, por ejemplo), el demonio registra un
+aviso y funciona con la captura *sin escuchar*: un puerto de correo ocupado nunca tumba
+tus sitios. `yerd status` indica si el receptor llegó a abrirse.
 :::
 
-## Pointing an app at Yerd
+## Apuntar una app a Yerd {#pointing-an-app-at-yerd}
 
-Configure your app's mailer to talk plain SMTP to `127.0.0.1:2525` with no
-authentication and no encryption. For a Laravel app, that's a four-line change to
+Configura el mailer de tu app para que hable SMTP plano con `127.0.0.1:2525`, sin
+autenticación ni cifrado. Para una app Laravel, es un cambio de cuatro líneas en
 `.env`:
 
 ```ini
@@ -99,20 +98,20 @@ MAIL_ENCRYPTION=null
 # No MAIL_USERNAME / MAIL_PASSWORD - the capture server has no auth.
 ```
 
-Send a mail (a password reset, `php artisan tinker` + `Mail::raw(...)`, a queued
-job) and it's captured immediately. Any framework or language works the same way -
-anything that can send SMTP to a loopback port with no auth and no TLS.
+Envía un correo (un restablecimiento de contraseña, `php artisan tinker` + `Mail::raw(...)`, un job
+en cola) y se captura al instante. Cualquier framework o lenguaje funciona igual:
+cualquier cosa que pueda enviar SMTP a un puerto de loopback sin autenticación ni TLS.
 
-::: warning Don't point production at it
-This is a development convenience with no authentication and no transport
-security. It binds loopback only and is not meant to be reachable from a network.
-Keep these settings to your local `.env`.
+::: warning No apuntes producción hacia aquí
+Es una comodidad de desarrollo sin autenticación ni seguridad de
+transporte. Solo escucha en loopback y no está pensado para ser accesible desde una red.
+Limita estos ajustes a tu `.env` local.
 :::
 
-## Reading captured mail from the CLI
+## Leer el correo capturado desde la CLI {#reading-captured-mail-from-the-cli}
 
-Three subcommands cover the common loop. See the
-[Mail CLI reference](../reference/cli/mail) for the precise output shapes.
+Tres subcomandos cubren el ciclo habitual. Consulta la
+[referencia de la CLI de correo](../reference/cli/mail) para el formato exacto de la salida.
 
 ```sh
 yerd mail list
@@ -122,8 +121,8 @@ yerd mail list
 # 000001  no-reply@acme.test          Welcome
 ```
 
-`yerd mail list` prints a newest-first table of `ID`, `FROM`, and `SUBJECT`. Pass
-an id to `yerd mail show` to read one message:
+`yerd mail list` imprime una tabla, de más nuevo a más antiguo, con `ID`, `FROM` y `SUBJECT`. Pasa
+un id a `yerd mail show` para leer un mensaje:
 
 ```sh
 yerd mail show 000003
@@ -134,57 +133,57 @@ yerd mail show 000003
 # Your OTP is 416063.
 ```
 
-`show` prints the headers and the **text body**. A message that carries only an
-HTML body (no plain-text part) shows a short note pointing you at the GUI viewer,
-which can render it. `yerd mail clear` deletes every captured email.
+`show` imprime los encabezados y el **cuerpo de texto**. Un mensaje que solo lleva un
+cuerpo HTML (sin parte de texto plano) muestra una breve nota que te remite al visor de la interfaz gráfica,
+que sí puede renderizarlo. `yerd mail clear` elimina todos los correos capturados.
 
-::: tip Machine-readable output
-Like every `yerd` command, the mail commands accept the global `--json` flag for
-scripting: `yerd mail list --json` emits the captured-email metadata as JSON, and
-`yerd mail show <id> --json` emits the full decoded message (headers and both
-bodies).
+::: tip Salida legible por máquinas
+Como todos los comandos de `yerd`, los comandos de correo aceptan la opción global `--json` para
+scripts: `yerd mail list --json` emite los metadatos de los correos capturados como JSON, y
+`yerd mail show <id> --json` emite el mensaje completo decodificado (encabezados y ambos
+cuerpos).
 :::
 
-## The viewer
+## El visor {#the-viewer}
 
-The reader on the [desktop app](./desktop-app)'s **Mail** page and in the
-standalone **Mails** window (opened with the Mail page's pop-out button, the
-sidebar unread badge, the tray's **Mail** item or ⇧⌘M) decodes each message for
-you: a rendered **HTML** body on the **Preview** tab, the plain-text body on
-**Text** and every header on **Headers**. From the GUI you can read, delete individual
-messages, clear everything, open **file attachments**, and follow **http(s) /
-mailto / tel** links in both HTML and plain-text bodies (they open in your OS
-browser / handler).
+El lector de la página **Correo** de la [app de escritorio](./desktop-app) y de la
+ventana independiente **Correos** (que se abre con el botón para separar de la página Correo, la
+insignia de no leídos de la barra lateral, el elemento **Correo** de la bandeja o ⇧⌘M) decodifica cada mensaje por
+ti: un cuerpo **HTML** renderizado en la pestaña **Vista previa**, el cuerpo de texto plano en
+**Texto** y todos los encabezados en **Encabezados**. Desde la interfaz gráfica puedes leer, eliminar mensajes
+individuales, borrarlo todo, abrir **archivos adjuntos** y seguir enlaces **http(s) /
+mailto / tel** tanto en cuerpos HTML como de texto plano (se abren en el navegador /
+gestor de tu sistema operativo).
 
-<ThemedImage light="/images/mails-light.png" dark="/images/mails-dark.png" alt="The standalone Mails window with a password-reset email open" />
+<ThemedImage light="/images/mails-light.png" dark="/images/mails-dark.png" alt="La ventana independiente Correos con un correo de restablecimiento de contraseña abierto" />
 
-The HTML body is sanitized with **DOMPurify** and rendered in a **Shadow DOM**
-in the reader (so link clicks work reliably on macOS WKWebView). Openable
-`http(s)` / `mailto` / `tel` links are stamped and opened via the OS browser /
-handler; in-page `#section` links scroll the message, and any other link does
-nothing, so a message can never navigate the app. The message is contained in
-its pane: its styles can't position anything over the rest of the window.
-Inline images referenced by `cid:` are embedded as `data:` URLs.
-Remote images, stylesheets, CSS backgrounds (including `image-set()`) and
-table `background` attributes (e.g. a logo served over `https://`) are **blocked
-by default** so merely opening a message cannot phone home. Local ones always
-load: anything on your Yerd TLD (a logo at `https://shop.test/logo.png`),
-`localhost` or a loopback address is served by your own machine. A bar beside the
-tabs says what was blocked (for example "1 remote image blocked"); use **Load**
-when you want it, and **Hide** to block it again. The **Headers** tab lists those
-URLs under **Remote content**.
+El cuerpo HTML se sanea con **DOMPurify** y se renderiza en un **Shadow DOM**
+dentro del lector (así los clics en enlaces funcionan de forma fiable en WKWebView de macOS). Los enlaces
+`http(s)` / `mailto` / `tel` que se pueden abrir se marcan y se abren con el navegador /
+gestor del sistema operativo; los enlaces `#section` internos desplazan el mensaje, y cualquier otro enlace no hace
+nada, así que un mensaje nunca puede hacer navegar a la app. El mensaje queda contenido en
+su panel: sus estilos no pueden posicionar nada sobre el resto de la ventana.
+Las imágenes en línea referenciadas con `cid:` se incrustan como URL `data:`.
+Las imágenes remotas, las hojas de estilo, los fondos CSS (incluido `image-set()`) y los
+atributos `background` de las tablas (p. ej., un logo servido por `https://`) se **bloquean
+por defecto**, para que el simple hecho de abrir un mensaje no pueda avisar a nadie. Los locales siempre
+se cargan: cualquier cosa en tu TLD de Yerd (un logo en `https://shop.test/logo.png`),
+`localhost` o una dirección de loopback la sirve tu propia máquina. Una barra junto a las
+pestañas indica qué se ha bloqueado (por ejemplo, "1 imagen remota bloqueada"); usa **Cargar**
+cuando lo quieras ver y **Ocultar** para volver a bloquearlo. La pestaña **Encabezados** lista esas
+URL bajo **Contenido remoto**.
 
-<ThemedImage light="/images/mail-headers-light.png" dark="/images/mail-headers-dark.png" alt="The Headers tab of a captured email, listing every header and the blocked tracking image under Remote content" />
+<ThemedImage light="/images/mail-headers-light.png" dark="/images/mail-headers-dark.png" alt="La pestaña Encabezados de un correo capturado, con todos los encabezados y la imagen de seguimiento bloqueada bajo Contenido remoto" />
 
-Non-inline attachments appear in a band under the
-message header and open with the OS default app; **Delete** removes the open
-message after a confirmation. A message whose body can't be read (for example a
-missing `.eml` file) still offers **Delete** in the reader.
+Los adjuntos que no van en línea aparecen en una franja bajo el
+encabezado del mensaje y se abren con la app predeterminada del sistema operativo; **Eliminar** borra el mensaje
+abierto tras una confirmación. Un mensaje cuyo cuerpo no se puede leer (por ejemplo, porque falta
+su archivo `.eml`) sigue ofreciendo **Eliminar** en el lector.
 
-## Configuration
+## Configuración {#configuration}
 
-Mail-capture settings live in your [config file](../reference/configuration) under
-a `[mail]` table:
+Los ajustes de la captura de correo están en tu [archivo de configuración](../reference/configuration), en
+una tabla `[mail]`:
 
 ```toml
 [mail]
@@ -192,27 +191,27 @@ enabled = true
 port = 2525
 ```
 
-Both keys default (enabled, port `2525`), so a config written before mail capture
-existed still works - and a default install emits no `[mail]` table at all. You
-normally don't hand-edit this; drive it through the [desktop app](./desktop-app),
-which keeps the config in sync.
+Ambas claves tienen valor por defecto (activada, puerto `2525`), así que una configuración escrita antes de que existiera la
+captura de correo sigue funcionando, y una instalación por defecto no emite ninguna tabla `[mail]`. Normalmente
+no la editas a mano; contrólala desde la [app de escritorio](./desktop-app),
+que mantiene la configuración sincronizada.
 
-::: warning Changes apply on the next daemon restart
-Changing the port or toggling capture on/off is saved immediately but takes effect
-on the **next daemon start/restart** - there's no hot rebind. Run
-`yerd restart daemon` to apply a change right away.
+::: warning Los cambios se aplican en el próximo reinicio del demonio
+Cambiar el puerto o activar y desactivar la captura se guarda de inmediato, pero se aplica
+en el **próximo inicio o reinicio del demonio**: no se vuelve a abrir el puerto en caliente. Ejecuta
+`yerd restart daemon` para aplicar un cambio en el momento.
 :::
 
-Captured mail is stored under the daemon's data directory at `<data>/mail`, one
-`.eml` file per message plus an `index.json` metadata cache. The store keeps a
-bounded number of recent messages (the oldest are evicted past the cap) and is
-always available - already-captured mail stays listable and clearable even when
-capture is turned off.
+El correo capturado se guarda en el directorio de datos del demonio, en `<data>/mail`: un
+archivo `.eml` por mensaje más una caché de metadatos `index.json`. El almacén conserva un
+número limitado de mensajes recientes (los más antiguos se descartan al superar el límite) y está
+siempre disponible: el correo ya capturado se puede listar y borrar aunque la
+captura esté desactivada.
 
-## See also
+## Consulta también {#see-also}
 
-- [Mail CLI reference](../reference/cli/mail) - `list`, `show`, `clear` in detail
-- [The Desktop App](./desktop-app) - where the Mail view and Mails viewer live
-- [Configuration Reference](../reference/configuration) - the `[mail]` table
-- [The Daemon](./daemon) - how `yerdd` binds the capture server
-- Developer deep-dive: [yerd-mail](/developer/crates/yerd-mail)
+- [Referencia de la CLI de correo](../reference/cli/mail) - `list`, `show` y `clear` en detalle
+- [La app de escritorio](./desktop-app) - donde viven la vista Correo y el visor Correos
+- [Referencia de configuración](../reference/configuration) - la tabla `[mail]`
+- [El demonio](./daemon) - cómo `yerdd` abre el servidor de captura
+- Análisis a fondo para desarrolladores: [yerd-mail](/developer/crates/yerd-mail)
