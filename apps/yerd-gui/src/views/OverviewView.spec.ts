@@ -92,6 +92,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 import * as daemonModule from "@/composables/useDaemon";
 import { useOnboarding } from "@/composables/useOnboarding";
 import { resetResourceCache } from "@/composables/useResource";
+import { resetStoredExpanded } from "@/composables/useStoredExpanded";
 import { servicesIntent } from "@/lib/shortcuts/servicesIntent";
 import { sitesIntent, sitesSelectIntent } from "@/lib/shortcuts/sitesIntent";
 
@@ -214,8 +215,24 @@ function bodyButton(text: string): HTMLElement {
   return found;
 }
 
+/** Minimal in-memory localStorage, as the jsdom unit env doesn't provide one. */
+function stubLocalStorage(): Map<string, string> {
+  const store = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+  });
+  return store;
+}
+
+let storage: Map<string, string>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  storage = stubLocalStorage();
+  resetStoredExpanded();
   resetResourceCache();
   useOnboarding().needsOnboarding.value = false;
   daemon.connected.value = true;
@@ -257,6 +274,7 @@ afterEach(() => {
   wrapper = null;
   document.body.innerHTML = "";
   Reflect.deleteProperty(globalThis, "matchMedia");
+  vi.unstubAllGlobals();
 });
 
 function rowDomains(w: VueWrapper, scope = ""): string[] {
@@ -688,6 +706,22 @@ describe("OverviewView contributors", () => {
     expect(card.findAll('[data-testid="contributor"]')).toHaveLength(0);
   });
 
+  it("remembers that it was collapsed", async () => {
+    const w = await mountView();
+
+    await w.get('[data-testid="contributors-toggle"]').trigger("click");
+    await flushPromises();
+    expect(storage.get("yerd.overview.contributors.expanded")).toBe("false");
+  });
+
+  it("starts collapsed when that was stored", async () => {
+    storage.set("yerd.overview.contributors.expanded", "false");
+    const w = await mountView();
+
+    expect(w.get('[data-testid="contributors-toggle"]').attributes("aria-expanded")).toBe("false");
+    expect(w.findAll('[data-testid="contributor"]')).toHaveLength(0);
+  });
+
   it("shows three tiles on a wide window", async () => {
     globalThis.matchMedia = vi.fn(() => ({
       matches: true,
@@ -772,6 +806,68 @@ describe("OverviewView what's new", () => {
     expect(left.text()).toContain("v2.0.4");
     expect(left.text()).not.toContain("Installed");
     expect(left.get('[data-testid="release-summary"]').text()).toBe("Feature in v2.0.4");
+  });
+
+  it("starts expanded when that was stored", async () => {
+    storage.set("yerd.overview.releases.expanded", "true");
+    const w = await mountView();
+
+    expect(w.find('[data-testid="release-new"]').exists()).toBe(true);
+    expect(w.findAll('[data-testid="release-row"]')).toHaveLength(6);
+  });
+
+  it("expands and collapses by clicking the selected release row", async () => {
+    const w = await mountView();
+
+    await w.get('[data-testid="release-row"]').trigger("click");
+    expect(w.find('[data-testid="release-new"]').exists()).toBe(true);
+    const rows = w.findAll('[data-testid="release-row"]');
+    expect(rows).toHaveLength(6);
+    expect(rows[0]?.attributes("aria-pressed")).toBe("true");
+    expect(rows[0]?.attributes("aria-expanded")).toBeUndefined();
+    expect(w.get('[data-testid="release-toggle"]').attributes("aria-expanded")).toBe("true");
+    await flushPromises();
+    expect(storage.get("yerd.overview.releases.expanded")).toBe("true");
+
+    await w.get('[data-testid="release-row"]').trigger("click");
+    expect(w.findAll('[data-testid="release-row"]')).toHaveLength(1);
+    expect(w.get('[data-testid="release-toggle"]').attributes("aria-expanded")).toBe("false");
+    await flushPromises();
+    expect(storage.get("yerd.overview.releases.expanded")).toBe("false");
+  });
+
+  it("ignores the second click of a double-click on a release row", async () => {
+    const w = await mountView();
+
+    const row = w.get('[data-testid="release-row"]').element;
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    await flushPromises();
+    expect(w.findAll('[data-testid="release-row"]')).toHaveLength(6);
+    expect(w.get('[data-testid="release-toggle"]').attributes("aria-expanded")).toBe("true");
+  });
+
+  it("remembers the state set by the release toggle", async () => {
+    const w = await mountView();
+
+    await w.get('[data-testid="release-toggle"]').trigger("click");
+    await flushPromises();
+    expect(storage.get("yerd.overview.releases.expanded")).toBe("true");
+    await w.get('[data-testid="release-toggle"]').trigger("click");
+    await flushPromises();
+    expect(storage.get("yerd.overview.releases.expanded")).toBe("false");
+  });
+
+  it("selects and expands an unselected release row", async () => {
+    mocks.releaseNotes.mockResolvedValue({
+      type: "release_notes",
+      earlier: [release("v2.0.4"), release("v2.0.3")],
+    });
+    const w = await mountView();
+
+    await w.findAll('[data-testid="release-row"]')[1]?.trigger("click");
+    expect(w.get('[data-testid="release-current"]').text()).toContain("v2.0.3");
+    expect(w.get('[data-testid="release-toggle"]').attributes("aria-expanded")).toBe("true");
   });
 
   it("says so when no notes are published for the running version", async () => {
