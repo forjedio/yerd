@@ -27,6 +27,12 @@ pub const FORWARDER_TO_FLAG: &str = "--to";
 /// Forwarder flag carrying the listener scope.
 pub const FORWARDER_SCOPE_FLAG: &str = "--scope";
 
+/// Bundle identifier of the desktop app. Written as `AssociatedBundleIdentifiers`
+/// into loose launchd plists that run a binary from Yerd.app, so System Settings
+/// lists the job under "Yerd" in Login Items instead of the signing
+/// certificate's holder name. Headless installs have no app bundle to name.
+pub const APP_BUNDLE_ID: &str = "dev.yerd.gui";
+
 /// Directory holding system-domain launchd daemons.
 pub const LAUNCH_DAEMONS_DIR: &str = "/Library/LaunchDaemons";
 
@@ -155,6 +161,10 @@ pub fn compose_forwarder_plist(
          <dict>\n\
          \t<key>Label</key>\n\
          \t<string>{label}</string>\n\
+         \t<key>AssociatedBundleIdentifiers</key>\n\
+         \t<array>\n\
+         \t\t<string>{bundle_id}</string>\n\
+         \t</array>\n\
          \t<key>ProgramArguments</key>\n\
          \t<array>\n\
          \t\t<string>{forwarder}</string>\n\
@@ -189,6 +199,7 @@ pub fn compose_forwarder_plist(
          </dict>\n\
          </plist>\n",
         label = xml_escape(label),
+        bundle_id = APP_BUNDLE_ID,
         forwarder = xml_escape(&forwarder.to_string_lossy()),
         scope_flag = FORWARDER_SCOPE_FLAG,
         scope = scope.arg(),
@@ -278,6 +289,7 @@ mod tests {
         let p = compose(Scope::Loopback, 8080);
         for needle in [
             "<string>dev.yerd.ports.http</string>",
+            "<key>AssociatedBundleIdentifiers</key>\n\t<array>\n\t\t<string>dev.yerd.gui</string>\n\t</array>",
             "<key>UserName</key>\n\t<string>coding</string>",
             "<key>ProcessType</key>\n\t<string>Interactive</string>",
             "<key>inetdCompatibility</key>",
