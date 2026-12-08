@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronDown, Plus, Sparkles, Wrench } from "lucide-vue-ne
 import { computed, ref, watch } from "vue";
 
 import { useResource } from "@/composables/useResource";
+import { useStoredExpanded } from "@/composables/useStoredExpanded";
 import { openInBrowser, releaseNotes } from "@/ipc/client";
 import type { ReleaseNotesEntry } from "@/ipc/types";
 import {
@@ -21,9 +22,11 @@ import { cn } from "@/lib/utils";
  * the selected release on the left (summary line, plus its NEW and FIXED lists
  * and stats when expanded) and the releases on the right. Collapsed, the right
  * pane shows only the selected release, or every release when none was
- * published for the running version; expanding only adds height. Fetches
- * whenever the daemon comes up; while it is down the card keeps whatever this
- * session already loaded.
+ * published for the running version; expanding only adds height. Clicking a
+ * release row selects it and expands the card, and clicking the selected row
+ * toggles it. The expanded state is remembered across visits and restarts.
+ * Fetches whenever the daemon comes up; while it is down the card keeps
+ * whatever this session already loaded.
  */
 const props = defineProps<{
   /** The daemon connection state (`null` before the first probe). */
@@ -50,7 +53,7 @@ const skeleton = computed(() => !data.value && (props.running === null || loadin
 const current = computed(() => data.value?.current ?? null);
 const releases = computed(() => (data.value ? releaseList(data.value) : []));
 const selectedTag = ref<string | null>(null);
-const expanded = ref(false);
+const expanded = useStoredExpanded("yerd.overview.releases.expanded", false);
 
 const selected = computed<ReleaseNotesEntry | null>(
   () => releases.value.find((r) => r.tag === selectedTag.value) ?? current.value,
@@ -69,6 +72,21 @@ function isInstalled(entry: ReleaseNotesEntry | null): boolean {
     entry === current.value &&
     (!props.installedVersion || props.installedVersion === entry.version)
   );
+}
+
+/**
+ * Select `rel` and expand, or toggle the expanded state when it is already
+ * selected. Only the first click of a double-click counts, so a double-click
+ * acts like a single click instead of undoing itself.
+ */
+function pickRelease(rel: ReleaseNotesEntry, event: MouseEvent): void {
+  if (event.detail > 1) return;
+  if (rel === selected.value) {
+    expanded.value = !expanded.value;
+    return;
+  }
+  selectedTag.value = rel.tag;
+  expanded.value = true;
 }
 
 function shortDate(iso: string): string {
@@ -209,7 +227,7 @@ function openNotes(): void {
                   : 'border-transparent hover:bg-accent',
               )
             "
-            @click="selectedTag = rel.tag"
+            @click="pickRelease(rel, $event)"
           >
             <span class="flex items-center gap-2">
               <span class="truncate font-mono text-[13px] font-semibold">{{ rel.tag }}</span>

@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 
 import { useResource } from "@/composables/useResource";
+import { useStoredExpanded } from "@/composables/useStoredExpanded";
 import { useWideLayout } from "@/composables/useWideLayout";
 import { contributors, openInBrowser } from "@/ipc/client";
 import { contributorTiles } from "@/lib/overview";
@@ -11,8 +12,9 @@ import { cn } from "@/lib/utils";
 /**
  * The people behind Yerd, from the daemon's cached `contributors` (GitHub): the
  * top contributors plus a tile counting the rest that opens the full graph.
- * Collapsible, expanded on every visit; while the daemon is down it keeps
- * whatever this session already loaded.
+ * Collapsible, expanded by default, and the collapsed state is remembered
+ * across visits and restarts; while the daemon is down it keeps whatever this
+ * session already loaded.
  */
 const props = defineProps<{
   /** The daemon connection state (`null` before the first probe). */
@@ -34,7 +36,7 @@ watch(
 );
 
 const wide = useWideLayout();
-const expanded = ref(true);
+const expanded = useStoredExpanded("yerd.overview.contributors.expanded", true);
 const skeleton = computed(() => !data.value && (props.running === null || loading.value));
 const total = computed(() => data.value?.total ?? 0);
 const tiles = computed(() =>
