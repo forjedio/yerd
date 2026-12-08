@@ -479,9 +479,16 @@ describe("OverviewView pinned sites", () => {
     await flushPromises();
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("/Users/me/Herd/alpha");
 
-    await row?.get('[data-testid="site-open"]').trigger("click");
+    expect(row?.find('[data-testid="site-open"]').exists()).toBe(false);
+    expect(row?.get('[data-testid="site-domain"]').element.tagName).toBe("BUTTON");
+    expect(row?.get('[data-testid="site-domain"]').attributes("aria-label")).toBe("Open alpha.test");
+    await row?.get('[data-testid="site-domain"]').trigger("click");
     await flushPromises();
     expect(mocks.openInBrowser).toHaveBeenCalledWith("https://alpha.test");
+
+    row?.get('[data-testid="site-domain"]').element.dispatchEvent(new MouseEvent("click", { detail: 2 }));
+    await flushPromises();
+    expect(mocks.openInBrowser).toHaveBeenCalledTimes(1);
 
     await row?.get('[data-testid="site-edit"]').trigger("click");
     await flushPromises();

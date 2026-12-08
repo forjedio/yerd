@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, Copy, Lock, LockOpen, Pencil, Star } from "lucide-vue-next";
+import { Copy, Lock, LockOpen, Pencil, Star } from "lucide-vue-next";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * One site on the Overview's Pinned and Recently added lists: its star, domain
- * and path, the Shared/WordPress badges, padlock and PHP pill, then edit and
- * open. `toggle-star` and `edit` are handled by the card.
+ * (which opens the site) and path, the Shared/WordPress badges, padlock and PHP
+ * pill, then edit. `toggle-star` and `edit` are handled by the card.
  */
 const props = defineProps<{
   site: SiteEntry;
@@ -35,7 +35,8 @@ async function copyPath(): Promise<void> {
   await copyWithToast(props.site.document_root, { title: t("overview.row.pathCopied") });
 }
 
-async function open(): Promise<void> {
+async function open(event: MouseEvent): Promise<void> {
+  if (event.detail > 1) return;
   await toastOnError(t("overview.row.openFailed"), () => openInBrowser(siteUrl(props.site, props.report)));
 }
 
@@ -58,7 +59,16 @@ const ICON_BUTTON =
     </button>
 
     <div class="min-w-0 flex-1">
-      <p class="truncate font-mono text-[13px] font-medium" data-testid="site-domain">{{ host }}</p>
+      <button
+        type="button"
+        class="block max-w-full rounded text-left font-mono text-[13px] font-medium text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        :aria-label="$t('overview.row.openSite', { host })"
+        :title="openTitle(site, report)"
+        data-testid="site-domain"
+        @click="open"
+      >
+        <span class="block truncate">{{ host }}</span>
+      </button>
       <div class="flex min-w-0 items-center gap-1.5">
         <span class="truncate font-mono text-[11px] text-faint" :title="site.document_root">{{ path }}</span>
         <button
@@ -111,16 +121,6 @@ const ICON_BUTTON =
       @click="emit('edit')"
     >
       <Pencil class="size-3.5" aria-hidden="true" />
-    </button>
-    <button
-      type="button"
-      :class="cn(ICON_BUTTON, '-ml-1.5')"
-      :aria-label="$t('overview.row.openSite', { host })"
-      :title="openTitle(site, report)"
-      data-testid="site-open"
-      @click="open"
-    >
-      <ArrowUpRight class="size-3.5" aria-hidden="true" />
     </button>
   </div>
 </template>
