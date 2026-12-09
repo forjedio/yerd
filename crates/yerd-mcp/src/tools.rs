@@ -502,7 +502,6 @@ fn annotations_for(name: &str) -> Value {
         "add_proxy_rule",
         "install_php",
         "create_database",
-        "snapshot_database",
         "start_service",
     ];
     const IDEMPOTENT: &[&str] = &[

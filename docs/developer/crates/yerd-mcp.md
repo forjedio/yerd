@@ -132,7 +132,9 @@ Unnamed snapshots are pruned to the per-database keep-count, while named ones
 are never pruned, and there is no tool to delete them, so agent-named snapshots
 could grow the disk without bound. The cost is that an agent's snapshot counts
 toward the keep-count like any other unnamed one, and can rotate out the oldest
-unnamed snapshot; the user's named snapshots are never touched. Restoring,
+unnamed snapshot; the user's named snapshots are never touched. Because that
+prune can delete a recovery point, the tool is marked `destructiveHint: true`
+rather than additive. Restoring,
 deleting and the keep-count setting are not exposed: a restore drops and
 recreates the database.
 

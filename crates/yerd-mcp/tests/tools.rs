@@ -1223,7 +1223,6 @@ fn annotations_classify_every_tool() {
         "add_proxy_rule",
         "install_php",
         "create_database",
-        "snapshot_database",
         "start_service",
     ];
     let open_world = [
