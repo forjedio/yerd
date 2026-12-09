@@ -6,7 +6,8 @@ import { RouterLink, useRouter } from "vue-router";
 
 import OverviewSiteRow from "@/components/overview/OverviewSiteRow.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
-import { setSiteFavourite } from "@/ipc/client";
+import { useToast } from "@/composables/useToast";
+import { type IpcError, setPhp, setSiteFavourite } from "@/ipc/client";
 import type { GroupsState, SiteEntry, StatusReport } from "@/ipc/types";
 import { pinnedView, recentlyAdded } from "@/lib/overview";
 import { sitesSelectIntent } from "@/lib/shortcuts/sitesIntent";
@@ -15,7 +16,8 @@ import { toastOnError } from "@/lib/toastActions";
 /**
  * The Overview's site card: starred sites under their groups (Pinned) or the
  * most recently added sites, toggled in the header. A row's star toggles the
- * favourite and its pencil opens the site on the Sites page. `changed` asks
+ * favourite, its PHP pill switches the site's PHP version and its pencil
+ * opens the site on the Sites page. `changed` asks
  * the view to reload the sites.
  */
 const props = defineProps<{
@@ -31,6 +33,7 @@ const emit = defineEmits<{ changed: [] }>();
 
 const router = useRouter();
 const { t } = useI18n();
+const toast = useToast();
 const tab = ref<"pinned" | "recent">("pinned");
 
 const pinned = computed(() => pinnedView(props.sites, props.groups));
@@ -55,6 +58,20 @@ async function toggleStar(site: SiteEntry): Promise<void> {
       setSiteFavourite(site.name, site.favourite !== true),
     );
     emit("changed");
+  } finally {
+    toggling.value = null;
+  }
+}
+
+async function changePhp(site: SiteEntry, version: string): Promise<void> {
+  if (toggling.value) return;
+  toggling.value = site.name;
+  try {
+    await setPhp(site.name, version);
+    toast.success(t("sites.view.phpSelected", { version, site: site.name }));
+    emit("changed");
+  } catch (e) {
+    toast.error(t("sites.view.phpFailed"), (e as IpcError).message);
   } finally {
     toggling.value = null;
   }
@@ -126,6 +143,7 @@ function edit(site: SiteEntry): void {
                 :shared="shared.has(s.name)"
                 :busy="toggling !== null"
                 @toggle-star="toggleStar(s)"
+                @change-php="(v) => changePhp(s, v)"
                 @edit="edit(s)"
               />
             </li>
@@ -140,6 +158,7 @@ function edit(site: SiteEntry): void {
               :shared="shared.has(s.name)"
               :busy="toggling !== null"
               @toggle-star="toggleStar(s)"
+              @change-php="(v) => changePhp(s, v)"
               @edit="edit(s)"
             />
           </li>
@@ -164,6 +183,7 @@ function edit(site: SiteEntry): void {
             :shared="shared.has(s.name)"
             :busy="toggling !== null"
             @toggle-star="toggleStar(s)"
+            @change-php="(v) => changePhp(s, v)"
             @edit="edit(s)"
           />
         </li>

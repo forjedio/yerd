@@ -13,6 +13,7 @@ import {
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
+import PhpVersionMenu from "@/components/sites/PhpVersionMenu.vue";
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { SiteEntry } from "@/ipc/types";
@@ -47,6 +48,8 @@ const props = defineProps<{
   selected: string | null;
   tld: string;
   defaultPhp: string;
+  /** Installed PHP versions, offered by each row's PHP pill. */
+  phpVersions: string[];
   home: string | null;
   /** Each site's effective Node version, by site name (table only). */
   nodeVersions: Record<string, string>;
@@ -69,6 +72,7 @@ const emit = defineEmits<{
   revealDir: [dir: string];
   unparkDir: [dir: string];
   toggleFavourite: [name: string];
+  changePhp: [name: string, version: string];
 }>();
 
 const { t } = useI18n();
@@ -195,6 +199,13 @@ const hints = computed(() => [
 ]);
 
 const TABLE_COLS = "grid grid-cols-[minmax(0,1fr)_64px_64px_120px_88px_20px] items-center gap-x-3";
+
+function phpPillClass(site: SiteEntry): string {
+  return cn(
+    "flex h-5 w-9 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium",
+    props.defaultPhp && site.php !== props.defaultPhp ? "text-warning" : "text-muted-foreground",
+  );
+}
 
 function groupIndex(name: string): number {
   return props.groupOrder.indexOf(name);
@@ -374,18 +385,18 @@ function groupIndex(name: string): number {
               </span>
               <Lock v-if="s.secure" class="size-3.5 shrink-0 text-success" aria-label="HTTPS" />
               <Spinner v-if="busy(s.name)" class="size-3.5" />
-              <span
+              <PhpVersionMenu
                 v-if="!isAppSite(s)"
-                :class="
-                  cn(
-                    'flex h-5 w-9 shrink-0 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium',
-                    defaultPhp && s.php !== defaultPhp ? 'text-warning' : 'text-muted-foreground',
-                  )
-                "
                 data-testid="row-php"
-              >
-                {{ s.php }}
-              </span>
+                :site="s.name"
+                :php="s.php"
+                :versions="phpVersions"
+                :default-php="defaultPhp"
+                :disabled="busy(s.name)"
+                in-list
+                :class="cn(phpPillClass(s), 'shrink-0')"
+                @select="(v) => emit('changePhp', s.name, v)"
+              />
             </div>
 
             <div
@@ -434,18 +445,18 @@ function groupIndex(name: string): number {
                 </div>
               </div>
               <span class="flex items-center gap-1.5">
-                <span
+                <PhpVersionMenu
                   v-if="!isAppSite(s)"
-                  :class="
-                    cn(
-                      'flex h-5 w-9 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium',
-                      defaultPhp && s.php !== defaultPhp ? 'text-warning' : 'text-muted-foreground',
-                    )
-                  "
                   data-testid="row-php"
-                >
-                  {{ s.php }}
-                </span>
+                  :site="s.name"
+                  :php="s.php"
+                  :versions="phpVersions"
+                  :default-php="defaultPhp"
+                  :disabled="busy(s.name)"
+                  in-list
+                  :class="phpPillClass(s)"
+                  @select="(v) => emit('changePhp', s.name, v)"
+                />
                 <Spinner v-if="busy(s.name)" class="size-3.5" />
               </span>
               <span class="font-mono text-xs text-muted-foreground" data-testid="row-node">

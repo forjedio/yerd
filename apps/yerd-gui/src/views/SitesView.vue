@@ -251,6 +251,13 @@ function toggleFavouriteByName(name: string): void {
   if (site) void toggleFavourite(site);
 }
 
+/** A row's PHP pill. Ignored while another row edit is in flight, since `rowBusy` tracks one row. */
+function changePhpByName(name: string, version: string): void {
+  if (rowBusy.value) return;
+  const site = siteByName(name);
+  if (site) void changeSitePhp(site, version);
+}
+
 // ── list keyboard actions ──
 async function openSite(name: string): Promise<void> {
   const site = siteByName(name);
@@ -1022,6 +1029,7 @@ const inspectorProps = computed(() => {
               :selected="selectedName"
               :tld="tld"
               :default-php="defaultPhp"
+              :php-versions="phpVersionList"
               :home="home"
               :node-versions="nodeVersions"
               :filtering="filtering"
@@ -1039,6 +1047,7 @@ const inspectorProps = computed(() => {
               @reveal-dir="revealDir"
               @unpark-dir="openUnpark"
               @toggle-favourite="toggleFavouriteByName"
+              @change-php="changePhpByName"
             />
           </div>
 

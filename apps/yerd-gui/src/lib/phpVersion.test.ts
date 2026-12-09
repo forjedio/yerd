@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { comparePhpVersions, isLegacyVersion, phpVersionInRange } from "./phpVersion";
+import { comparePhpVersions, isLegacyVersion, phpVersionInRange, sitePhpChoices } from "./phpVersion";
+
+describe("sitePhpChoices", () => {
+  it.each([
+    ["8.3", ["8.4", "8.3", "8.2"], ["8.2", "8.3", "8.4"]],
+    ["8.1", ["8.4", "8.3"], ["8.1", "8.3", "8.4"]],
+    ["8.4", [], ["8.4"]],
+    ["8.3", ["8.10", "8.9"], ["8.3", "8.9", "8.10"]],
+  ] as const)("sitePhpChoices(%s, %j) === %j", (current, installed, expected) => {
+    expect(sitePhpChoices(current, [...installed])).toEqual(expected);
+  });
+});
 
 describe("comparePhpVersions", () => {
   it.each([

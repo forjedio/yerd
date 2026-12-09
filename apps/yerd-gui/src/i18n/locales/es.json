@@ -731,7 +731,9 @@
       "notSecured": "No protegido",
       "editSite": "Editar {host}",
       "editInSites": "Editar en Sitios",
-      "openSite": "Abrir {host}"
+      "openSite": "Abrir {host}",
+      "openWpAdmin": "Abrir WP Admin",
+      "openWpAdminFor": "Abrir WP Admin de {host}"
     },
     "services": {
       "startFailed": "No se pudo iniciar {name}",
@@ -965,6 +967,11 @@
     "saveChanges": "Guardar cambios"
   },
   "sites": {
+    "phpMenu": {
+      "label": "PHP {version} para {site}. Cambiar la versión de PHP",
+      "title": "Cambiar la versión de PHP",
+      "default": "predeterminada"
+    },
     "view": {
       "openSiteFailed": "No se pudo abrir el sitio",
       "openTerminalFailed": "No se pudo abrir la terminal",

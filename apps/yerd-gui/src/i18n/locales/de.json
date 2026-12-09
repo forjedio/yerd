@@ -731,7 +731,9 @@
       "notSecured": "Nicht gesichert",
       "editSite": "{host} bearbeiten",
       "editInSites": "In Sites bearbeiten",
-      "openSite": "{host} öffnen"
+      "openSite": "{host} öffnen",
+      "openWpAdmin": "WP Admin öffnen",
+      "openWpAdminFor": "WP Admin für {host} öffnen"
     },
     "services": {
       "startFailed": "{name} konnte nicht gestartet werden",
@@ -965,6 +967,11 @@
     "saveChanges": "Speichern"
   },
   "sites": {
+    "phpMenu": {
+      "label": "PHP {version} für {site}. PHP-Version ändern",
+      "title": "PHP-Version ändern",
+      "default": "Standard"
+    },
     "view": {
       "openSiteFailed": "Site konnte nicht geöffnet werden",
       "openTerminalFailed": "Terminal konnte nicht geöffnet werden",

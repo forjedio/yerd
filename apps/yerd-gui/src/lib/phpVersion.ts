@@ -11,6 +11,14 @@ export function comparePhpVersions(a: PhpVersion, b: PhpVersion): number {
   return aMajor !== bMajor ? aMajor - bMajor : aMinor - bMinor;
 }
 
+/**
+ * The PHP versions a site can switch to, ascending: every installed version
+ * plus the site's own, which stays listed even after it has been uninstalled.
+ */
+export function sitePhpChoices(current: PhpVersion, installed: PhpVersion[]): PhpVersion[] {
+  return Array.from(new Set([current, ...installed])).sort(comparePhpVersions);
+}
+
 /** Whether `php` falls within `[minPhp, maxPhp]`, inclusive on both ends. */
 export function phpVersionInRange(php: PhpVersion, minPhp: PhpVersion, maxPhp: PhpVersion): boolean {
   return comparePhpVersions(php, minPhp) >= 0 && comparePhpVersions(php, maxPhp) <= 0;

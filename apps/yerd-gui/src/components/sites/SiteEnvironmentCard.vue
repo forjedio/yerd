@@ -9,7 +9,7 @@ import Switch from "@/components/ui/Switch.vue";
 import { useToast } from "@/composables/useToast";
 import { IpcError, wordpressAdminUsers } from "@/ipc/client";
 import type { SiteEntry, StatusReport } from "@/ipc/types";
-import { comparePhpVersions } from "@/lib/phpVersion";
+import { sitePhpChoices } from "@/lib/phpVersion";
 import { frameworkDetail, frameworkLabel, httpsDetail, isAppSite, sourceDetail } from "@/lib/sites";
 
 /**
@@ -42,9 +42,7 @@ const toast = useToast();
 const SEGMENTED_MAX = 6;
 
 const phpOptions = computed(() =>
-  Array.from(new Set([props.site.php, ...props.phpVersions]))
-    .sort(comparePhpVersions)
-    .map((version) => ({ value: version, label: version })),
+  sitePhpChoices(props.site.php, props.phpVersions).map((version) => ({ value: version, label: version })),
 );
 
 const phpSelectOptions = computed(() =>
