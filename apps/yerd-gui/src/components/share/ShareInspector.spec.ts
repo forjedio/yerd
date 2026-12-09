@@ -1,5 +1,10 @@
-import { mount, type VueWrapper } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
 
 import ShareInspector from "./ShareInspector.vue";
 import type { CloudflaredStatus, Site, TunnelProviderStatus } from "@/ipc/types";
@@ -110,6 +115,20 @@ describe("ShareInspector", () => {
     expect(w.emitted("stop")).toEqual([["cloudflare"]]);
   });
 
+  it("toggles a QR code for the public URL, hidden again for another share", async () => {
+    invokeMock.mockReset().mockResolvedValue("<svg data-qr></svg>");
+    const w = mountInspector();
+    expect(w.find('[data-testid="share-qr"]').exists()).toBe(false);
+
+    await action(w, "qr").trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="share-qr"] svg[data-qr]').exists()).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith("qr_svg", { text: "https://fuzzy.trycloudflare.com" });
+
+    await w.setProps({ item: ngrokItem() });
+    expect(w.find('[data-testid="share-qr"]').exists()).toBe(false);
+  });
+
   it("shows an ngrok share's provider, status, siblings and note", async () => {
     const w = mountInspector({
       item: ngrokItem(),
@@ -152,11 +171,12 @@ describe("ShareInspector", () => {
     expect(w.get('[data-testid="share-subtitle"]').text()).toContain("over HTTP ·");
   });
 
-  it("waits for a quick link's URL with Copy and Open disabled", () => {
+  it("waits for a quick link's URL with Copy, Open and the QR code disabled", () => {
     const w = mountInspector({ item: quickItem({ url: null, host: null, state: "connecting" }) });
     expect(w.get('[data-testid="share-url"]').text()).toContain("Waiting for the public URL");
     expect(action(w, "copy").attributes("disabled")).toBeDefined();
     expect(action(w, "open").attributes("disabled")).toBeDefined();
+    expect(action(w, "qr").attributes("disabled")).toBeDefined();
   });
 
   it("shows a live domain share without Restart or the quick-link note", async () => {

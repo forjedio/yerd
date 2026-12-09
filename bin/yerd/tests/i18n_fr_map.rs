@@ -24,6 +24,7 @@ fn linked_site() -> SiteEntry {
         favourite: false,
         framework: None,
         added_at: None,
+        lan_port: None,
     }
 }
 

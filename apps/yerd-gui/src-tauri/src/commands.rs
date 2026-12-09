@@ -778,6 +778,53 @@ pub async fn restart_daemon() -> Result<Response, GuiError> {
     finish(exchange(&Request::RestartDaemon).await?)
 }
 
+// ── LAN ──────────────────────────────────────────────────────────────────────
+
+/// Persist LAN mode. The daemon applies it on its next start, so the caller
+/// restarts it afterwards.
+#[tauri::command]
+pub async fn set_lan_enabled(enabled: bool) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SetLanEnabled { enabled }).await?)
+}
+
+/// Mint a one-time remote-setup code for another device on the LAN.
+#[tauri::command]
+pub async fn mint_remote_setup_code() -> Result<Response, GuiError> {
+    finish(exchange(&Request::MintRemoteSetupCode).await?)
+}
+
+/// The sites open on the LAN, with their ports, URLs and warnings.
+#[tauri::command]
+pub async fn list_lan_sites() -> Result<Response, GuiError> {
+    finish(exchange(&Request::ListLanSites).await?)
+}
+
+/// Open a site on its own LAN port, or close it.
+#[tauri::command]
+pub async fn set_site_lan(site: String, open: bool) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SetSiteLan { site, open }).await?)
+}
+
+/// An SVG QR code for `text` (a LAN or share URL), so the webview needs no QR
+/// library of its own.
+#[tauri::command]
+pub fn qr_svg(text: String) -> Result<String, GuiError> {
+    qr_svg_of(&text)
+}
+
+fn qr_svg_of(text: &str) -> Result<String, GuiError> {
+    use qrcode::render::svg;
+    let code = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::M)
+        .map_err(|e| GuiError::internal(e.to_string()))?;
+    Ok(code
+        .render::<svg::Color<'_>>()
+        .min_dimensions(160, 160)
+        .dark_color(svg::Color("#000000"))
+        .light_color(svg::Color("#ffffff"))
+        .quiet_zone(true)
+        .build())
+}
+
 // ── services (databases / caches) ────────────────────────────────────────────
 
 #[tauri::command]
@@ -2053,6 +2100,14 @@ mod tests {
 
     use yerd_platform::{FakeIdeLauncher, FakeSystemOpener, LaunchTarget};
 
+    #[test]
+    fn qr_svg_renders_an_svg_document() {
+        let svg = qr_svg_of("http://192.168.1.4:7400").unwrap();
+        assert!(svg.contains("<svg"), "{svg}");
+        assert!(svg.contains("#000000"));
+        assert!(svg.contains("#ffffff"));
+    }
+
     fn detected(id: &'static str, display_name: &'static str) -> DetectedIde {
         DetectedIde {
             id,
@@ -2074,6 +2129,7 @@ mod tests {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         }
     }
 

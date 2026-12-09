@@ -141,6 +141,10 @@ struct WireSer<'a> {
     // `None` (skipped) when empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     laravel_go: Option<LaravelRustSectionSer<'a>>,
+    // v41: optional `[lan_ports]` table, emitted after `[laravel_go]`.
+    // `None` (skipped) when empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lan_ports: Option<LaravelRustSectionSer<'a>>,
 }
 
 #[derive(Serialize)]
@@ -841,6 +845,10 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
             linked: &c.laravel_go.linked,
             parked: &c.laravel_go.parked,
         }),
+        lan_ports: (!c.lan_ports.is_empty()).then_some(LaravelRustSectionSer {
+            linked: &c.lan_ports.linked,
+            parked: &c.lan_ports.parked,
+        }),
     };
     toml::to_string_pretty(&w).map_err(Into::into)
 }
@@ -981,8 +989,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 40\n"),
-            "expected `version = 40` first line; got: {s}"
+            s.starts_with("version = 41\n"),
+            "expected `version = 41` first line; got: {s}"
         );
     }
 

@@ -327,6 +327,8 @@ pub struct DaemonState {
     /// anchor `yerd remote-setup` prints for the operator to verify on the device
     /// before running the script. `None` until the endpoint binds this boot.
     pub lan_setup_script_sha256: Mutex<Option<String>>,
+    /// The per-site LAN listeners (`yerd lan open`), see [`crate::lan_sites`].
+    pub lan_listeners: crate::lan_sites::LanListeners,
 }
 
 impl DaemonState {

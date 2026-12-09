@@ -52,6 +52,7 @@
     "mail": "Mail",
     "insights": "Insights",
     "share": "Share",
+    "lan": "LAN",
     "doctor": "Doctor",
     "settings": "Settings"
   },
@@ -289,6 +290,8 @@
     }
   },
   "ui": {
+    "qrCode": "QR code for {text}",
+    "qrFailed": "Couldn't draw the QR code",
     "asyncState": {
       "failed": "Couldn't load this",
       "tryAgain": "Try again"
@@ -1149,6 +1152,9 @@
       "routing": "Routing rules…",
       "applyProject": "Apply .yerd.toml",
       "exportProject": "Export to .yerd.toml",
+      "openOnLan": "Open on LAN…",
+      "lanTitle": "{site} on the LAN",
+      "lanHint": "The site keeps this port until you stop serving it. Other sites stay private.",
       "editor": "Editor",
       "unpark": "Unpark {folder}…",
       "remove": "Remove site…",
@@ -1849,7 +1855,9 @@
       "alsoShareThrough": "Also share through {provider}",
       "needsSetUp": "needs set up",
       "quickNote": "Quick links are for development. The URL changes whenever the tunnel restarts, traffic is capped at 200 concurrent requests, and server-sent events aren't supported. For a stable address, expose the site on your own domain instead.",
-      "ngrokNote": "ngrok's free plan shows a one-time warning page to browsers; webhooks and API clients aren't affected."
+      "ngrokNote": "ngrok's free plan shows a one-time warning page to browsers; webhooks and API clients aren't affected.",
+      "qr": "Show QR code",
+      "qrHint": "Scan this with a phone to open the share."
     },
     "dialog": {
       "title": "Share a site",
@@ -2827,6 +2835,42 @@
       "clearedFor": "Saved preference cleared for: {names} - they will use their project file or the global default.",
       "onlyRelease": "This is your only Node release, so {node}, {npm} and {npx} will leave your PATH."
     }
+  },
+  "lan": {
+    "mode": "LAN mode",
+    "modeHint": "Serve your sites to phones and other computers on this network. Changing it restarts the daemon.",
+    "turnedOn": "LAN mode is on",
+    "turnedOff": "LAN mode is off",
+    "toggleFailed": "Couldn't change LAN mode",
+    "restartTimeout": "The daemon didn't come back in time. Check it on the Overview page.",
+    "address": "LAN address",
+    "addressUnknown": "Not found. Is this computer on a network?",
+    "setupListener": "Remote setup",
+    "listening": "Listening",
+    "notBound": "Not listening. Is its port in use?",
+    "firewallMac": "If another device can't connect, allow Yerd in the macOS firewall. To reach .test names on ports 80 and 443, run the LAN fix on the Doctor page.",
+    "firewallLinux": "If another device can't connect, open ports 80, 443, 1053 and 7400-7599 to your network in the firewall.",
+    "setupTitle": "Set up another computer",
+    "setupHint": "Make another computer trust Yerd's certificate and resolve .test names. Create a one-time code, then run the command in a terminal on that computer.",
+    "createCode": "Create setup code",
+    "codeFailed": "Couldn't create a setup code",
+    "codeExpires": "The code expires in {minutes} min.",
+    "copiedCommand": "Copied the setup command",
+    "sitesTitle": "Sites on the LAN",
+    "sitesHint": "Each site gets its own port, so a phone can open it without .test names.",
+    "pickSite": "Choose a site",
+    "openSite": "Open on LAN",
+    "noSites": "No site is open on the LAN yet",
+    "loadFailed": "Couldn't load the LAN sites",
+    "openFailed": "Couldn't open {site} on the LAN",
+    "closeFailed": "Couldn't stop serving {site} on the LAN",
+    "closed": "{site} is no longer on the LAN",
+    "stop": "Stop serving",
+    "waiting": "Port {port}. It's served once LAN mode is on.",
+    "unbound": "Port {port} couldn't be opened. Free it, then open the site again.",
+    "scanHint": "Scan with a phone on the same network.",
+    "warnEnvUrl": "{key} in .env points at a .test host, so links and assets built from it won't load on the device.",
+    "warnVite": "This site uses Vite. Its dev server stays on this computer, so live reload won't reach the device. Run npm run build to serve built assets."
   },
   "services": {
     "addService": "Add service",

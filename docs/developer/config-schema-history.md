@@ -28,7 +28,25 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v40 (current)
+### v41 (current)
+
+**Added:** the optional `[lan_ports]` table: the saved port of each site [open on the LAN](../reference/cli/lan#opening-a-site-on-its-own-port). Linked sites are keyed by name under `[lan_ports.linked]` and parked sites by document root under `[lan_ports.parked]`, the same split `[laravel_rust]` uses. The table is omitted while no site is open. Ports come from `7400-7599`; validation rejects a port below 1024, a port used twice, a port another setting claims (web, fallback, DNS, `lan_setup_port`, Laravel Rust or Laravel Go) and a linked name with no `[[linked]]` entry.
+
+```toml
+version = 41
+
+[lan_ports.linked]
+shop = 7400
+
+[lan_ports.parked]
+"/Users/me/Sites/blog" = 7401
+```
+
+**Migration from v40:** bare version bump - the table reads as empty when absent.
+
+**To downgrade to v40:** stop the daemon, delete the `[lan_ports.linked]` and `[lan_ports.parked]` tables with their entries, and change `version = 41` to `version = 40` (a v40 daemon rejects the unknown table under `deny_unknown_fields`). The sites stop being served on their own ports; LAN mode itself (`lan_enabled`) is unchanged.
+
+### v40
 
 **Added:** the optional top-level `db_snapshot_keep` scalar: how many unnamed [database snapshots](../reference/cli/db) to keep per database (pruning runs after each new snapshot; named snapshots are never pruned). It is omitted until set with `yerd db snapshot keep <count>` or from the desktop app, and absent means the default of 10. Validation rejects `0`.
 

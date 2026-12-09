@@ -583,6 +583,7 @@ fn plain(site: Site) -> yerd_ipc::SiteEntry {
         favourite: false,
         framework: None,
         added_at: None,
+        lan_port: None,
     }
 }
 
@@ -643,6 +644,7 @@ fn response_sites_wordpress_byte_shape() {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -667,6 +669,7 @@ fn response_sites_customized_domains_byte_shape() {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -693,6 +696,7 @@ fn response_sites_wp_auto_login_byte_shape() {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3215,6 +3219,85 @@ fn request_set_language_byte_shape() {
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(s, r#"{"type":"set_language","language":"fr"}"#);
     assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_set_site_lan_byte_shape() {
+    let r = Request::SetSiteLan {
+        site: "shop".into(),
+        open: true,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"set_site_lan","site":"shop","open":true}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_list_lan_sites_byte_shape() {
+    let s = serde_json::to_string(&Request::ListLanSites).unwrap();
+    assert_eq!(s, r#"{"type":"list_lan_sites"}"#);
+    assert_eq!(
+        serde_json::from_str::<Request>(&s).unwrap(),
+        Request::ListLanSites
+    );
+}
+
+#[test]
+fn response_lan_site_byte_shape() {
+    let r = Response::LanSite {
+        site: yerd_ipc::LanSite {
+            site: "shop".into(),
+            port: 7400,
+            url: Some("http://192.168.1.42:7400".into()),
+            listening: true,
+            warnings: vec![
+                yerd_ipc::LanWarning::LocalEnvUrl {
+                    key: "APP_URL".into(),
+                },
+                yerd_ipc::LanWarning::Vite,
+            ],
+        },
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"lan_site","site":{"site":"shop","port":7400,"url":"http://192.168.1.42:7400","listening":true,"warnings":[{"kind":"local_env_url","key":"APP_URL"},{"kind":"vite"}]}}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_lan_sites_omits_empty_url_and_warnings() {
+    let r = Response::LanSites {
+        active: false,
+        sites: vec![yerd_ipc::LanSite {
+            site: "shop".into(),
+            port: 7400,
+            url: None,
+            listening: false,
+            warnings: vec![],
+        }],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"lan_sites","active":false,"sites":[{"site":"shop","port":7400,"listening":false}]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn site_entry_lan_port_is_omitted_when_none() {
+    let mut entry = plain(Site::parked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap());
+    let s = serde_json::to_string(&entry).unwrap();
+    assert!(!s.contains("lan_port"), "{s}");
+    entry.lan_port = Some(7400);
+    let s = serde_json::to_string(&entry).unwrap();
+    assert!(s.ends_with(r#","lan_port":7400}"#), "{s}");
+    assert_eq!(
+        serde_json::from_str::<yerd_ipc::SiteEntry>(&s).unwrap(),
+        entry
+    );
 }
 
 #[test]

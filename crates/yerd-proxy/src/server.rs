@@ -1,5 +1,10 @@
-//! `ProxyServer::serve` - accept loops + per-connection hyper service - and
-//! `ProxyServer::serve_tunnel`, the loopback-only tunnel origin listener.
+//! `ProxyServer::serve` - accept loops + per-connection hyper service -
+//! `ProxyServer::serve_tunnel`, the loopback-only tunnel origin listener, and
+//! `ProxyServer::serve_lan_site` (in [`lan`]), one site on its own LAN port.
+
+mod lan;
+
+pub use lan::LanSiteBinding;
 
 use std::collections::HashMap;
 use std::future::Future;

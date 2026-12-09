@@ -28,6 +28,7 @@ pub mod insights;
 pub mod ipc_server;
 pub mod jobs;
 pub mod lan_setup;
+pub mod lan_sites;
 pub mod laravel_app;
 pub mod laravel_detect;
 pub mod mail_site;
@@ -269,6 +270,7 @@ async fn run_until_shutdown(
         None
     };
 
+    let lan_wp_prepend = daemon.tunnel_wp_prepend.clone();
     let tunnel_handle = spawn_tunnel_listener(
         daemon.tunnel_listener,
         daemon.tunnel_wp_prepend,
@@ -278,6 +280,20 @@ async fn run_until_shutdown(
     crate::tunnel::orphans::reap(&daemon.state.dirs).await;
     crate::tools::cloudflared::migrate_cloudflared_now(&daemon.state.dirs).await;
     crate::tunnel::rebuild_routes(&daemon.state).await;
+    match build_proxy_client_tls() {
+        Ok(client_tls) => {
+            crate::lan_sites::install(
+                &daemon.state,
+                client_tls,
+                lan_wp_prepend,
+                shutdown_rx.clone(),
+            )
+            .await;
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "LAN site listeners disabled: client TLS setup failed");
+        }
+    }
 
     let redirect_probe_handle =
         spawn_redirect_probe(proxy_handle.is_some(), &daemon.state, shutdown_rx.clone());

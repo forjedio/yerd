@@ -48,6 +48,9 @@ pub enum MutateError {
     /// per-site overrides, or the global site-process defaults).
     #[error("{0}")]
     InvalidSetting(String),
+    /// No port is free for the change, such as every LAN port being taken.
+    #[error("{0}")]
+    NoFreePort(String),
 }
 
 /// A successfully applied mutation, carrying a one-line summary for the daemon
@@ -249,6 +252,9 @@ fn apply_link(
     if let Some(port) = cfg.laravel_go.parked.remove(&docroot_key) {
         cfg.laravel_go.linked.insert(name_lc.clone(), port);
     }
+    if let Some(port) = cfg.lan_ports.parked.remove(&docroot_key) {
+        cfg.lan_ports.linked.insert(name_lc.clone(), port);
+    }
     if let Some(at) = cfg.added.parked.get(&docroot_key).copied() {
         cfg.added.linked.insert(name_lc.clone(), at);
     }
@@ -281,6 +287,7 @@ fn apply_unpark(cfg: &mut Config, path: &str) -> Applied {
     cfg.site_processes.parked.retain(|docroot, _| keep(docroot));
     cfg.laravel_rust.parked.retain(|docroot, _| keep(docroot));
     cfg.laravel_go.parked.retain(|docroot, _| keep(docroot));
+    cfg.lan_ports.parked.retain(|docroot, _| keep(docroot));
     cfg.response_headers
         .parked
         .retain(|docroot, _| keep(docroot));
@@ -365,6 +372,14 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
     if let Some(port) = cfg.laravel_go.linked.remove(&name_lc) {
         if reparks {
             cfg.laravel_go
+                .parked
+                .entry(docroot_key.clone())
+                .or_insert(port);
+        }
+    }
+    if let Some(port) = cfg.lan_ports.linked.remove(&name_lc) {
+        if reparks {
+            cfg.lan_ports
                 .parked
                 .entry(docroot_key.clone())
                 .or_insert(port);
@@ -2110,7 +2125,87 @@ pub fn error_code(e: &MutateError) -> ErrorCode {
         MutateError::AlreadyExists(_) => ErrorCode::AlreadyExists,
         MutateError::Invalid(_) => ErrorCode::InvalidPath,
         MutateError::InvalidSetting(_) => ErrorCode::InvalidSetting,
+        MutateError::NoFreePort(_) => ErrorCode::PortInUse,
     }
+}
+
+/// The routed site `site` names: a site name or one of its hosts (`app.test`),
+/// in any case.
+pub(crate) fn routed_site_name(router: &SiteRouter, site: &str) -> Option<String> {
+    let lc = site.to_ascii_lowercase();
+    router
+        .get(&lc)
+        .or_else(|| router.resolve(&lc))
+        .map(|s| s.name().to_owned())
+}
+
+/// Open the routed site `site` on the LAN, or close it. Opening keeps the
+/// site's port when it already has one and otherwise takes the first port of
+/// [`yerd_core::lan::PORT_RANGE`] that no other Yerd setting claims and
+/// `is_free` reports unused. Closing a site that isn't open is a no-op.
+pub(crate) fn apply_set_site_lan(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    site: &str,
+    open: bool,
+    is_free: impl Fn(u16) -> bool,
+) -> Result<Applied, MutateError> {
+    let lang = cfg.language.unwrap_or_default();
+    let Some(name_lc) = routed_site_name(router, site) else {
+        return Err(not_found_site(cfg, &site.to_ascii_lowercase()));
+    };
+    let Some((linked, key)) = site_rule_key(router, &name_lc) else {
+        return Err(not_found_site(cfg, &name_lc));
+    };
+    if !open {
+        let section = &mut cfg.lan_ports;
+        let map = if linked {
+            &mut section.linked
+        } else {
+            &mut section.parked
+        };
+        map.remove(&key);
+        return Ok(Applied {
+            summary: tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-lan-closed",
+                name = name_lc
+            ),
+        });
+    }
+    let existing = if linked {
+        cfg.lan_ports.linked.get(&key)
+    } else {
+        cfg.lan_ports.parked.get(&key)
+    };
+    if let Some(port) = existing {
+        return Ok(Applied {
+            summary: tr!(
+                yerd_core::Language::En,
+                "daemon-mutate-lan-opened",
+                name = name_lc,
+                port = port.to_string()
+            ),
+        });
+    }
+    let mut taken = crate::services::reserved_ports(cfg);
+    taken.insert(cfg.lan_setup_port);
+    let port = yerd_core::lan::allocate_port(&taken, is_free)
+        .ok_or_else(|| MutateError::NoFreePort(tr!(lang, "daemon-mutate-lan-no-free-port")))?;
+    let map = if linked {
+        &mut cfg.lan_ports.linked
+    } else {
+        &mut cfg.lan_ports.parked
+    };
+    map.insert(key, port);
+    Ok(Applied {
+        summary: tr!(
+            yerd_core::Language::En,
+            "daemon-mutate-lan-opened",
+            name = name_lc,
+            port = port.to_string()
+        ),
+    })
 }
 
 #[cfg(test)]
@@ -3279,6 +3374,128 @@ mod tests {
         .unwrap();
         assert_eq!(cfg.laravel_rust.parked.len(), 1);
         assert_eq!(cfg.laravel_rust.parked.get("/elsewhere/x"), Some(&8106));
+    }
+
+    #[test]
+    fn set_site_lan_opens_closes_and_keeps_the_port() {
+        let mut cfg = Config::default();
+        let r = router_with_parked("shop", "/srv/shop");
+        let busy = |p: u16| p != 7400;
+
+        apply_set_site_lan(&mut cfg, &r, "Shop", true, busy).unwrap();
+        assert_eq!(cfg.lan_ports.parked.get("/srv/shop"), Some(&7401));
+
+        apply_set_site_lan(&mut cfg, &r, "shop", true, |_| false).unwrap();
+        assert_eq!(
+            cfg.lan_ports.parked.get("/srv/shop"),
+            Some(&7401),
+            "an open site keeps its port without probing"
+        );
+
+        apply_set_site_lan(&mut cfg, &r, "shop", false, |_| true).unwrap();
+        assert!(cfg.lan_ports.is_empty());
+        apply_set_site_lan(&mut cfg, &r, "shop", false, |_| true).unwrap();
+        assert!(cfg.lan_ports.is_empty(), "closing twice is a no-op");
+    }
+
+    #[test]
+    fn set_site_lan_skips_ports_other_settings_claim() {
+        let mut cfg = Config::default();
+        cfg.lan_setup_port = 7400;
+        cfg.mail.port = 7401;
+        cfg.lan_ports.parked.insert("/srv/other".to_string(), 7402);
+        let mut r = router_with_parked("shop", "/srv/shop");
+        r.insert(Site::linked("api", "/srv/api", v(8, 3)).unwrap())
+            .unwrap();
+        apply_set_site_lan(&mut cfg, &r, "api", true, |_| true).unwrap();
+        assert_eq!(cfg.lan_ports.linked.get("api"), Some(&7403));
+    }
+
+    #[test]
+    fn set_site_lan_rejects_unknown_sites_and_a_full_range() {
+        let mut cfg = Config::default();
+        let r = router_with_parked("shop", "/srv/shop");
+        assert!(matches!(
+            apply_set_site_lan(&mut cfg, &r, "ghost", true, |_| true),
+            Err(MutateError::NotFound(_))
+        ));
+        let err = apply_set_site_lan(&mut cfg, &r, "shop", true, |_| false).unwrap_err();
+        assert!(matches!(err, MutateError::NoFreePort(_)));
+        assert_eq!(error_code(&err), ErrorCode::PortInUse);
+        assert!(cfg.lan_ports.is_empty());
+    }
+
+    #[test]
+    fn link_unlink_and_unpark_migrate_lan_ports() {
+        let mut cfg = Config::default();
+        cfg.parked.paths.insert("/srv".to_string());
+        cfg.lan_ports.parked.insert("/srv/app".to_string(), 7400);
+
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Link {
+                name: "app".into(),
+                path: PathBuf::from("/ignored"),
+            },
+            Some(PathBuf::from("/srv/app")),
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.lan_ports.parked.is_empty());
+        assert_eq!(cfg.lan_ports.linked.get("app"), Some(&7400));
+
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("app", "/srv/app", v(8, 3)).unwrap())
+            .unwrap();
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink { name: "app".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.lan_ports.linked.is_empty());
+        assert_eq!(cfg.lan_ports.parked.get("/srv/app"), Some(&7400));
+
+        cfg.lan_ports
+            .parked
+            .insert("/elsewhere/x".to_string(), 7401);
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::Unpark {
+                path: "/srv".into(),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert_eq!(cfg.lan_ports.parked.len(), 1);
+        assert_eq!(cfg.lan_ports.parked.get("/elsewhere/x"), Some(&7401));
+    }
+
+    #[test]
+    fn unlink_outside_a_parked_root_drops_the_lan_port() {
+        let mut cfg = Config::default();
+        let mut router = empty_router();
+        router
+            .insert(Site::linked("app", "/elsewhere/app", v(8, 3)).unwrap())
+            .unwrap();
+        cfg.linked
+            .push(Site::linked("app", "/elsewhere/app", v(8, 3)).unwrap());
+        cfg.lan_ports.linked.insert("app".to_string(), 7400);
+        apply(
+            &mut cfg,
+            &router,
+            &Request::Unlink { name: "app".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.lan_ports.is_empty());
     }
 
     #[test]

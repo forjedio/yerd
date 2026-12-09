@@ -558,15 +558,28 @@ pub enum OutboundProxyAction {
 }
 
 /// `yerd lan <action>`.
-#[derive(clap::Subcommand, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(clap::Subcommand, Debug, Clone, PartialEq, Eq)]
 pub enum LanAction {
     /// Turn LAN exposure on (persists + restarts the daemon to re-bind).
     Enable,
     /// Turn LAN exposure off (persists + restarts the daemon to re-bind).
     Disable,
-    /// Show LAN exposure state: configured vs effective, the LAN IP, and the
-    /// next privileged step if any.
+    /// Show LAN exposure state: configured vs effective, the LAN IP, the
+    /// sites open on the LAN with a QR code each, and the next privileged step
+    /// if any.
     Status,
+    /// Serve a site on its own LAN port at `http://<lan-ip>:<port>`, so a
+    /// phone can open it without resolving `.test`. Prints the URL and a QR
+    /// code. The port is saved and kept.
+    Open {
+        /// Site name (for example `app` or `app.test`).
+        site: String,
+    },
+    /// Stop serving a site on its LAN port and forget the port.
+    Close {
+        /// Site name (for example `app` or `app.test`).
+        site: String,
+    },
 }
 
 /// A language `yerd language` can switch to.
@@ -1181,7 +1194,12 @@ pub enum TunnelAction {
         provider: Option<TunnelProviderArg>,
     },
     /// Show live tunnels and `cloudflared` install status.
-    Status,
+    Status {
+        /// Also print a QR code for each share's public URL, to open it on a
+        /// phone.
+        #[arg(long)]
+        qr: bool,
+    },
     /// Log in to a Cloudflare account (opens a browser) for Named Tunnels.
     Login,
     /// Create a named tunnel on the logged-in account.

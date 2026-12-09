@@ -1,0 +1,196 @@
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { computed, ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.fn();
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+
+const hostPlatform = ref("macos");
+vi.mock("@/composables/usePlatform", () => ({
+  loadPlatform: () => Promise.resolve(),
+  usePlatform: () => ({
+    platform: hostPlatform,
+    isMac: computed(() => hostPlatform.value === "macos"),
+    isLinux: computed(() => hostPlatform.value === "linux"),
+  }),
+}));
+
+import LanView from "./LanView.vue";
+import { useDaemon } from "@/composables/useDaemon";
+import { resetResourceCache } from "@/composables/useResource";
+import type { LanSite, StatusReport } from "@/ipc/types";
+
+const SERVING: LanSite = { site: "shop", port: 7400, url: "http://10.0.0.2:7400", listening: true };
+
+let lanEnabled = false;
+let bootId = 1;
+let lanSites: LanSite[] = [];
+
+function report(): StatusReport {
+  return {
+    tld: "test",
+    boot_id: bootId,
+    uptime_secs: 10,
+    lan_enabled: lanEnabled,
+    ...(lanEnabled ? { lan_ip: "10.0.0.2", lan_setup_bound: true } : {}),
+  } as unknown as StatusReport;
+}
+
+function stubIpc() {
+  invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+    switch (cmd) {
+      case "status":
+        return Promise.resolve({ type: "status", report: report() });
+      case "list_lan_sites":
+        return Promise.resolve({ type: "lan_sites", active: lanEnabled, sites: lanSites });
+      case "list_sites":
+        return Promise.resolve({
+          type: "sites",
+          sites: [
+            { name: "shop", document_root: "/s", php: "8.4", secure: false, kind: "linked" },
+            { name: "blog", document_root: "/b", php: "8.4", secure: false, kind: "linked" },
+          ],
+        });
+      case "list_parked":
+        return Promise.resolve({ type: "parked", paths: [] });
+      case "list_groups":
+        return Promise.resolve({ type: "groups", order: [], members: {} });
+      case "qr_svg":
+        return Promise.resolve("<svg data-qr></svg>");
+      case "set_site_lan":
+        return Promise.resolve(
+          args?.open
+            ? { type: "lan_site", site: { site: args.site, port: 7401, listening: false } }
+            : { type: "ok" },
+        );
+      case "set_lan_enabled":
+        lanEnabled = args?.enabled === true;
+        return Promise.resolve({ type: "ok" });
+      case "restart_daemon":
+        bootId += 1;
+        return Promise.resolve({ type: "ok" });
+      case "mint_remote_setup_code":
+        return Promise.resolve({
+          type: "remote_setup",
+          code: "c",
+          url: "http://10.0.0.2:1057/remote-setup?code=c",
+          script_sha256: "f00d",
+          expires_in_secs: 600,
+        });
+      default:
+        return Promise.reject(new Error(`unexpected invoke ${cmd}`));
+    }
+  });
+}
+
+const mounted: VueWrapper[] = [];
+
+async function mountView() {
+  await useDaemon().refresh();
+  const wrapper = mount(LanView, { attachTo: document.body, global: { stubs: { teleport: true } } });
+  mounted.push(wrapper);
+  await flushPromises();
+  return wrapper;
+}
+
+function calls(cmd: string) {
+  return invokeMock.mock.calls.filter((c) => c[0] === cmd);
+}
+
+beforeEach(() => {
+  invokeMock.mockReset();
+  resetResourceCache();
+  lanEnabled = false;
+  bootId = 1;
+  lanSites = [];
+  hostPlatform.value = "macos";
+  stubIpc();
+});
+
+afterEach(() => {
+  while (mounted.length) mounted.pop()?.unmount();
+});
+
+describe("LanView", () => {
+  it("shows LAN mode off with no status, no setup code and an empty site list", async () => {
+    const w = await mountView();
+
+    expect(w.get('[role="switch"]').attributes("aria-checked")).toBe("false");
+    expect(w.find('[data-testid="lan-status"]').exists()).toBe(false);
+    expect(w.get('[data-action="mint"]').attributes("disabled")).toBeDefined();
+    expect(w.get('[data-testid="lan-sites"]').text()).toContain("No site is open on the LAN yet");
+  });
+
+  it("shows the address, the listener and each served site with its QR code", async () => {
+    lanEnabled = true;
+    lanSites = [SERVING, { site: "blog", port: 7401, url: "http://10.0.0.2:7401", listening: false }];
+    const w = await mountView();
+
+    const status = w.get('[data-testid="lan-status"]').text();
+    expect(status).toContain("10.0.0.2");
+    expect(status).toContain("Listening");
+    expect(w.text()).toContain("macOS firewall");
+    expect(w.get('[data-lan-site="shop"] [data-testid="lan-url"]').text()).toBe("http://10.0.0.2:7400");
+    expect(w.find('[data-lan-site="shop"] [data-testid="qr-code"]').exists()).toBe(true);
+    expect(calls("qr_svg")).toEqual([["qr_svg", { text: "http://10.0.0.2:7400" }]]);
+    expect(w.get('[data-lan-site="blog"] [data-testid="lan-idle"]').text()).toContain("7401");
+    expect(w.find('[data-lan-site="blog"] [data-testid="qr-code"]').exists()).toBe(false);
+  });
+
+  it("lists warnings under the site", async () => {
+    lanEnabled = true;
+    lanSites = [{ ...SERVING, warnings: [{ kind: "local_env_url", key: "APP_URL" }, { kind: "vite" }] }];
+    const w = await mountView();
+
+    const warnings = w.get('[data-testid="lan-warnings"]').text();
+    expect(warnings).toContain("APP_URL in .env");
+    expect(warnings).toContain("Vite");
+  });
+
+  it("opens a picked site and closes an open one", async () => {
+    lanEnabled = true;
+    lanSites = [SERVING];
+    const w = await mountView();
+
+    const options = w.get("select").findAll("option").map((o) => o.text());
+    expect(options).toEqual(["Choose a site", "blog"]);
+    await w.get("select").setValue("blog");
+    await w.get('[data-action="open-site"]').trigger("click");
+    await flushPromises();
+    expect(calls("set_site_lan")).toContainEqual(["set_site_lan", { site: "blog", open: true }]);
+    expect(w.find('[data-lan-site="blog"]').exists()).toBe(true);
+
+    await w.get('[data-lan-site="shop"] [data-action="close"]').trigger("click");
+    await flushPromises();
+    expect(calls("set_site_lan")).toContainEqual(["set_site_lan", { site: "shop", open: false }]);
+    expect(w.find('[data-lan-site="shop"]').exists()).toBe(false);
+  });
+
+  it("mints a setup code and shows the hash-checked command", async () => {
+    lanEnabled = true;
+    const w = await mountView();
+
+    await w.get('[data-action="mint"]').trigger("click");
+    await flushPromises();
+    const cmd = w.get('[data-testid="lan-setup-command"]').text();
+    expect(cmd).toContain("http://10.0.0.2:1057/remote-setup?code=c");
+    expect(cmd).toContain('= "f00d" ]');
+    expect(cmd).toContain("expires in 10 min");
+  });
+
+  it("turning LAN mode on saves it, restarts the daemon and waits for the new process", async () => {
+    const w = await mountView();
+
+    await w.get('[role="switch"]').trigger("click");
+    await vi.waitFor(() => expect(w.find('[data-testid="lan-status"]').exists()).toBe(true), {
+      timeout: 3000,
+    });
+    expect(calls("set_lan_enabled")).toEqual([["set_lan_enabled", { enabled: true }]]);
+    expect(calls("restart_daemon")).toHaveLength(1);
+    expect(w.get('[role="switch"]').attributes("aria-checked")).toBe("true");
+  });
+});

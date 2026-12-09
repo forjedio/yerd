@@ -25,6 +25,7 @@ pub mod error;
 pub mod exec_cmd;
 pub mod i18n;
 pub mod init_cmd;
+mod lan_cmd;
 #[cfg(unix)]
 pub mod laravel_shim;
 pub mod map;
@@ -33,6 +34,7 @@ pub mod mcp_cmd;
 pub mod node_cmd;
 pub mod path_cmd;
 pub mod processes_cmd;
+mod qr;
 pub mod secret;
 #[cfg(unix)]
 pub mod service_client_shim;
@@ -200,6 +202,12 @@ pub async fn run(cli: Cli) -> ExitCode {
         Command::Lan {
             action: crate::cli::LanAction::Status,
         } => return run_lan_status(cli.json).await,
+        Command::Lan {
+            action: crate::cli::LanAction::Open { site },
+        } => return lan_cmd::run_set(site, true, cli.json).await,
+        Command::Lan {
+            action: crate::cli::LanAction::Close { site },
+        } => return lan_cmd::run_set(site, false, cli.json).await,
         Command::Language { language } => return run_language(*language, cli.json).await,
         _ => {}
     }
@@ -403,6 +411,9 @@ fn confirm_restore(db: &str, snapshot: bool, json_failure: bool) -> Result<(), E
 fn render_for(command: &Command, resp: &yerd_ipc::Response, json: bool) -> map::Rendered {
     match command {
         Command::Xdebug { .. } => map::render_xdebug_status(resp, json),
+        Command::Tunnel {
+            action: crate::cli::TunnelAction::Status { qr: true },
+        } => map::render_tunnels_with_qr(resp, json),
         _ => map::render(resp, json),
     }
 }
@@ -585,6 +596,11 @@ async fn run_lan_status(json: bool) -> ExitCode {
         }
     };
 
+    let sites = match lan_cmd::fetch_sites().await {
+        Ok((_, sites)) => sites,
+        Err(code) => return code,
+    };
+
     if json {
         let ip = report
             .lan_ip
@@ -592,8 +608,9 @@ async fn run_lan_status(json: bool) -> ExitCode {
         let bound = report
             .lan_setup_bound
             .map_or_else(|| "null".to_owned(), |b| b.to_string());
+        let sites = serde_json::to_string(&sites).unwrap_or_else(|_| "[]".to_owned());
         println!(
-            "{{\"lan_enabled\":{},\"lan_ip\":{ip},\"lan_setup_bound\":{bound}}}",
+            "{{\"lan_enabled\":{},\"lan_ip\":{ip},\"lan_setup_bound\":{bound},\"sites\":{sites}}}",
             report.lan_enabled
         );
         return ExitCode::SUCCESS;
@@ -604,6 +621,9 @@ async fn run_lan_status(json: bool) -> ExitCode {
         println!("{}", crate::t!("cli-lib-lan-status-enable-hint"));
         #[cfg(target_os = "macos")]
         println!("{}", crate::t!("cli-lib-lan-status-residual-note"));
+        if !sites.is_empty() {
+            print!("{}", lan_cmd::format_status_sites(&sites));
+        }
         return ExitCode::SUCCESS;
     }
 
@@ -627,6 +647,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
     } else {
         println!("{}", crate::t!("cli-lib-lan-status-linux-firewall"));
     }
+    print!("{}", lan_cmd::format_status_sites(&sites));
     ExitCode::SUCCESS
 }
 

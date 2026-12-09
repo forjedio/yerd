@@ -52,7 +52,7 @@ Les exceptions sont les deux commandes de transmission. Tout ce qui suit [`cover
 | [Bases de données](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
 | [Stockage S3](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |
 | [E-mails](./mail) | `mail list`, `mail show`, `mail clear` |
-| [Partage sur le LAN](./lan) | `lan enable`, `lan disable`, `lan status`, `remote-setup` |
+| [Partage sur le LAN](./lan) | `lan enable`, `lan disable`, `lan status`, `lan open`, `lan close`, `remote-setup` |
 | [Réseau](./network) | `network proxy status`, `network proxy set`, `network proxy system`, `network proxy off`, `network proxy test` |
 | [Langue](./language) | `language` (affiche ou définit la langue de l'interface) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |

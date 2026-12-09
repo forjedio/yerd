@@ -56,6 +56,10 @@ semver       = { workspace = true }
 # reqwest/flate2/tar/hex install stack is gone.
 sha2 = { workspace = true }
 
+# SVG QR codes for LAN and share URLs (the `qr_svg` command), the same crate
+# the CLI renders its terminal codes with.
+qrcode = { workspace = true }
+
 # Linux only: pin the GTK program name so the Wayland app_id matches our
 # .desktop entry (yerd-gui.desktop) for the taskbar/dock icon, and reach the
 # underlying WebKitGTK view to clamp its zoom level (disable pinch/Ctrl zoom,

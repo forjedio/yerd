@@ -26,7 +26,8 @@ pub use client_tls::ProxyClientTls;
 pub use error::ProxyError;
 pub use insights::{ProxySample, RecordingBody, RequestTap, TapMessage};
 pub use server::{
-    HttpsBinding, ProxyServer, SharedRouter, SharedTunnelRoutes, TunnelBinding, TunnelRoute,
+    HttpsBinding, LanSiteBinding, ProxyServer, SharedRouter, SharedTunnelRoutes, TunnelBinding,
+    TunnelRoute,
 };
 pub use traits::{BackendResolver, CertStore, LoginTokenConsumer};
 

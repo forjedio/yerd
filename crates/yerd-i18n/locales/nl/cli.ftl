@@ -47,6 +47,19 @@ cli-lib-lan-status-bootstrap-listening = {"  "}Bootstrap:        luistert (voer 
 cli-lib-lan-status-bootstrap-unbound = {"  "}Bootstrap:        NIET gebonden (poort bezet? controleer `lan_setup_port`)
 cli-lib-lan-status-macos-redirect = {"  "}macOS-omleiding:  voer `sudo yerd elevate lan` (en `elevate ports`) uit als 80/443 nog niet bereikbaar zijn vanaf het LAN.
 cli-lib-lan-status-linux-firewall = {"  "}Linux:            zorg dat `sudo yerd elevate ports` is toegepast en dat de firewall van de host 80/443/1053 vanaf je LAN toestaat.
+
+## Sites geopend op het lokale netwerk (lan_cmd.rs)
+
+cli-lan-open-url = { $site } is geopend op het lokale netwerk op { $url }
+cli-lan-open-scan = Scan dit met een telefoon op hetzelfde netwerk:
+cli-lan-open-inactive = { $site } heeft LAN-poort { $port }. De site wordt geserveerd zodra de LAN-modus aan staat: yerd lan enable
+cli-lan-open-unbound = { $site } heeft LAN-poort { $port }, maar de poort kon niet worden geopend. Maak de poort vrij en voer daarna `yerd lan open { $site }` opnieuw uit.
+cli-lan-closed = { $site } wordt niet meer geserveerd op het lokale netwerk.
+cli-lan-status-sites = {"  "}Open sites:
+cli-lan-status-sites-none = {"  "}Open sites:       geen (open er een met `yerd lan open <site>`)
+cli-lan-status-site-idle = {"    "}{ $site }  poort { $port } (wordt nu niet geserveerd)
+cli-lan-warning-env-url = Waarschuwing: { $key } in .env wijst naar een .test-host, dus links of assets die daarmee worden gemaakt laden niet op het apparaat.
+cli-lan-warning-vite = Let op: de site gebruikt Vite, waarvan de dev-server op deze machine blijft, dus live reload bereikt het apparaat niet. Voer `npm run build` uit om gebouwde assets te serveren.
 cli-lib-update-json-unsupported = --json wordt niet ondersteund met `update --yes` (toepassen); gebruik het voor de controle-only `yerd update`
 cli-lib-update-channel-set = updatekanaal ingesteld op { $channel }
 cli-lib-unexpected-setting-channel = onverwacht antwoord bij het instellen van het updatekanaal

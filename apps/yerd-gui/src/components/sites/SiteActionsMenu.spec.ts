@@ -3,8 +3,13 @@ import { defineComponent, h, nextTick, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const phpLogsMock = vi.hoisted(() => vi.fn());
+const openSiteOnLanMock = vi.hoisted(() => vi.fn());
+const closeSiteOnLanMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/ipc/client", () => ({
+  openSiteOnLan: openSiteOnLanMock,
+  closeSiteOnLan: closeSiteOnLanMock,
+  qrSvg: vi.fn().mockResolvedValue("<svg data-qr></svg>"),
   IpcError: class IpcError extends Error {},
   showDumpsWindow: vi.fn(),
   listRoutes: vi.fn().mockResolvedValue([]),
@@ -125,6 +130,40 @@ describe("SiteActionsMenu with real reka components", () => {
     expect(phpLogsMock).toHaveBeenCalledWith("8.3", 500);
     expect(el('[data-testid="php-log"]').textContent).toContain("PHP Fatal error: boom");
     expect(document.body.textContent).toContain("PHP 8.3 log");
+  });
+
+  it("opens the site on the LAN and shows its URL, QR code and warnings", async () => {
+    openSiteOnLanMock.mockReset().mockResolvedValue({
+      site: "blog",
+      port: 7400,
+      url: "http://10.0.0.2:7400",
+      listening: true,
+      warnings: [{ kind: "vite" }],
+    });
+    closeSiteOnLanMock.mockReset().mockResolvedValue(undefined);
+    mountMenu();
+    await openMenu();
+    byText('[role="menuitem"]', "Open on LAN").click();
+    await settle(50);
+    expect(openSiteOnLanMock).toHaveBeenCalledWith("blog");
+    const dialog = el('[data-testid="lan-dialog"]');
+    expect(dialog.textContent).toContain("http://10.0.0.2:7400");
+    expect(dialog.textContent).toContain("Vite");
+    expect(dialog.querySelector("svg[data-qr]")).not.toBeNull();
+
+    el('[data-testid="lan-dialog"] [data-action="close"]').click();
+    await settle(50);
+    expect(closeSiteOnLanMock).toHaveBeenCalledWith("blog");
+    expect(document.querySelector('[data-testid="lan-dialog"]')).toBeNull();
+  });
+
+  it("shows why a site couldn't be opened on the LAN", async () => {
+    openSiteOnLanMock.mockReset().mockRejectedValue(new Error("no free LAN port"));
+    mountMenu();
+    await openMenu();
+    byText('[role="menuitem"]', "Open on LAN").click();
+    await settle(50);
+    expect(el('[data-testid="lan-error"]').textContent).toContain("no free LAN port");
   });
 
   it("offers no PHP log for an app site", async () => {

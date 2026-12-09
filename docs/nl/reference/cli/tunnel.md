@@ -26,7 +26,7 @@ nodig (`yerd tunnel ngrok token`) en voor zrok moet deze machine ingeschakeld zi
 | --- | --- |
 | `yerd tunnel share <SITE> [--provider P] [--random-url]` | Een site delen via de standaardprovider, of via `P` (`cloudflare`, `ngrok`, `zrok`). |
 | `yerd tunnel stop <SITE> [--provider P]` | Stoppen met het delen van een site (alle delingen ervan, of alleen die via `P`). |
-| `yerd tunnel status` | Actieve delingen met hun provider tonen, plus de installatiestatus van `cloudflared`. |
+| `yerd tunnel status [--qr]` | Actieve delingen met hun provider tonen, plus de installatiestatus van `cloudflared`. `--qr` voegt per deel-URL een QR-code toe. |
 | `yerd tunnel login` | Inloggen bij een Cloudflare-account (opent een browser) voor benoemde tunnels. |
 | `yerd tunnel create <NAME>` | Een benoemde tunnel aanmaken op het ingelogde account. |
 | `yerd tunnel delete <NAME>` | Een benoemde tunnel verwijderen en lokaal vergeten. |
@@ -121,6 +121,10 @@ Een deling met wachtwoord is gemarkeerd met `(password)`. Onder elke rij toont
 een regel `error: …` de meest recente fout van de agent van de provider, en
 regels `warning: …` tonen de waarschuwingen uit de voorcontrole van de deling (op
 de benoemde tunnel voorafgegaan door de site waar ze bij horen).
+
+`--qr` toont na de tabel de publieke URL van elke deling met een QR-code om met
+een telefoon te scannen. Een deling die nog op zijn URL wacht, krijgt er geen.
+De deeldetails in de desktop-app hebben dezelfde code achter de QR-knop.
 
 ```text
 cloudflared: 2026.6.1

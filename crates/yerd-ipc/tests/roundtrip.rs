@@ -262,6 +262,7 @@ fn encode_then_decode_response_roundtrip() {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         }],
     });
     assert_response_roundtrips(Response::Sites {
@@ -276,6 +277,7 @@ fn encode_then_decode_response_roundtrip() {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         }],
     });
     for code in [

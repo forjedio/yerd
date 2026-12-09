@@ -47,6 +47,19 @@ cli-lib-lan-status-bootstrap-listening = {"  "}Amorçage :         à l'écoute 
 cli-lib-lan-status-bootstrap-unbound = {"  "}Amorçage :         PAS à l'écoute (port occupé ? vérifiez `lan_setup_port`)
 cli-lib-lan-status-macos-redirect = {"  "}Redirection macOS : exécutez `sudo yerd elevate lan` (et `elevate ports`) si 80/443 ne sont pas encore joignables depuis le LAN.
 cli-lib-lan-status-linux-firewall = {"  "}Linux :            assurez-vous que `sudo yerd elevate ports` est appliqué et que le pare-feu de l'hôte autorise 80/443/1053 depuis votre LAN.
+
+## Sites ouverts sur le réseau local (lan_cmd.rs)
+
+cli-lan-open-url = { $site } est ouvert sur le réseau local à { $url }
+cli-lan-open-scan = Scannez ce code avec un téléphone connecté au même réseau :
+cli-lan-open-inactive = { $site } a le port LAN { $port }. Il sera servi dès que le mode LAN sera activé : yerd lan enable
+cli-lan-open-unbound = { $site } a le port LAN { $port }, mais ce port n'a pas pu être ouvert. Libérez-le, puis relancez `yerd lan open { $site }`.
+cli-lan-closed = { $site } n'est plus servi sur le réseau local.
+cli-lan-status-sites = {"  "}Sites ouverts :
+cli-lan-status-sites-none = {"  "}Sites ouverts :    aucun (ouvrez-en un avec `yerd lan open <site>`)
+cli-lan-status-site-idle = {"    "}{ $site }  port { $port } (pas servi pour le moment)
+cli-lan-warning-env-url = Attention : { $key } dans .env pointe vers un hôte .test, donc les liens ou les ressources construits à partir de cette valeur ne se chargeront pas sur l'appareil.
+cli-lan-warning-vite = Remarque : le site utilise Vite, dont le serveur de développement reste sur cette machine ; le rechargement à chaud n'atteindra donc pas l'appareil. Lancez `npm run build` pour servir les ressources compilées.
 cli-lib-update-json-unsupported = --json n'est pas pris en charge avec `update --yes` (application) ; utilisez-le avec la simple vérification `yerd update`
 cli-lib-update-channel-set = canal de mise à jour défini sur { $channel }
 cli-lib-unexpected-setting-channel = réponse inattendue lors du choix du canal de mise à jour

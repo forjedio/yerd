@@ -341,6 +341,18 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         Command::Lan {
             action: crate::cli::LanAction::Disable,
         } => Request::SetLanEnabled { enabled: false },
+        Command::Lan {
+            action: crate::cli::LanAction::Open { site },
+        } => Request::SetSiteLan {
+            site: site.clone(),
+            open: true,
+        },
+        Command::Lan {
+            action: crate::cli::LanAction::Close { site },
+        } => Request::SetSiteLan {
+            site: site.clone(),
+            open: false,
+        },
         Command::RemoteSetup => Request::MintRemoteSetupCode,
         Command::Language { language } => language_request(*language).ok_or_else(|| {
             ClientError::Usage("language without an argument is handled locally".to_owned())
@@ -1012,7 +1024,7 @@ fn tunnel_request(action: &TunnelAction) -> Result<Request, ClientError> {
             site: site.clone(),
             provider: provider.map(TunnelProviderArg::provider),
         },
-        TunnelAction::Status => Request::TunnelStatus,
+        TunnelAction::Status { .. } => Request::TunnelStatus,
         TunnelAction::Login => Request::CloudflaredLogin,
         TunnelAction::Create { name } => Request::CreateNamedTunnel { name: name.clone() },
         TunnelAction::Delete { name } => Request::DeleteNamedTunnel { name: name.clone() },
@@ -2702,6 +2714,36 @@ fn format_tools(tools: &[ToolStatus]) -> String {
     out
 }
 
+/// `yerd tunnel status --qr`: the usual tunnel table, then each share's public
+/// URL with a QR code under it. `--json` and any other reply render as usual.
+#[must_use]
+pub fn render_tunnels_with_qr(resp: &Response, json: bool) -> Rendered {
+    let mut rendered = render(resp, json);
+    if let (false, Response::Tunnels { tunnels, .. }) = (json, resp) {
+        rendered.stdout.push_str(&format_tunnel_qrs(tunnels));
+    }
+    rendered
+}
+
+fn format_tunnel_qrs(tunnels: &[TunnelInfo]) -> String {
+    let mut out = String::new();
+    for t in tunnels {
+        let Some(url) = t.url.as_deref() else {
+            continue;
+        };
+        let Some(qr) = crate::qr::indented(url, 2) else {
+            continue;
+        };
+        let _ = write!(
+            out,
+            "\n\n{} ({}): {url}\n{qr}",
+            t.site,
+            t.provider.display_name()
+        );
+    }
+    out
+}
+
 fn format_tunnels(tunnels: &[TunnelInfo], cloudflared: &CloudflaredStatus) -> String {
     let cf = if cloudflared.installed {
         cloudflared.version.as_deref().map_or_else(
@@ -3746,6 +3788,34 @@ mod tests {
     }
 
     #[test]
+    fn tunnel_status_qr_appends_a_code_per_share_url() {
+        let mut live = share("app", TunnelProvider::Cloudflare);
+        live.url = Some("https://abc.trycloudflare.com".into());
+        let pending = share("blog", TunnelProvider::Ngrok);
+        let resp = Response::Tunnels {
+            tunnels: vec![live, pending],
+            cloudflared: installed_cloudflared(),
+        };
+        let plain = render(&resp, false).stdout;
+        let with_qr = render_tunnels_with_qr(&resp, false).stdout;
+        assert!(with_qr.starts_with(&plain));
+        let extra = &with_qr[plain.len()..];
+        assert!(
+            extra.contains("app (Cloudflare): https://abc.trycloudflare.com\n"),
+            "{extra}"
+        );
+        assert!(
+            !extra.contains("blog"),
+            "a share without a URL gets no code"
+        );
+        assert!(extra.contains('\u{2588}'));
+        assert_eq!(
+            render_tunnels_with_qr(&resp, true).stdout,
+            render(&resp, true).stdout
+        );
+    }
+
+    #[test]
     #[allow(clippy::too_many_lines)]
     fn check_provider_start_spots_a_daemon_that_ignored_the_provider() {
         type Case = (
@@ -4214,6 +4284,30 @@ mod tests {
             })
             .unwrap(),
             Request::Status
+        );
+        assert_eq!(
+            to_request(&Command::Lan {
+                action: LanAction::Open {
+                    site: "shop".into()
+                }
+            })
+            .unwrap(),
+            Request::SetSiteLan {
+                site: "shop".into(),
+                open: true
+            }
+        );
+        assert_eq!(
+            to_request(&Command::Lan {
+                action: LanAction::Close {
+                    site: "shop".into()
+                }
+            })
+            .unwrap(),
+            Request::SetSiteLan {
+                site: "shop".into(),
+                open: false
+            }
         );
         assert_eq!(
             to_request(&Command::RemoteSetup).unwrap(),
@@ -5054,6 +5148,7 @@ mod tests {
                     favourite: false,
                     framework: None,
                     added_at: None,
+                    lan_port: None,
                 }],
             },
             false,
@@ -5089,6 +5184,7 @@ mod tests {
                     favourite: false,
                     framework: None,
                     added_at: None,
+                    lan_port: None,
                 }],
             },
             false,
@@ -5727,6 +5823,7 @@ mod tests {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         };
         let r = render_domains(&[e], "test", None, false);
         assert!(r.stdout.contains("corp.test (primary)"));
@@ -5747,6 +5844,7 @@ mod tests {
             favourite: false,
             framework: None,
             added_at: None,
+            lan_port: None,
         };
         let r = render_domains(&[e], "test", None, false);
         assert!(r.stdout.contains("foo.test (primary)"));
@@ -6195,6 +6293,7 @@ mod tests {
                     favourite: false,
                     framework: Some(yerd_core::SiteFramework::LaravelRust),
                     added_at: None,
+                    lan_port: None,
                 }],
             },
             false,
@@ -6321,6 +6420,7 @@ mod tests {
                     favourite: false,
                     framework: Some(yerd_core::SiteFramework::LaravelGo),
                     added_at: None,
+                    lan_port: None,
                 }],
             },
             false,

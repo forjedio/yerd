@@ -28,8 +28,60 @@ Aktiviere sie nicht in einem nicht vertrauenswürdigen Netzwerk.
 | --- | --- |
 | `yerd lan enable` | `.test`-Sites im LAN zugänglich machen und dann den Daemon neu starten, damit er neu bindet. |
 | `yerd lan disable` | Zurück zu nur Loopback und dann den Daemon neu starten. |
-| `yerd lan status` | Konfigurierten und wirksamen Zustand, die LAN-IP und den nächsten Schritt anzeigen. |
+| `yerd lan status` | Konfigurierten und wirksamen Zustand, die LAN-IP, die geöffneten Sites mit je einem QR-Code und den nächsten Schritt anzeigen. |
+| `yerd lan open <site>` | Eine Site auf einem eigenen Port unter `http://<lan-ip>:<port>` ausliefern und einen QR-Code ausgeben. |
+| `yerd lan close <site>` | Die Site nicht mehr auf ihrem eigenen Port ausliefern und den Port vergessen. |
 | `yerd remote-setup` | Einen einmaligen Befehl erzeugen, um ein anderes Gerät einzurichten. |
+
+In der Desktop-App macht die Seite **LAN** dasselbe: Sie schaltet den LAN-Modus
+ein und aus, zeigt die LAN-Adresse, erzeugt remote-setup-Codes und listet die
+geöffneten Sites mit ihren QR-Codes auf. Das `···`-Menü einer Site enthält
+**Open on LAN…**.
+
+## Eine Site auf einem eigenen Port öffnen {#opening-a-site-on-its-own-port}
+
+Ein Smartphone kann ohne [Einrichtung](#provisioning-a-device-—-yerd-remote-setup)
+weder `.test`-Namen auflösen noch Yerds CA vertrauen, und das ist für einen
+kurzen Blick oft mehr Aufwand als nötig. `yerd lan open` liefert stattdessen eine
+einzelne Site auf einem eigenen Port unter deiner LAN-IP aus, sodass jedes Gerät
+im Netzwerk sie über die Adresse öffnen kann:
+
+```sh
+$ yerd lan open shop
+shop is open on the LAN at http://192.168.1.42:7400
+
+Scan this on a phone on the same network:
+  █▀▀▀▀▀█ ▄▀ ▄ █▀▀▀▀▀█
+  …
+```
+
+- **Jede Site behält ihren Port.** Yerd wählt den ersten freien Port in
+  `7400`-`7599` und speichert ihn in [`[lan_ports]`](../configuration#lan-ports),
+  sodass ein Lesezeichen oder ein gescannter Code auch nach Neustarts
+  funktioniert. `yerd lan open` für eine bereits geöffnete Site gibt dieselbe URL
+  erneut aus.
+- **Nur Sites, die du öffnest, sind** auf diesen Ports erreichbar, und nur,
+  solange der LAN-Modus an ist. Wenn du eine Site bei ausgeschaltetem LAN-Modus
+  öffnest, wird der Port gespeichert; ausgeliefert wird sie nach
+  `yerd lan enable`. Der Peer-Filter für private Bereiche gilt wie auf 80/443.
+- **Einfaches HTTP, keine Rechteerhöhung.** Der Daemon bindet den Port unter
+  macOS und Linux selbst, daher gibt es keine Weiterleitung und keinen
+  `sudo`-Schritt, und PHP sieht die echte Adresse des Geräts in `REMOTE_ADDR`.
+  Die Anfrage behält den `Host`, den das Gerät gesendet hat
+  (`192.168.1.42:7400`); App-Server erhalten `X-Forwarded-Host` und
+  `X-Forwarded-Proto: http`, und WordPress erhält die LAN-URL als öffentliche
+  URL.
+- **Achte auf `.test`-URLs in der App.** Wenn `APP_URL` oder `ASSET_URL` in der
+  `.env` der Site auf einen `.test`-Host zeigt, laden Links und Assets, die
+  daraus gebaut werden, auf dem Gerät nicht. Yerd gibt eine Warnung aus; setze
+  sie zum Testen auf die LAN-URL oder baue URLs aus der Anfrage.
+- **Der Dev-Server von Vite bleibt lokal.** Live-Reload und `@vite`-Dev-Assets
+  zeigen auf den Vite-Server deines Rechners, den das Gerät nicht erreichen kann.
+  Führe `npm run build` aus, um gebaute Assets auszuliefern. Yerd weist darauf
+  hin, wenn es eine `vite.config.*`-Datei findet.
+
+`--json` gibt den Port der Site, ihre URL, ob sie lauscht, und ihre Warnungen
+aus.
 
 ## Wie es funktioniert {#how-it-works}
 
@@ -92,13 +144,18 @@ LAN-Subnetz:
 | 80, 443 | TCP | Web-Proxy |
 | 1053 | UDP + TCP | `.test`-DNS-Responder (oder dein konfigurierter `dns_port`) |
 | 7073 | TCP | Bootstrap von remote-setup (oder dein konfigurierter `lan_setup_port`) |
+| 7400-7599 | TCP | mit `yerd lan open` geöffnete Sites |
 
 Beispiel (`ufw`, ersetze das Subnetz):
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 80,443,7073 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 7400:7599 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 1053
 ```
+
+Unter macOS fragt die Programm-Firewall einmal, ob `yerdd` eingehende
+Verbindungen annehmen darf; erlaube es.
 
 ::: info IPv6
 Yerd bindet nur IPv4-Listener (`0.0.0.0`), über IPv6 gibt es derzeit also nichts

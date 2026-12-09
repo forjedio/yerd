@@ -52,6 +52,7 @@
     "mail": "Correo",
     "insights": "Insights",
     "share": "Compartir",
+    "lan": "Red local",
     "doctor": "Diagnóstico",
     "settings": "Ajustes"
   },
@@ -289,6 +290,8 @@
     }
   },
   "ui": {
+    "qrCode": "Código QR de {text}",
+    "qrFailed": "No se pudo dibujar el código QR",
     "asyncState": {
       "failed": "No se pudo cargar",
       "tryAgain": "Reintentar"
@@ -1149,6 +1152,9 @@
       "routing": "Reglas de enrutamiento…",
       "applyProject": "Aplicar .yerd.toml",
       "exportProject": "Exportar a .yerd.toml",
+      "openOnLan": "Abrir en la red local…",
+      "lanTitle": "{site} en la red local",
+      "lanHint": "El sitio conserva este puerto hasta que dejes de servirlo. Los demás sitios siguen siendo privados.",
       "editor": "Editor",
       "unpark": "Desestacionar {folder}…",
       "remove": "Eliminar sitio…",
@@ -1849,7 +1855,9 @@
       "alsoShareThrough": "Compartir también con {provider}",
       "needsSetUp": "requiere configuración",
       "quickNote": "Los enlaces rápidos son para desarrollo. La URL cambia cada vez que se reinicia el túnel, el tráfico se limita a 200 peticiones simultáneas y no se admiten los server-sent events. Para una dirección estable, expón el sitio en tu propio dominio.",
-      "ngrokNote": "El plan gratuito de ngrok muestra una página de aviso única a los navegadores; los webhooks y clientes de API no se ven afectados."
+      "ngrokNote": "El plan gratuito de ngrok muestra una página de aviso única a los navegadores; los webhooks y clientes de API no se ven afectados.",
+      "qr": "Mostrar código QR",
+      "qrHint": "Escanéalo con un teléfono para abrir el enlace compartido."
     },
     "dialog": {
       "title": "Compartir un sitio",
@@ -2827,6 +2835,42 @@
       "clearedFor": "Preferencia guardada borrada para: {names} - usarán su archivo de proyecto o la predeterminada global.",
       "onlyRelease": "Es tu única versión de Node, así que {node}, {npm} y {npx} saldrán de tu PATH."
     }
+  },
+  "lan": {
+    "mode": "Modo red local",
+    "modeHint": "Sirve tus sitios a teléfonos y otros equipos de esta red. Cambiarlo reinicia el daemon.",
+    "turnedOn": "El modo red local está activado",
+    "turnedOff": "El modo red local está desactivado",
+    "toggleFailed": "No se pudo cambiar el modo red local",
+    "restartTimeout": "El daemon no volvió a tiempo. Revísalo en la página Resumen.",
+    "address": "Dirección local",
+    "addressUnknown": "No encontrada. ¿Está este equipo conectado a una red?",
+    "setupListener": "Configuración remota",
+    "listening": "Escuchando",
+    "notBound": "No escucha. ¿Su puerto está en uso?",
+    "firewallMac": "Si otro dispositivo no puede conectarse, permite Yerd en el cortafuegos de macOS. Para llegar a los nombres .test en los puertos 80 y 443, aplica la corrección de red local en la página Diagnóstico.",
+    "firewallLinux": "Si otro dispositivo no puede conectarse, abre los puertos 80, 443, 1053 y 7400-7599 a tu red en el cortafuegos.",
+    "setupTitle": "Configurar otro equipo",
+    "setupHint": "Haz que otro equipo confíe en el certificado de Yerd y resuelva los nombres .test. Crea un código de un solo uso y ejecuta el comando en una terminal de ese equipo.",
+    "createCode": "Crear código de configuración",
+    "codeFailed": "No se pudo crear un código de configuración",
+    "codeExpires": "El código caduca en {minutes} min.",
+    "copiedCommand": "Comando de configuración copiado",
+    "sitesTitle": "Sitios en la red local",
+    "sitesHint": "Cada sitio tiene su propio puerto, así que un teléfono puede abrirlo sin los nombres .test.",
+    "pickSite": "Elige un sitio",
+    "openSite": "Abrir en la red local",
+    "noSites": "Todavía no hay ningún sitio abierto en la red local",
+    "loadFailed": "No se pudieron cargar los sitios de la red local",
+    "openFailed": "No se pudo abrir {site} en la red local",
+    "closeFailed": "No se pudo dejar de servir {site} en la red local",
+    "closed": "{site} ya no está en la red local",
+    "stop": "Dejar de servir",
+    "waiting": "Puerto {port}. Se servirá cuando el modo red local esté activado.",
+    "unbound": "No se pudo abrir el puerto {port}. Libéralo y vuelve a abrir el sitio.",
+    "scanHint": "Escanéalo con un teléfono conectado a la misma red.",
+    "warnEnvUrl": "{key} en .env apunta a un host .test, así que los enlaces y recursos generados a partir de él no cargarán en el dispositivo.",
+    "warnVite": "Este sitio usa Vite. Su servidor de desarrollo se queda en este equipo, así que la recarga en caliente no llegará al dispositivo. Ejecuta npm run build para servir los recursos compilados."
   },
   "services": {
     "addService": "Añadir servicio",

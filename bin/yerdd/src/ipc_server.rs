@@ -205,6 +205,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                             name,
                             &site.document_root().to_string_lossy(),
                         ),
+                        lan_port: state.lan_listeners.port_of(name),
                     }
                 })
                 .collect();
@@ -646,6 +647,8 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         } => crate::network::set_settings(state, mode, http_proxy, https_proxy, no_proxy).await,
         Request::TestNetwork => crate::network::test_network(state).await,
         Request::SetLanEnabled { enabled } => set_lan_enabled(enabled, state).await,
+        Request::SetSiteLan { .. } => crate::lan_sites::set_site_lan(req, state).await,
+        Request::ListLanSites => crate::lan_sites::list(state).await,
         Request::MintRemoteSetupCode => mint_remote_setup_code(state).await,
         Request::TrustBrowsers { uninstall } => trust_browsers(uninstall, state).await,
         Request::ListTools => Response::Tools {
@@ -3625,6 +3628,21 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
                 Err(resp) => return resp,
             }
         }
+        Request::SetSiteLan { site, open } => match mutate::apply_set_site_lan(
+            &mut new,
+            &*state.router.read().await,
+            site,
+            *open,
+            crate::laravel_app::port_is_free,
+        ) {
+            Ok(a) => a,
+            Err(e) => {
+                return Response::Error {
+                    code: mutate::error_code(&e),
+                    message: e.to_string(),
+                }
+            }
+        },
         _ => match mutate::apply(
             &mut new,
             &*state.router.read().await,
@@ -3708,6 +3726,7 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     *state.framework_sites.write().await = candidate_framework;
     drop(cfg_guard);
     crate::tunnel::rebuild_routes(state).await;
+    crate::lan_sites::reconcile(state).await;
     crate::site_processes::reconcile(state, crate::site_processes::Launch::Now).await;
 
     state.watch_dirty.notify_one();

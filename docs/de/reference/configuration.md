@@ -33,7 +33,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 
 | Schlüssel   | TOML-Typ             | Bedeutung                                                         | Standard       |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `40`. | `n/a (required)` |
+| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `41`. | `n/a (required)` |
 | `tld`       | String               | TLD, die Yerds Resolver bedient.                                  | `"test"`       |
 | `dns_port`  | Integer (u16)        | Loopback-Port für den eingebetteten `.test`-DNS-Responder.        | `1053`         |
 | `update_channel` | String          | Kanal für die Selbstaktualisierung: `"stable"` oder `"edge"`.     | `"stable"`     |
@@ -42,6 +42,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `lan_enabled` | Boolean            | `.test`-Sites für andere Geräte im LAN freigeben ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | Integer (u16)   | Port für den Bootstrap-Endpunkt entfernter LAN-Geräte.             | `7073`         |
 | `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen (`"en"` beim Update) |
+| `db_snapshot_keep` | Integer (u32) | Wie viele unbenannte Datenbank-Snapshots pro Datenbank behalten werden ([`yerd db snapshot keep`](cli/db)). Muss 1 oder höher sein. | `10` |
 | `ports`     | Tabelle              | HTTP-/HTTPS-Ports zum Lauschen.                                   | `80` / `443`   |
 | `php`       | Tabelle              | PHP-Standards, globale ini-Einstellungen, Überschreibungen pro Version und Pool-Einstellungen. | siehe unten |
 | `parked`    | Tabelle              | Pfade geparkter Verzeichnisse.                                    | leer           |
@@ -63,16 +64,17 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `insights`  | Tabelle              | Sites mit aktiver Insights-Aufzeichnung und die Schwellenwerte der Problemerkennung. | leer / siehe unten |
 | `laravel_rust` | Tabelle           | Loopback-Ports von Laravel-Rust-Sites.                            | leer           |
 | `laravel_go` | Tabelle             | Loopback-Ports von Laravel-Go-Sites.                              | leer           |
+| `lan_ports` | Tabelle              | Der eigene LAN-Port jeder mit [`yerd lan open`](cli/lan) geöffneten Site. | leer |
 
 ::: warning Unbekannte Schlüssel werden abgelehnt
-Der Parser nutzt auf jeder Ebene `deny_unknown_fields`. Ein vertippter oder überzähliger Schlüssel (auf oberster Ebene oder in `[ports]`, `[php]`, `[parked]`, einem Eintrag `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, einem Eintrag `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, einem Eintrag `[[proxies]]`, einer Tabelle `[services.<id>]`, einem Eintrag `[[linked]]`, einem Eintrag `[[overrides]]` oder einem Eintrag `[[php.extensions.<version>]]`) ist ein harter Parse-Fehler: Der Daemon lädt die Datei dann gar nicht, statt den Schlüssel stillschweigend zu ignorieren.
+Der Parser nutzt auf jeder Ebene `deny_unknown_fields`. Ein vertippter oder überzähliger Schlüssel (auf oberster Ebene oder in `[ports]`, `[php]`, `[parked]`, einem Eintrag `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, einem Eintrag `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[lan_ports]`, einem Eintrag `[[proxies]]`, einer Tabelle `[services.<id>]`, einem Eintrag `[[linked]]`, einem Eintrag `[[overrides]]` oder einem Eintrag `[[php.extensions.<version>]]`) ist ein harter Parse-Fehler: Der Daemon lädt die Datei dann gar nicht, statt den Schlüssel stillschweigend zu ignorieren.
 
 Die Ausnahme sind die freien Maps, denn dort *sind* die Schlüssel die Daten. `[services.<id>.overrides]` nimmt (wie `[php.directives."<version>"]`) beliebige Direktivennamen an, daher gilt `deny_unknown_fields` *innerhalb* davon nicht: Die Schlüssel werden stattdessen nur auf ihre Form geprüft, und ein ungültiger wird verworfen, statt das Laden scheitern zu lassen. Für die umschließende Tabelle `[services.<id>]` gilt es weiterhin.
 :::
 
 ### `version` {#version}
 
-Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `40`, und Yerd schreibt immer `version = 40`. Ältere Dateien von `version = 1` bis `version = 39` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
+Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `41`, und Yerd schreibt immer `version = 41`. Ältere Dateien von `version = 1` bis `version = 40` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
 
 ### `tld` {#tld}
 
@@ -113,6 +115,10 @@ Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray 
 Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles andere Englisch. Bestehende Nutzer, die von einem Release ohne Sprachen aktualisieren, bleiben auf Englisch: Eine aktualisierte Installation wird als `"en"` gelesen. Der Wert wird bei der nächsten Konfigurationsänderung in `yerd.toml` gespeichert (oder beim Start, falls die alte Installation nie eine geschrieben hat), und du kannst ihn mit `yerd language` oder in den Einstellungen ändern. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
 
 Übersetzter Text dient nur der Anzeige. Maschinenlesbare Ausgaben (`--json`, Fehler-`code`s, MCP-Werkzeugnamen) und Protokollzeilen bleiben Englisch, ebenso Meldungen anderer Werkzeuge, die Yerd ausführt.
+
+### `db_snapshot_keep` {#db-snapshot-keep}
+
+Wie viele unbenannte [Datenbank-Snapshots](cli/db) pro Datenbank behalten werden. Nach jedem erfolgreichen `yerd db snapshot create` werden die ältesten unbenannten Snapshots dieser Datenbank über dieser Anzahl gelöscht; mit Namen erstellte Snapshots werden nie entfernt. Ein Wert gilt für alle Datenbanken. Setze ihn mit `yerd db snapshot keep <count>` oder über die Datenbanken-Karte der Desktop-App. Der Schlüssel fehlt, bis er gesetzt wird, was `10` bedeutet; `0` wird abgelehnt.
 
 ### `[ports]` {#ports}
 
@@ -910,6 +916,31 @@ api = 8102
 "/Users/you/Sites/shop" = 8103
 ```
 
+### `[lan_ports]` {#lan-ports}
+
+Der Port, auf dem jede [im LAN geöffnete](cli/lan#opening-a-site-on-its-own-port)
+Site ausgeliefert wird (Schema v41), wie `[laravel_rust]` aufgebaut: Verknüpfte
+Sites nach Name, geparkte Sites nach Document-Root. **Fehlt**, solange keine Site
+geöffnet ist. Yerd wählt beim Öffnen einer Site den ersten freien Port in
+`7400`-`7599` und behält ihn, bis du die Site schließt, sodass eine URL im
+Lesezeichen oder ein gescannter QR-Code gültig bleibt.
+
+```toml
+# Sites served on their own LAN port, assigned by Yerd.
+[lan_ports.linked]
+shop = 7400
+
+[lan_ports.parked]
+"/Users/you/Sites/blog" = 7401
+```
+
+Ports müssen 1024 oder höher sein, eindeutig und nicht von einer anderen
+Einstellung belegt (den Web- und Ausweichports, `dns_port`, `lan_setup_port`,
+`[laravel_rust]` und `[laravel_go]`). Ein verknüpfter Schlüssel muss eine
+`[[linked]]`-Site nennen. Verknüpfen, Verknüpfung aufheben und Parken aufheben
+nehmen Einträge mit. Ein Port wird nur ausgeliefert, solange der LAN-Modus
+(`lan_enabled`) an ist.
+
 ### `[network]` {#network}
 
 Der ausgehende HTTP-Proxy (Schema v28), den Yerd für seine eigenen Downloads,
@@ -941,14 +972,14 @@ Einstellungen der Desktop-App.
 
 ## Schema-Versionierung und Migration {#schema-versioning-and-migration}
 
-Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `40`.
+Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `41`.
 
 Beim Laden einer Datei entscheidet der Daemon anhand der gefundenen Version:
 
 ```text
-found  > CURRENT (40)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (40)   →  parse directly
-found  < CURRENT (40)   →  walk forward migration steps, then parse
+found  > CURRENT (41)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (41)   →  parse directly
+found  < CURRENT (41)   →  walk forward migration steps, then parse
 ```
 
 Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausführst, wird abgelehnt statt falsch gelesen. Ältere Dateien werden Version für Version an Ort und Stelle vorwärts migriert, bevor die normale Wire-Deserialisierung und Prüfung laufen:
@@ -991,6 +1022,8 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v36 → v37`** ist eine reine Versionserhöhung: v37 hat die optionale Tabelle `[laravel_rust]` (Ports von Laravel-Rust-Sites) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v37 → v38`** ist eine reine Versionserhöhung: v38 hat die optionale Tabelle `[laravel_go]` (Ports von Laravel-Go-Sites) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v38 → v39`** fügt `language = "en"` hinzu, wenn der Schlüssel fehlt: v39 hat den optionalen Skalar `language` auf oberster Ebene **hinzugefügt**, den eine neue Installation beim ersten Start des Daemons aus der Locale des OS übernimmt, während eine aktualisierte Installation auf Englisch bleibt.
+- **`v39 → v40`** ist eine reine Versionserhöhung: v40 hat den optionalen Skalar `db_snapshot_keep` auf oberster Ebene (wie viele unbenannte Datenbank-Snapshots behalten werden) **hinzugefügt**, der ohne Angabe 10 bedeutet.
+- **`v40 → v41`** ist eine reine Versionserhöhung: v41 hat die optionale Tabelle `[lan_ports]` (der eigene LAN-Port jeder im LAN geöffneten Site) **hinzugefügt**, die ohne Angabe leer ist.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.
 

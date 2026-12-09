@@ -217,6 +217,8 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `SetMailEnabled { enabled }` | `{"type":"set_mail_enabled","enabled":true}` |
 | `SetMcpEnabled { enabled }` | `{"type":"set_mcp_enabled","enabled":true}` |
 | `SetLanguage { language }` | `{"type":"set_language","language":"fr"}` |
+| `SetSiteLan { site, open }` | `{"type":"set_site_lan","site":"shop","open":true}` (`site` is a site name or one of its hosts; opening keeps the site's saved `[lan_ports]` port or takes the first free one in `7400-7599` and replies `LanSite`, a full range is `port_in_use`; closing replies `Ok` and is a no-op for a site that isn't open) |
+| `ListLanSites` | `{"type":"list_lan_sites"}` (replies `LanSites { active, sites }`: every open site, sorted by name, and whether LAN mode is serving them now) |
 | `ListDumps { since_id }` | `{"type":"list_dumps","since_id":0}` |
 | `ClearDumps` | `{"type":"clear_dumps"}` |
 | `DeleteDump { id }` | `{"type":"delete_dump","id":1}` |
@@ -308,6 +310,8 @@ pub enum Response {
     Sites { sites: Vec<Site> },
     Error { code: ErrorCode, message: String },
     Parked { paths: Vec<String> },
+    LanSite { site: LanSite },                    // SetSiteLan { open: true }
+    LanSites { active: bool, sites: Vec<LanSite> }, // sorted by site name
     Info { dns_addr, tld, ca_path, ca_fingerprint, http_port, https_port },
     PhpVersions { installed, default, updates, settings, version_settings, directives, pool, ffi_versions, libvips_found, xdebug, xdebug_versions },
     AvailablePhp { available, installed, legacy },
@@ -375,6 +379,10 @@ pub enum Response {
 
 ::: info Domain fields on `SiteEntry`, and `StatusReport.shadows`
 The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpress`: `primary_domain: Option<String>` (the canonical FQDN, populated only when it differs from the default `{name}.{tld}` apex), `domains: Vec<String>` (the full routable set, populated only for a customized site), and `apex_shadowed_by: Option<String>` (the other site claiming this apex, if any). All three are skipped when default/empty, so a default site's `Response::Sites` bytes are byte-identical to before - same additive, no-bump pattern as `web_subpath`. Separately, `StatusReport` gained `shadows: Vec<DomainShadow>` (skipped when empty): one `DomainShadow { site, shadowed_by }` per site that lost a domain to another when the router was built, which `yerd doctor` surfaces as a `DomainShadowed` warning. The four domain mutators (`AddDomain` / `RemoveDomain` / `SetPrimaryDomain` / `ResetDomains`) reply with the generic `Ok`.
+:::
+
+::: info Sites open on the LAN
+`SetSiteLan` and `ListLanSites` serve [`yerd lan open`](../reference/cli/lan#opening-a-site-on-its-own-port). Both reply with `LanSite { site, port, url: Option, listening, warnings }`: `url` (`http://<lan-ip>:<port>`) is skipped while LAN mode is off or the LAN address is unknown, `listening` says whether the daemon holds the port right now, and `warnings` (skipped when empty) is a list of `LanWarning` values tagged on `"kind"`: `{"kind":"local_env_url","key":"APP_URL"}` when that `.env` key points at a host under the configured TLD, and `{"kind":"vite"}` when the site has a `vite.config.*`. `SiteEntry` gained `lan_port: Option<u16>` (last field, skipped when `None`) so site lists can mark open sites. All of it is additive, with no `PROTOCOL_VERSION` bump; byte shapes are pinned in `tests/wire_stability.rs`.
 :::
 
 ::: info Favourites on `SiteEntry`

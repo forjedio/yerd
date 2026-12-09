@@ -47,6 +47,19 @@ cli-lib-lan-status-bootstrap-listening = {"  "}Arranque:         escuchando (eje
 cli-lib-lan-status-bootstrap-unbound = {"  "}Arranque:         NO escuchando (¿puerto ocupado? revisa `lan_setup_port`)
 cli-lib-lan-status-macos-redirect = {"  "}Redirección macOS: ejecuta `sudo yerd elevate lan` (y `elevate ports`) si 80/443 aún no son accesibles desde la LAN.
 cli-lib-lan-status-linux-firewall = {"  "}Linux:            asegúrate de que `sudo yerd elevate ports` esté aplicado y de que el cortafuegos del equipo permita 80/443/1053 desde tu LAN.
+
+## Sitios abiertos en la red local (lan_cmd.rs)
+
+cli-lan-open-url = { $site } está abierto en la red local en { $url }
+cli-lan-open-scan = Escanéalo con un teléfono conectado a la misma red:
+cli-lan-open-inactive = { $site } tiene el puerto LAN { $port }. Se servirá cuando el modo LAN esté activado: yerd lan enable
+cli-lan-open-unbound = { $site } tiene el puerto LAN { $port }, pero no se pudo abrir el puerto. Libéralo y vuelve a ejecutar `yerd lan open { $site }`.
+cli-lan-closed = { $site } ya no se sirve en la red local.
+cli-lan-status-sites = {"  "}Sitios abiertos:
+cli-lan-status-sites-none = {"  "}Sitios abiertos:  ninguno (abre uno con `yerd lan open <site>`)
+cli-lan-status-site-idle = {"    "}{ $site }  puerto { $port } (no se sirve ahora)
+cli-lan-warning-env-url = Aviso: { $key } en .env apunta a un host .test, así que los enlaces o recursos generados a partir de él no cargarán en el dispositivo.
+cli-lan-warning-vite = Nota: el sitio usa Vite, cuyo servidor de desarrollo se queda en este equipo, así que la recarga en caliente no llegará al dispositivo. Ejecuta `npm run build` para servir los recursos compilados.
 cli-lib-update-json-unsupported = --json no es compatible con `update --yes` (aplicar); úsalo con la comprobación `yerd update`
 cli-lib-update-channel-set = canal de actualización establecido en { $channel }
 cli-lib-unexpected-setting-channel = respuesta inesperada al establecer el canal de actualización

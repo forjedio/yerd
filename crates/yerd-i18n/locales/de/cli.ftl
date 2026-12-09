@@ -47,6 +47,19 @@ cli-lib-lan-status-bootstrap-listening = {"  "}Bootstrap:        lauscht (führe
 cli-lib-lan-status-bootstrap-unbound = {"  "}Bootstrap:        NICHT gebunden (Port belegt? prüfe `lan_setup_port`)
 cli-lib-lan-status-macos-redirect = {"  "}Weiterleitung:    führe `sudo yerd elevate lan` (und `elevate ports`) aus, falls 80/443 aus dem LAN noch nicht erreichbar sind.
 cli-lib-lan-status-linux-firewall = {"  "}Linux:            stelle sicher, dass `sudo yerd elevate ports` angewendet ist und die Firewall des Hosts 80/443/1053 aus deinem LAN zulässt.
+
+## Im lokalen Netzwerk geöffnete Sites (lan_cmd.rs)
+
+cli-lan-open-url = { $site } ist im lokalen Netzwerk unter { $url } geöffnet
+cli-lan-open-scan = Scanne das mit einem Handy im selben Netzwerk:
+cli-lan-open-inactive = { $site } hat den LAN-Port { $port }. Die Site wird bereitgestellt, sobald der LAN-Modus an ist: yerd lan enable
+cli-lan-open-unbound = { $site } hat den LAN-Port { $port }, aber der Port konnte nicht geöffnet werden. Gib den Port frei und führe dann `yerd lan open { $site }` erneut aus.
+cli-lan-closed = { $site } wird im lokalen Netzwerk nicht mehr bereitgestellt.
+cli-lan-status-sites = {"  "}Offene Sites:
+cli-lan-status-sites-none = {"  "}Offene Sites:     keine (öffne eine mit `yerd lan open <site>`)
+cli-lan-status-site-idle = {"    "}{ $site }  Port { $port } (wird gerade nicht bereitgestellt)
+cli-lan-warning-env-url = Achtung: { $key } in .env zeigt auf einen .test-Host, daher laden Links oder Assets, die daraus erzeugt werden, auf dem Gerät nicht.
+cli-lan-warning-vite = Hinweis: Die Site nutzt Vite, dessen Dev-Server auf diesem Rechner bleibt, daher erreicht Live-Reload das Gerät nicht. Führe `npm run build` aus, um gebaute Assets bereitzustellen.
 cli-lib-update-json-unsupported = --json wird mit `update --yes` (Anwenden) nicht unterstützt; nutze es für die reine Prüfung mit `yerd update`
 cli-lib-update-channel-set = Update-Kanal auf { $channel } gesetzt
 cli-lib-unexpected-setting-channel = unerwartete Antwort beim Setzen des Update-Kanals
