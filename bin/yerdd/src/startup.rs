@@ -209,6 +209,7 @@ pub async fn bring_up_with_dirs(
     let os_locale = os_locale_for_seed(&config, locale.filter(|_| !existing_install)).await;
     let seeded = seed_language(&mut config, os_locale.as_deref(), existing_install);
     let early_save_failed = config_was_absent && !save_at_startup(&config, &config_path);
+    crate::db_admin::sweep_part_files(&dirs.data);
 
     let bundled = discover_bundled(&dirs).map_err(DaemonError::from)?;
     let binaries: BTreeMap<PhpVersion, PathBuf> = bundled.into_iter().collect();
@@ -570,6 +571,7 @@ pub async fn bring_up_with_dirs(
         php_mutate: tokio::sync::Mutex::new(()),
         php_settings_mutate: tokio::sync::Mutex::new(()),
         jobs: crate::jobs::JobRegistry::default(),
+        db_ops: crate::db_admin::DbOpLocks::default(),
         reserved_names: tokio::sync::Mutex::new(std::collections::HashSet::new()),
         project_file_mutate: Mutex::new(()),
         url_sync: Mutex::new(()),

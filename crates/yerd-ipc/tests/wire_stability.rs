@@ -19,10 +19,10 @@ use std::path::PathBuf;
 use yerd_ipc::{
     types::{MajorLine, NodeSource, PhpVersion, Site},
     AddableServiceType, BucketSummary, CaStatus, Channel, CloudflaredSource, CloudflaredStatus,
-    Contributor, DatabaseSummary, Diagnosis, DiagnosisCode, DumpCategory, DumpCounts, DumpEvent,
-    DumpExtStatus, ErrorCode, FixReport, FixResult, InsightsEvent, InsightsIssue,
-    InsightsIssueKind, InsightsKpis, InsightsLifecycle, InsightsOverview, InsightsPoint,
-    InsightsQuery, InsightsRange, InsightsRequestDetail, InsightsRequestIssue,
+    Contributor, DatabaseSummary, DbSnapshotSummary, Diagnosis, DiagnosisCode, DumpCategory,
+    DumpCounts, DumpEvent, DumpExtStatus, ErrorCode, FixReport, FixResult, InsightsEvent,
+    InsightsIssue, InsightsIssueKind, InsightsKpis, InsightsLifecycle, InsightsOverview,
+    InsightsPoint, InsightsQuery, InsightsRange, InsightsRequestDetail, InsightsRequestIssue,
     InsightsRequestSummary, InsightsRoute, InsightsRouteKind, InsightsSlice, InsightsSort,
     InsightsThresholds, InsightsTimePart, MailAttachment, MailDetail, MailHeader, MailStatus,
     MailSummary, NamedTunnelMeta, NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry,
@@ -2093,6 +2093,8 @@ fn request_restore_database_byte_shape() {
         service: "mysql".into(),
         name: "app".into(),
         path: PathBuf::from("/srv/app.sql"),
+        replace: false,
+        skip_snapshot: false,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
@@ -2100,6 +2102,231 @@ fn request_restore_database_byte_shape() {
         r#"{"type":"restore_database","service":"mysql","name":"app","path":"/srv/app.sql"}"#
     );
     assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_database_replace_byte_shape() {
+    let r = Request::RestoreDatabase {
+        service: "mysql".into(),
+        name: "app".into(),
+        path: PathBuf::from("/srv/app.sql"),
+        replace: true,
+        skip_snapshot: false,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"restore_database","service":"mysql","name":"app","path":"/srv/app.sql","replace":true}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_database_without_replace_decodes_as_false() {
+    let decoded: Request = serde_json::from_str(
+        r#"{"type":"restore_database","service":"mysql","name":"app","path":"/srv/app.sql"}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        decoded,
+        Request::RestoreDatabase {
+            service: "mysql".into(),
+            name: "app".into(),
+            path: PathBuf::from("/srv/app.sql"),
+            replace: false,
+            skip_snapshot: false,
+        }
+    );
+}
+
+#[test]
+fn request_restore_database_skip_snapshot_byte_shape() {
+    let r = Request::RestoreDatabase {
+        service: "mysql".into(),
+        name: "app".into(),
+        path: PathBuf::from("/srv/app.sql"),
+        replace: true,
+        skip_snapshot: true,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"restore_database","service":"mysql","name":"app","path":"/srv/app.sql","replace":true,"skip_snapshot":true}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_database_without_skip_snapshot_decodes_as_false() {
+    let decoded: Request = serde_json::from_str(
+        r#"{"type":"restore_database","service":"mysql","name":"app","path":"/srv/app.sql","replace":true}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        decoded,
+        Request::RestoreDatabase {
+            service: "mysql".into(),
+            name: "app".into(),
+            path: PathBuf::from("/srv/app.sql"),
+            replace: true,
+            skip_snapshot: false,
+        }
+    );
+}
+
+#[test]
+fn request_create_db_snapshot_byte_shape() {
+    let named = Request::CreateDbSnapshot {
+        service: "mysql".into(),
+        name: "app".into(),
+        snapshot_name: Some("before-upgrade".into()),
+    };
+    let s = serde_json::to_string(&named).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"create_db_snapshot","service":"mysql","name":"app","snapshot_name":"before-upgrade"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), named);
+
+    let unnamed = Request::CreateDbSnapshot {
+        service: "mysql".into(),
+        name: "app".into(),
+        snapshot_name: None,
+    };
+    let s = serde_json::to_string(&unnamed).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"create_db_snapshot","service":"mysql","name":"app"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), unnamed);
+}
+
+#[test]
+fn request_list_db_snapshots_byte_shape() {
+    let r = Request::ListDbSnapshots {
+        service: "postgres".into(),
+        name: "app".into(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"list_db_snapshots","service":"postgres","name":"app"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_db_snapshot_byte_shape() {
+    let r = Request::RestoreDbSnapshot {
+        service: "mysql".into(),
+        name: "app".into(),
+        id: "20261209T143005Z".into(),
+        skip_snapshot: false,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005Z"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_db_snapshot_skip_snapshot_byte_shape() {
+    let r = Request::RestoreDbSnapshot {
+        service: "mysql".into(),
+        name: "app".into(),
+        id: "20261209T143005123Z".into(),
+        skip_snapshot: true,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005123Z","skip_snapshot":true}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_db_snapshot_without_skip_snapshot_decodes_as_false() {
+    let decoded: Request = serde_json::from_str(
+        r#"{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005123Z"}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        decoded,
+        Request::RestoreDbSnapshot {
+            service: "mysql".into(),
+            name: "app".into(),
+            id: "20261209T143005123Z".into(),
+            skip_snapshot: false,
+        }
+    );
+}
+
+#[test]
+fn request_delete_db_snapshot_byte_shape() {
+    let r = Request::DeleteDbSnapshot {
+        service: "mariadb".into(),
+        name: "app".into(),
+        id: "20261209T143005Z-seed".into(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"delete_db_snapshot","service":"mariadb","name":"app","id":"20261209T143005Z-seed"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_import_database_byte_shape() {
+    let r = Request::ImportDatabase {
+        service: "mysql".into(),
+        name: "app".into(),
+        path: PathBuf::from("/srv/app.sql.gz"),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"import_database","service":"mysql","name":"app","path":"/srv/app.sql.gz"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_set_db_snapshot_keep_byte_shape() {
+    let r = Request::SetDbSnapshotKeep { keep: 5 };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"set_db_snapshot_keep","keep":5}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_db_snapshots_byte_shape() {
+    let r = Response::DbSnapshots {
+        snapshots: vec![
+            DbSnapshotSummary {
+                id: "20261209T143005Z-seed".into(),
+                name: Some("seed".into()),
+                created_at: 1_796_826_605,
+                size_bytes: 2048,
+            },
+            DbSnapshotSummary {
+                id: "20261209T143004Z".into(),
+                name: None,
+                created_at: 1_796_826_604,
+                size_bytes: 1024,
+            },
+        ],
+        keep: 10,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"db_snapshots","snapshots":[{"id":"20261209T143005Z-seed","name":"seed","created_at":1796826605,"size_bytes":2048},{"id":"20261209T143004Z","created_at":1796826604,"size_bytes":1024}],"keep":10}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
 }
 
 #[test]

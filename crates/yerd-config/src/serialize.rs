@@ -42,6 +42,10 @@ struct WireSer<'a> {
     // until the daemon seeds it, so an unseeded file stays byte-identical.
     #[serde(skip_serializing_if = "Option::is_none")]
     language: Option<yerd_core::Language>,
+    // v40 scalar - must stay in the scalar region above the sub-tables. Omitted
+    // when unset, so a default file stays byte-identical.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    db_snapshot_keep: Option<u32>,
     ports: PortsSer<'a>,
     php: PhpSectionSer<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -570,6 +574,7 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
         lan_enabled: c.lan_enabled,
         lan_setup_port: c.lan_setup_port,
         language: c.language,
+        db_snapshot_keep: c.db_snapshot_keep,
         ports: PortsSer {
             http: &c.ports.http,
             https: &c.ports.https,
@@ -976,8 +981,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 39\n"),
-            "expected `version = 39` first line; got: {s}"
+            s.starts_with("version = 40\n"),
+            "expected `version = 40` first line; got: {s}"
         );
     }
 

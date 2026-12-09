@@ -71,12 +71,12 @@ pub use site_process::{
 };
 pub use status::{
     AddableServiceType, BrowserTrust, BucketSummary, CaStatus, CloudflaredSource,
-    CloudflaredStatus, DatabaseSummary, Diagnosis, DiagnosisCode, DomainShadow, FixReport,
-    FixResult, MailAttachment, MailDetail, MailHeader, MailStatus, MailSummary, NamedTunnelMeta,
-    PhpPoolStatus, PoolRunState, PortRedirectTargets, PortStatus, ServiceAvailability,
-    ServiceRunState, ServiceStatus, Severity, SiteCounts, SiteHostname, StatusReport,
-    ToolComponent, ToolStatus, TunnelInfo, TunnelKind, TunnelProviderStatus, TunnelRunState,
-    UnboundWeb, WordPressVersionInfo,
+    CloudflaredStatus, DatabaseSummary, DbSnapshotSummary, Diagnosis, DiagnosisCode, DomainShadow,
+    FixReport, FixResult, MailAttachment, MailDetail, MailHeader, MailStatus, MailSummary,
+    NamedTunnelMeta, PhpPoolStatus, PoolRunState, PortRedirectTargets, PortStatus,
+    ServiceAvailability, ServiceRunState, ServiceStatus, Severity, SiteCounts, SiteHostname,
+    StatusReport, ToolComponent, ToolStatus, TunnelInfo, TunnelKind, TunnelProviderStatus,
+    TunnelRunState, UnboundWeb, WordPressVersionInfo,
 };
 pub use update::{Channel, StagedArtifact, UpdateSource};
 

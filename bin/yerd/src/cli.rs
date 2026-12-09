@@ -1342,23 +1342,100 @@ pub enum DbAction {
         /// Database name to drop.
         name: String,
     },
-    /// Back a database up to a plain-SQL file.
+    /// Back a database up to a SQL file (gzip-compressed when the file name ends in `.gz`).
     Backup {
         /// Service id.
         service: String,
         /// Database name to dump.
         name: String,
-        /// Destination file (relative paths resolve against your current directory).
+        /// Destination `.sql` or `.sql.gz` file (relative paths resolve against your
+        /// current directory).
         path: PathBuf,
     },
-    /// Restore a database from a plain-SQL file (the database must already exist).
+    /// Replace a database with a `.sql` or `.sql.gz` file (saves a snapshot of the
+    /// current state, then drops and recreates the database).
     Restore {
         /// Service id.
         service: String,
         /// Database name to restore into.
         name: String,
-        /// Source file to replay (relative paths resolve against your current directory).
+        /// Source `.sql` or `.sql.gz` file to replay (relative paths resolve against your
+        /// current directory).
         path: PathBuf,
+        /// Skip the confirmation prompt.
+        #[arg(short = 'y', long)]
+        yes: bool,
+        /// Don't save a snapshot of the current state before dropping the database.
+        #[arg(long)]
+        no_snapshot: bool,
+    },
+    /// Import a `.sql` or `.sql.gz` file into a database, creating it when missing.
+    Import {
+        /// Service id.
+        service: String,
+        /// Database name to import into (never dropped; the file's own statements still run).
+        name: String,
+        /// Source `.sql` or `.sql.gz` file (relative paths resolve against your current
+        /// directory).
+        path: PathBuf,
+    },
+    /// Take, list, restore and delete compressed database snapshots.
+    Snapshot {
+        /// What to do.
+        #[command(subcommand)]
+        action: DbSnapshotAction,
+    },
+}
+
+/// Action of `yerd db snapshot`.
+#[derive(clap::Subcommand, Debug, Clone)]
+pub enum DbSnapshotAction {
+    /// Take a gzip snapshot of a database.
+    Create {
+        /// Service id.
+        service: String,
+        /// Database name to snapshot.
+        name: String,
+        /// Optional snapshot name (letters, digits, `-` and `_`); named snapshots are
+        /// never pruned.
+        snapshot_name: Option<String>,
+    },
+    /// List a database's snapshots, newest first.
+    List {
+        /// Service id.
+        service: String,
+        /// Database name.
+        name: String,
+    },
+    /// Replace a database with one of its snapshots (saves a snapshot of the
+    /// current state, then drops and recreates it).
+    Restore {
+        /// Service id.
+        service: String,
+        /// Database name.
+        name: String,
+        /// Snapshot id, as shown by `yerd db snapshot list`.
+        id: String,
+        /// Skip the confirmation prompt.
+        #[arg(short = 'y', long)]
+        yes: bool,
+        /// Don't save a snapshot of the current state before dropping the database.
+        #[arg(long)]
+        no_snapshot: bool,
+    },
+    /// Delete one snapshot.
+    Delete {
+        /// Service id.
+        service: String,
+        /// Database name.
+        name: String,
+        /// Snapshot id, as shown by `yerd db snapshot list`.
+        id: String,
+    },
+    /// Set how many unnamed snapshots to keep per database (all databases).
+    Keep {
+        /// Number of unnamed snapshots to keep (1 or more).
+        count: u32,
     },
 }
 

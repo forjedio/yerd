@@ -68,6 +68,10 @@ pub struct Config {
     /// install's first start; a migrated pre-v39 config is `en`. Readers
     /// treat `None` as English.
     pub language: Option<Language>,
+    /// How many unnamed snapshots to keep per database; older ones are pruned
+    /// after each new snapshot. Named snapshots are never pruned. `None` means
+    /// [`DEFAULT_DB_SNAPSHOT_KEEP`]; `Some(0)` is rejected by validation.
+    pub db_snapshot_keep: Option<u32>,
     /// HTTP / HTTPS listen ports.
     pub ports: Ports,
     /// PHP defaults.
@@ -154,6 +158,7 @@ impl Default for Config {
             lan_enabled: DEFAULT_LAN_ENABLED,
             lan_setup_port: DEFAULT_LAN_SETUP_PORT,
             language: None,
+            db_snapshot_keep: None,
             ports: Ports::default(),
             php: PhpSection::default(),
             node: NodeSection::default(),
@@ -719,6 +724,10 @@ pub const DEFAULT_LAN_ENABLED: bool = false;
 /// Default port for the LAN remote-device bootstrap endpoint (see
 /// [`Config::lan_setup_port`]). `7073` matches Lerd's remote-setup port.
 pub const DEFAULT_LAN_SETUP_PORT: u16 = 7073;
+
+/// Default for [`Config::db_snapshot_keep`]: the number of unnamed snapshots
+/// kept per database when the user has not set one.
+pub const DEFAULT_DB_SNAPSHOT_KEEP: u32 = 10;
 
 /// The lowest non-privileged port. Ports below this need elevation on
 /// macOS / Linux, which is precisely what the rootless fallback exists to

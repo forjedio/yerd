@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 39\n"),
-        "expected first line `version = 39`; got: {s}"
+        s.starts_with("version = 40\n"),
+        "expected first line `version = 40`; got: {s}"
     );
 }
 
@@ -143,6 +143,28 @@ fn seeded_language_is_a_scalar_before_tables() {
     let at = s.find("language = ").expect("scalar present");
     let first_table = s.find("\n[").expect("at least one table");
     assert!(at < first_table, "language must precede tables in: {s}");
+}
+
+#[test]
+fn default_config_omits_db_snapshot_keep() {
+    let s = Config::default().to_toml().unwrap();
+    assert!(!s.contains("db_snapshot_keep"), "got: {s}");
+}
+
+#[test]
+fn db_snapshot_keep_is_a_scalar_before_tables() {
+    let mut c = Config::default();
+    c.db_snapshot_keep = Some(5);
+    let s = c.to_toml().unwrap();
+    assert!(s.contains("\ndb_snapshot_keep = 5\n"), "got: {s}");
+    let at = s.find("db_snapshot_keep = ").expect("scalar present");
+    let first_table = s.find("\n[").expect("at least one table");
+    assert!(
+        at < first_table,
+        "db_snapshot_keep must precede tables in: {s}"
+    );
+    let default = Config::default().to_toml().unwrap();
+    assert_eq!(s.replace("db_snapshot_keep = 5\n", ""), default);
 }
 
 #[test]

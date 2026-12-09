@@ -33,7 +33,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 
 | Schlüssel   | TOML-Typ             | Bedeutung                                                         | Standard       |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `39`. | `n/a (required)` |
+| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `40`. | `n/a (required)` |
 | `tld`       | String               | TLD, die Yerds Resolver bedient.                                  | `"test"`       |
 | `dns_port`  | Integer (u16)        | Loopback-Port für den eingebetteten `.test`-DNS-Responder.        | `1053`         |
 | `update_channel` | String          | Kanal für die Selbstaktualisierung: `"stable"` oder `"edge"`.     | `"stable"`     |
@@ -72,7 +72,7 @@ Die Ausnahme sind die freien Maps, denn dort *sind* die Schlüssel die Daten. `[
 
 ### `version` {#version}
 
-Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `38`, und Yerd schreibt immer `version = 38`. Ältere Dateien von `version = 1` bis `version = 37` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
+Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `40`, und Yerd schreibt immer `version = 40`. Ältere Dateien von `version = 1` bis `version = 39` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
 
 ### `tld` {#tld}
 
@@ -941,14 +941,14 @@ Einstellungen der Desktop-App.
 
 ## Schema-Versionierung und Migration {#schema-versioning-and-migration}
 
-Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `38`.
+Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `40`.
 
 Beim Laden einer Datei entscheidet der Daemon anhand der gefundenen Version:
 
 ```text
-found  > CURRENT (38)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (38)   →  parse directly
-found  < CURRENT (38)   →  walk forward migration steps, then parse
+found  > CURRENT (40)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (40)   →  parse directly
+found  < CURRENT (40)   →  walk forward migration steps, then parse
 ```
 
 Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausführst, wird abgelehnt statt falsch gelesen. Ältere Dateien werden Version für Version an Ort und Stelle vorwärts migriert, bevor die normale Wire-Deserialisierung und Prüfung laufen:

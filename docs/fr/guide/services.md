@@ -112,15 +112,26 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
 
   <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="La boîte de dialogue Changer la version de MySQL, qui présélectionne une version plus récente" />
 
-- **Bases de données** (moteurs SQL) : **Ajouter**, un filtre, et **Masquer les
-  copies de test**, qui regroupe les copies de test parallèle de Laravel
-  (`app_test_1`, …) sous la base de données dont elles proviennent. Le menu
-  `···` de chaque ligne propose **Sauvegarder dans un fichier…**, **Restaurer
-  depuis un fichier…**, **Utiliser pour la connexion** et **Supprimer la base de
-  données** ; la suppression et la restauration se confirment dans la ligne
-  elle-même.
+- **Bases de données** (moteurs SQL) : **Ajouter**, **Importer**, un filtre, et
+  **Masquer les copies de test**, qui regroupe les copies de test parallèle de
+  Laravel (`app_test_1`, …) sous la base de données dont elles proviennent. Le
+  menu `···` de chaque ligne propose **Sauvegarder dans un fichier…**,
+  **Restaurer depuis un fichier…**, **Instantanés…**, **Utiliser pour la
+  connexion** et **Supprimer la base de données** ; la suppression et la
+  restauration se confirment dans la ligne elle-même. La restauration enregistre
+  un instantané de l'état actuel de la base, puis la supprime et la recrée avant
+  de rejouer le fichier. **Importer** choisit un fichier
+  `.sql` ou `.sql.gz` et demande dans quelle base le charger, en la créant si
+  elle n'existe pas. **Instantanés…** (avec le nombre d'instantanés de la base)
+  ouvre une boîte de dialogue pour prendre
+  un instantané (nommé ou non), en restaurer ou en supprimer un, et définir le
+  nombre d'instantanés sans nom à conserver. Les imports et les instantanés
+  affichent leur progression avec un bouton **Annuler**, et les autres actions
+  sur les bases attendent qu'ils se terminent.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Utiliser pour la connexion et Supprimer la base de données" />
+  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Instantanés…, Utiliser pour la connexion et Supprimer la base de données" />
+
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="La boîte de dialogue Instantanés de crm : un champ de nom avec Prendre un instantané, une liste d'instantanés nommés et sans nom avec leur date, leur taille et des boutons pour restaurer et supprimer, et le nombre d'instantanés sans nom à conserver" />
 
 - **Connecter une app Laravel** : le bloc `.env` prêt à l'emploi pour le moteur,
   avec un sélecteur de base de données qui renseigne `DB_DATABASE` pour les
@@ -174,14 +185,17 @@ les options.
 ### Gérer les bases de données {#managing-databases}
 
 Pour les moteurs SQL (`mysql`, `mariadb`, `postgres`), Yerd peut créer,
-supprimer, lister, sauvegarder et restaurer des bases de données sans que vous
-ayez besoin d'un client séparé. Le moteur doit être en cours d'exécution.
+supprimer, lister, sauvegarder, restaurer, importer des bases de données et en
+prendre des instantanés sans que vous ayez besoin d'un client séparé. Le moteur doit être en cours d'exécution.
 
 ```sh
 yerd db create mysql my_app
 yerd db list mysql
-yerd db backup mysql my_app ./my_app.sql      # plain-SQL dump
-yerd db restore mysql my_app ./my_app.sql     # replay into an existing db
+yerd db backup mysql my_app ./my_app.sql.gz   # gzip dump (plain SQL without .gz)
+yerd db restore mysql my_app ./my_app.sql.gz  # snapshot, drop, recreate, replay (asks first)
+yerd db import mysql other ./dump.sql         # create if missing, never drops
+yerd db snapshot create mysql my_app before-upgrade
+yerd db snapshot list mysql my_app
 yerd db drop mysql my_app
 ```
 
@@ -191,8 +205,20 @@ autorisés (lettres, chiffres et tirets bas ; doit commencer par une lettre ou
 injections. Les bases de données internes du moteur sont protégées et ne
 peuvent pas être supprimées. `backup` écrit dans un fichier temporaire puis le
 renomme de façon atomique, pour qu'un dump raté n'écrase jamais un dump
-existant. Consultez la [référence CLI des bases de
-données](../reference/cli/db) pour les détails.
+existant. `restore` remplace la base de données, il demande donc une
+confirmation (passez `--yes` dans les scripts) et enregistre l'état actuel dans
+un instantané sans nom avant toute suppression (`--no-snapshot` l'ignore).
+`import` ne supprime jamais la
+base, mais les instructions `DROP` ou `CREATE` du fichier s'exécutent tout de
+même. Les instantanés sont des exports gzip stockés sous
+`<data>/snapshots/<service>/<database>/` (un nom contenant d'autres caractères
+que des minuscules, des chiffres et `_` est stocké encodé en hexadécimal sous la
+forme `x-<hex>`, ou `h-<sha256>` si c'était trop long) ; les 10 instantanés sans
+nom les plus récents de chaque base sont conservés (configurable, et
+l'instantané de sécurité d'une restauration compte dans ce nombre), les
+instantanés nommés ne sont jamais élagués, et une restauration n'élague jamais
+l'instantané à partir duquel elle restaure. Consultez la [référence CLI des bases
+de données](../reference/cli/db) pour les détails.
 
 ## Stockage S3 (versitygw) {#s3-storage-versitygw}
 

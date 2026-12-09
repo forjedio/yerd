@@ -13,9 +13,10 @@ use yerd_core::{PhpVersion, Site, SiteFramework, XdebugSettings};
 
 use crate::dump::{DumpCounts, DumpEvent, DumpExtStatus};
 use crate::status::{
-    AddableServiceType, BucketSummary, CloudflaredStatus, DatabaseSummary, Diagnosis, FixReport,
-    MailDetail, MailSummary, NamedTunnelMeta, ServiceAvailability, ServiceStatus, SiteHostname,
-    StatusReport, ToolStatus, TunnelInfo, TunnelProviderStatus, WordPressVersionInfo,
+    AddableServiceType, BucketSummary, CloudflaredStatus, DatabaseSummary, DbSnapshotSummary,
+    Diagnosis, FixReport, MailDetail, MailSummary, NamedTunnelMeta, ServiceAvailability,
+    ServiceStatus, SiteHostname, StatusReport, ToolStatus, TunnelInfo, TunnelProviderStatus,
+    WordPressVersionInfo,
 };
 
 // Same rule: no per-field serde renames.
@@ -280,6 +281,13 @@ pub enum Response {
     Databases {
         /// One entry per database, sorted by name.
         databases: Vec<DatabaseSummary>,
+    },
+    /// Reply to [`crate::Request::ListDbSnapshots`]. Additive.
+    DbSnapshots {
+        /// One entry per snapshot, newest first.
+        snapshots: Vec<DbSnapshotSummary>,
+        /// The global keep-count for unnamed snapshots.
+        keep: u32,
     },
     /// Reply to [`crate::Request::ListBuckets`]. Additive.
     Buckets {
@@ -948,9 +956,9 @@ pub enum ErrorCode {
     XdebugUnavailable,
     /// A setting value was rejected by validation (for example an empty
     /// Xdebug mode list). Distinct from [`Self::InvalidPath`], which is about
-    /// filesystem paths. Returned only for `SetXdebug` and the site-process
-    /// mutations (definitions, per-site settings and global defaults), so
-    /// older clients never receive it.
+    /// filesystem paths. Returned only for `SetXdebug`, `SetDbSnapshotKeep` and
+    /// the site-process mutations (definitions, per-site settings and global
+    /// defaults), so older clients never receive it.
     InvalidSetting,
     /// A `.yerd.toml` (or wizard contents) failed to parse or validate; the
     /// message carries the parser's explanation. Returned only for the
@@ -1012,6 +1020,7 @@ mod variant_name_pinning {
             Response::ServiceLogs { .. } => {}
             Response::PhpLogs { .. } => {}
             Response::Databases { .. } => {}
+            Response::DbSnapshots { .. } => {}
             Response::Buckets { .. } => {}
             Response::BucketStats { .. } => {}
             Response::BucketDropped { .. } => {}
@@ -1235,6 +1244,15 @@ mod variant_name_pinning {
         pin_response(Response::PhpLogs { lines: vec![] });
         pin_response(Response::Databases {
             databases: vec![DatabaseSummary { name: "app".into() }],
+        });
+        pin_response(Response::DbSnapshots {
+            snapshots: vec![DbSnapshotSummary {
+                id: "20261209T143005000Z".into(),
+                name: None,
+                created_at: 1_796_826_605,
+                size_bytes: 1024,
+            }],
+            keep: 10,
         });
         pin_response(Response::Buckets {
             buckets: vec![BucketSummary {

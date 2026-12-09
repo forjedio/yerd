@@ -29,11 +29,12 @@ pub mod port;
 pub mod release;
 pub mod s3;
 pub mod service;
+pub mod snapshot;
 pub mod version;
 
 pub use client::{ClientDefaults, ClientTools, ConnectionPlan, ShimPlan};
 pub use credentials::RootCredentials;
-pub use database::{DbNameError, ExistingDbNameError};
+pub use database::{DbNameError, ExistingDbNameError, SourceFormatError};
 pub use error::ServiceError;
 pub use health::{
     MeilisearchProbe, ReadinessProbe, RedisProbe, ServiceProbes, TcpConnectProbe, VersityGwProbe,
@@ -49,6 +50,7 @@ pub use service::{
     Postgres, ReadinessKind, Redis, ReleaseSource, Reverb, ServiceDefinition, ServiceKind,
     ServiceRegistry, SqlEngine, VersityGw, S3_REGION, VERSITYGW_HEALTH_PATH,
 };
+pub use snapshot::SnapshotError;
 pub use version::{discover_installed, ServiceVersion};
 
 // Compile-time `Send + 'static` guard for the production instantiation.

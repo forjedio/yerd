@@ -496,7 +496,8 @@ pub enum Request {
         /// The database name to drop (validated; system databases refused).
         name: String,
     },
-    /// Back a database up to a plain-SQL file (streamed from the bundled dump tool).
+    /// Back a database up to a SQL file (streamed from the bundled dump tool). The
+    /// file is gzip-compressed when the path ends in `.gz`, plain SQL otherwise.
     BackupDatabase {
         /// Service id (must be a SQL engine).
         service: String,
@@ -507,16 +508,89 @@ pub enum Request {
         /// differs); the path never reaches the dump tool's argv.
         path: PathBuf,
     },
-    /// Restore a database from a plain-SQL file (streamed into the bundled client's
-    /// stdin). The target database must already exist.
+    /// Restore a database from a SQL file (streamed into the bundled client's
+    /// stdin); a `.gz` source is gunzipped. With `replace` the target database is
+    /// dropped and recreated first, or created when missing; without it the file is
+    /// replayed into the existing database as is.
     RestoreDatabase {
         /// Service id (must be a SQL engine).
         service: String,
         /// The database name to restore into (validated; system databases refused).
         name: String,
         /// Absolute source file the daemon reads the dump from. The client
-        /// canonicalises this before sending; the path never reaches the client's argv.
+        /// absolutises this before sending; the path never reaches the client's argv.
         path: PathBuf,
+        /// Drop and recreate the database before replaying. Additive: absent (older
+        /// clients) means `false`, the original replay-into-existing behaviour.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        replace: bool,
+        /// With `replace`, skip the unnamed safety snapshot of the database's
+        /// current state that is otherwise taken before it is dropped. Additive:
+        /// absent means `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skip_snapshot: bool,
+    },
+    /// Start a gzip snapshot of a database as a job. Additive. Replies
+    /// [`crate::Response::JobStarted`]; after a successful snapshot, unnamed
+    /// snapshots beyond the configured keep-count are pruned.
+    CreateDbSnapshot {
+        /// Service id (must be a SQL engine).
+        service: String,
+        /// The database to snapshot.
+        name: String,
+        /// Optional snapshot name (`[A-Za-z0-9_-]`, starting alphanumeric). Named
+        /// snapshots are never pruned.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        snapshot_name: Option<String>,
+    },
+    /// List a database's snapshots, newest first. Additive. Replies
+    /// [`crate::Response::DbSnapshots`].
+    ListDbSnapshots {
+        /// Service id (must be a SQL engine).
+        service: String,
+        /// The database whose snapshots to list.
+        name: String,
+    },
+    /// Restore a snapshot as a job: take an unnamed safety snapshot of the
+    /// database's current state when it exists, then drop and recreate it and
+    /// replay. Additive. Replies [`crate::Response::JobStarted`].
+    RestoreDbSnapshot {
+        /// Service id (must be a SQL engine).
+        service: String,
+        /// The database to restore (system databases refused).
+        name: String,
+        /// The snapshot id from [`crate::Response::DbSnapshots`].
+        id: String,
+        /// Skip the safety snapshot. Additive: absent means `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skip_snapshot: bool,
+    },
+    /// Delete one snapshot. Additive. Replies [`crate::Response::Ok`].
+    DeleteDbSnapshot {
+        /// Service id (must be a SQL engine).
+        service: String,
+        /// The database the snapshot belongs to.
+        name: String,
+        /// The snapshot id from [`crate::Response::DbSnapshots`].
+        id: String,
+    },
+    /// Import a `.sql` or `.sql.gz` file into a database as a job, creating the
+    /// database when missing (an existing one is kept). Additive. Replies
+    /// [`crate::Response::JobStarted`].
+    ImportDatabase {
+        /// Service id (must be a SQL engine).
+        service: String,
+        /// The database to import into (system databases refused).
+        name: String,
+        /// Absolute source file. The client canonicalises this before sending.
+        path: PathBuf,
+    },
+    /// Set the global keep-count for unnamed database snapshots. Additive.
+    /// Replies [`crate::Response::Ok`]; `0` is refused with
+    /// [`crate::ErrorCode::InvalidSetting`].
+    SetDbSnapshotKeep {
+        /// How many unnamed snapshots to keep per database (1 or more).
+        keep: u32,
     },
     /// List the buckets in the running S3 gateway (versitygw). Additive. See
     /// [`crate::Response::Buckets`].
@@ -1431,6 +1505,12 @@ mod variant_name_pinning {
             Request::DropDatabase { .. } => {}
             Request::BackupDatabase { .. } => {}
             Request::RestoreDatabase { .. } => {}
+            Request::CreateDbSnapshot { .. } => {}
+            Request::ListDbSnapshots { .. } => {}
+            Request::RestoreDbSnapshot { .. } => {}
+            Request::DeleteDbSnapshot { .. } => {}
+            Request::ImportDatabase { .. } => {}
+            Request::SetDbSnapshotKeep { .. } => {}
             Request::ListBuckets => {}
             Request::CreateBucket { .. } => {}
             Request::DropBucket { .. } => {}
@@ -1706,7 +1786,35 @@ mod variant_name_pinning {
             service: "mysql".into(),
             name: "app".into(),
             path: PathBuf::from("/x/app.sql"),
+            replace: false,
+            skip_snapshot: false,
         });
+        pin(Request::CreateDbSnapshot {
+            service: "mysql".into(),
+            name: "app".into(),
+            snapshot_name: Some("before".into()),
+        });
+        pin(Request::ListDbSnapshots {
+            service: "mysql".into(),
+            name: "app".into(),
+        });
+        pin(Request::RestoreDbSnapshot {
+            service: "mysql".into(),
+            name: "app".into(),
+            id: "20261209T143005000Z".into(),
+            skip_snapshot: false,
+        });
+        pin(Request::DeleteDbSnapshot {
+            service: "mysql".into(),
+            name: "app".into(),
+            id: "20261209T143005000Z".into(),
+        });
+        pin(Request::ImportDatabase {
+            service: "mysql".into(),
+            name: "app".into(),
+            path: PathBuf::from("/x/app.sql.gz"),
+        });
+        pin(Request::SetDbSnapshotKeep { keep: 10 });
         pin(Request::ListBuckets);
         pin(Request::CreateBucket {
             name: "assets".into(),

@@ -17,6 +17,7 @@ import type {
   DaemonDiagnostics,
   BucketStats,
   DatabaseSummary,
+  DbSnapshotsResponse,
   Diagnosis,
   DoctorFixResponse,
   DumpCounts,
@@ -1272,7 +1273,8 @@ export async function dropDatabase(service: string, name: string): Promise<void>
   ensureOk(await call<Response>("drop_database", { service, name }));
 }
 
-/** Dump a database to a plain-SQL file (the daemon streams the bundled dump tool). */
+/** Dump a database to a SQL file (the daemon streams the bundled dump tool);
+ *  gzip-compressed when the path ends in `.gz`. */
 export async function backupDatabase(
   service: string,
   name: string,
@@ -1281,13 +1283,63 @@ export async function backupDatabase(
   ensureOk(await call<Response>("backup_database", { service, name, path }));
 }
 
-/** Restore a database from a plain-SQL file (the database must already exist). */
+/** Restore a database from a `.sql` or `.sql.gz` file. The daemon drops and
+ *  recreates the database first, or creates it when missing. */
 export async function restoreDatabase(
   service: string,
   name: string,
   path: string,
 ): Promise<void> {
   ensureOk(await call<Response>("restore_database", { service, name, path }));
+}
+
+function jobId(r: Response, command: string): string {
+  if (r.type !== "job_started") throw new IpcError(`unexpected response to ${command}`);
+  return r.job_id;
+}
+
+/** Start a gzip snapshot of a database; returns the job id. Named snapshots
+ *  are never pruned. */
+export async function createDbSnapshot(
+  service: string,
+  name: string,
+  snapshotName?: string,
+): Promise<string> {
+  const r = ensureOk(
+    await call<Response>("create_db_snapshot", { service, name, snapshotName: snapshotName ?? null }),
+  );
+  return jobId(r, "create_db_snapshot");
+}
+
+/** A database's snapshots, newest first, plus the global keep-count. */
+export async function listDbSnapshots(
+  service: string,
+  name: string,
+): Promise<Pick<DbSnapshotsResponse, "snapshots" | "keep">> {
+  const r = ensureOk(await call<Response>("list_db_snapshots", { service, name }));
+  if (r.type !== "db_snapshots") throw new IpcError("unexpected response to list_db_snapshots");
+  return { snapshots: r.snapshots, keep: r.keep };
+}
+
+/** Restore a snapshot (drop, recreate, replay); returns the job id. */
+export async function restoreDbSnapshot(service: string, name: string, id: string): Promise<string> {
+  return jobId(ensureOk(await call<Response>("restore_db_snapshot", { service, name, id })), "restore_db_snapshot");
+}
+
+/** Delete one snapshot. */
+export async function deleteDbSnapshot(service: string, name: string, id: string): Promise<void> {
+  ensureOk(await call<Response>("delete_db_snapshot", { service, name, id }));
+}
+
+/** Import a `.sql` or `.sql.gz` file into a database, creating it when
+ *  missing (an existing one is never dropped); returns the job id. */
+export async function importDatabase(service: string, name: string, path: string): Promise<string> {
+  return jobId(ensureOk(await call<Response>("import_database", { service, name, path })), "import_database");
+}
+
+/** Set how many unnamed snapshots to keep per database (1 or more). */
+export async function setDbSnapshotKeep(keep: number): Promise<void> {
+  ensureOk(await call<Response>("set_db_snapshot_keep", { keep }));
 }
 
 // ── S3 storage (versitygw) ───────────────────────────────────────────────────

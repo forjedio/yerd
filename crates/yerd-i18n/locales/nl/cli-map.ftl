@@ -86,6 +86,8 @@ cli-map-col-binary = BINARY
 cli-map-col-settings = INSTELLINGEN
 cli-map-col-exposed-site = GEDEELDE SITE
 cli-map-col-hostname = HOSTNAAM
+cli-map-col-created = AANGEMAAKT
+cli-map-col-size = GROOTTE
 
 ## Network
 
@@ -134,6 +136,11 @@ cli-map-node-installed = geïnstalleerde Node-releases:
 cli-map-no-log-output = geen loguitvoer
 cli-map-no-overrides = geen overrides
 cli-map-no-databases = geen databases
+cli-map-no-snapshots = geen snapshots
+cli-map-snapshot-keep = de { $count } nieuwste naamloze snapshot(s) per database worden bewaard; snapshots met een naam worden nooit opgeruimd
+cli-map-db-job-snapshot = snapshot
+cli-map-db-job-restore = herstel
+cli-map-db-job-import = import
 cli-map-no-buckets = geen buckets
 cli-map-bucket-stats = { $objects } { $objects ->
         [one] object

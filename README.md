@@ -271,7 +271,7 @@ yerd tunnel stop app           # take it back offline
 | **Node** | `node use\|unset\|uninstall\|list` |
 | **Tooling** | `tools`, `install tool`, `uninstall tool`, `exec`, `which`, `path install\|uninstall\|print` |
 | **Services** | `services`, `service available\|install\|add\|remove\|change-version\|uninstall\|start\|stop\|restart\|set-port\|set-autostart\|set-site\|set\|unset\|overrides\|logs` |
-| **Databases** | `db list\|create\|drop\|backup\|restore` |
+| **Databases** | `db list\|create\|drop\|backup\|restore\|import\|snapshot` |
 | **Mail** | `mail list\|show\|clear` |
 | **Sharing** | `tunnel share\|stop\|status\|login\|create\|delete\|list\|route\|set-host\|password\|publish\|unpublish` |
 | **LAN** | `lan enable\|disable\|status`, `remote-setup` |
