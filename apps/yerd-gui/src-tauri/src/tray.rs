@@ -21,7 +21,7 @@
 //! and `set_menu`/`set_icon` marshalling it was meant to serialize.
 
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -111,6 +111,23 @@ static TRANSITION: AtomicBool = AtomicBool::new(false);
 /// Held only around a synchronous `set_menu`, never across an `.await`, and never
 /// from the main thread.
 static MENU_LOCK: Mutex<()> = Mutex::new(());
+/// The appearance the installed menu and icon were last drawn for: 0 before
+/// the first draw, 1 for light, 2 for dark. Recorded by every writer (see
+/// [`record_appearance`]) so the poller compares against what is on screen,
+/// not only against what it drew itself.
+static APPLIED_APPEARANCE: AtomicU8 = AtomicU8::new(0);
+
+fn record_appearance(dark: bool) {
+    APPLIED_APPEARANCE.store(if dark { 2 } else { 1 }, Ordering::Release);
+}
+
+fn applied_appearance() -> Option<bool> {
+    match APPLIED_APPEARANCE.load(Ordering::Acquire) {
+        1 => Some(false),
+        2 => Some(true),
+        _ => None,
+    }
+}
 
 /// Take `MENU_LOCK`, recovering a poisoned lock rather than panicking (a poisoned
 /// menu lock guards no critical invariant; `.unwrap()` would trip the workspace
@@ -205,7 +222,8 @@ pub(crate) fn set_cached_variant(variant: TrayIconVariant) {
 /// "Open Yerd" item opens the main window. (Windows convention is left-click =
 /// open the app; revisit if/when Windows support lands.)
 pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = build_menu(app, &TrayState::stopped(), dark_menu_bar())?;
+    let dark = dark_menu_bar();
+    let menu = build_menu(app, &TrayState::stopped(), dark)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Yerd")
         .menu(&menu)
@@ -218,7 +236,7 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         update: false,
         unread: false,
     };
-    if let Some(icon) = tray_icon(app, no_badges, variant, dark_menu_bar()) {
+    if let Some(icon) = tray_icon(app, no_badges, variant, dark) {
         builder = builder.icon(icon);
     }
     #[cfg(target_os = "macos")]
@@ -227,13 +245,15 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
+    record_appearance(dark);
     Ok(())
 }
 
 /// Spawn the background poll loop; called from `setup_app` after `build_tray`.
 ///
-/// Skips while a transition owns the menu, diffs the snapshot to avoid needless
-/// rebuilds, and re-checks `TRANSITION` under `MENU_LOCK` before applying so a
+/// Skips while a transition owns the menu, diffs the snapshot and the menu-bar
+/// appearance (see [`needs_rebuild`]) to avoid needless rebuilds, and re-checks
+/// `TRANSITION` under `MENU_LOCK` before applying so a
 /// tick whose fetch overlapped a starting transition can't overwrite its
 /// transient menu (see the module concurrency note). The daemon's language is
 /// applied only when it differs from the previous tick's, so a reply fetched
@@ -257,10 +277,10 @@ pub(crate) fn spawn_tray_poller(app: AppHandle) {
                     crate::language::observe(&app, lang);
                 }
             }
-            if last.as_ref() == Some(&state) {
+            let dark = probe_dark_menu_bar().await;
+            if !needs_rebuild(last.as_ref(), applied_appearance(), &state, dark) {
                 continue;
             }
-            let dark = dark_menu_bar();
             let variant = cached_variant();
             let guard = lock_menu();
             if !TRANSITION.load(Ordering::Acquire) {
@@ -270,6 +290,29 @@ pub(crate) fn spawn_tray_poller(app: AppHandle) {
             drop(guard);
         }
     });
+}
+
+/// Whether the poller must rebuild the menu and icon: on the first tick, when
+/// the daemon state changed, or when the appearance differs from the one the
+/// tray was last drawn for (by any writer). The appearance counts because the
+/// menu glyphs and the badged tray icon are recoloured for it rather than
+/// drawn as macOS templates.
+fn needs_rebuild(
+    last: Option<&TrayState>,
+    applied_dark: Option<bool>,
+    state: &TrayState,
+    dark: bool,
+) -> bool {
+    last != Some(state) || applied_dark != Some(dark)
+}
+
+/// [`dark_menu_bar`] on a blocking thread, since on Linux it is a synchronous
+/// D-Bus call and the poller runs it every tick. If that thread fails, the
+/// appearance already on screen is kept, so a failed probe never repaints.
+async fn probe_dark_menu_bar() -> bool {
+    tauri::async_runtime::spawn_blocking(dark_menu_bar)
+        .await
+        .unwrap_or_else(|_| applied_appearance().unwrap_or(false))
 }
 
 /// The installed versions the "Default PHP:" block may offer, newest-last in
@@ -366,6 +409,7 @@ fn apply(app: &AppHandle, state: &TrayState, dark: bool, variant: TrayIconVarian
     };
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_menu(Some(menu));
+        record_appearance(dark);
         let badges = Badges {
             update: state.update_target.is_some() || state.php_update || state.node_update,
             unread: state.unread > 0,
@@ -587,7 +631,7 @@ fn apply_transient(app: &AppHandle, label: &str) {
 /// the menu. Used by the non-lifecycle actions (set-default-PHP, update check).
 async fn refresh_now(app: &AppHandle) {
     let state = fetch_state().await;
-    let dark = dark_menu_bar();
+    let dark = probe_dark_menu_bar().await;
     let variant = cached_variant();
     let guard = lock_menu();
     if !TRANSITION.load(Ordering::Acquire) {
@@ -1056,7 +1100,7 @@ fn spawn_lifecycle(app: AppHandle, kind: Lifecycle) {
         }
 
         let state = fetch_state().await;
-        let dark = dark_menu_bar();
+        let dark = probe_dark_menu_bar().await;
         let variant = cached_variant();
         let guard = lock_menu();
         apply(&app, &state, dark, variant);
@@ -1169,8 +1213,34 @@ async fn wait_until_restarted(prev: Option<u64>) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{default_php_choices, icons, mail_label, menu_icon, recolor_opaque, y_glyph_rgba};
-    use super::{Language, PhpPoolStatus, PhpVersion, TrayIconVariant};
+    use super::{needs_rebuild, Language, PhpPoolStatus, PhpVersion, TrayIconVariant, TrayState};
     use yerd_ipc::PoolRunState;
+
+    #[test]
+    fn needs_rebuild_on_first_tick_state_change_or_appearance_switch() {
+        let idle = TrayState::default();
+        let badged = TrayState {
+            php_update: true,
+            ..TrayState::default()
+        };
+        for (last, applied_dark, state, dark, expected) in [
+            (None, None, &idle, false, true),
+            (None, Some(false), &idle, false, true),
+            (Some(&idle), None, &idle, false, true),
+            (Some(&idle), Some(false), &idle, false, false),
+            (Some(&idle), Some(true), &idle, true, false),
+            (Some(&idle), Some(false), &idle, true, true),
+            (Some(&badged), Some(true), &badged, false, true),
+            (Some(&idle), Some(false), &badged, false, true),
+        ] {
+            assert_eq!(
+                needs_rebuild(last, applied_dark, state, dark),
+                expected,
+                "applied dark {applied_dark:?}, now dark {dark}, state changed {}",
+                last != Some(state),
+            );
+        }
+    }
 
     fn pool(major: u8, minor: u8) -> PhpPoolStatus {
         PhpPoolStatus {
