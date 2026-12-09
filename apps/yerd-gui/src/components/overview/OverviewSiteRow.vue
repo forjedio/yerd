@@ -50,6 +50,11 @@ async function open(event: MouseEvent): Promise<void> {
   await toastOnError(t("overview.row.openFailed"), () => openInBrowser(siteUrl(props.site, props.report)));
 }
 
+async function openAdmin(event: MouseEvent): Promise<void> {
+  if (event.detail > 1) return;
+  await openWpAdmin(props.site, props.report);
+}
+
 const ICON_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-md text-faint transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 </script>
@@ -108,7 +113,7 @@ const ICON_BUTTON =
       class="inline-flex h-5 shrink-0 items-center rounded border border-brand/60 px-1.5 text-[11px] font-medium text-brand transition-colors hover:bg-brand/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       :aria-label="$t('overview.row.openWpAdminFor', { host })"
       :title="$t('overview.row.openWpAdmin')"
-      @click="openWpAdmin(site, report)"
+      @click="openAdmin"
     >
       WordPress
     </button>

@@ -62,6 +62,18 @@ describe("SitesList", () => {
     expect(w.emitted("select")).toBeUndefined();
   });
 
+  it.each(["list", "table"] as const)("keeps keys on a PHP pill away from the list (%s)", async (layout) => {
+    const w = mountList(layout);
+    await w.setProps({ selected: "shop" });
+    const pill = w.get('[data-site="shop"] [data-testid="row-php"]');
+    await pill.trigger("keydown", { key: "Enter" });
+    await pill.trigger("keydown", { key: "ArrowDown" });
+    expect(w.emitted("open")).toBeUndefined();
+    expect(w.emitted("select")).toBeUndefined();
+    await w.get('[data-testid="sites-list"]').trigger("keydown", { key: "Enter" });
+    expect(w.emitted("open")).toEqual([["shop"]]);
+  });
+
   it.each(["list", "table"] as const)("shows no PHP badge for a Laravel Go site (%s)", (layout) => {
     const w = mountList(layout);
     expect(w.get('[data-site="gopher"]').find('[data-testid="row-php"]').exists()).toBe(false);

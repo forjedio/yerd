@@ -46,6 +46,15 @@ describe("OverviewSiteRow", () => {
     expect(mocks.openWpAdmin).toHaveBeenCalledWith(s, REPORT);
   });
 
+  it("ignores the second click of a double-click on the WordPress badge", async () => {
+    mocks.openWpAdmin.mockClear();
+    const w = mountRow(site({ is_wordpress: true }));
+    const badge = w.get('[data-testid="wordpress-badge"]');
+    badge.element.dispatchEvent(new MouseEvent("click", { detail: 1 }));
+    badge.element.dispatchEvent(new MouseEvent("click", { detail: 2 }));
+    expect(mocks.openWpAdmin).toHaveBeenCalledTimes(1);
+  });
+
   it("offers the installed PHP versions and re-emits a pick as change-php", () => {
     const w = mountRow(site());
     const menu = w.getComponent(PhpVersionMenu);

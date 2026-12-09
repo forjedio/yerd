@@ -38,6 +38,11 @@ const choices = computed(() => sitePhpChoices(props.php, props.versions));
 function pick(version: PhpVersion): void {
   if (version !== props.php) emit("select", version);
 }
+
+/** In the list, keys on the pill drive only the menu, never the list's own shortcuts. */
+function onTriggerKeydown(event: KeyboardEvent): void {
+  if (props.inList) event.stopPropagation();
+}
 </script>
 
 <template>
@@ -57,6 +62,7 @@ function pick(version: PhpVersion): void {
         data-testid="php-menu-trigger"
         v-bind="$attrs"
         @click.stop
+        @keydown="onTriggerKeydown"
       >
         {{ php }}
       </button>

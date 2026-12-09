@@ -251,7 +251,9 @@ function toggleFavouriteByName(name: string): void {
   if (site) void toggleFavourite(site);
 }
 
+/** A row's PHP pill. Ignored while another row edit is in flight, since `rowBusy` tracks one row. */
 function changePhpByName(name: string, version: string): void {
+  if (rowBusy.value) return;
   const site = siteByName(name);
   if (site) void changeSitePhp(site, version);
 }
