@@ -156,18 +156,6 @@ pub(crate) fn seed_language(
     true
 }
 
-/// Whether an install with no `yerd.toml` predates translations: its daemon
-/// has run before (both CA files exist) but never saved a config. A current
-/// daemon saves `yerd.toml` on its first start before creating the CA, so a
-/// fresh install never matches.
-pub(crate) fn is_pre_translation_install(
-    config_exists: bool,
-    ca_cert_exists: bool,
-    ca_key_exists: bool,
-) -> bool {
-    !config_exists && ca_cert_exists && ca_key_exists
-}
-
 /// Saves `config` during startup, logging a failure for the watcher to retry.
 /// Returns whether the save succeeded.
 fn save_at_startup(config: &yerd_config::Config, config_path: &Path) -> bool {
@@ -213,7 +201,7 @@ pub async fn bring_up_with_dirs(
 ) -> Result<Daemon, DaemonError> {
     let lock = InstanceLock::acquire(&dirs)?;
     let config_was_absent = !config_path.exists();
-    let existing_install = is_pre_translation_install(
+    let existing_install = yerd_i18n::is_pre_translation_install(
         !config_was_absent,
         dirs.data.join("ca.cert.pem").exists(),
         dirs.data.join("ca.key.pem").exists(),
@@ -1782,23 +1770,6 @@ mod tests {
             assert_eq!(
                 cfg.language, expected,
                 "{existing:?} {locale:?} {existing_install}"
-            );
-        }
-    }
-
-    #[test]
-    fn pre_translation_install_needs_no_config_and_both_ca_files() {
-        for (config, cert, key, expected) in [
-            (true, true, true, false),
-            (false, true, false, false),
-            (false, false, true, false),
-            (false, true, true, true),
-            (false, false, false, false),
-        ] {
-            assert_eq!(
-                is_pre_translation_install(config, cert, key),
-                expected,
-                "{config} {cert} {key}"
             );
         }
     }
