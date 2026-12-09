@@ -1206,6 +1206,58 @@ mod tests {
         drop(keep_alive);
     }
 
+    fn run_yerd(home: &std::path::Path, args: &[&str]) -> std::process::Output {
+        std::process::Command::new(env!("CARGO_BIN_EXE_yerd"))
+            .args(args)
+            .env("LC_ALL", "en_US.UTF-8")
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .output()
+            .unwrap()
+    }
+
+    /// A database job command that fails before reaching the daemon still prints
+    /// a machine-readable failure on stdout under `--json`, and exits 2.
+    #[test]
+    fn db_job_usage_failures_print_json_under_json() {
+        let home = tempfile::tempdir().unwrap();
+        let missing = home.path().join("missing.sql");
+        let missing = missing.to_string_lossy().into_owned();
+        for (args, needle) in [
+            (
+                vec!["--json", "db", "import", "mysql", "app", missing.as_str()],
+                "cannot read backup file",
+            ),
+            (
+                vec![
+                    "--json",
+                    "db",
+                    "snapshot",
+                    "restore",
+                    "mysql",
+                    "app",
+                    "20261209T143005Z",
+                ],
+                "--yes",
+            ),
+        ] {
+            let out = run_yerd(home.path(), &args);
+            assert_eq!(out.status.code(), Some(2), "{args:?} {out:?}");
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+            assert_eq!(parsed["state"], "failed", "{stdout}");
+            assert!(
+                parsed["error"].as_str().unwrap().contains(needle),
+                "{stdout}"
+            );
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(stderr.contains(needle), "{stderr}");
+        }
+        let out = run_yerd(home.path(), &["db", "import", "mysql", "app", &missing]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+    }
+
     /// A build dir has no install receipt, so it is not a headless install and
     /// `yerd daemon install` must refuse before touching any service manager.
     #[test]

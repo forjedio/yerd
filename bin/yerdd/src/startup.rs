@@ -571,6 +571,7 @@ pub async fn bring_up_with_dirs(
         php_mutate: tokio::sync::Mutex::new(()),
         php_settings_mutate: tokio::sync::Mutex::new(()),
         jobs: crate::jobs::JobRegistry::default(),
+        db_ops: crate::db_admin::DbOpLocks::default(),
         reserved_names: tokio::sync::Mutex::new(std::collections::HashSet::new()),
         project_file_mutate: Mutex::new(()),
         url_sync: Mutex::new(()),

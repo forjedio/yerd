@@ -73,7 +73,7 @@ The free-form maps are the exception, because their keys *are* the data. `[servi
 
 ### `version`
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `38`, and Yerd always writes `version = 38`. Older `version = 1` through `version = 37` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `40`, and Yerd always writes `version = 40`. Older `version = 1` through `version = 39` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
 
 ### `tld`
 
@@ -925,14 +925,14 @@ the desktop app's Settings.
 
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `38`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `40`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (38)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (38)   →  parse directly
-found  < CURRENT (38)   →  walk forward migration steps, then parse
+found  > CURRENT (40)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (40)   →  parse directly
+found  < CURRENT (40)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:

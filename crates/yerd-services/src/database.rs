@@ -340,7 +340,8 @@ pub fn format_for_path(path: &Path) -> SqlFileFormat {
 }
 
 /// Check a source file's first bytes against the format its name implies, so a
-/// misnamed file is refused before anything destructive runs. An empty plain
+/// misnamed file is refused before anything destructive runs. A heuristic on the
+/// magic number only: it says nothing about the rest of the file. An empty plain
 /// file passes this check; whether empty content is acceptable is decided by
 /// [`looks_like_sql_text`].
 pub fn check_source_format(expected: SqlFileFormat, head: &[u8]) -> Result<(), SourceFormatError> {
@@ -366,7 +367,8 @@ const BINARY_MAGICS: [&[u8]; 5] = [
 ];
 
 /// Whether the first decoded bytes of a dump source look like SQL text, so a
-/// binary file is refused before a restore drops anything. False when `prefix`
+/// binary file is refused before a restore drops anything. A prefix heuristic,
+/// not a SQL parser: invalid SQL later in the file is only caught by the replay. False when `prefix`
 /// contains a NUL byte (binary data, a tar header, UTF-16 text) or starts with a
 /// known archive or compression magic number. Empty or all-whitespace content
 /// passes only with `allow_empty`: a replacing restore refuses it, since it would

@@ -237,6 +237,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         php_mutate: Mutex::new(()),
         php_settings_mutate: Mutex::new(()),
         jobs: crate::jobs::JobRegistry::default(),
+        db_ops: crate::db_admin::DbOpLocks::default(),
         reserved_names: Mutex::new(std::collections::HashSet::new()),
         project_file_mutate: Mutex::new(()),
         url_sync: Mutex::new(()),

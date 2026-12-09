@@ -77,7 +77,10 @@ replays the file through the engine's interactive client (`mysql`, `mariadb`, or
 simply created. A source ending in `.gz` is decompressed on the fly; the file is
 checked against its extension, and its start must be SQL text, before anything is
 dropped, so a mis-named, empty or binary file is refused without touching the
-database.
+database. This check is a heuristic on the start of the file: it catches those
+mistakes but doesn't prove the file is valid SQL. Invalid SQL later in the file
+still makes the replay fail after the database has been dropped, and the error
+then carries a warning that the database may be partially restored.
 
 Because restore is destructive, it asks for confirmation:
 

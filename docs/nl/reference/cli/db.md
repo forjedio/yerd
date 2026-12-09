@@ -76,7 +76,11 @@ speelt daarna het bestand af via de interactieve client van de engine (`mysql`,
 database wordt gewoon aangemaakt. Een bron die op `.gz` eindigt, wordt onderweg
 uitgepakt. Voordat er iets wordt verwijderd, wordt het bestand gecontroleerd tegen zijn
 extensie en moet het begin SQL-tekst zijn, dus een verkeerd benoemd, leeg of binair
-bestand wordt geweigerd zonder de database aan te raken.
+bestand wordt geweigerd zonder de database aan te raken. Deze controle is een
+heuristiek op het begin van het bestand: hij vangt die fouten af, maar garandeert
+geen geldige SQL. Ongeldige SQL verderop in het bestand laat het afspelen alsnog
+mislukken nadat de database is verwijderd, en de fout bevat dan een waarschuwing
+dat de database mogelijk maar gedeeltelijk is hersteld.
 
 Omdat een restore destructief is, vraagt hij om bevestiging:
 

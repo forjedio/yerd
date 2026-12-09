@@ -3,6 +3,7 @@ import { nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Camera, RotateCcw, Trash2, X } from "lucide-vue-next";
 
+import { type DbJobResult, warningDetail } from "@/components/services/dbJob";
 import { CONFIRM_BTN, FIELD } from "@/components/services/styles";
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
@@ -15,7 +16,7 @@ import {
   restoreDbSnapshot,
   setDbSnapshotKeep,
 } from "@/ipc/client";
-import type { DbSnapshotSummary, JobState } from "@/ipc/types";
+import type { DbSnapshotSummary } from "@/ipc/types";
 import { formatBytes } from "@/lib/services";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +38,7 @@ const props = defineProps<{
   /** The running job's latest progress line. */
   jobDetail: string;
   /** Start a job and poll it to the end; throws an `IpcError` when it fails. */
-  runJob: (start: () => Promise<string>) => Promise<JobState>;
+  runJob: (start: () => Promise<string>) => Promise<DbJobResult>;
 }>();
 
 const emit = defineEmits<{
@@ -114,12 +115,14 @@ async function take(): Promise<void> {
   const name = snapshotName.value.trim();
   busy.value = true;
   try {
-    const state = await props.runJob(() => createDbSnapshot(props.service, props.db, name || undefined));
+    const { state, warnings } = await props.runJob(() =>
+      createDbSnapshot(props.service, props.db, name || undefined),
+    );
     if (state === "succeeded") {
       toast.success(t("services.databases.snapshots.created", { name: props.db }));
       snapshotName.value = "";
     } else if (state === "cancelled") {
-      toast.info(t("services.databases.snapshots.cancelled"));
+      toast.info(t("services.databases.snapshots.cancelled"), warningDetail(warnings));
     }
   } catch (e) {
     toast.error(t("services.databases.snapshots.createFailed"), (e as IpcError).message);
@@ -134,11 +137,11 @@ async function restore(id: string): Promise<void> {
   if (props.locked || busy.value) return;
   busy.value = true;
   try {
-    const state = await props.runJob(() => restoreDbSnapshot(props.service, props.db, id));
+    const { state, warnings } = await props.runJob(() => restoreDbSnapshot(props.service, props.db, id));
     if (state === "succeeded") {
       toast.success(t("services.databases.snapshots.restored", { name: props.db, id }));
     } else if (state === "cancelled") {
-      toast.info(t("services.databases.snapshots.cancelled"));
+      toast.info(t("services.databases.snapshots.cancelled"), warningDetail(warnings));
     }
   } catch (e) {
     toast.error(t("services.databases.snapshots.restoreFailed"), (e as IpcError).message);

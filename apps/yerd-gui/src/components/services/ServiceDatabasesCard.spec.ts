@@ -22,6 +22,7 @@ vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...c
 
 import ServiceDatabasesCard from "./ServiceDatabasesCard.vue";
 import DatabaseSnapshotsPanel from "./DatabaseSnapshotsPanel.vue";
+import type { DbJobResult } from "./dbJob";
 import { useToast } from "@/composables/useToast";
 import type { ServiceStatus } from "@/ipc/types";
 
@@ -320,6 +321,37 @@ describe("ServiceDatabasesCard", () => {
     expect(w.get('[data-db="app"] [data-action="backup"]').attributes("data-disabled")).toBeUndefined();
   });
 
+  function jobWithLog(lines: string[], state: string, error: string | null = null) {
+    return (_id: string, onLines: (l: string[]) => void) => {
+      onLines(lines);
+      return Promise.resolve(job(state, error));
+    };
+  }
+
+  it("appends a failed job's warnings to its error", async () => {
+    const w = await mountCard();
+    client.importDatabase.mockResolvedValue("j3");
+    client.pollJobToEnd.mockImplementation(
+      jobWithLog(["Read 1.0 MB of 2.0 MB", 'warning: "shop" may be partially restored'], "failed", "syntax error"),
+    );
+    await pickImport(w);
+    await w.get('[aria-label="Database name"]').setValue("shop");
+    await w.get('[data-testid="import-go"]').trigger("click");
+    await flushPromises();
+    expect(toasts()).toContainEqual(["Couldn't import the file", 'syntax error\n"shop" may be partially restored']);
+  });
+
+  it("shows a cancelled import's warnings in the cancel toast", async () => {
+    const w = await mountCard();
+    client.importDatabase.mockResolvedValue("j4");
+    client.pollJobToEnd.mockImplementation(jobWithLog(['warning: "shop" may be partially restored'], "cancelled"));
+    await pickImport(w);
+    await w.get('[aria-label="Database name"]').setValue("shop");
+    await w.get('[data-testid="import-go"]').trigger("click");
+    await flushPromises();
+    expect(toasts()).toContainEqual(["Import cancelled", '"shop" may be partially restored']);
+  });
+
   it("shows a failed job's error in the toast", async () => {
     const w = await mountCard();
     client.importDatabase.mockResolvedValue("j2");
@@ -381,14 +413,14 @@ describe("ServiceDatabasesCard", () => {
     );
     const runJob = w.findComponent(DatabaseSnapshotsPanel).props("runJob") as (
       start: () => Promise<string>,
-    ) => Promise<string>;
+    ) => Promise<DbJobResult>;
     const start = vi.fn(async () => "j9");
     const first = runJob(start);
     await flushPromises();
-    await expect(runJob(start)).resolves.toBe("running");
+    await expect(runJob(start)).resolves.toEqual({ state: "running", warnings: [] });
     expect(start).toHaveBeenCalledTimes(1);
     finish(job("succeeded"));
-    await expect(first).resolves.toBe("succeeded");
+    await expect(first).resolves.toEqual({ state: "succeeded", warnings: [] });
   });
 
   it("asks to start a stopped engine and disables New database", async () => {

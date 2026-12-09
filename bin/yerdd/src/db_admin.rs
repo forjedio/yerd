@@ -12,13 +12,13 @@
 //! surface. Existing names use the engine-compatible validator; the strict creation
 //! allowlist is only applied when Yerd creates a database.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use flate2::write::{GzEncoder, MultiGzDecoder};
@@ -172,6 +172,10 @@ pub async fn restore(
     if database::is_system_database(ctx.engine, name) {
         return refuse_restore_system(ctx.lang, name);
     }
+    let _guard = match lock_db(state, &ctx, name) {
+        Ok(g) => g,
+        Err(r) => return r,
+    };
     let mode = if replace {
         ReplayMode::Replace
     } else {
@@ -215,6 +219,10 @@ pub async fn create_snapshot(
     if let Err(r) = dump_tool(&ctx) {
         return r;
     }
+    let guard = match lock_db(&state, &ctx, name) {
+        Ok(g) => g,
+        Err(r) => return r,
+    };
     let id = snapshot::snapshot_id(unix_now(), snapshot_name);
     if let Err(e) = prepare_snapshot_dirs(&state.dirs.data, &ctx.service_id, name) {
         return internal(tr!(
@@ -235,6 +243,7 @@ pub async fn create_snapshot(
     let db = name.to_owned();
     spawn_db_job(
         state,
+        guard,
         "Dumping",
         OnCancel::RemovePart(part.clone()),
         move |job| async move {
@@ -244,41 +253,64 @@ pub async fn create_snapshot(
                 return Err(error_message(r));
             }
             job.committed.store(true, Ordering::Relaxed);
-            if let Err(e) = finalise_part(&part, &final_path).await {
-                let _ = tokio::fs::remove_file(&part).await;
-                return Err(tr!(
-                    lang,
-                    "daemon-db-finalise-failed",
-                    path = final_path.display().to_string(),
-                    error = e.to_string()
-                ));
-            }
-            let size = tokio::fs::metadata(&final_path)
-                .await
-                .map_or(0, |m| m.len());
-            job.log(tr!(
-                lang,
-                "daemon-db-snapshot-saved",
-                id = id.as_str(),
-                size = mb(size)
-            ));
-            job.phase("Pruning").await;
-            let keep = snapshot_keep(&job.state).await;
-            match prune_dir(&dir, keep, Some(&id)).await {
-                Ok(count) => job.log(tr!(lang, "daemon-db-snapshot-pruned", count = count)),
-                Err(e) => job.log(format!(
-                    "warning: {}",
-                    tr!(
-                        lang,
-                        "daemon-db-snapshot-prune-failed",
-                        error = e.to_string()
-                    )
-                )),
-            }
-            Ok(())
+            commit_snapshot(&job, &part, &final_path, &dir, &id, lang).await
         },
     )
     .await
+}
+
+/// Finalise a dumped snapshot: give the part file its final name (fatal on
+/// failure), remove the part name (a warning on failure), then prune unnamed
+/// snapshots beyond the keep-count, never `id` itself.
+async fn commit_snapshot(
+    job: &JobCtx,
+    part: &Path,
+    final_path: &Path,
+    dir: &Path,
+    id: &str,
+    lang: Language,
+) -> Result<(), String> {
+    if let Err(e) = finalise_part(part, final_path).await {
+        let _ = tokio::fs::remove_file(part).await;
+        return Err(tr!(
+            lang,
+            "daemon-db-finalise-failed",
+            path = final_path.display().to_string(),
+            error = e.to_string()
+        ));
+    }
+    if let Err(e) = tokio::fs::remove_file(part).await {
+        job.log(format!(
+            "warning: {}",
+            tr!(
+                lang,
+                "daemon-db-part-cleanup-failed",
+                path = part.display().to_string(),
+                error = e.to_string()
+            )
+        ));
+    }
+    let size = tokio::fs::metadata(final_path).await.map_or(0, |m| m.len());
+    job.log(tr!(
+        lang,
+        "daemon-db-snapshot-saved",
+        id = id,
+        size = mb(size)
+    ));
+    job.phase("Pruning").await;
+    let keep = snapshot_keep(&job.state).await;
+    match prune_dir(dir, keep, Some(id)).await {
+        Ok(count) => job.log(tr!(lang, "daemon-db-snapshot-pruned", count = count)),
+        Err(e) => job.log(format!(
+            "warning: {}",
+            tr!(
+                lang,
+                "daemon-db-snapshot-prune-failed",
+                error = e.to_string()
+            )
+        )),
+    }
+    Ok(())
 }
 
 /// `db snapshot list` - the database's snapshots, newest first, with the keep-count.
@@ -382,7 +414,11 @@ pub async fn restore_snapshot(
     if !source.is_file() {
         return snapshot_not_found(lang, &entry.id);
     }
-    start_replay_job(ctx, name, source, ReplayMode::Replace, state).await
+    let guard = match lock_db(&state, &ctx, name) {
+        Ok(g) => g,
+        Err(r) => return r,
+    };
+    start_replay_job(ctx, guard, name, source, ReplayMode::Replace, state).await
 }
 
 /// `db import` - replay a `.sql` or `.sql.gz` file into a database as a job,
@@ -416,8 +452,13 @@ pub async fn import(
             path = path.display().to_string()
         ));
     }
+    let guard = match lock_db(&state, &ctx, name) {
+        Ok(g) => g,
+        Err(r) => return r,
+    };
     start_replay_job(
         ctx,
+        guard,
         name,
         path.to_path_buf(),
         ReplayMode::CreateIfMissing,
@@ -430,6 +471,7 @@ pub async fn import(
 /// cancel happens after the database was dropped or created.
 async fn start_replay_job(
     ctx: DbCtx,
+    guard: DbOpGuard,
     name: &str,
     source: PathBuf,
     mode: ReplayMode,
@@ -437,17 +479,23 @@ async fn start_replay_job(
 ) -> Response {
     let db = name.to_owned();
     let on_cancel = OnCancel::WarnPartial(db.clone());
-    spawn_db_job(state, "Preparing", on_cancel, move |job| async move {
-        match replay(&ctx, &db, &source, mode, Some(&job)).await {
-            Ok(()) => Ok(()),
-            Err(e) => {
-                if e.touched {
-                    job.log(partial_warning(ctx.lang, &db));
+    spawn_db_job(
+        state,
+        guard,
+        "Preparing",
+        on_cancel,
+        move |job| async move {
+            match replay(&ctx, &db, &source, mode, Some(&job)).await {
+                Ok(()) => Ok(()),
+                Err(e) => {
+                    if e.touched {
+                        job.log(partial_warning(ctx.lang, &db));
+                    }
+                    Err(error_message(e.response))
                 }
-                Err(error_message(e.response))
             }
-        }
-    })
+        },
+    )
     .await
 }
 
@@ -465,8 +513,7 @@ pub fn sweep_part_files(data: &Path) -> usize {
                     .file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.ends_with(&suffix));
-                let is_file = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
-                if !is_part || !is_file {
+                if !is_part || !file_type(&path).is_some_and(|t| t.is_file()) {
                     continue;
                 }
                 match std::fs::remove_file(&path) {
@@ -483,27 +530,110 @@ pub fn sweep_part_files(data: &Path) -> usize {
     removed
 }
 
+/// The real subdirectories of `dir`; symlinks are skipped.
 fn subdirs(dir: &Path) -> Vec<PathBuf> {
     dir_entries(dir)
         .into_iter()
-        .filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()))
+        .filter(|p| file_type(p).is_some_and(|t| t.is_dir()))
         .collect()
 }
 
-/// The entries of `dir`; empty when it is missing, logged when unreadable.
+/// The entries of `dir`; empty when it is missing. Unreadable directories and
+/// entries are logged and skipped.
 fn dir_entries(dir: &Path) -> Vec<PathBuf> {
-    match std::fs::read_dir(dir) {
-        Ok(rd) => rd.filter_map(Result::ok).map(|e| e.path()).collect(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+    let rd = match std::fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
         Err(e) => {
             tracing::warn!(
                 path = %dir.display(),
                 error = %e,
                 "could not read a snapshot directory"
             );
-            Vec::new()
+            return Vec::new();
+        }
+    };
+    let mut paths = Vec::new();
+    for entry in rd {
+        match entry {
+            Ok(entry) => paths.push(entry.path()),
+            Err(e) => tracing::warn!(
+                path = %dir.display(),
+                error = %e,
+                "could not read a snapshot directory entry"
+            ),
         }
     }
+    paths
+}
+
+/// The file type of `path` without following a symlink. `None` when it is gone
+/// (silently) or unreadable (logged).
+fn file_type(path: &Path) -> Option<std::fs::FileType> {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) => Some(m.file_type()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            tracing::warn!(
+                path = %path.display(),
+                error = %e,
+                "could not inspect a snapshot path"
+            );
+            None
+        }
+    }
+}
+
+/// The databases with a restore, import or snapshot create in flight, keyed by
+/// (service id, database name), so two such operations never overlap on one
+/// database. A conflicting request is refused at once rather than queued.
+#[derive(Debug, Default)]
+pub struct DbOpLocks {
+    held: Arc<std::sync::Mutex<HashSet<(String, String)>>>,
+}
+
+impl DbOpLocks {
+    /// Claim `(service, db)`, or `None` when an operation already holds it. The
+    /// claim lasts until the returned guard is dropped.
+    pub fn try_acquire(&self, service: &str, db: &str) -> Option<DbOpGuard> {
+        let key = (service.to_owned(), db.to_owned());
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if !held.insert(key.clone()) {
+            return None;
+        }
+        Some(DbOpGuard {
+            held: self.held.clone(),
+            key,
+        })
+    }
+}
+
+/// A claim on one database from [`DbOpLocks::try_acquire`], released on drop.
+#[derive(Debug)]
+pub struct DbOpGuard {
+    held: Arc<std::sync::Mutex<HashSet<(String, String)>>>,
+    key: (String, String),
+}
+
+impl Drop for DbOpGuard {
+    fn drop(&mut self) {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.key);
+    }
+}
+
+/// Claim `db` for one operation, or the translated busy error when another
+/// operation on it is running.
+fn lock_db(state: &DaemonState, ctx: &DbCtx, db: &str) -> Result<DbOpGuard, Response> {
+    state
+        .db_ops
+        .try_acquire(&ctx.service_id, db)
+        .ok_or_else(|| Response::Error {
+            code: ErrorCode::AlreadyExists,
+            message: tr!(ctx.lang, "daemon-db-busy", name = format!("{db:?}")),
+        })
 }
 
 // ── internals ────────────────────────────────────────────────────────────────
@@ -647,6 +777,9 @@ const CHUNK: usize = 64 * 1024;
 
 /// Read chunk size for [`sniff_prefix`].
 const SNIFF_CHUNK: usize = 1024;
+
+/// The most raw bytes [`sniff_prefix`] buffers while looking for SQL text.
+const SNIFF_RAW_BUDGET: usize = 1024 * 1024;
 
 /// A streaming transform between a source and a destination. The gzip codecs are
 /// flate2's in-memory write-side encoders, drained after every chunk, so the pump
@@ -925,8 +1058,16 @@ async fn replay(
     database::check_source_format(format, &head)
         .map_err(|e| ReplayError::before(source_format_error(lang, e, source)))?;
     file.rewind().await.map_err(open_failed)?;
-    let (raw, decoded) = match sniff_prefix(&mut file, format, database::SQL_SNIFF_LEN).await {
-        Ok(v) => v,
+    let sniffed = sniff_prefix(&mut file, format, database::SQL_SNIFF_LEN, SNIFF_RAW_BUDGET).await;
+    let (raw, decoded) = match sniffed {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return Err(ReplayError::before(invalid_path(tr!(
+                lang,
+                "daemon-db-source-sniff-budget",
+                path = source.display().to_string()
+            ))))
+        }
         Err(PumpError::Codec(e)) => {
             return Err(ReplayError::before(decompress_failed(lang, source, &e)))
         }
@@ -991,17 +1132,23 @@ async fn replay(
 /// Read raw bytes from `src` until `limit` decoded bytes are seen or the source
 /// ends. Returns the raw bytes read, which the caller replays ahead of the rest of
 /// the source, and up to `limit` decoded bytes for the content check. Reads are
-/// small so a highly compressed source cannot balloon the decoded buffer.
+/// small so a highly compressed source cannot balloon the decoded buffer, and at
+/// most `raw_budget` raw bytes are buffered: `Ok(None)` when that budget runs out
+/// first (for example a long run of empty gzip members).
 async fn sniff_prefix<R: AsyncRead + Unpin>(
     src: &mut R,
     format: SqlFileFormat,
     limit: usize,
-) -> Result<(Vec<u8>, Vec<u8>), PumpError> {
+    raw_budget: usize,
+) -> Result<Option<(Vec<u8>, Vec<u8>)>, PumpError> {
     let mut codec = Codec::decoder(format);
     let mut raw = Vec::new();
     let mut decoded = Vec::new();
     let mut buf = vec![0u8; SNIFF_CHUNK];
     while decoded.len() < limit {
+        if raw.len() >= raw_budget {
+            return Ok(None);
+        }
         let n = src.read(&mut buf).await.map_err(PumpError::Read)?;
         let Some(chunk) = buf.get(..n).filter(|c| !c.is_empty()) else {
             break;
@@ -1011,7 +1158,7 @@ async fn sniff_prefix<R: AsyncRead + Unpin>(
         decoded.extend(codec.flush().map_err(PumpError::Codec)?);
     }
     decoded.truncate(limit);
-    Ok((raw, decoded))
+    Ok(Some((raw, decoded)))
 }
 
 fn mark_touched(job: Option<&JobCtx>) {
@@ -1130,9 +1277,12 @@ impl JobCtx {
 /// work races the job's cancel signal, and the channel is drained before the job is
 /// finished. Dropping the work future on cancel kills its child (`kill_on_drop`).
 /// A cancel that arrives once the work has raised `committed` is ignored and the
-/// work runs to completion.
+/// work runs to completion. On an earlier cancel the work future is dropped (its
+/// child killed, its files closed) before the cancel cleanup runs and the log is
+/// drained. `guard` holds the database's operation lock until the job finishes.
 async fn spawn_db_job<F, Fut>(
     state: Arc<DaemonState>,
+    guard: DbOpGuard,
     phase: &'static str,
     on_cancel: OnCancel,
     work: F,
@@ -1164,15 +1314,17 @@ where
             touched: touched.clone(),
             committed: committed.clone(),
         };
-        let work = work(job);
-        tokio::pin!(work);
-        let outcome = tokio::select! {
-            r = &mut work => Some(r),
-            _ = cancel.changed() => {
-                if committed.load(Ordering::Relaxed) {
-                    Some(work.await)
-                } else {
-                    None
+        let outcome = {
+            let work = work(job);
+            tokio::pin!(work);
+            tokio::select! {
+                r = &mut work => Some(r),
+                _ = cancel.changed() => {
+                    if committed.load(Ordering::Relaxed) {
+                        Some(work.await)
+                    } else {
+                        None
+                    }
                 }
             }
         };
@@ -1196,6 +1348,7 @@ where
         std::mem::drop(tx);
         let _ = drain.await;
         state.jobs.finish(&id, final_state, error).await;
+        std::mem::drop(guard);
     });
     Response::JobStarted { job_id }
 }
@@ -1239,15 +1392,17 @@ async fn open_part_file(
     }
 }
 
-/// Move a finished part file to its final name without overwriting: `hard_link`
-/// fails if the target exists, then the part name is removed.
+/// Give a finished part file its final name without overwriting: `hard_link`
+/// fails if the target exists. The caller removes the part name afterwards; a
+/// failure there leaves a stray part file but a complete snapshot.
 async fn finalise_part(part: &Path, final_path: &Path) -> std::io::Result<()> {
-    tokio::fs::hard_link(part, final_path).await?;
-    tokio::fs::remove_file(part).await
+    tokio::fs::hard_link(part, final_path).await
 }
 
-/// The finished snapshots in `dir`, newest first, with their sizes. Part files and
-/// stray files are skipped.
+/// The finished snapshots in `dir`, newest first, with their sizes. Part files,
+/// stray files, non-regular files and entries removed while listing are skipped;
+/// any other metadata error fails the whole listing, so a prune never acts on an
+/// incomplete list.
 async fn list_dir(dir: &Path) -> std::io::Result<Vec<(SnapshotEntry, u64)>> {
     let mut entries = Vec::new();
     let mut sizes = HashMap::new();
@@ -1262,7 +1417,9 @@ async fn list_dir(dir: &Path) -> std::io::Result<Vec<(SnapshotEntry, u64)>> {
         };
         let meta = match entry.metadata().await {
             Ok(m) if m.is_file() => m,
-            _ => continue,
+            Ok(_) => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
         };
         sizes.insert(parsed.id.clone(), meta.len());
         entries.push(parsed);
@@ -1774,8 +1931,9 @@ mod tests {
         let data = sample_sql();
         let packed = gzip(&data);
         let mut src = packed.as_slice();
-        let (raw, decoded) = sniff_prefix(&mut src, SqlFileFormat::Gzip, 100)
+        let (raw, decoded) = sniff_prefix(&mut src, SqlFileFormat::Gzip, 100, 1 << 20)
             .await
+            .unwrap()
             .unwrap();
         assert_eq!(decoded.as_slice(), data.get(..100).unwrap());
         let mut replayed = raw.clone();
@@ -1783,11 +1941,98 @@ mod tests {
         assert_eq!(replayed, packed);
 
         let small = gzip(b"SELECT 1;");
-        let (raw, decoded) = sniff_prefix(&mut small.as_slice(), SqlFileFormat::Gzip, 8192)
-            .await
-            .unwrap();
+        let (raw, decoded) =
+            sniff_prefix(&mut small.as_slice(), SqlFileFormat::Gzip, 8192, 1 << 20)
+                .await
+                .unwrap()
+                .unwrap();
         assert_eq!(decoded, b"SELECT 1;");
         assert_eq!(raw, small);
+    }
+
+    #[tokio::test]
+    async fn sniff_prefix_stops_at_the_raw_budget() {
+        let empty_member = gzip(b"");
+        let mut padded: Vec<u8> = (0..4096).flat_map(|_| empty_member.clone()).collect();
+        padded.extend(gzip(&sample_sql()));
+        let budget = 16 * 1024;
+        assert!(padded.len() > budget);
+        let got = sniff_prefix(&mut padded.as_slice(), SqlFileFormat::Gzip, 8192, budget)
+            .await
+            .unwrap();
+        assert!(got.is_none());
+
+        let mut few: Vec<u8> = (0..10).flat_map(|_| empty_member.clone()).collect();
+        few.extend(gzip(&sample_sql()));
+        let (raw, decoded) = sniff_prefix(&mut few.as_slice(), SqlFileFormat::Gzip, 8192, budget)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(decoded.as_slice(), sample_sql().get(..8192).unwrap());
+        assert!(few.starts_with(&raw));
+
+        let plain = sample_sql();
+        let (_, decoded) = sniff_prefix(&mut plain.as_slice(), SqlFileFormat::Plain, 8192, budget)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(decoded.len(), 8192);
+    }
+
+    #[tokio::test]
+    async fn replay_refuses_a_source_whose_prefix_exhausts_the_budget() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_ctx(tmp.path());
+        let source = tmp.path().join("padded.sql.gz");
+        let empty_member = gzip(b"");
+        let count = SNIFF_RAW_BUDGET / empty_member.len() + 10;
+        let mut padded: Vec<u8> = (0..count).flat_map(|_| empty_member.clone()).collect();
+        padded.extend(gzip(&sample_sql()));
+        std::fs::write(&source, padded).unwrap();
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None)
+            .await
+            .err()
+            .unwrap();
+        assert!(!err.touched);
+        let (code, msg) = err_parts(err.response);
+        assert_eq!(code, ErrorCode::InvalidPath);
+        assert!(msg.contains("1 MiB"), "{msg}");
+        assert!(!msg.contains("missing-client"), "{msg}");
+    }
+
+    #[test]
+    fn db_op_locks_refuse_a_second_claim_on_the_same_database() {
+        let locks = DbOpLocks::default();
+        let first = locks.try_acquire("mysql", "app").unwrap();
+        assert!(locks.try_acquire("mysql", "app").is_none());
+        let other_db = locks.try_acquire("mysql", "shop");
+        assert!(other_db.is_some());
+        let other_service = locks.try_acquire("postgres", "app");
+        assert!(other_service.is_some());
+        std::mem::drop(first);
+        assert!(locks.try_acquire("mysql", "app").is_some());
+    }
+
+    #[tokio::test]
+    async fn prune_dir_leaves_sibling_databases_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("snapshots/mysql/app");
+        let shop = tmp.path().join("snapshots/mysql/shop");
+        seed_snapshot_dir(&app);
+        seed_snapshot_dir(&shop);
+        let before = file_names(&shop);
+        assert_eq!(prune_dir(&app, 1, None).await.unwrap(), 11);
+        assert_eq!(file_names(&shop), before);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn list_dir_skips_non_regular_entries() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("snapshots/mysql/app");
+        seed_snapshot_dir(&dir);
+        std::fs::create_dir(dir.join("20261209T150001Z.sql.gz")).unwrap();
+        assert_eq!(list_dir(&dir).await.unwrap().len(), 14);
     }
 
     #[cfg(unix)]
@@ -1875,8 +2120,10 @@ mod tests {
         let (committed_tx, committed_rx) = tokio::sync::oneshot::channel::<()>();
         let (go_tx, go_rx) = tokio::sync::oneshot::channel::<()>();
         let part = tmp.path().join("a.sql.gz.yerd-part");
+        let guard = state.db_ops.try_acquire("mysql", "app").unwrap();
         let resp = spawn_db_job(
             state.clone(),
+            guard,
             "Dumping",
             OnCancel::RemovePart(part),
             move |job| async move {
@@ -1905,6 +2152,7 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         assert_eq!(final_state, JobState::Succeeded);
+        assert!(state.db_ops.try_acquire("mysql", "app").is_some());
     }
 
     #[test]
@@ -2095,7 +2343,7 @@ mod tests {
         std::fs::remove_file(&final_path).unwrap();
         finalise_part(&part, &final_path).await.unwrap();
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new");
-        assert!(!part.exists());
+        assert!(part.exists());
     }
 
     #[cfg(unix)]

@@ -76,6 +76,10 @@ Le résultat correspond exactement au contenu du fichier. Une base de données a
 simplement créée. Une source qui se termine par `.gz` est décompressée à la volée ; le fichier
 est vérifié par rapport à son extension, et son début doit être du texte SQL, avant toute
 suppression : un fichier mal nommé, vide ou binaire est donc refusé sans toucher à la base.
+Cette vérification est une heuristique sur le début du fichier : elle détecte ces erreurs
+mais ne garantit pas que le SQL est valide. Du SQL invalide plus loin dans le fichier fait
+tout de même échouer la restauration après la suppression de la base, et l'erreur indique
+alors que la base est peut-être partiellement restaurée.
 
 Comme la restauration est destructive, elle demande une confirmation :
 

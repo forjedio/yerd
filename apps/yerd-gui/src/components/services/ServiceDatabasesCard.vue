@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { Camera, Download, Ellipsis, FileUp, Plug, Plus, Search, Trash2, Upload } from "lucide-vue-next";
 
 import DatabaseSnapshotsPanel from "@/components/services/DatabaseSnapshotsPanel.vue";
+import { type DbJobResult, jobWarnings, warningDetail, withWarnings } from "@/components/services/dbJob";
 import { CONFIRM_BTN, FIELD, ROW } from "@/components/services/styles";
 import { CARD } from "@/components/ui/styles";
 import Button from "@/components/ui/Button.vue";
@@ -29,7 +30,7 @@ import {
   pollJobToEnd,
   restoreDatabase,
 } from "@/ipc/client";
-import type { JobState, ServiceStatus } from "@/ipc/types";
+import type { ServiceStatus } from "@/ipc/types";
 import { databaseExportFilename } from "@/lib/databaseFilename";
 import {
   databasesFooter,
@@ -242,20 +243,23 @@ function cancelConfirm(): void {
 
 /**
  * Start a job and poll it to the end, keeping its latest log line in
- * `jobDetail`. Resolves with the terminal state; a failed job throws an
- * `IpcError` carrying the daemon's message. While a job already runs it starts
+ * `jobDetail` and collecting its `warning:` lines. Resolves with the terminal
+ * state and those warnings; a failed job throws an `IpcError` carrying the
+ * daemon's message followed by the warnings. While a job already runs it starts
  * nothing and resolves `"running"`, which callers treat as a no-op.
  */
-async function runJob(start: () => Promise<string>): Promise<JobState> {
-  if (jobRunning.value) return "running";
+async function runJob(start: () => Promise<string>): Promise<DbJobResult> {
+  if (jobRunning.value) return { state: "running", warnings: [] };
   jobRunning.value = true;
   jobDetail.value = "";
+  const warnings: string[] = [];
   try {
     const id = await start();
     jobId.value = id;
     const final = await pollJobToEnd(
       id,
       (lines) => {
+        warnings.push(...jobWarnings(lines));
         const last = lines[lines.length - 1];
         if (last) jobDetail.value = last;
       },
@@ -263,8 +267,10 @@ async function runJob(start: () => Promise<string>): Promise<JobState> {
       500,
       5,
     );
-    if (final.state === "failed") throw new IpcError(final.error ?? t("services.databases.jobFailed"));
-    return final.state;
+    if (final.state === "failed") {
+      throw new IpcError(withWarnings(final.error ?? t("services.databases.jobFailed"), warnings));
+    }
+    return { state: final.state, warnings };
   } finally {
     jobRunning.value = false;
     jobDetail.value = "";
@@ -310,13 +316,13 @@ async function doImport(): Promise<void> {
   const file = fileName(pending.path);
   importRunning.value = true;
   try {
-    const state = await runJob(() => importDatabase(props.service.service, name, pending.path));
+    const { state, warnings } = await runJob(() => importDatabase(props.service.service, name, pending.path));
     if (state === "succeeded") {
       toast.success(t("services.databases.import.done", { name, file }));
       importing.value = null;
       importName.value = "";
     } else if (state === "cancelled") {
-      toast.info(t("services.databases.import.cancelled"));
+      toast.info(t("services.databases.import.cancelled"), warningDetail(warnings));
     }
   } catch (e) {
     toast.error(t("services.databases.import.failed"), (e as IpcError).message);

@@ -13,7 +13,8 @@ vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...c
 
 import DatabaseSnapshotsPanel from "./DatabaseSnapshotsPanel.vue";
 import { useToast } from "@/composables/useToast";
-import type { DbSnapshotSummary, JobState } from "@/ipc/types";
+import type { DbJobResult } from "./dbJob";
+import type { DbSnapshotSummary } from "@/ipc/types";
 
 const SNAPSHOTS: DbSnapshotSummary[] = [
   { id: "20261209T143005Z-before", name: "before", created_at: 1_796_826_605, size_bytes: 2_400_000 },
@@ -23,9 +24,9 @@ const SNAPSHOTS: DbSnapshotSummary[] = [
 const mounted: VueWrapper[] = [];
 
 async function mountPanel(props: Record<string, unknown> = {}) {
-  const runJob = vi.fn(async (start: () => Promise<string>): Promise<JobState> => {
+  const runJob = vi.fn(async (start: () => Promise<string>): Promise<DbJobResult> => {
     await start();
-    return "succeeded";
+    return { state: "succeeded", warnings: [] };
   });
   const w = mount(DatabaseSnapshotsPanel, {
     attachTo: document.body,
@@ -183,10 +184,10 @@ describe("DatabaseSnapshotsPanel", () => {
   });
 
   it("starts only one snapshot job when Take is triggered twice", async () => {
-    let finish: (s: JobState) => void = () => {};
-    const runJob = vi.fn(async (start: () => Promise<string>): Promise<JobState> => {
+    let finish: (r: DbJobResult) => void = () => {};
+    const runJob = vi.fn(async (start: () => Promise<string>): Promise<DbJobResult> => {
       await start();
-      return new Promise<JobState>((resolve) => {
+      return new Promise<DbJobResult>((resolve) => {
         finish = resolve;
       });
     });
@@ -197,8 +198,29 @@ describe("DatabaseSnapshotsPanel", () => {
     await flushPromises();
     expect(runJob).toHaveBeenCalledTimes(1);
     expect(client.createDbSnapshot).toHaveBeenCalledTimes(1);
-    finish("succeeded");
+    finish({ state: "succeeded", warnings: [] });
     await Promise.all([first, second]);
+  });
+
+  it("shows a cancelled job's warnings in the cancel toast", async () => {
+    const warning = '"app" may be partially restored';
+    const runJob = vi.fn(async (start: () => Promise<string>): Promise<DbJobResult> => {
+      await start();
+      return { state: "cancelled", warnings: [warning] };
+    });
+    const { w } = await mountPanel({ runJob });
+    await w.get('[data-testid="snapshots-take"]').trigger("click");
+    await flushPromises();
+    expect(toasts()).toContainEqual(["Snapshot job cancelled", warning]);
+
+    await w.get('[data-snapshot="20261208T090000Z"] [data-action="restore-snapshot"]').trigger("click");
+    await flushPromises();
+    await w.get('[data-testid="confirm-snapshot-restore-go"]').trigger("click");
+    await flushPromises();
+    expect(toasts().filter(([title]) => title === "Snapshot job cancelled")).toEqual([
+      ["Snapshot job cancelled", warning],
+      ["Snapshot job cancelled", warning],
+    ]);
   });
 
   it("disables the actions while locked by the card without showing job progress", async () => {

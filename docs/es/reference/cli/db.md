@@ -80,7 +80,11 @@ o `psql`). El resultado es exactamente lo que contiene el archivo. Si la base de
 datos no existe, simplemente se crea. Una fuente que termina en `.gz` se
 descomprime sobre la marcha; antes de eliminar nada se comprueba el archivo frente a
 su extensión y su comienzo debe ser texto SQL, así que un archivo mal nombrado,
-vacío o binario se rechaza sin tocar la base de datos.
+vacío o binario se rechaza sin tocar la base de datos. Esta comprobación es una
+heurística sobre el comienzo del archivo: detecta esos errores, pero no garantiza
+que el SQL sea válido. Un SQL no válido más adelante en el archivo sigue haciendo
+fallar la reproducción después de eliminar la base de datos, y el error incluye
+entonces un aviso de que la base de datos puede haberse restaurado solo en parte.
 
 Como la restauración es destructiva, pide confirmación:
 

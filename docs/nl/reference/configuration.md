@@ -33,7 +33,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 
 | Sleutel     | TOML-type            | Betekenis                                                          | Standaard      |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `39`. | `n/a (required)` |
+| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `40`. | `n/a (required)` |
 | `tld`       | string               | TLD die Yerds resolver bedient.                                   | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback-poort voor de ingebouwde `.test`-DNS-responder.          | `1053`         |
 | `update_channel` | string          | Kanaal voor zelfupdates: `"stable"` of `"edge"`.                  | `"stable"`     |
@@ -72,7 +72,7 @@ De vrije maps zijn de uitzondering, omdat hun sleutels *zelf* de data zijn. `[se
 
 ### `version` {#version}
 
-De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `38`, en Yerd schrijft altijd `version = 38`. Oudere bestanden met `version = 1` tot en met `version = 37` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
+De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `40`, en Yerd schrijft altijd `version = 40`. Oudere bestanden met `version = 1` tot en met `version = 39` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
 
 ### `tld` {#tld}
 
@@ -779,14 +779,14 @@ URL's moeten `http://` of `https://` zijn, zonder pad; een foute URL is een hard
 
 ## Schemaversies en migratie {#schema-versioning-and-migration}
 
-Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `38`.
+Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `40`.
 
 Bij het laden van een bestand kiest de daemon de route op basis van de versie die hij aantreft:
 
 ```text
-found  > CURRENT (38)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (38)   →  parse directly
-found  < CURRENT (38)   →  walk forward migration steps, then parse
+found  > CURRENT (40)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (40)   →  parse directly
+found  < CURRENT (40)   →  walk forward migration steps, then parse
 ```
 
 Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait, wordt geweigerd in plaats van verkeerd gelezen. Oudere bestanden worden ter plekke gemigreerd, één versie tegelijk, voordat de normale wire-deserialisatie en validatie draaien:

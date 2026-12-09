@@ -33,7 +33,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 
 | Clé         | Type TOML            | Signification                                                     | Défaut         |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | entier               | Version du schéma sur disque. **Obligatoire** ; écrite `39` par cette version. | `n/a (required)` |
+| `version`   | entier               | Version du schéma sur disque. **Obligatoire** ; écrite `40` par cette version. | `n/a (required)` |
 | `tld`       | chaîne               | TLD servi par le résolveur de Yerd.                               | `"test"`       |
 | `dns_port`  | entier (u16)         | Port loopback du répondeur DNS `.test` intégré.                   | `1053`         |
 | `update_channel` | chaîne          | Canal de mise à jour automatique : `"stable"` ou `"edge"`.        | `"stable"`     |
@@ -72,7 +72,7 @@ Les tables de forme libre font exception, car leurs clés *sont* les données. `
 
 ### `version` {#version}
 
-La version du schéma. Cette clé est **obligatoire** : une `version` absente est une erreur bloquante (`MissingVersion`), et une valeur non entière ou négative est rejetée (`NonIntegerVersion`). La version actuelle du schéma est `38`, et Yerd écrit toujours `version = 38`. Les anciens fichiers de `version = 1` à `version = 37` sont migrés automatiquement au chargement. Voir [Versionnage du schéma](#schema-versioning-and-migration) ci-dessous.
+La version du schéma. Cette clé est **obligatoire** : une `version` absente est une erreur bloquante (`MissingVersion`), et une valeur non entière ou négative est rejetée (`NonIntegerVersion`). La version actuelle du schéma est `40`, et Yerd écrit toujours `version = 40`. Les anciens fichiers de `version = 1` à `version = 39` sont migrés automatiquement au chargement. Voir [Versionnage du schéma](#schema-versioning-and-migration) ci-dessous.
 
 ### `tld` {#tld}
 
@@ -931,14 +931,14 @@ réglages de l'application de bureau.
 
 ## Versionnage du schéma et migration {#schema-versioning-and-migration}
 
-Chaque fichier de configuration **doit** comporter une clé de premier niveau `version = N` : c'est le seul déclencheur de la migration ascendante. La version actuelle du schéma est `38`.
+Chaque fichier de configuration **doit** comporter une clé de premier niveau `version = N` : c'est le seul déclencheur de la migration ascendante. La version actuelle du schéma est `40`.
 
 Quand le démon charge un fichier, il agit selon la version trouvée :
 
 ```text
-found  > CURRENT (38)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (38)   →  parse directly
-found  < CURRENT (38)   →  walk forward migration steps, then parse
+found  > CURRENT (40)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (40)   →  parse directly
+found  < CURRENT (40)   →  walk forward migration steps, then parse
 ```
 
 Un fichier écrit par une version de Yerd *plus récente* que celle que vous exécutez est refusé plutôt que mal interprété. Les fichiers plus anciens sont migrés sur place, une version à la fois, avant la désérialisation et la validation habituelles :

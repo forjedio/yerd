@@ -230,7 +230,7 @@ pub async fn run(cli: Cli) -> ExitCode {
     };
 
     if let Some(db) = map::restore_confirmation(&cli.command) {
-        if let Err(code) = confirm_restore(db) {
+        if let Err(code) = confirm_restore(db, false) {
             return code;
         }
     }
@@ -355,13 +355,10 @@ pub async fn run(cli: Cli) -> ExitCode {
 async fn run_db_job(command: &Command, json: bool, noun: &str) -> ExitCode {
     let req = match map::to_request(command).and_then(absolutise_db_paths) {
         Ok(r) => r,
-        Err(e) => {
-            eprintln!("yerd: {}", e.user_message());
-            return ExitCode::from(2);
-        }
+        Err(e) => return init_cmd::fail(json, &[], &e.user_message(), 2),
     };
     if let Some(db) = map::restore_confirmation(command) {
-        if let Err(code) = confirm_restore(db) {
+        if let Err(code) = confirm_restore(db, json) {
             return code;
         }
     }
@@ -369,13 +366,18 @@ async fn run_db_job(command: &Command, json: bool, noun: &str) -> ExitCode {
 }
 
 /// Ask before a restore replaces `db`. Without a terminal the restore is refused
-/// (exit 2) with a hint to pass `--yes`; a declined prompt exits 1. The prompt goes
-/// to stderr so `--json` output stays clean.
-fn confirm_restore(db: &str) -> Result<(), ExitCode> {
+/// (exit 2) with a hint to pass `--yes`, also as a job failure object on stdout
+/// when `json_failure` is set (the job commands); a declined prompt exits 1. The
+/// prompt goes to stderr so `--json` output stays clean.
+fn confirm_restore(db: &str, json_failure: bool) -> Result<(), ExitCode> {
     use std::io::{IsTerminal, Write};
     if !std::io::stdin().is_terminal() {
-        eprintln!("yerd: {}", crate::t!("cli-lib-db-restore-needs-yes"));
-        return Err(ExitCode::from(2));
+        return Err(init_cmd::fail(
+            json_failure,
+            &[],
+            &crate::t!("cli-lib-db-restore-needs-yes"),
+            2,
+        ));
     }
     eprint!(
         "{} ",

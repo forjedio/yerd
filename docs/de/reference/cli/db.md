@@ -84,7 +84,12 @@ spielt dann die Datei über den interaktiven Client der Engine (`mysql`,
 fehlende Datenbank wird einfach angelegt. Eine Quelle, die auf `.gz` endet, wird
 beim Einlesen entpackt. Die Datei wird gegen ihre Endung geprüft, und ihr Anfang
 muss SQL-Text sein, bevor irgendetwas gelöscht wird; eine falsch benannte, leere
-oder binäre Datei wird also abgelehnt, ohne die Datenbank anzufassen.
+oder binäre Datei wird also abgelehnt, ohne die Datenbank anzufassen. Diese
+Prüfung ist eine Heuristik über den Anfang der Datei: Sie fängt diese Fehler ab,
+garantiert aber kein gültiges SQL. Ungültiges SQL weiter hinten in der Datei lässt
+das Einspielen trotzdem scheitern, nachdem die Datenbank gelöscht wurde, und der
+Fehler enthält dann eine Warnung, dass die Datenbank möglicherweise nur teilweise
+wiederhergestellt ist.
 
 Weil die Wiederherstellung destruktiv ist, fragt sie nach einer Bestätigung:
 
