@@ -328,10 +328,11 @@ function onEscape(): void {
             {{ $t("services.databases.snapshots.delete") }}
           </button>
         </div>
-        <div v-else class="flex h-8 items-center gap-2 pl-1 text-xs">
-          <span class="min-w-0 flex-1 truncate font-mono" :title="s.id">{{ label(s) }}</span>
-          <span class="shrink-0 text-faint">{{ createdAt(s) }}</span>
-          <span class="w-16 shrink-0 text-right font-mono text-faint">{{ formatBytes(s.size_bytes) }}</span>
+        <div v-else class="flex min-h-10 items-center gap-2 py-1 pl-1 text-xs">
+          <div class="min-w-0 flex-1">
+            <div class="truncate font-mono" :title="s.id">{{ label(s) }}</div>
+            <div class="truncate text-[11px] text-faint">{{ createdAt(s) }} · {{ formatBytes(s.size_bytes) }}</div>
+          </div>
           <button
             type="button"
             class="flex size-6 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"

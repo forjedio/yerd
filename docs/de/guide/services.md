@@ -124,7 +124,9 @@ Inspektor:
   und Snapshots zeigen ihren Fortschritt mit einem **Abbrechen**-Button, und die
   übrigen Datenbankaktionen warten, bis sie fertig sind.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="Die MySQL-Karte Datenbanken mit geöffnetem Menü einer Datenbank: In Datei sichern, Aus Datei wiederherstellen, Zum Verbinden nutzen und Datenbank löschen" />
+  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="Die MySQL-Karte Datenbanken mit geöffnetem Menü einer Datenbank: In Datei sichern, Aus Datei wiederherstellen, Snapshots…, Zum Verbinden nutzen und Datenbank löschen" />
+
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="Das Panel Snapshots von crm: ein Namensfeld mit Snapshot erstellen, eine Liste benannter und unbenannter Snapshots mit Datum, Größe und Knöpfen zum Wiederherstellen und Löschen, und die Zahl der unbenannten Snapshots, die behalten werden" />
 
 - **Laravel-App verbinden**: der fertige `.env`-Block für die Engine, mit einer
   Datenbankauswahl, die bei SQL-Engines `DB_DATABASE` ausfüllt, und **Für .env

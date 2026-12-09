@@ -127,7 +127,9 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   affichent leur progression avec un bouton **Annuler**, et les autres actions
   sur les bases attendent qu'ils se terminent.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Utiliser pour la connexion et Supprimer la base de données" />
+  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Instantanés…, Utiliser pour la connexion et Supprimer la base de données" />
+
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="Le panneau Instantanés de crm : un champ de nom avec Prendre un instantané, une liste d'instantanés nommés et sans nom avec leur date, leur taille et des boutons pour restaurer et supprimer, et le nombre d'instantanés sans nom à conserver" />
 
 - **Connecter une app Laravel** : le bloc `.env` prêt à l'emploi pour le moteur,
   avec un sélecteur de base de données qui renseigne `DB_DATABASE` pour les

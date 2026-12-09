@@ -340,16 +340,18 @@ async function doImport(): Promise<void> {
       </span>
       <button
         type="button"
-        class="ml-auto inline-flex h-[30px] items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+        class="ml-auto inline-flex size-[30px] shrink-0 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+        :aria-label="$t('services.databases.import.button')"
+        :title="$t('services.databases.import.button')"
         :disabled="!running || locked || importing !== null"
         data-testid="databases-import"
         @click="startImport"
       >
-        <FileUp class="size-3.5" aria-hidden="true" /> {{ $t("services.databases.import.button") }}
+        <FileUp class="size-3.5" aria-hidden="true" />
       </button>
       <button
         type="button"
-        class="inline-flex h-[30px] items-center gap-1.5 rounded-md border border-brand/30 bg-brand/15 px-3 text-[13px] font-medium text-brand transition-colors hover:bg-brand/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+        class="inline-flex h-[30px] shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md border border-brand/30 bg-brand/15 px-3 text-[13px] font-medium text-brand transition-colors hover:bg-brand/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         :disabled="!running || locked"
         @click="openCreate"
       >

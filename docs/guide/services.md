@@ -111,7 +111,9 @@ buckets. Selecting one opens its inspector:
   unnamed snapshots to keep. Imports and snapshots show their progress with a
   **Cancel** button, and the other database actions wait until they finish.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Use in Connect and Delete database" />
+  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Snapshots…, Use in Connect and Delete database" />
+
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="The Snapshots of crm panel: a name field with Take snapshot, a list of named and unnamed snapshots with their date and size and restore and delete buttons, and the number of unnamed snapshots to keep" />
 
 - **Connect a Laravel app**: the ready-made `.env` block for the engine, with a
   database picker that fills in `DB_DATABASE` for SQL engines, and **Copy for

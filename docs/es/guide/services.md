@@ -111,7 +111,9 @@ buckets. Al seleccionar uno se abre su inspector:
   sin nombre se conservan. Las importaciones y las instantáneas muestran su progreso con un
   botón **Cancelar**, y las demás acciones de base de datos esperan a que terminen.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Usar para conectar y Eliminar base de datos" />
+  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Instantáneas…, Usar para conectar y Eliminar base de datos" />
+
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="El panel Instantáneas de crm: un campo de nombre con Crear instantánea, una lista de instantáneas con y sin nombre con su fecha, su tamaño y botones para restaurar y eliminar, y el número de instantáneas sin nombre que se conservan" />
 
 - **Conectar una app Laravel**: el bloque `.env` listo para usar del motor, con un
   selector de base de datos que rellena `DB_DATABASE` en los motores SQL, y **Copiar para
