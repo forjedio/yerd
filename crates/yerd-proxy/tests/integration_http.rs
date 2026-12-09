@@ -2366,6 +2366,92 @@ async fn escaping_static_rule_target_is_403() {
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
 }
 
+// ─── Hidden (dot-prefixed) paths (#340) ─────────────────────────────
+
+/// Issue #340: a dot-prefixed path is refused with `403` on every route into
+/// the site (static file, directory index, PATH_INFO script, front-controller
+/// fallback, any method), while `/.well-known/` is still served. The backend
+/// is unreachable, so any request that reached PHP would be a `5xx`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn dot_prefixed_paths_are_refused_with_403() {
+    let docroot = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(docroot.path().join(".git")).unwrap();
+    std::fs::write(docroot.path().join(".git/config"), b"git-config-secret").unwrap();
+    std::fs::write(docroot.path().join(".git/index.html"), b"git-index-secret").unwrap();
+    std::fs::create_dir_all(docroot.path().join(".hidden")).unwrap();
+    std::fs::write(docroot.path().join(".hidden/x.php"), b"<?php echo 1;").unwrap();
+    std::fs::create_dir_all(docroot.path().join(".well-known")).unwrap();
+    std::fs::write(
+        docroot.path().join(".well-known/security.txt"),
+        b"Contact: mailto:security@example.test",
+    )
+    .unwrap();
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let router = router_with_route_rules(docroot.path(), Vec::new());
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        router,
+        Arc::new(StaticResolver {
+            backend: unreachable_backend(),
+        }),
+    );
+
+    for path in [
+        "/.git/config",
+        "/.git/",
+        "/.env",
+        "/%2eenv",
+        "/.hidden/x.php/foo",
+    ] {
+        let (status, _, body) = client_get_response(proxy_addr, "portal.test", path).await;
+        assert_eq!(status, 403, "{path}");
+        assert!(!body.windows(6).any(|w| w == b"secret"), "{path}");
+    }
+
+    let (status, _) = client_post(proxy_addr, "portal.test", "/.env").await;
+    assert_eq!(status, 403);
+
+    let (status, _, body) =
+        client_get_response(proxy_addr, "portal.test", "/.well-known/security.txt").await;
+    assert_eq!(status, 200);
+    assert_eq!(body, b"Contact: mailto:security@example.test");
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
+/// Issue #340: a non-dot URL that resolves, via a symlink, to a dotfile is
+/// refused with `403` rather than served or handed to PHP.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn symlink_to_dotfile_returns_403() {
+    let docroot = tempfile::tempdir().unwrap();
+    std::fs::write(docroot.path().join(".env"), b"APP_KEY=secret").unwrap();
+    std::os::unix::fs::symlink(docroot.path().join(".env"), docroot.path().join("env.txt"))
+        .unwrap();
+
+    let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let router = router_with_route_rules(docroot.path(), Vec::new());
+    let (tx_shutdown, proxy_task) = spawn_route_proxy(
+        proxy_listener,
+        router,
+        Arc::new(StaticResolver {
+            backend: unreachable_backend(),
+        }),
+    );
+
+    let (status, _, body) = client_get_response(proxy_addr, "portal.test", "/env.txt").await;
+    assert_eq!(status, 403);
+    assert!(!body.windows(6).any(|w| w == b"secret"));
+    assert!(String::from_utf8_lossy(&body).contains("/env.txt"));
+
+    let _ = tx_shutdown.send(());
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), proxy_task).await;
+}
+
 // ─── Response headers (`yerd header`) ───────────────────────────────
 
 fn header(name: &str, value: &str) -> yerd_core::ResponseHeader {

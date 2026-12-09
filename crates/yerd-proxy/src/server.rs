@@ -44,7 +44,7 @@ use crate::pure::query;
 use crate::pure::redirect::{build_redirect_uri, directory_redirect_location};
 use crate::pure::response_headers;
 use crate::pure::route_rules::match_route;
-use crate::pure::try_files::is_php_source;
+use crate::pure::try_files::{is_hidden_request, is_php_source};
 use crate::pure::tunnel::{
     basic_auth_password, keep_out_of_shared_caches, normalize_host, password_matches,
 };
@@ -1023,12 +1023,18 @@ fn finish_site_response(
 /// For an Insights-enabled site the clock starts before `backend_for`, so
 /// pool spawn time counts as wait. Only the PHP-FPM path records anything; a
 /// failed resolve, an upgrade and `FrankenPHP` discard the clock.
+///
+/// A request path with a hidden (dot-prefixed) segment is refused with `403`
+/// first, before backend resolution, on every listener, and records nothing.
 async fn serve_site<R: BackendResolver>(
     req: Request<Incoming>,
     site: &Site,
     route: Option<RouteRule>,
     ctx: RoutedCtx<'_, R>,
 ) -> Result<Response<BoxBody>, ProxyError> {
+    if is_hidden_request(req.uri().path()) {
+        return Ok(static_file::hidden_path_response(req.uri().path()));
+    }
     let tap = ctx
         .resolver
         .request_tap()
@@ -1224,8 +1230,8 @@ async fn serve_php_fpm<R: BackendResolver>(
     }
 }
 
-/// Note a static file answered for an Insights-enabled site. A symlink `403`
-/// and a miss are not noted.
+/// Note a static file answered for an Insights-enabled site. A symlink or
+/// hidden-path `403` and a miss are not noted.
 fn note_static_served(tap: Option<&TapCtx<'_>>, site: &Site, outcome: &static_file::StaticOutcome) {
     if let (Some(tap), static_file::StaticOutcome::Served(_)) = (tap, outcome) {
         tap.tap.note_static(site.name());
@@ -1444,7 +1450,8 @@ fn consume_login_token_if_present<B, L: LoginTokenConsumer + ?Sized>(
 }
 
 /// Turn a [`static_file::StaticOutcome`] into a response to return
-/// immediately, or `None` to fall through to the front controller.
+/// immediately, or `None` to fall through to the front controller. A symlink
+/// escape and a hidden path both become a `403`.
 fn resolve_static_outcome(outcome: static_file::StaticOutcome) -> Option<Response<BoxBody>> {
     match outcome {
         static_file::StaticOutcome::Served(resp) => Some(resp),
@@ -1457,6 +1464,9 @@ fn resolve_static_outcome(outcome: static_file::StaticOutcome) -> Option<Respons
             &resolved,
             &allowed_root,
         )),
+        static_file::StaticOutcome::Hidden { requested_path } => {
+            Some(static_file::hidden_path_response(&requested_path))
+        }
         static_file::StaticOutcome::NotFound => None,
     }
 }

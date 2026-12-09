@@ -606,6 +606,27 @@ async fn static_file_under_the_served_root_is_served() {
     h.stop().await;
 }
 
+/// Issue #340: the share listener runs the same serving chain, so dot-prefixed
+/// paths are refused with `403` there too and never reach PHP-FPM.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dot_paths_are_refused_on_the_tunnel() {
+    let docroot = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(docroot.path().join(".git")).unwrap();
+    std::fs::write(docroot.path().join(".git/config"), b"[core]\n").unwrap();
+    std::fs::write(docroot.path().join(".env"), b"APP_KEY=secret\n").unwrap();
+    let h = Setup::new(site("app", docroot.path().to_path_buf()))
+        .start()
+        .await;
+
+    let config = get(h.addr, PUBLIC_HOST, "/.git/config", None).await;
+    let env = get(h.addr, PUBLIC_HOST, "/.env", None).await;
+
+    assert_eq!(config.status, 403);
+    assert_eq!(env.status, 403);
+    assert!(h.captured.lock().await.is_empty());
+    h.stop().await;
+}
+
 type MakeAdmission = Box<dyn Fn() -> yerd_proxy::Admission + Send + Sync>;
 
 /// A resolver whose `admit` answers with whatever `make` builds, recording

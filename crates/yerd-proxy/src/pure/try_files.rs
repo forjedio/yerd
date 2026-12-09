@@ -6,6 +6,10 @@
 //! relative path) or whether it belongs to the PHP front controller (`None`).
 //! The caller performs the filesystem existence/type check - that's the I/O
 //! half, in `forward::static_file`.
+//!
+//! Dot-prefixed paths (`.git`, `.env`, ...) are not mapped here: the caller
+//! refuses them outright with `403` via [`is_hidden_request`] and
+//! [`is_hidden_resolved`] rather than letting them fall through to PHP.
 
 use std::path::{Path, PathBuf};
 
@@ -129,6 +133,97 @@ pub fn php_split_candidate(url_path: &str) -> Option<(PathBuf, String)> {
     }
 
     Some((script, info))
+}
+
+/// Whether a request URL path names a hidden (dot-prefixed) file or directory
+/// that must be refused with `403` instead of being served or handed to PHP.
+///
+/// Modelled on nginx's `location ~ /\.(?!well-known) { deny all; }`, but
+/// nginx-like rather than identical: a segment is hidden when it starts with
+/// `.` (raw or percent-encoded as `%2e`), and only a segment that decodes to
+/// exactly `.well-known` is exempt. An undecodable segment that starts with a
+/// dot is still hidden. The walk stops at the first PHP-source segment that
+/// has more segments after it (the [`php_split_candidate`] split point), so the
+/// opaque `PATH_INFO` remainder is never inspected.
+#[must_use]
+pub fn is_hidden_request(url_path: &str) -> bool {
+    let path = url_path.split('?').next().unwrap_or(url_path);
+    let mut segments = path.split('/').peekable();
+    while let Some(raw) = segments.next() {
+        if is_hidden_segment(raw) {
+            return true;
+        }
+        let splits_here = segments.peek().is_some()
+            && !raw.is_empty()
+            && percent_decode(raw).is_some_and(|seg| is_php_source(Path::new(&seg)));
+        if splits_here {
+            return false;
+        }
+    }
+    false
+}
+
+/// Whether a canonical `resolved` path reaches a hidden (dot-prefixed) file or
+/// directory below the site roots. Callers pass canonical paths.
+///
+/// Only the components below `served_root` (preferred) or else `allowed_root`
+/// are checked, never the absolute path, because a project may itself live
+/// under a dot directory. When `resolved` is under neither root (an escape
+/// served with symlink protection off) only its final file name is checked.
+///
+/// Besides `.well-known`, the only exemption is a package-manager store
+/// directory (`.pnpm`, `.bun`, `.deno`, `.store`) directly inside a
+/// `node_modules` directory: isolated installs resolve `node_modules/<pkg>`
+/// into it, so a symlink to a package asset would otherwise be refused. Every other dot component follows the
+/// normal rule, so `node_modules/.cache/...` and `node_modules/x/.git/...`
+/// stay hidden, and the final component is always checked.
+#[must_use]
+pub fn is_hidden_resolved(resolved: &Path, served_root: &Path, allowed_root: &Path) -> bool {
+    let below = resolved
+        .strip_prefix(served_root)
+        .or_else(|_| resolved.strip_prefix(allowed_root));
+    match below {
+        Ok(rel) => has_hidden_component(rel),
+        Err(_) => resolved
+            .file_name()
+            .is_some_and(|name| is_hidden_name(&name.to_string_lossy())),
+    }
+}
+
+fn has_hidden_component(rel: &Path) -> bool {
+    let mut names = rel
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(name) => Some(name.to_string_lossy()),
+            _ => None,
+        })
+        .peekable();
+    let mut after_node_modules = false;
+    while let Some(name) = names.next() {
+        let is_last = names.peek().is_none();
+        let is_store = after_node_modules && !is_last && is_package_store(&name);
+        if !is_store && is_hidden_name(&name) {
+            return true;
+        }
+        after_node_modules = name == "node_modules";
+    }
+    false
+}
+
+fn is_package_store(name: &str) -> bool {
+    matches!(name, ".pnpm" | ".bun" | ".deno" | ".store")
+}
+
+fn is_hidden_name(name: &str) -> bool {
+    name.starts_with('.') && name != ".well-known"
+}
+
+fn is_hidden_segment(raw: &str) -> bool {
+    let dotted = raw.starts_with('.')
+        || raw
+            .get(..3)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("%2e"));
+    dotted && percent_decode(raw).as_deref() != Some(".well-known")
 }
 
 /// Whether `path` looks like PHP source - these must never be served as a static
@@ -364,6 +459,89 @@ mod tests {
         assert_eq!(php_split_candidate("/../evil.php/x"), None);
         assert_eq!(php_split_candidate("/%2e%2e/evil.php/x"), None);
         assert_eq!(php_split_candidate("/a%2fb.php/x"), None);
+    }
+
+    #[test]
+    fn hidden_requests_are_detected() {
+        let cases: &[(&str, bool)] = &[
+            ("/.env", true),
+            ("/.git/config", true),
+            ("/.git/", true),
+            ("/.htpasswd", true),
+            ("/a/b/.env", true),
+            ("/%2egit/config", true),
+            ("/%2Egit/config", true),
+            ("/.git%zz", true),
+            ("/%2egit%zz", true),
+            ("/.hidden/x.php/foo", true),
+            ("/.x.php", true),
+            ("/.well-known/.secret", true),
+            ("/..", true),
+            ("/./x", true),
+            ("/.well-knownx", true),
+            ("/", false),
+            ("/app.css", false),
+            ("/a.b/c", false),
+            ("/assets/", false),
+            ("/.well-known/acme-challenge/tok", false),
+            ("/%2ewell-known/x", false),
+            ("/foo/.well-known/x", false),
+            ("/index.php/.env", false),
+            ("/x.php/.git/config", false),
+            ("/x.php/", false),
+            ("/a?b=/.env", false),
+            ("", false),
+        ];
+        for (path, expected) in cases {
+            assert_eq!(is_hidden_request(path), *expected, "{path}");
+        }
+    }
+
+    #[test]
+    fn hidden_resolved_paths_are_detected() {
+        let cases: &[(&str, &str, &str, bool)] = &[
+            ("/r/public/app.css", "/r/public", "/r", false),
+            ("/r/public/.env", "/r/public", "/r", true),
+            ("/r/.env", "/r/public", "/r", true),
+            ("/r/storage/app/public/logo.png", "/r/public", "/r", false),
+            ("/r/.git/config", "/r/public", "/r", true),
+            ("/r/.dist/index.html", "/r/.dist", "/r", false),
+            (
+                "/.tmpabc/r/public/x",
+                "/.tmpabc/r/public",
+                "/.tmpabc/r",
+                false,
+            ),
+            ("/elsewhere/.secret", "/r/public", "/r", true),
+            ("/home/.cfg/theme.css", "/r/public", "/r", false),
+            (
+                "/r/node_modules/.pnpm/somelib@1/node_modules/somelib/dist/lib.js",
+                "/r/public",
+                "/r",
+                false,
+            ),
+            ("/r/node_modules/x/.env", "/r/public", "/r", true),
+            ("/r/.git/node_modules/x/a.js", "/r/public", "/r", true),
+            ("/r/node_modules/x/.git/config", "/r/public", "/r", true),
+            (
+                "/r/node_modules/.cache/babel/x.json",
+                "/r/public",
+                "/r",
+                true,
+            ),
+            ("/r/node_modules/.bun/x/a.js", "/r/public", "/r", false),
+            ("/r/node_modules/.deno/x/a.js", "/r/public", "/r", false),
+            ("/r/node_modules/.store/x/a.js", "/r/public", "/r", false),
+            ("/r/node_modules/x/.pnpm/a.js", "/r/public", "/r", true),
+            ("/r/node_modules/.pnpm", "/r/public", "/r", true),
+        ];
+        for (resolved, served, allowed, expected) in cases {
+            assert_eq!(
+                is_hidden_resolved(Path::new(resolved), Path::new(served), Path::new(allowed)),
+                *expected,
+                "{resolved}"
+            );
+        }
     }
 
     #[test]
