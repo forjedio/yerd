@@ -72,7 +72,7 @@ als verbonden in de lijst te staan, met zijn tools beschikbaar.
 | Domeinen | `add_domain`, `remove_domain` |
 | Proxy's | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (upstreams moeten lokaal zijn) |
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (zet Xdebug aan/uit voor een versie, met optionele modi en een start bij elk request of met een trigger; laat `enabled` weg om alleen de modi of de start te wijzigen en de huidige aan/uit-stand te houden; minstens een van `enabled`, `modes` of `start` is vereist) |
-| Services | `list_services`, `list_databases`, `create_database`, `start_service`, `restart_service` |
+| Services | `list_services`, `list_databases`, `create_database`, `snapshot_database` (sla een [snapshot](../reference/cli/db#snapshots) op in Yerds eigen snapshotmap), `start_service`, `restart_service` |
 | Siteprocessen | `list_site_processes`, `start_site_processes`, `restart_site_process` |
 | Logs | `read_logs` (het einde van de log van een service, een siteproces of het [FPM-logboek](../reference/cli/php#fpm-log) van een PHP-versie; tot 500 regels) |
 | Mail | `set_mail_enabled`, `list_mails`, `get_mail` |
@@ -88,6 +88,13 @@ of niet meer parkeren, je opgevangen mail, dumps of Insights-gegevens wissen, of
 een site publiek delen via een tunnel. Een agent kan services en siteprocessen
 starten en herstarten, maar niet stoppen, en de `manual`-processen van een site
 kan hij niet starten of herstarten: die draaien alleen als jij ze start.
+
+Een agent kan een snapshot van een database maken, maar geen snapshot
+terugzetten, verwijderen of een naam geven, en geen back-up maken naar een pad
+dat hij zelf kiest. Zijn snapshots hebben nooit een naam, dus ze tellen mee voor
+het aantal te bewaren snapshots per database, en zodra dat bereikt is, wordt de
+oudste snapshot zonder naam opgeruimd; je snapshots met een naam worden nooit
+opgeruimd.
 
 Elke tool draagt MCP-annotaties (alleen lezen of niet, en of hij het internet
 op gaat), zodat een client leesacties zonder vragen kan uitvoeren en vóór een
@@ -107,7 +114,7 @@ lijsten: als mens, bewust.
 
 ## Langlopend werk {#long-running-work}
 
-`create_site` en `install_php` duren veel langer dan één aanroep, dus ze starten
+`create_site`, `install_php` en `snapshot_database` duren veel langer dan één aanroep, dus ze starten
 een achtergrondtaak en geven meteen een `job_id` terug. De agent vraagt daarna
 `job_status` op met dat id (en geeft bij elke aanroep de `next_cursor` van de
 vorige mee om alleen nieuwe logregels te krijgen) totdat `state` de waarde

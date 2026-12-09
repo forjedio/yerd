@@ -70,7 +70,7 @@ conectado, con sus herramientas disponibles.
 | Dominios | `add_domain`, `remove_domain` |
 | Proxies | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (los destinos deben ser locales) |
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (activa o desactiva Xdebug para una versión, con modos opcionales e inicio siempre o por disparador; omite `enabled` para cambiar solo los modos o el inicio y mantener el estado actual; se requiere al menos uno de `enabled`, `modes` o `start`) |
-| Servicios | `list_services`, `list_databases`, `create_database`, `start_service`, `restart_service` |
+| Servicios | `list_services`, `list_databases`, `create_database`, `snapshot_database` (guarda una [instantánea](../reference/cli/db#snapshots) en la carpeta de instantáneas propia de Yerd), `start_service`, `restart_service` |
 | Procesos del sitio | `list_site_processes`, `start_site_processes`, `restart_site_process` |
 | Registros | `read_logs` (el final del registro de un servicio, de un proceso del sitio o del [registro de FPM](../reference/cli/php#fpm-log) de una versión de PHP; hasta 500 líneas) |
 | Correo | `set_mail_enabled`, `list_mails`, `get_mail` |
@@ -86,6 +86,12 @@ borrar tu correo capturado, tus dumps o los datos de Insights, ni compartir un s
 Puede iniciar y reiniciar servicios y procesos del sitio, pero no detenerlos,
 ni iniciar o reiniciar los procesos `manual` de un sitio: esos solo se ejecutan
 cuando los inicias tú.
+
+Un agente puede crear una instantánea de una base de datos, pero no restaurarla,
+eliminarla ni ponerle nombre, ni hacer una copia de seguridad en una ruta que él
+elija. Sus instantáneas nunca tienen nombre, así que cuentan para el límite de
+conservación por base de datos y, al alcanzarlo, se elimina la instantánea sin
+nombre más antigua; tus instantáneas con nombre nunca se eliminan.
 
 Cada herramienta lleva anotaciones MCP (si solo lee y si accede a Internet), así
 que un cliente puede ejecutar las lecturas sin preguntar y seguir preguntando
@@ -104,7 +110,7 @@ persona, de forma deliberada.
 
 ## Trabajo de larga duración {#long-running-work}
 
-`create_site` e `install_php` tardan mucho más que una sola llamada, así que inician
+`create_site`, `install_php` y `snapshot_database` tardan mucho más que una sola llamada, así que inician
 un job en segundo plano y devuelven un `job_id` al instante. El agente consulta entonces
 `job_status` con ese id (pasando el `next_cursor` de cada consulta para obtener solo las
 líneas de registro nuevas) hasta que `state` indica `succeeded`, `failed` o `cancelled`. Yerd

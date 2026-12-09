@@ -31,6 +31,12 @@ should do; the caller does it. The stdio loop and the daemon exchange live in
   That exclusion is the feature's safety story, and `tests/tools.rs` pins it.
   Start and restart of services and site processes are allowed: they only run
   what Yerd would run on its own, and a restart is recoverable.
+- Let an agent choose where or under what name a database is written.
+  `snapshot_database` maps to `CreateDbSnapshot` with no `snapshot_name`, so
+  it writes into Yerd's snapshot folder and rotates under the keep-count;
+  named snapshots are never pruned, so agent-named ones would grow the disk
+  without bound. `BackupDatabase` (caller-chosen path), snapshot restore and
+  delete, and the keep-count setting stay out.
 - Start or restart a `manual` site process. Those are arbitrary user commands
   (a deploy, a data sync), so they can be an egress path. The process tools
   map to the agent-only `AgentStartSiteProcesses`/`AgentRestartSiteProcess`
