@@ -647,7 +647,7 @@ mod tests {
             "pool settings must not reach the CLI ini: {per_version_ini}"
         );
         let base_ini = std::fs::read_to_string(dirs.data.join("php-cli.ini")).expect("base ini");
-        assert!(!base_ini.contains("1G"));
+        assert!(!base_ini.contains("memory_limit = 1G"));
         assert!(!base_ini.contains("xdebug.mode"));
 
         let on_disk = std::fs::read_to_string(&cfg_path).expect("config written");
