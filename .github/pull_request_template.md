@@ -2,6 +2,9 @@
 Thanks for contributing to Yerd! You only need working functionality and text in
 your primary language (ideally English). Please keep the section headings below:
 a check looks for them. The Maintainers section at the end is optional for you.
+
+Checkboxes: delete the ones that don't apply rather than leaving them unticked.
+If none remain in a section, write N/A instead. If you're unsure, leave them.
 -->
 
 ## What does this PR do?
@@ -37,11 +40,11 @@ a check looks for them. The Maintainers section at the end is optional for you.
 ## Maintainers (optional for contributors)
 
 <!-- Contributors can leave this section as it is. Maintainers add the
-translations and screenshots to this PR before merging. -->
+translations and screenshots to this PR before merging, deleting the boxes
+that don't apply, or writing N/A when nothing is needed. -->
 
 ### Translations
 
-- [ ] Not needed (no user-facing text changed)
 - [ ] French (fr)
 - [ ] Spanish (es)
 - [ ] German (de)
@@ -49,5 +52,4 @@ translations and screenshots to this PR before merging. -->
 
 ### Screenshots
 
-- [ ] Not needed
 - [ ] Docs screenshots updated (all locales)
