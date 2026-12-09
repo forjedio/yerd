@@ -58,8 +58,11 @@ machinery, a C dependency, or no plural support.
 
 The daemon owns the `language` key in [`yerd.toml`](../../reference/configuration#language)
 and seeds it from the OS locale (behind `yerd-platform`'s `LocaleSource`) on its
-first start. The CLI reads it from `yerd.toml` before parsing arguments, falling
-back to the OS locale. The Tauri bridge seeds the same way and then follows
+first start. An upgraded pre-v39 install is pinned to English instead, by the
+v38→v39 migration or, when the old install never saved a `yerd.toml`, by the
+daemon (its CA already exists); only a fresh install seeds from the OS locale.
+The CLI reads it from `yerd.toml` before parsing arguments, falling back to the
+OS locale. The Tauri bridge seeds the same way and then follows
 `StatusReport.language`. A daemon run with the dev-only `yerdd --config <path>`
 writes elsewhere, so the CLI's language lookup does not see it.
 

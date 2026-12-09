@@ -41,7 +41,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 | `mcp_enabled` | booléen            | Exposer les outils de Yerd aux agents IA locaux via MCP (`yerd mcp`). | `false`     |
 | `lan_enabled` | booléen            | Exposer les sites `.test` aux autres appareils du réseau local ([`yerd lan`](cli/lan)). | `false` |
 | `lan_setup_port` | entier (u16)    | Port du point d'accès de configuration des appareils distants du réseau local. | `7073` |
-| `language`  | chaîne               | Langue d'interface de la CLI et de l'application de bureau : `"en"`, `"fr"`, `"es"`, `"nl"` ou `"de"` ([`yerd language`](cli/language)). | initialisée depuis la locale de l'OS |
+| `language`  | chaîne               | Langue d'interface de la CLI et de l'application de bureau : `"en"`, `"fr"`, `"es"`, `"nl"` ou `"de"` ([`yerd language`](cli/language)). | initialisée depuis la locale de l'OS (`"en"` lors d'une mise à jour) |
 | `ports`     | table                | Ports d'écoute HTTP / HTTPS.                                      | `80` / `443`   |
 | `php`       | table                | Valeurs PHP par défaut, réglages ini globaux, surcharges par version et réglages de pool. | voir ci-dessous |
 | `parked`    | table                | Chemins des répertoires parqués.                                  | vide           |
@@ -110,7 +110,7 @@ Le drapeau contrôle la *découverte* des outils, pas l'accès. Tout processus e
 
 La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais) ou `"de"` (allemand). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
 
-La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, toute autre l'anglais. Cela inclut les utilisateurs existants qui mettent à jour depuis une version sans ce réglage : sur un OS en français, en espagnol, en néerlandais ou en allemand, leur premier démarrage après la mise à jour passe Yerd dans cette langue. Sur un OS en allemand, la clé restait absente dans les versions sans l'allemand : le premier démarrage après la mise à jour vers une version qui le propose l'initialise donc à `"de"`. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
+La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, toute autre l'anglais. Les utilisateurs existants qui mettent à jour depuis une version sans les langues restent en anglais : une installation mise à jour est lue comme `"en"`, valeur enregistrée dans `yerd.toml` à la prochaine modification de la configuration (ou au démarrage si l'ancienne installation n'en avait jamais écrit) et que vous pouvez changer avec `yerd language` ou dans les Réglages. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
 
 Le texte traduit sert uniquement à l'affichage. Les sorties lisibles par une machine (`--json`, les `code`s d'erreur, les noms d'outils MCP) et les lignes de journal restent en anglais, tout comme les messages qui viennent d'autres outils exécutés par Yerd.
 
@@ -980,7 +980,7 @@ Un fichier écrit par une version de Yerd *plus récente* que celle que vous ex�
 - **`v35 → v36`** est un simple changement de version : v36 a **ajouté** la table facultative `[site_processes]` (définitions des processus à la demande par site) et la table facultative `[site_process_defaults]` (leurs valeurs par défaut globales). Les deux prennent leur valeur par défaut en leur absence.
 - **`v36 → v37`** est un simple changement de version : v37 a **ajouté** la table facultative `[laravel_rust]` (ports des sites Laravel Rust), vide par défaut en son absence.
 - **`v37 → v38`** est un simple changement de version : v38 a **ajouté** la table facultative `[laravel_go]` (ports des sites Laravel Go), vide par défaut en son absence.
-- **`v38 → v39`** est un simple changement de version : v39 a **ajouté** le scalaire facultatif de premier niveau `language`, que le démon initialise depuis la locale de l'OS à son prochain démarrage.
+- **`v38 → v39`** ajoute `language = "en"` en son absence : v39 a **ajouté** le scalaire facultatif de premier niveau `language`, qu'une nouvelle installation initialise depuis la locale de l'OS au premier démarrage du démon, tandis qu'une installation mise à jour reste en anglais.
 
 La version du schéma sur disque est volontairement découplée de la version du protocole IPC ; les deux évoluent indépendamment.
 

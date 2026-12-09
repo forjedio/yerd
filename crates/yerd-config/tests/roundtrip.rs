@@ -58,9 +58,11 @@ name = "X-Frame-Options"
 value = "DENY"
 "#;
 
+/// `POPULATED` is a pre-v39 file, so it migrates with `language = "en"`.
 fn populated_expected() -> Config {
     let mut c = Config::default();
     c.tld = Tld::new("test").unwrap();
+    c.language = Some(yerd_core::Language::En);
     c.ports = Ports {
         http: 8080,
         https: 8443,
@@ -343,15 +345,15 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
 }
 
 #[test]
-fn v38_config_without_language_migrates_to_v39_as_none() {
+fn v38_config_migrates_to_v39_pinned_to_english() {
     let v38 = "version = 38\ntld = \"test\"\n\n[ports]\nhttp = 8080\nhttps = 8443\n";
-    let v39 = v38.replace("version = 38", "version = 39");
+    let v39 = v38.replace("version = 38\n", "version = 39\nlanguage = \"en\"\n");
     let migrated = Config::from_toml(v38).unwrap();
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
-    assert_eq!(migrated.language, None);
+    assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
     assert!(s.starts_with("version = 39\n"));
-    assert!(!s.contains("language"), "got: {s}");
+    assert!(s.contains("language = \"en\"\n"), "got: {s}");
 }
 
 #[test]

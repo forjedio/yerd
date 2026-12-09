@@ -40,13 +40,8 @@ nouvelle langue.
   autre locale il reste non défini, afin que Yerd adopte la langue plus tard si
   vous passez l'OS dans une langue qu'il fournit. Sous macOS, un `LANG=C` ou
   `LC_ALL=C` neutre dans votre shell renvoie à la langue du système.
-- **Mise à jour depuis une version sans ce réglage :** le premier démarrage
-  après la mise à jour compte comme un premier démarrage, donc sur un OS en
-  français, en espagnol, en néerlandais ou en allemand, Yerd passe dans cette
-  langue. Il en va de même pour un OS en allemand dont la langue n'avait jamais
-  été définie parce que l'allemand n'était pas encore disponible : le premier
-  démarrage après la mise à jour vers une version qui le propose passe Yerd en
-  allemand. Exécutez `yerd language en` pour revenir en arrière.
+- **Mise à jour depuis une version sans les langues :** Yerd reste en
+  anglais. Changez la langue avec `yerd language` ou dans les Réglages.
 - **Commandes élevées** (`sudo yerd …`, `pkexec yerd …`) : elles lisent le
   réglage de l'utilisateur qui les lance, pas celui de root.
 

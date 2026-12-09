@@ -41,7 +41,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `mcp_enabled` | Boolean            | Yerds Werkzeuge über MCP (`yerd mcp`) für lokale KI-Agenten bereitstellen. | `false`        |
 | `lan_enabled` | Boolean            | `.test`-Sites für andere Geräte im LAN freigeben ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | Integer (u16)   | Port für den Bootstrap-Endpunkt entfernter LAN-Geräte.             | `7073`         |
-| `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen |
+| `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen (`"en"` beim Update) |
 | `ports`     | Tabelle              | HTTP-/HTTPS-Ports zum Lauschen.                                   | `80` / `443`   |
 | `php`       | Tabelle              | PHP-Standards, globale ini-Einstellungen, Überschreibungen pro Version und Pool-Einstellungen. | siehe unten |
 | `parked`    | Tabelle              | Pfade geparkter Verzeichnisse.                                    | leer           |
@@ -110,7 +110,7 @@ Das Flag steuert, ob Werkzeuge *gefunden* werden, nicht den Zugriff. Jeder Proze
 
 Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray und Menüs) und die eigenen Meldungen des Daemons nutzen: `"en"` (Englisch), `"fr"` (Französisch), `"es"` (Spanisch), `"nl"` (Niederländisch) oder `"de"` (Deutsch). Du änderst sie mit [`yerd language`](cli/language) oder in der Desktop-App unter **Einstellungen › Darstellung › Sprache**; beides wirkt sofort, und der andere Client zieht nach.
 
-Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles andere Englisch. Das gilt auch für bestehende Nutzer, die von einem Release ohne diese Einstellung aktualisieren: Auf einem französischen, spanischen, niederländischen oder deutschen OS stellt der erste Start nach dem Update Yerd auf diese Sprache um. Auf einem deutschen OS blieb der Schlüssel in Releases ohne Deutsch leer, daher setzt ihn der erste Start nach dem Update auf ein Release mit Deutsch auf `"de"`. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
+Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles andere Englisch. Bestehende Nutzer, die von einem Release ohne Sprachen aktualisieren, bleiben auf Englisch: Eine aktualisierte Installation wird als `"en"` gelesen. Der Wert wird bei der nächsten Konfigurationsänderung in `yerd.toml` gespeichert (oder beim Start, falls die alte Installation nie eine geschrieben hat), und du kannst ihn mit `yerd language` oder in den Einstellungen ändern. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
 
 Übersetzter Text dient nur der Anzeige. Maschinenlesbare Ausgaben (`--json`, Fehler-`code`s, MCP-Werkzeugnamen) und Protokollzeilen bleiben Englisch, ebenso Meldungen anderer Werkzeuge, die Yerd ausführt.
 
@@ -990,7 +990,7 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v35 → v36`** ist eine reine Versionserhöhung: v36 hat die optionale Tabelle `[site_processes]` (Definitionen bedarfsgesteuerter Prozesse pro Site) und die optionale Tabelle `[site_process_defaults]` (globale Standards dafür) **hinzugefügt**. Beide bekommen ohne Angabe ihren Standard.
 - **`v36 → v37`** ist eine reine Versionserhöhung: v37 hat die optionale Tabelle `[laravel_rust]` (Ports von Laravel-Rust-Sites) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v37 → v38`** ist eine reine Versionserhöhung: v38 hat die optionale Tabelle `[laravel_go]` (Ports von Laravel-Go-Sites) **hinzugefügt**, die ohne Angabe leer ist.
-- **`v38 → v39`** ist eine reine Versionserhöhung: v39 hat den optionalen Skalar `language` auf oberster Ebene **hinzugefügt**, den der Daemon beim nächsten Start aus der Locale des OS übernimmt.
+- **`v38 → v39`** fügt `language = "en"` hinzu, wenn der Schlüssel fehlt: v39 hat den optionalen Skalar `language` auf oberster Ebene **hinzugefügt**, den eine neue Installation beim ersten Start des Daemons aus der Locale des OS übernimmt, während eine aktualisierte Installation auf Englisch bleibt.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.
 

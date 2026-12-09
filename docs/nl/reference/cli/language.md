@@ -38,12 +38,8 @@ paar seconden; het volgende `yerd`-commando gebruikt de nieuwe taal meteen.
   andere locale blijft hij leeg, zodat Yerd de taal later alsnog oppikt als je
   het OS overzet naar een taal die het meelevert. Op macOS valt een neutrale
   `LANG=C` of `LC_ALL=C` in je shell terug op de systeemtaal.
-- **Upgraden vanaf een release zonder deze instelling:** de eerste start na de
-  upgrade telt als eerste start, dus op een Frans-, Spaans-, Nederlands- of
-  Duitstalig OS schakelt Yerd naar die taal. Hetzelfde geldt voor een
-  Duitstalig OS waarvan de taal nooit is ingesteld omdat Duits nog niet
-  beschikbaar was: de eerste start na de upgrade naar een release met Duits
-  schakelt Yerd naar het Duits. Voer `yerd language en` uit om terug te schakelen.
+- **Upgraden vanaf een release zonder talen:** Yerd blijft in het Engels.
+  Wijzig de taal met `yerd language` of in Instellingen.
 - **Commando's met verhoogde rechten** (`sudo yerd …`, `pkexec yerd …`) lezen de
   instelling van de gebruiker die ze aanroept, niet die van root.
 

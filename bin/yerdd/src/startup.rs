@@ -129,19 +129,55 @@ pub async fn bring_up(args: &ServeArgs) -> Result<Daemon, DaemonError> {
 /// Seeds `cfg.language` from the OS locale `tag` when it has never been set.
 /// Returns whether it changed, so the caller knows to persist the config.
 ///
+/// `existing_install` marks an install that predates translations but never
+/// saved a `yerd.toml` (so no migration could pin it): it is pinned to English
+/// instead of switching to the OS language.
+///
 /// Only a locale naming a shipped language is saved. No tag, the neutral
 /// `C`/`POSIX` locale, or a language Yerd doesn't ship (such as `pt_BR`)
 /// leaves it unset, so a later start can still seed it once the OS language
 /// changes or that language ships; the daemon renders English meanwhile.
-pub(crate) fn seed_language(cfg: &mut yerd_config::Config, tag: Option<&str>) -> bool {
+pub(crate) fn seed_language(
+    cfg: &mut yerd_config::Config,
+    tag: Option<&str>,
+    existing_install: bool,
+) -> bool {
     if cfg.language.is_some() {
         return false;
+    }
+    if existing_install {
+        cfg.language = Some(yerd_core::Language::En);
+        return true;
     }
     let Some(language) = tag.and_then(yerd_core::Language::matching_locale_tag) else {
         return false;
     };
     cfg.language = Some(language);
     true
+}
+
+/// Whether an install with no `yerd.toml` predates translations: its daemon
+/// has run before (both CA files exist) but never saved a config. A current
+/// daemon saves `yerd.toml` on its first start before creating the CA, so a
+/// fresh install never matches.
+pub(crate) fn is_pre_translation_install(
+    config_exists: bool,
+    ca_cert_exists: bool,
+    ca_key_exists: bool,
+) -> bool {
+    !config_exists && ca_cert_exists && ca_key_exists
+}
+
+/// Saves `config` during startup, logging a failure for the watcher to retry.
+/// Returns whether the save succeeded.
+fn save_at_startup(config: &yerd_config::Config, config_path: &Path) -> bool {
+    config.save(config_path).map_or_else(
+        |e| {
+            tracing::warn!(error = %e, "could not save yerd.toml at startup; the watcher retries");
+            false
+        },
+        |()| true,
+    )
 }
 
 /// Reads the OS locale off the runtime (the macOS source may run
@@ -162,7 +198,11 @@ async fn os_locale_for_seed(
 /// Skips `ActivePaths::resolve` so the test can hand the daemon a
 /// `tempfile`-rooted `PlatformDirs`. The body is identical to `bring_up`
 /// from step 2 onwards. `locale` seeds an unset `language` once the instance
-/// lock is held; tests pass `None` so they never seed and stay English.
+/// lock is held. When `config_path` is missing but the CA files already exist,
+/// the install predates translations and never saved a `yerd.toml`, so the
+/// language is pinned to English instead of read from `locale`. A start with
+/// no `yerd.toml` on disk always saves one, so a later start can tell a fresh
+/// install from such an old one.
 #[doc(hidden)]
 #[allow(clippy::too_many_lines)]
 pub async fn bring_up_with_dirs(
@@ -172,8 +212,15 @@ pub async fn bring_up_with_dirs(
     locale: Option<Arc<dyn yerd_platform::LocaleSource + Send + Sync>>,
 ) -> Result<Daemon, DaemonError> {
     let lock = InstanceLock::acquire(&dirs)?;
-    let os_locale = os_locale_for_seed(&config, locale).await;
-    let seeded = seed_language(&mut config, os_locale.as_deref());
+    let config_was_absent = !config_path.exists();
+    let existing_install = is_pre_translation_install(
+        !config_was_absent,
+        dirs.data.join("ca.cert.pem").exists(),
+        dirs.data.join("ca.key.pem").exists(),
+    );
+    let os_locale = os_locale_for_seed(&config, locale.filter(|_| !existing_install)).await;
+    let seeded = seed_language(&mut config, os_locale.as_deref(), existing_install);
+    let early_save_failed = config_was_absent && !save_at_startup(&config, &config_path);
 
     let bundled = discover_bundled(&dirs).map_err(DaemonError::from)?;
     let binaries: BTreeMap<PhpVersion, PathBuf> = bundled.into_iter().collect();
@@ -227,14 +274,13 @@ pub async fn bring_up_with_dirs(
         &framework_sites,
         crate::laravel_app::port_is_free,
     );
-    let startup_save_failed = (migrated || claimed || stamped || seeded || !new_app_sites.is_empty())
-        && config.save(&config_path).map_or_else(
-            |e| {
-                tracing::warn!(error = %e, "could not persist parked site names; the watcher retries");
-                true
-            },
-            |()| false,
-        );
+    let startup_save_failed = (early_save_failed
+        || migrated
+        || claimed
+        || stamped
+        || (seeded && !config_was_absent)
+        || !new_app_sites.is_empty())
+        && !save_at_startup(&config, &config_path);
     let renamed_sites = pending_url_syncs(&config);
     if router.is_empty() {
         tracing::info!("no sites configured - every request will 404 until a site is added");
@@ -1690,29 +1736,70 @@ mod tests {
     #[test]
     fn seed_language_only_fills_an_unset_language() {
         use yerd_core::Language;
-        for (existing, locale, expected, changed) in [
-            (None, Some("fr_FR.UTF-8"), Some(Language::Fr), true),
-            (None, Some("es_419"), Some(Language::Es), true),
-            (None, Some("nl_NL.UTF-8"), Some(Language::Nl), true),
-            (None, Some("de_DE"), Some(Language::De), true),
-            (None, Some("pt_BR"), None, false),
-            (None, Some("en_US.UTF-8"), Some(Language::En), true),
-            (None, None, None, false),
-            (None, Some("C"), None, false),
-            (None, Some("C.UTF-8"), None, false),
-            (None, Some("POSIX"), None, false),
-            (Some(Language::Es), Some("fr_FR"), Some(Language::Es), false),
-            (Some(Language::En), Some("fr_FR"), Some(Language::En), false),
-            (Some(Language::Fr), None, Some(Language::Fr), false),
+        for (existing, locale, existing_install, expected, changed) in [
+            (None, Some("fr_FR.UTF-8"), false, Some(Language::Fr), true),
+            (None, Some("es_419"), false, Some(Language::Es), true),
+            (None, Some("nl_NL.UTF-8"), false, Some(Language::Nl), true),
+            (None, Some("de_DE"), false, Some(Language::De), true),
+            (None, Some("pt_BR"), false, None, false),
+            (None, Some("en_US.UTF-8"), false, Some(Language::En), true),
+            (None, None, false, None, false),
+            (None, Some("C"), false, None, false),
+            (None, Some("C.UTF-8"), false, None, false),
+            (None, Some("POSIX"), false, None, false),
+            (
+                Some(Language::Es),
+                Some("fr_FR"),
+                false,
+                Some(Language::Es),
+                false,
+            ),
+            (
+                Some(Language::En),
+                Some("fr_FR"),
+                false,
+                Some(Language::En),
+                false,
+            ),
+            (Some(Language::Fr), None, false, Some(Language::Fr), false),
+            (None, Some("fr_FR.UTF-8"), true, Some(Language::En), true),
+            (None, None, true, Some(Language::En), true),
+            (
+                Some(Language::Fr),
+                Some("de_DE"),
+                true,
+                Some(Language::Fr),
+                false,
+            ),
         ] {
             let mut cfg = yerd_config::Config::default();
             cfg.language = existing;
             assert_eq!(
-                seed_language(&mut cfg, locale),
+                seed_language(&mut cfg, locale, existing_install),
                 changed,
-                "{existing:?} {locale:?}"
+                "{existing:?} {locale:?} {existing_install}"
             );
-            assert_eq!(cfg.language, expected, "{existing:?} {locale:?}");
+            assert_eq!(
+                cfg.language, expected,
+                "{existing:?} {locale:?} {existing_install}"
+            );
+        }
+    }
+
+    #[test]
+    fn pre_translation_install_needs_no_config_and_both_ca_files() {
+        for (config, cert, key, expected) in [
+            (true, true, true, false),
+            (false, true, false, false),
+            (false, false, true, false),
+            (false, true, true, true),
+            (false, false, false, false),
+        ] {
+            assert_eq!(
+                is_pre_translation_install(config, cert, key),
+                expected,
+                "{config} {cert} {key}"
+            );
         }
     }
 
