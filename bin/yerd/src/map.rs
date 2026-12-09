@@ -16,8 +16,8 @@ use yerd_ipc::{
 };
 
 use crate::cli::{
-    Command, DbAction, MailAction, NgrokAction, S3Action, ServiceAction, TunnelAction,
-    TunnelProviderArg, ZrokAction,
+    Command, DbAction, DbSnapshotAction, MailAction, NgrokAction, S3Action, ServiceAction,
+    TunnelAction, TunnelProviderArg, ZrokAction,
 };
 use crate::error::ClientError;
 
@@ -1315,11 +1315,104 @@ fn db_request(action: &DbAction) -> Request {
             service,
             name,
             path,
+            yes: _,
         } => Request::RestoreDatabase {
             service: service.clone(),
             name: name.clone(),
             path: path.clone(),
+            replace: true,
         },
+        DbAction::Import {
+            service,
+            name,
+            path,
+        } => Request::ImportDatabase {
+            service: service.clone(),
+            name: name.clone(),
+            path: path.clone(),
+        },
+        DbAction::Snapshot { action } => db_snapshot_request(action),
+    }
+}
+
+fn db_snapshot_request(action: &DbSnapshotAction) -> Request {
+    match action {
+        DbSnapshotAction::Create {
+            service,
+            name,
+            snapshot_name,
+        } => Request::CreateDbSnapshot {
+            service: service.clone(),
+            name: name.clone(),
+            snapshot_name: snapshot_name.clone(),
+        },
+        DbSnapshotAction::List { service, name } => Request::ListDbSnapshots {
+            service: service.clone(),
+            name: name.clone(),
+        },
+        DbSnapshotAction::Restore {
+            service,
+            name,
+            id,
+            yes: _,
+        } => Request::RestoreDbSnapshot {
+            service: service.clone(),
+            name: name.clone(),
+            id: id.clone(),
+        },
+        DbSnapshotAction::Delete { service, name, id } => Request::DeleteDbSnapshot {
+            service: service.clone(),
+            name: name.clone(),
+            id: id.clone(),
+        },
+        DbSnapshotAction::Keep { count } => Request::SetDbSnapshotKeep { keep: *count },
+    }
+}
+
+/// The database a destructive restore command would replace, when the user has
+/// not passed `--yes`. `None` for every other command, and for a restore that
+/// skips the prompt.
+#[must_use]
+pub fn restore_confirmation(command: &Command) -> Option<&str> {
+    match command {
+        Command::Db {
+            action:
+                DbAction::Restore {
+                    name, yes: false, ..
+                }
+                | DbAction::Snapshot {
+                    action:
+                        DbSnapshotAction::Restore {
+                            name, yes: false, ..
+                        },
+                },
+        } => Some(name.as_str()),
+        _ => None,
+    }
+}
+
+/// The translated noun naming a database job command in follow messages
+/// (snapshot create, snapshot restore, import). `None` for every other command,
+/// which runs as a single request.
+#[must_use]
+pub fn db_job_noun(command: &Command) -> Option<String> {
+    match command {
+        Command::Db {
+            action:
+                DbAction::Snapshot {
+                    action: DbSnapshotAction::Create { .. },
+                },
+        } => Some(crate::t!("cli-map-db-job-snapshot")),
+        Command::Db {
+            action:
+                DbAction::Snapshot {
+                    action: DbSnapshotAction::Restore { .. },
+                },
+        } => Some(crate::t!("cli-map-db-job-restore")),
+        Command::Db {
+            action: DbAction::Import { .. },
+        } => Some(crate::t!("cli-map-db-job-import")),
+        _ => None,
     }
 }
 
@@ -1852,6 +1945,9 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
                 .collect::<Vec<_>>()
                 .join("\n")
         }),
+        Response::DbSnapshots { snapshots, keep } => {
+            Rendered::ok(format_db_snapshots(snapshots, *keep))
+        }
         Response::Buckets { buckets } => Rendered::ok(if buckets.is_empty() {
             crate::t!("cli-map-no-buckets")
         } else {
@@ -2196,6 +2292,36 @@ macro_rules! en {
     ($id:literal $(, $k:ident = $v:expr)* $(,)?) => {
         yerd_i18n::tr!(yerd_core::Language::En, $id $(, $k = $v)*)
     };
+}
+
+/// Renders `yerd db snapshot list`: an English tab-separated table (scripts can
+/// match it) with CREATED in UTC, then a translated keep-count footer.
+fn format_db_snapshots(snapshots: &[yerd_ipc::DbSnapshotSummary], keep: u32) -> String {
+    if snapshots.is_empty() {
+        return crate::t!("cli-map-no-snapshots");
+    }
+    let mut out = [
+        en!("cli-map-col-id"),
+        en!("cli-map-col-name"),
+        en!("cli-map-col-created"),
+        en!("cli-map-col-size"),
+    ]
+    .join("\t");
+    for snap in snapshots {
+        out.push('\n');
+        out.push_str(
+            &[
+                snap.id.clone(),
+                snap.name.clone().unwrap_or_else(|| "-".to_owned()),
+                yerd_services::snapshot::format_utc_display(snap.created_at),
+                fmt_bytes(snap.size_bytes),
+            ]
+            .join("\t"),
+        );
+    }
+    out.push_str("\n\n");
+    out.push_str(&crate::t!("cli-map-snapshot-keep", count = keep));
+    out
 }
 
 /// Renders the `yerd sites` table. The optional WORDPRESS and DOMAIN columns are
@@ -7028,15 +7154,233 @@ mod tests {
                 action: DbAction::Restore {
                     service: "mysql".into(),
                     name: "app".into(),
-                    path: PathBuf::from("dump.sql")
+                    path: PathBuf::from("dump.sql"),
+                    yes: true
                 }
             })
             .unwrap(),
             Request::RestoreDatabase {
                 service: "mysql".into(),
                 name: "app".into(),
-                path: PathBuf::from("dump.sql")
+                path: PathBuf::from("dump.sql"),
+                replace: true
             }
+        );
+        assert_eq!(
+            to_request(&Command::Db {
+                action: DbAction::Import {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    path: PathBuf::from("dump.sql.gz")
+                }
+            })
+            .unwrap(),
+            Request::ImportDatabase {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: PathBuf::from("dump.sql.gz")
+            }
+        );
+    }
+
+    fn snapshot_cmd(action: crate::cli::DbSnapshotAction) -> Command {
+        Command::Db {
+            action: DbAction::Snapshot { action },
+        }
+    }
+
+    #[test]
+    fn maps_every_db_snapshot_action() {
+        use crate::cli::DbSnapshotAction;
+        let cases = [
+            (
+                DbSnapshotAction::Create {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    snapshot_name: None,
+                },
+                Request::CreateDbSnapshot {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    snapshot_name: None,
+                },
+            ),
+            (
+                DbSnapshotAction::Create {
+                    service: "postgres".into(),
+                    name: "app".into(),
+                    snapshot_name: Some("before".into()),
+                },
+                Request::CreateDbSnapshot {
+                    service: "postgres".into(),
+                    name: "app".into(),
+                    snapshot_name: Some("before".into()),
+                },
+            ),
+            (
+                DbSnapshotAction::List {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                },
+                Request::ListDbSnapshots {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                },
+            ),
+            (
+                DbSnapshotAction::Restore {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005Z".into(),
+                    yes: false,
+                },
+                Request::RestoreDbSnapshot {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005Z".into(),
+                },
+            ),
+            (
+                DbSnapshotAction::Delete {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005Z".into(),
+                },
+                Request::DeleteDbSnapshot {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005Z".into(),
+                },
+            ),
+            (
+                DbSnapshotAction::Keep { count: 5 },
+                Request::SetDbSnapshotKeep { keep: 5 },
+            ),
+        ];
+        for (action, want) in cases {
+            assert_eq!(to_request(&snapshot_cmd(action)).unwrap(), want);
+        }
+    }
+
+    #[test]
+    fn restore_confirmation_only_for_restores_without_yes() {
+        use crate::cli::DbSnapshotAction;
+        let restore = |yes| Command::Db {
+            action: DbAction::Restore {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: PathBuf::from("dump.sql"),
+                yes,
+            },
+        };
+        let snap_restore = |yes| {
+            snapshot_cmd(DbSnapshotAction::Restore {
+                service: "mysql".into(),
+                name: "blog".into(),
+                id: "20261209T143005Z".into(),
+                yes,
+            })
+        };
+        let import = Command::Db {
+            action: DbAction::Import {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: PathBuf::from("dump.sql"),
+            },
+        };
+        assert_eq!(restore_confirmation(&restore(false)), Some("app"));
+        assert_eq!(restore_confirmation(&restore(true)), None);
+        assert_eq!(restore_confirmation(&snap_restore(false)), Some("blog"));
+        assert_eq!(restore_confirmation(&snap_restore(true)), None);
+        assert_eq!(restore_confirmation(&import), None);
+        assert_eq!(restore_confirmation(&Command::Ping), None);
+    }
+
+    #[test]
+    fn db_job_noun_marks_only_the_job_commands() {
+        use crate::cli::DbSnapshotAction;
+        let create = snapshot_cmd(DbSnapshotAction::Create {
+            service: "mysql".into(),
+            name: "app".into(),
+            snapshot_name: None,
+        });
+        let restore = snapshot_cmd(DbSnapshotAction::Restore {
+            service: "mysql".into(),
+            name: "app".into(),
+            id: "20261209T143005Z".into(),
+            yes: true,
+        });
+        let import = Command::Db {
+            action: DbAction::Import {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: PathBuf::from("dump.sql"),
+            },
+        };
+        assert!(db_job_noun(&create).is_some());
+        assert!(db_job_noun(&restore).is_some());
+        assert!(db_job_noun(&import).is_some());
+        for sync in [
+            snapshot_cmd(DbSnapshotAction::List {
+                service: "mysql".into(),
+                name: "app".into(),
+            }),
+            snapshot_cmd(DbSnapshotAction::Keep { count: 3 }),
+            Command::Db {
+                action: DbAction::Restore {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    path: PathBuf::from("dump.sql"),
+                    yes: false,
+                },
+            },
+        ] {
+            assert_eq!(db_job_noun(&sync), None);
+        }
+    }
+
+    #[test]
+    fn renders_db_snapshots() {
+        let empty = render(
+            &Response::DbSnapshots {
+                snapshots: vec![],
+                keep: 10,
+            },
+            false,
+        );
+        assert_eq!(empty.stdout, "no snapshots");
+
+        let listed = render(
+            &Response::DbSnapshots {
+                snapshots: vec![
+                    yerd_ipc::DbSnapshotSummary {
+                        id: "20261209T143005Z-seed".into(),
+                        name: Some("seed".into()),
+                        created_at: 1_796_826_605,
+                        size_bytes: 2048,
+                    },
+                    yerd_ipc::DbSnapshotSummary {
+                        id: "20261209T143004Z".into(),
+                        name: None,
+                        created_at: 1_796_826_604,
+                        size_bytes: 512,
+                    },
+                ],
+                keep: 7,
+            },
+            false,
+        );
+        assert_eq!(listed.code, 0);
+        let lines: Vec<&str> = listed.stdout.lines().collect();
+        assert_eq!(
+            lines,
+            [
+                "ID\tNAME\tCREATED\tSIZE",
+                "20261209T143005Z-seed\tseed\t2026-12-09 14:30:05\t2 KiB",
+                "20261209T143004Z\t-\t2026-12-09 14:30:04\t512 B",
+                "",
+                "keeping the 7 newest unnamed snapshot(s) per database; named snapshots are never pruned",
+            ]
         );
     }
 

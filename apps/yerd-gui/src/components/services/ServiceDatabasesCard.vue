@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Download, Ellipsis, Plug, Plus, Search, Trash2, Upload } from "lucide-vue-next";
+import { Camera, Download, Ellipsis, FileUp, Plug, Plus, Search, Trash2, Upload } from "lucide-vue-next";
 
+import DatabaseSnapshotsPanel from "@/components/services/DatabaseSnapshotsPanel.vue";
 import { CONFIRM_BTN, FIELD, ROW } from "@/components/services/styles";
 import { CARD } from "@/components/ui/styles";
 import Button from "@/components/ui/Button.vue";
@@ -20,12 +21,15 @@ import {
   backupDatabase,
   createDatabase,
   dropDatabase,
+  importDatabase,
   IpcError,
+  jobCancel,
   pickOpenFile,
   pickSaveFile,
+  pollJobToEnd,
   restoreDatabase,
 } from "@/ipc/client";
-import type { ServiceStatus } from "@/ipc/types";
+import type { JobState, ServiceStatus } from "@/ipc/types";
 import { databaseExportFilename } from "@/lib/databaseFilename";
 import {
   databasesFooter,
@@ -39,10 +43,15 @@ import { cn } from "@/lib/utils";
 /**
  * The inspector's Databases card for a SQL engine: create, filter, fold
  * Laravel's parallel-testing copies under the database they came from, and a
- * row menu to back up, restore, use in Connect or delete. Delete and restore
- * confirm in place, in the row itself. The view owns the list (so the list
- * row's count, the Connect picker and this card agree); this card runs the
- * mutations and emits `changed` for the view to re-list.
+ * row menu to back up, restore, open its snapshots, use in Connect or delete,
+ * plus an Import action in the header. Delete and restore confirm in place, in
+ * the row itself. The view owns the list (so the list row's count, the Connect
+ * picker and this card agree); this card runs the mutations and emits
+ * `changed` for the view to re-list.
+ *
+ * Snapshot and import jobs share one job state owned here: while one runs, the
+ * row actions and header buttons are disabled, and its latest progress line
+ * shows with a Cancel button.
  *
  * `layerOpen` is true while a row menu is open, so the drawer leaves Escape to
  * it; the inline inputs and confirm rows stop Escape themselves.
@@ -75,6 +84,14 @@ const busy = ref(false);
 const menuOpen = ref<Record<string, boolean>>({});
 const cancelButton = ref<HTMLButtonElement | null>(null);
 const createInput = ref<HTMLInputElement | null>(null);
+const snapshotsFor = ref<string | null>(null);
+const importing = ref<{ path: string } | null>(null);
+const importName = ref("");
+const importInput = ref<HTMLInputElement | null>(null);
+const importRunning = ref(false);
+const jobRunning = ref(false);
+const jobDetail = ref("");
+const jobId = ref<string | null>(null);
 
 const running = computed(() => props.service.state === "running");
 const all = computed(() => props.names ?? []);
@@ -84,6 +101,7 @@ const grouped = computed(() =>
 const footer = computed(() => databasesFooter(grouped.value.counts, hideCopies.value));
 const trimmedName = computed(() => newName.value.trim());
 const nameInvalid = computed(() => trimmedName.value !== "" && !isValidDbName(trimmedName.value));
+const locked = computed(() => busy.value || jobRunning.value);
 
 watch(
   menuOpen,
@@ -135,7 +153,7 @@ function cancelCreate(): void {
 
 async function doCreateDb(): Promise<void> {
   const name = trimmedName.value;
-  if (!isValidDbName(name) || busy.value) return;
+  if (!isValidDbName(name) || locked.value) return;
   busy.value = true;
   try {
     await createDatabase(props.service.service, name);
@@ -221,6 +239,92 @@ function clearFilter(event: KeyboardEvent): void {
 function cancelConfirm(): void {
   confirm.value = null;
 }
+
+/**
+ * Start a job and poll it to the end, keeping its latest log line in
+ * `jobDetail`. Resolves with the terminal state; a failed job throws an
+ * `IpcError` carrying the daemon's message. While a job already runs it starts
+ * nothing and resolves `"running"`, which callers treat as a no-op.
+ */
+async function runJob(start: () => Promise<string>): Promise<JobState> {
+  if (jobRunning.value) return "running";
+  jobRunning.value = true;
+  jobDetail.value = "";
+  try {
+    const id = await start();
+    jobId.value = id;
+    const final = await pollJobToEnd(
+      id,
+      (lines) => {
+        const last = lines[lines.length - 1];
+        if (last) jobDetail.value = last;
+      },
+      undefined,
+      500,
+      5,
+    );
+    if (final.state === "failed") throw new IpcError(final.error ?? t("services.databases.jobFailed"));
+    return final.state;
+  } finally {
+    jobRunning.value = false;
+    jobDetail.value = "";
+    jobId.value = null;
+  }
+}
+
+async function cancelJob(): Promise<void> {
+  const id = jobId.value;
+  if (!id) return;
+  try {
+    await jobCancel(id);
+  } catch (e) {
+    toast.error(t("services.databases.cancelFailed"), (e as IpcError).message);
+  }
+}
+
+function openSnapshots(name: string): void {
+  later(() => {
+    snapshotsFor.value = name;
+  });
+}
+
+async function startImport(): Promise<void> {
+  const path = await pickOpenFile();
+  if (!path) return;
+  importing.value = { path };
+  importName.value = "";
+  await nextTick();
+  importInput.value?.focus();
+}
+
+function cancelImport(): void {
+  if (importRunning.value) return;
+  importing.value = null;
+  importName.value = "";
+}
+
+async function doImport(): Promise<void> {
+  const pending = importing.value;
+  const name = importName.value.trim();
+  if (!pending || !name || locked.value) return;
+  const file = fileName(pending.path);
+  importRunning.value = true;
+  try {
+    const state = await runJob(() => importDatabase(props.service.service, name, pending.path));
+    if (state === "succeeded") {
+      toast.success(t("services.databases.import.done", { name, file }));
+      importing.value = null;
+      importName.value = "";
+    } else if (state === "cancelled") {
+      toast.info(t("services.databases.import.cancelled"));
+    }
+  } catch (e) {
+    toast.error(t("services.databases.import.failed"), (e as IpcError).message);
+  } finally {
+    importRunning.value = false;
+  }
+  emit("changed");
+}
 </script>
 
 <template>
@@ -236,8 +340,17 @@ function cancelConfirm(): void {
       </span>
       <button
         type="button"
-        class="ml-auto inline-flex h-[30px] items-center gap-1.5 rounded-md border border-brand/30 bg-brand/15 px-3 text-[13px] font-medium text-brand transition-colors hover:bg-brand/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-        :disabled="!running || busy"
+        class="ml-auto inline-flex h-[30px] items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+        :disabled="!running || locked || importing !== null"
+        data-testid="databases-import"
+        @click="startImport"
+      >
+        <FileUp class="size-3.5" aria-hidden="true" /> {{ $t("services.databases.import.button") }}
+      </button>
+      <button
+        type="button"
+        class="inline-flex h-[30px] items-center gap-1.5 rounded-md border border-brand/30 bg-brand/15 px-3 text-[13px] font-medium text-brand transition-colors hover:bg-brand/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+        :disabled="!running || locked"
         @click="openCreate"
       >
         <Plus class="size-3.5" aria-hidden="true" /> {{ $t("services.databases.new") }}
@@ -258,12 +371,46 @@ function cancelConfirm(): void {
           @keydown.enter="doCreateDb"
         />
         <Button variant="ghost" size="sm" :disabled="busy" @click="cancelCreate">{{ $t("common.cancel") }}</Button>
-        <Button size="sm" :disabled="!isValidDbName(trimmedName) || busy" @click="doCreateDb">
+        <Button size="sm" :disabled="!isValidDbName(trimmedName) || locked" @click="doCreateDb">
           <Spinner v-if="busy" class="size-4" />
           {{ $t("services.databases.create") }}
         </Button>
       </div>
       <p v-if="nameInvalid" class="mt-1.5 text-xs text-destructive">{{ dbNameHint() }}</p>
+    </div>
+
+    <div v-if="importing && running" class="px-4 pb-3" data-testid="import-row" @keydown.esc.stop="cancelImport">
+      <p class="mb-1.5 truncate text-xs text-muted-foreground" :title="importing.path">
+        <i18n-t scope="global" keypath="services.databases.import.from" tag="span">
+          <template #file><span class="font-mono">{{ fileName(importing.path) }}</span></template>
+        </i18n-t>
+      </p>
+      <div v-if="importRunning" class="flex items-center gap-2" data-testid="import-progress">
+        <Spinner class="size-3.5 shrink-0" />
+        <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          {{ jobDetail || $t("services.databases.import.started") }}
+        </span>
+        <Button variant="ghost" size="sm" data-testid="import-cancel" @click="cancelJob">
+          {{ $t("common.cancel") }}
+        </Button>
+      </div>
+      <div v-else class="flex gap-2">
+        <input
+          ref="importInput"
+          v-model="importName"
+          :class="cn(FIELD, 'min-w-0 flex-1')"
+          :aria-label="$t('services.databases.import.nameLabel')"
+          :placeholder="$t('services.databases.import.nameLabel')"
+          spellcheck="false"
+          autocomplete="off"
+          @keydown.enter="doImport"
+        />
+        <Button variant="ghost" size="sm" @click="cancelImport">{{ $t("common.cancel") }}</Button>
+        <Button size="sm" :disabled="!importName.trim() || locked" data-testid="import-go" @click="doImport">
+          {{ $t("services.databases.import.confirm") }}
+        </Button>
+      </div>
+      <p v-if="!importRunning" class="mt-1.5 text-[11px] text-faint">{{ $t("services.databases.import.hint") }}</p>
     </div>
 
     <template v-if="!running">
@@ -334,7 +481,7 @@ function cancelConfirm(): void {
             <button
               type="button"
               :class="cn(CONFIRM_BTN, 'bg-destructive text-destructive-foreground hover:bg-destructive/90')"
-              :disabled="busy"
+              :disabled="locked"
               @click="doDropDb(row.name)"
             >
               {{ $t("common.delete") }}
@@ -363,7 +510,7 @@ function cancelConfirm(): void {
             <button
               type="button"
               :class="cn(CONFIRM_BTN, 'bg-warning text-background hover:bg-warning/90')"
-              :disabled="busy"
+              :disabled="locked"
               @click="doRestoreDb"
             >
               {{ $t("services.databases.restore") }}
@@ -392,11 +539,14 @@ function cancelConfirm(): void {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-[220px]">
-                <DropdownMenuItem :disabled="busy" data-action="backup" @select="doBackupDb(row.name)">
+                <DropdownMenuItem :disabled="locked" data-action="backup" @select="doBackupDb(row.name)">
                   <Download class="size-4" /> {{ $t("services.databases.backup") }}
                 </DropdownMenuItem>
-                <DropdownMenuItem :disabled="busy" data-action="restore" @select="startRestoreDb(row.name)">
+                <DropdownMenuItem :disabled="locked" data-action="restore" @select="startRestoreDb(row.name)">
                   <Upload class="size-4" /> {{ $t("services.databases.restoreFrom") }}
+                </DropdownMenuItem>
+                <DropdownMenuItem :disabled="locked" data-action="snapshots" @select="openSnapshots(row.name)">
+                  <Camera class="size-4" /> {{ $t("services.databases.snapshots.open") }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   :disabled="busy"
@@ -407,7 +557,7 @@ function cancelConfirm(): void {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  :disabled="busy"
+                  :disabled="locked"
                   class="text-destructive focus:bg-destructive/10 focus:text-destructive"
                   data-action="drop"
                   @select="askDrop(row.name)"
@@ -417,6 +567,18 @@ function cancelConfirm(): void {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
+          <DatabaseSnapshotsPanel
+            v-if="snapshotsFor === row.name"
+            :service="service.service"
+            :db="row.name"
+            :job-running="jobRunning"
+            :locked="locked"
+            :job-detail="jobDetail"
+            :run-job="runJob"
+            @close="snapshotsFor = null"
+            @changed="emit('changed')"
+            @cancel="cancelJob"
+          />
         </li>
       </ul>
 

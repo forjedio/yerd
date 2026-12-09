@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `39` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `40` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -42,6 +42,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `lan_enabled` | boolean            | Expose `.test` sites to other devices on the LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | integer (u16)   | Port for the LAN remote-device bootstrap endpoint.                 | `7073`         |
 | `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"`, `"es"`, `"nl"` or `"de"` ([`yerd language`](cli/language)). | seeded from the OS locale |
+| `db_snapshot_keep` | integer (u32) | How many unnamed database snapshots to keep per database ([`yerd db snapshot keep`](cli/db)). Must be 1 or higher. | `10` |
 | `ports`     | table                | HTTP / HTTPS listen ports.                                        | `80` / `443`   |
 | `php`       | table                | PHP defaults, global ini settings, per-version overrides and pool settings. | see below |
 | `parked`    | table                | Parked directory paths.                                           | empty          |
@@ -113,6 +114,10 @@ The interface language the `yerd` CLI, the desktop app (windows, tray and menus)
 The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, `nl*` picks Dutch, `de*` picks German, anything else English. That includes existing users upgrading from a release without the setting: on a French, Spanish, Dutch or German OS their first start after the upgrade switches Yerd to that language. On a German OS the key stayed absent in releases without German, so the first start after upgrading to a release with German seeds it as `"de"`. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
 
 Translated text is display-only. Machine-readable output (`--json`, error `code`s, MCP tool names) and log lines stay English, and so do messages that come from other tools Yerd runs.
+
+### `db_snapshot_keep`
+
+How many unnamed [database snapshots](cli/db) to keep per database. After each successful `yerd db snapshot create`, the oldest unnamed snapshots of that database beyond this count are deleted; snapshots taken with a name are never pruned. One value applies to every database. Set it with `yerd db snapshot keep <count>` or from the desktop app's Databases card. The key is absent until set, which means `10`; `0` is rejected.
 
 ### `[ports]`
 
@@ -970,6 +975,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v36 → v37`** is a bare version bump: v37 **added** the optional `[laravel_rust]` table (Laravel Rust site ports), which defaults to empty when absent.
 - **`v37 → v38`** is a bare version bump: v38 **added** the optional `[laravel_go]` table (Laravel Go site ports), which defaults to empty when absent.
 - **`v38 → v39`** is a bare version bump: v39 **added** the optional top-level `language` scalar, which the daemon seeds from the OS locale on its next start.
+- **`v39 → v40`** is a bare version bump: v40 **added** the optional top-level `db_snapshot_keep` scalar (the keep-count for unnamed database snapshots), which means 10 when absent.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 

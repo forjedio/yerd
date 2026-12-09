@@ -1065,6 +1065,7 @@ export type Response =
   | { type: "php_logs"; lines: string[] }
   | { type: "service_overrides"; overrides: Record<string, string> }
   | { type: "databases"; databases: DatabaseSummary[] }
+  | { type: "db_snapshots"; snapshots: DbSnapshotSummary[]; keep: number }
   | { type: "buckets"; buckets: BucketSummary[] }
   | { type: "bucket_stats"; objects: number; bytes: number }
   | { type: "bucket_dropped"; objects_removed: number }
@@ -1348,6 +1349,18 @@ export interface DatabaseSummary {
   name: string;
 }
 
+/** One database snapshot (mirrors the daemon's `DbSnapshotSummary`). */
+export interface DbSnapshotSummary {
+  /** The snapshot id (its file name without `.sql.gz`). */
+  id: string;
+  /** The user-given name, when the snapshot has one. */
+  name?: string;
+  /** Creation time, seconds since the Unix epoch (UTC). */
+  created_at: number;
+  /** Size of the compressed snapshot file in bytes. */
+  size_bytes: number;
+}
+
 /** One bucket in the S3 gateway (mirrors the daemon's `BucketSummary`). */
 export interface BucketSummary {
   name: string;
@@ -1455,6 +1468,7 @@ export interface SiteHostname {
 // Narrowed aliases for the variants the views actually read.
 export type InfoResponse = Extract<Response, { type: "info" }>;
 export type SitesResponse = Extract<Response, { type: "sites" }>;
+export type DbSnapshotsResponse = Extract<Response, { type: "db_snapshots" }>;
 export type ParkedResponse = Extract<Response, { type: "parked" }>;
 export type ProxiesResponse = Extract<Response, { type: "proxies" }>;
 export type RoutesResponse = Extract<Response, { type: "routes" }>;

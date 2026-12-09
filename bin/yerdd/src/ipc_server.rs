@@ -126,6 +126,27 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
             contents,
             trust_processes,
         } => crate::project_file::start_apply(path, contents, trust_processes, state.clone()).await,
+        Request::CreateDbSnapshot {
+            service,
+            name,
+            snapshot_name,
+        } => {
+            crate::db_admin::create_snapshot(
+                &service,
+                &name,
+                snapshot_name.as_deref(),
+                state.clone(),
+            )
+            .await
+        }
+        Request::RestoreDbSnapshot { service, name, id } => {
+            crate::db_admin::restore_snapshot(&service, &name, &id, state.clone()).await
+        }
+        Request::ImportDatabase {
+            service,
+            name,
+            path,
+        } => crate::db_admin::import(&service, &name, &path, state.clone()).await,
         other => {
             let target = crate::project_file::sync_target(&other);
             let resp = dispatch(other, state).await;
@@ -499,7 +520,15 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             service,
             name,
             path,
-        } => crate::db_admin::restore(&service, &name, &path, state).await,
+            replace,
+        } => crate::db_admin::restore(&service, &name, &path, replace, state).await,
+        Request::ListDbSnapshots { service, name } => {
+            crate::db_admin::list_snapshots(&service, &name, state).await
+        }
+        Request::DeleteDbSnapshot { service, name, id } => {
+            crate::db_admin::delete_snapshot(&service, &name, &id, state).await
+        }
+        Request::SetDbSnapshotKeep { keep } => set_db_snapshot_keep(keep, state).await,
         Request::ListBuckets => crate::s3_admin::list(state).await,
         Request::CreateBucket { name } => crate::s3_admin::create(&name, state).await,
         Request::DropBucket { name } => crate::s3_admin::drop(&name, state).await,
@@ -2802,6 +2831,30 @@ async fn set_mcp_enabled(enabled: bool, state: &DaemonState) -> Response {
     }
     *cfg_guard = new;
     tracing::info!(enabled, "set mcp enabled");
+    Response::Ok
+}
+
+/// Persist the global keep-count for unnamed database snapshots. Read at prune
+/// time, so it applies from the next snapshot; `0` is refused.
+async fn set_db_snapshot_keep(keep: u32, state: &DaemonState) -> Response {
+    if keep == 0 {
+        return Response::Error {
+            code: ErrorCode::InvalidSetting,
+            message: tr!(state.lang(), "daemon-db-snapshot-keep-invalid"),
+        };
+    }
+    let mut cfg_guard = state.config.lock().await;
+    let mut new = cfg_guard.clone();
+    new.db_snapshot_keep = Some(keep);
+    if let Err(e) = new.save(&state.config_path) {
+        return internal(tr!(
+            state.lang(),
+            "daemon-ipc-config-save-failed",
+            error = e.to_string()
+        ));
+    }
+    *cfg_guard = new;
+    tracing::info!(keep, "set db snapshot keep");
     Response::Ok
 }
 
@@ -8943,6 +8996,62 @@ Subject: Captured\r\n\r\nhi\r\n";
             panic!("expected an error");
         };
         assert_eq!(message, "tarea desconocida job-999");
+    }
+
+    #[tokio::test]
+    async fn set_db_snapshot_keep_refuses_zero_and_persists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        match dispatch(Request::SetDbSnapshotKeep { keep: 0 }, &state).await {
+            Response::Error { code, .. } => assert_eq!(code, ErrorCode::InvalidSetting),
+            other => panic!("expected InvalidSetting, got {other:?}"),
+        }
+        assert_eq!(state.config.lock().await.db_snapshot_keep, None);
+
+        assert_eq!(
+            dispatch(Request::SetDbSnapshotKeep { keep: 5 }, &state).await,
+            Response::Ok
+        );
+        assert_eq!(state.config.lock().await.db_snapshot_keep, Some(5));
+        let reloaded = yerd_config::Config::load(&state.config_path).unwrap();
+        assert_eq!(reloaded.db_snapshot_keep, Some(5));
+    }
+
+    #[tokio::test]
+    async fn db_snapshot_jobs_reject_non_sql_services_synchronously() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        for req in [
+            Request::CreateDbSnapshot {
+                service: "redis".into(),
+                name: "app".into(),
+                snapshot_name: None,
+            },
+            Request::RestoreDbSnapshot {
+                service: "redis".into(),
+                name: "app".into(),
+                id: "20261209T143005Z".into(),
+            },
+            Request::ImportDatabase {
+                service: "redis".into(),
+                name: "app".into(),
+                path: std::path::PathBuf::from("/tmp/app.sql"),
+            },
+            Request::ListDbSnapshots {
+                service: "redis".into(),
+                name: "app".into(),
+            },
+            Request::DeleteDbSnapshot {
+                service: "redis".into(),
+                name: "app".into(),
+                id: "20261209T143005Z".into(),
+            },
+        ] {
+            match respond(req, &state).await {
+                Response::Error { code, .. } => assert_eq!(code, ErrorCode::InvalidPath),
+                other => panic!("expected a synchronous error, got {other:?}"),
+            }
+        }
     }
 
     #[tokio::test]

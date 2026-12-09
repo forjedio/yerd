@@ -99,11 +99,17 @@ buckets. Al seleccionar uno se abre su inspector:
 
   <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="El diálogo Cambiar la versión de MySQL, con una versión más nueva preseleccionada" />
 
-- **Bases de datos** (motores SQL): **Nueva base**, un filtro y **Ocultar copias
+- **Bases de datos** (motores SQL): **Nueva base**, **Importar**, un filtro y **Ocultar copias
   de prueba**, que agrupa las copias de pruebas paralelas de Laravel (`app_test_1`, …)
   bajo la base de datos de la que proceden. El menú `···` de cada fila ofrece **Copia de seguridad en
-  archivo…**, **Restaurar desde archivo…**, **Usar para conectar** y **Eliminar base de datos**;
-  la eliminación y la restauración se confirman en la propia fila.
+  archivo…**, **Restaurar desde archivo…**, **Instantáneas…**, **Usar para conectar** y
+  **Eliminar base de datos**; la eliminación y la restauración se confirman en la propia fila.
+  Restaurar elimina y vuelve a crear la base de datos antes de reproducir el archivo.
+  **Importar** elige un archivo `.sql` o `.sql.gz` y pregunta en qué base de datos cargarlo,
+  y la crea si no existe. **Instantáneas…** abre un panel bajo la fila para crear una
+  instantánea (con nombre opcional), restaurar o eliminar una y fijar cuántas instantáneas
+  sin nombre se conservan. Las importaciones y las instantáneas muestran su progreso con un
+  botón **Cancelar**, y las demás acciones de base de datos esperan a que terminen.
 
   <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Usar para conectar y Eliminar base de datos" />
 
@@ -156,14 +162,18 @@ Consulta la [referencia de la CLI de servicios](../reference/cli/services) para 
 ### Gestionar bases de datos {#managing-databases}
 
 Para los motores SQL (`mysql`, `mariadb`, `postgres`), Yerd puede crear, eliminar, listar,
-hacer copias de seguridad y restaurar bases de datos sin que tengas que recurrir a un cliente aparte. El
+hacer copias de seguridad, restaurar, importar y crear instantáneas de bases de datos sin que
+tengas que recurrir a un cliente aparte. El
 motor debe estar en ejecución.
 
 ```sh
 yerd db create mysql my_app
 yerd db list mysql
-yerd db backup mysql my_app ./my_app.sql      # plain-SQL dump
-yerd db restore mysql my_app ./my_app.sql     # replay into an existing db
+yerd db backup mysql my_app ./my_app.sql.gz   # gzip dump (plain SQL without .gz)
+yerd db restore mysql my_app ./my_app.sql.gz  # drop, recreate, replay (asks first)
+yerd db import mysql other ./dump.sql         # create if missing, never drops
+yerd db snapshot create mysql my_app before-upgrade
+yerd db snapshot list mysql my_app
 yerd db drop mysql my_app
 ```
 
@@ -171,7 +181,14 @@ Los nombres de base de datos se validan con una lista estricta de caracteres per
 guiones bajos; deben empezar por una letra o `_`; como máximo 63 caracteres) para que el
 SQL generado sea inmune a inyecciones. Las bases de datos internas del motor están protegidas y
 no se pueden eliminar. `backup` escribe en un archivo temporal y lo renombra de forma atómica, así que un
-volcado fallido nunca machaca uno existente. Consulta la [referencia de la CLI de bases de
+volcado fallido nunca machaca uno existente. `restore` sustituye la base de datos, así que
+pide confirmación antes (pasa `--yes` en scripts). `import` nunca elimina la base de datos,
+pero las sentencias `DROP` o `CREATE` del archivo se ejecutan igualmente. Las instantáneas
+son volcados gzip guardados en `<data>/snapshots/<service>/<database>/` (un nombre con
+caracteres distintos de minúsculas, dígitos y `_` se guarda codificado en hexadecimal como
+`x-<hex>`, o como `h-<sha256>` si fuera demasiado largo); se conservan las 10 instantáneas
+sin nombre más recientes de cada base de datos (configurable) y las que tienen nombre nunca
+se eliminan. Consulta la [referencia de la CLI de bases de
 datos](../reference/cli/db) para más detalles.
 
 ## Almacenamiento S3 (versitygw) {#s3-storage-versitygw}

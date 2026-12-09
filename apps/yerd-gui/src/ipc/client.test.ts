@@ -16,6 +16,12 @@ import {
   addSiteProcess,
   bucketStats,
   createBucket,
+  createDbSnapshot,
+  deleteDbSnapshot,
+  importDatabase,
+  listDbSnapshots,
+  restoreDbSnapshot,
+  setDbSnapshotKeep,
   dropBucket,
   listBuckets,
   s3Credentials,
@@ -1030,6 +1036,76 @@ describe("S3 bucket commands", () => {
   it("dropBucket rejects an unexpected response type", async () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await expect(dropBucket("media")).rejects.toBeInstanceOf(IpcError);
+  });
+});
+
+describe("database snapshot commands", () => {
+  it("createDbSnapshot sends the optional name and returns the job id", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j1" });
+    await expect(createDbSnapshot("mysql", "app", "before")).resolves.toBe("j1");
+    expect(invokeMock).toHaveBeenCalledWith("create_db_snapshot", {
+      service: "mysql",
+      name: "app",
+      snapshotName: "before",
+    });
+  });
+
+  it("createDbSnapshot sends null for an unnamed snapshot", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j2" });
+    await expect(createDbSnapshot("mysql", "app")).resolves.toBe("j2");
+    expect(invokeMock).toHaveBeenCalledWith("create_db_snapshot", {
+      service: "mysql",
+      name: "app",
+      snapshotName: null,
+    });
+  });
+
+  it("createDbSnapshot rejects a reply that is not a job", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(createDbSnapshot("mysql", "app")).rejects.toBeInstanceOf(IpcError);
+  });
+
+  it("listDbSnapshots returns the snapshots and keep-count", async () => {
+    const snapshots = [{ id: "20261209T143005Z", created_at: 1_796_826_605, size_bytes: 1024 }];
+    invokeMock.mockResolvedValue({ type: "db_snapshots", snapshots, keep: 10 });
+    await expect(listDbSnapshots("postgres", "app")).resolves.toEqual({ snapshots, keep: 10 });
+    expect(invokeMock).toHaveBeenCalledWith("list_db_snapshots", { service: "postgres", name: "app" });
+  });
+
+  it("restoreDbSnapshot sends the id and returns the job id", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j3" });
+    await expect(restoreDbSnapshot("mysql", "app", "20261209T143005Z")).resolves.toBe("j3");
+    expect(invokeMock).toHaveBeenCalledWith("restore_db_snapshot", {
+      service: "mysql",
+      name: "app",
+      id: "20261209T143005Z",
+    });
+  });
+
+  it("deleteDbSnapshot sends the id", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await deleteDbSnapshot("mysql", "app", "20261209T143005Z-before");
+    expect(invokeMock).toHaveBeenCalledWith("delete_db_snapshot", {
+      service: "mysql",
+      name: "app",
+      id: "20261209T143005Z-before",
+    });
+  });
+
+  it("importDatabase sends the path and returns the job id", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j4" });
+    await expect(importDatabase("mariadb", "shop", "/tmp/shop.sql.gz")).resolves.toBe("j4");
+    expect(invokeMock).toHaveBeenCalledWith("import_database", {
+      service: "mariadb",
+      name: "shop",
+      path: "/tmp/shop.sql.gz",
+    });
+  });
+
+  it("setDbSnapshotKeep sends the count", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setDbSnapshotKeep(5);
+    expect(invokeMock).toHaveBeenCalledWith("set_db_snapshot_keep", { keep: 5 });
   });
 });
 

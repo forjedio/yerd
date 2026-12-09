@@ -978,9 +978,76 @@ pub async fn restore_database(
             service,
             name,
             path: PathBuf::from(path),
+            replace: true,
         })
         .await?,
     )
+}
+
+/// Start a gzip snapshot of a database as a job.
+#[tauri::command]
+pub async fn create_db_snapshot(
+    service: String,
+    name: String,
+    snapshot_name: Option<String>,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::CreateDbSnapshot {
+            service,
+            name,
+            snapshot_name,
+        })
+        .await?,
+    )
+}
+
+/// List a database's snapshots, newest first, with the keep-count.
+#[tauri::command]
+pub async fn list_db_snapshots(service: String, name: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::ListDbSnapshots { service, name }).await?)
+}
+
+/// Restore a snapshot as a job, dropping and recreating the database first.
+#[tauri::command]
+pub async fn restore_db_snapshot(
+    service: String,
+    name: String,
+    id: String,
+) -> Result<Response, GuiError> {
+    finish(exchange(&Request::RestoreDbSnapshot { service, name, id }).await?)
+}
+
+/// Delete one snapshot of a database.
+#[tauri::command]
+pub async fn delete_db_snapshot(
+    service: String,
+    name: String,
+    id: String,
+) -> Result<Response, GuiError> {
+    finish(exchange(&Request::DeleteDbSnapshot { service, name, id }).await?)
+}
+
+/// Import a `.sql` or `.sql.gz` file into a database as a job.
+#[tauri::command]
+pub async fn import_database(
+    service: String,
+    name: String,
+    path: String,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::ImportDatabase {
+            service,
+            name,
+            path: PathBuf::from(path),
+        })
+        .await?,
+    )
+}
+
+/// Set how many unnamed snapshots are kept per database.
+#[tauri::command]
+pub async fn set_db_snapshot_keep(keep: u32) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SetDbSnapshotKeep { keep }).await?)
 }
 
 // ── S3 storage (versitygw) ─────────────────────────────────────────────────

@@ -19,14 +19,21 @@ local o el loopback como un superusuario de desarrollo local sin contraseña.
 | `yerd db list <SVC>` | Lista las bases de datos del servicio (se filtran las bases de datos del sistema). |
 | `yerd db create <SVC> <NAME>` | Crea una base de datos nueva. |
 | `yerd db drop <SVC> <NAME>` | Elimina una base de datos (irreversible). |
-| `yerd db backup <SVC> <NAME> <FILE>` | Vuelca una base de datos a un archivo SQL plano. |
-| `yerd db restore <SVC> <NAME> <FILE>` | Restaura una base de datos desde un archivo SQL plano. |
+| `yerd db backup <SVC> <NAME> <FILE>` | Vuelca una base de datos a un archivo `.sql`, comprimido con gzip cuando `<FILE>` termina en `.gz`. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Sustituye una base de datos por un archivo `.sql` o `.sql.gz`: la elimina, la vuelve a crear y reproduce el archivo. |
+| `yerd db import <SVC> <NAME> <FILE>` | Importa un archivo `.sql` o `.sql.gz` en una base de datos y la crea si no existe. |
+| `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Crea una instantánea gzip de una base de datos, con nombre opcional. |
+| `yerd db snapshot list <SVC> <NAME>` | Lista las instantáneas de una base de datos, de la más reciente a la más antigua. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Sustituye una base de datos por una de sus instantáneas. |
+| `yerd db snapshot delete <SVC> <NAME> <ID>` | Elimina una instantánea. |
+| `yerd db snapshot keep <COUNT>` | Fija cuántas instantáneas sin nombre se conservan por base de datos. |
 
 ```sh
 yerd db create mysql my_app
 yerd db list mysql
-yerd db backup mysql my_app ./my_app.sql
-yerd db restore mysql my_app ./my_app.sql
+yerd db backup mysql my_app ./my_app.sql.gz
+yerd db restore mysql my_app ./my_app.sql.gz
+yerd db snapshot create mysql my_app before-upgrade
 yerd db drop mysql my_app
 ```
 
@@ -39,38 +46,129 @@ antes de construir el SQL. Un nombre nuevo debe:
 - empezar por una letra ASCII o un guion bajo (`_`);
 - contener solo letras, dígitos y guiones bajos.
 
-En `drop`, `backup` y `restore`, el nombre identifica una base de datos que ya
-existe. Esas operaciones aceptan nombres válidos para el motor exactamente como se
-listan, incluidos espacios en blanco, signos de puntuación, Unicode, comillas,
-comillas invertidas, puntos y guiones iniciales. Solo se rechazan los nombres
-vacíos y los que contienen NUL. Los identificadores SQL se entrecomillan y escapan
-según el motor, y los nombres de backup/restore se pasan directamente como un único
-argumento del proceso, sin shell.
+En `drop`, `backup`, `restore`, `import` y `snapshot`, el nombre identifica una base
+de datos que normalmente ya existe. Esas operaciones aceptan nombres válidos para el
+motor exactamente como se listan, incluidos espacios en blanco, signos de puntuación,
+Unicode, comillas, comillas invertidas, puntos y guiones iniciales. Solo se rechazan
+los nombres vacíos y los que contienen NUL. Los identificadores SQL se entrecomillan y
+escapan según el motor, y los nombres de backup/restore se pasan directamente como un
+único argumento del proceso, sin shell. Cuando `restore`, `import` o
+`snapshot restore` tienen que crear una base de datos que aún no existe, el nombre
+nuevo debe cumplir las reglas de creación anteriores.
 
 ::: warning Las bases de datos del sistema están protegidas
 Las bases de datos internas del motor (`mysql`, `information_schema`,
 `performance_schema`, `sys`, `postgres`, `template0`, `template1`) se filtran de
-`db list` y no se pueden eliminar ni sobrescribir con una restauración.
+`db list` y no se pueden eliminar, sobrescribir con una restauración ni usar como
+destino de una importación.
 :::
 
 ## Copia de seguridad y restauración {#backup-restore}
 
 `backup` ejecuta la herramienta de volcado del motor (`mysqldump`, `mariadb-dump` o
-`pg_dump`) y escribe SQL plano. La salida se envía a un archivo temporal junto al
+`pg_dump`) y escribe SQL. La salida se envía a un archivo temporal junto al
 destino y se renombra de forma atómica a su sitio, así que un volcado fallido nunca
 trunca un archivo existente. Un `<FILE>` relativo se resuelve respecto al
 directorio actual.
 
-`restore` reproduce un archivo SQL plano en una base de datos existente a través
-del cliente interactivo del motor (`mysql`, `mariadb` o `psql`), así que la base de
-datos de destino ya debe existir (créala antes con `yerd db create` si hace falta).
+Cuando `<FILE>` termina en `.gz`, el volcado se comprime con gzip a medida que se
+escribe; cualquier otro nombre produce SQL plano.
+
+`restore` **sustituye** la base de datos: la elimina, la vuelve a crear vacía y
+reproduce el archivo a través del cliente interactivo del motor (`mysql`, `mariadb`
+o `psql`). El resultado es exactamente lo que contiene el archivo. Si la base de
+datos no existe, simplemente se crea. Una fuente que termina en `.gz` se
+descomprime sobre la marcha; antes de eliminar nada se comprueba el archivo frente a
+su extensión y su comienzo debe ser texto SQL, así que un archivo mal nombrado,
+vacío o binario se rechaza sin tocar la base de datos.
+
+Como la restauración es destructiva, pide confirmación:
+
+- En una terminal pregunta (por stderr, para que la salida `--json` quede limpia) y
+  solo continúa si respondes `yes`.
+- Sin terminal (scripts, CI) se niega salvo que pases `--yes` (`-y`).
 
 ```sh
 # round-trip a database
-yerd db create postgres shop
-yerd db restore postgres shop ./shop.sql
-yerd db backup postgres shop ./shop-$(date +%F).sql
+yerd db backup postgres shop ./shop-$(date +%F).sql.gz
+yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
+
+Al eliminar y volver a crear se usan los valores predeterminados del servidor para la
+base de datos nueva, así que los ajustes a nivel de base de datos que difieran de ellos
+(un juego de caracteres o una intercalación predeterminados de MySQL, un propietario o
+una codificación de Postgres) no se conservan. Los ajustes a nivel de tabla del
+volcado, sí.
+
+## Importación {#import}
+
+`import` carga un archivo `.sql` o `.sql.gz` en una base de datos. Yerd nunca elimina
+la propia base de datos: si no existe, primero se crea, y en una existente se importa
+tal como está. Aun así, las sentencias del propio archivo se ejecutan, así que
+cualquier `DROP` o `CREATE` que contenga (como el `DROP TABLE IF EXISTS` de
+mysqldump) sustituye esas tablas.
+
+```sh
+yerd db import mysql shop ./shop-from-production.sql.gz
+```
+
+La importación se ejecuta como un trabajo: muestra el progreso (bytes leídos del
+tamaño del archivo) y se puede cancelar con Ctrl-C (un segundo Ctrl-C sale sin esperar
+a que termine la cancelación). Una importación cancelada o fallida puede dejar la base
+de datos importada en parte.
+
+## Instantáneas {#snapshots}
+
+Una instantánea es un volcado comprimido con gzip que Yerd guarda y gestiona por ti,
+para que puedas guardar el estado de una base de datos antes de una migración
+arriesgada y volver a él más tarde.
+
+```sh
+yerd db snapshot create mysql shop                  # unnamed
+yerd db snapshot create mysql shop before-upgrade   # named
+yerd db snapshot list mysql shop
+yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot keep 20
+```
+
+- **ID.** El ID de una instantánea es su hora de creación en UTC,
+  `YYYYMMDDTHHMMSSZ`, seguida de `-<name>` cuando tiene nombre. `snapshot list`
+  muestra el ID, el nombre, la hora de creación (UTC) y el tamaño comprimido. Se
+  rechazan dos instantáneas de la misma base de datos en el mismo segundo.
+- **Nombres.** Opcionales; de 1 a 64 caracteres entre letras, dígitos, `-` y `_`,
+  empezando por una letra o un dígito.
+- **Almacenamiento.** Las instantáneas se guardan en el directorio de datos de Yerd,
+  en `<data>/snapshots/<service>/<database>/<id>.sql.gz` (`<data>` es
+  `~/Library/Application Support/io.yerd.Yerd` en macOS y `~/.local/share/yerd` en
+  Linux). Un nombre de base de datos formado solo por minúsculas, dígitos y `_` se
+  usa tal cual como nombre de carpeta; cualquier otro nombre se guarda como `x-`
+  seguido del hexadecimal de sus bytes UTF-8 (`App` pasa a ser `x-417070`) o, si eso
+  superara los 255 bytes, como `h-` seguido del SHA-256 en hexadecimal del nombre.
+  Así, dos nombres que solo difieren en mayúsculas y minúsculas nunca comparten
+  carpeta en un disco que no distingue entre ellas. Las carpetas son privadas para tu
+  usuario. Cada archivo es un volcado SQL gzip normal, así que también puedes
+  restaurarlo a mano (`gunzip -c <file> | mysql <db>`).
+- **Retención.** Tras cada `snapshot create` correcto, se eliminan las instantáneas
+  *sin nombre* más antiguas de esa base de datos que superen el número a conservar.
+  Las instantáneas con nombre nunca se eliminan. El número a conservar es un ajuste
+  global, `10` por defecto, que se fija con `yerd db snapshot keep <COUNT>` (1 o
+  más) o desde la aplicación de escritorio, y se guarda como `db_snapshot_keep` en la
+  [configuración](../configuration). Un valor nuevo se aplica a partir de la
+  siguiente instantánea.
+- **Restaurar** funciona como `yerd db restore`: la base de datos se elimina, se
+  vuelve a crear y se reproduce, con las mismas reglas de confirmación y `--yes`. No
+  se puede restaurar sobre las bases de datos del sistema, aunque sí puedes crear una
+  instantánea de una.
+- **Trabajos.** `snapshot create` y `snapshot restore` se ejecutan como trabajos con
+  progreso y se cancelan con Ctrl-C. Una creación cancelada no deja ningún archivo;
+  una restauración cancelada o fallida puede dejar la base de datos restaurada en
+  parte, pero la instantánea no se toca, así que puedes volver a ejecutar la
+  restauración.
+
+En la aplicación de escritorio, abre el menú `···` de una base de datos en la tarjeta
+Bases de datos y elige **Instantáneas…** para crear, restaurar y eliminar instantáneas
+y cambiar el número a conservar.
 
 ## Consulta también {#see-also}
 

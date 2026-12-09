@@ -599,6 +599,23 @@ pub struct DatabaseSummary {
     pub name: String,
 }
 
+/// One database snapshot, returned in [`crate::Response::DbSnapshots`].
+///
+/// Field order is the wire contract (serde emits in declaration order); keep it
+/// stable and additive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DbSnapshotSummary {
+    /// The snapshot id (its file name without `.sql.gz`).
+    pub id: String,
+    /// The user-given name, when the snapshot has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Creation time, seconds since the Unix epoch (UTC).
+    pub created_at: u64,
+    /// Size of the compressed snapshot file in bytes.
+    pub size_bytes: u64,
+}
+
 /// One bucket in the S3 gateway, returned in [`crate::Response::Buckets`].
 ///
 /// A struct (not a bare `String`) so future fields can be added additively

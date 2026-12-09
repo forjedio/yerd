@@ -99,11 +99,17 @@ buckets. Selecteer er een om de inspector te openen:
 
   <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="De dialoog om de MySQL-versie te wijzigen, met een nieuwere versie vooraf geselecteerd" />
 
-- **Databases** (SQL-engines): **Nieuwe database**, een filter en **Testkopieën
+- **Databases** (SQL-engines): **Nieuwe database**, **Importeren**, een filter en **Testkopieën
   verbergen**, dat de kopieën voor parallel testen van Laravel (`app_test_1`, …)
   inklapt onder de database waar ze van afkomstig zijn. Het `···`-menu van elke rij biedt **Back-up naar
-  bestand…**, **Herstellen uit bestand…**, **Gebruiken in Verbinden** en **Database verwijderen**;
-  verwijderen en herstellen bevestig je in de rij zelf.
+  bestand…**, **Herstellen uit bestand…**, **Snapshots…**, **Gebruiken in Verbinden** en
+  **Database verwijderen**; verwijderen en herstellen bevestig je in de rij zelf. Herstellen
+  verwijdert de database en maakt hem opnieuw aan voordat het bestand wordt afgespeeld.
+  **Importeren** kiest een `.sql`- of `.sql.gz`-bestand en vraagt in welke database het moet,
+  en maakt die aan als hij ontbreekt. **Snapshots…** opent onder de rij een paneel waarin je
+  een snapshot maakt (eventueel met een naam), er een terugzet of verwijdert en instelt hoeveel
+  naamloze snapshots bewaard blijven. Imports en snapshots tonen hun voortgang met een knop
+  **Annuleren**, en de andere databaseacties wachten tot ze klaar zijn.
 
   <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Gebruiken in Verbinden en Database verwijderen" />
 
@@ -156,14 +162,18 @@ Zie de [CLI-referentie voor services](../reference/cli/services) voor alle flags
 ### Databases beheren {#managing-databases}
 
 Voor de SQL-engines (`mysql`, `mariadb`, `postgres`) kan Yerd databases aanmaken, verwijderen, tonen,
-back-uppen en herstellen zonder dat je een aparte client nodig hebt. De
+back-uppen, herstellen, importeren en er snapshots van maken zonder dat je een aparte client
+nodig hebt. De
 engine moet draaien.
 
 ```sh
 yerd db create mysql my_app
 yerd db list mysql
-yerd db backup mysql my_app ./my_app.sql      # plain-SQL dump
-yerd db restore mysql my_app ./my_app.sql     # replay into an existing db
+yerd db backup mysql my_app ./my_app.sql.gz   # gzip dump (plain SQL without .gz)
+yerd db restore mysql my_app ./my_app.sql.gz  # drop, recreate, replay (asks first)
+yerd db import mysql other ./dump.sql         # create if missing, never drops
+yerd db snapshot create mysql my_app before-upgrade
+yerd db snapshot list mysql my_app
 yerd db drop mysql my_app
 ```
 
@@ -171,8 +181,14 @@ Databasenamen worden gecontroleerd tegen een strikte allowlist (letters, cijfers
 underscores; moet beginnen met een letter of `_`; maximaal 63 tekens), zodat de
 gegenereerde SQL bestand is tegen injectie. Interne databases van de engine zijn beschermd en
 kunnen niet worden verwijderd. `backup` schrijft naar een tijdelijk bestand en hernoemt het atomisch, zodat een
-mislukte dump nooit een bestaande overschrijft. Zie de [CLI-referentie voor
-databases](../reference/cli/db) voor details.
+mislukte dump nooit een bestaande overschrijft. `restore` vervangt de database en vraagt
+daarom eerst om bevestiging (geef in scripts `--yes` mee). `import` verwijdert de database
+nooit, maar de `DROP`- of `CREATE`-statements in het bestand worden wel uitgevoerd. Snapshots
+zijn gzip-dumps in `<data>/snapshots/<service>/<database>/` (een naam met andere tekens dan
+kleine letters, cijfers en `_` wordt hex-gecodeerd opgeslagen als `x-<hex>`, of als
+`h-<sha256>` als dat te lang zou worden); de 10 nieuwste naamloze snapshots van elke database
+blijven bewaard (instelbaar), en snapshots met een naam worden nooit opgeruimd. Zie de
+[CLI-referentie voor databases](../reference/cli/db) voor details.
 
 ## S3-opslag (versitygw) {#s3-storage-versitygw}
 

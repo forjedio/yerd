@@ -204,6 +204,10 @@ pub async fn run(cli: Cli) -> ExitCode {
         _ => {}
     }
 
+    if let Some(noun) = map::db_job_noun(&cli.command) {
+        return run_db_job(&cli.command, cli.json, &noun).await;
+    }
+
     let req = match &cli.command {
         Command::Link { name_or_path, path } => {
             resolve_link(name_or_path.as_deref(), path.as_deref())
@@ -214,7 +218,7 @@ pub async fn run(cli: Cli) -> ExitCode {
         }
         _ => map::to_request(&cli.command)
             .map(canonicalize_unpark)
-            .and_then(canonicalize_db_paths)
+            .and_then(absolutise_db_paths)
             .and_then(canonicalize_park_path),
     };
     let req = match req {
@@ -224,6 +228,12 @@ pub async fn run(cli: Cli) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    if let Some(db) = map::restore_confirmation(&cli.command) {
+        if let Err(code) = confirm_restore(db) {
+            return code;
+        }
+    }
 
     if let Some(id) = map::license_notice_id(&cli.command) {
         eprintln!("{}", yerd_i18n::tr(i18n::lang(), id, &[]));
@@ -270,6 +280,20 @@ pub async fn run(cli: Cli) -> ExitCode {
                     println!(
                         "{}",
                         crate::t!("cli-lib-service-saved", service = service.as_str())
+                    );
+                }
+            }
+            if !cli.json && r.code == 0 {
+                if let Command::Db {
+                    action:
+                        crate::cli::DbAction::Snapshot {
+                            action: crate::cli::DbSnapshotAction::Keep { count },
+                        },
+                } = &cli.command
+                {
+                    println!(
+                        "{}",
+                        crate::t!("cli-lib-db-snapshot-keep-saved", count = *count)
                     );
                 }
             }
@@ -324,6 +348,47 @@ pub async fn run(cli: Cli) -> ExitCode {
             ExitCode::from(74)
         }
     }
+}
+
+/// Run a database job command (snapshot create or restore, import) to the end:
+/// absolutise its paths, confirm a destructive restore, then follow the job.
+async fn run_db_job(command: &Command, json: bool, noun: &str) -> ExitCode {
+    let req = match map::to_request(command).and_then(absolutise_db_paths) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("yerd: {}", e.user_message());
+            return ExitCode::from(2);
+        }
+    };
+    if let Some(db) = map::restore_confirmation(command) {
+        if let Err(code) = confirm_restore(db) {
+            return code;
+        }
+    }
+    init_cmd::follow(req, json, noun).await
+}
+
+/// Ask before a restore replaces `db`. Without a terminal the restore is refused
+/// (exit 2) with a hint to pass `--yes`; a declined prompt exits 1. The prompt goes
+/// to stderr so `--json` output stays clean.
+fn confirm_restore(db: &str) -> Result<(), ExitCode> {
+    use std::io::{IsTerminal, Write};
+    if !std::io::stdin().is_terminal() {
+        eprintln!("yerd: {}", crate::t!("cli-lib-db-restore-needs-yes"));
+        return Err(ExitCode::from(2));
+    }
+    eprint!(
+        "{} ",
+        crate::t!("cli-lib-db-restore-confirm", name = format!("{db:?}"))
+    );
+    let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    if std::io::stdin().read_line(&mut line).is_ok()
+        && crate::i18n::is_affirmative(crate::i18n::lang(), &line)
+    {
+        return Ok(());
+    }
+    Err(ExitCode::from(1))
 }
 
 /// Render a reply for `command`: `yerd xdebug` shows its `PhpVersions` reply
@@ -1160,34 +1225,36 @@ fn canonicalize_unpark(req: yerd_ipc::Request) -> yerd_ipc::Request {
     req
 }
 
-/// Absolutise the file path of a `BackupDatabase`/`RestoreDatabase` request against
-/// the user's current directory before it reaches the daemon - the daemon's own cwd
-/// differs from the user's shell, so a relative path would otherwise resolve in the
-/// wrong place. Done here, at the I/O boundary, to keep `map::to_request` pure.
+/// Absolutise the file path of a `BackupDatabase`, `RestoreDatabase` or
+/// `ImportDatabase` request against the user's current directory before it reaches
+/// the daemon - the daemon's own cwd differs from the user's shell, so a relative
+/// path would otherwise resolve in the wrong place. Done here, at the I/O boundary, to keep `map::to_request` pure.
 ///
-/// Restore requires the source file to exist (canonicalise, fail loudly if missing);
+/// Restore and import require the source file to exist (fail loudly if missing);
 /// backup's destination does not exist yet, so it is merely made absolute.
-fn canonicalize_db_paths(req: yerd_ipc::Request) -> Result<yerd_ipc::Request, ClientError> {
+fn absolutise_db_paths(req: yerd_ipc::Request) -> Result<yerd_ipc::Request, ClientError> {
     use yerd_ipc::Request;
     match req {
         Request::RestoreDatabase {
             service,
             name,
             path,
-        } => {
-            let path = std::fs::canonicalize(&path).map_err(|e| {
-                ClientError::Usage(crate::t!(
-                    "cli-lib-backup-unreadable",
-                    path = path.display().to_string(),
-                    cause = e.to_string()
-                ))
-            })?;
-            Ok(Request::RestoreDatabase {
-                service,
-                name,
-                path,
-            })
-        }
+            replace,
+        } => Ok(Request::RestoreDatabase {
+            service,
+            name,
+            path: absolute_source(&path)?,
+            replace,
+        }),
+        Request::ImportDatabase {
+            service,
+            name,
+            path,
+        } => Ok(Request::ImportDatabase {
+            service,
+            name,
+            path: absolute_source(&path)?,
+        }),
         Request::BackupDatabase {
             service,
             name,
@@ -1199,6 +1266,29 @@ fn canonicalize_db_paths(req: yerd_ipc::Request) -> Result<yerd_ipc::Request, Cl
         }),
         other => Ok(other),
     }
+}
+
+/// Absolutise a dump file the daemon will read against the user's cwd, keeping
+/// the final component as typed so the daemon picks the format (`.sql` or
+/// `.sql.gz`) from the name the user gave, not a symlink's target. The path must
+/// exist and be a file, following any symlink for that check.
+fn absolute_source(path: &std::path::Path) -> Result<std::path::PathBuf, ClientError> {
+    let abs = absolutise(path)?;
+    let shown = path.display().to_string();
+    let meta = std::fs::metadata(&abs).map_err(|e| {
+        ClientError::Usage(crate::t!(
+            "cli-lib-backup-unreadable",
+            path = shown.clone(),
+            cause = e.to_string()
+        ))
+    })?;
+    if !meta.is_file() {
+        return Err(ClientError::Usage(crate::t!(
+            "cli-lib-backup-not-file",
+            path = shown
+        )));
+    }
+    Ok(abs)
 }
 
 /// Absolutise and canonicalise a `Park` request against the user's current
@@ -1289,7 +1379,7 @@ fn looks_like_path(s: &str) -> bool {
 /// Resolve `yerd link`'s optional name/path into a concrete `Request::Link`.
 /// Cwd-dependent (reads `std::env::current_dir()` when path is omitted) and
 /// therefore not part of the pure `map::to_request` pipeline - kept here at
-/// the I/O boundary, mirroring `absolutise`/`canonicalize_db_paths`.
+/// the I/O boundary, mirroring `absolutise`/`absolutise_db_paths`.
 ///
 /// Public so `tests/cli_e2e.rs` can drive the same CLI-side resolution this
 /// crate's `run()` uses, then exchange the result with a real daemon.
@@ -1563,10 +1653,10 @@ mod tests {
         );
     }
 
-    // ─── canonicalize_db_paths ──────────────────────────────────────
+    // ─── absolutise_db_paths ──────────────────────────────────────
 
     #[test]
-    fn canonicalize_db_paths_restore_existing_file_is_canonicalised() {
+    fn absolutise_db_paths_restore_existing_file_is_kept_absolute() {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("dump.sql");
         std::fs::write(&file, b"-- sql").unwrap();
@@ -1574,41 +1664,98 @@ mod tests {
             service: "mysql".into(),
             name: "app".into(),
             path: file.clone(),
+            replace: true,
         };
-        let out = canonicalize_db_paths(req).unwrap();
+        let out = absolutise_db_paths(req).unwrap();
         let Request::RestoreDatabase {
             path,
             service,
             name,
+            replace,
         } = out
         else {
             panic!("expected RestoreDatabase");
         };
         assert_eq!(service, "mysql");
         assert_eq!(name, "app");
-        assert_eq!(path, std::fs::canonicalize(&file).unwrap());
+        assert!(replace);
+        assert_eq!(path, file);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn absolutise_db_paths_keeps_the_symlink_name_the_user_typed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("latest-dump");
+        std::fs::write(&target, b"gz").unwrap();
+        let link = tmp.path().join("dump.sql.gz");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        for req in [
+            Request::RestoreDatabase {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: link.clone(),
+                replace: true,
+            },
+            Request::ImportDatabase {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: link.clone(),
+            },
+        ] {
+            let path = match absolutise_db_paths(req).unwrap() {
+                Request::RestoreDatabase { path, .. } | Request::ImportDatabase { path, .. } => {
+                    path
+                }
+                other => panic!("unexpected {other:?}"),
+            };
+            assert_eq!(path, link);
+        }
     }
 
     #[test]
-    fn canonicalize_db_paths_restore_missing_file_is_usage_error() {
+    fn absolutise_db_paths_refuses_a_directory_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        for req in [
+            Request::RestoreDatabase {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: tmp.path().to_path_buf(),
+                replace: true,
+            },
+            Request::ImportDatabase {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: tmp.path().to_path_buf(),
+            },
+        ] {
+            let err = absolutise_db_paths(req).unwrap_err();
+            assert!(matches!(err, ClientError::Usage(_)), "got: {err:?}");
+            assert!(err.to_string().contains("not a file"), "{err}");
+        }
+    }
+
+    #[test]
+    fn absolutise_db_paths_restore_missing_file_is_usage_error() {
         let req = Request::RestoreDatabase {
             service: "mysql".into(),
             name: "app".into(),
             path: PathBuf::from("/no/such/backup-file-xyz.sql"),
+            replace: true,
         };
-        let err = canonicalize_db_paths(req).unwrap_err();
+        let err = absolutise_db_paths(req).unwrap_err();
         assert!(matches!(err, ClientError::Usage(_)), "got: {err:?}");
         assert!(err.to_string().contains("cannot read backup file"));
     }
 
     #[test]
-    fn canonicalize_db_paths_backup_relative_is_absolutised() {
+    fn absolutise_db_paths_backup_relative_is_absolutised() {
         let req = Request::BackupDatabase {
             service: "mysql".into(),
             name: "app".into(),
             path: PathBuf::from("rel/app.sql"),
         };
-        let out = canonicalize_db_paths(req).unwrap();
+        let out = absolutise_db_paths(req).unwrap();
         let Request::BackupDatabase { path, .. } = out else {
             panic!("expected BackupDatabase");
         };
@@ -1620,14 +1767,14 @@ mod tests {
     }
 
     #[test]
-    fn canonicalize_db_paths_backup_absolute_is_unchanged() {
+    fn absolutise_db_paths_backup_absolute_is_unchanged() {
         let abs = PathBuf::from("/var/tmp/app.sql");
         let req = Request::BackupDatabase {
             service: "mysql".into(),
             name: "app".into(),
             path: abs.clone(),
         };
-        let out = canonicalize_db_paths(req).unwrap();
+        let out = absolutise_db_paths(req).unwrap();
         match out {
             Request::BackupDatabase { path, .. } => assert_eq!(path, abs),
             _ => panic!("expected BackupDatabase"),
@@ -1635,8 +1782,42 @@ mod tests {
     }
 
     #[test]
-    fn canonicalize_db_paths_other_request_passes_through() {
-        let out = canonicalize_db_paths(Request::Ping).unwrap();
+    fn absolutise_db_paths_import_existing_file_is_kept_absolute() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("dump.sql.gz");
+        std::fs::write(&file, b"gz").unwrap();
+        let req = Request::ImportDatabase {
+            service: "mysql".into(),
+            name: "app".into(),
+            path: file.clone(),
+        };
+        let Request::ImportDatabase {
+            path,
+            service,
+            name,
+        } = absolutise_db_paths(req).unwrap()
+        else {
+            panic!("expected ImportDatabase");
+        };
+        assert_eq!(service, "mysql");
+        assert_eq!(name, "app");
+        assert_eq!(path, file);
+    }
+
+    #[test]
+    fn absolutise_db_paths_import_missing_file_is_usage_error() {
+        let req = Request::ImportDatabase {
+            service: "mysql".into(),
+            name: "app".into(),
+            path: PathBuf::from("/no/such/import-file-xyz.sql"),
+        };
+        let err = absolutise_db_paths(req).unwrap_err();
+        assert!(matches!(err, ClientError::Usage(_)), "got: {err:?}");
+    }
+
+    #[test]
+    fn absolutise_db_paths_other_request_passes_through() {
+        let out = absolutise_db_paths(Request::Ping).unwrap();
         assert_eq!(out, Request::Ping);
     }
 

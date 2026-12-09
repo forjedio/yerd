@@ -101,6 +101,9 @@ struct Wire {
     // v38 and earlier, so it defaults to `None`.
     #[serde(default)]
     language: Option<yerd_core::Language>,
+    // v40: the global snapshot keep-count. Absent means the default.
+    #[serde(default)]
+    db_snapshot_keep: Option<u32>,
     #[serde(default)]
     ports: PortsWire,
     #[serde(default)]
@@ -938,6 +941,7 @@ impl TryFrom<Wire> for Config {
             lan_enabled: w.lan_enabled,
             lan_setup_port: w.lan_setup_port,
             language: w.language,
+            db_snapshot_keep: w.db_snapshot_keep,
             ports,
             php,
             node: crate::NodeSection {
@@ -1833,6 +1837,9 @@ fn validate_ports(c: &Config) -> Result<(), ConfigError> {
     if c.lan_setup_port < crate::schema::FIRST_UNPRIVILEGED_PORT {
         return Err(ve(ValidateErrorReason::LanSetupPortPrivileged));
     }
+    if c.db_snapshot_keep == Some(0) {
+        return Err(ve(ValidateErrorReason::DbSnapshotKeepZero));
+    }
     // dns_port == 0 is allowed: 0 means ephemeral and must round-trip
     // (toml_byte_shape::dns_port_zero_round_trips); the zero-port guard
     // lives in the daemon's set_dns_port handler.
@@ -2011,7 +2018,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 39,
+                current: 40,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

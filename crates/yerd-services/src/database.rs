@@ -296,6 +296,89 @@ pub fn restore_args(service: SqlEngine, socket: &Path, port: u16, db: &str) -> V
     }
 }
 
+/// On-disk encoding of a SQL dump file, chosen from its extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SqlFileFormat {
+    /// Uncompressed SQL text.
+    Plain,
+    /// Gzip-compressed SQL text.
+    Gzip,
+}
+
+/// Why a dump source's first bytes disagree with the format its name implies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceFormatError {
+    /// The file name ends in `.gz` but the content is not gzip.
+    NotGzip,
+    /// The file name is not `.gz` but the content is gzip.
+    UnexpectedGzip,
+}
+
+impl fmt::Display for SourceFormatError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotGzip => f.write_str("file name ends in .gz but the file is not gzip"),
+            Self::UnexpectedGzip => {
+                f.write_str("file is gzip-compressed but its name does not end in .gz")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SourceFormatError {}
+
+const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+
+/// The format a dump at `path` uses: gzip when the final extension is `gz`
+/// (ASCII case-insensitive), plain SQL otherwise.
+#[must_use]
+pub fn format_for_path(path: &Path) -> SqlFileFormat {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("gz") => SqlFileFormat::Gzip,
+        _ => SqlFileFormat::Plain,
+    }
+}
+
+/// Check a source file's first bytes against the format its name implies, so a
+/// misnamed file is refused before anything destructive runs. An empty plain
+/// file passes this check; whether empty content is acceptable is decided by
+/// [`looks_like_sql_text`].
+pub fn check_source_format(expected: SqlFileFormat, head: &[u8]) -> Result<(), SourceFormatError> {
+    let is_gzip = head.starts_with(&GZIP_MAGIC);
+    match (expected, is_gzip) {
+        (SqlFileFormat::Gzip, false) => Err(SourceFormatError::NotGzip),
+        (SqlFileFormat::Plain, true) => Err(SourceFormatError::UnexpectedGzip),
+        _ => Ok(()),
+    }
+}
+
+/// How many decoded bytes of a dump source [`looks_like_sql_text`] should see.
+pub const SQL_SNIFF_LEN: usize = 8 * 1024;
+
+/// Magic numbers of archive and compression formats that a SQL client would
+/// read as garbage: zip, bzip2, xz, zstd and 7z.
+const BINARY_MAGICS: [&[u8]; 5] = [
+    b"PK\x03\x04",
+    b"BZh",
+    b"\xfd7zXZ\x00",
+    b"\x28\xb5\x2f\xfd",
+    b"7z\xbc\xaf\x27\x1c",
+];
+
+/// Whether the first decoded bytes of a dump source look like SQL text, so a
+/// binary file is refused before a restore drops anything. False when `prefix`
+/// contains a NUL byte (binary data, a tar header, UTF-16 text) or starts with a
+/// known archive or compression magic number. Empty or all-whitespace content
+/// passes only with `allow_empty`: a replacing restore refuses it, since it would
+/// leave an empty database, while an import or a replay into an existing database
+/// accepts it.
+#[must_use]
+pub fn looks_like_sql_text(prefix: &[u8], allow_empty: bool) -> bool {
+    (allow_empty || !prefix.iter().all(u8::is_ascii_whitespace))
+        && !prefix.contains(&0)
+        && !BINARY_MAGICS.iter().any(|m| prefix.starts_with(m))
+}
+
 /// Parse hexadecimal database-list stdout into exact user-visible names.
 /// Invalid hexadecimal or UTF-8 indicates a broken client/query contract.
 pub fn parse_db_list(service: SqlEngine, stdout: &str) -> Result<Vec<String>, String> {
@@ -569,5 +652,94 @@ mod tests {
         assert_eq!(pg_dbname_conninfo("a'b"), "dbname='a\\'b'");
         assert_eq!(pg_dbname_conninfo("a\\b"), "dbname='a\\\\b'");
         assert_eq!(pg_dbname_conninfo("a\\'b"), "dbname='a\\\\\\'b'");
+    }
+
+    #[test]
+    fn looks_like_sql_text_refuses_binary_prefixes_and_empty_unless_allowed() {
+        let mut tar = b"dump.sql".to_vec();
+        tar.extend([0u8; 92]);
+        tar.extend(b"0000644\x00");
+        for (label, prefix, want) in [
+            (
+                "mysqldump",
+                &b"-- MySQL dump 10.13\nDROP TABLE IF EXISTS `t`;\n"[..],
+                true,
+            ),
+            (
+                "pg_dump",
+                &b"--\n-- PostgreSQL database dump\n--\nSET x = 0;\n"[..],
+                true,
+            ),
+            (
+                "utf-8 text",
+                "INSERT INTO t VALUES ('caf\u{e9}');\n".as_bytes(),
+                true,
+            ),
+            ("empty", &b""[..], false),
+            ("newline", &b"\n"[..], false),
+            ("whitespace", &b" \t\n"[..], false),
+            ("zip", &b"PK\x03\x04\x14\x00\x00\x00\x08\x00"[..], false),
+            ("bz2", &b"BZh91AY&SY"[..], false),
+            ("xz", &b"\xfd7zXZ\x00\x00\x04"[..], false),
+            ("zstd", &b"\x28\xb5\x2f\xfd\x04\x58"[..], false),
+            ("7z", &b"7z\xbc\xaf\x27\x1c\x00\x04"[..], false),
+            ("tar header", tar.as_slice(), false),
+            ("nul in text", &b"SELECT 1;\x00"[..], false),
+        ] {
+            assert_eq!(looks_like_sql_text(prefix, false), want, "{label}");
+            let allowed = want || prefix.iter().all(u8::is_ascii_whitespace);
+            assert_eq!(
+                looks_like_sql_text(prefix, true),
+                allowed,
+                "{label} allow_empty"
+            );
+        }
+    }
+
+    #[test]
+    fn format_for_path_uses_the_final_extension() {
+        for (path, want) in [
+            ("a.sql", SqlFileFormat::Plain),
+            ("a.sql.gz", SqlFileFormat::Gzip),
+            ("A.SQL.GZ", SqlFileFormat::Gzip),
+            ("a.gz", SqlFileFormat::Gzip),
+            ("a.sqlgz", SqlFileFormat::Plain),
+            ("a", SqlFileFormat::Plain),
+        ] {
+            assert_eq!(format_for_path(Path::new(path)), want, "{path}");
+        }
+    }
+
+    #[test]
+    fn check_source_format_matches_magic_against_name() {
+        let gz: &[u8] = &[0x1f, 0x8b, 0x08];
+        let sql: &[u8] = b"-- dump";
+        for (format, head, want) in [
+            (SqlFileFormat::Gzip, gz, Ok(())),
+            (SqlFileFormat::Gzip, sql, Err(SourceFormatError::NotGzip)),
+            (
+                SqlFileFormat::Gzip,
+                &[][..],
+                Err(SourceFormatError::NotGzip),
+            ),
+            (
+                SqlFileFormat::Gzip,
+                &[0x1f][..],
+                Err(SourceFormatError::NotGzip),
+            ),
+            (SqlFileFormat::Plain, sql, Ok(())),
+            (SqlFileFormat::Plain, &[][..], Ok(())),
+            (
+                SqlFileFormat::Plain,
+                gz,
+                Err(SourceFormatError::UnexpectedGzip),
+            ),
+        ] {
+            assert_eq!(
+                check_source_format(format, head),
+                want,
+                "{format:?} {head:?}"
+            );
+        }
     }
 }

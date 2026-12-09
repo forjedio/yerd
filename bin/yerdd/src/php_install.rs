@@ -26,7 +26,7 @@ use yerd_platform::PlatformDirs;
 /// first call and completion), so a 40 MB+ download streams "X / Y MB" updates
 /// into the job log without flooding it. `last` tracks the last *emitted* byte
 /// count (`u64::MAX` = nothing emitted yet).
-const PROGRESS_STEP: u64 = 4 * 1024 * 1024;
+pub(crate) const PROGRESS_STEP: u64 = 4 * 1024 * 1024;
 
 /// Byte counts are formatted as integer tenths-of-a-MB to avoid a float cast and
 /// its precision lint.

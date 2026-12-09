@@ -21,14 +21,21 @@ Entwicklung.
 | `yerd db list <SVC>` | Die Datenbanken des Dienstes auflisten (Systemdatenbanken werden ausgefiltert). |
 | `yerd db create <SVC> <NAME>` | Eine neue Datenbank anlegen. |
 | `yerd db drop <SVC> <NAME>` | Eine Datenbank löschen (unwiderruflich). |
-| `yerd db backup <SVC> <NAME> <FILE>` | Eine Datenbank in eine einfache SQL-Datei sichern. |
-| `yerd db restore <SVC> <NAME> <FILE>` | Eine Datenbank aus einer einfachen SQL-Datei wiederherstellen. |
+| `yerd db backup <SVC> <NAME> <FILE>` | Eine Datenbank in eine `.sql`-Datei sichern, gzip-komprimiert, wenn `<FILE>` auf `.gz` endet. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Eine Datenbank durch eine `.sql`- oder `.sql.gz`-Datei ersetzen: löschen, neu anlegen, dann die Datei einspielen. |
+| `yerd db import <SVC> <NAME> <FILE>` | Eine `.sql`- oder `.sql.gz`-Datei in eine Datenbank importieren und die Datenbank anlegen, falls sie fehlt. |
+| `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Einen gzip-Snapshot einer Datenbank erstellen, optional mit Namen. |
+| `yerd db snapshot list <SVC> <NAME>` | Die Snapshots einer Datenbank auflisten, die neuesten zuerst. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Eine Datenbank durch einen ihrer Snapshots ersetzen. |
+| `yerd db snapshot delete <SVC> <NAME> <ID>` | Einen Snapshot löschen. |
+| `yerd db snapshot keep <COUNT>` | Festlegen, wie viele unbenannte Snapshots pro Datenbank behalten werden. |
 
 ```sh
 yerd db create mysql my_app
 yerd db list mysql
-yerd db backup mysql my_app ./my_app.sql
-yerd db restore mysql my_app ./my_app.sql
+yerd db backup mysql my_app ./my_app.sql.gz
+yerd db restore mysql my_app ./my_app.sql.gz
+yerd db snapshot create mysql my_app before-upgrade
 yerd db drop mysql my_app
 ```
 
@@ -42,40 +49,134 @@ er SQL erzeugt. Ein neu angelegter Name muss:
 - mit einem ASCII-Buchstaben oder Unterstrich (`_`) beginnen;
 - nur Buchstaben, Ziffern und Unterstriche enthalten.
 
-Bei `drop`, `backup` und `restore` bezeichnet der Name eine bereits
-existierende Datenbank. Diese Operationen akzeptieren für die Engine gültige
-Namen genau so, wie sie aufgelistet werden, einschließlich Leerzeichen,
-Satzzeichen, Unicode, Anführungszeichen, Backticks, Punkten und führenden
-Bindestrichen. Nur leere Namen und Namen mit NUL werden abgelehnt.
+Bei `drop`, `backup`, `restore`, `import` und `snapshot` bezeichnet der Name
+eine meist bereits existierende Datenbank. Diese Operationen akzeptieren für die
+Engine gültige Namen genau so, wie sie aufgelistet werden, einschließlich
+Leerzeichen, Satzzeichen, Unicode, Anführungszeichen, Backticks, Punkten und
+führenden Bindestrichen. Nur leere Namen und Namen mit NUL werden abgelehnt.
 SQL-Bezeichner werden pro Engine in Anführungszeichen gesetzt und maskiert, und
 Namen für Sicherung/Wiederherstellung werden direkt als ein Prozessargument
-ohne Shell übergeben.
+ohne Shell übergeben. Wenn `restore`, `import` oder `snapshot restore` eine
+noch nicht existierende Datenbank anlegen muss, muss der neue Name die obigen
+Regeln für neue Namen erfüllen.
 
 ::: warning Systemdatenbanken sind geschützt
 Engine-interne Datenbanken (`mysql`, `information_schema`, `performance_schema`,
 `sys`, `postgres`, `template0`, `template1`) werden aus `db list` ausgefiltert
-und können weder gelöscht noch per Wiederherstellung überschrieben werden.
+und können weder gelöscht, per Wiederherstellung überschrieben noch als
+Importziel genutzt werden.
 :::
 
 ## Sichern und Wiederherstellen {#backup-restore}
 
 `backup` führt das Dump-Werkzeug der Engine aus (`mysqldump`, `mariadb-dump`
-oder `pg_dump`) und schreibt einfaches SQL. Die Ausgabe wird in eine temporäre
-Datei neben dem Ziel gestreamt und atomar an ihren Platz umbenannt, sodass ein
+oder `pg_dump`) und schreibt SQL. Die Ausgabe wird in eine temporäre Datei
+neben dem Ziel gestreamt und atomar an ihren Platz umbenannt, sodass ein
 fehlgeschlagener Dump nie eine vorhandene Datei abschneidet. Ein relativer
 `<FILE>` wird gegen das aktuelle Verzeichnis aufgelöst.
 
-`restore` spielt eine einfache SQL-Datei über den interaktiven Client der
-Engine (`mysql`, `mariadb` oder `psql`) zurück in eine bestehende Datenbank.
-Die Zieldatenbank muss also bereits existieren (lege sie bei Bedarf vorher mit
-`yerd db create` an).
+Endet `<FILE>` auf `.gz`, wird der Dump beim Schreiben gzip-komprimiert; jeder
+andere Name ergibt einfaches SQL.
+
+`restore` **ersetzt** die Datenbank: Es löscht sie, legt sie leer neu an und
+spielt dann die Datei über den interaktiven Client der Engine (`mysql`,
+`mariadb` oder `psql`) ein. Das Ergebnis ist genau der Inhalt der Datei. Eine
+fehlende Datenbank wird einfach angelegt. Eine Quelle, die auf `.gz` endet, wird
+beim Einlesen entpackt. Die Datei wird gegen ihre Endung geprüft, und ihr Anfang
+muss SQL-Text sein, bevor irgendetwas gelöscht wird; eine falsch benannte, leere
+oder binäre Datei wird also abgelehnt, ohne die Datenbank anzufassen.
+
+Weil die Wiederherstellung destruktiv ist, fragt sie nach einer Bestätigung:
+
+- Im Terminal fragt sie nach (auf stderr, damit die `--json`-Ausgabe sauber
+  bleibt) und macht nur weiter, wenn du mit `yes` antwortest.
+- Ohne Terminal (Skripte, CI) verweigert sie, es sei denn, du übergibst
+  `--yes` (`-y`).
 
 ```sh
 # round-trip a database
-yerd db create postgres shop
-yerd db restore postgres shop ./shop.sql
-yerd db backup postgres shop ./shop-$(date +%F).sql
+yerd db backup postgres shop ./shop-$(date +%F).sql.gz
+yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
+
+Beim Löschen und Neuanlegen gelten die Standardwerte des Servers für die neue
+Datenbank. Einstellungen auf Datenbankebene, die davon abweichen (ein
+MySQL-Standardzeichensatz oder eine Kollation, ein Postgres-Eigentümer oder eine
+Kodierung), werden also nicht übernommen. Einstellungen auf Tabellenebene im
+Dump schon.
+
+## Importieren {#import}
+
+`import` lädt eine `.sql`- oder `.sql.gz`-Datei in eine Datenbank. Yerd löscht
+die Datenbank selbst nie: Eine fehlende Datenbank wird zuerst angelegt, und in
+eine vorhandene wird so importiert, wie sie ist. Die Anweisungen der Datei
+laufen aber trotzdem, also ersetzt jedes `DROP` oder `CREATE` darin (etwa das
+`DROP TABLE IF EXISTS` von mysqldump) die betroffenen Tabellen.
+
+```sh
+yerd db import mysql shop ./shop-from-production.sql.gz
+```
+
+Der Import läuft als Job: Er zeigt den Fortschritt (gelesene Bytes von der
+Dateigröße) und lässt sich mit Strg+C abbrechen (ein zweites Strg+C beendet,
+ohne auf den Abbruch zu warten). Ein abgebrochener oder fehlgeschlagener Import
+kann die Datenbank teilweise importiert hinterlassen.
+
+## Snapshots {#snapshots}
+
+Ein Snapshot ist ein gzip-komprimierter Dump, den Yerd für dich speichert und
+verwaltet. So kannst du den Zustand einer Datenbank vor einer riskanten
+Migration sichern und später dorthin zurückkehren.
+
+```sh
+yerd db snapshot create mysql shop                  # unnamed
+yerd db snapshot create mysql shop before-upgrade   # named
+yerd db snapshot list mysql shop
+yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot keep 20
+```
+
+- **IDs.** Die ID eines Snapshots ist seine Erstellungszeit in UTC,
+  `YYYYMMDDTHHMMSSZ`, gefolgt von `-<name>`, wenn er einen Namen hat.
+  `snapshot list` zeigt die ID, den Namen, die Erstellungszeit (UTC) und die
+  komprimierte Größe. Zwei Snapshots derselben Datenbank in derselben Sekunde
+  werden abgelehnt.
+- **Namen.** Optional; 1 bis 64 Zeichen aus Buchstaben, Ziffern, `-` und `_`,
+  beginnend mit einem Buchstaben oder einer Ziffer.
+- **Speicherort.** Snapshots liegen im Yerd-Datenverzeichnis unter
+  `<data>/snapshots/<service>/<database>/<id>.sql.gz` (`<data>` ist
+  `~/Library/Application Support/io.yerd.Yerd` unter macOS und
+  `~/.local/share/yerd` unter Linux). Ein Datenbankname, der nur aus
+  Kleinbuchstaben, Ziffern und `_` besteht, wird unverändert als Ordnername
+  verwendet; jeder andere Name wird als `x-` plus Hex seiner UTF-8-Bytes
+  gespeichert (`App` wird zu `x-417070`) oder, wenn das länger als 255 Bytes
+  wäre, als `h-` plus Hex-SHA-256 des Namens. So teilen sich Namen, die sich
+  nur in der Groß-/Kleinschreibung unterscheiden, auf einem Dateisystem ohne
+  Unterscheidung der Groß-/Kleinschreibung nie einen Ordner. Die Ordner gehören
+  nur deinem Benutzer. Jede Datei ist ein gewöhnlicher gzip-SQL-Dump, du kannst
+  sie also auch von Hand wiederherstellen (`gunzip -c <file> | mysql <db>`).
+- **Aufbewahrung.** Nach jedem erfolgreichen `snapshot create` werden die
+  ältesten *unbenannten* Snapshots dieser Datenbank über der Behalten-Anzahl
+  gelöscht. Benannte Snapshots werden nie entfernt. Die Behalten-Anzahl ist eine
+  globale Einstellung, standardmäßig `10`, die du mit
+  `yerd db snapshot keep <COUNT>` (1 oder mehr) oder in der Desktop-App setzt;
+  sie wird als `db_snapshot_keep` in der [Konfiguration](../configuration)
+  gespeichert. Ein neuer Wert gilt ab dem nächsten Snapshot.
+- **Wiederherstellen** funktioniert wie `yerd db restore`: Die Datenbank wird
+  gelöscht, neu angelegt und eingespielt, und es gelten dieselben Regeln für
+  Bestätigung und `--yes`. Systemdatenbanken lassen sich nicht überschreiben.
+  Einen Snapshot einer Systemdatenbank kannst du aber erstellen.
+- **Jobs.** `snapshot create` und `snapshot restore` laufen als Jobs mit
+  Fortschritt und lassen sich mit Strg+C abbrechen. Ein abgebrochenes Erstellen
+  hinterlässt keine Datei; eine abgebrochene oder fehlgeschlagene
+  Wiederherstellung kann die Datenbank teilweise wiederhergestellt hinterlassen,
+  der Snapshot selbst bleibt aber unverändert, sodass du die Wiederherstellung
+  erneut ausführen kannst.
+
+In der Desktop-App öffnest du auf der Karte Datenbanken das `···`-Menü einer
+Datenbank und wählst **Snapshots…**, um Snapshots zu erstellen,
+wiederherzustellen und zu löschen und die Behalten-Anzahl zu ändern.
 
 ## Siehe auch {#see-also}
 

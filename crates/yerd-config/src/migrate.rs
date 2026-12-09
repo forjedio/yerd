@@ -63,6 +63,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v36_to_v37,
     migrate_v37_to_v38,
     migrate_v38_to_v39,
+    migrate_v39_to_v40,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -405,6 +406,12 @@ fn migrate_v38_to_v39(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 39)
 }
 
+/// `v39 → v40`: bump the version. v40 added the optional top-level
+/// `db_snapshot_keep` scalar, `None` when absent.
+fn migrate_v39_to_v40(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 40)
+}
+
 /// Set the top-level `version` key, erroring if the root is not a table.
 fn set_version(value: &mut Value, n: i64) -> Result<(), ConfigError> {
     let table = value.as_table_mut().ok_or(ConfigError::Migration {
@@ -474,7 +481,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 39);
+        assert_eq!(crate::CURRENT_VERSION, 40);
     }
 
     #[test]

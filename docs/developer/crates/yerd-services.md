@@ -3,7 +3,7 @@
 `yerd-services` owns Yerd's **local database and cache services**: installing
 prebuilt service binaries, supervising one instance per engine, reporting their
 live state, and performing SQL database administration (create / drop / list /
-backup / restore). It is the services counterpart to [`yerd-php`](./yerd-php) and
+backup / restore / import / snapshots). It is the services counterpart to [`yerd-php`](./yerd-php) and
 is structured the same way - every *decision* is pure and unit-testable; every
 byte of I/O sits behind the [`yerd-supervise`](./yerd-supervise) trait seams.
 
@@ -110,11 +110,14 @@ never through a shell.
   `[A-Za-z0-9_]`. Returns `DbNameError` (`Empty`, `TooLong`, `BadStart`,
   `BadChar(char)`). This policy applies only to databases Yerd creates.
 - **`validate_existing_db_name(name)`** - accepts engine-created names selected
-  for drop, backup, or restore, including whitespace, punctuation, Unicode, and
-  quoting characters. It rejects only empty strings and embedded NUL characters.
+  for drop, backup, restore, import, or snapshots, including whitespace,
+  punctuation, Unicode, and quoting characters. It rejects only empty strings and
+  embedded NUL characters. A restore or import that has to create a missing
+  database still applies `validate_db_name` to it.
 - **`is_system_database(service, name)`** - case-insensitive guard. MySQL/MariaDB:
   `information_schema`, `performance_schema`, `mysql`, `sys`; Postgres: `postgres`,
-  `template0`, `template1`. System databases cannot be dropped or restored over.
+  `template0`, `template1`. System databases cannot be dropped, restored over
+  (restore drops and recreates its target), or imported into.
 - **`quote_ident(service, name)`** - backticks for MySQL/MariaDB, double-quotes
   for Postgres (each doubling the quote char).
 - **`create_sql` / `drop_sql` / `list_sql`** - per-engine statements. Postgres
@@ -128,6 +131,32 @@ never through a shell.
   dump binary.
 - **`parse_db_list(service, stdout)`** - decodes hexadecimal names, filters system
   DBs, sorts, and deduplicates without altering database names.
+- **`format_for_path(path)` / `check_source_format(expected, head)`** - pick
+  `SqlFileFormat::{Plain, Gzip}` from a `.gz` extension, and check a source file's
+  first bytes against it (gzip magic `1f 8b`) so a mis-named file is refused
+  before a restore drops anything (`SourceFormatError`). `looks_like_sql_text`
+  then checks the first 8 KiB of decoded content: no NUL byte and no archive or
+  compression magic, and not empty or all whitespace unless the caller allows it
+  (only a replacing restore refuses such a file).
+
+## `snapshot.rs` - database snapshot names, ids and retention (pure)
+
+Snapshot files live at `<data>/snapshots/<service>/<db segment>/<id>.sql.gz`, and the file
+name is the only metadata. `snapshot_id` / `format_stamp` build the id
+(`YYYYMMDDTHHMMSSZ` UTC from Unix seconds the daemon passes in, plus `-<name>`),
+`validate_snapshot_name` enforces `[A-Za-z0-9_-]{1,64}` starting alphanumeric,
+`db_dir_segment` / `snapshot_dir` make the database name a safe path segment
+that stays unique on case- and normalisation-insensitive filesystems (names of
+only `[a-z0-9_]` as is, any other name `x-` plus the lowercase hex of its UTF-8
+bytes, or `h-` plus the hex SHA-256 when that would exceed 255 bytes; an empty
+name is refused),
+`parse_snapshot_file` / `parse_snapshot_id` reject anything that isn't a valid
+finished snapshot (so `.yerd-part` files and traversal ids never match),
+`sort_newest_first` orders entries, and `prune_victims(entries, keep, protect)`
+picks the unnamed snapshots beyond the keep-count (named ones, and `protect`,
+the snapshot just taken, are never returned).
+`format_utc_display` renders the CLI's CREATED column. Errors are
+`SnapshotError`.
 
 ## `config_render.rs` - pure config rendering
 
@@ -336,9 +365,14 @@ crate over IPC:
 - **`bin/yerdd/src/db_admin.rs`** is the I/O edge for database administration. It
   requires a *running* SQL engine with a client binary present, passes the pure
   SQL as a single argv element (no shell), streams `BackupDatabase` to a temp
-  sibling and atomically renames it (never truncating the target), and streams
-  `RestoreDatabase` into the client's stdin. Create uses the portable name
-  allowlist; drop/backup/restore use exact existing names after empty/NUL checks.
+  sibling and atomically renames it (never truncating the target), gzip-compressing
+  when the path ends in `.gz`. `RestoreDatabase` drops and recreates the target
+  (creating a missing one) and streams the file, gunzipped when it ends in `.gz`,
+  into the client's stdin. `ImportDatabase`, `CreateDbSnapshot` and
+  `RestoreDbSnapshot` run the same dump and replay core as `JobRegistry` jobs
+  with byte progress and cancel; snapshot directories are created `0700`. Create
+  uses the portable name allowlist; drop/backup/restore/import use exact existing
+  names after empty/NUL checks.
   Engine errors are classified into
   typed `ErrorCode`s (`AlreadyExists` / `NotFound` / `Internal`).
 

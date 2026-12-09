@@ -8,11 +8,20 @@ const client = vi.hoisted(() => ({
   restoreDatabase: vi.fn(),
   pickSaveFile: vi.fn(),
   pickOpenFile: vi.fn(),
+  importDatabase: vi.fn(),
+  pollJobToEnd: vi.fn(),
+  jobCancel: vi.fn(),
+  listDbSnapshots: vi.fn(),
+  createDbSnapshot: vi.fn(),
+  restoreDbSnapshot: vi.fn(),
+  deleteDbSnapshot: vi.fn(),
+  setDbSnapshotKeep: vi.fn(),
 }));
 
 vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...client }));
 
 import ServiceDatabasesCard from "./ServiceDatabasesCard.vue";
+import DatabaseSnapshotsPanel from "./DatabaseSnapshotsPanel.vue";
 import { useToast } from "@/composables/useToast";
 import type { ServiceStatus } from "@/ipc/types";
 
@@ -92,6 +101,7 @@ function toasts() {
 
 beforeEach(() => {
   for (const fn of Object.values(client)) fn.mockReset().mockResolvedValue(undefined);
+  client.listDbSnapshots.mockResolvedValue({ snapshots: [], keep: 10 });
   for (const t of [...useToast().toasts.value]) useToast().dismiss(t.id);
 });
 
@@ -188,7 +198,7 @@ describe("ServiceDatabasesCard", () => {
 
     client.pickOpenFile.mockResolvedValue("/tmp/dumps/notes-1103.sql");
     await menu(w, "notes", "restore");
-    expect(w.get('[data-testid="confirm-restore"]').text()).toContain("Overwrite notes with notes-1103.sql?");
+    expect(w.get('[data-testid="confirm-restore"]').text()).toContain("Drop and recreate notes from notes-1103.sql?");
     await button(w, "Restore").trigger("click");
     await flushPromises();
     expect(client.restoreDatabase).toHaveBeenCalledWith("postgres", "notes", "/tmp/dumps/notes-1103.sql");
@@ -248,6 +258,137 @@ describe("ServiceDatabasesCard", () => {
     w.unmount();
     mounted.splice(mounted.indexOf(w), 1);
     expect(lastLayerOpen(w)).toBe(false);
+  });
+
+  function job(state: string, error: string | null = null) {
+    return { type: "job_progress", state, phase: "", log: [], next_cursor: 0, error };
+  }
+
+  async function pickImport(w: Card, path = "/tmp/dumps/shop.sql.gz") {
+    client.pickOpenFile.mockResolvedValue(path);
+    await w.get('[data-testid="databases-import"]').trigger("click");
+    await flushPromises();
+  }
+
+  it("imports a picked file into the typed database", async () => {
+    const w = await mountCard();
+    client.importDatabase.mockResolvedValue("j1");
+    client.pollJobToEnd.mockResolvedValue(job("succeeded"));
+    await pickImport(w);
+    const input = w.get<HTMLInputElement>('[aria-label="Database name"]');
+    expect(input.element.value).toBe("");
+    expect(w.get('[data-testid="import-row"]').text()).toContain("shop.sql.gz");
+    expect(w.get('[data-testid="import-go"]').attributes("disabled")).toBeDefined();
+
+    await input.setValue("shop");
+    await w.get('[data-testid="import-go"]').trigger("click");
+    await flushPromises();
+    expect(client.importDatabase).toHaveBeenCalledWith("postgres", "shop", "/tmp/dumps/shop.sql.gz");
+    expect(toasts()).toContainEqual(["Imported shop.sql.gz into shop", undefined]);
+    expect(w.emitted("changed")).toHaveLength(1);
+    expect(w.find('[data-testid="import-row"]').exists()).toBe(false);
+  });
+
+  it("shows import progress with Cancel and disables the row actions meanwhile", async () => {
+    const w = await mountCard();
+    client.importDatabase.mockResolvedValue("j7");
+    let finish: (v: unknown) => void = () => {};
+    client.pollJobToEnd.mockImplementation((_id: string, onLines: (l: string[]) => void) => {
+      onLines(["Read 4.0 MB of 12.0 MB"]);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    await pickImport(w);
+    await w.get('[aria-label="Database name"]').setValue("shop");
+    await w.get('[data-testid="import-go"]').trigger("click");
+    await flushPromises();
+
+    expect(w.get('[data-testid="import-progress"]').text()).toContain("Read 4.0 MB of 12.0 MB");
+    for (const action of ["backup", "restore", "snapshots", "drop"]) {
+      expect(w.get(`[data-db="app"] [data-action="${action}"]`).attributes("data-disabled")).toBeDefined();
+    }
+    expect(button(w, "New database").attributes("disabled")).toBeDefined();
+
+    await w.get('[data-testid="import-cancel"]').trigger("click");
+    await flushPromises();
+    expect(client.jobCancel).toHaveBeenCalledWith("j7");
+
+    finish(job("cancelled"));
+    await flushPromises();
+    expect(toasts()).toContainEqual(["Import cancelled", undefined]);
+    expect(w.get('[data-db="app"] [data-action="backup"]').attributes("data-disabled")).toBeUndefined();
+  });
+
+  it("shows a failed job's error in the toast", async () => {
+    const w = await mountCard();
+    client.importDatabase.mockResolvedValue("j2");
+    client.pollJobToEnd.mockResolvedValue(job("failed", "source is not gzip"));
+    await pickImport(w);
+    await w.get('[aria-label="Database name"]').setValue("shop");
+    await w.get('[data-testid="import-go"]').trigger("click");
+    await flushPromises();
+    expect(toasts()).toContainEqual(["Couldn't import the file", "source is not gzip"]);
+    expect(w.find('[data-testid="import-row"]').exists()).toBe(true);
+  });
+
+  it("opens the snapshots panel from the row menu", async () => {
+    const w = await mountCard();
+    await menu(w, "blog", "snapshots");
+    await flushPromises();
+    expect(w.get('[data-db="blog"] [data-testid="snapshots-panel"]').text()).toContain("Snapshots of blog");
+    expect(client.listDbSnapshots).toHaveBeenCalledWith("postgres", "blog");
+
+    await w.get('[data-testid="snapshots-close"]').trigger("click");
+    expect(w.find('[data-testid="snapshots-panel"]').exists()).toBe(false);
+  });
+
+  it("locks the open snapshots panel while a row action is busy", async () => {
+    const w = await mountCard();
+    await menu(w, "app", "snapshots");
+    await flushPromises();
+    const take = () => w.get('[data-db="app"] [data-testid="snapshots-take"]');
+    expect(take().attributes("disabled")).toBeUndefined();
+
+    let finish: () => void = () => {};
+    client.backupDatabase.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    client.pickSaveFile.mockResolvedValue("/tmp/app.sql");
+    await menu(w, "app", "backup");
+    await flushPromises();
+    expect(take().attributes("disabled")).toBeDefined();
+    expect(w.find('[data-testid="snapshots-progress"]').exists()).toBe(false);
+
+    finish();
+    await flushPromises();
+    expect(take().attributes("disabled")).toBeUndefined();
+  });
+
+  it("starts only one job when runJob is called twice", async () => {
+    const w = await mountCard();
+    await menu(w, "app", "snapshots");
+    await flushPromises();
+    let finish: (v: unknown) => void = () => {};
+    client.pollJobToEnd.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const runJob = w.findComponent(DatabaseSnapshotsPanel).props("runJob") as (
+      start: () => Promise<string>,
+    ) => Promise<string>;
+    const start = vi.fn(async () => "j9");
+    const first = runJob(start);
+    await flushPromises();
+    await expect(runJob(start)).resolves.toBe("running");
+    expect(start).toHaveBeenCalledTimes(1);
+    finish(job("succeeded"));
+    await expect(first).resolves.toBe("succeeded");
   });
 
   it("asks to start a stopped engine and disables New database", async () => {

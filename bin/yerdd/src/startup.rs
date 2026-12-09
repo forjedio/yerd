@@ -174,6 +174,7 @@ pub async fn bring_up_with_dirs(
     let lock = InstanceLock::acquire(&dirs)?;
     let os_locale = os_locale_for_seed(&config, locale).await;
     let seeded = seed_language(&mut config, os_locale.as_deref());
+    crate::db_admin::sweep_part_files(&dirs.data);
 
     let bundled = discover_bundled(&dirs).map_err(DaemonError::from)?;
     let binaries: BTreeMap<PhpVersion, PathBuf> = bundled.into_iter().collect();

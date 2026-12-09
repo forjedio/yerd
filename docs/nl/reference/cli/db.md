@@ -19,14 +19,21 @@ superuser zonder wachtwoord voor lokale ontwikkeling.
 | `yerd db list <SVC>` | Toon de databases in de service (systeemdatabases worden weggefilterd). |
 | `yerd db create <SVC> <NAME>` | Maak een nieuwe database aan. |
 | `yerd db drop <SVC> <NAME>` | Verwijder een database (onomkeerbaar). |
-| `yerd db backup <SVC> <NAME> <FILE>` | Dump een database naar een bestand met platte SQL. |
-| `yerd db restore <SVC> <NAME> <FILE>` | Zet een database terug vanuit een bestand met platte SQL. |
+| `yerd db backup <SVC> <NAME> <FILE>` | Dump een database naar een `.sql`-bestand, met gzip gecomprimeerd als `<FILE>` op `.gz` eindigt. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Vervang een database door een `.sql`- of `.sql.gz`-bestand: verwijder hem, maak hem opnieuw aan en speel het bestand af. |
+| `yerd db import <SVC> <NAME> <FILE>` | Importeer een `.sql`- of `.sql.gz`-bestand in een database en maak de database aan als die ontbreekt. |
+| `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Maak een gzip-snapshot van een database, eventueel met een naam. |
+| `yerd db snapshot list <SVC> <NAME>` | Toon de snapshots van een database, de nieuwste eerst. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Vervang een database door een van zijn snapshots. |
+| `yerd db snapshot delete <SVC> <NAME> <ID>` | Verwijder één snapshot. |
+| `yerd db snapshot keep <COUNT>` | Stel in hoeveel naamloze snapshots per database bewaard blijven. |
 
 ```sh
 yerd db create mysql my_app
 yerd db list mysql
-yerd db backup mysql my_app ./my_app.sql
-yerd db restore mysql my_app ./my_app.sql
+yerd db backup mysql my_app ./my_app.sql.gz
+yerd db restore mysql my_app ./my_app.sql.gz
+yerd db snapshot create mysql my_app before-upgrade
 yerd db drop mysql my_app
 ```
 
@@ -39,36 +46,122 @@ er SQL wordt opgebouwd. Een nieuw aangemaakte naam moet:
 - beginnen met een ASCII-letter of een underscore (`_`);
 - alleen letters, cijfers en underscores bevatten.
 
-Bij `drop`, `backup` en `restore` wijst de naam een database aan die al
-bestaat. Die bewerkingen accepteren namen die voor de engine geldig zijn precies zoals ze worden getoond, inclusief
+Bij `drop`, `backup`, `restore`, `import` en `snapshot` wijst de naam een database aan die
+meestal al bestaat. Die bewerkingen accepteren namen die voor de engine geldig zijn precies zoals ze worden getoond, inclusief
 witruimte, leestekens, Unicode, aanhalingstekens, backticks, punten en koppeltekens vooraan.
 Alleen lege namen en namen met NUL worden geweigerd. SQL-identifiers worden per engine
 gequote en ge-escapet, en namen voor backup/restore worden direct als één procesargument
-doorgegeven, zonder shell.
+doorgegeven, zonder shell. Als `restore`, `import` of `snapshot restore` een database moet
+aanmaken die nog niet bestaat, moet de nieuwe naam aan de regels voor nieuwe namen hierboven voldoen.
 
 ::: warning Systeemdatabases zijn beschermd
 Interne databases van de engine (`mysql`, `information_schema`, `performance_schema`,
 `sys`, `postgres`, `template0`, `template1`) worden uit `db list` gefilterd en
-kunnen niet worden verwijderd of overschreven met een restore.
+kunnen niet worden verwijderd, overschreven met een restore of als importdoel worden gebruikt.
 :::
 
 ## Backup en restore {#backup-restore}
 
 `backup` draait de dumptool van de engine (`mysqldump`, `mariadb-dump` of `pg_dump`)
-en schrijft platte SQL. De uitvoer wordt gestreamd naar een tijdelijk bestand naast de
+en schrijft SQL. De uitvoer wordt gestreamd naar een tijdelijk bestand naast de
 bestemming en daarna atomair hernoemd, dus een mislukte dump kort een
 bestaand bestand nooit in. Een relatief `<FILE>` wordt opgezocht vanaf de huidige map.
 
-`restore` speelt een bestand met platte SQL terug in een bestaande database via de
-interactieve client van de engine (`mysql`, `mariadb` of `psql`). De doeldatabase
-moet dus al bestaan (maak hem zo nodig eerst aan met `yerd db create`).
+Eindigt `<FILE>` op `.gz`, dan wordt de dump tijdens het schrijven met gzip
+gecomprimeerd; elke andere naam levert platte SQL op.
+
+`restore` **vervangt** de database: hij verwijdert hem, maakt hem leeg opnieuw aan en
+speelt daarna het bestand af via de interactieve client van de engine (`mysql`,
+`mariadb` of `psql`). Het resultaat is precies wat het bestand bevat. Een ontbrekende
+database wordt gewoon aangemaakt. Een bron die op `.gz` eindigt, wordt onderweg
+uitgepakt. Voordat er iets wordt verwijderd, wordt het bestand gecontroleerd tegen zijn
+extensie en moet het begin SQL-tekst zijn, dus een verkeerd benoemd, leeg of binair
+bestand wordt geweigerd zonder de database aan te raken.
+
+Omdat een restore destructief is, vraagt hij om bevestiging:
+
+- In een terminal vraagt hij het (op stderr, zodat de `--json`-uitvoer schoon blijft)
+  en gaat hij alleen verder als je `yes` antwoordt.
+- Zonder terminal (scripts, CI) weigert hij, tenzij je `--yes` (`-y`) meegeeft.
 
 ```sh
 # round-trip a database
-yerd db create postgres shop
-yerd db restore postgres shop ./shop.sql
-yerd db backup postgres shop ./shop-$(date +%F).sql
+yerd db backup postgres shop ./shop-$(date +%F).sql.gz
+yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
+
+Bij verwijderen en opnieuw aanmaken gebruikt de server zijn standaardwaarden voor de
+nieuwe database, dus instellingen op databaseniveau die daarvan afwijken (een
+standaardtekenset of collatie van MySQL, een eigenaar of codering van Postgres) gaan
+niet mee. Instellingen op tabelniveau in de dump wel.
+
+## Importeren {#import}
+
+`import` laadt een `.sql`- of `.sql.gz`-bestand in een database. Yerd verwijdert de
+database zelf nooit: een ontbrekende database wordt eerst aangemaakt, en in een
+bestaande wordt geïmporteerd zoals hij is. De statements in het bestand zelf worden wel
+uitgevoerd, dus elke `DROP` of `CREATE` erin (zoals de `DROP TABLE IF EXISTS` van
+mysqldump) vervangt die tabellen.
+
+```sh
+yerd db import mysql shop ./shop-from-production.sql.gz
+```
+
+Een import draait als job: hij toont de voortgang (gelezen bytes van de bestandsgrootte)
+en je kunt hem met Ctrl-C annuleren (een tweede Ctrl-C stopt zonder op het annuleren te
+wachten). Een geannuleerde of mislukte import kan de database half geïmporteerd
+achterlaten.
+
+## Snapshots {#snapshots}
+
+Een snapshot is een met gzip gecomprimeerde dump die Yerd voor je bewaart en bijhoudt,
+zodat je de toestand van een database kunt vastleggen vóór een riskante migratie en er
+later naar kunt teruggaan.
+
+```sh
+yerd db snapshot create mysql shop                  # unnamed
+yerd db snapshot create mysql shop before-upgrade   # named
+yerd db snapshot list mysql shop
+yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot keep 20
+```
+
+- **Id's.** Het id van een snapshot is het aanmaaktijdstip in UTC,
+  `YYYYMMDDTHHMMSSZ`, gevolgd door `-<name>` als hij een naam heeft. `snapshot list`
+  toont het id, de naam, het aanmaaktijdstip (UTC) en de gecomprimeerde grootte. Twee
+  snapshots van dezelfde database in dezelfde seconde worden geweigerd.
+- **Namen.** Optioneel; 1 tot 64 tekens uit letters, cijfers, `-` en `_`, beginnend met
+  een letter of cijfer.
+- **Opslag.** Snapshots staan in de datamap van Yerd, op
+  `<data>/snapshots/<service>/<database>/<id>.sql.gz` (`<data>` is
+  `~/Library/Application Support/io.yerd.Yerd` op macOS en `~/.local/share/yerd` op
+  Linux). Een databasenaam die alleen uit kleine letters, cijfers en `_` bestaat, wordt
+  ongewijzigd als mapnaam gebruikt; elke andere naam wordt opgeslagen als `x-` gevolgd
+  door de hex van zijn UTF-8-bytes (`App` wordt `x-417070`), of, als dat langer dan
+  255 bytes zou worden, als `h-` gevolgd door de hex-SHA-256 van de naam. Zo delen namen
+  die alleen in hoofdletters verschillen nooit een map op een schijf die geen onderscheid
+  maakt tussen hoofd- en kleine letters. De mappen zijn alleen voor jouw gebruiker. Elk
+  bestand is een gewone gzip-SQL-dump, dus je kunt hem ook met de hand terugzetten
+  (`gunzip -c <file> | mysql <db>`).
+- **Bewaren.** Na elke geslaagde `snapshot create` worden de oudste *naamloze*
+  snapshots van die database boven het bewaaraantal verwijderd. Snapshots met een naam
+  worden nooit opgeruimd. Het bewaaraantal is één globale instelling, standaard `10`,
+  die je instelt met `yerd db snapshot keep <COUNT>` (1 of meer) of in de desktop-app;
+  hij wordt opgeslagen als `db_snapshot_keep` in de [configuratie](../configuration).
+  Een nieuwe waarde geldt vanaf de volgende snapshot.
+- **Restore** werkt zoals `yerd db restore`: de database wordt verwijderd, opnieuw
+  aangemaakt en afgespeeld, met dezelfde regels voor bevestiging en `--yes`.
+  Systeemdatabases kun je niet overschrijven. Een snapshot van een systeemdatabase
+  maken kan wel.
+- **Jobs.** `snapshot create` en `snapshot restore` draaien als jobs met voortgang en
+  zijn met Ctrl-C te annuleren. Een geannuleerde create laat geen bestand achter; een
+  geannuleerde of mislukte restore kan de database half hersteld achterlaten, maar de
+  snapshot zelf blijft onaangeroerd, zodat je de restore opnieuw kunt uitvoeren.
+
+Open in de desktop-app het `···`-menu van een database op de kaart Databases en kies
+**Snapshots…** om snapshots te maken, terug te zetten en te verwijderen en het
+bewaaraantal te wijzigen.
 
 ## Zie ook {#see-also}
 

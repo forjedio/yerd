@@ -271,6 +271,8 @@ pub enum ValidateErrorReason {
     /// A `[laravel_go]` port is shared with another Laravel Go or Laravel Rust
     /// site, so both would be forwarded to the same app.
     LaravelGoDuplicatePort,
+    /// `db_snapshot_keep` is `0`, which would prune every unnamed snapshot.
+    DbSnapshotKeepZero,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -368,6 +370,7 @@ impl fmt::Display for ValidateErrorReason {
             Self::LaravelGoDuplicatePort => {
                 "a laravel_go port is shared with another Laravel Go or Laravel Rust site"
             }
+            Self::DbSnapshotKeepZero => "db_snapshot_keep must be 1 or higher",
         };
         f.write_str(msg)
     }
@@ -463,6 +466,7 @@ mod tests {
             ValidateErrorReason::LaravelGoUnknownSite,
             ValidateErrorReason::LaravelGoPortZero,
             ValidateErrorReason::LaravelGoDuplicatePort,
+            ValidateErrorReason::DbSnapshotKeepZero,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");

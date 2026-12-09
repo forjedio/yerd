@@ -109,12 +109,20 @@ Inspektor:
 
   <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="Der Dialog Version von MySQL ändern, der eine neuere Version vorauswählt" />
 
-- **Datenbanken** (SQL-Engines): **Neu**, ein Filter und
+- **Datenbanken** (SQL-Engines): **Neu**, **Importieren**, ein Filter und
   **Testkopien ausblenden**, das Laravels Kopien für parallele Tests
   (`app_test_1`, …) unter der Datenbank zusammenfasst, aus der sie stammen. Das
   `···`-Menü jeder Zeile bietet **In Datei sichern…**, **Aus Datei
-  wiederherstellen…**, **Zum Verbinden nutzen** und **Datenbank löschen**;
-  Löschen und Wiederherstellen werden direkt in der Zeile bestätigt.
+  wiederherstellen…**, **Snapshots…**, **Zum Verbinden nutzen** und
+  **Datenbank löschen**; Löschen und Wiederherstellen werden direkt in der Zeile
+  bestätigt. Die Wiederherstellung löscht die Datenbank und legt sie neu an,
+  bevor die Datei eingespielt wird. **Importieren** wählt eine `.sql`- oder
+  `.sql.gz`-Datei und fragt, in welche Datenbank sie geladen werden soll; eine
+  fehlende wird angelegt. **Snapshots…** öffnet unter der Zeile ein Panel, in dem
+  du einen Snapshot erstellst (optional mit Namen), einen wiederherstellst oder
+  löschst und festlegst, wie viele unbenannte Snapshots behalten werden. Importe
+  und Snapshots zeigen ihren Fortschritt mit einem **Abbrechen**-Button, und die
+  übrigen Datenbankaktionen warten, bis sie fertig sind.
 
   <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="Die MySQL-Karte Datenbanken mit geöffnetem Menü einer Datenbank: In Datei sichern, Aus Datei wiederherstellen, Zum Verbinden nutzen und Datenbank löschen" />
 
@@ -169,14 +177,18 @@ Jedes Flag steht in der [CLI-Referenz zu Diensten](../reference/cli/services).
 ### Datenbanken verwalten {#managing-databases}
 
 Für die SQL-Engines (`mysql`, `mariadb`, `postgres`) kann Yerd Datenbanken
-anlegen, löschen, auflisten, sichern und wiederherstellen, ohne dass du zu einem
-separaten Client greifen musst. Die Engine muss laufen.
+anlegen, löschen, auflisten, sichern, wiederherstellen, importieren und als
+Snapshot sichern, ohne dass du zu einem separaten Client greifen musst. Die
+Engine muss laufen.
 
 ```sh
 yerd db create mysql my_app
 yerd db list mysql
-yerd db backup mysql my_app ./my_app.sql      # plain-SQL dump
-yerd db restore mysql my_app ./my_app.sql     # replay into an existing db
+yerd db backup mysql my_app ./my_app.sql.gz   # gzip dump (plain SQL without .gz)
+yerd db restore mysql my_app ./my_app.sql.gz  # drop, recreate, replay (asks first)
+yerd db import mysql other ./dump.sql         # create if missing, never drops
+yerd db snapshot create mysql my_app before-upgrade
+yerd db snapshot list mysql my_app
 yerd db drop mysql my_app
 ```
 
@@ -185,7 +197,14 @@ Ziffern und Unterstriche; muss mit einem Buchstaben oder `_` beginnen; höchsten
 63 Zeichen), sodass das erzeugte SQL vor Injection sicher ist. Engine-interne
 Datenbanken sind geschützt und lassen sich nicht löschen. `backup` schreibt in
 eine temporäre Datei und benennt sie atomar um, sodass ein fehlgeschlagener Dump
-nie einen vorhandenen überschreibt. Details stehen in der
+nie einen vorhandenen überschreibt. `restore` ersetzt die Datenbank und fragt
+deshalb zuerst nach (übergib in Skripten `--yes`). `import` löscht die Datenbank
+nie, die `DROP`- oder `CREATE`-Anweisungen der Datei laufen aber trotzdem.
+Snapshots sind gzip-Dumps unter `<data>/snapshots/<service>/<database>/` (ein
+Name mit anderen Zeichen als Kleinbuchstaben, Ziffern und `_` wird hex-kodiert
+als `x-<hex>` gespeichert, oder als `h-<sha256>`, wenn das zu lang wäre); die
+10 neuesten unbenannten Snapshots jeder Datenbank bleiben erhalten
+(konfigurierbar), benannte werden nie entfernt. Details stehen in der
 [CLI-Referenz zu Datenbanken](../reference/cli/db).
 
 ## S3-Speicher (versitygw) {#s3-storage-versitygw}
