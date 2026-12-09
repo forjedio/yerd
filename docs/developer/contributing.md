@@ -339,6 +339,16 @@ cargo test --workspace
 - [ ] Frontend changes pass `npm run test` and `npm run build` in
       `apps/yerd-gui`.
 
+## Pull requests
+
+PR titles and descriptions follow the conventions in
+[CONTRIBUTING.md](https://github.com/forjedio/yerd/blob/main/CONTRIBUTING.md#pull-requests)
+and the
+[PR template](https://github.com/forjedio/yerd/blob/main/.github/pull_request_template.md),
+and a CI check enforces them. Contributors need working functionality in their
+primary language; maintainers add translations, localised docs pages and
+screenshots before merge.
+
 ## When a task conflicts with these boundaries
 
 Stop and surface the conflict rather than working around it. In particular: if a

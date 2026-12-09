@@ -322,7 +322,7 @@ jobs:
       # Regroup GitHub's auto-generated notes (What's Changed) into
       # Features / Fixes / Others by PR-title prefix, WHILE the release is still a
       # hidden draft, so it goes public already formatted. GH_TOKEN/GH_REPO come
-      # from the job env. The prefix convention is enforced on PRs by pr-title.yml.
+      # from the job env. The prefix convention is enforced on PRs by pr-checks.yml.
       - name: Group release notes by prefix
         run: |
           set -euo pipefail

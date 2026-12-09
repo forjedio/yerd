@@ -76,7 +76,9 @@ writes elsewhere, so the CLI's language lookup does not see it.
 2. Add the French (formal "vous"), Spanish ("tú"), Dutch (informal "je") and
    German (informal "du") translations with the same `$variables` to
    `locales/fr/<area>.ftl`, `locales/es/<area>.ftl`, `locales/nl/<area>.ftl`
-   and `locales/de/<area>.ftl`.
+   and `locales/de/<area>.ftl`. The key must exist in every locale, but if you
+   can't translate, copy the English text and leave that locale unticked in the
+   PR template's Maintainers section; a maintainer translates it before merge.
 3. Call it with a literal key: `tr!(lang, "daemon-config-save-failed", error = e.to_string())`,
    or `t!("cli-…")` inside the CLI.
 4. Run `cargo test -p yerd-i18n`.
