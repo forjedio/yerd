@@ -22,11 +22,11 @@ Entwicklung.
 | `yerd db create <SVC> <NAME>` | Eine neue Datenbank anlegen. |
 | `yerd db drop <SVC> <NAME>` | Eine Datenbank löschen (unwiderruflich). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Eine Datenbank in eine `.sql`-Datei sichern, gzip-komprimiert, wenn `<FILE>` auf `.gz` endet. |
-| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Eine Datenbank durch eine `.sql`- oder `.sql.gz`-Datei ersetzen: löschen, neu anlegen, dann die Datei einspielen. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Eine Datenbank durch eine `.sql`- oder `.sql.gz`-Datei ersetzen: einen Snapshot ihres aktuellen Stands speichern, löschen, neu anlegen, dann die Datei einspielen. |
 | `yerd db import <SVC> <NAME> <FILE>` | Eine `.sql`- oder `.sql.gz`-Datei in eine Datenbank importieren und die Datenbank anlegen, falls sie fehlt. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Einen gzip-Snapshot einer Datenbank erstellen, optional mit Namen. |
 | `yerd db snapshot list <SVC> <NAME>` | Die Snapshots einer Datenbank auflisten, die neuesten zuerst. |
-| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Eine Datenbank durch einen ihrer Snapshots ersetzen. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Eine Datenbank durch einen ihrer Snapshots ersetzen und vorher einen Snapshot ihres aktuellen Stands speichern. |
 | `yerd db snapshot delete <SVC> <NAME> <ID>` | Einen Snapshot löschen. |
 | `yerd db snapshot keep <COUNT>` | Festlegen, wie viele unbenannte Snapshots pro Datenbank behalten werden. |
 
@@ -104,6 +104,17 @@ yerd db backup postgres shop ./shop-$(date +%F).sql.gz
 yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
 
+Bevor `restore` eine vorhandene Datenbank löscht, speichert es ihren aktuellen
+Stand als unbenannten [Snapshot](#snapshots), sodass du eine Wiederherstellung
+aus der falschen Datei mit `yerd db snapshot restore` rückgängig machen kannst.
+Er ist der neueste unbenannte Snapshot in `yerd db snapshot list`, und eine
+Wiederherstellung, die danach scheitert, nennt ihn in der Fehlermeldung. Lässt
+sich der Snapshot
+nicht erstellen, bricht die Wiederherstellung ab, bevor etwas gelöscht wird, und
+meldet, dass nichts geändert wurde. Bei einer fehlenden Datenbank gibt es nichts
+zu sichern, also wird kein Snapshot erstellt. Mit `--no-snapshot` überspringst
+du ihn, etwa bei einer großen Datenbank, die du schon gesichert hast.
+
 Beim Löschen und Neuanlegen gelten die Standardwerte des Servers für die neue
 Datenbank. Einstellungen auf Datenbankebene, die davon abweichen (ein
 MySQL-Standardzeichensatz oder eine Kollation, ein Postgres-Eigentümer oder eine
@@ -137,16 +148,16 @@ Migration sichern und später dorthin zurückkehren.
 yerd db snapshot create mysql shop                  # unnamed
 yerd db snapshot create mysql shop before-upgrade   # named
 yerd db snapshot list mysql shop
-yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
-yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot restore mysql shop 20261209T143005123Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005123Z
 yerd db snapshot keep 20
 ```
 
-- **IDs.** Die ID eines Snapshots ist seine Erstellungszeit in UTC,
-  `YYYYMMDDTHHMMSSZ`, gefolgt von `-<name>`, wenn er einen Namen hat.
-  `snapshot list` zeigt die ID, den Namen, die Erstellungszeit (UTC) und die
-  komprimierte Größe. Zwei Snapshots derselben Datenbank in derselben Sekunde
-  werden abgelehnt.
+- **IDs.** Die ID eines Snapshots ist seine Erstellungszeit in UTC mit
+  Millisekunden, `YYYYMMDDTHHMMSSmmmZ`, gefolgt von `-<name>`, wenn er einen
+  Namen hat. `snapshot list` zeigt die ID, den Namen, die Erstellungszeit (UTC)
+  und die komprimierte Größe. Zwei Snapshots derselben Datenbank in derselben
+  Millisekunde werden abgelehnt.
 - **Namen.** Optional; 1 bis 64 Zeichen aus Buchstaben, Ziffern, `-` und `_`,
   beginnend mit einem Buchstaben oder einer Ziffer.
 - **Speicherort.** Snapshots liegen im Yerd-Datenverzeichnis unter
@@ -161,20 +172,26 @@ yerd db snapshot keep 20
   Unterscheidung der Groß-/Kleinschreibung nie einen Ordner. Die Ordner gehören
   nur deinem Benutzer. Jede Datei ist ein gewöhnlicher gzip-SQL-Dump, du kannst
   sie also auch von Hand wiederherstellen (`gunzip -c <file> | mysql <db>`).
-- **Aufbewahrung.** Nach jedem erfolgreichen `snapshot create` werden die
-  ältesten *unbenannten* Snapshots dieser Datenbank über der Behalten-Anzahl
-  gelöscht. Benannte Snapshots werden nie entfernt. Die Behalten-Anzahl ist eine
+- **Aufbewahrung.** Nach jedem erfolgreichen `snapshot create` und nach dem
+  Sicherheits-Snapshot einer Wiederherstellung werden die ältesten *unbenannten*
+  Snapshots dieser Datenbank über der Behalten-Anzahl gelöscht.
+  Sicherheits-Snapshots sind unbenannt und zählen daher zur Behalten-Anzahl.
+  Benannte Snapshots werden nie entfernt, ebenso wenig der Snapshot, der gerade
+  wiederhergestellt wird, auch wenn er der älteste ist. Die Behalten-Anzahl ist eine
   globale Einstellung, standardmäßig `10`, die du mit
   `yerd db snapshot keep <COUNT>` (1 oder mehr) oder in der Desktop-App setzt;
   sie wird als `db_snapshot_keep` in der [Konfiguration](../configuration)
   gespeichert. Ein neuer Wert gilt ab dem nächsten Snapshot.
-- **Wiederherstellen** funktioniert wie `yerd db restore`: Die Datenbank wird
-  gelöscht, neu angelegt und eingespielt, und es gelten dieselben Regeln für
-  Bestätigung und `--yes`. Systemdatenbanken lassen sich nicht überschreiben.
+- **Wiederherstellen** funktioniert wie `yerd db restore`: Der aktuelle Stand
+  wird als unbenannter Snapshot gespeichert (mit `--no-snapshot` überspringst du
+  das), dann wird die Datenbank gelöscht, neu angelegt und eingespielt, und es
+  gelten dieselben Regeln für Bestätigung und `--yes`. Systemdatenbanken lassen sich nicht überschreiben.
   Einen Snapshot einer Systemdatenbank kannst du aber erstellen.
 - **Jobs.** `snapshot create` und `snapshot restore` laufen als Jobs mit
   Fortschritt und lassen sich mit Strg+C abbrechen. Ein abgebrochenes Erstellen
-  hinterlässt keine Datei; eine abgebrochene oder fehlgeschlagene
+  hinterlässt keine Datei. Eine Wiederherstellung, die abgebrochen wird,
+  während sie den Sicherheits-Snapshot speichert, hinterlässt keine Datei und
+  lässt die Datenbank unverändert; eine später abgebrochene oder fehlgeschlagene
   Wiederherstellung kann die Datenbank teilweise wiederhergestellt hinterlassen,
   der Snapshot selbst bleibt aber unverändert, sodass du die Wiederherstellung
   erneut ausführen kannst.

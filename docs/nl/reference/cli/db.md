@@ -20,11 +20,11 @@ superuser zonder wachtwoord voor lokale ontwikkeling.
 | `yerd db create <SVC> <NAME>` | Maak een nieuwe database aan. |
 | `yerd db drop <SVC> <NAME>` | Verwijder een database (onomkeerbaar). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Dump een database naar een `.sql`-bestand, met gzip gecomprimeerd als `<FILE>` op `.gz` eindigt. |
-| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Vervang een database door een `.sql`- of `.sql.gz`-bestand: verwijder hem, maak hem opnieuw aan en speel het bestand af. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Vervang een database door een `.sql`- of `.sql.gz`-bestand: bewaar een snapshot van de huidige staat, verwijder hem, maak hem opnieuw aan en speel het bestand af. |
 | `yerd db import <SVC> <NAME> <FILE>` | Importeer een `.sql`- of `.sql.gz`-bestand in een database en maak de database aan als die ontbreekt. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Maak een gzip-snapshot van een database, eventueel met een naam. |
 | `yerd db snapshot list <SVC> <NAME>` | Toon de snapshots van een database, de nieuwste eerst. |
-| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Vervang een database door een van zijn snapshots. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Vervang een database door een van zijn snapshots en bewaar eerst een snapshot van de huidige staat. |
 | `yerd db snapshot delete <SVC> <NAME> <ID>` | Verwijder één snapshot. |
 | `yerd db snapshot keep <COUNT>` | Stel in hoeveel naamloze snapshots per database bewaard blijven. |
 
@@ -94,6 +94,15 @@ yerd db backup postgres shop ./shop-$(date +%F).sql.gz
 yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
 
+Voordat `restore` een bestaande database verwijdert, bewaart hij de huidige staat als
+naamloze [snapshot](#snapshots), zodat je een restore uit het verkeerde bestand
+ongedaan kunt maken met `yerd db snapshot restore`: het is de nieuwste naamloze snapshot
+in `yerd db snapshot list`, en een restore die daarna mislukt noemt hem in de foutmelding.
+Lukt de snapshot niet, dan stopt de restore voordat er iets is verwijderd
+en meldt hij dat er niets is veranderd. Een ontbrekende database heeft niets om te
+bewaren, dus dan wordt er geen snapshot gemaakt. Geef `--no-snapshot` mee om hem over
+te slaan, bijvoorbeeld voor een grote database waarvan je al een backup hebt.
+
 Bij verwijderen en opnieuw aanmaken gebruikt de server zijn standaardwaarden voor de
 nieuwe database, dus instellingen op databaseniveau die daarvan afwijken (een
 standaardtekenset of collatie van MySQL, een eigenaar of codering van Postgres) gaan
@@ -126,15 +135,15 @@ later naar kunt teruggaan.
 yerd db snapshot create mysql shop                  # unnamed
 yerd db snapshot create mysql shop before-upgrade   # named
 yerd db snapshot list mysql shop
-yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
-yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot restore mysql shop 20261209T143005123Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005123Z
 yerd db snapshot keep 20
 ```
 
-- **Id's.** Het id van een snapshot is het aanmaaktijdstip in UTC,
-  `YYYYMMDDTHHMMSSZ`, gevolgd door `-<name>` als hij een naam heeft. `snapshot list`
+- **Id's.** Het id van een snapshot is het aanmaaktijdstip in UTC met milliseconden,
+  `YYYYMMDDTHHMMSSmmmZ`, gevolgd door `-<name>` als hij een naam heeft. `snapshot list`
   toont het id, de naam, het aanmaaktijdstip (UTC) en de gecomprimeerde grootte. Twee
-  snapshots van dezelfde database in dezelfde seconde worden geweigerd.
+  snapshots van dezelfde database in dezelfde milliseconde worden geweigerd.
 - **Namen.** Optioneel; 1 tot 64 tekens uit letters, cijfers, `-` en `_`, beginnend met
   een letter of cijfer.
 - **Opslag.** Snapshots staan in de datamap van Yerd, op
@@ -148,19 +157,25 @@ yerd db snapshot keep 20
   maakt tussen hoofd- en kleine letters. De mappen zijn alleen voor jouw gebruiker. Elk
   bestand is een gewone gzip-SQL-dump, dus je kunt hem ook met de hand terugzetten
   (`gunzip -c <file> | mysql <db>`).
-- **Bewaren.** Na elke geslaagde `snapshot create` worden de oudste *naamloze*
-  snapshots van die database boven het bewaaraantal verwijderd. Snapshots met een naam
-  worden nooit opgeruimd. Het bewaaraantal is één globale instelling, standaard `10`,
+- **Bewaren.** Na elke geslaagde `snapshot create`, en na de veiligheidssnapshot die
+  een restore maakt, worden de oudste *naamloze* snapshots van die database boven het
+  bewaaraantal verwijderd. Veiligheidssnapshots hebben geen naam, dus ze tellen mee
+  voor het bewaaraantal. Snapshots met een naam worden nooit opgeruimd, en de snapshot
+  die wordt teruggezet ook niet, zelfs als hij de oudste is. Het bewaaraantal is één globale instelling, standaard `10`,
   die je instelt met `yerd db snapshot keep <COUNT>` (1 of meer) of in de desktop-app;
   hij wordt opgeslagen als `db_snapshot_keep` in de [configuratie](../configuration).
   Een nieuwe waarde geldt vanaf de volgende snapshot.
-- **Restore** werkt zoals `yerd db restore`: de database wordt verwijderd, opnieuw
-  aangemaakt en afgespeeld, met dezelfde regels voor bevestiging en `--yes`.
+- **Restore** werkt zoals `yerd db restore`: de huidige staat wordt bewaard als
+  naamloze snapshot (sla dat over met `--no-snapshot`), daarna wordt de database
+  verwijderd, opnieuw aangemaakt en afgespeeld, met dezelfde regels voor bevestiging
+  en `--yes`.
   Systeemdatabases kun je niet overschrijven. Een snapshot van een systeemdatabase
   maken kan wel.
 - **Jobs.** `snapshot create` en `snapshot restore` draaien als jobs met voortgang en
-  zijn met Ctrl-C te annuleren. Een geannuleerde create laat geen bestand achter; een
-  geannuleerde of mislukte restore kan de database half hersteld achterlaten, maar de
+  zijn met Ctrl-C te annuleren. Een geannuleerde create laat geen bestand achter. Een
+  restore die wordt geannuleerd terwijl hij de veiligheidssnapshot bewaart, laat geen
+  bestand achter en laat de database onaangeroerd; een restore die later wordt
+  geannuleerd of mislukt, kan de database half hersteld achterlaten, maar de
   snapshot zelf blijft onaangeroerd, zodat je de restore opnieuw kunt uitvoeren.
 
 Open in de desktop-app het `···`-menu van een database op de kaart Databases en kies

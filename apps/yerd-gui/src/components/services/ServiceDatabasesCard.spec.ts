@@ -21,7 +21,7 @@ const client = vi.hoisted(() => ({
 vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...client }));
 
 import ServiceDatabasesCard from "./ServiceDatabasesCard.vue";
-import DatabaseSnapshotsPanel from "./DatabaseSnapshotsPanel.vue";
+import DatabaseSnapshotsDialog from "./DatabaseSnapshotsDialog.vue";
 import type { DbJobResult } from "./dbJob";
 import { useToast } from "@/composables/useToast";
 import type { ServiceStatus } from "@/ipc/types";
@@ -71,6 +71,7 @@ async function mountCard(props: Record<string, unknown> = {}) {
         DropdownMenuContent: Pass,
         DropdownMenuItem: ItemStub,
         DropdownMenuSeparator: { template: "<hr />" },
+        DialogPortal: Pass,
       },
     },
   });
@@ -89,6 +90,15 @@ function button(w: Card, text: string) {
   const btn = w.findAll("button").find((b) => b.text().trim() === text);
   if (!btn) throw new Error(`no button "${text}"`);
   return btn;
+}
+
+async function openMenu(w: Card, db: string) {
+  w.get(`[data-db="${db}"]`).findComponent(MenuStub).vm.$emit("update:open", true);
+  await flushPromises();
+}
+
+function snapshotCount(w: Card, db: string) {
+  return w.find(`[data-db="${db}"] [data-action="snapshots"] [data-testid="snapshot-count"]`);
 }
 
 async function menu(w: Card, db: string, action: string) {
@@ -199,7 +209,7 @@ describe("ServiceDatabasesCard", () => {
 
     client.pickOpenFile.mockResolvedValue("/tmp/dumps/notes-1103.sql");
     await menu(w, "notes", "restore");
-    expect(w.get('[data-testid="confirm-restore"]').text()).toContain("Drop and recreate notes from notes-1103.sql?");
+    expect(w.get('[data-testid="confirm-restore"]').text()).toContain("Save a snapshot of notes, then drop and recreate it from notes-1103.sql?");
     await button(w, "Restore").trigger("click");
     await flushPromises();
     expect(client.restoreDatabase).toHaveBeenCalledWith("postgres", "notes", "/tmp/dumps/notes-1103.sql");
@@ -324,6 +334,31 @@ describe("ServiceDatabasesCard", () => {
     expect(w.get('[aria-label="Filter databases"]').attributes("disabled")).toBeUndefined();
   });
 
+  it("sends a Cancel pressed while the job is starting once its id arrives", async () => {
+    const w = await mountCard();
+    let started: (id: string) => void = () => {};
+    client.importDatabase.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          started = resolve;
+        }),
+    );
+    client.pollJobToEnd.mockResolvedValue(job("cancelled"));
+    await pickImport(w);
+    await w.get('[aria-label="Database name"]').setValue("shop");
+    await w.get('[data-testid="import-go"]').trigger("click");
+    await flushPromises();
+
+    await w.get('[data-testid="import-cancel"]').trigger("click");
+    await flushPromises();
+    expect(client.jobCancel).not.toHaveBeenCalled();
+
+    started("j9");
+    await flushPromises();
+    expect(client.jobCancel).toHaveBeenCalledWith("j9");
+    expect(client.jobCancel).toHaveBeenCalledTimes(1);
+  });
+
   function jobWithLog(lines: string[], state: string, error: string | null = null) {
     return (_id: string, onLines: (l: string[]) => void) => {
       onLines(lines);
@@ -367,22 +402,175 @@ describe("ServiceDatabasesCard", () => {
     expect(w.find('[data-testid="import-row"]').exists()).toBe(true);
   });
 
-  it("opens the snapshots panel from the row menu", async () => {
+  it("opens the snapshots dialog from the row menu", async () => {
     const w = await mountCard();
     await menu(w, "blog", "snapshots");
     await flushPromises();
-    expect(w.get('[data-db="blog"] [data-testid="snapshots-panel"]').text()).toContain("Snapshots of blog");
+    expect(w.get('[data-testid="snapshots-title"]').text()).toContain("Snapshots of blog");
+    expect(w.find('[data-db="blog"] [data-testid="snapshots-dialog"]').exists()).toBe(false);
     expect(client.listDbSnapshots).toHaveBeenCalledWith("postgres", "blog");
 
     await w.get('[data-testid="snapshots-close"]').trigger("click");
-    expect(w.find('[data-testid="snapshots-panel"]').exists()).toBe(false);
+    await flushPromises();
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(false);
   });
 
-  it("locks the open snapshots panel while a row action is busy", async () => {
+  it("shows the database's snapshot count in its menu once it loads", async () => {
+    let finish: (v: unknown) => void = () => {};
+    client.listDbSnapshots.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const w = await mountCard();
+    expect(snapshotCount(w, "blog").exists()).toBe(false);
+    await openMenu(w, "blog");
+    expect(client.listDbSnapshots).toHaveBeenCalledWith("postgres", "blog");
+    expect(snapshotCount(w, "blog").exists()).toBe(false);
+
+    finish({ snapshots: [{ id: "20261209T143005000Z", created_at: 1_796_826_605, size_bytes: 1 }], keep: 10 });
+    await flushPromises();
+    expect(snapshotCount(w, "blog").text()).toBe("1");
+    expect(snapshotCount(w, "app").exists()).toBe(false);
+  });
+
+  it("shows no snapshot count when the list fails", async () => {
+    client.listDbSnapshots.mockRejectedValueOnce(new Error("engine stopped"));
+    const w = await mountCard();
+    await openMenu(w, "blog");
+    expect(snapshotCount(w, "blog").exists()).toBe(false);
+  });
+
+  it("refreshes the menu count after a snapshot change in the dialog", async () => {
+    const w = await mountCard();
+    await openMenu(w, "app");
+    expect(snapshotCount(w, "app").text()).toBe("0");
+
+    client.listDbSnapshots.mockResolvedValue({
+      snapshots: [{ id: "20261209T143005000Z", created_at: 1_796_826_605, size_bytes: 1 }],
+      keep: 10,
+    });
+    client.createDbSnapshot.mockResolvedValue("j1");
+    client.pollJobToEnd.mockResolvedValue(job("succeeded"));
+    await menu(w, "app", "snapshots");
+    await w.get('[data-testid="snapshots-take"]').trigger("click");
+    await flushPromises();
+    expect(snapshotCount(w, "app").text()).toBe("1");
+  });
+
+  it("drops the menu count after a file restore until the menu reopens", async () => {
+    const w = await mountCard();
+    await openMenu(w, "notes");
+    expect(snapshotCount(w, "notes").text()).toBe("0");
+    client.pickOpenFile.mockResolvedValue("/tmp/notes.sql");
+    await menu(w, "notes", "restore");
+    await w.get('[data-testid="confirm-restore"] button:last-child').trigger("click");
+    await flushPromises();
+    expect(client.restoreDatabase).toHaveBeenCalled();
+    expect(snapshotCount(w, "notes").exists()).toBe(false);
+
+    client.listDbSnapshots.mockResolvedValue({
+      snapshots: [{ id: "20261209T143005000Z", created_at: 1_796_826_605, size_bytes: 1 }],
+      keep: 10,
+    });
+    await openMenu(w, "notes");
+    expect(snapshotCount(w, "notes").text()).toBe("1");
+  });
+
+  it("closes the snapshots dialog when the engine stops and keeps it closed on restart", async () => {
+    const w = await mountCard();
+    await menu(w, "app", "snapshots");
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(true);
+    await w.setProps({ service: postgres({ state: "stopped" }) });
+    await flushPromises();
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(false);
+    await w.setProps({ service: postgres() });
+    await flushPromises();
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(false);
+  });
+
+  it("keeps the snapshots dialog and its Cancel while a job runs over a stopped engine", async () => {
+    let finish: (v: unknown) => void = () => {};
+    client.createDbSnapshot.mockResolvedValue("j1");
+    client.pollJobToEnd.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const w = await mountCard();
+    await menu(w, "app", "snapshots");
+    await w.get('[data-testid="snapshots-take"]').trigger("click");
+    await flushPromises();
+    await w.setProps({ service: postgres({ state: "stopped" }), names: null });
+    await flushPromises();
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(true);
+    await w.get('[data-testid="snapshots-cancel"]').trigger("click");
+    await flushPromises();
+    expect(client.jobCancel).toHaveBeenCalledWith("j1");
+
+    finish(job("cancelled"));
+    await flushPromises();
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(false);
+  });
+
+  it("closes the snapshots dialog and drops the counts when the service changes", async () => {
+    const w = await mountCard();
+    await openMenu(w, "app");
+    expect(snapshotCount(w, "app").exists()).toBe(true);
+    await menu(w, "app", "snapshots");
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(true);
+    await w.setProps({ service: postgres({ service: "mysql", display_name: "MySQL" }) });
+    await flushPromises();
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(false);
+    expect(snapshotCount(w, "app").exists()).toBe(false);
+  });
+
+  it("keeps the snapshots dialog on its own service while a job runs across a switch", async () => {
+    let finish: (v: unknown) => void = () => {};
+    client.createDbSnapshot.mockResolvedValue("j1");
+    client.pollJobToEnd.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const w = await mountCard();
+    await menu(w, "app", "snapshots");
+    await w.get('[data-testid="snapshots-take"]').trigger("click");
+    await flushPromises();
+    expect(client.createDbSnapshot).toHaveBeenCalledWith("postgres", "app", undefined);
+
+    await w.setProps({ service: postgres({ service: "mysql", display_name: "MySQL" }) });
+    await flushPromises();
+    expect(w.findComponent(DatabaseSnapshotsDialog).props("service")).toBe("postgres");
+    await w.get('[data-testid="snapshots-cancel"]').trigger("click");
+    await flushPromises();
+    expect(client.jobCancel).toHaveBeenCalledWith("j1");
+
+    finish(job("cancelled"));
+    await flushPromises();
+    expect(w.find('[data-testid="snapshots-dialog"]').exists()).toBe(false);
+    expect(client.listDbSnapshots).not.toHaveBeenCalledWith("mysql", "app");
+  });
+
+  it("drops a pending restore confirm when the service changes", async () => {
+    client.pickOpenFile.mockResolvedValue("/tmp/notes.sql");
+    const w = await mountCard();
+    await menu(w, "notes", "restore");
+    expect(w.find('[data-testid="confirm-restore"]').exists()).toBe(true);
+    await w.setProps({ service: postgres({ service: "mysql", display_name: "MySQL" }) });
+    await flushPromises();
+    expect(w.find('[data-testid="confirm-restore"]').exists()).toBe(false);
+    expect(client.restoreDatabase).not.toHaveBeenCalled();
+  });
+
+  it("locks the open snapshots dialog while a row action is busy", async () => {
     const w = await mountCard();
     await menu(w, "app", "snapshots");
     await flushPromises();
-    const take = () => w.get('[data-db="app"] [data-testid="snapshots-take"]');
+    const take = () => w.get('[data-testid="snapshots-take"]');
     expect(take().attributes("disabled")).toBeUndefined();
 
     let finish: () => void = () => {};
@@ -414,7 +602,7 @@ describe("ServiceDatabasesCard", () => {
           finish = resolve;
         }),
     );
-    const runJob = w.findComponent(DatabaseSnapshotsPanel).props("runJob") as (
+    const runJob = w.findComponent(DatabaseSnapshotsDialog).props("runJob") as (
       start: () => Promise<string>,
     ) => Promise<DbJobResult>;
     const start = vi.fn(async () => "j9");

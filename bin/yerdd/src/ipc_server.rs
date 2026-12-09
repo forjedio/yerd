@@ -139,8 +139,14 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
             )
             .await
         }
-        Request::RestoreDbSnapshot { service, name, id } => {
-            crate::db_admin::restore_snapshot(&service, &name, &id, state.clone()).await
+        Request::RestoreDbSnapshot {
+            service,
+            name,
+            id,
+            skip_snapshot,
+        } => {
+            crate::db_admin::restore_snapshot(&service, &name, &id, skip_snapshot, state.clone())
+                .await
         }
         Request::ImportDatabase {
             service,
@@ -521,7 +527,8 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             name,
             path,
             replace,
-        } => crate::db_admin::restore(&service, &name, &path, replace, state).await,
+            skip_snapshot,
+        } => crate::db_admin::restore(&service, &name, &path, replace, skip_snapshot, state).await,
         Request::ListDbSnapshots { service, name } => {
             crate::db_admin::list_snapshots(&service, &name, state).await
         }
@@ -9030,7 +9037,8 @@ Subject: Captured\r\n\r\nhi\r\n";
             Request::RestoreDbSnapshot {
                 service: "redis".into(),
                 name: "app".into(),
-                id: "20261209T143005Z".into(),
+                id: "20261209T143005000Z".into(),
+                skip_snapshot: false,
             },
             Request::ImportDatabase {
                 service: "redis".into(),
@@ -9044,7 +9052,7 @@ Subject: Captured\r\n\r\nhi\r\n";
             Request::DeleteDbSnapshot {
                 service: "redis".into(),
                 name: "app".into(),
-                id: "20261209T143005Z".into(),
+                id: "20261209T143005000Z".into(),
             },
         ] {
             match respond(req, &state).await {

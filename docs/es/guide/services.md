@@ -104,16 +104,18 @@ buckets. Al seleccionar uno se abre su inspector:
   bajo la base de datos de la que proceden. El menú `···` de cada fila ofrece **Copia de seguridad en
   archivo…**, **Restaurar desde archivo…**, **Instantáneas…**, **Usar para conectar** y
   **Eliminar base de datos**; la eliminación y la restauración se confirman en la propia fila.
-  Restaurar elimina y vuelve a crear la base de datos antes de reproducir el archivo.
+  Restaurar guarda una instantánea del estado actual de la base de datos y después la
+  elimina y la vuelve a crear antes de reproducir el archivo.
   **Importar** elige un archivo `.sql` o `.sql.gz` y pregunta en qué base de datos cargarlo,
-  y la crea si no existe. **Instantáneas…** abre un panel bajo la fila para crear una
+  y la crea si no existe. **Instantáneas…** (con el número de instantáneas de la base de
+  datos) abre un diálogo para crear una
   instantánea (con nombre opcional), restaurar o eliminar una y fijar cuántas instantáneas
   sin nombre se conservan. Las importaciones y las instantáneas muestran su progreso con un
   botón **Cancelar**, y las demás acciones de base de datos esperan a que terminen.
 
   <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Instantáneas…, Usar para conectar y Eliminar base de datos" />
 
-  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="El panel Instantáneas de crm: un campo de nombre con Crear instantánea, una lista de instantáneas con y sin nombre con su fecha, su tamaño y botones para restaurar y eliminar, y el número de instantáneas sin nombre que se conservan" />
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="El diálogo Instantáneas de crm: un campo de nombre con Crear instantánea, una lista de instantáneas con y sin nombre con su fecha, su tamaño y botones para restaurar y eliminar, y el número de instantáneas sin nombre que se conservan" />
 
 - **Conectar una app Laravel**: el bloque `.env` listo para usar del motor, con un
   selector de base de datos que rellena `DB_DATABASE` en los motores SQL, y **Copiar para
@@ -172,7 +174,7 @@ motor debe estar en ejecución.
 yerd db create mysql my_app
 yerd db list mysql
 yerd db backup mysql my_app ./my_app.sql.gz   # gzip dump (plain SQL without .gz)
-yerd db restore mysql my_app ./my_app.sql.gz  # drop, recreate, replay (asks first)
+yerd db restore mysql my_app ./my_app.sql.gz  # snapshot, drop, recreate, replay (asks first)
 yerd db import mysql other ./dump.sql         # create if missing, never drops
 yerd db snapshot create mysql my_app before-upgrade
 yerd db snapshot list mysql my_app
@@ -184,13 +186,16 @@ guiones bajos; deben empezar por una letra o `_`; como máximo 63 caracteres) pa
 SQL generado sea inmune a inyecciones. Las bases de datos internas del motor están protegidas y
 no se pueden eliminar. `backup` escribe en un archivo temporal y lo renombra de forma atómica, así que un
 volcado fallido nunca machaca uno existente. `restore` sustituye la base de datos, así que
-pide confirmación antes (pasa `--yes` en scripts). `import` nunca elimina la base de datos,
+pide confirmación antes (pasa `--yes` en scripts) y guarda el estado actual como una
+instantánea sin nombre antes de eliminar nada (`--no-snapshot` la omite). `import` nunca
+elimina la base de datos,
 pero las sentencias `DROP` o `CREATE` del archivo se ejecutan igualmente. Las instantáneas
 son volcados gzip guardados en `<data>/snapshots/<service>/<database>/` (un nombre con
 caracteres distintos de minúsculas, dígitos y `_` se guarda codificado en hexadecimal como
 `x-<hex>`, o como `h-<sha256>` si fuera demasiado largo); se conservan las 10 instantáneas
-sin nombre más recientes de cada base de datos (configurable) y las que tienen nombre nunca
-se eliminan. Consulta la [referencia de la CLI de bases de
+sin nombre más recientes de cada base de datos (configurable, y la instantánea de
+seguridad de una restauración cuenta para ese número), las que tienen nombre nunca se
+eliminan y una restauración nunca elimina la instantánea desde la que restaura. Consulta la [referencia de la CLI de bases de
 datos](../reference/cli/db) para más detalles.
 
 ## Almacenamiento S3 (versitygw) {#s3-storage-versitygw}

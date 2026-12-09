@@ -229,8 +229,8 @@ pub async fn run(cli: Cli) -> ExitCode {
         }
     };
 
-    if let Some(db) = map::restore_confirmation(&cli.command) {
-        if let Err(code) = confirm_restore(db, false) {
+    if let Some((db, snapshot)) = map::restore_confirmation(&cli.command) {
+        if let Err(code) = confirm_restore(db, snapshot, false) {
             return code;
         }
     }
@@ -357,19 +357,20 @@ async fn run_db_job(command: &Command, json: bool, noun: &str) -> ExitCode {
         Ok(r) => r,
         Err(e) => return init_cmd::fail(json, &[], &e.user_message(), 2),
     };
-    if let Some(db) = map::restore_confirmation(command) {
-        if let Err(code) = confirm_restore(db, json) {
+    if let Some((db, snapshot)) = map::restore_confirmation(command) {
+        if let Err(code) = confirm_restore(db, snapshot, json) {
             return code;
         }
     }
     init_cmd::follow(req, json, noun).await
 }
 
-/// Ask before a restore replaces `db`. Without a terminal the restore is refused
+/// Ask before a restore replaces `db`, saying whether a safety `snapshot` of its
+/// current state is saved first. Without a terminal the restore is refused
 /// (exit 2) with a hint to pass `--yes`, also as a job failure object on stdout
 /// when `json_failure` is set (the job commands); a declined prompt exits 1. The
 /// prompt goes to stderr so `--json` output stays clean.
-fn confirm_restore(db: &str, json_failure: bool) -> Result<(), ExitCode> {
+fn confirm_restore(db: &str, snapshot: bool, json_failure: bool) -> Result<(), ExitCode> {
     use std::io::{IsTerminal, Write};
     if !std::io::stdin().is_terminal() {
         return Err(init_cmd::fail(
@@ -379,10 +380,13 @@ fn confirm_restore(db: &str, json_failure: bool) -> Result<(), ExitCode> {
             2,
         ));
     }
-    eprint!(
-        "{} ",
-        crate::t!("cli-lib-db-restore-confirm", name = format!("{db:?}"))
-    );
+    let name = format!("{db:?}");
+    let prompt = if snapshot {
+        crate::t!("cli-lib-db-restore-confirm", name = name)
+    } else {
+        crate::t!("cli-lib-db-restore-confirm-no-snapshot", name = name)
+    };
+    eprint!("{prompt} ");
     let _ = std::io::stderr().flush();
     let mut line = String::new();
     if std::io::stdin().read_line(&mut line).is_ok()
@@ -1242,11 +1246,13 @@ fn absolutise_db_paths(req: yerd_ipc::Request) -> Result<yerd_ipc::Request, Clie
             name,
             path,
             replace,
+            skip_snapshot,
         } => Ok(Request::RestoreDatabase {
             service,
             name,
             path: absolute_source(&path)?,
             replace,
+            skip_snapshot,
         }),
         Request::ImportDatabase {
             service,
@@ -1667,6 +1673,7 @@ mod tests {
             name: "app".into(),
             path: file.clone(),
             replace: true,
+            skip_snapshot: true,
         };
         let out = absolutise_db_paths(req).unwrap();
         let Request::RestoreDatabase {
@@ -1674,6 +1681,7 @@ mod tests {
             service,
             name,
             replace,
+            skip_snapshot,
         } = out
         else {
             panic!("expected RestoreDatabase");
@@ -1681,6 +1689,7 @@ mod tests {
         assert_eq!(service, "mysql");
         assert_eq!(name, "app");
         assert!(replace);
+        assert!(skip_snapshot);
         assert_eq!(path, file);
     }
 
@@ -1698,6 +1707,7 @@ mod tests {
                 name: "app".into(),
                 path: link.clone(),
                 replace: true,
+                skip_snapshot: false,
             },
             Request::ImportDatabase {
                 service: "mysql".into(),
@@ -1724,6 +1734,7 @@ mod tests {
                 name: "app".into(),
                 path: tmp.path().to_path_buf(),
                 replace: true,
+                skip_snapshot: false,
             },
             Request::ImportDatabase {
                 service: "mysql".into(),
@@ -1744,6 +1755,7 @@ mod tests {
             name: "app".into(),
             path: PathBuf::from("/no/such/backup-file-xyz.sql"),
             replace: true,
+            skip_snapshot: false,
         };
         let err = absolutise_db_paths(req).unwrap_err();
         assert!(matches!(err, ClientError::Usage(_)), "got: {err:?}");

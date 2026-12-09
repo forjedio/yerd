@@ -2094,6 +2094,7 @@ fn request_restore_database_byte_shape() {
         name: "app".into(),
         path: PathBuf::from("/srv/app.sql"),
         replace: false,
+        skip_snapshot: false,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
@@ -2110,6 +2111,7 @@ fn request_restore_database_replace_byte_shape() {
         name: "app".into(),
         path: PathBuf::from("/srv/app.sql"),
         replace: true,
+        skip_snapshot: false,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
@@ -2132,6 +2134,42 @@ fn request_restore_database_without_replace_decodes_as_false() {
             name: "app".into(),
             path: PathBuf::from("/srv/app.sql"),
             replace: false,
+            skip_snapshot: false,
+        }
+    );
+}
+
+#[test]
+fn request_restore_database_skip_snapshot_byte_shape() {
+    let r = Request::RestoreDatabase {
+        service: "mysql".into(),
+        name: "app".into(),
+        path: PathBuf::from("/srv/app.sql"),
+        replace: true,
+        skip_snapshot: true,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"restore_database","service":"mysql","name":"app","path":"/srv/app.sql","replace":true,"skip_snapshot":true}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_database_without_skip_snapshot_decodes_as_false() {
+    let decoded: Request = serde_json::from_str(
+        r#"{"type":"restore_database","service":"mysql","name":"app","path":"/srv/app.sql","replace":true}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        decoded,
+        Request::RestoreDatabase {
+            service: "mysql".into(),
+            name: "app".into(),
+            path: PathBuf::from("/srv/app.sql"),
+            replace: true,
+            skip_snapshot: false,
         }
     );
 }
@@ -2183,6 +2221,7 @@ fn request_restore_db_snapshot_byte_shape() {
         service: "mysql".into(),
         name: "app".into(),
         id: "20261209T143005Z".into(),
+        skip_snapshot: false,
     };
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
@@ -2190,6 +2229,39 @@ fn request_restore_db_snapshot_byte_shape() {
         r#"{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005Z"}"#
     );
     assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_db_snapshot_skip_snapshot_byte_shape() {
+    let r = Request::RestoreDbSnapshot {
+        service: "mysql".into(),
+        name: "app".into(),
+        id: "20261209T143005123Z".into(),
+        skip_snapshot: true,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005123Z","skip_snapshot":true}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_restore_db_snapshot_without_skip_snapshot_decodes_as_false() {
+    let decoded: Request = serde_json::from_str(
+        r#"{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005123Z"}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        decoded,
+        Request::RestoreDbSnapshot {
+            service: "mysql".into(),
+            name: "app".into(),
+            id: "20261209T143005123Z".into(),
+            skip_snapshot: false,
+        }
+    );
 }
 
 #[test]

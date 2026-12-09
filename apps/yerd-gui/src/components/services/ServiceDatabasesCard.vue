@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Camera, Download, Ellipsis, FileUp, Plug, Plus, Search, Trash2, Upload } from "lucide-vue-next";
 
-import DatabaseSnapshotsPanel from "@/components/services/DatabaseSnapshotsPanel.vue";
+import DatabaseSnapshotsDialog from "@/components/services/DatabaseSnapshotsDialog.vue";
 import { type DbJobResult, jobWarnings, warningDetail, withWarnings } from "@/components/services/dbJob";
 import { CONFIRM_BTN, FIELD, ROW } from "@/components/services/styles";
 import { CARD } from "@/components/ui/styles";
@@ -25,6 +25,7 @@ import {
   importDatabase,
   IpcError,
   jobCancel,
+  listDbSnapshots,
   pickOpenFile,
   pickSaveFile,
   pollJobToEnd,
@@ -44,16 +45,24 @@ import { cn } from "@/lib/utils";
 /**
  * The inspector's Databases card for a SQL engine: create, filter, fold
  * Laravel's parallel-testing copies under the database they came from, and a
- * row menu to back up, restore, open its snapshots, use in Connect or delete,
- * plus an Import action in the header. Delete and restore confirm in place, in
+ * row menu to back up, restore, open its Snapshots dialog (with the database's
+ * snapshot count, fetched when the menu opens), use in Connect or delete, plus
+ * an Import action in the header. Delete and restore confirm in place, in
  * the row itself. The view owns the list (so the list row's count, the Connect
  * picker and this card agree); this card runs the mutations and emits
  * `changed` for the view to re-list.
  *
  * Snapshot and import jobs share one job state owned here: while one runs, the
- * row actions, header buttons and list filters are disabled (so the running
- * job's row and its Cancel button can't be filtered away), and its latest
- * progress line shows with a Cancel button.
+ * row actions and header buttons are disabled, and its latest progress line
+ * shows with a Cancel button. A finished job re-lists the databases, so the
+ * list filters are locked meanwhile to keep the list fixed until then.
+ *
+ * The Snapshots dialog stays bound to the service it was opened for. It closes
+ * when the inspector switches service or the engine stops, but only once no job
+ * runs, so a running job's progress and Cancel stay reachable. Pending
+ * confirm, create and import input is dropped on a switch; during a job it is
+ * hidden instead and dropped when the job ends, except a running import's row,
+ * which stays visible with its Cancel.
  *
  * `layerOpen` is true while a row menu is open, so the drawer leaves Escape to
  * it; the inline inputs and confirm rows stop Escape themselves.
@@ -86,7 +95,18 @@ const busy = ref(false);
 const menuOpen = ref<Record<string, boolean>>({});
 const cancelButton = ref<HTMLButtonElement | null>(null);
 const createInput = ref<HTMLInputElement | null>(null);
-const snapshotsFor = ref<string | null>(null);
+/** The database whose Snapshots dialog is open, with the service it was opened
+ *  for, so a running job and its reloads keep targeting that engine. */
+const snapshotsFor = ref<{ service: string; db: string } | null>(null);
+/** The service the card's pending inputs (confirm, create, import, dialog)
+ *  belong to; they are reset once the inspector has switched service and no
+ *  job runs. */
+const stateService = ref(props.service.service);
+/** Whether the pending inputs belong to the service on show; while a job runs
+ *  across a switch they are hidden, apart from a running import's row. */
+const ownState = computed(() => stateService.value === props.service.service);
+const snapshotCounts = ref<Record<string, number>>({});
+const countSeq: Record<string, number> = {};
 const importing = ref<{ path: string } | null>(null);
 const importName = ref("");
 const importInput = ref<HTMLInputElement | null>(null);
@@ -94,6 +114,7 @@ const importRunning = ref(false);
 const jobRunning = ref(false);
 const jobDetail = ref("");
 const jobId = ref<string | null>(null);
+const cancelRequested = ref(false);
 
 const running = computed(() => props.service.state === "running");
 const all = computed(() => props.names ?? []);
@@ -227,6 +248,7 @@ async function doRestoreDb(): Promise<void> {
     toast.error(t("services.databases.restoreFailed"), (e as IpcError).message);
   } finally {
     busy.value = false;
+    forgetCount(pending.name);
   }
 }
 
@@ -244,7 +266,8 @@ function cancelConfirm(): void {
 
 /**
  * Start a job and poll it to the end, keeping its latest log line in
- * `jobDetail` and collecting its `warning:` lines. Resolves with the terminal
+ * `jobDetail` and collecting its `warning:` lines; a Cancel pressed before the
+ * job id arrives is sent once it does. Resolves with the terminal
  * state and those warnings; a failed job throws an `IpcError` carrying the
  * daemon's message followed by the warnings. While a job already runs it starts
  * nothing and resolves `"running"`, which callers treat as a no-op.
@@ -253,10 +276,12 @@ async function runJob(start: () => Promise<string>): Promise<DbJobResult> {
   if (jobRunning.value) return { state: "running", warnings: [] };
   jobRunning.value = true;
   jobDetail.value = "";
+  cancelRequested.value = false;
   const warnings: string[] = [];
   try {
     const id = await start();
     jobId.value = id;
+    if (cancelRequested.value) await cancelJob();
     const final = await pollJobToEnd(
       id,
       (lines) => {
@@ -276,12 +301,18 @@ async function runJob(start: () => Promise<string>): Promise<DbJobResult> {
     jobRunning.value = false;
     jobDetail.value = "";
     jobId.value = null;
+    cancelRequested.value = false;
   }
 }
 
+/** Cancel the running job. A cancel pressed while the job is still starting is
+ *  remembered and sent as soon as its id arrives. */
 async function cancelJob(): Promise<void> {
   const id = jobId.value;
-  if (!id) return;
+  if (!id) {
+    if (jobRunning.value) cancelRequested.value = true;
+    return;
+  }
   try {
     await jobCancel(id);
   } catch (e) {
@@ -291,8 +322,68 @@ async function cancelJob(): Promise<void> {
 
 function openSnapshots(name: string): void {
   later(() => {
-    snapshotsFor.value = name;
+    snapshotsFor.value = { service: props.service.service, db: name };
   });
+}
+
+function forgetCount(name: string): void {
+  countSeq[name] = (countSeq[name] ?? 0) + 1;
+  const { [name]: _gone, ...rest } = snapshotCounts.value;
+  snapshotCounts.value = rest;
+}
+
+function setCount(name: string, count: number): void {
+  countSeq[name] = (countSeq[name] ?? 0) + 1;
+  snapshotCounts.value = { ...snapshotCounts.value, [name]: count };
+}
+
+/** Fetch `name`'s snapshot count for its row menu. Nothing shows while it loads
+ *  or when it fails, and a reply older than a newer fetch or update is dropped. */
+async function loadCount(name: string): Promise<void> {
+  forgetCount(name);
+  const seq = countSeq[name];
+  try {
+    const r = await listDbSnapshots(props.service.service, name);
+    if (countSeq[name] === seq) setCount(name, r.snapshots.length);
+  } catch {
+    if (countSeq[name] === seq) forgetCount(name);
+  }
+}
+
+function onMenuOpen(name: string, open: boolean): void {
+  if (open) void loadCount(name);
+}
+
+/** Drop the pending inputs of a service the inspector has switched away from:
+ *  the Snapshots dialog, a restore or drop confirm, the create and import rows. */
+function resetForService(): void {
+  stateService.value = props.service.service;
+  snapshotsFor.value = null;
+  confirm.value = null;
+  creating.value = false;
+  newName.value = "";
+  importing.value = null;
+  importName.value = "";
+}
+
+watch(
+  () => props.service.service,
+  () => {
+    for (const name of Object.keys(countSeq)) countSeq[name] = (countSeq[name] ?? 0) + 1;
+    snapshotCounts.value = {};
+    if (!jobRunning.value) resetForService();
+  },
+);
+
+watch([running, jobRunning], ([isRunning, hasJob]) => {
+  if (hasJob) return;
+  if (stateService.value !== props.service.service) resetForService();
+  else if (!isRunning) snapshotsFor.value = null;
+});
+
+function onSnapshotsLoaded(count: number): void {
+  const open = snapshotsFor.value;
+  if (open && open.service === props.service.service) setCount(open.db, count);
 }
 
 async function startImport(): Promise<void> {
@@ -366,7 +457,7 @@ async function doImport(): Promise<void> {
       </button>
     </header>
 
-    <div v-if="creating" class="px-4 pb-3" @keydown.esc.stop="cancelCreate">
+    <div v-if="creating && ownState" class="px-4 pb-3" @keydown.esc.stop="cancelCreate">
       <div class="flex gap-2">
         <input
           ref="createInput"
@@ -388,7 +479,7 @@ async function doImport(): Promise<void> {
       <p v-if="nameInvalid" class="mt-1.5 text-xs text-destructive">{{ dbNameHint() }}</p>
     </div>
 
-    <div v-if="importing && running" class="px-4 pb-3" data-testid="import-row" @keydown.esc.stop="cancelImport">
+    <div v-if="importing && (importRunning || (running && ownState))" class="px-4 pb-3" data-testid="import-row" @keydown.esc.stop="cancelImport">
       <p class="mb-1.5 truncate text-xs text-muted-foreground" :title="importing.path">
         <i18n-t scope="global" keypath="services.databases.import.from" tag="span">
           <template #file><span class="font-mono">{{ fileName(importing.path) }}</span></template>
@@ -475,7 +566,7 @@ async function doImport(): Promise<void> {
       <ul v-else class="max-h-[470px] overflow-y-auto border-t py-1" data-testid="databases-list">
         <li v-for="row in grouped.rows" :key="row.name" :data-db="row.name">
           <div
-            v-if="confirm?.name === row.name && confirm.kind === 'drop'"
+            v-if="ownState && confirm?.name === row.name && confirm.kind === 'drop'"
             class="mx-1.5 flex min-h-12 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-1.5"
             data-testid="confirm-drop"
             @keydown.esc.stop="cancelConfirm"
@@ -503,7 +594,7 @@ async function doImport(): Promise<void> {
             </button>
           </div>
           <div
-            v-else-if="confirm?.name === row.name && confirm.kind === 'restore'"
+            v-else-if="ownState && confirm?.name === row.name && confirm.kind === 'restore'"
             class="mx-1.5 flex min-h-12 items-center gap-2 rounded-md border border-warning/40 bg-warning/15 px-3 py-1.5"
             data-testid="confirm-restore"
             @keydown.esc.stop="cancelConfirm"
@@ -543,7 +634,11 @@ async function doImport(): Promise<void> {
             >
               {{ $t("services.databases.copiesBadge", { count: row.copies }) }}
             </span>
-            <DropdownMenu v-model:open="menuOpen[row.name]" @vue:before-unmount="forgetMenu(row.name)">
+            <DropdownMenu
+              v-model:open="menuOpen[row.name]"
+              @update:open="(open: boolean) => onMenuOpen(row.name, open)"
+              @vue:before-unmount="forgetMenu(row.name)"
+            >
               <DropdownMenuTrigger as-child>
                 <button
                   type="button"
@@ -562,6 +657,13 @@ async function doImport(): Promise<void> {
                 </DropdownMenuItem>
                 <DropdownMenuItem :disabled="locked" data-action="snapshots" @select="openSnapshots(row.name)">
                   <Camera class="size-4" /> {{ $t("services.databases.snapshots.open") }}
+                  <span
+                    v-if="snapshotCounts[row.name] !== undefined"
+                    class="ml-auto font-mono text-[11px] text-faint"
+                    data-testid="snapshot-count"
+                  >
+                    {{ snapshotCounts[row.name] }}
+                  </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   :disabled="busy"
@@ -582,18 +684,6 @@ async function doImport(): Promise<void> {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          <DatabaseSnapshotsPanel
-            v-if="snapshotsFor === row.name"
-            :service="service.service"
-            :db="row.name"
-            :job-running="jobRunning"
-            :locked="locked"
-            :job-detail="jobDetail"
-            :run-job="runJob"
-            @close="snapshotsFor = null"
-            @changed="emit('changed')"
-            @cancel="cancelJob"
-          />
         </li>
       </ul>
 
@@ -605,5 +695,19 @@ async function doImport(): Promise<void> {
         {{ footer }}
       </footer>
     </template>
+
+    <DatabaseSnapshotsDialog
+      v-if="snapshotsFor !== null"
+      :service="snapshotsFor.service"
+      :db="snapshotsFor.db"
+      :job-running="jobRunning"
+      :locked="locked"
+      :job-detail="jobDetail"
+      :run-job="runJob"
+      @update:open="(open: boolean) => !open && (snapshotsFor = null)"
+      @loaded="onSnapshotsLoaded"
+      @changed="emit('changed')"
+      @cancel="cancelJob"
+    />
   </section>
 </template>

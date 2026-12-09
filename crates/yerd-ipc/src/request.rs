@@ -524,6 +524,11 @@ pub enum Request {
         /// clients) means `false`, the original replay-into-existing behaviour.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         replace: bool,
+        /// With `replace`, skip the unnamed safety snapshot of the database's
+        /// current state that is otherwise taken before it is dropped. Additive:
+        /// absent means `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skip_snapshot: bool,
     },
     /// Start a gzip snapshot of a database as a job. Additive. Replies
     /// [`crate::Response::JobStarted`]; after a successful snapshot, unnamed
@@ -546,8 +551,9 @@ pub enum Request {
         /// The database whose snapshots to list.
         name: String,
     },
-    /// Restore a snapshot as a job: drop and recreate the database, then replay.
-    /// Additive. Replies [`crate::Response::JobStarted`].
+    /// Restore a snapshot as a job: take an unnamed safety snapshot of the
+    /// database's current state when it exists, then drop and recreate it and
+    /// replay. Additive. Replies [`crate::Response::JobStarted`].
     RestoreDbSnapshot {
         /// Service id (must be a SQL engine).
         service: String,
@@ -555,6 +561,9 @@ pub enum Request {
         name: String,
         /// The snapshot id from [`crate::Response::DbSnapshots`].
         id: String,
+        /// Skip the safety snapshot. Additive: absent means `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skip_snapshot: bool,
     },
     /// Delete one snapshot. Additive. Replies [`crate::Response::Ok`].
     DeleteDbSnapshot {
@@ -1778,6 +1787,7 @@ mod variant_name_pinning {
             name: "app".into(),
             path: PathBuf::from("/x/app.sql"),
             replace: false,
+            skip_snapshot: false,
         });
         pin(Request::CreateDbSnapshot {
             service: "mysql".into(),
@@ -1791,12 +1801,13 @@ mod variant_name_pinning {
         pin(Request::RestoreDbSnapshot {
             service: "mysql".into(),
             name: "app".into(),
-            id: "20261209T143005Z".into(),
+            id: "20261209T143005000Z".into(),
+            skip_snapshot: false,
         });
         pin(Request::DeleteDbSnapshot {
             service: "mysql".into(),
             name: "app".into(),
-            id: "20261209T143005Z".into(),
+            id: "20261209T143005000Z".into(),
         });
         pin(Request::ImportDatabase {
             service: "mysql".into(),

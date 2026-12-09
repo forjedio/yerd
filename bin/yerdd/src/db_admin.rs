@@ -153,13 +153,17 @@ pub async fn backup(service_id: &str, name: &str, path: &Path, state: &DaemonSta
 /// database with no drop or create. The file, gunzipped when it ends in `.gz`, is
 /// streamed into the restore client's stdin (the source path never reaches its
 /// argv). The file's format and content are checked first, so a misnamed or
-/// non-SQL file is refused before anything is dropped. A failure after the
-/// database was touched carries the partial-restore warning.
+/// non-SQL file is refused before anything is dropped. With `replace`, an existing
+/// database's current state is first saved as an unnamed snapshot unless
+/// `skip_snapshot`; if that fails nothing is dropped. A source that is one of the
+/// database's own snapshots is protected from that snapshot's prune. A failure
+/// after the database was touched carries the partial-restore warning.
 pub async fn restore(
     service_id: &str,
     name: &str,
     path: &Path,
     replace: bool,
+    skip_snapshot: bool,
     state: &DaemonState,
 ) -> Response {
     let ctx = match prepare(service_id, state).await {
@@ -181,7 +185,13 @@ pub async fn restore(
     } else {
         ReplayMode::IntoExisting
     };
-    match replay(&ctx, name, path, mode, None).await {
+    let safety = if replace && !skip_snapshot {
+        let source_id = snapshot_source_id(&state.dirs.data, &ctx.service_id, name, path).await;
+        Some(SafetyPlan::new(state, source_id).await)
+    } else {
+        None
+    };
+    match replay(&ctx, name, path, mode, safety.as_ref(), None).await {
         Ok(()) => Response::Ok,
         Err(e) if e.touched => with_partial_warning(ctx.lang, name, e.response),
         Err(e) => e.response,
@@ -223,7 +233,7 @@ pub async fn create_snapshot(
         Ok(g) => g,
         Err(r) => return r,
     };
-    let id = snapshot::snapshot_id(unix_now(), snapshot_name);
+    let id = snapshot::snapshot_id(unix_now_ms(), snapshot_name);
     if let Err(e) = prepare_snapshot_dirs(&state.dirs.data, &ctx.service_id, name) {
         return internal(tr!(
             lang,
@@ -299,7 +309,7 @@ async fn commit_snapshot(
     ));
     job.phase("Pruning").await;
     let keep = snapshot_keep(&job.state).await;
-    match prune_dir(dir, keep, Some(id)).await {
+    match prune_dir(dir, keep, &[id]).await {
         Ok(count) => job.log(tr!(lang, "daemon-db-snapshot-pruned", count = count)),
         Err(e) => job.log(format!(
             "warning: {}",
@@ -383,12 +393,15 @@ pub async fn delete_snapshot(
     }
 }
 
-/// `db snapshot restore` - drop and recreate the database, then replay the snapshot,
-/// as a job. System databases are refused.
+/// `db snapshot restore` - save the database's current state as an unnamed
+/// snapshot (unless `skip_snapshot`, or the database is missing), then drop and
+/// recreate it and replay the snapshot, as a job. The source snapshot is never
+/// pruned by that safety snapshot. System databases are refused.
 pub async fn restore_snapshot(
     service_id: &str,
     name: &str,
     id: &str,
+    skip_snapshot: bool,
     state: Arc<DaemonState>,
 ) -> Response {
     let ctx = match prepare(service_id, &state).await {
@@ -418,7 +431,12 @@ pub async fn restore_snapshot(
         Ok(g) => g,
         Err(r) => return r,
     };
-    start_replay_job(ctx, guard, name, source, ReplayMode::Replace, state).await
+    let safety = if skip_snapshot {
+        None
+    } else {
+        Some(SafetyPlan::new(&state, Some(entry.id)).await)
+    };
+    start_replay_job(ctx, guard, name, source, ReplayMode::Replace, safety, state).await
 }
 
 /// `db import` - replay a `.sql` or `.sql.gz` file into a database as a job,
@@ -462,19 +480,21 @@ pub async fn import(
         name,
         path.to_path_buf(),
         ReplayMode::CreateIfMissing,
+        None,
         state,
     )
     .await
 }
 
 /// Run [`replay`] as a job, logging a partial-restore warning when a failure or a
-/// cancel happens after the database was dropped or created.
+/// cancel happens after the database was dropped, created or streamed into.
 async fn start_replay_job(
     ctx: DbCtx,
     guard: DbOpGuard,
     name: &str,
     source: PathBuf,
     mode: ReplayMode,
+    safety: Option<SafetyPlan>,
     state: Arc<DaemonState>,
 ) -> Response {
     let db = name.to_owned();
@@ -485,7 +505,7 @@ async fn start_replay_job(
         "Preparing",
         on_cancel,
         move |job| async move {
-            match replay(&ctx, &db, &source, mode, Some(&job)).await {
+            match replay(&ctx, &db, &source, mode, safety.as_ref(), Some(&job)).await {
                 Ok(()) => Ok(()),
                 Err(e) => {
                     if e.touched {
@@ -1015,6 +1035,24 @@ impl ReplayError {
             touched: true,
         }
     }
+
+    /// Note in the error that the state before the restore is saved as `id`.
+    fn with_saved(self, lang: Language, id: Option<&str>) -> Self {
+        let Some(id) = id else {
+            return self;
+        };
+        let response = match self.response {
+            Response::Error { code, message } => Response::Error {
+                code,
+                message: format!(
+                    "{message}\n{}",
+                    tr!(lang, "daemon-db-safety-snapshot-kept", id = id)
+                ),
+            },
+            other => other,
+        };
+        Self { response, ..self }
+    }
 }
 
 /// Replay `source` into `db`. The source's format (by extension) is checked against
@@ -1025,8 +1063,11 @@ impl ReplayError {
 /// creation allowlist, and in `Replace` mode an existing one is dropped and
 /// recreated as two separate client calls, because Postgres refuses
 /// `DROP DATABASE` inside the implicit transaction of a multi-statement `psql -c`.
-/// The job's touched flag is raised before the DROP or CREATE is sent, so a cancel
-/// warns; a failed CREATE of a database that did not exist touched nothing. The
+/// The job's touched flag is raised before the DROP or CREATE is sent and again
+/// before the dump is streamed in, so a cancel from then on warns; a failed CREATE
+/// of a database that did not exist touched nothing. With a `safety` plan, an
+/// existing database is saved as a snapshot before the DROP, and a failure there
+/// returns before anything is touched; a later failure names that snapshot. The
 /// source is then streamed (gunzipped when `.gz`) into the restore client's stdin
 /// while its stderr is drained, starting with the raw bytes already read for the
 /// content check.
@@ -1035,9 +1076,80 @@ async fn replay(
     db: &str,
     source: &Path,
     mode: ReplayMode,
+    safety: Option<&SafetyPlan>,
     job: Option<&JobCtx>,
 ) -> Result<(), ReplayError> {
     let lang = ctx.lang;
+    let (src, format, total) = open_checked_source(source, mode, lang).await?;
+
+    if let Some(job) = job {
+        job.phase("Preparing").await;
+    }
+    let exists = database_exists(ctx, db)
+        .await
+        .map_err(ReplayError::before)?;
+    if !exists && mode == ReplayMode::IntoExisting {
+        return Err(ReplayError::before(Response::Error {
+            code: ErrorCode::NotFound,
+            message: tr!(lang, "daemon-db-not-found", name = format!("{db:?}")),
+        }));
+    }
+    if !exists {
+        database::validate_db_name(db)
+            .map_err(|e| ReplayError::before(invalid_name(&e.to_string())))?;
+    }
+    let saved = match safety {
+        Some(plan) if exists && mode == ReplayMode::Replace => Some(
+            take_safety_snapshot(ctx, db, plan, job)
+                .await
+                .map_err(|r| ReplayError::before(safety_failed(lang, db, r)))?,
+        ),
+        _ => None,
+    };
+    let applied = async {
+        if exists && mode == ReplayMode::Replace {
+            mark_touched(job);
+            run_client(ctx, &database::drop_sql(ctx.engine, db))
+                .await
+                .map_err(ReplayError::after)?;
+        }
+        if !exists || mode == ReplayMode::Replace {
+            mark_touched(job);
+            run_client(ctx, &database::create_sql(ctx.engine, db))
+                .await
+                .map_err(|r| {
+                    if exists {
+                        ReplayError::after(r)
+                    } else {
+                        ReplayError::before(r)
+                    }
+                })?;
+        }
+        if let Some(job) = job {
+            job.phase(match mode {
+                ReplayMode::Replace | ReplayMode::IntoExisting => "Restoring",
+                ReplayMode::CreateIfMissing => "Importing",
+            })
+            .await;
+        }
+        mark_touched(job);
+        stream_into_client(ctx, db, src, source, format, total, job)
+            .await
+            .map_err(ReplayError::after)
+    }
+    .await;
+    applied.map_err(|e| e.with_saved(lang, saved.as_deref()))
+}
+
+/// Open `source` for [`replay`] and check it before anything is touched: its
+/// format against its first bytes, and its first decoded bytes as SQL text (not
+/// empty in `Replace` mode). Returns a reader that replays the bytes already read
+/// ahead of the rest, the format, and the file's size.
+async fn open_checked_source(
+    source: &Path,
+    mode: ReplayMode,
+    lang: Language,
+) -> Result<(impl AsyncRead + Unpin, SqlFileFormat, u64), ReplayError> {
     let open_failed = |e: std::io::Error| {
         ReplayError::before(invalid_path(tr!(
             lang,
@@ -1080,53 +1192,7 @@ async fn replay(
             path = source.display().to_string()
         ))));
     }
-    let src = std::io::Cursor::new(raw).chain(file);
-
-    if let Some(job) = job {
-        job.phase("Preparing").await;
-    }
-    let exists = database_exists(ctx, db)
-        .await
-        .map_err(ReplayError::before)?;
-    if !exists && mode == ReplayMode::IntoExisting {
-        return Err(ReplayError::before(Response::Error {
-            code: ErrorCode::NotFound,
-            message: tr!(lang, "daemon-db-not-found", name = format!("{db:?}")),
-        }));
-    }
-    if !exists {
-        database::validate_db_name(db)
-            .map_err(|e| ReplayError::before(invalid_name(&e.to_string())))?;
-    }
-    if exists && mode == ReplayMode::Replace {
-        mark_touched(job);
-        run_client(ctx, &database::drop_sql(ctx.engine, db))
-            .await
-            .map_err(ReplayError::after)?;
-    }
-    if !exists || mode == ReplayMode::Replace {
-        mark_touched(job);
-        run_client(ctx, &database::create_sql(ctx.engine, db))
-            .await
-            .map_err(|r| {
-                if exists {
-                    ReplayError::after(r)
-                } else {
-                    ReplayError::before(r)
-                }
-            })?;
-    }
-
-    if let Some(job) = job {
-        job.phase(match mode {
-            ReplayMode::Replace | ReplayMode::IntoExisting => "Restoring",
-            ReplayMode::CreateIfMissing => "Importing",
-        })
-        .await;
-    }
-    stream_into_client(ctx, db, src, source, format, total, job)
-        .await
-        .map_err(ReplayError::after)
+    Ok((std::io::Cursor::new(raw).chain(file), format, total))
 }
 
 /// Read raw bytes from `src` until `limit` decoded bytes are seen or the source
@@ -1247,22 +1313,29 @@ enum OnCancel {
     /// Delete a snapshot's part file, so no partial snapshot is left behind.
     RemovePart(PathBuf),
     /// Warn that the named database may be partially restored, when the job had
-    /// already dropped or created it.
+    /// already dropped, created or started streaming into it.
     WarnPartial(String),
 }
 
 /// A running database job's handles: its log channel, phase setter, the flag
-/// [`replay`] raises once it has touched the database, and the flag a snapshot
-/// raises once finalisation starts, after which cancel is no longer honoured.
+/// [`replay`] raises once it has touched the database, the flag a snapshot
+/// raises once finalisation starts, after which cancel is no longer honoured,
+/// and the id of a restore's safety snapshot once it is saved, so a cancel can
+/// name it.
 struct JobCtx {
     state: Arc<DaemonState>,
     id: JobId,
     tx: ProgressTx,
     touched: Arc<AtomicBool>,
     committed: Arc<AtomicBool>,
+    saved: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl JobCtx {
+    fn remember_saved(&self, id: &str) {
+        *self.saved.lock().unwrap_or_else(PoisonError::into_inner) = Some(id.to_owned());
+    }
+
     async fn phase(&self, phase: &'static str) {
         self.state.jobs.set_phase(&self.id, phase).await;
     }
@@ -1307,12 +1380,14 @@ where
         };
         let touched = Arc::new(AtomicBool::new(false));
         let committed = Arc::new(AtomicBool::new(false));
+        let saved = Arc::new(std::sync::Mutex::new(None));
         let job = JobCtx {
             state: state.clone(),
             id: id.clone(),
             tx: tx.clone(),
             touched: touched.clone(),
             committed: committed.clone(),
+            saved: saved.clone(),
         };
         let outcome = {
             let work = work(job);
@@ -1338,7 +1413,9 @@ where
                     }
                     OnCancel::WarnPartial(name) => {
                         if touched.load(Ordering::Relaxed) {
-                            let _ = tx.send(partial_warning(state.lang(), &name));
+                            let saved =
+                                saved.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                            let _ = tx.send(cancel_warning(state.lang(), &name, saved.as_deref()));
                         }
                     }
                 }
@@ -1351,6 +1428,261 @@ where
         std::mem::drop(guard);
     });
     Response::JobStarted { job_id }
+}
+
+/// How many next-millisecond ids a safety snapshot tries before giving up on a
+/// clash with an existing snapshot or part file.
+const SAFETY_ID_ATTEMPTS: u64 = 8;
+
+/// What a replacing restore needs to save the database's current state first.
+struct SafetyPlan {
+    data: PathBuf,
+    keep: usize,
+    /// The snapshot being restored, protected from the prune.
+    source_id: Option<String>,
+}
+
+impl SafetyPlan {
+    async fn new(state: &DaemonState, source_id: Option<String>) -> Self {
+        Self {
+            data: state.dirs.data.clone(),
+            keep: snapshot_keep(state).await,
+            source_id,
+        }
+    }
+}
+
+/// Removes a part file when dropped, unless disarmed: covers errors and a cancel
+/// that drops the work future mid-dump.
+struct PartGuard(Option<PathBuf>);
+
+impl PartGuard {
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for PartGuard {
+    fn drop(&mut self) {
+        if let Some(part) = self.0.take() {
+            let _ = std::fs::remove_file(part);
+        }
+    }
+}
+
+/// Save `db`'s current state as an unnamed snapshot before a replacing restore,
+/// returning its id. An id clash (same millisecond) moves to the next
+/// millisecond, a bounded number of times. The dump is fsynced before it gets
+/// its final name, and the directory after. Prunes afterwards, never the new
+/// snapshot or the restore's source; a prune failure only logs a warning.
+async fn take_safety_snapshot(
+    ctx: &DbCtx,
+    db: &str,
+    plan: &SafetyPlan,
+    job: Option<&JobCtx>,
+) -> Result<String, Response> {
+    let lang = ctx.lang;
+    dump_tool(ctx)?;
+    if let Some(job) = job {
+        job.phase("Snapshotting").await;
+    }
+    let dir = prepare_snapshot_dirs(&plan.data, &ctx.service_id, db).map_err(|e| {
+        internal(tr!(
+            lang,
+            "daemon-db-snapshot-dir-failed",
+            path = snapshot::snapshot_dir(&plan.data, &ctx.service_id, db).map_or_else(
+                |_| plan.data.display().to_string(),
+                |d| d.display().to_string()
+            ),
+            error = e.to_string()
+        ))
+    })?;
+    let (file, part, reserved) = open_safety_part(&dir, unix_now_ms(), lang).await?;
+    let mut guard = PartGuard(Some(part.clone()));
+    dump_to(ctx, db, file, &part, SqlFileFormat::Gzip, job).await?;
+    sync_file(&part).await.map_err(|e| {
+        internal(tr!(
+            lang,
+            "daemon-db-write-failed",
+            path = part.display().to_string(),
+            error = e.to_string()
+        ))
+    })?;
+    let id = link_safety_part(&dir, &part, reserved, lang).await?;
+    if let Some(job) = job {
+        job.remember_saved(&id);
+    }
+    let saved = tr!(
+        lang,
+        "daemon-db-safety-snapshot-saved",
+        name = format!("{db:?}"),
+        id = id.as_str()
+    );
+    if let Some(job) = job {
+        job.log(saved);
+    } else {
+        tracing::info!("{saved}");
+    }
+    sync_dir(&dir).await;
+    let removed = tokio::fs::remove_file(&part).await;
+    guard.disarm();
+    if let Err(e) = removed {
+        log_warning(
+            job,
+            tr!(
+                lang,
+                "daemon-db-part-cleanup-failed",
+                path = part.display().to_string(),
+                error = e.to_string()
+            ),
+        );
+    }
+    let protect: Vec<&str> = std::iter::once(id.as_str())
+        .chain(plan.source_id.as_deref())
+        .collect();
+    match prune_dir(&dir, plan.keep, &protect).await {
+        Ok(count) => {
+            if let Some(job) = job {
+                job.log(tr!(lang, "daemon-db-snapshot-pruned", count = count));
+            }
+        }
+        Err(e) => log_warning(
+            job,
+            tr!(
+                lang,
+                "daemon-db-snapshot-prune-failed",
+                error = e.to_string()
+            ),
+        ),
+    }
+    Ok(id)
+}
+
+/// Reserve a part file for a safety snapshot, moving to the next millisecond
+/// when the id's final file or part file already exists. Returns the file, its
+/// path and the reserved millisecond.
+async fn open_safety_part(
+    dir: &Path,
+    start: u64,
+    lang: Language,
+) -> Result<(tokio::fs::File, PathBuf, u64), Response> {
+    let mut last = None;
+    for ms in (0..SAFETY_ID_ATTEMPTS).map(|i| start.saturating_add(i)) {
+        let id = snapshot::snapshot_id(ms, None);
+        let final_path = dir.join(snapshot::snapshot_file_name(&id));
+        if final_path.exists() {
+            last = Some(snapshot_exists(lang, &id));
+            continue;
+        }
+        match open_part_file(&final_path, &id, lang).await {
+            Ok((file, part)) => return Ok((file, part, ms)),
+            Err(
+                r @ Response::Error {
+                    code: ErrorCode::AlreadyExists,
+                    ..
+                },
+            ) => last = Some(r),
+            Err(r) => return Err(r),
+        }
+    }
+    Err(last.unwrap_or_else(|| snapshot_exists(lang, &snapshot::snapshot_id(start, None))))
+}
+
+/// Give a dumped safety part file the final name of its `reserved` millisecond,
+/// moving forward only when that name was taken meanwhile. Returns the id used.
+async fn link_safety_part(
+    dir: &Path,
+    part: &Path,
+    reserved: u64,
+    lang: Language,
+) -> Result<String, Response> {
+    let mut last = None;
+    for ms in (0..SAFETY_ID_ATTEMPTS).map(|i| reserved.saturating_add(i)) {
+        let id = snapshot::snapshot_id(ms, None);
+        let final_path = dir.join(snapshot::snapshot_file_name(&id));
+        match finalise_part(part, &final_path).await {
+            Ok(()) => return Ok(id),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                last = Some(snapshot_exists(lang, &id));
+            }
+            Err(e) => {
+                return Err(internal(tr!(
+                    lang,
+                    "daemon-db-finalise-failed",
+                    path = final_path.display().to_string(),
+                    error = e.to_string()
+                )))
+            }
+        }
+    }
+    Err(last.unwrap_or_else(|| snapshot_exists(lang, &snapshot::snapshot_id(reserved, None))))
+}
+
+fn log_warning(job: Option<&JobCtx>, message: String) {
+    if let Some(job) = job {
+        job.log(format!("warning: {message}"));
+    } else {
+        tracing::warn!("{message}");
+    }
+}
+
+/// Flush a written file to disk. The file is reopened for writing (without
+/// truncating it), since Windows refuses to flush a read-only handle.
+async fn sync_file(path: &Path) -> std::io::Result<()> {
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .await?
+        .sync_all()
+        .await
+}
+
+/// Best-effort fsync of a directory, so a new link in it survives a crash.
+/// Directories can only be fsynced this way on Unix.
+async fn sync_dir(dir: &Path) {
+    #[cfg(unix)]
+    if let Ok(handle) = tokio::fs::File::open(dir).await {
+        let _ = handle.sync_all().await;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
+/// The id of `path` when it is one of `db`'s own snapshots (its canonical
+/// parent is the database's snapshot directory and its name parses as a
+/// snapshot), so a file restore from it protects it from the prune.
+async fn snapshot_source_id(
+    data: &Path,
+    service_id: &str,
+    db: &str,
+    path: &Path,
+) -> Option<String> {
+    let dir = snapshot::snapshot_dir(data, service_id, db).ok()?;
+    let dir = tokio::fs::canonicalize(dir).await.ok()?;
+    let source = tokio::fs::canonicalize(path).await.ok()?;
+    if source.parent()? != dir {
+        return None;
+    }
+    let entry = snapshot::parse_snapshot_file(source.file_name()?.to_str()?)?;
+    Some(entry.id)
+}
+
+/// A safety snapshot failure as the restore's error: the cause's code, with a
+/// message saying nothing was changed.
+fn safety_failed(lang: Language, db: &str, cause: Response) -> Response {
+    let code = match &cause {
+        Response::Error { code, .. } => *code,
+        _ => ErrorCode::Internal,
+    };
+    Response::Error {
+        code,
+        message: tr!(
+            lang,
+            "daemon-db-safety-snapshot-failed",
+            name = format!("{db:?}"),
+            error = error_message(cause)
+        ),
+    }
 }
 
 /// Create `<data>/snapshots` and the database's snapshot directory, both `0o700`,
@@ -1434,9 +1766,9 @@ async fn list_dir(dir: &Path) -> std::io::Result<Vec<(SnapshotEntry, u64)>> {
         .collect())
 }
 
-/// Delete the unnamed snapshots in `dir` beyond the `keep` newest, never
+/// Delete the unnamed snapshots in `dir` beyond the `keep` newest, never one in
 /// `protect`, returning how many were removed. A file already gone is not an error.
-async fn prune_dir(dir: &Path, keep: usize, protect: Option<&str>) -> std::io::Result<usize> {
+async fn prune_dir(dir: &Path, keep: usize, protect: &[&str]) -> std::io::Result<usize> {
     let entries: Vec<SnapshotEntry> = list_dir(dir).await?.into_iter().map(|(e, _)| e).collect();
     let mut removed = 0;
     for id in snapshot::prune_victims(&entries, keep, protect) {
@@ -1477,10 +1809,10 @@ async fn snapshot_keep(state: &DaemonState) -> usize {
     usize::try_from(keep).unwrap_or(usize::MAX)
 }
 
-fn unix_now() -> u64 {
+fn unix_now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// A snapshot name, id or path error, translated. `db` names the database for
@@ -1544,6 +1876,18 @@ fn refuse_restore_system(lang: Language, name: &str) -> Response {
         "daemon-db-refuse-restore-system",
         name = format!("{name:?}")
     ))
+}
+
+/// The partial-restore warning a cancelled restore logs, naming any safety snapshot saved.
+fn cancel_warning(lang: Language, name: &str, saved: Option<&str>) -> String {
+    let warning = partial_warning(lang, name);
+    match saved {
+        Some(id) => format!(
+            "{warning}; {}",
+            tr!(lang, "daemon-db-safety-snapshot-kept", id = id)
+        ),
+        None => warning,
+    }
 }
 
 /// The job-log warning for a database a failed or cancelled job may have left
@@ -1721,7 +2065,7 @@ mod tests {
             ErrorCode::NotFound
         );
         assert_eq!(
-            err_parts(restore("mysql", "blog", p, true, &state).await).0,
+            err_parts(restore("mysql", "blog", p, true, false, &state).await).0,
             ErrorCode::NotFound
         );
     }
@@ -1736,7 +2080,11 @@ mod tests {
             ErrorCode::NotFound
         );
         assert_eq!(
-            err_parts(restore_snapshot("mysql", "blog", "20261209T143005Z", state.clone()).await).0,
+            err_parts(
+                restore_snapshot("mysql", "blog", "20261209T143005000Z", false, state.clone())
+                    .await
+            )
+            .0,
             ErrorCode::NotFound
         );
         assert_eq!(
@@ -1748,7 +2096,7 @@ mod tests {
             ErrorCode::NotFound
         );
         assert_eq!(
-            err_parts(delete_snapshot("mysql", "blog", "20261209T143005Z", &state).await).0,
+            err_parts(delete_snapshot("mysql", "blog", "20261209T143005000Z", &state).await).0,
             ErrorCode::NotFound
         );
         assert_eq!(
@@ -1885,7 +2233,10 @@ mod tests {
         std::fs::write(&fake_gzip, b"SELECT 1;").unwrap();
         for source in [&misnamed_gzip, &fake_gzip] {
             for mode in [ReplayMode::Replace, ReplayMode::CreateIfMissing] {
-                let err = replay(&ctx, "app", source, mode, None).await.err().unwrap();
+                let err = replay(&ctx, "app", source, mode, None, None)
+                    .await
+                    .err()
+                    .unwrap();
                 assert!(!err.touched);
                 let (code, msg) = err_parts(err.response);
                 assert_eq!(code, ErrorCode::InvalidPath);
@@ -1913,7 +2264,10 @@ mod tests {
             (&binary_gz, ReplayMode::CreateIfMissing, true),
             (&binary_gz, ReplayMode::IntoExisting, true),
         ] {
-            let err = replay(&ctx, "app", source, mode, None).await.err().unwrap();
+            let err = replay(&ctx, "app", source, mode, None, None)
+                .await
+                .err()
+                .unwrap();
             assert!(!err.touched);
             let (code, msg) = err_parts(err.response);
             if refused {
@@ -1989,7 +2343,7 @@ mod tests {
         let mut padded: Vec<u8> = (0..count).flat_map(|_| empty_member.clone()).collect();
         padded.extend(gzip(&sample_sql()));
         std::fs::write(&source, padded).unwrap();
-        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None)
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
             .await
             .err()
             .unwrap();
@@ -2021,7 +2375,7 @@ mod tests {
         seed_snapshot_dir(&app);
         seed_snapshot_dir(&shop);
         let before = file_names(&shop);
-        assert_eq!(prune_dir(&app, 1, None).await.unwrap(), 11);
+        assert_eq!(prune_dir(&app, 1, &[]).await.unwrap(), 11);
         assert_eq!(file_names(&shop), before);
     }
 
@@ -2031,7 +2385,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("snapshots/mysql/app");
         seed_snapshot_dir(&dir);
-        std::fs::create_dir(dir.join("20261209T150001Z.sql.gz")).unwrap();
+        std::fs::create_dir(dir.join("20261209T150001000Z.sql.gz")).unwrap();
         assert_eq!(list_dir(&dir).await.unwrap().len(), 14);
     }
 
@@ -2073,7 +2427,7 @@ mod tests {
             let ctx = fake_client(tmp.path(), on_list, on_drop, on_create);
             let source = tmp.path().join("dump.sql");
             std::fs::write(&source, b"SELECT 1;").unwrap();
-            let err = replay(&ctx, "app", &source, mode, None)
+            let err = replay(&ctx, "app", &source, mode, None, None)
                 .await
                 .err()
                 .unwrap();
@@ -2085,13 +2439,37 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn replay_marks_the_job_touched_before_streaming_into_an_existing_database() {
+        for mode in [ReplayMode::CreateIfMissing, ReplayMode::IntoExisting] {
+            let tmp = tempfile::tempdir().unwrap();
+            let ctx = fake_client(tmp.path(), "echo 617070; exit 0", "exit 0", "exit 0");
+            let source = tmp.path().join("dump.sql");
+            std::fs::write(&source, b"SELECT 1;").unwrap();
+            let state = Arc::new(state_in(tmp.path()));
+            let (id, _cancel) = state.jobs.create().await;
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let job = JobCtx {
+                state,
+                id,
+                tx,
+                touched: Arc::new(AtomicBool::new(false)),
+                committed: Arc::new(AtomicBool::new(false)),
+                saved: Arc::new(std::sync::Mutex::new(None)),
+            };
+            let _ = replay(&ctx, "app", &source, mode, None, Some(&job)).await;
+            assert!(job.touched.load(Ordering::Relaxed), "{mode:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn replay_into_existing_refuses_a_missing_database_untouched() {
         let fail = "echo 'ERROR 1: refused' >&2; exit 1";
         let tmp = tempfile::tempdir().unwrap();
         let ctx = fake_client(tmp.path(), "exit 0", fail, fail);
         let source = tmp.path().join("dump.sql");
         std::fs::write(&source, b"SELECT 1;").unwrap();
-        let err = replay(&ctx, "app", &source, ReplayMode::IntoExisting, None)
+        let err = replay(&ctx, "app", &source, ReplayMode::IntoExisting, None, None)
             .await
             .err()
             .unwrap();
@@ -2155,6 +2533,69 @@ mod tests {
         assert!(state.db_ops.try_acquire("mysql", "app").is_some());
     }
 
+    #[tokio::test]
+    async fn a_cancelled_restore_names_the_saved_safety_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<()>();
+        let guard = state.db_ops.try_acquire("mysql", "app").unwrap();
+        let resp = spawn_db_job(
+            state.clone(),
+            guard,
+            "Restoring",
+            OnCancel::WarnPartial("app".to_owned()),
+            move |job| async move {
+                job.remember_saved("20261209T143005123Z");
+                mark_touched(Some(&job));
+                let _ = ready_tx.send(());
+                std::future::pending::<()>().await;
+                Ok(())
+            },
+        )
+        .await;
+        let Response::JobStarted { job_id } = resp else {
+            panic!("expected JobStarted, got {resp:?}");
+        };
+        ready_rx.await.unwrap();
+        state.jobs.cancel(&job_id).await;
+        let mut log = Vec::new();
+        let mut final_state = JobState::Running;
+        for _ in 0..200 {
+            if let Response::JobProgress {
+                state: s, log: l, ..
+            } = state.jobs.poll(&job_id, 0).await
+            {
+                final_state = s;
+                log = l;
+            }
+            if final_state != JobState::Running {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(final_state, JobState::Cancelled);
+        let warning = log
+            .iter()
+            .find(|l| l.contains("may be partially restored"))
+            .unwrap();
+        assert!(
+            warning.contains("the previous state is saved as snapshot 20261209T143005123Z"),
+            "{warning}"
+        );
+    }
+
+    #[test]
+    fn cancel_warning_names_the_snapshot_only_when_saved() {
+        let plain = cancel_warning(Language::En, "app", None);
+        assert_eq!(plain, partial_warning(Language::En, "app"));
+        let named = cancel_warning(Language::En, "app", Some("20261209T143005123Z"));
+        assert!(named.starts_with(&plain), "{named}");
+        assert!(
+            named.ends_with("the previous state is saved as snapshot 20261209T143005123Z"),
+            "{named}"
+        );
+    }
+
     #[test]
     fn sweep_part_files_removes_only_snapshot_parts() {
         let tmp = tempfile::tempdir().unwrap();
@@ -2162,19 +2603,19 @@ mod tests {
         let db = tmp.path().join("snapshots/mysql/app");
         std::fs::create_dir_all(&db).unwrap();
         for name in [
-            "20261209T143005Z.sql.gz.yerd-part",
-            "20261209T143006Z-named.sql.gz.yerd-part",
-            "20261209T143005Z.sql.gz",
+            "20261209T143005000Z.sql.gz.yerd-part",
+            "20261209T143006000Z-named.sql.gz.yerd-part",
+            "20261209T143005000Z.sql.gz",
             "notes.yerd-part",
         ] {
             std::fs::write(db.join(name), b"x").unwrap();
         }
         let other = tmp.path().join("snapshots/postgres/x-417070");
         std::fs::create_dir_all(&other).unwrap();
-        std::fs::write(other.join("20261209T143007Z.sql.gz.yerd-part"), b"x").unwrap();
+        std::fs::write(other.join("20261209T143007000Z.sql.gz.yerd-part"), b"x").unwrap();
         std::fs::write(
             tmp.path()
-                .join("snapshots/mysql/20261209T143008Z.sql.gz.yerd-part"),
+                .join("snapshots/mysql/20261209T143008000Z.sql.gz.yerd-part"),
             b"x",
         )
         .unwrap();
@@ -2182,12 +2623,12 @@ mod tests {
         assert_eq!(sweep_part_files(tmp.path()), 3);
         assert_eq!(
             file_names(&db),
-            ["20261209T143005Z.sql.gz", "notes.yerd-part"]
+            ["20261209T143005000Z.sql.gz", "notes.yerd-part"]
         );
         assert!(file_names(&other).is_empty());
         assert!(tmp
             .path()
-            .join("snapshots/mysql/20261209T143008Z.sql.gz.yerd-part")
+            .join("snapshots/mysql/20261209T143008000Z.sql.gz.yerd-part")
             .exists());
     }
 
@@ -2197,7 +2638,7 @@ mod tests {
         let ctx = fake_ctx(tmp.path());
         let source = tmp.path().join("dump.sql.gz");
         std::fs::write(&source, gzip(b"SELECT 1;")).unwrap();
-        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None)
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
             .await
             .err()
             .unwrap();
@@ -2206,19 +2647,19 @@ mod tests {
         assert!(msg.contains("missing-client"), "{msg}");
     }
 
-    const STAMP_BASE: u64 = 1_796_826_605;
+    const STAMP_BASE: u64 = 1_796_826_605_000;
 
     fn seed_snapshot_dir(dir: &Path) {
         std::fs::create_dir_all(dir).unwrap();
         for i in 0..12 {
-            let id = snapshot::snapshot_id(STAMP_BASE + i, None);
+            let id = snapshot::snapshot_id(STAMP_BASE + i * 1000, None);
             std::fs::write(dir.join(snapshot::snapshot_file_name(&id)), b"x").unwrap();
         }
         for (i, name) in [(0, "before"), (100, "seed")] {
-            let id = snapshot::snapshot_id(STAMP_BASE + i, Some(name));
+            let id = snapshot::snapshot_id(STAMP_BASE + i * 1000, Some(name));
             std::fs::write(dir.join(snapshot::snapshot_file_name(&id)), b"xy").unwrap();
         }
-        std::fs::write(dir.join("20261209T150000Z.sql.gz.yerd-part"), b"p").unwrap();
+        std::fs::write(dir.join("20261209T150000000Z.sql.gz.yerd-part"), b"p").unwrap();
         std::fs::write(dir.join("notes.txt"), b"n").unwrap();
     }
 
@@ -2240,7 +2681,7 @@ mod tests {
         let entries = list_dir(&dir).await.unwrap();
         assert_eq!(entries.len(), 14);
         let ids: Vec<&str> = entries.iter().map(|(e, _)| e.id.as_str()).collect();
-        assert_eq!(ids.first().copied(), Some("20261209T143145Z-seed"));
+        assert_eq!(ids.first().copied(), Some("20261209T143145000Z-seed"));
         assert!(entries
             .windows(2)
             .all(|p| matches!(p, [a, b] if a.0.created_at >= b.0.created_at)));
@@ -2257,30 +2698,30 @@ mod tests {
         let state = state_in(tmp.path());
         let dir = state.dirs.data.join("snapshots/mysql/app");
         seed_snapshot_dir(&dir);
-        assert_eq!(prune_dir(&dir, 10, None).await.unwrap(), 2);
+        assert_eq!(prune_dir(&dir, 10, &[]).await.unwrap(), 2);
         let names = file_names(&dir);
         assert_eq!(names.len(), 14);
-        for gone in ["20261209T143005Z.sql.gz", "20261209T143006Z.sql.gz"] {
+        for gone in ["20261209T143005000Z.sql.gz", "20261209T143006000Z.sql.gz"] {
             assert!(!names.iter().any(|n| n == gone), "{gone} should be pruned");
         }
         for kept in [
-            "20261209T143007Z.sql.gz",
-            "20261209T143016Z.sql.gz",
-            "20261209T143005Z-before.sql.gz",
-            "20261209T143145Z-seed.sql.gz",
-            "20261209T150000Z.sql.gz.yerd-part",
+            "20261209T143007000Z.sql.gz",
+            "20261209T143016000Z.sql.gz",
+            "20261209T143005000Z-before.sql.gz",
+            "20261209T143145000Z-seed.sql.gz",
+            "20261209T150000000Z.sql.gz.yerd-part",
             "notes.txt",
         ] {
             assert!(names.iter().any(|n| n == kept), "{kept} should be kept");
         }
-        assert_eq!(prune_dir(&dir, 10, None).await.unwrap(), 0);
+        assert_eq!(prune_dir(&dir, 10, &[]).await.unwrap(), 0);
         assert_eq!(
-            prune_dir(&dir, 8, Some("20261209T143007Z")).await.unwrap(),
+            prune_dir(&dir, 8, &["20261209T143007000Z"]).await.unwrap(),
             1
         );
         let names = file_names(&dir);
-        assert!(names.iter().any(|n| n == "20261209T143007Z.sql.gz"));
-        assert!(!names.iter().any(|n| n == "20261209T143008Z.sql.gz"));
+        assert!(names.iter().any(|n| n == "20261209T143007000Z.sql.gz"));
+        assert!(!names.iter().any(|n| n == "20261209T143008000Z.sql.gz"));
     }
 
     #[tokio::test]
@@ -2288,13 +2729,13 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("snapshots/mysql/app");
         seed_snapshot_dir(&dir);
-        delete_in_dir(&dir, "20261209T143005Z-before", Language::En)
+        delete_in_dir(&dir, "20261209T143005000Z-before", Language::En)
             .await
             .unwrap();
-        assert!(!dir.join("20261209T143005Z-before.sql.gz").exists());
+        assert!(!dir.join("20261209T143005000Z-before.sql.gz").exists());
         assert_eq!(
             err_parts(
-                delete_in_dir(&dir, "20261209T143005Z-before", Language::En)
+                delete_in_dir(&dir, "20261209T143005000Z-before", Language::En)
                     .await
                     .unwrap_err()
             )
@@ -2311,20 +2752,20 @@ mod tests {
     #[tokio::test]
     async fn open_part_file_refuses_an_existing_part() {
         let tmp = tempfile::tempdir().unwrap();
-        let final_path = tmp.path().join("20261209T143005Z.sql.gz");
-        let part = tmp.path().join("20261209T143005Z.sql.gz.yerd-part");
+        let final_path = tmp.path().join("20261209T143005000Z.sql.gz");
+        let part = tmp.path().join("20261209T143005000Z.sql.gz.yerd-part");
         std::fs::write(&part, b"in progress").unwrap();
-        let err = open_part_file(&final_path, "20261209T143005Z", Language::En)
+        let err = open_part_file(&final_path, "20261209T143005000Z", Language::En)
             .await
             .err()
             .unwrap();
         let (code, msg) = err_parts(err);
         assert_eq!(code, ErrorCode::AlreadyExists);
-        assert!(msg.contains("20261209T143005Z"));
+        assert!(msg.contains("20261209T143005000Z"));
         assert_eq!(std::fs::read(&part).unwrap(), b"in progress");
 
-        let other = tmp.path().join("20261209T143006Z.sql.gz");
-        let (_, created) = open_part_file(&other, "20261209T143006Z", Language::En)
+        let other = tmp.path().join("20261209T143006000Z.sql.gz");
+        let (_, created) = open_part_file(&other, "20261209T143006000Z", Language::En)
             .await
             .unwrap();
         assert_eq!(created, tmp_sibling(&other));
@@ -2467,5 +2908,388 @@ mod tests {
         let (code, msg) = err_parts(invalid_name("bad name"));
         assert_eq!(code, ErrorCode::InvalidPath);
         assert_eq!(msg, "bad name");
+    }
+
+    #[cfg(unix)]
+    fn write_script(path: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A fake engine whose client and `mysqldump` append each call to `calls`.
+    #[cfg(unix)]
+    fn fake_engine(dir: &Path, on_list: &str, on_dump: &str) -> DbCtx {
+        fake_engine_with(dir, on_list, on_dump, "true")
+    }
+
+    #[cfg(unix)]
+    fn fake_engine_with(dir: &Path, on_list: &str, on_dump: &str, on_drop: &str) -> DbCtx {
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let calls = dir.join("calls");
+        let log = |what: &str| format!("echo {what} >> '{}'", calls.display());
+        write_script(
+            &bin.join("fake-client"),
+            &format!(
+                "case \"$*\" in\n*SCHEMATA*) {};{on_list};;\n*DROP*) {};{on_drop};;\n*CREATE*) {};;\n*) {}; cat > /dev/null;;\nesac\nexit 0",
+                log("list"),
+                log("drop"),
+                log("create"),
+                log("restore")
+            ),
+        );
+        write_script(
+            &bin.join(SqlEngine::MySql.dump_binary()),
+            &format!("{}; {on_dump}", log("dump")),
+        );
+        DbCtx {
+            client_path: bin.join("fake-client"),
+            ..fake_ctx(dir)
+        }
+    }
+
+    #[cfg(unix)]
+    fn calls(dir: &Path) -> Vec<String> {
+        std::fs::read_to_string(dir.join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[cfg(unix)]
+    fn sql_source(dir: &Path) -> PathBuf {
+        let source = dir.join("dump.sql");
+        std::fs::write(&source, b"CREATE TABLE t (x INT);\n").unwrap();
+        source
+    }
+
+    #[cfg(unix)]
+    fn safety_plan(dir: &Path, keep: usize, source_id: Option<&str>) -> SafetyPlan {
+        SafetyPlan {
+            data: dir.join("data"),
+            keep,
+            source_id: source_id.map(str::to_owned),
+        }
+    }
+
+    fn snapshot_files(dir: &Path) -> Vec<String> {
+        if !dir.exists() {
+            return Vec::new();
+        }
+        file_names(dir)
+    }
+
+    const EXISTS: &str = "echo 617070";
+    const JAN_1_2000_MS: u64 = 946_684_800_000;
+    const DUMP_OK: &str = "echo 'CREATE TABLE saved (x INT);'";
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn replace_takes_a_safety_snapshot_before_the_drop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine(tmp.path(), EXISTS, DUMP_OK);
+        let plan = safety_plan(tmp.path(), 10, None);
+        let source = sql_source(tmp.path());
+        let replayed = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None).await;
+        assert!(replayed.is_ok());
+        assert_eq!(
+            calls(tmp.path()),
+            ["list", "dump", "drop", "create", "restore"]
+        );
+        let dir = plan.data.join("snapshots/mysql/app");
+        let names = snapshot_files(&dir);
+        assert_eq!(names.len(), 1, "{names:?}");
+        let name = names.first().unwrap();
+        let id = name.strip_suffix(snapshot::SNAPSHOT_EXT).unwrap();
+        assert_eq!(snapshot::parse_snapshot_id(id).unwrap().name, None);
+        let mut saved = String::new();
+        std::io::Read::read_to_string(
+            &mut flate2::read::MultiGzDecoder::new(std::fs::File::open(dir.join(name)).unwrap()),
+            &mut saved,
+        )
+        .unwrap();
+        assert_eq!(saved, "CREATE TABLE saved (x INT);\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_safety_snapshot_aborts_with_the_database_untouched() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine(
+            tmp.path(),
+            EXISTS,
+            "echo 'mysqldump: Got error: 1044' >&2; exit 2",
+        );
+        let plan = safety_plan(tmp.path(), 10, None);
+        let source = sql_source(tmp.path());
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .err()
+            .unwrap();
+        assert!(!err.touched);
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("nothing was changed"), "{msg}");
+        assert!(msg.contains("1044"), "{msg}");
+        assert_eq!(calls(tmp.path()), ["list", "dump"]);
+        assert!(snapshot_files(&plan.data.join("snapshots/mysql/app")).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn no_safety_plan_skips_the_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine(tmp.path(), EXISTS, DUMP_OK);
+        let source = sql_source(tmp.path());
+        let replayed = replay(&ctx, "app", &source, ReplayMode::Replace, None, None).await;
+        assert!(replayed.is_ok());
+        assert_eq!(calls(tmp.path()), ["list", "drop", "create", "restore"]);
+        assert!(!tmp.path().join("data/snapshots").exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_missing_database_takes_no_safety_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine(tmp.path(), "exit 0", DUMP_OK);
+        let plan = safety_plan(tmp.path(), 10, None);
+        let source = sql_source(tmp.path());
+        let replayed = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None).await;
+        assert!(replayed.is_ok());
+        assert_eq!(calls(tmp.path()), ["list", "create", "restore"]);
+        assert!(!plan.data.join("snapshots").exists());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn safety_snapshot_prune_never_removes_the_restore_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine(tmp.path(), EXISTS, DUMP_OK);
+        let source_id = snapshot::snapshot_id(JAN_1_2000_MS, None);
+        let plan = safety_plan(tmp.path(), 3, Some(&source_id));
+        let dir = plan.data.join("snapshots/mysql/app");
+        std::fs::create_dir_all(&dir).unwrap();
+        let seeded: Vec<String> = (0..4)
+            .map(|i| snapshot::snapshot_id(JAN_1_2000_MS + i * 60_000, None))
+            .collect();
+        for id in &seeded {
+            std::fs::write(
+                dir.join(snapshot::snapshot_file_name(id)),
+                gzip(b"CREATE TABLE t (x INT);\n"),
+            )
+            .unwrap();
+        }
+        let source = dir.join(snapshot::snapshot_file_name(&source_id));
+        let replayed = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None).await;
+        assert!(replayed.is_ok());
+        let names = snapshot_files(&dir);
+        assert_eq!(names.len(), 4, "{names:?}");
+        assert!(source.exists());
+        assert!(!names.contains(&snapshot::snapshot_file_name(seeded.get(1).unwrap())));
+        for kept in seeded.iter().skip(2) {
+            assert!(
+                names.contains(&snapshot::snapshot_file_name(kept)),
+                "{kept}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_dropped_safety_snapshot_removes_its_part_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine(tmp.path(), EXISTS, "echo partial; exec sleep 5");
+        let plan = safety_plan(tmp.path(), 10, None);
+        let timed_out = tokio::time::timeout(
+            std::time::Duration::from_millis(300),
+            take_safety_snapshot(&ctx, "app", &plan, None),
+        )
+        .await;
+        assert!(timed_out.is_err());
+        let dir = plan.data.join("snapshots/mysql/app");
+        assert!(dir.exists());
+        assert!(snapshot_files(&dir).is_empty());
+    }
+
+    #[tokio::test]
+    async fn safety_part_moves_to_the_next_millisecond_on_a_clash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let taken = snapshot::snapshot_id(STAMP_BASE, None);
+        std::fs::write(dir.join(snapshot::snapshot_file_name(&taken)), b"x").unwrap();
+        let next = snapshot::snapshot_id(STAMP_BASE + 1, None);
+        std::fs::write(
+            tmp_sibling(&dir.join(snapshot::snapshot_file_name(&next))),
+            b"p",
+        )
+        .unwrap();
+        let (_, part, reserved) = open_safety_part(dir, STAMP_BASE, Language::En)
+            .await
+            .unwrap();
+        assert_eq!(reserved, STAMP_BASE + 2);
+        let want = snapshot::snapshot_id(reserved, None);
+        assert_eq!(
+            part,
+            tmp_sibling(&dir.join(snapshot::snapshot_file_name(&want)))
+        );
+
+        let id = link_safety_part(dir, &part, reserved, Language::En)
+            .await
+            .unwrap();
+        assert_eq!(id, want);
+    }
+
+    #[tokio::test]
+    async fn safety_link_moves_forward_only_when_the_reserved_name_was_taken() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let part = dir.join("reserved.yerd-part");
+        std::fs::write(&part, b"p").unwrap();
+        let reserved = snapshot::snapshot_id(STAMP_BASE + 5, None);
+        std::fs::write(dir.join(snapshot::snapshot_file_name(&reserved)), b"x").unwrap();
+        let id = link_safety_part(dir, &part, STAMP_BASE + 5, Language::En)
+            .await
+            .unwrap();
+        assert_eq!(id, snapshot::snapshot_id(STAMP_BASE + 6, None));
+    }
+
+    #[tokio::test]
+    async fn safety_part_gives_up_after_bounded_clashes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        for i in 0..SAFETY_ID_ATTEMPTS {
+            let id = snapshot::snapshot_id(STAMP_BASE + i, None);
+            std::fs::write(dir.join(snapshot::snapshot_file_name(&id)), b"x").unwrap();
+        }
+        let err = open_safety_part(dir, STAMP_BASE, Language::En)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(err_parts(err).0, ErrorCode::AlreadyExists);
+        let part = dir.join("orphan.yerd-part");
+        std::fs::write(&part, b"p").unwrap();
+        let err = link_safety_part(dir, &part, STAMP_BASE, Language::En)
+            .await
+            .unwrap_err();
+        assert_eq!(err_parts(err).0, ErrorCode::AlreadyExists);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failure_after_the_safety_snapshot_names_it_in_the_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine_with(
+            tmp.path(),
+            EXISTS,
+            DUMP_OK,
+            "echo 'ERROR 1: refused' >&2; exit 1",
+        );
+        let plan = safety_plan(tmp.path(), 10, None);
+        let source = sql_source(tmp.path());
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, Some(&plan), None)
+            .await
+            .err()
+            .unwrap();
+        assert!(err.touched);
+        let names = snapshot_files(&plan.data.join("snapshots/mysql/app"));
+        let id = names
+            .first()
+            .and_then(|n| n.strip_suffix(snapshot::SNAPSHOT_EXT))
+            .unwrap()
+            .to_owned();
+        let (_, msg) = err_parts(err.response);
+        assert!(msg.contains("refused"), "{msg}");
+        assert!(
+            msg.contains(&format!("the previous state is saved as snapshot {id}")),
+            "{msg}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failure_without_a_safety_snapshot_names_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = fake_engine_with(
+            tmp.path(),
+            EXISTS,
+            DUMP_OK,
+            "echo 'ERROR 1: refused' >&2; exit 1",
+        );
+        let source = sql_source(tmp.path());
+        let err = replay(&ctx, "app", &source, ReplayMode::Replace, None, None)
+            .await
+            .err()
+            .unwrap();
+        let (_, msg) = err_parts(err.response);
+        assert!(!msg.contains("previous state"), "{msg}");
+    }
+
+    #[tokio::test]
+    async fn snapshot_source_id_recognises_the_databases_own_snapshots() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let dir = data.join("snapshots/mysql/app");
+        let other = data.join("snapshots/mysql/blog");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let id = snapshot::snapshot_id(JAN_1_2000_MS, Some("seed"));
+        let own = dir.join(snapshot::snapshot_file_name(&id));
+        let stray = dir.join("notes.sql.gz");
+        let elsewhere = tmp.path().join(snapshot::snapshot_file_name(&id));
+        let other_db = other.join(snapshot::snapshot_file_name(&id));
+        for path in [&own, &stray, &elsewhere, &other_db] {
+            std::fs::write(path, b"x").unwrap();
+        }
+        let dotted = dir.join("../app").join(snapshot::snapshot_file_name(&id));
+        for (path, want) in [
+            (&own, Some(id.clone())),
+            (&dotted, Some(id.clone())),
+            (&stray, None),
+            (&elsewhere, None),
+            (&other_db, None),
+        ] {
+            assert_eq!(
+                snapshot_source_id(&data, "mysql", "app", path).await,
+                want,
+                "{}",
+                path.display()
+            );
+        }
+        assert_eq!(
+            snapshot_source_id(&data, "mysql", "missing", &own).await,
+            None
+        );
+    }
+
+    #[test]
+    fn part_guard_removes_unless_disarmed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let removed = tmp.path().join("a.yerd-part");
+        let kept = tmp.path().join("b.yerd-part");
+        std::fs::write(&removed, b"p").unwrap();
+        std::fs::write(&kept, b"p").unwrap();
+        std::mem::drop(PartGuard(Some(removed.clone())));
+        let mut guard = PartGuard(Some(kept.clone()));
+        guard.disarm();
+        std::mem::drop(guard);
+        assert!(!removed.exists());
+        assert!(kept.exists());
+    }
+
+    #[test]
+    fn safety_failed_keeps_the_cause_code_and_says_nothing_changed() {
+        let (code, msg) = err_parts(safety_failed(
+            Language::En,
+            "app",
+            Response::Error {
+                code: ErrorCode::AlreadyExists,
+                message: "clash".into(),
+            },
+        ));
+        assert_eq!(code, ErrorCode::AlreadyExists);
+        assert!(msg.contains("\"app\""), "{msg}");
+        assert!(msg.contains("nothing was changed"), "{msg}");
+        assert!(msg.contains("clash"), "{msg}");
     }
 }

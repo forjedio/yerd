@@ -104,16 +104,17 @@ buckets. Selecting one opens its inspector:
   (`app_test_1`, …) under the database they came from. Each row's `···` menu
   offers **Back up to file…**, **Restore from file…**, **Snapshots…**, **Use in
   Connect** and **Delete database**; delete and restore confirm in the row
-  itself. Restore drops and recreates the database before replaying the file.
+  itself. Restore saves a snapshot of the database's current state, then drops
+  and recreates it before replaying the file.
   **Import** picks a `.sql` or `.sql.gz` file and asks which database to load it
-  into, creating it when missing. **Snapshots…** opens a panel under the row to
-  take a snapshot (optionally named), restore or delete one, and set how many
+  into, creating it when missing. **Snapshots…** (with the database's snapshot count)
+  opens a dialog to take a snapshot (optionally named), restore or delete one, and set how many
   unnamed snapshots to keep. Imports and snapshots show their progress with a
   **Cancel** button, and the other database actions wait until they finish.
 
   <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Snapshots…, Use in Connect and Delete database" />
 
-  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="The Snapshots of crm panel: a name field with Take snapshot, a list of named and unnamed snapshots with their date and size and restore and delete buttons, and the number of unnamed snapshots to keep" />
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="The Snapshots of crm dialog: a name field with Take snapshot, a list of named and unnamed snapshots with their date and size and restore and delete buttons, and the number of unnamed snapshots to keep" />
 
 - **Connect a Laravel app**: the ready-made `.env` block for the engine, with a
   database picker that fills in `DB_DATABASE` for SQL engines, and **Copy for
@@ -171,7 +172,7 @@ separate client. The engine must be running.
 yerd db create mysql my_app
 yerd db list mysql
 yerd db backup mysql my_app ./my_app.sql.gz   # gzip dump (plain SQL without .gz)
-yerd db restore mysql my_app ./my_app.sql.gz  # drop, recreate, replay (asks first)
+yerd db restore mysql my_app ./my_app.sql.gz  # snapshot, drop, recreate, replay (asks first)
 yerd db import mysql other ./dump.sql         # create if missing, never drops
 yerd db snapshot create mysql my_app before-upgrade
 yerd db snapshot list mysql my_app
@@ -183,12 +184,15 @@ underscores; must start with a letter or `_`; at most 63 characters) so the
 generated SQL is injection-proof. Engine-internal databases are protected and
 can't be dropped. `backup` writes to a temp file and atomically renames it, so a
 failed dump never clobbers an existing one. `restore` replaces the database, so it
-confirms first (pass `--yes` in scripts). `import` never drops the database, but
+confirms first (pass `--yes` in scripts) and saves the current state as an
+unnamed snapshot before dropping anything (`--no-snapshot` skips it). `import` never drops the database, but
 the file's own `DROP` or `CREATE` statements still run. Snapshots are gzip dumps
 stored under `<data>/snapshots/<service>/<database>/` (a name with characters other than
 lowercase letters, digits and `_` is stored hex-encoded as `x-<hex>`, or as
 `h-<sha256>` when that would be too long); the 10 newest unnamed snapshots of
-each database are kept (configurable), and named ones are never pruned. See the
+each database are kept (configurable, and a restore's safety snapshot counts
+toward them), named ones are never pruned, and a restore never prunes the
+snapshot it restores from. See the
 [Databases CLI reference](../reference/cli/db) for details.
 
 ## S3 storage (versitygw)

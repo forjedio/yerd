@@ -104,16 +104,18 @@ buckets. Selecteer er een om de inspector te openen:
   inklapt onder de database waar ze van afkomstig zijn. Het `···`-menu van elke rij biedt **Back-up naar
   bestand…**, **Herstellen uit bestand…**, **Snapshots…**, **Gebruiken in Verbinden** en
   **Database verwijderen**; verwijderen en herstellen bevestig je in de rij zelf. Herstellen
-  verwijdert de database en maakt hem opnieuw aan voordat het bestand wordt afgespeeld.
+  bewaart een snapshot van de huidige staat van de database, verwijdert hem daarna en maakt
+  hem opnieuw aan voordat het bestand wordt afgespeeld.
   **Importeren** kiest een `.sql`- of `.sql.gz`-bestand en vraagt in welke database het moet,
-  en maakt die aan als hij ontbreekt. **Snapshots…** opent onder de rij een paneel waarin je
+  en maakt die aan als hij ontbreekt. **Snapshots…** (met het aantal snapshots van de database)
+  opent een dialoogvenster waarin je
   een snapshot maakt (eventueel met een naam), er een terugzet of verwijdert en instelt hoeveel
   naamloze snapshots bewaard blijven. Imports en snapshots tonen hun voortgang met een knop
   **Annuleren**, en de andere databaseacties wachten tot ze klaar zijn.
 
   <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden en Database verwijderen" />
 
-  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="Het paneel Snapshots van crm: een naamveld met Snapshot maken, een lijst met benoemde en naamloze snapshots met datum, grootte en knoppen om te herstellen en te verwijderen, en het aantal naamloze snapshots dat bewaard blijft" />
+  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="Het dialoogvenster Snapshots van crm: een naamveld met Snapshot maken, een lijst met benoemde en naamloze snapshots met datum, grootte en knoppen om te herstellen en te verwijderen, en het aantal naamloze snapshots dat bewaard blijft" />
 
 - **Laravel-app verbinden**: het kant-en-klare `.env`-blok voor de engine, met een
   databasekiezer die `DB_DATABASE` invult voor SQL-engines, en **Kopiëren voor
@@ -172,7 +174,7 @@ engine moet draaien.
 yerd db create mysql my_app
 yerd db list mysql
 yerd db backup mysql my_app ./my_app.sql.gz   # gzip dump (plain SQL without .gz)
-yerd db restore mysql my_app ./my_app.sql.gz  # drop, recreate, replay (asks first)
+yerd db restore mysql my_app ./my_app.sql.gz  # snapshot, drop, recreate, replay (asks first)
 yerd db import mysql other ./dump.sql         # create if missing, never drops
 yerd db snapshot create mysql my_app before-upgrade
 yerd db snapshot list mysql my_app
@@ -184,12 +186,16 @@ underscores; moet beginnen met een letter of `_`; maximaal 63 tekens), zodat de
 gegenereerde SQL bestand is tegen injectie. Interne databases van de engine zijn beschermd en
 kunnen niet worden verwijderd. `backup` schrijft naar een tijdelijk bestand en hernoemt het atomisch, zodat een
 mislukte dump nooit een bestaande overschrijft. `restore` vervangt de database en vraagt
-daarom eerst om bevestiging (geef in scripts `--yes` mee). `import` verwijdert de database
+daarom eerst om bevestiging (geef in scripts `--yes` mee) en bewaart de huidige staat als
+naamloze snapshot voordat er iets wordt verwijderd (`--no-snapshot` slaat dat over).
+`import` verwijdert de database
 nooit, maar de `DROP`- of `CREATE`-statements in het bestand worden wel uitgevoerd. Snapshots
 zijn gzip-dumps in `<data>/snapshots/<service>/<database>/` (een naam met andere tekens dan
 kleine letters, cijfers en `_` wordt hex-gecodeerd opgeslagen als `x-<hex>`, of als
 `h-<sha256>` als dat te lang zou worden); de 10 nieuwste naamloze snapshots van elke database
-blijven bewaard (instelbaar), en snapshots met een naam worden nooit opgeruimd. Zie de
+blijven bewaard (instelbaar, en de veiligheidssnapshot van een restore telt mee),
+snapshots met een naam worden nooit opgeruimd, en een restore ruimt nooit de snapshot op
+waaruit hij terugzet. Zie de
 [CLI-referentie voor databases](../reference/cli/db) voor details.
 
 ## S3-opslag (versitygw) {#s3-storage-versitygw}

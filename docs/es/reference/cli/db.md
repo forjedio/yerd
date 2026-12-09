@@ -20,11 +20,11 @@ local o el loopback como un superusuario de desarrollo local sin contraseña.
 | `yerd db create <SVC> <NAME>` | Crea una base de datos nueva. |
 | `yerd db drop <SVC> <NAME>` | Elimina una base de datos (irreversible). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Vuelca una base de datos a un archivo `.sql`, comprimido con gzip cuando `<FILE>` termina en `.gz`. |
-| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Sustituye una base de datos por un archivo `.sql` o `.sql.gz`: la elimina, la vuelve a crear y reproduce el archivo. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Sustituye una base de datos por un archivo `.sql` o `.sql.gz`: guarda una instantánea de su estado actual, la elimina, la vuelve a crear y reproduce el archivo. |
 | `yerd db import <SVC> <NAME> <FILE>` | Importa un archivo `.sql` o `.sql.gz` en una base de datos y la crea si no existe. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Crea una instantánea gzip de una base de datos, con nombre opcional. |
 | `yerd db snapshot list <SVC> <NAME>` | Lista las instantáneas de una base de datos, de la más reciente a la más antigua. |
-| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Sustituye una base de datos por una de sus instantáneas. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Sustituye una base de datos por una de sus instantáneas, guardando antes una instantánea de su estado actual. |
 | `yerd db snapshot delete <SVC> <NAME> <ID>` | Elimina una instantánea. |
 | `yerd db snapshot keep <COUNT>` | Fija cuántas instantáneas sin nombre se conservan por base de datos. |
 
@@ -98,6 +98,16 @@ yerd db backup postgres shop ./shop-$(date +%F).sql.gz
 yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
 
+Antes de eliminar una base de datos existente, `restore` guarda su estado actual
+como una [instantánea](#snapshots) sin nombre, así que una restauración desde el
+archivo equivocado se puede deshacer con `yerd db snapshot restore`: es la instantánea
+sin nombre más reciente de `yerd db snapshot list`, y una restauración que falla después
+de crearla la indica en el error. Si no se puede crear la
+instantánea, la restauración se detiene antes de eliminar nada e indica que no se ha
+cambiado nada. Una base de datos que no existe no tiene nada que guardar, así que no
+se crea ninguna instantánea. Pasa `--no-snapshot` para omitirla, por ejemplo con una
+base de datos grande de la que ya tienes copia de seguridad.
+
 Al eliminar y volver a crear se usan los valores predeterminados del servidor para la
 base de datos nueva, así que los ajustes a nivel de base de datos que difieran de ellos
 (un juego de caracteres o una intercalación predeterminados de MySQL, un propietario o
@@ -131,15 +141,15 @@ arriesgada y volver a él más tarde.
 yerd db snapshot create mysql shop                  # unnamed
 yerd db snapshot create mysql shop before-upgrade   # named
 yerd db snapshot list mysql shop
-yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
-yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot restore mysql shop 20261209T143005123Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005123Z
 yerd db snapshot keep 20
 ```
 
-- **ID.** El ID de una instantánea es su hora de creación en UTC,
-  `YYYYMMDDTHHMMSSZ`, seguida de `-<name>` cuando tiene nombre. `snapshot list`
+- **ID.** El ID de una instantánea es su hora de creación en UTC con milisegundos,
+  `YYYYMMDDTHHMMSSmmmZ`, seguida de `-<name>` cuando tiene nombre. `snapshot list`
   muestra el ID, el nombre, la hora de creación (UTC) y el tamaño comprimido. Se
-  rechazan dos instantáneas de la misma base de datos en el mismo segundo.
+  rechazan dos instantáneas de la misma base de datos en el mismo milisegundo.
 - **Nombres.** Opcionales; de 1 a 64 caracteres entre letras, dígitos, `-` y `_`,
   empezando por una letra o un dígito.
 - **Almacenamiento.** Las instantáneas se guardan en el directorio de datos de Yerd,
@@ -153,21 +163,26 @@ yerd db snapshot keep 20
   carpeta en un disco que no distingue entre ellas. Las carpetas son privadas para tu
   usuario. Cada archivo es un volcado SQL gzip normal, así que también puedes
   restaurarlo a mano (`gunzip -c <file> | mysql <db>`).
-- **Retención.** Tras cada `snapshot create` correcto, se eliminan las instantáneas
-  *sin nombre* más antiguas de esa base de datos que superen el número a conservar.
-  Las instantáneas con nombre nunca se eliminan. El número a conservar es un ajuste
+- **Retención.** Tras cada `snapshot create` correcto, y tras la instantánea de
+  seguridad que crea una restauración, se eliminan las instantáneas *sin nombre* más
+  antiguas de esa base de datos que superen el número a conservar. Las instantáneas de
+  seguridad no tienen nombre, así que cuentan para el número a conservar. Las
+  instantáneas con nombre nunca se eliminan, y tampoco la instantánea que se está
+  restaurando, aunque sea la más antigua. El número a conservar es un ajuste
   global, `10` por defecto, que se fija con `yerd db snapshot keep <COUNT>` (1 o
   más) o desde la aplicación de escritorio, y se guarda como `db_snapshot_keep` en la
   [configuración](../configuration). Un valor nuevo se aplica a partir de la
   siguiente instantánea.
-- **Restaurar** funciona como `yerd db restore`: la base de datos se elimina, se
-  vuelve a crear y se reproduce, con las mismas reglas de confirmación y `--yes`. No
+- **Restaurar** funciona como `yerd db restore`: el estado actual se guarda como una
+  instantánea sin nombre (omítela con `--no-snapshot`), y después la base de datos se
+  elimina, se vuelve a crear y se reproduce, con las mismas reglas de confirmación y `--yes`. No
   se puede restaurar sobre las bases de datos del sistema, aunque sí puedes crear una
   instantánea de una.
 - **Trabajos.** `snapshot create` y `snapshot restore` se ejecutan como trabajos con
-  progreso y se cancelan con Ctrl-C. Una creación cancelada no deja ningún archivo;
-  una restauración cancelada o fallida puede dejar la base de datos restaurada en
-  parte, pero la instantánea no se toca, así que puedes volver a ejecutar la
+  progreso y se cancelan con Ctrl-C. Una creación cancelada no deja ningún archivo.
+  Una restauración cancelada mientras guarda la instantánea de seguridad no deja ningún
+  archivo y no toca la base de datos; una cancelada o fallida más tarde puede dejar la
+  base de datos restaurada en parte, pero la instantánea no se toca, así que puedes volver a ejecutar la
   restauración.
 
 En la aplicación de escritorio, abre el menú `···` de una base de datos en la tarjeta

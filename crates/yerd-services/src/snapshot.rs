@@ -2,8 +2,8 @@
 //!
 //! A snapshot is one gzip dump stored at
 //! `<data>/snapshots/<service id>/<db segment>/<id>.sql.gz` (see
-//! [`db_dir_segment`]), where the id is a fixed-width UTC stamp
-//! `YYYYMMDDTHHMMSSZ`, optionally followed by `-<name>`. The file name is
+//! [`db_dir_segment`]), where the id is a fixed-width UTC stamp with
+//! milliseconds, `YYYYMMDDTHHMMSSmmmZ`, optionally followed by `-<name>`. The file name is
 //! the only metadata: there is no index or sidecar. Because the stamp has a fixed
 //! width and sorts lexically in time order, a `-` inside a name is unambiguous.
 //!
@@ -17,9 +17,10 @@ use sha2::{Digest, Sha256};
 /// File extension of a finished snapshot.
 pub const SNAPSHOT_EXT: &str = ".sql.gz";
 
-const STAMP_LEN: usize = 16;
+const STAMP_LEN: usize = 19;
 const MAX_NAME_LEN: usize = 64;
 const SECS_PER_DAY: u64 = 86_400;
+const MS_PER_SEC: u64 = 1000;
 
 /// Why a snapshot name, id or database path segment was rejected.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +66,8 @@ pub struct SnapshotEntry {
     pub id: String,
     /// The user-given name, when there is one.
     pub name: Option<String>,
-    /// Creation time, seconds since the Unix epoch (UTC).
+    /// Creation time, seconds since the Unix epoch (UTC). The id's stamp also
+    /// carries milliseconds.
     pub created_at: u64,
 }
 
@@ -133,17 +135,20 @@ pub fn format_utc_display(unix_secs: u64) -> String {
     format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}")
 }
 
-/// `unix_secs` as the fixed-width id stamp `YYYYMMDDTHHMMSSZ` in UTC.
+/// `unix_ms` (milliseconds since the Unix epoch) as the fixed-width id stamp
+/// `YYYYMMDDTHHMMSSmmmZ` in UTC.
 #[must_use]
-pub fn format_stamp(unix_secs: u64) -> String {
-    let (y, mo, d, h, mi, s) = civil_parts(unix_secs);
-    format!("{y:04}{mo:02}{d:02}T{h:02}{mi:02}{s:02}Z")
+pub fn format_stamp(unix_ms: u64) -> String {
+    let (y, mo, d, h, mi, s) = civil_parts(unix_ms / MS_PER_SEC);
+    let ms = unix_ms % MS_PER_SEC;
+    format!("{y:04}{mo:02}{d:02}T{h:02}{mi:02}{s:02}{ms:03}Z")
 }
 
-/// The id for a snapshot taken at `unix_secs`, with an optional name.
+/// The id for a snapshot taken at `unix_ms` (milliseconds since the Unix
+/// epoch), with an optional name.
 #[must_use]
-pub fn snapshot_id(unix_secs: u64, name: Option<&str>) -> String {
-    let stamp = format_stamp(unix_secs);
+pub fn snapshot_id(unix_ms: u64, name: Option<&str>) -> String {
+    let stamp = format_stamp(unix_ms);
     match name {
         Some(name) => format!("{stamp}-{name}"),
         None => stamp,
@@ -170,7 +175,7 @@ pub fn parse_snapshot_file(file_name: &str) -> Option<SnapshotEntry> {
 pub fn parse_snapshot_id(id: &str) -> Result<SnapshotEntry, SnapshotError> {
     let stamp = id.get(..STAMP_LEN).ok_or(SnapshotError::InvalidId)?;
     let rest = id.get(STAMP_LEN..).ok_or(SnapshotError::InvalidId)?;
-    let created_at = parse_stamp(stamp).ok_or(SnapshotError::InvalidId)?;
+    let created_at = parse_stamp(stamp).ok_or(SnapshotError::InvalidId)? / MS_PER_SEC;
     let name = if rest.is_empty() {
         None
     } else {
@@ -185,7 +190,8 @@ pub fn parse_snapshot_id(id: &str) -> Result<SnapshotEntry, SnapshotError> {
     })
 }
 
-/// Order entries newest first, breaking ties by id descending.
+/// Order entries newest first, breaking ties by id descending. Ids start with
+/// the millisecond stamp, so entries within the same second still order by time.
 pub fn sort_newest_first(entries: &mut [SnapshotEntry]) {
     entries.sort_by(|a, b| {
         b.created_at
@@ -195,10 +201,11 @@ pub fn sort_newest_first(entries: &mut [SnapshotEntry]) {
 }
 
 /// The ids of unnamed snapshots beyond the `keep` newest. Named snapshots are
-/// never returned, and neither is `protect` (the snapshot just taken), even when
-/// a clock moved backwards makes it sort oldest.
+/// never returned, and neither is any id in `protect` (the snapshot just taken,
+/// or a restore's safety snapshot and source), even when a clock moved backwards
+/// or age makes it sort oldest. A protected snapshot still counts toward `keep`.
 #[must_use]
-pub fn prune_victims(entries: &[SnapshotEntry], keep: usize, protect: Option<&str>) -> Vec<String> {
+pub fn prune_victims(entries: &[SnapshotEntry], keep: usize, protect: &[&str]) -> Vec<String> {
     let mut unnamed: Vec<SnapshotEntry> = entries
         .iter()
         .filter(|e| e.name.is_none())
@@ -209,13 +216,14 @@ pub fn prune_victims(entries: &[SnapshotEntry], keep: usize, protect: Option<&st
         .into_iter()
         .skip(keep)
         .map(|e| e.id)
-        .filter(|id| Some(id.as_str()) != protect)
+        .filter(|id| !protect.contains(&id.as_str()))
         .collect()
 }
 
+/// Parse a `YYYYMMDDTHHMMSSmmmZ` stamp into milliseconds since the Unix epoch.
 fn parse_stamp(stamp: &str) -> Option<u64> {
     let bytes = stamp.as_bytes();
-    if bytes.len() != STAMP_LEN || bytes.get(8) != Some(&b'T') || bytes.get(15) != Some(&b'Z') {
+    if bytes.len() != STAMP_LEN || bytes.get(8) != Some(&b'T') || bytes.get(18) != Some(&b'Z') {
         return None;
     }
     let digits = |range: std::ops::Range<usize>| -> Option<u32> {
@@ -231,6 +239,7 @@ fn parse_stamp(stamp: &str) -> Option<u64> {
     let h = u64::from(digits(9..11)?);
     let mi = u64::from(digits(11..13)?);
     let s = u64::from(digits(13..15)?);
+    let ms = u64::from(digits(15..18)?);
     if y < 1970 || !(1..=12).contains(&mo) || d == 0 || d > days_in_month(y, mo) {
         return None;
     }
@@ -238,7 +247,7 @@ fn parse_stamp(stamp: &str) -> Option<u64> {
         return None;
     }
     let days = u64::try_from(days_from_civil(y, mo, d)).ok()?;
-    Some(days * SECS_PER_DAY + h * 3600 + mi * 60 + s)
+    Some((days * SECS_PER_DAY + h * 3600 + mi * 60 + s) * MS_PER_SEC + ms)
 }
 
 fn civil_parts(unix_secs: u64) -> (i64, u32, u32, u64, u64, u64) {
@@ -296,6 +305,7 @@ mod tests {
     type ParsedFile = (&'static str, Option<&'static str>);
 
     const DEC_9_2026: u64 = 1_796_826_605;
+    const DEC_9_2026_MS: u64 = DEC_9_2026 * 1000;
     const FEB_29_2000: u64 = 951_782_400;
 
     fn entry(id: &str) -> SnapshotEntry {
@@ -390,31 +400,36 @@ mod tests {
 
     #[test]
     fn stamp_round_trips() {
-        for (secs, stamp) in [
-            (0, "19700101T000000Z"),
-            (FEB_29_2000, "20000229T000000Z"),
-            (DEC_9_2026, "20261209T143005Z"),
+        for (ms, stamp) in [
+            (0, "19700101T000000000Z"),
+            (FEB_29_2000 * 1000, "20000229T000000000Z"),
+            (DEC_9_2026_MS, "20261209T143005000Z"),
+            (DEC_9_2026_MS + 7, "20261209T143005007Z"),
+            (DEC_9_2026_MS + 999, "20261209T143005999Z"),
         ] {
-            assert_eq!(format_stamp(secs), stamp);
-            assert_eq!(parse_stamp(stamp), Some(secs), "{stamp}");
+            assert_eq!(format_stamp(ms), stamp);
+            assert_eq!(parse_stamp(stamp), Some(ms), "{stamp}");
         }
     }
 
     #[test]
     fn stamp_parse_rejects_invalid_fields() {
         for bad in [
-            "20261309T143005Z",
-            "20261200T143005Z",
-            "20260230T143005Z",
-            "20261209T243005Z",
-            "20261209T146005Z",
-            "20261209T143060Z",
-            "19691231T000000Z",
-            "20261209 143005Z",
-            "20261209T143005",
-            "20261209T1430051Z",
-            "2026120xT143005Z",
-            "+0261209T143005Z",
+            "20261309T143005000Z",
+            "20261200T143005000Z",
+            "20260230T143005000Z",
+            "20261209T243005000Z",
+            "20261209T146005000Z",
+            "20261209T143060000Z",
+            "19691231T000000000Z",
+            "20261209 143005000Z",
+            "20261209T143005000",
+            "20261209T1430050001Z",
+            "2026120xT143005000Z",
+            "+0261209T143005000Z",
+            "20261209T14300500xZ",
+            "20261209T143005Z",
+            "20261209T143005Z000",
         ] {
             assert_eq!(parse_stamp(bad), None, "{bad}");
         }
@@ -433,31 +448,39 @@ mod tests {
 
     #[test]
     fn snapshot_ids_and_file_names() {
-        assert_eq!(snapshot_id(DEC_9_2026, None), "20261209T143005Z");
+        assert_eq!(snapshot_id(DEC_9_2026_MS, None), "20261209T143005000Z");
         assert_eq!(
-            snapshot_id(DEC_9_2026, Some("before-upgrade")),
-            "20261209T143005Z-before-upgrade"
+            snapshot_id(DEC_9_2026_MS + 42, Some("before-upgrade")),
+            "20261209T143005042Z-before-upgrade"
         );
         assert_eq!(
-            snapshot_file_name("20261209T143005Z"),
-            "20261209T143005Z.sql.gz"
+            snapshot_file_name("20261209T143005000Z"),
+            "20261209T143005000Z.sql.gz"
         );
     }
 
     #[test]
     fn parse_snapshot_file_cases() {
-        let cases: [(&str, Option<ParsedFile>); 9] = [
-            ("20261209T143005Z.sql.gz", Some(("20261209T143005Z", None))),
+        let cases: [(&str, Option<ParsedFile>); 11] = [
             (
-                "20261209T143005Z-before-upgrade.sql.gz",
-                Some(("20261209T143005Z-before-upgrade", Some("before-upgrade"))),
+                "20261209T143005000Z.sql.gz",
+                Some(("20261209T143005000Z", None)),
             ),
-            ("20261209T143005Z.sql.gz.yerd-part", None),
-            ("20261209T143005Z.sql", None),
-            ("20261309T143005Z.sql.gz", None),
-            ("20261209T143005Z-.sql.gz", None),
-            ("20261209T143005Z-a.b.sql.gz", None),
-            ("20261209T143005Zx.sql.gz", None),
+            (
+                "20261209T143005999Z.sql.gz",
+                Some(("20261209T143005999Z", None)),
+            ),
+            (
+                "20261209T143005000Z-before-upgrade.sql.gz",
+                Some(("20261209T143005000Z-before-upgrade", Some("before-upgrade"))),
+            ),
+            ("20261209T143005000Z.sql.gz.yerd-part", None),
+            ("20261209T143005000Z.sql", None),
+            ("20261309T143005000Z.sql.gz", None),
+            ("20261209T143005000Z-.sql.gz", None),
+            ("20261209T143005000Z-a.b.sql.gz", None),
+            ("20261209T143005000Zx.sql.gz", None),
+            ("20261209T143005Z.sql.gz", None),
             ("notes.txt", None),
         ];
         for (file, want) in cases {
@@ -476,7 +499,12 @@ mod tests {
 
     #[test]
     fn parse_snapshot_id_refuses_traversal() {
-        for bad in ["../x", "", "20261209T143005Z/../x", "20261209T143005Z-../x"] {
+        for bad in [
+            "../x",
+            "",
+            "20261209T143005000Z/../x",
+            "20261209T143005000Z-../x",
+        ] {
             assert_eq!(
                 parse_snapshot_id(bad),
                 Err(SnapshotError::InvalidId),
@@ -488,20 +516,22 @@ mod tests {
     #[test]
     fn sort_orders_newest_first_then_id_desc() {
         let mut entries = vec![
-            entry("20261209T143005Z"),
-            entry("20261209T143006Z"),
-            entry("20261209T143005Z-b"),
-            entry("20261209T143005Z-a"),
+            entry("20261209T143005000Z"),
+            entry("20261209T143006000Z"),
+            entry("20261209T143005000Z-b"),
+            entry("20261209T143005000Z-a"),
+            entry("20261209T143005500Z"),
         ];
         sort_newest_first(&mut entries);
         let ids: Vec<&str> = entries.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(
             ids,
             [
-                "20261209T143006Z",
-                "20261209T143005Z-b",
-                "20261209T143005Z-a",
-                "20261209T143005Z",
+                "20261209T143006000Z",
+                "20261209T143005500Z",
+                "20261209T143005000Z-b",
+                "20261209T143005000Z-a",
+                "20261209T143005000Z",
             ]
         );
     }
@@ -509,9 +539,12 @@ mod tests {
     #[test]
     fn prune_victims_keeps_newest_unnamed_and_all_named() {
         let unnamed: Vec<SnapshotEntry> = (0..5)
-            .map(|i| entry(&format_stamp(DEC_9_2026 + i)))
+            .map(|i| entry(&format_stamp(DEC_9_2026_MS + i * 1000)))
             .collect();
-        let named = vec![entry("20200101T000000Z-old"), entry("20200101T000001Z-a")];
+        let named = vec![
+            entry("20200101T000000000Z-old"),
+            entry("20200101T000001000Z-a"),
+        ];
         let mut mixed = unnamed.clone();
         mixed.extend(named.clone());
 
@@ -520,56 +553,114 @@ mod tests {
                 mixed.clone(),
                 1,
                 vec![
-                    "20261209T143008Z",
-                    "20261209T143007Z",
-                    "20261209T143006Z",
-                    "20261209T143005Z",
+                    "20261209T143008000Z",
+                    "20261209T143007000Z",
+                    "20261209T143006000Z",
+                    "20261209T143005000Z",
                 ],
             ),
             (
                 mixed.clone(),
                 3,
-                vec!["20261209T143006Z", "20261209T143005Z"],
+                vec!["20261209T143006000Z", "20261209T143005000Z"],
             ),
             (mixed.clone(), 10, vec![]),
             (named.clone(), 0, vec![]),
         ] {
-            assert_eq!(prune_victims(&entries, keep, None), want, "keep {keep}");
+            assert_eq!(prune_victims(&entries, keep, &[]), want, "keep {keep}");
         }
+    }
+
+    #[test]
+    fn prune_victims_orders_by_millisecond_within_a_second() {
+        let entries = vec![
+            entry("20261209T143005001Z"),
+            entry("20261209T143005999Z"),
+            entry("20261209T143005500Z"),
+        ];
+        assert_eq!(
+            prune_victims(&entries, 1, &[]),
+            vec!["20261209T143005500Z", "20261209T143005001Z"]
+        );
     }
 
     #[test]
     fn prune_victims_with_equal_timestamps_uses_id_order() {
         let entries = vec![
-            entry("20261209T143005Z"),
-            entry("20261209T143005Z-named"),
-            entry("20261209T143004Z"),
-            entry("20261209T143004Z-x"),
+            entry("20261209T143005000Z"),
+            entry("20261209T143005000Z-named"),
+            entry("20261209T143004000Z"),
+            entry("20261209T143004000Z-x"),
         ];
-        assert_eq!(prune_victims(&entries, 1, None), vec!["20261209T143004Z"]);
-        assert_eq!(prune_victims(&entries, 0, None).len(), 2);
+        assert_eq!(prune_victims(&entries, 1, &[]), vec!["20261209T143004000Z"]);
+        assert_eq!(prune_victims(&entries, 0, &[]).len(), 2);
     }
 
     #[test]
-    fn prune_victims_never_selects_the_protected_snapshot() {
+    fn prune_victims_never_selects_a_protected_snapshot() {
         let entries = vec![
-            entry("20261209T143010Z"),
-            entry("20261209T143009Z"),
-            entry("20261209T143008Z"),
-            entry("20261209T120000Z"),
+            entry("20261209T143010000Z"),
+            entry("20261209T143009000Z"),
+            entry("20261209T143008000Z"),
+            entry("20261209T120000000Z"),
         ];
+        let old: &[&str] = &["20261209T120000000Z"];
+        let newest: &[&str] = &["20261209T143010000Z"];
+        let both: &[&str] = &["20261209T143008000Z", "20261209T120000000Z"];
         for (keep, protect, want) in [
-            (2, Some("20261209T120000Z"), vec!["20261209T143008Z"]),
+            (2, old, vec!["20261209T143008000Z"]),
             (
                 0,
-                Some("20261209T120000Z"),
-                vec!["20261209T143010Z", "20261209T143009Z", "20261209T143008Z"],
+                old,
+                vec![
+                    "20261209T143010000Z",
+                    "20261209T143009000Z",
+                    "20261209T143008000Z",
+                ],
             ),
-            (2, None, vec!["20261209T143008Z", "20261209T120000Z"]),
-            (3, Some("20261209T143010Z"), vec!["20261209T120000Z"]),
+            (2, &[], vec!["20261209T143008000Z", "20261209T120000000Z"]),
+            (3, newest, vec!["20261209T120000000Z"]),
+            (1, both, vec!["20261209T143009000Z"]),
         ] {
             assert_eq!(
                 prune_victims(&entries, keep, protect),
+                want,
+                "keep {keep} protect {protect:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn prune_after_a_restore_keeps_the_oldest_source_at_the_keep_limit() {
+        let source = "20261201T090000000Z";
+        let safety = "20261209T143005123Z";
+        let at_limit = vec![
+            entry(source),
+            entry("20261205T090000000Z"),
+            entry("20261208T090000000Z"),
+            entry("20261208T090000000Z-pinned"),
+        ];
+        let mut after = at_limit.clone();
+        after.push(entry(safety));
+        for (entries, keep, protect, want) in [
+            (at_limit.clone(), 3, vec![safety, source], vec![]),
+            (after.clone(), 3, vec![safety, source], vec![]),
+            (after.clone(), 3, vec![safety], vec![source]),
+            (
+                after.clone(),
+                1,
+                vec![safety, source],
+                vec!["20261208T090000000Z", "20261205T090000000Z"],
+            ),
+            (
+                after.clone(),
+                0,
+                vec![safety, source],
+                vec!["20261208T090000000Z", "20261205T090000000Z"],
+            ),
+        ] {
+            assert_eq!(
+                prune_victims(&entries, keep, &protect),
                 want,
                 "keep {keep} protect {protect:?}"
             );

@@ -979,6 +979,7 @@ pub async fn restore_database(
             name,
             path: PathBuf::from(path),
             replace: true,
+            skip_snapshot: false,
         })
         .await?,
     )
@@ -1007,14 +1008,23 @@ pub async fn list_db_snapshots(service: String, name: String) -> Result<Response
     finish(exchange(&Request::ListDbSnapshots { service, name }).await?)
 }
 
-/// Restore a snapshot as a job, dropping and recreating the database first.
+/// Restore a snapshot as a job. The daemon saves the database's current state
+/// as a snapshot, then drops and recreates it.
 #[tauri::command]
 pub async fn restore_db_snapshot(
     service: String,
     name: String,
     id: String,
 ) -> Result<Response, GuiError> {
-    finish(exchange(&Request::RestoreDbSnapshot { service, name, id }).await?)
+    finish(
+        exchange(&Request::RestoreDbSnapshot {
+            service,
+            name,
+            id,
+            skip_snapshot: false,
+        })
+        .await?,
+    )
 }
 
 /// Delete one snapshot of a database.

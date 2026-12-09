@@ -20,11 +20,11 @@ de développement local sans mot de passe.
 | `yerd db create <SVC> <NAME>` | Créer une nouvelle base de données. |
 | `yerd db drop <SVC> <NAME>` | Supprimer une base de données (irréversible). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Sauvegarder une base de données dans un fichier `.sql`, compressé en gzip quand `<FILE>` se termine par `.gz`. |
-| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Remplacer une base de données par un fichier `.sql` ou `.sql.gz` : la supprimer, la recréer, puis rejouer le fichier. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Remplacer une base de données par un fichier `.sql` ou `.sql.gz` : enregistrer un instantané de son état actuel, la supprimer, la recréer, puis rejouer le fichier. |
 | `yerd db import <SVC> <NAME> <FILE>` | Importer un fichier `.sql` ou `.sql.gz` dans une base de données, en la créant si elle n'existe pas. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Prendre un instantané gzip d'une base de données, nommé ou non. |
 | `yerd db snapshot list <SVC> <NAME>` | Lister les instantanés d'une base de données, du plus récent au plus ancien. |
-| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Remplacer une base de données par l'un de ses instantanés. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Remplacer une base de données par l'un de ses instantanés, en enregistrant d'abord un instantané de son état actuel. |
 | `yerd db snapshot delete <SVC> <NAME> <ID>` | Supprimer un instantané. |
 | `yerd db snapshot keep <COUNT>` | Définir le nombre d'instantanés sans nom conservés par base de données. |
 
@@ -93,6 +93,15 @@ yerd db backup postgres shop ./shop-$(date +%F).sql.gz
 yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
 
+Avant de supprimer une base existante, `restore` enregistre son état actuel dans un
+[instantané](#snapshots) sans nom : une restauration depuis le mauvais fichier peut donc être
+annulée avec `yerd db snapshot restore` : c'est l'instantané sans nom le plus récent de
+`yerd db snapshot list`, et une restauration qui échoue après l'avoir pris le nomme dans
+l'erreur. Si l'instantané ne peut pas être pris, la restauration s'arrête avant toute
+suppression et indique que rien n'a été modifié. Une base absente n'a rien à enregistrer :
+aucun instantané n'est alors pris. Passez `--no-snapshot` pour l'ignorer, par exemple pour
+une grosse base que vous avez déjà sauvegardée.
+
 La suppression puis la recréation utilisent les valeurs par défaut du serveur pour la nouvelle base :
 les réglages au niveau de la base qui en diffèrent (jeu de caractères ou collation par défaut
 de MySQL, propriétaire ou encodage de Postgres) ne sont donc pas conservés. Les réglages au niveau
@@ -122,15 +131,15 @@ ainsi enregistrer l'état d'une base avant une migration risquée et y revenir p
 yerd db snapshot create mysql shop                  # unnamed
 yerd db snapshot create mysql shop before-upgrade   # named
 yerd db snapshot list mysql shop
-yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
-yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot restore mysql shop 20261209T143005123Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005123Z
 yerd db snapshot keep 20
 ```
 
-- **Identifiants.** L'identifiant d'un instantané est son heure de création UTC,
-  `YYYYMMDDTHHMMSSZ`, suivie de `-<name>` quand il est nommé. `snapshot list` affiche
-  l'identifiant, le nom, l'heure de création (UTC) et la taille compressée. Deux instantanés
-  de la même base dans la même seconde sont refusés.
+- **Identifiants.** L'identifiant d'un instantané est son heure de création UTC avec les
+  millisecondes, `YYYYMMDDTHHMMSSmmmZ`, suivie de `-<name>` quand il est nommé. `snapshot list`
+  affiche l'identifiant, le nom, l'heure de création (UTC) et la taille compressée. Deux
+  instantanés de la même base dans la même milliseconde sont refusés.
 - **Noms.** Facultatifs ; de 1 à 64 caractères parmi les lettres, chiffres, `-` et `_`,
   commençant par une lettre ou un chiffre.
 - **Stockage.** Les instantanés se trouvent dans le répertoire de données de Yerd, sous
@@ -143,19 +152,24 @@ yerd db snapshot keep 20
   diffèrent que par la casse ne partagent jamais un dossier sur un disque insensible à la casse.
   Les dossiers ne sont accessibles qu'à votre utilisateur. Chaque fichier est un export SQL gzip
   ordinaire : vous pouvez aussi le restaurer à la main (`gunzip -c <file> | mysql <db>`).
-- **Rétention.** Après chaque `snapshot create` réussi, les instantanés *sans nom* les plus
-  anciens de cette base au-delà du nombre à conserver sont supprimés. Les instantanés nommés ne
-  sont jamais élagués. Le nombre à conserver est un réglage global, `10` par défaut, défini avec
+- **Rétention.** Après chaque `snapshot create` réussi, et après l'instantané de sécurité pris
+  par une restauration, les instantanés *sans nom* les plus anciens de cette base au-delà du
+  nombre à conserver sont supprimés. Les instantanés de sécurité sont sans nom : ils comptent
+  donc dans le nombre à conserver. Les instantanés nommés ne sont jamais élagués, pas plus que
+  l'instantané en cours de restauration, même s'il est le plus ancien. Le nombre à conserver est un réglage global, `10` par défaut, défini avec
   `yerd db snapshot keep <COUNT>` (1 ou plus) ou depuis l'application de bureau, et enregistré
   sous `db_snapshot_keep` dans la [configuration](../configuration). Une nouvelle valeur
   s'applique au prochain instantané.
-- **La restauration** fonctionne comme `yerd db restore` : la base est supprimée, recréée et
+- **La restauration** fonctionne comme `yerd db restore` : l'état actuel est enregistré dans un
+  instantané sans nom (ignorez-le avec `--no-snapshot`), puis la base est supprimée, recréée et
   rejouée, et les mêmes règles de confirmation et de `--yes` s'appliquent. Les bases système ne
   peuvent pas être écrasées. Vous pouvez en revanche prendre un instantané d'une base système.
 - **Tâches.** `snapshot create` et `snapshot restore` s'exécutent comme des tâches avec
-  progression et s'annulent avec Ctrl-C. Une création annulée ne laisse aucun fichier ; une
-  restauration annulée ou en échec peut laisser la base partiellement restaurée, mais
-  l'instantané lui-même reste intact pour que vous puissiez relancer la restauration.
+  progression et s'annulent avec Ctrl-C. Une création annulée ne laisse aucun fichier. Une
+  restauration annulée pendant l'enregistrement de l'instantané de sécurité ne laisse aucun
+  fichier et ne touche pas à la base ; une restauration annulée ou en échec plus tard peut
+  laisser la base partiellement restaurée, mais l'instantané lui-même reste intact pour que
+  vous puissiez relancer la restauration.
 
 Dans l'application de bureau, ouvrez le menu `···` d'une base sur la carte Bases de données et
 choisissez **Instantanés…** pour prendre, restaurer et supprimer des instantanés et modifier le

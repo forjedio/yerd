@@ -143,7 +143,8 @@ never through a shell.
 
 Snapshot files live at `<data>/snapshots/<service>/<db segment>/<id>.sql.gz`, and the file
 name is the only metadata. `snapshot_id` / `format_stamp` build the id
-(`YYYYMMDDTHHMMSSZ` UTC from Unix seconds the daemon passes in, plus `-<name>`),
+(`YYYYMMDDTHHMMSSmmmZ` UTC from Unix milliseconds the daemon passes in, plus
+`-<name>`; `SnapshotEntry::created_at` stays in seconds),
 `validate_snapshot_name` enforces `[A-Za-z0-9_-]{1,64}` starting alphanumeric,
 `db_dir_segment` / `snapshot_dir` make the database name a safe path segment
 that stays unique on case- and normalisation-insensitive filesystems (names of
@@ -153,8 +154,10 @@ name is refused),
 `parse_snapshot_file` / `parse_snapshot_id` reject anything that isn't a valid
 finished snapshot (so `.yerd-part` files and traversal ids never match),
 `sort_newest_first` orders entries, and `prune_victims(entries, keep, protect)`
-picks the unnamed snapshots beyond the keep-count (named ones, and `protect`,
-the snapshot just taken, are never returned).
+picks the unnamed snapshots beyond the keep-count (named ones, and every id in
+`protect`, are never returned: the snapshot just taken, or a restore's safety
+snapshot and the snapshot being restored; protected ones still count toward
+`keep`).
 `format_utc_display` renders the CLI's CREATED column. Errors are
 `SnapshotError`.
 
@@ -370,7 +373,11 @@ crate over IPC:
   (creating a missing one) and streams the file, gunzipped when it ends in `.gz`,
   into the client's stdin. `ImportDatabase`, `CreateDbSnapshot` and
   `RestoreDbSnapshot` run the same dump and replay core as `JobRegistry` jobs
-  with byte progress and cancel; snapshot directories are created `0700`. Create
+  with byte progress and cancel; snapshot directories are created `0700`. A
+  replacing restore (`RestoreDatabase` with `replace`, or `RestoreDbSnapshot`)
+  first dumps an existing target into an unnamed safety snapshot (next
+  millisecond on an id clash, a few times at most) unless `skip_snapshot`; a
+  failure or cancel there removes the part file and drops nothing. Create
   uses the portable name allowlist; drop/backup/restore/import use exact existing
   names after empty/NUL checks.
   Engine errors are classified into

@@ -1352,8 +1352,8 @@ pub enum DbAction {
         /// current directory).
         path: PathBuf,
     },
-    /// Replace a database with a `.sql` or `.sql.gz` file (drops and recreates the
-    /// database first).
+    /// Replace a database with a `.sql` or `.sql.gz` file (saves a snapshot of the
+    /// current state, then drops and recreates the database).
     Restore {
         /// Service id.
         service: String,
@@ -1365,6 +1365,9 @@ pub enum DbAction {
         /// Skip the confirmation prompt.
         #[arg(short = 'y', long)]
         yes: bool,
+        /// Don't save a snapshot of the current state before dropping the database.
+        #[arg(long)]
+        no_snapshot: bool,
     },
     /// Import a `.sql` or `.sql.gz` file into a database, creating it when missing.
     Import {
@@ -1404,7 +1407,8 @@ pub enum DbSnapshotAction {
         /// Database name.
         name: String,
     },
-    /// Replace a database with one of its snapshots (drops and recreates it first).
+    /// Replace a database with one of its snapshots (saves a snapshot of the
+    /// current state, then drops and recreates it).
     Restore {
         /// Service id.
         service: String,
@@ -1415,6 +1419,9 @@ pub enum DbSnapshotAction {
         /// Skip the confirmation prompt.
         #[arg(short = 'y', long)]
         yes: bool,
+        /// Don't save a snapshot of the current state before dropping the database.
+        #[arg(long)]
+        no_snapshot: bool,
     },
     /// Delete one snapshot.
     Delete {

@@ -24,27 +24,44 @@ import { keepOpenForToaster } from "./toaster";
  * utility dialogs keep `Modal.vue`, whose look this deliberately does not
  * change.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     open: boolean;
     title: string;
     /** 440px (`md`) or 572px (`lg`), as drawn; `xl` (760px) for log output. */
     width?: "md" | "lg" | "xl";
+    /** Keep the dialog open: Escape, outside clicks and the close button do nothing. */
+    locked?: boolean;
   }>(),
-  { width: "lg" },
+  { width: "lg", locked: false },
 );
 
 const emit = defineEmits<{ "update:open": [boolean] }>();
+
+function onOpenChange(open: boolean): void {
+  if (!open && props.locked) return;
+  emit("update:open", open);
+}
+
+function onEscape(event: KeyboardEvent): void {
+  if (props.locked) event.preventDefault();
+}
+
+function onInteractOutside(event: Event): void {
+  if (props.locked) event.preventDefault();
+  else keepOpenForToaster(event);
+}
 </script>
 
 <template>
-  <DialogRoot :open="open" @update:open="emit('update:open', $event)">
+  <DialogRoot :open="open" @update:open="onOpenChange">
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-50 rounded-[10px] bg-black/50 animate-fade-in" />
       <DialogContent
         :aria-describedby="undefined"
         aria-modal="true"
-        @interact-outside="keepOpenForToaster"
+        @interact-outside="onInteractOutside"
+        @escape-key-down="onEscape"
         :class="
           cn(
             'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-lg animate-fade-in focus:outline-none',
@@ -61,7 +78,9 @@ const emit = defineEmits<{ "update:open": [boolean] }>();
           <slot name="header-extra" />
           <DialogClose
             :aria-label="$t('common.close')"
-            class="-mr-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            :disabled="locked"
+            data-testid="dialog-close"
+            class="-mr-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
           >
             <X class="size-4" />
           </DialogClose>

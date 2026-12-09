@@ -1066,7 +1066,7 @@ describe("database snapshot commands", () => {
   });
 
   it("listDbSnapshots returns the snapshots and keep-count", async () => {
-    const snapshots = [{ id: "20261209T143005Z", created_at: 1_796_826_605, size_bytes: 1024 }];
+    const snapshots = [{ id: "20261209T143005000Z", created_at: 1_796_826_605, size_bytes: 1024 }];
     invokeMock.mockResolvedValue({ type: "db_snapshots", snapshots, keep: 10 });
     await expect(listDbSnapshots("postgres", "app")).resolves.toEqual({ snapshots, keep: 10 });
     expect(invokeMock).toHaveBeenCalledWith("list_db_snapshots", { service: "postgres", name: "app" });
@@ -1074,21 +1074,21 @@ describe("database snapshot commands", () => {
 
   it("restoreDbSnapshot sends the id and returns the job id", async () => {
     invokeMock.mockResolvedValue({ type: "job_started", job_id: "j3" });
-    await expect(restoreDbSnapshot("mysql", "app", "20261209T143005Z")).resolves.toBe("j3");
+    await expect(restoreDbSnapshot("mysql", "app", "20261209T143005000Z")).resolves.toBe("j3");
     expect(invokeMock).toHaveBeenCalledWith("restore_db_snapshot", {
       service: "mysql",
       name: "app",
-      id: "20261209T143005Z",
+      id: "20261209T143005000Z",
     });
   });
 
   it("deleteDbSnapshot sends the id", async () => {
     invokeMock.mockResolvedValue({ type: "ok" });
-    await deleteDbSnapshot("mysql", "app", "20261209T143005Z-before");
+    await deleteDbSnapshot("mysql", "app", "20261209T143005000Z-before");
     expect(invokeMock).toHaveBeenCalledWith("delete_db_snapshot", {
       service: "mysql",
       name: "app",
-      id: "20261209T143005Z-before",
+      id: "20261209T143005000Z-before",
     });
   });
 

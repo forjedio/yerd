@@ -1247,7 +1247,7 @@ mod variant_name_pinning {
         });
         pin_response(Response::DbSnapshots {
             snapshots: vec![DbSnapshotSummary {
-                id: "20261209T143005Z".into(),
+                id: "20261209T143005000Z".into(),
                 name: None,
                 created_at: 1_796_826_605,
                 size_bytes: 1024,

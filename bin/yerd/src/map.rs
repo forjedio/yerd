@@ -1316,11 +1316,13 @@ fn db_request(action: &DbAction) -> Request {
             name,
             path,
             yes: _,
+            no_snapshot,
         } => Request::RestoreDatabase {
             service: service.clone(),
             name: name.clone(),
             path: path.clone(),
             replace: true,
+            skip_snapshot: *no_snapshot,
         },
         DbAction::Import {
             service,
@@ -1355,10 +1357,12 @@ fn db_snapshot_request(action: &DbSnapshotAction) -> Request {
             name,
             id,
             yes: _,
+            no_snapshot,
         } => Request::RestoreDbSnapshot {
             service: service.clone(),
             name: name.clone(),
             id: id.clone(),
+            skip_snapshot: *no_snapshot,
         },
         DbSnapshotAction::Delete { service, name, id } => Request::DeleteDbSnapshot {
             service: service.clone(),
@@ -1369,24 +1373,31 @@ fn db_snapshot_request(action: &DbSnapshotAction) -> Request {
     }
 }
 
-/// The database a destructive restore command would replace, when the user has
-/// not passed `--yes`. `None` for every other command, and for a restore that
-/// skips the prompt.
+/// The database a destructive restore command would replace, and whether a
+/// safety snapshot is taken first (no `--no-snapshot`), when the user has not
+/// passed `--yes`. `None` for every other command, and for a restore that skips
+/// the prompt.
 #[must_use]
-pub fn restore_confirmation(command: &Command) -> Option<&str> {
+pub fn restore_confirmation(command: &Command) -> Option<(&str, bool)> {
     match command {
         Command::Db {
             action:
                 DbAction::Restore {
-                    name, yes: false, ..
+                    name,
+                    yes: false,
+                    no_snapshot,
+                    ..
                 }
                 | DbAction::Snapshot {
                     action:
                         DbSnapshotAction::Restore {
-                            name, yes: false, ..
+                            name,
+                            yes: false,
+                            no_snapshot,
+                            ..
                         },
                 },
-        } => Some(name.as_str()),
+        } => Some((name.as_str(), !*no_snapshot)),
         _ => None,
     }
 }
@@ -7155,7 +7166,8 @@ mod tests {
                     service: "mysql".into(),
                     name: "app".into(),
                     path: PathBuf::from("dump.sql"),
-                    yes: true
+                    yes: true,
+                    no_snapshot: false
                 }
             })
             .unwrap(),
@@ -7163,7 +7175,8 @@ mod tests {
                 service: "mysql".into(),
                 name: "app".into(),
                 path: PathBuf::from("dump.sql"),
-                replace: true
+                replace: true,
+                skip_snapshot: false
             }
         );
         assert_eq!(
@@ -7179,6 +7192,29 @@ mod tests {
                 service: "mysql".into(),
                 name: "app".into(),
                 path: PathBuf::from("dump.sql.gz")
+            }
+        );
+    }
+
+    #[test]
+    fn maps_db_restore_no_snapshot_to_skip_snapshot() {
+        assert_eq!(
+            to_request(&Command::Db {
+                action: DbAction::Restore {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    path: PathBuf::from("dump.sql"),
+                    yes: false,
+                    no_snapshot: true
+                }
+            })
+            .unwrap(),
+            Request::RestoreDatabase {
+                service: "mysql".into(),
+                name: "app".into(),
+                path: PathBuf::from("dump.sql"),
+                replace: true,
+                skip_snapshot: true
             }
         );
     }
@@ -7231,25 +7267,42 @@ mod tests {
                 DbSnapshotAction::Restore {
                     service: "mysql".into(),
                     name: "app".into(),
-                    id: "20261209T143005Z".into(),
+                    id: "20261209T143005000Z".into(),
                     yes: false,
+                    no_snapshot: false,
                 },
                 Request::RestoreDbSnapshot {
                     service: "mysql".into(),
                     name: "app".into(),
-                    id: "20261209T143005Z".into(),
+                    id: "20261209T143005000Z".into(),
+                    skip_snapshot: false,
+                },
+            ),
+            (
+                DbSnapshotAction::Restore {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005000Z".into(),
+                    yes: true,
+                    no_snapshot: true,
+                },
+                Request::RestoreDbSnapshot {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005000Z".into(),
+                    skip_snapshot: true,
                 },
             ),
             (
                 DbSnapshotAction::Delete {
                     service: "mysql".into(),
                     name: "app".into(),
-                    id: "20261209T143005Z".into(),
+                    id: "20261209T143005000Z".into(),
                 },
                 Request::DeleteDbSnapshot {
                     service: "mysql".into(),
                     name: "app".into(),
-                    id: "20261209T143005Z".into(),
+                    id: "20261209T143005000Z".into(),
                 },
             ),
             (
@@ -7265,20 +7318,22 @@ mod tests {
     #[test]
     fn restore_confirmation_only_for_restores_without_yes() {
         use crate::cli::DbSnapshotAction;
-        let restore = |yes| Command::Db {
+        let restore = |yes, no_snapshot| Command::Db {
             action: DbAction::Restore {
                 service: "mysql".into(),
                 name: "app".into(),
                 path: PathBuf::from("dump.sql"),
                 yes,
+                no_snapshot,
             },
         };
-        let snap_restore = |yes| {
+        let snap_restore = |yes, no_snapshot| {
             snapshot_cmd(DbSnapshotAction::Restore {
                 service: "mysql".into(),
                 name: "blog".into(),
-                id: "20261209T143005Z".into(),
+                id: "20261209T143005000Z".into(),
                 yes,
+                no_snapshot,
             })
         };
         let import = Command::Db {
@@ -7288,10 +7343,24 @@ mod tests {
                 path: PathBuf::from("dump.sql"),
             },
         };
-        assert_eq!(restore_confirmation(&restore(false)), Some("app"));
-        assert_eq!(restore_confirmation(&restore(true)), None);
-        assert_eq!(restore_confirmation(&snap_restore(false)), Some("blog"));
-        assert_eq!(restore_confirmation(&snap_restore(true)), None);
+        assert_eq!(
+            restore_confirmation(&restore(false, false)),
+            Some(("app", true))
+        );
+        assert_eq!(
+            restore_confirmation(&restore(false, true)),
+            Some(("app", false))
+        );
+        assert_eq!(restore_confirmation(&restore(true, false)), None);
+        assert_eq!(
+            restore_confirmation(&snap_restore(false, false)),
+            Some(("blog", true))
+        );
+        assert_eq!(
+            restore_confirmation(&snap_restore(false, true)),
+            Some(("blog", false))
+        );
+        assert_eq!(restore_confirmation(&snap_restore(true, true)), None);
         assert_eq!(restore_confirmation(&import), None);
         assert_eq!(restore_confirmation(&Command::Ping), None);
     }
@@ -7307,8 +7376,9 @@ mod tests {
         let restore = snapshot_cmd(DbSnapshotAction::Restore {
             service: "mysql".into(),
             name: "app".into(),
-            id: "20261209T143005Z".into(),
+            id: "20261209T143005000Z".into(),
             yes: true,
+            no_snapshot: false,
         });
         let import = Command::Db {
             action: DbAction::Import {
@@ -7332,6 +7402,7 @@ mod tests {
                     name: "app".into(),
                     path: PathBuf::from("dump.sql"),
                     yes: false,
+                    no_snapshot: false,
                 },
             },
         ] {
@@ -7354,13 +7425,13 @@ mod tests {
             &Response::DbSnapshots {
                 snapshots: vec![
                     yerd_ipc::DbSnapshotSummary {
-                        id: "20261209T143005Z-seed".into(),
+                        id: "20261209T143005000Z-seed".into(),
                         name: Some("seed".into()),
                         created_at: 1_796_826_605,
                         size_bytes: 2048,
                     },
                     yerd_ipc::DbSnapshotSummary {
-                        id: "20261209T143004Z".into(),
+                        id: "20261209T143004000Z".into(),
                         name: None,
                         created_at: 1_796_826_604,
                         size_bytes: 512,
@@ -7376,8 +7447,8 @@ mod tests {
             lines,
             [
                 "ID\tNAME\tCREATED\tSIZE",
-                "20261209T143005Z-seed\tseed\t2026-12-09 14:30:05\t2 KiB",
-                "20261209T143004Z\t-\t2026-12-09 14:30:04\t512 B",
+                "20261209T143005000Z-seed\tseed\t2026-12-09 14:30:05\t2 KiB",
+                "20261209T143004000Z\t-\t2026-12-09 14:30:04\t512 B",
                 "",
                 "keeping the 7 newest unnamed snapshot(s) per database; named snapshots are never pruned",
             ]

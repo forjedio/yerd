@@ -20,11 +20,11 @@ local-dev superuser.
 | `yerd db create <SVC> <NAME>` | Create a new database. |
 | `yerd db drop <SVC> <NAME>` | Drop a database (irreversible). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Dump a database to a `.sql` file, or a gzip-compressed one when `<FILE>` ends in `.gz`. |
-| `yerd db restore <SVC> <NAME> <FILE> [--yes]` | Replace a database with a `.sql` or `.sql.gz` file: drop it, recreate it, then replay the file. |
+| `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Replace a database with a `.sql` or `.sql.gz` file: save a snapshot of its current state, drop it, recreate it, then replay the file. |
 | `yerd db import <SVC> <NAME> <FILE>` | Import a `.sql` or `.sql.gz` file into a database, creating the database when it is missing. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Take a gzip snapshot of a database, optionally named. |
 | `yerd db snapshot list <SVC> <NAME>` | List a database's snapshots, newest first. |
-| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes]` | Replace a database with one of its snapshots. |
+| `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Replace a database with one of its snapshots, saving a snapshot of its current state first. |
 | `yerd db snapshot delete <SVC> <NAME> <ID>` | Delete one snapshot. |
 | `yerd db snapshot keep <COUNT>` | Set how many unnamed snapshots to keep per database. |
 
@@ -94,6 +94,15 @@ yerd db backup postgres shop ./shop-$(date +%F).sql.gz
 yerd db restore postgres shop ./shop-2026-12-09.sql.gz --yes
 ```
 
+Before it drops an existing database, `restore` saves its current state as an
+unnamed [snapshot](#snapshots), so a restore from the wrong file can be undone
+with `yerd db snapshot restore`: it is the newest unnamed snapshot in
+`yerd db snapshot list`, and a restore that fails after taking it names it in the
+error. If the snapshot can't be taken, the restore stops before anything is dropped and says
+that nothing was changed. A missing database has nothing to save, so no snapshot
+is taken. Pass `--no-snapshot` to skip it, for example for a large database you
+have already backed up.
+
 Dropping and recreating uses the server's defaults for the new database, so
 database-level settings that differ from them (a MySQL default charset or
 collation, a Postgres owner or encoding) are not carried over. Table-level
@@ -124,15 +133,15 @@ can save a database's state before a risky migration and roll back to it later.
 yerd db snapshot create mysql shop                  # unnamed
 yerd db snapshot create mysql shop before-upgrade   # named
 yerd db snapshot list mysql shop
-yerd db snapshot restore mysql shop 20261209T143005Z-before-upgrade
-yerd db snapshot delete mysql shop 20261209T143005Z
+yerd db snapshot restore mysql shop 20261209T143005123Z-before-upgrade
+yerd db snapshot delete mysql shop 20261209T143005123Z
 yerd db snapshot keep 20
 ```
 
-- **Ids.** A snapshot's id is its UTC creation time, `YYYYMMDDTHHMMSSZ`,
-  followed by `-<name>` when it has a name. `snapshot list` shows the id, the
-  name, the creation time (UTC) and the compressed size. Two snapshots of the
-  same database in the same second are refused.
+- **Ids.** A snapshot's id is its UTC creation time with milliseconds,
+  `YYYYMMDDTHHMMSSmmmZ`, followed by `-<name>` when it has a name. `snapshot
+  list` shows the id, the name, the creation time (UTC) and the compressed size.
+  Two snapshots of the same database in the same millisecond are refused.
 - **Names.** Optional; 1 to 64 characters of letters, digits, `-` and `_`,
   starting with a letter or digit.
 - **Storage.** Snapshots live under the Yerd data directory, at
@@ -146,19 +155,25 @@ yerd db snapshot keep 20
   folder on a case-insensitive disk. The directories are private to your user.
   Each file is an ordinary gzip SQL dump, so you can also restore it by hand
   (`gunzip -c <file> | mysql <db>`).
-- **Retention.** After each successful `snapshot create`, the oldest *unnamed*
-  snapshots of that database beyond the keep-count are deleted. Named snapshots
-  are never pruned. The keep-count is one global setting, `10` by default, set
+- **Retention.** After each successful `snapshot create`, and after the safety
+  snapshot a restore takes, the oldest *unnamed* snapshots of that database
+  beyond the keep-count are deleted. Safety snapshots are unnamed, so they count
+  toward the keep-count. Named snapshots are never pruned, and neither is the
+  snapshot being restored, even when it is the oldest. The keep-count is one global setting, `10` by default, set
   with `yerd db snapshot keep <COUNT>` (1 or more) or from the desktop app, and
   stored as [`db_snapshot_keep`](../configuration#db-snapshot-keep). A new value
   takes effect at the next snapshot.
-- **Restore** works like `yerd db restore`: the database is dropped, recreated
-  and replayed, and the same confirmation and `--yes` rules apply. System
-  databases can't be restored over. You can snapshot a system database, though.
+- **Restore** works like `yerd db restore`: the current state is saved as an
+  unnamed snapshot (skip it with `--no-snapshot`), then the database is
+  dropped, recreated and replayed, and the same confirmation and `--yes` rules
+  apply. System databases can't be restored over. You can snapshot a system
+  database, though.
 - **Jobs.** `snapshot create` and `snapshot restore` run as jobs with progress and
-  Ctrl-C to cancel. A cancelled create leaves no file behind; a cancelled or
-  failed restore may leave the database partly restored, and the snapshot itself
-  is untouched so you can run the restore again.
+  Ctrl-C to cancel. A cancelled create leaves no file behind. A restore
+  cancelled while it saves the safety snapshot leaves no file behind and the
+  database untouched; one cancelled or failed later may leave the database partly
+  restored, and the snapshot itself is untouched so you can run the restore
+  again.
 
 In the desktop app, open a database's `···` menu on the Databases card and choose
 **Snapshots…** to take, restore and delete snapshots and change the keep-count.
