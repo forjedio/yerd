@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { CheckCircle2, Info, X, XCircle } from "lucide-vue-next";
 
-import { useToast } from "@/composables/useToast";
+import { useToast, type ToastAction } from "@/composables/useToast";
 import { cn } from "@/lib/utils";
 
+import Button from "./Button.vue";
 import { TOASTER_ATTR } from "./toaster";
 
 const { toasts, dismiss } = useToast();
+
+function runAction(id: number, action: ToastAction): void {
+  dismiss(id);
+  action.run();
+}
 
 const icon = { success: CheckCircle2, error: XCircle, info: Info } as const;
 const accent = {
@@ -49,6 +55,15 @@ const accent = {
           >
             {{ t.detail }}
           </p>
+          <Button
+            v-if="t.action"
+            variant="link"
+            size="sm"
+            class="mt-1 h-auto p-0"
+            @click="runAction(t.id, t.action)"
+          >
+            {{ t.action.label }}
+          </Button>
         </div>
         <button
           class="text-muted-foreground hover:text-foreground"

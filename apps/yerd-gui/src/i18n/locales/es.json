@@ -355,6 +355,7 @@
     "checkNow": "Comprobar",
     "toastAvailable": "Actualización disponible",
     "toastAvailableDetail": "Se puede instalar la versión {version}.",
+    "toastAvailableAction": "Ver actualización",
     "toastPrerelease": "Tienes una versión preliminar por delante de la estable.",
     "toastOfflineTitle": "No se pudo contactar con el servidor de actualizaciones",
     "toastOfflineDetail": "Se muestra el último resultado en caché; quizá no tengas conexión.",

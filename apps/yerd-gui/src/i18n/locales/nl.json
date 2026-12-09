@@ -355,6 +355,7 @@
     "checkNow": "Nu controleren",
     "toastAvailable": "Update beschikbaar",
     "toastAvailableDetail": "Versie {version} kan worden geïnstalleerd.",
+    "toastAvailableAction": "Update bekijken",
     "toastPrerelease": "Je gebruikt een pre-release die voorloopt op stable.",
     "toastOfflineTitle": "Kan de updateserver niet bereiken",
     "toastOfflineDetail": "Het laatst opgeslagen resultaat wordt getoond - mogelijk ben je offline.",

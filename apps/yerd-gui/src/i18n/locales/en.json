@@ -355,6 +355,7 @@
     "checkNow": "Check now",
     "toastAvailable": "Update available",
     "toastAvailableDetail": "Version {version} can be installed.",
+    "toastAvailableAction": "View update",
     "toastPrerelease": "You're on a pre-release ahead of stable.",
     "toastOfflineTitle": "Couldn't reach the update server",
     "toastOfflineDetail": "Showing the last cached result - you may be offline.",
