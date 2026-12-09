@@ -75,17 +75,26 @@ als verbunden aufgeführt sein, mit verfügbaren Werkzeugen.
 | Domains | `add_domain`, `remove_domain` |
 | Proxys | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (Upstreams müssen lokal sein) |
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (Xdebug für eine Version ein- oder ausschalten, optional mit Modi und Start always/trigger; lass `enabled` weg, um nur Modi oder Start zu ändern und den aktuellen An/Aus-Zustand zu behalten; mindestens eines von `enabled`, `modes` oder `start` ist erforderlich) |
-| Dienste | `list_services`, `list_databases`, `create_database` |
+| Dienste | `list_services`, `list_databases`, `create_database`, `start_service`, `restart_service` |
+| Site-Prozesse | `list_site_processes`, `start_site_processes`, `restart_site_process` |
+| Protokolle | `read_logs` (das Ende des Protokolls eines Dienstes, eines Site-Prozesses oder des [FPM-Protokolls](../reference/cli/php#fpm-log) einer PHP-Version; bis zu 500 Zeilen) |
 | E-Mails | `set_mail_enabled`, `list_mails`, `get_mail` |
 | Dumps | `set_dumps_enabled` (schaltet die Erfassung der Erweiterung global ein oder aus; die Aufzeichnung pro Site wird in [Insights](./laravel-dumps) aktiviert), `dumps_status`, `list_dumps` |
+| Insights | `insights_requests` (aufgezeichnete Anfragen einer Site, neueste oder langsamste zuerst), `get_insights_request` (Abfragen, Dumps und Logs einer Anfrage) |
 | Zustand | `status`, `diagnose`, `job_status` |
 
 ### Was Agenten nicht können {#what-agents-cannot-do}
 
 Es gibt **keine destruktiven Werkzeuge**. Ein Agent kann anlegen und
 konfigurieren, aber er kann keine Datenbank löschen, weder PHP noch einen Dienst
-deinstallieren, keine Site entknüpfen oder entparken, keine abgefangenen E-Mails
-oder Dumps löschen und keine Site öffentlich über einen Tunnel teilen.
+deinstallieren, keine Site entknüpfen oder entparken, keine abgefangenen E-Mails,
+Dumps oder Insights-Daten löschen und keine Site öffentlich über einen Tunnel
+teilen. Er kann Dienste und Site-Prozesse starten und neu starten, aber nicht
+stoppen.
+
+Jedes Werkzeug trägt MCP-Annotationen (ob es nur liest und ob es ins Internet
+geht), sodass ein Client Lesezugriffe ohne Rückfrage ausführen und vor einer
+Änderung trotzdem nachfragen kann.
 
 **Nichts, was ein Agent tun kann, schickt deine Daten von deinem Rechner weg.**
 Proxy-Upstreams sind auf diesen Rechner beschränkt (`localhost`,

@@ -89,7 +89,9 @@ ignored by clients, which then see a schema-less tool. The golden test pins it.
 - `tests/protocol.rs` - the handshake matrix, the notification/request split,
   error-code mapping, the gate, and single-line framing.
 - `tests/tools.rs` - the catalog name list is **pinned**; every entry is
-  well-formed, builds its request, and exposes no destructive tool.
+  well-formed, builds its request, and exposes no destructive tool. Each tool's
+  annotation class (read-only, additive, or changing existing state) is pinned
+  too.
 - `tests/render.rs` - content shape, error mapping, status trimming, job hints.
 - `tests/no_runtime_deps.rs` - the manifest declares no async runtime. Note this
   checks the *manifest*, not the resolved graph like the other pure crates'
@@ -112,4 +114,19 @@ tree would have to be pinned and audited against the workspace's 1.77 MSRV.
 tools measurably degrade an agent's tool selection and cost tokens on every turn.
 The catalog is also where destructive operations are kept out: v1 exposes nothing
 that drops a database, uninstalls software, unlinks a site, or clears captured
-data.
+data. Services and site processes can be started and restarted but not stopped:
+starting only runs what the user configured, and a restart is recoverable.
+
+**Annotations.** Every tool carries MCP `annotations` so a client can
+auto-approve reads and prompt for changes. The spec defaults `destructiveHint`
+and `openWorldHint` to `true`, so `annotations_for` spells every hint out. A
+tool not listed there is reported as changing existing state, which is the
+cautious default. `destructiveHint` uses the spec's meaning of "not purely
+additive", so setters and removals are marked destructive even though nothing
+on the excluded list is reachable. `openWorldHint` is `true` only for the tools
+that download (`create_site`, `install_php`, `list_available_php`).
+
+`read_logs` is the one tool that chooses between requests: its `source`
+argument picks `ServiceLogs`, `SiteProcessLogs`, or `PhpLogs`. Each call still
+makes one round trip, and one tool keeps the catalog shorter than three
+would.

@@ -88,12 +88,20 @@ fn catalog_names_are_pinned() {
         "list_services",
         "list_databases",
         "create_database",
+        "start_service",
+        "restart_service",
+        "list_site_processes",
+        "start_site_processes",
+        "restart_site_process",
+        "read_logs",
         "set_mail_enabled",
         "list_mails",
         "get_mail",
         "set_dumps_enabled",
         "dumps_status",
         "list_dumps",
+        "insights_requests",
+        "get_insights_request",
         "status",
         "diagnose",
         "job_status",
@@ -117,6 +125,11 @@ fn no_destructive_tools_are_exposed() {
         "clear_dumps",
         "delete_dump",
         "stop_service",
+        "stop_site_processes",
+        "restore_database",
+        "backup_database",
+        "clear_insights",
+        "start_tunnel",
         "doctor_fix",
         "job_cancel",
         "restart_daemon",
@@ -149,9 +162,26 @@ fn every_tool_entry_is_well_formed() {
         assert!(schema.get("properties").is_some(), "{name} has properties");
         assert_eq!(
             tool.as_object().map(serde_json::Map::len),
-            Some(3),
-            "{name} should carry exactly name/description/inputSchema"
+            Some(4),
+            "{name} should carry exactly name/description/inputSchema/annotations"
         );
+        let annotations = tool["annotations"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{name} has no annotations object"));
+        assert!(
+            annotations
+                .get("openWorldHint")
+                .is_some_and(Value::is_boolean),
+            "{name} must state openWorldHint (the spec defaults it to true)"
+        );
+        if annotations.get("readOnlyHint") != Some(&json!(true)) {
+            for hint in ["destructiveHint", "idempotentHint"] {
+                assert!(
+                    annotations.get(hint).is_some_and(Value::is_boolean),
+                    "{name} changes state, so it must state {hint}"
+                );
+            }
+        }
     }
 }
 
@@ -186,9 +216,16 @@ fn required_arguments_are_declared_in_the_schema() {
         ("set_php_setting", vec!["name", "value"]),
         ("list_databases", vec!["service"]),
         ("create_database", vec!["service", "name"]),
+        ("start_service", vec!["service"]),
+        ("restart_service", vec!["service"]),
+        ("start_site_processes", vec!["site"]),
+        ("restart_site_process", vec!["site", "name"]),
+        ("read_logs", vec!["source"]),
         ("set_mail_enabled", vec!["enabled"]),
         ("get_mail", vec!["id"]),
         ("set_dumps_enabled", vec!["enabled"]),
+        ("insights_requests", vec!["site"]),
+        ("get_insights_request", vec!["site", "request_id", "ts_ms"]),
         ("job_status", vec!["job_id"]),
     ]
     .into_iter()
@@ -249,10 +286,23 @@ fn schema_property_names_match_the_builder() {
         ("set_xdebug", vec!["enabled", "modes", "start", "version"]),
         ("list_databases", vec!["service"]),
         ("create_database", vec!["name", "service"]),
+        ("start_service", vec!["service"]),
+        ("restart_service", vec!["service"]),
+        ("start_site_processes", vec!["name", "site"]),
+        ("restart_site_process", vec!["name", "site"]),
+        (
+            "read_logs",
+            vec!["lines", "name", "service", "site", "source", "version"],
+        ),
         ("set_mail_enabled", vec!["enabled"]),
         ("get_mail", vec!["id"]),
         ("set_dumps_enabled", vec!["enabled"]),
         ("list_dumps", vec!["since_id"]),
+        (
+            "insights_requests",
+            vec!["limit", "query", "range", "site", "sort"],
+        ),
+        ("get_insights_request", vec!["request_id", "site", "ts_ms"]),
         ("job_status", vec!["cursor", "job_id"]),
     ]
     .into_iter()
@@ -393,6 +443,19 @@ fn every_tool_builds_a_request() {
         ("get_mail", json!({ "id": "000001" })),
         ("set_dumps_enabled", json!({ "enabled": true })),
         ("set_xdebug", json!({ "enabled": true })),
+        ("start_service", json!({ "service": "mysql" })),
+        ("restart_service", json!({ "service": "mysql" })),
+        ("start_site_processes", json!({ "site": "app" })),
+        (
+            "restart_site_process",
+            json!({ "site": "app", "name": "queue" }),
+        ),
+        ("read_logs", json!({ "source": "php", "version": "8.4" })),
+        ("insights_requests", json!({ "site": "app" })),
+        (
+            "get_insights_request",
+            json!({ "site": "app", "request_id": "r", "ts_ms": 1 }),
+        ),
         ("job_status", json!({ "job_id": "j1" })),
     ]
     .into_iter()
@@ -905,5 +968,206 @@ fn set_xdebug_needs_something_to_change() {
             matches!(built("set_xdebug", args), Request::SetXdebug { .. }),
             "one changing argument is enough"
         );
+    }
+}
+
+#[test]
+fn service_and_process_tools_map_to_their_requests() {
+    assert_eq!(
+        built("start_service", json!({ "service": "redis" })),
+        Request::StartService {
+            service: "redis".into()
+        }
+    );
+    assert_eq!(
+        built("restart_service", json!({ "service": "redis" })),
+        Request::RestartService {
+            service: "redis".into()
+        }
+    );
+    assert_eq!(
+        built("list_site_processes", json!({})),
+        Request::ListSiteProcesses
+    );
+    assert_eq!(
+        built("start_site_processes", json!({ "site": "app" })),
+        Request::StartSiteProcesses {
+            site: "app".into(),
+            name: None
+        }
+    );
+    assert_eq!(
+        built(
+            "start_site_processes",
+            json!({ "site": "app", "name": "vite" })
+        ),
+        Request::StartSiteProcesses {
+            site: "app".into(),
+            name: Some("vite".into())
+        }
+    );
+    assert_eq!(
+        built(
+            "restart_site_process",
+            json!({ "site": "app", "name": "queue" })
+        ),
+        Request::RestartSiteProcess {
+            site: "app".into(),
+            name: "queue".into()
+        }
+    );
+}
+
+#[test]
+fn read_logs_maps_each_source_to_its_request() {
+    assert_eq!(
+        built(
+            "read_logs",
+            json!({ "source": "service", "service": "mysql" })
+        ),
+        Request::ServiceLogs {
+            service: "mysql".into(),
+            lines: 100
+        }
+    );
+    assert_eq!(
+        built(
+            "read_logs",
+            json!({ "source": "site_process", "site": "app", "name": "queue", "lines": 20 })
+        ),
+        Request::SiteProcessLogs {
+            site: "app".into(),
+            name: "queue".into(),
+            lines: 20
+        }
+    );
+    assert_eq!(
+        built(
+            "read_logs",
+            json!({ "source": "php", "version": "8.4", "lines": 500 })
+        ),
+        Request::PhpLogs {
+            version: PhpVersion::new(8, 4),
+            lines: 500
+        }
+    );
+}
+
+#[test]
+fn read_logs_rejects_incomplete_or_oversized_calls() {
+    for (args, needle) in [
+        (json!({ "service": "mysql" }), "source"),
+        (json!({ "source": "disk" }), "source"),
+        (json!({ "source": "service" }), "service"),
+        (json!({ "source": "site_process", "site": "app" }), "name"),
+        (json!({ "source": "php" }), "version"),
+        (json!({ "source": "php", "version": "eight" }), "version"),
+        (
+            json!({ "source": "php", "version": "8.4", "lines": 501 }),
+            "lines",
+        ),
+    ] {
+        let message = invalid_params_message("read_logs", args.clone());
+        assert!(message.contains(needle), "{args}: {message}");
+    }
+}
+
+#[test]
+fn insights_tools_map_to_their_requests() {
+    assert_eq!(
+        built("insights_requests", json!({ "site": "app" })),
+        Request::ListInsightsRequests {
+            site: "app".into(),
+            range: yerd_ipc::InsightsRange::OneHour,
+            query: None,
+            sort: yerd_ipc::InsightsSort::Recent,
+            limit: 50,
+        }
+    );
+    assert_eq!(
+        built(
+            "insights_requests",
+            json!({ "site": "app", "range": "24h", "sort": "slowest", "query": "/orders", "limit": 10 })
+        ),
+        Request::ListInsightsRequests {
+            site: "app".into(),
+            range: yerd_ipc::InsightsRange::OneDay,
+            query: Some("/orders".into()),
+            sort: yerd_ipc::InsightsSort::Slowest,
+            limit: 10,
+        }
+    );
+    assert_eq!(
+        built(
+            "get_insights_request",
+            json!({ "site": "app", "request_id": "abc", "ts_ms": 1_700_000_000_000_u64 })
+        ),
+        Request::GetInsightsRequest {
+            site: "app".into(),
+            request_id: "abc".into(),
+            ts_ms: 1_700_000_000_000,
+        }
+    );
+}
+
+/// Clients auto-approve on these hints, so each tool's class is pinned: a
+/// read-only tool marked as changing state only costs a prompt, but the reverse
+/// would let a client run a state change unasked.
+#[test]
+fn annotations_classify_every_tool() {
+    let read_only = [
+        "list_sites",
+        "list_parked",
+        "list_proxies",
+        "list_php",
+        "list_available_php",
+        "list_services",
+        "list_databases",
+        "list_site_processes",
+        "read_logs",
+        "list_mails",
+        "get_mail",
+        "dumps_status",
+        "list_dumps",
+        "insights_requests",
+        "get_insights_request",
+        "status",
+        "diagnose",
+        "job_status",
+    ];
+    let additive = [
+        "create_site",
+        "link_site",
+        "park_directory",
+        "add_domain",
+        "add_proxy",
+        "add_proxy_rule",
+        "install_php",
+        "create_database",
+        "start_service",
+        "start_site_processes",
+    ];
+    let open_world = ["create_site", "list_available_php", "install_php"];
+
+    for tool in tools_list() {
+        let name = tool["name"].as_str().unwrap();
+        let a = &tool["annotations"];
+        assert_eq!(
+            a["readOnlyHint"],
+            json!(read_only.contains(&name)),
+            "{name} readOnlyHint"
+        );
+        assert_eq!(
+            a["openWorldHint"],
+            json!(open_world.contains(&name)),
+            "{name} openWorldHint"
+        );
+        if !read_only.contains(&name) {
+            assert_eq!(
+                a["destructiveHint"],
+                json!(!additive.contains(&name)),
+                "{name} destructiveHint"
+            );
+        }
     }
 }
