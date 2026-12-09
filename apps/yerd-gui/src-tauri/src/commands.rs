@@ -318,7 +318,14 @@ pub async fn start_site_processes(
     site: String,
     name: Option<String>,
 ) -> Result<Response, GuiError> {
-    finish(exchange(&Request::StartSiteProcesses { site, name }).await?)
+    finish(
+        exchange(&Request::StartSiteProcesses {
+            site,
+            name,
+            refuse_manual: false,
+        })
+        .await?,
+    )
 }
 
 /// Stop one of `site`'s processes, or every running one when `name` is
@@ -332,7 +339,14 @@ pub async fn stop_site_processes(site: String, name: Option<String>) -> Result<R
 /// once the new process is ready or failed.
 #[tauri::command]
 pub async fn restart_site_process(site: String, name: String) -> Result<Response, GuiError> {
-    finish(exchange(&Request::RestartSiteProcess { site, name }).await?)
+    finish(
+        exchange(&Request::RestartSiteProcess {
+            site,
+            name,
+            refuse_manual: false,
+        })
+        .await?,
+    )
 }
 
 /// The trailing `lines` lines of one process's log.

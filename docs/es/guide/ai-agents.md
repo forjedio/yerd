@@ -83,7 +83,9 @@ conectado, con sus herramientas disponibles.
 **No hay herramientas destructivas**. Un agente puede crear y configurar, pero
 no puede eliminar una base de datos, desinstalar PHP o un servicio, desenlazar o desestacionar un sitio,
 borrar tu correo capturado, tus dumps o los datos de Insights, ni compartir un sitio públicamente mediante un túnel.
-Puede iniciar y reiniciar servicios y procesos del sitio, pero no detenerlos.
+Puede iniciar y reiniciar servicios y procesos del sitio, pero no detenerlos,
+ni iniciar o reiniciar los procesos `manual` de un sitio: esos solo se ejecutan
+cuando los inicias tú.
 
 Cada herramienta lleva anotaciones MCP (si solo lee y si accede a Internet), así
 que un cliente puede ejecutar las lecturas sin preguntar y seguir preguntando

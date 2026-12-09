@@ -961,6 +961,10 @@ pub enum ErrorCode {
     /// Returned only for the site-process requests, so older clients never
     /// receive it.
     ProcessStartFailed,
+    /// A site-process request that set `refuse_manual` named a `manual`
+    /// process. Returned only when that flag is set, so older clients never
+    /// receive it.
+    ProcessRefused,
     /// Catch-all for daemon-side failures that don't fit a typed code.
     /// Expand this enum rather than overloading `Internal`.
     Internal,
@@ -1068,6 +1072,7 @@ mod variant_name_pinning {
             ErrorCode::InvalidSetting => {}
             ErrorCode::ProjectFileInvalid => {}
             ErrorCode::ProcessStartFailed => {}
+            ErrorCode::ProcessRefused => {}
             ErrorCode::Internal => {}
         }
     }
@@ -1571,6 +1576,7 @@ mod variant_name_pinning {
             ErrorCode::InvalidSetting,
             ErrorCode::ProjectFileInvalid,
             ErrorCode::ProcessStartFailed,
+            ErrorCode::ProcessRefused,
             ErrorCode::Internal,
         ] {
             pin_code(c);

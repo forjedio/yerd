@@ -84,7 +84,8 @@ There are **no destructive tools**. An agent can create and configure, but it
 cannot drop a database, uninstall PHP or a service, unlink or unpark a site,
 clear your captured mail, dumps or Insights data, or share a site publicly
 through a tunnel. It can start and restart services and site processes, but it
-cannot stop them.
+cannot stop them, and it cannot start or restart a site's `manual` processes:
+those run only when you start them.
 
 Every tool is labelled with MCP annotations (read-only or not, and whether it
 reaches the internet), so a client can let reads run without asking while still

@@ -86,7 +86,8 @@ Er zijn **geen destructieve tools**. Een agent kan aanmaken en configureren, maa
 kan geen database droppen, PHP of een service verwijderen, een site ontkoppelen
 of niet meer parkeren, je opgevangen mail, dumps of Insights-gegevens wissen, of
 een site publiek delen via een tunnel. Een agent kan services en siteprocessen
-starten en herstarten, maar niet stoppen.
+starten en herstarten, maar niet stoppen, en de `manual`-processen van een site
+kan hij niet starten of herstarten: die draaien alleen als jij ze start.
 
 Elke tool draagt MCP-annotaties (alleen lezen of niet, en of hij het internet
 op gaat), zodat een client leesacties zonder vragen kan uitvoeren en vóór een

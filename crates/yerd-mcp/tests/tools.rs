@@ -993,7 +993,8 @@ fn service_and_process_tools_map_to_their_requests() {
         built("start_site_processes", json!({ "site": "app" })),
         Request::StartSiteProcesses {
             site: "app".into(),
-            name: None
+            name: None,
+            refuse_manual: true,
         }
     );
     assert_eq!(
@@ -1003,7 +1004,8 @@ fn service_and_process_tools_map_to_their_requests() {
         ),
         Request::StartSiteProcesses {
             site: "app".into(),
-            name: Some("vite".into())
+            name: Some("vite".into()),
+            refuse_manual: true,
         }
     );
     assert_eq!(
@@ -1013,7 +1015,8 @@ fn service_and_process_tools_map_to_their_requests() {
         ),
         Request::RestartSiteProcess {
             site: "app".into(),
-            name: "queue".into()
+            name: "queue".into(),
+            refuse_manual: true,
         }
     );
 }

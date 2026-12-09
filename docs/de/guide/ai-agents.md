@@ -90,7 +90,8 @@ konfigurieren, aber er kann keine Datenbank löschen, weder PHP noch einen Diens
 deinstallieren, keine Site entknüpfen oder entparken, keine abgefangenen E-Mails,
 Dumps oder Insights-Daten löschen und keine Site öffentlich über einen Tunnel
 teilen. Er kann Dienste und Site-Prozesse starten und neu starten, aber nicht
-stoppen.
+stoppen, und die `manual`-Prozesse einer Site kann er weder starten noch neu
+starten: Die laufen nur, wenn du sie startest.
 
 Jedes Werkzeug trägt MCP-Annotationen (ob es nur liest und ob es ins Internet
 geht), sodass ein Client Lesezugriffe ohne Rückfrage ausführen und vor einer

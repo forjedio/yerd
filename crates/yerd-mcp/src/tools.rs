@@ -11,8 +11,10 @@
 //! last domain.
 //!
 //! Starting and restarting services and site processes is included: it only
-//! runs what the user already configured, and a restart is recoverable. Stopping
-//! is not, as it is the one way to take a working setup down.
+//! runs what Yerd would run on its own, and a restart is recoverable. `manual`
+//! site processes are the exception: they are arbitrary user commands such as a
+//! deploy, so the mapping sets `refuse_manual` and the daemon refuses them.
+//! Stopping is not included, as it is the one way to take a working setup down.
 //!
 //! The other axis is **egress**: nothing here may send a developer's data off
 //! the machine. That is why tunnels are absent and why proxy upstreams are
@@ -149,11 +151,11 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "start_site_processes",
-        description: "Start one of a site's configured processes by name, or omit name to start the site's set as a first request would.",
+        description: "Start one of a site's on_request or always processes by name, or omit name to start all of them; manual processes are refused.",
     },
     ToolDef {
         name: "restart_site_process",
-        description: "Restart one of a site's configured processes, e.g. a queue worker after a code change.",
+        description: "Restart one of a site's on_request or always processes, e.g. a queue worker after a code change; manual processes are refused.",
     },
     ToolDef {
         name: "read_logs",
@@ -344,10 +346,12 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
         "start_site_processes" => Request::StartSiteProcesses {
             site: req_str(args, "site")?,
             name: opt_str(args, "name")?,
+            refuse_manual: true,
         },
         "restart_site_process" => Request::RestartSiteProcess {
             site: req_str(args, "site")?,
             name: req_str(args, "name")?,
+            refuse_manual: true,
         },
         "read_logs" => read_logs_request(args)?,
         "insights_requests" => Request::ListInsightsRequests {

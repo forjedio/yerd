@@ -84,7 +84,8 @@ Il n'y a **aucun outil destructeur**. Un agent peut créer et configurer, mais i
 ne peut pas supprimer une base de données, désinstaller PHP ou un service, délier ou déparquer un site,
 effacer vos e-mails, dumps ou données Insights capturés, ni partager publiquement un site via un tunnel.
 Il peut démarrer et redémarrer les services et les processus de site, mais pas
-les arrêter.
+les arrêter, ni démarrer ou redémarrer les processus `manual` d'un site : ceux-ci
+ne s'exécutent que lorsque vous les lancez.
 
 Chaque outil porte des annotations MCP (lecture seule ou non, accès à Internet
 ou non), ce qui permet à un client d'exécuter les lectures sans demander tout en

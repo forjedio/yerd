@@ -115,7 +115,11 @@ tools measurably degrade an agent's tool selection and cost tokens on every turn
 The catalog is also where destructive operations are kept out: v1 exposes nothing
 that drops a database, uninstalls software, unlinks a site, or clears captured
 data. Services and site processes can be started and restarted but not stopped:
-starting only runs what the user configured, and a restart is recoverable.
+starting only runs what Yerd would run on its own, and a restart is recoverable.
+`manual` site processes are refused: they are arbitrary user commands, such as a
+deploy, and so a possible egress path. The mapping sets `refuse_manual` on
+`StartSiteProcesses` and `RestartSiteProcess`, and the daemon enforces it,
+because `yerd-mcp` can't see a process's mode.
 
 **Annotations.** Every tool carries MCP `annotations` so a client can
 auto-approve reads and prompt for changes. The spec defaults `destructiveHint`

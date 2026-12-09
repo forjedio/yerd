@@ -178,6 +178,7 @@ pub fn processes_request(action: &ProcessesAction) -> Result<Request, ClientErro
             Request::StartSiteProcesses {
                 site: site.clone(),
                 name: name.clone(),
+                refuse_manual: false,
             }
         }
         ProcessesAction::Stop { site, name } => {
@@ -192,6 +193,7 @@ pub fn processes_request(action: &ProcessesAction) -> Result<Request, ClientErro
             Request::RestartSiteProcess {
                 site: site.clone(),
                 name: name.clone(),
+                refuse_manual: false,
             }
         }
         ProcessesAction::Logs { site, name, lines } => {
@@ -1039,6 +1041,7 @@ mod tests {
             Request::RestartSiteProcess {
                 site: "blog".into(),
                 name: "horizon".into(),
+                refuse_manual: false,
             }
         );
         assert!(processes_request(&ProcessesAction::Restart {
@@ -1069,6 +1072,7 @@ mod tests {
                 Request::StartSiteProcesses {
                     site: "blog".into(),
                     name: None,
+                    refuse_manual: false,
                 },
             ),
             (

@@ -146,6 +146,7 @@ daemon-processes-a-process = a process
 daemon-processes-still-starting = still starting after { $seconds } s ({ $running } is running); check yerd processes list
 daemon-processes-still-stopping = site { $site }: still stopping after { $seconds } s: { $names }
 daemon-processes-runs-once = { $name } runs once, so there is nothing to restart
+daemon-processes-manual-refused = { $process } is a manual process, so AI agents can't start or restart it. Start it yourself from Yerd or with `yerd processes start`
 daemon-processes-busy = { $site }'s processes are starting or stopping; restart { $name } once they are running
 daemon-processes-name-still-starting = { $name } is still starting after { $seconds } s; check yerd processes list
 daemon-processes-config-invalid = config validation failed: { $error }
