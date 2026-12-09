@@ -41,8 +41,8 @@ uses, so an agent sees exactly the state `yerd` and the app see.
 
 ### Gating
 
-Tools are served only when **AI Agents** is enabled in Yerd's General settings
-(the `mcp_enabled` config key). The gate is read from the daemon, not from the
+Tools are served only when **AI agents (MCP)** is enabled in Yerd's **Settings ›
+Integrations and security** (the `mcp_enabled` config key). The gate is read from the daemon, not from the
 config file directly:
 
 - **Enabled** - tools run.

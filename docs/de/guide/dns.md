@@ -55,7 +55,7 @@ UDP und TCP binden beide an dieselbe Adresse. Setzt du `dns_port = 0`, wählt de
 :::
 
 ::: warning Ein fehlgeschlagener Bind ist nicht fatal
-Belegt bereits ein anderer Prozess `dns_port`, bricht der Daemon **nicht** ab: Er startet eingeschränkt, ohne `*.test`-Auflösung, während Reverse-Proxy, PHP-Pools und IPC-Server ganz normal weiterarbeiten. `yerd status` zeigt statt der gebundenen Adresse `dns       löst nicht auf - Port <port> konnte nicht gebunden werden (führe yerd doctor aus)`, und `yerd doctor` meldet eine `DnsPortUnbound`-Warnung. Gib den Port frei oder ändere `dns_port` in den Einstellungen (Yerd ▸ Allgemein) und starte dann den Daemon neu. Siehe [Diagnose](./diagnostics).
+Belegt bereits ein anderer Prozess `dns_port`, bricht der Daemon **nicht** ab: Er startet eingeschränkt, ohne `*.test`-Auflösung, während Reverse-Proxy, PHP-Pools und IPC-Server ganz normal weiterarbeiten. `yerd status` zeigt statt der gebundenen Adresse `dns       löst nicht auf - Port <port> konnte nicht gebunden werden (führe yerd doctor aus)`, und `yerd doctor` meldet eine `DnsPortUnbound`-Warnung. Gib den Port frei oder ändere `dns_port` unter Einstellungen ▸ Anwendungsports und starte dann den Daemon neu. Siehe [Diagnose](./diagnostics).
 :::
 
 ## Das Betriebssystem auf Yerd verweisen {#pointing-the-os-at-yerd}

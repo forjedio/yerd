@@ -173,7 +173,7 @@ Si no tienes derechos de administrador para enrutar `.test`, esos nombres no res
 Ejecuta [`yerd doctor`](./diagnostics) para ver qué puertos están activos y qué hacer.
 
 ::: warning Si ni siquiera la alternativa se puede vincular
-Es raro, pero posible si algo más ocupa también los puertos sin root: el demonio arranca sin ninguna escucha web. `yerd status` muestra "not serving" para ambos puertos, y `yerd doctor` emite un fallo grave `WebPortsUnbound`. En este estado, `sudo yerd elevate ports` **se niega** en macOS: el reenviador de puertos necesita un puerto vinculado y activo al que apuntar, y no lo hay. Libera un puerto o cambia el par alternativo en Ajustes (Yerd ▸ General), y reinicia el demonio antes de elevar. Consulta [Diagnóstico](./diagnostics).
+Es raro, pero posible si algo más ocupa también los puertos sin root: el demonio arranca sin ninguna escucha web. `yerd status` muestra "not serving" para ambos puertos, y `yerd doctor` emite un fallo grave `WebPortsUnbound`. En este estado, `sudo yerd elevate ports` **se niega** en macOS: el reenviador de puertos necesita un puerto vinculado y activo al que apuntar, y no lo hay. Libera un puerto o cambia el par alternativo en Ajustes ▸ Puertos de la aplicación, y reinicia el demonio antes de elevar. Consulta [Diagnóstico](./diagnostics).
 :::
 
 ::: info Estado de los puertos en macOS

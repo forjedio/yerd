@@ -526,9 +526,12 @@ export function fileName(path: string): string {
   return path.split(/[/\\]/).pop() ?? path;
 }
 
-/** How a log line is painted: errors red, everything else plain. */
+/**
+ * How a log line is painted: errors red, everything else plain. Covers service
+ * logs and the PHP-FPM log, where PHP writes `PHP Fatal error:` in mixed case.
+ */
 export function logLineTone(line: string): "error" | "plain" {
-  return /\b(ERROR|FATAL|PANIC)\b|\[ERROR\]/.test(line) ? "error" : "plain";
+  return /\b(ERROR|FATAL|PANIC)\b|\[ERROR\]|\bPHP (Fatal|Parse) error\b/.test(line) ? "error" : "plain";
 }
 
 /** The Uninstall confirm's body; `purge` is the "Also delete the stored data" choice. */

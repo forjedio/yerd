@@ -228,7 +228,6 @@
     "needsAttention": "Needs attention"
   },
   "comingSoon": {
-    "reason": "Needs a daemon IPC that isn't built yet - coming soon.",
     "badge": "soon"
   },
   "pageHeader": {
@@ -355,6 +354,7 @@
     "checkNow": "Check now",
     "toastAvailable": "Update available",
     "toastAvailableDetail": "Version {version} can be installed.",
+    "toastAvailableAction": "View update",
     "toastPrerelease": "You're on a pre-release ahead of stable.",
     "toastOfflineTitle": "Couldn't reach the update server",
     "toastOfflineDetail": "Showing the last cached result - you may be offline.",
@@ -730,7 +730,9 @@
       "notSecured": "Not secured",
       "editSite": "Edit {host}",
       "editInSites": "Edit in Sites",
-      "openSite": "Open {host}"
+      "openSite": "Open {host}",
+      "openWpAdmin": "Open WP Admin",
+      "openWpAdminFor": "Open WP Admin for {host}"
     },
     "services": {
       "startFailed": "Couldn't start {name}",
@@ -964,6 +966,11 @@
     "saveChanges": "Save changes"
   },
   "sites": {
+    "phpMenu": {
+      "label": "PHP {version} for {site}. Change PHP version",
+      "title": "Change PHP version",
+      "default": "default"
+    },
     "view": {
       "openSiteFailed": "Couldn't open site",
       "openTerminalFailed": "Couldn't open terminal",

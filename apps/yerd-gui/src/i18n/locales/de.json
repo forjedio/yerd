@@ -228,7 +228,6 @@
     "needsAttention": "Erfordert Aufmerksamkeit"
   },
   "comingSoon": {
-    "reason": "Benötigt eine Daemon-IPC, die es noch nicht gibt - kommt bald.",
     "badge": "bald"
   },
   "pageHeader": {
@@ -355,6 +354,7 @@
     "checkNow": "Jetzt prüfen",
     "toastAvailable": "Update verfügbar",
     "toastAvailableDetail": "Version {version} kann installiert werden.",
+    "toastAvailableAction": "Update ansehen",
     "toastPrerelease": "Du nutzt eine Vorabversion, neuer als Stable.",
     "toastOfflineTitle": "Update-Server nicht erreichbar",
     "toastOfflineDetail": "Zeige das zuletzt zwischengespeicherte Ergebnis - eventuell bist du offline.",
@@ -730,7 +730,9 @@
       "notSecured": "Nicht gesichert",
       "editSite": "{host} bearbeiten",
       "editInSites": "In Sites bearbeiten",
-      "openSite": "{host} öffnen"
+      "openSite": "{host} öffnen",
+      "openWpAdmin": "WP Admin öffnen",
+      "openWpAdminFor": "WP Admin für {host} öffnen"
     },
     "services": {
       "startFailed": "{name} konnte nicht gestartet werden",
@@ -964,6 +966,11 @@
     "saveChanges": "Speichern"
   },
   "sites": {
+    "phpMenu": {
+      "label": "PHP {version} für {site}. PHP-Version ändern",
+      "title": "PHP-Version ändern",
+      "default": "Standard"
+    },
     "view": {
       "openSiteFailed": "Site konnte nicht geöffnet werden",
       "openTerminalFailed": "Terminal konnte nicht geöffnet werden",

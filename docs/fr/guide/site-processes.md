@@ -161,11 +161,11 @@ peut remplacer :
 
 ### Valeurs globales par défaut {#global-defaults}
 
-**Réglages → Général → Processus des sites** définit les valeurs par défaut que
+**Réglages → Processus des sites** définit les valeurs par défaut que
 chaque site utilise, sauf s'il les remplace. Chaque champ affiche sa valeur
 intégrée tant que vous ne la modifiez pas.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="La carte Processus des sites dans les réglages Général, avec chaque champ à sa valeur par défaut : délai d'inactivité 15 minutes, attente de requête 30 s, pause après échec 10 s, délai d'exécution 600 s, contrôle de vie 3 s, délai d'arrêt 10 s, rotation des journaux 10 Mo, et Réveil par partages et LAN activé" />
+<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="La carte Processus des sites dans les Réglages, avec chaque champ à sa valeur par défaut : délai d'inactivité 15 minutes, attente de requête 30 s, pause après échec 10 s, délai d'exécution 600 s, contrôle de vie 3 s, délai d'arrêt 10 s, rotation des journaux 10 Mo, et Réveil par partages et LAN activé" />
 
 | Réglage | Par défaut | Signification |
 | --- | --- | --- |

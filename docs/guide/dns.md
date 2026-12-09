@@ -55,7 +55,7 @@ If `dns_port` changes (or you used `0`), the config written by `yerd elevate res
 :::
 
 ::: warning A bind failure is non-fatal
-If another process already holds `dns_port`, the daemon does **not** abort - it comes up degraded, with no `*.test` resolution, while the reverse proxy, PHP pools, and IPC server all still work normally. `yerd status` shows `dns       not resolving - couldn't bind port <port> (run yerd doctor)` in place of the bound address, and `yerd doctor` raises a `DnsPortUnbound` warning. Free the port, or change `dns_port` in Settings (Yerd ▸ General), then restart the daemon. See [Diagnostics](./diagnostics).
+If another process already holds `dns_port`, the daemon does **not** abort - it comes up degraded, with no `*.test` resolution, while the reverse proxy, PHP pools, and IPC server all still work normally. `yerd status` shows `dns       not resolving - couldn't bind port <port> (run yerd doctor)` in place of the bound address, and `yerd doctor` raises a `DnsPortUnbound` warning. Free the port, or change `dns_port` in Settings ▸ Application ports, then restart the daemon. See [Diagnostics](./diagnostics).
 :::
 
 ## Pointing the OS at Yerd

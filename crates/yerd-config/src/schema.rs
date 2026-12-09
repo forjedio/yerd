@@ -48,7 +48,7 @@ pub struct Config {
     /// [`DEFAULT_SYMLINK_PROTECTION`].
     pub symlink_protection: bool,
     /// Whether `yerd mcp` serves Yerd's tools to local AI agents over MCP.
-    /// Default: `false` (opt in from the GUI's General settings). The daemon
+    /// Default: `false` (opt in from the GUI's Integrations and security settings). The daemon
     /// runs no MCP server itself: it only persists this flag and reports it in
     /// [`yerd_ipc::StatusReport`], which each `yerd mcp` session reads to decide
     /// whether to serve. See [`DEFAULT_MCP_ENABLED`].

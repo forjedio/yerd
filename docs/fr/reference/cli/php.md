@@ -247,9 +247,12 @@ vide et que rien n'apparaît dans le journal de votre application ni dans
 | --- | --- | --- |
 | `yerd php logs <VERSION> [-n N]` | Afficher les `N` dernières lignes (100 par défaut). | `yerd php logs 8.4 -n 50` |
 
-Le journal ne couvre que le démon en cours : chaque lancement du démon commence
-un nouveau fichier, donc les lignes antérieures au dernier redémarrage
-n'apparaissent pas. Pour une version dont le pool n'a pas encore démarré, la
-commande affiche `no log output`. Dans l'application de bureau, ouvrez le menu
-**···** d'un site et choisissez **Journal PHP** pour suivre en direct le journal
-de la version de ce site.
+Le journal ne couvre que le processus du démon en cours : chaque nouveau
+lancement du démon commence un nouveau fichier, donc les lignes d'une exécution
+précédente n'apparaissent pas. `yerd restart daemon` redémarre sur place et
+continue d'écrire dans le même fichier. Les lignes proviennent des 64 Kio de fin
+du fichier, donc un `-n` élevé peut afficher moins de lignes que demandé. Pour une
+version dont le pool n'a pas encore démarré, la commande affiche `aucune sortie de journal`.
+Dans l'application de bureau, ouvrez le menu **···** d'un site PHP
+et choisissez **Journal PHP** pour suivre en direct le journal de la version de
+ce site (les sites Laravel Rust et Laravel Go n'en ont pas).

@@ -98,7 +98,7 @@ Tant qu'elle est désactivée, un lien symbolique est suivi où qu'il mène, pas
 
 ### `mcp_enabled` {#mcp-enabled}
 
-Indique si `yerd mcp` expose les outils de Yerd aux agents IA locaux via le Model Context Protocol. Vaut `false` par défaut : exposer Yerd aux agents est un choix explicite, activé depuis l'application de bureau sous **Réglages › Général › Agents IA**.
+Indique si `yerd mcp` expose les outils de Yerd aux agents IA locaux via le Model Context Protocol. Vaut `false` par défaut : exposer Yerd aux agents est un choix explicite, activé depuis l'application de bureau sous **Réglages › Intégrations et sécurité › Agents IA (MCP)**.
 
 Le démon n'exécute aucun serveur MCP lui-même : il stocke ce drapeau et l'indique dans son statut. Chaque session d'agent lance un processus `yerd mcp` de courte durée qui le lit ; l'**activer** atteint donc les sessions d'agent déjà en cours (à leur prochain appel d'outil), tandis que le **désactiver** s'applique aux sessions démarrées ensuite. Voir le [guide des agents IA](../guide/ai-agents).
 
@@ -108,7 +108,7 @@ Le drapeau contrôle la *découverte* des outils, pas l'accès. Tout processus e
 
 ### `language` {#language}
 
-La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais) ou `"de"` (allemand). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Général › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
+La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais) ou `"de"` (allemand). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
 
 La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, toute autre l'anglais. Cela inclut les utilisateurs existants qui mettent à jour depuis une version sans ce réglage : sur un OS en français, en espagnol, en néerlandais ou en allemand, leur premier démarrage après la mise à jour passe Yerd dans cette langue. Sur un OS en allemand, la clé restait absente dans les versions sans l'allemand : le premier démarrage après la mise à jour vers une version qui le propose l'initialise donc à `"de"`. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
 
@@ -852,7 +852,7 @@ stop_grace_secs = 20
 ```
 
 Gérez-les avec [`yerd processes defaults`](cli/processes#defaults) ou la carte
-**Processus des sites** dans les réglages généraux de l'application de bureau.
+**Processus des sites** dans les réglages de l'application de bureau.
 
 ### `[laravel_rust]` {#laravel-rust}
 
@@ -927,7 +927,7 @@ aucune URL définie fait échouer la validation (`ManualProxyMissingUrl`). Les U
 conservées avec leurs identifiants, ce qui est l'une des raisons pour lesquelles le
 fichier n'est accessible qu'à son propriétaire (voir [Enregistrements atomiques](#atomic-saves)).
 Gérez-la avec [`yerd network proxy`](cli/network) ou la carte **Réseau** dans les
-réglages généraux de l'application de bureau.
+réglages de l'application de bureau.
 
 ## Versionnage du schéma et migration {#schema-versioning-and-migration}
 

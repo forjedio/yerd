@@ -144,10 +144,10 @@ uno alcanza el tamaño de rotación de registros (10 MB por defecto), se mueve a
 
 ### Valores predeterminados globales {#global-defaults}
 
-**Ajustes → General → Procesos de sitios** fija los valores predeterminados que usa cada sitio salvo que
+**Ajustes → Procesos de sitios** fija los valores predeterminados que usa cada sitio salvo que
 los cambie. Cada campo muestra su valor integrado hasta que lo cambias.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="La tarjeta Procesos de sitios en los ajustes generales con todos los campos en su valor predeterminado: tiempo de inactividad 15 minutos, espera de petición 30 s, pausa tras fallo 10 s, límite de ejecución 600 s, comprobación de actividad 3 s, margen de parada 10 s, rotación de registros 10 MB, y Despertar con enlaces compartidos y LAN activado" />
+<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="La tarjeta Procesos de sitios en los Ajustes con todos los campos en su valor predeterminado: tiempo de inactividad 15 minutos, espera de petición 30 s, pausa tras fallo 10 s, límite de ejecución 600 s, comprobación de actividad 3 s, margen de parada 10 s, rotación de registros 10 MB, y Despertar con enlaces compartidos y LAN activado" />
 
 | Ajuste | Predeterminado | Significado |
 | --- | --- | --- |

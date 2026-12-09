@@ -52,13 +52,13 @@ doctor-resolver-backup-detail = Die Installation des .{ $tld }-Resolvers hat ein
 
 doctor-dns-busy-title = Yerds DNS-Port ist belegt
 doctor-dns-busy-detail = Yerd konnte seinen DNS-Port ({ $port }) nicht binden, weil ein anderer Prozess ihn belegt. Daher werden *.test-Namen nicht über Yerd aufgelöst, bis er frei ist oder geändert wird.
-doctor-dns-busy-remedy = Gib den Port frei oder ändere Yerds DNS-Port in den Einstellungen (Yerd ▸ Allgemein) und starte dann neu. Wenn du den Port geändert hast, führe „Vertrauen“ erneut aus, damit der Resolver des Systems auf den neuen zeigt.
+doctor-dns-busy-remedy = Gib den Port frei oder ändere Yerds DNS-Port unter Einstellungen ▸ Anwendungsports und starte dann neu. Wenn du den Port geändert hast, führe „Vertrauen“ erneut aus, damit der Resolver des Systems auf den neuen zeigt.
 doctor-foreign-listener-title = Ein anderer Prozess nutzt Port 80/443
 doctor-foreign-listener-detail = Ein anderes Programm als Yerd lauscht auf einem privilegierten Web-Port (80/443). Yerd kann deine .test-Sites dort erst ausliefern, wenn es beendet ist.
 doctor-foreign-listener-remedy = Beende den anderen Webserver (z. B. Apache, nginx, Valet), dann `sudo yerd elevate ports`
 doctor-web-unbound-title = Es werden keine Sites ausgeliefert
 doctor-web-unbound-detail = Yerd konnte seine Web-Ports (HTTP { $http }, HTTPS { $https }) nicht binden, vermutlich weil ein anderer Prozess sie belegt. Daher werden keine .test-Sites ausgeliefert.
-doctor-web-unbound-remedy = Gib diese Ports frei oder ändere Yerds Ausweich-Ports in den Einstellungen (Yerd ▸ Allgemein) und starte dann den Daemon neu.
+doctor-web-unbound-remedy = Gib diese Ports frei oder ändere Yerds Ausweich-Ports unter Einstellungen ▸ Anwendungsports und starte dann den Daemon neu.
 doctor-fallback-title = Privilegierte Ports nicht gebunden
 doctor-fallback-detail = HTTP { $http_requested }→{ $http_bound }, HTTPS { $https_requested }→{ $https_bound }: 80/443 brauchen eine Rechteerhöhung, ausgeliefert wird auf den Ports ohne Root.
 doctor-fallback-detail-redirect = { " " }Eine Yerd-Portweiterleitung ist installiert (der launchd-Port-Forwarder oder eine alte pf-Weiterleitung einer früheren Yerd-Version), aber Port 80 erreicht Yerd nicht.

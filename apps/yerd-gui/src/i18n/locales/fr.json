@@ -228,7 +228,6 @@
     "needsAttention": "Requiert votre attention"
   },
   "comingSoon": {
-    "reason": "Nécessite une IPC du démon qui n'existe pas encore - bientôt disponible.",
     "badge": "bientôt"
   },
   "pageHeader": {
@@ -355,6 +354,7 @@
     "checkNow": "Vérifier",
     "toastAvailable": "Mise à jour disponible",
     "toastAvailableDetail": "La version {version} peut être installée.",
+    "toastAvailableAction": "Voir la mise à jour",
     "toastPrerelease": "Vous utilisez une version préliminaire en avance sur la stable.",
     "toastOfflineTitle": "Serveur de mise à jour injoignable",
     "toastOfflineDetail": "Dernier résultat en cache affiché - vous êtes peut-être hors ligne.",
@@ -730,7 +730,9 @@
       "notSecured": "Non sécurisé",
       "editSite": "Modifier {host}",
       "editInSites": "Modifier dans Sites",
-      "openSite": "Ouvrir {host}"
+      "openSite": "Ouvrir {host}",
+      "openWpAdmin": "Ouvrir WP Admin",
+      "openWpAdminFor": "Ouvrir WP Admin de {host}"
     },
     "services": {
       "startFailed": "Impossible de démarrer {name}",
@@ -964,6 +966,11 @@
     "saveChanges": "Enregistrer"
   },
   "sites": {
+    "phpMenu": {
+      "label": "PHP {version} pour {site}. Changer la version de PHP",
+      "title": "Changer la version de PHP",
+      "default": "par défaut"
+    },
     "view": {
       "openSiteFailed": "Impossible d'ouvrir le site",
       "openTerminalFailed": "Impossible d'ouvrir le terminal",

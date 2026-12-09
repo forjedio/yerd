@@ -116,7 +116,7 @@ Le parcours s'ouvre dans la langue de votre système si Yerd la parle (anglais,
 français, espagnol, néerlandais ou allemand), et le premier écran propose un sélecteur de langue si
 vous préférez en utiliser une autre. Votre choix est enregistré dès que le démon
 tourne, et la CLI `yerd` le suit également. Vous pourrez le modifier plus tard
-dans **Réglages › Général › Apparence › Langue** (voir
+dans **Réglages › Apparence › Langue** (voir
 [`yerd language`](../reference/cli/language)).
 
 Chaque étape, sauf l'installation du démon, propose **Passer pour l'instant**, et

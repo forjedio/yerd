@@ -98,7 +98,7 @@ Mientras está desactivado, un enlace simbólico se sigue allí donde resuelva, 
 
 ### `mcp_enabled` {#mcp-enabled}
 
-Si `yerd mcp` ofrece las herramientas de Yerd a agentes de IA locales mediante el Model Context Protocol. Por defecto es `false`: exponer Yerd a los agentes es algo que activas explícitamente, desde la app de escritorio en **Ajustes › General › Agentes de IA (MCP)**.
+Si `yerd mcp` ofrece las herramientas de Yerd a agentes de IA locales mediante el Model Context Protocol. Por defecto es `false`: exponer Yerd a los agentes es algo que activas explícitamente, desde la app de escritorio en **Ajustes › Integraciones y seguridad › Agentes de IA (MCP)**.
 
 El demonio no ejecuta ningún servidor MCP propio: guarda este indicador y lo muestra en su estado. Cada sesión de agente ejecuta un proceso `yerd mcp` de corta duración que lo lee, así que **activarlo** llega a las sesiones de agente que ya están en marcha (en su siguiente llamada a una herramienta), mientras que **desactivarlo** se aplica a las sesiones que se inicien después. Consulta la [guía de agentes de IA](../guide/ai-agents).
 
@@ -108,7 +108,7 @@ El indicador controla el *descubrimiento* de las herramientas, no el acceso. Cua
 
 ### `language` {#language}
 
-El idioma de la interfaz que usan la CLI `yerd`, la app de escritorio (ventanas, bandeja y menús) y los mensajes propios del demonio: `"en"` (inglés), `"fr"` (francés), `"es"` (español), `"nl"` (neerlandés) o `"de"` (alemán). Cámbialo con [`yerd language`](cli/language) o desde la app de escritorio en **Ajustes › General › Apariencia › Idioma**; ambos surten efecto de inmediato y el otro cliente lo sigue.
+El idioma de la interfaz que usan la CLI `yerd`, la app de escritorio (ventanas, bandeja y menús) y los mensajes propios del demonio: `"en"` (inglés), `"fr"` (francés), `"es"` (español), `"nl"` (neerlandés) o `"de"` (alemán). Cámbialo con [`yerd language`](cli/language) o desde la app de escritorio en **Ajustes › Apariencia › Idioma**; ambos surten efecto de inmediato y el otro cliente lo sigue.
 
 La clave no existe hasta el primer arranque del demonio, que la rellena a partir del locale del SO: un locale `fr*` elige francés, `es*` elige español, `nl*` elige neerlandés, `de*` elige alemán y cualquier otro, inglés. Eso incluye a los usuarios que actualizan desde una versión sin este ajuste: en un SO en francés, en español, en neerlandés o en alemán, su primer arranque tras la actualización cambia Yerd a ese idioma. En un SO en alemán la clave seguía sin existir en las versiones sin alemán, así que el primer arranque tras actualizar a una versión que lo incluye la rellena con `"de"`. Hasta que se rellena, la CLI y la app de escritorio recurren por su cuenta al locale del SO.
 
@@ -846,7 +846,7 @@ stop_grace_secs = 20
 ```
 
 Gestiónalos con [`yerd processes defaults`](cli/processes#defaults) o con la
-tarjeta **Procesos de sitios** de los ajustes generales de la app de escritorio.
+tarjeta **Procesos de sitios** de los ajustes de la app de escritorio.
 
 ### `[laravel_rust]` {#laravel-rust}
 
@@ -919,7 +919,7 @@ carga grave que nunca muestra la URL. `mode = "manual"` sin ninguna URL fijada n
 validación (`ManualProxyMissingUrl`). Las URL se guardan con sus credenciales, que
 es una de las razones por las que el archivo se escribe solo para el propietario (consulta [Guardados atómicos](#atomic-saves)).
 Gestiona esto con [`yerd network proxy`](cli/network) o con la tarjeta **Red** de
-los ajustes generales de la app de escritorio.
+los ajustes de la app de escritorio.
 
 ## Versionado y migración del esquema {#schema-versioning-and-migration}
 

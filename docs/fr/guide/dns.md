@@ -55,7 +55,7 @@ Si `dns_port` change (ou si vous avez utilisé `0`), la configuration écrite pa
 :::
 
 ::: warning Un échec d'attachement n'est pas fatal
-Si un autre processus occupe déjà `dns_port`, le démon ne s'arrête **pas** : il démarre en mode dégradé, sans résolution de `*.test`, tandis que le proxy inverse, les pools PHP et le serveur IPC fonctionnent normalement. `yerd status` affiche `dns       not resolving - couldn't bind port <port> (run yerd doctor)` à la place de l'adresse attachée, et `yerd doctor` lève un avertissement `DnsPortUnbound`. Libérez le port ou modifiez `dns_port` dans Réglages (Yerd ▸ Général), puis redémarrez le démon. Consultez [Diagnostic](./diagnostics).
+Si un autre processus occupe déjà `dns_port`, le démon ne s'arrête **pas** : il démarre en mode dégradé, sans résolution de `*.test`, tandis que le proxy inverse, les pools PHP et le serveur IPC fonctionnent normalement. `yerd status` affiche `dns       not resolving - couldn't bind port <port> (run yerd doctor)` à la place de l'adresse attachée, et `yerd doctor` lève un avertissement `DnsPortUnbound`. Libérez le port ou modifiez `dns_port` dans Réglages ▸ Ports de l'application, puis redémarrez le démon. Consultez [Diagnostic](./diagnostics).
 :::
 
 ## Diriger le système vers Yerd {#pointing-the-os-at-yerd}

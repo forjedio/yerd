@@ -52,13 +52,13 @@ doctor-resolver-backup-detail = Al instalar el resolvedor .{ $tld } se reemplaz�
 
 doctor-dns-busy-title = El puerto DNS de Yerd está ocupado
 doctor-dns-busy-detail = Yerd no pudo usar su puerto DNS ({ $port }) porque otro proceso lo ocupa, así que los nombres *.test no se resolverán a través de Yerd hasta que se libere o se cambie.
-doctor-dns-busy-remedy = Libera ese puerto, o cambia el puerto DNS de Yerd en Ajustes (Yerd ▸ General) y reinicia. Si cambiaste el puerto, vuelve a ejecutar Trust para que el resolvedor del sistema apunte al nuevo.
+doctor-dns-busy-remedy = Libera ese puerto, o cambia el puerto DNS de Yerd en Ajustes ▸ Puertos de la aplicación y reinicia. Si cambiaste el puerto, vuelve a ejecutar Trust para que el resolvedor del sistema apunte al nuevo.
 doctor-foreign-listener-title = Otro proceso está usando el puerto 80/443
 doctor-foreign-listener-detail = Un programa distinto de Yerd está escuchando en un puerto web privilegiado (80/443). Yerd no puede servir allí tus sitios .test hasta que se detenga.
 doctor-foreign-listener-remedy = Detén el otro servidor web (p. ej. Apache, nginx, Valet) y luego ejecuta `sudo yerd elevate ports`
 doctor-web-unbound-title = No se está sirviendo ningún sitio
 doctor-web-unbound-detail = Yerd no pudo usar sus puertos web (HTTP { $http }, HTTPS { $https }), probablemente porque otro proceso los ocupa, así que no se está sirviendo ningún sitio .test.
-doctor-web-unbound-remedy = Libera esos puertos, o cambia los puertos alternativos de Yerd en Ajustes (Yerd ▸ General) y reinicia el demonio.
+doctor-web-unbound-remedy = Libera esos puertos, o cambia los puertos alternativos de Yerd en Ajustes ▸ Puertos de la aplicación y reinicia el demonio.
 doctor-fallback-title = Yerd no escucha en los puertos privilegiados
 doctor-fallback-detail = HTTP { $http_requested }→{ $http_bound }, HTTPS { $https_requested }→{ $https_bound }: 80/443 necesitan elevación, se sirve en los puertos sin privilegios.
 doctor-fallback-detail-redirect = { " " }Hay una redirección de puertos de Yerd instalada (el redireccionador de puertos de launchd, o una redirección pf heredada de una versión anterior de Yerd), pero el puerto 80 no llega a Yerd.

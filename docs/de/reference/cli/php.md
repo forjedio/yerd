@@ -260,8 +260,12 @@ liefert und weder im Protokoll deiner App noch in
 | --- | --- | --- |
 | `yerd php logs <VERSION> [-n N]` | Die letzten `N` Zeilen ausgeben (Standard 100). | `yerd php logs 8.4 -n 50` |
 
-Das Protokoll umfasst nur den laufenden Daemon: Jeder Start des Daemons beginnt
-eine neue Datei, Zeilen von vor dem letzten Neustart erscheinen also nicht. Für
-eine Version, deren Pool noch nicht gestartet ist, wird `no log output`
-ausgegeben. In der Desktop-App öffnest du das **···**-Menü einer Site und wählst
-**PHP-Protokoll**, um das Protokoll der PHP-Version dieser Site live zu verfolgen.
+Das Protokoll umfasst nur den laufenden Daemon-Prozess: Jeder neue Start des
+Daemons beginnt eine neue Datei, Zeilen aus einem früheren Lauf erscheinen also
+nicht. `yerd restart daemon` startet an Ort und Stelle neu und schreibt weiter in
+dieselbe Datei. Die Zeilen stammen aus den letzten 64 KiB der Datei, ein großes
+`-n` kann also weniger Zeilen ausgeben als angefordert. Für eine Version, deren
+Pool noch nicht gestartet ist, wird `keine Protokollausgabe` ausgegeben. In der
+Desktop-App öffnest du das **···**-Menü einer PHP-Site und wählst
+**PHP-Protokoll**, um das Protokoll der PHP-Version dieser Site live zu verfolgen
+(Laravel-Rust- und Laravel-Go-Sites haben keins).

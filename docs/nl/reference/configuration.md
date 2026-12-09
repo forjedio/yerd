@@ -727,7 +727,7 @@ idle_minutes = 30
 stop_grace_secs = 20
 ```
 
-Beheer deze met [`yerd processes defaults`](cli/processes#defaults) of de kaart **Siteprocessen** in de algemene instellingen van de desktop-app.
+Beheer deze met [`yerd processes defaults`](cli/processes#defaults) of de kaart **Siteprocessen** in de instellingen van de desktop-app.
 
 ### `[laravel_rust]` {#laravel-rust}
 
@@ -775,7 +775,7 @@ http_proxy = "http://alice:s3cret@proxy.corp:3128"
 no_proxy = [".corp.com", "10.0.0.0/8"]
 ```
 
-URL's moeten `http://` of `https://` zijn, zonder pad; een foute URL is een harde laadfout die de URL nooit herhaalt. `mode = "manual"` zonder een van beide URL's laat de validatie mislukken (`ManualProxyMissingUrl`). URL's worden met hun credentials bewaard, wat een van de redenen is dat het bestand alleen voor de eigenaar wordt geschreven (zie [Atomair opslaan](#atomic-saves)). Beheer dit met [`yerd network proxy`](cli/network) of de kaart **Netwerk** in de algemene instellingen van de desktop-app.
+URL's moeten `http://` of `https://` zijn, zonder pad; een foute URL is een harde laadfout die de URL nooit herhaalt. `mode = "manual"` zonder een van beide URL's laat de validatie mislukken (`ManualProxyMissingUrl`). URL's worden met hun credentials bewaard, wat een van de redenen is dat het bestand alleen voor de eigenaar wordt geschreven (zie [Atomair opslaan](#atomic-saves)). Beheer dit met [`yerd network proxy`](cli/network) of de kaart **Netwerk** in de instellingen van de desktop-app.
 
 ## Schemaversies en migratie {#schema-versioning-and-migration}
 

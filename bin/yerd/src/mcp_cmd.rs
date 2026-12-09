@@ -74,7 +74,7 @@ const MAX_LINE_BYTES: usize = 1024 * 1024;
 pub async fn run() -> ExitCode {
     let availability = probe_availability().await;
     eprintln!(
-        "yerd mcp: serving MCP over stdio ({}). Tools are gated by Yerd's Settings > General > AI Agents.",
+        "yerd mcp: serving MCP over stdio ({}). Tools are gated by Yerd's Settings > Integrations and security > AI agents (MCP).",
         match availability {
             Availability::Enabled => "enabled",
             Availability::Disabled => "disabled",

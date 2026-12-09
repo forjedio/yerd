@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 
 import type {
@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   pickDirectory: vi.fn(),
   park: vi.fn(),
   setSiteFavourite: vi.fn(),
+  setPhp: vi.fn(),
   tunnelStatus: vi.fn(),
   startService: vi.fn(),
   stopService: vi.fn(),
@@ -63,6 +64,7 @@ vi.mock("@/ipc/client", () => ({
   pickDirectory: mocks.pickDirectory,
   park: mocks.park,
   setSiteFavourite: mocks.setSiteFavourite,
+  setPhp: mocks.setPhp,
   tunnelStatus: mocks.tunnelStatus,
   startService: mocks.startService,
   stopService: mocks.stopService,
@@ -93,8 +95,12 @@ import * as daemonModule from "@/composables/useDaemon";
 import { useOnboarding } from "@/composables/useOnboarding";
 import { resetResourceCache } from "@/composables/useResource";
 import { resetStoredExpanded } from "@/composables/useStoredExpanded";
+import { useToast } from "@/composables/useToast";
 import { servicesIntent } from "@/lib/shortcuts/servicesIntent";
 import { sitesIntent, sitesSelectIntent } from "@/lib/shortcuts/sitesIntent";
+
+import PhpVersionMenu from "@/components/sites/PhpVersionMenu.vue";
+import { router as appRouter } from "@/router";
 
 import OverviewView from "./OverviewView.vue";
 
@@ -440,6 +446,43 @@ describe("OverviewView action bar", () => {
     await w.get('[aria-label="GitHub"]').trigger("click");
     expect(mocks.openInBrowser).toHaveBeenCalledWith("https://github.com/forjedio/yerd");
   });
+
+  describe("with an update available", () => {
+    let push: MockInstance<typeof appRouter.push> | undefined;
+    let timeout: MockInstance<typeof globalThis.setTimeout> | undefined;
+
+    afterEach(() => {
+      push?.mockRestore();
+      timeout?.mockRestore();
+      const { toasts, dismiss } = useToast();
+      for (const t of [...toasts.value]) dismiss(t.id);
+    });
+
+    it("toasts a View update action that opens About and lingers 10s", async () => {
+      mocks.checkUpdates.mockResolvedValue({
+        available: true,
+        target: "2.1.0",
+        channel: "stable",
+        source: "live",
+      });
+      push = vi.spyOn(appRouter, "push").mockResolvedValue(undefined);
+      timeout = vi.spyOn(globalThis, "setTimeout");
+      const w = await mountView();
+      timeout.mockClear();
+
+      await w.get('[aria-label="Check for updates"]').trigger("click");
+      await flushPromises();
+
+      const toasts = useToast().toasts.value;
+      const toast = toasts[toasts.length - 1];
+      expect(toast?.title).toBe("Update available");
+      expect(toast?.action?.label).toBe("View update");
+      expect(timeout).toHaveBeenCalledWith(expect.any(Function), 10000);
+      toast?.action?.run();
+      expect(push).toHaveBeenCalledOnce();
+      expect(push).toHaveBeenCalledWith("/about");
+    });
+  });
 });
 
 describe("OverviewView pinned sites", () => {
@@ -528,6 +571,22 @@ describe("OverviewView pinned sites", () => {
 
     expect(mocks.setSiteFavourite).toHaveBeenCalledWith("alpha", false);
     expect(mocks.openInBrowser).not.toHaveBeenCalled();
+    expect(mocks.sitesAndParked.mock.calls.length).toBeGreaterThan(loads);
+  });
+
+  it("switches a site's PHP version from its pill, then reloads", async () => {
+    mocks.sitesAndParked.mockResolvedValue({
+      sites: sitesList(3, [site("alpha", { favourite: true })]),
+      parked: [],
+      groups: NO_GROUPS,
+    });
+    const w = await mountView();
+    const loads = mocks.sitesAndParked.mock.calls.length;
+
+    w.getComponent(PhpVersionMenu).vm.$emit("select", "8.4");
+    await flushPromises();
+
+    expect(mocks.setPhp).toHaveBeenCalledWith("alpha", "8.4");
     expect(mocks.sitesAndParked.mock.calls.length).toBeGreaterThan(loads);
   });
 

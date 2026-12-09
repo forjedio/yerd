@@ -1165,11 +1165,7 @@ fn ensure_bootstrapped() -> Result<(), GuiError> {
         std::fs::create_dir_all(parent)
             .map_err(|e| GuiError::internal(format!("cannot create {}: {e}", parent.display())))?;
     }
-    let plist = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>dev.yerd.daemon</string>\n  <key>ProgramArguments</key>\n  <array><string>{}</string><string>serve</string></array>\n  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key>\n  <dict><key>SuccessfulExit</key><false/></dict>\n  <key>ThrottleInterval</key><integer>5</integer>\n</dict>\n</plist>\n",
-        xml_escape(&yerdd.display().to_string())
-    );
-    std::fs::write(&path, plist)
+    std::fs::write(&path, launch_agent_plist(&yerdd))
         .map_err(|e| GuiError::internal(format!("cannot write {}: {e}", path.display())))?;
     let _ = run_ok(
         "launchctl",
@@ -1180,6 +1176,17 @@ fn ensure_bootstrapped() -> Result<(), GuiError> {
         ],
     );
     Ok(())
+}
+
+/// The loose per-user daemon LaunchAgent. `AssociatedBundleIdentifiers` makes
+/// Login Items attribute it to Yerd rather than the signing certificate holder.
+#[cfg(target_os = "macos")]
+fn launch_agent_plist(yerdd: &Path) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>dev.yerd.daemon</string>\n  <key>AssociatedBundleIdentifiers</key>\n  <array><string>{}</string></array>\n  <key>ProgramArguments</key>\n  <array><string>{}</string><string>serve</string></array>\n  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key>\n  <dict><key>SuccessfulExit</key><false/></dict>\n  <key>ThrottleInterval</key><integer>5</integer>\n</dict>\n</plist>\n",
+        yerd_platform::pure::launchd_ports::APP_BUNDLE_ID,
+        xml_escape(&yerdd.display().to_string())
+    )
 }
 
 // ── daemon start / stop / autostart (used by crate::daemon + the commands) ───
@@ -1656,6 +1663,29 @@ mod tests {
 
     fn v(s: &str) -> Version {
         Version::parse(s).unwrap()
+    }
+
+    #[test]
+    fn launchd_bundle_id_matches_app_identifier() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(
+            conf["identifier"].as_str(),
+            Some(yerd_platform::pure::launchd_ports::APP_BUNDLE_ID)
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn launch_agent_plist_names_the_app_bundle() {
+        let p = super::launch_agent_plist(std::path::Path::new("/tmp/a&b/yerdd"));
+        for needle in [
+            "<key>AssociatedBundleIdentifiers</key>\n  <array><string>dev.yerd.gui</string></array>",
+            "<key>ProgramArguments</key>\n  <array><string>/tmp/a&amp;b/yerdd</string><string>serve</string></array>",
+            "<key>Label</key><string>dev.yerd.daemon</string>",
+        ] {
+            assert!(p.contains(needle), "missing {needle:?} in\n{p}");
+        }
     }
 
     #[test]

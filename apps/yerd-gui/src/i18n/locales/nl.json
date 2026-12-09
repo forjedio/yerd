@@ -228,7 +228,6 @@
     "needsAttention": "Vraagt aandacht"
   },
   "comingSoon": {
-    "reason": "Vereist een daemon-IPC die nog niet gebouwd is - binnenkort beschikbaar.",
     "badge": "binnenkort"
   },
   "pageHeader": {
@@ -355,6 +354,7 @@
     "checkNow": "Nu controleren",
     "toastAvailable": "Update beschikbaar",
     "toastAvailableDetail": "Versie {version} kan worden geïnstalleerd.",
+    "toastAvailableAction": "Update bekijken",
     "toastPrerelease": "Je gebruikt een pre-release die voorloopt op stable.",
     "toastOfflineTitle": "Kan de updateserver niet bereiken",
     "toastOfflineDetail": "Het laatst opgeslagen resultaat wordt getoond - mogelijk ben je offline.",
@@ -730,7 +730,9 @@
       "notSecured": "Niet beveiligd",
       "editSite": "{host} bewerken",
       "editInSites": "Bewerken in Sites",
-      "openSite": "{host} openen"
+      "openSite": "{host} openen",
+      "openWpAdmin": "WP Admin openen",
+      "openWpAdminFor": "WP Admin van {host} openen"
     },
     "services": {
       "startFailed": "Kan {name} niet starten",
@@ -964,6 +966,11 @@
     "saveChanges": "Wijzigingen opslaan"
   },
   "sites": {
+    "phpMenu": {
+      "label": "PHP {version} voor {site}. PHP-versie wijzigen",
+      "title": "PHP-versie wijzigen",
+      "default": "standaard"
+    },
     "view": {
       "openSiteFailed": "Kan site niet openen",
       "openTerminalFailed": "Kan terminal niet openen",

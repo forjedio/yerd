@@ -46,7 +46,7 @@ IPC que le reste de la CLI, donc un agent voit exactement l'état que voient
 ### Contrôle d'accès {#gating}
 
 Les outils ne sont servis que lorsque **Agents IA (MCP)** est activé dans les
-réglages de Yerd (la clé de configuration `mcp_enabled`). Ce verrou est lu
+**Réglages › Intégrations et sécurité** de Yerd (la clé de configuration `mcp_enabled`). Ce verrou est lu
 depuis le démon, pas directement depuis le fichier de configuration :
 
 - **Activé** : les outils s'exécutent.
