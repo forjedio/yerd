@@ -18,6 +18,9 @@ vi.mock("@/ipc/client", () => ({
   ...mocks,
 }));
 
+const appRouter = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("@/router", () => ({ router: appRouter }));
+
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn(async () => "2.1.0") }));
 
 const navigateHandlers = vi.hoisted(() => [] as ((event: { payload: string }) => void)[]);
@@ -40,6 +43,7 @@ import * as daemonModule from "@/composables/useDaemon";
 
 import { defineComponent, h } from "vue";
 
+import { useToast } from "@/composables/useToast";
 import { type UpdateCheck, useAboutRequests, useUpdateCheck } from "@/composables/useUpdateCheck";
 
 import AboutSection from "./AboutSection.vue";
@@ -88,11 +92,14 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ daemon_version: "2.1.0-rc.1" } as unknown as StatusReport);
   mocks.openInBrowser.mockReset();
+  appRouter.push.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   mounted.forEach((w) => w.unmount());
   mounted.length = 0;
+  const { toasts, dismiss } = useToast();
+  for (const t of [...toasts.value]) dismiss(t.id);
 });
 
 describe("AboutSection", () => {
@@ -125,6 +132,21 @@ describe("AboutSection", () => {
     expect(button(w, "Updating…")?.attributes("disabled")).toBeDefined();
     fail(new Error("offline"));
     await flushPromises();
+  });
+
+  it("Check now toasts a View update action that opens About", async () => {
+    mocks.checkUpdates.mockResolvedValue(upd({ available: true, target: "2.1.0" }));
+    const w = await mountAbout("column");
+    await button(w, "Check now")?.trigger("click");
+    await flushPromises();
+
+    const toasts = useToast().toasts.value;
+    const toast = toasts[toasts.length - 1];
+    expect(toast?.title).toBe("Update available");
+    expect(toast?.action?.label).toBe("View update");
+    toast?.action?.run();
+    expect(appRouter.push).toHaveBeenCalledOnce();
+    expect(appRouter.push).toHaveBeenCalledWith("/about");
   });
 
   it("keeps Update disabled when it remounts mid-apply", async () => {
@@ -244,5 +266,32 @@ describe("AboutSection", () => {
     await flushPromises();
     expect(w.find('[data-testid="update-headline"]').text()).toContain("Yerd 2.1.0 is available");
     expect(button(w, "Update")).toBeDefined();
+  });
+
+  it("refreshes a stale Settings About from the update toast's action", async () => {
+    const settings = useUpdateCheck();
+    const Host = defineComponent({
+      setup() {
+        useAboutRequests(() => void settings.refreshCached());
+        return () => h(AboutSection, { layout: "column", updates: settings });
+      },
+    });
+    const w = mount(Host);
+    mounted.push(w);
+    await flushPromises();
+    expect(w.find('[data-testid="update-headline"]').text()).toContain("Up to date");
+
+    const available = upd({ available: true, target: "2.1.0" });
+    mocks.checkUpdates.mockResolvedValue(available);
+    mocks.cachedUpdateStatus.mockResolvedValue(available);
+    await useUpdateCheck().check(true);
+    await flushPromises();
+    expect(w.find('[data-testid="update-headline"]').text()).toContain("Up to date");
+
+    const toasts = useToast().toasts.value;
+    toasts[toasts.length - 1]?.action?.run();
+    await flushPromises();
+    expect(appRouter.push).toHaveBeenCalledWith("/about");
+    expect(w.find('[data-testid="update-headline"]').text()).toContain("Yerd 2.1.0 is available");
   });
 });

@@ -355,6 +355,7 @@
     "checkNow": "Vérifier",
     "toastAvailable": "Mise à jour disponible",
     "toastAvailableDetail": "La version {version} peut être installée.",
+    "toastAvailableAction": "Voir la mise à jour",
     "toastPrerelease": "Vous utilisez une version préliminaire en avance sur la stable.",
     "toastOfflineTitle": "Serveur de mise à jour injoignable",
     "toastOfflineDetail": "Dernier résultat en cache affiché - vous êtes peut-être hors ligne.",

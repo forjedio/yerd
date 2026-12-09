@@ -46,3 +46,33 @@ describe("useToast auto-dismiss", () => {
     });
   }
 });
+
+describe("useToast action", () => {
+  it("keeps an action on the stored toast", () => {
+    const toast = useToast();
+    const action = { label: "Open", run: vi.fn() };
+    toast.success("hello", undefined, undefined, action);
+
+    expect(toast.toasts.value[0]?.action?.label).toBe("Open");
+    toast.toasts.value[0]?.action?.run();
+    expect(action.run).toHaveBeenCalledOnce();
+  });
+
+  it("leaves action undefined when none is given", () => {
+    const toast = useToast();
+    toast.success("hello");
+
+    expect(toast.toasts.value[0]?.action).toBeUndefined();
+  });
+
+  it("keeps the default ttl when an action is given", () => {
+    const toast = useToast();
+    toast.success("hello", undefined, undefined, { label: "Open", run: vi.fn() });
+
+    vi.advanceTimersByTime(3999);
+    expect(toast.toasts.value).toHaveLength(1);
+
+    vi.advanceTimersByTime(1);
+    expect(toast.toasts.value).toHaveLength(0);
+  });
+});
