@@ -153,8 +153,8 @@ A change is complete when:
 - Start the PR title with `[Feat]`, `[Fix]`, `[Docs]`, `[Task]` or `[Meta]`
   followed by a space (the prefix drives the release notes), and keep the
   template's `What does this PR do?`, `Type of change` and `Checklist`
-  headings in the description. A `pr-checks` workflow checks both, leaves one
-  comment explaining any problem, updates it once fixed, and fails until then.
+  headings in the description. A `pr-checks` workflow checks both and fails,
+  explaining each problem in its log, until they are fixed.
 - You only need working functionality and text in your primary language,
   ideally English. Translations (fr, es, de, nl), localised docs pages
   (`docs/fr`, `docs/es`, `docs/de`, `docs/nl`) and docs screenshots are
