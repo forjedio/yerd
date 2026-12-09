@@ -2380,6 +2380,12 @@ async fn dot_prefixed_paths_are_refused_with_403() {
     std::fs::write(docroot.path().join(".git/index.html"), b"git-index-secret").unwrap();
     std::fs::create_dir_all(docroot.path().join(".hidden")).unwrap();
     std::fs::write(docroot.path().join(".hidden/x.php"), b"<?php echo 1;").unwrap();
+    std::fs::create_dir_all(docroot.path().join("assets.php/.hidden")).unwrap();
+    std::fs::write(
+        docroot.path().join("assets.php/.hidden/debug.php"),
+        b"<?php echo 1;",
+    )
+    .unwrap();
     std::fs::create_dir_all(docroot.path().join(".well-known")).unwrap();
     std::fs::write(
         docroot.path().join(".well-known/security.txt"),
@@ -2404,6 +2410,7 @@ async fn dot_prefixed_paths_are_refused_with_403() {
         "/.env",
         "/%2eenv",
         "/.hidden/x.php/foo",
+        "/assets.php/.hidden/debug.php",
     ] {
         let (status, _, body) = client_get_response(proxy_addr, "portal.test", path).await;
         assert_eq!(status, 403, "{path}");

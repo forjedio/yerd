@@ -44,7 +44,7 @@ use crate::pure::query;
 use crate::pure::redirect::{build_redirect_uri, directory_redirect_location};
 use crate::pure::response_headers;
 use crate::pure::route_rules::match_route;
-use crate::pure::try_files::{is_hidden_request, is_php_source};
+use crate::pure::try_files::{has_hidden_component, is_hidden_request, is_php_source};
 use crate::pure::tunnel::{
     basic_auth_password, keep_out_of_shared_caches, normalize_host, password_matches,
 };
@@ -1114,7 +1114,11 @@ struct TapCtx<'a> {
 /// recorded: its body is wrapped in a [`crate::insights::RecordingBody`], or a
 /// forward error sends a `proxy_error` sample at once. Redirects, `403`s and
 /// routing-rule answers record nothing.
-#[allow(clippy::too_many_arguments)]
+///
+/// A resolved direct script whose path has a hidden (dot-prefixed) component
+/// is refused with `403`, so `/assets.php/.hidden/x.php` cannot reach a script
+/// under a dot directory when `assets.php` is itself a directory.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 async fn serve_php_fpm<R: BackendResolver>(
     mut req: Request<Incoming>,
     backend: Backend,
@@ -1164,6 +1168,12 @@ async fn serve_php_fpm<R: BackendResolver>(
     )
     .await;
     let (script_rel, path_info) = match resolution {
+        script_file::ScriptResolution::Script(script)
+        | script_file::ScriptResolution::ScriptWithPathInfo(script, _)
+            if has_hidden_component(&script) =>
+        {
+            return Ok(static_file::hidden_path_response(req.uri().path()));
+        }
         script_file::ScriptResolution::Script(script) => (Some(script), None),
         script_file::ScriptResolution::ScriptWithPathInfo(script, extra) => {
             (Some(script), Some(extra))

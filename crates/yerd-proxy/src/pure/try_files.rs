@@ -190,7 +190,10 @@ pub fn is_hidden_resolved(resolved: &Path, served_root: &Path, allowed_root: &Pa
     }
 }
 
-fn has_hidden_component(rel: &Path) -> bool {
+/// Whether a relative path (such as a resolved `script_rel`) has a hidden
+/// (dot-prefixed) component, under the same rules as [`is_hidden_resolved`].
+#[must_use]
+pub fn has_hidden_component(rel: &Path) -> bool {
     let mut names = rel
         .components()
         .filter_map(|c| match c {
