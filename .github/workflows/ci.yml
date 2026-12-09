@@ -104,6 +104,21 @@ jobs:
           fi
           echo "OK: pacman+rpm correctly refuses to compile"
 
+  # Unit tests for the PR convention checks run by pr-checks.yml. No `[Meta]`
+  # skip: changes to that script are themselves `[Meta]` PRs.
+  pr-checks-script:
+    name: pr-checks script
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test
+        run: node --test .github/scripts/pr-checks.test.cjs
+
   # Frontend unit/component tests + production build (type-check via vue-tsc).
   frontend:
     name: frontend
