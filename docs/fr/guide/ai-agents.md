@@ -90,9 +90,9 @@ ne s'exécutent que lorsque vous les lancez.
 Un agent peut prendre un instantané d'une base de données, mais pas le
 restaurer, le supprimer ni le nommer, ni sauvegarder une base vers un chemin de
 son choix. Ses instantanés ne sont jamais nommés : ils comptent donc dans le
-nombre d'instantanés conservés par base, et une fois ce nombre atteint,
-l'instantané sans nom le plus ancien est supprimé ; vos instantanés nommés ne
-sont jamais supprimés.
+nombre à conserver par base, et une fois ce nombre atteint, l'instantané sans
+nom le plus ancien est supprimé ; vos instantanés nommés ne sont jamais
+supprimés.
 
 Chaque outil porte des annotations MCP (lecture seule ou non, accès à Internet
 ou non), ce qui permet à un client d'exécuter les lectures sans demander tout en

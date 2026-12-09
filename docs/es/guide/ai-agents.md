@@ -89,8 +89,8 @@ cuando los inicias tú.
 
 Un agente puede crear una instantánea de una base de datos, pero no restaurarla,
 eliminarla ni ponerle nombre, ni hacer una copia de seguridad en una ruta que él
-elija. Sus instantáneas nunca tienen nombre, así que cuentan para el límite de
-conservación por base de datos y, al alcanzarlo, se elimina la instantánea sin
+elija. Sus instantáneas nunca tienen nombre, así que cuentan para el número a
+conservar por base de datos y, al alcanzarlo, se elimina la instantánea sin
 nombre más antigua; tus instantáneas con nombre nunca se eliminan.
 
 Cada herramienta lleva anotaciones MCP (si solo lee y si accede a Internet), así

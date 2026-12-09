@@ -92,9 +92,8 @@ kan hij niet starten of herstarten: die draaien alleen als jij ze start.
 Een agent kan een snapshot van een database maken, maar geen snapshot
 terugzetten, verwijderen of een naam geven, en geen back-up maken naar een pad
 dat hij zelf kiest. Zijn snapshots hebben nooit een naam, dus ze tellen mee voor
-het aantal te bewaren snapshots per database, en zodra dat bereikt is, wordt de
-oudste snapshot zonder naam opgeruimd; je snapshots met een naam worden nooit
-opgeruimd.
+het bewaaraantal per database, en zodra dat bereikt is, wordt de oudste naamloze
+snapshot verwijderd; je snapshots met een naam worden nooit verwijderd.
 
 Elke tool draagt MCP-annotaties (alleen lezen of niet, en of hij het internet
 op gaat), zodat een client leesacties zonder vragen kan uitvoeren en vóór een

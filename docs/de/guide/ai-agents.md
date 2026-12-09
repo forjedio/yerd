@@ -96,8 +96,8 @@ starten: Die laufen nur, wenn du sie startest.
 Ein Agent kann einen Snapshot einer Datenbank anlegen, aber keinen
 wiederherstellen, löschen oder benennen und keine Datenbank in einen Pfad seiner
 Wahl sichern. Seine Snapshots sind immer unbenannt, zählen also zur
-Aufbewahrungsanzahl pro Datenbank, und sobald die erreicht ist, wird der älteste
-unbenannte Snapshot entfernt; deine benannten Snapshots werden nie entfernt.
+Behalten-Anzahl pro Datenbank, und sobald die erreicht ist, wird der älteste
+unbenannte Snapshot gelöscht; deine benannten Snapshots werden nie entfernt.
 
 Jedes Werkzeug trägt MCP-Annotationen (ob es nur liest und ob es ins Internet
 geht), sodass ein Client Lesezugriffe ohne Rückfrage ausführen und vor einer
