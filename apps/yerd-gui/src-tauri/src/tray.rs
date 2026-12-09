@@ -232,8 +232,9 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 /// Spawn the background poll loop; called from `setup_app` after `build_tray`.
 ///
-/// Skips while a transition owns the menu, diffs the snapshot to avoid needless
-/// rebuilds, and re-checks `TRANSITION` under `MENU_LOCK` before applying so a
+/// Skips while a transition owns the menu, diffs the snapshot and the menu-bar
+/// appearance (see [`needs_rebuild`]) to avoid needless rebuilds, and re-checks
+/// `TRANSITION` under `MENU_LOCK` before applying so a
 /// tick whose fetch overlapped a starting transition can't overwrite its
 /// transient menu (see the module concurrency note). The daemon's language is
 /// applied only when it differs from the previous tick's, so a reply fetched
@@ -241,7 +242,7 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 /// during onboarding is saved to the daemon first (see [`settle_pending`]).
 pub(crate) fn spawn_tray_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut last: Option<TrayState> = None;
+        let mut last: Option<(TrayState, bool)> = None;
         let mut last_reported: Option<Language> = None;
         let mut interval = tokio::time::interval(POLL_INTERVAL);
         loop {
@@ -257,19 +258,27 @@ pub(crate) fn spawn_tray_poller(app: AppHandle) {
                     crate::language::observe(&app, lang);
                 }
             }
-            if last.as_ref() == Some(&state) {
+            let dark = dark_menu_bar();
+            if !needs_rebuild(last.as_ref(), &state, dark) {
                 continue;
             }
-            let dark = dark_menu_bar();
             let variant = cached_variant();
             let guard = lock_menu();
             if !TRANSITION.load(Ordering::Acquire) {
                 apply(&app, &state, dark, variant);
-                last = Some(state);
+                last = Some((state, dark));
             }
             drop(guard);
         }
     });
+}
+
+/// Whether the poller must rebuild the menu and icon: on the first tick, when
+/// the daemon state changed, or when the menu bar switched between light and
+/// dark. The appearance counts because the menu glyphs and the badged tray
+/// icon are recoloured for it rather than drawn as macOS templates.
+fn needs_rebuild(last: Option<&(TrayState, bool)>, state: &TrayState, dark: bool) -> bool {
+    last.is_none_or(|(applied, applied_dark)| applied != state || *applied_dark != dark)
 }
 
 /// The installed versions the "Default PHP:" block may offer, newest-last in
@@ -1169,8 +1178,33 @@ async fn wait_until_restarted(prev: Option<u64>) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{default_php_choices, icons, mail_label, menu_icon, recolor_opaque, y_glyph_rgba};
-    use super::{Language, PhpPoolStatus, PhpVersion, TrayIconVariant};
+    use super::{needs_rebuild, Language, PhpPoolStatus, PhpVersion, TrayIconVariant, TrayState};
     use yerd_ipc::PoolRunState;
+
+    #[test]
+    fn needs_rebuild_on_first_tick_state_change_or_appearance_switch() {
+        let idle = TrayState::default();
+        let badged = TrayState {
+            php_update: true,
+            ..TrayState::default()
+        };
+        for (last, state, dark, expected) in [
+            (None, &idle, false, true),
+            (None, &idle, true, true),
+            (Some((idle.clone(), false)), &idle, false, false),
+            (Some((idle.clone(), true)), &idle, true, false),
+            (Some((idle.clone(), false)), &idle, true, true),
+            (Some((badged.clone(), true)), &badged, false, true),
+            (Some((idle.clone(), false)), &badged, false, true),
+        ] {
+            assert_eq!(
+                needs_rebuild(last.as_ref(), state, dark),
+                expected,
+                "last dark {:?}, now dark {dark}",
+                last.as_ref().map(|(_, d)| *d),
+            );
+        }
+    }
 
     fn pool(major: u8, minor: u8) -> PhpPoolStatus {
         PhpPoolStatus {
