@@ -140,6 +140,7 @@ fn main() {
             commands::add_php_extension,
             commands::remove_php_extension,
             commands::restart_php,
+            commands::php_logs,
             commands::restart_all_php,
             commands::uninstall_php,
             commands::restart_daemon,

@@ -99,6 +99,12 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         Command::Php {
             action: crate::cli::PhpAction::Pool { action },
         } => php_pool_to_request(action)?,
+        Command::Php {
+            action: crate::cli::PhpAction::Logs { version, lines },
+        } => Request::PhpLogs {
+            version: parse_php(version)?,
+            lines: *lines,
+        },
         Command::Install {
             target: crate::cli::InstallTarget::Php { version, legacy },
         } => {
@@ -1821,11 +1827,13 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
                 .join("\n"),
         ),
         Response::ServiceInstanceId { id } => Rendered::ok(id.clone()),
-        Response::ServiceLogs { lines } => Rendered::ok(if lines.is_empty() {
-            crate::t!("cli-map-no-log-output")
-        } else {
-            lines.join("\n")
-        }),
+        Response::ServiceLogs { lines } | Response::PhpLogs { lines } => {
+            Rendered::ok(if lines.is_empty() {
+                crate::t!("cli-map-no-log-output")
+            } else {
+                lines.join("\n")
+            })
+        }
         Response::ServiceOverrides { overrides } => Rendered::ok(if overrides.is_empty() {
             crate::t!("cli-map-no-overrides")
         } else {
@@ -7459,6 +7467,47 @@ mod tests {
         );
         assert_eq!(lines.stdout, "line one\nline two");
         assert_eq!(lines.code, 0);
+    }
+
+    #[test]
+    fn renders_php_logs() {
+        let empty = render(&Response::PhpLogs { lines: vec![] }, false);
+        assert_eq!(empty.stdout, "no log output");
+
+        let lines = render(
+            &Response::PhpLogs {
+                lines: vec!["NOTICE: ready".into(), "PHP Fatal error: boom".into()],
+            },
+            false,
+        );
+        assert_eq!(lines.stdout, "NOTICE: ready\nPHP Fatal error: boom");
+        assert_eq!(lines.code, 0);
+    }
+
+    #[test]
+    fn php_logs_maps_to_the_request_and_rejects_a_bad_version() {
+        assert_eq!(
+            to_request(&Command::Php {
+                action: crate::cli::PhpAction::Logs {
+                    version: "8.3".into(),
+                    lines: 50,
+                },
+            })
+            .unwrap(),
+            Request::PhpLogs {
+                version: PhpVersion::new(8, 3),
+                lines: 50,
+            }
+        );
+        assert!(matches!(
+            to_request(&Command::Php {
+                action: crate::cli::PhpAction::Logs {
+                    version: "eight".into(),
+                    lines: 50,
+                },
+            }),
+            Err(ClientError::Usage(_))
+        ));
     }
 
     #[test]

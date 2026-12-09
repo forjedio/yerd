@@ -232,3 +232,24 @@ Définir ou réinitialiser le plafond ne redémarre que le pool de cette version
 valeur survit à la désinstallation puis à la réinstallation de la version. Dans l'application de bureau,
 le même réglage se trouve dans la carte **Configuration par version**, sous **Taille du pool
 FPM**.
+
+## Journal FPM {#fpm-log}
+
+`yerd php logs` affiche la fin du journal FPM d'une version. Il contient ce que
+PHP écrit lui-même, et non ce que votre application journalise : erreurs
+fatales et erreurs de syntaxe, « Allowed memory size exhausted », délais
+`max_execution_time` dépassés, avertissements, workers plantés et messages du
+pool FPM. C'est là qu'il faut regarder quand une page renvoie une erreur 500
+vide et que rien n'apparaît dans le journal de votre application ni dans
+[Insights](../../guide/laravel-dumps).
+
+| Commande | Description | Exemple |
+| --- | --- | --- |
+| `yerd php logs <VERSION> [-n N]` | Afficher les `N` dernières lignes (100 par défaut). | `yerd php logs 8.4 -n 50` |
+
+Le journal ne couvre que le démon en cours : chaque lancement du démon commence
+un nouveau fichier, donc les lignes antérieures au dernier redémarrage
+n'apparaissent pas. Pour une version dont le pool n'a pas encore démarré, la
+commande affiche `no log output`. Dans l'application de bureau, ouvrez le menu
+**···** d'un site et choisissez **Journal PHP** pour suivre en direct le journal
+de la version de ce site.

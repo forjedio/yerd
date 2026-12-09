@@ -527,6 +527,19 @@ where
         }
     }
 
+    /// Where `v`'s FPM pool writes its log during this daemon run. The file
+    /// only exists once the pool has started.
+    ///
+    /// # Errors
+    /// [`PhpError::VersionNotInstalled`] when `v` isn't installed.
+    pub fn error_log_path(&self, v: PhpVersion) -> Result<PathBuf, PhpError> {
+        if self.binaries.contains_key(&v) {
+            Ok(PoolConfig::error_log_path(&self.dirs, v, self.instance_id))
+        } else {
+            Err(PhpError::VersionNotInstalled { version: v })
+        }
+    }
+
     /// Report a live snapshot of every supervised pool.
     ///
     /// Read-only intent, but takes `&mut self` because liveness uses

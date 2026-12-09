@@ -757,6 +757,12 @@ pub async fn restart_php(version: PhpVersion) -> Result<Response, GuiError> {
     finish(exchange(&Request::RestartPhp { version }).await?)
 }
 
+/// The trailing `lines` lines of a PHP version's FPM log for this daemon run.
+#[tauri::command]
+pub async fn php_logs(version: PhpVersion, lines: u32) -> Result<Response, GuiError> {
+    finish(exchange(&Request::PhpLogs { version, lines }).await?)
+}
+
 #[tauri::command]
 pub async fn restart_all_php() -> Result<Response, GuiError> {
     finish(exchange(&Request::RestartAllPhp).await?)

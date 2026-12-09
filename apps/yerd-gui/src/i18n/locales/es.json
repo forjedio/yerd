@@ -1149,6 +1149,8 @@
       "groupHint": "Solo cambia cómo se ordena la lista.",
       "createAndMove": "Crear y mover",
       "routingTitle": "Reglas de enrutamiento · {host}",
+      "phpLog": "Registro de PHP",
+      "phpLogTitle": "Registro de PHP {version}",
       "frontController": "Enrutar por el controlador frontal",
       "frontControllerHint": "Activado: cada petición pasa por el {index} del sitio (Laravel, Symfony). Desactivado: los archivos {php} indicados se ejecutan directamente (PHP simple)."
     },

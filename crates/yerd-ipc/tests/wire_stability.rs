@@ -459,6 +459,30 @@ fn request_restart_php_byte_shape() {
 }
 
 #[test]
+fn request_php_logs_byte_shape() {
+    let r = Request::PhpLogs {
+        version: PhpVersion::new(8, 3),
+        lines: 200,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"php_logs","version":"8.3","lines":200}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_php_logs_byte_shape() {
+    let r = Response::PhpLogs {
+        lines: vec!["NOTICE: ready to handle connections".into()],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"php_logs","lines":["NOTICE: ready to handle connections"]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
 fn request_restart_all_php_byte_shape() {
     let s = serde_json::to_string(&Request::RestartAllPhp).unwrap();
     assert_eq!(s, r#"{"type":"restart_all_php"}"#);

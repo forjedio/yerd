@@ -1061,6 +1061,7 @@ export type Response =
   | { type: "wordpress_login_token"; token: string }
   | { type: "wordpress_admin_users"; users: WordPressAdminUser[] }
   | { type: "service_logs"; lines: string[] }
+  | { type: "php_logs"; lines: string[] }
   | { type: "service_overrides"; overrides: Record<string, string> }
   | { type: "databases"; databases: DatabaseSummary[] }
   | { type: "buckets"; buckets: BucketSummary[] }

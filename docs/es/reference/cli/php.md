@@ -243,3 +243,23 @@ Definir o restablecer el límite reinicia solo el pool de esa versión, y el val
 sobrevive a desinstalar y reinstalar la versión. En la app de escritorio, el
 mismo control está en la tarjeta **Configuración por versión**, en **Workers
 FPM**.
+
+## Registro de FPM {#fpm-log}
+
+`yerd php logs` muestra el final del registro de FPM de una versión. Contiene
+lo que escribe el propio PHP, no lo que registra tu app: errores fatales y de
+sintaxis, «Allowed memory size exhausted», tiempos de `max_execution_time`
+agotados, advertencias, workers caídos y los mensajes propios del pool de FPM.
+Es donde mirar cuando una página devuelve un 500 en blanco y no aparece nada en
+el registro de tu app ni en [Insights](../../guide/laravel-dumps).
+
+| Comando | Descripción | Ejemplo |
+| --- | --- | --- |
+| `yerd php logs <VERSION> [-n N]` | Mostrar las últimas `N` líneas (100 por defecto). | `yerd php logs 8.4 -n 50` |
+
+El registro solo cubre el demonio en ejecución: cada arranque del demonio
+empieza un archivo nuevo, así que no aparecen las líneas de antes del último
+reinicio. Para una versión cuyo pool aún no ha arrancado se muestra
+`no log output`. En la app de escritorio, abre el menú **···** de un sitio y
+elige **Registro de PHP** para seguir en directo el registro de la versión de
+ese sitio.

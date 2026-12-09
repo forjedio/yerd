@@ -269,6 +269,12 @@ pub enum Response {
         /// The log lines.
         lines: Vec<String>,
     },
+    /// Reply to [`crate::Request::PhpLogs`] - trailing log lines, oldest first;
+    /// empty when the pool hasn't written anything yet this run.
+    PhpLogs {
+        /// The log lines.
+        lines: Vec<String>,
+    },
     /// Reply to [`crate::Request::ListDatabases`] - the user databases in a SQL
     /// service (system schemas filtered out).
     Databases {
@@ -999,6 +1005,7 @@ mod variant_name_pinning {
             Response::WordpressAdminUsers { .. } => {}
             Response::ServiceOverrides { .. } => {}
             Response::ServiceLogs { .. } => {}
+            Response::PhpLogs { .. } => {}
             Response::Databases { .. } => {}
             Response::Buckets { .. } => {}
             Response::BucketStats { .. } => {}
@@ -1219,6 +1226,7 @@ mod variant_name_pinning {
             overrides: BTreeMap::new(),
         });
         pin_response(Response::ServiceLogs { lines: vec![] });
+        pin_response(Response::PhpLogs { lines: vec![] });
         pin_response(Response::Databases {
             databases: vec![DatabaseSummary { name: "app".into() }],
         });
