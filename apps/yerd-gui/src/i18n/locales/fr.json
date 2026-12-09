@@ -1156,6 +1156,8 @@
       "groupHint": "Modifie seulement le tri de la liste.",
       "createAndMove": "Créer et déplacer",
       "routingTitle": "Règles de routage · {host}",
+      "phpLog": "Journal PHP",
+      "phpLogTitle": "Journal de PHP {version}",
       "frontController": "Router via le contrôleur frontal",
       "frontControllerHint": "Activé : chaque requête passe par le {index} du site (Laravel, Symfony). Désactivé : les fichiers {php} nommés sont exécutés directement (PHP simple)."
     },

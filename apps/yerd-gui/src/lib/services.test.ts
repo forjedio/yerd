@@ -393,6 +393,9 @@ describe("misc helpers", () => {
     ["FATAL:  connection to client lost", "error"],
     ["2024-01-01T00:00:00Z 0 [ERROR] [MY-010] bad", "error"],
     ["LOG:  checkpoint starting: time", "plain"],
+    ['[09-Dec-2026 10:00:00] WARNING: [pool yerd] child 42 said into stderr: "PHP Fatal error:  Allowed memory size"', "error"],
+    ['WARNING: [pool yerd] child 42 said into stderr: "PHP Parse error:  syntax error"', "error"],
+    ['WARNING: [pool yerd] child 42 said into stderr: "PHP Warning:  Undefined variable"', "plain"],
   ])("logLineTone(%j)", (line, expected) => {
     expect(logLineTone(line)).toBe(expected);
   });

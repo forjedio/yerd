@@ -245,3 +245,27 @@ Das Setzen oder Zurücksetzen der Obergrenze startet nur den Pool dieser Version
 neu, und der Wert bleibt erhalten, wenn du die Version deinstallierst und neu
 installierst. In der Desktop-App findest du dieselbe Einstellung in der Karte
 **Konfiguration pro Version** unter **FPM-Pool-Größe**.
+
+## FPM-Protokoll {#fpm-log}
+
+`yerd php logs` gibt das Ende des FPM-Protokolls einer Version aus. Darin steht,
+was PHP selbst schreibt, nicht was deine App protokolliert: fatale Fehler und
+Syntaxfehler, „Allowed memory size exhausted“, Zeitüberschreitungen durch
+`max_execution_time`, Warnungen, abgestürzte Worker und die eigenen Meldungen
+des FPM-Pools. Hier lohnt sich der Blick, wenn eine Seite einen leeren 500er
+liefert und weder im Protokoll deiner App noch in
+[Insights](../../guide/laravel-dumps) etwas auftaucht.
+
+| Befehl | Beschreibung | Beispiel |
+| --- | --- | --- |
+| `yerd php logs <VERSION> [-n N]` | Die letzten `N` Zeilen ausgeben (Standard 100). | `yerd php logs 8.4 -n 50` |
+
+Das Protokoll umfasst nur den laufenden Daemon-Prozess: Jeder neue Start des
+Daemons beginnt eine neue Datei, Zeilen aus einem früheren Lauf erscheinen also
+nicht. `yerd restart daemon` startet an Ort und Stelle neu und schreibt weiter in
+dieselbe Datei. Die Zeilen stammen aus den letzten 64 KiB der Datei, ein großes
+`-n` kann also weniger Zeilen ausgeben als angefordert. Für eine Version, deren
+Pool noch nicht gestartet ist, wird `keine Protokollausgabe` ausgegeben. In der
+Desktop-App öffnest du das **···**-Menü einer PHP-Site und wählst
+**PHP-Protokoll**, um das Protokoll der PHP-Version dieser Site live zu verfolgen
+(Laravel-Rust- und Laravel-Go-Sites haben keins).

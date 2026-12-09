@@ -295,6 +295,15 @@ pub enum Request {
         /// The version whose pool to restart.
         version: PhpVersion,
     },
+    /// Fetch the last `lines` lines of a version's PHP-FPM log for the running
+    /// daemon: FPM's own messages plus worker output such as fatal errors.
+    /// Reply is [`crate::Response::PhpLogs`].
+    PhpLogs {
+        /// The installed version whose log to read.
+        version: PhpVersion,
+        /// How many trailing lines to return.
+        lines: u32,
+    },
     /// Restart every started FPM pool (running or failed).
     RestartAllPhp,
     /// Uninstall an installed PHP version. Blocked when the version is in use by
@@ -1368,6 +1377,7 @@ mod variant_name_pinning {
             Request::RemovePhpExtension { .. } => {}
             Request::ListPhpExtensions => {}
             Request::RestartPhp { .. } => {}
+            Request::PhpLogs { .. } => {}
             Request::RestartAllPhp => {}
             Request::UninstallPhp { .. } => {}
             Request::Status => {}
@@ -1592,6 +1602,10 @@ mod variant_name_pinning {
         pin(Request::ListPhpExtensions);
         pin(Request::RestartPhp {
             version: PhpVersion::new(8, 5),
+        });
+        pin(Request::PhpLogs {
+            version: PhpVersion::new(8, 5),
+            lines: 100,
         });
         pin(Request::RestartAllPhp);
         pin(Request::UninstallPhp {

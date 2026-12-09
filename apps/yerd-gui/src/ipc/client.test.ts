@@ -29,6 +29,7 @@ import {
   removeSiteProcess,
   setSiteProcessDefaults,
   setSiteProcessSettings,
+  phpLogs,
   siteProcessLogs,
   startSiteProcesses,
   stopSiteProcesses,
@@ -579,6 +580,12 @@ describe("site process commands", () => {
   it("start surfaces process_start_failed", async () => {
     invokeMock.mockResolvedValue({ type: "error", code: "process_start_failed", message: "vite exited" });
     await expect(startSiteProcesses("acme")).rejects.toMatchObject({ code: "process_start_failed" });
+  });
+
+  it("phpLogs unwraps the lines", async () => {
+    invokeMock.mockResolvedValue({ type: "php_logs", lines: ["NOTICE: ready"] });
+    await expect(phpLogs("8.4", 500)).resolves.toEqual(["NOTICE: ready"]);
+    expect(invokeMock).toHaveBeenCalledWith("php_logs", { version: "8.4", lines: 500 });
   });
 
   it("siteProcessLogs unwraps the lines", async () => {

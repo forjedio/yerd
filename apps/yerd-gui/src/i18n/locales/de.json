@@ -1156,6 +1156,8 @@
       "groupHint": "Ändert nur die Sortierung der Liste.",
       "createAndMove": "Erstellen & verschieben",
       "routingTitle": "Routing-Regeln · {host}",
+      "phpLog": "PHP-Protokoll",
+      "phpLogTitle": "Protokoll von PHP {version}",
       "frontController": "Über Front-Controller leiten",
       "frontControllerHint": "An: Jede Anfrage läuft über die {index} der Site (Laravel, Symfony). Aus: Aufgerufene {php}-Dateien werden direkt ausgeführt (reines PHP)."
     },

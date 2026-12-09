@@ -233,3 +233,26 @@ parallelle testruns of veel open browsertabbladen op dezelfde site.
 Het plafond instellen of terugzetten herstart alleen de pool van die versie, en de
 waarde blijft bewaard als je de versie verwijdert en opnieuw installeert. In de desktop-app
 vind je dezelfde instelling in de inspector van de pagina **PHP**, onder **FPM-workers**.
+
+## FPM-logboek {#fpm-log}
+
+`yerd php logs` toont het einde van het FPM-logboek van een versie. Daarin staat
+wat PHP zelf schrijft, niet wat je app logt: fatale fouten en parse-fouten,
+"Allowed memory size exhausted", time-outs door `max_execution_time`,
+waarschuwingen, gecrashte workers en de eigen meldingen van de FPM-pool. Hier
+kijk je als een pagina een lege 500 geeft en er niets in het logboek van je app
+of in [Insights](../../guide/laravel-dumps) verschijnt.
+
+| Opdracht | Beschrijving | Voorbeeld |
+| --- | --- | --- |
+| `yerd php logs <VERSION> [-n N]` | De laatste `N` regels tonen (standaard 100). | `yerd php logs 8.4 -n 50` |
+
+Het logboek dekt alleen het draaiende daemonproces: elke nieuwe start van de
+daemon begint een nieuw bestand, dus regels uit een eerdere run verschijnen
+niet. `yerd restart daemon` herstart ter plekke en blijft naar hetzelfde bestand
+schrijven. De regels komen uit de laatste 64 KiB van het bestand, dus een grote
+`-n` kan minder regels tonen dan gevraagd. Voor een versie waarvan de pool nog
+niet gestart is, verschijnt `geen loguitvoer`. Open in de desktop-app het
+**···**-menu van een PHP-site en kies **PHP-logboek** om het logboek van de
+PHP-versie van die site live te volgen (Laravel Rust- en Laravel Go-sites hebben
+er geen).

@@ -1209,6 +1209,12 @@ export async function serviceLogs(service: string, lines: number): Promise<strin
   return r.type === "service_logs" ? r.lines : [];
 }
 
+/** The last `lines` lines of a PHP version's FPM log for this daemon run. */
+export async function phpLogs(version: string, lines: number): Promise<string[]> {
+  const r = ensureOk(await call<Response>("php_logs", { version, lines }));
+  return r.type === "php_logs" ? r.lines : [];
+}
+
 /** The installable service types for the "Add Service" dialog. */
 export async function addableServiceTypes(): Promise<AddableServiceType[]> {
   const r = ensureOk(await call<Response>("addable_service_types"));

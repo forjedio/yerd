@@ -356,6 +356,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         }
         Request::ListPhpExtensions => list_php_extensions(state).await,
         Request::RestartPhp { version } => restart_php(version, state).await,
+        Request::PhpLogs { version, lines } => php_logs(version, lines, state).await,
         Request::RestartAllPhp => restart_all_php(state).await,
         Request::UninstallPhp { version } => uninstall_php(version, state).await,
         Request::Status => Response::Status {
@@ -2261,6 +2262,35 @@ async fn restart_php(version: yerd_core::PhpVersion, state: &DaemonState) -> Res
             version = version.to_string(),
             error = e.to_string()
         )),
+    }
+}
+
+/// `php logs <ver>` - the tail of the version's FPM log for this daemon run. A
+/// pool that hasn't started yet has no file, which reads as no lines.
+async fn php_logs(version: yerd_core::PhpVersion, lines: u32, state: &DaemonState) -> Response {
+    let path = {
+        let mgr = state.php_manager.lock().await;
+        mgr.error_log_path(version)
+    };
+    match path {
+        Ok(path) => {
+            let count = usize::try_from(lines).unwrap_or(usize::MAX);
+            Response::PhpLogs {
+                lines: tokio::task::spawn_blocking(move || {
+                    crate::site_processes::spawn::read_tail(&path, count)
+                })
+                .await
+                .unwrap_or_default(),
+            }
+        }
+        Err(_) => Response::Error {
+            code: ErrorCode::NotFound,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-not-installed",
+                version = version.to_string()
+            ),
+        },
     }
 }
 
@@ -6590,6 +6620,63 @@ Subject: Captured\r\n\r\nhi\r\n";
             Response::Error { code, .. } => assert_eq!(code, ErrorCode::NotFound),
             other => panic!("expected NotFound, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn php_logs_not_installed_is_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        match dispatch(
+            Request::PhpLogs {
+                version: PhpVersion::new(8, 5),
+                lines: 10,
+            },
+            &state,
+        )
+        .await
+        {
+            Response::Error { code, .. } => assert_eq!(code, ErrorCode::NotFound),
+            other => panic!("expected NotFound, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn php_logs_tails_the_current_runs_fpm_log() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let v = PhpVersion::new(8, 4);
+        let log = {
+            let mut mgr = state.php_manager.lock().await;
+            mgr.set_binaries(std::iter::once((v, tmp.path().join("php-fpm"))).collect());
+            mgr.error_log_path(v).unwrap()
+        };
+
+        let empty = dispatch(
+            Request::PhpLogs {
+                version: v,
+                lines: 10,
+            },
+            &state,
+        )
+        .await;
+        assert_eq!(empty, Response::PhpLogs { lines: vec![] });
+
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        std::fs::write(&log, "one\ntwo\nPHP Fatal error: boom\n").unwrap();
+        let tail = dispatch(
+            Request::PhpLogs {
+                version: v,
+                lines: 2,
+            },
+            &state,
+        )
+        .await;
+        assert_eq!(
+            tail,
+            Response::PhpLogs {
+                lines: vec!["two".into(), "PHP Fatal error: boom".into()]
+            }
+        );
     }
 
     #[tokio::test]

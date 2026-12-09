@@ -1156,6 +1156,8 @@
       "groupHint": "Verandert alleen de sortering van de lijst.",
       "createAndMove": "Aanmaken en verplaatsen",
       "routingTitle": "Routeringsregels · {host}",
+      "phpLog": "PHP-logboek",
+      "phpLogTitle": "Logboek van PHP {version}",
       "frontController": "Via front controller routeren",
       "frontControllerHint": "Aan: elk verzoek loopt via de {index} van de site (Laravel, Symfony). Uit: opgevraagde {php}-bestanden worden direct uitgevoerd (gewone PHP)."
     },

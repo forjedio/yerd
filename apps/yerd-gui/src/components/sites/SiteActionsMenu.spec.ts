@@ -2,6 +2,8 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, nextTick, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const phpLogsMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@/ipc/client", () => ({
   IpcError: class IpcError extends Error {},
   showDumpsWindow: vi.fn(),
@@ -11,6 +13,7 @@ vi.mock("@/ipc/client", () => ({
   pickDirectory: vi.fn(),
   openInBrowser: vi.fn(),
   mintWordPressLoginToken: vi.fn(),
+  phpLogs: phpLogsMock,
 }));
 
 vi.mock("@/composables/useToast", () => ({
@@ -111,6 +114,23 @@ describe("SiteActionsMenu with real reka components", () => {
     await settle(250);
     expect(document.querySelector('[data-testid="new-group-popover"]')).not.toBeNull();
     expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("opens a live tail of the site's PHP version log", async () => {
+    phpLogsMock.mockReset().mockResolvedValue(["PHP Fatal error: boom"]);
+    mountMenu();
+    await openMenu();
+    byText('[role="menuitem"]', "PHP log").click();
+    await settle(50);
+    expect(phpLogsMock).toHaveBeenCalledWith("8.3", 500);
+    expect(el('[data-testid="php-log"]').textContent).toContain("PHP Fatal error: boom");
+    expect(document.body.textContent).toContain("PHP 8.3 log");
+  });
+
+  it("offers no PHP log for an app site", async () => {
+    mountMenu({ ...SITE, framework: "laravel_rust" } as SiteEntry);
+    await openMenu();
+    expect(document.querySelector('[data-testid="php-log-item"]')).toBeNull();
   });
 
   it("restores focus to the trigger when the menu closes normally", async () => {

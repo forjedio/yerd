@@ -234,3 +234,24 @@ Setting or resetting the ceiling restarts only that version's pool, and the
 value survives uninstalling and reinstalling the version. In the desktop app
 the same control lives in the **Per-version configuration** card, under **FPM
 pool size**.
+
+## FPM log {#fpm-log}
+
+`yerd php logs` prints the tail of one version's FPM log. It holds what PHP
+writes itself rather than what your app logs: fatal and parse errors,
+"Allowed memory size exhausted", `max_execution_time` timeouts, warnings,
+crashed workers, and FPM's own pool messages. It is the place to look when a
+page returns a blank 500 and nothing shows up in your app's log or in
+[Insights](../../guide/laravel-dumps).
+
+| Command | Description | Example |
+| --- | --- | --- |
+| `yerd php logs <VERSION> [-n N]` | Print the last `N` lines (default 100). | `yerd php logs 8.4 -n 50` |
+
+The log covers the running daemon process: each fresh daemon start writes a
+new file, so lines from an earlier run don't appear. `yerd restart daemon`
+restarts in place and keeps writing to the same file. Lines come from the last
+64 KiB of the file, so a large `-n` can print fewer lines than asked. A version
+whose pool hasn't started yet prints `no log output`. In the desktop app, open a
+PHP site's **···** menu and choose **PHP log** to follow the log for that site's
+version live (Laravel Rust and Laravel Go sites don't have one).

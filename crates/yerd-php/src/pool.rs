@@ -101,6 +101,12 @@ pub enum ProcessManagerMode {
 }
 
 impl PoolConfig {
+    /// The FPM log path for `version` under one daemon instance.
+    #[must_use]
+    pub fn error_log_path(dirs: &PlatformDirs, version: PhpVersion, instance_id: u32) -> PathBuf {
+        dirs.state.join(format!("fpm-{version}-{instance_id}.log"))
+    }
+
     /// Build a sane local-development pool config.
     ///
     /// - `pm = OnDemand`
@@ -122,7 +128,7 @@ impl PoolConfig {
             version,
             listen,
             pid_file: dirs.state.join(format!("fpm-{version}-{instance_id}.pid")),
-            error_log: dirs.state.join(format!("fpm-{version}-{instance_id}.log")),
+            error_log: Self::error_log_path(dirs, version, instance_id),
             config_path: dirs
                 .config
                 .join(format!("php-fpm-{version}-{instance_id}.conf")),

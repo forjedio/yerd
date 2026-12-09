@@ -12,6 +12,7 @@ import {
   Layers,
   Plus,
   Route,
+  ScrollText,
   Share2,
   Trash2,
   UserRound,
@@ -20,6 +21,7 @@ import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from "reka-
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
+import LogTailDialog from "@/components/LogTailDialog.vue";
 import SiteRoutesPanel from "@/components/SiteRoutesPanel.vue";
 import WebRootDialog from "@/components/sites/WebRootDialog.vue";
 import Button from "@/components/ui/Button.vue";
@@ -38,6 +40,7 @@ import Modal from "@/components/ui/Modal.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import Switch from "@/components/ui/Switch.vue";
 import { rememberInsightsSite } from "@/composables/useInsights";
+import { phpLogs } from "@/ipc/client";
 import type { GroupsState, SiteEntry, StatusReport } from "@/ipc/types";
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
@@ -102,6 +105,11 @@ const newGroupOpen = ref(false);
 const newGroupName = ref("");
 const webRootOpen = ref(false);
 const routingOpen = ref(false);
+const phpLogOpen = ref(false);
+
+function fetchPhpLog(lines: number): Promise<string[]> {
+  return phpLogs(props.site.php, lines);
+}
 
 watch([menuOpen, newGroupOpen], ([menu, popover]) => {
   layerOpen.value = menu || popover;
@@ -217,6 +225,13 @@ function openInsights(): void {
           >
             <Route class="size-4" /> {{ $t("sites.actions.routing") }}
           </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="!isAppSite(site)"
+            data-testid="php-log-item"
+            @select="later(() => (phpLogOpen = true))"
+          >
+            <ScrollText class="size-4" /> {{ $t("sites.actions.phpLog") }}
+          </DropdownMenuItem>
           <DropdownMenuItem @select="emit('applyProjectFile', site)">
             <FileCog class="size-4" /> {{ $t("sites.actions.applyProject") }}
           </DropdownMenuItem>
@@ -328,5 +343,13 @@ function openInsights(): void {
     </template>
     <SiteRoutesPanel :site="site" />
   </Modal>
+
+  <LogTailDialog
+    v-model:open="phpLogOpen"
+    :title="$t('sites.actions.phpLogTitle', { version: site.php })"
+    :source="site.php"
+    :fetch="fetchPhpLog"
+    testid="php-log"
+  />
 
 </template>

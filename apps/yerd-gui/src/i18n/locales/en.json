@@ -1156,6 +1156,8 @@
       "groupHint": "Only changes how the list is sorted.",
       "createAndMove": "Create & move",
       "routingTitle": "Routing rules · {host}",
+      "phpLog": "PHP log",
+      "phpLogTitle": "PHP {version} log",
       "frontController": "Route through front controller",
       "frontControllerHint": "On: every request funnels through the site's {index} (Laravel, Symfony). Off: named {php} files are executed directly (plain PHP)."
     },
