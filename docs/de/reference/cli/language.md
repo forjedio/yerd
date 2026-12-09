@@ -40,13 +40,8 @@ sofort.
   Sprache später übernimmt, wenn du das Betriebssystem auf eine Sprache
   umstellst, die Yerd mitbringt. Unter macOS fällt ein neutrales `LANG=C` oder
   `LC_ALL=C` in deiner Shell auf die Systemsprache zurück.
-- **Upgrade von einer Version ohne diese Einstellung:** Der erste Start nach dem
-  Upgrade zählt als erster Start, sodass Yerd auf einem französischen,
-  spanischen, niederländischen oder deutschen Betriebssystem zu dieser Sprache wechselt. Dasselbe
-  gilt für ein deutsches Betriebssystem, dessen Sprache nie gesetzt wurde, weil
-  es Deutsch noch nicht gab: Der erste Start nach dem Upgrade auf eine Version
-  mit Deutsch schaltet Yerd auf Deutsch. Mit `yerd language en` wechselst du
-  zurück.
+- **Upgrade von einer Version ohne Sprachen:** Yerd bleibt auf Englisch.
+  Ändere die Sprache mit `yerd language` oder in den Einstellungen.
 - **Befehle mit Rechteerhöhung** (`sudo yerd …`, `pkexec yerd …`) lesen die
   Einstellung des aufrufenden Benutzers, nicht die von root.
 

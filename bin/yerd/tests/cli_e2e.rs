@@ -752,6 +752,7 @@ mod tests {
             daemon.php_manager,
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
+        let before = std::fs::read_to_string(&cfg_path).unwrap();
 
         let status = Command::Xdebug {
             action: yerd::cli::XdebugAction::Status,
@@ -773,7 +774,7 @@ mod tests {
             other => panic!("expected PhpVersions, got {other:?}"),
         }
         assert_eq!(map::render_xdebug_status(&resp, false).code, 0);
-        assert!(matches!(cfg_path.try_exists(), Ok(false)));
+        assert_eq!(std::fs::read_to_string(&cfg_path).unwrap(), before);
 
         shutdown_tx.send_replace(true);
         let _ = tokio::time::timeout(Duration::from_secs(5), ipc_task).await;

@@ -157,6 +157,20 @@ pub fn resolve_language(configured: Option<Language>, os_tag: Option<&str>) -> L
         .unwrap_or_default()
 }
 
+/// Whether an install with no `yerd.toml` predates translations: its daemon
+/// has run before (both CA files exist) but never saved a config. Such an
+/// install renders in English rather than the OS language. A current daemon
+/// saves `yerd.toml` on its first start before creating the CA, so a fresh
+/// install never matches. Callers check the files; this only decides.
+#[must_use]
+pub fn is_pre_translation_install(
+    config_exists: bool,
+    ca_cert_exists: bool,
+    ca_key_exists: bool,
+) -> bool {
+    !config_exists && ca_cert_exists && ca_key_exists
+}
+
 /// Translates a message: `tr!(lang, "message-id", name = value, ...)`.
 ///
 /// The id must be a string literal so the key-usage test can find it. Each
@@ -331,6 +345,23 @@ mod tests {
             &["shared = Gedeeld { $name }\n"],
             &["shared = Geteilt { $name }\n"],
         )
+    }
+
+    #[test]
+    fn pre_translation_install_needs_no_config_and_both_ca_files() {
+        for (config, cert, key, expected) in [
+            (true, true, true, false),
+            (false, true, false, false),
+            (false, false, true, false),
+            (false, true, true, true),
+            (false, false, false, false),
+        ] {
+            assert_eq!(
+                is_pre_translation_install(config, cert, key),
+                expected,
+                "{config} {cert} {key}"
+            );
+        }
     }
 
     #[test]

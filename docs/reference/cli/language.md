@@ -36,12 +36,8 @@ a few seconds; the next `yerd` command uses the new language straight away.
   any other locale it stays unset, so Yerd picks the
   language up later if you switch the OS to one it ships. On macOS a neutral
   `LANG=C` or `LC_ALL=C` in your shell falls through to the system language.
-- **Upgrading from a release without the setting:** the first start after the
-  upgrade counts as a first start, so on a French, Spanish, Dutch or German OS
-  Yerd switches to that language. The same goes for a German OS whose language
-  was never set because German had not shipped yet: the first start after
-  upgrading to a release with German switches Yerd to German. Run
-  `yerd language en` to switch back.
+- **Upgrading from a release without languages:** Yerd stays in English.
+  Change it with `yerd language` or in Settings.
 - **Elevated commands** (`sudo yerd …`, `pkexec yerd …`) read the invoking
   user's setting, not root's.
 

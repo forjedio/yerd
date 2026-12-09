@@ -41,7 +41,7 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 | `mcp_enabled` | booleano           | Ofrece las herramientas de Yerd a agentes de IA locales por MCP (`yerd mcp`). | `false`        |
 | `lan_enabled` | booleano           | Expone los sitios `.test` a otros dispositivos de la LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | entero (u16)    | Puerto del endpoint de configuración de dispositivos remotos en la LAN. | `7073`         |
-| `language`  | cadena               | Idioma de la interfaz de la CLI y la app de escritorio: `"en"`, `"fr"`, `"es"`, `"nl"` o `"de"` ([`yerd language`](cli/language)). | tomado del locale del SO |
+| `language`  | cadena               | Idioma de la interfaz de la CLI y la app de escritorio: `"en"`, `"fr"`, `"es"`, `"nl"` o `"de"` ([`yerd language`](cli/language)). | tomado del locale del SO (`"en"` al actualizar) |
 | `ports`     | tabla                | Puertos de escucha HTTP / HTTPS.                                  | `80` / `443`   |
 | `php`       | tabla                | Valores por defecto de PHP, ajustes ini globales, sobrescrituras por versión y ajustes del pool. | ver abajo |
 | `parked`    | tabla                | Rutas de los directorios estacionados.                            | vacío          |
@@ -110,7 +110,7 @@ El indicador controla el *descubrimiento* de las herramientas, no el acceso. Cua
 
 El idioma de la interfaz que usan la CLI `yerd`, la app de escritorio (ventanas, bandeja y menús) y los mensajes propios del demonio: `"en"` (inglés), `"fr"` (francés), `"es"` (español), `"nl"` (neerlandés) o `"de"` (alemán). Cámbialo con [`yerd language`](cli/language) o desde la app de escritorio en **Ajustes › Apariencia › Idioma**; ambos surten efecto de inmediato y el otro cliente lo sigue.
 
-La clave no existe hasta el primer arranque del demonio, que la rellena a partir del locale del SO: un locale `fr*` elige francés, `es*` elige español, `nl*` elige neerlandés, `de*` elige alemán y cualquier otro, inglés. Eso incluye a los usuarios que actualizan desde una versión sin este ajuste: en un SO en francés, en español, en neerlandés o en alemán, su primer arranque tras la actualización cambia Yerd a ese idioma. En un SO en alemán la clave seguía sin existir en las versiones sin alemán, así que el primer arranque tras actualizar a una versión que lo incluye la rellena con `"de"`. Hasta que se rellena, la CLI y la app de escritorio recurren por su cuenta al locale del SO.
+La clave no existe hasta el primer arranque del demonio, que la rellena a partir del locale del SO: un locale `fr*` elige francés, `es*` elige español, `nl*` elige neerlandés, `de*` elige alemán y cualquier otro, inglés. Los usuarios que actualizan desde una versión sin idiomas siguen en inglés: una instalación actualizada se lee como `"en"`, valor que se guarda en `yerd.toml` con el siguiente cambio de configuración (o al arrancar si la instalación anterior nunca lo escribió) y que puedes cambiar con `yerd language` o en Ajustes. Hasta que se rellena, la CLI y la app de escritorio recurren por su cuenta al locale del SO.
 
 El texto traducido es solo para mostrar. La salida legible por máquinas (`--json`, los `code` de error, los nombres de las herramientas MCP) y las líneas de registro siguen en inglés, igual que los mensajes que vienen de otras herramientas que ejecuta Yerd.
 
@@ -972,7 +972,7 @@ Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se r
 - **`v35 → v36`** es un simple cambio de versión: la v36 **añadió** la tabla opcional `[site_processes]` (definiciones de procesos bajo demanda por sitio) y la tabla opcional `[site_process_defaults]` (sus valores por defecto globales). Ambas toman su valor por defecto cuando faltan.
 - **`v36 → v37`** es un simple cambio de versión: la v37 **añadió** la tabla opcional `[laravel_rust]` (puertos de los sitios Laravel Rust), vacía por defecto cuando falta.
 - **`v37 → v38`** es un simple cambio de versión: la v38 **añadió** la tabla opcional `[laravel_go]` (puertos de los sitios Laravel Go), vacía por defecto cuando falta.
-- **`v38 → v39`** es un simple cambio de versión: la v39 **añadió** el escalar opcional de nivel superior `language`, que el demonio rellena a partir del locale del SO en su siguiente arranque.
+- **`v38 → v39`** añade `language = "en"` si no existe: la v39 **añadió** el escalar opcional de nivel superior `language`, que una instalación nueva rellena a partir del locale del SO en el primer arranque del demonio, mientras que una instalación actualizada sigue en inglés.
 
 La versión del esquema en disco está desacoplada a propósito de la versión del protocolo IPC; ambas evolucionan de forma independiente.
 
