@@ -192,7 +192,7 @@ Hast du keine Adminrechte, um `.test` zu routen, lösen diese Namen nirgends auf
 Führe [`yerd doctor`](./diagnostics) aus, um zu sehen, welche Ports aktiv sind und was zu tun ist.
 
 ::: warning Wenn selbst der Ausweichmodus nicht binden kann
-Selten, aber möglich, wenn etwas anderes auch die Ports ohne Root-Rechte schon belegt: Der Daemon startet dann ganz ohne Web-Listener. `yerd status` meldet für beide Ports „liefert nicht aus“, und `yerd doctor` meldet einen harten `WebPortsUnbound`-Fehler. In diesem Zustand **verweigert** `sudo yerd elevate ports` unter macOS: Die Port-Weiterleitung braucht einen aktiv gebundenen Port als Ziel, und es gibt keinen. Gib einen Port frei oder ändere das Ausweichpaar in den Einstellungen (Yerd ▸ Allgemein) und starte dann den Daemon neu, bevor du die Rechte erhöhst. Siehe [Diagnose](./diagnostics).
+Selten, aber möglich, wenn etwas anderes auch die Ports ohne Root-Rechte schon belegt: Der Daemon startet dann ganz ohne Web-Listener. `yerd status` meldet für beide Ports „liefert nicht aus“, und `yerd doctor` meldet einen harten `WebPortsUnbound`-Fehler. In diesem Zustand **verweigert** `sudo yerd elevate ports` unter macOS: Die Port-Weiterleitung braucht einen aktiv gebundenen Port als Ziel, und es gibt keinen. Gib einen Port frei oder ändere das Ausweichpaar unter Einstellungen ▸ Anwendungsports und starte dann den Daemon neu, bevor du die Rechte erhöhst. Siehe [Diagnose](./diagnostics).
 :::
 
 ::: info Port-Status unter macOS

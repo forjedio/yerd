@@ -108,7 +108,7 @@ Le drapeau contrôle la *découverte* des outils, pas l'accès. Tout processus e
 
 ### `language` {#language}
 
-La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais) ou `"de"` (allemand). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Général › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
+La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais) ou `"de"` (allemand). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
 
 La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, toute autre l'anglais. Cela inclut les utilisateurs existants qui mettent à jour depuis une version sans ce réglage : sur un OS en français, en espagnol, en néerlandais ou en allemand, leur premier démarrage après la mise à jour passe Yerd dans cette langue. Sur un OS en allemand, la clé restait absente dans les versions sans l'allemand : le premier démarrage après la mise à jour vers une version qui le propose l'initialise donc à `"de"`. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
 

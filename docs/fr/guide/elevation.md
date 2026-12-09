@@ -190,7 +190,7 @@ Si vous n'avez pas les droits d'administration pour router `.test`, ces noms ne 
 Lancez [`yerd doctor`](./diagnostics) pour voir quels ports sont actifs et que faire.
 
 ::: warning Si même le repli ne peut pas s'attacher
-C'est rare, mais possible si quelque chose occupe aussi déjà les ports sans root : le démon démarre alors sans aucun écouteur web. `yerd status` indique « not serving » pour les deux ports, et `yerd doctor` lève un échec bloquant `WebPortsUnbound`. Dans cet état, `sudo yerd elevate ports` **refuse** de s'exécuter sur macOS : le relais de ports a besoin d'un port attaché actif vers lequel pointer, et il n'y en a pas. Libérez un port ou modifiez la paire de repli dans Réglages (Yerd ▸ Général), puis redémarrez le démon avant d'élever. Consultez [Diagnostic](./diagnostics).
+C'est rare, mais possible si quelque chose occupe aussi déjà les ports sans root : le démon démarre alors sans aucun écouteur web. `yerd status` indique « not serving » pour les deux ports, et `yerd doctor` lève un échec bloquant `WebPortsUnbound`. Dans cet état, `sudo yerd elevate ports` **refuse** de s'exécuter sur macOS : le relais de ports a besoin d'un port attaché actif vers lequel pointer, et il n'y en a pas. Libérez un port ou modifiez la paire de repli dans Réglages ▸ Ports de l'application, puis redémarrez le démon avant d'élever. Consultez [Diagnostic](./diagnostics).
 :::
 
 ::: info État des ports sur macOS

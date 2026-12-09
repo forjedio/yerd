@@ -157,7 +157,7 @@ Site überschreiben kann:
 
 ### Globale Standards {#global-defaults}
 
-**Einstellungen → Allgemein → Site-Prozesse** legt die Standards fest, die jede
+**Einstellungen → Site-Prozesse** legt die Standards fest, die jede
 Site verwendet, sofern sie sie nicht überschreibt. Jedes Feld zeigt seinen
 eingebauten Wert, bis du ihn änderst.
 

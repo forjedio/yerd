@@ -111,8 +111,7 @@ al sistema operativo los privilegios para HTTPS y los puertos 80/443.
 El recorrido se abre en el idioma de tu sistema cuando Yerd lo habla (inglés,
 francés, español, neerlandés o alemán), y la primera pantalla tiene un selector de idioma por si
 prefieres otro. Tu elección se guarda en cuanto el demonio está en marcha, y la
-CLI `yerd` también la sigue. Puedes cambiarla más tarde en **Ajustes › General ›
-Apariencia › Idioma** (consulta [`yerd language`](../reference/cli/language)).
+CLI `yerd` también la sigue. Puedes cambiarla más tarde en **Ajustes › Apariencia › Idioma** (consulta [`yerd language`](../reference/cli/language)).
 
 Todos los pasos excepto la instalación del demonio tienen **Omitir por ahora**, y
 puedes volver **Atrás** en cualquier momento: nada de lo que omitas se pierde,

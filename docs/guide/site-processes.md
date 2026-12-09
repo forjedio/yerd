@@ -144,7 +144,7 @@ one reaches the log rotation size (10 MB by default) it is moved to
 
 ### Global defaults
 
-**Settings → General → Site processes** sets the defaults every site uses unless
+**Settings → Site processes** sets the defaults every site uses unless
 it overrides them. Each field shows its built-in value until you change it.
 
 <ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="The Site processes card in Settings with every field at its default: idle timeout 15 minutes, request hold 30 s, failure cooldown 10 s, run timeout 600 s, alive check 3 s, stop grace 10 s, log rotation 10 MB, and Wake from shares and LAN on" />

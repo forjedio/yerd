@@ -161,7 +161,7 @@ peut remplacer :
 
 ### Valeurs globales par défaut {#global-defaults}
 
-**Réglages → Général → Processus des sites** définit les valeurs par défaut que
+**Réglages → Processus des sites** définit les valeurs par défaut que
 chaque site utilise, sauf s'il les remplace. Chaque champ affiche sa valeur
 intégrée tant que vous ne la modifiez pas.
 
