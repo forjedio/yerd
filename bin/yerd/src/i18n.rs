@@ -3,7 +3,8 @@
 //! The language is read from `yerd.toml` before clap parses the arguments, so
 //! it works with the daemon down and can later localise `--help`. When the
 //! config has no `language` yet (the daemon has never started), the OS locale
-//! decides. Under elevation (`SUDO_UID` set by sudo, osascript or pkexec) the
+//! decides, except on an install that predates translations (CA files but no
+//! `yerd.toml`), which stays English. Under elevation (`SUDO_UID` set by sudo, osascript or pkexec) the
 //! invoking user's config is read, not root's. A daemon started with the
 //! dev-only `yerdd --config <path>` writes elsewhere, so its language is not
 //! seen here.
@@ -124,44 +125,66 @@ macro_rules! t {
     };
 }
 
-/// The configured language from the user's `yerd.toml`, else the one the
-/// locale environment names (see [`eager_language`]); `None` leaves it to the
-/// OS lookup. Every config error is swallowed: a broken config must never
-/// stop the CLI from running.
+/// The configured language from the user's `yerd.toml`, else English for an
+/// install that predates translations, else the one the locale environment
+/// names (see [`eager_language`]); `None` leaves it to the OS lookup. Every
+/// config error is swallowed: a broken config must never stop the CLI from
+/// running.
 fn resolve_from_disk() -> Option<Language> {
     let own = ActivePaths::new().resolve().ok();
-    let configured = config_path(invoking_user(), own)
-        .and_then(|path| yerd_config::Config::load(&path).ok())
+    let dirs = user_dirs(invoking_user(), own);
+    let configured = dirs
+        .as_ref()
+        .and_then(|d| yerd_config::Config::load(&d.config.join("yerd.toml")).ok())
         .and_then(|cfg| cfg.language);
+    let pre_translation = dirs.as_ref().is_some_and(|d| {
+        yerd_i18n::is_pre_translation_install(
+            d.config.join("yerd.toml").exists(),
+            d.data.join("ca.cert.pem").exists(),
+            d.data.join("ca.key.pem").exists(),
+        )
+    });
     let read = |key: &str| std::env::var(key).ok();
     let env_tag = locale_from_env(
         read("LC_ALL").as_deref(),
         read("LC_MESSAGES").as_deref(),
         read("LANG").as_deref(),
     );
-    eager_language(configured, env_tag.as_deref())
+    eager_language(configured, pre_translation, env_tag.as_deref())
 }
 
-/// The language known without asking the OS: the configured one, else the
+/// The language known without asking the OS: the configured one, else English
+/// when `pre_translation` (an install that predates translations), else the
 /// locale environment's `env_tag` unless it is the neutral `C`/`POSIX`.
 #[must_use]
-pub fn eager_language(configured: Option<Language>, env_tag: Option<&str>) -> Option<Language> {
-    configured.or_else(|| {
-        env_tag
-            .filter(|tag| !is_neutral_locale(tag))
-            .map(Language::from_locale_tag)
-    })
+pub fn eager_language(
+    configured: Option<Language>,
+    pre_translation: bool,
+    env_tag: Option<&str>,
+) -> Option<Language> {
+    configured
+        .or_else(|| pre_translation.then_some(Language::En))
+        .or_else(|| {
+            env_tag
+                .filter(|tag| !is_neutral_locale(tag))
+                .map(Language::from_locale_tag)
+        })
+}
+
+/// The invoking user's dirs when elevated (`sudo` or `pkexec` carries their
+/// uid), else this process's own.
+fn user_dirs(sudo: Option<(u32, PathBuf)>, own: Option<PlatformDirs>) -> Option<PlatformDirs> {
+    match sudo {
+        Some((uid, home)) => Some(PlatformDirs::for_user(&home, uid)),
+        None => own,
+    }
 }
 
 /// Where the language is read from: the invoking user's `yerd.toml` when
 /// elevated (`sudo` or `pkexec` carries their uid), else this process's own.
 #[must_use]
 pub fn config_path(sudo: Option<(u32, PathBuf)>, own: Option<PlatformDirs>) -> Option<PathBuf> {
-    let dirs = match sudo {
-        Some((uid, home)) => PlatformDirs::for_user(&home, uid),
-        None => own?,
-    };
-    Some(dirs.config.join("yerd.toml"))
+    Some(user_dirs(sudo, own)?.config.join("yerd.toml"))
 }
 
 /// The elevated caller's uid and home, when `SUDO_UID` (sudo) or
@@ -330,22 +353,30 @@ mod tests {
 
     #[test]
     fn eager_language_cases() {
-        for (configured, env_tag, expected) in [
-            (Some(Language::Es), Some("fr_FR.UTF-8"), Some(Language::Es)),
-            (Some(Language::Fr), None, Some(Language::Fr)),
-            (None, Some("fr_FR.UTF-8"), Some(Language::Fr)),
-            (None, Some("es_419"), Some(Language::Es)),
-            (None, Some("nl_BE"), Some(Language::Nl)),
-            (None, Some("de_DE"), Some(Language::De)),
-            (None, Some("pt_BR"), Some(Language::En)),
-            (None, Some("C"), None),
-            (None, Some("POSIX"), None),
-            (None, None, None),
+        for (configured, pre_translation, env_tag, expected) in [
+            (
+                Some(Language::Es),
+                false,
+                Some("fr_FR.UTF-8"),
+                Some(Language::Es),
+            ),
+            (Some(Language::Fr), false, None, Some(Language::Fr)),
+            (None, false, Some("fr_FR.UTF-8"), Some(Language::Fr)),
+            (None, false, Some("es_419"), Some(Language::Es)),
+            (None, false, Some("nl_BE"), Some(Language::Nl)),
+            (None, false, Some("de_DE"), Some(Language::De)),
+            (None, false, Some("pt_BR"), Some(Language::En)),
+            (None, false, Some("C"), None),
+            (None, false, Some("POSIX"), None),
+            (None, false, None, None),
+            (None, true, Some("fr_FR.UTF-8"), Some(Language::En)),
+            (None, true, None, Some(Language::En)),
+            (Some(Language::De), true, Some("fr_FR"), Some(Language::De)),
         ] {
             assert_eq!(
-                eager_language(configured, env_tag),
+                eager_language(configured, pre_translation, env_tag),
                 expected,
-                "{configured:?} {env_tag:?}"
+                "{configured:?} {pre_translation} {env_tag:?}"
             );
         }
     }

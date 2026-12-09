@@ -41,7 +41,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `mcp_enabled` | boolean            | Yerds tools via MCP aan lokale AI-agents aanbieden (`yerd mcp`).   | `false`        |
 | `lan_enabled` | boolean            | `.test`-sites zichtbaar maken voor andere apparaten op het LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | integer (u16)   | Poort voor het bootstrap-endpoint van externe apparaten op het LAN. | `7073`         |
-| `language`  | string               | Interfacetaal van de CLI en de desktop-app: `"en"`, `"fr"`, `"es"`, `"nl"` of `"de"` ([`yerd language`](cli/language)). | afgeleid van de OS-locale |
+| `language`  | string               | Interfacetaal van de CLI en de desktop-app: `"en"`, `"fr"`, `"es"`, `"nl"` of `"de"` ([`yerd language`](cli/language)). | afgeleid van de OS-locale (`"en"` bij een upgrade) |
 | `ports`     | table                | HTTP-/HTTPS-luisterpoorten.                                       | `80` / `443`   |
 | `php`       | table                | PHP-standaarden, globale ini-instellingen, overrides per versie en poolinstellingen. | zie hieronder |
 | `parked`    | table                | Paden van geparkeerde mappen.                                     | leeg           |
@@ -110,7 +110,7 @@ De vlag regelt het *ontdekken* van tools, niet de toegang. Elk proces dat als jo
 
 De interfacetaal die de `yerd`-CLI, de desktop-app (vensters, tray en menu's) en de eigen meldingen van de daemon gebruiken: `"en"` (Engels), `"fr"` (Frans), `"es"` (Spaans), `"nl"` (Nederlands) of `"de"` (Duits). Wijzig hem met [`yerd language`](cli/language) of in de desktop-app onder **Instellingen › Weergave › Taal**; beide werken direct en de andere client volgt.
 
-De sleutel ontbreekt tot de eerste start van de daemon, die hem afleidt van de OS-locale: een `fr*`-locale kiest Frans, `es*` Spaans, `nl*` Nederlands, `de*` Duits en al het andere Engels. Dat geldt ook voor bestaande gebruikers die upgraden vanaf een release zonder deze instelling: op een Frans, Spaans, Nederlands of Duits OS schakelt hun eerste start na de upgrade Yerd naar die taal. Op een Duitstalig OS bleef de sleutel leeg in releases zonder Duits, dus de eerste start na de upgrade naar een release met Duits zet hem op `"de"`. Zolang de sleutel niet is gezet, vallen de CLI en de desktop-app zelf terug op de OS-locale.
+De sleutel ontbreekt tot de eerste start van de daemon, die hem afleidt van de OS-locale: een `fr*`-locale kiest Frans, `es*` Spaans, `nl*` Nederlands, `de*` Duits en al het andere Engels. Bestaande gebruikers die upgraden vanaf een release zonder talen blijven in het Engels: een geüpgradede installatie wordt gelezen als `"en"`, dat bij de volgende configuratiewijziging in `yerd.toml` wordt opgeslagen (of bij de start als de oude installatie er nooit een schreef) en dat je kunt wijzigen met `yerd language` of in Instellingen. Zolang de sleutel niet is gezet, vallen de CLI en de desktop-app zelf terug op de OS-locale.
 
 Vertaalde tekst is alleen voor weergave. Machineleesbare uitvoer (`--json`, fout-`code`s, MCP-toolnamen) en logregels blijven Engels, net als meldingen van andere tools die Yerd draait.
 
@@ -828,7 +828,7 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v35 → v36`** is een kale versieverhoging: v36 heeft de optionele tabel `[site_processes]` (definities per site van processen op verzoek) en de optionele tabel `[site_process_defaults]` (globale standaarden daarvoor) **toegevoegd**. Beide krijgen een standaard als ze ontbreken.
 - **`v36 → v37`** is een kale versieverhoging: v37 heeft de optionele tabel `[laravel_rust]` (poorten van Laravel Rust-sites) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 - **`v37 → v38`** is een kale versieverhoging: v38 heeft de optionele tabel `[laravel_go]` (poorten van Laravel Go-sites) **toegevoegd**, die standaard leeg is als hij ontbreekt.
-- **`v38 → v39`** is een kale versieverhoging: v39 heeft de optionele scalaire `language` op het hoogste niveau **toegevoegd**, die de daemon bij zijn volgende start afleidt van de OS-locale.
+- **`v38 → v39`** voegt `language = "en"` toe als de sleutel ontbreekt: v39 heeft de optionele scalaire `language` op het hoogste niveau **toegevoegd**, die een nieuwe installatie bij de eerste start van de daemon afleidt van de OS-locale, terwijl een geüpgradede installatie in het Engels blijft.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.
 

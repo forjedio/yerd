@@ -400,9 +400,17 @@ fn migrate_v37_to_v38(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 38)
 }
 
-/// `v38 → v39`: bump the version. v39 added the optional top-level `language`
-/// scalar, `None` when absent.
+/// `v38 → v39`: a structural step. v39 added the optional top-level `language`
+/// scalar. A pre-v39 file comes from an install that predates translations,
+/// so upgrading pins it to English (`language = "en"`) rather than switching
+/// it to the OS language. Only a fresh install, which has no file, seeds the
+/// language from the OS locale. An existing `language` key is left untouched.
 fn migrate_v38_to_v39(value: &mut Value) -> Result<(), ConfigError> {
+    let root = value.as_table_mut().ok_or(ConfigError::Migration {
+        reason: MigrationErrorReason::MissingVersion,
+    })?;
+    root.entry("language")
+        .or_insert_with(|| Value::String("en".to_string()));
     set_version(value, 39)
 }
 
@@ -482,6 +490,24 @@ mod tests {
     #[test]
     fn current_version_pinned() {
         assert_eq!(crate::CURRENT_VERSION, 40);
+    }
+
+    #[test]
+    fn v38_to_v39_pins_language_to_english() {
+        let cases = [
+            ("version = 38\n", "en"),
+            ("version = 38\ntld = \"test\"\n", "en"),
+            ("version = 38\nlanguage = \"fr\"\n", "fr"),
+        ];
+        for (src, want) in cases {
+            let mut v: Value = toml::from_str(src).unwrap();
+            migrate_v38_to_v39(&mut v).unwrap();
+            assert_eq!(read_version(&v).unwrap(), 39, "{src}");
+            assert_eq!(v["language"].as_str(), Some(want), "{src}");
+        }
+        let mut v: Value = toml::from_str("version = 38\ntld = \"test\"\n").unwrap();
+        migrate_v38_to_v39(&mut v).unwrap();
+        assert_eq!(v["tld"].as_str(), Some("test"));
     }
 
     #[test]

@@ -39,13 +39,8 @@ momento.
   lo guarda, pero solo cuando es inglés, francés, español, neerlandés o alemán: con cualquier otra se queda sin definir, para que Yerd adopte el idioma
   más adelante si cambias el sistema operativo a uno que incluya. En macOS, un
   `LANG=C` o `LC_ALL=C` neutro en tu shell recurre al idioma del sistema.
-- **Al actualizar desde una versión sin este ajuste:** el primer inicio tras la
-  actualización cuenta como primer inicio, así que en un sistema operativo en
-  francés, español, neerlandés o alemán Yerd cambia a ese idioma. Lo mismo
-  ocurre en un sistema operativo en alemán cuyo idioma nunca se definió porque
-  el alemán aún no estaba disponible: el primer inicio tras actualizar a una
-  versión que lo incluye cambia Yerd a alemán. Ejecuta `yerd language en` para
-  volver a inglés.
+- **Al actualizar desde una versión sin idiomas:** Yerd sigue en inglés.
+  Cambia el idioma con `yerd language` o en Ajustes.
 - **Los comandos elevados** (`sudo yerd …`, `pkexec yerd …`) leen el ajuste del
   usuario que los invoca, no el de root.
 

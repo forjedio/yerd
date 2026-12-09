@@ -32,15 +32,25 @@ pub(crate) fn get() -> Language {
 /// seed never overrides it.
 static CHOSEN: AtomicBool = AtomicBool::new(false);
 
-/// Seeds the language from the persisted config. Without one, the app starts
-/// in English and the OS locale is read off the main thread (the macOS lookup
-/// can run `defaults` for up to a few seconds), then adopted unless the daemon
-/// has reported a language first.
+/// Seeds the language from the persisted config, or English for an install
+/// that predates translations (CA files but no `yerd.toml`). Otherwise the app
+/// starts in English and the OS locale is read off the main thread (the macOS
+/// lookup can run `defaults` for up to a few seconds), then adopted unless the
+/// daemon has reported a language first.
 pub(crate) fn seed(app: &AppHandle) {
-    let configured = crate::autostart::resolve_dirs()
-        .and_then(|dirs| yerd_config::Config::load(&dirs.config.join("yerd.toml")).ok())
+    let dirs = crate::autostart::resolve_dirs();
+    let configured = dirs
+        .as_ref()
+        .and_then(|d| yerd_config::Config::load(&d.config.join("yerd.toml")).ok())
         .and_then(|cfg| cfg.language);
-    if let Some(lang) = configured {
+    let pre_translation = dirs.as_ref().is_some_and(|d| {
+        yerd_i18n::is_pre_translation_install(
+            d.config.join("yerd.toml").exists(),
+            d.data.join("ca.cert.pem").exists(),
+            d.data.join("ca.key.pem").exists(),
+        )
+    });
+    if let Some(lang) = known_language(configured, pre_translation) {
         LANG.set(lang);
         return;
     }
@@ -52,6 +62,12 @@ pub(crate) fn seed(app: &AppHandle) {
             adopt(&app, lang);
         }
     });
+}
+
+/// The language known without asking the OS: the configured one, else English
+/// for an install that predates translations.
+fn known_language(configured: Option<Language>, pre_translation: bool) -> Option<Language> {
+    configured.or_else(|| pre_translation.then_some(Language::En))
 }
 
 /// A language the user picked while the daemon was down (first-run
@@ -185,6 +201,22 @@ mod tests {
                 pending_action(reported, queued),
                 expected,
                 "{reported:?} {queued:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn known_language_prefers_config_then_pins_pre_translation_installs() {
+        for (configured, pre_translation, expected) in [
+            (Some(Language::Fr), false, Some(Language::Fr)),
+            (Some(Language::Fr), true, Some(Language::Fr)),
+            (None, true, Some(Language::En)),
+            (None, false, None),
+        ] {
+            assert_eq!(
+                known_language(configured, pre_translation),
+                expected,
+                "{configured:?} {pre_translation}"
             );
         }
     }

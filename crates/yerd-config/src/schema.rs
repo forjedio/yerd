@@ -64,8 +64,9 @@ pub struct Config {
     /// so isolated dev instances don't collide. Default: [`DEFAULT_LAN_SETUP_PORT`].
     pub lan_setup_port: u16,
     /// The user-interface language the daemon, CLI and GUI render in.
-    /// `None` until the daemon seeds it from the OS locale on first start;
-    /// readers treat `None` as English.
+    /// `None` until the daemon seeds it from the OS locale on a fresh
+    /// install's first start; a migrated pre-v39 config is `en`. Readers
+    /// treat `None` as English.
     pub language: Option<Language>,
     /// How many unnamed snapshots to keep per database; older ones are pruned
     /// after each new snapshot. Named snapshots are never pruned. `None` means

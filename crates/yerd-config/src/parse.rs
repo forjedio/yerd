@@ -97,8 +97,9 @@ struct Wire {
     // v18: bootstrap endpoint port. `default` is mandatory for the same reason.
     #[serde(default = "default_lan_setup_port")]
     lan_setup_port: u16,
-    // v39: the UI language. Absent until the daemon seeds it, and absent in
-    // v38 and earlier, so it defaults to `None`.
+    // v39: the UI language. Stays absent until the daemon seeds a supported
+    // OS locale, or in a hand-edited file (migration pins pre-v39 files to
+    // `en`), so it defaults to `None`.
     #[serde(default)]
     language: Option<yerd_core::Language>,
     // v40: the global snapshot keep-count. Absent means the default.
@@ -2425,6 +2426,7 @@ mod tests {
                 primary: None,
             },
         );
+        c.language = Some(yerd_core::Language::En);
         let current = c.to_toml().unwrap();
         let v22 = current.replacen(
             &format!("version = {}\n", crate::CURRENT_VERSION),
@@ -2446,6 +2448,7 @@ mod tests {
         c.php
             .settings
             .insert("ffi.enable".to_owned(), "On".to_owned());
+        c.language = Some(yerd_core::Language::En);
         let current = c.to_toml().unwrap();
         let v25 = current.replacen(
             &format!("version = {}\n", crate::CURRENT_VERSION),

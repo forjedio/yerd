@@ -41,7 +41,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `mcp_enabled` | boolean            | Serve Yerd's tools to local AI agents over MCP (`yerd mcp`).       | `false`        |
 | `lan_enabled` | boolean            | Expose `.test` sites to other devices on the LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | integer (u16)   | Port for the LAN remote-device bootstrap endpoint.                 | `7073`         |
-| `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"`, `"es"`, `"nl"` or `"de"` ([`yerd language`](cli/language)). | seeded from the OS locale |
+| `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"`, `"es"`, `"nl"` or `"de"` ([`yerd language`](cli/language)). | seeded from the OS locale (`"en"` when upgrading) |
 | `db_snapshot_keep` | integer (u32) | How many unnamed database snapshots to keep per database ([`yerd db snapshot keep`](cli/db)). Must be 1 or higher. | `10` |
 | `ports`     | table                | HTTP / HTTPS listen ports.                                        | `80` / `443`   |
 | `php`       | table                | PHP defaults, global ini settings, per-version overrides and pool settings. | see below |
@@ -111,7 +111,7 @@ The flag gates tool *discovery*, not access. Any process running as your user ca
 
 The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French), `"es"` (Spanish), `"nl"` (Dutch) or `"de"` (German). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › Appearance › Language**; both take effect immediately and the other client follows.
 
-The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, `nl*` picks Dutch, `de*` picks German, anything else English. That includes existing users upgrading from a release without the setting: on a French, Spanish, Dutch or German OS their first start after the upgrade switches Yerd to that language. On a German OS the key stayed absent in releases without German, so the first start after upgrading to a release with German seeds it as `"de"`. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
+The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, `nl*` picks Dutch, `de*` picks German, anything else English. Existing users upgrading from a release without languages stay in English: an upgraded install reads as `"en"`, which is saved to `yerd.toml` with the next config change (or at startup if the old install never wrote one) and which you can change with `yerd language` or in Settings. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
 
 Translated text is display-only. Machine-readable output (`--json`, error `code`s, MCP tool names) and log lines stay English, and so do messages that come from other tools Yerd runs.
 
@@ -974,7 +974,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v35 → v36`** is a bare version bump: v36 **added** the optional `[site_processes]` table (per-site on-demand process definitions) and the optional `[site_process_defaults]` table (global defaults for them). Both default when absent.
 - **`v36 → v37`** is a bare version bump: v37 **added** the optional `[laravel_rust]` table (Laravel Rust site ports), which defaults to empty when absent.
 - **`v37 → v38`** is a bare version bump: v38 **added** the optional `[laravel_go]` table (Laravel Go site ports), which defaults to empty when absent.
-- **`v38 → v39`** is a bare version bump: v39 **added** the optional top-level `language` scalar, which the daemon seeds from the OS locale on its next start.
+- **`v38 → v39`** adds `language = "en"` when absent: v39 **added** the optional top-level `language` scalar, which a fresh install seeds from the OS locale on the daemon's first start, while an upgraded install stays in English.
 - **`v39 → v40`** is a bare version bump: v40 **added** the optional top-level `db_snapshot_keep` scalar (the keep-count for unnamed database snapshots), which means 10 when absent.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.

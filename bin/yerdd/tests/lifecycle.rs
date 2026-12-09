@@ -172,6 +172,10 @@ mod tests {
             .await
             .expect("bring_up_with_dirs");
 
+            assert!(
+                cfg_path.is_file(),
+                "{tag:?}: first start must save yerd.toml"
+            );
             let on_disk = std::fs::read_to_string(&cfg_path).unwrap_or_default();
             assert!(!on_disk.contains("language"), "{tag:?}: got {on_disk}");
 
@@ -191,6 +195,151 @@ mod tests {
             shutdown_tx.send_replace(true);
             let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
         }
+    }
+
+    /// A fresh install whose first start seeds no language still saves its
+    /// `yerd.toml`, so a second start with a supported locale seeds from it
+    /// rather than mistaking the install for a pre-translations one.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn fresh_install_seeds_on_a_later_start_after_an_unsupported_locale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let cfg_path = dirs.config.join("yerd.toml");
+
+        let first_locale = std::sync::Arc::new(yerd_platform::FakeLocaleSource::with("pt_BR"));
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path.clone(),
+            Some(first_locale),
+        )
+        .await
+        .expect("first bring_up_with_dirs");
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+        assert!(cfg_path.is_file());
+
+        let cfg = yerd_config::Config::load(&cfg_path).unwrap();
+        assert_eq!(cfg.language, None);
+        let second_locale =
+            std::sync::Arc::new(yerd_platform::FakeLocaleSource::with("fr_FR.UTF-8"));
+        let daemon = yerdd::startup::bring_up_with_dirs(
+            dirs.clone(),
+            cfg,
+            cfg_path.clone(),
+            Some(second_locale),
+        )
+        .await
+        .expect("second bring_up_with_dirs");
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let ipc_sock = dirs.runtime.join("yerd.sock");
+        match round_trip(&ipc_sock, &Request::Status).await {
+            Response::Status { report } => {
+                assert_eq!(report.language, Some(yerd_core::Language::Fr));
+            }
+            other => panic!("expected Status, got {other:?}"),
+        }
+
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+    }
+
+    /// A pre-v39 config on disk is an upgrade from a release without
+    /// languages: it migrates to English and the daemon does not re-seed it
+    /// from the OS locale.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn upgraded_config_stays_english_despite_locale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let current = valid_config().to_toml().unwrap();
+        let v38 = current.replacen(
+            &format!("version = {}\n", yerd_config::CURRENT_VERSION),
+            "version = 38\n",
+            1,
+        );
+        assert_ne!(v38, current);
+        assert!(!v38.contains("language"));
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let cfg_path = dirs.config.join("yerd.toml");
+        std::fs::write(&cfg_path, &v38).unwrap();
+        let cfg = yerd_config::Config::load(&cfg_path).unwrap();
+        assert_eq!(cfg.language, Some(yerd_core::Language::En));
+        let locale = std::sync::Arc::new(yerd_platform::FakeLocaleSource::with("fr_FR.UTF-8"));
+
+        let daemon =
+            yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), Some(locale))
+                .await
+                .expect("bring_up_with_dirs");
+
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let ipc_sock = dirs.runtime.join("yerd.sock");
+        match round_trip(&ipc_sock, &Request::Status).await {
+            Response::Status { report } => {
+                assert_eq!(report.language, Some(yerd_core::Language::En));
+            }
+            other => panic!("expected Status, got {other:?}"),
+        }
+
+        let on_disk = std::fs::read_to_string(&cfg_path).unwrap();
+        assert!(!on_disk.contains("language = \"fr\""), "got {on_disk}");
+
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+    }
+
+    /// An install that predates translations and never saved a `yerd.toml`
+    /// still has its CA from an earlier start, so the daemon pins it to
+    /// English and persists that instead of seeding from the OS locale.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn existing_install_without_config_stays_english_despite_locale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        std::fs::create_dir_all(&dirs.data).unwrap();
+        let validity = yerd_tls::Validity::new(
+            time::OffsetDateTime::now_utc() - time::Duration::days(1),
+            time::OffsetDateTime::now_utc() + time::Duration::days(365),
+        )
+        .unwrap();
+        let ca = yerd_tls::CertAuthority::generate(yerd_core::CA_COMMON_NAME, validity).unwrap();
+        std::fs::write(dirs.data.join("ca.cert.pem"), ca.cert_pem()).unwrap();
+        std::fs::write(dirs.data.join("ca.key.pem"), ca.key_pem()).unwrap();
+        let cfg = valid_config();
+        assert_eq!(cfg.language, None);
+        let cfg_path = dirs.config.join("yerd.toml");
+        assert!(!cfg_path.exists());
+        let locale = std::sync::Arc::new(yerd_platform::FakeLocaleSource::with("fr_FR.UTF-8"));
+
+        let daemon =
+            yerdd::startup::bring_up_with_dirs(dirs.clone(), cfg, cfg_path.clone(), Some(locale))
+                .await
+                .expect("bring_up_with_dirs");
+
+        let on_disk = std::fs::read_to_string(&cfg_path).expect("config file written");
+        assert!(on_disk.contains("language = \"en\"\n"), "got {on_disk}");
+
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let ipc_sock = dirs.runtime.join("yerd.sock");
+        match round_trip(&ipc_sock, &Request::Status).await {
+            Response::Status { report } => {
+                assert_eq!(report.language, Some(yerd_core::Language::En));
+            }
+            other => panic!("expected Status, got {other:?}"),
+        }
+
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
     }
 
     /// `SetSecure` over the real socket records a per-site override for the

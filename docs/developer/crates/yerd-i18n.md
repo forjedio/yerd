@@ -57,9 +57,15 @@ machinery, a C dependency, or no plural support.
 ## Where the language comes from
 
 The daemon owns the `language` key in [`yerd.toml`](../../reference/configuration#language)
-and seeds it from the OS locale (behind `yerd-platform`'s `LocaleSource`) on its
-first start. The CLI reads it from `yerd.toml` before parsing arguments, falling
-back to the OS locale. The Tauri bridge seeds the same way and then follows
+and seeds it from the OS locale (behind `yerd-platform`'s `LocaleSource`) on
+start whenever it is unset: on a fresh install, and on an existing v39
+`yerd.toml` without a `language` key. Pre-translation installs are pinned to
+English instead: a pre-v39 file by the v38→v39 migration, and an install with a
+CA but no `yerd.toml` by the daemon (`is_pre_translation_install`). The CLI
+reads it from `yerd.toml` before parsing arguments, falling back to the OS
+locale. The CLI and the desktop app apply the same pre-translation check before
+their own OS-locale fallback, so such an install renders in English before the
+daemon has saved it. The Tauri bridge seeds the same way and then follows
 `StatusReport.language`. A daemon run with the dev-only `yerdd --config <path>`
 writes elsewhere, so the CLI's language lookup does not see it.
 
