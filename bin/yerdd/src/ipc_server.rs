@@ -2273,12 +2273,16 @@ async fn php_logs(version: yerd_core::PhpVersion, lines: u32, state: &DaemonStat
         mgr.error_log_path(version)
     };
     match path {
-        Ok(path) => Response::PhpLogs {
-            lines: crate::site_processes::spawn::read_tail(
-                &path,
-                usize::try_from(lines).unwrap_or(usize::MAX),
-            ),
-        },
+        Ok(path) => {
+            let count = usize::try_from(lines).unwrap_or(usize::MAX);
+            Response::PhpLogs {
+                lines: tokio::task::spawn_blocking(move || {
+                    crate::site_processes::spawn::read_tail(&path, count)
+                })
+                .await
+                .unwrap_or_default(),
+            }
+        }
         Err(_) => Response::Error {
             code: ErrorCode::NotFound,
             message: tr!(

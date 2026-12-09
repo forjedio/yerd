@@ -1440,7 +1440,7 @@ pub enum PhpAction {
         /// PHP version, e.g. `8.3`.
         version: String,
         /// How many trailing lines to print.
-        #[arg(short = 'n', long, default_value_t = 100)]
+        #[arg(short = 'n', long, default_value_t = 100, value_parser = clap::value_parser!(u32).range(1..))]
         lines: u32,
     },
 }
@@ -1756,6 +1756,12 @@ mod tests {
             assert_eq!(action, want, "{verb}");
         }
         assert!(Cli::try_parse_from(["yerd", "laravel-rust", "on"]).is_err());
+    }
+
+    #[test]
+    fn php_logs_rejects_zero_lines() {
+        assert!(Cli::try_parse_from(["yerd", "php", "logs", "8.4", "-n", "1"]).is_ok());
+        assert!(Cli::try_parse_from(["yerd", "php", "logs", "8.4", "-n", "0"]).is_err());
     }
 
     #[test]

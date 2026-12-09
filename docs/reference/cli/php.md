@@ -248,7 +248,10 @@ page returns a blank 500 and nothing shows up in your app's log or in
 | --- | --- | --- |
 | `yerd php logs <VERSION> [-n N]` | Print the last `N` lines (default 100). | `yerd php logs 8.4 -n 50` |
 
-The log covers the running daemon only: each daemon run starts a new file, so
-lines from before the last restart don't appear. A version whose pool hasn't
-started yet prints `no log output`. In the desktop app, open a site's **···**
-menu and choose **PHP log** to follow the log for that site's version live.
+The log covers the running daemon process: each fresh daemon start writes a
+new file, so lines from an earlier run don't appear. `yerd restart daemon`
+restarts in place and keeps writing to the same file. Lines come from the last
+64 KiB of the file, so a large `-n` can print fewer lines than asked. A version
+whose pool hasn't started yet prints `no log output`. In the desktop app, open a
+PHP site's **···** menu and choose **PHP log** to follow the log for that site's
+version live (Laravel Rust and Laravel Go sites don't have one).

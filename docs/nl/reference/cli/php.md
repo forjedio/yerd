@@ -247,8 +247,12 @@ of in [Insights](../../guide/laravel-dumps) verschijnt.
 | --- | --- | --- |
 | `yerd php logs <VERSION> [-n N]` | De laatste `N` regels tonen (standaard 100). | `yerd php logs 8.4 -n 50` |
 
-Het logboek dekt alleen de draaiende daemon: elke start van de daemon begint een
-nieuw bestand, dus regels van vóór de laatste herstart verschijnen niet. Voor
-een versie waarvan de pool nog niet gestart is, verschijnt `no log output`. Open
-in de desktop-app het **···**-menu van een site en kies **PHP-logboek** om het
-logboek van de PHP-versie van die site live te volgen.
+Het logboek dekt alleen het draaiende daemonproces: elke nieuwe start van de
+daemon begint een nieuw bestand, dus regels uit een eerdere run verschijnen
+niet. `yerd restart daemon` herstart ter plekke en blijft naar hetzelfde bestand
+schrijven. De regels komen uit de laatste 64 KiB van het bestand, dus een grote
+`-n` kan minder regels tonen dan gevraagd. Voor een versie waarvan de pool nog
+niet gestart is, verschijnt `geen loguitvoer`. Open in de desktop-app het
+**···**-menu van een PHP-site en kies **PHP-logboek** om het logboek van de
+PHP-versie van die site live te volgen (Laravel Rust- en Laravel Go-sites hebben
+er geen).

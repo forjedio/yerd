@@ -257,9 +257,12 @@ el registro de tu app ni en [Insights](../../guide/laravel-dumps).
 | --- | --- | --- |
 | `yerd php logs <VERSION> [-n N]` | Mostrar las últimas `N` líneas (100 por defecto). | `yerd php logs 8.4 -n 50` |
 
-El registro solo cubre el demonio en ejecución: cada arranque del demonio
-empieza un archivo nuevo, así que no aparecen las líneas de antes del último
-reinicio. Para una versión cuyo pool aún no ha arrancado se muestra
-`no log output`. En la app de escritorio, abre el menú **···** de un sitio y
-elige **Registro de PHP** para seguir en directo el registro de la versión de
-ese sitio.
+El registro solo cubre el proceso del demonio en ejecución: cada arranque nuevo
+del demonio empieza un archivo nuevo, así que no aparecen las líneas de una
+ejecución anterior. `yerd restart daemon` reinicia en el mismo proceso y sigue
+escribiendo en el mismo archivo. Las líneas salen de los últimos 64 KiB del
+archivo, así que un `-n` grande puede mostrar menos líneas de las pedidas. Para
+una versión cuyo pool aún no ha arrancado se muestra `no hay salida de registro`.
+En la app de escritorio, abre el menú **···** de un sitio PHP y elige
+**Registro de PHP** para seguir en directo el registro de la versión de ese sitio
+(los sitios Laravel Rust y Laravel Go no lo tienen).
