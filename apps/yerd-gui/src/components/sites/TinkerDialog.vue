@@ -39,13 +39,24 @@ const box = ref<HTMLElement | null>(null);
 
 let jobId: string | null = null;
 let generation = 0;
+let cancelPending = false;
+/** The site the draft and output belong to; the dialog outlives a site switch. */
+let ownedSite = props.site;
 
 const runShortcut = computed(() => (isMac() ? "⌘↵" : "Ctrl+Enter"));
 const canRun = computed(() => !running.value && code.value.trim().length > 0);
 
 watch(
   () => [props.open, props.site] as const,
-  ([open]) => {
+  ([open, site]) => {
+    if (site !== ownedSite) {
+      ownedSite = site;
+      void stop();
+      code.value = "";
+      output.value = [];
+      outcome.value = null;
+      error.value = "";
+    }
     if (!open) {
       void stop();
       return;
@@ -87,6 +98,7 @@ async function run(): Promise<void> {
   outcome.value = null;
   error.value = "";
   running.value = true;
+  cancelPending = false;
   try {
     const id = await runTinker(props.site, snippet);
     if (gen !== generation) {
@@ -94,6 +106,7 @@ async function run(): Promise<void> {
       return;
     }
     jobId = id;
+    if (cancelPending) await jobCancel(id).catch(() => undefined);
     const final = await pollJobToEnd(
       id,
       (lines) => {
@@ -110,6 +123,8 @@ async function run(): Promise<void> {
     error.value = final.state === "failed" ? (final.error ?? "") : "";
   } catch (e) {
     if (gen !== generation) return;
+    if (jobId) await jobCancel(jobId).catch(() => undefined);
+    if (gen !== generation) return;
     outcome.value = "failed";
     error.value = (e as IpcError).message;
   } finally {
@@ -121,7 +136,10 @@ async function run(): Promise<void> {
 }
 
 async function cancel(): Promise<void> {
-  if (!jobId) return;
+  if (!jobId) {
+    cancelPending = running.value;
+    return;
+  }
   try {
     await jobCancel(jobId);
   } catch {
@@ -130,6 +148,7 @@ async function cancel(): Promise<void> {
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  if (e.isComposing) return;
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
     e.preventDefault();
     void run();

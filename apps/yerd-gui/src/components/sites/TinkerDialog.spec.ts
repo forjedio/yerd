@@ -29,6 +29,7 @@ import { loadTinkerHistory } from "@/lib/tinkerHistory";
 import TinkerDialog from "./TinkerDialog.vue";
 
 const open = ref(true);
+const site = ref("acme");
 const mounted: VueWrapper[] = [];
 
 function mountDialog() {
@@ -37,7 +38,7 @@ function mountDialog() {
       return () =>
         h(TinkerDialog, {
           open: open.value,
-          site: "acme",
+          site: site.value,
           "onUpdate:open": (v: boolean) => {
             open.value = v;
           },
@@ -70,6 +71,7 @@ async function type(code: string): Promise<void> {
 
 beforeEach(() => {
   open.value = true;
+  site.value = "acme";
   localStorage.clear();
   runTinker.mockReset().mockResolvedValue("job-1");
   jobCancel.mockReset().mockResolvedValue(undefined);
@@ -174,5 +176,72 @@ describe("TinkerDialog", () => {
     await settle();
     expect(jobCancel).toHaveBeenCalledWith("job-1");
     finish({ type: "job_progress", state: "cancelled", phase: "", log: [], next_cursor: 0, error: null });
+  });
+
+  it("doesn't run on Cmd/Ctrl+Enter during IME composition", async () => {
+    mountDialog();
+    await type("now()");
+    el("tinker-code").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true, bubbles: true }),
+    );
+    await settle();
+    expect(runTinker).not.toHaveBeenCalled();
+  });
+
+  it("drops another site's draft and output when the site changes, even while closed", async () => {
+    localStorage.setItem("yerd.tinker.blog", JSON.stringify(["Post::count()"]));
+    mountDialog();
+    await type("User::count()");
+    el("tinker-run").click();
+    await settle();
+    expect(el("tinker-output").textContent).toContain("42");
+
+    open.value = false;
+    await settle();
+    site.value = "blog";
+    await settle();
+    open.value = true;
+    await settle();
+
+    expect(el<HTMLTextAreaElement>("tinker-code").value).toBe("Post::count()");
+    expect(el("tinker-output").textContent).not.toContain("42");
+    expect(el("tinker-status").textContent).not.toContain("Done");
+  });
+
+  it("cancels the job when following it fails, so it isn't left running", async () => {
+    pollJobToEnd.mockRejectedValue(new Error("frame too large"));
+    mountDialog();
+    await type("str_repeat('x', 1 << 25)");
+    el("tinker-run").click();
+    await settle();
+    expect(jobCancel).toHaveBeenCalledWith("job-1");
+    expect(el("tinker-error").textContent).toContain("frame too large");
+    expect(el("tinker-status").textContent).toContain("Failed");
+  });
+
+  it("remembers a Cancel clicked before the job has started", async () => {
+    let started: (id: string) => void = () => undefined;
+    runTinker.mockImplementation(() => new Promise((resolve) => (started = resolve)));
+    pollJobToEnd.mockResolvedValue({
+      type: "job_progress",
+      state: "cancelled",
+      phase: "",
+      log: [],
+      next_cursor: 0,
+      error: null,
+    });
+    mountDialog();
+    await type("sleep(60)");
+    el("tinker-run").click();
+    await settle();
+    el("tinker-cancel").click();
+    await settle();
+    expect(jobCancel).not.toHaveBeenCalled();
+
+    started("job-1");
+    await settle();
+    expect(jobCancel).toHaveBeenCalledWith("job-1");
+    expect(pollJobToEnd).toHaveBeenCalled();
+    expect(el("tinker-status").textContent).toContain("Cancelled");
   });
 });

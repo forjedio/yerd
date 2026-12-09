@@ -34,15 +34,23 @@ yerd tinker -e - < scripts/backfill.php
   waarde getoond.
 
 Een exception, een parse-fout of een PHP-fout beëindigt de uitvoering met
-exitcode 1, en de melding wordt getoond. Ctrl-C annuleert de uitvoering; druk
-nogmaals om niet langer te wachten.
+exitcode 1, en de melding wordt getoond. `exit(3)` in de code beëindigt de
+uitvoering met exitcode 3. Ctrl-C annuleert de uitvoering; druk nogmaals om
+niet langer te wachten.
+
+Met [`--json`](./#json-output) wordt er niets gestreamd: `yerd` wacht tot de
+uitvoering klaar is en toont het laatste `job_progress`-antwoord, met alle
+uitvoerregels in `log`. De exitcode is dezelfde als zonder `--json`.
 
 ## Hoe het wordt uitgevoerd
 
 De daemon draait `php artisan tinker` in de projectmap van de site, met de
 **PHP-versie van de site** en de CLI-instellingen daarvan. De code gaat via
-stdin naar PHP en verschijnt dus nooit in de proceslijst. Een uitvoering wordt
-na 5 minuten gestopt, en code is beperkt tot 256 KB.
+stdin naar PHP, dus het PHP-proces heeft hem nooit in zijn argumenten. Met
+`-e '<code>'` staat hij tijdens de uitvoering wel in de argumenten van het
+`yerd`-proces zelf; gebruik `-e -` en geef de code via een pipe door als hij
+niet in de proceslijst mag verschijnen. Een uitvoering wordt na 5 minuten
+gestopt, en code is beperkt tot 256 KB.
 
 Het project heeft `laravel/tinker` nodig, dat nieuwe Laravel-apps al bevatten.
 Ontbreekt het, dan wordt de uitvoering geweigerd met de hint

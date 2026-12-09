@@ -7,8 +7,15 @@
 //! `CodeCleaner`, which returns the last expression's value the way the Tinker
 //! REPL does, and `dump()`s that value. Plain `--execute` would discard it, and
 //! piping into interactive `tinker` joins lines that lack a semicolon and stops
-//! at the first parse error. Exceptions still go through Tinker's own handler,
-//! which prints them and exits 1, so the job fails with the message in its log.
+//! at the first parse error.
+//!
+//! Tinker's `--execute` always returns 0: PsySH's `Shell::execute()` prints a
+//! thrown error and swallows it. So the driver sets the exit status itself. On
+//! an error it registers a shutdown function that exits 1 and rethrows, so
+//! PsySH still prints the error in its usual format. A snippet's own `exit(n)`
+//! (which PsySH turns into a `BreakException`) exits with `n`. Both exits are
+//! `eval`'d strings because PsySH's `ExitPass` rewrites any `exit` in the
+//! driver's own code into a `BreakException`.
 //!
 //! A run is a private job (see [`crate::jobs::JobRegistry::create_private`]):
 //! its output can hold config values or user rows, and AI agents must not read
@@ -35,12 +42,20 @@ pub const MAX_CODE_BYTES: usize = 256 * 1024;
 /// The fixed code passed to `--execute`. It reads the snippet from stdin,
 /// cleans it with PsySH (adding the implicit return of the last expression),
 /// evaluates it, and dumps any value. `NoReturnValue` marks a snippet whose
-/// last statement is not an expression, such as `foreach`.
+/// last statement is not an expression, such as `foreach`. See the module docs
+/// for how it sets the exit status.
 pub const DRIVER: &str = concat!(
-    "$__yerd_code = (new \\Psy\\CodeCleaner())->clean(explode(\"\\n\", stream_get_contents(STDIN)));",
+    "try {",
+    " $__yerd_code = (new \\Psy\\CodeCleaner())->clean(explode(\"\\n\", stream_get_contents(STDIN)));",
     " if ($__yerd_code === false) { throw new \\ParseError(\"Unexpected end of input\"); }",
     " $__yerd_ret = eval($__yerd_code);",
     " if (!$__yerd_ret instanceof \\Psy\\CodeCleaner\\NoReturnValue) { dump($__yerd_ret); }",
+    " } catch (\\Psy\\Exception\\BreakException $__yerd_e) {",
+    " eval('exit(' . (int) $__yerd_e->getCode() . ');');",
+    " } catch (\\Throwable $__yerd_e) {",
+    " register_shutdown_function(static function () { eval('exit(1);'); });",
+    " throw $__yerd_e;",
+    " }",
 );
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,6 +224,14 @@ mod tests {
         assert!(
             !DRIVER.contains("__psysh__"),
             "PsySH rejects code that touches $__psysh__"
+        );
+        assert!(
+            DRIVER.contains("register_shutdown_function(static function () { eval('exit(1);'); })"),
+            "a thrown error must exit 1, since Tinker's --execute always returns 0"
+        );
+        assert!(
+            !DRIVER.replace("eval('exit(", "").contains("exit("),
+            "a bare exit in the driver is rewritten by PsySH's ExitPass"
         );
         assert_eq!(
             &args[..5],

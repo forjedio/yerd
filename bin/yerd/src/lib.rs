@@ -70,7 +70,7 @@ pub async fn run(cli: Cli) -> ExitCode {
         Command::Mcp => return mcp_cmd::run().await,
         Command::Init => return init_cmd::run(cli.json).await,
         Command::Tinker { site, execute } => {
-            return tinker_cmd::run(site.as_deref(), execute).await
+            return tinker_cmd::run(site.as_deref(), execute, cli.json).await
         }
         Command::LaravelRust {
             action:

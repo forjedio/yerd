@@ -34,15 +34,24 @@ yerd tinker -e - < scripts/backfill.php
   valeur n'est affichée.
 
 Une exception, une erreur de syntaxe ou une erreur PHP termine l'exécution avec
-le code de sortie 1, et son message est affiché. Ctrl-C annule l'exécution ;
-appuyez de nouveau pour ne plus attendre.
+le code de sortie 1, et son message est affiché. `exit(3)` dans le code termine
+l'exécution avec le code de sortie 3. Ctrl-C annule l'exécution ; appuyez de
+nouveau pour ne plus attendre.
+
+Avec [`--json`](./#json-output), rien n'est diffusé au fil de l'eau : `yerd`
+attend la fin de l'exécution et affiche la réponse `job_progress` finale, avec
+toutes les lignes de sortie dans `log`. Le code de sortie est le même que sans
+`--json`.
 
 ## Fonctionnement
 
 Le daemon lance `php artisan tinker` à la racine du projet du site, avec la
 **version de PHP du site** et ses réglages CLI. Le code est transmis à PHP sur
-stdin et n'apparaît donc jamais dans la liste des processus. Une exécution est
-arrêtée au bout de 5 minutes, et le code est limité à 256 Ko.
+stdin, donc le processus PHP ne l'a jamais dans ses arguments. Avec
+`-e '<code>'`, le processus `yerd` lui-même l'a toutefois dans ses arguments
+pendant l'exécution ; utilisez `-e -` et passez le code par un pipe s'il ne
+doit pas apparaître dans la liste des processus. Une exécution est arrêtée au
+bout de 5 minutes, et le code est limité à 256 Ko.
 
 Le projet doit avoir `laravel/tinker`, inclus dans les nouvelles applications
 Laravel. S'il manque, l'exécution est refusée avec l'indication
