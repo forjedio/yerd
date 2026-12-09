@@ -730,7 +730,9 @@
       "notSecured": "Niet beveiligd",
       "editSite": "{host} bewerken",
       "editInSites": "Bewerken in Sites",
-      "openSite": "{host} openen"
+      "openSite": "{host} openen",
+      "openWpAdmin": "WP Admin openen",
+      "openWpAdminFor": "WP Admin van {host} openen"
     },
     "services": {
       "startFailed": "Kan {name} niet starten",
@@ -964,6 +966,11 @@
     "saveChanges": "Wijzigingen opslaan"
   },
   "sites": {
+    "phpMenu": {
+      "label": "PHP {version} voor {site}. PHP-versie wijzigen",
+      "title": "PHP-versie wijzigen",
+      "default": "standaard"
+    },
     "view": {
       "openSiteFailed": "Kan site niet openen",
       "openTerminalFailed": "Kan terminal niet openen",

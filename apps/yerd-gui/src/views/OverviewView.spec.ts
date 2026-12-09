@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   pickDirectory: vi.fn(),
   park: vi.fn(),
   setSiteFavourite: vi.fn(),
+  setPhp: vi.fn(),
   tunnelStatus: vi.fn(),
   startService: vi.fn(),
   stopService: vi.fn(),
@@ -63,6 +64,7 @@ vi.mock("@/ipc/client", () => ({
   pickDirectory: mocks.pickDirectory,
   park: mocks.park,
   setSiteFavourite: mocks.setSiteFavourite,
+  setPhp: mocks.setPhp,
   tunnelStatus: mocks.tunnelStatus,
   startService: mocks.startService,
   stopService: mocks.stopService,
@@ -96,6 +98,7 @@ import { resetStoredExpanded } from "@/composables/useStoredExpanded";
 import { servicesIntent } from "@/lib/shortcuts/servicesIntent";
 import { sitesIntent, sitesSelectIntent } from "@/lib/shortcuts/sitesIntent";
 
+import PhpVersionMenu from "@/components/sites/PhpVersionMenu.vue";
 import OverviewView from "./OverviewView.vue";
 
 const daemon = (
@@ -528,6 +531,22 @@ describe("OverviewView pinned sites", () => {
 
     expect(mocks.setSiteFavourite).toHaveBeenCalledWith("alpha", false);
     expect(mocks.openInBrowser).not.toHaveBeenCalled();
+    expect(mocks.sitesAndParked.mock.calls.length).toBeGreaterThan(loads);
+  });
+
+  it("switches a site's PHP version from its pill, then reloads", async () => {
+    mocks.sitesAndParked.mockResolvedValue({
+      sites: sitesList(3, [site("alpha", { favourite: true })]),
+      parked: [],
+      groups: NO_GROUPS,
+    });
+    const w = await mountView();
+    const loads = mocks.sitesAndParked.mock.calls.length;
+
+    w.getComponent(PhpVersionMenu).vm.$emit("select", "8.4");
+    await flushPromises();
+
+    expect(mocks.setPhp).toHaveBeenCalledWith("alpha", "8.4");
     expect(mocks.sitesAndParked.mock.calls.length).toBeGreaterThan(loads);
   });
 

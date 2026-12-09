@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import type { SiteEntry } from "@/ipc/types";
+import PhpVersionMenu from "./PhpVersionMenu.vue";
 import SitesList from "./SitesList.vue";
 
 function site(name: string, extra: Partial<SiteEntry> = {}): SiteEntry {
@@ -34,6 +35,7 @@ function mountList(layout: "list" | "table") {
       selected: null,
       tld: "test",
       defaultPhp: "8.4",
+      phpVersions: ["8.3", "8.4"],
       home: "/Users/dev",
       nodeVersions: {},
       filtering: false,
@@ -49,6 +51,15 @@ describe("SitesList", () => {
     const w = mountList(layout);
     expect(w.get('[data-site="shop"]').find('[data-testid="row-php"]').text()).toBe("8.4");
     expect(w.get('[data-site="storefront"]').find('[data-testid="row-php"]').exists()).toBe(false);
+  });
+
+  it.each(["list", "table"] as const)("emits changePhp from a row's PHP pill (%s)", async (layout) => {
+    const w = mountList(layout);
+    const menu = w.getComponent(PhpVersionMenu);
+    expect(menu.props("versions")).toEqual(["8.3", "8.4"]);
+    menu.vm.$emit("select", "8.3");
+    expect(w.emitted("changePhp")).toEqual([["shop", "8.3"]]);
+    expect(w.emitted("select")).toBeUndefined();
   });
 
   it.each(["list", "table"] as const)("shows no PHP badge for a Laravel Go site (%s)", (layout) => {
