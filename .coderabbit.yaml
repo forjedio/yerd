@@ -4,7 +4,38 @@
 # labels, CI plumbing) and skip automated review, mirroring the ci.yml and
 # sonarqube.yml skips for the same prefix. `ignore_title_keywords` is a
 # case-insensitive substring match on the PR title.
+#
+# `path_filters` keeps translations and images out of review: English is the
+# source of truth, so only the English docs and locale files are reviewed.
+# Add a new language's paths here when one is added.
 reviews:
+  path_filters:
+    # Translated docs pages and their VitePress locale config.
+    - "!docs/de/**"
+    - "!docs/es/**"
+    - "!docs/fr/**"
+    - "!docs/nl/**"
+    - "!docs/.vitepress/locales/**"
+    # Rust (Fluent) translations; `locales/en` stays reviewed.
+    - "!crates/yerd-i18n/locales/de/**"
+    - "!crates/yerd-i18n/locales/es/**"
+    - "!crates/yerd-i18n/locales/fr/**"
+    - "!crates/yerd-i18n/locales/nl/**"
+    # GUI (vue-i18n) translations; `en.json` stays reviewed.
+    - "!apps/yerd-gui/src/i18n/locales/de.json"
+    - "!apps/yerd-gui/src/i18n/locales/es.json"
+    - "!apps/yerd-gui/src/i18n/locales/fr.json"
+    - "!apps/yerd-gui/src/i18n/locales/nl.json"
+    # Images.
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.jpeg"
+    - "!**/*.gif"
+    - "!**/*.webp"
+    - "!**/*.avif"
+    - "!**/*.svg"
+    - "!**/*.ico"
+    - "!**/*.icns"
   auto_review:
     ignore_title_keywords:
       - "[Meta]"
