@@ -2,17 +2,13 @@
  * PR convention checks used by .github/workflows/pr-checks.yml.
  *
  * Validates the bracket-prefix PR title and the presence of the core section
- * headings from .github/pull_request_template.md, then keeps one sticky comment
- * (found by MARKER) that reports problems and flips to "resolved" once fixed.
+ * headings from .github/pull_request_template.md, and fails the check with an
+ * explanation of each problem.
  *
- * Security: the workflow runs on pull_request_target, so this file always comes
- * from the base branch, never the PR. The PR title and body are untrusted data:
- * they are only matched against, never echoed into the comment or executed.
+ * The workflow runs on pull_request with a read-only token, so it can't comment
+ * on fork PRs: the failing check's log is the only report. The PR title and body
+ * are untrusted data, only matched against, never echoed or executed.
  */
-
-const MARKER = '<!-- yerd-pr-checks -->';
-
-const BOT_LOGIN = 'github-actions[bot]';
 
 const TITLE_PATTERN = /^\[(Feat|Fix|Docs|Task|Meta)\] .+/;
 
@@ -67,67 +63,32 @@ function checkBody(body) {
   ];
 }
 
-function renderComment(problems, templateUrl) {
-  if (problems.length === 0) {
-    return [
-      MARKER,
-      '### PR conventions: resolved',
-      '',
-      'Everything looks good now: the title and description follow the conventions. Thanks!',
-    ].join('\n');
-  }
-  return [
-    MARKER,
-    '### PR conventions: please update this PR',
-    '',
-    ...problems.map((p) => `- ${p}`),
-    '',
-    `Please edit the PR to use the [PR template](${templateUrl}). ` +
-      'Translations and screenshots are optional for contributors: a maintainer adds them before merge.',
-    '',
-    'This comment updates itself when you edit the PR.',
-  ].join('\n');
-}
-
 async function run({ github, context, core }) {
   const { owner, repo } = context.repo;
   const number = context.payload.pull_request.number;
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
   const problems = [...checkTitle(pr.title), ...checkBody(pr.body)];
-  const templateUrl = `https://github.com/${owner}/${repo}/blob/${pr.base.ref}/.github/pull_request_template.md`;
-  const comments = await github.paginate(github.rest.issues.listComments, {
-    owner,
-    repo,
-    issue_number: number,
-    per_page: 100,
-  });
-  const sticky = comments.find(
-    (c) => c.user && c.user.login === BOT_LOGIN && (c.body ?? '').includes(MARKER),
-  );
-  const text = renderComment(problems, templateUrl);
-
-  if (sticky && sticky.body !== text) {
-    await github.rest.issues.updateComment({ owner, repo, comment_id: sticky.id, body: text });
-  } else if (!sticky && problems.length > 0) {
-    await github.rest.issues.createComment({ owner, repo, issue_number: number, body: text });
-  }
 
   if (problems.length > 0) {
-    core.setFailed(problems.join('\n'));
+    const templateUrl = `https://github.com/${owner}/${repo}/blob/${pr.base.ref}/.github/pull_request_template.md`;
+    core.setFailed(
+      [
+        ...problems,
+        `Please edit the PR to use the PR template: ${templateUrl}`,
+        'Translations and screenshots are optional for contributors: a maintainer adds them before merge.',
+      ].join('\n'),
+    );
   } else {
     core.info('PR title and description are valid');
   }
 }
 
 module.exports = {
-  MARKER,
-  BOT_LOGIN,
   TITLE_PATTERN,
   REQUIRED_HEADINGS,
   normaliseHeading,
   headingsIn,
   checkTitle,
   checkBody,
-  renderComment,
   run,
 };
