@@ -13,7 +13,9 @@
 //! Starting and restarting services and site processes is included: it only
 //! runs what Yerd would run on its own, and a restart is recoverable. `manual`
 //! site processes are the exception: they are arbitrary user commands such as a
-//! deploy, so the mapping sets `refuse_manual` and the daemon refuses them.
+//! deploy, so these tools map to the agent-only requests
+//! (`AgentStartSiteProcesses`, `AgentRestartSiteProcess`) that the daemon refuses
+//! them for. A daemon too old to know those requests rejects them outright.
 //! Stopping is not included, as it is the one way to take a working setup down.
 //!
 //! The other axis is **egress**: nothing here may send a developer's data off
@@ -191,7 +193,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "get_insights_request",
-        description: "Read one recorded request in full: its queries, dumps, logs and other events, using the id and ts_ms from insights_requests.",
+        description: "Read one recorded request: its queries, dumps, logs and other events (a long timeline is cut, with issues kept whole), using the id and ts_ms from insights_requests.",
     },
     ToolDef {
         name: "status",
@@ -343,15 +345,13 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
             service: req_str(args, "service")?,
         },
         "list_site_processes" => Request::ListSiteProcesses,
-        "start_site_processes" => Request::StartSiteProcesses {
+        "start_site_processes" => Request::AgentStartSiteProcesses {
             site: req_str(args, "site")?,
             name: opt_str(args, "name")?,
-            refuse_manual: true,
         },
-        "restart_site_process" => Request::RestartSiteProcess {
+        "restart_site_process" => Request::AgentRestartSiteProcess {
             site: req_str(args, "site")?,
             name: req_str(args, "name")?,
-            refuse_manual: true,
         },
         "read_logs" => read_logs_request(args)?,
         "insights_requests" => Request::ListInsightsRequests {
@@ -405,8 +405,9 @@ const DEFAULT_LOG_LINES: u32 = 100;
 const MAX_LOG_LINES: u32 = 500;
 /// Rows `insights_requests` returns when `limit` is omitted.
 const DEFAULT_INSIGHTS_LIMIT: u32 = 50;
-/// Upper bound on `insights_requests` rows, matching the daemon's own cap.
-const MAX_INSIGHTS_LIMIT: u32 = 500;
+/// Upper bound on `insights_requests` rows. Lower than the daemon's own cap of
+/// 500 so a full page stays a size an MCP client accepts in one result.
+const MAX_INSIGHTS_LIMIT: u32 = 100;
 const INSIGHTS_RANGES: &[(&str, InsightsRange)] = &[
     ("5m", InsightsRange::FiveMinutes),
     ("1h", InsightsRange::OneHour),
@@ -486,7 +487,6 @@ fn annotations_for(name: &str) -> Value {
         "install_php",
         "create_database",
         "start_service",
-        "start_site_processes",
     ];
     const IDEMPOTENT: &[&str] = &[
         "set_site_php",
@@ -506,6 +506,7 @@ fn annotations_for(name: &str) -> Value {
         "list_available_php",
         "install_php",
         "set_xdebug",
+        "diagnose",
     ];
 
     let open_world = OPEN_WORLD.contains(&name);

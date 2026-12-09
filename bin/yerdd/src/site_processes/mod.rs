@@ -583,7 +583,7 @@ fn not_found(message: String) -> Response {
 
 /// The processes an explicit start targets: one by name, or the whole set.
 /// With `refuse_manual`, a named `manual` process is refused and the whole set
-/// leaves `manual` processes out.
+/// leaves `manual` processes out, refusing too when that leaves nothing.
 fn start_targets(
     set: &SiteProcessSet,
     lang: Language,
@@ -593,12 +593,17 @@ fn start_targets(
 ) -> Result<Vec<SiteProcess>, Response> {
     let refused = |p: &SiteProcess| refuse_manual && p.mode() == ProcessMode::Manual;
     match name {
-        None => Ok(set
-            .processes()
-            .iter()
-            .filter(|p| !refused(p))
-            .cloned()
-            .collect()),
+        None => {
+            let all = set.processes();
+            let targets: Vec<SiteProcess> = all.iter().filter(|p| !refused(p)).cloned().collect();
+            if targets.is_empty() && !all.is_empty() {
+                return Err(Response::Error {
+                    code: ErrorCode::ProcessRefused,
+                    message: tr!(lang, "daemon-processes-all-manual-refused", site = site),
+                });
+            }
+            Ok(targets)
+        }
         Some(n) => match set.get(n) {
             Some(p) if refused(p) => Err(manual_refused(lang, n)),
             Some(p) => Ok(vec![p.clone()]),

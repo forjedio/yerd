@@ -114,9 +114,12 @@ vorige mee om alleen nieuwe logregels te krijgen) totdat `state` de waarde
 `succeeded`, `failed` of `cancelled` heeft. Yerd vertelt de agent dit in de eigen
 beschrijving van de tool, dus de agent regelt het verloop zelf.
 
-`set_xdebug` is de enige uitzondering die in één aanroep antwoordt: Xdebug
+`set_xdebug` antwoordt in één aanroep: Xdebug
 aanzetten kan eerst een paar MB downloaden, dus die aanroep mag tot twee minuten
-duren in plaats van de gebruikelijke tien seconden.
+duren in plaats van de gebruikelijke tien seconden. Een service of siteproces
+starten of herstarten antwoordt ook in één aanroep en mag tot tweeënhalve minuut
+duren, omdat de eerste start van een database traag kan zijn; Insights-opvragingen
+krijgen dertig seconden.
 
 Taken worden in het geheugen bijgehouden. Herstart de daemon midden in een taak,
 dan is het id weg: de agent krijgt dat te horen en wordt gevraagd de uitkomst

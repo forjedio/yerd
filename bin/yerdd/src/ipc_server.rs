@@ -265,14 +265,16 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             crate::laravel_app::laravel_go_status(state, &site).await
         }
         Request::ListSiteProcesses => state.site_processes.list().await,
-        Request::StartSiteProcesses {
-            site,
-            name,
-            refuse_manual,
-        } => {
+        Request::StartSiteProcesses { site, name } => {
             state
                 .site_processes
-                .start(state, &site, name.as_deref(), refuse_manual)
+                .start(state, &site, name.as_deref(), false)
+                .await
+        }
+        Request::AgentStartSiteProcesses { site, name } => {
+            state
+                .site_processes
+                .start(state, &site, name.as_deref(), true)
                 .await
         }
         Request::StopSiteProcesses { site, name } => {
@@ -281,14 +283,16 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                 .stop(state, &site, name.as_deref())
                 .await
         }
-        Request::RestartSiteProcess {
-            site,
-            name,
-            refuse_manual,
-        } => {
+        Request::RestartSiteProcess { site, name } => {
             state
                 .site_processes
-                .restart(state, &site, &name, refuse_manual)
+                .restart(state, &site, &name, false)
+                .await
+        }
+        Request::AgentRestartSiteProcess { site, name } => {
+            state
+                .site_processes
+                .restart(state, &site, &name, true)
                 .await
         }
         Request::SiteProcessLogs { site, name, lines } => {
@@ -5704,7 +5708,6 @@ Subject: Captured\r\n\r\nhi\r\n";
                 Request::StartSiteProcesses {
                     site: "ghost".into(),
                     name: None,
-                    refuse_manual: false,
                 },
                 &state,
             )

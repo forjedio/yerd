@@ -119,9 +119,12 @@ Der Agent fragt dann `job_status` mit dieser ID ab (und übergibt dabei den
 `succeeded`, `failed` oder `cancelled` lautet. Yerd teilt das dem Agenten in der
 eigenen Beschreibung des Werkzeugs mit, sodass er den Ablauf selbst handhabt.
 
-`set_xdebug` ist die einzige Ausnahme, die in einem einzigen Aufruf antwortet:
+`set_xdebug` antwortet in einem einzigen Aufruf:
 Das Einschalten von Xdebug lädt eventuell erst ein paar MB herunter, daher darf
 dieser Aufruf bis zu zwei Minuten dauern statt der üblichen zehn Sekunden.
+Auch das Starten oder Neustarten eines Dienstes oder Site-Prozesses antwortet in
+einem Aufruf und darf bis zu zweieinhalb Minuten dauern, weil der erste Start
+einer Datenbank langsam sein kann; Insights-Abfragen haben dreißig Sekunden.
 
 Jobs werden im Speicher gehalten. Startet der Daemon mitten in einem Job neu,
 ist die ID weg: Der Agent erfährt das und wird gebeten, das Ergebnis direkt zu

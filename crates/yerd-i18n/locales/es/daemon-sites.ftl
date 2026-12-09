@@ -153,6 +153,7 @@ daemon-processes-still-starting = sigue iniciándose tras { $seconds } s ({ $run
 daemon-processes-still-stopping = sitio { $site }: sigue deteniéndose tras { $seconds } s: { $names }
 daemon-processes-runs-once = { $name } se ejecuta una sola vez, así que no hay nada que reiniciar
 daemon-processes-manual-refused = { $process } es un proceso manual, así que los agentes de IA no pueden iniciarlo ni reiniciarlo. Inícialo tú desde Yerd o con `yerd processes start`
+daemon-processes-all-manual-refused = Todos los procesos de { $site } son manuales, así que los agentes de IA no pueden iniciar ninguno. Inícialos tú desde Yerd o con `yerd processes start`
 daemon-processes-busy = los procesos de { $site } se están iniciando o deteniendo; reinicia { $name } cuando estén en ejecución
 daemon-processes-name-still-starting = { $name } sigue iniciándose tras { $seconds } s; consulta yerd processes list
 daemon-processes-config-invalid = la validación de la configuración falló: { $error }

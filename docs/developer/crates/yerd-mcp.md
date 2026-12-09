@@ -117,9 +117,12 @@ that drops a database, uninstalls software, unlinks a site, or clears captured
 data. Services and site processes can be started and restarted but not stopped:
 starting only runs what Yerd would run on its own, and a restart is recoverable.
 `manual` site processes are refused: they are arbitrary user commands, such as a
-deploy, and so a possible egress path. The mapping sets `refuse_manual` on
-`StartSiteProcesses` and `RestartSiteProcess`, and the daemon enforces it,
-because `yerd-mcp` can't see a process's mode.
+deploy, and so a possible egress path. The tools map to the agent-only
+`AgentStartSiteProcesses` and `AgentRestartSiteProcess` requests, and the
+daemon enforces the rule, because `yerd-mcp` can't see a process's mode. They
+are separate variants rather than a flag so the rule fails closed: a daemon
+older than these requests rejects an unknown request type, where it would
+silently ignore an unknown field and start the process.
 
 **Annotations.** Every tool carries MCP `annotations` so a client can
 auto-approve reads and prompt for changes. The spec defaults `destructiveHint`
@@ -128,8 +131,10 @@ tool not listed there is reported as changing existing state, which is the
 cautious default. `destructiveHint` uses the spec's meaning of "not purely
 additive", so setters and removals are marked destructive even though nothing
 on the excluded list is reachable. `openWorldHint` is `true` only for the tools
-that may download (`create_site`, `install_php`, `list_available_php`, and
-`set_xdebug`, which fetches Xdebug when enabling it on a version without it).
+that may reach off the machine: `create_site`, `install_php` and
+`list_available_php` download, `set_xdebug` fetches Xdebug when enabling it on a
+version without it, and `diagnose` checks that the configured outbound proxy is
+reachable.
 
 `read_logs` is the one tool that chooses between requests: its `source`
 argument picks `ServiceLogs`, `SiteProcessLogs`, or `PhpLogs`. Each call still

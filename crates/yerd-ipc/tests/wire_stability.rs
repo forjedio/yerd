@@ -5260,7 +5260,6 @@ fn request_start_stop_site_processes_byte_shape() {
         &Request::StartSiteProcesses {
             site: "app".into(),
             name: None,
-            refuse_manual: false,
         },
         r#"{"type":"start_site_processes","site":"app"}"#,
     );
@@ -5268,17 +5267,8 @@ fn request_start_stop_site_processes_byte_shape() {
         &Request::StartSiteProcesses {
             site: "app".into(),
             name: Some("vite".into()),
-            refuse_manual: false,
         },
         r#"{"type":"start_site_processes","site":"app","name":"vite"}"#,
-    );
-    assert_request_shape(
-        &Request::StartSiteProcesses {
-            site: "app".into(),
-            name: None,
-            refuse_manual: true,
-        },
-        r#"{"type":"start_site_processes","site":"app","refuse_manual":true}"#,
     );
     assert_request_shape(
         &Request::StopSiteProcesses {
@@ -5302,17 +5292,33 @@ fn request_restart_site_process_byte_shape() {
         &Request::RestartSiteProcess {
             site: "app".into(),
             name: "horizon".into(),
-            refuse_manual: false,
         },
         r#"{"type":"restart_site_process","site":"app","name":"horizon"}"#,
     );
+}
+
+#[test]
+fn request_agent_site_process_byte_shapes() {
     assert_request_shape(
-        &Request::RestartSiteProcess {
+        &Request::AgentStartSiteProcesses {
+            site: "app".into(),
+            name: None,
+        },
+        r#"{"type":"agent_start_site_processes","site":"app"}"#,
+    );
+    assert_request_shape(
+        &Request::AgentStartSiteProcesses {
+            site: "app".into(),
+            name: Some("vite".into()),
+        },
+        r#"{"type":"agent_start_site_processes","site":"app","name":"vite"}"#,
+    );
+    assert_request_shape(
+        &Request::AgentRestartSiteProcess {
             site: "app".into(),
             name: "horizon".into(),
-            refuse_manual: true,
         },
-        r#"{"type":"restart_site_process","site":"app","name":"horizon","refuse_manual":true}"#,
+        r#"{"type":"agent_restart_site_process","site":"app","name":"horizon"}"#,
     );
 }
 

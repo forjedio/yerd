@@ -55,14 +55,22 @@ const XDEBUG_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(120);
 /// trips for a wedged daemon.
 const START_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(150);
 
+/// Ceiling for Insights reads. Listing a 24h range scans the site's store on
+/// disk, which can outlast [`TOOL_EXCHANGE_TIMEOUT`] on a busy site without the
+/// daemon being stuck.
+const INSIGHTS_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// The exchange ceiling for a tool's daemon request.
 fn tool_timeout(request: &Request) -> Duration {
     match request {
         Request::SetXdebug { .. } => XDEBUG_EXCHANGE_TIMEOUT,
         Request::StartService { .. }
         | Request::RestartService { .. }
-        | Request::StartSiteProcesses { .. }
-        | Request::RestartSiteProcess { .. } => START_EXCHANGE_TIMEOUT,
+        | Request::AgentStartSiteProcesses { .. }
+        | Request::AgentRestartSiteProcess { .. } => START_EXCHANGE_TIMEOUT,
+        Request::ListInsightsRequests { .. } | Request::GetInsightsRequest { .. } => {
+            INSIGHTS_EXCHANGE_TIMEOUT
+        }
         _ => TOOL_EXCHANGE_TIMEOUT,
     }
 }
@@ -141,7 +149,7 @@ const TIMED_OUT: &str = "The Yerd daemon accepted the connection but did not res
 
 const NOT_RUNNING: &str = "The Yerd daemon is not running. Ask the user to start Yerd (open the Yerd app, or run `yerdd`), then retry.";
 
-const CLOSED: &str = "The Yerd daemon closed the connection without answering: it may have crashed, or the response may have exceeded Yerd's 16 MiB IPC limit. If this was list_dumps, retry with a recent since_id to fetch a smaller page.";
+const CLOSED: &str = "The Yerd daemon closed the connection without answering: it may have crashed, it may be older than this yerd and not know the request (ask the user to restart Yerd after an update), or the response may have exceeded Yerd's 16 MiB IPC limit. Retry asking for less: list_dumps with a recent since_id, insights_requests with a smaller limit or range, read_logs with fewer lines.";
 
 /// Map a transport failure to the text an agent gets back.
 ///
@@ -779,7 +787,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn start_and_restart_get_the_longer_start_deadline() {
+    async fn slow_tools_get_their_longer_deadlines() {
         let fake = FakeDaemon::default();
         let tool = |id: u64, name: &str, arguments: Value| {
             json!({
@@ -800,7 +808,13 @@ mod tests {
                     "restart_site_process",
                     json!({ "site": "app", "name": "queue" }),
                 ),
-                call(6, "list_sites"),
+                tool(6, "insights_requests", json!({ "site": "app" })),
+                tool(
+                    7,
+                    "get_insights_request",
+                    json!({ "site": "app", "request_id": "0".repeat(32), "ts_ms": 1 }),
+                ),
+                call(8, "list_sites"),
             ],
             &fake,
         )
@@ -814,6 +828,8 @@ mod tests {
                 START_EXCHANGE_TIMEOUT,
                 START_EXCHANGE_TIMEOUT,
                 START_EXCHANGE_TIMEOUT,
+                INSIGHTS_EXCHANGE_TIMEOUT,
+                INSIGHTS_EXCHANGE_TIMEOUT,
                 TOOL_EXCHANGE_TIMEOUT,
             ]
         );
@@ -957,9 +973,8 @@ mod tests {
     fn the_closed_text_covers_both_causes_a_client_cannot_distinguish() {
         assert!(CLOSED.contains("crashed"));
         assert!(CLOSED.contains("16 MiB"), "names the frame limit");
-        assert!(
-            CLOSED.contains("since_id"),
-            "tells list_dumps how to recover"
-        );
+        for hint in ["since_id", "insights_requests", "read_logs"] {
+            assert!(CLOSED.contains(hint), "recovery advice names {hint}");
+        }
     }
 }

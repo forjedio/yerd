@@ -111,9 +111,12 @@ líneas de registro nuevas) hasta que `state` indica `succeeded`, `failed` o `ca
 se lo explica al agente en la propia descripción de la herramienta, así que gestiona el flujo
 por sí mismo.
 
-`set_xdebug` es la única excepción que responde en una sola llamada: activar Xdebug
+`set_xdebug` responde en una sola llamada: activar Xdebug
 puede requerir antes descargar unos pocos MB, así que esa llamada tiene hasta dos minutos
-en lugar de los diez segundos habituales.
+en lugar de los diez segundos habituales. Iniciar o reiniciar un servicio o un
+proceso de sitio también responde en una sola llamada y puede tardar hasta dos
+minutos y medio, porque el primer arranque de una base de datos puede ser lento;
+las lecturas de Insights tienen treinta segundos.
 
 Los jobs se guardan en memoria. Si el demonio se reinicia a mitad de un job, el id desaparece: al
 agente se le informa de ello y se le pide que compruebe el resultado directamente (con

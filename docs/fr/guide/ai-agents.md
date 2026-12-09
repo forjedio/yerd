@@ -111,9 +111,12 @@ les nouvelles lignes de journal) jusqu'à ce que `state` indique `succeeded`, `f
 l'indique à l'agent dans la description même de l'outil, si bien qu'il gère ce déroulement
 lui-même.
 
-`set_xdebug` est la seule exception qui répond en un seul appel : activer Xdebug
+`set_xdebug` répond en un seul appel : activer Xdebug
 peut d'abord nécessiter de télécharger quelques Mo, c'est pourquoi cet appel peut durer jusqu'à deux minutes
-au lieu des dix secondes habituelles.
+au lieu des dix secondes habituelles. Démarrer ou redémarrer un service ou un
+processus de site répond aussi en un seul appel et peut prendre jusqu'à deux
+minutes et demie, car le premier démarrage d'une base de données peut être lent ;
+les lectures Insights disposent de trente secondes.
 
 Les tâches sont gardées en mémoire. Si le démon redémarre en cours de tâche, l'identifiant disparaît :
 l'agent en est informé et invité à vérifier le résultat directement (avec

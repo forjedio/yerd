@@ -991,10 +991,9 @@ fn service_and_process_tools_map_to_their_requests() {
     );
     assert_eq!(
         built("start_site_processes", json!({ "site": "app" })),
-        Request::StartSiteProcesses {
+        Request::AgentStartSiteProcesses {
             site: "app".into(),
             name: None,
-            refuse_manual: true,
         }
     );
     assert_eq!(
@@ -1002,10 +1001,9 @@ fn service_and_process_tools_map_to_their_requests() {
             "start_site_processes",
             json!({ "site": "app", "name": "vite" })
         ),
-        Request::StartSiteProcesses {
+        Request::AgentStartSiteProcesses {
             site: "app".into(),
             name: Some("vite".into()),
-            refuse_manual: true,
         }
     );
     assert_eq!(
@@ -1013,10 +1011,9 @@ fn service_and_process_tools_map_to_their_requests() {
             "restart_site_process",
             json!({ "site": "app", "name": "queue" })
         ),
-        Request::RestartSiteProcess {
+        Request::AgentRestartSiteProcess {
             site: "app".into(),
             name: "queue".into(),
-            refuse_manual: true,
         }
     );
 }
@@ -1081,7 +1078,7 @@ fn read_logs_rejects_incomplete_or_oversized_calls() {
 
 #[test]
 fn insights_requests_rejects_an_out_of_range_limit() {
-    for limit in [0, 501] {
+    for limit in [0, 101] {
         let message = invalid_params_message(
             "insights_requests",
             json!({ "site": "app", "limit": limit }),
@@ -1162,13 +1159,13 @@ fn annotations_classify_every_tool() {
         "install_php",
         "create_database",
         "start_service",
-        "start_site_processes",
     ];
     let open_world = [
         "create_site",
         "list_available_php",
         "install_php",
         "set_xdebug",
+        "diagnose",
     ];
     let idempotent = [
         "set_site_php",

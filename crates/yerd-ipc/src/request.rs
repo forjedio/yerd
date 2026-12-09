@@ -1174,12 +1174,6 @@ pub enum Request {
         /// The process to start; `None` for the whole site.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
-        /// Refuse `manual` processes: a named one is rejected with
-        /// [`crate::ErrorCode::ProcessRefused`], and with `None` only the
-        /// `on_request` and `always` processes start. Set by `yerd mcp`, since a
-        /// `manual` process is an arbitrary user command an agent must not run.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        refuse_manual: bool,
     },
     /// Stop a site's processes: one by name, or with `None` every running
     /// process on the site. Replies [`crate::Response::Ok`].
@@ -1199,10 +1193,28 @@ pub enum Request {
         site: String,
         /// Process name.
         name: String,
-        /// Reject a `manual` process with [`crate::ErrorCode::ProcessRefused`],
-        /// as for [`Request::StartSiteProcesses`].
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        refuse_manual: bool,
+    },
+    /// [`Request::StartSiteProcesses`] for an AI agent (`yerd mcp`): a named
+    /// `manual` process is refused with [`crate::ErrorCode::ProcessRefused`],
+    /// and with `None` only the `on_request` and `always` processes start. A
+    /// `manual` process is an arbitrary user command an agent must not run. A
+    /// separate variant rather than a flag, so a daemon that predates it
+    /// rejects the request instead of ignoring the restriction.
+    AgentStartSiteProcesses {
+        /// Site name.
+        site: String,
+        /// The process to start; `None` for the site's non-`manual` processes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// [`Request::RestartSiteProcess`] for an AI agent (`yerd mcp`): a `manual`
+    /// process is refused with [`crate::ErrorCode::ProcessRefused`], for the
+    /// same reason as [`Request::AgentStartSiteProcesses`].
+    AgentRestartSiteProcess {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
     },
     /// Read the tail of one process's log. Replies
     /// [`crate::Response::SiteProcessLogs`].
@@ -1527,6 +1539,8 @@ mod variant_name_pinning {
             Request::StartSiteProcesses { .. } => {}
             Request::StopSiteProcesses { .. } => {}
             Request::RestartSiteProcess { .. } => {}
+            Request::AgentStartSiteProcesses { .. } => {}
+            Request::AgentRestartSiteProcess { .. } => {}
             Request::SiteProcessLogs { .. } => {}
             Request::AddSiteProcess { .. } => {}
             Request::UpdateSiteProcess { .. } => {}
@@ -1992,7 +2006,6 @@ mod variant_name_pinning {
         pin(Request::StartSiteProcesses {
             site: "app".into(),
             name: None,
-            refuse_manual: true,
         });
         pin(Request::StopSiteProcesses {
             site: "app".into(),
@@ -2001,7 +2014,14 @@ mod variant_name_pinning {
         pin(Request::RestartSiteProcess {
             site: "app".into(),
             name: "horizon".into(),
-            refuse_manual: true,
+        });
+        pin(Request::AgentStartSiteProcesses {
+            site: "app".into(),
+            name: None,
+        });
+        pin(Request::AgentRestartSiteProcess {
+            site: "app".into(),
+            name: "horizon".into(),
         });
         pin(Request::SiteProcessLogs {
             site: "app".into(),

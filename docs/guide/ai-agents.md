@@ -111,9 +111,12 @@ new log lines — until `state` reads `succeeded`, `failed`, or `cancelled`. Yer
 tells the agent this in the tool's own description, so it handles the flow
 itself.
 
-`set_xdebug` is the one exception that answers in a single call: turning Xdebug
+`set_xdebug` answers in a single call: turning Xdebug
 on may first download a few MB, so that call is allowed up to two minutes
-instead of the usual ten seconds.
+instead of the usual ten seconds. Starting or restarting a service or site
+process also answers in one call and may take up to two and a half minutes,
+since a database's first start can be slow, and Insights reads get thirty
+seconds.
 
 Jobs are held in memory. If the daemon restarts mid-job, the id is gone: the
 agent is told as much and asked to verify the outcome directly (with

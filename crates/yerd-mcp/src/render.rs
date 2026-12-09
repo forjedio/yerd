@@ -7,11 +7,12 @@
 //! "unexpected response variant" check is needed here - a mismatch would be
 //! visible in the rendered text.
 //!
-//! Two answers are reshaped rather than passed through. [`yerd_ipc::Response::Status`]
+//! Three answers are reshaped rather than passed through. [`yerd_ipc::Response::Status`]
 //! is trimmed, because the full report carries process/host detail an agent has
 //! no use for and pays tokens for. [`yerd_ipc::Response::JobStarted`] gains the
 //! polling hint, because a bare job id tells an agent nothing about what to do
-//! next.
+//! next. [`yerd_ipc::Response::InsightsRequest`] has its timeline cut to a size an
+//! MCP client accepts in one result (see [`trim_insights_request`]).
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -27,6 +28,9 @@ pub(crate) fn render(tool: &str, response: &Response) -> Value {
                      cancelled.",
         }))),
         Response::Status { report } => text_result(&encode(&trim_status(report))),
+        Response::InsightsRequest { .. } => {
+            text_result(&encode(&trim_insights_request(to_value(response))))
+        }
         other => text_result(&encode(&to_value(other))),
     }
 }
@@ -121,6 +125,56 @@ fn trim_status(report: &StatusReport) -> Value {
         "dns_unbound": report.dns_unbound,
         "shadows": to_value(&report.shadows),
     })
+}
+
+/// Rendered size budget for one Insights drill-in, about 16k tokens. The daemon
+/// caps a stored request at 1 MiB, far more than an MCP client accepts in one
+/// result.
+const INSIGHTS_DETAIL_BUDGET: usize = 64 * 1024;
+
+/// Room kept back for the `truncated`, `events_omitted` and `hint` fields added
+/// after the cut.
+const INSIGHTS_TRIM_NOTE_BYTES: usize = 512;
+
+/// Keep the drill-in's events, in time order, that fit [`INSIGHTS_DETAIL_BUDGET`],
+/// skipping any too large for what is left so one big dump doesn't hide the
+/// queries after it, then report how many were left out. The summary and `issues` are kept
+/// whole: issues are detected over every event, so an N+1 or slow query is
+/// still named even when its repeats fall past the cut.
+fn trim_insights_request(mut value: Value) -> Value {
+    let events = match value.pointer_mut("/request/events") {
+        Some(Value::Array(events)) => std::mem::take(events),
+        _ => return value,
+    };
+    let total = events.len();
+    let mut budget = INSIGHTS_DETAIL_BUDGET
+        .saturating_sub(INSIGHTS_TRIM_NOTE_BYTES)
+        .saturating_sub(encode(&value).len());
+    let mut kept = Vec::new();
+    for event in events {
+        let size = encode(&event).len().saturating_add(1);
+        if size > budget {
+            continue;
+        }
+        budget = budget.saturating_sub(size);
+        kept.push(event);
+    }
+    let omitted = total.saturating_sub(kept.len());
+    if let Some(request) = value.pointer_mut("/request").and_then(Value::as_object_mut) {
+        request.insert("events".into(), Value::Array(kept));
+        if omitted > 0 {
+            request.insert("truncated".into(), Value::Bool(true));
+            request.insert("events_omitted".into(), json!(omitted));
+            request.insert(
+                "hint".into(),
+                json!(
+                    "The event timeline was cut to fit one tool result; events_omitted \
+                       events are not shown. issues covers the whole request."
+                ),
+            );
+        }
+    }
+    value
 }
 
 fn port_status(port: yerd_ipc::PortStatus) -> Value {

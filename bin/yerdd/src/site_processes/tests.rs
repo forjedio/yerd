@@ -2634,3 +2634,19 @@ async fn refuse_manual_rejects_restarting_a_manual_process() {
         Response::Ok
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn refuse_manual_start_of_an_all_manual_site_is_refused() {
+    let h = harness(vec![process(
+        "queue",
+        "queue",
+        ProcessKind::Daemon,
+        ProcessMode::Manual,
+    )])
+    .await;
+    let Response::Error { code, .. } = h.reg.start(&h.state, "app", None, true).await else {
+        panic!("an all-manual site reported a start it did not make");
+    };
+    assert_eq!(code, ErrorCode::ProcessRefused);
+    assert_eq!(h.spawner.spawned("queue"), 0);
+}

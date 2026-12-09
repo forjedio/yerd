@@ -153,6 +153,7 @@ daemon-processes-still-starting = nog steeds bezig met starten na { $seconds } s
 daemon-processes-still-stopping = site { $site }: nog steeds bezig met stoppen na { $seconds } s: { $names }
 daemon-processes-runs-once = { $name } draait eenmalig, dus er valt niets te herstarten
 daemon-processes-manual-refused = { $process } is een handmatig proces, dus AI-agents kunnen het niet starten of herstarten. Start het zelf vanuit Yerd of met `yerd processes start`
+daemon-processes-all-manual-refused = Alle processen van { $site } zijn handmatige processen, dus AI-agents kunnen er geen starten. Start ze zelf vanuit Yerd of met `yerd processes start`
 daemon-processes-busy = de processen van { $site } worden gestart of gestopt; herstart { $name } zodra ze draaien
 daemon-processes-name-still-starting = { $name } is na { $seconds } s nog steeds bezig met starten; controleer yerd processes list
 daemon-processes-config-invalid = configuratie valideren is mislukt: { $error }
