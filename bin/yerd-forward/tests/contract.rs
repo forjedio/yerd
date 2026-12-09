@@ -38,9 +38,9 @@ fn composed_plist_argv_parses() {
             443,
             8443,
         );
-        let args_start = plist.find("<array>").unwrap();
-        let args_end = plist.find("</array>").unwrap();
-        let argv: Vec<OsString> = plist[args_start..args_end]
+        let (_, tail) = plist.split_once("<key>ProgramArguments</key>").unwrap();
+        let (program_arguments, _) = tail.split_once("</array>").unwrap();
+        let argv: Vec<OsString> = program_arguments
             .split("<string>")
             .skip(2)
             .filter_map(|c| c.split_once("</string>").map(|(v, _)| OsString::from(v)))
