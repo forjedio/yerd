@@ -29,6 +29,17 @@ should do; the caller does it. The stdio loop and the daemon exchange live in
   `Request` in `yerd-ipc` and a daemon handler — not logic here.
 - Expose a destructive tool (drop/uninstall/unlink/unpark/clear/delete/stop).
   That exclusion is the feature's safety story, and `tests/tools.rs` pins it.
+  Start and restart of services and site processes are allowed: they only run
+  what Yerd would run on its own, and a restart is recoverable.
+- Start or restart a `manual` site process. Those are arbitrary user commands
+  (a deploy, a data sync), so they can be an egress path. The process tools
+  map to the agent-only `AgentStartSiteProcesses`/`AgentRestartSiteProcess`
+  requests, and the daemon enforces the rule: a named `manual` process is
+  refused with `ProcessRefused`, and an unnamed start skips them. Keep these
+  as separate variants rather than a flag on the user requests: a daemon
+  that predates them rejects an unknown variant, but would silently drop an
+  unknown field and run the process. Don't filter on the MCP side instead,
+  since `yerd-mcp` can't see a process's mode.
 - Add an **egress** path — anything that can send a developer's data off the
   machine. Tunnels are excluded for this reason, and proxy upstreams are
   loopback-only (`req_local_url`) even though the CLI allows any host. An agent

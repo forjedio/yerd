@@ -1202,7 +1202,7 @@ async fn nothing_starts_once_shutting_down() {
     assert!(matches!(h.local().await, Admission::WarmingUp { .. }));
     assert_eq!(h.spawner.spawned("vite"), 1);
     assert_eq!(
-        h.reg.start(&h.state, "app", None).await,
+        h.reg.start(&h.state, "app", None, false).await,
         start_failed("Yerd is shutting down")
     );
 }
@@ -1345,7 +1345,7 @@ async fn a_manually_stopped_always_process_stays_stopped_across_unrelated_change
     assert_eq!(h.spawner.spawned("horizon"), 1);
 
     assert_eq!(
-        h.reg.start(&h.state, "app", Some("horizon")).await,
+        h.reg.start(&h.state, "app", Some("horizon"), false).await,
         Response::Ok
     );
     assert_eq!(h.spawner.live_of("horizon"), 1);
@@ -1356,7 +1356,7 @@ async fn reconcile_never_waits_out_a_stop_grace() {
     let h = harness(vec![always("horizon", "horizon")]).await;
     h.spawner.behave("horizon", Behaviour::Stubborn);
     h.reg.stop(&h.state, "app", Some("horizon")).await;
-    h.reg.start(&h.state, "app", Some("horizon")).await;
+    h.reg.start(&h.state, "app", Some("horizon"), false).await;
     until("horizon", || h.spawner.live_of("horizon") == 1).await;
     let pid = *h.spawner.pids("horizon").last().unwrap();
     let started = tokio::time::Instant::now();
@@ -1650,7 +1650,10 @@ async fn list_start_stop_and_logs() {
     assert_eq!(sites[0].processes[0].state, ProcessRunState::Stopped);
     assert_eq!(sites[0].processes[0].stop_grace_secs, 10);
 
-    assert_eq!(h.reg.start(&h.state, "app", None).await, Response::Ok);
+    assert_eq!(
+        h.reg.start(&h.state, "app", None, false).await,
+        Response::Ok
+    );
     let Response::SiteProcesses { sites } = h.reg.list().await else {
         panic!("expected SiteProcesses");
     };
@@ -1699,7 +1702,7 @@ async fn a_failed_start_reports_the_message_and_tail() {
     );
     let reg = Arc::clone(&h.reg);
     let state = Arc::clone(&h.state);
-    let start = tokio::spawn(async move { reg.start(&state, "app", None).await });
+    let start = tokio::spawn(async move { reg.start(&state, "app", None, false).await });
     until("spawn", || h.spawner.spawned("deps") == 1).await;
     std::fs::write(h.log("deps"), "missing php extension\n").unwrap();
     let Response::Error { code, message } = start.await.unwrap() else {
@@ -1791,7 +1794,10 @@ async fn an_explicit_start_is_not_stopped_by_the_next_sweep() {
     })
     .await;
     tokio::time::sleep(Duration::from_secs(120)).await;
-    assert_eq!(h.reg.start(&h.state, "app", None).await, Response::Ok);
+    assert_eq!(
+        h.reg.start(&h.state, "app", None, false).await,
+        Response::Ok
+    );
     h.reg.sweep().await;
     assert_eq!(h.phase().await, SitePhase::Ready);
     assert_eq!(h.spawner.live(), 1);
@@ -1816,7 +1822,10 @@ async fn an_explicit_start_bypasses_the_failure_cooldown() {
         },
     );
     assert!(matches!(h.local().await, Admission::Failed { .. }));
-    assert_eq!(h.reg.start(&h.state, "app", None).await, Response::Ok);
+    assert_eq!(
+        h.reg.start(&h.state, "app", None, false).await,
+        Response::Ok
+    );
     assert_eq!(h.spawner.spawned("deps"), 2);
     assert_eq!(h.phase().await, SitePhase::Ready);
 }
@@ -1851,7 +1860,7 @@ async fn a_start_still_running_after_the_limit_says_so_and_finishes_later() {
             code: 0,
         },
     );
-    let Response::Error { code, message } = h.reg.start(&h.state, "app", None).await else {
+    let Response::Error { code, message } = h.reg.start(&h.state, "app", None, false).await else {
         panic!("expected an error");
     };
     assert_eq!(code, ErrorCode::ProcessStartFailed);
@@ -1959,7 +1968,7 @@ async fn restarting_an_on_request_daemon_replaces_only_that_process() {
     let old = h.spawner.pids("horizon");
     assert_eq!(old.len(), 1);
     assert_eq!(
-        h.reg.restart(&h.state, "app", "horizon").await,
+        h.reg.restart(&h.state, "app", "horizon", false).await,
         Response::Ok
     );
     let pids = h.spawner.pids("horizon");
@@ -1974,7 +1983,10 @@ async fn restarting_an_on_request_daemon_replaces_only_that_process() {
 async fn restarting_an_always_process_starts_a_new_one() {
     let h = harness(vec![always("worker", "worker")]).await;
     until("worker", || h.spawner.live_of("worker") == 1).await;
-    assert_eq!(h.reg.restart(&h.state, "app", "worker").await, Response::Ok);
+    assert_eq!(
+        h.reg.restart(&h.state, "app", "worker", false).await,
+        Response::Ok
+    );
     assert_eq!(h.spawner.pids("worker").len(), 2);
     assert_eq!(h.spawner.live_of("worker"), 1);
 }
@@ -1983,7 +1995,10 @@ async fn restarting_an_always_process_starts_a_new_one() {
 async fn restarting_a_stopped_process_starts_it() {
     let h = harness(vec![daemon("vite", "vite")]).await;
     assert_eq!(h.phase().await, SitePhase::Cold);
-    assert_eq!(h.reg.restart(&h.state, "app", "vite").await, Response::Ok);
+    assert_eq!(
+        h.reg.restart(&h.state, "app", "vite", false).await,
+        Response::Ok
+    );
     assert_eq!(h.phase().await, SitePhase::Ready);
     assert_eq!(h.spawner.live_of("vite"), 1);
 }
@@ -1996,13 +2011,13 @@ async fn restart_rejects_run_processes_and_unknown_names() {
         ("nope", ErrorCode::NotFound),
     ];
     for (name, want) in cases {
-        match h.reg.restart(&h.state, "app", name).await {
+        match h.reg.restart(&h.state, "app", name, false).await {
             Response::Error { code, .. } => assert_eq!(code, want, "{name}"),
             other => panic!("{name}: {other:?}"),
         }
     }
     assert!(matches!(
-        h.reg.restart(&h.state, "ghost", "vite").await,
+        h.reg.restart(&h.state, "ghost", "vite", false).await,
         Response::Error {
             code: ErrorCode::NotFound,
             ..
@@ -2022,7 +2037,7 @@ async fn a_restarted_on_request_process_that_fails_fails_the_site() {
         },
     );
     assert!(matches!(
-        h.reg.restart(&h.state, "app", "vite").await,
+        h.reg.restart(&h.state, "app", "vite", false).await,
         Response::Error {
             code: ErrorCode::ProcessStartFailed,
             ..
@@ -2086,7 +2101,7 @@ async fn a_start_racing_a_site_removal_registers_nothing() {
     h.state.network.invalidate();
     let reg = Arc::clone(&h.reg);
     let state = Arc::clone(&h.state);
-    let start = tokio::spawn(async move { reg.start(&state, "app", Some("queue")).await });
+    let start = tokio::spawn(async move { reg.start(&state, "app", Some("queue"), false).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(!start.is_finished());
     h.reg.retire_runtime(&rt);
@@ -2392,7 +2407,8 @@ async fn a_renamed_process_stopped_and_started_again_still_waits_for_the_old_nam
     );
     let reg = Arc::clone(&h.reg);
     let state = Arc::clone(&h.state);
-    let start = tokio::spawn(async move { reg.start(&state, "app", Some("websockets")).await });
+    let start =
+        tokio::spawn(async move { reg.start(&state, "app", Some("websockets"), false).await });
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert_eq!(h.spawner.spawned("b"), 0);
 
@@ -2562,4 +2578,75 @@ async fn gate_log_is_none_without_on_request_processes() {
     )])
     .await;
     assert_eq!(h.reg.gate_log(&h.state, "app").await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn refuse_manual_rejects_a_named_manual_process() {
+    let h = harness(vec![process(
+        "deploy",
+        "deploy",
+        ProcessKind::Run,
+        ProcessMode::Manual,
+    )])
+    .await;
+    let Response::Error { code, message } =
+        h.reg.start(&h.state, "app", Some("deploy"), true).await
+    else {
+        panic!("a manual process was started for a refuse_manual caller");
+    };
+    assert_eq!(code, ErrorCode::ProcessRefused);
+    assert!(message.contains("deploy"), "{message}");
+    assert_eq!(h.spawner.spawned("deploy"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn refuse_manual_start_of_the_whole_site_skips_manual_processes() {
+    let h = harness(vec![
+        daemon("vite", "vite"),
+        process("queue", "queue", ProcessKind::Daemon, ProcessMode::Manual),
+    ])
+    .await;
+    assert_eq!(h.reg.start(&h.state, "app", None, true).await, Response::Ok);
+    assert_eq!(h.spawner.live_of("vite"), 1);
+    assert_eq!(h.spawner.spawned("queue"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn refuse_manual_rejects_restarting_a_manual_process() {
+    let h = harness(vec![
+        always("horizon", "horizon"),
+        process("queue", "queue", ProcessKind::Daemon, ProcessMode::Manual),
+    ])
+    .await;
+    assert_eq!(
+        h.reg.start(&h.state, "app", None, false).await,
+        Response::Ok
+    );
+    until("queue", || h.spawner.live_of("queue") == 1).await;
+
+    let Response::Error { code, .. } = h.reg.restart(&h.state, "app", "queue", true).await else {
+        panic!("a manual process was restarted for a refuse_manual caller");
+    };
+    assert_eq!(code, ErrorCode::ProcessRefused);
+    assert_eq!(h.spawner.spawned("queue"), 1);
+    assert_eq!(
+        h.reg.restart(&h.state, "app", "horizon", true).await,
+        Response::Ok
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn refuse_manual_start_of_an_all_manual_site_is_refused() {
+    let h = harness(vec![process(
+        "queue",
+        "queue",
+        ProcessKind::Daemon,
+        ProcessMode::Manual,
+    )])
+    .await;
+    let Response::Error { code, .. } = h.reg.start(&h.state, "app", None, true).await else {
+        panic!("an all-manual site reported a start it did not make");
+    };
+    assert_eq!(code, ErrorCode::ProcessRefused);
+    assert_eq!(h.spawner.spawned("queue"), 0);
 }

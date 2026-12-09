@@ -581,6 +581,50 @@ fn not_found(message: String) -> Response {
     }
 }
 
+/// The processes an explicit start targets: one by name, or the whole set.
+/// With `refuse_manual`, a named `manual` process is refused and the whole set
+/// leaves `manual` processes out, refusing too when that leaves nothing.
+fn start_targets(
+    set: &SiteProcessSet,
+    lang: Language,
+    site: &str,
+    name: Option<&str>,
+    refuse_manual: bool,
+) -> Result<Vec<SiteProcess>, Response> {
+    let refused = |p: &SiteProcess| refuse_manual && p.mode() == ProcessMode::Manual;
+    match name {
+        None => {
+            let all = set.processes();
+            let targets: Vec<SiteProcess> = all.iter().filter(|p| !refused(p)).cloned().collect();
+            if targets.is_empty() && !all.is_empty() {
+                return Err(Response::Error {
+                    code: ErrorCode::ProcessRefused,
+                    message: tr!(lang, "daemon-processes-all-manual-refused", site = site),
+                });
+            }
+            Ok(targets)
+        }
+        Some(n) => match set.get(n) {
+            Some(p) if refused(p) => Err(manual_refused(lang, n)),
+            Some(p) => Ok(vec![p.clone()]),
+            None => Err(not_found(tr!(
+                lang,
+                "daemon-mutate-no-process",
+                name = site,
+                process = n
+            ))),
+        },
+    }
+}
+
+/// A `manual` process refused to a caller that set `refuse_manual`.
+fn manual_refused(lang: Language, process: &str) -> Response {
+    Response::Error {
+        code: ErrorCode::ProcessRefused,
+        message: tr!(lang, "daemon-processes-manual-refused", process = process),
+    }
+}
+
 /// Resolves once `cancel` is `true` or its sender is gone.
 async fn cancelled(cancel: &mut watch::Receiver<bool>) {
     let _ = cancel.wait_for(|c| *c).await;
@@ -1293,12 +1337,15 @@ where
     /// name, warm the `on_request` set and start every `manual`/`always`
     /// process; a named `on_request` process warms the whole set; a named
     /// `manual`/`always` process starts alone. An explicit start bypasses the
-    /// failure cooldown. Waits up to 120 s for the outcome.
+    /// failure cooldown. Waits up to 120 s for the outcome. With
+    /// `refuse_manual`, a named `manual` process is refused and the unnamed
+    /// start skips `manual` processes.
     pub async fn start(
         self: &Arc<Self>,
         state: &DaemonState,
         site: &str,
         name: Option<&str>,
+        refuse_manual: bool,
     ) -> Response {
         let lang = state.lang();
         let site = site.to_ascii_lowercase();
@@ -1318,20 +1365,11 @@ where
             if core.removed {
                 None
             } else {
-                let targets: Vec<SiteProcess> = match name {
-                    None => core.set.processes().to_vec(),
-                    Some(n) => match core.set.get(n) {
-                        Some(p) => vec![p.clone()],
-                        None => {
-                            return not_found(tr!(
-                                state.lang(),
-                                "daemon-mutate-no-process",
-                                name = site.as_str(),
-                                process = n
-                            ))
-                        }
-                    },
-                };
+                let targets =
+                    match start_targets(&core.set, state.lang(), &site, name, refuse_manual) {
+                        Ok(targets) => targets,
+                        Err(refusal) => return refusal,
+                    };
                 let wake = targets.iter().any(|p| p.mode() == ProcessMode::OnRequest);
                 let phase_rx = wake.then(|| {
                     if matches!(
@@ -1538,12 +1576,14 @@ where
     /// one exiting never does. A process that is not running is started as
     /// [`Self::start`] would. An `on_request` process restarts only while the
     /// site is ready, so a restart never races a warm-up or a stop. Waits up
-    /// to 120 s for the new process to be ready.
+    /// to 120 s for the new process to be ready. With `refuse_manual`, a
+    /// `manual` process is refused.
     pub async fn restart(
         self: &Arc<Self>,
         state: &DaemonState,
         site: &str,
         name: &str,
+        refuse_manual: bool,
     ) -> Response {
         let site = site.to_ascii_lowercase();
         let Some(rt) = self.live_runtime(&site).await else {
@@ -1564,6 +1604,9 @@ where
                     process = name
                 ));
             };
+            if refuse_manual && process.mode() == ProcessMode::Manual {
+                return manual_refused(state.lang(), name);
+            }
             if process.kind() == ProcessKind::Run {
                 return Response::Error {
                     code: ErrorCode::InvalidSetting,
@@ -1588,7 +1631,7 @@ where
             }
         };
         let Some(rx) = rx else {
-            return self.start(state, &site, Some(name)).await;
+            return self.start(state, &site, Some(name), refuse_manual).await;
         };
         let outcome =
             tokio::time::timeout(START_WAIT, await_all_settled(vec![(name.to_owned(), rx)])).await;

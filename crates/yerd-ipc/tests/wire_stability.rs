@@ -1143,6 +1143,7 @@ fn response_error_each_code_byte_shape() {
         (ErrorCode::InvalidSetting, "invalid_setting"),
         (ErrorCode::ProjectFileInvalid, "project_file_invalid"),
         (ErrorCode::ProcessStartFailed, "process_start_failed"),
+        (ErrorCode::ProcessRefused, "process_refused"),
         (ErrorCode::Internal, "internal"),
     ] {
         let r = Response::Error {
@@ -1575,6 +1576,7 @@ fn error_code_each_variant_byte_shape() {
         (ErrorCode::InvalidSetting, r#""invalid_setting""#),
         (ErrorCode::ProjectFileInvalid, r#""project_file_invalid""#),
         (ErrorCode::ProcessStartFailed, r#""process_start_failed""#),
+        (ErrorCode::ProcessRefused, r#""process_refused""#),
         (ErrorCode::Internal, r#""internal""#),
     ];
     for (code, expected) in cases {
@@ -5292,6 +5294,31 @@ fn request_restart_site_process_byte_shape() {
             name: "horizon".into(),
         },
         r#"{"type":"restart_site_process","site":"app","name":"horizon"}"#,
+    );
+}
+
+#[test]
+fn request_agent_site_process_byte_shapes() {
+    assert_request_shape(
+        &Request::AgentStartSiteProcesses {
+            site: "app".into(),
+            name: None,
+        },
+        r#"{"type":"agent_start_site_processes","site":"app"}"#,
+    );
+    assert_request_shape(
+        &Request::AgentStartSiteProcesses {
+            site: "app".into(),
+            name: Some("vite".into()),
+        },
+        r#"{"type":"agent_start_site_processes","site":"app","name":"vite"}"#,
+    );
+    assert_request_shape(
+        &Request::AgentRestartSiteProcess {
+            site: "app".into(),
+            name: "horizon".into(),
+        },
+        r#"{"type":"agent_restart_site_process","site":"app","name":"horizon"}"#,
     );
 }
 

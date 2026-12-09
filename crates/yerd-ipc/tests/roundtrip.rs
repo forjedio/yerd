@@ -594,6 +594,14 @@ fn site_process_variants_roundtrip() {
         site: "app".into(),
         name: "horizon".into(),
     });
+    assert_request_roundtrips(Request::AgentStartSiteProcesses {
+        site: "app".into(),
+        name: Some("vite".into()),
+    });
+    assert_request_roundtrips(Request::AgentRestartSiteProcess {
+        site: "app".into(),
+        name: "horizon".into(),
+    });
     assert_request_roundtrips(Request::UpdateSiteProcess {
         site: "app".into(),
         name: "web".into(),

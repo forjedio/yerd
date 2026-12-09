@@ -70,16 +70,26 @@ conectado, con sus herramientas disponibles.
 | Dominios | `add_domain`, `remove_domain` |
 | Proxies | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (los destinos deben ser locales) |
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (activa o desactiva Xdebug para una versión, con modos opcionales e inicio siempre o por disparador; omite `enabled` para cambiar solo los modos o el inicio y mantener el estado actual; se requiere al menos uno de `enabled`, `modes` o `start`) |
-| Servicios | `list_services`, `list_databases`, `create_database` |
+| Servicios | `list_services`, `list_databases`, `create_database`, `start_service`, `restart_service` |
+| Procesos del sitio | `list_site_processes`, `start_site_processes`, `restart_site_process` |
+| Registros | `read_logs` (el final del registro de un servicio, de un proceso del sitio o del [registro de FPM](../reference/cli/php#fpm-log) de una versión de PHP; hasta 500 líneas) |
 | Correo | `set_mail_enabled`, `list_mails`, `get_mail` |
 | Dumps | `set_dumps_enabled` (activa o desactiva la captura de la extensión de forma global; la grabación por sitio se activa en [Insights](./laravel-dumps)), `dumps_status`, `list_dumps` |
+| Insights | `insights_requests` (peticiones grabadas de un sitio, las más recientes o las más lentas primero), `get_insights_request` (consultas, dumps y logs de una petición) |
 | Estado | `status`, `diagnose`, `job_status` |
 
 ### Qué no pueden hacer los agentes {#what-agents-cannot-do}
 
 **No hay herramientas destructivas**. Un agente puede crear y configurar, pero
 no puede eliminar una base de datos, desinstalar PHP o un servicio, desenlazar o desestacionar un sitio,
-borrar tu correo capturado o tus dumps, ni compartir un sitio públicamente mediante un túnel.
+borrar tu correo capturado, tus dumps o los datos de Insights, ni compartir un sitio públicamente mediante un túnel.
+Puede iniciar y reiniciar servicios y procesos del sitio, pero no detenerlos,
+ni iniciar o reiniciar los procesos `manual` de un sitio: esos solo se ejecutan
+cuando los inicias tú.
+
+Cada herramienta lleva anotaciones MCP (si solo lee y si accede a Internet), así
+que un cliente puede ejecutar las lecturas sin preguntar y seguir preguntando
+antes de un cambio.
 
 **Nada de lo que puede hacer un agente envía tus datos fuera de la máquina.** Los destinos de los proxies
 están restringidos a esta máquina (`localhost`, `127.0.0.0/8`, `::1`), aunque
@@ -101,9 +111,12 @@ líneas de registro nuevas) hasta que `state` indica `succeeded`, `failed` o `ca
 se lo explica al agente en la propia descripción de la herramienta, así que gestiona el flujo
 por sí mismo.
 
-`set_xdebug` es la única excepción que responde en una sola llamada: activar Xdebug
+`set_xdebug` responde en una sola llamada: activar Xdebug
 puede requerir antes descargar unos pocos MB, así que esa llamada tiene hasta dos minutos
-en lugar de los diez segundos habituales.
+en lugar de los diez segundos habituales. Iniciar o reiniciar un servicio o un
+proceso de sitio también responde en una sola llamada y puede tardar hasta dos
+minutos y medio, porque el primer arranque de una base de datos puede ser lento;
+las lecturas de Insights tienen treinta segundos.
 
 Los jobs se guardan en memoria. Si el demonio se reinicia a mitad de un job, el id desaparece: al
 agente se le informa de ello y se le pide que compruebe el resultado directamente (con

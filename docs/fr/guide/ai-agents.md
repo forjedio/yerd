@@ -70,16 +70,26 @@ connecté, avec ses outils disponibles.
 | Domaines | `add_domain`, `remove_domain` |
 | Proxys | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (les cibles doivent être locales) |
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (active ou désactive Xdebug pour une version, avec des modes et un démarrage always/trigger facultatifs ; omettez `enabled` pour ne changer que les modes ou le démarrage et conserver l'état actuel ; au moins l'un de `enabled`, `modes` ou `start` est requis) |
-| Services | `list_services`, `list_databases`, `create_database` |
+| Services | `list_services`, `list_databases`, `create_database`, `start_service`, `restart_service` |
+| Processus de site | `list_site_processes`, `start_site_processes`, `restart_site_process` |
+| Journaux | `read_logs` (la fin du journal d'un service, d'un processus de site ou du [journal FPM](../reference/cli/php#fpm-log) d'une version de PHP ; jusqu'à 500 lignes) |
 | E-mails | `set_mail_enabled`, `list_mails`, `get_mail` |
 | Dumps | `set_dumps_enabled` (active ou désactive globalement la capture par l'extension ; l'enregistrement par site s'active dans [Insights](./laravel-dumps)), `dumps_status`, `list_dumps` |
+| Insights | `insights_requests` (requêtes enregistrées d'un site, les plus récentes ou les plus lentes d'abord), `get_insights_request` (requêtes SQL, dumps et logs d'une requête) |
 | Santé | `status`, `diagnose`, `job_status` |
 
 ### Ce que les agents ne peuvent pas faire {#what-agents-cannot-do}
 
 Il n'y a **aucun outil destructeur**. Un agent peut créer et configurer, mais il
 ne peut pas supprimer une base de données, désinstaller PHP ou un service, délier ou déparquer un site,
-effacer vos e-mails ou dumps capturés, ni partager publiquement un site via un tunnel.
+effacer vos e-mails, dumps ou données Insights capturés, ni partager publiquement un site via un tunnel.
+Il peut démarrer et redémarrer les services et les processus de site, mais pas
+les arrêter, ni démarrer ou redémarrer les processus `manual` d'un site : ceux-ci
+ne s'exécutent que lorsque vous les lancez.
+
+Chaque outil porte des annotations MCP (lecture seule ou non, accès à Internet
+ou non), ce qui permet à un client d'exécuter les lectures sans demander tout en
+demandant avant une modification.
 
 **Rien de ce qu'un agent peut faire n'envoie vos données hors de la machine.** Les cibles de proxy sont
 limitées à cette machine (`localhost`, `127.0.0.0/8`, `::1`), même si
@@ -101,9 +111,12 @@ les nouvelles lignes de journal) jusqu'à ce que `state` indique `succeeded`, `f
 l'indique à l'agent dans la description même de l'outil, si bien qu'il gère ce déroulement
 lui-même.
 
-`set_xdebug` est la seule exception qui répond en un seul appel : activer Xdebug
+`set_xdebug` répond en un seul appel : activer Xdebug
 peut d'abord nécessiter de télécharger quelques Mo, c'est pourquoi cet appel peut durer jusqu'à deux minutes
-au lieu des dix secondes habituelles.
+au lieu des dix secondes habituelles. Démarrer ou redémarrer un service ou un
+processus de site répond aussi en un seul appel et peut prendre jusqu'à deux
+minutes et demie, car le premier démarrage d'une base de données peut être lent ;
+les lectures Insights disposent de trente secondes.
 
 Les tâches sont gardées en mémoire. Si le démon redémarre en cours de tâche, l'identifiant disparaît :
 l'agent en est informé et invité à vérifier le résultat directement (avec

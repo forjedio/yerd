@@ -773,6 +773,7 @@ export type ErrorCode =
   | "invalid_setting"
   | "project_file_invalid"
   | "process_start_failed"
+  | "process_refused"
   | "internal";
 
 /** One whole-host reverse proxy (`{name}.{tld}` → `target`). Reply element of a

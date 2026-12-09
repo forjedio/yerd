@@ -393,3 +393,131 @@ fn rendered_replies_are_single_line() {
         "newlines in payload data must stay escaped: {line}"
     );
 }
+
+fn insights_detail(events: usize) -> Response {
+    use yerd_ipc::{
+        DumpCategory, InsightsEvent, InsightsIssueKind, InsightsRequestDetail,
+        InsightsRequestIssue, InsightsRequestSummary,
+    };
+    Response::InsightsRequest {
+        request: Box::new(InsightsRequestDetail {
+            summary: InsightsRequestSummary {
+                id: "0".repeat(32),
+                ts_ms: 1,
+                method: "GET".into(),
+                path: "/orders".into(),
+                route_label: "/orders".into(),
+                route_name: None,
+                route_action: None,
+                status: 200,
+                duration_ms: 1.0,
+                ext_duration_ms: None,
+                bytes: 0,
+                content_type: None,
+                cold: false,
+                aborted: false,
+                traced: false,
+                queries: u32::try_from(events).unwrap(),
+                dumps: 0,
+                logs: 0,
+                issue_kinds: vec![InsightsIssueKind::NPlusOne],
+                db_ms: None,
+                http_ms: None,
+                wait_ms: None,
+                app_ms: None,
+            },
+            events: (0..events)
+                .map(|i| InsightsEvent {
+                    idx: u32::try_from(i).unwrap(),
+                    category: DumpCategory::Query,
+                    t_us: Some(u64::try_from(i).unwrap()),
+                    dur_us: Some(10),
+                    payload: json!({ "sql": format!("select * from items where order_id = {i} {}", "x".repeat(400)) }),
+                })
+                .collect(),
+            issues: vec![InsightsRequestIssue {
+                kind: InsightsIssueKind::NPlusOne,
+                key: "0123456789abcdef".into(),
+                event_indices: (0..u32::try_from(events).unwrap()).collect(),
+                count: u32::try_from(events).unwrap(),
+                time_ms: 1.0,
+                file: None,
+                line: None,
+                hint: "Eager load items".into(),
+                dismissed: false,
+            }],
+            truncated: false,
+            lifecycle: None,
+        }),
+    }
+}
+
+fn insights_args() -> Value {
+    json!({ "site": "app", "request_id": "0".repeat(32), "ts_ms": 1 })
+}
+
+#[test]
+fn a_small_insights_request_renders_as_its_wire_json() {
+    let response = insights_detail(3);
+    let reply = complete(
+        "get_insights_request",
+        insights_args(),
+        Ok(response.clone()),
+    );
+    let payload: Value = serde_json::from_str(text(&reply)).unwrap();
+    assert_eq!(payload, serde_json::to_value(&response).unwrap());
+}
+
+#[test]
+fn a_large_insights_request_has_its_timeline_cut_and_its_issues_kept() {
+    let reply = complete(
+        "get_insights_request",
+        insights_args(),
+        Ok(insights_detail(3000)),
+    );
+    let rendered = text(&reply);
+    assert!(rendered.len() <= 64 * 1024, "{} bytes", rendered.len());
+
+    let payload: Value = serde_json::from_str(rendered).unwrap();
+    let request = &payload["request"];
+    let events = request["events"].as_array().unwrap();
+    assert!(!events.is_empty());
+    for (i, event) in events.iter().enumerate() {
+        assert_eq!(
+            event["idx"],
+            json!(i),
+            "events stay in time order from the start"
+        );
+    }
+    assert_eq!(request["truncated"], json!(true));
+    assert_eq!(request["events_omitted"], json!(3000 - events.len()));
+    assert!(request["hint"].as_str().unwrap().contains("issues"));
+    assert_eq!(
+        request["issues"][0]["event_indices"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3000,
+        "issues are kept whole"
+    );
+}
+
+#[test]
+fn one_oversized_event_does_not_hide_the_events_after_it() {
+    let mut response = insights_detail(5);
+    let Response::InsightsRequest { request } = &mut response else {
+        unreachable!()
+    };
+    request.events[0].payload = json!({ "dump": "x".repeat(70 * 1024) });
+
+    let reply = complete("get_insights_request", insights_args(), Ok(response));
+    let payload: Value = serde_json::from_str(text(&reply)).unwrap();
+    let idx: Vec<&Value> = payload["request"]["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["idx"])
+        .collect();
+    assert_eq!(idx, [&json!(1), &json!(2), &json!(3), &json!(4)]);
+    assert_eq!(payload["request"]["events_omitted"], json!(1));
+}

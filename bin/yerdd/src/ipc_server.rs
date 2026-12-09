@@ -268,7 +268,13 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::StartSiteProcesses { site, name } => {
             state
                 .site_processes
-                .start(state, &site, name.as_deref())
+                .start(state, &site, name.as_deref(), false)
+                .await
+        }
+        Request::AgentStartSiteProcesses { site, name } => {
+            state
+                .site_processes
+                .start(state, &site, name.as_deref(), true)
                 .await
         }
         Request::StopSiteProcesses { site, name } => {
@@ -278,7 +284,16 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                 .await
         }
         Request::RestartSiteProcess { site, name } => {
-            state.site_processes.restart(state, &site, &name).await
+            state
+                .site_processes
+                .restart(state, &site, &name, false)
+                .await
+        }
+        Request::AgentRestartSiteProcess { site, name } => {
+            state
+                .site_processes
+                .restart(state, &site, &name, true)
+                .await
         }
         Request::SiteProcessLogs { site, name, lines } => {
             state.site_processes.logs(state, &site, &name, lines).await

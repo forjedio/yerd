@@ -10,6 +10,14 @@
 //! typically added itself, and the daemon already refuses to remove a site's
 //! last domain.
 //!
+//! Starting and restarting services and site processes is included: it only
+//! runs what Yerd would run on its own, and a restart is recoverable. `manual`
+//! site processes are the exception: they are arbitrary user commands such as a
+//! deploy, so these tools map to the agent-only requests
+//! (`AgentStartSiteProcesses`, `AgentRestartSiteProcess`) that the daemon refuses
+//! them for. A daemon too old to know those requests rejects them outright.
+//! Stopping is not included, as it is the one way to take a working setup down.
+//!
 //! The other axis is **egress**: nothing here may send a developer's data off
 //! the machine. That is why tunnels are absent and why proxy upstreams are
 //! restricted to loopback (see [`req_local_url`]) even though the CLI allows
@@ -24,7 +32,7 @@ use std::str::FromStr;
 
 use serde_json::{json, Value};
 use yerd_core::{PhpVersion, XdebugMode, XdebugStart};
-use yerd_ipc::Request;
+use yerd_ipc::{InsightsRange, InsightsSort, Request};
 
 use crate::ArgError;
 
@@ -132,6 +140,30 @@ const TOOLS: &[ToolDef] = &[
         description: "Create a database in a running SQL service.",
     },
     ToolDef {
+        name: "start_service",
+        description: "Start a managed service by id, e.g. mysql or redis.",
+    },
+    ToolDef {
+        name: "restart_service",
+        description: "Restart a managed service, interrupting its open connections.",
+    },
+    ToolDef {
+        name: "list_site_processes",
+        description: "List every site's background processes (queue workers, Vite, Horizon) with run state.",
+    },
+    ToolDef {
+        name: "start_site_processes",
+        description: "Start one of a site's on_request or always processes by name, or omit name to start all of them; manual processes are refused.",
+    },
+    ToolDef {
+        name: "restart_site_process",
+        description: "Restart one of a site's on_request or always processes, e.g. a queue worker after a code change; manual processes are refused.",
+    },
+    ToolDef {
+        name: "read_logs",
+        description: "Read the tail of a log: a service's, a site process's, or a PHP version's FPM log (fatal errors, timeouts and crashed workers that never reach the app).",
+    },
+    ToolDef {
         name: "set_mail_enabled",
         description: "Turn Yerd's mail-capture SMTP sink on or off (takes effect on the next daemon restart).",
     },
@@ -154,6 +186,14 @@ const TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "list_dumps",
         description: "Page buffered dump/telemetry events; pass the previous latest_id as since_id when polling, as a full dump buffer can exceed the response size limit.",
+    },
+    ToolDef {
+        name: "insights_requests",
+        description: "List requests Insights recorded for a site, newest or slowest first, with timing, status and detected issues.",
+    },
+    ToolDef {
+        name: "get_insights_request",
+        description: "Read one recorded request: its queries, dumps, logs and other events (a long timeline is cut, with issues kept whole), using the id and ts_ms from insights_requests.",
     },
     ToolDef {
         name: "status",
@@ -179,6 +219,7 @@ pub(crate) fn list_result() -> Value {
                 "name": t.name,
                 "description": t.description,
                 "inputSchema": schema_for(t.name),
+                "annotations": annotations_for(t.name),
             })
         })
         .collect();
@@ -297,6 +338,42 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
             service: req_str(args, "service")?,
             name: req_str(args, "name")?,
         },
+        "start_service" => Request::StartService {
+            service: req_str(args, "service")?,
+        },
+        "restart_service" => Request::RestartService {
+            service: req_str(args, "service")?,
+        },
+        "list_site_processes" => Request::ListSiteProcesses,
+        "start_site_processes" => Request::AgentStartSiteProcesses {
+            site: req_str(args, "site")?,
+            name: opt_str(args, "name")?,
+        },
+        "restart_site_process" => Request::AgentRestartSiteProcess {
+            site: req_str(args, "site")?,
+            name: req_str(args, "name")?,
+        },
+        "read_logs" => read_logs_request(args)?,
+        "insights_requests" => Request::ListInsightsRequests {
+            site: req_str(args, "site")?,
+            range: opt_mapped(args, "range", INSIGHTS_RANGES, InsightsRange::OneHour)?,
+            query: opt_str(args, "query")?,
+            sort: opt_mapped(
+                args,
+                "sort",
+                &[
+                    ("recent", InsightsSort::Recent),
+                    ("slowest", InsightsSort::Slowest),
+                ],
+                InsightsSort::Recent,
+            )?,
+            limit: bounded_u32(args, "limit", DEFAULT_INSIGHTS_LIMIT, MAX_INSIGHTS_LIMIT)?,
+        },
+        "get_insights_request" => Request::GetInsightsRequest {
+            site: req_str(args, "site")?,
+            request_id: req_str(args, "request_id")?,
+            ts_ms: req_u64(args, "ts_ms")?,
+        },
         "set_mail_enabled" => Request::SetMailEnabled {
             enabled: req_bool(args, "enabled")?,
         },
@@ -320,6 +397,129 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
         other => return Err(ArgError::UnknownTool(other.to_owned())),
     };
     Ok(request)
+}
+
+/// Lines `read_logs` returns when `lines` is omitted.
+const DEFAULT_LOG_LINES: u32 = 100;
+/// Upper bound on `read_logs` lines: every line is paid for in tokens.
+const MAX_LOG_LINES: u32 = 500;
+/// Rows `insights_requests` returns when `limit` is omitted.
+const DEFAULT_INSIGHTS_LIMIT: u32 = 50;
+/// Upper bound on `insights_requests` rows. Lower than the daemon's own cap of
+/// 500 so a full page stays a size an MCP client accepts in one result.
+const MAX_INSIGHTS_LIMIT: u32 = 100;
+const INSIGHTS_RANGES: &[(&str, InsightsRange)] = &[
+    ("5m", InsightsRange::FiveMinutes),
+    ("1h", InsightsRange::OneHour),
+    ("24h", InsightsRange::OneDay),
+];
+
+/// `read_logs` maps to one of three log requests, chosen by `source`. Each
+/// source needs its own identifying arguments; the others are ignored.
+fn read_logs_request(args: &Value) -> Result<Request, ArgError> {
+    #[derive(Clone, Copy)]
+    enum Source {
+        Service,
+        SiteProcess,
+        Php,
+    }
+    let source = req_mapped(
+        args,
+        "source",
+        &[
+            ("service", Source::Service),
+            ("site_process", Source::SiteProcess),
+            ("php", Source::Php),
+        ],
+    )?;
+    let lines = bounded_u32(args, "lines", DEFAULT_LOG_LINES, MAX_LOG_LINES)?;
+    Ok(match source {
+        Source::Service => Request::ServiceLogs {
+            service: req_str(args, "service")?,
+            lines,
+        },
+        Source::SiteProcess => Request::SiteProcessLogs {
+            site: req_str(args, "site")?,
+            name: req_str(args, "name")?,
+            lines,
+        },
+        Source::Php => Request::PhpLogs {
+            version: req_php(args, "version")?,
+            lines,
+        },
+    })
+}
+
+/// The MCP `annotations` for a tool, so clients can auto-approve safe calls.
+///
+/// The spec defaults `destructiveHint` and `openWorldHint` to true, so every
+/// hint is spelled out. A tool missing from these lists is reported as
+/// changing existing state, the cautious default. "Destructive" follows the
+/// spec's sense of anything beyond an additive update: setters and removals
+/// replace or revert state, and a restart interrupts work in flight.
+fn annotations_for(name: &str) -> Value {
+    const READ_ONLY: &[&str] = &[
+        "list_sites",
+        "list_parked",
+        "list_proxies",
+        "list_php",
+        "list_available_php",
+        "list_services",
+        "list_databases",
+        "list_site_processes",
+        "read_logs",
+        "list_mails",
+        "get_mail",
+        "dumps_status",
+        "list_dumps",
+        "insights_requests",
+        "get_insights_request",
+        "status",
+        "diagnose",
+        "job_status",
+    ];
+    const ADDITIVE: &[&str] = &[
+        "create_site",
+        "park_directory",
+        "add_domain",
+        "add_proxy",
+        "add_proxy_rule",
+        "install_php",
+        "create_database",
+        "start_service",
+    ];
+    const IDEMPOTENT: &[&str] = &[
+        "set_site_php",
+        "set_site_secure",
+        "remove_domain",
+        "remove_proxy",
+        "remove_proxy_rule",
+        "set_default_php",
+        "set_php_setting",
+        "set_xdebug",
+        "start_service",
+        "set_mail_enabled",
+        "set_dumps_enabled",
+    ];
+    const OPEN_WORLD: &[&str] = &[
+        "create_site",
+        "list_available_php",
+        "install_php",
+        "set_xdebug",
+        "diagnose",
+    ];
+
+    let open_world = OPEN_WORLD.contains(&name);
+    if READ_ONLY.contains(&name) {
+        json!({ "readOnlyHint": true, "openWorldHint": open_world })
+    } else {
+        json!({
+            "readOnlyHint": false,
+            "destructiveHint": !ADDITIVE.contains(&name),
+            "idempotentHint": IDEMPOTENT.contains(&name),
+            "openWorldHint": open_world,
+        })
+    }
 }
 
 /// `set_xdebug` with at least one of `enabled`, `modes` or `start`: with none
@@ -524,6 +724,53 @@ fn schema_for(name: &str) -> Value {
             &[("since_id", int_prop("Return only events newer than this id; 0 (the default) returns the whole buffer"))],
             &[],
         ),
+        "start_service" | "restart_service" => schema(
+            &[("service", string_prop("Service id from list_services, e.g. mysql or redis"))],
+            &["service"],
+        ),
+        "start_site_processes" => schema(
+            &[
+                ("site", string_prop("Site name")),
+                ("name", string_prop("Process name from list_site_processes; omit to start the site's set")),
+            ],
+            &["site"],
+        ),
+        "restart_site_process" => schema(
+            &[
+                ("site", string_prop("Site name")),
+                ("name", string_prop("Process name from list_site_processes")),
+            ],
+            &["site", "name"],
+        ),
+        "read_logs" => schema(
+            &[
+                ("source", enum_prop("Which log to read", &["service", "site_process", "php"])),
+                ("service", string_prop("Service id, required when source is service")),
+                ("site", string_prop("Site name, required when source is site_process")),
+                ("name", string_prop("Process name, required when source is site_process")),
+                ("version", string_prop("Installed PHP version, e.g. \"8.4\", required when source is php; the FPM log covers the running daemon only")),
+                ("lines", bounded_int_prop("Trailing lines to return (default 100)", MAX_LOG_LINES)),
+            ],
+            &["source"],
+        ),
+        "insights_requests" => schema(
+            &[
+                ("site", string_prop("Site name; Insights must be recording for it")),
+                ("range", enum_prop("Time range (default 1h)", &["5m", "1h", "24h"])),
+                ("sort", enum_prop("Order (default recent)", &["recent", "slowest"])),
+                ("query", string_prop("Case-insensitive filter over method, path and route")),
+                ("limit", bounded_int_prop("Maximum rows (default 50)", MAX_INSIGHTS_LIMIT)),
+            ],
+            &["site"],
+        ),
+        "get_insights_request" => schema(
+            &[
+                ("site", string_prop("Site name")),
+                ("request_id", string_prop("The id of a row from insights_requests")),
+                ("ts_ms", int_prop("The request's ts_ms from insights_requests")),
+            ],
+            &["site", "request_id", "ts_ms"],
+        ),
         "job_status" => schema(
             &[
                 ("job_id", string_prop("Job id returned by create_site or install_php")),
@@ -564,6 +811,10 @@ fn bool_prop(description: &str) -> Value {
 
 fn int_prop(description: &str) -> Value {
     json!({ "type": "integer", "minimum": 0, "description": description })
+}
+
+fn bounded_int_prop(description: &str, maximum: u32) -> Value {
+    json!({ "type": "integer", "minimum": 1, "maximum": maximum, "description": description })
 }
 
 fn enum_prop(description: &str, values: &[&str]) -> Value {
@@ -617,6 +868,42 @@ fn opt_u64(args: &Value, name: &'static str, default: u64) -> Result<u64, ArgErr
             name,
             expected: "a non-negative integer",
         }),
+    }
+}
+
+fn req_u64(args: &Value, name: &'static str) -> Result<u64, ArgError> {
+    match args.get(name) {
+        None | Some(Value::Null) => Err(ArgError::Missing(name)),
+        Some(_) => opt_u64(args, name, 0),
+    }
+}
+
+/// An optional count in `1..=max`. Zero is refused because it would return an
+/// empty answer that reads as "nothing there".
+fn bounded_u32(args: &Value, name: &'static str, default: u32, max: u32) -> Result<u32, ArgError> {
+    let value = opt_u32(args, name, default)?;
+    if value == 0 || value > max {
+        return Err(ArgError::Invalid {
+            name,
+            reason: format!("must be between 1 and {max}"),
+        });
+    }
+    Ok(value)
+}
+
+fn opt_u32(args: &Value, name: &'static str, default: u32) -> Result<u32, ArgError> {
+    let wide = opt_u64(args, name, u64::from(default))?;
+    u32::try_from(wide).map_err(|_| ArgError::Type {
+        name,
+        expected: "an integer no larger than 4294967295",
+    })
+}
+
+/// An optional string with no default: `None` when absent or null.
+fn opt_str(args: &Value, name: &'static str) -> Result<Option<String>, ArgError> {
+    match args.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => req_str(args, name).map(Some),
     }
 }
 
@@ -737,8 +1024,26 @@ fn opt_mapped<T: Clone>(
     table: &[(&str, T)],
     default: T,
 ) -> Result<T, ArgError> {
+    Ok(maybe_mapped(args, name, table)?.unwrap_or(default))
+}
+
+/// A required argument resolved against a table of accepted values.
+fn req_mapped<T: Clone>(
+    args: &Value,
+    name: &'static str,
+    table: &[(&str, T)],
+) -> Result<T, ArgError> {
+    maybe_mapped(args, name, table)?.ok_or(ArgError::Missing(name))
+}
+
+/// [`opt_mapped`] without a default: `None` when absent or null.
+fn maybe_mapped<T: Clone>(
+    args: &Value,
+    name: &'static str,
+    table: &[(&str, T)],
+) -> Result<Option<T>, ArgError> {
     let raw = match args.get(name) {
-        None | Some(Value::Null) => return Ok(default),
+        None | Some(Value::Null) => return Ok(None),
         Some(Value::String(s)) => s.clone(),
         Some(_) => {
             return Err(ArgError::Type {
@@ -750,7 +1055,7 @@ fn opt_mapped<T: Clone>(
     table
         .iter()
         .find(|(key, _)| *key == raw)
-        .map(|(_, value)| value.clone())
+        .map(|(_, value)| Some(value.clone()))
         .ok_or_else(|| ArgError::NotAllowed {
             name,
             allowed: table

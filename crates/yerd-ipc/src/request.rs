@@ -1194,6 +1194,28 @@ pub enum Request {
         /// Process name.
         name: String,
     },
+    /// [`Request::StartSiteProcesses`] for an AI agent (`yerd mcp`): a named
+    /// `manual` process is refused with [`crate::ErrorCode::ProcessRefused`],
+    /// and with `None` only the `on_request` and `always` processes start. A
+    /// `manual` process is an arbitrary user command an agent must not run. A
+    /// separate variant rather than a flag, so a daemon that predates it
+    /// rejects the request instead of ignoring the restriction.
+    AgentStartSiteProcesses {
+        /// Site name.
+        site: String,
+        /// The process to start; `None` for the site's non-`manual` processes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// [`Request::RestartSiteProcess`] for an AI agent (`yerd mcp`): a `manual`
+    /// process is refused with [`crate::ErrorCode::ProcessRefused`], for the
+    /// same reason as [`Request::AgentStartSiteProcesses`].
+    AgentRestartSiteProcess {
+        /// Site name.
+        site: String,
+        /// Process name.
+        name: String,
+    },
     /// Read the tail of one process's log. Replies
     /// [`crate::Response::SiteProcessLogs`].
     SiteProcessLogs {
@@ -1517,6 +1539,8 @@ mod variant_name_pinning {
             Request::StartSiteProcesses { .. } => {}
             Request::StopSiteProcesses { .. } => {}
             Request::RestartSiteProcess { .. } => {}
+            Request::AgentStartSiteProcesses { .. } => {}
+            Request::AgentRestartSiteProcess { .. } => {}
             Request::SiteProcessLogs { .. } => {}
             Request::AddSiteProcess { .. } => {}
             Request::UpdateSiteProcess { .. } => {}
@@ -1988,6 +2012,14 @@ mod variant_name_pinning {
             name: Some("vite".into()),
         });
         pin(Request::RestartSiteProcess {
+            site: "app".into(),
+            name: "horizon".into(),
+        });
+        pin(Request::AgentStartSiteProcesses {
+            site: "app".into(),
+            name: None,
+        });
+        pin(Request::AgentRestartSiteProcess {
             site: "app".into(),
             name: "horizon".into(),
         });
