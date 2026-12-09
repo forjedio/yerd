@@ -21,7 +21,7 @@
 # are repo housekeeping and dropped entirely, while any other Yerd prefix
 # ([Task], ...) falls through to "Others" (its bracket prefix kept as-is). The
 # stricter set of *allowed* PR-title prefixes is enforced separately by
-# .github/workflows/pr-title.yml.
+# .github/workflows/pr-checks.yml.
 #
 # Usage:
 #   group-release-notes.sh < raw-notes.md > grouped-notes.md

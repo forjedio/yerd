@@ -37,9 +37,13 @@ Tauri bridge.
 - Keys are string literals at every call site (`tr!(lang, "daemon-...")`), so
   the key-usage test can find them. Enum-to-text goes through a `match` that
   returns literal keys. The CLI help walker is the only computed-key exception.
-- English text moves into the catalog verbatim. Every key added to `en` gets a
-  French (formal "vous"), a Spanish ("tú"), a Dutch (informal "je") and a
-  German (informal "du") translation in the same change.
+- English text moves into the catalog verbatim. Every key added to `en` must
+  exist in fr, es, nl and de in the same change with the same `$variables`
+  (the parity tests require it). Translations use French (formal "vous"),
+  Spanish ("tú"), Dutch (informal "je") and German (informal "du"). A
+  contributor who can't translate copies the English text and leaves that
+  locale unticked in the PR template's Maintainers section; a maintainer
+  translates it before merge.
 - French puts an ASCII space before `:`, `?` and `!`; German puts none and
   quotes prose with „…“.
 - Ports, versions, PIDs and paths are passed as text; only counts that select a
@@ -67,6 +71,7 @@ Tauri bridge.
 ## Review checklist
 
 - [ ] No I/O, env read or global mutable state added.
-- [ ] New keys exist in en, fr, es, nl and de with the same variables.
+- [ ] New keys exist in en, fr, es, nl and de with the same variables
+      (English copies allowed until a maintainer translates).
 - [ ] Call sites use literal keys; wire prefixes stay outside the catalogs.
 - [ ] `cargo test -p yerd-i18n` passes.

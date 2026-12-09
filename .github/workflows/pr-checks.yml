@@ -1,0 +1,51 @@
+name: pr-checks
+
+# Enforce PR conventions on PRs into `main`: the bracket-prefix title that drives
+# the grouped release notes (.github/scripts/group-release-notes.sh: [Feat] ->
+# Features, [Fix] -> Fixes, the rest -> Others) and the core section headings of
+# .github/pull_request_template.md. The check fails, explaining each problem in
+# its log, until they are fixed. Logic and tests live in
+# .github/scripts/pr-checks.cjs.
+#
+# Runs on pull_request with a read-only token: GitHub blocks pull_request_target
+# on public repositories by default, so this check doesn't comment on the PR.
+#
+# `edited` re-runs the check when the title or body changes; `synchronize` keeps
+# the check on the latest head commit.
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+
+    name: Validate PR
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Check title and description
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { run } = require('./.github/scripts/pr-checks.cjs')
+            await run({ github, context, core })

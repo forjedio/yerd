@@ -150,6 +150,18 @@ A change is complete when:
 
 - Branch off `main` and open a PR against it. Fill in the
   [PR template](.github/pull_request_template.md).
+- Start the PR title with `[Feat]`, `[Fix]`, `[Docs]`, `[Task]` or `[Meta]`
+  followed by a space (the prefix drives the release notes), and keep the
+  template's `What does this PR do?`, `Type of change` and `Checklist`
+  headings in the description. A `pr-checks` workflow checks both and fails,
+  explaining each problem in its log, until they are fixed.
+- You only need working functionality and text in your primary language,
+  ideally English. Translations (fr, es, de, nl), localised docs pages
+  (`docs/fr`, `docs/es`, `docs/de`, `docs/nl`) and docs screenshots are
+  optional: add any new message key to every locale file (copy the English text
+  where you can't translate; the catalog tests check keys and placeholders, not
+  language) and leave the template's Maintainers section to a maintainer, who
+  adds the rest to the PR before merge.
 - Keep PRs focused; describe the motivation, not just the change.
 - Link the issue you're addressing (e.g. `Closes #44`).
 - If a task seems to require breaking one of the boundaries above (adding I/O to
