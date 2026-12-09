@@ -51,8 +51,9 @@ import { cn } from "@/lib/utils";
  * `changed` for the view to re-list.
  *
  * Snapshot and import jobs share one job state owned here: while one runs, the
- * row actions and header buttons are disabled, and its latest progress line
- * shows with a Cancel button.
+ * row actions, header buttons and list filters are disabled (so the running
+ * job's row and its Cancel button can't be filtered away), and its latest
+ * progress line shows with a Cancel button.
  *
  * `layerOpen` is true while a row menu is open, so the drawer leaves Escape to
  * it; the inline inputs and confirm rows stop Escape themselves.
@@ -441,11 +442,17 @@ async function doImport(): Promise<void> {
             :aria-label="$t('services.databases.filter')"
             spellcheck="false"
             autocomplete="off"
+            :disabled="jobRunning"
             @keydown.esc="clearFilter"
           />
         </div>
         <label class="flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 text-xs text-muted-foreground">
-          <Switch v-model="hideCopies" :aria-label="$t('services.databases.hideCopies')" class="scale-90" />
+          <Switch
+            v-model="hideCopies"
+            :aria-label="$t('services.databases.hideCopies')"
+            :disabled="jobRunning"
+            class="scale-90"
+          />
           {{ $t("services.databases.hideCopies") }}
         </label>
       </div>

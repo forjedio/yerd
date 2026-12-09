@@ -155,6 +155,30 @@ describe("DatabaseSnapshotsPanel", () => {
     expect(client.deleteDbSnapshot).not.toHaveBeenCalled();
   });
 
+  it("disables the keep-count while a save is in flight and keeps the saved value", async () => {
+    const { w } = await mountPanel();
+    let finish: () => void = () => {};
+    client.setDbSnapshotKeep.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const keep = w.get<HTMLInputElement>('[data-testid="snapshots-keep"]');
+    await keep.setValue("5");
+    await keep.trigger("change");
+    await flushPromises();
+    expect(keep.attributes("disabled")).toBeDefined();
+
+    await keep.trigger("change");
+    expect(client.setDbSnapshotKeep).toHaveBeenCalledTimes(1);
+
+    finish();
+    await flushPromises();
+    expect(keep.attributes("disabled")).toBeUndefined();
+    expect(keep.element.value).toBe("5");
+  });
+
   it("saves the keep-count on change and ignores values below 1", async () => {
     const { w } = await mountPanel();
     const keep = w.get('[data-testid="snapshots-keep"]');

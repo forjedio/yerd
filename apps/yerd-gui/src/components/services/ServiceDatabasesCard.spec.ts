@@ -310,6 +310,8 @@ describe("ServiceDatabasesCard", () => {
       expect(w.get(`[data-db="app"] [data-action="${action}"]`).attributes("data-disabled")).toBeDefined();
     }
     expect(button(w, "New database").attributes("disabled")).toBeDefined();
+    expect(w.get('[aria-label="Filter databases"]').attributes("disabled")).toBeDefined();
+    expect(w.get('[aria-label="Hide test copies"]').attributes("disabled")).toBeDefined();
 
     await w.get('[data-testid="import-cancel"]').trigger("click");
     await flushPromises();
@@ -319,6 +321,7 @@ describe("ServiceDatabasesCard", () => {
     await flushPromises();
     expect(toasts()).toContainEqual(["Import cancelled", undefined]);
     expect(w.get('[data-db="app"] [data-action="backup"]').attributes("data-disabled")).toBeUndefined();
+    expect(w.get('[aria-label="Filter databases"]').attributes("disabled")).toBeUndefined();
   });
 
   function jobWithLog(lines: string[], state: string, error: string | null = null) {

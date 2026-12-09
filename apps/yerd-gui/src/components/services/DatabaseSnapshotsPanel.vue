@@ -58,6 +58,7 @@ const snapshotName = ref("");
 const confirmId = ref<string | null>(null);
 const confirmDeleteId = ref<string | null>(null);
 const busy = ref(false);
+const savingKeep = ref(false);
 const cancelButton = ref<HTMLButtonElement | null>(null);
 
 async function load(): Promise<void> {
@@ -182,7 +183,8 @@ async function saveKeep(): Promise<void> {
     keep.value = savedKeep.value;
     return;
   }
-  if (value === savedKeep.value) return;
+  if (value === savedKeep.value || savingKeep.value) return;
+  savingKeep.value = true;
   try {
     await setDbSnapshotKeep(value);
     savedKeep.value = value;
@@ -190,6 +192,8 @@ async function saveKeep(): Promise<void> {
   } catch (e) {
     keep.value = savedKeep.value;
     toast.error(t("services.databases.snapshots.keepFailed"), (e as IpcError).message);
+  } finally {
+    savingKeep.value = false;
   }
 }
 
@@ -369,6 +373,7 @@ function onEscape(): void {
           min="1"
           step="1"
           :class="cn(FIELD, 'w-16')"
+          :disabled="savingKeep"
           data-testid="snapshots-keep"
           @change="saveKeep"
         />
