@@ -1,0 +1,55 @@
+name: pr-checks
+
+# Enforce PR conventions on PRs into `main`: the bracket-prefix title that drives
+# the grouped release notes (.github/scripts/group-release-notes.sh: [Feat] ->
+# Features, [Fix] -> Fixes, the rest -> Others) and the core section headings of
+# .github/pull_request_template.md. Problems are reported in one sticky comment
+# (found by a hidden marker) that is updated once they are fixed, and the check
+# fails until then. Logic and tests live in .github/scripts/pr-checks.cjs.
+#
+# Runs on pull_request_target so fork PRs get a token that can comment. It checks
+# out the base branch only (the default ref for this event), never the PR head,
+# and treats the PR title and body as data inside github-script: never expand a
+# pull_request title, body or other text field as an Actions expression inside
+# a script or shell step, and never check out the PR head here.
+#
+# `edited` re-runs the check when the title or body changes; `synchronize` keeps
+# the check on the latest head commit. Runs for one PR are serialised (no
+# cancel-in-progress) so two runs can't both create the sticky comment.
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+
+    name: Validate PR
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Check title and description
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { run } = require('./.github/scripts/pr-checks.cjs')
+            await run({ github, context, core })
