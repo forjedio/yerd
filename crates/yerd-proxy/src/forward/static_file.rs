@@ -23,6 +23,13 @@
 //! `index.php` falls to [`try_serve_index`], which serves `index.html` or
 //! `index.htm` from that directory - the same fallback Caddy/nginx apply, so
 //! plain static sites work without a PHP front controller.
+//!
+//! Hidden (dot-prefixed) paths such as `.git/config` or `.env` are never
+//! served. The server refuses a dot-prefixed request path before reaching
+//! this module, and [`try_serve`] / [`try_serve_index`] additionally report
+//! [`StaticOutcome::Hidden`] when a non-dot URL resolves, via a symlink, to a
+//! dot-prefixed file or directory below the site roots. The caller answers
+//! both with a `403` via [`hidden_path_response`].
 
 use std::path::{Path, PathBuf};
 
@@ -33,7 +40,7 @@ use hyper::Response;
 
 use crate::forward::{empty_body, owned_bytes_body, BoxBody};
 use crate::pure::try_files::{
-    content_type_for, directory_candidate, is_php_source, static_candidate,
+    content_type_for, directory_candidate, is_hidden_resolved, is_php_source, static_candidate,
 };
 
 /// Outcome of a static-file or directory-index lookup.
@@ -56,6 +63,12 @@ pub enum StaticOutcome {
         /// The canonicalised root the resolved path must stay within.
         allowed_root: PathBuf,
     },
+    /// The candidate resolved to a hidden (dot-prefixed) file or directory.
+    /// The caller must answer with a 403, never fall through to PHP.
+    Hidden {
+        /// The original request-URI path, as received.
+        requested_path: String,
+    },
 }
 
 /// Try to serve `uri_path` as a static file under `served_root`, allowing
@@ -68,6 +81,9 @@ pub enum StaticOutcome {
 /// instead of being reported as a [`StaticOutcome::SymlinkEscape`] - the
 /// user-opt-in behaviour behind issue #112 (a shared theme symlinked in from a
 /// sibling directory).
+///
+/// A candidate whose resolved path reaches a dot-prefixed file or directory
+/// below the site roots is reported as [`StaticOutcome::Hidden`].
 pub async fn try_serve(
     method: &Method,
     uri_path: &str,
@@ -86,6 +102,7 @@ pub async fn try_serve(
         allowed_root,
         &rel,
         symlink_protection,
+        true,
     )
     .await
 }
@@ -93,12 +110,15 @@ pub async fn try_serve(
 /// Serve `rel` (relative to `served_root`) once it has been derived by a
 /// caller: gate the method, canonicalise `allowed_root`, apply the
 /// containment/`symlink_protection` escape policy, refuse PHP source on the
-/// *resolved* path, require a regular file, then stream it.
+/// *resolved* path, optionally refuse a hidden resolved path, require a
+/// regular file, then stream it.
 ///
 /// Shared by [`try_serve`] and [`serve_target_file`], which differ only in how
 /// they arrive at `rel` (URL parsing versus a validated routing-rule target).
 /// `requested_path` is the original request path, used only to label a
-/// [`StaticOutcome::SymlinkEscape`].
+/// [`StaticOutcome::SymlinkEscape`] or [`StaticOutcome::Hidden`].
+/// `refuse_hidden` applies the hidden-path rule to the resolved file, and only
+/// request-derived paths set it.
 async fn serve_contained_file(
     method: &Method,
     requested_path: &str,
@@ -106,6 +126,7 @@ async fn serve_contained_file(
     allowed_root: &Path,
     rel: &Path,
     symlink_protection: bool,
+    refuse_hidden: bool,
 ) -> StaticOutcome {
     if *method != Method::GET && *method != Method::HEAD {
         return StaticOutcome::NotFound;
@@ -130,6 +151,18 @@ async fn serve_contained_file(
 
     if is_php_source(&real_file) {
         return StaticOutcome::NotFound;
+    }
+
+    if refuse_hidden {
+        let Some(real_served) = canonical_served_root(served_root, allowed_root, &real_root).await
+        else {
+            return StaticOutcome::NotFound;
+        };
+        if is_hidden_resolved(&real_file, &real_served, &real_root) {
+            return StaticOutcome::Hidden {
+                requested_path: requested_path.to_owned(),
+            };
+        }
     }
 
     let Ok(meta) = tokio::fs::metadata(&real_file).await else {
@@ -157,6 +190,13 @@ async fn serve_contained_file(
 /// another is servable, the servable one still wins; an escape is only
 /// reported when it's the reason nothing could be served.
 ///
+/// A directory that resolves to a hidden (dot-prefixed) directory below the
+/// site roots is reported as [`StaticOutcome::Hidden`]. An escaping directory
+/// served with protection off is the root of the tree it reaches, so its own
+/// name is not checked, matching a dot-named `served_root`. An index file that
+/// resolves to a hidden file is skipped like an escape, and whichever refusal
+/// came first is reported when nothing could be served.
+///
 /// `allowed_root` is the site's `document_root` - a superset of
 /// `served_root` when the site is served from a subdirectory.
 ///
@@ -180,9 +220,20 @@ pub async fn try_serve_index(
     let Ok(real_root) = tokio::fs::canonicalize(allowed_root).await else {
         return StaticOutcome::NotFound;
     };
+    let Some(real_served) = canonical_served_root(served_root, allowed_root, &real_root).await
+    else {
+        return StaticOutcome::NotFound;
+    };
 
     let real_dir = match canonical_within(&served_root.join(&rel), &real_root).await {
-        Some(Containment::Ok(path)) => path,
+        Some(Containment::Ok(path)) => {
+            if is_hidden_resolved(&path, &real_served, &real_root) {
+                return StaticOutcome::Hidden {
+                    requested_path: uri_path.to_owned(),
+                };
+            }
+            path
+        }
         Some(Containment::Escaped(resolved)) if !symlink_protection => resolved,
         Some(Containment::Escaped(resolved)) => {
             return StaticOutcome::SymlinkEscape {
@@ -207,7 +258,7 @@ pub async fn try_serve_index(
         return StaticOutcome::NotFound;
     }
 
-    let mut first_escape: Option<PathBuf> = None;
+    let mut first_refusal: Option<StaticOutcome> = None;
 
     for name in ["index.html", "index.htm"] {
         let probe = canonical_within(&real_dir.join(name), &real_root).await;
@@ -215,8 +266,12 @@ pub async fn try_serve_index(
             Some(Containment::Ok(real_file)) => Some(real_file),
             Some(Containment::Escaped(resolved)) if !symlink_protection => Some(resolved),
             Some(Containment::Escaped(resolved)) => {
-                if first_escape.is_none() {
-                    first_escape = Some(resolved);
+                if first_refusal.is_none() {
+                    first_refusal = Some(StaticOutcome::SymlinkEscape {
+                        requested_path: uri_path.to_owned(),
+                        resolved,
+                        allowed_root: real_root.clone(),
+                    });
                 }
                 None
             }
@@ -224,6 +279,14 @@ pub async fn try_serve_index(
         };
         if let Some(real_file) = candidate {
             if is_php_source(&real_file) {
+                continue;
+            }
+            if is_hidden_resolved(&real_file, &real_served, &real_root) {
+                if first_refusal.is_none() {
+                    first_refusal = Some(StaticOutcome::Hidden {
+                        requested_path: uri_path.to_owned(),
+                    });
+                }
                 continue;
             }
             let is_file = tokio::fs::metadata(&real_file)
@@ -238,14 +301,7 @@ pub async fn try_serve_index(
         }
     }
 
-    match first_escape {
-        Some(resolved) => StaticOutcome::SymlinkEscape {
-            requested_path: uri_path.to_owned(),
-            resolved,
-            allowed_root: real_root,
-        },
-        None => StaticOutcome::NotFound,
-    }
+    first_refusal.unwrap_or(StaticOutcome::NotFound)
 }
 
 /// Serve a routing rule's static target (`target_rel`, relative to
@@ -258,6 +314,10 @@ pub async fn try_serve_index(
 /// `allowed_root`, refuse PHP source on the *resolved* path (so a symlinked
 /// `index.html` pointing at `secret.php` cannot leak source, mirroring
 /// [`try_serve_index`]'s guard), then stream it.
+///
+/// The hidden-path rule does not apply: a configured target may live in a dot
+/// directory (e.g. a build output dir), and only request-derived paths are
+/// subject to it.
 ///
 /// `requested_path` is the original request path, used only to label a
 /// [`StaticOutcome::SymlinkEscape`] for the log and 403 body.
@@ -276,8 +336,22 @@ pub(crate) async fn serve_target_file(
         allowed_root,
         target_rel,
         symlink_protection,
+        false,
     )
     .await
+}
+
+/// Canonical `served_root`, reusing the already-canonical `real_root` when the
+/// site is served from its document root itself.
+async fn canonical_served_root(
+    served_root: &Path,
+    allowed_root: &Path,
+    real_root: &Path,
+) -> Option<PathBuf> {
+    if served_root == allowed_root {
+        return Some(real_root.to_path_buf());
+    }
+    tokio::fs::canonicalize(served_root).await.ok()
 }
 
 /// Whether canonicalising a path candidate stayed within `real_root` or
@@ -338,6 +412,39 @@ pub fn symlink_escape_response(
 The requested path \"{requested_path}\" resolves, via a symlink, to a location \
 outside this site's root directory.\n\n\
 See the yerdd daemon log for the resolved path and the site's document root.\n",
+    );
+
+    Response::builder()
+        .status(StatusCode::FORBIDDEN)
+        .header(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; charset=utf-8"),
+        )
+        .header(
+            header::SERVER,
+            HeaderValue::from_static(yerd_core::PROXY_SERVER_ID),
+        )
+        .body(owned_bytes_body(body.into_bytes()))
+        .unwrap_or_else(|_| Response::new(empty_body()))
+}
+
+/// Build the `403 Forbidden` response for a request whose path names, or
+/// resolves to, a hidden (dot-prefixed) file or directory.
+///
+/// The request path is echoed in the body but no filesystem path is. Logged at
+/// debug level, not warn, because scanners probe paths like `/.env` constantly
+/// on shared sites.
+pub fn hidden_path_response(requested_path: &str) -> Response<BoxBody> {
+    tracing::debug!(
+        target: "yerd_proxy::static_file",
+        requested_path = %requested_path,
+        "hidden (dot-prefixed) path, refusing to serve",
+    );
+
+    let body = format!(
+        "403 Forbidden\n\n\
+The requested path \"{requested_path}\" names or resolves to a hidden (dot-prefixed) \
+file or directory, which is not served.\n",
     );
 
     Response::builder()
@@ -647,6 +754,170 @@ mod tests {
         assert!(body.contains("/storage/x.png"));
         assert!(!body.contains("/outside/x.png"));
         assert!(!body.contains("/project"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn try_serve_refuses_symlink_to_dotfile() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(".env"), b"APP_KEY=secret").unwrap();
+        std::os::unix::fs::symlink(root.path().join(".env"), root.path().join("env.txt")).unwrap();
+
+        let outcome = try_serve(&Method::GET, "/env.txt", root.path(), root.path(), true).await;
+        match outcome {
+            StaticOutcome::Hidden { requested_path } => assert_eq!(requested_path, "/env.txt"),
+            _ => panic!("expected Hidden"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn try_serve_refuses_symlink_into_dot_directory_of_document_root() {
+        let docroot = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(docroot.path().join(".git")).unwrap();
+        std::fs::write(docroot.path().join(".git/config"), b"[core]").unwrap();
+        let served_root = docroot.path().join("public");
+        std::fs::create_dir_all(&served_root).unwrap();
+        std::os::unix::fs::symlink("../.git/config", served_root.join("cfg")).unwrap();
+
+        let outcome = try_serve(&Method::GET, "/cfg", &served_root, docroot.path(), true).await;
+        assert!(matches!(outcome, StaticOutcome::Hidden { .. }));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn try_serve_serves_symlink_into_pnpm_store_under_document_root() {
+        let docroot = tempfile::tempdir().unwrap();
+        let pkg = docroot
+            .path()
+            .join("node_modules/.pnpm/somelib@1/node_modules/somelib");
+        std::fs::create_dir_all(pkg.join("dist")).unwrap();
+        std::fs::write(pkg.join("dist/lib.js"), b"lib-bytes").unwrap();
+        std::os::unix::fs::symlink(
+            ".pnpm/somelib@1/node_modules/somelib",
+            docroot.path().join("node_modules/somelib"),
+        )
+        .unwrap();
+        let served_root = docroot.path().join("public");
+        std::fs::create_dir_all(served_root.join("js")).unwrap();
+        std::os::unix::fs::symlink("../../node_modules/somelib", served_root.join("js/lib"))
+            .unwrap();
+
+        let outcome = try_serve(
+            &Method::GET,
+            "/js/lib/dist/lib.js",
+            &served_root,
+            docroot.path(),
+            true,
+        )
+        .await;
+        match outcome {
+            StaticOutcome::Served(resp) => assert_eq!(body_bytes(resp).await, b"lib-bytes"),
+            _ => panic!("expected Served"),
+        }
+    }
+
+    #[tokio::test]
+    async fn try_serve_serves_files_when_served_root_is_a_dot_directory() {
+        let docroot = tempfile::tempdir().unwrap();
+        let served_root = docroot.path().join(".dist");
+        std::fs::create_dir_all(&served_root).unwrap();
+        std::fs::write(served_root.join("app.css"), b"body{}").unwrap();
+
+        let outcome = try_serve(&Method::GET, "/app.css", &served_root, docroot.path(), true).await;
+        match outcome {
+            StaticOutcome::Served(resp) => assert_eq!(body_bytes(resp).await, b"body{}"),
+            _ => panic!("expected Served"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn try_serve_php_symlinked_into_dot_directory_is_not_found() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join(".hidden")).unwrap();
+        std::fs::write(root.path().join(".hidden/x.php"), b"<?php echo 1;").unwrap();
+        std::os::unix::fs::symlink(root.path().join(".hidden/x.php"), root.path().join("x.php"))
+            .unwrap();
+
+        let outcome = try_serve(&Method::GET, "/x.php", root.path(), root.path(), true).await;
+        assert!(matches!(outcome, StaticOutcome::NotFound));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn try_serve_index_refuses_directory_symlink_to_dot_directory() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join(".git")).unwrap();
+        std::fs::write(root.path().join(".git/index.html"), b"leaked").unwrap();
+        std::os::unix::fs::symlink(root.path().join(".git"), root.path().join("docs")).unwrap();
+
+        let outcome = try_serve_index(&Method::GET, "/docs/", root.path(), root.path(), true).await;
+        assert!(matches!(outcome, StaticOutcome::Hidden { .. }));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn try_serve_index_refuses_index_html_symlinked_to_dotfile() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(".secret.html"), b"leaked").unwrap();
+        std::os::unix::fs::symlink(
+            root.path().join(".secret.html"),
+            root.path().join("index.html"),
+        )
+        .unwrap();
+
+        let outcome = try_serve_index(&Method::GET, "/", root.path(), root.path(), true).await;
+        assert!(matches!(outcome, StaticOutcome::Hidden { .. }));
+
+        std::fs::write(root.path().join("index.htm"), b"fallback").unwrap();
+        let outcome = try_serve_index(&Method::GET, "/", root.path(), root.path(), true).await;
+        match outcome {
+            StaticOutcome::Served(resp) => assert_eq!(body_bytes(resp).await, b"fallback"),
+            _ => panic!("expected Served"),
+        }
+    }
+
+    #[tokio::test]
+    async fn serve_target_file_serves_target_in_dot_directory() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join(".output")).unwrap();
+        std::fs::write(root.path().join(".output/index.html"), b"built").unwrap();
+
+        let outcome = serve_target_file(
+            &Method::GET,
+            "/dashboard",
+            root.path(),
+            root.path(),
+            Path::new(".output/index.html"),
+            true,
+        )
+        .await;
+        match outcome {
+            StaticOutcome::Served(resp) => assert_eq!(body_bytes(resp).await, b"built"),
+            _ => panic!("expected Served"),
+        }
+    }
+
+    #[tokio::test]
+    async fn hidden_path_response_shape() {
+        let resp = hidden_path_response("/.git/config");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            resp.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("text/plain; charset=utf-8")
+        );
+        assert_eq!(
+            resp.headers()
+                .get(header::SERVER)
+                .and_then(|v| v.to_str().ok()),
+            Some(yerd_core::PROXY_SERVER_ID)
+        );
+        let body = String::from_utf8(body_bytes(resp).await).unwrap();
+        assert!(body.contains("/.git/config"));
+        assert!(body.contains("names or resolves to a hidden"));
     }
 
     #[tokio::test]
