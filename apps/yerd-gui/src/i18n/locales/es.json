@@ -1158,8 +1158,24 @@
       "routingTitle": "Reglas de enrutamiento · {host}",
       "phpLog": "Registro de PHP",
       "phpLogTitle": "Registro de PHP {version}",
+      "tinker": "Tinker",
       "frontController": "Enrutar por el controlador frontal",
       "frontControllerHint": "Activado: cada petición pasa por el {index} del sitio (Laravel, Symfony). Desactivado: los archivos {php} indicados se ejecutan directamente (PHP simple)."
+    },
+    "tinker": {
+      "title": "Tinker · {site}",
+      "codeLabel": "Código PHP",
+      "placeholder": "User::count()",
+      "run": "Ejecutar",
+      "cancel": "Cancelar ejecución",
+      "history": "Historial",
+      "running": "Ejecutando…",
+      "succeeded": "Hecho",
+      "failed": "Falló",
+      "cancelled": "Cancelado",
+      "noOutput": "La salida aparece aquí.",
+      "copied": "Salida copiada",
+      "hint": "Se ejecuta una vez con php artisan tinker en el proyecto del sitio. Se muestra el valor de la última expresión."
     },
     "linkFolder": {
       "title": "Enlazar una carpeta existente",

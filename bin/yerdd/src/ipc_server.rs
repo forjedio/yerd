@@ -115,6 +115,12 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
         Request::JobStatus { job_id, cursor } => {
             localize_unknown_job(state.jobs.poll(&job_id, cursor).await, &job_id, state)
         }
+        Request::AgentJobStatus { job_id, cursor } => localize_unknown_job(
+            state.jobs.poll_as_agent(&job_id, cursor).await,
+            &job_id,
+            state,
+        ),
+        Request::RunTinker { site, code } => crate::tinker::start(&site, code, state.clone()).await,
         Request::SetInsightsEnabled { site, enabled } => {
             crate::insights::set_enabled(state, &site, enabled).await
         }

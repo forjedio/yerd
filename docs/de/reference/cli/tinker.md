@@ -1,0 +1,60 @@
+# Tinker
+
+`yerd tinker` führt PHP-Code einmal im Anwendungskontext einer Laravel-Site aus,
+im selben Kontext, den dir `php artisan tinker` gibt, und gibt das Ergebnis aus.
+Die Desktop-App hat denselben Runner: Öffne das `···`-Menü einer Laravel-Site und
+wähle **Tinker**.
+
+```sh
+yerd tinker [SITE] -e <CODE>
+```
+
+| Argument / Option | Beschreibung |
+| --- | --- |
+| `SITE` | Site-Name. Standardmäßig die Site, deren Projekt das aktuelle Verzeichnis enthält. |
+| `-e`, `--execute <CODE>` | Der auszuführende Code, ohne `<?php`. Mit `-` wird er von stdin gelesen. |
+
+```sh
+cd ~/Sites/my-app
+yerd tinker -e 'User::count()'
+# 42
+
+yerd tinker my-app -e 'config("app.env")'
+# "local"
+
+yerd tinker -e - < scripts/backfill.php
+```
+
+## Was ausgegeben wird
+
+- Alles, was der Code selbst ausgibt (`echo`, `dump()`, `print_r`).
+- Der Wert des **letzten Ausdrucks**, so wie die Tinker-REPL ihn zeigt, im
+  `dump()`-Format von Laravel. `User::count()` gibt `42` aus, ganz ohne
+  `dump()`. Ist die letzte Anweisung kein Ausdruck, etwa ein `foreach`, wird
+  kein Wert ausgegeben.
+
+Eine Exception, ein Parse-Fehler oder ein PHP-Fehler beendet die Ausführung mit
+Exit-Code 1, und die Meldung wird ausgegeben. Strg-C bricht die Ausführung ab;
+ein zweites Strg-C wartet nicht länger.
+
+## So wird ausgeführt
+
+Der Daemon führt `php artisan tinker` im Projektverzeichnis der Site aus, mit
+der **PHP-Version der Site** und ihren CLI-Einstellungen. Der Code geht über
+stdin an PHP und taucht deshalb nie in der Prozessliste auf. Eine Ausführung
+wird nach 5 Minuten beendet, und der Code ist auf 256 KB begrenzt.
+
+Das Projekt braucht `laravel/tinker`, das neue Laravel-Apps mitbringen. Fehlt es,
+wird die Ausführung mit dem Hinweis auf `composer require laravel/tinker`
+abgelehnt.
+
+::: info Nicht für KI-Agenten verfügbar
+Tinker wird nicht über [MCP](./mcp) angeboten: Agenten haben bereits eine Shell,
+und Code über Yerd auszuführen wäre ein neuer Zugang. Die Ausgabe kann zudem
+Konfigurationswerte oder Nutzerdaten enthalten, deshalb verbirgt der Daemon
+Tinker-Läufe auch vor dem `job_status`-Werkzeug der Agenten.
+:::
+
+Die Desktop-App behält für jede Site die letzten 20 Snippets in ihrem eigenen
+Speicher, sodass du eines unter **Verlauf** erneut ausführen kannst. Die CLI
+führt keinen Verlauf; dafür hat deine Shell schon ihren eigenen.

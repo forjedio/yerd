@@ -1158,8 +1158,24 @@
       "routingTitle": "Routing rules · {host}",
       "phpLog": "PHP log",
       "phpLogTitle": "PHP {version} log",
+      "tinker": "Tinker",
       "frontController": "Route through front controller",
       "frontControllerHint": "On: every request funnels through the site's {index} (Laravel, Symfony). Off: named {php} files are executed directly (plain PHP)."
+    },
+    "tinker": {
+      "title": "Tinker · {site}",
+      "codeLabel": "PHP code",
+      "placeholder": "User::count()",
+      "run": "Run",
+      "cancel": "Cancel run",
+      "history": "History",
+      "running": "Running…",
+      "succeeded": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "noOutput": "Output appears here.",
+      "copied": "Output copied",
+      "hint": "Runs once with php artisan tinker in the site's project. The last expression's value is shown."
     },
     "linkFolder": {
       "title": "Link an existing folder",

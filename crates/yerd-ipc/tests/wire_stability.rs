@@ -3622,6 +3622,31 @@ fn request_job_cancel_byte_shape() {
 }
 
 #[test]
+fn request_agent_job_status_byte_shape() {
+    let r = Request::AgentJobStatus {
+        job_id: "j1".into(),
+        cursor: 7,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"agent_job_status","job_id":"j1","cursor":7}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_run_tinker_byte_shape() {
+    let r = Request::RunTinker {
+        site: "app".into(),
+        code: "User::count()".into(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"run_tinker","site":"app","code":"User::count()"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
 fn response_job_started_byte_shape() {
     let r = Response::JobStarted {
         job_id: "j1".into(),

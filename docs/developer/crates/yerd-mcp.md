@@ -91,7 +91,8 @@ ignored by clients, which then see a schema-less tool. The golden test pins it.
 - `tests/tools.rs` - the catalog name list is **pinned**; every entry is
   well-formed, builds its request, and exposes no destructive tool. Each tool's
   annotation class (read-only, additive, or changing existing state) is pinned
-  too.
+  too. `job_status` is pinned to `AgentJobStatus`, so an agent can never read
+  a private job such as a Tinker run.
 - `tests/render.rs` - content shape, error mapping, status trimming, job hints.
 - `tests/no_runtime_deps.rs` - the manifest declares no async runtime. Note this
   checks the *manifest*, not the resolved graph like the other pure crates'

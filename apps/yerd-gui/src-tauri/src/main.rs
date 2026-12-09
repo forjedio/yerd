@@ -260,6 +260,7 @@ fn main() {
             commands::create_site,
             commands::job_status,
             commands::job_cancel,
+            commands::run_tinker,
             commands::save_mail_attachment,
             show_dumps_window,
             toggle_window_zoom,

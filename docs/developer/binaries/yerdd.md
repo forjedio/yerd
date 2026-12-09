@@ -125,7 +125,8 @@ The daemon's modules (`src/lib.rs` re-exports each as `pub mod`):
 | `service_install` | Download + unpack prebuilt service builds per engine and version. |
 | `db_admin` | SQL database administration (`ListDatabases`, `CreateDatabase`, `DropDatabase`, backup/restore). |
 | `project_file` | `.yerd.toml` project files: the `ProjectConfigDraft` / `ExportProjectConfig` replies, the `ApplyProjectConfig` job, and the write-back `sync` hook. See [Project files](#project-files-yerd-toml). |
-| `jobs` | The background-job registry behind `JobStarted` / `JobStatus` (site creation, streamed installs). |
+| `jobs` | The background-job registry behind `JobStarted` / `JobStatus` (site creation, streamed installs). A job can be private, which `AgentJobStatus` reports as unknown. |
+| `tinker` | `RunTinker`: runs a snippet through `php artisan tinker` as a private job, with the code on stdin and a fixed `--execute` driver that prints the last expression's value. |
 | `lan_setup` | The one-time LAN remote-device bootstrap endpoint (serves the public CA + installer script). |
 | `laravel_detect` | Narrow marker-file check for whether a site is a Laravel app (`artisan`), gating per-site Reverb instances. |
 | `ansi` | ANSI stripping for captured subprocess output. |

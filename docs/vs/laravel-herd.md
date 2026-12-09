@@ -106,7 +106,7 @@ table:
         - feature: Profiler
           cells: [no, 'yes: SPX']
         - feature: Tinker in the app
-          cells: [no, 'partial: Pro']
+          cells: ['yes: Free', 'partial: Pro']
     - name: Sharing, AI and deploys
       rows:
         - feature: Public share links

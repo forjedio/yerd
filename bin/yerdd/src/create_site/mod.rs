@@ -308,7 +308,7 @@ async fn remove_tree(dir: &Path) {
 }
 
 /// Outcome of a streamed subprocess run via [`run_command_streamed`].
-enum StreamedOutcome {
+pub(crate) enum StreamedOutcome {
     Ok,
     Failed(String),
     Cancelled,
@@ -385,7 +385,8 @@ async fn run_streamed(
 ///
 /// `stdin_data`, if given, is written to the child's stdin with a trailing
 /// newline and the pipe is then closed; with `None`, stdin is `/dev/null`.
-async fn run_command_streamed(
+/// Also used by [`crate::tinker`].
+pub(crate) async fn run_command_streamed(
     id: &str,
     mut cmd: tokio::process::Command,
     label: &str,

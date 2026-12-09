@@ -133,6 +133,8 @@ fn no_destructive_tools_are_exposed() {
         "doctor_fix",
         "job_cancel",
         "restart_daemon",
+        "tinker",
+        "run_tinker",
     ];
     for name in tool_names() {
         assert!(
@@ -805,14 +807,14 @@ fn paging_tools_default_their_cursors_to_zero() {
     );
     assert_eq!(
         built("job_status", json!({ "job_id": "j1" })),
-        Request::JobStatus {
+        Request::AgentJobStatus {
             job_id: "j1".to_owned(),
             cursor: 0,
         }
     );
     assert_eq!(
         built("job_status", json!({ "job_id": "j1", "cursor": 12 })),
-        Request::JobStatus {
+        Request::AgentJobStatus {
             job_id: "j1".to_owned(),
             cursor: 12,
         }

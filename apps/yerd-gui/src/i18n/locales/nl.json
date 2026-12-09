@@ -1158,8 +1158,24 @@
       "routingTitle": "Routeringsregels · {host}",
       "phpLog": "PHP-logboek",
       "phpLogTitle": "Logboek van PHP {version}",
+      "tinker": "Tinker",
       "frontController": "Via front controller routeren",
       "frontControllerHint": "Aan: elk verzoek loopt via de {index} van de site (Laravel, Symfony). Uit: opgevraagde {php}-bestanden worden direct uitgevoerd (gewone PHP)."
+    },
+    "tinker": {
+      "title": "Tinker · {site}",
+      "codeLabel": "PHP-code",
+      "placeholder": "User::count()",
+      "run": "Uitvoeren",
+      "cancel": "Uitvoering annuleren",
+      "history": "Geschiedenis",
+      "running": "Bezig…",
+      "succeeded": "Klaar",
+      "failed": "Mislukt",
+      "cancelled": "Geannuleerd",
+      "noOutput": "De uitvoer verschijnt hier.",
+      "copied": "Uitvoer gekopieerd",
+      "hint": "Wordt één keer uitgevoerd met php artisan tinker in het project van de site. De waarde van de laatste expressie wordt getoond."
     },
     "linkFolder": {
       "title": "Bestaande map koppelen",

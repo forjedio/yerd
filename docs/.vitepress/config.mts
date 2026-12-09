@@ -396,6 +396,7 @@ export default withMermaid({
             { text: 'HTTPS', link: '/reference/cli/https' },
             { text: 'PHP', link: '/reference/cli/php' },
             { text: 'Exec and Which', link: '/reference/cli/exec' },
+            { text: 'Tinker', link: '/reference/cli/tinker' },
             { text: 'Coverage', link: '/reference/cli/coverage' },
             { text: 'Xdebug', link: '/reference/cli/xdebug' },
             { text: 'Tooling', link: '/reference/cli/tooling' },

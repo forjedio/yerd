@@ -325,6 +325,22 @@ pub enum Command {
         )]
         args: Vec<std::ffi::OsString>,
     },
+    /// Run PHP code once in a Laravel site's application context, through
+    /// `php artisan tinker` with the site's PHP version. Prints the code's
+    /// output and the value of its last expression; an exception exits 1.
+    /// Ctrl-C cancels the run.
+    Tinker {
+        /// Site name. Defaults to the site containing the current directory.
+        site: Option<String>,
+        /// The code to run, e.g. `User::count()`, or `-` to read it from stdin.
+        #[arg(
+            short = 'e',
+            long = "execute",
+            value_name = "CODE",
+            allow_hyphen_values = true
+        )]
+        execute: String,
+    },
     /// Print the absolute path of the binary `yerd exec` would use, resolved
     /// the same way (current directory's site, or `--site <name>`). With
     /// `--json`, reports the version and which site it came from too. Local -

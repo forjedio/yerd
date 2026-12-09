@@ -106,7 +106,7 @@ table:
         - feature: Perfilador
           cells: [no, 'yes: SPX']
         - feature: Tinker en la app
-          cells: [no, 'partial: Pro']
+          cells: ['yes: Gratis', 'partial: Pro']
     - name: Compartir, IA y despliegues
       rows:
         - feature: Enlaces públicos para compartir

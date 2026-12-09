@@ -1,0 +1,60 @@
+# Tinker
+
+`yerd tinker` voert PHP-code één keer uit in de applicatiecontext van een
+Laravel-site, dezelfde context die `php artisan tinker` je geeft, en toont het
+resultaat. De desktopapp heeft dezelfde runner: open het `···`-menu van een
+Laravel-site en kies **Tinker**.
+
+```sh
+yerd tinker [SITE] -e <CODE>
+```
+
+| Argument / optie | Beschrijving |
+| --- | --- |
+| `SITE` | Sitenaam. Standaard de site waarvan het project de huidige map bevat. |
+| `-e`, `--execute <CODE>` | De uit te voeren code, zonder `<?php`. Geef `-` op om hem van stdin te lezen. |
+
+```sh
+cd ~/Sites/my-app
+yerd tinker -e 'User::count()'
+# 42
+
+yerd tinker my-app -e 'config("app.env")'
+# "local"
+
+yerd tinker -e - < scripts/backfill.php
+```
+
+## Wat er wordt getoond
+
+- Alles wat de code zelf afdrukt (`echo`, `dump()`, `print_r`).
+- De waarde van de **laatste expressie**, zoals de Tinker-REPL die toont, in het
+  `dump()`-formaat van Laravel. `User::count()` toont `42` zonder `dump()`. Is
+  de laatste opdracht geen expressie, zoals een `foreach`, dan wordt er geen
+  waarde getoond.
+
+Een exception, een parse-fout of een PHP-fout beëindigt de uitvoering met
+exitcode 1, en de melding wordt getoond. Ctrl-C annuleert de uitvoering; druk
+nogmaals om niet langer te wachten.
+
+## Hoe het wordt uitgevoerd
+
+De daemon draait `php artisan tinker` in de projectmap van de site, met de
+**PHP-versie van de site** en de CLI-instellingen daarvan. De code gaat via
+stdin naar PHP en verschijnt dus nooit in de proceslijst. Een uitvoering wordt
+na 5 minuten gestopt, en code is beperkt tot 256 KB.
+
+Het project heeft `laravel/tinker` nodig, dat nieuwe Laravel-apps al bevatten.
+Ontbreekt het, dan wordt de uitvoering geweigerd met de hint
+`composer require laravel/tinker`.
+
+::: info Niet beschikbaar voor AI-agents
+Tinker wordt niet via [MCP](./mcp) aangeboden: agents hebben al een shell, en
+code uitvoeren via Yerd zou een nieuwe ingang zijn. De uitvoer kan ook
+configuratiewaarden of gebruikersgegevens bevatten, daarom verbergt de daemon
+Tinker-runs ook voor de `job_status`-tool van agents.
+:::
+
+De desktopapp bewaart per site de laatste 20 snippets in zijn eigen opslag,
+zodat je er een opnieuw kunt uitvoeren via **Geschiedenis**. De CLI houdt geen
+geschiedenis bij; je shell heeft die al.

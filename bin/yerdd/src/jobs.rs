@@ -37,6 +37,8 @@ struct Job {
     error: Option<String>,
     /// Set to `true` to request cancellation; the running task selects on this.
     cancel: watch::Sender<bool>,
+    /// Hidden from AI agents: [`JobRegistry::poll_as_agent`] reports it as unknown.
+    private: bool,
 }
 
 impl Job {
@@ -56,6 +58,16 @@ impl JobRegistry {
     /// Allocate a fresh job (state `Running`) and return its id plus a receiver
     /// the running task selects on for cancellation.
     pub async fn create(&self) -> (JobId, watch::Receiver<bool>) {
+        self.insert(false).await
+    }
+
+    /// [`Self::create`] for a job whose output must not reach an AI agent, such
+    /// as a Tinker run: [`Self::poll_as_agent`] reports it as unknown.
+    pub async fn create_private(&self) -> (JobId, watch::Receiver<bool>) {
+        self.insert(true).await
+    }
+
+    async fn insert(&self, private: bool) -> (JobId, watch::Receiver<bool>) {
         let id = format!("job-{}", self.next.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = watch::channel(false);
         let mut map = self.inner.lock().await;
@@ -69,6 +81,7 @@ impl JobRegistry {
                 dropped: 0,
                 error: None,
                 cancel: tx,
+                private,
             },
         );
         (id, rx)
@@ -118,8 +131,18 @@ impl JobRegistry {
     /// Poll a job's progress for a client holding `cursor` log lines. Returns
     /// only newer lines plus the next cursor, or an error if the id is unknown.
     pub async fn poll(&self, id: &str, cursor: u64) -> Response {
+        self.poll_filtered(id, cursor, true).await
+    }
+
+    /// [`Self::poll`] for an AI agent: a private job answers exactly as an
+    /// unknown id does, so an agent cannot read it or learn that it exists.
+    pub async fn poll_as_agent(&self, id: &str, cursor: u64) -> Response {
+        self.poll_filtered(id, cursor, false).await
+    }
+
+    async fn poll_filtered(&self, id: &str, cursor: u64, include_private: bool) -> Response {
         let map = self.inner.lock().await;
-        let Some(job) = map.get(id) else {
+        let Some(job) = map.get(id).filter(|j| include_private || !j.private) else {
             return not_found(id);
         };
         let total = job.dropped + job.log.len() as u64;
@@ -275,6 +298,33 @@ mod tests {
         let (state, _, _, err) = progress(&r);
         assert_eq!(state, JobState::Failed);
         assert_eq!(err, Some("boom"));
+    }
+
+    #[tokio::test]
+    async fn private_jobs_are_hidden_from_agents_only() {
+        let reg = JobRegistry::default();
+        let (public, _c1) = reg.create().await;
+        let (private, _c2) = reg.create_private().await;
+        reg.push_log(&private, "APP_KEY=base64:secret".into()).await;
+
+        assert!(matches!(
+            reg.poll_as_agent(&public, 0).await,
+            Response::JobProgress { .. }
+        ));
+        let seen = reg.poll(&private, 0).await;
+        let (_, log, _, _) = progress(&seen);
+        assert_eq!(log, ["APP_KEY=base64:secret"]);
+
+        let hidden = reg.poll_as_agent(&private, 0).await;
+        let unknown = reg.poll_as_agent("job-999", 0).await;
+        let message = |r: &Response| match r {
+            Response::Error {
+                code: ErrorCode::NotFound,
+                message,
+            } => message.replace(&private, "ID").replace("job-999", "ID"),
+            other => panic!("expected NotFound, got {other:?}"),
+        };
+        assert_eq!(message(&hidden), message(&unknown));
     }
 
     #[tokio::test]

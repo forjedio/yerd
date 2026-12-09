@@ -32,7 +32,7 @@ verdict:
     points:
       - du unter Windows arbeitest. EnvKit läuft dort, Yerd noch nicht.
       - du Typesense, Memcached, Apache oder FrankenPHP brauchst, oder phpMyAdmin und pgAdmin mit einem Klick.
-      - du ein Git-Panel und eine Tinker-REPL in der App willst.
+      - du ein Git-Panel in der App willst.
       - du von Laragon, XAMPP oder WampServer umsteigst und einen Importer willst.
 
 table:
@@ -95,8 +95,10 @@ table:
           cells: [yes, yes]
         - feature: Xdebug
           cells: [yes, yes]
-        - feature: Git-Panel und Tinker in der App
+        - feature: Git-Panel in der App
           cells: [no, yes]
+        - feature: Tinker in der App
+          cells: [yes, yes]
     - name: Freigabe und KI
       rows:
         - feature: Öffentliche Freigabelinks

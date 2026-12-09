@@ -807,6 +807,28 @@ pub enum Request {
         /// The job to cancel.
         job_id: crate::JobId,
     },
+    /// [`Self::JobStatus`] for an AI agent (`yerd mcp`): a private job, such as
+    /// a [`Self::RunTinker`] run whose output can hold secrets, is reported as
+    /// [`crate::ErrorCode::NotFound`] exactly like an unknown id. A separate
+    /// variant rather than a flag, so a daemon that predates it rejects the
+    /// request instead of ignoring the restriction.
+    AgentJobStatus {
+        /// The job to poll.
+        job_id: crate::JobId,
+        /// How many log lines the client already holds.
+        cursor: u64,
+    },
+    /// Run a PHP snippet once in a Laravel site's application context, through
+    /// `php artisan tinker` with the site's PHP version. The code reaches the
+    /// child on stdin, never its argv. Returns [`super::Response::JobStarted`];
+    /// output and the outcome are polled via [`Self::JobStatus`]. The job is
+    /// private: [`Self::AgentJobStatus`] never reports it.
+    RunTinker {
+        /// Site name.
+        site: String,
+        /// The PHP code to run, without an opening `<?php` tag.
+        code: String,
+    },
     /// Check for an available Yerd self-update. Returns
     /// [`super::Response::UpdateStatus`] reporting the latest stable and edge
     /// versions, the active channel preference, and whether an update is
@@ -1480,6 +1502,8 @@ mod variant_name_pinning {
             Request::CreateSite { .. } => {}
             Request::JobStatus { .. } => {}
             Request::JobCancel { .. } => {}
+            Request::AgentJobStatus { .. } => {}
+            Request::RunTinker { .. } => {}
             Request::CheckUpdate { .. } => {}
             Request::CachedUpdateStatus => {}
             Request::SetUpdateChannel { .. } => {}
@@ -1834,6 +1858,14 @@ mod variant_name_pinning {
         });
         pin(Request::JobCancel {
             job_id: "j1".into(),
+        });
+        pin(Request::AgentJobStatus {
+            job_id: "j1".into(),
+            cursor: 0,
+        });
+        pin(Request::RunTinker {
+            site: "app".into(),
+            code: "User::count()".into(),
         });
         pin(Request::CheckUpdate {
             channel: Some(crate::Channel::Edge),

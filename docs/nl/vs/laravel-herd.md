@@ -106,7 +106,7 @@ table:
         - feature: Profiler
           cells: [no, 'yes: SPX']
         - feature: Tinker in de app
-          cells: [no, 'partial: Pro']
+          cells: ['yes: Gratis', 'partial: Pro']
     - name: Delen, AI en deploys
       rows:
         - feature: Openbare deellinks

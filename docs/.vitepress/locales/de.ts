@@ -95,6 +95,7 @@ export const de: Locale = {
             { text: 'HTTPS', link: '/de/reference/cli/https' },
             { text: 'PHP', link: '/de/reference/cli/php' },
             { text: 'Exec und Which', link: '/de/reference/cli/exec' },
+            { text: 'Tinker', link: '/de/reference/cli/tinker' },
             { text: 'Coverage', link: '/de/reference/cli/coverage' },
             { text: 'Xdebug', link: '/de/reference/cli/xdebug' },
             { text: 'Werkzeuge', link: '/de/reference/cli/tooling' },
