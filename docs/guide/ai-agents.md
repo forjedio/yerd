@@ -70,7 +70,7 @@ connected, with its tools available.
 | Domains | `add_domain`, `remove_domain` |
 | Proxies | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (upstreams must be local) |
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (turn Xdebug on/off for a version, with optional modes and always/trigger start; leave out `enabled` to change only modes or start and keep the current on/off state; at least one of `enabled`, `modes` or `start` is required) |
-| Services | `list_services`, `list_databases`, `create_database`, `start_service`, `restart_service` |
+| Services | `list_services`, `list_databases`, `create_database`, `snapshot_database` (save a [snapshot](../reference/cli/db#snapshots) into Yerd's own snapshot folder), `start_service`, `restart_service` |
 | Site processes | `list_site_processes`, `start_site_processes`, `restart_site_process` |
 | Logs | `read_logs` (the tail of a service's log, a site process's log, or a PHP version's [FPM log](../reference/cli/php#fpm-log); up to 500 lines) |
 | Mail | `set_mail_enabled`, `list_mails`, `get_mail` |
@@ -86,6 +86,11 @@ clear your captured mail, dumps or Insights data, or share a site publicly
 through a tunnel. It can start and restart services and site processes, but it
 cannot stop them, and it cannot start or restart a site's `manual` processes:
 those run only when you start them.
+
+An agent can snapshot a database but not restore, delete or rename a snapshot,
+or back a database up to a path of its choosing. Its snapshots are always
+unnamed, so they count toward the per-database keep-count and the oldest unnamed
+snapshot is pruned once that is reached; your named snapshots are never pruned.
 
 Every tool is labelled with MCP annotations (read-only or not, and whether it
 reaches the internet), so a client can let reads run without asking while still
@@ -104,7 +109,7 @@ human, deliberately.
 
 ## Long-running work
 
-`create_site` and `install_php` take far longer than a single call, so they start
+`create_site`, `install_php` and `snapshot_database` take far longer than a single call, so they start
 a background job and return a `job_id` straight away. The agent then polls
 `job_status` with that id — passing the `next_cursor` from each poll to get only
 new log lines — until `state` reads `succeeded`, `failed`, or `cancelled`. Yerd

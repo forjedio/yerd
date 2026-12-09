@@ -75,7 +75,7 @@ als verbunden aufgeführt sein, mit verfügbaren Werkzeugen.
 | Domains | `add_domain`, `remove_domain` |
 | Proxys | `add_proxy`, `remove_proxy`, `add_proxy_rule`, `remove_proxy_rule`, `list_proxies` (Upstreams müssen lokal sein) |
 | PHP | `list_php`, `list_available_php`, `install_php`, `set_default_php`, `set_php_setting`, `set_xdebug` (Xdebug für eine Version ein- oder ausschalten, optional mit Modi und Start always/trigger; lass `enabled` weg, um nur Modi oder Start zu ändern und den aktuellen An/Aus-Zustand zu behalten; mindestens eines von `enabled`, `modes` oder `start` ist erforderlich) |
-| Dienste | `list_services`, `list_databases`, `create_database`, `start_service`, `restart_service` |
+| Dienste | `list_services`, `list_databases`, `create_database`, `snapshot_database` (einen [Snapshot](../reference/cli/db#snapshots) in Yerds eigenem Snapshot-Ordner speichern), `start_service`, `restart_service` |
 | Site-Prozesse | `list_site_processes`, `start_site_processes`, `restart_site_process` |
 | Protokolle | `read_logs` (das Ende des Protokolls eines Dienstes, eines Site-Prozesses oder des [FPM-Protokolls](../reference/cli/php#fpm-log) einer PHP-Version; bis zu 500 Zeilen) |
 | E-Mails | `set_mail_enabled`, `list_mails`, `get_mail` |
@@ -92,6 +92,12 @@ Dumps oder Insights-Daten löschen und keine Site öffentlich über einen Tunnel
 teilen. Er kann Dienste und Site-Prozesse starten und neu starten, aber nicht
 stoppen, und die `manual`-Prozesse einer Site kann er weder starten noch neu
 starten: Die laufen nur, wenn du sie startest.
+
+Ein Agent kann einen Snapshot einer Datenbank anlegen, aber keinen
+wiederherstellen, löschen oder benennen und keine Datenbank in einen Pfad seiner
+Wahl sichern. Seine Snapshots sind immer unbenannt, zählen also zur
+Behalten-Anzahl pro Datenbank, und sobald die erreicht ist, wird der älteste
+unbenannte Snapshot gelöscht; deine benannten Snapshots werden nie entfernt.
 
 Jedes Werkzeug trägt MCP-Annotationen (ob es nur liest und ob es ins Internet
 geht), sodass ein Client Lesezugriffe ohne Rückfrage ausführen und vor einer
@@ -112,7 +118,7 @@ oder die App: als Mensch, mit Absicht.
 
 ## Lang laufende Arbeit {#long-running-work}
 
-`create_site` und `install_php` dauern weit länger als ein einzelner Aufruf,
+`create_site`, `install_php` und `snapshot_database` dauern weit länger als ein einzelner Aufruf,
 daher starten sie einen Hintergrund-Job und geben sofort eine `job_id` zurück.
 Der Agent fragt dann `job_status` mit dieser ID ab (und übergibt dabei den
 `next_cursor` jeder Abfrage, um nur neue Log-Zeilen zu bekommen), bis `state`
