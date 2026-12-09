@@ -1066,9 +1066,24 @@ fn read_logs_rejects_incomplete_or_oversized_calls() {
             json!({ "source": "php", "version": "8.4", "lines": 501 }),
             "lines",
         ),
+        (
+            json!({ "source": "php", "version": "8.4", "lines": 0 }),
+            "lines",
+        ),
     ] {
         let message = invalid_params_message("read_logs", args.clone());
         assert!(message.contains(needle), "{args}: {message}");
+    }
+}
+
+#[test]
+fn insights_requests_rejects_an_out_of_range_limit() {
+    for limit in [0, 501] {
+        let message = invalid_params_message(
+            "insights_requests",
+            json!({ "site": "app", "limit": limit }),
+        );
+        assert!(message.contains("limit"), "limit {limit}: {message}");
     }
 }
 
@@ -1137,7 +1152,6 @@ fn annotations_classify_every_tool() {
     ];
     let additive = [
         "create_site",
-        "link_site",
         "park_directory",
         "add_domain",
         "add_proxy",
@@ -1147,7 +1161,25 @@ fn annotations_classify_every_tool() {
         "start_service",
         "start_site_processes",
     ];
-    let open_world = ["create_site", "list_available_php", "install_php"];
+    let open_world = [
+        "create_site",
+        "list_available_php",
+        "install_php",
+        "set_xdebug",
+    ];
+    let idempotent = [
+        "set_site_php",
+        "set_site_secure",
+        "remove_domain",
+        "remove_proxy",
+        "remove_proxy_rule",
+        "set_default_php",
+        "set_php_setting",
+        "set_xdebug",
+        "start_service",
+        "set_mail_enabled",
+        "set_dumps_enabled",
+    ];
 
     for tool in tools_list() {
         let name = tool["name"].as_str().unwrap();
@@ -1167,6 +1199,11 @@ fn annotations_classify_every_tool() {
                 a["destructiveHint"],
                 json!(!additive.contains(&name)),
                 "{name} destructiveHint"
+            );
+            assert_eq!(
+                a["idempotentHint"],
+                json!(idempotent.contains(&name)),
+                "{name} idempotentHint"
             );
         }
     }

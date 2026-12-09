@@ -124,7 +124,8 @@ tool not listed there is reported as changing existing state, which is the
 cautious default. `destructiveHint` uses the spec's meaning of "not purely
 additive", so setters and removals are marked destructive even though nothing
 on the excluded list is reachable. `openWorldHint` is `true` only for the tools
-that download (`create_site`, `install_php`, `list_available_php`).
+that may download (`create_site`, `install_php`, `list_available_php`, and
+`set_xdebug`, which fetches Xdebug when enabling it on a version without it).
 
 `read_logs` is the one tool that chooses between requests: its `source`
 argument picks `ServiceLogs`, `SiteProcessLogs`, or `PhpLogs`. Each call still

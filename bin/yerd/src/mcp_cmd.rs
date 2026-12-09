@@ -49,10 +49,20 @@ const TOOL_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(10);
 /// for a wedged daemon.
 const XDEBUG_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Ceiling for starting or restarting a service or site process. The daemon
+/// waits up to 120s for a site process to settle before replying that it is
+/// still going, and a database's first start can take a while, so this only
+/// trips for a wedged daemon.
+const START_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(150);
+
 /// The exchange ceiling for a tool's daemon request.
 fn tool_timeout(request: &Request) -> Duration {
     match request {
         Request::SetXdebug { .. } => XDEBUG_EXCHANGE_TIMEOUT,
+        Request::StartService { .. }
+        | Request::RestartService { .. }
+        | Request::StartSiteProcesses { .. }
+        | Request::RestartSiteProcess { .. } => START_EXCHANGE_TIMEOUT,
         _ => TOOL_EXCHANGE_TIMEOUT,
     }
 }
@@ -766,6 +776,47 @@ mod tests {
             })
         ));
         assert!(XDEBUG_EXCHANGE_TIMEOUT > TOOL_EXCHANGE_TIMEOUT);
+    }
+
+    #[tokio::test]
+    async fn start_and_restart_get_the_longer_start_deadline() {
+        let fake = FakeDaemon::default();
+        let tool = |id: u64, name: &str, arguments: Value| {
+            json!({
+                "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": { "name": name, "arguments": arguments },
+            })
+            .to_string()
+        };
+        let _ = session(
+            Availability::Enabled,
+            &[
+                initialize(),
+                tool(2, "start_service", json!({ "service": "mysql" })),
+                tool(3, "restart_service", json!({ "service": "mysql" })),
+                tool(4, "start_site_processes", json!({ "site": "app" })),
+                tool(
+                    5,
+                    "restart_site_process",
+                    json!({ "site": "app", "name": "queue" }),
+                ),
+                call(6, "list_sites"),
+            ],
+            &fake,
+        )
+        .await;
+
+        let deadlines: Vec<Duration> = fake.deadlines().into_iter().map(|(_, d)| d).collect();
+        assert_eq!(
+            deadlines,
+            vec![
+                START_EXCHANGE_TIMEOUT,
+                START_EXCHANGE_TIMEOUT,
+                START_EXCHANGE_TIMEOUT,
+                START_EXCHANGE_TIMEOUT,
+                TOOL_EXCHANGE_TIMEOUT,
+            ]
+        );
     }
 
     #[test]

@@ -363,7 +363,7 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
                 ],
                 InsightsSort::Recent,
             )?,
-            limit: opt_u32(args, "limit", DEFAULT_INSIGHTS_LIMIT)?,
+            limit: bounded_u32(args, "limit", DEFAULT_INSIGHTS_LIMIT, MAX_INSIGHTS_LIMIT)?,
         },
         "get_insights_request" => Request::GetInsightsRequest {
             site: req_str(args, "site")?,
@@ -401,6 +401,8 @@ const DEFAULT_LOG_LINES: u32 = 100;
 const MAX_LOG_LINES: u32 = 500;
 /// Rows `insights_requests` returns when `limit` is omitted.
 const DEFAULT_INSIGHTS_LIMIT: u32 = 50;
+/// Upper bound on `insights_requests` rows, matching the daemon's own cap.
+const MAX_INSIGHTS_LIMIT: u32 = 500;
 const INSIGHTS_RANGES: &[(&str, InsightsRange)] = &[
     ("5m", InsightsRange::FiveMinutes),
     ("1h", InsightsRange::OneHour),
@@ -425,13 +427,7 @@ fn read_logs_request(args: &Value) -> Result<Request, ArgError> {
             ("php", Source::Php),
         ],
     )?;
-    let lines = opt_u32(args, "lines", DEFAULT_LOG_LINES)?;
-    if lines > MAX_LOG_LINES {
-        return Err(ArgError::Invalid {
-            name: "lines",
-            reason: format!("at most {MAX_LOG_LINES} lines can be read at once"),
-        });
-    }
+    let lines = bounded_u32(args, "lines", DEFAULT_LOG_LINES, MAX_LOG_LINES)?;
     Ok(match source {
         Source::Service => Request::ServiceLogs {
             service: req_str(args, "service")?,
@@ -479,7 +475,6 @@ fn annotations_for(name: &str) -> Value {
     ];
     const ADDITIVE: &[&str] = &[
         "create_site",
-        "link_site",
         "park_directory",
         "add_domain",
         "add_proxy",
@@ -499,11 +494,15 @@ fn annotations_for(name: &str) -> Value {
         "set_php_setting",
         "set_xdebug",
         "start_service",
-        "start_site_processes",
         "set_mail_enabled",
         "set_dumps_enabled",
     ];
-    const OPEN_WORLD: &[&str] = &["create_site", "list_available_php", "install_php"];
+    const OPEN_WORLD: &[&str] = &[
+        "create_site",
+        "list_available_php",
+        "install_php",
+        "set_xdebug",
+    ];
 
     let open_world = OPEN_WORLD.contains(&name);
     if READ_ONLY.contains(&name) {
@@ -755,7 +754,7 @@ fn schema_for(name: &str) -> Value {
                 ("range", enum_prop("Time range (default 1h)", &["5m", "1h", "24h"])),
                 ("sort", enum_prop("Order (default recent)", &["recent", "slowest"])),
                 ("query", string_prop("Case-insensitive filter over method, path and route")),
-                ("limit", bounded_int_prop("Maximum rows (default 50)", 500)),
+                ("limit", bounded_int_prop("Maximum rows (default 50)", MAX_INSIGHTS_LIMIT)),
             ],
             &["site"],
         ),
@@ -810,7 +809,7 @@ fn int_prop(description: &str) -> Value {
 }
 
 fn bounded_int_prop(description: &str, maximum: u32) -> Value {
-    json!({ "type": "integer", "minimum": 0, "maximum": maximum, "description": description })
+    json!({ "type": "integer", "minimum": 1, "maximum": maximum, "description": description })
 }
 
 fn enum_prop(description: &str, values: &[&str]) -> Value {
@@ -872,6 +871,19 @@ fn req_u64(args: &Value, name: &'static str) -> Result<u64, ArgError> {
         None | Some(Value::Null) => Err(ArgError::Missing(name)),
         Some(_) => opt_u64(args, name, 0),
     }
+}
+
+/// An optional count in `1..=max`. Zero is refused because it would return an
+/// empty answer that reads as "nothing there".
+fn bounded_u32(args: &Value, name: &'static str, default: u32, max: u32) -> Result<u32, ArgError> {
+    let value = opt_u32(args, name, default)?;
+    if value == 0 || value > max {
+        return Err(ArgError::Invalid {
+            name,
+            reason: format!("must be between 1 and {max}"),
+        });
+    }
+    Ok(value)
 }
 
 fn opt_u32(args: &Value, name: &'static str, default: u32) -> Result<u32, ArgError> {
