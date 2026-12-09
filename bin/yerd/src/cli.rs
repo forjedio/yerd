@@ -339,7 +339,7 @@ pub enum Command {
     /// Serve Yerd's tools to AI agents over MCP on stdin/stdout. Not meant to be
     /// run by hand: an agent spawns it. Register it once, e.g.
     /// `claude mcp add --scope user yerd -- yerd mcp`. Tools are served only
-    /// when AI Agents is enabled in Yerd's General settings.
+    /// when AI agents (MCP) is enabled in Yerd's Integrations and security settings.
     Mcp,
     /// Set up the project in the current directory from its `.yerd.toml`.
     /// With a file, applies it (links the folder, sets PHP, HTTPS, domains,

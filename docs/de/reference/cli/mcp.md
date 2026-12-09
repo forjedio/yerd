@@ -43,8 +43,8 @@ Zustand, den auch `yerd` und die App sehen.
 
 ### Freischaltung {#gating}
 
-Werkzeuge werden nur bereitgestellt, wenn **KI-Agenten (MCP)** in den
-allgemeinen Einstellungen von Yerd aktiviert ist (der Konfigurationsschlüssel
+Werkzeuge werden nur bereitgestellt, wenn **KI-Agenten (MCP)** in Yerds
+**Einstellungen › Integrationen und Sicherheit** aktiviert ist (der Konfigurationsschlüssel
 `mcp_enabled`). Der Schalter wird vom Daemon gelesen, nicht direkt aus der
 Konfigurationsdatei:
 

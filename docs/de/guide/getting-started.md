@@ -115,7 +115,7 @@ Das Onboarding startet in der Sprache deines Systems, sofern Yerd sie spricht
 (Englisch, Französisch, Spanisch, Niederländisch oder Deutsch), und der erste Bildschirm hat
 eine Sprachauswahl, falls du lieber eine andere nutzt. Deine Wahl wird
 gespeichert, sobald der Daemon läuft, und die `yerd`-CLI folgt ihr ebenfalls.
-Ändern kannst du sie später unter **Einstellungen › Allgemein › Darstellung ›
+Ändern kannst du sie später unter **Einstellungen › Darstellung ›
 Sprache** (siehe [`yerd language`](../reference/cli/language)).
 
 Jeder Schritt außer der Daemon-Installation hat ein **Vorerst überspringen**, und

@@ -98,7 +98,7 @@ Solange der Schutz aus ist, wird ein Symlink überallhin verfolgt, wohin er zeig
 
 ### `mcp_enabled` {#mcp-enabled}
 
-Ob `yerd mcp` Yerds Werkzeuge über das Model Context Protocol für lokale KI-Agenten bereitstellt. Standard ist `false`: Yerd für Agenten zu öffnen ist eine bewusste Entscheidung, die du in der Desktop-App unter **Einstellungen › Allgemein › KI-Agenten** umschaltest.
+Ob `yerd mcp` Yerds Werkzeuge über das Model Context Protocol für lokale KI-Agenten bereitstellt. Standard ist `false`: Yerd für Agenten zu öffnen ist eine bewusste Entscheidung, die du in der Desktop-App unter **Einstellungen › Integrationen und Sicherheit › KI-Agenten (MCP)** umschaltest.
 
 Der Daemon betreibt keinen eigenen MCP-Server: Er speichert dieses Flag und meldet es in seinem Status. Jede Agent-Sitzung startet einen kurzlebigen `yerd mcp`-Prozess, der es liest. Das **Einschalten** erreicht also auch bereits laufende Agent-Sitzungen (bei ihrem nächsten Werkzeugaufruf), das **Ausschalten** gilt für danach gestartete Sitzungen. Siehe die [Anleitung zu KI-Agenten](../guide/ai-agents).
 
@@ -108,7 +108,7 @@ Das Flag steuert, ob Werkzeuge *gefunden* werden, nicht den Zugriff. Jeder Proze
 
 ### `language` {#language}
 
-Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray und Menüs) und die eigenen Meldungen des Daemons nutzen: `"en"` (Englisch), `"fr"` (Französisch), `"es"` (Spanisch), `"nl"` (Niederländisch) oder `"de"` (Deutsch). Du änderst sie mit [`yerd language`](cli/language) oder in der Desktop-App unter **Einstellungen › Allgemein › Darstellung › Sprache**; beides wirkt sofort, und der andere Client zieht nach.
+Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray und Menüs) und die eigenen Meldungen des Daemons nutzen: `"en"` (Englisch), `"fr"` (Französisch), `"es"` (Spanisch), `"nl"` (Niederländisch) oder `"de"` (Deutsch). Du änderst sie mit [`yerd language`](cli/language) oder in der Desktop-App unter **Einstellungen › Darstellung › Sprache**; beides wirkt sofort, und der andere Client zieht nach.
 
 Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles andere Englisch. Das gilt auch für bestehende Nutzer, die von einem Release ohne diese Einstellung aktualisieren: Auf einem französischen, spanischen, niederländischen oder deutschen OS stellt der erste Start nach dem Update Yerd auf diese Sprache um. Auf einem deutschen OS blieb der Schlüssel in Releases ohne Deutsch leer, daher setzt ihn der erste Start nach dem Update auf ein Release mit Deutsch auf `"de"`. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
 
@@ -861,7 +861,7 @@ stop_grace_secs = 20
 ```
 
 Du verwaltest sie mit [`yerd processes defaults`](cli/processes#defaults) oder auf der
-Karte **Site-Prozesse** in den allgemeinen Einstellungen der Desktop-App.
+Karte **Site-Prozesse** in den Einstellungen der Desktop-App.
 
 ### `[laravel_rust]` {#laravel-rust}
 
@@ -937,7 +937,7 @@ besteht die Prüfung nicht (`ManualProxyMissingUrl`). URLs werden mit ihren
 Zugangsdaten gespeichert, auch deshalb wird die Datei nur für den Eigentümer lesbar
 geschrieben (siehe [Atomares Speichern](#atomic-saves)). Du verwaltest das mit
 [`yerd network proxy`](cli/network) oder auf der Karte **Netzwerk** in den
-allgemeinen Einstellungen der Desktop-App.
+Einstellungen der Desktop-App.
 
 ## Schema-Versionierung und Migration {#schema-versioning-and-migration}
 

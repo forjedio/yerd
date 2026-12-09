@@ -98,7 +98,7 @@ While off, a symlink is followed wherever it resolves, not only within the parke
 
 ### `mcp_enabled`
 
-Whether `yerd mcp` serves Yerd's tools to local AI agents over the Model Context Protocol. Defaults to `false`: exposing Yerd to agents is an explicit opt-in, toggled from the desktop app under **Settings › General › AI Agents**.
+Whether `yerd mcp` serves Yerd's tools to local AI agents over the Model Context Protocol. Defaults to `false`: exposing Yerd to agents is an explicit opt-in, toggled from the desktop app under **Settings › Integrations and security › AI agents (MCP)**.
 
 The daemon runs no MCP server of its own - it stores this flag and reports it in its status. Each agent session runs a short-lived `yerd mcp` process that reads it, so turning it **on** reaches agent sessions already running (on their next tool call), while turning it **off** applies to sessions started afterwards. See the [AI Agents guide](../guide/ai-agents).
 
@@ -108,7 +108,7 @@ The flag gates tool *discovery*, not access. Any process running as your user ca
 
 ### `language`
 
-The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French), `"es"` (Spanish), `"nl"` (Dutch) or `"de"` (German). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › General › Appearance › Language**; both take effect immediately and the other client follows.
+The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French), `"es"` (Spanish), `"nl"` (Dutch) or `"de"` (German). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › Appearance › Language**; both take effect immediately and the other client follows.
 
 The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, `nl*` picks Dutch, `de*` picks German, anything else English. That includes existing users upgrading from a release without the setting: on a French, Spanish, Dutch or German OS their first start after the upgrade switches Yerd to that language. On a German OS the key stayed absent in releases without German, so the first start after upgrading to a release with German seeds it as `"de"`. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
 
@@ -843,7 +843,7 @@ stop_grace_secs = 20
 ```
 
 Manage these with [`yerd processes defaults`](cli/processes#defaults) or the
-**Site processes** card in the desktop app's General settings.
+**Site processes** card in the desktop app's Settings.
 
 ### `[laravel_rust]`
 
@@ -916,7 +916,7 @@ error that never echoes the URL. `mode = "manual"` with neither URL set fails
 validation (`ManualProxyMissingUrl`). URLs are kept with their credentials, which
 is one reason the file is written owner-only (see [Atomic saves](#atomic-saves)).
 Manage this with [`yerd network proxy`](cli/network) or the **Network** card in
-the desktop app's General settings.
+the desktop app's Settings.
 
 ## Schema versioning and migration
 

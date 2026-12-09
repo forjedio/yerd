@@ -228,7 +228,6 @@
     "needsAttention": "Requiere atención"
   },
   "comingSoon": {
-    "reason": "Requiere una IPC del demonio que aún no existe - próximamente.",
     "badge": "pronto"
   },
   "pageHeader": {

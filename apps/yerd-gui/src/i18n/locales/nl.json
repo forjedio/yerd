@@ -228,7 +228,6 @@
     "needsAttention": "Vraagt aandacht"
   },
   "comingSoon": {
-    "reason": "Vereist een daemon-IPC die nog niet gebouwd is - binnenkort beschikbaar.",
     "badge": "binnenkort"
   },
   "pageHeader": {

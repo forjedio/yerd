@@ -50,7 +50,7 @@ momento.
   usuario que los invoca, no el de root.
 
 El idioma también se puede cambiar en la aplicación de escritorio en **Ajustes ›
-General › Apariencia › Idioma**, o en la primera pantalla de la bienvenida
+Apariencia › Idioma**, o en la primera pantalla de la bienvenida
 inicial, antes de que el demonio esté en ejecución (la elección se guarda en
 cuanto arranca).
 

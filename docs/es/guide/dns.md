@@ -55,7 +55,7 @@ Si `dns_port` cambia (o usaste `0`), la configuración escrita por `yerd elevate
 :::
 
 ::: warning Un fallo al vincular no es fatal
-Si otro proceso ya ocupa `dns_port`, el demonio **no** aborta: arranca en modo degradado, sin resolución de `*.test`, mientras el proxy inverso, los pools de PHP y el servidor IPC siguen funcionando con normalidad. `yerd status` muestra `dns       not resolving - couldn't bind port <port> (run yerd doctor)` en lugar de la dirección vinculada, y `yerd doctor` emite un aviso `DnsPortUnbound`. Libera el puerto o cambia `dns_port` en Ajustes (Yerd ▸ General) y reinicia el demonio. Consulta [Diagnóstico](./diagnostics).
+Si otro proceso ya ocupa `dns_port`, el demonio **no** aborta: arranca en modo degradado, sin resolución de `*.test`, mientras el proxy inverso, los pools de PHP y el servidor IPC siguen funcionando con normalidad. `yerd status` muestra `dns       not resolving - couldn't bind port <port> (run yerd doctor)` en lugar de la dirección vinculada, y `yerd doctor` emite un aviso `DnsPortUnbound`. Libera el puerto o cambia `dns_port` en Ajustes ▸ Puertos de la aplicación y reinicia el demonio. Consulta [Diagnóstico](./diagnostics).
 :::
 
 ## Apuntar el sistema operativo a Yerd {#pointing-the-os-at-yerd}

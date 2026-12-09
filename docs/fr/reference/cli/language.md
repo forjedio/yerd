@@ -51,7 +51,7 @@ nouvelle langue.
   réglage de l'utilisateur qui les lance, pas celui de root.
 
 La langue peut aussi être changée dans l'application de bureau sous
-**Réglages › Général › Apparence › Langue**, ou sur le premier écran de
+**Réglages › Apparence › Langue**, ou sur le premier écran de
 l'accueil du premier lancement, avant que le démon tourne (le choix est
 enregistré dès son démarrage).
 

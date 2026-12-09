@@ -108,8 +108,7 @@ privileges for HTTPS and ports 80/443.
 The journey opens in your system's language when Yerd speaks it (English,
 French, Spanish, Dutch or German), and the first screen has a language picker
 if you'd rather use another. Your choice is saved once the daemon is running,
-and the `yerd` CLI follows it too. You can change it later under **Settings › General ›
-Appearance › Language** (see [`yerd language`](../reference/cli/language)).
+and the `yerd` CLI follows it too. You can change it later under **Settings › Appearance › Language** (see [`yerd language`](../reference/cli/language)).
 
 Every step except the daemon install has a **Skip for now**, and you can move
 **Back** at any point - nothing you skip is lost, it just lives on its normal

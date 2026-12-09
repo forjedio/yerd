@@ -50,8 +50,7 @@ sofort.
 - **Befehle mit Rechteerhöhung** (`sudo yerd …`, `pkexec yerd …`) lesen die
   Einstellung des aufrufenden Benutzers, nicht die von root.
 
-Die Sprache lässt sich auch in der Desktop-App unter **Einstellungen › Allgemein
-› Darstellung › Sprache** ändern oder auf dem ersten Bildschirm des
+Die Sprache lässt sich auch in der Desktop-App unter **Einstellungen › Darstellung › Sprache** ändern oder auf dem ersten Bildschirm des
 Einrichtungsassistenten beim ersten Start, bevor der Daemon läuft (die Auswahl
 wird gespeichert, sobald er startet).
 

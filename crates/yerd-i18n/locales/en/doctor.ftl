@@ -52,13 +52,13 @@ doctor-resolver-backup-detail = Installing the .{ $tld } resolver replaced an ex
 
 doctor-dns-busy-title = Yerd's DNS port is busy
 doctor-dns-busy-detail = Yerd couldn't bind its DNS port ({ $port }) — another process holds it — so *.test names won't resolve through Yerd until it's freed or changed.
-doctor-dns-busy-remedy = Free that port, or change Yerd's DNS port in Settings (Yerd ▸ General), then restart. If you changed the port, re-run Trust so the OS resolver points at the new one.
+doctor-dns-busy-remedy = Free that port, or change Yerd's DNS port in Settings ▸ Application ports, then restart. If you changed the port, re-run Trust so the OS resolver points at the new one.
 doctor-foreign-listener-title = Another process is using port 80/443
 doctor-foreign-listener-detail = A program other than Yerd is listening on a privileged web port (80/443). Yerd can't serve your .test sites there until it's stopped.
 doctor-foreign-listener-remedy = Stop the other web server (e.g. Apache, nginx, Valet), then `sudo yerd elevate ports`
 doctor-web-unbound-title = Not serving any sites
 doctor-web-unbound-detail = Yerd couldn't bind its web ports (HTTP { $http }, HTTPS { $https }) — likely because another process holds them — so no .test sites are being served.
-doctor-web-unbound-remedy = Free those ports, or change Yerd's fallback ports in Settings (Yerd ▸ General), then restart the daemon.
+doctor-web-unbound-remedy = Free those ports, or change Yerd's fallback ports in Settings ▸ Application ports, then restart the daemon.
 doctor-fallback-title = Privileged ports not bound
 doctor-fallback-detail = HTTP { $http_requested }→{ $http_bound }, HTTPS { $https_requested }→{ $https_bound }: 80/443 need elevation, serving on the rootless ports.
 doctor-fallback-detail-redirect = { " " }A Yerd port redirect is installed (the launchd port forwarder, or a legacy pf redirect from an older Yerd) but port 80 isn't reaching Yerd.

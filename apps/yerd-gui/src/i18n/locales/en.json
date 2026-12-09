@@ -228,7 +228,6 @@
     "needsAttention": "Needs attention"
   },
   "comingSoon": {
-    "reason": "Needs a daemon IPC that isn't built yet - coming soon.",
     "badge": "soon"
   },
   "pageHeader": {

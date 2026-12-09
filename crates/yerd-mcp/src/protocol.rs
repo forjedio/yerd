@@ -206,14 +206,14 @@ fn instructions(availability: Availability) -> &'static str {
         }
         Availability::Disabled => {
             "Yerd's MCP tools are currently disabled. The user can enable them in Yerd under \
-             Settings > General > AI Agents; enabling applies to this session on the next tool \
-             call, so there is no need to restart."
+             Settings > Integrations and security > AI agents (MCP); enabling applies to this \
+             session on the next tool call, so there is no need to restart."
         }
         Availability::Unknown => {
             "Yerd's MCP tools could not be checked because the Yerd daemon was not reachable at \
              startup. If Yerd is not running, ask the user to start it (open the Yerd app, or run \
              yerdd); if a tool reports the feature is disabled, ask the user to enable it under \
-             Settings > General > AI Agents."
+             Settings > Integrations and security > AI agents (MCP)."
         }
     }
 }
@@ -225,13 +225,14 @@ fn gate_guidance(availability: Availability) -> &'static str {
     match availability {
         Availability::Enabled | Availability::Disabled => {
             "Yerd's MCP tools are disabled. Ask the user to enable them in Yerd under Settings > \
-             General > AI Agents, then retry - the change applies to this session on the next \
-             tool call."
+             Integrations and security > AI agents (MCP), then retry - the change applies to \
+             this session on the next tool call."
         }
         Availability::Unknown => {
             "Yerd's MCP tools are unavailable: the Yerd daemon could not be reached, so the \
              setting could not be read. Ask the user to start Yerd (open the Yerd app, or run \
-             yerdd), and to enable Settings > General > AI Agents if it is off."
+             yerdd), and to enable Settings > Integrations and security > AI agents (MCP) if it \
+             is off."
         }
     }
 }

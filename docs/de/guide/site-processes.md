@@ -157,11 +157,11 @@ Site überschreiben kann:
 
 ### Globale Standards {#global-defaults}
 
-**Einstellungen → Allgemein → Site-Prozesse** legt die Standards fest, die jede
+**Einstellungen → Site-Prozesse** legt die Standards fest, die jede
 Site verwendet, sofern sie sie nicht überschreibt. Jedes Feld zeigt seinen
 eingebauten Wert, bis du ihn änderst.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="Die Karte Site-Prozesse in den allgemeinen Einstellungen mit allen Feldern auf Standard: Leerlauf-Timeout 15 Minuten, Anfrage-Wartezeit 30 s, Pause nach Fehler 10 s, Ausführungs-Timeout 600 s, Lebenszeichen 3 s, Stopp-Frist 10 s, Protokollrotation 10 MB und Über Freigaben und LAN wecken an" />
+<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="Die Karte Site-Prozesse in den Einstellungen mit allen Feldern auf Standard: Leerlauf-Timeout 15 Minuten, Anfrage-Wartezeit 30 s, Pause nach Fehler 10 s, Ausführungs-Timeout 600 s, Lebenszeichen 3 s, Stopp-Frist 10 s, Protokollrotation 10 MB und Über Freigaben und LAN wecken an" />
 
 | Einstellung | Standard | Bedeutung |
 | --- | --- | --- |
