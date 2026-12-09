@@ -44,7 +44,7 @@ estado que ven `yerd` y la aplicación.
 ### Activación {#gating}
 
 Las herramientas solo se sirven cuando **Agentes de IA (MCP)** está activado en
-los ajustes de Yerd (la clave de configuración `mcp_enabled`). El interruptor se
+**Ajustes › Integraciones y seguridad** de Yerd (la clave de configuración `mcp_enabled`). El interruptor se
 lee del demonio, no directamente del archivo de configuración:
 
 - **Activado**: las herramientas se ejecutan.

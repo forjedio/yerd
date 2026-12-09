@@ -228,7 +228,6 @@
     "needsAttention": "Requiert votre attention"
   },
   "comingSoon": {
-    "reason": "Nécessite une IPC du démon qui n'existe pas encore - bientôt disponible.",
     "badge": "bientôt"
   },
   "pageHeader": {

@@ -98,7 +98,7 @@ Mientras está desactivado, un enlace simbólico se sigue allí donde resuelva, 
 
 ### `mcp_enabled` {#mcp-enabled}
 
-Si `yerd mcp` ofrece las herramientas de Yerd a agentes de IA locales mediante el Model Context Protocol. Por defecto es `false`: exponer Yerd a los agentes es algo que activas explícitamente, desde la app de escritorio en **Ajustes › General › Agentes de IA (MCP)**.
+Si `yerd mcp` ofrece las herramientas de Yerd a agentes de IA locales mediante el Model Context Protocol. Por defecto es `false`: exponer Yerd a los agentes es algo que activas explícitamente, desde la app de escritorio en **Ajustes › Integraciones y seguridad › Agentes de IA (MCP)**.
 
 El demonio no ejecuta ningún servidor MCP propio: guarda este indicador y lo muestra en su estado. Cada sesión de agente ejecuta un proceso `yerd mcp` de corta duración que lo lee, así que **activarlo** llega a las sesiones de agente que ya están en marcha (en su siguiente llamada a una herramienta), mientras que **desactivarlo** se aplica a las sesiones que se inicien después. Consulta la [guía de agentes de IA](../guide/ai-agents).
 
@@ -846,7 +846,7 @@ stop_grace_secs = 20
 ```
 
 Gestiónalos con [`yerd processes defaults`](cli/processes#defaults) o con la
-tarjeta **Procesos de sitios** de los ajustes generales de la app de escritorio.
+tarjeta **Procesos de sitios** de los ajustes de la app de escritorio.
 
 ### `[laravel_rust]` {#laravel-rust}
 
@@ -919,7 +919,7 @@ carga grave que nunca muestra la URL. `mode = "manual"` sin ninguna URL fijada n
 validación (`ManualProxyMissingUrl`). Las URL se guardan con sus credenciales, que
 es una de las razones por las que el archivo se escribe solo para el propietario (consulta [Guardados atómicos](#atomic-saves)).
 Gestiona esto con [`yerd network proxy`](cli/network) o con la tarjeta **Red** de
-los ajustes generales de la app de escritorio.
+los ajustes de la app de escritorio.
 
 ## Versionado y migración del esquema {#schema-versioning-and-migration}
 

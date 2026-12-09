@@ -228,7 +228,6 @@
     "needsAttention": "Erfordert Aufmerksamkeit"
   },
   "comingSoon": {
-    "reason": "Benötigt eine Daemon-IPC, die es noch nicht gibt - kommt bald.",
     "badge": "bald"
   },
   "pageHeader": {

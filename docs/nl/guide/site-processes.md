@@ -153,7 +153,7 @@ naar `<name>.log.1`, dat het vorige vervangt, en begint er een nieuw log.
 gebruikt, tenzij die ze overschrijft. Elk veld toont de ingebouwde waarde totdat
 je die wijzigt.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="De kaart Siteprocessen in de algemene instellingen met elk veld op de standaardwaarde: inactiviteitstime-out 15 minuten, request vasthouden 30 s, afkoeltijd na fout 10 s, uitvoer-time-out 600 s, levenscontrole 3 s, stopmarge 10 s, logrotatie 10 MB, en Wekken via delingen en LAN aan" />
+<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="De kaart Siteprocessen in de Instellingen met elk veld op de standaardwaarde: inactiviteitstime-out 15 minuten, request vasthouden 30 s, afkoeltijd na fout 10 s, uitvoer-time-out 600 s, levenscontrole 3 s, stopmarge 10 s, logrotatie 10 MB, en Wekken via delingen en LAN aan" />
 
 | Instelling | Standaard | Betekenis |
 | --- | --- | --- |
