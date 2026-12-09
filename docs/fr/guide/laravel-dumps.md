@@ -36,7 +36,7 @@ normalisé, ou par script pour les sites qui exécutent directement des fichiers
 3. Chargez n'importe quelle page du site. Les fichiers statiques (CSS, JS, images) sont ignorés et
    comptés à part ; la première requête PHP apparaît en quelques secondes.
 
-<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="La page Insights sans aucun site enregistré : la barre des sites n'affiche que + Ajouter un site, et la page présente Insights avec un bouton Ajouter un site" />
+<ThemedImage light="/images/insights-empty-light.webp" dark="/images/insights-empty-dark.webp" alt="La page Insights sans aucun site enregistré : la barre des sites n'affiche que + Ajouter un site, et la page présente Insights avec un bouton Ajouter un site" />
 
 ### Onglets de site {#site-tabs}
 
@@ -102,7 +102,7 @@ La Vue d'ensemble résume la période sélectionnée :
   les requêtes SQL sont limitées aux 50 premières par temps total, et la légende le précise quand un site en a
   davantage.
 
-<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="La Vue d'ensemble d'Insights pour acme.test sur la dernière heure, avec des onglets de site pour acme, crm, acme-api, invoicing en pause et portal : tuiles P50, P95, requêtes, en échec et requêtes SQL par requête, la ligne d'état des requêtes à froid, le graphique de latence avec quelques minutes vides reliées et un point ambre de pic p95, la répartition du temps et la liste des problèmes détectés" />
+<ThemedImage light="/images/insights-overview-light.webp" dark="/images/insights-overview-dark.webp" alt="La Vue d'ensemble d'Insights pour acme.test sur la dernière heure, avec des onglets de site pour acme, crm, acme-api, invoicing en pause et portal : tuiles P50, P95, requêtes, en échec et requêtes SQL par requête, la ligne d'état des requêtes à froid, le graphique de latence avec quelques minutes vides reliées et un point ambre de pic p95, la répartition du temps et la liste des problèmes détectés" />
 
 Le temps est celui du proxy : ce que le navigateur a réellement attendu. Le travail que votre app effectue
 après l'envoi de la réponse (par exemple le middleware terminate de Laravel) n'est
@@ -136,7 +136,7 @@ Choisissez une requête pour voir où son temps est passé :
 
 Dans une fenêtre étroite, la liste devient un tableau et la requête s'ouvre dans un panneau latéral.
 
-<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="L'onglet Requêtes avec GET /orders/1042 sélectionnée : sa barre de répartition du temps, une boîte repliée indiquant 3 problèmes détectés, et la chronologie des événements regroupée en phases Boot, Middleware et Contrôleur avec les 48 requêtes SQL répétées sur une ligne" />
+<ThemedImage light="/images/insights-requests-light.webp" dark="/images/insights-requests-dark.webp" alt="L'onglet Requêtes avec GET /orders/1042 sélectionnée : sa barre de répartition du temps, une boîte repliée indiquant 3 problèmes détectés, et la chronologie des événements regroupée en phases Boot, Middleware et Contrôleur avec les 48 requêtes SQL répétées sur une ligne" />
 
 ## Problèmes {#issues}
 
@@ -160,7 +160,7 @@ ne comptez pas corriger ; il passe sous la puce **Ignorés** et cesse d'être co
 dans le badge à côté d'**Insights** dans la barre latérale, qui affiche les problèmes
 ouverts de tous vos sites enregistrés.
 
-<ThemedImage light="/images/insights-issues-light.png" dark="/images/insights-issues-dark.png" alt="L'onglet Problèmes listant cinq problèmes ouverts pour acme.test : deux N+1, une requête SQL en double, une requête SQL lente et une lecture volumineuse, chacun avec sa route et son coût en temps, plus des puces de type et une puce Ignorés" />
+<ThemedImage light="/images/insights-issues-light.webp" dark="/images/insights-issues-dark.webp" alt="L'onglet Problèmes listant cinq problèmes ouverts pour acme.test : deux N+1, une requête SQL en double, une requête SQL lente et une lecture volumineuse, chacun avec sa route et son coût en temps, plus des puces de type et une puce Ignorés" />
 
 ## Flux en direct {#live-feed}
 
@@ -179,7 +179,7 @@ bouton corbeille au-dessus de la liste la vide.
 dans sa barre de titre et dispose d'un bouton **épingler au premier plan**. L'élément **Dumps** de la barre système
 et `⇧⌘D` (`Ctrl+Shift+D`) ouvrent la même fenêtre.
 
-<ThemedImage light="/images/insights-live-feed-light.png" dark="/images/insights-live-feed-dark.png" alt="La fenêtre détachée Flux en direct pour acme avec le serveur de dumps actif sur le port 2304 : les requêtes récentes à gauche et GET /orders/1042 sélectionnée, montrant son succès de cache, ses requêtes SQL, un dump de modèle Order, un job mis en file et une vue Blade" />
+<ThemedImage light="/images/insights-live-feed-light.webp" dark="/images/insights-live-feed-dark.webp" alt="La fenêtre détachée Flux en direct pour acme avec le serveur de dumps actif sur le port 2304 : les requêtes récentes à gauche et GET /orders/1042 sélectionnée, montrant son succès de cache, ses requêtes SQL, un dump de modèle Order, un job mis en file et une vue Blade" />
 
 Le Flux en direct n'affiche que les sites en cours d'enregistrement, puisque ce sont les seules
 requêtes que l'extension rapporte.
@@ -233,7 +233,7 @@ Le bouton **curseurs** de la barre d'outils ouvre les **Réglages d'Insights** :
 - **Extension PHP :** chaque version de PHP installée avec **INSTALLÉE**, **NON
   INSTALLÉE**, ou **TROP ANCIENNE : TEMPS SEULEMENT** pour les versions legacy.
 
-<ThemedImage light="/images/insights-settings-light.png" dark="/images/insights-settings-dark.png" alt="La boîte de dialogue Réglages d'Insights : les cinq seuils de détection, l'interrupteur Capture depuis l'extension PHP, le serveur de dumps sur 127.0.0.1:2304 avec Changer de port, les interrupteurs des signaux capturés avec HTTP sortant désactivé, et l'état de l'extension pour PHP 7.4, 8.3, 8.4 et 8.5" />
+<ThemedImage light="/images/insights-settings-light.webp" dark="/images/insights-settings-dark.webp" alt="La boîte de dialogue Réglages d'Insights : les cinq seuils de détection, l'interrupteur Capture depuis l'extension PHP, le serveur de dumps sur 127.0.0.1:2304 avec Changer de port, les interrupteurs des signaux capturés avec HTTP sortant désactivé, et l'état de l'extension pour PHP 7.4, 8.3, 8.4 et 8.5" />
 
 ## L'extension PHP {#the-php-extension}
 

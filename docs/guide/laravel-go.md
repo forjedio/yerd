@@ -36,7 +36,7 @@ starts the app (see [Running the app](#running-the-app)).
    picker, since the app runs its own server. Choose the **Location** and whether to
    serve it over **HTTPS**, then **Next: Options**.
 
-   <ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Go chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+   <ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="The New site dialog's Project step with the Laravel tile selected and Go chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
 
    If Go is missing or too old, or the installed Laravel CLI is older than
    0.5.0, a **Missing tools** step lists what needs attention with an
@@ -46,19 +46,19 @@ starts the app (see [Running the app](#running-the-app)).
 2. **Options** asks only for the **Database**. The **What Yerd will do** strip
    shows the commands the job runs. Click **Create site**.
 
-   <ThemedImage light="/images/create-laravel-go-2-light.png" dark="/images/create-laravel-go-2-dark.png" alt="The New Laravel Go site Options step: the Database choice with SQLite selected (PostgreSQL and MySQL beside it), and the What Yerd will do strip listing laravel new orders --go, go mod tidy and laravel migrate" />
+   <ThemedImage light="/images/create-laravel-go-2-light.webp" dark="/images/create-laravel-go-2-dark.webp" alt="The New Laravel Go site Options step: the Database choice with SQLite selected (PostgreSQL and MySQL beside it), and the What Yerd will do strip listing laravel new orders --go, go mod tidy and laravel migrate" />
 
 3. The progress view ticks off each phase with the latest output under the
    running one. **Scaffolding** downloads the starter app, runs `npm install`
    and compiles it. You can close the dialog: creating carries on in the
    background.
 
-   <ThemedImage light="/images/create-laravel-go-3-light.png" dark="/images/create-laravel-go-3-dark.png" alt="The New site dialog creating orders.test after 25 seconds: Preflight done, Scaffolding running with the npm and Go module download output in the log below, then Configuring, Migrating, Registering with Yerd and Ready still to come" />
+   <ThemedImage light="/images/create-laravel-go-3-light.webp" dark="/images/create-laravel-go-3-dark.webp" alt="The New site dialog creating orders.test after 25 seconds: Preflight done, Scaffolding running with the npm and Go module download output in the log below, then Configuring, Migrating, Registering with Yerd and Ready still to come" />
 
 4. When it's done the dialog shows the site's address with **Open in editor**,
    **Finder** and **Open site**.
 
-   <ThemedImage light="/images/create-laravel-go-4-light.png" dark="/images/create-laravel-go-4-dark.png" alt="The finished New Laravel Go site dialog: orders.test is ready at https://orders.test, Laravel Go with SQLite, took 48s, with Open in editor, Finder and Open site" />
+   <ThemedImage light="/images/create-laravel-go-4-light.webp" dark="/images/create-laravel-go-4-dark.webp" alt="The finished New Laravel Go site dialog: orders.test is ready at https://orders.test, Laravel Go with SQLite, took 48s, with Open in editor, Finder and Open site" />
 
 ### From the CLI
 

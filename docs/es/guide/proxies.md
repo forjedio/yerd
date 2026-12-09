@@ -63,7 +63,7 @@ yerd domain primary account-dev custom-domain.test
 principal; `yerd domain list` sigue siendo solo para sitios. En la app de escritorio, los mismos controles
 son la tarjeta **Dominios** del inspector de un proxy en la página Proxies.
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="La página Proxies: proxies de dominio completo y rutas de sitios, con la ruta de un proxy (Reenviar a con su botón Editar), el interruptor de HTTPS y los dominios en el inspector" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="La página Proxies: proxies de dominio completo y rutas de sitios, con la ruta de un proxy (Reenviar a con su botón Editar), el interruptor de HTTPS y los dominios en el inspector" />
 
 Un dominio solo puede reclamarlo un sitio o un proxy. Si dos reclaman el mismo,
 se tiene en cuenta cada **sitio** antes que cualquier proxy, y un dominio añadido explícitamente
@@ -99,7 +99,7 @@ En la app de escritorio, **Nuevo proxy** en la página Proxies añade cualquiera
 **Un dominio completo** o **Una ruta de un sitio**, luego el nombre o el sitio y la ruta,
 y el destino.
 
-<ThemedImage light="/images/proxies-new-light.png" dark="/images/proxies-new-dark.png" alt="El diálogo Nuevo proxy en modo Una ruta de un sitio, reenviando invoicing.test/app a 127.0.0.1:8081" />
+<ThemedImage light="/images/proxies-new-light.webp" dark="/images/proxies-new-dark.webp" alt="El diálogo Nuevo proxy en modo Una ruta de un sitio, reenviando invoicing.test/app a 127.0.0.1:8081" />
 
 Para cambiar el destino de un proxy o una ruta existente, selecciónalo y usa el
 botón **Editar** de su fila "Reenviar a" en el inspector. El diálogo admite la
@@ -107,7 +107,7 @@ misma dirección `http://` que Nuevo proxy, y **Guardar** sigue desactivado hast
 dirección cambia de verdad. Una ruta que gestiona un servicio muestra "Gestionado por" en lugar
 del botón.
 
-<ThemedImage light="/images/proxies-edit-light.png" dark="/images/proxies-edit-dark.png" alt="El diálogo Editar destino de account.test, cambiando su dirección Reenviar a de 127.0.0.1:48087 a 127.0.0.1:48088" />
+<ThemedImage light="/images/proxies-edit-light.webp" dark="/images/proxies-edit-dark.webp" alt="El diálogo Editar destino de account.test, cambiando su dirección Reenviar a de 127.0.0.1:48087 a 127.0.0.1:48088" />
 
 ## Destinos y encabezados {#upstreams-and-headers}
 
@@ -150,7 +150,7 @@ tarjeta **Encabezados de respuesta** con **Añadir encabezado**, **Editar** y **
 de ruta no admiten encabezados. Consulta [Encabezados de respuesta](../reference/cli/headers) para
 las reglas de validación.
 
-<ThemedImage light="/images/proxies-header-dialog-light.png" dark="/images/proxies-header-dialog-dark.png" alt="El diálogo Añadir encabezado de respuesta del proxy frontend.test, con el nombre Access-Control-Allow-Origin y el valor https://app.test" />
+<ThemedImage light="/images/proxies-header-dialog-light.webp" dark="/images/proxies-header-dialog-dark.webp" alt="El diálogo Añadir encabezado de respuesta del proxy frontend.test, con el nombre Access-Control-Allow-Origin y el valor https://app.test" />
 
 ## Ver lo que está configurado {#listing-what-s-configured}
 

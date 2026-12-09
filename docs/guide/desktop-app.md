@@ -25,27 +25,27 @@ Each page opens with a toolbar: the page title, a search box that opens the [com
 
 ### Overview
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="Overview dashboard" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="Overview dashboard" />
 
-The landing dashboard. Along the top, quick actions: **New site** and **Link folder** open the Sites page with that dialog ready, **Add service** does the same on the Services page, and on the right **Check for updates** and a **GitHub** link (icons only in a narrower window). The actions are disabled while the daemon is down, apart from GitHub.
+The landing dashboard. Along the top, quick actions: **New site** and **Link folder** open the Sites page with that dialog ready, **Add service** does the same on the Services page, and on the right **Check for updates** and a **GitHub** link (icons only in a narrower window). When a check finds a new version, its toast has a **View update** button that opens **Settings › About**, where you apply it. The actions are disabled while the daemon is down, apart from GitHub.
 
 Below them, a status strip shows whether Yerd is **serving**, how many `.test` sites it serves, the daemon's version, uptime, pid and running services, and health rows for the local CA, the `.test` resolver, the DNS port and the web ports (a problem row links to Doctor, or to Settings when the web or DNS ports can't be bound), with **Restart** and **Stop** buttons that ask before acting. A short setup checklist (trust the CA, install PHP, park a folder) follows until PHP is installed and a folder is parked or a site linked. If the daemon answers but its status can't be read (for example after updating only one of the app and the daemon), the strip shows the error with **Retry** and **Restart daemon**.
 
-Next, in two columns (they stack in a narrower window), your sites card on the left and **Services** and **Contributors** on the right. The sites card has two tabs. **Pinned** lists your favourite sites, grouped under their [site groups](./sites#site-groups) with a count of how many of each group's sites are starred, and ungrouped favourites below. **Recently added** lists the last few sites you linked, created or parked, newest first; sites that were already there before you updated Yerd don't appear. Each row shows the site's domain (click it to open the site in your browser) and path (with a copy button), **Shared** and **WordPress** badges when they apply, whether it's secured, and its PHP version, plus a star to favourite or unfavourite it and a pencil that opens it on the Sites page. **All sites** jumps to the Sites page. The Services card lists each service with its version and port (a per-site Reverb instance also shows its site's domain) and **Start**, **Stop** and **Restart** buttons. Contributors shows the people who contribute to Yerd, by commits, and collapses with its arrow.
+Next, in two columns (they stack in a narrower window), your sites card on the left and **Services** and **Contributors** on the right. The sites card has two tabs. **Pinned** lists your favourite sites, grouped under their [site groups](./sites#site-groups) with a count of how many of each group's sites are starred, and ungrouped favourites below. **Recently added** lists the last few sites you linked, created or parked, newest first; sites that were already there before you updated Yerd don't appear. Each row shows the site's domain (click it to open the site in your browser) and path (with a copy button), **Shared** and **WordPress** badges when they apply (click **WordPress** to open WP Admin, signed in when auto-login is on), whether it's secured, and its PHP version (click it to switch the site to another installed version), plus a star to favourite or unfavourite it and a pencil that opens it on the Sites page. **All sites** jumps to the Sites page. The Services card lists each service with its version and port (a per-site Reverb instance also shows its site's domain) and **Start**, **Stop** and **Restart** buttons. Contributors shows the people who contribute to Yerd, by commits, and collapses with its arrow; Yerd remembers whether you left it and **What's new** expanded or collapsed.
 
-At the bottom, **What's new** shows a one-line summary of the version you're running. Expand it to see that release's new features and fixes on the left (long lists are trimmed, and **Full release notes** opens the rest on GitHub) and the recent releases on the right; click a release to read it.
+At the bottom, **What's new** shows a one-line summary of the version you're running. Expand it to see that release's new features and fixes on the left (long lists are trimmed, and **Full release notes** opens the rest on GitHub) and the recent releases on the right; click a release to read it, or click the selected one again to hide its details.
 
-<ThemedImage light="/images/overview-whats-new-light.png" dark="/images/overview-whats-new-dark.png" alt="The Overview scrolled down with What's new expanded: new features and fixes on the left, recent releases on the right" />
+<ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="The Overview scrolled down with What's new expanded: new features and fixes on the left, recent releases on the right" />
 
 Release notes and contributors come through the daemon (and need a network connection the first time); while the daemon is down they show whatever was already loaded. When the daemon is down, a **Start Yerd** hero replaces the status strip, the sites card and Services. While the daemon is running, this page polls it every 5 seconds, so a change made from the CLI or another window shows up without a manual refresh.
 
-<ThemedImage light="/images/overview-daemon-down-light.png" dark="/images/overview-daemon-down-dark.png" alt="The Overview while the daemon is down: the Start Yerd hero" />
+<ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="The Overview while the daemon is down: the Start Yerd hero" />
 
-<ThemedImage light="/images/overview-restart-light.png" dark="/images/overview-restart-dark.png" alt="The Restart the daemon? confirmation on the Overview" />
+<ThemedImage light="/images/overview-restart-light.webp" dark="/images/overview-restart-dark.webp" alt="The Restart the daemon? confirmation on the Overview" />
 
 ### Settings
 
-<ThemedImage light="/images/settings-light.png" dark="/images/settings-dark.png" alt="Settings page" />
+<ThemedImage light="/images/settings-light.webp" dark="/images/settings-dark.webp" alt="Settings page" />
 
 App- and daemon-level settings, in groups down one scrolling column. In a wide window the About information sits in a column on the right; in a narrower one it becomes a card at the top. The page stays usable when the daemon is down: the Application ports and Network groups hide until it's back. Starting, stopping and restarting the daemon live on the Overview page and in the tray menu.
 
@@ -59,15 +59,15 @@ Warnings appear at the top of the column: on macOS, a reminder to approve the da
 - **Site processes** (while the daemon is running). The global defaults for [site processes](./site-processes#global-defaults): idle timeout, request hold, failure cooldown, run timeout, alive check, stop grace, log rotation size, and whether shares and LAN requests may start processes. Each shows its built-in value until changed and has its own reset.
 - **About.** The app, daemon, and negotiated IPC protocol versions. **Updates** shows whether you're up to date and when Yerd last checked (hover the status for the current, latest stable and latest edge versions), a Stable / Edge release-channel switch, and **Check now**; when an update is available, **Update** takes its place and downloads, verifies, and installs it, restarting the app. **Links** open yerd.app, the GitHub repository, the MIT licence, and mdbin.app (Forjed's Markdown sharing tool). **Troubleshooting**: **Logs** opens a dialog tailing the GUI's own session log (`yerd-gui.log`) alongside the daemon log, switchable between the two, with refresh and copy buttons; **Diagnostics** gathers a shareable text snapshot of app/daemon state with its own copy button - useful when reporting a problem.
 
-<ThemedImage light="/images/settings-network-light.png" dark="/images/settings-network-dark.png" alt="Settings scrolled to Application ports, Integrations and security, and the Network proxy group" />
+<ThemedImage light="/images/settings-network-light.webp" dark="/images/settings-network-dark.webp" alt="Settings scrolled to Application ports, Integrations and security, and the Network proxy group" />
 
-<ThemedImage light="/images/yerd-logs-light.png" dark="/images/yerd-logs-dark.png" alt="The Logs dialog, tailing the GUI session log" />
+<ThemedImage light="/images/yerd-logs-light.webp" dark="/images/yerd-logs-dark.webp" alt="The Logs dialog, tailing the GUI session log" />
 
-<ThemedImage light="/images/yerd-diagnostics-light.png" dark="/images/yerd-diagnostics-dark.png" alt="The Diagnostics dialog, a copyable JSON snapshot of app/daemon state" />
+<ThemedImage light="/images/yerd-diagnostics-light.webp" dark="/images/yerd-diagnostics-dark.webp" alt="The Diagnostics dialog, a copyable JSON snapshot of app/daemon state" />
 
 ### PHP
 
-<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="The PHP page: the version list with an update banner beside PHP 8.4's inspector (settings grid, extra extensions, ini directives and Xdebug)" />
+<ThemedImage light="/images/php-light.webp" dark="/images/php-dark.webp" alt="The PHP page: the version list with an update banner beside PHP 8.4's inspector (settings grid, extra extensions, ini directives and Xdebug)" />
 
 Manages your installed [PHP versions](./php-versions):
 
@@ -84,7 +84,7 @@ Manages your installed [PHP versions](./php-versions):
 
 Manages your installed [Node.js versions](./node):
 
-<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="The Node page: Node 24.11.1 (the default) and Node 22.21.0 with their LTS codenames and site counts, beside How a site picks its Node and Sites not on the default" />
+<ThemedImage light="/images/node-versions-light.webp" dark="/images/node-versions-dark.webp" alt="The Node page: Node 24.11.1 (the default) and Node 22.21.0 with their LTS codenames and site counts, beside How a site picks its Node and Sites not on the default" />
 
 - **Refresh** and **Install** sit in the page toolbar. The Installed versions table shows each release with chips (a star on the global default, its LTS codename, and Current or EOL once Install or Refresh has loaded the release index), how many sites use it, and any pending update. Each row's `⋯` menu offers Update, Make default, and Uninstall. Pending updates show as a count on the sidebar's Node item and as an **Update Node** item in the tray menu. Uninstall is disabled while other releases exist if the global default would then resolve to nothing (for example an exact default naming that release); its confirmation lists any site preferences it would clear.
 - Beside the table (below it on narrow windows), **How a site picks its Node** shows the resolution order and **Sites not on the default** lists the sites resolving to another release, with the source (`.nvmrc`, `.node-version` or saved) and a red chip for any whose release isn't installed.
@@ -94,17 +94,17 @@ Manages your installed [Node.js versions](./node):
 
 ### Sites
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="The Sites page: sites in a Client work group, a ~/Sites folder and Linked, beside the inspector for acme-shop.test" />
+<ThemedImage light="/images/sites-light.webp" dark="/images/sites-dark.webp" alt="The Sites page: sites in a Client work group, a ~/Sites folder and Linked, beside the inspector for acme-shop.test" />
 
 The home base for [managing sites](./sites). Polls the daemon every 5 seconds while running, so sites added or changed elsewhere show up without a manual refresh.
 
 The toolbar has **Park folder** (a native directory picker), **New group** and **New site**, which opens one two-step dialog, **Project** then **Options**, for Laravel (PHP, Rust or Go), WordPress, Slim, CodeIgniter or CakePHP, or links an **Existing folder**. It runs one create at a time: closing the dialog or leaving the page leaves it running (it shows in the sidebar footer and a notification announces the result), and reopening **New site** shows its progress. A name an existing site already uses is refused. See [Create a new site](./sites#create-a-new-site).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and PHP chosen under Language, the project name bookings, the ~/Sites location, PHP 8.4 and HTTPS on" />
+<ThemedImage light="/images/create-laravel-1-light.webp" dark="/images/create-laravel-1-dark.webp" alt="The New site dialog's Project step with the Laravel tile selected and PHP chosen under Language, the project name bookings, the ~/Sites location, PHP 8.4 and HTTPS on" />
 
 An amber strip under the toolbar flags busy or unforwarded web ports and an untrusted local CA; its action opens the **Doctor** page, where one click runs the fix. See [HTTPS & Certificates](./https).
 
-The list is grouped: your [groups](./sites#site-groups), then each parked folder (a folder's header can reveal or un-park it), then **Linked**. Each row shows the `name.test` domain, its path, a `+N alias` count when it answers extra domains, a lock for HTTPS, and its PHP version (amber when it isn't the default). **Filter chips** narrow the list by HTTPS, linked, framework or "not on the default PHP", and the filter field matches names, paths and **any** domain a site answers - typing `admin.` finds `codestash.test` when its only match is an added `admin.codestash.test`. With the list focused, ↑/↓ select, Return opens the site, ⌘E / Ctrl+E opens your editor, ⌘T / Ctrl+T a terminal, and ⌘C / Ctrl+C copies the URL; in the narrow table, Space or → opens the selected site's inspector. These keys ignore a selected site that a filter hides.
+The list is grouped: your [groups](./sites#site-groups), then each parked folder (a folder's header can reveal or un-park it), then **Linked**. Each row shows the `name.test` domain, its path, a `+N alias` count when it answers extra domains, a lock for HTTPS, and its PHP version (amber when it isn't the default; click it to pick another installed version, with the default labelled). **Filter chips** narrow the list by HTTPS, linked, framework or "not on the default PHP", and the filter field matches names, paths and **any** domain a site answers - typing `admin.` finds `codestash.test` when its only match is an added `admin.codestash.test`. With the list focused, ↑/↓ select, Return opens the site, ⌘E / Ctrl+E opens your editor, ⌘T / Ctrl+T a terminal, and ⌘C / Ctrl+C copies the URL; in the narrow table, Space or → opens the selected site's inspector. These keys ignore a selected site that a filter hides.
 
 #### The site inspector
 
@@ -117,21 +117,21 @@ The selected site's details sit beside the list at the default window size, or s
 - **Processes.** The site's [on-demand processes](./site-processes) (`npm run dev`, Horizon, a queue worker) with their state, plus **Settings** (idle timeout and wake from shares and LAN), **Start all** and **Stop all**. Each row has **Restart** for a running daemon, **Start** / **Stop** for always and manual processes, **Logs**, **Edit** and **Remove**; **Add process** opens a dialog with presets for common commands.
 - **Unpark folder…** (which stops serving every site in that parked folder) or, for a linked site, **Remove site…**, in a bar pinned to the bottom of the inspector, each with a confirmation. Your files are never deleted.
 
-The **⋯** menu holds the rest: **Copy URL**; **Share publicly…** (a [Cloudflare Quick Tunnel](#share)); **Change web root…** (blank means auto-detect); **Move to group**, including **New group…**; **Routing rules…**, with the **Route through front controller** switch (on: everything funnels through `index.php`, as Laravel and Symfony want; off: named `.php` files execute directly) above the per-prefix [routing rules](../reference/cli/routes) that carve exceptions out of that default; **Editor**, the editor used for this site; **WP Admin** or **Insights** (opens the Insights page on that site); and **Unpark** or **Remove site…**.
+The **⋯** menu holds the rest: **Copy URL**; **Share publicly…** (a [Cloudflare Quick Tunnel](#share)); **Change web root…** (blank means auto-detect); **Move to group**, including **New group…**; **Routing rules…**, with the **Route through front controller** switch (on: everything funnels through `index.php`, as Laravel and Symfony want; off: named `.php` files execute directly) above the per-prefix [routing rules](../reference/cli/routes) that carve exceptions out of that default; **PHP log**, a live tail of the FPM log for the site's PHP version (fatal errors, memory limits and timeouts that never reach Insights; see [`yerd php logs`](../reference/cli/php#fpm-log)); **Editor**, the editor used for this site; **WP Admin** or **Insights** (opens the Insights page on that site); and **Unpark** or **Remove site…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="The site inspector's ⋯ menu open, with the Move to group submenu showing No group, Client work and New group…" />
+<ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="The site inspector's ⋯ menu open, with the Move to group submenu showing No group, Client work and New group…" />
 
 The **Editor** submenu defaults to the Preferred editor set in [Settings](#settings), shown as `Use default (…)`; pick a specific editor to override it for that one site, and the choice is remembered.
 
 ### Tooling
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="The Tooling page: installed Composer (update available), Laravel installer, WP-CLI, cloudflared, ngrok and zrok, with Bun (external) and pnpm available" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="The Tooling page: installed Composer (update available), Laravel installer, WP-CLI, cloudflared, ngrok and zrok, with Bun (external) and pnpm available" />
 
 Installs self-contained developer tools - Composer, Bun, pnpm, the Laravel installer, WP-CLI, cloudflared (used by [Share](#share)), and the ngrok and zrok tunnel agents - onto your PATH alongside PHP, each managed by Yerd (install / update / uninstall) so they don't collide with system installs. Node.js isn't listed here: it has its own [Node](#node) page. See [Tooling](./tooling).
 
 ### Proxies
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="Proxies page" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="Proxies page" />
 
 Puts a `.test` address in front of a service Yerd doesn't run itself. The list has two sections, matching the two shapes of [reverse proxy](./proxies), and **All / Domains / Paths** chips to filter them:
 
@@ -144,7 +144,7 @@ In a narrow window the list becomes a table (forwards to, extra domains, TLS) an
 
 ### Services
 
-<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="Services page" />
+<ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="Services page" />
 
 The engines Yerd supervises - MySQL, PostgreSQL, MariaDB, MongoDB, Redis (Valkey), Meilisearch, and a Reverb instance per Laravel site - grouped as Databases, Cache & search and Per-site. **Add service** opens a one-step dialog (pick a tile, then the version or site, port, and Start with Yerd). Selecting a service opens its inspector: **Logs** (a live tail with Copy), Start / Restart / Stop when they apply, and a `···` menu with **Uninstall** (optionally deleting the stored data) or **Remove this instance**; a facts strip with the address and **Edit port**, the version and **Change** (or Reverb's site and **Open**; Change only moves SQL engines to newer versions, a new PostgreSQL major starts with an empty cluster, and a new MongoDB release line starts with an empty data directory), and the **Start with Yerd** switch. SQL engines get a **Databases** card (new, import, filter, hide Laravel test copies, and per-row back up / restore / snapshots / use in Connect / delete, with delete and restore confirmed in place; imports and snapshots show progress with Cancel). Every engine gets a **Connect a Laravel app** card with the `.env` block and **Copy for .env**. In a narrow window the list becomes a table and the inspector a drawer. See [Services & Databases](./services).
 
@@ -152,7 +152,7 @@ The **Config overrides** card lists the engine's stored [configuration overrides
 
 ### Mail
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="The Mail page: captured mail beside an HTML order confirmation" />
+<ThemedImage light="/images/mail-light.webp" dark="/images/mail-dark.webp" alt="The Mail page: captured mail beside an HTML order confirmation" />
 
 The built-in SMTP **mail capture** server - point your app's mailer at `127.0.0.1` on the shown port and every outgoing email is captured for preview instead of being sent. The page is an inbox: the messages beside a reader with **Preview**, **Text** and **Headers** tabs, remote images blocked until you **Load** them (images from your `.test` sites always load), attachments and **Delete** (a table and a drawer in a narrow window). An **All apps** menu filters by sending app and the trash button clears the mailbox. The toolbar shows whether capture is running, **Setup** toggles capture, links to the port in Settings ▸ Application Ports and emits the Laravel `.env` mail keys (`MAIL_HOST`, `MAIL_PORT`, …) with editable From name/address, and the pop-out button opens the same inbox in the separate **Mails** window. Captured mail is tracked read/unread: the sidebar **Mail** item shows an unread-count pill (click it to open the Mails window), and opening a message marks it read. See [Mail Capture](./mail).
 
@@ -169,20 +169,20 @@ See [Insights](./laravel-dumps).
 
 ### Share
 
-<ThemedImage light="/images/share-light.png" dark="/images/share-dark.png" alt="The Share page with Cloudflare, ngrok and zrok provider cards, the provider filter, and acme-shop shared through both Cloudflare and ngrok" />
+<ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="The Share page with Cloudflare, ngrok and zrok provider cards, the provider filter, and acme-shop shared through both Cloudflare and ngrok" />
 
 Publishes a local site to the public internet through a tunnel provider: Cloudflare Tunnel, ngrok or zrok. Provider cards at the top show whether each provider is set up (**Manage** opens the Providers sheet). Your shares are listed below with each one's provider icon, provider and kind, a status dot and its public address, and an **All / Cloudflare / ngrok / zrok** filter; a site can be shared through several providers at once. Selecting one shows its public URL (**Copy**, **Open**), its provider, local site and health (Connecting, Running, Reconnecting, Failed) with the last error and any preflight warnings, the site's other shares with **Also share through** for the remaining providers, and **Stop sharing** or **Remove from domain**. On a narrower window the list becomes a table and the details open in a drawer. **Share a site** picks a site and a provider (with **Set up** for one that isn't ready) and, for Cloudflare, a temporary Quick link or your own domain, or for ngrok its static domain or the URL ngrok assigns to your account; **Providers** opens the Tunnel providers sheet: the Cloudflare pane shows which `cloudflared` is in use (install or update it from [Tooling](#tooling)), connects your Cloudflare account and manages the tunnel for your domain; the ngrok pane saves an authtoken and optional static domain; the zrok pane enables this machine with a zrok account token; and **Default for new shares** picks the provider new shares use. A key button on each share sets an optional share password. See [Sharing Sites](./sharing).
 
 ### Doctor
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="Doctor page" />
+<ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="Doctor page" />
 
 Mirrors [`yerd doctor`](./diagnostics):
 
 - **Findings.** The list groups every finding under **Problems**, **Warnings** and **Info**, each with a count. The first problem or warning is selected; the panel beside the list shows its severity, the full detail and, where there is one, a **Fix it yourself** command with a copy button. **Run safe fixes** in the toolbar applies the safe one-click repairs, and the **Re-check** button re-runs diagnostics and refreshes the permissions below. With nothing to fix, the panel shows **No problems found**; if the daemon can't run diagnostics, it shows **Health check unavailable** with a **Re-check** button.
 - **System permissions.** Below the findings: Local CA trusted, `.test` resolver installed, and Privileged ports 80/443. Select one to see its state and, where it isn't granted, a **Fix** button that runs the privileged action. Once a permission *is* granted by Yerd, **Revert** undoes it, behind an in-app confirm dialog and the OS prompt. When two or more need fixing, **Fix all** on the System permissions label fixes them together (on macOS with a single password prompt for the resolver and ports). Reverting the `.test` resolver restores your previous resolver on macOS; reverting privileged ports is macOS-only (Linux `setcap` has no clean reverse, so no button is shown there).
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Doctor with the Local CA permission selected, showing its Fix button and Fix all" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Doctor with the Local CA permission selected, showing its Fix button and Fix all" />
 
 ::: info "Fix" actions never run the GUI as root
 The Fix buttons run the audited `yerd elevate` helper under an OS prompt; the GUI never runs elevated. On Linux this uses `pkexec`, on macOS an `osascript … with administrator privileges` prompt. You may be asked for your password. See [Elevation & Privileges](./elevation).
@@ -196,9 +196,9 @@ The pages are laid out for the default window size. Below about 1280 pixels wide
 
 On the Sites page the table shows each site's **PHP**, **Node**, **Framework** and **TLS** columns, still in the same sections, and with a row selected **Space** or **→** opens its drawer:
 
-<ThemedImage light="/images/sites-compact-light.png" dark="/images/sites-compact-dark.png" alt="The Sites page in a narrower window: filter chips above a full-width table of sites with PHP, Node, Framework and TLS columns" />
+<ThemedImage light="/images/sites-compact-light.webp" dark="/images/sites-compact-dark.webp" alt="The Sites page in a narrower window: filter chips above a full-width table of sites with PHP, Node, Framework and TLS columns" />
 
-<ThemedImage light="/images/sites-compact-drawer-light.png" dark="/images/sites-compact-drawer-dark.png" alt="The same narrow Sites page with the acme-shop.test inspector pulled out as a drawer from the right over a dimmed table" />
+<ThemedImage light="/images/sites-compact-drawer-light.webp" dark="/images/sites-compact-drawer-dark.webp" alt="The same narrow Sites page with the acme-shop.test inspector pulled out as a drawer from the right over a dimmed table" />
 
 The same applies to the other list pages: **PHP**, **Services**, **Proxies**, **Mail**, **Insights** and **Share**.
 
@@ -206,11 +206,11 @@ The same applies to the other list pages: **PHP**, **Services**, **Proxies**, **
 
 The window is fully keyboard-driven. Shortcuts follow each platform's convention: where macOS uses **Cmd** (`⌘`), Linux uses **Ctrl** with the same letter. Two of them are all you need to remember - the **command palette** (`⌘K` / `Ctrl+K`) jumps to any page or runs any action by typing, and the **shortcuts** overlay (`⌘/` / `Ctrl+/`) lists everything below in the app itself.
 
-<ThemedImage light="/images/command-search-light.png" dark="/images/command-search-dark.png" alt="The command palette, listing Go to page actions" />
+<ThemedImage light="/images/command-search-light.webp" dark="/images/command-search-dark.webp" alt="The command palette, listing Go to page actions" />
 
 The command palette also lists your sites at the bottom (grouped by domain): **Open** a site in the browser, or **Secure / Unsecure** it (toggle HTTPS), without leaving the keyboard.
 
-<ThemedImage light="/images/keyboard-shortcuts-light.png" dark="/images/keyboard-shortcuts-dark.png" alt="The keyboard shortcuts overlay" />
+<ThemedImage light="/images/keyboard-shortcuts-light.webp" dark="/images/keyboard-shortcuts-dark.webp" alt="The keyboard shortcuts overlay" />
 
 | Action | macOS | Linux | What it does |
 |---|---|---|---|

@@ -12,7 +12,7 @@ fait déjà tourner vos sites, PHP, le HTTPS et le DNS.
 
 ## Dans l'application de bureau {#in-the-desktop-app}
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="La page E-mails : la boîte de réception à côté d'une confirmation de commande HTML dans l'onglet Aperçu, avec sa pièce jointe PDF et une image distante bloquée" />
+<ThemedImage light="/images/mail-light.webp" dark="/images/mail-dark.webp" alt="La page E-mails : la boîte de réception à côté d'une confirmation de commande HTML dans l'onglet Aperçu, avec sa pièce jointe PDF et une image distante bloquée" />
 
 L'[application de bureau](./desktop-app) présente la capture des e-mails sur sa propre page **E-mails**
 dans la barre latérale. C'est la façon la plus complète de piloter
@@ -37,12 +37,12 @@ la capture et de lire ce qui a été intercepté.
 - Le bouton de détachement ouvre la fenêtre **E-mails** séparée, avec la même boîte de réception et le même
   lecteur, pour garder les e-mails capturés à côté de votre éditeur et de votre navigateur.
 
-<ThemedImage light="/images/mail-setup-light.png" dark="/images/mail-setup-dark.png" alt="La boîte de dialogue Configuration des e-mails : l'interrupteur de capture, l'adresse SMTP avec Changer de port, et les clés .env Laravel remplies à partir du nom et de l'adresse d'expéditeur" />
+<ThemedImage light="/images/mail-setup-light.webp" dark="/images/mail-setup-dark.webp" alt="La boîte de dialogue Configuration des e-mails : l'interrupteur de capture, l'adresse SMTP avec Changer de port, et les clés .env Laravel remplies à partir du nom et de l'adresse d'expéditeur" />
 
 Dans une fenêtre étroite, la boîte de réception devient un tableau avec l'app émettrice, le destinataire
 et l'heure, et un message s'ouvre dans un panneau par-dessus :
 
-<ThemedImage light="/images/mail-compact-light.png" dark="/images/mail-compact-dark.png" alt="La page E-mails dans une fenêtre étroite, listant les e-mails capturés sous forme de tableau" />
+<ThemedImage light="/images/mail-compact-light.webp" dark="/images/mail-compact-dark.webp" alt="La page E-mails dans une fenêtre étroite, listant les e-mails capturés sous forme de tableau" />
 
 Les e-mails capturés sont suivis comme **lus ou non lus**. Les nouveaux messages alimentent un
 badge de non-lus affiché à trois endroits : une pastille sur l'élément **E-mails** de la barre latérale
@@ -155,7 +155,7 @@ messages individuels, tout effacer, ouvrir les **pièces jointes** et suivre les
 mailto / tel** dans les corps HTML comme texte brut (ils s'ouvrent dans le navigateur
 ou le gestionnaire de votre OS).
 
-<ThemedImage light="/images/mails-light.png" dark="/images/mails-dark.png" alt="La fenêtre autonome E-mails avec un e-mail de réinitialisation de mot de passe ouvert" />
+<ThemedImage light="/images/mails-light.webp" dark="/images/mails-dark.webp" alt="La fenêtre autonome E-mails avec un e-mail de réinitialisation de mot de passe ouvert" />
 
 Le corps HTML est assaini avec **DOMPurify** et rendu dans un **Shadow DOM**
 dans le lecteur (pour que les clics sur les liens fonctionnent de façon fiable dans WKWebView sous macOS). Les liens
@@ -173,7 +173,7 @@ onglets indique ce qui a été bloqué (par exemple « 1 image distante bloquée
 quand vous voulez l'afficher, et **Masquer** pour le bloquer à nouveau. L'onglet **En-têtes** liste ces
 URL sous **Contenu distant**.
 
-<ThemedImage light="/images/mail-headers-light.png" dark="/images/mail-headers-dark.png" alt="L'onglet En-têtes d'un e-mail capturé, listant chaque en-tête et l'image de suivi bloquée sous Contenu distant" />
+<ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="L'onglet En-têtes d'un e-mail capturé, listant chaque en-tête et l'image de suivi bloquée sous Contenu distant" />
 
 Les pièces jointes non intégrées apparaissent dans un bandeau sous
 l'en-tête du message et s'ouvrent avec l'app par défaut de l'OS ; **Supprimer** retire le message

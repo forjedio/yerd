@@ -22,7 +22,7 @@ sección **Xdebug** de su inspector. El interruptor se aplica al momento: la pri
 vez, Yerd descarga Xdebug para esa versión, comprueba que se carga y reinicia el
 pool de esa versión con él. La lista muestra entonces **Xdebug activado** para la versión.
 
-<ThemedImage light="/images/xdebug-settings-light.png" dark="/images/xdebug-settings-dark.png" alt="La página PHP con PHP 8.4 seleccionado y desplazada hasta su sección Xdebug: el interruptor activado, los modos Depuración paso a paso y Ayudas de desarrollo seleccionados, la opción de inicio Solo con un disparador con un botón Aplicar, y la indicación del puerto del IDE; la lista muestra Xdebug activado para 8.4" />
+<ThemedImage light="/images/xdebug-settings-light.webp" dark="/images/xdebug-settings-dark.webp" alt="La página PHP con PHP 8.4 seleccionado y desplazada hasta su sección Xdebug: el interruptor activado, los modos Depuración paso a paso y Ayudas de desarrollo seleccionados, la opción de inicio Solo con un disparador con un botón Aplicar, y la indicación del puerto del IDE; la lista muestra Xdebug activado para 8.4" />
 
 La misma sección te permite elegir los [modos](#modes) y si Xdebug
 arranca en **cada petición** o solo **con un disparador**. Esos cambios quedan pendientes: cámbialos

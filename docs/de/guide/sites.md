@@ -17,7 +17,7 @@ für dich.
 
 Die Seite **Sites** in der Seitenleiste ist die Zentrale für die Verwaltung deiner Sites. Sie listet jede `.test`-Site in gruppierten Abschnitten neben einem Inspektor für die ausgewählte Site, mit **Ordner parken**, **Neue Gruppe** und **Neue Site** in der Werkzeugleiste. Die meiste alltägliche Arbeit an Sites erledigst du hier, ohne das Terminal anzufassen.
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="Die Sites-Seite in der Yerd-Desktop-App" />
+<ThemedImage light="/images/sites-light.webp" dark="/images/sites-dark.webp" alt="Die Sites-Seite in der Yerd-Desktop-App" />
 
 - **Ordner parken** öffnet eine Ordnerauswahl und parkt den gewählten Ordner; **Neue Gruppe** legt eine leere [Gruppe](#site-groups) an; **Neue Site** öffnet den Dialog [Neue Site](#create-a-new-site).
 - Ein **orangefarbener Streifen** unter der Werkzeugleiste weist auf alles hin, was Sites schwerer erreichbar macht: belegte oder nicht weitergeleitete Web-Ports 80/443 (sodass URLs einen Port tragen) oder eine nicht vertrauenswürdige lokale CA von Yerd (Browser warnen bei HTTPS). Seine Aktion **Diagnose ausführen** / **Jetzt vertrauen** öffnet die Diagnose (siehe [Diagnose](./diagnostics)).
@@ -37,13 +37,13 @@ In einem breiten Fenster (der Standardgröße) steht der Inspektor neben der Lis
 - **Antwort-Header**: die eigenen Antwort-Header der Site, jeweils mit **Bearbeiten** und **Entfernen**; **Header hinzufügen** öffnet einen Dialog.
 - **Parken aufheben…** (eine geparkte Site) oder **Site entfernen…** (eine verknüpfte Site) ganz unten. Parken aufheben beendet die Bereitstellung des ganzen geparkten Ordners mit allen Sites darin, nicht nur dieser einen; die Bestätigung nennt, wie viele Sites das sind. Beide fragen nach; deine Dateien werden nie gelöscht.
 
-<ThemedImage light="/images/site-inspector-domains-light.png" dark="/images/site-inspector-domains-dark.png" alt="Der Site-Inspektor, gescrollt zu seiner Domains-Karte (eine primäre Domain, ein Alias, eine Subdomain und eine Wildcard) und seiner Antwort-Header-Karte" />
+<ThemedImage light="/images/site-inspector-domains-light.webp" dark="/images/site-inspector-domains-dark.webp" alt="Der Site-Inspektor, gescrollt zu seiner Domains-Karte (eine primäre Domain, ein Alias, eine Subdomain und eine Wildcard) und seiner Antwort-Header-Karte" />
 
-<ThemedImage light="/images/site-unpark-confirm-light.png" dark="/images/site-unpark-confirm-dark.png" alt="Die Bestätigung Parken von ~/Sites aufheben?, die meldet, dass 8 Sites im Ordner nicht mehr ausgeliefert werden" />
+<ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="Die Bestätigung Parken von ~/Sites aufheben?, die meldet, dass 8 Sites im Ordner nicht mehr ausgeliefert werden" />
 
 Das **⋯**-Menü enthält **URL kopieren**, **Öffentlich teilen…**, **Web-Root ändern…** (nicht bei WordPress), **In Gruppe verschieben**, **Routing-Regeln…** (einschließlich des Front-Controller-Schalters), **Editor** (ein Editor nur für diese Site), **WP Admin** bei WordPress-Sites bzw. **Insights** (öffnet die Insights-Seite für diese Site) bei allen anderen sowie **Parken aufheben** oder **Site entfernen…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="Das ⋯-Menü des Site-Inspektors geöffnet, mit dem Untermenü In Gruppe verschieben, das Keine Gruppe, Client work und Neue Gruppe… zeigt" />
+<ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="Das ⋯-Menü des Site-Inspektors geöffnet, mit dem Untermenü In Gruppe verschieben, das Keine Gruppe, Client work und Neue Gruppe… zeigt" />
 
 Den vollständigen Rundgang durch die App findest du unter [Funktionen](./desktop-app#sites).
 
@@ -60,7 +60,7 @@ Sites lassen sich in benannte Gruppen ordnen – eine rein kosmetische Ebene nur
 
 Gruppennamen sind ohne Rücksicht auf Groß- und Kleinschreibung eindeutig (wie Site-Namen) und dürfen nicht `Unallocated` lauten, das reserviert bleibt.
 
-<ThemedImage light="/images/site-new-group-light.png" dark="/images/site-new-group-dark.png" alt="Das Popover Neue Gruppe aus In Gruppe verschieben, das eine neue Gruppe Side projects benennt, mit einem Button Erstellen & verschieben" />
+<ThemedImage light="/images/site-new-group-light.webp" dark="/images/site-new-group-dark.webp" alt="Das Popover Neue Gruppe aus In Gruppe verschieben, das eine neue Gruppe Side projects benennt, mit einem Button Erstellen & verschieben" />
 
 ### Einen bestehenden Ordner verknüpfen {#link-an-existing-folder}
 
@@ -68,7 +68,7 @@ Gruppennamen sind ohne Rücksicht auf Groß- und Kleinschreibung eindeutig (wie 
 
 Enthält der Ordner eine committete [`.yerd.toml`](./project-file), bietet der Dialog stattdessen an, sie anzuwenden: Site-Name, PHP, HTTPS und der Rest kommen dann aus der Datei.
 
-<ThemedImage light="/images/site-link-folder-light.png" dark="/images/site-link-folder-dark.png" alt="Der Dialog Bestehenden Ordner verknüpfen mit gewähltem ~/Code/storefront, dem Site-Namen storefront, PHP 8.4 und dem HTTPS-Schalter" />
+<ThemedImage light="/images/site-link-folder-light.webp" dark="/images/site-link-folder-dark.webp" alt="Der Dialog Bestehenden Ordner verknüpfen mit gewähltem ~/Code/storefront, dem Site-Namen storefront, PHP 8.4 und dem HTTPS-Schalter" />
 
 ## Eine neue Site erstellen {#create-a-new-site}
 
@@ -83,13 +83,13 @@ Neben dem Registrieren vorhandener Ordner kann die App auch **ein ganz neues Pro
 - **PHP-Version** – die Version, mit der die Site (und der Installer) läuft. Angeboten werden nur Versionen, die die Vorlage unterstützt. Laravel Rust und Laravel Go haben keine PHP-Auswahl, da die App ihren eigenen Server betreibt.
 - **HTTPS** – vom ersten Tag an per TLS ausliefern (das lässt sich auch später umschalten).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewählter Laravel-Kachel und PHP unter Sprache, dem Projektnamen bookings, dem Speicherort ~/Sites, PHP 8.4 und aktiviertem HTTPS" />
+<ThemedImage light="/images/create-laravel-1-light.webp" dark="/images/create-laravel-1-dark.webp" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewählter Laravel-Kachel und PHP unter Sprache, dem Projektnamen bookings, dem Speicherort ~/Sites, PHP 8.4 und aktiviertem HTTPS" />
 
 **Weiter** prüft die Toolchain der Vorlage. Fehlt etwas, listet ein Schritt **Fehlende Werkzeuge** jedes Werkzeug auf, und **Fehlende Werkzeuge installieren** installiert sie (einmalig, ohne dein Shell-Profil anzufassen; rustup, das Laravel Rust braucht, ist die Ausnahme und ergänzt dort `~/.cargo/bin`). Für Laravel Go listet er Go auf und bietet **Go installieren** an oder **Go aktualisieren**, wenn das Go von Yerd älter als 1.27 ist, sowie **Laravel CLI aktualisieren**, wenn die installierte Laravel CLI älter als 0.5.0 ist, und geht dann weiter zu **Optionen**. Werkzeuge, die du [extern installiert](./tooling#external-tools) hast, etwa ein globales Composer, zählen mit.
 
 **Site erstellen** schaltet den Dialog auf eine Fortschrittsansicht: Jede Phase wird abgehakt, unter der laufenden steht die letzte Ausgabe des Installers, und **Protokoll ausblenden** / **Protokoll anzeigen** blendet das vollständige Protokoll ein und aus. Du kannst den Dialog schließen oder die Sites-Seite verlassen, während er läuft – die Erstellung läuft im Hintergrund weiter, erscheint in der Aktivitätsanzeige der Seitenleiste, und eine Benachrichtigung meldet, wenn sie fertig oder fehlgeschlagen ist -, und erneutes Öffnen von **Neue Site** zeigt ihren Fortschritt. Es wird immer nur eine Site gleichzeitig erstellt. Ebenso läuft die Installation weiter, wenn du den Dialog schließt, während **Fehlende Werkzeuge installieren** läuft, und erneutes Öffnen zeigt sie. Ist alles fertig, zeigt der Dialog die URL und eine Zusammenfassung, mit **Editor öffnen**, **Finder** und **Site öffnen**. Schlägt es fehl, führt **Zurück** zu den Optionen, und deine Auswahl bleibt erhalten.
 
-<ThemedImage light="/images/create-laravel-3-light.png" dark="/images/create-laravel-3-dark.png" alt="Der Dialog Neue Site beim Erstellen von storefront.test: Vorabprüfung erledigt, Projekt wird erstellt läuft, darunter das Protokoll des Installers" />
+<ThemedImage light="/images/create-laravel-3-light.webp" dark="/images/create-laravel-3-dark.webp" alt="Der Dialog Neue Site beim Erstellen von storefront.test: Vorabprüfung erledigt, Projekt wird erstellt läuft, darunter das Protokoll des Installers" />
 
 ### Laravel {#laravel}
 
@@ -109,9 +109,9 @@ Für eine Laravel-Site brauchst du eine PHP-Version zwischen 8.3 und 8.5, **Comp
 
 Ein Streifen **Was Yerd tun wird** zeigt den `laravel new`-Befehl, der sich aus deiner Auswahl ergibt, und was Yerd drumherum installiert. Die Fortschrittsphasen sind **Vorabprüfung → Projekt wird erstellt → Registrierung bei Yerd → Bereit**.
 
-<ThemedImage light="/images/create-laravel-2-light.png" dark="/images/create-laravel-2-dark.png" alt="Der Optionen-Schritt für eine neue Laravel-Site mit dem Vue-Starter-Kit, integrierter Authentifizierung, Pest, SQLite, npm, der Node-Versionsauswahl und dem Streifen Was Yerd tun wird" />
+<ThemedImage light="/images/create-laravel-2-light.webp" dark="/images/create-laravel-2-dark.webp" alt="Der Optionen-Schritt für eine neue Laravel-Site mit dem Vue-Starter-Kit, integrierter Authentifizierung, Pest, SQLite, npm, der Node-Versionsauswahl und dem Streifen Was Yerd tun wird" />
 
-<ThemedImage light="/images/create-laravel-4-light.png" dark="/images/create-laravel-4-dark.png" alt="Der fertige Dialog für die neue Laravel-Site: storefront.test ist bereit, mit Editor öffnen, Finder und Site öffnen" />
+<ThemedImage light="/images/create-laravel-4-light.webp" dark="/images/create-laravel-4-dark.webp" alt="Der fertige Dialog für die neue Laravel-Site: storefront.test ist bereit, mit Editor öffnen, Finder und Site öffnen" />
 
 ### WordPress {#wordpress}
 
@@ -121,7 +121,7 @@ Für eine WordPress-Site brauchst du eine PHP-Version und **WP-CLI**. WP-CLI mus
 
 Wähle im Projekt-Schritt **WordPress** unter **Ausgehend von**; angeboten werden nur PHP-Versionen, die WordPress unterstützt.
 
-<ThemedImage light="/images/create-wordpress-1-light.png" dark="/images/create-wordpress-1-dark.png" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewähltem WordPress und dem Projektnamen journal" />
+<ThemedImage light="/images/create-wordpress-1-light.webp" dark="/images/create-wordpress-1-dark.webp" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewähltem WordPress und dem Projektnamen journal" />
 
 **Optionen** für WordPress:
 
@@ -133,11 +133,11 @@ Wähle im Projekt-Schritt **WordPress** unter **Ausgehend von**; angeboten werde
 
 Yerd richtet die Datenbank beim Erstellen der Site ein und installiert bzw. startet dafür zuerst die gewählte Engine, falls sie noch nicht läuft – siehe [Dienste und Datenbanken](./services). Danach führt es `core download`/`config create`/`core install` von WP-CLI aus und setzt sprechende Permalinks. Die Phasen sind **Vorabprüfung → Datenbank wird eingerichtet → WordPress wird heruntergeladen → Konfiguration → Installation → Registrierung bei Yerd → Bereit**, und der Abschluss-Bildschirm bietet zusätzlich **WP Admin**, um dich als der eben angelegte Administrator anzumelden (siehe unten).
 
-<ThemedImage light="/images/create-wordpress-2-light.png" dark="/images/create-wordpress-2-dark.png" alt="Der Optionen-Schritt für eine neue WordPress-Site: Titel der Site, Admin-Benutzername, E-Mail und Passwort, Core-Version, Gebietsschema und die MySQL-Datenbankeinstellungen" />
+<ThemedImage light="/images/create-wordpress-2-light.webp" dark="/images/create-wordpress-2-dark.webp" alt="Der Optionen-Schritt für eine neue WordPress-Site: Titel der Site, Admin-Benutzername, E-Mail und Passwort, Core-Version, Gebietsschema und die MySQL-Datenbankeinstellungen" />
 
-<ThemedImage light="/images/create-wordpress-3-light.png" dark="/images/create-wordpress-3-dark.png" alt="Der Dialog Neue Site beim Erstellen von journal.test, mit eingerichteter Datenbank, heruntergeladenem WordPress und laufender Konfiguration" />
+<ThemedImage light="/images/create-wordpress-3-light.webp" dark="/images/create-wordpress-3-dark.webp" alt="Der Dialog Neue Site beim Erstellen von journal.test, mit eingerichteter Datenbank, heruntergeladenem WordPress und laufender Konfiguration" />
 
-<ThemedImage light="/images/create-wordpress-4-light.png" dark="/images/create-wordpress-4-dark.png" alt="Der fertige Dialog für die neue WordPress-Site: journal.test ist bereit, mit Editor öffnen, Finder, WP Admin und Site öffnen" />
+<ThemedImage light="/images/create-wordpress-4-light.webp" dark="/images/create-wordpress-4-dark.webp" alt="Der fertige Dialog für die neue WordPress-Site: journal.test ist bereit, mit Editor öffnen, Finder, WP Admin und Site öffnen" />
 
 ### Laravel Rust {#laravel-rust}
 
@@ -147,7 +147,7 @@ Für eine Laravel-Rust-Site brauchst du **rustup** mit **Rust 1.99 oder neuer**.
 
 Wähle **Laravel** unter **Ausgehend von**, gib den **Projektnamen** ein und wähle dann **Rust** unter **Sprache**. Der Projekt-Schritt verzichtet auf die PHP-Auswahl, da die App ihren eigenen Server betreibt, und der Name muss mit einem Buchstaben beginnen und darf nur Buchstaben, Ziffern und `-` enthalten.
 
-<ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewählter Laravel-Kachel und Rust unter Sprache, dem Projektnamen orders, dem Speicherort ~/Sites, aktiviertem HTTPS und ohne PHP-Versionsauswahl" />
+<ThemedImage light="/images/create-laravel-rust-1-light.webp" dark="/images/create-laravel-rust-1-dark.webp" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewählter Laravel-Kachel und Rust unter Sprache, dem Projektnamen orders, dem Speicherort ~/Sites, aktiviertem HTTPS und ohne PHP-Versionsauswahl" />
 
 Die **Optionen** für Laravel Rust bestehen aus der **Datenbank**: **SQLite** (der Standard), **PostgreSQL** oder **MySQL**, wobei die letzten beiden den Dienst von Yerd und eine nach der Site benannte Datenbank nutzen. Die Phasen sind **Vorabprüfung → Datenbank wird eingerichtet** (nur PostgreSQL und MySQL) **→ Projekt wird erstellt → Konfiguration → Migrationen → Registrierung bei Yerd → Bereit**. Die vollständige Anleitung mit allen Schritten findest du unter [Eine neue Laravel-Rust-Site erstellen](./laravel-rust#create-a-new-laravel-rust-site).
 
@@ -159,7 +159,7 @@ Für eine Laravel-Go-Site brauchst du **Go 1.27 oder neuer** und, sobald eine in
 
 Wähle **Laravel** unter **Ausgehend von**, gib den **Projektnamen** ein und wähle dann **Go** unter **Sprache**. Wie bei Laravel Rust gibt es keine PHP-Auswahl, und der Name muss mit einem Buchstaben beginnen und darf nur Buchstaben, Ziffern und `-` enthalten. Die **Optionen** bestehen aus der **Datenbank**: **SQLite** (der Standard), **PostgreSQL** oder **MySQL**. Die vollständige Anleitung findest du unter [Eine neue Laravel-Go-Site erstellen](./laravel-go#create-a-new-laravel-go-site).
 
-<ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewählter Laravel-Kachel und Go unter Sprache, dem Projektnamen orders, dem Speicherort ~/Sites, aktiviertem HTTPS und ohne PHP-Versionsauswahl" />
+<ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="Der Projekt-Schritt des Dialogs Neue Site mit ausgewählter Laravel-Kachel und Go unter Sprache, dem Projektnamen orders, dem Speicherort ~/Sites, aktiviertem HTTPS und ohne PHP-Versionsauswahl" />
 
 ### CodeIgniter, CakePHP und Slim {#codeigniter-cakephp-and-slim}
 
@@ -184,7 +184,7 @@ Bei einer über **Neue Site** erstellten WordPress-Site ist der **Admin-Login mi
 - Der Inspektor einer WordPress-Site hat **WP Admin** in seinem **⋯**-Menü, das `/wp-admin/` der Site bereits angemeldet öffnet, wenn der Login mit einem Klick aktiv ist.
 - Schalte ihn ein oder aus und wähle, **als wen** du dich anmeldest, auf der Karte **Umgebung** des Inspektors: mit dem Schalter **WordPress-Auto-Login** und der Auswahl **Anmelden als** (standardmäßig der zuerst angelegte Administrator). Lässt sich die Admin-Liste nicht lesen (etwa weil die Datenbank der Site gestoppt ist), sagt die Karte das mit einem Link **Erneut versuchen** und lässt deine Einstellung unverändert.
 
-<ThemedImage light="/images/site-wordpress-light.png" dark="/images/site-wordpress-dark.png" alt="Der Inspektor für blog.test, eine WordPress-Site, mit eingeschaltetem WordPress-Auto-Login und Anmelden als auf Alex Morgan gesetzt" />
+<ThemedImage light="/images/site-wordpress-light.webp" dark="/images/site-wordpress-dark.webp" alt="Der Inspektor für blog.test, eine WordPress-Site, mit eingeschaltetem WordPress-Auto-Login und Anmelden als auf Alex Morgan gesetzt" />
 
 ::: info So funktioniert es
 Das Öffnen von **WP Admin** erzeugt ein kurzlebiges Einmal-Login-Token und hängt es an die `/wp-admin/`-URL an. Der Proxy erkennt das Token bei der ersten Anfrage, verbraucht es und meldet dich an, bevor er weiterleitet – ein zweites Mal ist es nie gültig, und außerhalb dieser einen Anfrage bewirkt es nichts. Ist der Resolver aus ([Localhost-Zugriff](./localhost-access)) oder schlägt das Erzeugen aus irgendeinem Grund fehl, fällt **WP Admin** stattdessen auf den normalen Anmeldebildschirm von WordPress zurück.
@@ -389,7 +389,7 @@ yerd domain reset blog                 # back to the default apex only
 
 Bei einer WordPress-Site schreibt eine Änderung der primären Domain auch ihr `siteurl`/`home` um. In der Desktop-App liegt dasselbe auf der Karte **Domains** im Site-Inspektor, wo **Domain hinzufügen** und **Bearbeiten** in jeder Zeile diesen Dialog öffnen:
 
-<ThemedImage light="/images/site-domain-dialog-light.png" dark="/images/site-domain-dialog-dark.png" alt="Der Dialog Domain hinzufügen mit eingegebenem api.acme-shop.test" />
+<ThemedImage light="/images/site-domain-dialog-light.webp" dark="/images/site-domain-dialog-dark.webp" alt="Der Dialog Domain hinzufügen mit eingegebenem api.acme-shop.test" />
 
 Alle Befehle und Regeln stehen in der [Domains-Referenz](../reference/cli/domains).
 
@@ -454,7 +454,7 @@ yerd root my-app --auto      # forget the override; go back to auto-detection
 Die [Sites-Ansicht](./desktop-app#sites) zeigt den ausgelieferten Pfad im Site-Inspektor, und ihr **⋯**-Menü → **Web-Root ändern…** legt ihn direkt fest – lass das Feld leer, um zur automatischen Erkennung zurückzukehren.
 :::
 
-<ThemedImage light="/images/site-web-root-light.png" dark="/images/site-web-root-dark.png" alt="Der Dialog Web-Root ändern mit public als Web-Root" />
+<ThemedImage light="/images/site-web-root-light.webp" dark="/images/site-web-root-dark.webp" alt="Der Dialog Web-Root ändern mit public als Web-Root" />
 
 ## Routing-Regeln {#routing-rules}
 
@@ -479,7 +479,7 @@ Eine Regel greift nur, wenn die Anfrage auf keine echte Datei passt, daher gewin
 
 In der Desktop-App listet das **⋯**-Menü der Site → **Routing-Regeln…** die Regeln auf, fügt sie hinzu und entfernt sie, und enthält den Schalter **Über Front-Controller leiten**:
 
-<ThemedImage light="/images/site-routing-rules-light.png" dark="/images/site-routing-rules-dark.png" alt="Der Dialog Routing-Regeln für portal.test mit eingeschaltetem Front-Controller-Schalter und Regeln, die /api an api/index.php und /reports an reports/index.html leiten" />
+<ThemedImage light="/images/site-routing-rules-light.webp" dark="/images/site-routing-rules-dark.webp" alt="Der Dialog Routing-Regeln für portal.test mit eingeschaltetem Front-Controller-Schalter und Regeln, die /api an api/index.php und /reports an reports/index.html leiten" />
 
 Die vollständige Semantik steht unter [Routing-Regeln](../reference/cli/routes). Beachte, dass das etwas anderes ist als eine [Pfadregel eines Reverse-Proxys](./proxies), die an einen separat laufenden Dienst weiterleitet statt an eine Datei innerhalb der Site.
 
@@ -494,7 +494,7 @@ yerd header set api Access-Control-Allow-Origin https://app.test
 
 Ein konfigurierter Header ersetzt jeden gleichnamigen Header, den die App sendet, und gilt gleichermaßen für PHP-Antworten, statische Dateien, die eigenen Fehlerseiten von Yerd und Weiterleitungen. Setze Header über die Karte **Antwort-Header** im Site-Inspektor der Desktop-App (jede Zeile hat **Bearbeiten** und **Entfernen**; **Header hinzufügen** öffnet einen Dialog), oder lies die vollständige Semantik unter [Antwort-Header](../reference/cli/headers) nach.
 
-<ThemedImage light="/images/site-header-dialog-light.png" dark="/images/site-header-dialog-dark.png" alt="Der Dialog Antwort-Header hinzufügen mit dem Namen Access-Control-Allow-Credentials und dem Wert true" />
+<ThemedImage light="/images/site-header-dialog-light.webp" dark="/images/site-header-dialog-dark.webp" alt="Der Dialog Antwort-Header hinzufügen mit dem Namen Access-Control-Allow-Credentials und dem Wert true" />
 
 ## Streaming-Antworten (SSE / Livewire `wire:stream`) {#streaming-responses-sse-livewire-wire-stream}
 

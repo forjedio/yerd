@@ -41,7 +41,7 @@ die `.php`-Dateien direkt ausführen.
    übersprungen und getrennt gezählt; die erste PHP-Anfrage erscheint innerhalb
    weniger Sekunden.
 
-<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="Die Seite Insights ohne aufgezeichnete Sites: Die Site-Leiste zeigt nur + Site hinzufügen, und die Seite erklärt Insights mit einem Button Site hinzufügen" />
+<ThemedImage light="/images/insights-empty-light.webp" dark="/images/insights-empty-dark.webp" alt="Die Seite Insights ohne aufgezeichnete Sites: Die Site-Leiste zeigt nur + Site hinzufügen, und die Seite erklärt Insights mit einem Button Site hinzufügen" />
 
 ### Site-Tabs {#site-tabs}
 
@@ -120,7 +120,7 @@ Die Übersicht fasst den gewählten Zeitraum zusammen:
   holen. Routen und Abfragen sind die Top 50 nach Gesamtzeit, und die
   Beschriftung sagt es, wenn eine Site mehr hat.
 
-<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="Die Insights-Übersicht für acme.test über die letzte Stunde, mit Site-Tabs für acme, crm, acme-api, ein pausiertes invoicing und portal: KPI-Kacheln für P50, P95, Anfragen, Fehlgeschlagen und Abfragen pro Anfrage, die Statuszeile zu kalten Anfragen, das Latenzdiagramm mit einigen überbrückten leeren Minuten und einem bernsteinfarbenen p95-Ausreißerpunkt, Wohin die Zeit geht und die Liste der erkannten Probleme" />
+<ThemedImage light="/images/insights-overview-light.webp" dark="/images/insights-overview-dark.webp" alt="Die Insights-Übersicht für acme.test über die letzte Stunde, mit Site-Tabs für acme, crm, acme-api, ein pausiertes invoicing und portal: KPI-Kacheln für P50, P95, Anfragen, Fehlgeschlagen und Abfragen pro Anfrage, die Statuszeile zu kalten Anfragen, das Latenzdiagramm mit einigen überbrückten leeren Minuten und einem bernsteinfarbenen p95-Ausreißerpunkt, Wohin die Zeit geht und die Liste der erkannten Probleme" />
 
 Die Zeit ist die des Proxys: das, worauf der Browser tatsächlich gewartet hat.
 Arbeit, die deine App nach dem Senden der Antwort erledigt (zum Beispiel
@@ -159,7 +159,7 @@ Wähle eine Anfrage, um zu sehen, wohin ihre Zeit ging:
 In einem schmalen Fenster wird die Liste zur Tabelle, und die Anfrage öffnet
 sich in einer Seitenleiste.
 
-<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="Der Tab Anfragen mit ausgewähltem GET /orders/1042: der Balken mit der Zeitaufschlüsselung, ein zugeklappter Kasten mit 3 Probleme erkannt und die Ereignis-Zeitleiste, gruppiert in die Phasen Boot, Middleware und Controller, mit den 48 wiederholten Abfragen in einer Zeile" />
+<ThemedImage light="/images/insights-requests-light.webp" dark="/images/insights-requests-dark.webp" alt="Der Tab Anfragen mit ausgewähltem GET /orders/1042: der Balken mit der Zeitaufschlüsselung, ein zugeklappter Kasten mit 3 Probleme erkannt und die Ereignis-Zeitleiste, gruppiert in die Phasen Boot, Middleware und Controller, mit den 48 wiederholten Abfragen in einer Zeile" />
 
 ## Probleme {#issues}
 
@@ -184,7 +184,7 @@ willst; es wandert unter den Chip **Ausgeblendet** und zählt nicht mehr zum
 Badge neben **Insights** in der Seitenleiste, das die offenen Probleme über alle
 aufgezeichneten Sites zeigt.
 
-<ThemedImage light="/images/insights-issues-light.png" dark="/images/insights-issues-dark.png" alt="Der Tab Probleme mit fünf offenen Problemen für acme.test: zwei N+1, eine doppelte Abfrage, eine langsame Abfrage und ein großer Lesezugriff, jeweils mit Route und Zeitkosten, dazu Typ-Chips und ein Chip Ausgeblendet" />
+<ThemedImage light="/images/insights-issues-light.webp" dark="/images/insights-issues-dark.webp" alt="Der Tab Probleme mit fünf offenen Problemen für acme.test: zwei N+1, eine doppelte Abfrage, eine langsame Abfrage und ein großer Lesezugriff, jeweils mit Route und Zeitkosten, dazu Typ-Chips und ein Chip Ausgeblendet" />
 
 ## Live-Feed {#live-feed}
 
@@ -205,7 +205,7 @@ Site, zeigt sie in seiner Titelleiste und hat einen Button **Fenster im
 Vordergrund halten**. Der Tray-Eintrag **Dumps** und `⇧⌘D` (`Ctrl+Shift+D`)
 öffnen dasselbe Fenster.
 
-<ThemedImage light="/images/insights-live-feed-light.png" dark="/images/insights-live-feed-dark.png" alt="Das abgedockte Fenster Live-Feed für acme mit dem Dump-Server live auf Port 2304: links aktuelle Anfragen und ausgewählt GET /orders/1042 mit seinem Cache-Treffer, Abfragen, einem Dump des Order-Modells, einem Job in der Queue und einer Blade-View" />
+<ThemedImage light="/images/insights-live-feed-light.webp" dark="/images/insights-live-feed-dark.webp" alt="Das abgedockte Fenster Live-Feed für acme mit dem Dump-Server live auf Port 2304: links aktuelle Anfragen und ausgewählt GET /orders/1042 mit seinem Cache-Treffer, Abfragen, einem Dump des Order-Modells, einem Job in der Queue und einer Blade-View" />
 
 Der Live-Feed zeigt nur Sites, die aufgezeichnet werden, da nur deren Anfragen
 von der Erweiterung gemeldet werden.
@@ -264,7 +264,7 @@ Der **Schieberegler**-Button in der Werkzeugleiste öffnet die
 - **PHP-Erweiterung:** jede installierte PHP-Version mit **INSTALLIERT**,
   **NICHT INSTALLIERT** oder **ZU ALT: NUR ZEITEN** für Legacy-Versionen.
 
-<ThemedImage light="/images/insights-settings-light.png" dark="/images/insights-settings-dark.png" alt="Der Dialog Insights-Einstellungen: die fünf Schwellenwerte für Probleme, der Schalter Erfassung über die PHP-Erweiterung, der Dump-Server auf 127.0.0.1:2304 mit Port ändern, die Schalter für erfasste Signale mit ausgeschaltetem Ausgehendes HTTP und der Erweiterungsstatus für PHP 7.4, 8.3, 8.4 und 8.5" />
+<ThemedImage light="/images/insights-settings-light.webp" dark="/images/insights-settings-dark.webp" alt="Der Dialog Insights-Einstellungen: die fünf Schwellenwerte für Probleme, der Schalter Erfassung über die PHP-Erweiterung, der Dump-Server auf 127.0.0.1:2304 mit Port ändern, die Schalter für erfasste Signale mit ausgeschaltetem Ausgehendes HTTP und der Erweiterungsstatus für PHP 7.4, 8.3, 8.4 und 8.5" />
 
 ## Die PHP-Erweiterung {#the-php-extension}
 

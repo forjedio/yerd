@@ -6,26 +6,26 @@ Yerd draait **zoveel PHP-versies naast elkaar als je wilt** en laat je per site 
 
 De snelste manier om PHP te beheren is de pagina **PHP** in de [desktop-app](./desktop-app#php). Die toont live elke geïnstalleerde versie en de knoppen om ze te wijzigen, zonder opdrachten die je moet onthouden.
 
-<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="De pagina PHP: Gedeelde standaarden en PHP 8.4, 8.3 en 7.4 in de lijst, een updatebanner voor 8.3, en de inspector van PHP 8.4 met het raster met instellingen, extra extensies, ini-directives en de Xdebug-schakelaar" />
+<ThemedImage light="/images/php-light.webp" dark="/images/php-dark.webp" alt="De pagina PHP: Gedeelde standaarden en PHP 8.4, 8.3 en 7.4 in de lijst, een updatebanner voor 8.3, en de inspector van PHP 8.4 met het raster met instellingen, extra extensies, ini-directives en de Xdebug-schakelaar" />
 
 - De lijst begint met een rij **Gedeelde standaarden**, daarna je geïnstalleerde versies, de nieuwste eerst. Elke versie toont een chip **Standaard** of **Legacy**, de patch en de live status van de FPM-pool (actief, inactief of mislukt), **Xdebug aan** als de pool [Xdebug](./xdebug) laadt, en een updatechip (bijv. `↑ 8.4.15`) of een vaag label **aangepast** als de versie een eigen configuratie heeft. **Andere versie installeren** staat onderaan. In een smaller venster wordt de lijst een tabel (kolommen voor patch, FPM, geheugen (RSS), Xdebug en update) en opent een rij kiezen de details in een lade.
 
-  <ThemedImage light="/images/php-compact-light.png" dark="/images/php-compact-dark.png" alt="De pagina PHP in een smaller venster: een tabel met kolommen voor patch, FPM, geheugen, Xdebug en update per versie" />
+  <ThemedImage light="/images/php-compact-light.webp" dark="/images/php-compact-dark.webp" alt="De pagina PHP in een smaller venster: een tabel met kolommen voor patch, FPM, geheugen, Xdebug en update per versie" />
 
 - **Controleren op updates** controleert opnieuw op patch-updates. Staan er updates klaar, dan biedt een banner onder de lijst **Bijwerken** (één versie) of **Alles bijwerken** aan - [updates zijn alleen een melding](#updates-are-notify-only).
 - **PHP installeren** opent één lijst met installeerbare versies: eerst de ondersteunde, dan de [legacy-minors](#legacy-php-versions) (7.4 / 8.0 / 8.1), met geïnstalleerde versies gemarkeerd. Kies je een legacy-versie, dan verschijnt een waarschuwing dat die niet meer wordt ondersteund en een selectievakje **Ik begrijp het — toch installeren** dat je moet aanvinken voordat **Installeren** beschikbaar wordt. Een voortgangsvenster toont de download; je kunt het sluiten en Yerd blijft op de achtergrond installeren (de zijbalk toont de installatie en een melding laat weten wanneer die klaar is).
 
-  <ThemedImage light="/images/php-install-light.png" dark="/images/php-install-dark.png" alt="Het dialoogvenster PHP installeren: ondersteunde versies 8.5 tot en met 8.2 boven de legacy-versies 8.1, 8.0 en 7.4, met legacy 8.1 gekozen en de waarschuwing dat die niet meer wordt ondersteund plus het bevestigingsvakje" />
+  <ThemedImage light="/images/php-install-light.webp" dark="/images/php-install-dark.webp" alt="Het dialoogvenster PHP installeren: ondersteunde versies 8.5 tot en met 8.2 boven de legacy-versies 8.1, 8.0 en 7.4, met legacy 8.1 gekozen en de waarschuwing dat die niet meer wordt ondersteund plus het bevestigingsvakje" />
 
 - Kies je een versie, dan zie je de inspector ervan: de status, **Pool herstarten** (als de pool actief of mislukt is), en een `···`-menu met **Standaard maken** (uitgeschakeld voor de standaardversie en voor legacy-versies), **Bijwerken naar …** (indien beschikbaar) en **PHP … verwijderen**.
 - Het raster **Instellingen** van de inspector overschrijft de [gedeelde standaarden](#tuning-php-settings) voor die versie (lege velden erven ze; zie [Configuratie per versie](#per-version-configuration)). Gewijzigde rijen krijgen een blauwe stip, en **Gedeelde waarde herstellen** maakt ze allemaal leeg. Het raster bevat ook **FPM-workers** (hoeveel PHP-workers die versie tegelijk mag draaien) en, als de build FFI bevat, **FFI in webrequests**. **Wijzigingen opslaan**, in een balk onderaan de inspector, past de velden toe die je hebt gewijzigd (wat intussen via de CLI is ingesteld blijft behouden) en herstart alleen de pool van die versie.
 
-  <ThemedImage light="/images/php-version-settings-light.png" dark="/images/php-version-settings-dark.png" alt="De inspector van PHP 8.3 met twee niet-opgeslagen wijzigingen: Geheugenlimiet 1G en FPM-workers 24 gemarkeerd met blauwe stippen, de andere velden met de geërfde gedeelde waarden, en de vaste balk Wijzigingen opslaan" />
+  <ThemedImage light="/images/php-version-settings-light.webp" dark="/images/php-version-settings-dark.webp" alt="De inspector van PHP 8.3 met twee niet-opgeslagen wijzigingen: Geheugenlimiet 1G en FPM-workers 24 gemarkeerd met blauwe stippen, de andere velden met de geërfde gedeelde waarden, en de vaste balk Wijzigingen opslaan" />
 
 - Onder het raster registreert **Extra extensies** [eigen extensies](#custom-extensions) en bewerkt **Overige ini-directives** vrije directives (bijv. `apc.shm_size = 128M`); beide worden toegepast zodra je iets toevoegt, bewerkt of verwijdert. De sectie **Xdebug** bevat de schakelaar voor de [meegeleverde Xdebug](./xdebug), de modi en de start-trigger.
 - Het paneel **Gedeelde standaarden** bewerkt de [globale ini-standaarden](#tuning-php-settings) die voor elke versie gelden, plus de FFI-schakelaar en **Alle pools herstarten**. Laat een veld leeg om de ingebouwde standaard van PHP te gebruiken; **Wijzigingen opslaan** (vast onderaan) past alleen de gewijzigde velden toe en herstart elke actieve pool.
 
-  <ThemedImage light="/images/php-shared-defaults-light.png" dark="/images/php-shared-defaults-dark.png" alt="Het paneel Gedeelde standaarden: instellingen voor geheugen, uploads, uitvoering en fouten die voor elke versie gelden, de schakelaar FFI in webrequests en Alle pools herstarten" />
+  <ThemedImage light="/images/php-shared-defaults-light.webp" dark="/images/php-shared-defaults-dark.webp" alt="Het paneel Gedeelde standaarden: instellingen voor geheugen, uploads, uitvoering en fouten die voor elke versie gelden, de schakelaar FFI in webrequests en Alle pools herstarten" />
 
 - Niet-opgeslagen wijzigingen worden in de lijst gemarkeerd en blijven bewaard als je tussen versies wisselt; sluit je de lade met niet-opgeslagen wijzigingen, dan wordt dat eerst gevraagd.
 
@@ -281,7 +281,7 @@ yerd php ext remove 8.5 scrypt
 
 In de desktop-app doet **Extensie toevoegen** in de inspector van een versie hetzelfde: kies de `.so`, geef hem eventueel een naam, en zet **Laden als Zend-extensie** aan voor Zend-extensies.
 
-<ThemedImage light="/images/php-add-extension-light.png" dark="/images/php-add-extension-dark.png" alt="Het dialoogvenster Extensie toevoegen aan PHP 8.4, met een gekozen swoole.so-pad, de naam swoole en de Zend-extensie-schakelaar uit" />
+<ThemedImage light="/images/php-add-extension-light.webp" dark="/images/php-add-extension-dark.webp" alt="Het dialoogvenster Extensie toevoegen aan PHP 8.4, met een gekozen swoole.so-pad, de naam swoole en de Zend-extensie-schakelaar uit" />
 
 - **Extensies horen bij een PHP-versie.** Een native `.so` is gecompileerd tegen één
   PHP-*minor*, dus je registreert hem onder de versie waarvoor hij is gebouwd (`8.5` hierboven);

@@ -79,7 +79,7 @@ nombre de proceso, comando ni registro, así que nada sobre tu máquina sale de 
 
 Abre **Sitios**, selecciona el sitio y desplázate hasta **Procesos** en el inspector.
 
-<ThemedImage light="/images/site-processes-light.png" dark="/images/site-processes-dark.png" alt="La tarjeta Procesos de acme-shop.test con el sitio en ejecución: migrate (Ejecución única, Bajo demanda, salió con 0), vite (Demonio, Bajo demanda, En ejecución, listo con el archivo public/hot), horizon (Demonio, Bajo demanda, En ejecución) y schedule (Demonio, Manual, Detenido), cada uno con botones de registro, edición y eliminación, además de Ajustes, Iniciar todo y Detener todo en la cabecera" />
+<ThemedImage light="/images/site-processes-light.webp" dark="/images/site-processes-dark.webp" alt="La tarjeta Procesos de acme-shop.test con el sitio en ejecución: migrate (Ejecución única, Bajo demanda, salió con 0), vite (Demonio, Bajo demanda, En ejecución, listo con el archivo public/hot), horizon (Demonio, Bajo demanda, En ejecución) y schedule (Demonio, Manual, Detenido), cada uno con botones de registro, edición y eliminación, además de Ajustes, Iniciar todo y Detener todo en la cabecera" />
 
 - **Iniciar todo** y **Detener todo** en la cabecera inician o detienen todo el sitio.
   Los procesos bajo demanda siempre se inician y se detienen juntos, porque el sitio los necesita
@@ -97,7 +97,7 @@ Abre **Sitios**, selecciona el sitio y desplázate hasta **Procesos** en el insp
 luego puedes cambiar: Vite, Horizon, Worker de colas, Programador, Reverb o
 Migraciones. Una plantilla que el sitio ya usa aparece atenuada.
 
-<ThemedImage light="/images/site-process-add-light.png" dark="/images/site-process-add-dark.png" alt="El diálogo Añadir proceso con la plantilla Worker de colas seleccionada: nombre 'queue', tipo Demonio, comando 'php artisan queue:work', directorio de trabajo en la raíz del sitio, Se inicia en Bajo demanda, Listo cuando 'Sigue activo tras unos segundos', señal de parada SIGTERM y un margen de parada de 70 segundos" />
+<ThemedImage light="/images/site-process-add-light.webp" dark="/images/site-process-add-dark.webp" alt="El diálogo Añadir proceso con la plantilla Worker de colas seleccionada: nombre 'queue', tipo Demonio, comando 'php artisan queue:work', directorio de trabajo en la raíz del sitio, Se inicia en Bajo demanda, Listo cuando 'Sigue activo tras unos segundos', señal de parada SIGTERM y un margen de parada de 70 segundos" />
 
 | Campo | Significado |
 | --- | --- |
@@ -123,7 +123,7 @@ Si subes el `timeout` de una cola, sube el margen de parada para que coincida.
 **Registros** en una fila muestra las últimas 200 líneas de la salida de ese proceso. **Actualizar**
 las vuelve a cargar.
 
-<ThemedImage light="/images/site-process-logs-light.png" dark="/images/site-process-logs-dark.png" alt="El diálogo de registros de vite mostrando el banner de inicio de Vite, la URL local, la línea APP_URL del plugin de Laravel y tres actualizaciones de recarga de módulos en caliente" />
+<ThemedImage light="/images/site-process-logs-light.webp" dark="/images/site-process-logs-dark.webp" alt="El diálogo de registros de vite mostrando el banner de inicio de Vite, la URL local, la línea APP_URL del plugin de Laravel y tres actualizaciones de recarga de módulos en caliente" />
 
 Los registros se guardan en el directorio de estado de Yerd, en `site-processes/<site>/<name>.log`. Cuando
 uno alcanza el tamaño de rotación de registros (10 MB por defecto), se mueve a
@@ -133,7 +133,7 @@ uno alcanza el tamaño de rotación de registros (10 MB por defecto), se mueve a
 
 **Ajustes** en la cabecera de la tarjeta contiene los dos valores que un sitio puede cambiar:
 
-<ThemedImage light="/images/site-process-settings-light.png" dark="/images/site-process-settings-dark.png" alt="El diálogo Ajustes de procesos: 'Detener tras inactividad (minutos)' mostrando 15 (predeterminado), y 'Despertar con enlaces compartidos y LAN' en Predeterminado (activado)" />
+<ThemedImage light="/images/site-process-settings-light.webp" dark="/images/site-process-settings-dark.webp" alt="El diálogo Ajustes de procesos: 'Detener tras inactividad (minutos)' mostrando 15 (predeterminado), y 'Despertar con enlaces compartidos y LAN' en Predeterminado (activado)" />
 
 - **Detener tras inactividad** es el tiempo de inactividad del sitio en minutos. Déjalo vacío para
   seguir el valor predeterminado global.
@@ -147,7 +147,7 @@ uno alcanza el tamaño de rotación de registros (10 MB por defecto), se mueve a
 **Ajustes → Procesos de sitios** fija los valores predeterminados que usa cada sitio salvo que
 los cambie. Cada campo muestra su valor integrado hasta que lo cambias.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="La tarjeta Procesos de sitios en los Ajustes con todos los campos en su valor predeterminado: tiempo de inactividad 15 minutos, espera de petición 30 s, pausa tras fallo 10 s, límite de ejecución 600 s, comprobación de actividad 3 s, margen de parada 10 s, rotación de registros 10 MB, y Despertar con enlaces compartidos y LAN activado" />
+<ThemedImage light="/images/site-process-defaults-light.webp" dark="/images/site-process-defaults-dark.webp" alt="La tarjeta Procesos de sitios en los Ajustes con todos los campos en su valor predeterminado: tiempo de inactividad 15 minutos, espera de petición 30 s, pausa tras fallo 10 s, límite de ejecución 600 s, comprobación de actividad 3 s, margen de parada 10 s, rotación de registros 10 MB, y Despertar con enlaces compartidos y LAN activado" />
 
 | Ajuste | Predeterminado | Significado |
 | --- | --- | --- |

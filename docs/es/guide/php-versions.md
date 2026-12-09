@@ -6,26 +6,26 @@ Yerd ejecuta **tantas versiones de PHP como quieras en paralelo** y te deja eleg
 
 La forma más rápida de gestionar PHP es la página **PHP** de la [app de escritorio](./desktop-app#php). Es una vista en vivo de cada versión instalada y de los controles para cambiarlas, sin comandos que recordar.
 
-<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="La página PHP: Valores compartidos y PHP 8.4, 8.3 y 7.4 en la lista, un aviso de actualización para 8.3, y el inspector de PHP 8.4 con su cuadrícula de ajustes, extensiones adicionales, directivas ini e interruptor de Xdebug" />
+<ThemedImage light="/images/php-light.webp" dark="/images/php-dark.webp" alt="La página PHP: Valores compartidos y PHP 8.4, 8.3 y 7.4 en la lista, un aviso de actualización para 8.3, y el inspector de PHP 8.4 con su cuadrícula de ajustes, extensiones adicionales, directivas ini e interruptor de Xdebug" />
 
 - La lista empieza con una fila **Valores compartidos** y luego tus versiones instaladas, de la más nueva a la más antigua. Cada versión muestra una etiqueta **Predeterminada** o **Antigua**, su parche y el estado en vivo de su pool FPM (en ejecución, inactivo o con error), **Xdebug activado** cuando su pool carga [Xdebug](./xdebug), y una etiqueta de actualización (p. ej. `↑ 8.4.15`) o una tenue etiqueta **personalizada** cuando tiene su propia configuración. **Instalar otra versión** está al final. En una ventana más estrecha la lista se convierte en una tabla (columnas de parche, FPM, memoria (RSS), Xdebug y actualización) y al elegir una fila sus detalles se abren en un panel lateral.
 
-  <ThemedImage light="/images/php-compact-light.png" dark="/images/php-compact-dark.png" alt="La página PHP con una ventana más estrecha: una tabla con columnas de parche, FPM, memoria, Xdebug y actualización para cada versión" />
+  <ThemedImage light="/images/php-compact-light.webp" dark="/images/php-compact-dark.webp" alt="La página PHP con una ventana más estrecha: una tabla con columnas de parche, FPM, memoria, Xdebug y actualización para cada versión" />
 
 - **Buscar actualizaciones** vuelve a buscar actualizaciones de parche. Cuando hay alguna pendiente, un aviso bajo la lista ofrece **Actualizar** (una versión) o **Actualizar todo**: [las actualizaciones solo se notifican](#updates-are-notify-only).
 - **Instalar PHP** abre una única lista de versiones instalables: primero las que tienen soporte y luego las [versiones menores antiguas](#legacy-php-versions) (7.4 / 8.0 / 8.1), con las instaladas marcadas. Elegir una versión antigua muestra un aviso de falta de soporte y una casilla **Lo entiendo — instalarla de todos modos** que hay que marcar antes de que se active **Instalar**. Un diálogo de progreso muestra la descarga; puedes cerrarlo y Yerd sigue instalando en segundo plano (la barra lateral muestra la instalación y una notificación avisa cuando termina).
 
-  <ThemedImage light="/images/php-install-light.png" dark="/images/php-install-dark.png" alt="El diálogo Instalar PHP: las versiones con soporte de 8.5 a 8.2 por encima de las antiguas 8.1, 8.0 y 7.4, con la antigua 8.1 elegida y su aviso de falta de soporte y la casilla de confirmación" />
+  <ThemedImage light="/images/php-install-light.webp" dark="/images/php-install-dark.webp" alt="El diálogo Instalar PHP: las versiones con soporte de 8.5 a 8.2 por encima de las antiguas 8.1, 8.0 y 7.4, con la antigua 8.1 elegida y su aviso de falta de soporte y la casilla de confirmación" />
 
 - Al elegir una versión se muestra su inspector: su estado, **Reiniciar pool** (cuando el pool está en ejecución o con error) y un menú `···` con **Hacer predeterminada** (desactivado para la predeterminada y para las versiones antiguas), **Actualizar a …** (cuando está disponible) y **Desinstalar PHP …**.
 - La cuadrícula **Ajustes** del inspector sobrescribe los [valores compartidos](#tuning-php-settings) para esa versión (los campos vacíos los heredan; consulta [Configuración por versión](#per-version-configuration)). Las filas cambiadas llevan un punto azul, y **Volver a los comunes** las vacía todas. La cuadrícula también incluye **Workers FPM** (cuántos workers de PHP puede ejecutar esa versión a la vez) y, cuando la compilación incluye FFI, **FFI en peticiones web**. **Guardar cambios**, en una barra fija al pie del inspector, aplica los campos que cambiaste (se conserva lo que se haya fijado mientras tanto desde la CLI) y reinicia solo el pool de esa versión.
 
-  <ThemedImage light="/images/php-version-settings-light.png" dark="/images/php-version-settings-dark.png" alt="El inspector de PHP 8.3 con dos cambios sin guardar: Límite de memoria 1G y Workers FPM 24 marcados con puntos azules, el resto de campos con los valores compartidos heredados, y la barra fija Guardar cambios" />
+  <ThemedImage light="/images/php-version-settings-light.webp" dark="/images/php-version-settings-dark.webp" alt="El inspector de PHP 8.3 con dos cambios sin guardar: Límite de memoria 1G y Workers FPM 24 marcados con puntos azules, el resto de campos con los valores compartidos heredados, y la barra fija Guardar cambios" />
 
 - Bajo la cuadrícula, **Extensiones adicionales** registra [extensiones personalizadas](#custom-extensions) y **Otras directivas ini** edita directivas libres (p. ej. `apc.shm_size = 128M`); ambas se aplican a medida que añades, editas o quitas. La sección **Xdebug** contiene el interruptor de [Xdebug incluido](./xdebug), sus modos y su disparador de inicio.
 - El panel **Valores compartidos** edita los [valores ini predeterminados globales](#tuning-php-settings) aplicados a todas las versiones, además del interruptor de FFI y **Reiniciar todos los pools**. Deja un campo vacío para usar el valor predeterminado de PHP; **Guardar cambios** (fijo al pie) aplica solo los campos que cambiaste y reinicia todos los pools en ejecución.
 
-  <ThemedImage light="/images/php-shared-defaults-light.png" dark="/images/php-shared-defaults-dark.png" alt="El panel Valores compartidos: ajustes de memoria, subida, ejecución y errores aplicados a todas las versiones, el interruptor FFI en peticiones web y Reiniciar todos los pools" />
+  <ThemedImage light="/images/php-shared-defaults-light.webp" dark="/images/php-shared-defaults-dark.webp" alt="El panel Valores compartidos: ajustes de memoria, subida, ejecución y errores aplicados a todas las versiones, el interruptor FFI en peticiones web y Reiniciar todos los pools" />
 
 - Las ediciones sin guardar se marcan en la lista y se conservan al cambiar de versión; cerrar el panel lateral con ediciones sin guardar pide confirmación.
 
@@ -282,7 +282,7 @@ yerd php ext remove 8.5 scrypt
 
 En la app de escritorio, **Añadir extensión** en el inspector de una versión hace lo mismo: elige el `.so`, ponle un nombre si quieres y activa **Cargar como extensión Zend** para las extensiones Zend.
 
-<ThemedImage light="/images/php-add-extension-light.png" dark="/images/php-add-extension-dark.png" alt="El diálogo para añadir una extensión a PHP 8.4, con una ruta swoole.so elegida, el nombre swoole y el interruptor de extensión Zend desactivado" />
+<ThemedImage light="/images/php-add-extension-light.webp" dark="/images/php-add-extension-dark.webp" alt="El diálogo para añadir una extensión a PHP 8.4, con una ruta swoole.so elegida, el nombre swoole y el interruptor de extensión Zend desactivado" />
 
 - **Las extensiones están ligadas a una versión de PHP.** Un `.so` nativo se compila para una
   versión *menor* de PHP, así que lo registras bajo la versión para la que se compiló (`8.5` arriba);

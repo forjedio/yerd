@@ -12,7 +12,7 @@ al je sites, PHP, HTTPS en DNS draait.
 
 ## In de desktop-app {#in-the-desktop-app}
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="De pagina Mail: de inbox naast een HTML-orderbevestiging op het tabblad Voorbeeld, met de pdf-bijlage en één geblokkeerde externe afbeelding" />
+<ThemedImage light="/images/mail-light.webp" dark="/images/mail-dark.webp" alt="De pagina Mail: de inbox naast een HTML-orderbevestiging op het tabblad Voorbeeld, met de pdf-bijlage en één geblokkeerde externe afbeelding" />
 
 De [desktop-app](./desktop-app) toont het opvangen van mail op een eigen pagina **Mail**
 in de zijbalk. Dit is de handigste manier om het opvangen
@@ -37,12 +37,12 @@ te bedienen en te lezen wat er is opgevangen.
 - De pop-outknop opent het aparte venster **Mails** met dezelfde inbox en
   lezer, zodat je opgevangen mail naast je editor en browser kunt houden.
 
-<ThemedImage light="/images/mail-setup-light.png" dark="/images/mail-setup-dark.png" alt="De dialoog Mail instellen: de opvangschakelaar, het SMTP-adres met Poort wijzigen, en de Laravel-.env-sleutels ingevuld met de afzendernaam en het afzenderadres" />
+<ThemedImage light="/images/mail-setup-light.webp" dark="/images/mail-setup-dark.webp" alt="De dialoog Mail instellen: de opvangschakelaar, het SMTP-adres met Poort wijzigen, en de Laravel-.env-sleutels ingevuld met de afzendernaam en het afzenderadres" />
 
 In een smal venster wordt de inbox een tabel met de verzendende app, ontvanger
 en tijd, en opent een bericht in een lade eroverheen:
 
-<ThemedImage light="/images/mail-compact-light.png" dark="/images/mail-compact-dark.png" alt="De pagina Mail in een smal venster, met opgevangen mail als tabel" />
+<ThemedImage light="/images/mail-compact-light.webp" dark="/images/mail-compact-dark.webp" alt="De pagina Mail in een smal venster, met opgevangen mail als tabel" />
 
 Opgevangen mail wordt bijgehouden als **gelezen of ongelezen**. Nieuwe berichten tellen mee in een
 badge voor ongelezen berichten die op drie plekken verschijnt: een pil op het item **Mail** in de zijbalk
@@ -155,7 +155,7 @@ verwijderen, alles leegmaken, **bijlagen** openen, en **http(s)- /
 mailto- / tel**-links volgen in zowel HTML- als platte-tekstbodies (ze openen in de browser /
 handler van je besturingssysteem).
 
-<ThemedImage light="/images/mails-light.png" dark="/images/mails-dark.png" alt="Het losse venster Mails met een e-mail voor een wachtwoordreset geopend" />
+<ThemedImage light="/images/mails-light.webp" dark="/images/mails-dark.webp" alt="Het losse venster Mails met een e-mail voor een wachtwoordreset geopend" />
 
 De HTML-body wordt opgeschoond met **DOMPurify** en weergegeven in een **Shadow DOM**
 in de lezer (zodat klikken op links betrouwbaar werkt in WKWebView op macOS). Te openen
@@ -173,7 +173,7 @@ tabbladen toont wat er is geblokkeerd (bijvoorbeeld "1 externe afbeelding geblok
 als je het wilt zien, en **Verbergen** om het weer te blokkeren. Het tabblad **Headers** toont die
 URL's onder **Externe inhoud**.
 
-<ThemedImage light="/images/mail-headers-light.png" dark="/images/mail-headers-dark.png" alt="Het tabblad Headers van een opgevangen e-mail, met alle headers en de geblokkeerde trackingafbeelding onder Externe inhoud" />
+<ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="Het tabblad Headers van een opgevangen e-mail, met alle headers en de geblokkeerde trackingafbeelding onder Externe inhoud" />
 
 Bijlagen die niet inline zijn, verschijnen in een balk onder de
 berichtheader en openen met de standaard-app van je besturingssysteem; **Verwijderen** verwijdert het geopende

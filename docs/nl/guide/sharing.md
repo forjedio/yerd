@@ -90,7 +90,7 @@ geen account nodig, dus Cloudflare is klaar zodra `cloudflared` is geïnstalleer
 
 Als je `cloudflared` verwijdert, blijven je Cloudflare-login en tunnels behouden.
 
-<ThemedImage light="/images/share-setup-light.png" dark="/images/share-setup-dark.png" alt="Het Cloudflare-paneel van het Providers-sheet: de cloudflared van Yerd geïnstalleerd, het Cloudflare-account gekoppeld en de domeintunnel live met twee sites" />
+<ThemedImage light="/images/share-setup-light.webp" dark="/images/share-setup-dark.webp" alt="Het Cloudflare-paneel van het Providers-sheet: de cloudflared van Yerd geïnstalleerd, het Cloudflare-account gekoppeld en de domeintunnel live met twee sites" />
 
 ### ngrok {#ngrok}
 
@@ -109,7 +109,7 @@ alleen gemaskeerd (`2fXk••••••••Qa`). **Vervangen** wisselt het,
 verwijdert het. ngrok controleert het token pas als een deling start, dus een verkeerd getypt token
 staat tot dan nog op **Klaar**.
 
-<ThemedImage light="/images/share-providers-ngrok-light.png" dark="/images/share-providers-ngrok-dark.png" alt="Het ngrok-paneel van het Providers-sheet: ngrok 3.39.13 van Yerd, een opgeslagen authtoken gemaskeerd weergegeven en het statische domein acme-demo.ngrok-free.app" />
+<ThemedImage light="/images/share-providers-ngrok-light.webp" dark="/images/share-providers-ngrok-dark.webp" alt="Het ngrok-paneel van het Providers-sheet: ngrok 3.39.13 van Yerd, een opgeslagen authtoken gemaskeerd weergegeven en het statische domein acme-demo.ngrok-free.app" />
 
 ```sh
 pbpaste | yerd tunnel ngrok token          # read the token from stdin
@@ -137,7 +137,7 @@ zodat je hem opnieuw kunt inschakelen met een willekeurig accounttoken. Als zrok
 (bijvoorbeeld omdat het accounttoken is ingetrokken), blijft de lokale omgeving
 behouden en wordt de fout getoond.
 
-<ThemedImage light="/images/share-providers-zrok-light.png" dark="/images/share-providers-zrok-dark.png" alt="Het zrok-paneel van het Providers-sheet: zrok2 2.0.11 van Yerd met deze machine ingeschakeld en een knop Uitschakelen" />
+<ThemedImage light="/images/share-providers-zrok-light.webp" dark="/images/share-providers-zrok-dark.webp" alt="Het zrok-paneel van het Providers-sheet: zrok2 2.0.11 van Yerd met deze machine ingeschakeld en een knop Uitschakelen" />
 
 ```sh
 pbpaste | yerd tunnel zrok enable
@@ -348,7 +348,7 @@ een aantal.
   de lijst. In een smaller venster wordt de lijst een tabel (site, provider,
   openbare URL en status) en openen de details van een deling in een lade.
 
-  <ThemedImage light="/images/share-light.png" dark="/images/share-dark.png" alt="De pagina Delen met de providerkaarten van Cloudflare, ngrok en zrok, het filter Alle / Cloudflare / ngrok / zrok, en een met wachtwoord beveiligde snelle Cloudflare-link geselecteerd waarvan de site ook via ngrok wordt gedeeld" />
+  <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="De pagina Delen met de providerkaarten van Cloudflare, ngrok en zrok, het filter Alle / Cloudflare / ngrok / zrok, en een met wachtwoord beveiligde snelle Cloudflare-link geselecteerd waarvan de site ook via ngrok wordt gedeeld" />
 
 - Als je een deling selecteert, zie je de details: de providerbadge, de **Openbare URL**
   met **Kopiëren** en **Openen**, een strook met **Provider** / **Lokale site** / **Status**
@@ -377,7 +377,7 @@ een aantal.
   uitgeschakeld. Delen maakt het DNS-record aan en de daemon brengt de tunnel online.
   Als je de laatste site verwijdert, gaat hij weer offline.
 
-  <ThemedImage light="/images/share-new-light.png" dark="/images/share-new-dark.png" alt="De dialoog Site delen die portal via ngrok deelt, met de providerkaarten van Cloudflare, ngrok en zrok en de optie Statisch domein geselecteerd" />
+  <ThemedImage light="/images/share-new-light.webp" dark="/images/share-new-dark.webp" alt="De dialoog Site delen die portal via ngrok deelt, met de providerkaarten van Cloudflare, ngrok en zrok en de optie Statisch domein geselecteerd" />
 
 - **Providers** opent het sheet [Tunnelproviders](#tunnel-providers). Het
   Cloudflare-paneel bevat de rest: welke `cloudflared` in gebruik is (met een link naar
@@ -390,7 +390,7 @@ een aantal.
   delen…** die meteen naar het delen van die site springt, zonder eerst
   naar de pagina Delen te gaan:
 
-  <ThemedImage light="/images/share-site-light.png" dark="/images/share-site-dark.png" alt="Het ···-menu van de site-inspector op de pagina Sites, met Openbaar delen… gemarkeerd" />
+  <ThemedImage light="/images/share-site-light.webp" dark="/images/share-site-dark.webp" alt="Het ···-menu van de site-inspector op de pagina Sites, met Openbaar delen… gemarkeerd" />
 
 ## Hoe verzoeken je site bereiken {#how-requests-reach-your-site}
 

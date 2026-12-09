@@ -36,7 +36,7 @@ normalizada, o por script en los sitios que ejecutan archivos `.php` directament
 3. Carga cualquier página del sitio. Los archivos estáticos (CSS, JS, imágenes) se omiten y se
    cuentan aparte; la primera petición PHP aparece en un par de segundos.
 
-<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="La página Insights sin ningún sitio grabándose: la barra de sitios muestra solo + Añadir un sitio, y la página explica Insights con un botón Añadir un sitio" />
+<ThemedImage light="/images/insights-empty-light.webp" dark="/images/insights-empty-dark.webp" alt="La página Insights sin ningún sitio grabándose: la barra de sitios muestra solo + Añadir un sitio, y la página explica Insights con un botón Añadir un sitio" />
 
 ### Pestañas de sitio {#site-tabs}
 
@@ -102,7 +102,7 @@ El Resumen sintetiza el intervalo seleccionado:
   las consultas son las 50 principales por tiempo total, y el pie lo indica cuando un sitio tiene
   más.
 
-<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="El Resumen de Insights de acme.test en la última hora, con pestañas de sitio para acme, crm, acme-api, un invoicing en pausa y portal: indicadores de P50, P95, peticiones, errores y consultas por petición, la línea de estado de peticiones en frío, el gráfico de latencia con algunos minutos vacíos unidos y un punto ámbar de pico p95, en qué se va el tiempo y la lista de problemas detectados" />
+<ThemedImage light="/images/insights-overview-light.webp" dark="/images/insights-overview-dark.webp" alt="El Resumen de Insights de acme.test en la última hora, con pestañas de sitio para acme, crm, acme-api, un invoicing en pausa y portal: indicadores de P50, P95, peticiones, errores y consultas por petición, la línea de estado de peticiones en frío, el gráfico de latencia con algunos minutos vacíos unidos y un punto ámbar de pico p95, en qué se va el tiempo y la lista de problemas detectados" />
 
 El tiempo es el del proxy: lo que el navegador esperó realmente. El trabajo que hace tu app
 después de enviar la respuesta (por ejemplo, el middleware terminate de Laravel) no
@@ -136,7 +136,7 @@ Elige una petición para ver en qué se fue su tiempo:
 
 En una ventana estrecha, la lista se convierte en una tabla y la petición se abre en un panel lateral.
 
-<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="La pestaña Peticiones con GET /orders/1042 seleccionada: su barra de desglose de tiempos, un cuadro contraído que dice 3 problemas detectados y la cronología de eventos agrupada en las fases Boot, Middleware y Controlador, con las 48 consultas repetidas en una fila" />
+<ThemedImage light="/images/insights-requests-light.webp" dark="/images/insights-requests-dark.webp" alt="La pestaña Peticiones con GET /orders/1042 seleccionada: su barra de desglose de tiempos, un cuadro contraído que dice 3 problemas detectados y la cronología de eventos agrupada en las fases Boot, Middleware y Controlador, con las 48 consultas repetidas en una fila" />
 
 ## Problemas {#issues}
 
@@ -160,7 +160,7 @@ no pienses corregir; pasa a la etiqueta **Descartados** y deja de contar
 para la insignia junto a **Insights** en la barra lateral, que muestra los problemas abiertos
 de los sitios que estás grabando.
 
-<ThemedImage light="/images/insights-issues-light.png" dark="/images/insights-issues-dark.png" alt="La pestaña Problemas con cinco problemas abiertos de acme.test: dos N+1, una consulta duplicada, una consulta lenta y una lectura grande, cada uno con su ruta y su coste en tiempo, más las etiquetas de tipo y una etiqueta Descartados" />
+<ThemedImage light="/images/insights-issues-light.webp" dark="/images/insights-issues-dark.webp" alt="La pestaña Problemas con cinco problemas abiertos de acme.test: dos N+1, una consulta duplicada, una consulta lenta y una lectura grande, cada uno con su ruta y su coste en tiempo, más las etiquetas de tipo y una etiqueta Descartados" />
 
 ## Feed en vivo {#live-feed}
 
@@ -179,7 +179,7 @@ junto a tu editor y tu navegador. Sigue al sitio seleccionado en Insights, lo mu
 en su barra de título y tiene un botón para **mantenerla encima**. El elemento **Dumps** de la bandeja
 y `⇧⌘D` (`Ctrl+Shift+D`) abren la misma ventana.
 
-<ThemedImage light="/images/insights-live-feed-light.png" dark="/images/insights-live-feed-dark.png" alt="La ventana separada Feed en vivo de acme con el servidor de dumps activo en el puerto 2304: las peticiones recientes a la izquierda y GET /orders/1042 seleccionada, con su acierto de caché, consultas, un dump del modelo Order, un job en cola y una vista Blade" />
+<ThemedImage light="/images/insights-live-feed-light.webp" dark="/images/insights-live-feed-dark.webp" alt="La ventana separada Feed en vivo de acme con el servidor de dumps activo en el puerto 2304: las peticiones recientes a la izquierda y GET /orders/1042 seleccionada, con su acierto de caché, consultas, un dump del modelo Order, un job en cola y una vista Blade" />
 
 El Feed en vivo solo muestra los sitios que se están grabando, ya que son las únicas
 peticiones de las que informa la extensión.
@@ -233,7 +233,7 @@ El botón de **controles deslizantes** de la barra de herramientas abre los **Aj
 - **Extensión PHP:** cada versión de PHP instalada con **INSTALADA**, **NO
   INSTALADA** o **DEMASIADO ANTIGUA: SOLO TIEMPOS** para las versiones antiguas.
 
-<ThemedImage light="/images/insights-settings-light.png" dark="/images/insights-settings-dark.png" alt="El diálogo Ajustes de Insights: los cinco umbrales de problemas, el interruptor Captura desde la extensión PHP, el servidor de dumps en 127.0.0.1:2304 con Cambiar puerto, los interruptores de señales capturadas con HTTP saliente desactivado y el estado de la extensión para PHP 7.4, 8.3, 8.4 y 8.5" />
+<ThemedImage light="/images/insights-settings-light.webp" dark="/images/insights-settings-dark.webp" alt="El diálogo Ajustes de Insights: los cinco umbrales de problemas, el interruptor Captura desde la extensión PHP, el servidor de dumps en 127.0.0.1:2304 con Cambiar puerto, los interruptores de señales capturadas con HTTP saliente desactivado y el estado de la extensión para PHP 7.4, 8.3, 8.4 y 8.5" />
 
 ## La extensión PHP {#the-php-extension}
 

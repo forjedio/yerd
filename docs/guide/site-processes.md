@@ -79,7 +79,7 @@ process name, command or log, so nothing about your machine leaves it.
 
 Open **Sites**, select the site, and scroll to **Processes** in the inspector.
 
-<ThemedImage light="/images/site-processes-light.png" dark="/images/site-processes-dark.png" alt="The Processes card for acme-shop.test with the site Running: migrate (Run once, On request, Exited 0), vite (Daemon, On request, Running, ready on file public/hot), horizon (Daemon, On request, Running) and schedule (Daemon, Manual, Stopped), each with log, edit and remove buttons, plus Settings, Start all and Stop all in the header" />
+<ThemedImage light="/images/site-processes-light.webp" dark="/images/site-processes-dark.webp" alt="The Processes card for acme-shop.test with the site Running: migrate (Run once, On request, Exited 0), vite (Daemon, On request, Running, ready on file public/hot), horizon (Daemon, On request, Running) and schedule (Daemon, Manual, Stopped), each with log, edit and remove buttons, plus Settings, Start all and Stop all in the header" />
 
 - **Start all** and **Stop all** in the header start or stop the whole site.
   On-request processes always start and stop together, because the site needs
@@ -97,7 +97,7 @@ Open **Sites**, select the site, and scroll to **Processes** in the inspector.
 you can then change: Vite, Horizon, Queue worker, Scheduler, Reverb or
 Migrations. A preset the site already uses is greyed out.
 
-<ThemedImage light="/images/site-process-add-light.png" dark="/images/site-process-add-dark.png" alt="The Add process dialog with the Queue worker preset selected: name 'queue', kind Daemon, command 'php artisan queue:work', working directory left at the site root, Starts set to On request, Ready when 'Still running after a few seconds', stop signal SIGTERM and a stop grace of 70 seconds" />
+<ThemedImage light="/images/site-process-add-light.webp" dark="/images/site-process-add-dark.webp" alt="The Add process dialog with the Queue worker preset selected: name 'queue', kind Daemon, command 'php artisan queue:work', working directory left at the site root, Starts set to On request, Ready when 'Still running after a few seconds', stop signal SIGTERM and a stop grace of 70 seconds" />
 
 | Field | Meaning |
 | --- | --- |
@@ -123,7 +123,7 @@ If you raise a queue's `timeout`, raise the stop grace to match.
 **Logs** on a row shows the last 200 lines of that process's output. **Refresh**
 reloads them.
 
-<ThemedImage light="/images/site-process-logs-light.png" dark="/images/site-process-logs-dark.png" alt="The vite logs dialog showing Vite's startup banner, the local URL, the Laravel plugin's APP_URL line and three hot-module-reload updates" />
+<ThemedImage light="/images/site-process-logs-light.webp" dark="/images/site-process-logs-dark.webp" alt="The vite logs dialog showing Vite's startup banner, the local URL, the Laravel plugin's APP_URL line and three hot-module-reload updates" />
 
 Logs live in Yerd's state directory under `site-processes/<site>/<name>.log`. When
 one reaches the log rotation size (10 MB by default) it is moved to
@@ -133,7 +133,7 @@ one reaches the log rotation size (10 MB by default) it is moved to
 
 **Settings** in the card header holds the two values a site can override:
 
-<ThemedImage light="/images/site-process-settings-light.png" dark="/images/site-process-settings-dark.png" alt="The Process settings dialog: 'Stop when idle for (minutes)' showing 15 (default), and 'Wake from shares and LAN' set to Default (on)" />
+<ThemedImage light="/images/site-process-settings-light.webp" dark="/images/site-process-settings-dark.webp" alt="The Process settings dialog: 'Stop when idle for (minutes)' showing 15 (default), and 'Wake from shares and LAN' set to Default (on)" />
 
 - **Stop when idle for** is the site's idle timeout in minutes. Leave it empty to
   follow the global default.
@@ -147,7 +147,7 @@ one reaches the log rotation size (10 MB by default) it is moved to
 **Settings → Site processes** sets the defaults every site uses unless
 it overrides them. Each field shows its built-in value until you change it.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="The Site processes card in Settings with every field at its default: idle timeout 15 minutes, request hold 30 s, failure cooldown 10 s, run timeout 600 s, alive check 3 s, stop grace 10 s, log rotation 10 MB, and Wake from shares and LAN on" />
+<ThemedImage light="/images/site-process-defaults-light.webp" dark="/images/site-process-defaults-dark.webp" alt="The Site processes card in Settings with every field at its default: idle timeout 15 minutes, request hold 30 s, failure cooldown 10 s, run timeout 600 s, alive check 3 s, stop grace 10 s, log rotation 10 MB, and Wake from shares and LAN on" />
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

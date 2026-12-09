@@ -4,7 +4,7 @@ Yerd ist eine schnelle, rootlose Open-Source-Umgebung für die lokale PHP-Entwic
 
 Wenn du [Laravel Herd](https://herd.laravel.com) kennst, weißt du, was daran reizt: Du öffnest `https://my-app.test` und es funktioniert einfach – die richtige PHP-Version, ein vertrauenswürdiges Zertifikat, kein Aufwand. Yerd macht dasselbe, auf macOS und Linux, und ist vollständig Open Source.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="Das Übersicht-Dashboard der Yerd-Desktop-App" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="Das Übersicht-Dashboard der Yerd-Desktop-App" />
 
 ## Warum Yerd? {#why-yerd}
 

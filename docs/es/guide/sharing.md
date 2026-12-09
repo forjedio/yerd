@@ -90,7 +90,7 @@ cuenta, así que Cloudflare está listo en cuanto se instala `cloudflared`.
 
 Desinstalar `cloudflared` conserva tu inicio de sesión de Cloudflare y tus túneles.
 
-<ThemedImage light="/images/share-setup-light.png" dark="/images/share-setup-dark.png" alt="El apartado de Cloudflare del panel Proveedores: el cloudflared de Yerd instalado, la cuenta de Cloudflare conectada y el túnel del dominio activo con dos sitios" />
+<ThemedImage light="/images/share-setup-light.webp" dark="/images/share-setup-dark.webp" alt="El apartado de Cloudflare del panel Proveedores: el cloudflared de Yerd instalado, la cuenta de Cloudflare conectada y el túnel del dominio activo con dos sitios" />
 
 ### ngrok {#ngrok}
 
@@ -109,7 +109,7 @@ lo muestra enmascarado (`2fXk••••••••Qa`). **Reemplazar** lo cam
 lo borra. ngrok comprueba el token cuando se inicia un enlace compartido, así que un token mal escrito
 aparece como **Listo** hasta entonces.
 
-<ThemedImage light="/images/share-providers-ngrok-light.png" dark="/images/share-providers-ngrok-dark.png" alt="El apartado de ngrok del panel Proveedores: el ngrok 3.39.13 de Yerd, un authtoken guardado mostrado enmascarado y el dominio estático acme-demo.ngrok-free.app" />
+<ThemedImage light="/images/share-providers-ngrok-light.webp" dark="/images/share-providers-ngrok-dark.webp" alt="El apartado de ngrok del panel Proveedores: el ngrok 3.39.13 de Yerd, un authtoken guardado mostrado enmascarado y el dominio estático acme-demo.ngrok-free.app" />
 
 ```sh
 pbpaste | yerd tunnel ngrok token          # read the token from stdin
@@ -137,7 +137,7 @@ para que puedas volver a activarlo con cualquier token de cuenta. Si zrok rechaz
 (por ejemplo, porque el token de cuenta se revocó), el entorno local se
 conserva y se muestra el error.
 
-<ThemedImage light="/images/share-providers-zrok-light.png" dark="/images/share-providers-zrok-dark.png" alt="El apartado de zrok del panel Proveedores: el zrok2 2.0.11 de Yerd con este equipo activado y un botón Desactivar" />
+<ThemedImage light="/images/share-providers-zrok-light.webp" dark="/images/share-providers-zrok-dark.webp" alt="El apartado de zrok del panel Proveedores: el zrok2 2.0.11 de Yerd con este equipo activado y un botón Desactivar" />
 
 ```sh
 pbpaste | yerd tunnel zrok enable
@@ -348,7 +348,7 @@ muestra un recuento.
   la lista. En una ventana más estrecha, la lista se convierte en una tabla (sitio, proveedor,
   URL pública y estado) y los detalles de un enlace compartido se abren en un panel lateral.
 
-  <ThemedImage light="/images/share-light.png" dark="/images/share-dark.png" alt="La página Compartir con las tarjetas de proveedor de Cloudflare, ngrok y zrok, el filtro Todos / Cloudflare / ngrok / zrok y un enlace rápido de Cloudflare protegido con contraseña seleccionado, cuyo sitio también se comparte con ngrok" />
+  <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="La página Compartir con las tarjetas de proveedor de Cloudflare, ngrok y zrok, el filtro Todos / Cloudflare / ngrok / zrok y un enlace rápido de Cloudflare protegido con contraseña seleccionado, cuyo sitio también se comparte con ngrok" />
 
 - Al seleccionar un enlace compartido se muestran sus detalles: la insignia del proveedor, la **URL pública**
   con **Copiar** y **Abrir**, una franja **Proveedor** / **Sitio local** / **Estado**
@@ -377,7 +377,7 @@ muestra un recuento.
   desactivado. Al compartir se crea el registro DNS y el demonio levanta el túnel.
   Quitar el último sitio lo vuelve a desmontar.
 
-  <ThemedImage light="/images/share-new-light.png" dark="/images/share-new-dark.png" alt="El diálogo Compartir un sitio compartiendo portal con ngrok, con las tarjetas de proveedor de Cloudflare, ngrok y zrok y la opción Dominio estático seleccionada" />
+  <ThemedImage light="/images/share-new-light.webp" dark="/images/share-new-dark.webp" alt="El diálogo Compartir un sitio compartiendo portal con ngrok, con las tarjetas de proveedor de Cloudflare, ngrok y zrok y la opción Dominio estático seleccionada" />
 
 - **Proveedores** abre el panel [Proveedores de túnel](#tunnel-providers). Su
   apartado de Cloudflare contiene el resto: qué `cloudflared` está en uso (con un enlace a
@@ -390,7 +390,7 @@ muestra un recuento.
   públicamente…** que va directamente a compartir ese sitio, sin pasar
   antes por la página Compartir:
 
-  <ThemedImage light="/images/share-site-light.png" dark="/images/share-site-dark.png" alt="El menú ··· del inspector del sitio en la página Sitios, con Compartir públicamente… resaltado" />
+  <ThemedImage light="/images/share-site-light.webp" dark="/images/share-site-dark.webp" alt="El menú ··· del inspector del sitio en la página Sitios, con Compartir públicamente… resaltado" />
 
 ## Cómo llegan las peticiones a tu sitio {#how-requests-reach-your-site}
 

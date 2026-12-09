@@ -25,27 +25,27 @@ Elke pagina begint met een werkbalk: de paginatitel, een zoekveld dat het [opdra
 
 ### Overzicht {#overview}
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="Het Overzicht-dashboard" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="Het Overzicht-dashboard" />
 
-Het dashboard waarop je binnenkomt. Bovenaan staan snelle acties: **Nieuwe site** en **Map koppelen** openen de Sites-pagina met dat dialoogvenster klaar, **Service toevoegen** doet hetzelfde op de Services-pagina, en rechts staan **Op updates controleren** en een link naar **GitHub** (alleen iconen in een smaller venster). De acties zijn uitgeschakeld zolang de daemon niet draait, behalve GitHub.
+Het dashboard waarop je binnenkomt. Bovenaan staan snelle acties: **Nieuwe site** en **Map koppelen** openen de Sites-pagina met dat dialoogvenster klaar, **Service toevoegen** doet hetzelfde op de Services-pagina, en rechts staan **Op updates controleren** en een link naar **GitHub** (alleen iconen in een smaller venster). Vindt een controle een nieuwe versie, dan heeft de melding een knop **Update bekijken** die **Instellingen › Over** opent, waar je hem toepast. De acties zijn uitgeschakeld zolang de daemon niet draait, behalve GitHub.
 
 Daaronder laat een statusstrook zien of Yerd **Actief** is, hoeveel `.test`-sites hij serveert, de versie, uptime, pid en draaiende services van de daemon, en gezondheidsregels voor de lokale CA, de `.test`-resolver, de DNS-poort en de webpoorten (een regel met een probleem linkt naar Diagnose, of naar Instellingen als de web- of DNS-poorten niet gebonden kunnen worden), met de knoppen **Herstarten** en **Stoppen** die eerst om bevestiging vragen. Een korte checklist voor de setup (de CA vertrouwen, PHP installeren, een map parkeren) volgt tot PHP is geïnstalleerd en er een map is geparkeerd of een site gekoppeld. Antwoordt de daemon wel maar kan zijn status niet worden gelezen (bijvoorbeeld nadat je maar één van de app en de daemon hebt bijgewerkt), dan toont de strook de fout met **Opnieuw** en **Daemon herstarten**.
 
-Daarna volgen twee kolommen (in een smaller venster onder elkaar): je sitekaart links en **Services** en **Bijdragers** rechts. De sitekaart heeft twee tabbladen. **Vastgezet** toont je favoriete sites, gegroepeerd onder hun [sitegroepen](./sites#site-groups) met een telling van hoeveel sites van elke groep een ster hebben, en de favorieten zonder groep daaronder. **Recent toegevoegd** toont de laatste paar sites die je hebt gekoppeld, aangemaakt of geparkeerd, nieuwste eerst; sites die er al waren voordat je Yerd bijwerkte, verschijnen hier niet. Elke rij toont het domein van de site (klik erop om de site in je browser te openen) en het pad (met een kopieerknop), de badges **Gedeeld** en **WordPress** als ze van toepassing zijn, of de site beveiligd is en de PHP-versie, plus een ster om hem als favoriet te markeren of niet en een potlood dat hem op de Sites-pagina opent. **Alle sites** springt naar de Sites-pagina. De kaart Services toont elke service met versie en poort (een Reverb-instantie per site toont ook het domein van die site) en de knoppen **Starten**, **Stoppen** en **Herstarten**. Bijdragers toont de mensen die aan Yerd bijdragen, op basis van commits, en klapt in met zijn pijl.
+Daarna volgen twee kolommen (in een smaller venster onder elkaar): je sitekaart links en **Services** en **Bijdragers** rechts. De sitekaart heeft twee tabbladen. **Vastgezet** toont je favoriete sites, gegroepeerd onder hun [sitegroepen](./sites#site-groups) met een telling van hoeveel sites van elke groep een ster hebben, en de favorieten zonder groep daaronder. **Recent toegevoegd** toont de laatste paar sites die je hebt gekoppeld, aangemaakt of geparkeerd, nieuwste eerst; sites die er al waren voordat je Yerd bijwerkte, verschijnen hier niet. Elke rij toont het domein van de site (klik erop om de site in je browser te openen) en het pad (met een kopieerknop), de badges **Gedeeld** en **WordPress** als ze van toepassing zijn (klik op **WordPress** om WP Admin te openen, al ingelogd als auto-login aan staat), of de site beveiligd is en de PHP-versie (klik erop om de site naar een andere geïnstalleerde versie te zetten), plus een ster om hem als favoriet te markeren of niet en een potlood dat hem op de Sites-pagina opent. **Alle sites** springt naar de Sites-pagina. De kaart Services toont elke service met versie en poort (een Reverb-instantie per site toont ook het domein van die site) en de knoppen **Starten**, **Stoppen** en **Herstarten**. Bijdragers toont de mensen die aan Yerd bijdragen, op basis van commits, en klapt in met zijn pijl; Yerd onthoudt of je hem en **Wat is er nieuw** open of dicht hebt gelaten.
 
-Onderaan toont **Wat is er nieuw** een samenvatting van één regel van de versie die je draait. Klap hem uit om links de nieuwe functies en fixes van die release te zien (lange lijsten worden ingekort, en **Volledige release notes** opent de rest op GitHub) en rechts de recente releases; klik op een release om hem te lezen.
+Onderaan toont **Wat is er nieuw** een samenvatting van één regel van de versie die je draait. Klap hem uit om links de nieuwe functies en fixes van die release te zien (lange lijsten worden ingekort, en **Volledige release notes** opent de rest op GitHub) en rechts de recente releases; klik op een release om hem te lezen, of klik nog eens op de geselecteerde om de details te verbergen.
 
-<ThemedImage light="/images/overview-whats-new-light.png" dark="/images/overview-whats-new-dark.png" alt="Het Overzicht naar beneden gescrold met Wat is er nieuw uitgeklapt: nieuwe functies en fixes links, recente releases rechts" />
+<ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="Het Overzicht naar beneden gescrold met Wat is er nieuw uitgeklapt: nieuwe functies en fixes links, recente releases rechts" />
 
 Release notes en bijdragers komen via de daemon binnen (en hebben de eerste keer een netwerkverbinding nodig); zolang de daemon niet draait, tonen ze wat er al geladen was. Draait de daemon niet, dan vervangt een hero **Yerd starten** de statusstrook, de sitekaart en Services. Zolang de daemon draait, pollt deze pagina hem elke 5 seconden, zodat een wijziging vanuit de CLI of een ander venster verschijnt zonder handmatig te verversen.
 
-<ThemedImage light="/images/overview-daemon-down-light.png" dark="/images/overview-daemon-down-dark.png" alt="Het Overzicht terwijl de daemon niet draait: de hero Yerd starten" />
+<ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="Het Overzicht terwijl de daemon niet draait: de hero Yerd starten" />
 
-<ThemedImage light="/images/overview-restart-light.png" dark="/images/overview-restart-dark.png" alt="De bevestiging Daemon herstarten? op het Overzicht" />
+<ThemedImage light="/images/overview-restart-light.webp" dark="/images/overview-restart-dark.webp" alt="De bevestiging Daemon herstarten? op het Overzicht" />
 
 ### Instellingen {#settings}
 
-<ThemedImage light="/images/settings-light.png" dark="/images/settings-dark.png" alt="De pagina Instellingen" />
+<ThemedImage light="/images/settings-light.webp" dark="/images/settings-dark.webp" alt="De pagina Instellingen" />
 
 Instellingen voor de app en de daemon, in groepen onder elkaar in één scrollende kolom. In een breed venster staat de informatie over Yerd in een kolom rechts; in een smaller venster wordt dat een kaart bovenaan. De pagina blijft bruikbaar als de daemon niet draait: de groepen Applicatiepoorten en Netwerk verdwijnen tot hij terug is. Het starten, stoppen en herstarten van de daemon doe je op de pagina Overzicht en in het traymenu.
 
@@ -59,15 +59,15 @@ Waarschuwingen verschijnen bovenaan de kolom: op macOS een herinnering om de dae
 - **Siteprocessen** (zolang de daemon draait). De globale standaarden voor [siteprocessen](./site-processes#global-defaults): idle-timeout, request vasthouden, cooldown na een fout, run-timeout, alive-check, stop-respijt, grootte voor logrotatie, en of delingen en LAN-requests processen mogen starten. Elk toont zijn ingebouwde waarde tot je hem wijzigt en heeft een eigen resetknop.
 - **Over.** De versies van de app, de daemon en het onderhandelde IPC-protocol. **Updates** toont of je up-to-date bent en wanneer Yerd voor het laatst heeft gecontroleerd (beweeg over de status voor de huidige, nieuwste Stable- en nieuwste Edge-versie), een schakelaar voor het releasekanaal Stable / Edge en **Nu controleren**; is er een update beschikbaar, dan neemt **Bijwerken** die plek in en downloadt, verifieert en installeert hij de update, waarna de app herstart. **Links** openen yerd.app, de GitHub-repository, de MIT-licentie en mdbin.app (de Markdown-deeltool van Forjed). **Probleemoplossing**: **Logs** opent een dialoogvenster dat het eigen sessielog van de GUI (`yerd-gui.log`) naast het daemonlog volgt, met een schakelaar tussen de twee en knoppen om te verversen en te kopiëren; **Diagnostiek** verzamelt een deelbare tekstsnapshot van de staat van app en daemon met een eigen kopieerknop - handig als je een probleem meldt.
 
-<ThemedImage light="/images/settings-network-light.png" dark="/images/settings-network-dark.png" alt="Instellingen gescrold naar Applicatiepoorten, Integraties en beveiliging en de groep Netwerk met de proxy" />
+<ThemedImage light="/images/settings-network-light.webp" dark="/images/settings-network-dark.webp" alt="Instellingen gescrold naar Applicatiepoorten, Integraties en beveiliging en de groep Netwerk met de proxy" />
 
-<ThemedImage light="/images/yerd-logs-light.png" dark="/images/yerd-logs-dark.png" alt="Het dialoogvenster Logs, dat het sessielog van de GUI volgt" />
+<ThemedImage light="/images/yerd-logs-light.webp" dark="/images/yerd-logs-dark.webp" alt="Het dialoogvenster Logs, dat het sessielog van de GUI volgt" />
 
-<ThemedImage light="/images/yerd-diagnostics-light.png" dark="/images/yerd-diagnostics-dark.png" alt="Het dialoogvenster Diagnostiek, een kopieerbare JSON-snapshot van de staat van app en daemon" />
+<ThemedImage light="/images/yerd-diagnostics-light.webp" dark="/images/yerd-diagnostics-dark.webp" alt="Het dialoogvenster Diagnostiek, een kopieerbare JSON-snapshot van de staat van app en daemon" />
 
 ### PHP {#php}
 
-<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="De PHP-pagina: de lijst met versies met een updatebanner naast de inspector van PHP 8.4 (instellingenraster, extra extensies, ini-directives en Xdebug)" />
+<ThemedImage light="/images/php-light.webp" dark="/images/php-dark.webp" alt="De PHP-pagina: de lijst met versies met een updatebanner naast de inspector van PHP 8.4 (instellingenraster, extra extensies, ini-directives en Xdebug)" />
 
 Beheert je geïnstalleerde [PHP-versies](./php-versions):
 
@@ -84,7 +84,7 @@ Beheert je geïnstalleerde [PHP-versies](./php-versions):
 
 Beheert je geïnstalleerde [Node.js-versies](./node):
 
-<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="De Node-pagina: Node 24.11.1 (de standaard) en Node 22.21.0 met hun LTS-codenamen en aantallen sites, naast Hoe een site zijn Node kiest en Sites die de standaard niet gebruiken" />
+<ThemedImage light="/images/node-versions-light.webp" dark="/images/node-versions-dark.webp" alt="De Node-pagina: Node 24.11.1 (de standaard) en Node 22.21.0 met hun LTS-codenamen en aantallen sites, naast Hoe een site zijn Node kiest en Sites die de standaard niet gebruiken" />
 
 - **Vernieuwen** en **Installeren** staan in de werkbalk van de pagina. De tabel met geïnstalleerde versies toont elke release met chips (een ster bij de globale standaard, de LTS-codenaam, en Current of EOL zodra Installeren of Vernieuwen de release-index heeft geladen), hoeveel sites hem gebruiken en een eventuele openstaande update. Het menu `⋯` van elke rij biedt Bijwerken, Standaard maken en Verwijderen. Openstaande updates verschijnen als telling bij Node in de zijbalk en als item **Node bijwerken** in het traymenu. Verwijderen is uitgeschakeld zolang er andere releases zijn als de globale standaard daarna nergens meer naar zou verwijzen (bijvoorbeeld een exacte standaard die precies die release noemt); de bevestiging toont welke sitevoorkeuren worden gewist.
 - Naast de tabel (eronder in smalle vensters) toont **Hoe een site zijn Node kiest** de volgorde waarin wordt bepaald welke versie geldt, en **Sites die de standaard niet gebruiken** toont de sites die naar een andere release verwijzen, met de bron (`.nvmrc`, `.node-version` of opgeslagen) en een rode chip voor sites waarvan de release niet is geïnstalleerd.
@@ -94,17 +94,17 @@ Beheert je geïnstalleerde [Node.js-versies](./node):
 
 ### Sites {#sites}
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="De Sites-pagina: sites in een groep Client work, een map ~/Sites en Gekoppeld, naast de inspector van acme-shop.test" />
+<ThemedImage light="/images/sites-light.webp" dark="/images/sites-dark.webp" alt="De Sites-pagina: sites in een groep Client work, een map ~/Sites en Gekoppeld, naast de inspector van acme-shop.test" />
 
 De thuisbasis voor het [beheren van sites](./sites). Pollt de daemon elke 5 seconden zolang hij draait, zodat sites die elders worden toegevoegd of gewijzigd verschijnen zonder handmatig te verversen.
 
 De werkbalk heeft **Map parkeren** (een native mapkiezer), **Nieuwe groep** en **Nieuwe site**, die één dialoogvenster in twee stappen opent, **Project** en daarna **Opties**, voor Laravel (PHP, Rust of Go), WordPress, Slim, CodeIgniter of CakePHP, of een **Bestaande map** koppelt. Er draait telkens één aanmaakactie: sluit je het dialoogvenster of verlaat je de pagina, dan loopt die door (hij verschijnt onderaan de zijbalk en een melding kondigt het resultaat aan), en open je **Nieuwe site** opnieuw, dan zie je de voortgang. Een naam die een bestaande site al gebruikt, wordt geweigerd. Zie [Een nieuwe site maken](./sites#create-a-new-site).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="De stap Project van het dialoogvenster Nieuwe site met de tegel Laravel geselecteerd en PHP gekozen onder Taal, de projectnaam bookings, de locatie ~/Sites, PHP 8.4 en HTTPS aan" />
+<ThemedImage light="/images/create-laravel-1-light.webp" dark="/images/create-laravel-1-dark.webp" alt="De stap Project van het dialoogvenster Nieuwe site met de tegel Laravel geselecteerd en PHP gekozen onder Taal, de projectnaam bookings, de locatie ~/Sites, PHP 8.4 en HTTPS aan" />
 
 Een oranje strook onder de werkbalk signaleert bezette of niet-doorgestuurde webpoorten en een niet-vertrouwde lokale CA; de actie ervan opent de pagina **Diagnose**, waar één klik de oplossing uitvoert. Zie [HTTPS en certificaten](./https).
 
-De lijst is gegroepeerd: je [groepen](./sites#site-groups), dan elke geparkeerde map (de kop van een map kan hem tonen of het parkeren opheffen), en dan **Gekoppeld**. Elke rij toont het domein `name.test`, het pad, een telling `+N alias` als de site op extra domeinen antwoordt, een slotje voor HTTPS en de PHP-versie (oranje als het niet de standaard is). **Filterchips** beperken de lijst op HTTPS, gekoppeld, framework of "niet op de standaard-PHP", en het filterveld zoekt in namen, paden en **elk** domein waarop een site antwoordt - typ je `admin.`, dan vind je `codestash.test` als de enige overeenkomst een toegevoegd `admin.codestash.test` is. Met de focus op de lijst selecteren ↑/↓, opent Return de site, opent ⌘E / Ctrl+E je editor, ⌘T / Ctrl+T een terminal, en kopieert ⌘C / Ctrl+C de URL; in de smalle tabel opent Space of → de inspector van de geselecteerde site. Deze toetsen negeren een geselecteerde site die door een filter verborgen is.
+De lijst is gegroepeerd: je [groepen](./sites#site-groups), dan elke geparkeerde map (de kop van een map kan hem tonen of het parkeren opheffen), en dan **Gekoppeld**. Elke rij toont het domein `name.test`, het pad, een telling `+N alias` als de site op extra domeinen antwoordt, een slotje voor HTTPS en de PHP-versie (oranje als het niet de standaard is; klik erop om een andere geïnstalleerde versie te kiezen, met de standaard gemarkeerd). **Filterchips** beperken de lijst op HTTPS, gekoppeld, framework of "niet op de standaard-PHP", en het filterveld zoekt in namen, paden en **elk** domein waarop een site antwoordt - typ je `admin.`, dan vind je `codestash.test` als de enige overeenkomst een toegevoegd `admin.codestash.test` is. Met de focus op de lijst selecteren ↑/↓, opent Return de site, opent ⌘E / Ctrl+E je editor, ⌘T / Ctrl+T een terminal, en kopieert ⌘C / Ctrl+C de URL; in de smalle tabel opent Space of → de inspector van de geselecteerde site. Deze toetsen negeren een geselecteerde site die door een filter verborgen is.
 
 #### De site-inspector {#the-site-inspector}
 
@@ -117,21 +117,21 @@ De details van de geselecteerde site staan bij de standaard venstergrootte naast
 - **Processen.** De [processen op verzoek](./site-processes) van de site (`npm run dev`, Horizon, een queue worker) met hun status, plus **Instellingen** (idle-timeout en wekken vanuit delingen en LAN), **Alles starten** en **Alles stoppen**. Elke rij heeft **Herstarten** voor een draaiende daemon, **Starten** / **Stoppen** voor altijd-aan- en handmatige processen, **Logs**, **Bewerken** en **Verwijderen**; **Proces toevoegen** opent een dialoogvenster met presets voor veelgebruikte opdrachten.
 - **Parkeren opheffen…** (waarmee elke site in die geparkeerde map niet meer wordt geserveerd) of, voor een gekoppelde site, **Site verwijderen…**, in een balk onderaan de inspector, elk met een bevestiging. Je bestanden worden nooit verwijderd.
 
-Het menu **⋯** bevat de rest: **URL kopiëren**; **Openbaar delen…** (een [Cloudflare Quick Tunnel](#share)); **Webroot wijzigen…** (leeg betekent automatisch detecteren); **Naar groep verplaatsen**, inclusief **Nieuwe groep…**; **Routeringsregels…**, met de schakelaar **Via front controller routeren** (aan: alles loopt via `index.php`, zoals Laravel en Symfony willen; uit: `.php`-bestanden met een naam worden direct uitgevoerd) boven de [routeringsregels](../reference/cli/routes) per prefix die uitzonderingen op die standaard maken; **Editor**, de editor voor deze site; **WP Admin** of **Insights** (opent de Insights-pagina op die site); en **Parkeren opheffen** of **Site verwijderen…**.
+Het menu **⋯** bevat de rest: **URL kopiëren**; **Openbaar delen…** (een [Cloudflare Quick Tunnel](#share)); **Webroot wijzigen…** (leeg betekent automatisch detecteren); **Naar groep verplaatsen**, inclusief **Nieuwe groep…**; **Routeringsregels…**, met de schakelaar **Via front controller routeren** (aan: alles loopt via `index.php`, zoals Laravel en Symfony willen; uit: `.php`-bestanden met een naam worden direct uitgevoerd) boven de [routeringsregels](../reference/cli/routes) per prefix die uitzonderingen op die standaard maken; **PHP-logboek**, een live tail van het FPM-log van de PHP-versie van de site (fatale fouten, geheugenlimieten en time-outs die nooit in Insights terechtkomen; zie [`yerd php logs`](../reference/cli/php#fpm-log)); **Editor**, de editor voor deze site; **WP Admin** of **Insights** (opent de Insights-pagina op die site); en **Parkeren opheffen** of **Site verwijderen…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="Het menu ⋯ van de site-inspector open, met het submenu Naar groep verplaatsen met Geen groep, Client work en Nieuwe groep…" />
+<ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="Het menu ⋯ van de site-inspector open, met het submenu Naar groep verplaatsen met Geen groep, Client work en Nieuwe groep…" />
 
 Het submenu **Editor** staat standaard op de voorkeurseditor uit [Instellingen](#settings), weergegeven als `Standaard gebruiken (…)`; kies een specifieke editor om die voor deze ene site te overschrijven, en de keuze wordt onthouden.
 
 ### Tools {#tooling}
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="De Tools-pagina: geïnstalleerde Composer (update beschikbaar), Laravel-installer, WP-CLI, cloudflared, ngrok en zrok, met Bun (extern) en pnpm beschikbaar" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De Tools-pagina: geïnstalleerde Composer (update beschikbaar), Laravel-installer, WP-CLI, cloudflared, ngrok en zrok, met Bun (extern) en pnpm beschikbaar" />
 
 Installeert op zichzelf staande ontwikkeltools - Composer, Bun, pnpm, de Laravel-installer, WP-CLI, cloudflared (gebruikt door [Delen](#share)) en de tunnelagents ngrok en zrok - in je PATH naast PHP, elk beheerd door Yerd (installeren / bijwerken / verwijderen), zodat ze niet botsen met installaties op systeemniveau. Node.js staat hier niet: dat heeft een eigen [Node](#node)-pagina. Zie [Tools](./tooling).
 
 ### Proxy's {#proxies}
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="De pagina Proxy's" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="De pagina Proxy's" />
 
 Zet een `.test`-adres voor een service die Yerd niet zelf draait. De lijst heeft twee secties, die overeenkomen met de twee vormen van [reverse proxy](./proxies), en chips **Alle / Domeinen / Paden** om ze te filteren:
 
@@ -144,15 +144,15 @@ In een smal venster wordt de lijst een tabel (doorsturen naar, extra domeinen, T
 
 ### Services {#services}
 
-<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="De pagina Services" />
+<ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="De pagina Services" />
 
-De engines die Yerd bewaakt - MySQL, PostgreSQL, MariaDB, MongoDB, Redis (Valkey), Meilisearch en een Reverb-instantie per Laravel-site - gegroepeerd als Databases, Cache en zoeken en Per site. **Service toevoegen** opent een dialoogvenster in één stap (kies een tegel, dan de versie of site, de poort en Starten met Yerd). Selecteer een service om de inspector te openen: **Logs** (een live tail met Kopiëren), Starten / Herstarten / Stoppen waar van toepassing, en een menu `···` met **Verwijderen** (optioneel inclusief de opgeslagen data) of **Deze instantie verwijderen**; een strook met feiten, met het adres en **Poort bewerken**, de versie en **Wijzigen** (of de site van Reverb en **Openen**; Wijzigen zet SQL-engines alleen over naar nieuwere versies, een nieuwe PostgreSQL-major begint met een leeg cluster en een nieuwe MongoDB-releaselijn begint met een lege datamap), en de schakelaar **Starten met Yerd**. SQL-engines krijgen een kaart **Databases** (nieuw, filteren, Laravel-testkopieën verbergen, en per rij back-up maken / herstellen / gebruiken in Verbinden / verwijderen, ter plekke bevestigd). Elke engine krijgt een kaart **Laravel-app verbinden** met het `.env`-blok en **Kopiëren voor .env**. In een smal venster wordt de lijst een tabel en de inspector een drawer. Zie [Services en databases](./services).
+De engines die Yerd bewaakt - MySQL, PostgreSQL, MariaDB, MongoDB, Redis (Valkey), Meilisearch en een Reverb-instantie per Laravel-site - gegroepeerd als Databases, Cache en zoeken en Per site. **Service toevoegen** opent een dialoogvenster in één stap (kies een tegel, dan de versie of site, de poort en Starten met Yerd). Selecteer een service om de inspector te openen: **Logs** (een live tail met Kopiëren), Starten / Herstarten / Stoppen waar van toepassing, en een menu `···` met **Verwijderen** (optioneel inclusief de opgeslagen data) of **Deze instantie verwijderen**; een strook met feiten, met het adres en **Poort bewerken**, de versie en **Wijzigen** (of de site van Reverb en **Openen**; Wijzigen zet SQL-engines alleen over naar nieuwere versies, een nieuwe PostgreSQL-major begint met een leeg cluster en een nieuwe MongoDB-releaselijn begint met een lege datamap), en de schakelaar **Starten met Yerd**. SQL-engines krijgen een kaart **Databases** (nieuw, importeren, filteren, Laravel-testkopieën verbergen, en per rij back-up maken / herstellen / snapshots / gebruiken in Verbinden / verwijderen, waarbij verwijderen en herstellen ter plekke worden bevestigd; imports en snapshots tonen hun voortgang met Annuleren). Elke engine krijgt een kaart **Laravel-app verbinden** met het `.env`-blok en **Kopiëren voor .env**. In een smal venster wordt de lijst een tabel en de inspector een drawer. Zie [Services en databases](./services).
 
 De kaart **Config-overrides** toont de opgeslagen [configuratie-overrides](./services#service-configuration-overrides) van de engine - vrije directives voor zijn eigen configuratiebestand, zoals `max_allowed_packet` of `maxmemory-policy` - met **Override toevoegen** en een verwijderknop per regel. Net als Poort bewerken wordt een override pas actief bij de **volgende start of herstart**, niet direct. De kaart verschijnt alleen voor engines met een configuratiebestand om te overschrijven; Meilisearch en Reverb worden via argv aangestuurd en krijgen hem dus niet.
 
 ### Mail {#mail}
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="De Mail-pagina: opgevangen mail naast een HTML-orderbevestiging" />
+<ThemedImage light="/images/mail-light.webp" dark="/images/mail-dark.webp" alt="De Mail-pagina: opgevangen mail naast een HTML-orderbevestiging" />
 
 De ingebouwde SMTP-server voor **mail opvangen** - laat de mailer van je app naar `127.0.0.1` op de getoonde poort wijzen en elke uitgaande e-mail wordt opgevangen om te bekijken in plaats van verstuurd. De pagina is een inbox: de berichten naast een lezer met de tabbladen **Voorbeeld**, **Tekst** en **Headers**, externe afbeeldingen geblokkeerd tot je ze **Laden** (afbeeldingen van je `.test`-sites laden altijd), bijlagen en **Verwijderen** (een tabel en een drawer in een smal venster). Een menu **Alle apps** filtert op verzendende app en de prullenbakknop leegt de mailbox. De werkbalk toont of opvangen actief is; **Instellen** zet opvangen aan of uit, linkt naar de poort in Instellingen ▸ Applicatiepoorten en geeft de mailsleutels voor de Laravel-`.env` (`MAIL_HOST`, `MAIL_PORT`, …) met een bewerkbare afzendernaam en -adres, en de pop-outknop opent dezelfde inbox in het aparte venster **Mails**. Opgevangen mail wordt bijgehouden als gelezen/ongelezen: het item **Mail** in de zijbalk toont een badge met het aantal ongelezen berichten (klik erop om het venster Mails te openen), en een bericht openen markeert het als gelezen. Zie [Mail opvangen](./mail).
 
@@ -169,20 +169,20 @@ Zie [Insights](./laravel-dumps).
 
 ### Delen {#share}
 
-<ThemedImage light="/images/share-light.png" dark="/images/share-dark.png" alt="De pagina Delen met providerkaarten voor Cloudflare, ngrok en zrok, het providerfilter en acme-shop gedeeld via zowel Cloudflare als ngrok" />
+<ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="De pagina Delen met providerkaarten voor Cloudflare, ngrok en zrok, het providerfilter en acme-shop gedeeld via zowel Cloudflare als ngrok" />
 
 Publiceert een lokale site op het openbare internet via een tunnelprovider: Cloudflare Tunnel, ngrok of zrok. Providerkaarten bovenaan tonen of elke provider is ingesteld (**Beheren** opent het paneel Providers). Je delingen staan daaronder, elk met het providericoon, provider en soort, een statusstip en het openbare adres, en een filter **Alle / Cloudflare / ngrok / zrok**; een site kan via meerdere providers tegelijk worden gedeeld. Selecteer er een om de openbare URL (**Kopiëren**, **Openen**) te zien, de provider, de lokale site en de gezondheid (Verbinden, Actief, Opnieuw verbinden, Mislukt) met de laatste fout en eventuele waarschuwingen vooraf, de andere delingen van de site met **Ook delen via** voor de overige providers, en **Delen stoppen** of **Van domein verwijderen**. In een smaller venster wordt de lijst een tabel en openen de details in een drawer. **Site delen** kiest een site en een provider (met **Instellen** voor een provider die nog niet klaar is) en, voor Cloudflare, een tijdelijke snelle link of je eigen domein, of voor ngrok het statische domein of de URL die ngrok aan je account toewijst; **Providers** opent het paneel met tunnelproviders: het Cloudflare-paneel toont welke `cloudflared` in gebruik is (installeer of werk hem bij via [Tools](#tooling)), koppelt je Cloudflare-account en beheert de tunnel voor je domein; het ngrok-paneel slaat een authtoken en een optioneel statisch domein op; het zrok-paneel activeert deze machine met een zrok-accounttoken; en **Standaard voor nieuwe delingen** kiest de provider voor nieuwe delingen. Een sleutelknop bij elke deling stelt een optioneel wachtwoord in. Zie [Sites delen](./sharing).
 
 ### Diagnose {#doctor}
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="De pagina Diagnose" />
+<ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="De pagina Diagnose" />
 
 Spiegelt [`yerd doctor`](./diagnostics):
 
 - **Bevindingen.** De lijst groepeert elke bevinding onder **Problemen**, **Waarschuwingen** en **Info**, elk met een telling. Het eerste probleem of de eerste waarschuwing is geselecteerd; het paneel naast de lijst toont de ernst, het volledige detail en, waar beschikbaar, een opdracht **Zelf oplossen** met een kopieerknop. **Veilige oplossingen uitvoeren** in de werkbalk voert de veilige reparaties met één klik uit, en de knop **Opnieuw controleren** draait de diagnose opnieuw en ververst de rechten hieronder. Is er niets te repareren, dan toont het paneel **Geen problemen gevonden**; kan de daemon de diagnose niet draaien, dan toont het **Gezondheidscontrole niet beschikbaar** met een knop **Opnieuw controleren**.
 - **Systeemrechten.** Onder de bevindingen: Lokale CA vertrouwd, .test-resolver geïnstalleerd en Geprivilegieerde poorten 80/443. Selecteer er een om de status te zien en, als het recht niet is toegekend, een knop **Oplossen** die de actie met verhoogde rechten uitvoert. Is een recht eenmaal *wel* door Yerd toegekend, dan maakt **Terugdraaien** het ongedaan, na een bevestigingsvenster in de app en de vraag van het besturingssysteem. Moeten er twee of meer worden opgelost, dan lost **Alles oplossen** bij het label Systeemrechten ze samen op (op macOS met één wachtwoordvraag voor de resolver en de poorten). Het terugdraaien van de `.test`-resolver herstelt op macOS je vorige resolver; het terugdraaien van geprivilegieerde poorten kan alleen op macOS (Linux `setcap` heeft geen nette omkering, dus daar is geen knop).
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Diagnose met het recht Lokale CA geselecteerd, met de knop Oplossen en Alles oplossen" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Diagnose met het recht Lokale CA geselecteerd, met de knop Oplossen en Alles oplossen" />
 
 ::: info "Oplossen"-acties draaien de GUI nooit als root
 De knoppen Oplossen draaien de geauditeerde helper `yerd elevate` na een vraag van het besturingssysteem; de GUI draait nooit met verhoogde rechten. Op Linux gebruikt dit `pkexec`, op macOS een vraag via `osascript … with administrator privileges`. Mogelijk wordt om je wachtwoord gevraagd. Zie [Verhoging en rechten](./elevation).
@@ -196,9 +196,9 @@ De pagina's zijn ingedeeld voor de standaard venstergrootte. Onder ongeveer 1280
 
 Op de Sites-pagina toont de tabel de kolommen **PHP**, **Node**, **Framework** en **TLS** van elke site, nog steeds in dezelfde secties, en met een geselecteerde rij opent **Space** of **→** de drawer:
 
-<ThemedImage light="/images/sites-compact-light.png" dark="/images/sites-compact-dark.png" alt="De Sites-pagina in een smaller venster: filterchips boven een tabel over de volle breedte met sites en de kolommen PHP, Node, Framework en TLS" />
+<ThemedImage light="/images/sites-compact-light.webp" dark="/images/sites-compact-dark.webp" alt="De Sites-pagina in een smaller venster: filterchips boven een tabel over de volle breedte met sites en de kolommen PHP, Node, Framework en TLS" />
 
-<ThemedImage light="/images/sites-compact-drawer-light.png" dark="/images/sites-compact-drawer-dark.png" alt="Dezelfde smalle Sites-pagina met de inspector van acme-shop.test als drawer van rechts uitgeschoven over een gedimde tabel" />
+<ThemedImage light="/images/sites-compact-drawer-light.webp" dark="/images/sites-compact-drawer-dark.webp" alt="Dezelfde smalle Sites-pagina met de inspector van acme-shop.test als drawer van rechts uitgeschoven over een gedimde tabel" />
 
 Hetzelfde geldt voor de andere lijstpagina's: **PHP**, **Services**, **Proxy's**, **Mail**, **Insights** en **Delen**.
 
@@ -206,11 +206,11 @@ Hetzelfde geldt voor de andere lijstpagina's: **PHP**, **Services**, **Proxy's**
 
 Het venster is volledig met het toetsenbord te bedienen. Sneltoetsen volgen de conventie van elk platform: waar macOS **Cmd** (`⌘`) gebruikt, gebruikt Linux **Ctrl** met dezelfde letter. Twee ervan hoef je maar te onthouden - het **opdrachtpalet** (`⌘K` / `Ctrl+K`) springt naar elke pagina of voert elke actie uit door te typen, en het overzicht **Sneltoetsen** (`⌘/` / `Ctrl+/`) toont alles hieronder in de app zelf.
 
-<ThemedImage light="/images/command-search-light.png" dark="/images/command-search-dark.png" alt="Het opdrachtpalet, met acties om naar pagina's te gaan" />
+<ThemedImage light="/images/command-search-light.webp" dark="/images/command-search-dark.webp" alt="Het opdrachtpalet, met acties om naar pagina's te gaan" />
 
 Het opdrachtpalet toont onderaan ook je sites (gegroepeerd per domein): **Openen** om een site in de browser te openen, of **Beveiligen / Beveiliging opheffen** (HTTPS aan of uit), zonder het toetsenbord los te laten.
 
-<ThemedImage light="/images/keyboard-shortcuts-light.png" dark="/images/keyboard-shortcuts-dark.png" alt="Het overzicht met sneltoetsen" />
+<ThemedImage light="/images/keyboard-shortcuts-light.webp" dark="/images/keyboard-shortcuts-dark.webp" alt="Het overzicht met sneltoetsen" />
 
 | Actie | macOS | Linux | Wat het doet |
 |---|---|---|---|

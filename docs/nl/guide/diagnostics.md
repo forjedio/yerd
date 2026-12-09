@@ -11,7 +11,7 @@ Beide lezen uit de daemon, die alle runtime-state beheert. De CLI is een dunne c
 
 De pagina **Diagnose** (vast onderaan de zijbalk) toont dezelfde diagnose als de CLI, als lijst met een detailpaneel ernaast. De lijst groepeert elke bevinding onder **Problemen**, **Waarschuwingen** en **Info**; selecteer er een om alle details en een kopieerbaar herstelcommando te zien. **Veilige oplossingen uitvoeren** in de werkbalk voert de veilige herstelacties met één klik uit (een vastgelopen PHP-FPM-pool herstarten), en **Opnieuw controleren** voert de diagnose opnieuw uit. Op een gezonde machine toont het paneel **Geen problemen gevonden**; kan de daemon geen diagnose uitvoeren, dan toont het **Gezondheidscontrole niet beschikbaar** met een knop **Opnieuw controleren**.
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="De pagina Diagnose in de Yerd-desktop-app, met een PHP-updatewaarschuwing geselecteerd en het commando om het op te lossen" />
+<ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="De pagina Diagnose in de Yerd-desktop-app, met een PHP-updatewaarschuwing geselecteerd en het commando om het op te lossen" />
 
 Onder de bevindingen toont **Systeemmachtigingen** de toestand op OS-niveau, elk met een actie van één klik achter een OS-prompt (de GUI draait nooit als root):
 
@@ -21,7 +21,7 @@ Onder de bevindingen toont **Systeemmachtigingen** de toestand op OS-niveau, elk
 
 Selecteer een machtiging die niet is verleend en **Oplossen** voert de actie met verhoogde rechten uit; heeft Yerd de machtiging verleend, dan maakt **Terugdraaien** het ongedaan na een bevestiging in de app en de OS-prompt. **Alles oplossen** bij het label Systeemmachtigingen verschijnt als er twee of meer moeten worden opgelost. Terugdraaien van de resolver zet op macOS je vorige resolver terug; poorten terugdraaien kan alleen op macOS.
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Diagnose met twee problemen en twee waarschuwingen, met de machtiging Lokale CA geselecteerd en de knop Oplossen" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Diagnose met twee problemen en twee waarschuwingen, met de machtiging Lokale CA geselecteerd en de knop Oplossen" />
 
 Zie [Functies](./desktop-app#doctor) voor de rest van de GUI.
 
@@ -29,7 +29,7 @@ Zie [Functies](./desktop-app#doctor) voor de rest van de GUI.
 
 Lukt het de app niet om de daemon te starten, dan toont hij een diagnostiekpaneel met hints uit de eigen logs van de daemon, plus de laatste regels van het zelfherstelspoor op macOS (`yerd-gui-repair.log`, zie [De daemon](./daemon#autostart)). Eén geval herkent hij: een draaiende daemon waarvan het configuratieschema nieuwer is dan de daemonbuild begrijpt (een upgrade die niet volledig is doorgevoerd). Het paneel benoemt dat expliciet en stelt voor om het inlogonderdeel van de daemon in Instellingen uit en weer aan te zetten om een nieuwe registratie te forceren, of achtergebleven oude kopieën van `Yerd.app` te verwijderen.
 
-<ThemedImage light="/images/overview-start-failed-light.png" dark="/images/overview-start-failed-dark.png" alt="Het Overzicht na een mislukte start van de daemon: de hint, het fragment uit de startlog en Diagnostiek kopiëren" />
+<ThemedImage light="/images/overview-start-failed-light.webp" dark="/images/overview-start-failed-dark.webp" alt="Het Overzicht na een mislukte start van de daemon: de hint, het fragment uit de startlog en Diagnostiek kopiëren" />
 
 "Diagnostiek kopiëren" in dat paneel bundelt het einde van de daemonlog, het einde van de herstellog en de gevonden hints, zodat je alles voor een bugmelding in één keer kunt plakken.
 
