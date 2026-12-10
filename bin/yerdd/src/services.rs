@@ -522,11 +522,20 @@ pub async fn change_service_version(
 /// loses its stored credentials file, so a purged reinstall gets fresh keys. A
 /// plain uninstall keeps the file beside the retained datadir. A purge is
 /// refused, before anything is stopped or removed, while another installed
-/// version still uses the same datadir; a purge holds the install lock from
-/// that check through the delete so a concurrent install can't slip in
-/// between. The running instance is stopped only when it runs the version
-/// being removed (or, on a purge, shares its datadir), so uninstalling an idle
-/// version leaves the live one serving.
+/// version still uses the same datadir. The whole uninstall holds the install
+/// lock, so no install can land between the purge check, the last-version
+/// check and the delete. The running instance is stopped only when it runs the
+/// version being removed (or, on a purge, shares its datadir), so uninstalling
+/// an idle version leaves the live one serving.
+///
+/// Uninstalling the last installed version (see [`uninstalls_last_version`])
+/// first stops the engine whatever version it runs; if that stop fails the
+/// error is returned and nothing is deleted. After the delete its config entry
+/// is dropped so it no longer autostarts and can be added again, and a purge
+/// also removes its logs and config files. A failed config save there only
+/// warns, keeps the entry and leftover files, and still reports success because
+/// files were already removed; a retry won't clear the entry (the version is
+/// no longer installed), but `yerd service remove <id>` does.
 pub async fn uninstall_service(
     service_id: &str,
     version: &str,
@@ -541,13 +550,28 @@ pub async fn uninstall_service(
         Ok(v) => v,
         Err(e) => return service_error_response(&e),
     };
-    let _install_guard = match purge_guard(&*def, &version, purge, state).await {
-        Ok(guard) => guard,
-        Err(resp) => return resp,
-    };
+    let _install_guard = service_install::install_lock().await;
+    if purge {
+        if let Err(e) = service_install::check_purge_exclusive(
+            def.id(),
+            def.server_binary(),
+            def.datadir_scope(),
+            &version,
+            &state.dirs,
+        ) {
+            return service_error_response(&e);
+        }
+    }
+    let last = uninstalls_last_version(&*def, &version, &state.dirs);
     let mut mgr = state.service_manager.lock().await;
     let running = running_instance(&mut mgr, &*def, &state.dirs);
-    if uninstall_stops_instance(running.as_ref(), &version, purge) {
+    if last && running.is_some() {
+        if let Err(e) = mgr.stop(def.id()).await {
+            tracing::warn!(service = def.id(), error = %e,
+                "couldn't stop the engine before uninstalling its last version");
+            return service_error_response(&e);
+        }
+    } else if uninstall_stops_instance(running.as_ref(), &version, purge) {
         let _ = mgr.stop(def.id()).await;
     }
     let outcome = service_install::uninstall(
@@ -562,33 +586,16 @@ pub async fn uninstall_service(
     match outcome {
         Ok(retained) => {
             after_uninstall(&*def, retained, purge, &state.dirs);
+            if last && forget_instance(&*def, state).await && purge {
+                if let Err(e) = service_install::remove_service_leftovers(def.id(), &state.dirs) {
+                    tracing::warn!(service = def.id(), error = %e,
+                        "uninstalled service; couldn't remove its leftover files");
+                }
+            }
             Response::Ok
         }
         Err(e) => service_error_response(&e),
     }
-}
-
-/// On a purge, the install lock held through the delete, once the purge is
-/// known not to hit a datadir another installed version still uses.
-async fn purge_guard(
-    def: &dyn ServiceDefinition,
-    version: &ServiceVersion,
-    purge: bool,
-    state: &DaemonState,
-) -> Result<Option<service_install::InstallGuard>, Response> {
-    if !purge {
-        return Ok(None);
-    }
-    let guard = service_install::install_lock().await;
-    service_install::check_purge_exclusive(
-        def.id(),
-        def.server_binary(),
-        def.datadir_scope(),
-        version,
-        &state.dirs,
-    )
-    .map_err(|e| service_error_response(&e))?;
-    Ok(Some(guard))
 }
 
 /// The supervised instance of `def`, as its version and whether that
@@ -1635,6 +1642,93 @@ async fn persist_instance(
     }
 }
 
+/// Whether uninstalling `target` leaves no installed version of `def`. Only
+/// single-instance versioned engines qualify; per-site and version-less types
+/// never do. Runs before anything is deleted, under the install lock, so the
+/// one scan can't race an install. Installs are compared by directory identity
+/// (see [`install_identity`]), so a label that differs only in case but names
+/// the same directory on a case-insensitive filesystem is the same install. A
+/// scan error fails closed: a warning, and the uninstall proceeds as a
+/// non-last one.
+fn uninstalls_last_version(
+    def: &dyn ServiceDefinition,
+    target: &ServiceVersion,
+    dirs: &PlatformDirs,
+) -> bool {
+    if !def.requires_version() || !matches!(def.multiplicity(), Multiplicity::Single) {
+        return false;
+    }
+    let Some(binary) = def.server_binary() else {
+        return false;
+    };
+    let identity =
+        |v: &ServiceVersion| install_identity(&svc_version::install_dir(dirs, def.id(), v), v);
+    let target_identity = identity(target);
+    let scanned = match svc_version::installed_versions(dirs, def.id(), binary) {
+        Ok(versions) => Some(versions.iter().map(identity).collect::<Vec<_>>()),
+        Err(e) => {
+            tracing::warn!(service = def.id(), error = %e,
+                "couldn't scan installed versions; uninstalling as a non-last version");
+            None
+        }
+    };
+    is_last_install(target_identity.as_ref(), scanned.as_deref())
+}
+
+/// Whether the target install (`None` when its directory is missing) is the
+/// only one a scan found (`None` on a scan error; an entry is `None` when its
+/// identity couldn't be read). An empty clean scan with the target directory
+/// present, such as a partial install with no server binary, counts as last.
+fn is_last_install<T: PartialEq>(target: Option<&T>, scanned: Option<&[Option<T>]>) -> bool {
+    match (target, scanned) {
+        (Some(target), Some(scanned)) => scanned.iter().all(|v| v.as_ref() == Some(target)),
+        _ => false,
+    }
+}
+
+/// Identity of an install directory, `None` if it isn't a readable directory:
+/// its device and inode, so differently spelled paths to one directory match.
+/// Symlinks aren't followed, so a linked version dir never counts as the same
+/// install as its target (uninstalling it removes only the link).
+#[cfg(unix)]
+fn install_identity(dir: &std::path::Path, _version: &ServiceVersion) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::symlink_metadata(dir)
+        .ok()
+        .filter(std::fs::Metadata::is_dir)
+        .map(|m| (m.dev(), m.ino()))
+}
+
+/// Identity of an install directory, `None` if it isn't a directory: its
+/// version label folded to ASCII lowercase, matching the case-insensitive
+/// comparison in [`uninstall_stops_instance`].
+#[cfg(not(unix))]
+fn install_identity(dir: &std::path::Path, version: &ServiceVersion) -> Option<String> {
+    dir.is_dir().then(|| version.as_str().to_ascii_lowercase())
+}
+
+/// Drop the engine's config entry (clone, validate, save, commit), reporting
+/// whether it is gone. A failed save warns and keeps the entry.
+async fn forget_instance(def: &dyn ServiceDefinition, state: &DaemonState) -> bool {
+    let mut cfg = state.config.lock().await;
+    if !cfg.services.instances.contains_key(def.id()) {
+        return true;
+    }
+    let mut next = cfg.clone();
+    next.services.instances.remove(def.id());
+    match save_cfg(&next, state) {
+        Response::Ok => {
+            *cfg = next;
+            true
+        }
+        other => {
+            tracing::warn!(service = def.id(), response = ?other,
+                "uninstalled the last version but couldn't save the config; keeping its config entry");
+            false
+        }
+    }
+}
+
 /// Validate + save the config, mapping failures to a `Response::Error`.
 fn save_cfg(cfg: &Config, state: &DaemonState) -> Response {
     if let Err(e) = cfg.validate() {
@@ -2327,6 +2421,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let (install, datadir, creds) = stage_versitygw(&state.dirs);
+        let log = svc_version::log_path(&state.dirs, "versitygw");
+        std::fs::write(&log, b"started\n").unwrap();
         let before = std::fs::read_to_string(&creds).unwrap();
         assert!(matches!(
             uninstall_service("versitygw", "1.7.0", false, &state).await,
@@ -2335,6 +2431,7 @@ mod tests {
         assert!(!install.exists());
         assert!(datadir.join("media").is_dir());
         assert_eq!(std::fs::read_to_string(&creds).unwrap(), before);
+        assert!(log.is_file());
     }
 
     #[tokio::test]
@@ -2357,6 +2454,7 @@ mod tests {
         let state = state_in(tmp.path());
         let (install, datadir, creds) = stage_versitygw(&state.dirs);
         install_fake(&state.dirs, "versitygw", "1.8.0");
+        seed_instance(&state, "versitygw", "1.7.0").await;
         match uninstall_service("versitygw", "1.7.0", true, &state).await {
             Response::Error { code, message } => {
                 assert_eq!(code, ErrorCode::InvalidPath);
@@ -2368,6 +2466,194 @@ mod tests {
         assert!(install.is_dir());
         assert!(datadir.join("media").is_dir());
         assert!(creds.is_file());
+        assert!(state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .contains_key("versitygw"));
+    }
+
+    async fn seed_instance(state: &DaemonState, service: &str, version: &str) {
+        state.config.lock().await.services.instances.insert(
+            service.to_owned(),
+            ServiceInstance {
+                version: Some(version.to_owned()),
+                enabled: true,
+                ..ServiceInstance::default()
+            },
+        );
+    }
+
+    type ForgetCase<'a> = (&'a str, &'a [&'a str], &'a str, bool, bool);
+
+    #[tokio::test]
+    async fn uninstall_forgets_the_instance_only_with_its_last_version() {
+        let cases: [ForgetCase<'_>; 4] = [
+            ("versitygw", &["1.7.0"], "1.7.0", false, false),
+            ("versitygw", &["1.7.0"], "1.7.0", true, false),
+            ("versitygw", &["1.7.0", "1.8.0"], "1.7.0", false, true),
+            ("meilisearch", &["1.10.0", "1.11.0"], "1.10.0", true, true),
+        ];
+        for (service, installed, target, purge, want_entry) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            for version in installed {
+                install_fake(&state.dirs, service, version);
+            }
+            seed_instance(&state, service, target).await;
+            let resp = uninstall_service(service, target, purge, &state).await;
+            assert!(matches!(resp, Response::Ok), "{service} {target}: {resp:?}");
+            let cfg = state.config.lock().await;
+            let entry = cfg.services.instances.get(service);
+            assert_eq!(entry.is_some(), want_entry, "{service} {installed:?}");
+            if let Some(entry) = entry {
+                assert_eq!(entry.version.as_deref(), Some(target));
+                assert!(entry.enabled);
+            } else {
+                let saved = yerd_config::Config::load(&state.config_path).unwrap();
+                assert!(!saved.services.instances.contains_key(service));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn uninstall_succeeds_and_keeps_the_entry_when_the_config_save_fails() {
+        for purge in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            stage_versitygw(&state.dirs);
+            let log = svc_version::log_path(&state.dirs, "versitygw");
+            std::fs::write(&log, b"started\n").unwrap();
+            seed_instance(&state, "versitygw", "1.7.0").await;
+            std::fs::create_dir_all(&state.config_path).unwrap();
+            let resp = uninstall_service("versitygw", "1.7.0", purge, &state).await;
+            assert!(matches!(resp, Response::Ok), "purge {purge}: {resp:?}");
+            assert!(
+                state
+                    .config
+                    .lock()
+                    .await
+                    .services
+                    .instances
+                    .contains_key("versitygw"),
+                "purge {purge}"
+            );
+            assert!(log.is_file(), "purge {purge}");
+        }
+    }
+
+    type LastInstallCase = (&'static str, Option<u32>, Option<Vec<Option<u32>>>, bool);
+
+    #[test]
+    fn is_last_install_only_when_every_scanned_install_is_the_target_dir() {
+        let cases: [LastInstallCase; 7] = [
+            ("only the target dir", Some(1), Some(vec![Some(1)]), true),
+            (
+                "case-variant label, same dir",
+                Some(1),
+                Some(vec![Some(1), Some(1)]),
+                true,
+            ),
+            (
+                "another distinct dir",
+                Some(1),
+                Some(vec![Some(1), Some(2)]),
+                false,
+            ),
+            (
+                "unreadable other install",
+                Some(1),
+                Some(vec![Some(1), None]),
+                false,
+            ),
+            ("scan error", Some(1), None, false),
+            ("target dir missing", None, Some(vec![]), false),
+            (
+                "empty scan, target dir present",
+                Some(1),
+                Some(vec![]),
+                true,
+            ),
+        ];
+        for (label, target, scanned, want) in cases {
+            assert_eq!(
+                is_last_install(target.as_ref(), scanned.as_deref()),
+                want,
+                "{label}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn add_is_unblocked_after_uninstalling_the_last_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "versitygw", "1.7.0");
+        seed_instance(&state, "versitygw", "1.7.0").await;
+        let def = def_of("versitygw");
+        match check_instance_absent(&*def, "versitygw", state.lang(), &state).await {
+            Err(Response::Error { code, .. }) => {
+                assert_eq!(code, ErrorCode::InstanceAlreadyExists);
+            }
+            other => panic!("expected InstanceAlreadyExists, got {other:?}"),
+        }
+        assert!(matches!(
+            uninstall_service("versitygw", "1.7.0", false, &state).await,
+            Response::Ok
+        ));
+        assert!(
+            check_instance_absent(&*def, "versitygw", state.lang(), &state)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn purge_of_the_last_version_leaves_no_service_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        stage_versitygw(&state.dirs);
+        let log = svc_version::log_path(&state.dirs, "versitygw");
+        std::fs::write(&log, b"started\n").unwrap();
+        std::fs::write(svc_version::config_path(&state.dirs, "versitygw"), b"conf").unwrap();
+        assert!(matches!(
+            uninstall_service("versitygw", "1.7.0", true, &state).await,
+            Response::Ok
+        ));
+        assert!(!svc_version::service_root(&state.dirs, "versitygw").exists());
+        assert!(!log.parent().unwrap().exists());
+    }
+
+    #[tokio::test]
+    async fn purge_of_the_last_version_keeps_data_retained_for_another_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let def = def_of("postgres");
+        install_fake(&state.dirs, "postgres", "17.2");
+        let older: ServiceVersion = "16.4".parse().unwrap();
+        let kept = svc_version::datadir(&state.dirs, "postgres", def.datadir_scope(), &older)
+            .join("PG_VERSION");
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, b"16").unwrap();
+        let log = svc_version::log_path(&state.dirs, "postgres");
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        std::fs::write(&log, b"started\n").unwrap();
+        seed_instance(&state, "postgres", "17.2").await;
+        assert!(matches!(
+            uninstall_service("postgres", "17.2", true, &state).await,
+            Response::Ok
+        ));
+        assert!(kept.is_file());
+        assert!(!log.exists());
+        assert!(!state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .contains_key("postgres"));
     }
 
     type StopCase<'a> = (Option<(Option<&'a str>, bool)>, &'a str, bool, bool);

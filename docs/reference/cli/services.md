@@ -47,6 +47,9 @@ there is no undo. For `versitygw`, `--purge` also deletes the generated access
 keys, so a reinstall gets new ones. A purge is refused, with nothing changed,
 while another installed version of the service still uses the same data
 directory; uninstall that version first, or uninstall without `--purge`.
+Uninstalling an engine's last installed version also removes its settings
+(port, autostart, config overrides), and with `--purge` its logs and config
+files too.
 :::
 
 ::: info MongoDB comes from MongoDB, under the SSPL

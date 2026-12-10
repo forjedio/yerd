@@ -47,6 +47,9 @@ en dat kun je niet ongedaan maken. Bij `versitygw` wist `--purge` ook de gegener
 zodat een herinstallatie nieuwe krijgt. Een purge wordt geweigerd, zonder dat er iets verandert,
 zolang een andere geïnstalleerde versie van de service dezelfde datamap
 gebruikt; verwijder eerst die versie, of verwijder zonder `--purge`.
+Verwijder je de laatste geïnstalleerde versie van een engine, dan verdwijnen ook
+de instellingen (poort, autostart, configuratie-overrides), en met `--purge` ook
+de logs en configuratiebestanden.
 :::
 
 ::: info MongoDB komt van MongoDB, onder de SSPL

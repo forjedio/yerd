@@ -171,6 +171,52 @@ pub fn uninstall(
     }
 }
 
+/// After a purge of an engine's last installed version, delete its per-service
+/// state files (log, rendered config, `conf.d`, init SQL), then remove the
+/// engine's state, data and runtime dirs if they are now empty.
+///
+/// It never removes a datadir or install dir: a datadir the user kept from an
+/// earlier plain uninstall keeps the service root alive. It must not
+/// `remove_dir_all` the state dir, because on macOS `state == data`, so that
+/// dir is also the service root. Credentials are left to the purge's own
+/// credentials cleanup. Only called for single-instance versioned engines, so
+/// Reverb's per-site logs are out of scope.
+pub(crate) fn remove_service_leftovers(
+    service_id: &str,
+    dirs: &PlatformDirs,
+) -> Result<(), ServiceError> {
+    let log = version::log_path(dirs, service_id);
+    for file in [
+        log.clone(),
+        version::config_path(dirs, service_id),
+        version::init_file_path(dirs, service_id),
+    ] {
+        remove_if_present(std::fs::remove_file(&file), &file)?;
+    }
+    let confd = version::confd_dir(dirs, service_id);
+    remove_if_present(std::fs::remove_dir_all(&confd), &confd)?;
+    let socket = version::socket_path(dirs, service_id);
+    for dir in [
+        log.parent(),
+        Some(version::service_root(dirs, service_id).as_path()),
+        socket.parent(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let _ = std::fs::remove_dir(dir);
+    }
+    Ok(())
+}
+
+/// Treat a removal of something already gone as success.
+fn remove_if_present(r: std::io::Result<()>, path: &Path) -> Result<(), ServiceError> {
+    match r {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => fs_ctx(other, path),
+    }
+}
+
 /// Refuse a purge of `version` while another installed version of `service_id`
 /// maps to the same datadir. Only this service's root is scanned, and a scan
 /// error is returned as-is, so the check fails closed on this destructive path.
@@ -810,6 +856,58 @@ mod tests {
             );
             assert!(root.join("data-8.2").is_dir(), "purge {purge}");
             assert!(root.join("data-7.0").is_dir(), "purge {purge}");
+        }
+    }
+
+    #[test]
+    fn remove_service_leftovers_clears_state_and_empty_dirs() {
+        let cases = [
+            (false, false, false),
+            (false, true, true),
+            (true, false, false),
+            (true, true, true),
+        ];
+        for (state_is_data, keep_older_datadir, want_root_exists) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let mut dirs = dirs_in(tmp.path());
+            if state_is_data {
+                dirs.state = dirs.data.clone();
+            }
+            let id = "postgres";
+            let state_files = [
+                version::log_path(&dirs, id),
+                version::config_path(&dirs, id),
+                version::confd_dir(&dirs, id).join("50-local.cnf"),
+                version::init_file_path(&dirs, id),
+            ];
+            for file in &state_files {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, b"x").unwrap();
+            }
+            let runtime = version::socket_path(&dirs, id)
+                .parent()
+                .unwrap()
+                .to_path_buf();
+            std::fs::create_dir_all(&runtime).unwrap();
+            let root = version::service_root(&dirs, id);
+            let kept = root.join("data-16").join("x");
+            if keep_older_datadir {
+                std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+                std::fs::write(&kept, b"keep").unwrap();
+            }
+
+            remove_service_leftovers(id, &dirs).unwrap();
+
+            let case = format!("state_is_data {state_is_data}, kept {keep_older_datadir}");
+            for file in &state_files {
+                assert!(!file.exists(), "{case}: {} survived", file.display());
+            }
+            assert!(!version::confd_dir(&dirs, id).exists(), "{case}");
+            assert_eq!(root.exists(), want_root_exists, "{case}");
+            if want_root_exists {
+                assert_eq!(std::fs::read(&kept).unwrap(), b"keep", "{case}");
+            }
+            assert!(!runtime.exists(), "{case}");
         }
     }
 
