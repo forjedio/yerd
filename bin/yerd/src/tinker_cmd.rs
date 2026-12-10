@@ -7,8 +7,10 @@
 //! (exit 130), even while a request to the daemon is still pending.
 //!
 //! With `--json` nothing streams: the CLI follows the job quietly and prints
-//! the final `job_progress` response, its `log` holding every line.
+//! the final `job_progress` response, its `log` holding the lines collected
+//! while following (the daemon keeps a bounded log, see the CLI docs).
 
+use std::future::Future as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -103,30 +105,36 @@ pub fn site_for_dir<'a>(roots: &'a [(String, PathBuf)], dir: &Path) -> Option<&'
         .map(|(name, _)| name.as_str())
 }
 
-/// The site containing the current directory. Both the directory and each
-/// site's root are canonicalized, the way `yerd exec` scopes a site; a site
-/// whose root no longer exists is skipped. `Err` carries the exit code after
-/// the failure has been reported.
+/// The site containing the current directory. `Err` carries the exit code
+/// after the failure has been reported.
 async fn site_here(json: bool) -> Result<Option<String>, ExitCode> {
-    let Some(cwd) = std::env::current_dir()
-        .ok()
-        .and_then(|d| std::fs::canonicalize(d).ok())
-    else {
+    let Ok(cwd) = std::env::current_dir() else {
         return Ok(None);
     };
     match transport::exchange(&Request::ListSites).await {
-        Ok(Response::Sites { sites }) => {
-            let roots: Vec<(String, PathBuf)> = sites
+        Ok(Response::Sites { sites }) => Ok(site_containing(
+            sites
                 .iter()
-                .filter_map(|e| {
-                    let root = std::fs::canonicalize(e.site.document_root()).ok()?;
-                    Some((e.site.name().to_owned(), root))
-                })
-                .collect();
-            Ok(site_for_dir(&roots, &cwd).map(str::to_owned))
-        }
+                .map(|e| (e.site.name(), e.site.document_root())),
+            &cwd,
+        )),
         other => Err(report_failure(other, json)),
     }
+}
+
+/// The site whose root contains `dir`, after canonicalizing `dir` and each
+/// root, the way `yerd exec` scopes a site, so a symlink on either side still
+/// matches. A site whose root no longer exists is skipped.
+fn site_containing<'a>(
+    sites: impl IntoIterator<Item = (&'a str, &'a Path)>,
+    dir: &Path,
+) -> Option<String> {
+    let dir = std::fs::canonicalize(dir).ok()?;
+    let roots: Vec<(String, PathBuf)> = sites
+        .into_iter()
+        .filter_map(|(name, root)| Some((name.to_owned(), std::fs::canonicalize(root).ok()?)))
+        .collect();
+    site_for_dir(&roots, &dir).map(str::to_owned)
 }
 
 async fn follow(
@@ -271,16 +279,32 @@ fn report_failure(reply: Result<Response, crate::ClientError>, json: bool) -> Ex
 
 /// Ctrl-C presses as a channel. If the handler can't be installed the sender
 /// is dropped and `recv` yields `None`, which callers match as "no press".
+///
+/// `tokio::signal::ctrl_c()` installs its handler only when first polled, so
+/// this returns once the listener has been polled, not merely spawned: a press
+/// straight after is then caught rather than killing the process.
 async fn ctrl_c_presses() -> UnboundedReceiver<()> {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<()>();
     tokio::spawn(async move {
-        while tokio::signal::ctrl_c().await.is_ok() {
-            if tx.send(()).is_err() {
+        let mut ready = Some(ready_tx);
+        loop {
+            let press = tokio::signal::ctrl_c();
+            tokio::pin!(press);
+            let pressed = std::future::poll_fn(|cx| {
+                let poll = press.as_mut().poll(cx);
+                if let Some(ready) = ready.take() {
+                    let _ = ready.send(());
+                }
+                poll
+            })
+            .await;
+            if pressed.is_err() || tx.send(()).is_err() {
                 break;
             }
         }
     });
-    tokio::task::yield_now().await;
+    let _ = ready_rx.await;
     rx
 }
 
@@ -332,23 +356,38 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_site_linked_through_a_symlink_matches_its_canonical_directory() {
+    fn a_symlink_on_either_side_still_finds_the_site() {
         let tmp = tempfile::tempdir().unwrap();
         let real = tmp.path().join("projects/app");
         std::fs::create_dir_all(real.join("routes")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("elsewhere")).unwrap();
         let link = tmp.path().join("app-link");
         std::os::unix::fs::symlink(&real, &link).unwrap();
 
-        let canonical = std::fs::canonicalize(&link).unwrap();
-        let sites = vec![("app".to_owned(), canonical)];
-        let cwd = std::fs::canonicalize(real.join("routes")).unwrap();
-        assert_eq!(site_for_dir(&sites, &cwd), Some("app"));
-
-        let raw = roots(&[("app", link.to_str().unwrap())]);
         assert_eq!(
-            site_for_dir(&raw, &cwd),
-            None,
-            "an uncanonicalized symlink root misses, which is why site_here canonicalizes"
+            site_containing([("app", link.as_path())], &real.join("routes")),
+            Some("app".to_owned()),
+            "a site linked through a symlink, run from the real directory"
+        );
+        assert_eq!(
+            site_containing([("app", real.as_path())], &link.join("routes")),
+            Some("app".to_owned()),
+            "a site at the real path, run from inside the symlink"
+        );
+        assert_eq!(
+            site_containing([("app", link.as_path())], &tmp.path().join("elsewhere")),
+            None
+        );
+        assert_eq!(
+            site_containing(
+                [
+                    ("gone", tmp.path().join("missing").as_path()),
+                    ("app", link.as_path())
+                ],
+                &real
+            ),
+            Some("app".to_owned()),
+            "a site whose root is gone is skipped"
         );
     }
 

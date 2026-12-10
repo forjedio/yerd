@@ -1175,7 +1175,7 @@
       "cancelled": "Cancelado",
       "noOutput": "La salida aparece aquí.",
       "copied": "Salida copiada",
-      "hint": "Se ejecuta una vez con php artisan tinker en el proyecto del sitio. Se muestra el valor de la última expresión."
+      "hint": "Se ejecuta una vez con php artisan tinker en el proyecto del sitio. Se muestra el valor de la última expresión. Tab sangra; Mayús+Tab sale del editor."
     },
     "linkFolder": {
       "title": "Enlazar una carpeta existente",

@@ -13,7 +13,8 @@
 //! thrown error and swallows it. So the driver sets the exit status itself. On
 //! an error it registers a shutdown function that exits 1 and rethrows, so
 //! PsySH still prints the error in its usual format. A snippet's own `exit(n)`
-//! (which PsySH turns into a `BreakException`) exits with `n`. Both exits are
+//! (which PsySH turns into a `BreakException`) exits with `n`, though the job
+//! only records failure, so the CLI exits 1 for any non-zero `n`. Both exits are
 //! `eval`'d strings because PsySH's `ExitPass` rewrites any `exit` in the
 //! driver's own code into a `BreakException`.
 //!
@@ -42,10 +43,15 @@ pub const MAX_CODE_BYTES: usize = 256 * 1024;
 /// The fixed code passed to `--execute`. It reads the snippet from stdin,
 /// cleans it with PsySH (adding the implicit return of the last expression),
 /// evaluates it, and dumps any value. `NoReturnValue` marks a snippet whose
-/// last statement is not an expression, such as `foreach`. See the module docs
-/// for how it sets the exit status.
+/// last statement is not an expression, such as `foreach`. Laravel's
+/// `CliDumper` appends the dump's source location (always PsySH's eval'd code
+/// here), so the driver turns that off where the method exists; older Laravel
+/// versions lack it. See the module docs for how it sets the exit status.
 pub const DRIVER: &str = concat!(
-    "try {",
+    "if (method_exists('Illuminate\\\\Foundation\\\\Console\\\\CliDumper', 'dontIncludeSource')) {",
+    " \\Illuminate\\Foundation\\Console\\CliDumper::dontIncludeSource();",
+    " }",
+    " try {",
     " $__yerd_code = (new \\Psy\\CodeCleaner())->clean(explode(\"\\n\", stream_get_contents(STDIN)));",
     " if ($__yerd_code === false) { throw new \\ParseError(\"Unexpected end of input\"); }",
     " $__yerd_ret = eval($__yerd_code);",
@@ -222,6 +228,10 @@ mod tests {
         assert!(DRIVER.contains("\\Psy\\CodeCleaner()"));
         assert!(DRIVER.contains("NoReturnValue"));
         assert!(
+            DRIVER.contains("CliDumper::dontIncludeSource();") && DRIVER.contains("method_exists("),
+            "dumps must not carry Laravel's source suffix, guarded for older Laravel"
+        );
+        assert!(
             !DRIVER.contains("__psysh__"),
             "PsySH rejects code that touches $__psysh__"
         );
@@ -380,6 +390,28 @@ mod tests {
                     ..
                 }
             ));
+        }
+
+        #[tokio::test]
+        async fn a_child_that_never_reads_stdin_can_still_be_cancelled() {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = site_with_php(tmp.path(), "#!/bin/sh\nexec sleep 30\n").await;
+            let code = "x".repeat(MAX_CODE_BYTES);
+            let Response::JobStarted { job_id } = start("app", code, state.clone()).await else {
+                panic!("no job started");
+            };
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            state.jobs.cancel(&job_id).await;
+            for _ in 0..500 {
+                if let Response::JobProgress { state: s, .. } = state.jobs.poll(&job_id, 0).await {
+                    if s != JobState::Running {
+                        assert_eq!(s, JobState::Cancelled);
+                        return;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("a blocked stdin write held the run past its cancel");
         }
 
         #[tokio::test]

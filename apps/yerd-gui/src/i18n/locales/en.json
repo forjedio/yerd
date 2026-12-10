@@ -1175,7 +1175,7 @@
       "cancelled": "Cancelled",
       "noOutput": "Output appears here.",
       "copied": "Output copied",
-      "hint": "Runs once with php artisan tinker in the site's project. The last expression's value is shown."
+      "hint": "Runs once with php artisan tinker in the site's project. The last expression's value is shown. Tab indents; Shift+Tab leaves the editor."
     },
     "linkFolder": {
       "title": "Link an existing folder",

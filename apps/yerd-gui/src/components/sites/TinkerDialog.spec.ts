@@ -219,6 +219,23 @@ describe("TinkerDialog", () => {
     expect(el("tinker-status").textContent).toContain("Failed");
   });
 
+  it("keeps the job when cancelling it fails, so Cancel can retry", async () => {
+    pollJobToEnd.mockRejectedValue(new Error("frame too large"));
+    jobCancel.mockRejectedValueOnce(new Error("daemon busy"));
+    mountDialog();
+    await type("sleep(60)");
+    el("tinker-run").click();
+    await settle();
+    expect(el("tinker-status").textContent).toContain("Failed");
+    expect(document.querySelector('[data-testid="tinker-run"]')).toBeNull();
+
+    el("tinker-cancel").click();
+    await settle();
+    expect(jobCancel).toHaveBeenCalledTimes(2);
+    expect(jobCancel).toHaveBeenLastCalledWith("job-1");
+    expect(document.querySelector('[data-testid="tinker-run"]')).not.toBeNull();
+  });
+
   it("remembers a Cancel clicked before the job has started", async () => {
     let started: (id: string) => void = () => undefined;
     runTinker.mockImplementation(() => new Promise((resolve) => (started = resolve)));

@@ -1175,7 +1175,7 @@
       "cancelled": "Annulé",
       "noOutput": "La sortie s'affiche ici.",
       "copied": "Sortie copiée",
-      "hint": "S'exécute une fois avec php artisan tinker dans le projet du site. La valeur de la dernière expression est affichée."
+      "hint": "S'exécute une fois avec php artisan tinker dans le projet du site. La valeur de la dernière expression est affichée. Tab indente ; Maj+Tab quitte l'éditeur."
     },
     "linkFolder": {
       "title": "Lier un dossier existant",

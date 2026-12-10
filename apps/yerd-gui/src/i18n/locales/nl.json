@@ -1175,7 +1175,7 @@
       "cancelled": "Geannuleerd",
       "noOutput": "De uitvoer verschijnt hier.",
       "copied": "Uitvoer gekopieerd",
-      "hint": "Wordt één keer uitgevoerd met php artisan tinker in het project van de site. De waarde van de laatste expressie wordt getoond."
+      "hint": "Wordt één keer uitgevoerd met php artisan tinker in het project van de site. De waarde van de laatste expressie wordt getoond. Tab springt in, Shift+Tab verlaat de editor."
     },
     "linkFolder": {
       "title": "Bestaande map koppelen",

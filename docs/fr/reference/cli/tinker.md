@@ -33,15 +33,15 @@ yerd tinker -e - < scripts/backfill.php
   dernière instruction n'est pas une expression, comme un `foreach`, aucune
   valeur n'est affichée.
 
-Une exception, une erreur de syntaxe ou une erreur PHP termine l'exécution avec
-le code de sortie 1, et son message est affiché. `exit(3)` dans le code termine
-l'exécution avec le code de sortie 3. Ctrl-C annule l'exécution ; appuyez de
-nouveau pour ne plus attendre.
+Une exception, une erreur de syntaxe, une erreur PHP ou un `exit(n)` avec un `n`
+non nul termine l'exécution avec le code de sortie 1, et le message éventuel est
+affiché. Ctrl-C annule l'exécution ; appuyez de nouveau pour ne plus attendre.
 
 Avec [`--json`](./#json-output), rien n'est diffusé au fil de l'eau : `yerd`
 attend la fin de l'exécution et affiche la réponse `job_progress` finale, avec
-toutes les lignes de sortie dans `log`. Le code de sortie est le même que sans
-`--json`.
+la sortie recueillie dans `log`. Le daemon conserve les 5 000 dernières lignes
+d'une exécution : si elle en affiche davantage entre deux interrogations, les
+premières sont perdues. Le code de sortie est le même que sans `--json`.
 
 ## Fonctionnement
 
@@ -65,5 +65,7 @@ le daemon masque aussi les exécutions Tinker à l'outil `job_status` des agents
 :::
 
 L'application de bureau garde les 20 derniers extraits de chaque site dans son
-propre stockage, pour les relancer depuis **Historique**. La CLI ne garde pas
+propre stockage, pour les relancer depuis **Historique**. Les extraits sont
+stockés en clair : évitez d'y coller des secrets que vous ne voulez pas
+conserver. La CLI ne garde pas
 d'historique : celui de votre shell contient déjà vos commandes.

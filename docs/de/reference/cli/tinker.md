@@ -33,14 +33,16 @@ yerd tinker -e - < scripts/backfill.php
   `dump()`. Ist die letzte Anweisung kein Ausdruck, etwa ein `foreach`, wird
   kein Wert ausgegeben.
 
-Eine Exception, ein Parse-Fehler oder ein PHP-Fehler beendet die Ausführung mit
-Exit-Code 1, und die Meldung wird ausgegeben. `exit(3)` im Code beendet die
-Ausführung mit Exit-Code 3. Strg-C bricht die Ausführung ab; ein zweites Strg-C
+Eine Exception, ein Parse-Fehler, ein PHP-Fehler oder ein `exit(n)` mit einem
+`n` ungleich null beendet die Ausführung mit Exit-Code 1, und eine etwaige
+Meldung wird ausgegeben. Strg-C bricht die Ausführung ab; ein zweites Strg-C
 wartet nicht länger.
 
 Mit [`--json`](./#json-output) wird nichts gestreamt: `yerd` wartet, bis die
 Ausführung fertig ist, und gibt die abschließende `job_progress`-Antwort aus,
-mit allen Ausgabezeilen in `log`. Der Exit-Code ist derselbe wie ohne `--json`.
+mit der gesammelten Ausgabe in `log`. Der Daemon behält die letzten 5.000 Zeilen
+einer Ausführung; gibt sie zwischen zwei Abfragen mehr aus, fehlen die ersten
+Zeilen. Der Exit-Code ist derselbe wie ohne `--json`.
 
 ## So wird ausgeführt
 
@@ -64,5 +66,7 @@ Tinker-Läufe auch vor dem `job_status`-Werkzeug der Agenten.
 :::
 
 Die Desktop-App behält für jede Site die letzten 20 Snippets in ihrem eigenen
-Speicher, sodass du eines unter **Verlauf** erneut ausführen kannst. Die CLI
+Speicher, sodass du eines unter **Verlauf** erneut ausführen kannst. Snippets
+werden als Klartext gespeichert, füge also keine Geheimnisse ein, die nicht
+aufbewahrt werden sollen. Die CLI
 führt keinen Verlauf; dafür hat deine Shell schon ihren eigenen.

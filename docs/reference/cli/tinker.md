@@ -33,13 +33,15 @@ yerd tinker -e - < scripts/backfill.php
   needed. A last statement that isn't an expression, such as a `foreach`,
   prints no value.
 
-An exception, a parse error, or a PHP error ends the run with exit code 1, and
-its message is printed. `exit(3)` in the code ends the run with exit code 3.
-Ctrl-C cancels the run; press it again to stop waiting.
+An exception, a parse error, a PHP error, or an `exit(n)` with a non-zero `n`
+ends the run with exit code 1, and any message is printed. Ctrl-C cancels the
+run; press it again to stop waiting.
 
 With [`--json`](./#json-output), nothing streams: `yerd` waits for the run to
-finish and prints the final `job_progress` response, with every output line in
-`log`. The exit code is the same as without `--json`.
+finish and prints the final `job_progress` response, with the output it
+collected in `log`. The daemon keeps the most recent 5,000 lines of a run, so a
+run that prints more than that between polls loses its earliest lines. The exit
+code is the same as without `--json`.
 
 ## How it runs
 
@@ -61,5 +63,6 @@ values or user data, so the daemon hides Tinker runs from the agent's
 :::
 
 The desktop app keeps the last 20 snippets for each site in its own storage, so
-you can rerun one from **History**. The CLI keeps no history; your shell's
-history already has your commands.
+you can rerun one from **History**. Snippets are stored as plain text, so
+avoid pasting secrets you don't want kept. The CLI keeps no history; your
+shell's history already has your commands.

@@ -33,6 +33,9 @@ const output = ref<string[]>([]);
 const outcome = ref<JobState | null>(null);
 const error = ref("");
 const running = ref(false);
+/** Following the job failed and so did cancelling it: the id is kept so Cancel can retry. */
+const stranded = ref(false);
+const busy = computed(() => running.value || stranded.value);
 const history = ref<string[]>([]);
 const editor = ref<HTMLTextAreaElement | null>(null);
 const box = ref<HTMLElement | null>(null);
@@ -44,7 +47,7 @@ let cancelPending = false;
 let ownedSite = props.site;
 
 const runShortcut = computed(() => (isMac() ? "⌘↵" : "Ctrl+Enter"));
-const canRun = computed(() => !running.value && code.value.trim().length > 0);
+const canRun = computed(() => !busy.value && code.value.trim().length > 0);
 
 watch(
   () => [props.open, props.site] as const,
@@ -75,13 +78,8 @@ async function stop(): Promise<void> {
   const id = jobId;
   jobId = null;
   running.value = false;
-  if (id) {
-    try {
-      await jobCancel(id);
-    } catch {
-      // The job may already have finished.
-    }
-  }
+  stranded.value = false;
+  if (id) await jobCancel(id).catch(() => undefined);
 }
 
 async function scrollToEnd(): Promise<void> {
@@ -123,27 +121,33 @@ async function run(): Promise<void> {
     error.value = final.state === "failed" ? (final.error ?? "") : "";
   } catch (e) {
     if (gen !== generation) return;
-    if (jobId) await jobCancel(jobId).catch(() => undefined);
+    const released = jobId ? await jobCancel(jobId).then(() => true, () => false) : true;
     if (gen !== generation) return;
+    stranded.value = !released;
     outcome.value = "failed";
     error.value = (e as IpcError).message;
   } finally {
     if (gen === generation) {
       running.value = false;
-      jobId = null;
+      if (!stranded.value) jobId = null;
     }
   }
 }
 
+/**
+ * Cancel the current job. While a run is followed, its poll reports the
+ * outcome; a stranded job (see `stranded`) is released once a cancel succeeds.
+ */
 async function cancel(): Promise<void> {
   if (!jobId) {
     cancelPending = running.value;
     return;
   }
-  try {
-    await jobCancel(jobId);
-  } catch {
-    // Already finished; the poll reports the final state.
+  const id = jobId;
+  const cancelled = await jobCancel(id).then(() => true, () => false);
+  if (cancelled && stranded.value && jobId === id) {
+    stranded.value = false;
+    jobId = null;
   }
 }
 
@@ -195,7 +199,7 @@ async function copy(): Promise<void> {
       />
 
       <div class="flex items-center gap-2">
-        <Button v-if="!running" data-testid="tinker-run" :disabled="!canRun" @click="run">
+        <Button v-if="!busy" data-testid="tinker-run" :disabled="!canRun" @click="run">
           <Play /> {{ $t("sites.tinker.run") }}
           <span class="text-[11px] opacity-70">{{ runShortcut }}</span>
         </Button>

@@ -32,13 +32,17 @@ export function loadTinkerHistory(site: string): string[] {
   }
 }
 
-/** Record `code` as the most recent snippet for `site`; returns the new history. */
+/**
+ * Record `code` as the most recent snippet for `site`; returns the new history.
+ * Saving is best-effort: if storage refuses it, the returned list still
+ * applies for this session.
+ */
 export function rememberTinkerSnippet(site: string, code: string): string[] {
   const next = withSnippet(loadTinkerHistory(site), code);
   try {
     localStorage.setItem(key(site), JSON.stringify(next));
   } catch {
-    // Best-effort: the returned list still applies for this session.
+    return next;
   }
   return next;
 }

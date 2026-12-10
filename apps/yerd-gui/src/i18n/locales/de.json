@@ -1175,7 +1175,7 @@
       "cancelled": "Abgebrochen",
       "noOutput": "Die Ausgabe erscheint hier.",
       "copied": "Ausgabe kopiert",
-      "hint": "Läuft einmal mit php artisan tinker im Projekt der Site. Der Wert des letzten Ausdrucks wird angezeigt."
+      "hint": "Läuft einmal mit php artisan tinker im Projekt der Site. Der Wert des letzten Ausdrucks wird angezeigt. Tab rückt ein, Umschalt+Tab verlässt den Editor."
     },
     "linkFolder": {
       "title": "Bestehenden Ordner verknüpfen",

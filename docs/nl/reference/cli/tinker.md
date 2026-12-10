@@ -33,14 +33,16 @@ yerd tinker -e - < scripts/backfill.php
   de laatste opdracht geen expressie, zoals een `foreach`, dan wordt er geen
   waarde getoond.
 
-Een exception, een parse-fout of een PHP-fout beëindigt de uitvoering met
-exitcode 1, en de melding wordt getoond. `exit(3)` in de code beëindigt de
-uitvoering met exitcode 3. Ctrl-C annuleert de uitvoering; druk nogmaals om
-niet langer te wachten.
+Een exception, een parse-fout, een PHP-fout of een `exit(n)` met een `n` anders
+dan nul beëindigt de uitvoering met exitcode 1, en een eventuele melding wordt
+getoond. Ctrl-C annuleert de uitvoering; druk nogmaals om niet langer te
+wachten.
 
 Met [`--json`](./#json-output) wordt er niets gestreamd: `yerd` wacht tot de
-uitvoering klaar is en toont het laatste `job_progress`-antwoord, met alle
-uitvoerregels in `log`. De exitcode is dezelfde als zonder `--json`.
+uitvoering klaar is en toont het laatste `job_progress`-antwoord, met de
+verzamelde uitvoer in `log`. De daemon bewaart de laatste 5.000 regels van een
+uitvoering; komt er tussen twee peilingen meer uit, dan gaan de eerste regels
+verloren. De exitcode is dezelfde als zonder `--json`.
 
 ## Hoe het wordt uitgevoerd
 
@@ -64,5 +66,7 @@ Tinker-runs ook voor de `job_status`-tool van agents.
 :::
 
 De desktopapp bewaart per site de laatste 20 snippets in zijn eigen opslag,
-zodat je er een opnieuw kunt uitvoeren via **Geschiedenis**. De CLI houdt geen
+zodat je er een opnieuw kunt uitvoeren via **Geschiedenis**. Snippets worden
+als platte tekst opgeslagen, plak er dus geen geheimen in die je niet bewaard
+wilt hebben. De CLI houdt geen
 geschiedenis bij; je shell heeft die al.
