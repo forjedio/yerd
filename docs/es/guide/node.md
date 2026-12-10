@@ -10,7 +10,7 @@ archivo `.nvmrc` o `.node-version`, o con una preferencia guardada por sitio.
 
 Abre la página **Node** desde la barra lateral:
 
-<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="La página Node: Node 24.11.1 (la predeterminada, LTS Krypton, usada por 7 sitios) y Node 22.21.0 (LTS Jod, 2 sitios), la tarjeta Cómo elige un sitio su Node, y Sitios fuera de la predeterminada, que lista api.test y crm.test con Node 22 y legacy-app.test con Node 18 sin instalar" />
+<ThemedImage light="/images/node-versions-light.webp" dark="/images/node-versions-dark.webp" alt="La página Node: Node 24.11.1 (la predeterminada, LTS Krypton, usada por 7 sitios) y Node 22.21.0 (LTS Jod, 2 sitios), la tarjeta Cómo elige un sitio su Node, y Sitios fuera de la predeterminada, que lista api.test y crm.test con Node 22 y legacy-app.test con Node 18 sin instalar" />
 
 - **Actualizar** e **Instalar** están en la barra de herramientas de la página. Un aviso indica que
   `node`, `npm` y `npx` a secas siempre usan la predeterminada global.
@@ -38,7 +38,7 @@ Abre la página **Node** desde la barra lateral:
   no se ofrecen. Si no se puede obtener el calendario de versiones, la lista se carga
   igualmente, sin insignias EOL.
 
-<ThemedImage light="/images/node-install-light.png" dark="/images/node-install-dark.png" alt="El diálogo Instalar una versión de Node, con los interruptores de versión exacta y de versiones sin soporte y Node 26 (LTS Lithium) preseleccionado" />
+<ThemedImage light="/images/node-install-light.webp" dark="/images/node-install-dark.webp" alt="El diálogo Instalar una versión de Node, con los interruptores de versión exacta y de versiones sin soporte y Node 26 (LTS Lithium) preseleccionado" />
 
 - Las instalaciones se ejecutan en segundo plano con un registro en vivo; **Ocultar** lo cierra mientras la
   instalación continúa, y el indicador de operaciones sigue su progreso. Las demás acciones de versión quedan desactivadas hasta que
@@ -73,13 +73,13 @@ automáticamente: cuando el archivo del proyecto o la preferencia guardada nombr
 no está instalada, la fila muestra el error con un botón **Instalar Node X** que
 la instala ahí mismo (con progreso en vivo), y un enlace a la página Node.
 
-<ThemedImage light="/images/node-site-selectversion-light.png" dark="/images/node-site-selectversion-dark.png" alt="El inspector de api.test: Node 24 guardado como preferencia en Versión de Node, con un aviso de que el .nvmrc del proyecto (22) tiene prioridad" />
+<ThemedImage light="/images/node-site-selectversion-light.webp" dark="/images/node-site-selectversion-dark.webp" alt="El inspector de api.test: Node 24 guardado como preferencia en Versión de Node, con un aviso de que el .nvmrc del proyecto (22) tiene prioridad" />
 
 Cuando creas un sitio Laravel desde **Nuevo sitio**, su paso de Opciones tiene un selector de **Versión
 de Node** en cuanto hay dos o más versiones instaladas: la compilación usa esa
 versión y se guarda como preferencia del nuevo sitio.
 
-<ThemedImage light="/images/node-newsite-version-light.png" dark="/images/node-newsite-version-dark.png" alt="El paso de Opciones de Nuevo sitio Laravel con Node 22.21.0 elegido como versión de Node" />
+<ThemedImage light="/images/node-newsite-version-light.webp" dark="/images/node-newsite-version-dark.webp" alt="El paso de Opciones de Nuevo sitio Laravel con Node 22.21.0 elegido como versión de Node" />
 
 ## Desde la línea de comandos {#from-the-command-line}
 

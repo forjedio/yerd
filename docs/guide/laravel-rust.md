@@ -37,7 +37,7 @@ starts the app (see [Running the app](#running-the-app)).
    picker, since the app runs its own server. Choose the **Location** and whether to serve it over **HTTPS**, then
    **Next: Options**.
 
-   <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Rust chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+   <ThemedImage light="/images/create-laravel-rust-1-light.webp" dark="/images/create-laravel-rust-1-dark.webp" alt="The New site dialog's Project step with the Laravel tile selected and Rust chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
 
    If rustup is missing, a **Missing tools** step offers to install it first.
    When rustup is there but Rust is older than 1.99, the row says which version
@@ -50,19 +50,19 @@ starts the app (see [Running the app](#running-the-app)).
 2. **Options** asks only for the **Database**. The **What Yerd will do** strip
    shows the commands the job runs. Click **Create site**.
 
-   <ThemedImage light="/images/create-laravel-rust-2-light.png" dark="/images/create-laravel-rust-2-dark.png" alt="The New Laravel Rust site Options step: the Database choice with SQLite selected (PostgreSQL and MySQL beside it), and the What Yerd will do strip listing laravel new orders --rust and laravel migrate" />
+   <ThemedImage light="/images/create-laravel-rust-2-light.webp" dark="/images/create-laravel-rust-2-dark.webp" alt="The New Laravel Rust site Options step: the Database choice with SQLite selected (PostgreSQL and MySQL beside it), and the What Yerd will do strip listing laravel new orders --rust and laravel migrate" />
 
 3. The progress view ticks off each phase with the latest output under the
    running one. **Scaffolding** downloads the starter app, runs `npm install`
    and compiles it, so the first create can take several minutes. You can close
    the dialog: creating carries on in the background.
 
-   <ThemedImage light="/images/create-laravel-rust-3-light.png" dark="/images/create-laravel-rust-3-dark.png" alt="The New site dialog creating orders.test after 1 minute 35 seconds: Preflight done, Scaffolding running with the cargo build output in the log below, then Configuring, Migrating, Registering with Yerd and Ready still to come" />
+   <ThemedImage light="/images/create-laravel-rust-3-light.webp" dark="/images/create-laravel-rust-3-dark.webp" alt="The New site dialog creating orders.test after 1 minute 35 seconds: Preflight done, Scaffolding running with the cargo build output in the log below, then Configuring, Migrating, Registering with Yerd and Ready still to come" />
 
 4. When it's done the dialog shows the site's address with **Open in editor**,
    **Finder** and **Open site**.
 
-   <ThemedImage light="/images/create-laravel-rust-4-light.png" dark="/images/create-laravel-rust-4-dark.png" alt="The finished New Laravel Rust site dialog: orders.test is ready at https://orders.test, Laravel Rust with SQLite, took 4m 12s, with Open in editor, Finder and Open site" />
+   <ThemedImage light="/images/create-laravel-rust-4-light.webp" dark="/images/create-laravel-rust-4-dark.webp" alt="The finished New Laravel Rust site dialog: orders.test is ready at https://orders.test, Laravel Rust with SQLite, took 4m 12s, with Open in editor, Finder and Open site" />
 
 ### From the CLI
 
@@ -129,7 +129,7 @@ card shows the address Yerd forwards to, the **Run with Yerd** switch, and a
 warning when the app doesn't trust Yerd's proxy yet (see
 [Trusting Yerd's proxy headers](#trusting-yerd-s-proxy-headers)).
 
-<ThemedImage light="/images/laravel-rust-site-light.png" dark="/images/laravel-rust-site-dark.png" alt="The Sites page with storefront.test selected: the list labels it Laravel Rust with no PHP version, and the inspector shows Framework 'Laravel Rust, served by its own server', then a Laravel Rust card with the address 127.0.0.1:8100, the Run with Yerd switch turned on, and a 'Proxy not trusted' warning with the trust_proxies line to copy" />
+<ThemedImage light="/images/laravel-rust-site-light.webp" dark="/images/laravel-rust-site-dark.webp" alt="The Sites page with storefront.test selected: the list labels it Laravel Rust with no PHP version, and the inspector shows Framework 'Laravel Rust, served by its own server', then a Laravel Rust card with the address 127.0.0.1:8100, the Run with Yerd switch turned on, and a 'Proxy not trusted' warning with the trust_proxies line to copy" />
 
 ## The port
 

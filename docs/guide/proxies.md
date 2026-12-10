@@ -63,7 +63,7 @@ yerd domain primary account-dev custom-domain.test
 primary; `yerd domain list` stays site-only. In the desktop app the same controls
 are the **Domains** card in a proxy's inspector on the Proxies page.
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="The Proxies page: whole-domain proxies and paths on sites, with a proxy's route (Forward to with its Edit button), HTTPS switch and domains in the inspector" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="The Proxies page: whole-domain proxies and paths on sites, with a proxy's route (Forward to with its Edit button), HTTPS switch and domains in the inspector" />
 
 A domain can only be claimed by one site or proxy. If two claim the same one,
 every **site** is considered before any proxy, and a domain added explicitly
@@ -99,7 +99,7 @@ In the desktop app, **New proxy** on the Proxies page adds either shape: pick
 **A whole domain** or **A path on a site**, then the name or the site and path,
 and the upstream.
 
-<ThemedImage light="/images/proxies-new-light.png" dark="/images/proxies-new-dark.png" alt="The New proxy dialog in A path on a site mode, forwarding invoicing.test/app to 127.0.0.1:8081" />
+<ThemedImage light="/images/proxies-new-light.webp" dark="/images/proxies-new-dark.webp" alt="The New proxy dialog in A path on a site mode, forwarding invoicing.test/app to 127.0.0.1:8081" />
 
 To change an existing proxy's or path's upstream, select it and use the
 **Edit** button on its "Forward to" row in the inspector. The dialog takes the
@@ -107,7 +107,7 @@ same `http://` address as New proxy, and **Save** stays disabled until the
 address actually changes. A path a service manages shows "Managed by" in place
 of the button.
 
-<ThemedImage light="/images/proxies-edit-light.png" dark="/images/proxies-edit-dark.png" alt="The Edit upstream dialog for account.test, changing its Forward to address from 127.0.0.1:48087 to 127.0.0.1:48088" />
+<ThemedImage light="/images/proxies-edit-light.webp" dark="/images/proxies-edit-dark.webp" alt="The Edit upstream dialog for account.test, changing its Forward to address from 127.0.0.1:48087 to 127.0.0.1:48088" />
 
 ## Upstreams and headers
 
@@ -150,7 +150,7 @@ replaced. In the desktop app, a whole-domain proxy's inspector has a
 rules don't take headers. See [Response headers](../reference/cli/headers) for
 the validation rules.
 
-<ThemedImage light="/images/proxies-header-dialog-light.png" dark="/images/proxies-header-dialog-dark.png" alt="The Add response header dialog for the frontend.test proxy, with the name Access-Control-Allow-Origin and the value https://app.test" />
+<ThemedImage light="/images/proxies-header-dialog-light.webp" dark="/images/proxies-header-dialog-dark.webp" alt="The Add response header dialog for the frontend.test proxy, with the name Access-Control-Allow-Origin and the value https://app.test" />
 
 ## Listing what's configured
 

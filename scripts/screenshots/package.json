@@ -1,0 +1,14 @@
+{
+  "name": "yerd-screenshots",
+  "private": true,
+  "type": "module",
+  "description": "Docs screenshots of the Yerd GUI: Vite dev server, Playwright and a mocked Tauri IPC.",
+  "scripts": {
+    "setup": "npm ci && playwright install chromium",
+    "shoot": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.59.1",
+    "sharp": "0.35.6"
+  }
+}

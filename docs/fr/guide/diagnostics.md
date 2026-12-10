@@ -11,7 +11,7 @@ Les deux lisent les données du démon, qui détient tout l'état d'exécution. 
 
 La page **Diagnostic** (épinglée en bas de la barre latérale) reprend le diagnostic de la CLI sous forme de liste, avec un panneau de détails à côté. La liste regroupe chaque constat sous **Problèmes**, **Avertissements** et **Infos** ; sélectionnez-en un pour voir tous ses détails et une commande de correction à copier. **Appliquer les corrections sûres**, dans la barre d'outils, applique les réparations sûres en un clic (redémarrage d'un pool PHP-FPM en échec), et **Revérifier** relance le diagnostic. Sur une machine en bonne santé, le panneau affiche **Aucun problème détecté** ; si le démon ne peut pas exécuter le diagnostic, il affiche **Diagnostic indisponible** avec un bouton **Revérifier**.
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="La page Diagnostic de l'application de bureau Yerd, avec un avertissement de mise à jour de PHP sélectionné et sa commande de correction" />
+<ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="La page Diagnostic de l'application de bureau Yerd, avec un avertissement de mise à jour de PHP sélectionné et sa commande de correction" />
 
 Sous les constats, **Autorisations système** liste l'état au niveau du système, chacun avec une action en un clic derrière une invite du système (l'interface graphique ne s'exécute jamais en root) :
 
@@ -21,7 +21,7 @@ Sous les constats, **Autorisations système** liste l'état au niveau du systèm
 
 Sélectionnez une autorisation non accordée et **Corriger** lance l'action privilégiée ; une fois qu'elle a été accordée par Yerd, **Révoquer** l'annule après une confirmation dans l'application et l'invite du système. **Tout corriger**, sur le libellé Autorisations système, apparaît lorsqu'au moins deux autorisations doivent être corrigées. Révoquer le résolveur restaure votre résolveur précédent sur macOS ; la révocation des ports n'existe que sur macOS.
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Diagnostic avec deux problèmes et deux avertissements, l'autorisation AC locale sélectionnée avec son bouton Corriger" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Diagnostic avec deux problèmes et deux avertissements, l'autorisation AC locale sélectionnée avec son bouton Corriger" />
 
 Consultez [Fonctionnalités](./desktop-app#doctor) pour le reste de l'interface graphique.
 
@@ -29,7 +29,7 @@ Consultez [Fonctionnalités](./desktop-app#doctor) pour le reste de l'interface 
 
 Si l'application ne parvient pas à démarrer le démon, elle affiche un panneau de diagnostic avec des indications tirées des journaux du démon lui-même, ainsi que les dernières lignes de la trace de réparation automatique macOS (`yerd-gui-repair.log`, voir [Le démon](./daemon#autostart)). Un cas qu'elle reconnaît : un démon en cours d'exécution dont le schéma de configuration est plus récent que ce que comprend la version du démon (une mise à jour qui n'a pas entièrement pris effet). Le panneau le nomme explicitement et suggère de désactiver puis réactiver l'élément de connexion du démon dans Réglages pour forcer un nouvel enregistrement, ou de supprimer toute ancienne copie restante de `Yerd.app`.
 
-<ThemedImage light="/images/overview-start-failed-light.png" dark="/images/overview-start-failed-dark.png" alt="L'Aperçu après un échec de démarrage du démon : l'indication, l'extrait du journal de lancement et Copier le diagnostic" />
+<ThemedImage light="/images/overview-start-failed-light.webp" dark="/images/overview-start-failed-dark.webp" alt="L'Aperçu après un échec de démarrage du démon : l'indication, l'extrait du journal de lancement et Copier le diagnostic" />
 
 « Copier le diagnostic », dans ce panneau, regroupe la fin du journal du démon, la fin du journal de réparation et les indications détectées, pour qu'un rapport de bogue contienne tout en un seul collage.
 

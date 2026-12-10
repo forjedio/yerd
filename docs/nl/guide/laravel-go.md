@@ -36,7 +36,7 @@ start de app (zie [De app draaien](#running-the-app)).
    PHP-kiezer, omdat de app zijn eigen server draait. Kies de **Locatie** en of je via
    **HTTPS** wilt serveren, en klik dan op **Volgende: Opties**.
 
-   <ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="De stap Project van het dialoogvenster Nieuwe site met de tegel Laravel geselecteerd en Go gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, en geen PHP-versiekiezer" />
+   <ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="De stap Project van het dialoogvenster Nieuwe site met de tegel Laravel geselecteerd en Go gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, en geen PHP-versiekiezer" />
 
    Als Go ontbreekt of te oud is, of de geïnstalleerde Laravel CLI ouder is dan
    0.5.0, toont een stap **Ontbrekende tools** wat aandacht nodig heeft, met een knop
@@ -46,19 +46,19 @@ start de app (zie [De app draaien](#running-the-app)).
 2. **Opties** vraagt alleen naar de **Database**. De strook **Wat Yerd gaat doen**
    toont de opdrachten die de taak uitvoert. Klik op **Site aanmaken**.
 
-   <ThemedImage light="/images/create-laravel-go-2-light.png" dark="/images/create-laravel-go-2-dark.png" alt="De stap Opties van Nieuwe Laravel Go-site: de keuze Database met SQLite geselecteerd (PostgreSQL en MySQL ernaast), en de strook Wat Yerd gaat doen met laravel new orders --go, go mod tidy en laravel migrate" />
+   <ThemedImage light="/images/create-laravel-go-2-light.webp" dark="/images/create-laravel-go-2-dark.webp" alt="De stap Opties van Nieuwe Laravel Go-site: de keuze Database met SQLite geselecteerd (PostgreSQL en MySQL ernaast), en de strook Wat Yerd gaat doen met laravel new orders --go, go mod tidy en laravel migrate" />
 
 3. De voortgangsweergave vinkt elke fase af, met de nieuwste uitvoer onder de
    fase die loopt. **Project opzetten** downloadt de starter-app, draait `npm install`
    en compileert hem. Je kunt het dialoogvenster sluiten: het aanmaken gaat op de
    achtergrond door.
 
-   <ThemedImage light="/images/create-laravel-go-3-light.png" dark="/images/create-laravel-go-3-dark.png" alt="Het dialoogvenster Nieuwe site maakt orders.test aan na 25 seconden: Voorcontrole klaar, Project opzetten bezig met de download-uitvoer van npm en de Go-modules in het log eronder, daarna nog Configureren, Migreren, Registreren bij Yerd en Klaar" />
+   <ThemedImage light="/images/create-laravel-go-3-light.webp" dark="/images/create-laravel-go-3-dark.webp" alt="Het dialoogvenster Nieuwe site maakt orders.test aan na 25 seconden: Voorcontrole klaar, Project opzetten bezig met de download-uitvoer van npm en de Go-modules in het log eronder, daarna nog Configureren, Migreren, Registreren bij Yerd en Klaar" />
 
 4. Als het klaar is, toont het dialoogvenster het adres van de site met **In editor**,
    **Finder** en **Site openen**.
 
-   <ThemedImage light="/images/create-laravel-go-4-light.png" dark="/images/create-laravel-go-4-dark.png" alt="Het voltooide dialoogvenster Nieuwe Laravel Go-site: orders.test is klaar op https://orders.test, Laravel Go met SQLite, duurde 48s, met In editor, Finder en Site openen" />
+   <ThemedImage light="/images/create-laravel-go-4-light.webp" dark="/images/create-laravel-go-4-dark.webp" alt="Het voltooide dialoogvenster Nieuwe Laravel Go-site: orders.test is klaar op https://orders.test, Laravel Go met SQLite, duurde 48s, met In editor, Finder en Site openen" />
 
 ### Vanaf de CLI {#from-the-cli}
 

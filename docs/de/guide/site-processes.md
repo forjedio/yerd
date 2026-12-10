@@ -87,7 +87,7 @@ Rechner nach außen dringt.
 
 Öffne **Sites**, wähle die Site aus und scrolle im Inspektor zu **Prozesse**.
 
-<ThemedImage light="/images/site-processes-light.png" dark="/images/site-processes-dark.png" alt="Die Karte Prozesse für acme-shop.test mit der Site im Zustand Läuft: migrate (Einmalig, Bei Anfrage, Beendet 0), vite (Daemon, Bei Anfrage, Läuft, bereit bei Datei public/hot), horizon (Daemon, Bei Anfrage, Läuft) und schedule (Daemon, Manuell, Gestoppt), jeweils mit Schaltflächen für Protokoll, Bearbeiten und Entfernen, dazu Einstellungen, Alle starten und Alle stoppen in der Kopfzeile" />
+<ThemedImage light="/images/site-processes-light.webp" dark="/images/site-processes-dark.webp" alt="Die Karte Prozesse für acme-shop.test mit der Site im Zustand Läuft: migrate (Einmalig, Bei Anfrage, Beendet 0), vite (Daemon, Bei Anfrage, Läuft, bereit bei Datei public/hot), horizon (Daemon, Bei Anfrage, Läuft) und schedule (Daemon, Manuell, Gestoppt), jeweils mit Schaltflächen für Protokoll, Bearbeiten und Entfernen, dazu Einstellungen, Alle starten und Alle stoppen in der Kopfzeile" />
 
 - **Alle starten** und **Alle stoppen** in der Kopfzeile starten bzw. stoppen die
   ganze Site. Prozesse mit Modus „Bei Anfrage“ starten und stoppen immer
@@ -107,7 +107,7 @@ gängigen Befehl ein, den du anschließend anpassen kannst: Vite, Horizon,
 Queue-Worker, Scheduler, Reverb oder Migrationen. Eine Vorlage, die die Site
 bereits nutzt, ist ausgegraut.
 
-<ThemedImage light="/images/site-process-add-light.png" dark="/images/site-process-add-dark.png" alt="Der Dialog Prozess hinzufügen mit ausgewählter Vorlage Queue-Worker: Name „queue“, Art Daemon, Befehl „php artisan queue:work“, Arbeitsverzeichnis auf der Site-Wurzel belassen, Startet auf Bei Anfrage, Bereit, wenn „Läuft nach einigen Sekunden noch“, Stoppsignal SIGTERM und eine Stopp-Frist von 70 Sekunden" />
+<ThemedImage light="/images/site-process-add-light.webp" dark="/images/site-process-add-dark.webp" alt="Der Dialog Prozess hinzufügen mit ausgewählter Vorlage Queue-Worker: Name „queue“, Art Daemon, Befehl „php artisan queue:work“, Arbeitsverzeichnis auf der Site-Wurzel belassen, Startet auf Bei Anfrage, Bereit, wenn „Läuft nach einigen Sekunden noch“, Stoppsignal SIGTERM und eine Stopp-Frist von 70 Sekunden" />
 
 | Feld | Bedeutung |
 | --- | --- |
@@ -134,7 +134,7 @@ abzubrechen. Ein untätiger Worker beendet sich trotzdem sofort. Erhöhst du den
 **Protokolle** in einer Zeile zeigt die letzten 200 Zeilen der Ausgabe dieses
 Prozesses. **Aktualisieren** lädt sie neu.
 
-<ThemedImage light="/images/site-process-logs-light.png" dark="/images/site-process-logs-dark.png" alt="Der Protokolldialog von vite mit dem Startbanner von Vite, der lokalen URL, der APP_URL-Zeile des Laravel-Plugins und drei Hot-Module-Reload-Aktualisierungen" />
+<ThemedImage light="/images/site-process-logs-light.webp" dark="/images/site-process-logs-dark.webp" alt="Der Protokolldialog von vite mit dem Startbanner von Vite, der lokalen URL, der APP_URL-Zeile des Laravel-Plugins und drei Hot-Module-Reload-Aktualisierungen" />
 
 Protokolle liegen in Yerds Zustandsverzeichnis unter
 `site-processes/<site>/<name>.log`. Erreicht eines die Größe für die
@@ -146,7 +146,7 @@ verschoben, ersetzt dort das vorherige, und ein neues Protokoll beginnt.
 **Einstellungen** in der Kopfzeile der Karte enthält die beiden Werte, die eine
 Site überschreiben kann:
 
-<ThemedImage light="/images/site-process-settings-light.png" dark="/images/site-process-settings-dark.png" alt="Der Dialog Prozesseinstellungen: „Bei Leerlauf stoppen nach (Minuten)“ mit 15 (Standard) und „Über Freigaben und LAN wecken“ auf Standard (an)" />
+<ThemedImage light="/images/site-process-settings-light.webp" dark="/images/site-process-settings-dark.webp" alt="Der Dialog Prozesseinstellungen: „Bei Leerlauf stoppen nach (Minuten)“ mit 15 (Standard) und „Über Freigaben und LAN wecken“ auf Standard (an)" />
 
 - **Bei Leerlauf stoppen nach** ist das Leerlauf-Timeout der Site in Minuten.
   Leer lassen, um dem globalen Standard zu folgen.
@@ -161,7 +161,7 @@ Site überschreiben kann:
 Site verwendet, sofern sie sie nicht überschreibt. Jedes Feld zeigt seinen
 eingebauten Wert, bis du ihn änderst.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="Die Karte Site-Prozesse in den Einstellungen mit allen Feldern auf Standard: Leerlauf-Timeout 15 Minuten, Anfrage-Wartezeit 30 s, Pause nach Fehler 10 s, Ausführungs-Timeout 600 s, Lebenszeichen 3 s, Stopp-Frist 10 s, Protokollrotation 10 MB und Über Freigaben und LAN wecken an" />
+<ThemedImage light="/images/site-process-defaults-light.webp" dark="/images/site-process-defaults-dark.webp" alt="Die Karte Site-Prozesse in den Einstellungen mit allen Feldern auf Standard: Leerlauf-Timeout 15 Minuten, Anfrage-Wartezeit 30 s, Pause nach Fehler 10 s, Ausführungs-Timeout 600 s, Lebenszeichen 3 s, Stopp-Frist 10 s, Protokollrotation 10 MB und Über Freigaben und LAN wecken an" />
 
 | Einstellung | Standard | Bedeutung |
 | --- | --- | --- |

@@ -42,7 +42,7 @@ las elimina limpiamente al desinstalar.
 Abre la página **Herramientas** desde la barra lateral.
 Lista las herramientas de desarrollo que gestiona Yerd en dos grupos:
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="La página Herramientas: Composer (con una actualización a 2.9.1), el instalador de Laravel, WP-CLI, cloudflared, ngrok y zrok instalados, y Bun (encontrado externamente en /opt/homebrew/bin) y pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas: Composer (con una actualización a 2.9.1), el instalador de Laravel, WP-CLI, cloudflared, ngrok y zrok instalados, y Bun (encontrado externamente en /opt/homebrew/bin) y pnpm disponibles" />
 
 - **Instalados** lista cada herramienta instalada (**Composer**, **Bun**, **pnpm**, el
   **instalador de Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **CLI de Laravel**) con su versión y los comandos que
@@ -70,7 +70,7 @@ Lista las herramientas de desarrollo que gestiona Yerd en dos grupos:
   falla, la tarjeta muestra el error con **Ver registro** y **Reintentar**. Cerrar
   el registro no detiene la instalación.
 
-  <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="El diálogo de registro Actualizando Composer, que muestra en directo los pasos de descarga, suma de comprobación e instalación, con Sigue aunque cierres esto" />
+  <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="El diálogo de registro Actualizando Composer, que muestra en directo los pasos de descarga, suma de comprobación e instalación, con Sigue aunque cierres esto" />
 
 - Cada herramienta salvo la CLI de Laravel se coloca en tu `PATH` junto a PHP y
   la gestiona por completo Yerd, así que no choca con una instalación del sistema. La

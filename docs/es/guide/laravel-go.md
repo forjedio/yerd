@@ -36,7 +36,7 @@ inicia la app (consulta [Ejecutar la app](#running-the-app)).
    PHP, ya que la app ejecuta su propio servidor. Elige la **Ubicación** y si se
    sirve por **HTTPS**, y luego **Siguiente: opciones**.
 
-   <ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Go elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
+   <ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Go elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
 
    Si Go falta o es demasiado antiguo, o la CLI de Laravel instalada es anterior a
    0.5.0, un paso **Herramientas que faltan** lista lo que necesita atención con un botón
@@ -46,19 +46,19 @@ inicia la app (consulta [Ejecutar la app](#running-the-app)).
 2. **Opciones** solo pide la **Base de datos**. La franja **Lo que hará Yerd**
    muestra los comandos que ejecuta el trabajo. Haz clic en **Crear sitio**.
 
-   <ThemedImage light="/images/create-laravel-go-2-light.png" dark="/images/create-laravel-go-2-dark.png" alt="El paso Opciones del nuevo sitio Laravel Go: la elección de Base de datos con SQLite seleccionada (PostgreSQL y MySQL al lado), y la franja Lo que hará Yerd con laravel new orders --go, go mod tidy y laravel migrate" />
+   <ThemedImage light="/images/create-laravel-go-2-light.webp" dark="/images/create-laravel-go-2-dark.webp" alt="El paso Opciones del nuevo sitio Laravel Go: la elección de Base de datos con SQLite seleccionada (PostgreSQL y MySQL al lado), y la franja Lo que hará Yerd con laravel new orders --go, go mod tidy y laravel migrate" />
 
 3. La vista de progreso marca cada fase, con la última salida bajo la que está
    en curso. **Generando el proyecto** descarga la app inicial, ejecuta `npm install`
    y la compila. Puedes cerrar el diálogo: la creación sigue en segundo
    plano.
 
-   <ThemedImage light="/images/create-laravel-go-3-light.png" dark="/images/create-laravel-go-3-dark.png" alt="El diálogo Nuevo sitio creando orders.test tras 25 segundos: Comprobaciones terminado, Generando el proyecto en curso con la salida de npm y de la descarga de módulos de Go en el registro de abajo, y Configurando, Migrando, Registrando en Yerd y Listo aún pendientes" />
+   <ThemedImage light="/images/create-laravel-go-3-light.webp" dark="/images/create-laravel-go-3-dark.webp" alt="El diálogo Nuevo sitio creando orders.test tras 25 segundos: Comprobaciones terminado, Generando el proyecto en curso con la salida de npm y de la descarga de módulos de Go en el registro de abajo, y Configurando, Migrando, Registrando en Yerd y Listo aún pendientes" />
 
 4. Al terminar, el diálogo muestra la dirección del sitio con **Abrir en el editor**,
    **Finder** y **Abrir sitio**.
 
-   <ThemedImage light="/images/create-laravel-go-4-light.png" dark="/images/create-laravel-go-4-dark.png" alt="El diálogo del nuevo sitio Laravel Go terminado: orders.test está listo en https://orders.test, Laravel Go con SQLite, tardó 48s, con Abrir en el editor, Finder y Abrir sitio" />
+   <ThemedImage light="/images/create-laravel-go-4-light.webp" dark="/images/create-laravel-go-4-dark.webp" alt="El diálogo del nuevo sitio Laravel Go terminado: orders.test está listo en https://orders.test, Laravel Go con SQLite, tardó 48s, con Abrir en el editor, Finder y Abrir sitio" />
 
 ### Desde la CLI {#from-the-cli}
 

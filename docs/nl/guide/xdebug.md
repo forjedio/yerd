@@ -22,7 +22,7 @@ sectie **Xdebug** van de inspector. De schakelaar werkt meteen: de eerste keer
 downloadt Yerd Xdebug voor die versie, controleert of het laadt en herstart de
 pool van die versie ermee. De lijst toont daarna **Xdebug aan** bij de versie.
 
-<ThemedImage light="/images/xdebug-settings-light.png" dark="/images/xdebug-settings-dark.png" alt="De pagina PHP met PHP 8.4 geselecteerd en gescrold naar de sectie Xdebug: de schakelaar aan, de modi Stapsgewijs debuggen en Ontwikkelhulpen geselecteerd, de startoptie Alleen met een trigger met een knop Toepassen, en de hint over de IDE-poort; de lijst toont Xdebug aan bij 8.4" />
+<ThemedImage light="/images/xdebug-settings-light.webp" dark="/images/xdebug-settings-dark.webp" alt="De pagina PHP met PHP 8.4 geselecteerd en gescrold naar de sectie Xdebug: de schakelaar aan, de modi Stapsgewijs debuggen en Ontwikkelhulpen geselecteerd, de startoptie Alleen met een trigger met een knop Toepassen, en de hint over de IDE-poort; de lijst toont Xdebug aan bij 8.4" />
 
 In dezelfde sectie kies je de [modi](#modes) en of Xdebug start **bij elk
 request** of alleen **met een trigger**. Die wijzigingen worden klaargezet: pas

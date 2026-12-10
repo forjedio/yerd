@@ -36,7 +36,7 @@ inicia la app (consulta [Ejecutar la app](#running-the-app)).
    PHP, ya que la app ejecuta su propio servidor. Elige la **Ubicación** y si se sirve por **HTTPS**, y luego
    **Siguiente: opciones**.
 
-   <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Rust elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
+   <ThemedImage light="/images/create-laravel-rust-1-light.webp" dark="/images/create-laravel-rust-1-dark.webp" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Rust elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
 
    Si falta rustup, un paso **Herramientas que faltan** ofrece instalarlo primero.
    Cuando rustup está pero Rust es anterior a 1.99, la fila indica qué versión
@@ -49,19 +49,19 @@ inicia la app (consulta [Ejecutar la app](#running-the-app)).
 2. **Opciones** solo pide la **Base de datos**. La franja **Lo que hará Yerd**
    muestra los comandos que ejecuta el trabajo. Haz clic en **Crear sitio**.
 
-   <ThemedImage light="/images/create-laravel-rust-2-light.png" dark="/images/create-laravel-rust-2-dark.png" alt="El paso Opciones del nuevo sitio Laravel Rust: la elección de Base de datos con SQLite seleccionada (PostgreSQL y MySQL al lado), y la franja Lo que hará Yerd con laravel new orders --rust y laravel migrate" />
+   <ThemedImage light="/images/create-laravel-rust-2-light.webp" dark="/images/create-laravel-rust-2-dark.webp" alt="El paso Opciones del nuevo sitio Laravel Rust: la elección de Base de datos con SQLite seleccionada (PostgreSQL y MySQL al lado), y la franja Lo que hará Yerd con laravel new orders --rust y laravel migrate" />
 
 3. La vista de progreso marca cada fase, con la última salida bajo la que está
    en curso. **Generando el proyecto** descarga la app inicial, ejecuta `npm install`
    y la compila, así que la primera creación puede tardar varios minutos. Puedes cerrar
    el diálogo: la creación sigue en segundo plano.
 
-   <ThemedImage light="/images/create-laravel-rust-3-light.png" dark="/images/create-laravel-rust-3-dark.png" alt="El diálogo Nuevo sitio creando orders.test tras 1 minuto y 35 segundos: Comprobaciones terminado, Generando el proyecto en curso con la salida de cargo build en el registro de abajo, y Configurando, Migrando, Registrando en Yerd y Listo aún pendientes" />
+   <ThemedImage light="/images/create-laravel-rust-3-light.webp" dark="/images/create-laravel-rust-3-dark.webp" alt="El diálogo Nuevo sitio creando orders.test tras 1 minuto y 35 segundos: Comprobaciones terminado, Generando el proyecto en curso con la salida de cargo build en el registro de abajo, y Configurando, Migrando, Registrando en Yerd y Listo aún pendientes" />
 
 4. Al terminar, el diálogo muestra la dirección del sitio con **Abrir en el editor**,
    **Finder** y **Abrir sitio**.
 
-   <ThemedImage light="/images/create-laravel-rust-4-light.png" dark="/images/create-laravel-rust-4-dark.png" alt="El diálogo del nuevo sitio Laravel Rust terminado: orders.test está listo en https://orders.test, Laravel Rust con SQLite, tardó 4m 12s, con Abrir en el editor, Finder y Abrir sitio" />
+   <ThemedImage light="/images/create-laravel-rust-4-light.webp" dark="/images/create-laravel-rust-4-dark.webp" alt="El diálogo del nuevo sitio Laravel Rust terminado: orders.test está listo en https://orders.test, Laravel Rust con SQLite, tardó 4m 12s, con Abrir en el editor, Finder y Abrir sitio" />
 
 ### Desde la CLI {#from-the-cli}
 
@@ -128,7 +128,7 @@ muestra la dirección a la que reenvía Yerd, el interruptor **Ejecutar con Yerd
 aviso cuando la app aún no confía en el proxy de Yerd (consulta
 [Confiar en los encabezados de proxy de Yerd](#trusting-yerd-s-proxy-headers)).
 
-<ThemedImage light="/images/laravel-rust-site-light.png" dark="/images/laravel-rust-site-dark.png" alt="La página Sitios con storefront.test seleccionado: la lista lo etiqueta como Laravel Rust sin versión de PHP, y el inspector muestra el framework 'Laravel Rust, servido por su propio servidor' y luego una tarjeta Laravel Rust con la dirección 127.0.0.1:8100, el interruptor Ejecutar con Yerd activado y un aviso 'Proxy sin marcar como de confianza' con la línea trust_proxies para copiar" />
+<ThemedImage light="/images/laravel-rust-site-light.webp" dark="/images/laravel-rust-site-dark.webp" alt="La página Sitios con storefront.test seleccionado: la lista lo etiqueta como Laravel Rust sin versión de PHP, y el inspector muestra el framework 'Laravel Rust, servido por su propio servidor' y luego una tarjeta Laravel Rust con la dirección 127.0.0.1:8100, el interruptor Ejecutar con Yerd activado y un aviso 'Proxy sin marcar como de confianza' con la línea trust_proxies para copiar" />
 
 ## El puerto {#the-port}
 

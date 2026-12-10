@@ -36,7 +36,7 @@ genormaliseerde URL-pad, of op script voor sites die `.php`-bestanden direct uit
 3. Laad een willekeurige pagina van de site. Statische bestanden (CSS, JS, afbeeldingen) worden overgeslagen en
    apart geteld; de eerste PHP-request verschijnt binnen een paar seconden.
 
-<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="De pagina Insights zonder sites die worden opgenomen: de sitebalk toont alleen + Site toevoegen, en de pagina legt Insights uit met een knop Site toevoegen" />
+<ThemedImage light="/images/insights-empty-light.webp" dark="/images/insights-empty-dark.webp" alt="De pagina Insights zonder sites die worden opgenomen: de sitebalk toont alleen + Site toevoegen, en de pagina legt Insights uit met een knop Site toevoegen" />
 
 ### Sitetabbladen {#site-tabs}
 
@@ -102,7 +102,7 @@ Het Overzicht vat het geselecteerde bereik samen:
   query's zijn de top 50 op totale tijd, en het bijschrift meldt het als een site er
   meer heeft.
 
-<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="Het Overzicht van Insights voor acme.test over het afgelopen uur, met sitetabbladen voor acme, crm, acme-api, een gepauzeerde invoicing en portal: KPI-tegels voor P50, P95, requests, mislukt en query's per request, de statusregel voor koude requests, de latencygrafiek met een paar overbrugde lege minuten en een amberkleurige stip voor de p95-piek, waar de tijd naartoe gaat, en de lijst met gevonden problemen" />
+<ThemedImage light="/images/insights-overview-light.webp" dark="/images/insights-overview-dark.webp" alt="Het Overzicht van Insights voor acme.test over het afgelopen uur, met sitetabbladen voor acme, crm, acme-api, een gepauzeerde invoicing en portal: KPI-tegels voor P50, P95, requests, mislukt en query's per request, de statusregel voor koude requests, de latencygrafiek met een paar overbrugde lege minuten en een amberkleurige stip voor de p95-piek, waar de tijd naartoe gaat, en de lijst met gevonden problemen" />
 
 De tijd is die van de proxy: hoe lang de browser echt heeft gewacht. Werk dat je app doet
 nadat de response is verstuurd (bijvoorbeeld de terminate-middleware van Laravel), telt
@@ -136,7 +136,7 @@ Kies een request om te zien waar de tijd naartoe ging:
 
 In een smal venster wordt de lijst een tabel en opent de request in een lade.
 
-<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="Het tabblad Requests met GET /orders/1042 geselecteerd: de balk met de tijdsverdeling, een ingeklapt vak met 3 problemen gevonden, en de eventtijdlijn gegroepeerd in de fasen Boot, Middleware en Controller met de 48 herhaalde query's in één rij" />
+<ThemedImage light="/images/insights-requests-light.webp" dark="/images/insights-requests-dark.webp" alt="Het tabblad Requests met GET /orders/1042 geselecteerd: de balk met de tijdsverdeling, een ingeklapt vak met 3 problemen gevonden, en de eventtijdlijn gegroepeerd in de fasen Boot, Middleware en Controller met de 48 herhaalde query's in één rij" />
 
 ## Problemen {#issues}
 
@@ -160,7 +160,7 @@ niet van plan bent op te lossen; het verhuist naar de chip **Genegeerd** en telt
 voor de badge naast **Insights** in de zijbalk, die de open
 problemen van al je opgenomen sites toont.
 
-<ThemedImage light="/images/insights-issues-light.png" dark="/images/insights-issues-dark.png" alt="Het tabblad Problemen met vijf open problemen voor acme.test: twee N+1's, een dubbele query, een trage query en een grote read, elk met de route en de tijdkosten, plus typechips en een chip Genegeerd" />
+<ThemedImage light="/images/insights-issues-light.webp" dark="/images/insights-issues-dark.webp" alt="Het tabblad Problemen met vijf open problemen voor acme.test: twee N+1's, een dubbele query, een trage query en een grote read, elk met de route en de tijdkosten, plus typechips en een chip Genegeerd" />
 
 ## Live feed {#live-feed}
 
@@ -179,7 +179,7 @@ naast je editor en browser kunt houden. Het volgt de site die in Insights is ges
 die in de titelbalk en heeft een knop **Venster bovenop houden**. Het item **Dumps** in de tray
 en `⇧⌘D` (`Ctrl+Shift+D`) openen hetzelfde venster.
 
-<ThemedImage light="/images/insights-live-feed-light.png" dark="/images/insights-live-feed-dark.png" alt="Het losse venster Live feed voor acme met de dumpserver actief op poort 2304: recente requests links en GET /orders/1042 geselecteerd, met de cache-hit, query's, een dump van een Order-model, een job in de queue en een Blade-view" />
+<ThemedImage light="/images/insights-live-feed-light.webp" dark="/images/insights-live-feed-dark.webp" alt="Het losse venster Live feed voor acme met de dumpserver actief op poort 2304: recente requests links en GET /orders/1042 geselecteerd, met de cache-hit, query's, een dump van een Order-model, een job in de queue en een Blade-view" />
 
 De Live feed toont alleen sites die worden opgenomen, omdat dat de enige
 requests zijn die de extensie rapporteert.
@@ -233,7 +233,7 @@ De knop met **schuifregelaars** in de werkbalk opent **Insights-instellingen**:
 - **PHP-extensie:** elke geïnstalleerde PHP-versie met **GEÏNSTALLEERD**, **NIET
   GEÏNSTALLEERD** of **TE OUD: ALLEEN TIMING** voor legacy-versies.
 
-<ThemedImage light="/images/insights-settings-light.png" dark="/images/insights-settings-dark.png" alt="De dialoog Insights-instellingen: de vijf probleemdrempels, de schakelaar Opnemen via de PHP-extensie, de dumpserver op 127.0.0.1:2304 met Poort wijzigen, de schakelaars voor opgenomen signalen met Uitgaand HTTP uit, en de extensiestatus voor PHP 7.4, 8.3, 8.4 en 8.5" />
+<ThemedImage light="/images/insights-settings-light.webp" dark="/images/insights-settings-dark.webp" alt="De dialoog Insights-instellingen: de vijf probleemdrempels, de schakelaar Opnemen via de PHP-extensie, de dumpserver op 127.0.0.1:2304 met Poort wijzigen, de schakelaars voor opgenomen signalen met Uitgaand HTTP uit, en de extensiestatus voor PHP 7.4, 8.3, 8.4 en 8.5" />
 
 ## De PHP-extensie {#the-php-extension}
 

@@ -91,7 +91,7 @@ machine n'en sort.
 Ouvrez **Sites**, sélectionnez le site et faites défiler l'inspecteur jusqu'à
 **Processus**.
 
-<ThemedImage light="/images/site-processes-light.png" dark="/images/site-processes-dark.png" alt="La carte Processus d'acme-shop.test avec le site Actif : migrate (Exécution unique, À la demande, Terminé 0), vite (Démon, À la demande, Actif, prêt sur fichier public/hot), horizon (Démon, À la demande, Actif) et schedule (Démon, Manuel, Arrêté), chacun avec des boutons journal, modifier et supprimer, et Réglages, Tout démarrer et Tout arrêter dans l'en-tête" />
+<ThemedImage light="/images/site-processes-light.webp" dark="/images/site-processes-dark.webp" alt="La carte Processus d'acme-shop.test avec le site Actif : migrate (Exécution unique, À la demande, Terminé 0), vite (Démon, À la demande, Actif, prêt sur fichier public/hot), horizon (Démon, À la demande, Actif) et schedule (Démon, Manuel, Arrêté), chacun avec des boutons journal, modifier et supprimer, et Réglages, Tout démarrer et Tout arrêter dans l'en-tête" />
 
 - **Tout démarrer** et **Tout arrêter** dans l'en-tête démarrent ou arrêtent le
   site entier. Les processus à la demande démarrent et s'arrêtent toujours
@@ -111,7 +111,7 @@ une commande courante, que vous pouvez ensuite modifier : Vite, Horizon, Worker
 de file d'attente, Planificateur, Reverb ou Migrations. Un modèle déjà utilisé
 par le site est grisé.
 
-<ThemedImage light="/images/site-process-add-light.png" dark="/images/site-process-add-dark.png" alt="La boîte de dialogue Ajouter un processus avec le modèle Worker de file d'attente sélectionné : nom « queue », type Démon, commande « php artisan queue:work », répertoire de travail laissé à la racine du site, Démarre réglé sur À la demande, Prêt quand « Toujours actif après quelques secondes », signal d'arrêt SIGTERM et délai d'arrêt de 70 secondes" />
+<ThemedImage light="/images/site-process-add-light.webp" dark="/images/site-process-add-dark.webp" alt="La boîte de dialogue Ajouter un processus avec le modèle Worker de file d'attente sélectionné : nom « queue », type Démon, commande « php artisan queue:work », répertoire de travail laissé à la racine du site, Démarre réglé sur À la demande, Prêt quand « Toujours actif après quelques secondes », signal d'arrêt SIGTERM et délai d'arrêt de 70 secondes" />
 
 | Champ | Signification |
 | --- | --- |
@@ -138,7 +138,7 @@ en cours de route. Un worker inactif quitte immédiatement. Si vous augmentez le
 **Journaux** sur une ligne affiche les 200 dernières lignes de la sortie de ce
 processus. **Actualiser** les recharge.
 
-<ThemedImage light="/images/site-process-logs-light.png" dark="/images/site-process-logs-dark.png" alt="La boîte de dialogue des journaux de vite montrant la bannière de démarrage de Vite, l'URL locale, la ligne APP_URL du plugin Laravel et trois mises à jour de rechargement à chaud des modules" />
+<ThemedImage light="/images/site-process-logs-light.webp" dark="/images/site-process-logs-dark.webp" alt="La boîte de dialogue des journaux de vite montrant la bannière de démarrage de Vite, l'URL locale, la ligne APP_URL du plugin Laravel et trois mises à jour de rechargement à chaud des modules" />
 
 Les journaux se trouvent dans le répertoire d'état de Yerd, sous
 `site-processes/<site>/<name>.log`. Quand un journal atteint la taille de
@@ -150,7 +150,7 @@ le précédent, et un nouveau journal commence.
 **Réglages** dans l'en-tête de la carte regroupe les deux valeurs qu'un site
 peut remplacer :
 
-<ThemedImage light="/images/site-process-settings-light.png" dark="/images/site-process-settings-dark.png" alt="La boîte de dialogue Réglages des processus : « Arrêter après inactivité (minutes) » affichant 15 (par défaut), et « Réveil par partages et LAN » réglé sur Par défaut (activé)" />
+<ThemedImage light="/images/site-process-settings-light.webp" dark="/images/site-process-settings-dark.webp" alt="La boîte de dialogue Réglages des processus : « Arrêter après inactivité (minutes) » affichant 15 (par défaut), et « Réveil par partages et LAN » réglé sur Par défaut (activé)" />
 
 - **Arrêter après inactivité** est le délai d'inactivité du site, en minutes.
   Laissez-le vide pour suivre la valeur globale par défaut.
@@ -165,7 +165,7 @@ peut remplacer :
 chaque site utilise, sauf s'il les remplace. Chaque champ affiche sa valeur
 intégrée tant que vous ne la modifiez pas.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="La carte Processus des sites dans les Réglages, avec chaque champ à sa valeur par défaut : délai d'inactivité 15 minutes, attente de requête 30 s, pause après échec 10 s, délai d'exécution 600 s, contrôle de vie 3 s, délai d'arrêt 10 s, rotation des journaux 10 Mo, et Réveil par partages et LAN activé" />
+<ThemedImage light="/images/site-process-defaults-light.webp" dark="/images/site-process-defaults-dark.webp" alt="La carte Processus des sites dans les Réglages, avec chaque champ à sa valeur par défaut : délai d'inactivité 15 minutes, attente de requête 30 s, pause après échec 10 s, délai d'exécution 600 s, contrôle de vie 3 s, délai d'arrêt 10 s, rotation des journaux 10 Mo, et Réveil par partages et LAN activé" />
 
 | Réglage | Par défaut | Signification |
 | --- | --- | --- |

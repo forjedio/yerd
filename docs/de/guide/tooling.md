@@ -44,7 +44,7 @@ sauber.
 Öffne die Seite **Werkzeuge** in der Seitenleiste. Sie listet die Entwicklerwerkzeuge, die Yerd verwaltet, in zwei
 Gruppen:
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="Die Werkzeuge-Seite: Composer (mit einem Update auf 2.9.1), der Laravel-Installer, WP-CLI, cloudflared, ngrok und zrok installiert, dazu Bun (extern gefunden in /opt/homebrew/bin) und pnpm verfügbar" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="Die Werkzeuge-Seite: Composer (mit einem Update auf 2.9.1), der Laravel-Installer, WP-CLI, cloudflared, ngrok und zrok installiert, dazu Bun (extern gefunden in /opt/homebrew/bin) und pnpm verfügbar" />
 
 - **Installiert** listet jedes installierte Werkzeug (**Composer**, **Bun**, **pnpm**, den
   **Laravel-Installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**) mit seiner Version und den Befehlen, die es
@@ -77,7 +77,7 @@ Gruppen:
   Fehler mit **Protokoll anzeigen** und **Erneut versuchen**. Das Protokoll zu
   schließen stoppt die Installation nicht.
 
-  <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="Der Protokolldialog Composer wird aktualisiert, der die Schritte Download, Prüfsumme und Installation streamt, mit dem Hinweis Läuft weiter, wenn du das schließt" />
+  <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="Der Protokolldialog Composer wird aktualisiert, der die Schritte Download, Prüfsumme und Installation streamt, mit dem Hinweis Läuft weiter, wenn du das schließt" />
 
 - Jedes Werkzeug außer der Laravel CLI landet neben PHP in deinem `PATH` und
   wird vollständig von Yerd verwaltet, kommt sich also nicht mit einer

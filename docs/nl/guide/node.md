@@ -11,7 +11,7 @@ opgeslagen voorkeur per site.
 
 Open de pagina **Node** vanuit de zijbalk:
 
-<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="De pagina Node: Node 24.11.1 (de standaard, LTS Krypton, gebruikt door 7 sites) en Node 22.21.0 (LTS Jod, 2 sites), de kaart Hoe een site zijn Node kiest, en Sites die de standaard niet gebruiken met api.test en crm.test op Node 22 en legacy-app.test waarvoor Node 18 ontbreekt" />
+<ThemedImage light="/images/node-versions-light.webp" dark="/images/node-versions-dark.webp" alt="De pagina Node: Node 24.11.1 (de standaard, LTS Krypton, gebruikt door 7 sites) en Node 22.21.0 (LTS Jod, 2 sites), de kaart Hoe een site zijn Node kiest, en Sites die de standaard niet gebruiken met api.test en crm.test op Node 22 en legacy-app.test waarvoor Node 18 ontbreekt" />
 
 - **Vernieuwen** en **Installeren** staan in de werkbalk van de pagina. Een
   banner meldt dat kale `node`, `npm` en `npx` altijd de globale standaard
@@ -43,7 +43,7 @@ Open de pagina **Node** vanuit de zijbalk:
   worden niet aangeboden. Kan het releaseschema niet worden opgehaald, dan laadt
   de lijst toch, zonder EOL-badges.
 
-<ThemedImage light="/images/node-install-light.png" dark="/images/node-install-dark.png" alt="De dialoog Node-versie installeren, met de schakelaars voor exacte versie en end-of-life en Node 26 (LTS Lithium) vooraf geselecteerd" />
+<ThemedImage light="/images/node-install-light.webp" dark="/images/node-install-dark.webp" alt="De dialoog Node-versie installeren, met de schakelaars voor exacte versie en end-of-life en Node 26 (LTS Lithium) vooraf geselecteerd" />
 
 - Installaties draaien op de achtergrond met een live log; **Verbergen** sluit
   het terwijl de installatie doorgaat, en de activiteitenindicator blijft hem
@@ -83,14 +83,14 @@ projectbestand of de opgeslagen voorkeur een versie die niet is geïnstalleerd,
 dan toont de rij de fout met een knop **Node X installeren** die hem ter plekke
 installeert (met live voortgang), en een link naar de pagina Node.
 
-<ThemedImage light="/images/node-site-selectversion-light.png" dark="/images/node-site-selectversion-dark.png" alt="De inspector van api.test: Node-versie 24 opgeslagen als voorkeur, met een waarschuwing dat de .nvmrc van het project (22) voorrang krijgt" />
+<ThemedImage light="/images/node-site-selectversion-light.webp" dark="/images/node-site-selectversion-dark.webp" alt="De inspector van api.test: Node-versie 24 opgeslagen als voorkeur, met een waarschuwing dat de .nvmrc van het project (22) voorrang krijgt" />
 
 Maak je een Laravel-site aan via **Nieuwe site**, dan heeft de stap Opties een
 keuzelijst **Node-versie** zodra er twee of meer releases zijn geïnstalleerd:
 de build gebruikt die release en hij wordt opgeslagen als voorkeur van de
 nieuwe site.
 
-<ThemedImage light="/images/node-newsite-version-light.png" dark="/images/node-newsite-version-dark.png" alt="De stap Opties van een nieuwe Laravel-site met Node 22.21.0 gekozen als Node-versie" />
+<ThemedImage light="/images/node-newsite-version-light.webp" dark="/images/node-newsite-version-dark.webp" alt="De stap Opties van een nieuwe Laravel-site met Node 22.21.0 gekozen als Node-versie" />
 
 ## Vanaf de opdrachtregel {#from-the-command-line}
 

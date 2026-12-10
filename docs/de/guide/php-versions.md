@@ -6,26 +6,26 @@ Yerd betreibt **beliebig viele PHP-Versionen parallel** und lässt dich für jed
 
 Am schnellsten verwaltest du PHP auf der Seite **PHP** der [Desktop-App](./desktop-app#php). Sie zeigt live jede installierte Version samt den Bedienelementen, um sie zu ändern, ganz ohne Befehle, die du dir merken musst.
 
-<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="Die Seite PHP: Gemeinsame Standards sowie PHP 8.4, 8.3 und 7.4 in der Liste, ein Update-Banner für 8.3 und der Inspektor von PHP 8.4 mit Einstellungsraster, zusätzlichen Erweiterungen, ini-Direktiven und Xdebug-Schalter" />
+<ThemedImage light="/images/php-light.webp" dark="/images/php-dark.webp" alt="Die Seite PHP: Gemeinsame Standards sowie PHP 8.4, 8.3 und 7.4 in der Liste, ein Update-Banner für 8.3 und der Inspektor von PHP 8.4 mit Einstellungsraster, zusätzlichen Erweiterungen, ini-Direktiven und Xdebug-Schalter" />
 
 - Die Liste beginnt mit der Zeile **Gemeinsame Standards**, danach folgen deine installierten Versionen, die neueste zuerst. Jede Version zeigt einen Chip **Standard** oder **Legacy**, ihren Patch und den Live-Zustand ihres FPM-Pools (läuft, im Leerlauf oder fehlgeschlagen), **Xdebug an**, wenn ihr Pool [Xdebug](./xdebug) lädt, und entweder einen Update-Chip (z. B. `↑ 8.4.15`) oder einen blassen Hinweis **angepasst**, wenn sie eine eigene Konfiguration hat. **Weitere Version installieren** steht am Ende. In einem schmaleren Fenster wird die Liste zur Tabelle (Spalten für Patch, FPM, Speicher (RSS), Xdebug und Update), und ein Klick auf eine Zeile öffnet ihre Details in einer Schublade.
 
-  <ThemedImage light="/images/php-compact-light.png" dark="/images/php-compact-dark.png" alt="Die Seite PHP in einem schmaleren Fenster: eine Tabelle mit Spalten für Patch, FPM, Speicher, Xdebug und Update für jede Version" />
+  <ThemedImage light="/images/php-compact-light.webp" dark="/images/php-compact-dark.webp" alt="Die Seite PHP in einem schmaleren Fenster: eine Tabelle mit Spalten für Patch, FPM, Speicher, Xdebug und Update für jede Version" />
 
 - **Nach Updates suchen** prüft erneut auf Patch-Updates. Stehen welche an, bietet ein Banner unter der Liste **Aktualisieren** (eine Version) oder **Alle aktualisieren** an – [Updates werden nur gemeldet](#updates-are-notify-only).
 - **PHP installieren** öffnet eine Liste installierbarer Versionen: zuerst die unterstützten, dann die [Legacy-Minor-Versionen](#legacy-php-versions) (7.4 / 8.0 / 8.1), wobei installierte Versionen markiert sind. Wählst du eine Legacy-Version, erscheinen eine Warnung zum fehlenden Support und ein Kontrollkästchen **Verstanden – trotzdem installieren**, das du anhaken musst, bevor **Installieren** aktiv wird. Ein Fortschrittsdialog zeigt den Download; du kannst ihn schließen, und Yerd installiert im Hintergrund weiter (die Seitenleiste zeigt die Installation, und eine Benachrichtigung meldet, wenn sie fertig ist).
 
-  <ThemedImage light="/images/php-install-light.png" dark="/images/php-install-dark.png" alt="Der Dialog PHP installieren: die unterstützten Versionen 8.5 bis 8.2 über den Legacy-Versionen 8.1, 8.0 und 7.4, mit ausgewählter Legacy-Version 8.1, ihrer Warnung zum fehlenden Support und dem Bestätigungs-Kontrollkästchen" />
+  <ThemedImage light="/images/php-install-light.webp" dark="/images/php-install-dark.webp" alt="Der Dialog PHP installieren: die unterstützten Versionen 8.5 bis 8.2 über den Legacy-Versionen 8.1, 8.0 und 7.4, mit ausgewählter Legacy-Version 8.1, ihrer Warnung zum fehlenden Support und dem Bestätigungs-Kontrollkästchen" />
 
 - Wählst du eine Version, erscheint ihr Inspektor: ihr Status, **Pool neu starten** (wenn der Pool läuft oder fehlgeschlagen ist) und ein `···`-Menü mit **Als Standard** (deaktiviert für die Standardversion und für Legacy-Versionen), **Auf … aktualisieren** (falls verfügbar) und **PHP … deinstallieren**.
 - Das Raster **Einstellungen** im Inspektor überschreibt die [gemeinsamen Standards](#tuning-php-settings) für diese Version (leere Felder erben sie; siehe [Konfiguration pro Version](#per-version-configuration)). Geänderte Zeilen erhalten einen blauen Punkt, und **Auf Standards zurücksetzen** leert sie alle. Das Raster enthält außerdem **FPM-Worker** (wie viele PHP-Worker diese Version gleichzeitig ausführen darf) und, wenn der Build FFI enthält, **FFI in Web-Anfragen**. **Speichern** in einer Leiste am unteren Rand des Inspektors übernimmt die geänderten Felder (was zwischenzeitlich über die CLI gesetzt wurde, bleibt erhalten) und startet nur den Pool dieser Version neu.
 
-  <ThemedImage light="/images/php-version-settings-light.png" dark="/images/php-version-settings-dark.png" alt="Der Inspektor von PHP 8.3 mit zwei ungespeicherten Änderungen: Speicherlimit 1G und FPM-Worker 24 mit blauen Punkten markiert, die übrigen Felder zeigen die geerbten gemeinsamen Werte, dazu die fixierte Leiste Speichern" />
+  <ThemedImage light="/images/php-version-settings-light.webp" dark="/images/php-version-settings-dark.webp" alt="Der Inspektor von PHP 8.3 mit zwei ungespeicherten Änderungen: Speicherlimit 1G und FPM-Worker 24 mit blauen Punkten markiert, die übrigen Felder zeigen die geerbten gemeinsamen Werte, dazu die fixierte Leiste Speichern" />
 
 - Unter dem Raster registriert **Zusätzliche Erweiterungen** [eigene Erweiterungen](#custom-extensions), und **Weitere ini-Direktiven** bearbeitet frei formulierte Direktiven (z. B. `apc.shm_size = 128M`); beides wird direkt beim Hinzufügen, Bearbeiten oder Entfernen übernommen. Der Abschnitt **Xdebug** enthält den Schalter für das [mitgelieferte Xdebug](./xdebug), seine Modi und seinen Start-Trigger.
 - Der Bereich **Gemeinsame Standards** bearbeitet die [globalen ini-Standards](#tuning-php-settings), die für jede Version gelten, dazu den FFI-Schalter und **Alle Pools neu starten**. Lass ein Feld leer, um PHPs eingebauten Standard zu verwenden; **Speichern** (unten fixiert) übernimmt nur die geänderten Felder und startet jeden laufenden Pool neu.
 
-  <ThemedImage light="/images/php-shared-defaults-light.png" dark="/images/php-shared-defaults-dark.png" alt="Der Bereich Gemeinsame Standards: Einstellungen für Speicher, Uploads, Ausführung und Fehler, die für jede Version gelten, der Schalter FFI in Web-Anfragen und Alle Pools neu starten" />
+  <ThemedImage light="/images/php-shared-defaults-light.webp" dark="/images/php-shared-defaults-dark.webp" alt="Der Bereich Gemeinsame Standards: Einstellungen für Speicher, Uploads, Ausführung und Fehler, die für jede Version gelten, der Schalter FFI in Web-Anfragen und Alle Pools neu starten" />
 
 - Ungespeicherte Änderungen werden in der Liste markiert und bleiben beim Wechsel zwischen Versionen erhalten; schließt du die Schublade mit ungespeicherten Änderungen, fragt Yerd vorher nach.
 
@@ -281,7 +281,7 @@ yerd php ext remove 8.5 scrypt
 
 In der Desktop-App macht **Erweiterung hinzufügen** im Inspektor einer Version dasselbe: Wähle die `.so`, gib ihr optional einen Namen und schalte für Zend-Erweiterungen **Als Zend-Erweiterung laden** ein.
 
-<ThemedImage light="/images/php-add-extension-light.png" dark="/images/php-add-extension-dark.png" alt="Der Dialog zum Hinzufügen einer Erweiterung zu PHP 8.4, mit gewähltem swoole.so-Pfad, dem Namen swoole und ausgeschaltetem Zend-Erweiterungs-Schalter" />
+<ThemedImage light="/images/php-add-extension-light.webp" dark="/images/php-add-extension-dark.webp" alt="Der Dialog zum Hinzufügen einer Erweiterung zu PHP 8.4, mit gewähltem swoole.so-Pfad, dem Namen swoole und ausgeschaltetem Zend-Erweiterungs-Schalter" />
 
 - **Erweiterungen gehören zu einer PHP-Version.** Eine native `.so` wird gegen eine
   PHP-*Minor*-Version kompiliert, daher registrierst du sie unter der Version, für die sie gebaut wurde (oben `8.5`);

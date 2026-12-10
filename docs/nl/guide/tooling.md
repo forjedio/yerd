@@ -43,7 +43,7 @@ je systeem, en verwijdert ze netjes bij het verwijderen van Yerd.
 Open de pagina **Tools** vanuit de zijbalk. Die
 toont de ontwikkeltools die Yerd beheert in twee groepen:
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="De pagina Tools: Composer (met een update naar 2.9.1), de Laravel-installer, WP-CLI, cloudflared, ngrok en zrok geïnstalleerd, en Bun (extern gevonden in /opt/homebrew/bin) en pnpm beschikbaar" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De pagina Tools: Composer (met een update naar 2.9.1), de Laravel-installer, WP-CLI, cloudflared, ngrok en zrok geïnstalleerd, en Bun (extern gevonden in /opt/homebrew/bin) en pnpm beschikbaar" />
 
 - **Geïnstalleerd** toont elke geïnstalleerde tool (**Composer**, **Bun**, **pnpm**, de
   **Laravel-installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**) met de versie en de commando's die de tool
@@ -72,7 +72,7 @@ toont de ontwikkeltools die Yerd beheert in twee groepen:
   de installatie, dan toont de kaart de fout met **Log tonen** en **Opnieuw
   proberen**. Het log sluiten stopt de installatie niet.
 
-  <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="De logdialoog Composer bijwerken, die de stappen voor downloaden, checksum en installeren live toont, met Gaat door als je dit sluit" />
+  <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="De logdialoog Composer bijwerken, die de stappen voor downloaden, checksum en installeren live toont, met Gaat door als je dit sluit" />
 
 - Elke tool behalve de Laravel CLI wordt naast PHP op je `PATH` gezet en volledig
   door Yerd beheerd, dus hij botst niet met een systeeminstallatie. De Laravel

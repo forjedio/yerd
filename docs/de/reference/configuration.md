@@ -42,6 +42,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `lan_enabled` | Boolean            | `.test`-Sites für andere Geräte im LAN freigeben ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | Integer (u16)   | Port für den Bootstrap-Endpunkt entfernter LAN-Geräte.             | `7073`         |
 | `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen (`"en"` beim Update) |
+| `db_snapshot_keep` | Ganzzahl (u32) | Wie viele unbenannte Datenbank-Snapshots pro Datenbank behalten werden ([`yerd db snapshot keep`](cli/db)). Muss 1 oder größer sein. | `10` |
 | `ports`     | Tabelle              | HTTP-/HTTPS-Ports zum Lauschen.                                   | `80` / `443`   |
 | `php`       | Tabelle              | PHP-Standards, globale ini-Einstellungen, Überschreibungen pro Version und Pool-Einstellungen. | siehe unten |
 | `parked`    | Tabelle              | Pfade geparkter Verzeichnisse.                                    | leer           |
@@ -113,6 +114,10 @@ Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray 
 Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles andere Englisch. Bestehende Nutzer, die von einem Release ohne Sprachen aktualisieren, bleiben auf Englisch: Eine aktualisierte Installation wird als `"en"` gelesen. Der Wert wird bei der nächsten Konfigurationsänderung in `yerd.toml` gespeichert (oder beim Start, falls die alte Installation nie eine geschrieben hat), und du kannst ihn mit `yerd language` oder in den Einstellungen ändern. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
 
 Übersetzter Text dient nur der Anzeige. Maschinenlesbare Ausgaben (`--json`, Fehler-`code`s, MCP-Werkzeugnamen) und Protokollzeilen bleiben Englisch, ebenso Meldungen anderer Werkzeuge, die Yerd ausführt.
+
+### `db_snapshot_keep` {#db-snapshot-keep}
+
+Wie viele unbenannte [Datenbank-Snapshots](cli/db) pro Datenbank behalten werden. Nach jedem erfolgreichen `yerd db snapshot create` werden die ältesten unbenannten Snapshots dieser Datenbank über dieser Anzahl gelöscht; Snapshots mit Namen werden nie entfernt. Ein Wert gilt für alle Datenbanken. Du setzt ihn mit `yerd db snapshot keep <count>` oder in der Desktop-App auf der Karte **Datenbanken**. Der Schlüssel fehlt, bis er gesetzt wird, und steht dann für `10`; `0` wird abgelehnt.
 
 ### `[ports]` {#ports}
 
@@ -991,6 +996,7 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v36 → v37`** ist eine reine Versionserhöhung: v37 hat die optionale Tabelle `[laravel_rust]` (Ports von Laravel-Rust-Sites) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v37 → v38`** ist eine reine Versionserhöhung: v38 hat die optionale Tabelle `[laravel_go]` (Ports von Laravel-Go-Sites) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v38 → v39`** fügt `language = "en"` hinzu, wenn der Schlüssel fehlt: v39 hat den optionalen Skalar `language` auf oberster Ebene **hinzugefügt**, den eine neue Installation beim ersten Start des Daemons aus der Locale des OS übernimmt, während eine aktualisierte Installation auf Englisch bleibt.
+- **`v39 → v40`** ist ein reiner Versionssprung: v40 hat den optionalen Skalar `db_snapshot_keep` auf oberster Ebene **hinzugefügt** (die Anzahl unbenannter Datenbank-Snapshots, die behalten werden), der ohne Wert 10 bedeutet.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.
 
