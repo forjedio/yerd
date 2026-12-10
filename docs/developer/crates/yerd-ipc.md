@@ -158,7 +158,7 @@ The variants, grouped by area:
 | Insights | `InsightsStatus`, `SetInsightsEnabled`, `SetInsightsThresholds`, `InsightsOverview`, `ListInsightsRequests`, `GetInsightsRequest`, `DismissInsightsIssue`, `ClearInsights` (wire shapes in [IPC Protocol](../ipc-protocol)) |
 | Mail | `ListMails`, `GetMail`, `ClearMails`, `DeleteMails`, `MarkMailsRead`, `SetMailPort`, `SetMailEnabled` |
 | Tools | `ListTools`, `InstallTool`, `UninstallTool`, `InstallToolStreamed` |
-| Site creation / jobs | `CreateSite`, `JobStatus`, `JobCancel` |
+| Site creation / jobs | `CreateSite`, `RunTinker`, `JobStatus`, `AgentJobStatus`, `JobCancel` |
 
 A few details that the source pins down and are worth knowing as a contributor:
 

@@ -406,7 +406,7 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
         },
         "status" => Request::Status,
         "diagnose" => Request::Diagnose,
-        "job_status" => Request::JobStatus {
+        "job_status" => Request::AgentJobStatus {
             job_id: req_str(args, "job_id")?,
             cursor: opt_u64(args, "cursor", 0)?,
         },

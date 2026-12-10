@@ -320,6 +320,11 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
                 "which is handled locally, not over IPC".to_owned(),
             ));
         }
+        Command::Tinker { .. } => {
+            return Err(ClientError::Usage(
+                "tinker streams a job, not a single IPC exchange".to_owned(),
+            ));
+        }
         Command::Mcp => {
             return Err(ClientError::Usage(
                 "mcp runs its own protocol loop, not a single IPC exchange".to_owned(),
@@ -7650,6 +7655,10 @@ mod tests {
             Command::Which {
                 tool: crate::cli::WhichTool::Php,
                 site: None,
+            },
+            Command::Tinker {
+                site: None,
+                execute: "1".into(),
             },
             Command::Mcp,
             Command::Init,

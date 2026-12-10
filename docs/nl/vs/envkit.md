@@ -32,7 +32,7 @@ verdict:
     points:
       - Je op Windows werkt. EnvKit draait daar en Yerd nog niet.
       - Je Typesense, Memcached, Apache of FrankenPHP nodig hebt, of phpMyAdmin en pgAdmin met één klik.
-      - Je een Git-paneel en een Tinker-REPL in de app wilt.
+      - Je een Git-paneel in de app wilt.
       - Je overstapt van Laragon, XAMPP of WampServer en een importfunctie wilt.
 
 table:
@@ -95,8 +95,10 @@ table:
           cells: [yes, yes]
         - feature: Xdebug
           cells: [yes, yes]
-        - feature: Git-paneel en Tinker in de app
+        - feature: Git-paneel in de app
           cells: [no, yes]
+        - feature: Tinker in de app
+          cells: [yes, yes]
     - name: Delen en AI
       rows:
         - feature: Openbare deellinks

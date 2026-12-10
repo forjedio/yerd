@@ -219,6 +219,16 @@
     "Success: WordPress downloaded.",
     "Success: Generated 'wp-config.php' file.",
   ];
+  const tinkerLog = [
+    "Illuminate\\Support\\Collection^ {#6431",
+    "  #items: array:3 [",
+    '    "paid" => 18',
+    '    "pending" => 4',
+    '    "refunded" => 1',
+    "  ]",
+    "  #escapeWhenCastingToString: false",
+    "}",
+  ];
   const createLog = shot.createFramework === "laravel" ? laravelCreateLog : shot.createFramework === "wordpress" ? wordpressCreateLog : shot.createFramework === "go" ? goCreateLog : ([
     "Downloading the Laravel CLI 0.5.0",
     "$ laravel new orders --rust",
@@ -751,6 +761,10 @@
         case "get_mail": return { type: "mail", mail: mailDetail(args?.id) };
         case "list_proxies": return { type: "proxies", proxies: gui ? guiProxies : [], rules: gui ? guiProxyRules : [] };
         case "create_site": return { type: "job_started", job_id: "job-create" };
+        case "run_tinker": return { type: "job_started", job_id: "job-tinker" };
+        case "job_status": if (args?.jobId === "job-tinker") {
+          return { type: "job_progress", state: "succeeded", phase: "Done", log: (args?.cursor ?? 0) === 0 ? tinkerLog : [], next_cursor: tinkerLog.length, error: null };
+        }
         case "job_status": if (args?.id === "job-tool" || args?.jobId === "job-tool") {
           return { type: "job_progress", state: "running", phase: "Installing", log: (args?.cursor ?? 0) === 0 ? toolLog : [], next_cursor: toolLog.length, error: null };
         }
@@ -798,5 +812,15 @@
     localStorage.setItem("yerd.insights.site", insightsSite);
     localStorage.setItem("yerd.insights.range", "1h");
     localStorage.setItem("yerd.insights.paused", JSON.stringify(recording ? ["invoicing"] : []));
+    if (shot.tinkerHistory) {
+      localStorage.setItem("yerd.tinker.acme-shop", JSON.stringify([
+        "Order::query()\n    ->where('created_at', '>=', now()->subDay())\n    ->selectRaw('status, count(*) as total')\n    ->groupBy('status')\n    ->pluck('total', 'status')",
+        "User::where('email', 'jamie.rivera@example.com')->first()",
+        "Product::whereNull('sku')->count()",
+        "config('services.stripe.webhook.tolerance')",
+        "Cache::forget('catalog:featured')",
+        "dispatch_sync(new App\\Jobs\\RebuildSearchIndex);",
+      ]));
+    }
   } catch {}
 })();

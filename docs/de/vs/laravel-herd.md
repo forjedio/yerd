@@ -106,7 +106,7 @@ table:
         - feature: Profiler
           cells: [no, 'yes: SPX']
         - feature: Tinker in der App
-          cells: [no, 'partial: Pro']
+          cells: ['yes: Kostenlos', 'partial: Pro']
     - name: Freigabe, KI und Deployments
       rows:
         - feature: Öffentliche Freigabelinks

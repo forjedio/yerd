@@ -1693,6 +1693,13 @@ pub async fn job_cancel(job_id: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::JobCancel { job_id }).await?)
 }
 
+/// Start a Tinker run of `code` in `site`'s application context; replies with
+/// the job to poll via [`job_status`].
+#[tauri::command]
+pub async fn run_tinker(site: String, code: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::RunTinker { site, code }).await?)
+}
+
 // ── host helpers ───────────────────────────────────────────────────────────
 
 fn validated_project_directory(path: String) -> Result<PathBuf, GuiError> {

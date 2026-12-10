@@ -256,6 +256,8 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `ProjectConfigDraft { path }` | `{"type":"project_config_draft","path":"/p/acme"}` (replies `ProjectConfig`; the existing `.yerd.toml`, else a draft from the site at that folder, else defaults) |
 | `ApplyProjectConfig { path, contents: Option }` | `{"type":"apply_project_config","path":"/p/acme"}` or `…,"contents":"php = \"8.4\"\n"}` (`contents` skipped when `None`; replies `JobStarted`; poll `JobStatus`) |
 | `ExportProjectConfig { site }` | `{"type":"export_project_config","site":"acme"}` (writes the site's settings to its `.yerd.toml`; replies `ProjectConfig`) |
+| `RunTinker { site, code }` | `{"type":"run_tinker","site":"app","code":"User::count()"}` (runs the code once through `php artisan tinker` in a Laravel site; the code goes to the child on stdin; replies `JobStarted` for a **private** job; poll `JobStatus`) |
+| `AgentJobStatus { job_id, cursor }` | `{"type":"agent_job_status","job_id":"job-3","cursor":0}` (`JobStatus` for `yerd mcp`: a private job such as a Tinker run answers `NotFound`, exactly like an unknown id) |
 
 Database `name` has operation-specific validation. `CreateDatabase` uses Yerd's
 portable creation allowlist. `DropDatabase`, `BackupDatabase`, `RestoreDatabase`,

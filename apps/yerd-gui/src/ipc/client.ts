@@ -1100,6 +1100,16 @@ export async function jobCancel(jobId: string): Promise<void> {
   ensureOk(await call<Response>("job_cancel", { jobId }));
 }
 
+/**
+ * Run PHP `code` once in a Laravel site's application context (Tinker);
+ * returns the job id to poll with {@link jobStatus}.
+ */
+export async function runTinker(site: string, code: string): Promise<string> {
+  const r = ensureOk(await call<Response>("run_tinker", { site, code }));
+  if (r.type !== "job_started") throw new IpcError("unexpected response to run_tinker");
+  return r.job_id;
+}
+
 /** Installable vs installed versions per service. Fetches the listing on demand. */
 export async function availableServices(): Promise<ServiceAvailability[]> {
   const r = ensureOk(await call<Response>("available_services"));

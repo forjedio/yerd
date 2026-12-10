@@ -40,6 +40,7 @@ pub mod service_client_shim;
 pub mod shim;
 #[cfg(unix)]
 pub mod site_scope;
+pub mod tinker_cmd;
 #[cfg(unix)]
 pub mod tool_shim;
 pub mod transport;
@@ -68,6 +69,9 @@ pub async fn run(cli: Cli) -> ExitCode {
         Command::Daemon { action } => return daemon_cmd::run(*action),
         Command::Mcp => return mcp_cmd::run().await,
         Command::Init => return init_cmd::run(cli.json).await,
+        Command::Tinker { site, execute } => {
+            return tinker_cmd::run(site.as_deref(), execute, cli.json).await
+        }
         Command::LaravelRust {
             action:
                 crate::cli::LaravelRustAction::New {
