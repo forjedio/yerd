@@ -28,8 +28,8 @@ hero:
       link: https://github.com/forjedio/yerd
   platforms: macOS (Apple Silicon) · Debian · Ubuntu · Arch · Fedora
   shot:
-    light: /images/sites-light.png
-    dark: /images/sites-dark.png
+    light: /images/sites-light.webp
+    dark: /images/sites-dark.webp
     alt: Die Seite „Sites“ in der Yerd-Desktop-App, mit den Details einer Site neben der Liste
 
 stats:
@@ -109,15 +109,15 @@ app:
   heading: EIN FENSTER FÜR DIE GANZE TOOLCHAIN.
   sub: Sites, PHP-Versionen, Dienste, E-Mails und Laravel-Telemetrie – die Desktop-App ist ein schlankes Fenster auf denselben Daemon, den auch die CLI steuert.
   primary:
-    light: /images/overview-light.png
-    dark: /images/overview-dark.png
+    light: /images/overview-light.webp
+    dark: /images/overview-dark.webp
     alt: Das Übersicht-Dashboard der Yerd-Desktop-App
   secondary:
-    - light: /images/mail-light.png
-      dark: /images/mail-dark.png
+    - light: /images/mail-light.webp
+      dark: /images/mail-dark.webp
       alt: Die Seite „E-Mails“ in der Yerd-Desktop-App, mit einer geöffneten abgefangenen E-Mail
-    - light: /images/services-light.png
-      dark: /images/services-dark.png
+    - light: /images/services-light.webp
+      dark: /images/services-dark.webp
       alt: Die Seite „Dienste“ in der Yerd-Desktop-App
   captions:
     - ÜBERSICHT · alle Projekte und Dienste auf einen Blick

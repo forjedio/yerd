@@ -40,7 +40,7 @@ baut und startet die App (siehe [Die App ausführen](#running-the-app)).
    eigenen Server betreibt. Wähle den **Speicherort** und ob die Site über
    **HTTPS** ausgeliefert werden soll, dann **Weiter: Optionen**.
 
-   <ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="Der Schritt Projekt im Dialog Neue Site mit ausgewählter Kachel Laravel und Go unter Sprache, dem Projektnamen orders, dem Speicherort ~/Sites und HTTPS an, ohne PHP-Versionsauswahl" />
+   <ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="Der Schritt Projekt im Dialog Neue Site mit ausgewählter Kachel Laravel und Go unter Sprache, dem Projektnamen orders, dem Speicherort ~/Sites und HTTPS an, ohne PHP-Versionsauswahl" />
 
    Fehlt Go oder ist es zu alt, oder ist die installierte Laravel-CLI älter als
    0.5.0, listet ein Schritt **Fehlende Werkzeuge** auf, was Aufmerksamkeit
@@ -52,19 +52,19 @@ baut und startet die App (siehe [Die App ausführen](#running-the-app)).
    wird** zeigt die Befehle, die der Job ausführt. Klicke auf **Site
    erstellen**.
 
-   <ThemedImage light="/images/create-laravel-go-2-light.png" dark="/images/create-laravel-go-2-dark.png" alt="Der Schritt Optionen für eine neue Laravel-Go-Site: die Datenbankauswahl mit SQLite (daneben PostgreSQL und MySQL) und der Streifen Was Yerd tun wird mit laravel new orders --go, go mod tidy und laravel migrate" />
+   <ThemedImage light="/images/create-laravel-go-2-light.webp" dark="/images/create-laravel-go-2-dark.webp" alt="Der Schritt Optionen für eine neue Laravel-Go-Site: die Datenbankauswahl mit SQLite (daneben PostgreSQL und MySQL) und der Streifen Was Yerd tun wird mit laravel new orders --go, go mod tidy und laravel migrate" />
 
 3. Die Fortschrittsansicht hakt jede Phase ab und zeigt unter der laufenden die
    neueste Ausgabe. **Projekt wird erstellt** lädt die Starter-App herunter,
    führt `npm install` aus und kompiliert sie. Du kannst den Dialog schließen:
    Das Erstellen läuft im Hintergrund weiter.
 
-   <ThemedImage light="/images/create-laravel-go-3-light.png" dark="/images/create-laravel-go-3-dark.png" alt="Der Dialog Neue Site beim Erstellen von orders.test nach 25 Sekunden: Vorabprüfung erledigt, Projekt wird erstellt läuft mit der Download-Ausgabe von npm und Go-Modulen im Protokoll darunter, Konfiguration, Migrationen, Registrierung bei Yerd und Bereit stehen noch aus" />
+   <ThemedImage light="/images/create-laravel-go-3-light.webp" dark="/images/create-laravel-go-3-dark.webp" alt="Der Dialog Neue Site beim Erstellen von orders.test nach 25 Sekunden: Vorabprüfung erledigt, Projekt wird erstellt läuft mit der Download-Ausgabe von npm und Go-Modulen im Protokoll darunter, Konfiguration, Migrationen, Registrierung bei Yerd und Bereit stehen noch aus" />
 
 4. Wenn alles fertig ist, zeigt der Dialog die Adresse der Site mit **Im Editor
    öffnen**, **Finder** und **Site öffnen**.
 
-   <ThemedImage light="/images/create-laravel-go-4-light.png" dark="/images/create-laravel-go-4-dark.png" alt="Der fertige Dialog für die neue Laravel-Go-Site: orders.test ist bereit unter https://orders.test, Laravel Go mit SQLite, Dauer 48 s, mit Editor öffnen, Finder und Site öffnen" />
+   <ThemedImage light="/images/create-laravel-go-4-light.webp" dark="/images/create-laravel-go-4-dark.webp" alt="Der fertige Dialog für die neue Laravel-Go-Site: orders.test ist bereit unter https://orders.test, Laravel Go mit SQLite, Dauer 48 s, mit Editor öffnen, Finder und Site öffnen" />
 
 ### Über die CLI {#from-the-cli}
 

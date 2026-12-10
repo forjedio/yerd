@@ -18,9 +18,13 @@ export { data }
 export default defineLoader({
   watch: [
     '../../public/images/fr/*.png',
+    '../../public/images/fr/*.webp',
     '../../public/images/es/*.png',
+    '../../public/images/es/*.webp',
     '../../public/images/nl/*.png',
+    '../../public/images/nl/*.webp',
     '../../public/images/de/*.png',
+    '../../public/images/de/*.webp',
   ],
   load(files: string[]): ImageVariants {
     const names = (locale: string): string[] =>

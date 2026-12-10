@@ -11,7 +11,7 @@ Beide lesen vom Daemon, dem der gesamte Laufzeitzustand gehört. Die CLI ist ein
 
 Die Seite **Diagnose** (unten in der Seitenleiste angeheftet) bildet die Diagnose der CLI als Liste mit einem Detailbereich daneben ab. Die Liste gruppiert jeden Befund unter **Probleme**, **Warnungen** und **Info**; wähle einen aus, um alle Details und einen kopierbaren Befehl zur Behebung zu sehen. **Sichere Korrekturen ausführen** in der Werkzeugleiste wendet die sicheren Ein-Klick-Reparaturen an (einen ausgefallenen PHP-FPM-Pool neu starten), und **Erneut prüfen** führt die Diagnose erneut aus. Auf einem gesunden Rechner zeigt der Bereich **Keine Probleme gefunden**; kann der Daemon keine Diagnose ausführen, zeigt er **Diagnose nicht verfügbar** mit einer Schaltfläche **Erneut prüfen**.
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="Die Seite Diagnose in der Yerd-Desktop-App, eine PHP-Update-Warnung mit ihrem Befehl zur Behebung ausgewählt" />
+<ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="Die Seite Diagnose in der Yerd-Desktop-App, eine PHP-Update-Warnung mit ihrem Befehl zur Behebung ausgewählt" />
 
 Unter den Befunden listet **Systemberechtigungen** den Zustand auf Systemebene, jeweils mit einer Ein-Klick-Aktion hinter einer Abfrage des Betriebssystems (die GUI läuft nie als root):
 
@@ -21,7 +21,7 @@ Unter den Befunden listet **Systemberechtigungen** den Zustand auf Systemebene, 
 
 Wähle eine nicht erteilte Berechtigung aus, und **Beheben** führt die privilegierte Aktion aus; sobald Yerd sie erteilt hat, nimmt **Zurücksetzen** sie nach einer Bestätigung in der App und der Abfrage des Betriebssystems zurück. **Alle beheben** erscheint an der Überschrift Systemberechtigungen, wenn zwei oder mehr behoben werden müssen. Das Zurücksetzen des Resolvers stellt unter macOS deinen vorherigen wieder her; das Zurücksetzen der Ports gibt es nur unter macOS.
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Diagnose mit zwei Problemen und zwei Warnungen, die Berechtigung für die lokale CA ausgewählt mit ihrer Schaltfläche Beheben" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Diagnose mit zwei Problemen und zwei Warnungen, die Berechtigung für die lokale CA ausgewählt mit ihrer Schaltfläche Beheben" />
 
 Den Rest der GUI beschreibt [Funktionen](./desktop-app#doctor).
 
@@ -29,7 +29,7 @@ Den Rest der GUI beschreibt [Funktionen](./desktop-app#doctor).
 
 Kann die App den Daemon nicht starten, zeigt sie ein Diagnose-Panel mit Hinweisen, die aus den eigenen Protokollen des Daemons abgeleitet sind, plus den letzten Zeilen des Selbstreparatur-Protokolls unter macOS (`yerd-gui-repair.log`, siehe [Der Daemon](./daemon#autostart)). Einen Fall erkennt sie gezielt: einen laufenden Daemon, dessen Konfigurationsschema neuer ist, als der Daemon-Build versteht (ein Upgrade, das nicht vollständig gegriffen hat). Das Panel benennt ihn ausdrücklich und schlägt vor, das Anmeldeobjekt des Daemons in den Einstellungen aus- und wieder einzuschalten, um eine Neuregistrierung zu erzwingen, oder übrig gebliebene alte Kopien von `Yerd.app` zu entfernen.
 
-<ThemedImage light="/images/overview-start-failed-light.png" dark="/images/overview-start-failed-dark.png" alt="Die Übersicht nach einem fehlgeschlagenen Daemon-Start: der Hinweis, der Auszug aus dem Startprotokoll und Diagnosedaten kopieren" />
+<ThemedImage light="/images/overview-start-failed-light.webp" dark="/images/overview-start-failed-dark.webp" alt="Die Übersicht nach einem fehlgeschlagenen Daemon-Start: der Hinweis, der Auszug aus dem Startprotokoll und Diagnosedaten kopieren" />
 
 „Diagnosedaten kopieren“ in diesem Panel bündelt das Ende des Daemon-Protokolls, das Ende des Reparaturprotokolls und die erkannten Hinweise, sodass ein Fehlerbericht alles in einem einzigen Einfügen enthält.
 

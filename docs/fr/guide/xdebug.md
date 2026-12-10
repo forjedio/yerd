@@ -24,7 +24,7 @@ s'applique immédiatement : la première fois, Yerd télécharge Xdebug pour cet
 version, vérifie qu'il se charge et redémarre le pool de cette version avec lui.
 La liste affiche ensuite **Xdebug activé** pour la version.
 
-<ThemedImage light="/images/xdebug-settings-light.png" dark="/images/xdebug-settings-dark.png" alt="La page PHP avec PHP 8.4 sélectionné et défilée jusqu'à sa section Xdebug : l'interrupteur activé, les modes Débogage pas à pas et Aides au développement sélectionnés, l'option de démarrage Uniquement avec un déclencheur avec un bouton Appliquer, et l'indication du port de l'IDE ; la liste affiche Xdebug activé pour 8.4" />
+<ThemedImage light="/images/xdebug-settings-light.webp" dark="/images/xdebug-settings-dark.webp" alt="La page PHP avec PHP 8.4 sélectionné et défilée jusqu'à sa section Xdebug : l'interrupteur activé, les modes Débogage pas à pas et Aides au développement sélectionnés, l'option de démarrage Uniquement avec un déclencheur avec un bouton Appliquer, et l'indication du port de l'IDE ; la liste affiche Xdebug activé pour 8.4" />
 
 La même section permet de choisir les [modes](#modes) et de décider si Xdebug
 démarre à **chaque requête** ou seulement **avec un déclencheur**. Ces choix

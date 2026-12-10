@@ -42,6 +42,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `lan_enabled` | boolean            | `.test`-sites zichtbaar maken voor andere apparaten op het LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | integer (u16)   | Poort voor het bootstrap-endpoint van externe apparaten op het LAN. | `7073`         |
 | `language`  | string               | Interfacetaal van de CLI en de desktop-app: `"en"`, `"fr"`, `"es"`, `"nl"` of `"de"` ([`yerd language`](cli/language)). | afgeleid van de OS-locale (`"en"` bij een upgrade) |
+| `db_snapshot_keep` | integer (u32) | Hoeveel naamloze databasesnapshots per database bewaard blijven ([`yerd db snapshot keep`](cli/db)). Moet 1 of hoger zijn. | `10` |
 | `ports`     | table                | HTTP-/HTTPS-luisterpoorten.                                       | `80` / `443`   |
 | `php`       | table                | PHP-standaarden, globale ini-instellingen, overrides per versie en poolinstellingen. | zie hieronder |
 | `parked`    | table                | Paden van geparkeerde mappen.                                     | leeg           |
@@ -113,6 +114,10 @@ De interfacetaal die de `yerd`-CLI, de desktop-app (vensters, tray en menu's) en
 De sleutel ontbreekt tot de eerste start van de daemon, die hem afleidt van de OS-locale: een `fr*`-locale kiest Frans, `es*` Spaans, `nl*` Nederlands, `de*` Duits en al het andere Engels. Bestaande gebruikers die upgraden vanaf een release zonder talen blijven in het Engels: een geüpgradede installatie wordt gelezen als `"en"`, dat bij de volgende configuratiewijziging in `yerd.toml` wordt opgeslagen (of bij de start als de oude installatie er nooit een schreef) en dat je kunt wijzigen met `yerd language` of in Instellingen. Zolang de sleutel niet is gezet, vallen de CLI en de desktop-app zelf terug op de OS-locale.
 
 Vertaalde tekst is alleen voor weergave. Machineleesbare uitvoer (`--json`, fout-`code`s, MCP-toolnamen) en logregels blijven Engels, net als meldingen van andere tools die Yerd draait.
+
+### `db_snapshot_keep` {#db-snapshot-keep}
+
+Hoeveel naamloze [databasesnapshots](cli/db) per database bewaard blijven. Na elke geslaagde `yerd db snapshot create` worden de oudste naamloze snapshots van die database boven dit aantal verwijderd; snapshots met een naam worden nooit opgeruimd. Eén waarde geldt voor elke database. Je stelt hem in met `yerd db snapshot keep <count>` of in de desktop-app op de kaart **Databases**. De sleutel ontbreekt tot hij is gezet, wat `10` betekent; `0` wordt geweigerd.
 
 ### `[ports]` {#ports}
 
@@ -829,6 +834,7 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v36 → v37`** is een kale versieverhoging: v37 heeft de optionele tabel `[laravel_rust]` (poorten van Laravel Rust-sites) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 - **`v37 → v38`** is een kale versieverhoging: v38 heeft de optionele tabel `[laravel_go]` (poorten van Laravel Go-sites) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 - **`v38 → v39`** voegt `language = "en"` toe als de sleutel ontbreekt: v39 heeft de optionele scalaire `language` op het hoogste niveau **toegevoegd**, die een nieuwe installatie bij de eerste start van de daemon afleidt van de OS-locale, terwijl een geüpgradede installatie in het Engels blijft.
+- **`v39 → v40`** is een kale versieverhoging: v40 heeft de optionele scalaire `db_snapshot_keep` op het hoogste niveau **toegevoegd** (het aantal naamloze databasesnapshots dat bewaard blijft), die 10 betekent als hij ontbreekt.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.
 

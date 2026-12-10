@@ -59,7 +59,7 @@ helper under an OS prompt, and once a row is configured a **Revert** button
 reverts it.
 :::
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="The Doctor page's System permissions: the local CA and .test resolver not yet granted, with Fix and Fix all" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="The Doctor page's System permissions: the local CA and .test resolver not yet granted, with Fix and Fix all" />
 
 Reverse any of it with `unelevate`, using the same targets:
 
@@ -146,7 +146,7 @@ The platforms diverge most here.
 
   ::: warning Things that stop the macOS forwarder
   - Run `sudo yerd elevate ports` with `sudo` from your own account, not a root login: the forwarder runs as the user who invoked `sudo`.
-  - If you turn off "Yerd" in System Settings ▸ General ▸ Login Items ▸ Allow in the Background, the jobs may not load.
+  - The forwarder jobs are listed as "Yerd" in System Settings ▸ General ▸ Login Items ▸ Allow in the Background. If you turn that off, the jobs may not load. (Forwarders installed by Yerd 2.1.0 or earlier may show under a developer name until you re-run `sudo yerd elevate ports`.)
   - If you move or delete `Yerd.app`, the jobs point at a missing forwarder: requests to 80/443 hang instead of failing, and `yerd doctor` reports that the redirect is installed but not reaching Yerd. Re-run `sudo yerd elevate ports` from the app's new location.
   :::
 

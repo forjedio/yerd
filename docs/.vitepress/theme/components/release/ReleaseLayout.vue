@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
-import { useData } from 'vitepress'
+import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { useData, useRoute } from 'vitepress'
 import { useThemeStrings } from '../../i18n'
 import ClosingSection from '../home/ClosingSection.vue'
 import SectionHead from '../home/SectionHead.vue'
@@ -21,7 +21,10 @@ import type { Chapter } from './types'
 //
 // Scroll-in reveals are opt-in: `y-reveal-on` lands on <html> only after mount,
 // so the server-rendered page (and anyone without JavaScript) sees everything.
+// Moving between release pages keeps this layout mounted and swaps only the
+// content, so the new page's elements are observed again after each route change.
 const { frontmatter } = useData()
+const route = useRoute()
 const s = useThemeStrings()
 
 const chapters = computed<Chapter[]>(() => frontmatter.value.chapters ?? [])
@@ -37,6 +40,22 @@ const navItems = computed(() => [
 
 let observer: IntersectionObserver | null = null
 
+function observeReveals() {
+  document
+    .querySelectorAll('.y-release .y-reveal:not(.is-in)')
+    .forEach((el) => observer?.observe(el))
+}
+
+watch(
+  () => route.path,
+  async () => {
+    if (!observer) return
+    observer.disconnect()
+    await nextTick()
+    observeReveals()
+  },
+)
+
 onMounted(() => {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   document.documentElement.classList.add('y-reveal-on')
@@ -51,7 +70,7 @@ onMounted(() => {
     },
     { rootMargin: '0px 0px -8% 0px', threshold: 0.08 },
   )
-  document.querySelectorAll('.y-release .y-reveal').forEach((el) => observer?.observe(el))
+  observeReveals()
 })
 
 onUnmounted(() => {

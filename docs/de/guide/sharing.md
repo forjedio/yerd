@@ -98,7 +98,7 @@ Konto, daher ist Cloudflare bereit, sobald `cloudflared` installiert ist.
 Beim Deinstallieren von `cloudflared` bleiben dein Cloudflare-Login und deine
 Tunnel erhalten.
 
-<ThemedImage light="/images/share-setup-light.png" dark="/images/share-setup-dark.png" alt="Der Cloudflare-Bereich im Panel Anbieter: Yerds cloudflared installiert, das Cloudflare-Konto verbunden und der Domain-Tunnel live mit zwei Sites" />
+<ThemedImage light="/images/share-setup-light.webp" dark="/images/share-setup-dark.webp" alt="Der Cloudflare-Bereich im Panel Anbieter: Yerds cloudflared installiert, das Cloudflare-Konto verbunden und der Domain-Tunnel live mit zwei Sites" />
 
 ### ngrok {#ngrok}
 
@@ -119,7 +119,7 @@ Konfiguration von ngrok geschrieben, und Yerd zeigt es immer nur maskiert an
 ngrok prüft das Token erst, wenn eine Freigabe startet, daher zeigt auch ein
 vertipptes Token bis dahin **Bereit** an.
 
-<ThemedImage light="/images/share-providers-ngrok-light.png" dark="/images/share-providers-ngrok-dark.png" alt="Der ngrok-Bereich im Panel Anbieter: Yerds ngrok 3.39.13, ein gespeichertes, maskiert angezeigtes Authtoken und die statische Domain acme-demo.ngrok-free.app" />
+<ThemedImage light="/images/share-providers-ngrok-light.webp" dark="/images/share-providers-ngrok-dark.webp" alt="Der ngrok-Bereich im Panel Anbieter: Yerds ngrok 3.39.13, ein gespeichertes, maskiert angezeigtes Authtoken und die statische Domain acme-demo.ngrok-free.app" />
 
 ```sh
 pbpaste | yerd tunnel ngrok token          # read the token from stdin
@@ -149,7 +149,7 @@ kannst. Verweigert zrok das Deaktivieren (zum Beispiel, weil das Konto-Token
 widerrufen wurde), bleibt die lokale Umgebung erhalten, und der Fehler wird
 angezeigt.
 
-<ThemedImage light="/images/share-providers-zrok-light.png" dark="/images/share-providers-zrok-dark.png" alt="Der zrok-Bereich im Panel Anbieter: Yerds zrok2 2.0.11 mit aktiviertem Rechner und einem Button Deaktivieren" />
+<ThemedImage light="/images/share-providers-zrok-light.webp" dark="/images/share-providers-zrok-dark.webp" alt="Der zrok-Bereich im Panel Anbieter: Yerds zrok2 2.0.11 mit aktiviertem Rechner und einem Button Deaktivieren" />
 
 ```sh
 pbpaste | yerd tunnel zrok enable
@@ -382,7 +382,7 @@ der Eintrag in der Seitenleiste eine Anzahl.
   schmaleren Fenster wird die Liste zur Tabelle (Site, Anbieter, öffentliche URL
   und Status), und die Details einer Freigabe öffnen sich in einer Seitenleiste.
 
-  <ThemedImage light="/images/share-light.png" dark="/images/share-dark.png" alt="Die Seite Teilen mit den Anbieterkarten für Cloudflare, ngrok und zrok, dem Filter Alle / Cloudflare / ngrok / zrok und einem ausgewählten, passwortgeschützten Cloudflare-Quick-Link, dessen Site auch über ngrok geteilt wird" />
+  <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="Die Seite Teilen mit den Anbieterkarten für Cloudflare, ngrok und zrok, dem Filter Alle / Cloudflare / ngrok / zrok und einem ausgewählten, passwortgeschützten Cloudflare-Quick-Link, dessen Site auch über ngrok geteilt wird" />
 
 - Die Auswahl einer Freigabe zeigt ihre Details: das Anbieter-Badge, die
   **Öffentliche URL** mit **Kopieren** und **Öffnen**, eine Leiste **Anbieter** /
@@ -416,7 +416,7 @@ der Eintrag in der Seitenleiste eine Anzahl.
   **Teilen** deaktiviert. Das Teilen legt den DNS-Eintrag an, und der Daemon
   bringt den Tunnel hoch. Das Entfernen der letzten Site baut ihn wieder ab.
 
-  <ThemedImage light="/images/share-new-light.png" dark="/images/share-new-dark.png" alt="Der Dialog Site teilen, der portal über ngrok teilt, mit den Anbieterkarten für Cloudflare, ngrok und zrok und der ausgewählten Option Statische Domain" />
+  <ThemedImage light="/images/share-new-light.webp" dark="/images/share-new-dark.webp" alt="Der Dialog Site teilen, der portal über ngrok teilt, mit den Anbieterkarten für Cloudflare, ngrok und zrok und der ausgewählten Option Statische Domain" />
 
 - **Anbieter** öffnet das Panel [Tunnel-Anbieter](#tunnel-providers). Sein
   Cloudflare-Bereich enthält den Rest: welches `cloudflared` verwendet wird (mit
@@ -430,7 +430,7 @@ der Eintrag in der Seitenleiste eine Anzahl.
   Abkürzung **Öffentlich teilen…**, die direkt zum Teilen dieser Site springt,
   ohne erst die Seite Teilen aufzurufen:
 
-  <ThemedImage light="/images/share-site-light.png" dark="/images/share-site-dark.png" alt="Das Menü ··· im Site-Inspektor auf der Seite Sites, mit hervorgehobenem Öffentlich teilen…" />
+  <ThemedImage light="/images/share-site-light.webp" dark="/images/share-site-dark.webp" alt="Das Menü ··· im Site-Inspektor auf der Seite Sites, mit hervorgehobenem Öffentlich teilen…" />
 
 ## Wie Anfragen deine Site erreichen {#how-requests-reach-your-site}
 

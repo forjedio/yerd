@@ -62,7 +62,7 @@ aus, und sobald eine Zeile eingerichtet ist, nimmt eine Schaltfläche
 **Zurücksetzen** sie wieder zurück.
 :::
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Die Systemberechtigungen auf der Seite Diagnose: lokale CA und .test-Resolver noch nicht eingerichtet, mit Beheben und Alle beheben" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Die Systemberechtigungen auf der Seite Diagnose: lokale CA und .test-Resolver noch nicht eingerichtet, mit Beheben und Alle beheben" />
 
 Mit `unelevate` und denselben Zielen nimmst du alles wieder zurück:
 
@@ -151,7 +151,7 @@ Hier gehen die Plattformen am weitesten auseinander.
 
   ::: warning Was die Weiterleitung unter macOS stoppt
   - Führe `sudo yerd elevate ports` mit `sudo` aus deinem eigenen Konto aus, nicht aus einer root-Anmeldung: Die Weiterleitung läuft als der Benutzer, der `sudo` aufgerufen hat.
-  - Schaltest du „Yerd“ unter Systemeinstellungen ▸ Allgemein ▸ Anmeldeobjekte ▸ Im Hintergrund erlauben aus, werden die Jobs womöglich nicht geladen.
+  - Die Forwarder-Jobs erscheinen unter Systemeinstellungen ▸ Allgemein ▸ Anmeldeobjekte ▸ Im Hintergrund erlauben als „Yerd“. Schaltest du das aus, werden die Jobs womöglich nicht geladen. (Forwarder, die Yerd 2.1.0 oder älter installiert hat, können unter dem Namen eines Entwicklers erscheinen, bis du `sudo yerd elevate ports` erneut ausführst.)
   - Verschiebst oder löschst du `Yerd.app`, zeigen die Jobs auf eine fehlende Weiterleitung: Anfragen an 80/443 hängen, statt zu scheitern, und `yerd doctor` meldet, dass die Umleitung installiert ist, Yerd aber nicht erreicht. Führe `sudo yerd elevate ports` vom neuen Ort der App aus erneut aus.
   :::
 

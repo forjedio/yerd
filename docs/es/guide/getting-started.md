@@ -120,7 +120,7 @@ pasarás de la instalación a servir sitios en un par de minutos.
 
 ### Paso 1: instalar el demonio {#step-1-install-the-daemon}
 
-<ThemedImage light="/images/welcome1-light.png" dark="/images/welcome1-dark.png" alt="Paso 1 del recorrido de bienvenida: instalar e iniciar el demonio de Yerd" />
+<ThemedImage light="/images/welcome1-light.webp" dark="/images/welcome1-dark.webp" alt="Paso 1 del recorrido de bienvenida: instalar e iniciar el demonio de Yerd" />
 
 El recorrido empieza presentando **`yerdd`**, el pequeño servicio en segundo plano
 que hace todo el trabajo real: supervisa PHP-FPM, sirve tus sitios `.test` por
@@ -146,7 +146,7 @@ inicio** que te lleva allí; una vez aprobado, se conecta automáticamente.
 
 ### Paso 2: instalar una versión de PHP {#step-2-install-a-php-version}
 
-<ThemedImage light="/images/welcome2-light.png" dark="/images/welcome2-dark.png" alt="Paso 2 del recorrido de bienvenida: instalar una versión de PHP" />
+<ThemedImage light="/images/welcome2-light.webp" dark="/images/welcome2-dark.webp" alt="Paso 2 del recorrido de bienvenida: instalar una versión de PHP" />
 
 Elige una versión de PHP para instalar: la **más reciente** ya viene seleccionada, y
 la **primera versión que instales se convierte automáticamente en la predeterminada**.
@@ -158,7 +158,7 @@ dos sin barra de progreso). Añade o cambia versiones cuando quieras más tarde 
 
 ### Paso 3: estacionar una carpeta de proyectos {#step-3-park-a-projects-folder}
 
-<ThemedImage light="/images/welcome3-light.png" dark="/images/welcome3-dark.png" alt="Paso 3 del recorrido de bienvenida: estacionar una carpeta de proyectos" />
+<ThemedImage light="/images/welcome3-light.webp" dark="/images/welcome3-dark.webp" alt="Paso 3 del recorrido de bienvenida: estacionar una carpeta de proyectos" />
 
 Indica a Yerd una carpeta de proyectos y cada subcarpeta se servirá automáticamente
 en `<name>.test`. Haz clic en **Elegir una carpeta…**, selecciona tu `~/Sites` (o
@@ -170,7 +170,7 @@ Se puede omitir: estaciona una carpeta cuando estés listo.
 
 ### Paso 4: confianza y acceso al sistema {#step-4-trust-amp-system-access}
 
-<ThemedImage light="/images/welcome4-light.png" dark="/images/welcome4-dark.png" alt="Paso 4 del recorrido de bienvenida: confiar en la CA local, instalar el resolvedor .test y enlazar los puertos privilegiados" />
+<ThemedImage light="/images/welcome4-light.webp" dark="/images/welcome4-dark.webp" alt="Paso 4 del recorrido de bienvenida: confiar en la CA local, instalar el resolvedor .test y enlazar los puertos privilegiados" />
 
 Para tener HTTPS en `.test` y servir en los puertos estándar 80/443, Yerd necesita
 tres privilegios del sistema operativo:
@@ -193,12 +193,12 @@ Consulta [Elevación y privilegios](./elevation) para más detalles.
 
 ### Paso 5: todo listo {#step-5-you-re-all-set}
 
-<ThemedImage light="/images/welcome5-light.png" dark="/images/welcome5-dark.png" alt="Paso 5 del recorrido de bienvenida: configuración completada" />
+<ThemedImage light="/images/welcome5-light.webp" dark="/images/welcome5-dark.webp" alt="Paso 5 del recorrido de bienvenida: configuración completada" />
 
 Eso es todo. Haz clic en **Empezar**; Yerd marca la configuración como completada y
 te lleva al panel **Resumen**.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="La app de escritorio de Yerd, abierta en el panel Resumen" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="La app de escritorio de Yerd, abierta en el panel Resumen" />
 
 El recorrido no volverá a aparecer en esta máquina: la próxima vez la app se abre
 directamente en el panel, o en la pantalla **Iniciar Yerd** si el demonio está

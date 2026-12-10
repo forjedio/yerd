@@ -68,7 +68,7 @@ signale le domaine principal ; `yerd domain list` reste réservé aux sites. Dan
 l'application de bureau, les mêmes commandes se trouvent dans la carte
 **Domaines** de l'inspecteur d'un proxy, sur la page Proxys.
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="La page Proxys : proxys de domaine entier et chemins de sites, avec dans l'inspecteur la route d'un proxy (Transférer vers et son bouton Modifier), l'interrupteur HTTPS et les domaines" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="La page Proxys : proxys de domaine entier et chemins de sites, avec dans l'inspecteur la route d'un proxy (Transférer vers et son bouton Modifier), l'interrupteur HTTPS et les domaines" />
 
 Un domaine ne peut être revendiqué que par un seul site ou proxy. Si deux le
 revendiquent, tous les **sites** passent avant les proxys, et un domaine ajouté
@@ -105,7 +105,7 @@ Dans l'application de bureau, **Nouveau proxy** sur la page Proxys ajoute l'une
 ou l'autre forme : choisissez **Un domaine entier** ou **Un chemin d'un site**,
 puis le nom ou le site et le chemin, et enfin la cible.
 
-<ThemedImage light="/images/proxies-new-light.png" dark="/images/proxies-new-dark.png" alt="La boîte de dialogue Nouveau proxy en mode Un chemin d'un site, transférant invoicing.test/app vers 127.0.0.1:8081" />
+<ThemedImage light="/images/proxies-new-light.webp" dark="/images/proxies-new-dark.webp" alt="La boîte de dialogue Nouveau proxy en mode Un chemin d'un site, transférant invoicing.test/app vers 127.0.0.1:8081" />
 
 Pour changer la cible d'un proxy ou d'un chemin existant, sélectionnez-le et
 utilisez le bouton **Modifier** de sa ligne « Transférer vers » dans
@@ -113,7 +113,7 @@ l'inspecteur. La boîte de dialogue accepte la même adresse `http://` que Nouve
 proxy, et **Enregistrer** reste désactivé tant que l'adresse n'a pas réellement
 changé. Un chemin géré par un service affiche « Géré par » à la place du bouton.
 
-<ThemedImage light="/images/proxies-edit-light.png" dark="/images/proxies-edit-dark.png" alt="La boîte de dialogue Modifier la cible pour account.test, qui fait passer son adresse Transférer vers de 127.0.0.1:48087 à 127.0.0.1:48088" />
+<ThemedImage light="/images/proxies-edit-light.webp" dark="/images/proxies-edit-dark.webp" alt="La boîte de dialogue Modifier la cible pour account.test, qui fait passer son adresse Transférer vers de 127.0.0.1:48087 à 127.0.0.1:48088" />
 
 ## Cibles et en-têtes {#upstreams-and-headers}
 
@@ -161,7 +161,7 @@ en-tête**, **Modifier** et **Supprimer**. Les règles de chemin n'acceptent pas
 d'en-têtes. Consultez [En-têtes de réponse](../reference/cli/headers) pour les
 règles de validation.
 
-<ThemedImage light="/images/proxies-header-dialog-light.png" dark="/images/proxies-header-dialog-dark.png" alt="La boîte de dialogue Ajouter un en-tête de réponse pour le proxy frontend.test, avec le nom Access-Control-Allow-Origin et la valeur https://app.test" />
+<ThemedImage light="/images/proxies-header-dialog-light.webp" dark="/images/proxies-header-dialog-dark.webp" alt="La boîte de dialogue Ajouter un en-tête de réponse pour le proxy frontend.test, avec le nom Access-Control-Allow-Origin et la valeur https://app.test" />
 
 ## Lister la configuration {#listing-what-s-configured}
 

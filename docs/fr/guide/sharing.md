@@ -90,7 +90,7 @@ aucun compte : Cloudflare est donc prêt dès que `cloudflared` est installé.
 
 Désinstaller `cloudflared` conserve votre connexion Cloudflare et vos tunnels.
 
-<ThemedImage light="/images/share-setup-light.png" dark="/images/share-setup-dark.png" alt="Le volet Cloudflare du panneau Fournisseurs : le cloudflared de Yerd installé, le compte Cloudflare connecté et le tunnel du domaine en ligne avec deux sites" />
+<ThemedImage light="/images/share-setup-light.webp" dark="/images/share-setup-dark.webp" alt="Le volet Cloudflare du panneau Fournisseurs : le cloudflared de Yerd installé, le compte Cloudflare connecté et le tunnel du domaine en ligne avec deux sites" />
 
 ### ngrok {#ngrok}
 
@@ -109,7 +109,7 @@ l'affiche jamais qu'en masqué (`2fXk••••••••Qa`). **Remplacer**
 l'efface. ngrok vérifie le jeton au démarrage d'un partage, si bien qu'un jeton mal saisi
 reste affiché **Prêt** jusque-là.
 
-<ThemedImage light="/images/share-providers-ngrok-light.png" dark="/images/share-providers-ngrok-dark.png" alt="Le volet ngrok du panneau Fournisseurs : le ngrok 3.39.13 de Yerd, un authtoken enregistré affiché masqué et le domaine statique acme-demo.ngrok-free.app" />
+<ThemedImage light="/images/share-providers-ngrok-light.webp" dark="/images/share-providers-ngrok-dark.webp" alt="Le volet ngrok du panneau Fournisseurs : le ngrok 3.39.13 de Yerd, un authtoken enregistré affiché masqué et le domaine statique acme-demo.ngrok-free.app" />
 
 ```sh
 pbpaste | yerd tunnel ngrok token          # read the token from stdin
@@ -137,7 +137,7 @@ pour que vous puissiez la réactiver avec n'importe quel jeton de compte. Si zro
 (par exemple parce que le jeton de compte a été révoqué), l'environnement local est
 conservé et l'erreur est affichée.
 
-<ThemedImage light="/images/share-providers-zrok-light.png" dark="/images/share-providers-zrok-dark.png" alt="Le volet zrok du panneau Fournisseurs : le zrok2 2.0.11 de Yerd avec cette machine activée et un bouton Désactiver" />
+<ThemedImage light="/images/share-providers-zrok-light.webp" dark="/images/share-providers-zrok-dark.webp" alt="Le volet zrok du panneau Fournisseurs : le zrok2 2.0.11 de Yerd avec cette machine activée et un bouton Désactiver" />
 
 ```sh
 pbpaste | yerd tunnel zrok enable
@@ -348,7 +348,7 @@ affiche un compteur.
   la liste. Dans une fenêtre plus étroite, la liste devient un tableau (site, fournisseur,
   URL publique et statut) et les détails d'un partage s'ouvrent dans un panneau latéral.
 
-  <ThemedImage light="/images/share-light.png" dark="/images/share-dark.png" alt="La page Partage avec les cartes des fournisseurs Cloudflare, ngrok et zrok, le filtre Tous / Cloudflare / ngrok / zrok, et un lien rapide Cloudflare protégé par mot de passe sélectionné, dont le site est aussi partagé via ngrok" />
+  <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="La page Partage avec les cartes des fournisseurs Cloudflare, ngrok et zrok, le filtre Tous / Cloudflare / ngrok / zrok, et un lien rapide Cloudflare protégé par mot de passe sélectionné, dont le site est aussi partagé via ngrok" />
 
 - Sélectionner un partage affiche ses détails : le badge du fournisseur, l'**URL publique**
   avec **Copier** et **Ouvrir**, une bande **Fournisseur** / **Site local** / **Statut**
@@ -377,7 +377,7 @@ affiche un compteur.
   désactivé. Le partage crée l'enregistrement DNS et le démon met le tunnel en ligne.
   Retirer le dernier site le remet hors ligne.
 
-  <ThemedImage light="/images/share-new-light.png" dark="/images/share-new-dark.png" alt="La boîte de dialogue Partager un site partageant portal via ngrok, avec les cartes des fournisseurs Cloudflare, ngrok et zrok et l'option Domaine statique sélectionnée" />
+  <ThemedImage light="/images/share-new-light.webp" dark="/images/share-new-dark.webp" alt="La boîte de dialogue Partager un site partageant portal via ngrok, avec les cartes des fournisseurs Cloudflare, ngrok et zrok et l'option Domaine statique sélectionnée" />
 
 - **Fournisseurs** ouvre le panneau [Fournisseurs de tunnel](#tunnel-providers). Son
   volet Cloudflare contient le reste : le `cloudflared` utilisé (avec un lien vers
@@ -390,7 +390,7 @@ affiche un compteur.
   publiquement…** qui mène directement au partage de ce site, sans passer
   d'abord par la page Partage :
 
-  <ThemedImage light="/images/share-site-light.png" dark="/images/share-site-dark.png" alt="Le menu ··· de l'inspecteur de site sur la page Sites, avec Partager publiquement… mis en évidence" />
+  <ThemedImage light="/images/share-site-light.webp" dark="/images/share-site-dark.webp" alt="Le menu ··· de l'inspecteur de site sur la page Sites, avec Partager publiquement… mis en évidence" />
 
 ## Comment les requêtes atteignent votre site {#how-requests-reach-your-site}
 

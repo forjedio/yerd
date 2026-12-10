@@ -25,27 +25,27 @@ Cada página se abre con una barra de herramientas: el título de la página, un
 
 ### Resumen {#overview}
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="Panel Resumen" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="Panel Resumen" />
 
-El panel de inicio. En la parte superior, acciones rápidas: **Nuevo sitio** y **Enlazar carpeta** abren la página Sitios con ese diálogo preparado, **Añadir servicio** hace lo mismo en la página Servicios, y a la derecha están **Buscar actualizaciones** y un enlace a **GitHub** (solo iconos en una ventana más estrecha). Las acciones se desactivan mientras el demonio está detenido, salvo GitHub.
+El panel de inicio. En la parte superior, acciones rápidas: **Nuevo sitio** y **Enlazar carpeta** abren la página Sitios con ese diálogo preparado, **Añadir servicio** hace lo mismo en la página Servicios, y a la derecha están **Buscar actualizaciones** y un enlace a **GitHub** (solo iconos en una ventana más estrecha). Cuando una comprobación encuentra una versión nueva, su aviso incluye un botón **Ver actualización** que abre **Ajustes › Acerca de**, donde la aplicas. Las acciones se desactivan mientras el demonio está detenido, salvo GitHub.
 
 Debajo, una franja de estado muestra si Yerd está **sirviendo**, cuántos sitios `.test` sirve, la versión del demonio, el tiempo en marcha, el pid y los servicios en ejecución, y filas de estado para la CA local, el resolvedor `.test`, el puerto DNS y los puertos web (una fila con un problema enlaza a Diagnóstico, o a Ajustes cuando no se pueden enlazar los puertos web o DNS), con botones **Reiniciar** y **Detener** que piden confirmación antes de actuar. A continuación aparece una breve lista de configuración (confiar en la CA, instalar PHP, estacionar una carpeta) hasta que PHP está instalado y hay una carpeta estacionada o un sitio enlazado. Si el demonio responde pero no se puede leer su estado (por ejemplo, tras actualizar solo la app o solo el demonio), la franja muestra el error con **Reintentar** y **Reiniciar el demonio**.
 
-Después, en dos columnas (se apilan en una ventana más estrecha), la tarjeta de sitios a la izquierda y **Servicios** y **Colaboradores** a la derecha. La tarjeta de sitios tiene dos pestañas. **Fijados** muestra tus sitios favoritos, agrupados bajo sus [grupos de sitios](./sites#site-groups) con un recuento de cuántos sitios de cada grupo tienen estrella, y los favoritos sin grupo debajo. **Añadidos recientemente** muestra los últimos sitios que enlazaste, creaste o estacionaste, del más nuevo al más antiguo; los sitios que ya existían antes de actualizar Yerd no aparecen. Cada fila muestra el dominio del sitio (haz clic en él para abrir el sitio en tu navegador) y su ruta (con un botón para copiar), las insignias **Compartido** y **WordPress** cuando corresponde, si es seguro y su versión de PHP, además de una estrella para marcarlo o desmarcarlo como favorito y un lápiz que lo abre en la página Sitios. **Todos los sitios** salta a la página Sitios. La tarjeta Servicios muestra cada servicio con su versión y puerto (una instancia de Reverb por sitio también muestra el dominio de su sitio) y botones **Iniciar**, **Detener** y **Reiniciar**. Colaboradores muestra las personas que contribuyen a Yerd, por commits, y se contrae con su flecha.
+Después, en dos columnas (se apilan en una ventana más estrecha), la tarjeta de sitios a la izquierda y **Servicios** y **Colaboradores** a la derecha. La tarjeta de sitios tiene dos pestañas. **Fijados** muestra tus sitios favoritos, agrupados bajo sus [grupos de sitios](./sites#site-groups) con un recuento de cuántos sitios de cada grupo tienen estrella, y los favoritos sin grupo debajo. **Añadidos recientemente** muestra los últimos sitios que enlazaste, creaste o estacionaste, del más nuevo al más antiguo; los sitios que ya existían antes de actualizar Yerd no aparecen. Cada fila muestra el dominio del sitio (haz clic en él para abrir el sitio en tu navegador) y su ruta (con un botón para copiar), las insignias **Compartido** y **WordPress** cuando corresponde (haz clic en **WordPress** para abrir WP Admin, con la sesión iniciada si el inicio de sesión automático está activado), si es seguro y su versión de PHP (haz clic en ella para cambiar el sitio a otra versión instalada), además de una estrella para marcarlo o desmarcarlo como favorito y un lápiz que lo abre en la página Sitios. **Todos los sitios** salta a la página Sitios. La tarjeta Servicios muestra cada servicio con su versión y puerto (una instancia de Reverb por sitio también muestra el dominio de su sitio) y botones **Iniciar**, **Detener** y **Reiniciar**. Colaboradores muestra las personas que contribuyen a Yerd, por commits, y se contrae con su flecha; Yerd recuerda si la dejaste, igual que **Novedades**, desplegada o contraída.
 
-Abajo del todo, **Novedades** muestra un resumen de una línea de la versión que estás usando. Despliégalo para ver las nuevas funciones y correcciones de esa versión a la izquierda (las listas largas se recortan, y **Notas de la versión completas** abre el resto en GitHub) y las versiones recientes a la derecha; haz clic en una versión para leerla.
+Abajo del todo, **Novedades** muestra un resumen de una línea de la versión que estás usando. Despliégalo para ver las nuevas funciones y correcciones de esa versión a la izquierda (las listas largas se recortan, y **Notas de la versión completas** abre el resto en GitHub) y las versiones recientes a la derecha; haz clic en una versión para leerla, o vuelve a hacer clic en la seleccionada para ocultar sus detalles.
 
-<ThemedImage light="/images/overview-whats-new-light.png" dark="/images/overview-whats-new-dark.png" alt="El Resumen desplazado hacia abajo con Novedades desplegado: nuevas funciones y correcciones a la izquierda, versiones recientes a la derecha" />
+<ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="El Resumen desplazado hacia abajo con Novedades desplegado: nuevas funciones y correcciones a la izquierda, versiones recientes a la derecha" />
 
 Las notas de la versión y los colaboradores llegan a través del demonio (y necesitan conexión a la red la primera vez); mientras el demonio está detenido muestran lo que ya estuviera cargado. Cuando el demonio está detenido, un bloque destacado **Iniciar Yerd** sustituye a la franja de estado, la tarjeta de sitios y Servicios. Mientras el demonio está en marcha, esta página lo consulta cada 5 segundos, así que un cambio hecho desde la CLI u otra ventana aparece sin actualizar a mano.
 
-<ThemedImage light="/images/overview-daemon-down-light.png" dark="/images/overview-daemon-down-dark.png" alt="El Resumen con el demonio detenido: el bloque destacado Iniciar Yerd" />
+<ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="El Resumen con el demonio detenido: el bloque destacado Iniciar Yerd" />
 
-<ThemedImage light="/images/overview-restart-light.png" dark="/images/overview-restart-dark.png" alt="La confirmación ¿Reiniciar el demonio? en el Resumen" />
+<ThemedImage light="/images/overview-restart-light.webp" dark="/images/overview-restart-dark.webp" alt="La confirmación ¿Reiniciar el demonio? en el Resumen" />
 
 ### Ajustes {#settings}
 
-<ThemedImage light="/images/settings-light.png" dark="/images/settings-dark.png" alt="Página Ajustes" />
+<ThemedImage light="/images/settings-light.webp" dark="/images/settings-dark.webp" alt="Página Ajustes" />
 
 Ajustes de la app y del demonio, en grupos a lo largo de una única columna desplazable. En una ventana ancha, la información de Acerca de queda en una columna a la derecha; en una más estrecha se convierte en una tarjeta en la parte superior. La página sigue siendo utilizable con el demonio detenido: los grupos Puertos de la aplicación y Red se ocultan hasta que vuelve. Iniciar, detener y reiniciar el demonio se hace en la página Resumen y en el menú de la bandeja.
 
@@ -59,15 +59,15 @@ Los avisos aparecen arriba de la columna: en macOS, un recordatorio para aprobar
 - **Procesos de sitios** (con el demonio en marcha). Los valores predeterminados globales de los [procesos del sitio](./site-processes#global-defaults): tiempo de inactividad, retención de peticiones, espera tras fallo, tiempo máximo de ejecución, comprobación de actividad, margen de parada, tamaño de rotación de registros y si los enlaces compartidos y las peticiones de LAN pueden iniciar procesos. Cada uno muestra su valor integrado hasta que se cambia y tiene su propio botón para restablecerlo.
 - **Acerca de.** Las versiones de la app, del demonio y del protocolo IPC negociado. **Actualizaciones** muestra si estás al día y cuándo comprobó Yerd por última vez (pasa el ratón por el estado para ver la versión actual, la última estable y la última edge), un selector de canal de versiones Stable / Edge y **Comprobar**; cuando hay una actualización disponible, **Actualizar** ocupa su lugar y la descarga, verifica e instala, reiniciando la app. **Enlaces** abre yerd.app, el repositorio de GitHub, la licencia MIT y mdbin.app (la herramienta de Forjed para compartir Markdown). **Solución de problemas**: **Registros** abre un diálogo que sigue el registro de sesión de la propia interfaz gráfica (`yerd-gui.log`) junto al registro del demonio, alternable entre los dos, con botones para actualizar y copiar; **Datos de diagnóstico** recopila una instantánea en texto, para compartir, del estado de la app y el demonio, con su propio botón para copiar; útil al informar de un problema.
 
-<ThemedImage light="/images/settings-network-light.png" dark="/images/settings-network-dark.png" alt="Ajustes desplazado hasta Puertos de la aplicación, Integraciones y seguridad y el grupo de proxy de Red" />
+<ThemedImage light="/images/settings-network-light.webp" dark="/images/settings-network-dark.webp" alt="Ajustes desplazado hasta Puertos de la aplicación, Integraciones y seguridad y el grupo de proxy de Red" />
 
-<ThemedImage light="/images/yerd-logs-light.png" dark="/images/yerd-logs-dark.png" alt="El diálogo Registros, siguiendo el registro de sesión de la interfaz gráfica" />
+<ThemedImage light="/images/yerd-logs-light.webp" dark="/images/yerd-logs-dark.webp" alt="El diálogo Registros, siguiendo el registro de sesión de la interfaz gráfica" />
 
-<ThemedImage light="/images/yerd-diagnostics-light.png" dark="/images/yerd-diagnostics-dark.png" alt="El diálogo Datos de diagnóstico, una instantánea JSON copiable del estado de la app y el demonio" />
+<ThemedImage light="/images/yerd-diagnostics-light.webp" dark="/images/yerd-diagnostics-dark.webp" alt="El diálogo Datos de diagnóstico, una instantánea JSON copiable del estado de la app y el demonio" />
 
 ### PHP {#php}
 
-<ThemedImage light="/images/php-light.png" dark="/images/php-dark.png" alt="La página PHP: la lista de versiones con un banner de actualización junto al inspector de PHP 8.4 (cuadrícula de ajustes, extensiones adicionales, directivas ini y Xdebug)" />
+<ThemedImage light="/images/php-light.webp" dark="/images/php-dark.webp" alt="La página PHP: la lista de versiones con un banner de actualización junto al inspector de PHP 8.4 (cuadrícula de ajustes, extensiones adicionales, directivas ini y Xdebug)" />
 
 Gestiona tus [versiones de PHP](./php-versions) instaladas:
 
@@ -84,7 +84,7 @@ Gestiona tus [versiones de PHP](./php-versions) instaladas:
 
 Gestiona tus [versiones de Node.js](./node) instaladas:
 
-<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="La página Node: Node 24.11.1 (la predeterminada) y Node 22.21.0 con sus nombres en clave LTS y su número de sitios, junto a Cómo elige un sitio su Node y Sitios fuera de la predeterminada" />
+<ThemedImage light="/images/node-versions-light.webp" dark="/images/node-versions-dark.webp" alt="La página Node: Node 24.11.1 (la predeterminada) y Node 22.21.0 con sus nombres en clave LTS y su número de sitios, junto a Cómo elige un sitio su Node y Sitios fuera de la predeterminada" />
 
 - **Actualizar** e **Instalar** están en la barra de herramientas de la página. La tabla Versiones instaladas muestra cada versión con etiquetas (una estrella en la predeterminada global, su nombre en clave LTS, y Current o EOL una vez que Instalar o Actualizar ha cargado el índice de versiones), cuántos sitios la usan y cualquier actualización pendiente. El menú `⋯` de cada fila ofrece Actualizar, Hacer predeterminada y Desinstalar. Las actualizaciones pendientes aparecen como un recuento en el elemento Node de la barra lateral y como un elemento **Actualizar Node** en el menú de la bandeja. Desinstalar se desactiva mientras existan otras versiones si la predeterminada global se quedara sin resolver a nada (por ejemplo, una predeterminada exacta que nombra esa versión); su confirmación muestra las preferencias de sitio que borraría.
 - Junto a la tabla (debajo en ventanas estrechas), **Cómo elige un sitio su Node** muestra el orden de resolución y **Sitios fuera de la predeterminada** muestra los sitios que resuelven a otra versión, con el origen (`.nvmrc`, `.node-version` o guardada) y una etiqueta roja para aquellos cuya versión no está instalada.
@@ -94,17 +94,17 @@ Gestiona tus [versiones de Node.js](./node) instaladas:
 
 ### Sitios {#sites}
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="La página Sitios: sitios en un grupo Client work, una carpeta ~/Sites y Enlazados, junto al inspector de acme-shop.test" />
+<ThemedImage light="/images/sites-light.webp" dark="/images/sites-dark.webp" alt="La página Sitios: sitios en un grupo Client work, una carpeta ~/Sites y Enlazados, junto al inspector de acme-shop.test" />
 
 El centro de operaciones para [gestionar sitios](./sites). Consulta el demonio cada 5 segundos mientras está en marcha, así que los sitios añadidos o cambiados en otro lugar aparecen sin actualizar a mano.
 
 La barra de herramientas tiene **Estacionar carpeta** (un selector de directorios nativo), **Nuevo grupo** y **Nuevo sitio**, que abre un único diálogo de dos pasos, **Proyecto** y después **Opciones**, para Laravel (PHP, Rust o Go), WordPress, Slim, CodeIgniter o CakePHP, o enlaza una **Carpeta existente**. Ejecuta una creación cada vez: cerrar el diálogo o salir de la página la deja en marcha (aparece en el pie de la barra lateral y una notificación anuncia el resultado), y volver a abrir **Nuevo sitio** muestra su progreso. Se rechaza un nombre que ya use un sitio existente. Consulta [Crear un sitio nuevo](./sites#create-a-new-site).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y PHP elegido en Lenguaje, el nombre de proyecto bookings, la ubicación ~/Sites, PHP 8.4 y HTTPS activado" />
+<ThemedImage light="/images/create-laravel-1-light.webp" dark="/images/create-laravel-1-dark.webp" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y PHP elegido en Lenguaje, el nombre de proyecto bookings, la ubicación ~/Sites, PHP 8.4 y HTTPS activado" />
 
 Una franja ámbar bajo la barra de herramientas señala puertos web ocupados o sin redirigir y una CA local sin confianza; su acción abre la página **Diagnóstico**, donde un clic aplica la corrección. Consulta [HTTPS y certificados](./https).
 
-La lista está agrupada: tus [grupos](./sites#site-groups), después cada carpeta estacionada (la cabecera de una carpeta permite mostrarla o desestacionarla) y luego **Enlazados**. Cada fila muestra el dominio `name.test`, su ruta, un recuento `+N alias` cuando responde a dominios adicionales, un candado para HTTPS y su versión de PHP (en ámbar cuando no es la predeterminada). Las **etiquetas de filtro** acotan la lista por HTTPS, enlazados, framework o "no está en la versión de PHP predeterminada", y el campo de filtro busca en nombres, rutas y **cualquier** dominio al que responda un sitio: escribir `admin.` encuentra `codestash.test` cuando su única coincidencia es un `admin.codestash.test` añadido. Con la lista enfocada, ↑/↓ seleccionan, Retorno abre el sitio, ⌘E / Ctrl+E abre tu editor, ⌘T / Ctrl+T una terminal y ⌘C / Ctrl+C copia la URL; en la tabla estrecha, Espacio o → abre el inspector del sitio seleccionado. Estas teclas ignoran un sitio seleccionado que un filtro oculta.
+La lista está agrupada: tus [grupos](./sites#site-groups), después cada carpeta estacionada (la cabecera de una carpeta permite mostrarla o desestacionarla) y luego **Enlazados**. Cada fila muestra el dominio `name.test`, su ruta, un recuento `+N alias` cuando responde a dominios adicionales, un candado para HTTPS y su versión de PHP (en ámbar cuando no es la predeterminada; haz clic en ella para elegir otra versión instalada, con la predeterminada indicada). Las **etiquetas de filtro** acotan la lista por HTTPS, enlazados, framework o "no está en la versión de PHP predeterminada", y el campo de filtro busca en nombres, rutas y **cualquier** dominio al que responda un sitio: escribir `admin.` encuentra `codestash.test` cuando su única coincidencia es un `admin.codestash.test` añadido. Con la lista enfocada, ↑/↓ seleccionan, Retorno abre el sitio, ⌘E / Ctrl+E abre tu editor, ⌘T / Ctrl+T una terminal y ⌘C / Ctrl+C copia la URL; en la tabla estrecha, Espacio o → abre el inspector del sitio seleccionado. Estas teclas ignoran un sitio seleccionado que un filtro oculta.
 
 #### El inspector del sitio {#the-site-inspector}
 
@@ -117,21 +117,21 @@ Los detalles del sitio seleccionado aparecen junto a la lista con el tamaño de 
 - **Procesos.** Los [procesos bajo demanda](./site-processes) del sitio (`npm run dev`, Horizon, un worker de colas) con su estado, además de **Ajustes** (tiempo de inactividad y activación desde enlaces compartidos y LAN), **Iniciar todo** y **Detener todo**. Cada fila tiene **Reiniciar** para un proceso de tipo demonio en marcha, **Iniciar** / **Detener** para procesos siempre activos y manuales, **Registros**, **Editar** y **Quitar**; **Añadir proceso** abre un diálogo con plantillas para comandos habituales.
 - **Desestacionar carpeta…** (que deja de servir todos los sitios de esa carpeta estacionada) o, para un sitio enlazado, **Eliminar sitio…**, en una barra fijada al pie del inspector, cada uno con una confirmación. Tus archivos nunca se borran.
 
-El menú **⋯** contiene el resto: **Copiar URL**; **Compartir públicamente…** (un [Cloudflare Quick Tunnel](#share)); **Cambiar raíz web…** (vacío significa detección automática); **Mover a grupo**, incluido **Nuevo grupo…**; **Reglas de enrutamiento…**, con el interruptor **Enrutar por el controlador frontal** (activado: todo pasa por `index.php`, como quieren Laravel y Symfony; desactivado: los archivos `.php` con nombre se ejecutan directamente) encima de las [reglas de enrutamiento](../reference/cli/routes) por prefijo que crean excepciones a ese comportamiento; **Editor**, el editor usado para este sitio; **WP Admin** o **Insights** (abre la página Insights en ese sitio); y **Desestacionar** o **Eliminar sitio…**.
+El menú **⋯** contiene el resto: **Copiar URL**; **Compartir públicamente…** (un [Cloudflare Quick Tunnel](#share)); **Cambiar raíz web…** (vacío significa detección automática); **Mover a grupo**, incluido **Nuevo grupo…**; **Reglas de enrutamiento…**, con el interruptor **Enrutar por el controlador frontal** (activado: todo pasa por `index.php`, como quieren Laravel y Symfony; desactivado: los archivos `.php` con nombre se ejecutan directamente) encima de las [reglas de enrutamiento](../reference/cli/routes) por prefijo que crean excepciones a ese comportamiento; **Registro de PHP**, un seguimiento en directo del registro de FPM de la versión de PHP del sitio (errores fatales, límites de memoria y tiempos de espera que nunca llegan a Insights; consulta [`yerd php logs`](../reference/cli/php#fpm-log)); **Editor**, el editor usado para este sitio; **WP Admin** o **Insights** (abre la página Insights en ese sitio); y **Desestacionar** o **Eliminar sitio…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="El menú ⋯ del inspector del sitio abierto, con el submenú Mover a grupo mostrando Sin grupo, Client work y Nuevo grupo…" />
+<ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="El menú ⋯ del inspector del sitio abierto, con el submenú Mover a grupo mostrando Sin grupo, Client work y Nuevo grupo…" />
 
 El submenú **Editor** usa por defecto el Editor preferido definido en [Ajustes](#settings), mostrado como `Predeterminado (…)`; elige un editor concreto para sobrescribirlo solo en ese sitio, y la elección se recuerda.
 
 ### Herramientas {#tooling}
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="La página Herramientas: Composer instalado (con actualización disponible), el instalador de Laravel, WP-CLI, cloudflared, ngrok y zrok, con Bun (externo) y pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas: Composer instalado (con actualización disponible), el instalador de Laravel, WP-CLI, cloudflared, ngrok y zrok, con Bun (externo) y pnpm disponibles" />
 
 Instala herramientas de desarrollo autocontenidas (Composer, Bun, pnpm, el instalador de Laravel, WP-CLI, cloudflared (usado por [Compartir](#share)) y los agentes de túnel de ngrok y zrok) en tu PATH junto a PHP, cada una gestionada por Yerd (instalar / actualizar / desinstalar) para que no choquen con las instalaciones del sistema. Node.js no aparece aquí: tiene su propia página [Node](#node). Consulta [Herramientas](./tooling).
 
 ### Proxies {#proxies}
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="Página Proxies" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="Página Proxies" />
 
 Pone una dirección `.test` delante de un servicio que Yerd no ejecuta. La lista tiene dos secciones, que corresponden a las dos formas de [proxy inverso](./proxies), y etiquetas **Todos / Dominios / Rutas** para filtrarlas:
 
@@ -144,15 +144,15 @@ En una ventana estrecha, la lista se convierte en una tabla (reenvía a, dominio
 
 ### Servicios {#services}
 
-<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="Página Servicios" />
+<ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="Página Servicios" />
 
-Los motores que Yerd supervisa (MySQL, PostgreSQL, MariaDB, MongoDB, Redis (Valkey), Meilisearch y una instancia de Reverb por sitio de Laravel), agrupados como Bases de datos, Caché y búsqueda y Por sitio. **Añadir servicio** abre un diálogo de un solo paso (elige un mosaico y después la versión o el sitio, el puerto e Iniciar con Yerd). Al seleccionar un servicio se abre su inspector: **Registros** (un seguimiento en directo con Copiar), Iniciar / Reiniciar / Detener cuando corresponden, y un menú `···` con **Desinstalar** (borrando opcionalmente los datos guardados) o **Eliminar esta instancia**; una franja de datos con la dirección y **Editar puerto**, la versión y **Cambiar** (o el sitio de Reverb y **Abrir**; Cambiar solo lleva los motores SQL a versiones más recientes, una nueva versión principal de PostgreSQL empieza con un clúster vacío y una nueva línea de versiones de MongoDB empieza con un directorio de datos vacío), y el interruptor **Iniciar con Yerd**. Los motores SQL tienen una tarjeta **Bases de datos** (nueva, filtrar, ocultar las copias de prueba de Laravel y, por fila, copia de seguridad / restaurar / usar en Conectar / eliminar, con confirmación en el sitio). Todos los motores tienen una tarjeta **Conectar una app Laravel** con el bloque `.env` y **Copiar para .env**. En una ventana estrecha, la lista se convierte en una tabla y el inspector en un panel lateral. Consulta [Servicios y bases de datos](./services).
+Los motores que Yerd supervisa (MySQL, PostgreSQL, MariaDB, MongoDB, Redis (Valkey), Meilisearch y una instancia de Reverb por sitio de Laravel), agrupados como Bases de datos, Caché y búsqueda y Por sitio. **Añadir servicio** abre un diálogo de un solo paso (elige un mosaico y después la versión o el sitio, el puerto e Iniciar con Yerd). Al seleccionar un servicio se abre su inspector: **Registros** (un seguimiento en directo con Copiar), Iniciar / Reiniciar / Detener cuando corresponden, y un menú `···` con **Desinstalar** (borrando opcionalmente los datos guardados) o **Eliminar esta instancia**; una franja de datos con la dirección y **Editar puerto**, la versión y **Cambiar** (o el sitio de Reverb y **Abrir**; Cambiar solo lleva los motores SQL a versiones más recientes, una nueva versión principal de PostgreSQL empieza con un clúster vacío y una nueva línea de versiones de MongoDB empieza con un directorio de datos vacío), y el interruptor **Iniciar con Yerd**. Los motores SQL tienen una tarjeta **Bases de datos** (nueva, importar, filtrar, ocultar las copias de prueba de Laravel y, por fila, copia de seguridad / restaurar / instantáneas / usar en Conectar / eliminar, con confirmación en el sitio para eliminar y restaurar; las importaciones y las instantáneas muestran su progreso con Cancelar). Todos los motores tienen una tarjeta **Conectar una app Laravel** con el bloque `.env` y **Copiar para .env**. En una ventana estrecha, la lista se convierte en una tabla y el inspector en un panel lateral. Consulta [Servicios y bases de datos](./services).
 
 La tarjeta **Sobrescrituras de configuración** muestra las [sobrescrituras de configuración](./services#service-configuration-overrides) guardadas del motor (directivas libres para su propio archivo de configuración, como `max_allowed_packet` o `maxmemory-policy`) con **Añadir sobrescritura** y un botón para quitar cada entrada. Igual que Editar puerto, una sobrescritura surte efecto en el **siguiente inicio o reinicio**, no de inmediato. La tarjeta solo aparece en los motores que tienen un archivo de configuración que sobrescribir; Meilisearch y Reverb se configuran por argumentos, así que no la tienen.
 
 ### Correo {#mail}
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="La página Correo: correo capturado junto a una confirmación de pedido en HTML" />
+<ThemedImage light="/images/mail-light.webp" dark="/images/mail-dark.webp" alt="La página Correo: correo capturado junto a una confirmación de pedido en HTML" />
 
 El servidor SMTP de **captura de correo** integrado: apunta el mailer de tu app a `127.0.0.1` en el puerto indicado y cada correo saliente se captura para previsualizarlo en lugar de enviarse. La página es una bandeja de entrada: los mensajes junto a un lector con pestañas **Vista previa**, **Texto** y **Encabezados**, imágenes remotas bloqueadas hasta que las **Cargues** (las imágenes de tus sitios `.test` siempre se cargan), adjuntos y **Eliminar** (una tabla y un panel lateral en una ventana estrecha). Un menú **Todas las apps** filtra por la app que envía y el botón de la papelera vacía el buzón. La barra de herramientas muestra si la captura está en marcha; **Configuración** activa o desactiva la captura, enlaza al puerto en Ajustes ▸ Puertos de la aplicación y genera las claves de correo `.env` de Laravel (`MAIL_HOST`, `MAIL_PORT`, …) con nombre y dirección de remitente editables, y el botón para separar abre la misma bandeja en la ventana independiente **Correos**. El correo capturado se marca como leído/no leído: el elemento **Correo** de la barra lateral muestra una pastilla con el número de no leídos (haz clic para abrir la ventana Correos), y abrir un mensaje lo marca como leído. Consulta [Captura de correo](./mail).
 
@@ -169,20 +169,20 @@ Consulta [Insights](./laravel-dumps).
 
 ### Compartir {#share}
 
-<ThemedImage light="/images/share-light.png" dark="/images/share-dark.png" alt="La página Compartir con las tarjetas de proveedor de Cloudflare, ngrok y zrok, el filtro de proveedores y acme-shop compartido a la vez por Cloudflare y ngrok" />
+<ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="La página Compartir con las tarjetas de proveedor de Cloudflare, ngrok y zrok, el filtro de proveedores y acme-shop compartido a la vez por Cloudflare y ngrok" />
 
 Publica un sitio local en internet a través de un proveedor de túneles: Cloudflare Tunnel, ngrok o zrok. Las tarjetas de proveedor de la parte superior muestran si cada proveedor está configurado (**Gestionar** abre el panel Proveedores). Tus enlaces compartidos aparecen debajo con el icono, el proveedor y el tipo de cada una, un punto de estado y su dirección pública, y un filtro **Todos / Cloudflare / ngrok / zrok**; un sitio puede compartirse a través de varios proveedores a la vez. Al seleccionar una se muestra su URL pública (**Copiar**, **Abrir**), su proveedor, el sitio local y el estado (Conectando, En ejecución, Reconectando, Error) con el último error y cualquier aviso de comprobación previa, los otros enlaces compartidos del sitio con **Compartir también con** para los proveedores restantes, y **Dejar de compartir** o **Quitar del dominio**. En una ventana más estrecha, la lista se convierte en una tabla y los detalles se abren en un panel lateral. **Compartir un sitio** elige un sitio y un proveedor (con **Configurar** para uno que aún no esté listo) y, para Cloudflare, un enlace Quick temporal o tu propio dominio, o para ngrok su dominio estático o la URL que ngrok asigna a tu cuenta; **Proveedores** abre el panel Proveedores de túnel: el apartado de Cloudflare muestra qué `cloudflared` se está usando (instálalo o actualízalo desde [Herramientas](#tooling)), conecta tu cuenta de Cloudflare y gestiona el túnel de tu dominio; el apartado de ngrok guarda un authtoken y un dominio estático opcional; el apartado de zrok habilita esta máquina con un token de cuenta de zrok; y **Predeterminado para compartir** elige el proveedor que usan los nuevos enlaces compartidos. Un botón con una llave en cada enlace compartido establece una contraseña opcional. Consulta [Compartir sitios](./sharing).
 
 ### Diagnóstico {#doctor}
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="Página Diagnóstico" />
+<ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="Página Diagnóstico" />
 
 Refleja [`yerd doctor`](./diagnostics):
 
 - **Resultados.** La lista agrupa cada resultado en **Problemas**, **Advertencias** e **Información**, cada uno con un recuento. Se selecciona el primer problema o advertencia; el panel junto a la lista muestra su gravedad, el detalle completo y, cuando lo hay, un comando **Corrígelo tú mismo** con un botón para copiarlo. **Aplicar correcciones seguras** en la barra de herramientas aplica las reparaciones seguras de un clic, y el botón **Volver a comprobar** repite el diagnóstico y actualiza los permisos de abajo. Sin nada que corregir, el panel muestra **No se encontraron problemas**; si el demonio no puede ejecutar el diagnóstico, muestra **Diagnóstico no disponible** con un botón **Volver a comprobar**.
 - **Permisos del sistema.** Debajo de los resultados: CA local de confianza, resolvedor `.test` instalado y Puertos privilegiados 80/443. Selecciona uno para ver su estado y, si no está concedido, un botón **Corregir** que ejecuta la acción privilegiada. Una vez que Yerd *ha* concedido un permiso, **Revertir** lo deshace, tras un diálogo de confirmación en la app y el aviso del sistema operativo. Cuando hay dos o más por corregir, **Corregir todo** en la etiqueta Permisos del sistema los corrige juntos (en macOS con una sola petición de contraseña para el resolvedor y los puertos). Revertir el resolvedor `.test` restaura tu resolvedor anterior en macOS; revertir los puertos privilegiados solo es posible en macOS (`setcap` de Linux no tiene una reversión limpia, así que ahí no se muestra el botón).
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Diagnóstico con el permiso de la CA local seleccionado, mostrando su botón Corregir y Corregir todo" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Diagnóstico con el permiso de la CA local seleccionado, mostrando su botón Corregir y Corregir todo" />
 
 ::: info Las acciones "Corregir" nunca ejecutan la interfaz gráfica como root
 Los botones Corregir ejecutan el asistente auditado `yerd elevate` bajo un aviso del sistema operativo; la interfaz gráfica nunca se ejecuta elevada. En Linux usa `pkexec`; en macOS, un aviso `osascript … with administrator privileges`. Puede que se te pida tu contraseña. Consulta [Elevación y privilegios](./elevation).
@@ -196,9 +196,9 @@ Las páginas están diseñadas para el tamaño de ventana predeterminado. Por de
 
 En la página Sitios, la tabla muestra las columnas **PHP**, **Node**, **Framework** y **TLS** de cada sitio, aún en las mismas secciones, y con una fila seleccionada **Espacio** o **→** abre su panel lateral:
 
-<ThemedImage light="/images/sites-compact-light.png" dark="/images/sites-compact-dark.png" alt="La página Sitios en una ventana más estrecha: etiquetas de filtro sobre una tabla de sitios a todo el ancho con columnas PHP, Node, Framework y TLS" />
+<ThemedImage light="/images/sites-compact-light.webp" dark="/images/sites-compact-dark.webp" alt="La página Sitios en una ventana más estrecha: etiquetas de filtro sobre una tabla de sitios a todo el ancho con columnas PHP, Node, Framework y TLS" />
 
-<ThemedImage light="/images/sites-compact-drawer-light.png" dark="/images/sites-compact-drawer-dark.png" alt="La misma página Sitios estrecha con el inspector de acme-shop.test abierto como panel lateral desde la derecha sobre una tabla atenuada" />
+<ThemedImage light="/images/sites-compact-drawer-light.webp" dark="/images/sites-compact-drawer-dark.webp" alt="La misma página Sitios estrecha con el inspector de acme-shop.test abierto como panel lateral desde la derecha sobre una tabla atenuada" />
 
 Lo mismo se aplica a las otras páginas de listas: **PHP**, **Servicios**, **Proxies**, **Correo**, **Insights** y **Compartir**.
 
@@ -206,11 +206,11 @@ Lo mismo se aplica a las otras páginas de listas: **PHP**, **Servicios**, **Pro
 
 La ventana se puede manejar por completo con el teclado. Los atajos siguen la convención de cada plataforma: donde macOS usa **Cmd** (`⌘`), Linux usa **Ctrl** con la misma letra. Solo necesitas recordar dos: la **paleta de comandos** (`⌘K` / `Ctrl+K`) salta a cualquier página o ejecuta cualquier acción escribiendo, y la superposición de **atajos** (`⌘/` / `Ctrl+/`) muestra en la propia app todo lo que aparece a continuación.
 
-<ThemedImage light="/images/command-search-light.png" dark="/images/command-search-dark.png" alt="La paleta de comandos, mostrando acciones de Ir a página" />
+<ThemedImage light="/images/command-search-light.webp" dark="/images/command-search-dark.webp" alt="La paleta de comandos, mostrando acciones de Ir a página" />
 
 La paleta de comandos también muestra tus sitios al final (agrupados por dominio): **Abrir** un sitio en el navegador o hacerlo **seguro / no seguro** (alternar HTTPS), sin soltar el teclado.
 
-<ThemedImage light="/images/keyboard-shortcuts-light.png" dark="/images/keyboard-shortcuts-dark.png" alt="La superposición de atajos de teclado" />
+<ThemedImage light="/images/keyboard-shortcuts-light.webp" dark="/images/keyboard-shortcuts-dark.webp" alt="La superposición de atajos de teclado" />
 
 | Acción | macOS | Linux | Qué hace |
 |---|---|---|---|

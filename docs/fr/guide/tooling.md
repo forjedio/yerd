@@ -43,7 +43,7 @@ proprement à la désinstallation.
 Ouvrez la page **Outils** depuis la barre latérale. Elle liste les outils de développement gérés par Yerd en deux
 groupes :
 
-<ThemedImage light="/images/tooling-light.png" dark="/images/tooling-dark.png" alt="La page Outils : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel, WP-CLI, cloudflared, ngrok et zrok installés, et Bun (trouvé en externe dans /opt/homebrew/bin) et pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La page Outils : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel, WP-CLI, cloudflared, ngrok et zrok installés, et Bun (trouvé en externe dans /opt/homebrew/bin) et pnpm disponibles" />
 
 - **Installés** liste chaque outil installé (**Composer**, **Bun**, **pnpm**,
   l'**installateur Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**,
@@ -75,7 +75,7 @@ groupes :
   le journal** ; si l'installation échoue, la carte affiche l'erreur avec **Voir
   le journal** et **Réessayer**. Fermer le journal n'arrête pas l'installation.
 
-  <ThemedImage light="/images/tooling-install-log-light.png" dark="/images/tooling-install-log-dark.png" alt="La boîte de dialogue du journal Mise à jour de Composer, qui affiche en continu les étapes de téléchargement, de somme de contrôle et d'installation, avec Continue si vous fermez ceci" />
+  <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="La boîte de dialogue du journal Mise à jour de Composer, qui affiche en continu les étapes de téléchargement, de somme de contrôle et d'installation, avec Continue si vous fermez ceci" />
 
 - Chaque outil, sauf la CLI Laravel, est placé dans votre `PATH` à côté de PHP
   et entièrement géré par Yerd, pour ne pas entrer en conflit avec une

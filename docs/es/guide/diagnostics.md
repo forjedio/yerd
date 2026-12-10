@@ -11,7 +11,7 @@ Ambos leen del demonio, que posee todo el estado en tiempo de ejecución. La CLI
 
 La página **Diagnóstico** (fijada en la parte inferior de la barra lateral) refleja el diagnóstico de la CLI como una lista con un panel de detalles al lado. La lista agrupa cada hallazgo en **Problemas**, **Advertencias** e **Información**; selecciona uno para ver todos sus detalles y un comando de solución que se puede copiar. **Aplicar correcciones seguras** en la barra de herramientas aplica las reparaciones seguras de un clic (reiniciar un pool de PHP-FPM que ha fallado), y **Volver a comprobar** vuelve a ejecutar el diagnóstico. En una máquina sana, el panel muestra **No se encontraron problemas**; si el demonio no puede ejecutar el diagnóstico, muestra **Diagnóstico no disponible** con un botón **Volver a comprobar**.
 
-<ThemedImage light="/images/doctor-light.png" dark="/images/doctor-dark.png" alt="La página Diagnóstico de la app de escritorio de Yerd, con un aviso de actualización de PHP seleccionado y su comando de solución" />
+<ThemedImage light="/images/doctor-light.webp" dark="/images/doctor-dark.webp" alt="La página Diagnóstico de la app de escritorio de Yerd, con un aviso de actualización de PHP seleccionado y su comando de solución" />
 
 Debajo de los hallazgos, **Permisos del sistema** muestra el estado a nivel del sistema operativo, cada uno con una acción de un clic tras un aviso del sistema operativo (la interfaz gráfica nunca se ejecuta como root):
 
@@ -21,7 +21,7 @@ Debajo de los hallazgos, **Permisos del sistema** muestra el estado a nivel del 
 
 Selecciona un permiso que no esté concedido y **Corregir** ejecuta la acción privilegiada; una vez que Yerd lo ha concedido, **Revertir** lo deshace tras una confirmación en la app y el aviso del sistema operativo. **Corregir todo**, junto a la etiqueta Permisos del sistema, aparece cuando hay dos o más por corregir. Revertir el resolvedor restaura el anterior en macOS; revertir los puertos solo está disponible en macOS.
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Diagnóstico con dos problemas y dos advertencias, el permiso de la CA local seleccionado y su botón Corregir" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Diagnóstico con dos problemas y dos advertencias, el permiso de la CA local seleccionado y su botón Corregir" />
 
 Consulta [Funciones](./desktop-app#doctor) para el resto de la interfaz gráfica.
 
@@ -29,7 +29,7 @@ Consulta [Funciones](./desktop-app#doctor) para el resto de la interfaz gráfica
 
 Si la app no consigue iniciar el demonio, muestra un panel de diagnóstico con pistas extraídas de los propios registros del demonio, más las últimas líneas del registro de autorreparación de macOS (`yerd-gui-repair.log`; consulta [El demonio](./daemon#autostart)). Un caso que reconoce: un demonio en marcha cuyo esquema de configuración es más nuevo de lo que entiende la compilación del demonio (una actualización que no se aplicó del todo). El panel lo nombra de forma explícita y sugiere desactivar y volver a activar el elemento de inicio de sesión del demonio en Ajustes para forzar un nuevo registro, o eliminar cualquier copia antigua de `Yerd.app` que quede.
 
-<ThemedImage light="/images/overview-start-failed-light.png" dark="/images/overview-start-failed-dark.png" alt="El Resumen tras un fallo al iniciar el demonio: la pista, el extracto del registro de arranque y Copiar diagnóstico" />
+<ThemedImage light="/images/overview-start-failed-light.webp" dark="/images/overview-start-failed-dark.webp" alt="El Resumen tras un fallo al iniciar el demonio: la pista, el extracto del registro de arranque y Copiar diagnóstico" />
 
 "Copiar diagnóstico" en ese panel reúne el final del registro del demonio, el final del registro de reparación y las pistas detectadas, para que un informe de error lo lleve todo en un solo pegado.
 
