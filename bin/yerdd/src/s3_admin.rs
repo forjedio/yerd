@@ -963,7 +963,11 @@ mod tests {
         ] {
             let (code, msg) = err_parts(r);
             assert_eq!(code, ErrorCode::NotFound);
-            assert!(msg.contains("yerd service install versitygw"), "{msg}");
+            assert!(
+                msg.contains("yerd service install versitygw <version>"),
+                "{msg}"
+            );
+            assert!(msg.contains("yerd service available"), "{msg}");
         }
     }
 

@@ -1911,6 +1911,11 @@ mod tests {
             Err(Response::Error { code, message }) => {
                 assert_eq!(code, ErrorCode::NotFound);
                 assert!(message.contains("redis"));
+                assert!(
+                    message.contains("`yerd service install redis <version>`"),
+                    "{message}"
+                );
+                assert!(message.contains("`yerd service available`"), "{message}");
             }
             other => panic!("expected NotFound error, got {other:?}"),
         }
@@ -2475,7 +2480,9 @@ mod tests {
         let (_, message) = err_parts(start_service("redis", &state).await);
         assert!(message.starts_with("aucune version de "), "{message}");
         assert!(
-            message.ends_with("exécutez d'abord `yerd service install redis`"),
+            message.ends_with(
+                "exécutez `yerd service install redis <version>` (voir `yerd service available`)"
+            ),
             "{message}"
         );
     }
