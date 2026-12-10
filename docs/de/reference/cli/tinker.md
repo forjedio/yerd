@@ -5,6 +5,8 @@ im selben Kontext, den dir `php artisan tinker` gibt, und gibt das Ergebnis aus.
 Die Desktop-App hat denselben Runner: Öffne das `···`-Menü einer Laravel-Site und
 wähle **Tinker**.
 
+<ThemedImage light="/images/site-tinker-light.webp" dark="/images/site-tinker-dark.webp" alt="Der Tinker-Dialog für acme-shop: eine nach Status gruppierte Order-Abfrage im Editor und darunter ihr Ergebnis, eine Collection mit paid 18, pending 4 und refunded 1" />
+
 ```sh
 yerd tinker [SITE] -e <CODE>
 ```
@@ -25,7 +27,7 @@ yerd tinker my-app -e 'config("app.env")'
 yerd tinker -e - < scripts/backfill.php
 ```
 
-## Was ausgegeben wird
+## Was ausgegeben wird {#what-gets-printed}
 
 - Alles, was der Code selbst ausgibt (`echo`, `dump()`, `print_r`).
 - Der Wert des **letzten Ausdrucks**, so wie die Tinker-REPL ihn zeigt, im
@@ -44,7 +46,7 @@ mit der gesammelten Ausgabe in `log`. Der Daemon behält die letzten 5.000 Zeile
 einer Ausführung; gibt sie zwischen zwei Abfragen mehr aus, fehlen die ersten
 Zeilen. Der Exit-Code ist derselbe wie ohne `--json`.
 
-## So wird ausgeführt
+## Wie es ausgeführt wird {#how-it-runs}
 
 Der Daemon führt `php artisan tinker` im Projektverzeichnis der Site aus, mit
 der **PHP-Version der Site** und ihren CLI-Einstellungen. Der Code geht über
@@ -70,3 +72,5 @@ Speicher, sodass du eines unter **Verlauf** erneut ausführen kannst. Snippets
 werden als Klartext gespeichert, füge also keine Geheimnisse ein, die nicht
 aufbewahrt werden sollen. Die CLI
 führt keinen Verlauf; dafür hat deine Shell schon ihren eigenen.
+
+<ThemedImage light="/images/site-tinker-history-light.webp" dark="/images/site-tinker-history-dark.webp" alt="Das geöffnete Verlauf-Menü des Tinker-Dialogs mit den sechs letzten Snippets für acme-shop, das neueste zuerst" />

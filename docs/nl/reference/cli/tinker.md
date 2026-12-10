@@ -5,6 +5,8 @@ Laravel-site, dezelfde context die `php artisan tinker` je geeft, en toont het
 resultaat. De desktopapp heeft dezelfde runner: open het `···`-menu van een
 Laravel-site en kies **Tinker**.
 
+<ThemedImage light="/images/site-tinker-light.webp" dark="/images/site-tinker-dark.webp" alt="Het Tinker-dialoogvenster voor acme-shop: een Order-query gegroepeerd op status in de editor, met daaronder het resultaat, een collectie met paid 18, pending 4 en refunded 1" />
+
 ```sh
 yerd tinker [SITE] -e <CODE>
 ```
@@ -25,7 +27,7 @@ yerd tinker my-app -e 'config("app.env")'
 yerd tinker -e - < scripts/backfill.php
 ```
 
-## Wat er wordt getoond
+## Wat er wordt getoond {#what-gets-printed}
 
 - Alles wat de code zelf afdrukt (`echo`, `dump()`, `print_r`).
 - De waarde van de **laatste expressie**, zoals de Tinker-REPL die toont, in het
@@ -44,7 +46,7 @@ verzamelde uitvoer in `log`. De daemon bewaart de laatste 5.000 regels van een
 uitvoering; komt er tussen twee peilingen meer uit, dan gaan de eerste regels
 verloren. De exitcode is dezelfde als zonder `--json`.
 
-## Hoe het wordt uitgevoerd
+## Hoe het wordt uitgevoerd {#how-it-runs}
 
 De daemon draait `php artisan tinker` in de projectmap van de site, met de
 **PHP-versie van de site** en de CLI-instellingen daarvan. De code gaat via
@@ -70,3 +72,5 @@ zodat je er een opnieuw kunt uitvoeren via **Geschiedenis**. Snippets worden
 als platte tekst opgeslagen, plak er dus geen geheimen in die je niet bewaard
 wilt hebben. De CLI houdt geen
 geschiedenis bij; je shell heeft die al.
+
+<ThemedImage light="/images/site-tinker-history-light.webp" dark="/images/site-tinker-history-dark.webp" alt="Het geopende Geschiedenis-menu van het Tinker-dialoogvenster, met de zes meest recente snippets voor acme-shop, de nieuwste bovenaan" />

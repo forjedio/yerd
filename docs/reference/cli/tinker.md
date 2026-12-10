@@ -5,6 +5,8 @@ the same context `php artisan tinker` gives you, and prints the result. The
 desktop app has the same runner: open a Laravel site's `···` menu and choose
 **Tinker**.
 
+<ThemedImage light="/images/site-tinker-light.webp" dark="/images/site-tinker-dark.webp" alt="The Tinker dialog for acme-shop: an Order query grouped by status in the editor, and its result below, a collection of paid 18, pending 4 and refunded 1" />
+
 ```sh
 yerd tinker [SITE] -e <CODE>
 ```
@@ -66,3 +68,5 @@ The desktop app keeps the last 20 snippets for each site in its own storage, so
 you can rerun one from **History**. Snippets are stored as plain text, so
 avoid pasting secrets you don't want kept. The CLI keeps no history; your
 shell's history already has your commands.
+
+<ThemedImage light="/images/site-tinker-history-light.webp" dark="/images/site-tinker-history-dark.webp" alt="The Tinker dialog's History menu open, listing the six most recent snippets for acme-shop, newest first" />

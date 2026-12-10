@@ -5,6 +5,8 @@ un sitio Laravel, el mismo que te da `php artisan tinker`, y muestra el
 resultado. La aplicación de escritorio tiene el mismo ejecutor: abre el menú
 `···` de un sitio Laravel y elige **Tinker**.
 
+<ThemedImage light="/images/site-tinker-light.webp" dark="/images/site-tinker-dark.webp" alt="El diálogo de Tinker para acme-shop: una consulta de Order agrupada por estado en el editor y, debajo, su resultado, una colección con paid 18, pending 4 y refunded 1" />
+
 ```sh
 yerd tinker [SITE] -e <CODE>
 ```
@@ -25,7 +27,7 @@ yerd tinker my-app -e 'config("app.env")'
 yerd tinker -e - < scripts/backfill.php
 ```
 
-## Qué se muestra
+## Qué se muestra {#what-gets-printed}
 
 - Todo lo que imprime el propio código (`echo`, `dump()`, `print_r`).
 - El valor de la **última expresión**, como lo muestra la REPL de Tinker, en el
@@ -44,7 +46,7 @@ con la salida recogida en `log`. El daemon conserva las 5.000 líneas más
 recientes de una ejecución, así que si imprime más entre dos consultas se
 pierden las primeras. El código de salida es el mismo que sin `--json`.
 
-## Cómo se ejecuta
+## Cómo se ejecuta {#how-it-runs}
 
 El daemon ejecuta `php artisan tinker` en la raíz del proyecto del sitio, con la
 **versión de PHP del sitio** y su configuración de CLI. El código llega a PHP
@@ -71,3 +73,5 @@ propio almacenamiento, para volver a ejecutarlos desde **Historial**. Los
 fragmentos se guardan como texto plano, así que evita pegar secretos que no
 quieras conservar. La CLI no
 guarda historial; el de tu shell ya tiene tus comandos.
+
+<ThemedImage light="/images/site-tinker-history-light.webp" dark="/images/site-tinker-history-dark.webp" alt="El menú Historial del diálogo de Tinker abierto, con los seis fragmentos más recientes de acme-shop, del más nuevo al más antiguo" />

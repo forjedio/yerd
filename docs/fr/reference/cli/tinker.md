@@ -5,6 +5,8 @@ Laravel, le même contexte que `php artisan tinker`, et affiche le résultat.
 L'application de bureau propose le même outil : ouvrez le menu `···` d'un site
 Laravel et choisissez **Tinker**.
 
+<ThemedImage light="/images/site-tinker-light.webp" dark="/images/site-tinker-dark.webp" alt="La boîte de dialogue Tinker pour acme-shop : une requête Order groupée par statut dans l'éditeur, et son résultat en dessous, une collection avec paid 18, pending 4 et refunded 1" />
+
 ```sh
 yerd tinker [SITE] -e <CODE>
 ```
@@ -25,7 +27,7 @@ yerd tinker my-app -e 'config("app.env")'
 yerd tinker -e - < scripts/backfill.php
 ```
 
-## Ce qui est affiché
+## Ce qui est affiché {#what-gets-printed}
 
 - Tout ce que le code affiche lui-même (`echo`, `dump()`, `print_r`).
 - La valeur de la **dernière expression**, comme dans la REPL Tinker, au format
@@ -43,7 +45,7 @@ la sortie recueillie dans `log`. Le daemon conserve les 5 000 dernières lignes
 d'une exécution : si elle en affiche davantage entre deux interrogations, les
 premières sont perdues. Le code de sortie est le même que sans `--json`.
 
-## Fonctionnement
+## Fonctionnement {#how-it-runs}
 
 Le daemon lance `php artisan tinker` à la racine du projet du site, avec la
 **version de PHP du site** et ses réglages CLI. Le code est transmis à PHP sur
@@ -69,3 +71,5 @@ propre stockage, pour les relancer depuis **Historique**. Les extraits sont
 stockés en clair : évitez d'y coller des secrets que vous ne voulez pas
 conserver. La CLI ne garde pas
 d'historique : celui de votre shell contient déjà vos commandes.
+
+<ThemedImage light="/images/site-tinker-history-light.webp" dark="/images/site-tinker-history-dark.webp" alt="Le menu Historique de la boîte de dialogue Tinker ouvert, avec les six extraits les plus récents d'acme-shop, du plus récent au plus ancien" />
