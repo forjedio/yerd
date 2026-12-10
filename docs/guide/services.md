@@ -145,7 +145,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -370,7 +370,8 @@ wherever `{data}/bin` comes first.
 
 Installed services are recorded in your [config file](../reference/configuration)
 under per-service `[services.<id>]` tables, each carrying the pinned `version`,
-the `port`, and an `enabled` flag (a record of the last start/stop intent):
+the `port`, and an `enabled` flag (whether the daemon starts it on boot; see
+`yerd service set-autostart`):
 
 ```toml
 [services.redis]
@@ -387,10 +388,13 @@ below.
 
 ### Auto-start on boot
 
-The daemon auto-starts **every installed engine** when it starts (in the
-background, so a slow database cold-boot never delays the proxy or DNS). The
-`enabled` flag does **not** gate this - a service you `stop` returns on the next
-daemon start. To keep an engine off for good, `uninstall` it.
+The daemon auto-starts **every service whose auto-start (`enabled`) is on** when
+it starts (in the background, so a slow database cold-boot never delays the proxy
+or DNS). An engine's auto-start is on by default as soon as Yerd saves settings for it
+(adding or installing it, a first start, or a port or override change), unless
+you added it with `yerd service add --autostart off`; per-site app servers default to off. `stop` leaves the setting unchanged, so a stopped engine
+returns on the next daemon start. To keep one off, run
+`yerd service set-autostart <id> off`.
 
 ::: tip MySQL and MariaDB share port 3306
 Only one can listen on `3306` at a time. If both are installed, whichever binds

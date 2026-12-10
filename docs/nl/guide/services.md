@@ -146,7 +146,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -373,7 +373,8 @@ overal waar `{data}/bin` eerst komt.
 
 Geïnstalleerde services worden vastgelegd in je [configbestand](../reference/configuration)
 in tabellen `[services.<id>]` per service, elk met de vastgezette `version`,
-de `port` en een vlag `enabled` (een registratie van de laatste start/stop-intentie):
+de `port` en een vlag `enabled` (of de daemon hem bij het opstarten start; zie
+`yerd service set-autostart`):
 
 ```toml
 [services.redis]
@@ -390,10 +391,13 @@ hieronder.
 
 ### Automatisch starten bij het opstarten {#auto-start-on-boot}
 
-De daemon start **elke geïnstalleerde engine** automatisch wanneer hij zelf start (op de
-achtergrond, zodat een trage koude start van een database de proxy of DNS nooit vertraagt). De
-vlag `enabled` bepaalt dit **niet**: een service die je `stop`t, komt terug bij de volgende
-start van de daemon. Wil je een engine definitief uit hebben, `uninstall` hem dan.
+De daemon start **elke service waarvan automatisch starten (`enabled`) aan staat** automatisch wanneer hij zelf start (op de
+achtergrond, zodat een trage koude start van een database de proxy of DNS nooit vertraagt). Automatisch
+starten staat voor een engine standaard aan zodra Yerd instellingen voor hem opslaat
+(bij toevoegen of installeren, de eerste start, of een wijziging van poort of overrides), tenzij je hem hebt toegevoegd met
+`yerd service add --autostart off`; app-servers per site staan standaard uit.
+`stop` laat de instelling ongewijzigd, dus een gestopte engine komt terug bij de volgende start van de
+daemon. Wil je er een uit houden, voer dan `yerd service set-autostart <id> off` uit.
 
 ::: tip MySQL en MariaDB delen poort 3306
 Er kan er maar één tegelijk op `3306` luisteren. Als beide geïnstalleerd zijn, wint degene die

@@ -79,7 +79,7 @@ pour les listes d'extensions, le comportement du répertoire de données partag�
 | Commande | Description |
 | --- | --- |
 | `yerd service start <SVC>` | Démarrer le service maintenant. |
-| `yerd service stop <SVC>` | Arrêter le service pour la session en cours. Les moteurs installés redémarrent automatiquement au prochain démarrage du démon ; utilisez `uninstall` pour en garder un arrêté. |
+| `yerd service stop <SVC>` | Arrêter le service maintenant. Le démarrage automatique n'est pas modifié, donc un moteur configuré pour démarrer avec Yerd revient au prochain démarrage du démon ; `yerd service set-autostart <SVC> off` le garde arrêté. |
 | `yerd service restart <SVC>` | Redémarrer le service en cours d'exécution. |
 
 ```sh

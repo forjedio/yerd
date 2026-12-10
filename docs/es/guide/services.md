@@ -146,7 +146,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -373,7 +373,8 @@ allí donde `{data}/bin` va primero.
 
 Los servicios instalados se registran en tu [archivo de configuración](../reference/configuration)
 en tablas `[services.<id>]` por servicio, cada una con la `version` fijada,
-el `port` y una marca `enabled` (un registro de la última intención de arrancar/detener):
+el `port` y una marca `enabled` (si el demonio lo arranca al iniciarse; consulta
+`yerd service set-autostart`):
 
 ```toml
 [services.redis]
@@ -390,10 +391,13 @@ más abajo.
 
 ### Arranque automático al iniciar {#auto-start-on-boot}
 
-El demonio arranca automáticamente **todos los motores instalados** al iniciarse (en
-segundo plano, para que el arranque en frío lento de una base de datos nunca retrase el proxy ni el DNS). La
-marca `enabled` **no** controla esto: un servicio que detienes con `stop` vuelve en el siguiente
-arranque del demonio. Para mantener un motor apagado para siempre, desinstálalo con `uninstall`.
+El demonio arranca automáticamente **todos los servicios con el inicio automático (`enabled`) activado** al iniciarse (en
+segundo plano, para que el arranque en frío lento de una base de datos nunca retrase el proxy ni el DNS). El
+inicio automático de un motor está activado por defecto en cuanto Yerd guarda ajustes para él
+(al añadirlo o instalarlo, al arrancarlo por primera vez o al cambiar su puerto o sus sobrescrituras), salvo que lo añadieras con
+`yerd service add --autostart off`; los servidores de aplicación por sitio
+vienen desactivados. `stop` no cambia este ajuste, así que un motor detenido vuelve en el siguiente
+arranque del demonio. Para mantener uno apagado, ejecuta `yerd service set-autostart <id> off`.
 
 ::: tip MySQL y MariaDB comparten el puerto 3306
 Solo uno puede escuchar en `3306` a la vez. Si ambos están instalados, gana el que se enlace

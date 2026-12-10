@@ -1070,12 +1070,13 @@ pub enum ServiceAction {
         #[arg(long)]
         purge: bool,
     },
-    /// Start (and enable auto-start for) a service.
+    /// Start a service. Keeps its auto-start setting, but saves it on for a
+    /// service with no saved settings yet (see `yerd service set-autostart`).
     Start {
         /// Service id.
         service: String,
     },
-    /// Stop (and disable auto-start for) a service.
+    /// Stop a service without changing its auto-start (see `yerd service set-autostart`).
     Stop {
         /// Service id.
         service: String,

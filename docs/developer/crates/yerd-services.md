@@ -361,8 +361,9 @@ crate over IPC:
   start), `ChangeServiceVersion` (install → restart → remove old,
   keeping the datadir), `UninstallService` (optional `--purge` deletes data, refused with
   `DatadirShared` while another installed version uses the same datadir),
-  `StartService` / `StopService` (toggle the status-only `enabled` flag; boot
-  auto-start keys on installed versions, not this flag), `RestartService`,
+  `StartService` / `StopService` (start or stop now and
+  leave the `enabled` flag as it is; a missing entry is created with it on the
+  first time any setting is saved. Boot auto-start honours `enabled`, set with `SetServiceAutostart`), `RestartService`,
   `SetServicePort`, and `ServiceLogs`. The per-service status reports
   `supports_databases` from `ServiceKind`.
 - **`bin/yerdd/src/db_admin.rs`** is the I/O edge for database administration. It

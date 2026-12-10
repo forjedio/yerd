@@ -48,7 +48,7 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 | `parked`    | tabla                | Rutas de los directorios estacionados.                            | vacío          |
 | `linked`    | array de tablas      | Sitios enlazados explícitamente.                                  | vacío          |
 | `overrides` | array de tablas      | Sobrescrituras por sitio para sitios **estacionados**.            | vacío          |
-| `services`  | tabla                | Tablas `[services.<id>]` por servicio; cada motor instalado se inicia solo al arrancar. | vacío          |
+| `services`  | tabla                | Tablas `[services.<id>]` por servicio; solo los servicios con `enabled` activado se inician al arrancar. | vacío          |
 | `mail`      | tabla                | Servidor SMTP integrado de captura de correo.                     | activado / `2525` |
 | `dumps`     | tabla                | Ajustes de telemetría de la extensión: el interruptor global de captura, el puerto y las señales capturadas. | activado / `2304` |
 | `tunnel`    | tabla                | Compartir sitios: túneles con nombre de Cloudflare, contraseñas de compartición, proveedores de túnel. | vacío          |
@@ -382,13 +382,13 @@ supera la validación (`UnknownService`). Consulta [Servicios y bases de datos](
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | cadena         | Versión instalada a la que está fijado este motor. | sin fijar |
 | `port`      | entero (u16)   | Puerto de loopback en el que escucha el motor.     | sin fijar |
-| `enabled`   | booleano       | Registro de la última intención de inicio/parada (solo informativo). | `true`  |
+| `enabled`   | booleano       | Si el demonio arranca el servicio al iniciarse (`yerd service set-autostart`). | `true`  |
 | `overrides` | tabla          | Directivas libres de configuración del motor (ver abajo). | vacío   |
 
 `version` y `port` se omiten del formato cuando no están fijados; `enabled` siempre lleva un valor.
 
 ::: tip Consejo
-`enabled` ya no controla el inicio automático al arrancar: el demonio inicia automáticamente **todos los motores instalados** sea cual sea este indicador. Un `stop` dura solo la sesión actual; usa `uninstall` para mantener un motor apagado. Consulta [Servicios y bases de datos](../guide/services#auto-start-on-boot).
+`enabled` decide si el demonio inicia automáticamente el servicio al arrancar. `stop` no lo cambia; `yerd service set-autostart <id> off` mantiene un motor apagado. Consulta [Servicios y bases de datos](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

@@ -85,7 +85,7 @@ Datenverzeichnisses und die GPL-Lage von `full`.
 | Befehl | Beschreibung |
 | --- | --- |
 | `yerd service start <SVC>` | Den Dienst jetzt starten. |
-| `yerd service stop <SVC>` | Den Dienst für die aktuelle Sitzung stoppen. Installierte Engines starten beim nächsten Start des Daemons wieder automatisch; deinstalliere eine mit `uninstall`, damit sie aus bleibt. |
+| `yerd service stop <SVC>` | Den Dienst jetzt stoppen. Der Autostart bleibt unverändert, daher kommt eine Engine, die mit Yerd starten soll, beim nächsten Start des Daemons wieder; mit `yerd service set-autostart <SVC> off` bleibt sie aus. |
 | `yerd service restart <SVC>` | Den laufenden Dienst neu starten. |
 
 ```sh

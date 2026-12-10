@@ -379,7 +379,8 @@ pub enum Request {
         /// When true, also delete the engine's datadir (destructive).
         purge: bool,
     },
-    /// Start (and enable) a service instance.
+    /// Start a service instance. Keeps its autostart preference, except that a
+    /// missing entry is created with it on (see [`Request::SetServiceAutostart`]).
     StartService {
         /// Service id.
         service: String,
