@@ -92,10 +92,12 @@ pub(crate) fn not_found_site(cfg: &Config, name_lc: &str) -> MutateError {
 /// version assigned to newly linked sites.
 ///
 /// Pure: no filesystem, clock, or environment access. Only the site-, group- and
-/// favourite-mutation variants are handled; anything else is
-/// [`MutateError::Invalid`] (the I/O wrapper never routes `Ping`/`ListSites`
-/// here). The group and favourite variants ignore `router`/`canonical`/
-/// `default_php`, since both are config-only overlays.
+/// favourite-mutation variants and the global default-PHP switch are handled;
+/// anything else is [`MutateError::Invalid`] (the I/O wrapper never routes
+/// `Ping`/`ListSites` here). The group and favourite variants ignore
+/// `router`/`canonical`/`default_php`, since both are config-only overlays. The
+/// default-PHP switch ignores `router`/`canonical` and only sets
+/// `cfg.php.default`; its legacy and installed checks stay in the I/O wrapper.
 pub fn apply(
     cfg: &mut Config,
     router: &SiteRouter,
@@ -170,10 +172,18 @@ pub fn apply(
         Request::SetLaravelGoServer { site, enabled } => {
             apply_set_app_server(cfg, router, site, *enabled, AppFramework::Go)
         }
+        Request::SetDefaultPhp { version } => Ok(apply_set_default_php(cfg, *version)),
         _ => Err(MutateError::Invalid(tr!(
             lang,
             "daemon-mutate-unsupported-request"
         ))),
+    }
+}
+
+fn apply_set_default_php(cfg: &mut Config, version: PhpVersion) -> Applied {
+    cfg.php.default = version;
+    Applied {
+        summary: format!("default php={version}"),
     }
 }
 
@@ -2177,6 +2187,28 @@ mod tests {
 
     fn empty_router() -> SiteRouter {
         SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()))
+    }
+
+    #[test]
+    fn set_default_php_sets_default_and_leaves_pins_alone() {
+        let mut cfg = Config::default();
+        cfg.overrides
+            .entry("/srv/blog".to_string())
+            .or_default()
+            .php = Some(v(8, 4));
+        cfg.linked
+            .push(Site::linked("app", "/srv/app", v(8, 4)).unwrap());
+        let applied = apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::SetDefaultPhp { version: v(8, 5) },
+            None,
+            v(8, 3),
+        );
+        assert!(applied.is_ok());
+        assert_eq!(cfg.php.default, v(8, 5));
+        assert_eq!(cfg.overrides.get("/srv/blog").unwrap().php, Some(v(8, 4)));
+        assert_eq!(cfg.linked.first().unwrap().php(), v(8, 4));
     }
 
     fn router_with_parked(name: &str, root: &str) -> SiteRouter {
