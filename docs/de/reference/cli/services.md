@@ -51,6 +51,9 @@ werden die gespeicherten Daten der Engine gelöscht, ohne Rückgängig. Bei
 Neuinstallation neue bekommt. Das Löschen wird ohne jede Änderung verweigert,
 solange eine andere installierte Version des Dienstes dasselbe Datenverzeichnis
 nutzt; deinstalliere zuerst diese Version oder deinstalliere ohne `--purge`.
+Deinstallierst du die letzte installierte Version einer Engine, werden auch ihre
+Einstellungen (Port, Autostart, Konfigurationsüberschreibungen) entfernt, mit
+`--purge` zusätzlich ihre Logs und Konfigurationsdateien.
 :::
 
 ::: info MongoDB kommt von MongoDB, unter der SSPL

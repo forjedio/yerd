@@ -47,6 +47,9 @@ sans retour possible. Pour `versitygw`, `--purge` supprime aussi les clés d'acc
 générées : une réinstallation en obtient donc de nouvelles. Une purge est refusée, sans rien modifier,
 tant qu'une autre version installée du service utilise encore le même répertoire
 de données ; désinstallez d'abord cette version, ou désinstallez sans `--purge`.
+Désinstaller la dernière version installée d'un moteur supprime aussi ses réglages
+(port, démarrage automatique, surcharges de configuration), et avec `--purge` ses journaux
+et fichiers de configuration également.
 :::
 
 ::: info MongoDB provient de MongoDB, sous SSPL

@@ -51,6 +51,9 @@ también borra las claves de acceso generadas, así que una reinstalación recib
 claves nuevas. Una purga se rechaza, sin cambiar nada, mientras otra versión
 instalada del servicio siga usando el mismo directorio de datos; desinstala antes
 esa versión, o desinstala sin `--purge`.
+Desinstalar la última versión instalada de un motor también borra sus ajustes
+(puerto, inicio automático, sobrescrituras de configuración), y con `--purge`
+también sus registros y archivos de configuración.
 :::
 
 ::: info MongoDB viene de MongoDB, bajo la SSPL
