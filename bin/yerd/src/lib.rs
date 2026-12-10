@@ -231,8 +231,8 @@ async fn run_single_exchange(cli: &Cli) -> ExitCode {
         }
     };
 
-    if let Some((db, snapshot)) = map::restore_confirmation(&cli.command) {
-        if let Err(code) = confirm_restore(db, snapshot, false) {
+    if let Some(confirmation) = map::confirmation(&cli.command) {
+        if let Err(code) = confirm(&confirmation, false) {
             return code;
         }
     }
@@ -393,36 +393,30 @@ async fn run_db_job(command: &Command, json: bool, noun: &str) -> ExitCode {
         Ok(r) => r,
         Err(e) => return init_cmd::fail(json, &[], &e.user_message(), 2),
     };
-    if let Some((db, snapshot)) = map::restore_confirmation(command) {
-        if let Err(code) = confirm_restore(db, snapshot, json) {
+    if let Some(confirmation) = map::confirmation(command) {
+        if let Err(code) = confirm(&confirmation, json) {
             return code;
         }
     }
     init_cmd::follow(req, json, noun).await
 }
 
-/// Ask before a restore replaces `db`, saying whether a safety `snapshot` of its
-/// current state is saved first. Without a terminal the restore is refused
-/// (exit 2) with a hint to pass `--yes`, also as a job failure object on stdout
-/// when `json_failure` is set (the job commands); a declined prompt exits 1. The
-/// prompt goes to stderr so `--json` output stays clean.
-fn confirm_restore(db: &str, snapshot: bool, json_failure: bool) -> Result<(), ExitCode> {
+/// Ask before a destructive db command (restore, drop, snapshot delete) runs.
+/// Without a terminal it is refused (exit 2) with a hint to pass `--yes`, also
+/// as a job failure object on stdout when `json_failure` is set (the job
+/// commands); a declined prompt exits 1. The prompt goes to stderr so `--json`
+/// output stays clean.
+fn confirm(confirmation: &map::Confirmation<'_>, json_failure: bool) -> Result<(), ExitCode> {
     use std::io::{IsTerminal, Write};
     if !std::io::stdin().is_terminal() {
         return Err(init_cmd::fail(
             json_failure,
             &[],
-            &crate::t!("cli-lib-db-restore-needs-yes"),
+            &confirmation.refusal(),
             2,
         ));
     }
-    let name = format!("{db:?}");
-    let prompt = if snapshot {
-        crate::t!("cli-lib-db-restore-confirm", name = name)
-    } else {
-        crate::t!("cli-lib-db-restore-confirm-no-snapshot", name = name)
-    };
-    eprint!("{prompt} ");
+    eprint!("{} ", confirmation.prompt());
     let _ = std::io::stderr().flush();
     let mut line = String::new();
     if std::io::stdin().read_line(&mut line).is_ok()

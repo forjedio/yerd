@@ -1321,7 +1321,11 @@ fn db_request(action: &DbAction) -> Request {
             service: service.clone(),
             name: name.clone(),
         },
-        DbAction::Drop { service, name } => Request::DropDatabase {
+        DbAction::Drop {
+            service,
+            name,
+            yes: _,
+        } => Request::DropDatabase {
             service: service.clone(),
             name: name.clone(),
         },
@@ -1387,7 +1391,12 @@ fn db_snapshot_request(action: &DbSnapshotAction) -> Request {
             id: id.clone(),
             skip_snapshot: *no_snapshot,
         },
-        DbSnapshotAction::Delete { service, name, id } => Request::DeleteDbSnapshot {
+        DbSnapshotAction::Delete {
+            service,
+            name,
+            id,
+            yes: _,
+        } => Request::DeleteDbSnapshot {
             service: service.clone(),
             name: name.clone(),
             id: id.clone(),
@@ -1396,12 +1405,69 @@ fn db_snapshot_request(action: &DbSnapshotAction) -> Request {
     }
 }
 
-/// The database a destructive restore command would replace, and whether a
-/// safety snapshot is taken first (no `--no-snapshot`), when the user has not
-/// passed `--yes`. `None` for every other command, and for a restore that skips
-/// the prompt.
+/// A destructive command that must be confirmed before its request is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Confirmation<'a> {
+    /// `db restore` / `db snapshot restore`.
+    Restore {
+        /// Database being replaced.
+        db: &'a str,
+        /// Whether a safety snapshot of its current state is saved first.
+        snapshot: bool,
+    },
+    /// `db drop`.
+    Drop {
+        /// Database being dropped.
+        db: &'a str,
+    },
+    /// `db snapshot delete`.
+    DeleteSnapshot {
+        /// Database the snapshot belongs to.
+        db: &'a str,
+        /// Snapshot id being deleted.
+        id: &'a str,
+    },
+}
+
+impl Confirmation<'_> {
+    /// The translated question asked on a terminal before the command runs.
+    #[must_use]
+    pub fn prompt(&self) -> String {
+        match self {
+            Self::Restore { db, snapshot: true } => {
+                crate::t!("cli-lib-db-restore-confirm", name = format!("{db:?}"))
+            }
+            Self::Restore {
+                db,
+                snapshot: false,
+            } => crate::t!(
+                "cli-lib-db-restore-confirm-no-snapshot",
+                name = format!("{db:?}")
+            ),
+            Self::Drop { db } => crate::t!("cli-lib-db-drop-confirm", name = format!("{db:?}")),
+            Self::DeleteSnapshot { db, id } => crate::t!(
+                "cli-lib-db-snapshot-delete-confirm",
+                id = format!("{id:?}"),
+                name = format!("{db:?}")
+            ),
+        }
+    }
+
+    /// The translated refusal printed when there is no terminal to ask on.
+    #[must_use]
+    pub fn refusal(&self) -> String {
+        match self {
+            Self::Restore { .. } => crate::t!("cli-lib-db-restore-needs-yes"),
+            Self::Drop { .. } => crate::t!("cli-lib-db-drop-needs-yes"),
+            Self::DeleteSnapshot { .. } => crate::t!("cli-lib-db-snapshot-delete-needs-yes"),
+        }
+    }
+}
+
+/// The destructive command the user must confirm, when they have not passed
+/// `--yes`. `None` for every other command.
 #[must_use]
-pub fn restore_confirmation(command: &Command) -> Option<(&str, bool)> {
+pub fn confirmation(command: &Command) -> Option<Confirmation<'_>> {
     match command {
         Command::Db {
             action:
@@ -1420,7 +1486,30 @@ pub fn restore_confirmation(command: &Command) -> Option<(&str, bool)> {
                             ..
                         },
                 },
-        } => Some((name.as_str(), !*no_snapshot)),
+        } => Some(Confirmation::Restore {
+            db: name.as_str(),
+            snapshot: !*no_snapshot,
+        }),
+        Command::Db {
+            action: DbAction::Drop {
+                name, yes: false, ..
+            },
+        } => Some(Confirmation::Drop { db: name.as_str() }),
+        Command::Db {
+            action:
+                DbAction::Snapshot {
+                    action:
+                        DbSnapshotAction::Delete {
+                            name,
+                            id,
+                            yes: false,
+                            ..
+                        },
+                },
+        } => Some(Confirmation::DeleteSnapshot {
+            db: name.as_str(),
+            id: id.as_str(),
+        }),
         _ => None,
     }
 }
@@ -7239,19 +7328,22 @@ mod tests {
                 name: "app".into()
             }
         );
-        assert_eq!(
-            to_request(&Command::Db {
-                action: DbAction::Drop {
+        for yes in [false, true] {
+            assert_eq!(
+                to_request(&Command::Db {
+                    action: DbAction::Drop {
+                        service: "mysql".into(),
+                        name: "app".into(),
+                        yes
+                    }
+                })
+                .unwrap(),
+                Request::DropDatabase {
                     service: "mysql".into(),
                     name: "app".into()
                 }
-            })
-            .unwrap(),
-            Request::DropDatabase {
-                service: "mysql".into(),
-                name: "app".into()
-            }
-        );
+            );
+        }
         assert_eq!(
             to_request(&Command::Db {
                 action: DbAction::Backup {
@@ -7405,6 +7497,20 @@ mod tests {
                     service: "mysql".into(),
                     name: "app".into(),
                     id: "20261209T143005000Z".into(),
+                    yes: false,
+                },
+                Request::DeleteDbSnapshot {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005000Z".into(),
+                },
+            ),
+            (
+                DbSnapshotAction::Delete {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    id: "20261209T143005000Z".into(),
+                    yes: true,
                 },
                 Request::DeleteDbSnapshot {
                     service: "mysql".into(),
@@ -7423,7 +7529,7 @@ mod tests {
     }
 
     #[test]
-    fn restore_confirmation_only_for_restores_without_yes() {
+    fn confirmation_only_for_destructive_commands_without_yes() {
         use crate::cli::DbSnapshotAction;
         let restore = |yes, no_snapshot| Command::Db {
             action: DbAction::Restore {
@@ -7443,6 +7549,21 @@ mod tests {
                 no_snapshot,
             })
         };
+        let drop = |yes| Command::Db {
+            action: DbAction::Drop {
+                service: "mysql".into(),
+                name: "app".into(),
+                yes,
+            },
+        };
+        let snap_delete = |yes| {
+            snapshot_cmd(DbSnapshotAction::Delete {
+                service: "mysql".into(),
+                name: "blog".into(),
+                id: "20261209T143005000Z".into(),
+                yes,
+            })
+        };
         let import = Command::Db {
             action: DbAction::Import {
                 service: "mysql".into(),
@@ -7450,26 +7571,98 @@ mod tests {
                 path: PathBuf::from("dump.sql"),
             },
         };
+        let create = Command::Db {
+            action: DbAction::Create {
+                service: "mysql".into(),
+                name: "app".into(),
+            },
+        };
+        let cases = [
+            (
+                restore(false, false),
+                Some(Confirmation::Restore {
+                    db: "app",
+                    snapshot: true,
+                }),
+            ),
+            (
+                restore(false, true),
+                Some(Confirmation::Restore {
+                    db: "app",
+                    snapshot: false,
+                }),
+            ),
+            (restore(true, false), None),
+            (
+                snap_restore(false, false),
+                Some(Confirmation::Restore {
+                    db: "blog",
+                    snapshot: true,
+                }),
+            ),
+            (
+                snap_restore(false, true),
+                Some(Confirmation::Restore {
+                    db: "blog",
+                    snapshot: false,
+                }),
+            ),
+            (snap_restore(true, true), None),
+            (drop(false), Some(Confirmation::Drop { db: "app" })),
+            (drop(true), None),
+            (
+                snap_delete(false),
+                Some(Confirmation::DeleteSnapshot {
+                    db: "blog",
+                    id: "20261209T143005000Z",
+                }),
+            ),
+            (snap_delete(true), None),
+            (import, None),
+            (create, None),
+            (Command::Ping, None),
+        ];
+        for (command, want) in &cases {
+            assert_eq!(confirmation(command), *want, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn confirmation_prompts_name_the_target() {
+        let restore = Confirmation::Restore {
+            db: "app",
+            snapshot: true,
+        };
+        let restore_no_snapshot = Confirmation::Restore {
+            db: "app",
+            snapshot: false,
+        };
+        let drop = Confirmation::Drop { db: "app" };
+        let delete = Confirmation::DeleteSnapshot {
+            db: "blog",
+            id: "20261209T143005000Z",
+        };
         assert_eq!(
-            restore_confirmation(&restore(false, false)),
-            Some(("app", true))
+            restore.prompt(),
+            "Replace database \"app\"? If it exists, its current state is saved as a snapshot first, then it is dropped and recreated before the restore. Type 'yes' to confirm:"
         );
         assert_eq!(
-            restore_confirmation(&restore(false, true)),
-            Some(("app", false))
+            restore_no_snapshot.prompt(),
+            "Replace database \"app\"? It is dropped and recreated before the restore, and no snapshot of its current state is taken. Type 'yes' to confirm:"
         );
-        assert_eq!(restore_confirmation(&restore(true, false)), None);
-        assert_eq!(
-            restore_confirmation(&snap_restore(false, false)),
-            Some(("blog", true))
-        );
-        assert_eq!(
-            restore_confirmation(&snap_restore(false, true)),
-            Some(("blog", false))
-        );
-        assert_eq!(restore_confirmation(&snap_restore(true, true)), None);
-        assert_eq!(restore_confirmation(&import), None);
-        assert_eq!(restore_confirmation(&Command::Ping), None);
+        for c in [restore, restore_no_snapshot] {
+            assert_eq!(
+                c.refusal(),
+                "refusing to replace a database without confirmation; re-run with --yes to proceed non-interactively"
+            );
+        }
+        assert!(drop.prompt().contains("\"app\""));
+        assert!(drop.refusal().contains("--yes"));
+        assert!(delete.prompt().contains("\"blog\""));
+        assert!(delete.prompt().contains("\"20261209T143005000Z\""));
+        assert!(delete.refusal().contains("--yes"));
+        assert_ne!(drop.refusal(), restore.refusal());
+        assert_ne!(delete.refusal(), drop.refusal());
     }
 
     #[test]
