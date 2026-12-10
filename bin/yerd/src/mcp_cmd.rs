@@ -215,24 +215,8 @@ where
         };
 
         let outgoing = server.handle_line(&line);
-        let reply = match outgoing {
-            Outgoing::None => continue,
-            Outgoing::Reply(reply) => reply,
-            Outgoing::CallDaemon(call) => {
-                let result = exchange(call.request.clone(), tool_timeout(&call.request)).await;
-                call.complete(result)
-            }
-            Outgoing::PolicyBlocked(call) => {
-                if let Some(fresh) = repoll(&mut exchange).await {
-                    server.set_availability(fresh);
-                }
-                if server.availability() == Availability::Enabled {
-                    let result = exchange(call.request.clone(), tool_timeout(&call.request)).await;
-                    call.complete(result)
-                } else {
-                    server.gate_reply(&call)
-                }
-            }
+        let Some(reply) = reply_for(outgoing, &mut server, &mut exchange).await else {
+            continue;
         };
 
         if write_line(&mut writer, &reply).is_err() {
@@ -240,6 +224,44 @@ where
         }
     }
     ExitCode::SUCCESS
+}
+
+/// The line to write for `outgoing`, exchanging with the daemon when the call
+/// needs it. A blocked call re-polls the gate first and only runs if the
+/// session is now enabled. `None` when nothing is written.
+async fn reply_for<F, Fut>(
+    outgoing: Outgoing,
+    server: &mut Server,
+    exchange: &mut F,
+) -> Option<String>
+where
+    F: FnMut(Request, Duration) -> Fut,
+    Fut: Future<Output = Result<Response, String>>,
+{
+    match outgoing {
+        Outgoing::None => None,
+        Outgoing::Reply(reply) => Some(reply),
+        Outgoing::CallDaemon(call) => Some(call_daemon(call, exchange).await),
+        Outgoing::PolicyBlocked(call) => {
+            if let Some(fresh) = repoll(exchange).await {
+                server.set_availability(fresh);
+            }
+            if server.availability() == Availability::Enabled {
+                Some(call_daemon(call, exchange).await)
+            } else {
+                Some(server.gate_reply(&call))
+            }
+        }
+    }
+}
+
+async fn call_daemon<F, Fut>(call: yerd_mcp::PendingCall, exchange: &mut F) -> String
+where
+    F: FnMut(Request, Duration) -> Fut,
+    Fut: Future<Output = Result<Response, String>>,
+{
+    let result = exchange(call.request.clone(), tool_timeout(&call.request)).await;
+    call.complete(result)
 }
 
 /// Re-read the gate state for a blocked call. `None` leaves the session's

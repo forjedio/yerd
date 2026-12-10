@@ -278,28 +278,35 @@ fn desktop_entries_in(
         if metadata.is_file()
             && path.extension().and_then(|extension| extension.to_str()) == Some("desktop")
         {
-            let Ok(contents) = fs::read_to_string(&path) else {
-                continue;
-            };
-            let file_name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default();
-            for spec in IDE_SPECS {
-                if !wanted.contains(&spec.id) || matches.iter().any(|(found, _)| *found == spec.id)
-                {
-                    continue;
-                }
-                if desktop_entry_matches(spec.id, file_name, &contents) {
-                    matches.push((spec.id, path.clone()));
-                    break;
-                }
-            }
+            match_desktop_entry(&path, wanted, matches);
         } else if metadata.is_dir() && depth > 0 {
             desktop_entries_in(&path, depth - 1, wanted, matches);
         }
         if matches.len() == wanted.len() {
             return;
+        }
+    }
+}
+
+fn match_desktop_entry(
+    path: &Path,
+    wanted: &[&'static str],
+    matches: &mut Vec<(&'static str, PathBuf)>,
+) {
+    let Ok(contents) = fs::read_to_string(path) else {
+        return;
+    };
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    for spec in IDE_SPECS {
+        if !wanted.contains(&spec.id) || matches.iter().any(|(found, _)| *found == spec.id) {
+            continue;
+        }
+        if desktop_entry_matches(spec.id, file_name, &contents) {
+            matches.push((spec.id, path.to_path_buf()));
+            break;
         }
     }
 }

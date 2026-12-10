@@ -541,35 +541,12 @@ pub async fn uninstall_service(
         Ok(v) => v,
         Err(e) => return service_error_response(&e),
     };
-    let _install_guard = if purge {
-        let guard = service_install::install_lock().await;
-        if let Err(e) = service_install::check_purge_exclusive(
-            def.id(),
-            def.server_binary(),
-            def.datadir_scope(),
-            &version,
-            &state.dirs,
-        ) {
-            return service_error_response(&e);
-        }
-        Some(guard)
-    } else {
-        None
+    let _install_guard = match purge_guard(&*def, &version, purge, state).await {
+        Ok(guard) => guard,
+        Err(resp) => return resp,
     };
     let mut mgr = state.service_manager.lock().await;
-    let running = mgr
-        .snapshots()
-        .into_iter()
-        .find(|s| s.service == def.id())
-        .map(|s| {
-            let installed = match (&s.version, def.server_binary()) {
-                (Some(v), Some(binary)) => {
-                    svc_version::server_path(&state.dirs, def.id(), binary, v).is_file()
-                }
-                _ => false,
-            };
-            (s.version, installed)
-        });
+    let running = running_instance(&mut mgr, &*def, &state.dirs);
     if uninstall_stops_instance(running.as_ref(), &version, purge) {
         let _ = mgr.stop(def.id()).await;
     }
@@ -584,19 +561,72 @@ pub async fn uninstall_service(
     drop(mgr);
     match outcome {
         Ok(retained) => {
-            if let Some(path) = retained {
-                tracing::info!(service = def.id(), datadir = %path.display(),
-                    "uninstalled service; datadir retained (use --purge to delete)");
-            }
-            if purge && def.uses_root_credentials() {
-                if let Err(e) = credentials::remove(&state.dirs, def.id()) {
-                    tracing::warn!(service = def.id(), error = %e,
-                        "uninstalled service; couldn't delete its stored access keys");
-                }
-            }
+            after_uninstall(&*def, retained, purge, &state.dirs);
             Response::Ok
         }
         Err(e) => service_error_response(&e),
+    }
+}
+
+/// On a purge, the install lock held through the delete, once the purge is
+/// known not to hit a datadir another installed version still uses.
+async fn purge_guard(
+    def: &dyn ServiceDefinition,
+    version: &ServiceVersion,
+    purge: bool,
+    state: &DaemonState,
+) -> Result<Option<service_install::InstallGuard>, Response> {
+    if !purge {
+        return Ok(None);
+    }
+    let guard = service_install::install_lock().await;
+    service_install::check_purge_exclusive(
+        def.id(),
+        def.server_binary(),
+        def.datadir_scope(),
+        version,
+        &state.dirs,
+    )
+    .map_err(|e| service_error_response(&e))?;
+    Ok(Some(guard))
+}
+
+/// The supervised instance of `def`, as its version and whether that
+/// version's server binary is still installed.
+fn running_instance(
+    mgr: &mut DaemonServiceManager,
+    def: &dyn ServiceDefinition,
+    dirs: &PlatformDirs,
+) -> Option<(Option<ServiceVersion>, bool)> {
+    mgr.snapshots()
+        .into_iter()
+        .find(|s| s.service == def.id())
+        .map(|s| {
+            let installed = match (&s.version, def.server_binary()) {
+                (Some(v), Some(binary)) => {
+                    svc_version::server_path(dirs, def.id(), binary, v).is_file()
+                }
+                _ => false,
+            };
+            (s.version, installed)
+        })
+}
+
+fn after_uninstall(
+    def: &dyn ServiceDefinition,
+    retained: Option<PathBuf>,
+    purge: bool,
+    dirs: &PlatformDirs,
+) {
+    if let Some(path) = retained {
+        tracing::info!(service = def.id(), datadir = %path.display(),
+            "uninstalled service; datadir retained (use --purge to delete)");
+    }
+    if purge && def.uses_root_credentials() {
+        if let Err(e) = credentials::remove(dirs, def.id()) {
+            tracing::warn!(service = def.id(), error = %e,
+                "uninstalled service; couldn't delete its stored access keys");
+        }
     }
 }
 
@@ -643,90 +673,25 @@ pub async fn add_service(
     };
     let autostart = autostart.unwrap_or(def.default_autostart());
 
-    let (site_name, program_override, cwd) = if def.requires_site() {
-        let Some(site_name) = site else {
-            return err(
-                ErrorCode::SiteNotFound,
-                &tr!(lang, "daemon-services-requires-site"),
-            );
-        };
-        let (doc_root, php) = {
-            let router = state.router.read().await;
-            match router.get(site_name) {
-                Some(s) => (s.document_root().to_path_buf(), s.php()),
-                None => return unknown_site(lang, site_name),
-            }
-        };
-        if !crate::laravel_detect::is_laravel(&doc_root) {
-            return err(
-                ErrorCode::SiteNotLaravel,
-                &tr!(
-                    lang,
-                    "daemon-services-site-not-laravel-artisan",
-                    site = format!("{site_name:?}")
-                ),
-            );
-        }
-        let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
-        (Some(site_name.to_owned()), Some(php_cli), Some(doc_root))
-    } else {
-        (None, None, None)
+    let (site_name, program_override, cwd) = match site_target(&*def, site, lang, state).await {
+        Ok(target) => target,
+        Err(resp) => return resp,
     };
 
     let wire = wire_id(def.id(), site_name.as_deref());
 
-    {
-        let cfg = state.config.lock().await;
-        let exists = cfg.services.instances.contains_key(&wire)
-            || (matches!(def.multiplicity(), Multiplicity::Single)
-                && !installed_versions(def.id(), &state.dirs).is_empty());
-        if exists {
-            return err(
-                ErrorCode::InstanceAlreadyExists,
-                &tr!(lang, "daemon-services-instance-exists", id = wire.as_str()),
-            );
-        }
+    if let Err(resp) = check_instance_absent(&*def, &wire, lang, state).await {
+        return resp;
     }
 
-    let reserved = {
-        let cfg = state.config.lock().await;
-        reserved_ports(&cfg)
-    };
-    let chosen_port = match port {
-        Some(p) => {
-            if reserved.contains(&p) {
-                return err(
-                    ErrorCode::PortReserved,
-                    &tr!(lang, "daemon-services-port-reserved", port = p.to_string()),
-                );
-            }
-            p
-        }
-        None => match pick_free_port(def.default_port(), &reserved) {
-            Some(p) => p,
-            None => {
-                return err(
-                    ErrorCode::Internal,
-                    &tr!(lang, "daemon-services-no-free-port"),
-                )
-            }
-        },
+    let chosen_port = match choose_port(&*def, port, lang, state).await {
+        Ok(p) => p,
+        Err(resp) => return resp,
     };
 
-    let version_obj = if def.requires_version() {
-        let vstr = version.unwrap_or_default();
-        let v: ServiceVersion = match vstr.parse() {
-            Ok(v) => v,
-            Err(e) => return service_error_response(&e),
-        };
-        if let Err(e) =
-            service_install::install(def.id(), def.server_binary(), &v, &state.dirs, dl).await
-        {
-            return service_error_response(&e);
-        }
-        Some(v)
-    } else {
-        None
+    let version_obj = match install_requested_version(&*def, version, state, dl).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
     };
 
     if let Err(resp) = persist_instance(state, &wire, |inst| {
@@ -760,6 +725,112 @@ pub async fn add_service(
         Ok(()) => Response::ServiceInstanceId { id: wire },
         Err(resp) => resp,
     }
+}
+
+/// For a per-site type, the linked Laravel site's name, its PHP CLI and its
+/// document root; all `None` for any other type.
+async fn site_target(
+    def: &dyn ServiceDefinition,
+    site: Option<&str>,
+    lang: Language,
+    state: &DaemonState,
+) -> Result<(Option<String>, Option<PathBuf>, Option<PathBuf>), Response> {
+    if !def.requires_site() {
+        return Ok((None, None, None));
+    }
+    let Some(site_name) = site else {
+        return Err(err(
+            ErrorCode::SiteNotFound,
+            &tr!(lang, "daemon-services-requires-site"),
+        ));
+    };
+    let (doc_root, php) = {
+        let router = state.router.read().await;
+        match router.get(site_name) {
+            Some(s) => (s.document_root().to_path_buf(), s.php()),
+            None => return Err(unknown_site(lang, site_name)),
+        }
+    };
+    if !crate::laravel_detect::is_laravel(&doc_root) {
+        return Err(err(
+            ErrorCode::SiteNotLaravel,
+            &tr!(
+                lang,
+                "daemon-services-site-not-laravel-artisan",
+                site = format!("{site_name:?}")
+            ),
+        ));
+    }
+    let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
+    Ok((Some(site_name.to_owned()), Some(php_cli), Some(doc_root)))
+}
+
+/// Refuses a `wire` instance that already exists, or a second instance of a
+/// single-instance type that has a version installed.
+async fn check_instance_absent(
+    def: &dyn ServiceDefinition,
+    wire: &str,
+    lang: Language,
+    state: &DaemonState,
+) -> Result<(), Response> {
+    let cfg = state.config.lock().await;
+    let exists = cfg.services.instances.contains_key(wire)
+        || (matches!(def.multiplicity(), Multiplicity::Single)
+            && !installed_versions(def.id(), &state.dirs).is_empty());
+    if exists {
+        return Err(err(
+            ErrorCode::InstanceAlreadyExists,
+            &tr!(lang, "daemon-services-instance-exists", id = wire),
+        ));
+    }
+    Ok(())
+}
+
+/// The requested port unless reserved, else the first free one from the
+/// type's default.
+async fn choose_port(
+    def: &dyn ServiceDefinition,
+    port: Option<u16>,
+    lang: Language,
+    state: &DaemonState,
+) -> Result<u16, Response> {
+    let reserved = {
+        let cfg = state.config.lock().await;
+        reserved_ports(&cfg)
+    };
+    match port {
+        Some(p) if reserved.contains(&p) => Err(err(
+            ErrorCode::PortReserved,
+            &tr!(lang, "daemon-services-port-reserved", port = p.to_string()),
+        )),
+        Some(p) => Ok(p),
+        None => pick_free_port(def.default_port(), &reserved).ok_or_else(|| {
+            err(
+                ErrorCode::Internal,
+                &tr!(lang, "daemon-services-no-free-port"),
+            )
+        }),
+    }
+}
+
+/// For a versioned type, parse and install `version`; `None` otherwise.
+async fn install_requested_version(
+    def: &dyn ServiceDefinition,
+    version: Option<&str>,
+    state: &DaemonState,
+    dl: &dyn Downloader,
+) -> Result<Option<ServiceVersion>, Response> {
+    if !def.requires_version() {
+        return Ok(None);
+    }
+    let v: ServiceVersion = version
+        .unwrap_or_default()
+        .parse()
+        .map_err(|e| service_error_response(&e))?;
+    service_install::install(def.id(), def.server_binary(), &v, &state.dirs, dl)
+        .await
+        .map_err(|e| service_error_response(&e))?;
+    Ok(Some(v))
 }
 
 /// `remove-service <wire-id> [--purge]` - remove a per-site (or version-less)

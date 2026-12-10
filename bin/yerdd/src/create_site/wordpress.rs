@@ -7,7 +7,7 @@
 //! download` / `wp config create` / `wp core install` with piped, streamed
 //! stdio; Registering reuses the shared [`super::registration`].
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tokio::sync::watch;
@@ -23,7 +23,6 @@ use crate::tools::{self, Tool};
 
 /// Preflight + Provisioning database + Downloading/Configuring/Installing +
 /// Registering for a WordPress site.
-#[allow(clippy::too_many_lines)]
 pub(super) async fn run(
     id: &str,
     name: &str,
@@ -32,197 +31,54 @@ pub(super) async fn run(
     state: &Arc<DaemonState>,
     mut cancel_rx: watch::Receiver<bool>,
 ) -> Outcome {
-    let dirs = &state.dirs;
     let lang = state.lang();
     let project_dir = spec.parent_dir.join(name);
 
     state.jobs.set_phase(id, "Preflight").await;
-
-    let php_cli = crate::php_install::cli_binary_path(dirs, spec.php);
-    if !php_cli.is_file() {
-        return Outcome::Failed(tr!(
-            lang,
-            "daemon-create-php-not-installed",
-            version = format!("{}.{}", spec.php.major, spec.php.minor)
-        ));
-    }
-    let phprc = crate::php_install::cli_phprc(dirs, spec.php);
-    if let Err(e) = validate_admin_credentials(options) {
-        return Outcome::Failed(tr!(
-            lang,
-            "daemon-create-wp-invalid-admin",
-            error = e.message(lang)
-        ));
-    }
-
-    if let Err(msg) = super::check_target_dir(lang, &project_dir) {
-        return Outcome::Failed(msg);
-    }
-    if let Err(msg) = super::probe_writable(lang, &spec.parent_dir) {
-        return Outcome::Failed(msg);
-    }
-    let db_name = resolve_db_name(name, options);
-    if let Err(e) = database::validate_db_name(&db_name) {
-        return Outcome::Failed(tr!(
-            lang,
-            "daemon-create-invalid-db-name",
-            error = e.to_string()
-        ));
-    }
-
-    if let Err(msg) = ensure_wp_cli(id, state).await {
-        return Outcome::Failed(msg);
-    }
-    let boot_fs = tools::wp_cli::boot_path(dirs);
-    if !boot_fs.is_file() {
-        return Outcome::Failed(tr!(
-            lang,
-            "daemon-create-wp-cli-boot-missing",
-            path = boot_fs.display().to_string()
-        ));
-    }
+    let pre = match preflight(id, name, spec, options, &project_dir, state).await {
+        Ok(pre) => pre,
+        Err(outcome) => return outcome,
+    };
     if super::is_cancelled(&cancel_rx) {
         return Outcome::Cancelled;
     }
 
     state.jobs.set_phase(id, "Provisioning database").await;
-    let Some(def) = ServiceRegistry::builtin().get(engine_type_id(options.database.engine)) else {
-        return Outcome::Failed(tr!(lang, "daemon-create-unknown-db-engine"));
-    };
-    if let Err(msg) = ensure_database_engine(id, &def, state).await {
-        return Outcome::Failed(msg);
-    }
+    let (def, db_created) =
+        match provision_database(id, options, &pre.db_name, state, &cancel_rx).await {
+            Ok(provisioned) => provisioned,
+            Err(outcome) => return outcome,
+        };
     if super::is_cancelled(&cancel_rx) {
+        rollback(&project_dir, db_created, &def, &pre.db_name, state).await;
         return Outcome::Cancelled;
     }
-    let db_created = match crate::db_admin::create(def.id(), &db_name, state).await {
-        yerd_ipc::Response::Ok => true,
-        yerd_ipc::Response::Error { message, .. } => return Outcome::Failed(message),
-        other => {
-            return Outcome::Failed(tr!(
-                lang,
-                "daemon-create-unexpected-response",
-                response = format!("{other:?}")
-            ))
+
+    let job = WpJob {
+        id,
+        php_cli: &pre.php_cli,
+        boot_fs: &pre.boot_fs,
+        project_dir: &project_dir,
+        phprc: pre.phprc.as_deref(),
+        state,
+    };
+    let tld = match scaffold(
+        &job,
+        name,
+        spec,
+        options,
+        &def,
+        &pre.db_name,
+        &mut cancel_rx,
+    )
+    .await
+    {
+        Ok(tld) => tld,
+        Err(outcome) => {
+            rollback(&project_dir, db_created, &def, &pre.db_name, state).await;
+            return outcome;
         }
     };
-    if super::is_cancelled(&cancel_rx) {
-        rollback(&project_dir, db_created, &def, &db_name, state).await;
-        return Outcome::Cancelled;
-    }
-
-    let db_port = service_port(&def, state).await;
-
-    state.jobs.set_phase(id, "Downloading WordPress").await;
-    if let Err(e) = std::fs::create_dir_all(&project_dir) {
-        rollback(&project_dir, db_created, &def, &db_name, state).await;
-        return Outcome::Failed(format!("{}: {e}", project_dir.display()));
-    }
-    let download_args = download_args(options);
-    state
-        .jobs
-        .push_log(id, format!("$ wp {}", download_args.join(" ")))
-        .await;
-    match run_wp_step(
-        id,
-        &php_cli,
-        &boot_fs,
-        &download_args,
-        &project_dir,
-        phprc.as_deref(),
-        None,
-        state,
-        &mut cancel_rx,
-    )
-    .await
-    {
-        StreamedOutcome::Ok => {}
-        StreamedOutcome::Failed(msg) => {
-            rollback(&project_dir, db_created, &def, &db_name, state).await;
-            return Outcome::Failed(msg);
-        }
-        StreamedOutcome::Cancelled => {
-            rollback(&project_dir, db_created, &def, &db_name, state).await;
-            return Outcome::Cancelled;
-        }
-    }
-
-    state.jobs.set_phase(id, "Configuring").await;
-    let config_args = config_create_args(options, &db_name, db_port);
-    state
-        .jobs
-        .push_log(id, "$ wp config create ...".to_owned())
-        .await;
-    match run_wp_step(
-        id,
-        &php_cli,
-        &boot_fs,
-        &config_args,
-        &project_dir,
-        phprc.as_deref(),
-        None,
-        state,
-        &mut cancel_rx,
-    )
-    .await
-    {
-        StreamedOutcome::Ok => {}
-        StreamedOutcome::Failed(msg) => {
-            rollback(&project_dir, db_created, &def, &db_name, state).await;
-            return Outcome::Failed(msg);
-        }
-        StreamedOutcome::Cancelled => {
-            rollback(&project_dir, db_created, &def, &db_name, state).await;
-            return Outcome::Cancelled;
-        }
-    }
-
-    state.jobs.set_phase(id, "Installing").await;
-    let tld = state.config.lock().await.tld.as_str().to_owned();
-    let install_args = install_args(name, &tld, spec.secure, options);
-    state
-        .jobs
-        .push_log(id, "$ wp core install ...".to_owned())
-        .await;
-    match run_wp_step(
-        id,
-        &php_cli,
-        &boot_fs,
-        &install_args,
-        &project_dir,
-        phprc.as_deref(),
-        Some(options.admin_password.as_str()),
-        state,
-        &mut cancel_rx,
-    )
-    .await
-    {
-        StreamedOutcome::Ok => {}
-        StreamedOutcome::Failed(msg) => {
-            rollback(&project_dir, db_created, &def, &db_name, state).await;
-            return Outcome::Failed(msg);
-        }
-        StreamedOutcome::Cancelled => {
-            rollback(&project_dir, db_created, &def, &db_name, state).await;
-            return Outcome::Cancelled;
-        }
-    }
-
-    if apply_permalink_structure(
-        id,
-        &php_cli,
-        &boot_fs,
-        &project_dir,
-        phprc.as_deref(),
-        state,
-        &mut cancel_rx,
-    )
-    .await
-        == PermalinkOutcome::Cancelled
-    {
-        rollback(&project_dir, db_created, &def, &db_name, state).await;
-        return Outcome::Cancelled;
-    }
 
     state.jobs.set_phase(id, "Registering").await;
     if let Err(msg) =
@@ -244,6 +100,202 @@ pub(super) async fn run(
         )
         .await;
     Outcome::Succeeded
+}
+
+/// What preflight resolved for the rest of the job.
+struct Preflight {
+    php_cli: PathBuf,
+    phprc: Option<PathBuf>,
+    db_name: String,
+    boot_fs: PathBuf,
+}
+
+async fn preflight(
+    id: &str,
+    name: &str,
+    spec: &CreateSiteSpec,
+    options: &WordPressOptions,
+    project_dir: &Path,
+    state: &Arc<DaemonState>,
+) -> Result<Preflight, Outcome> {
+    let dirs = &state.dirs;
+    let lang = state.lang();
+    let php_cli = crate::php_install::cli_binary_path(dirs, spec.php);
+    if !php_cli.is_file() {
+        return Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-php-not-installed",
+            version = format!("{}.{}", spec.php.major, spec.php.minor)
+        )));
+    }
+    let phprc = crate::php_install::cli_phprc(dirs, spec.php);
+    if let Err(e) = validate_admin_credentials(options) {
+        return Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-wp-invalid-admin",
+            error = e.message(lang)
+        )));
+    }
+
+    super::check_target_dir(lang, project_dir).map_err(Outcome::Failed)?;
+    super::probe_writable(lang, &spec.parent_dir).map_err(Outcome::Failed)?;
+    let db_name = resolve_db_name(name, options);
+    if let Err(e) = database::validate_db_name(&db_name) {
+        return Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-invalid-db-name",
+            error = e.to_string()
+        )));
+    }
+
+    ensure_wp_cli(id, state).await.map_err(Outcome::Failed)?;
+    let boot_fs = tools::wp_cli::boot_path(dirs);
+    if !boot_fs.is_file() {
+        return Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-wp-cli-boot-missing",
+            path = boot_fs.display().to_string()
+        )));
+    }
+    Ok(Preflight {
+        php_cli,
+        phprc,
+        db_name,
+        boot_fs,
+    })
+}
+
+/// Ensure the chosen engine is installed and running, then create the site's
+/// database. Returns the engine and whether the database was created.
+async fn provision_database(
+    id: &str,
+    options: &WordPressOptions,
+    db_name: &str,
+    state: &Arc<DaemonState>,
+    cancel_rx: &watch::Receiver<bool>,
+) -> Result<(Arc<dyn ServiceDefinition>, bool), Outcome> {
+    let lang = state.lang();
+    let Some(def) = ServiceRegistry::builtin().get(engine_type_id(options.database.engine)) else {
+        return Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-unknown-db-engine"
+        )));
+    };
+    ensure_database_engine(id, &def, state)
+        .await
+        .map_err(Outcome::Failed)?;
+    if super::is_cancelled(cancel_rx) {
+        return Err(Outcome::Cancelled);
+    }
+    match crate::db_admin::create(def.id(), db_name, state).await {
+        yerd_ipc::Response::Ok => Ok((def, true)),
+        yerd_ipc::Response::Error { message, .. } => Err(Outcome::Failed(message)),
+        other => Err(Outcome::Failed(tr!(
+            lang,
+            "daemon-create-unexpected-response",
+            response = format!("{other:?}")
+        ))),
+    }
+}
+
+/// The per-job inputs every `wp` step shares.
+struct WpJob<'a> {
+    id: &'a str,
+    php_cli: &'a Path,
+    boot_fs: &'a Path,
+    project_dir: &'a Path,
+    phprc: Option<&'a Path>,
+    state: &'a Arc<DaemonState>,
+}
+
+impl WpJob<'_> {
+    async fn step(
+        &self,
+        args: &[String],
+        stdin_data: Option<&str>,
+        cancel_rx: &mut watch::Receiver<bool>,
+    ) -> Result<(), Outcome> {
+        let outcome = run_wp_step(
+            self.id,
+            self.php_cli,
+            self.boot_fs,
+            args,
+            self.project_dir,
+            self.phprc,
+            stdin_data,
+            self.state,
+            cancel_rx,
+        )
+        .await;
+        match outcome {
+            StreamedOutcome::Ok => Ok(()),
+            StreamedOutcome::Failed(msg) => Err(Outcome::Failed(msg)),
+            StreamedOutcome::Cancelled => Err(Outcome::Cancelled),
+        }
+    }
+}
+
+/// Download, configure and install WordPress, then apply pretty permalinks.
+/// Returns the TLD the site is served on; on `Err` the caller rolls back.
+async fn scaffold(
+    job: &WpJob<'_>,
+    name: &str,
+    spec: &CreateSiteSpec,
+    options: &WordPressOptions,
+    def: &Arc<dyn ServiceDefinition>,
+    db_name: &str,
+    cancel_rx: &mut watch::Receiver<bool>,
+) -> Result<String, Outcome> {
+    let (id, state) = (job.id, job.state);
+    let db_port = service_port(def, state).await;
+
+    state.jobs.set_phase(id, "Downloading WordPress").await;
+    std::fs::create_dir_all(job.project_dir)
+        .map_err(|e| Outcome::Failed(format!("{}: {e}", job.project_dir.display())))?;
+    let download_args = download_args(options);
+    state
+        .jobs
+        .push_log(id, format!("$ wp {}", download_args.join(" ")))
+        .await;
+    job.step(&download_args, None, cancel_rx).await?;
+
+    state.jobs.set_phase(id, "Configuring").await;
+    let config_args = config_create_args(options, db_name, db_port);
+    state
+        .jobs
+        .push_log(id, "$ wp config create ...".to_owned())
+        .await;
+    job.step(&config_args, None, cancel_rx).await?;
+
+    state.jobs.set_phase(id, "Installing").await;
+    let tld = state.config.lock().await.tld.as_str().to_owned();
+    let install_args = install_args(name, &tld, spec.secure, options);
+    state
+        .jobs
+        .push_log(id, "$ wp core install ...".to_owned())
+        .await;
+    job.step(
+        &install_args,
+        Some(options.admin_password.as_str()),
+        cancel_rx,
+    )
+    .await?;
+
+    if apply_permalink_structure(
+        id,
+        job.php_cli,
+        job.boot_fs,
+        job.project_dir,
+        job.phprc,
+        state,
+        cancel_rx,
+    )
+    .await
+        == PermalinkOutcome::Cancelled
+    {
+        return Err(Outcome::Cancelled);
+    }
+    Ok(tld)
 }
 
 /// Ensure the managed WP-CLI, which [`tools::wp_cli::install`] builds by

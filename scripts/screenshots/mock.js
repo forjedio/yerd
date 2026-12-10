@@ -15,7 +15,7 @@
  * reports those as warnings.
  */
 (() => {
-  const shot = window.__SHOT || {};
+  const shot = globalThis.__SHOT || {};
   const theme = shot.theme || "dark";
   const recording = shot.recording !== false;
   const insightsSite = shot.site || "acme";
@@ -105,7 +105,7 @@
       q(`select * from "orders" where "id" = 1042 limit 1`, 9.6, 1, "app/Http/Controllers/OrderController.php", 36),
       { category: "dump", payload: { value_text: 'App\\Models\\Order {#1042\n  id: 1042\n  status: "paid"\n  total: 12900\n  currency: "EUR"\n}', file: file("app/Http/Controllers/OrderController.php"), line: 38 } },
       q(`select * from "order_items" where "order_id" = 1042`, 3.4, 6, "app/Http/Controllers/OrderController.php", 42),
-      { category: "job", payload: { name: "App\\Jobs\\SyncOrderToErp", connection: "redis", status: "queued", file: file("app/Http/Controllers/OrderController.php"), line: 47 } },
+      { category: "job", payload: { name: String.raw`App\Jobs\SyncOrderToErp`, connection: "redis", status: "queued", file: file("app/Http/Controllers/OrderController.php"), line: 47 } },
       { category: "view", payload: { name: "orders.show", file: file("app/Http/Controllers/OrderController.php"), line: 49 } },
     ]);
     request(NOW - 30_000, "GET", "/", 200, 40, [
@@ -135,10 +135,10 @@
     };
   };
 
-  const GAP_MINUTES = [44, 45, 46, 47, 52, 53];
+  const GAP_MINUTES = new Set([44, 45, 46, 47, 52, 53]);
   const withGaps = (o) => ({
     ...o,
-    series: o.series.map((p, i) => (GAP_MINUTES.includes(i) ? { t_ms: p.t_ms, count: 0, errors: 0 } : p)),
+    series: o.series.map((p, i) => (GAP_MINUTES.has(i) ? { t_ms: p.t_ms, count: 0, errors: 0 } : p)),
   });
   const richDetail = (d) => ({
     ...d,
@@ -220,7 +220,7 @@
     "Success: Generated 'wp-config.php' file.",
   ];
   const tinkerLog = [
-    "Illuminate\\Support\\Collection^ {#6431",
+    String.raw`Illuminate\Support\Collection^ {#6431`,
     "  #items: array:3 [",
     '    "paid" => 18',
     '    "pending" => 4',
@@ -229,7 +229,7 @@
     "  #escapeWhenCastingToString: false",
     "}",
   ];
-  const createLog = shot.createFramework === "laravel" ? laravelCreateLog : shot.createFramework === "wordpress" ? wordpressCreateLog : shot.createFramework === "go" ? goCreateLog : ([
+  const rustCreateLog = [
     "Downloading the Laravel CLI 0.5.0",
     "$ laravel new orders --rust",
     "Creating a \"laravel/rust\" project at \"./orders\"",
@@ -242,7 +242,9 @@
     "   Compiling axum v0.8.6",
     "   Compiling sqlx-core v0.8.6",
     "   Compiling laravel-rust v0.1.4",
-  ]);
+  ];
+  const createLogs = new Map([["laravel", laravelCreateLog], ["wordpress", wordpressCreateLog], ["go", goCreateLog]]);
+  const createLog = createLogs.get(shot.createFramework) ?? rustCreateLog;
   const viteLog = [
     "> dev",
     "> vite",
@@ -278,7 +280,7 @@
   const NOW_S = Math.floor(NOW / 1000);
   let groups = { order: [], members: {} };
   let tunnels = [];
-  if (gui) {
+  const applyGuiProfile = () => {
     const parkedSite = (name, php, framework, extra = {}) => site(name, php, framework, { kind: "parked", ...extra });
     sites = [
       parkedSite("acme-shop", "8.4", "laravel", {
@@ -300,9 +302,9 @@
     report.sites = { parked: 9, linked: 1, secured: 7 };
     report.default_php = "8.4";
     report.php = [
-      { version: "7.4", installed_patch: "7.4.33", state: "running", pid: 4, listen: "x", rss_bytes: 1, update_available: null },
-      { version: "8.3", installed_patch: "8.3.28", state: "running", pid: 5, listen: "x", rss_bytes: 1, update_available: null },
-      { version: "8.4", installed_patch: "8.4.15", state: "running", pid: 2, listen: "x", rss_bytes: 1, update_available: null },
+      { version: "7.4", installed_patch: "7.4.33", state: "stopped", pid: null, listen: null, rss_bytes: null, update_available: null },
+      { version: "8.3", installed_patch: "8.3.27", state: "running", pid: 5, listen: "x", rss_bytes: 34_300_000, update_available: "8.3.28" },
+      { version: "8.4", installed_patch: "8.4.14", state: "running", pid: 2, listen: "x", rss_bytes: 39_100_000, update_available: null },
     ];
     services = [
       svc("mysql", "MySQL", "8.4.5", 3306, { supports_databases: true, supports_overrides: true, pid: 7306 }),
@@ -335,7 +337,8 @@
       report.ca.trusted_system = false;
       report.resolver_installed = false;
     }
-  }
+  };
+  if (gui) applyGuiProfile();
   const cloudflaredStatus = gui
     ? { installed: true, version: "2026.10.0", source: "managed", logged_in: true }
     : { installed: true, version: "2025.11.1", source: "managed", logged_in: false };
@@ -427,13 +430,6 @@
     { id: "bun", display_name: "Bun", installed: false, external: true, external_path: "/opt/homebrew/bin/bun", version: "1.3.2", binaries: ["bun", "bunx"] },
     { id: "pnpm", display_name: "pnpm", installed: false, version: null, binaries: ["pnpm", "pnpx"] },
   ];
-  if (gui) {
-    report.php = [
-      { version: "7.4", installed_patch: "7.4.33", state: "stopped", pid: null, listen: null, rss_bytes: null, update_available: null },
-      { version: "8.3", installed_patch: "8.3.27", state: "running", pid: 5, listen: "x", rss_bytes: 34_300_000, update_available: "8.3.28" },
-      { version: "8.4", installed_patch: "8.4.14", state: "running", pid: 2, listen: "x", rss_bytes: 39_100_000, update_available: null },
-    ];
-  }
   const nodeSite = (name) => {
     if (name === "api") return { site: name, preference: "24", project_file: { kind: "nvmrc", selector: "22" }, effective: "22.21.0", source: "nvmrc" };
     if (name === "crm") return { site: name, preference: "22", effective: "22.21.0", source: "site" };
@@ -495,6 +491,7 @@
 <p style="color:#7c3aed;font-weight:600;margin:0 0 14px">CRM</p><h1 style="font-size:22px;margin:0 0 10px">Reset your password</h1>
 <p style="color:#3f3f46;font-size:14px;line-height:1.5">We received a request to reset the password for your account. This link expires in 60 minutes. If you didn't ask for this, you can ignore this email.</p>
 <a style="display:inline-block;margin-top:8px;background:#7c3aed;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600">Reset password</a></div></body></html>`;
+  const mailHtml = new Map([["m1", orderHtml], ["m2", resetHtml]]);
   const mailDetail = (id) => {
     const m = guiMails.find((x) => x.id === id) ?? guiMails[0];
     const order = m.id === "m1";
@@ -512,7 +509,7 @@
         { name: "Content-Type", value: "multipart/alternative; boundary=\"_=_swift_1764_a3e9_=_\"" },
         { name: "X-Mailer", value: "Symfony Mailer" },
       ],
-      html_body: order ? orderHtml : m.id === "m2" ? resetHtml : null,
+      html_body: mailHtml.get(m.id) ?? null,
       text_body: m.subject,
       attachments: order ? [{ filename: "invoice-AC-10482.pdf", content_type: "application/pdf", size: 48_230, data: "" }] : [],
     };
@@ -583,15 +580,16 @@
   ];
 
   const DAEMON_CMDS = new Set(["status", "ping", "list_sites", "list_services", "list_php", "list_parked", "list_groups", "insights_status", "tunnel_status", "contributors", "release_notes", "list_proxies"]);
+  const ipcError = (message, code) => Object.assign(new Error(message), { code });
   let statusCalls = 0;
   let daemonStarted = false;
   const daemonDown = (cmd) => {
     if (shot.onboarding) return !daemonStarted;
     if (shot.daemon !== "down") return false;
-    if (cmd === "status" && ++statusCalls <= 2) throw { message: "busy", code: "internal" };
+    if (cmd === "status" && ++statusCalls <= 2) throw ipcError("busy", "internal");
     return true;
   };
-  if (shot.onboarding) {
+  const applyOnboarding = () => {
     report.ca = { ...report.ca, trusted_system: false, trusted_php: false };
     report.resolver_installed = false;
     report.http = { requested: 80, bound: 8080, fell_back: true };
@@ -601,213 +599,228 @@
     report.services = [];
     report.mail = { enabled: true, port: 1025, listening: true, count: 0, unread: 0 };
     report.shared_sites = 0;
-  }
+  };
+  if (shot.onboarding) applyOnboarding();
   let fx = null;
   const load = async () => (fx ??= await import("/src/components/insights/fixtures.ts"));
+  const onSite = (args) => (args?.site ?? insightsSite) === "acme";
+  const pluginReply = (cmd) => {
+    if (cmd.includes("theme")) return theme;
+    if (cmd.includes("is_focused")) return true;
+    if (cmd === "plugin:dialog|open") return shot.pickDir ?? null;
+    if (cmd.startsWith("plugin:path")) return "/Users/dev";
+    if (cmd.startsWith("plugin:app|version")) return "2.1.1";
+    return null;
+  };
+  const availablePhp = () => {
+    if (gui && !shot.onboarding) {
+      return { type: "available_php", available: ["8.2", "8.3", "8.4", "8.5"], installed: ["7.4", "8.3", "8.4"], legacy: ["7.4", "8.0", "8.1"] };
+    }
+    return { type: "available_php", available: ["8.2", "8.3", "8.4", "8.5"], installed: shot.onboarding ? [] : ["8.3", "8.4", "8.5"] };
+  };
+  const cliTools = [
+    { id: "composer", display_name: "Composer", installed: true, version: "2.9.2", binaries: ["composer"] },
+    { id: "laravel", display_name: "Laravel installer", installed: true, version: "5.24.0", binaries: ["laravel"] },
+    { id: "node", display_name: "Node.js", installed: true, version: "24.11.1", binaries: ["node", "npm", "npx"] },
+    { id: "wp-cli", display_name: "WP-CLI", installed: true, version: "2.12.0", binaries: ["wp"] },
+    { id: "rustup", display_name: "rustup", installed: false, external: true, version: "1.28.2", binaries: ["rustup"],
+      components: [{ name: "cargo", version: "1.100.1" }, { name: "rustc", version: "1.100.1" }] },
+    { id: "go", display_name: "Go", installed: true, version: "1.27.4", binaries: ["go", "gofmt"] },
+    { id: "laravel-cli", display_name: "Laravel CLI", installed: true, version: "0.5.0", binaries: [] },
+  ];
+  const listDatabases = (args) => {
+    if (!gui) return { type: "databases", databases: ["acme", "acme_shop", "crm", "invoicing"].map((name) => ({ name })) };
+    return { type: "databases", databases: args?.service === "postgres" ? [] : guiDatabases };
+  };
+  const firstPage = (args, log) => ((args?.cursor ?? 0) === 0 ? log : []);
+  const jobStatus = (args) => {
+    if (args?.jobId === "job-tinker") {
+      return { type: "job_progress", state: "succeeded", phase: "Done", log: firstPage(args, tinkerLog), next_cursor: tinkerLog.length, error: null };
+    }
+    if (args?.jobId === "job-tool") {
+      return { type: "job_progress", state: "running", phase: "Installing", log: firstPage(args, toolLog), next_cursor: toolLog.length, error: null };
+    }
+    createPolls += 1;
+    const done = shot.createState === "done" && createPolls > 2;
+    return {
+      type: "job_progress",
+      state: done ? "succeeded" : "running",
+      phase: done ? "Done" : (shot.createPhase ?? "Scaffolding"),
+      log: firstPage(args, createLog),
+      next_cursor: createLog.length,
+      error: null,
+    };
+  };
+  const projectConfigDraft = (args) => {
+    const folder = String(args?.path ?? "").replace(/\/+$/, "");
+    const slug = folder.split("/").pop() || null;
+    return {
+      type: "project_config", file: `${folder}/.yerd.toml`, exists: false, site: null, name: null,
+      contents: `name = "${slug}"\n`, processes: [], processes_digest: null, processes_trusted: false,
+    };
+  };
+  const platform = () => "macos";
+  const noReply = () => null;
+  const handlers = new Map(Object.entries({
+    status: () => ({ type: "status", report }),
+    ping: () => ({ type: "pong" }),
+    client_language: () => shot.lang ?? "en",
+    gui_log: noReply,
+    setup_state: () => ({ onboarded: !shot.onboarding, isSetUp: !shot.onboarding }),
+    start_daemon: () => {
+      if (shot.startFails) throw ipcError("yerdd exited with status 1", "internal");
+      daemonStarted = true;
+      return null;
+    },
+    daemon_diagnostics: (args) => ({
+      startError: args?.startError ?? null,
+      hints: ["The background daemon is running an older version of Yerd and can't read the current config - it may not have finished upgrading. Re-register it (toggle the daemon login item off then on in Settings) or remove any old Yerd.app copies."],
+      yerddPath: "/Applications/Yerd.app/Contents/MacOS/yerdd", translocated: false,
+      socketPath: "/Users/dev/Library/Application Support/yerd/yerd.sock", socketResponding: false,
+      lastConnectError: "connection refused", serviceManager: "launchd", serviceStatus: "not running",
+      pendingApproval: false, logPath: "/Users/dev/Library/Logs/yerd/yerdd.log", logTail: [],
+      spawnLogTail: ["yerdd 2.0.4: config schema 34 is incompatible with supported version 33", "yerdd exited with status 1"],
+      repairLogTail: [],
+    }),
+    daemon_self_repair_busy: () => false,
+    daemon_version_conflict: noReply,
+    get_autostart: () => ({ daemon: true, daemonSupported: true, gui: true, guiMinimized: !shot.settings, daemonPendingApproval: false, guiPendingApproval: false }),
+    cli_path_status: () => ({ installed: !!shot.settings, target: "/usr/local/bin/yerd" }),
+    get_tray_icon_variant: () => "auto",
+    available_php: availablePhp,
+    available_node: () => ({ type: "available_node", majors: [
+      { major: 26, latest: "26.1.0", codename: "Lithium", eol: false, update_available: false },
+      { major: 25, latest: "25.2.1", eol: false, update_available: false },
+      { major: 24, latest: "24.11.1", codename: "Krypton", eol: false, installed_latest: "24.11.1", update_available: false },
+      { major: 23, latest: "23.11.1", eol: true, update_available: false },
+      { major: 22, latest: "22.21.0", codename: "Jod", eol: false, installed_latest: "22.21.0", update_available: false },
+      { major: 20, latest: "20.19.5", codename: "Iron", eol: false, update_available: false },
+    ] }),
+    install_tool_streamed: () => ({ type: "job_started", job_id: "job-tool" }),
+    cached_update_status: () => ({ type: "update_status", current: "2.1.1", latest_stable: "2.1.1", latest_edge: null, channel: "stable", available: false, target: null, ahead_of_stable: false, source: "cached", checked_at_epoch: Math.floor(NOW / 1000) - 3600 }),
+    tunnel_status: () => ({ type: "tunnels", tunnels, cloudflared: cloudflaredStatus }),
+    list_tunnel_providers: () => tunnelProviders,
+    list_named_tunnels: () => namedTunnels,
+    diagnose: () => ({ type: "diagnoses", items: shot.diagnoses ?? [] }),
+    get_gui_logs: () => ({ guiPath: "/Users/alex/Library/Logs/yerd/yerd-gui.log", guiLog, daemonPath: "/Users/alex/.yerd/logs/yerdd.log", daemonLog: mysqlLog }),
+    get_diagnostics: () => diagnosticsJson,
+    contributors: () => ({ type: "contributors", contributors, total: 10 }),
+    release_notes: () => releaseNotes,
+    host_platform: platform,
+    get_title_bar_style: () => "auto",
+    list_sites: () => ({ type: "sites", sites }),
+    list_parked: () => ({ type: "parked", paths: shot.createState || gui ? ["/Users/dev/Sites"] : [] }),
+    list_groups: () => ({ type: "groups", ...groups }),
+    insights_status: () => ({ type: "insights_status", sites: recording ? ["acme", "acme-api", "crm", "portal"] : [], thresholds: { n_plus_one_min: 5, duplicate_min: 2, slow_query_ms: 100, large_read_rows: 1000, max_queries: 50 }, capture_enabled: true, open_issues: recording ? 5 : 0 }),
+    insights_overview: (args, f) => ({ type: "insights_overview", overview: onSite(args) && recording ? withGaps(f.overviewFixture()) : emptyOverview(f) }),
+    list_insights_requests: (args, f) => {
+      const list = onSite(args) && recording ? f.requestsFixture() : [];
+      if (args?.sort === "slowest") list.sort((a, b) => b.duration_ms - a.duration_ms);
+      return { type: "insights_requests", requests: list };
+    },
+    get_insights_request: (_args, f) => ({ type: "insights_request", request: richDetail(f.detailFixture()) }),
+    dumps_status: () => dumpsStatus,
+    list_dumps: (args) => {
+      const since = args?.since ?? 0;
+      const latest = dumpEvents.length;
+      return { type: "dumps", events: dumpEvents.filter((e) => e.id > since), removed_ids: [], counts: dumpCounts, latest_id: latest, min_live_id: 1 };
+    },
+    get_installed_ides: () => [],
+    protocol_version: () => 1,
+    get_network_settings: () => ({ type: "network_settings", settings: { mode: "system", no_proxy: [], effective: { mode: "off", source: "macos_system_settings", bypass: ["localhost", "127.0.0.1", ".test"] } } }),
+    get_preferred_ide: noReply,
+    get_site_ide_overrides: () => ({}),
+    list_response_headers: () => ({ type: "response_headers", headers: gui ? [
+      { site: "account", name: "Access-Control-Allow-Origin", value: "https://app.test" },
+      { site: "account", name: "Access-Control-Allow-Credentials", value: "true" },
+      { site: "acme-shop", name: "Access-Control-Allow-Origin", value: "https://admin.acme-shop.test" },
+      { site: "acme-shop", name: "X-Robots-Tag", value: "noindex, nofollow" },
+    ] : [] }),
+    list_routes: () => ({ type: "routes", rules: gui ? [
+      { site: "portal", prefix: "/api", target: "api/index.php" },
+      { site: "portal", prefix: "/reports", target: "reports/index.html" },
+    ] : [] }),
+    node_sites: () => ({ type: "node_sites", sites: gui ? sites.map((s) => nodeSite(s.name)) : [] }),
+    available_wordpress_versions: () => ({ type: "wordpress_versions", versions: [
+      { branch: "6.8", latest: "6.8.3", min_php: "7.2", max_php: "8.4" },
+      { branch: "6.7", latest: "6.7.4", min_php: "7.2", max_php: "8.3" },
+    ] }),
+    wordpress_admin_users: () => ({ type: "wordpress_admin_users", users: [{ login: "alex", display_name: "Alex Morgan" }, { login: "sam", display_name: "Sam Lee" }] }),
+    suggest_site_name: (args) => String(args?.folder ?? "").toLowerCase(),
+    list_php: () => (gui ? phpVersions : { type: "php_versions", installed: ["8.3", "8.4", "8.5"], default: "8.4" }),
+    list_php_extensions: () => ({ type: "php_extensions", by_version: gui ? phpExtensions : {} }),
+    list_node: () => ({ type: "node_versions", installed: gui || shot.createFramework === "laravel" ? nodeReleases : [] }),
+    node_site: (args) => (gui ? { type: "node_site", ...nodeSite(args?.site) } : { type: "node_site" }),
+    list_site_processes: () => ({ type: "site_processes", sites: gui ? [] : siteProcesses }),
+    site_process_logs: (args) => ({ type: "site_process_logs", lines: args?.site === "storefront" ? rustLog : viteLog }),
+    laravel_rust_status: () => ({
+      type: "laravel_rust_status",
+      status: {
+        site: "storefront", port: 8100, managed: true,
+        manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev",
+        trust_proxies_hint: 'middleware.trust_proxies(["127.0.0.1", "::1"]);',
+      },
+    }),
+    get_site_process_defaults: () => ({ type: "site_process_defaults", defaults: builtInProcessDefaults, built_in: builtInProcessDefaults }),
+    get_platform: platform,
+    platform,
+    list_tools: () => ({ type: "tools", tools: gui ? guiTools : cliTools }),
+    list_services: () => ({ type: "services", services }),
+    addable_service_types: () => ({ type: "addable_services", types: addableTypes }),
+    available_services: () => ({
+      type: "available_services",
+      services: addableTypes.map((t) => ({
+        service: t.type_id, available: t.available_versions,
+        installed: services.filter((s) => s.service === t.type_id).flatMap((s) => s.installed_versions),
+      })),
+    }),
+    list_db_snapshots: () => ({ type: "db_snapshots", keep: 10, snapshots: [
+      { id: "20261127T104107214Z-before-migration", name: "before-migration", created_at: 1795776067, size_bytes: 18874368 },
+      { id: "20261127T090003508Z", created_at: 1795770003, size_bytes: 18350080 },
+      { id: "20261126T174512093Z-pre-import", name: "pre-import", created_at: 1795715112, size_bytes: 17301504 },
+      { id: "20261126T090004761Z", created_at: 1795683604, size_bytes: 17039360 },
+      { id: "20261125T090002330Z", created_at: 1795597202, size_bytes: 16515072 },
+    ] }),
+    list_databases: listDatabases,
+    service_overrides: (args) => ({ type: "service_overrides", overrides: gui && args?.service === "mysql" ? { max_allowed_packet: "256M", max_connections: "500", sql_mode: "STRICT_TRANS_TABLES,NO_ZERO_DATE" } : {} }),
+    service_logs: () => ({ type: "service_logs", lines: mysqlLog }),
+    list_mails: () => ({ type: "mails", mails: gui ? guiMails : [] }),
+    get_mail: (args) => ({ type: "mail", mail: mailDetail(args?.id) }),
+    list_proxies: () => ({ type: "proxies", proxies: gui ? guiProxies : [], rules: gui ? guiProxyRules : [] }),
+    create_site: () => ({ type: "job_started", job_id: "job-create" }),
+    run_tinker: () => ({ type: "job_started", job_id: "job-tinker" }),
+    job_status: jobStatus,
+    daemon_info: () => ({
+      type: "info", dns_addr: "127.0.0.1:5353", tld: "test",
+      ca_path: "~/Library/Application Support/yerd/ca/root.pem",
+      ca_fingerprint: "sha256:3f9a1c27d4e8b6055a7c19e2f0b84d6a93c51e7f28d0b46a1e9c37f5b2d8a604",
+      http_port: 80, https_port: 443, fallback_http: 8080, fallback_https: 8443, dns_port: 5353,
+    }),
+    project_config_draft: projectConfigDraft,
+    mark_mails_read: () => ({ type: "ok" }),
+    set_autostart_daemon: noReply,
+    set_autostart_gui: noReply,
+    set_gui_minimized: noReply,
+  }));
   let cbId = 0;
   const callbacks = {};
   const label = shot.window || "main";
-  window.__TAURI_INTERNALS__ = {
+  globalThis.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label }, currentWebview: { label, windowLabel: label } },
     transformCallback: (cb) => { const id = ++cbId; callbacks[id] = cb; return id; },
     unregisterCallback: () => {},
     convertFileSrc: (s) => s,
     invoke: async (cmd, args) => {
-      if (cmd.startsWith("plugin:")) {
-        if (cmd.includes("theme")) return theme;
-        if (cmd.includes("is_focused")) return true;
-        if (cmd === "plugin:dialog|open") return shot.pickDir ?? null;
-        if (cmd.startsWith("plugin:path")) return "/Users/dev";
-        if (cmd.startsWith("plugin:app|version")) return "2.1.1";
-        return null;
-      }
+      if (cmd.startsWith("plugin:")) return pluginReply(cmd);
       const f = await load();
-      if (DAEMON_CMDS.has(cmd) && daemonDown(cmd)) throw { message: "daemon unreachable", code: "unreachable" };
-      const onSite = (args?.site ?? insightsSite) === "acme";
-      switch (cmd) {
-        case "status": return { type: "status", report };
-        case "ping": return { type: "pong" };
-        case "client_language": return shot.lang ?? "en";
-        case "gui_log": return null;
-        case "setup_state": return { onboarded: !shot.onboarding, isSetUp: !shot.onboarding };
-        case "start_daemon":
-          if (shot.startFails) throw { message: "yerdd exited with status 1", code: "internal" };
-          daemonStarted = true;
-          return null;
-        case "daemon_diagnostics": return {
-          startError: args?.startError ?? null,
-          hints: ["The background daemon is running an older version of Yerd and can't read the current config - it may not have finished upgrading. Re-register it (toggle the daemon login item off then on in Settings) or remove any old Yerd.app copies."],
-          yerddPath: "/Applications/Yerd.app/Contents/MacOS/yerdd", translocated: false,
-          socketPath: "/Users/dev/Library/Application Support/yerd/yerd.sock", socketResponding: false,
-          lastConnectError: "connection refused", serviceManager: "launchd", serviceStatus: "not running",
-          pendingApproval: false, logPath: "/Users/dev/Library/Logs/yerd/yerdd.log", logTail: [],
-          spawnLogTail: ["yerdd 2.0.4: config schema 34 is incompatible with supported version 33", "yerdd exited with status 1"],
-          repairLogTail: [],
-        };
-        case "daemon_self_repair_busy": return false;
-        case "daemon_version_conflict": return null;
-        case "get_autostart": return { daemon: true, daemonSupported: true, gui: true, guiMinimized: !shot.settings, daemonPendingApproval: false, guiPendingApproval: false };
-        case "cli_path_status": return { installed: !!shot.settings, target: "/usr/local/bin/yerd" };
-        case "get_tray_icon_variant": return "auto";
-        case "available_php": return gui && !shot.onboarding
-          ? { type: "available_php", available: ["8.2", "8.3", "8.4", "8.5"], installed: ["7.4", "8.3", "8.4"], legacy: ["7.4", "8.0", "8.1"] }
-          : { type: "available_php", available: ["8.2", "8.3", "8.4", "8.5"], installed: shot.onboarding ? [] : ["8.3", "8.4", "8.5"] };
-        case "available_node": return { type: "available_node", majors: [
-          { major: 26, latest: "26.1.0", codename: "Lithium", eol: false, update_available: false },
-          { major: 25, latest: "25.2.1", eol: false, update_available: false },
-          { major: 24, latest: "24.11.1", codename: "Krypton", eol: false, installed_latest: "24.11.1", update_available: false },
-          { major: 23, latest: "23.11.1", eol: true, update_available: false },
-          { major: 22, latest: "22.21.0", codename: "Jod", eol: false, installed_latest: "22.21.0", update_available: false },
-          { major: 20, latest: "20.19.5", codename: "Iron", eol: false, update_available: false },
-        ] };
-        case "install_tool_streamed": return { type: "job_started", job_id: "job-tool" };
-        case "cached_update_status": return { type: "update_status", current: "2.1.1", latest_stable: "2.1.1", latest_edge: null, channel: "stable", available: false, target: null, ahead_of_stable: false, source: "cached", checked_at_epoch: Math.floor(NOW / 1000) - 3600 };
-        case "tunnel_status": return { type: "tunnels", tunnels, cloudflared: cloudflaredStatus };
-        case "list_tunnel_providers": return tunnelProviders;
-        case "list_named_tunnels": return namedTunnels;
-        case "diagnose": return { type: "diagnoses", items: shot.diagnoses ?? [] };
-        case "get_gui_logs": return { guiPath: "/Users/alex/Library/Logs/yerd/yerd-gui.log", guiLog, daemonPath: "/Users/alex/.yerd/logs/yerdd.log", daemonLog: mysqlLog };
-        case "get_diagnostics": return diagnosticsJson;
-        case "contributors": return { type: "contributors", contributors, total: 10 };
-        case "release_notes": return releaseNotes;
-        case "host_platform": return "macos";
-        case "get_title_bar_style": return "auto";
-        case "list_sites": return { type: "sites", sites };
-        case "list_parked": return { type: "parked", paths: shot.createState || gui ? ["/Users/dev/Sites"] : [] };
-        case "list_groups": return { type: "groups", ...groups };
-        case "insights_status": return { type: "insights_status", sites: recording ? ["acme", "acme-api", "crm", "portal"] : [], thresholds: { n_plus_one_min: 5, duplicate_min: 2, slow_query_ms: 100, large_read_rows: 1000, max_queries: 50 }, capture_enabled: true, open_issues: recording ? 5 : 0 };
-        case "insights_overview": return { type: "insights_overview", overview: onSite && recording ? withGaps(f.overviewFixture()) : emptyOverview(f) };
-        case "list_insights_requests": {
-          const list = onSite && recording ? f.requestsFixture() : [];
-          if (args?.sort === "slowest") list.sort((a, b) => b.duration_ms - a.duration_ms);
-          return { type: "insights_requests", requests: list };
-        }
-        case "get_insights_request": return { type: "insights_request", request: richDetail(f.detailFixture()) };
-        case "dumps_status": return dumpsStatus;
-        case "list_dumps": {
-          const since = args?.since ?? 0;
-          const latest = dumpEvents.length;
-          return { type: "dumps", events: dumpEvents.filter((e) => e.id > since), removed_ids: [], counts: dumpCounts, latest_id: latest, min_live_id: 1 };
-        }
-        case "get_installed_ides": return [];
-        case "protocol_version": return 1;
-        case "get_network_settings": return { type: "network_settings", settings: { mode: "system", no_proxy: [], effective: { mode: "off", source: "macos_system_settings", bypass: ["localhost", "127.0.0.1", ".test"] } } };
-        case "get_preferred_ide": return null;
-        case "get_site_ide_overrides": return {};
-        case "list_response_headers": return { type: "response_headers", headers: gui ? [
-          { site: "account", name: "Access-Control-Allow-Origin", value: "https://app.test" },
-          { site: "account", name: "Access-Control-Allow-Credentials", value: "true" },
-          { site: "acme-shop", name: "Access-Control-Allow-Origin", value: "https://admin.acme-shop.test" },
-          { site: "acme-shop", name: "X-Robots-Tag", value: "noindex, nofollow" },
-        ] : [] };
-        case "list_routes": return { type: "routes", rules: gui ? [
-          { site: "portal", prefix: "/api", target: "api/index.php" },
-          { site: "portal", prefix: "/reports", target: "reports/index.html" },
-        ] : [] };
-        case "node_sites": return { type: "node_sites", sites: gui ? sites.map((s) => nodeSite(s.name)) : [] };
-        case "available_wordpress_versions": return { type: "wordpress_versions", versions: [
-          { branch: "6.8", latest: "6.8.3", min_php: "7.2", max_php: "8.4" },
-          { branch: "6.7", latest: "6.7.4", min_php: "7.2", max_php: "8.3" },
-        ] };
-        case "wordpress_admin_users": return { type: "wordpress_admin_users", users: [{ login: "alex", display_name: "Alex Morgan" }, { login: "sam", display_name: "Sam Lee" }] };
-        case "suggest_site_name": return String(args?.folder ?? "").toLowerCase();
-        case "list_php": return gui ? phpVersions : { type: "php_versions", installed: ["8.3", "8.4", "8.5"], default: "8.4" };
-        case "list_php_extensions": return { type: "php_extensions", by_version: gui ? phpExtensions : {} };
-        case "list_node": return { type: "node_versions", installed: gui || shot.createFramework === "laravel" ? nodeReleases : [] };
-        case "node_site": return gui ? { type: "node_site", ...nodeSite(args?.site) } : { type: "node_site" };
-        case "list_site_processes": return { type: "site_processes", sites: gui ? [] : siteProcesses };
-        case "site_process_logs": return { type: "site_process_logs", lines: args?.site === "storefront" ? rustLog : viteLog };
-        case "laravel_rust_status": return {
-          type: "laravel_rust_status",
-          status: {
-            site: "storefront", port: 8100, managed: true,
-            manual_command: "SERVER_HOST=127.0.0.1 SERVER_PORT=8100 npm run dev",
-            trust_proxies_hint: 'middleware.trust_proxies(["127.0.0.1", "::1"]);',
-          },
-        };
-        case "get_site_process_defaults": return { type: "site_process_defaults", defaults: builtInProcessDefaults, built_in: builtInProcessDefaults };
-        case "get_platform": case "platform": return "macos";
-        case "list_tools": return gui ? { type: "tools", tools: guiTools } : { type: "tools", tools: [
-          { id: "composer", display_name: "Composer", installed: true, version: "2.9.2", binaries: ["composer"] },
-          { id: "laravel", display_name: "Laravel installer", installed: true, version: "5.24.0", binaries: ["laravel"] },
-          { id: "node", display_name: "Node.js", installed: true, version: "24.11.1", binaries: ["node", "npm", "npx"] },
-          { id: "wp-cli", display_name: "WP-CLI", installed: true, version: "2.12.0", binaries: ["wp"] },
-          { id: "rustup", display_name: "rustup", installed: false, external: true, version: "1.28.2", binaries: ["rustup"],
-            components: [{ name: "cargo", version: "1.100.1" }, { name: "rustc", version: "1.100.1" }] },
-          { id: "go", display_name: "Go", installed: true, version: "1.27.4", binaries: ["go", "gofmt"] },
-          { id: "laravel-cli", display_name: "Laravel CLI", installed: true, version: "0.5.0", binaries: [] },
-        ] };
-        case "list_services": return { type: "services", services };
-        case "addable_service_types": return { type: "addable_services", types: addableTypes };
-        case "available_services": return {
-          type: "available_services",
-          services: addableTypes.map((t) => ({
-            service: t.type_id, available: t.available_versions,
-            installed: services.filter((s) => s.service === t.type_id).flatMap((s) => s.installed_versions),
-          })),
-        };
-        case "list_db_snapshots": return { type: "db_snapshots", keep: 10, snapshots: [
-          { id: "20261127T104107214Z-before-migration", name: "before-migration", created_at: 1795776067, size_bytes: 18874368 },
-          { id: "20261127T090003508Z", created_at: 1795770003, size_bytes: 18350080 },
-          { id: "20261126T174512093Z-pre-import", name: "pre-import", created_at: 1795715112, size_bytes: 17301504 },
-          { id: "20261126T090004761Z", created_at: 1795683604, size_bytes: 17039360 },
-          { id: "20261125T090002330Z", created_at: 1795597202, size_bytes: 16515072 },
-        ] };
-        case "list_databases": if (gui) return { type: "databases", databases: args?.service === "postgres" ? [] : guiDatabases };
-        case "list_databases": return { type: "databases", databases: ["acme", "acme_shop", "crm", "invoicing"].map((name) => ({ name })) };
-        case "service_overrides": return { type: "service_overrides", overrides: gui && args?.service === "mysql" ? { max_allowed_packet: "256M", max_connections: "500", sql_mode: "STRICT_TRANS_TABLES,NO_ZERO_DATE" } : {} };
-        case "service_logs": return { type: "service_logs", lines: mysqlLog };
-        case "list_mails": return { type: "mails", mails: gui ? guiMails : [] };
-        case "get_mail": return { type: "mail", mail: mailDetail(args?.id) };
-        case "list_proxies": return { type: "proxies", proxies: gui ? guiProxies : [], rules: gui ? guiProxyRules : [] };
-        case "create_site": return { type: "job_started", job_id: "job-create" };
-        case "run_tinker": return { type: "job_started", job_id: "job-tinker" };
-        case "job_status": if (args?.jobId === "job-tinker") {
-          return { type: "job_progress", state: "succeeded", phase: "Done", log: (args?.cursor ?? 0) === 0 ? tinkerLog : [], next_cursor: tinkerLog.length, error: null };
-        }
-        case "job_status": if (args?.id === "job-tool" || args?.jobId === "job-tool") {
-          return { type: "job_progress", state: "running", phase: "Installing", log: (args?.cursor ?? 0) === 0 ? toolLog : [], next_cursor: toolLog.length, error: null };
-        }
-        case "job_status": {
-          createPolls += 1;
-          const done = shot.createState === "done" && createPolls > 2;
-          return {
-            type: "job_progress",
-            state: done ? "succeeded" : "running",
-            phase: done ? "Done" : (shot.createPhase ?? "Scaffolding"),
-            log: (args?.cursor ?? 0) === 0 ? createLog : [],
-            next_cursor: createLog.length,
-            error: null,
-          };
-        }
-        case "daemon_info":
-          return {
-            type: "info", dns_addr: "127.0.0.1:5353", tld: "test",
-            ca_path: "~/Library/Application Support/yerd/ca/root.pem",
-            ca_fingerprint: "sha256:3f9a1c27d4e8b6055a7c19e2f0b84d6a93c51e7f28d0b46a1e9c37f5b2d8a604",
-            http_port: 80, https_port: 443, fallback_http: 8080, fallback_https: 8443, dns_port: 5353,
-          };
-        case "project_config_draft": {
-          const folder = String(args?.path ?? "").replace(/\/+$/, "");
-          const slug = folder.split("/").pop() || null;
-          return {
-            type: "project_config", file: `${folder}/.yerd.toml`, exists: false, site: null, name: null,
-            contents: `name = "${slug}"\n`, processes: [], processes_digest: null, processes_trusted: false,
-          };
-        }
-        case "mark_mails_read":
-          return { type: "ok" };
-        case "set_autostart_daemon":
-        case "set_autostart_gui":
-        case "set_gui_minimized":
-          return null;
-        default:
-          console.debug("unmocked:", cmd, JSON.stringify(args ?? {}));
-          return { type: "ok" };
-      }
+      if (DAEMON_CMDS.has(cmd) && daemonDown(cmd)) throw ipcError("daemon unreachable", "unreachable");
+      const handler = handlers.get(cmd);
+      if (handler) return handler(args, f);
+      console.debug("unmocked:", cmd, JSON.stringify(args ?? {}));
+      return { type: "ok" };
     },
   };
-  try {
+  const seedStorage = () => {
     localStorage.setItem("yerd.theme", theme);
     localStorage.setItem("yerd.insights.site", insightsSite);
     localStorage.setItem("yerd.insights.range", "1h");
@@ -819,8 +832,11 @@
         "Product::whereNull('sku')->count()",
         "config('services.stripe.webhook.tolerance')",
         "Cache::forget('catalog:featured')",
-        "dispatch_sync(new App\\Jobs\\RebuildSearchIndex);",
+        String.raw`dispatch_sync(new App\Jobs\RebuildSearchIndex);`,
       ]));
     }
+  };
+  try {
+    seedStorage();
   } catch {}
 })();

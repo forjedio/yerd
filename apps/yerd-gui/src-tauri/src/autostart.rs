@@ -442,9 +442,7 @@ fn run_ok(program: &str, args: &[&str]) -> Result<(), GuiError> {
 /// "diagnose" step stuck, so the wait is capped (the child is killed on expiry).
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn capture(program: &str, args: &[&str], max: usize) -> Option<String> {
-    use std::io::Read as _;
     use std::process::Stdio;
-    use std::time::{Duration, Instant};
 
     let mut child = Command::new(program)
         .args(args)
@@ -454,19 +452,43 @@ pub(crate) fn capture(program: &str, args: &[&str], max: usize) -> Option<String
         .spawn()
         .ok()?;
 
+    if let Err(outcome) = wait_bounded(&mut child, program) {
+        return outcome;
+    }
+
+    let s = combined_output(&mut child);
+    if s.is_empty() {
+        return None;
+    }
+    Some(truncate_output(s, max))
+}
+
+/// Wait up to 4s for `child` to exit. `Err` carries what [`capture`] returns
+/// instead: a timeout note (the child is killed), or `None` when waiting failed.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn wait_bounded(child: &mut std::process::Child, program: &str) -> Result<(), Option<String>> {
+    use std::time::{Duration, Instant};
+
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(_)) => return Ok(()),
             Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Some(format!("(`{program}` did not respond within 4s)"));
+                return Err(Some(format!("(`{program}` did not respond within 4s)")));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Err(_) => return None,
+            Err(_) => return Err(None),
         }
     }
+}
+
+/// The exited child's stdout, then its stderr on a new line when non-blank,
+/// trimmed.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn combined_output(child: &mut std::process::Child) -> String {
+    use std::io::Read as _;
 
     let mut out_buf = Vec::new();
     let mut err_buf = Vec::new();
@@ -485,23 +507,24 @@ pub(crate) fn capture(program: &str, args: &[&str], max: usize) -> Option<String
         }
         s.push_str(&err);
     }
-    let s = s.trim().to_string();
-    if s.is_empty() {
-        return None;
+    s.trim().to_string()
+}
+
+/// Cut `s` to at most `max` bytes on a char boundary, marking the cut.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn truncate_output(s: String, max: usize) -> String {
+    if s.len() <= max {
+        return s;
     }
-    if s.len() > max {
-        let mut t = String::new();
-        for ch in s.chars() {
-            if t.len() + ch.len_utf8() > max {
-                break;
-            }
-            t.push(ch);
+    let mut t = String::new();
+    for ch in s.chars() {
+        if t.len() + ch.len_utf8() > max {
+            break;
         }
-        t.push_str("\n… (truncated)");
-        Some(t)
-    } else {
-        Some(s)
+        t.push(ch);
     }
+    t.push_str("\n… (truncated)");
+    t
 }
 
 /// Human-readable label for the mechanism that supervises the daemon on this
@@ -1412,25 +1435,7 @@ fn daemon_set_login(on: bool, nudge: bool) -> Result<(), GuiError> {
                 ensure_daemon_registration()?;
                 smapp_enable(nudge)
             } else {
-                if smapp_registered() {
-                    let gui = gui_version();
-                    let stored = load_settings()
-                        .daemon_registered_version
-                        .as_deref()
-                        .and_then(|v| semver::Version::parse(v).ok());
-                    if let Some(reg) = stored {
-                        if gui < reg {
-                            return Err(GuiError::internal(format!(
-                                "This Yerd ({gui}) is older than the registered background \
-                                 daemon ({reg}); refusing to unregister it — install Yerd \
-                                 {reg} or newer."
-                            )));
-                        }
-                    }
-                    crate::smappservice::unregister(crate::smappservice::Service::Daemon)?;
-                }
-                cleanup_legacy();
-                Ok(())
+                smapp_disable_daemon()
             }
         } else {
             ensure_bootstrapped()?;
@@ -1446,6 +1451,37 @@ fn daemon_set_login(on: bool, nudge: bool) -> Result<(), GuiError> {
         Err(GuiError::internal(
             "daemon autostart is not supported on this platform",
         ))
+    }
+}
+
+/// Unregister the SMAppService daemon (unless a newer Yerd registered it) and
+/// clear any legacy loose agent.
+#[cfg(target_os = "macos")]
+fn smapp_disable_daemon() -> Result<(), GuiError> {
+    if smapp_registered() {
+        refuse_newer_daemon_unregister()?;
+        crate::smappservice::unregister(crate::smappservice::Service::Daemon)?;
+    }
+    cleanup_legacy();
+    Ok(())
+}
+
+/// Refuse when the registered background daemon is newer than this GUI, so an
+/// older copy can't unregister it.
+#[cfg(target_os = "macos")]
+fn refuse_newer_daemon_unregister() -> Result<(), GuiError> {
+    let gui = gui_version();
+    let stored = load_settings()
+        .daemon_registered_version
+        .as_deref()
+        .and_then(|v| semver::Version::parse(v).ok());
+    match stored {
+        Some(reg) if gui < reg => Err(GuiError::internal(format!(
+            "This Yerd ({gui}) is older than the registered background \
+             daemon ({reg}); refusing to unregister it — install Yerd \
+             {reg} or newer."
+        ))),
+        _ => Ok(()),
     }
 }
 

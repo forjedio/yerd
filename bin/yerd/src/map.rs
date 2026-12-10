@@ -36,29 +36,7 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         Command::Unpark { path } => Request::Unpark {
             path: path.to_string_lossy().into_owned(),
         },
-        Command::Use {
-            first,
-            version: None,
-        } => {
-            let version = parse_php(first)?;
-            if version.is_legacy() {
-                return Err(ClientError::Usage(crate::t!(
-                    "cli-map-php-legacy-not-default",
-                    version = version.to_string()
-                )));
-            }
-            Request::SetDefaultPhp { version }
-        }
-        Command::Use {
-            first,
-            version: Some(version),
-        } => {
-            validate_name(first)?;
-            Request::SetPhp {
-                name: first.clone(),
-                version: parse_php(version)?,
-            }
-        }
+        Command::Use { first, version } => use_request(first, version.as_deref())?,
         Command::Set {
             target:
                 crate::cli::SetTarget::Php {
@@ -68,27 +46,13 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
                 },
         } => {
             validate_php_setting(setting, Some(value))?;
-            let settings = std::collections::BTreeMap::from([(setting.clone(), value.clone())]);
-            match only {
-                Some(v) => Request::SetPhpVersionSettings {
-                    version: parse_php(v)?,
-                    settings,
-                },
-                None => Request::SetPhpSettings { settings },
-            }
+            php_settings_request(setting, value.clone(), only.as_deref())?
         }
         Command::Unset {
             target: crate::cli::UnsetTarget::Php { setting, only },
         } => {
             validate_php_setting(setting, None)?;
-            let settings = std::collections::BTreeMap::from([(setting.clone(), String::new())]);
-            match only {
-                Some(v) => Request::SetPhpVersionSettings {
-                    version: parse_php(v)?,
-                    settings,
-                },
-                None => Request::SetPhpSettings { settings },
-            }
+            php_settings_request(setting, String::new(), only.as_deref())?
         }
         Command::Php {
             action: crate::cli::PhpAction::Ext { action },
@@ -107,43 +71,13 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         },
         Command::Install {
             target: crate::cli::InstallTarget::Php { version, legacy },
-        } => {
-            let parsed = parse_php(version)?;
-            if parsed.is_legacy() && !*legacy {
-                return Err(ClientError::Usage(crate::t!(
-                    "cli-map-php-legacy-needs-flag",
-                    version = parsed.to_string()
-                )));
-            }
-            Request::InstallPhp {
-                version: parsed,
-                confirm_legacy: *legacy,
-            }
-        }
+        } => install_php_request(version, *legacy)?,
         Command::Install {
             target: crate::cli::InstallTarget::Tool { id, version },
-        } => match version {
-            None => Request::InstallTool { tool: id.clone() },
-            Some(version) if id == "node" => {
-                yerd_core::node::validate_selector(version).map_err(ClientError::Usage)?;
-                Request::InstallNode {
-                    version: version.clone(),
-                }
-            }
-            Some(_) => {
-                return Err(ClientError::Usage(crate::t!(
-                    "cli-map-tool-version-node-only"
-                )))
-            }
-        },
+        } => install_tool_request(id, version.as_deref())?,
         Command::Restart {
             target: crate::cli::RestartTarget::Php { version },
-        } => match version {
-            Some(v) => Request::RestartPhp {
-                version: parse_php(v)?,
-            },
-            None => Request::RestartAllPhp,
-        },
+        } => restart_php_request(version.as_deref())?,
         Command::Restart {
             target: crate::cli::RestartTarget::Daemon,
         } => Request::RestartDaemon,
@@ -163,55 +97,10 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
             ));
         }
         Command::Tools => Request::ListTools,
-        Command::Node {
-            action: crate::cli::NodeAction::Use { version, site },
-        } => {
-            yerd_core::node::validate_selector(version).map_err(ClientError::Usage)?;
-            if let Some(site) = site {
-                validate_name(site)?;
-            }
-            Request::SetNodeVersion {
-                version: version.clone(),
-                site: site.clone(),
-            }
-        }
-        Command::Node {
-            action: crate::cli::NodeAction::Unset { site },
-        } => {
-            validate_name(site)?;
-            Request::ClearNodeVersion { site: site.clone() }
-        }
-        Command::Node {
-            action: crate::cli::NodeAction::Uninstall { version },
-        } => {
-            if yerd_core::node::numeric_selector(version).map_or(true, |p| p.len() != 3) {
-                return Err(ClientError::Usage(crate::t!(
-                    "cli-map-node-exact-version",
-                    version = format!("{version:?}")
-                )));
-            }
-            Request::UninstallNode {
-                version: version.clone(),
-            }
-        }
-        Command::Node {
-            action: crate::cli::NodeAction::List,
-        } => {
-            return Err(ClientError::Usage(
-                "Node listing is handled locally".to_owned(),
-            ))
-        }
+        Command::Node { action } => node_request(action)?,
         Command::List {
             target: crate::cli::ListTarget::Php { check, available },
-        } => {
-            if *available {
-                Request::AvailablePhp
-            } else if *check {
-                Request::CheckPhpUpdates
-            } else {
-                Request::ListPhp
-            }
-        }
+        } => list_php_request(*check, *available),
         Command::List {
             target: crate::cli::ListTarget::Parked,
         } => Request::ListParked,
@@ -221,14 +110,7 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
             edge,
             stable,
             force,
-        } => {
-            if *yes || *edge || *stable || *force {
-                return Err(ClientError::Usage(crate::t!("cli-map-update-php-no-flags")));
-            }
-            Request::UpdatePhp {
-                version: version.as_deref().map(parse_php).transpose()?,
-            }
-        }
+        } => update_php_request(version.as_deref(), [*yes, *edge, *stable, *force])?,
         Command::Update {
             target: None,
             edge,
@@ -247,11 +129,7 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         Command::Tunnel { action } => tunnel_request(action)?,
         Command::Db { action } => db_request(action),
         Command::S3 { action } => s3_request(action),
-        Command::Mail { action } => match action {
-            MailAction::List => Request::ListMails,
-            MailAction::Show { id } => Request::GetMail { id: id.clone() },
-            MailAction::Clear => Request::ClearMails,
-        },
+        Command::Mail { action } => mail_request(action),
         // `lan status` is normally intercepted in `run()` for a LAN-focused
         // view; this arm keeps the mapping total and shares `Status`.
         Command::Status
@@ -280,7 +158,7 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
             validate_name(name)?;
             Request::SetWebRoot {
                 name: name.clone(),
-                path: if *auto { None } else { path.clone() },
+                path: path.clone().filter(|_| !*auto),
             }
         }
         Command::FrontController { name, state } => {
@@ -357,6 +235,146 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         Command::LaravelRust { action } => laravel_rust_request(action)?,
         Command::LaravelGo { action } => laravel_go_request(action)?,
     })
+}
+
+/// `yerd use <version>` sets the default PHP (never a legacy one); `yerd use
+/// <site> <version>` pins a site's PHP.
+fn use_request(first: &str, version: Option<&str>) -> Result<Request, ClientError> {
+    let Some(version) = version else {
+        let version = parse_php(first)?;
+        if version.is_legacy() {
+            return Err(ClientError::Usage(crate::t!(
+                "cli-map-php-legacy-not-default",
+                version = version.to_string()
+            )));
+        }
+        return Ok(Request::SetDefaultPhp { version });
+    };
+    validate_name(first)?;
+    Ok(Request::SetPhp {
+        name: first.to_owned(),
+        version: parse_php(version)?,
+    })
+}
+
+/// Set one PHP setting globally, or for the `only` version.
+fn php_settings_request(
+    setting: &str,
+    value: String,
+    only: Option<&str>,
+) -> Result<Request, ClientError> {
+    let settings = std::collections::BTreeMap::from([(setting.to_owned(), value)]);
+    Ok(match only {
+        Some(v) => Request::SetPhpVersionSettings {
+            version: parse_php(v)?,
+            settings,
+        },
+        None => Request::SetPhpSettings { settings },
+    })
+}
+
+fn install_php_request(version: &str, legacy: bool) -> Result<Request, ClientError> {
+    let parsed = parse_php(version)?;
+    if parsed.is_legacy() && !legacy {
+        return Err(ClientError::Usage(crate::t!(
+            "cli-map-php-legacy-needs-flag",
+            version = parsed.to_string()
+        )));
+    }
+    Ok(Request::InstallPhp {
+        version: parsed,
+        confirm_legacy: legacy,
+    })
+}
+
+/// `yerd install <tool> [version]`: only Node takes a version.
+fn install_tool_request(id: &str, version: Option<&str>) -> Result<Request, ClientError> {
+    match version {
+        None => Ok(Request::InstallTool {
+            tool: id.to_owned(),
+        }),
+        Some(version) if id == "node" => {
+            yerd_core::node::validate_selector(version).map_err(ClientError::Usage)?;
+            Ok(Request::InstallNode {
+                version: version.to_owned(),
+            })
+        }
+        Some(_) => Err(ClientError::Usage(crate::t!(
+            "cli-map-tool-version-node-only"
+        ))),
+    }
+}
+
+fn restart_php_request(version: Option<&str>) -> Result<Request, ClientError> {
+    Ok(match version {
+        Some(v) => Request::RestartPhp {
+            version: parse_php(v)?,
+        },
+        None => Request::RestartAllPhp,
+    })
+}
+
+/// Map a `yerd node <action>` to its wire request; `list` is handled locally.
+fn node_request(action: &crate::cli::NodeAction) -> Result<Request, ClientError> {
+    use crate::cli::NodeAction;
+    match action {
+        NodeAction::Use { version, site } => {
+            yerd_core::node::validate_selector(version).map_err(ClientError::Usage)?;
+            if let Some(site) = site {
+                validate_name(site)?;
+            }
+            Ok(Request::SetNodeVersion {
+                version: version.clone(),
+                site: site.clone(),
+            })
+        }
+        NodeAction::Unset { site } => {
+            validate_name(site)?;
+            Ok(Request::ClearNodeVersion { site: site.clone() })
+        }
+        NodeAction::Uninstall { version } => {
+            if yerd_core::node::numeric_selector(version).map_or(true, |p| p.len() != 3) {
+                return Err(ClientError::Usage(crate::t!(
+                    "cli-map-node-exact-version",
+                    version = format!("{version:?}")
+                )));
+            }
+            Ok(Request::UninstallNode {
+                version: version.clone(),
+            })
+        }
+        NodeAction::List => Err(ClientError::Usage(
+            "Node listing is handled locally".to_owned(),
+        )),
+    }
+}
+
+fn list_php_request(check: bool, available: bool) -> Request {
+    if available {
+        Request::AvailablePhp
+    } else if check {
+        Request::CheckPhpUpdates
+    } else {
+        Request::ListPhp
+    }
+}
+
+/// `yerd update php [version]`, which takes none of the self-update `flags`.
+fn update_php_request(version: Option<&str>, flags: [bool; 4]) -> Result<Request, ClientError> {
+    if flags.contains(&true) {
+        return Err(ClientError::Usage(crate::t!("cli-map-update-php-no-flags")));
+    }
+    Ok(Request::UpdatePhp {
+        version: version.map(parse_php).transpose()?,
+    })
+}
+
+fn mail_request(action: &MailAction) -> Request {
+    match action {
+        MailAction::List => Request::ListMails,
+        MailAction::Show { id } => Request::GetMail { id: id.clone() },
+        MailAction::Clear => Request::ClearMails,
+    }
 }
 
 /// The request `yerd language [<lang>]` sends: `SetLanguage` with an argument,
@@ -1858,13 +1876,7 @@ pub fn streamed_install(req: Request) -> Request {
 pub fn render(resp: &Response, json: bool) -> Rendered {
     let code = doctor_exit_code(resp);
     if json {
-        let body = serde_json::to_string_pretty(resp)
-            .unwrap_or_else(|e| format!("{{\"error\":\"serialize failed: {e}\"}}"));
-        return Rendered {
-            stdout: body,
-            stderr: String::new(),
-            code,
-        };
+        return render_json(resp, code);
     }
     match resp {
         Response::Pong => Rendered::ok("pong".to_owned()),
@@ -1921,58 +1933,17 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
         Response::AvailableServices { services } => {
             Rendered::ok(format_available_services(services))
         }
-        Response::AddableServices { types } => Rendered::ok(
-            types
-                .iter()
-                .map(|t| {
-                    let name = if t.already_installed {
-                        crate::t!("cli-map-installed-suffix", value = t.display_name.as_str())
-                    } else {
-                        t.display_name.clone()
-                    };
-                    format!("{} - {name}", t.type_id)
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        ),
+        Response::AddableServices { types } => Rendered::ok(format_addable_services(types)),
         Response::ServiceInstanceId { id } => Rendered::ok(id.clone()),
         Response::ServiceLogs { lines } | Response::PhpLogs { lines } => {
-            Rendered::ok(if lines.is_empty() {
-                crate::t!("cli-map-no-log-output")
-            } else {
-                lines.join("\n")
-            })
+            Rendered::ok(format_log_lines(lines))
         }
-        Response::ServiceOverrides { overrides } => Rendered::ok(if overrides.is_empty() {
-            crate::t!("cli-map-no-overrides")
-        } else {
-            overrides
-                .iter()
-                .map(|(k, v)| format!("{k} = {v}"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        }),
-        Response::Databases { databases } => Rendered::ok(if databases.is_empty() {
-            crate::t!("cli-map-no-databases")
-        } else {
-            databases
-                .iter()
-                .map(|d| d.name.as_str())
-                .collect::<Vec<_>>()
-                .join("\n")
-        }),
+        Response::ServiceOverrides { overrides } => Rendered::ok(format_overrides(overrides)),
+        Response::Databases { databases } => Rendered::ok(format_database_names(databases)),
         Response::DbSnapshots { snapshots, keep } => {
             Rendered::ok(format_db_snapshots(snapshots, *keep))
         }
-        Response::Buckets { buckets } => Rendered::ok(if buckets.is_empty() {
-            crate::t!("cli-map-no-buckets")
-        } else {
-            buckets
-                .iter()
-                .map(|b| b.name.as_str())
-                .collect::<Vec<_>>()
-                .join("\n")
-        }),
+        Response::Buckets { buckets } => Rendered::ok(format_bucket_names(buckets)),
         Response::BucketStats { objects, bytes } => Rendered::ok(crate::t!(
             "cli-map-bucket-stats",
             objects = *objects,
@@ -2055,6 +2026,72 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
         Response::LaravelGoStatus { status } => Rendered::ok(format_laravel_go_status(status)),
         _ => Rendered::err(crate::t!("cli-map-unexpected-response")),
     }
+}
+
+fn render_json(resp: &Response, code: u8) -> Rendered {
+    let body = serde_json::to_string_pretty(resp)
+        .unwrap_or_else(|e| format!("{{\"error\":\"serialize failed: {e}\"}}"));
+    Rendered {
+        stdout: body,
+        stderr: String::new(),
+        code,
+    }
+}
+
+fn format_addable_services(types: &[yerd_ipc::AddableServiceType]) -> String {
+    types
+        .iter()
+        .map(|t| {
+            let name = if t.already_installed {
+                crate::t!("cli-map-installed-suffix", value = t.display_name.as_str())
+            } else {
+                t.display_name.clone()
+            };
+            format!("{} - {name}", t.type_id)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn format_log_lines(lines: &[String]) -> String {
+    if lines.is_empty() {
+        crate::t!("cli-map-no-log-output")
+    } else {
+        lines.join("\n")
+    }
+}
+
+fn format_overrides(overrides: &std::collections::BTreeMap<String, String>) -> String {
+    if overrides.is_empty() {
+        return crate::t!("cli-map-no-overrides");
+    }
+    overrides
+        .iter()
+        .map(|(k, v)| format!("{k} = {v}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn format_database_names(databases: &[yerd_ipc::DatabaseSummary]) -> String {
+    if databases.is_empty() {
+        return crate::t!("cli-map-no-databases");
+    }
+    databases
+        .iter()
+        .map(|d| d.name.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn format_bucket_names(buckets: &[yerd_ipc::BucketSummary]) -> String {
+    if buckets.is_empty() {
+        return crate::t!("cli-map-no-buckets");
+    }
+    buckets
+        .iter()
+        .map(|b| b.name.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Render the reply to `yerd xdebug on|off|status`: one row per installed PHP
@@ -2158,43 +2195,52 @@ fn select_routes<'a>(
 /// fields and renders as a single line. A service-managed path rule is suffixed
 /// `(managed by <service>)`.
 fn format_proxies(proxies: &[yerd_ipc::ProxyEntry], rules: &[yerd_ipc::ProxyRuleEntry]) -> String {
-    use std::fmt::Write as _;
     if proxies.is_empty() && rules.is_empty() {
         return crate::t!("cli-map-proxies-none");
     }
     let mut out = String::new();
     if !proxies.is_empty() {
-        let _ = writeln!(out, "{}", crate::t!("cli-map-proxies-whole-host"));
-        for p in proxies {
-            let scheme = if p.secure { "https" } else { "http" };
-            let _ = writeln!(out, "  {} ({scheme}) -> {}", p.name, p.target);
-            if !p.domains.is_empty() {
-                let _ = writeln!(
-                    out,
-                    "    {}",
-                    crate::t!("cli-map-proxies-domains", list = format_proxy_domains(p))
-                );
-            }
-        }
+        write_whole_host_proxies(&mut out, proxies);
     }
     if !rules.is_empty() {
         if !out.is_empty() {
             out.push('\n');
         }
-        let _ = writeln!(out, "{}", crate::t!("cli-map-proxies-path-rules"));
-        for r in rules {
-            let _ = write!(out, "  {} {} -> {}", r.site, r.prefix, r.target);
-            if let Some(service) = &r.managed_by {
-                let _ = write!(
-                    out,
-                    " {}",
-                    crate::t!("cli-map-managed-by", service = service)
-                );
-            }
-            out.push('\n');
-        }
+        write_proxy_rules(&mut out, rules);
     }
     out.trim_end().to_owned()
+}
+
+fn write_whole_host_proxies(out: &mut String, proxies: &[yerd_ipc::ProxyEntry]) {
+    use std::fmt::Write as _;
+    let _ = writeln!(out, "{}", crate::t!("cli-map-proxies-whole-host"));
+    for p in proxies {
+        let scheme = if p.secure { "https" } else { "http" };
+        let _ = writeln!(out, "  {} ({scheme}) -> {}", p.name, p.target);
+        if !p.domains.is_empty() {
+            let _ = writeln!(
+                out,
+                "    {}",
+                crate::t!("cli-map-proxies-domains", list = format_proxy_domains(p))
+            );
+        }
+    }
+}
+
+fn write_proxy_rules(out: &mut String, rules: &[yerd_ipc::ProxyRuleEntry]) {
+    use std::fmt::Write as _;
+    let _ = writeln!(out, "{}", crate::t!("cli-map-proxies-path-rules"));
+    for r in rules {
+        let _ = write!(out, "  {} {} -> {}", r.site, r.prefix, r.target);
+        if let Some(service) = &r.managed_by {
+            let _ = write!(
+                out,
+                " {}",
+                crate::t!("cli-map-managed-by", service = service)
+            );
+        }
+        out.push('\n');
+    }
 }
 
 /// Comma-separated effective domain list for a proxy, with the primary marked -
@@ -2368,61 +2414,75 @@ fn format_sites(sites: &[SiteEntry]) -> String {
     }
     let mut out = columns.join("\t");
     for entry in sites {
-        let s = &entry.site;
-        let kind = match s.kind() {
-            SiteKind::Parked => en!("cli-map-site-parked"),
-            SiteKind::Linked => en!("cli-map-site-linked"),
-        };
-        let app = entry
-            .framework
-            .and_then(yerd_core::laravel_app::AppFramework::of);
-        let served = if app.is_some() {
-            "-".to_owned()
-        } else if s.web_subpath().as_os_str().is_empty() {
-            "/".to_owned()
-        } else {
-            s.web_subpath().display().to_string()
-        };
-        let front = if app.is_some() {
-            "-".to_owned()
-        } else if entry.uses_front_controller {
-            "index.php".to_owned()
-        } else {
-            en!("cli-map-site-direct")
-        };
-        let php = match app {
-            Some(framework) => framework.server_process_name().to_owned(),
-            None => s.php().to_string(),
-        };
-        let _ = write!(
-            out,
-            "\n{}\t{}\t{}\t{}\t{}\t{}\t{}",
-            s.name(),
-            kind,
-            php,
-            s.secure(),
-            served,
-            s.document_root().display(),
-            front
-        );
-        if show_domain {
-            let domain = match (&entry.primary_domain, &entry.apex_shadowed_by) {
-                (_, Some(by)) => crate::t!("cli-map-apex-shadowed-by", by = by),
-                (Some(p), None) => p.clone(),
-                (None, None) => "-".to_owned(),
-            };
-            let _ = write!(out, "\t{domain}");
-        }
-        if show_wordpress {
-            let wp = if entry.is_wordpress {
-                en!("cli-map-yes")
-            } else {
-                "-".to_owned()
-            };
-            let _ = write!(out, "\t{wp}");
-        }
+        write_site_row(&mut out, entry, show_domain, show_wordpress);
     }
     out
+}
+
+fn write_site_row(out: &mut String, entry: &SiteEntry, show_domain: bool, show_wordpress: bool) {
+    let s = &entry.site;
+    let kind = match s.kind() {
+        SiteKind::Parked => en!("cli-map-site-parked"),
+        SiteKind::Linked => en!("cli-map-site-linked"),
+    };
+    let app = entry
+        .framework
+        .and_then(yerd_core::laravel_app::AppFramework::of);
+    let php = match app {
+        Some(framework) => framework.server_process_name().to_owned(),
+        None => s.php().to_string(),
+    };
+    let _ = write!(
+        out,
+        "\n{}\t{}\t{}\t{}\t{}\t{}\t{}",
+        s.name(),
+        kind,
+        php,
+        s.secure(),
+        site_served_column(entry, app.is_some()),
+        s.document_root().display(),
+        site_front_column(entry, app.is_some())
+    );
+    if show_domain {
+        let _ = write!(out, "\t{}", site_domain_column(entry));
+    }
+    if show_wordpress {
+        let wp = if entry.is_wordpress {
+            en!("cli-map-yes")
+        } else {
+            "-".to_owned()
+        };
+        let _ = write!(out, "\t{wp}");
+    }
+}
+
+fn site_served_column(entry: &SiteEntry, is_app: bool) -> String {
+    let subpath = entry.site.web_subpath();
+    if is_app {
+        "-".to_owned()
+    } else if subpath.as_os_str().is_empty() {
+        "/".to_owned()
+    } else {
+        subpath.display().to_string()
+    }
+}
+
+fn site_front_column(entry: &SiteEntry, is_app: bool) -> String {
+    if is_app {
+        "-".to_owned()
+    } else if entry.uses_front_controller {
+        "index.php".to_owned()
+    } else {
+        en!("cli-map-site-direct")
+    }
+}
+
+fn site_domain_column(entry: &SiteEntry) -> String {
+    match (&entry.primary_domain, &entry.apex_shadowed_by) {
+        (_, Some(by)) => crate::t!("cli-map-apex-shadowed-by", by = by),
+        (Some(p), None) => p.clone(),
+        (None, None) => "-".to_owned(),
+    }
 }
 
 /// Renders `yerd laravel-rust status`: the port, who runs the app, and the
@@ -2661,31 +2721,7 @@ fn format_tools(tools: &[ToolStatus]) -> String {
     ]
     .join("\t");
     for t in tools {
-        let base = if t.installed {
-            t.version
-                .clone()
-                .unwrap_or_else(|| en!("cli-map-tool-installed"))
-        } else if t.external {
-            t.external_version.as_deref().map_or_else(
-                || en!("cli-map-tool-external"),
-                |v| en!("cli-map-tool-external-version", version = v),
-            )
-        } else if t.external_path.is_some() {
-            let found = t.external_version.as_deref().map_or_else(
-                || en!("cli-map-tool-found"),
-                |v| en!("cli-map-tool-found-version", version = v),
-            );
-            match tool_min_version(&t.id) {
-                Some(min) => en!(
-                    "cli-map-tool-not-installed-found-needs",
-                    found = found,
-                    min = min
-                ),
-                None => en!("cli-map-tool-not-installed-found", found = found),
-            }
-        } else {
-            en!("cli-map-not-installed")
-        };
+        let base = tool_base_status(t);
         let status = if t.installed && !t.components.is_empty() {
             let parts: Vec<String> = t
                 .components
@@ -2705,6 +2741,38 @@ fn format_tools(tools: &[ToolStatus]) -> String {
         let _ = write!(out, "\n{}\t{}\t{}\t{}", t.id, status, commands, location);
     }
     out
+}
+
+/// A tool's status cell before any component versions: its installed version,
+/// an external install, or a too-old copy found on `PATH`.
+fn tool_base_status(t: &ToolStatus) -> String {
+    if t.installed {
+        return t
+            .version
+            .clone()
+            .unwrap_or_else(|| en!("cli-map-tool-installed"));
+    }
+    if t.external {
+        return t.external_version.as_deref().map_or_else(
+            || en!("cli-map-tool-external"),
+            |v| en!("cli-map-tool-external-version", version = v),
+        );
+    }
+    if t.external_path.is_none() {
+        return en!("cli-map-not-installed");
+    }
+    let found = t.external_version.as_deref().map_or_else(
+        || en!("cli-map-tool-found"),
+        |v| en!("cli-map-tool-found-version", version = v),
+    );
+    match tool_min_version(&t.id) {
+        Some(min) => en!(
+            "cli-map-tool-not-installed-found-needs",
+            found = found,
+            min = min
+        ),
+        None => en!("cli-map-tool-not-installed-found", found = found),
+    }
 }
 
 fn format_tunnels(tunnels: &[TunnelInfo], cloudflared: &CloudflaredStatus) -> String {
@@ -2768,7 +2836,7 @@ fn format_tunnel_providers(
     providers: &[yerd_ipc::TunnelProviderStatus],
     default_provider: yerd_core::tunnel_provider::TunnelProvider,
 ) -> String {
-    use yerd_core::tunnel_provider::{ProviderReadiness, TunnelProvider};
+    use yerd_core::tunnel_provider::ProviderReadiness;
     let mut out = [
         en!("cli-map-col-provider"),
         en!("cli-map-col-status"),
@@ -2782,53 +2850,8 @@ fn format_tunnel_providers(
             ProviderReadiness::NeedsSetup => en!("cli-map-provider-needs-setup"),
             ProviderReadiness::NotInstalled => en!("cli-map-not-installed"),
         };
-        let bin_name = match p.provider {
-            TunnelProvider::Cloudflare => "cloudflared",
-            TunnelProvider::Ngrok => "ngrok",
-            TunnelProvider::Zrok => "zrok2",
-        };
-        let mut binary = match (&p.source, &p.version) {
-            (None, _) => "-".to_owned(),
-            (Some(_), Some(v)) => format!("{bin_name} {v}"),
-            (Some(_), None) => bin_name.to_owned(),
-        };
-        match (&p.source, &p.path) {
-            (Some(yerd_ipc::CloudflaredSource::System), Some(path)) => {
-                let _ = write!(binary, " (PATH {path})");
-            }
-            (Some(yerd_ipc::CloudflaredSource::System), None) => binary.push_str(" (PATH)"),
-            (Some(_), _) => binary.push_str(" (Yerd)"),
-            (None, _) => {}
-        }
-        if let Some(update) = &p.update_available {
-            let _ = write!(
-                binary,
-                " - {}",
-                crate::t!("cli-map-provider-update", version = update.as_str())
-            );
-        }
-        let settings = match p.provider {
-            TunnelProvider::Cloudflare if p.configured => {
-                crate::t!("cli-map-provider-account-connected")
-            }
-            TunnelProvider::Cloudflare => crate::t!("cli-map-provider-no-account"),
-            TunnelProvider::Ngrok => {
-                let token = p.authtoken_hint.as_deref().map_or_else(
-                    || crate::t!("cli-map-provider-no-token"),
-                    |h| crate::t!("cli-map-provider-token", hint = h),
-                );
-                match &p.domain {
-                    Some(domain) => crate::t!(
-                        "cli-map-provider-token-domain",
-                        token = token,
-                        domain = domain.as_str()
-                    ),
-                    None => token,
-                }
-            }
-            TunnelProvider::Zrok if p.configured => crate::t!("cli-map-provider-enabled"),
-            TunnelProvider::Zrok => crate::t!("cli-map-provider-not-enabled"),
-        };
+        let binary = provider_binary(p);
+        let settings = provider_settings(p);
         let _ = write!(
             out,
             "\n{}\t{status}\t{binary}\t{settings}",
@@ -2844,6 +2867,64 @@ fn format_tunnel_providers(
         )
     );
     out
+}
+
+/// The provider's binary cell: name and version, where it was found, and any
+/// available update.
+fn provider_binary(p: &yerd_ipc::TunnelProviderStatus) -> String {
+    use yerd_core::tunnel_provider::TunnelProvider;
+    let bin_name = match p.provider {
+        TunnelProvider::Cloudflare => "cloudflared",
+        TunnelProvider::Ngrok => "ngrok",
+        TunnelProvider::Zrok => "zrok2",
+    };
+    let mut binary = match (&p.source, &p.version) {
+        (None, _) => "-".to_owned(),
+        (Some(_), Some(v)) => format!("{bin_name} {v}"),
+        (Some(_), None) => bin_name.to_owned(),
+    };
+    match (&p.source, &p.path) {
+        (Some(yerd_ipc::CloudflaredSource::System), Some(path)) => {
+            let _ = write!(binary, " (PATH {path})");
+        }
+        (Some(yerd_ipc::CloudflaredSource::System), None) => binary.push_str(" (PATH)"),
+        (Some(_), _) => binary.push_str(" (Yerd)"),
+        (None, _) => {}
+    }
+    if let Some(update) = &p.update_available {
+        let _ = write!(
+            binary,
+            " - {}",
+            crate::t!("cli-map-provider-update", version = update.as_str())
+        );
+    }
+    binary
+}
+
+fn provider_settings(p: &yerd_ipc::TunnelProviderStatus) -> String {
+    use yerd_core::tunnel_provider::TunnelProvider;
+    match p.provider {
+        TunnelProvider::Cloudflare if p.configured => {
+            crate::t!("cli-map-provider-account-connected")
+        }
+        TunnelProvider::Cloudflare => crate::t!("cli-map-provider-no-account"),
+        TunnelProvider::Ngrok => {
+            let token = p.authtoken_hint.as_deref().map_or_else(
+                || crate::t!("cli-map-provider-no-token"),
+                |h| crate::t!("cli-map-provider-token", hint = h),
+            );
+            match &p.domain {
+                Some(domain) => crate::t!(
+                    "cli-map-provider-token-domain",
+                    token = token,
+                    domain = domain.as_str()
+                ),
+                None => token,
+            }
+        }
+        TunnelProvider::Zrok if p.configured => crate::t!("cli-map-provider-enabled"),
+        TunnelProvider::Zrok => crate::t!("cli-map-provider-not-enabled"),
+    }
 }
 
 /// The human state label. Every reported failure is being retried: the daemon
@@ -2937,34 +3018,15 @@ fn format_php_versions(
     directives: &std::collections::BTreeMap<PhpVersion, std::collections::BTreeMap<String, String>>,
     pool: &std::collections::BTreeMap<PhpVersion, std::collections::BTreeMap<String, String>>,
 ) -> String {
-    let versions = if installed.is_empty() {
+    let mut out = if installed.is_empty() {
         crate::t!("cli-map-php-none-installed", default = default.to_string())
     } else {
         installed
             .iter()
-            .map(|v| {
-                let mut line = if *v == default {
-                    crate::t!("cli-map-default-suffix", value = v.to_string())
-                } else {
-                    v.to_string()
-                };
-                if let Some(u) = updates.iter().find(|u| u.version == *v) {
-                    let _ = write!(
-                        line,
-                        " - {}",
-                        crate::t!(
-                            "cli-map-php-update-available",
-                            installed = u.installed.clone(),
-                            latest = u.latest.clone()
-                        )
-                    );
-                }
-                line
-            })
+            .map(|v| php_version_line(*v, default, updates))
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let mut out = versions;
     if !settings.is_empty() {
         let _ = write!(out, "\n\n{}", crate::t!("cli-map-php-settings"));
         for (k, v) in settings {
@@ -2972,45 +3034,77 @@ fn format_php_versions(
         }
     }
     for v in installed {
-        let overrides = version_settings.get(v);
-        let dirs = directives.get(v);
         let _ = write!(out, "\n\nPHP {v}:");
-        if let Some(map) = overrides {
-            for (k, val) in map {
-                let _ = write!(
-                    out,
-                    "\n  {k} = {val}  {}",
-                    crate::t!("cli-map-php-overrides", value = global_of(settings, k))
-                );
-            }
-        }
-        if let Some(map) = dirs {
-            for (k, val) in map {
-                let _ = write!(out, "\n  {k} = {val}");
-            }
-        }
-        let default = yerd_core::php_pool::DEFAULT_MAX_CHILDREN;
-        match yerd_core::php_pool::override_max_children(pool.get(v)) {
-            Some(n) => {
-                let _ = write!(
-                    out,
-                    "\n  pm.max_children = {n}  {}",
-                    crate::t!(
-                        "cli-map-php-overrides-default",
-                        default = default.to_string()
-                    )
-                );
-            }
-            None => {
-                let _ = write!(
-                    out,
-                    "\n  pm.max_children = {default}  {}",
-                    crate::t!("cli-map-default-tag")
-                );
-            }
-        }
+        write_php_version_config(
+            &mut out,
+            settings,
+            version_settings.get(v),
+            directives.get(v),
+            pool.get(v),
+        );
     }
     out
+}
+
+fn php_version_line(v: PhpVersion, default: PhpVersion, updates: &[yerd_ipc::PhpUpdate]) -> String {
+    let mut line = if v == default {
+        crate::t!("cli-map-default-suffix", value = v.to_string())
+    } else {
+        v.to_string()
+    };
+    if let Some(u) = updates.iter().find(|u| u.version == v) {
+        let _ = write!(
+            line,
+            " - {}",
+            crate::t!(
+                "cli-map-php-update-available",
+                installed = u.installed.clone(),
+                latest = u.latest.clone()
+            )
+        );
+    }
+    line
+}
+
+/// One installed version's block: its overrides of the global settings, its
+/// directives, and its effective `pm.max_children`.
+fn write_php_version_config(
+    out: &mut String,
+    settings: &std::collections::BTreeMap<String, String>,
+    overrides: Option<&std::collections::BTreeMap<String, String>>,
+    dirs: Option<&std::collections::BTreeMap<String, String>>,
+    pool: Option<&std::collections::BTreeMap<String, String>>,
+) {
+    for (k, val) in overrides.into_iter().flatten() {
+        let _ = write!(
+            out,
+            "\n  {k} = {val}  {}",
+            crate::t!("cli-map-php-overrides", value = global_of(settings, k))
+        );
+    }
+    for (k, val) in dirs.into_iter().flatten() {
+        let _ = write!(out, "\n  {k} = {val}");
+    }
+    let default = yerd_core::php_pool::DEFAULT_MAX_CHILDREN;
+    match yerd_core::php_pool::override_max_children(pool) {
+        Some(n) => {
+            let _ = write!(
+                out,
+                "\n  pm.max_children = {n}  {}",
+                crate::t!(
+                    "cli-map-php-overrides-default",
+                    default = default.to_string()
+                )
+            );
+        }
+        None => {
+            let _ = write!(
+                out,
+                "\n  pm.max_children = {default}  {}",
+                crate::t!("cli-map-default-tag")
+            );
+        }
+    }
 }
 
 /// The global value a per-version override shadows, for display; "PHP default"
@@ -3202,17 +3296,7 @@ fn format_status(r: &StatusReport) -> String {
             )
         )
     );
-    if r.resolver_installed == Some(false) && r.web_unbound.is_none() {
-        let port = if r.http.bound == 80 {
-            String::new()
-        } else {
-            format!(":{}", r.http.bound)
-        };
-        let hint = crate::t!(
-            "cli-map-status-resolver-hint",
-            port = port,
-            tld = r.tld.as_str()
-        );
+    if let Some(hint) = resolver_hint(r) {
         let _ = writeln!(s, "{}", row("", &format!("→ {hint}")));
     }
     if let Some([one, five, fifteen]) = r.load_avg {
@@ -3253,6 +3337,24 @@ fn format_status(r: &StatusReport) -> String {
         let _ = write!(s, "{}", format_php_pool_line(p, r.default_php));
     }
     s
+}
+
+/// The hint to install the resolver, shown when it is missing and the web
+/// listeners are bound.
+fn resolver_hint(r: &StatusReport) -> Option<String> {
+    if r.resolver_installed != Some(false) || r.web_unbound.is_some() {
+        return None;
+    }
+    let port = if r.http.bound == 80 {
+        String::new()
+    } else {
+        format!(":{}", r.http.bound)
+    };
+    Some(crate::t!(
+        "cli-map-status-resolver-hint",
+        port = port,
+        tld = r.tld.as_str()
+    ))
 }
 
 /// Render one PHP pool's status line (leading `"\n  "`), used by [`format_status`].

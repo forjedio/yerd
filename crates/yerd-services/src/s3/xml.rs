@@ -5,7 +5,9 @@
 //! rebuilt by concatenating every text, CDATA and resolved reference until the
 //! element closes. Namespaces are ignored (local names only).
 
-use quick_xml::events::{BytesRef, Event};
+use std::borrow::Cow;
+
+use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::Reader;
 use thiserror::Error;
 
@@ -80,19 +82,11 @@ fn walk(
     loop {
         match reader.read_event().map_err(|e| malformed(&e))? {
             Event::Start(e) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
-                if path.is_empty() {
-                    claim_root(&mut root, &name)?;
-                }
-                path.push(name);
+                open_element(&mut path, &mut root, &e)?;
                 texts.push(String::new());
             }
             Event::Empty(e) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
-                if path.is_empty() {
-                    claim_root(&mut root, &name)?;
-                }
-                path.push(name);
+                open_element(&mut path, &mut root, &e)?;
                 on_end(&path, "")?;
                 path.pop();
             }
@@ -101,16 +95,8 @@ fn walk(
                 on_end(&path, &text)?;
                 path.pop();
             }
-            Event::Text(t) => {
-                if let Some(buf) = texts.last_mut() {
-                    buf.push_str(&t.decode().map_err(|e| malformed(&e))?);
-                }
-            }
-            Event::CData(t) => {
-                if let Some(buf) = texts.last_mut() {
-                    buf.push_str(&t.decode().map_err(|e| malformed(&e))?);
-                }
-            }
+            Event::Text(t) => append_text(&mut texts, || t.decode())?,
+            Event::CData(t) => append_text(&mut texts, || t.decode())?,
             Event::GeneralRef(r) => {
                 let resolved = resolve_ref(&r)?;
                 if let Some(buf) = texts.last_mut() {
@@ -128,6 +114,31 @@ fn walk(
         )));
     }
     Ok(root)
+}
+
+fn open_element(
+    path: &mut Vec<String>,
+    root: &mut String,
+    e: &BytesStart<'_>,
+) -> Result<(), S3XmlError> {
+    let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+    if path.is_empty() {
+        claim_root(root, &name)?;
+    }
+    path.push(name);
+    Ok(())
+}
+
+/// Append decoded text to the innermost open element. `decode` only runs when
+/// an element is open, so stray text outside the root is never decoded.
+fn append_text<'a, E: std::fmt::Display>(
+    texts: &mut [String],
+    decode: impl FnOnce() -> Result<Cow<'a, str>, E>,
+) -> Result<(), S3XmlError> {
+    if let Some(buf) = texts.last_mut() {
+        buf.push_str(&decode().map_err(|e| S3XmlError::Malformed(e.to_string()))?);
+    }
+    Ok(())
 }
 
 /// Record `name` as the document's root element, rejecting a second top-level

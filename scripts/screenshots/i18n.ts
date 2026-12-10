@@ -32,13 +32,13 @@ export function L(lang: string, key: string, params: Params = {}): string {
     catalog(lang),
   );
   if (typeof value !== "string") throw new Error(`missing catalog key ${key} (${lang})`);
-  return value.replace(/\{(\w+)\}/g, (match, name: string) => (name in params ? String(params[name]) : match));
+  return value.replaceAll(/\{(\w+)\}/g, (match, name: string) => (name in params ? String(params[name]) : match));
 }
 
 /** A regex matching the catalog string for `key` with every placeholder as a wildcard. */
 export function Lre(lang: string, key: string): RegExp {
-  const escaped = L(lang, key).replace(/[.*+?^$()|[\]\\]/g, "\\$&");
-  return new RegExp(escaped.replace(/\\?\{\w+\\?\}/g, ".+"));
+  const escaped = L(lang, key).replaceAll(/[.*+?^$()|[\]\\]/g, String.raw`\$&`);
+  return new RegExp(escaped.replaceAll(/\\?\{\w+\\?\}/g, ".+"));
 }
 
 /** The daemon's Fluent messages from `file` in `lang`, for mocked daemon text the real daemon would localise. */
@@ -52,6 +52,6 @@ export function loadFtl(lang: string, file: string): Ftl {
   return (key, params = {}) => {
     const message = messages.get(key);
     if (message === undefined) throw new Error(`missing ftl key ${key} (${lang})`);
-    return message.replace(/\{ \$(\w+) \}/g, (all, name: string) => (name in params ? String(params[name]) : all));
+    return message.replaceAll(/\{ \$(\w+) \}/g, (all, name: string) => (name in params ? String(params[name]) : all));
   };
 }

@@ -28,6 +28,8 @@ node scripts/sonar/fetch-issues.mjs --out /some/dir       # another output folde
 ```
 
 `SONAR_BRANCH` and `SONAR_PULL_REQUEST` in `.env` do the same as the flags.
+Branch and pull request analysis need a SonarQube edition that supports them;
+on Community Build every scan, including PR scans, replaces the main analysis.
 Variables already set in the shell override `.env`.
 
 ## Output

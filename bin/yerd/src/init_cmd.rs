@@ -565,17 +565,21 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
     let mut interrupts = ctrl_c_presses().await;
     let job_id = match transport::exchange(&start).await {
         Ok(Response::JobStarted { job_id }) => job_id,
-        Ok(Response::Error { message, .. }) => return fail(json, &[], &message, 1),
-        Ok(_) => {
-            return fail(
-                json,
-                &[],
-                &crate::t!("cli-commands-init-unexpected-starting", what = what),
-                74,
-            )
+        other => {
+            return reply_failure(json, &[], other, || {
+                crate::t!("cli-commands-init-unexpected-starting", what = what)
+            })
         }
-        Err(e) => return fail(json, &[], &e.user_message(), transport_code(&e)),
     };
+    follow_job(&job_id, json, what, &mut interrupts).await
+}
+
+async fn follow_job(
+    job_id: &yerd_ipc::JobId,
+    json: bool,
+    what: &str,
+    interrupts: &mut UnboundedReceiver<()>,
+) -> ExitCode {
     let mut cursor = 0u64;
     let mut collected: Vec<String> = Vec::new();
     let mut last_line: Option<String> = None;
@@ -585,8 +589,8 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
             job_id: job_id.clone(),
             cursor,
         };
-        let Some(reply) = interruptible(transport::exchange(&poll), &mut interrupts).await else {
-            if !request_cancel(&job_id, what, &mut cancel_sent, &mut interrupts).await {
+        let Some(reply) = interruptible(transport::exchange(&poll), interrupts).await else {
+            if !request_cancel(job_id, what, &mut cancel_sent, interrupts).await {
                 return ExitCode::from(130);
             }
             continue;
@@ -599,54 +603,101 @@ pub(crate) async fn follow(start: Request, json: bool, what: &str) -> ExitCode {
                 error,
                 ..
             }) => (state, log, next_cursor, error),
-            Ok(Response::Error { message, .. }) => return fail(json, &collected, &message, 1),
-            Ok(_) => {
-                return fail(
-                    json,
-                    &collected,
-                    &crate::t!("cli-commands-init-unexpected-polling", what = what),
-                    74,
-                )
+            other => {
+                return reply_failure(json, &collected, other, || {
+                    crate::t!("cli-commands-init-unexpected-polling", what = what)
+                })
             }
-            Err(e) => return fail(json, &collected, &e.user_message(), transport_code(&e)),
         };
         cursor = next_cursor;
-        if json {
-            collected.extend(log);
-        } else {
-            for line in &log {
-                println!("{line}");
-            }
-            if let Some(line) = log.last() {
-                last_line = Some(line.clone());
-            }
-        }
+        record_log(json, log, &mut collected, &mut last_line);
         if state == JobState::Running {
-            let pause = tokio::time::sleep(Duration::from_millis(400));
-            if interruptible(pause, &mut interrupts).await.is_none()
-                && !request_cancel(&job_id, what, &mut cancel_sent, &mut interrupts).await
-            {
+            if !wait_before_next_poll(job_id, what, &mut cancel_sent, interrupts).await {
                 return ExitCode::from(130);
             }
             continue;
         }
-        if json {
-            println!("{}", summary_json(state, &collected, error.as_deref()));
-        } else if let Some(e) = &error {
-            if !already_logged(last_line.as_deref(), e) {
-                eprintln!("yerd: {e}");
-            }
-        } else if state == JobState::Cancelled {
-            eprintln!(
-                "yerd: {}",
-                crate::t!("cli-commands-init-job-cancelled", what = what)
-            );
+        return report_job_end(
+            json,
+            state,
+            &collected,
+            error.as_deref(),
+            last_line.as_deref(),
+            what,
+        );
+    }
+}
+
+/// The exit for a start or poll reply that is not the expected one: a daemon
+/// error exits `1`, any other reply `74`, and a transport failure its own code.
+fn reply_failure(
+    json: bool,
+    collected: &[String],
+    reply: Result<Response, crate::ClientError>,
+    unexpected: impl FnOnce() -> String,
+) -> ExitCode {
+    match reply {
+        Ok(Response::Error { message, .. }) => fail(json, collected, &message, 1),
+        Ok(_) => fail(json, collected, &unexpected(), 74),
+        Err(e) => fail(json, collected, &e.user_message(), transport_code(&e)),
+    }
+}
+
+fn record_log(
+    json: bool,
+    log: Vec<String>,
+    collected: &mut Vec<String>,
+    last_line: &mut Option<String>,
+) {
+    if json {
+        collected.extend(log);
+        return;
+    }
+    for line in &log {
+        println!("{line}");
+    }
+    if let Some(line) = log.last() {
+        *last_line = Some(line.clone());
+    }
+}
+
+/// Sleep before the next poll. `false` when a Ctrl-C during the pause should
+/// exit `130` (see [`request_cancel`]).
+async fn wait_before_next_poll(
+    job_id: &yerd_ipc::JobId,
+    what: &str,
+    cancel_sent: &mut bool,
+    interrupts: &mut UnboundedReceiver<()>,
+) -> bool {
+    let pause = tokio::time::sleep(Duration::from_millis(400));
+    interruptible(pause, interrupts).await.is_some()
+        || request_cancel(job_id, what, cancel_sent, interrupts).await
+}
+
+fn report_job_end(
+    json: bool,
+    state: JobState,
+    collected: &[String],
+    error: Option<&str>,
+    last_line: Option<&str>,
+    what: &str,
+) -> ExitCode {
+    if json {
+        println!("{}", summary_json(state, collected, error));
+    } else if let Some(e) = error {
+        if !already_logged(last_line, e) {
+            eprintln!("yerd: {e}");
         }
-        return if state == JobState::Succeeded {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::from(1)
-        };
+    } else if state == JobState::Cancelled {
+        eprintln!(
+            "yerd: {}",
+            crate::t!("cli-commands-init-job-cancelled", what = what)
+        );
+    }
+    if state == JobState::Succeeded {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
     }
 }
 

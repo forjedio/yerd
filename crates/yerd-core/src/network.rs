@@ -405,6 +405,12 @@ pub fn normalize_bypass_entry(raw: &str) -> Option<String> {
         Some(_) => return None,
         None => entry.as_str(),
     };
+    normalize_bypass_host(host)
+}
+
+/// A port-less bypass host: an IP as it is, a domain with a `*.` or `.`
+/// prefix normalised to a leading dot.
+fn normalize_bypass_host(host: &str) -> Option<String> {
     if host.parse::<IpAddr>().is_ok() {
         return Some(host.to_owned());
     }

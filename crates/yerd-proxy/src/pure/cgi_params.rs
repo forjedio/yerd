@@ -178,43 +178,8 @@ pub fn build_params(
         push_prepend(&mut out, prepend);
     }
 
-    if let Some(host) = headers
-        .get(http::header::HOST)
-        .and_then(|v| v.to_str().ok())
-    {
-        push(&mut out, b"SERVER_NAME", host.as_bytes());
-        push(&mut out, b"HTTP_HOST", host.as_bytes());
-    }
-    if let Some(ct) = headers
-        .get(http::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-    {
-        push(&mut out, b"CONTENT_TYPE", ct.as_bytes());
-    }
-    if let Some(cl) = headers
-        .get(http::header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-    {
-        push(&mut out, b"CONTENT_LENGTH", cl.as_bytes());
-    }
-
-    for (name, value) in headers {
-        if matches!(
-            name,
-            &http::header::HOST | &http::header::CONTENT_TYPE | &http::header::CONTENT_LENGTH
-        ) {
-            continue;
-        }
-        let mut key = b"HTTP_".to_vec();
-        for byte in name.as_str().as_bytes() {
-            key.push(if *byte == b'-' {
-                b'_'
-            } else {
-                byte.to_ascii_uppercase()
-            });
-        }
-        push(&mut out, &key, value.as_bytes());
-    }
+    push_entity_headers(&mut out, headers);
+    push_http_headers(&mut out, headers);
 
     if let Some(trace) = trace {
         push_trace(&mut out, trace);
@@ -225,6 +190,56 @@ pub fn build_params(
 
 fn push(out: &mut Vec<(Vec<u8>, Vec<u8>)>, name: &[u8], value: &[u8]) {
     out.push((name.to_vec(), value.to_vec()));
+}
+
+fn push_entity_headers(out: &mut Vec<(Vec<u8>, Vec<u8>)>, headers: &http::HeaderMap) {
+    if let Some(host) = headers
+        .get(http::header::HOST)
+        .and_then(|v| v.to_str().ok())
+    {
+        push(out, b"SERVER_NAME", host.as_bytes());
+        push(out, b"HTTP_HOST", host.as_bytes());
+    }
+    if let Some(ct) = headers
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    {
+        push(out, b"CONTENT_TYPE", ct.as_bytes());
+    }
+    if let Some(cl) = headers
+        .get(http::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+    {
+        push(out, b"CONTENT_LENGTH", cl.as_bytes());
+    }
+}
+
+/// Maps request headers to `HTTP_*` params. A `Proxy` header is dropped so a
+/// client cannot set `HTTP_PROXY` (httpoxy, CVE-2016-5385), which some PHP
+/// HTTP clients read as the outbound proxy.
+fn push_http_headers(out: &mut Vec<(Vec<u8>, Vec<u8>)>, headers: &http::HeaderMap) {
+    for (name, value) in headers {
+        if matches!(
+            name,
+            &http::header::HOST | &http::header::CONTENT_TYPE | &http::header::CONTENT_LENGTH
+        ) || name.as_str() == "proxy"
+        {
+            continue;
+        }
+        push(out, &cgi_header_key(name), value.as_bytes());
+    }
+}
+
+fn cgi_header_key(name: &http::HeaderName) -> Vec<u8> {
+    let mut key = b"HTTP_".to_vec();
+    for byte in name.as_str().as_bytes() {
+        key.push(if *byte == b'-' {
+            b'_'
+        } else {
+            byte.to_ascii_uppercase()
+        });
+    }
+    key
 }
 
 fn push_prepend(out: &mut Vec<(Vec<u8>, Vec<u8>)>, prepend: PrependParams<'_>) {
@@ -718,5 +733,31 @@ mod tests {
             Some(b"forged".as_slice())
         );
         assert!(lookup(&pairs, b"YERD_TRACE_ID").is_none());
+    }
+
+    /// httpoxy: a client `Proxy` header must never become `HTTP_PROXY`.
+    #[test]
+    fn client_proxy_header_is_not_passed_as_http_proxy() {
+        let mut headers = make_headers("app.test");
+        headers.insert("Proxy", "http://attacker:8080".parse().unwrap());
+        headers.insert("Proxy-Authorization", "Basic x".parse().unwrap());
+        let pairs = build_params(
+            "GET",
+            "/",
+            &headers,
+            Path::new("/srv"),
+            None,
+            None,
+            false,
+            "127.0.0.1:1".parse().unwrap(),
+            "127.0.0.1:80".parse().unwrap(),
+            None,
+            None,
+        );
+        assert!(lookup(&pairs, b"HTTP_PROXY").is_none());
+        assert_eq!(
+            lookup(&pairs, b"HTTP_PROXY_AUTHORIZATION"),
+            Some(b"Basic x".as_slice())
+        );
     }
 }

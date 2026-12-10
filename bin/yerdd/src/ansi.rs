@@ -31,43 +31,41 @@ pub fn strip(input: &str) -> String {
             i += 1;
             continue;
         }
-        match chars.get(i + 1) {
-            Some('[') => {
-                let mut j = i + 2;
-                while matches!(chars.get(j), Some(c) if ('0'..='?').contains(c)) {
-                    j += 1;
-                }
-                while matches!(chars.get(j), Some(c) if (' '..='/').contains(c)) {
-                    j += 1;
-                }
-                if matches!(chars.get(j), Some(c) if ('@'..='~').contains(c)) {
-                    j += 1;
-                }
-                i = j;
-            }
-            Some(']' | 'P' | 'X' | '^' | '_') => {
-                let mut j = i + 2;
-                loop {
-                    match chars.get(j) {
-                        None => break,
-                        Some('\u{7}') => {
-                            j += 1;
-                            break;
-                        }
-                        Some('\u{1b}') if chars.get(j + 1) == Some(&'\\') => {
-                            j += 2;
-                            break;
-                        }
-                        Some(_) => j += 1,
-                    }
-                }
-                i = j;
-            }
-            Some(_) => i += 2,
-            None => i += 1,
-        }
+        i = match chars.get(i + 1) {
+            Some('[') => csi_end(&chars, i + 2),
+            Some(']' | 'P' | 'X' | '^' | '_') => string_sequence_end(&chars, i + 2),
+            Some(_) => i + 2,
+            None => i + 1,
+        };
     }
     out
+}
+
+/// Index just past a CSI sequence whose parameter bytes start at `j`.
+fn csi_end(chars: &[char], mut j: usize) -> usize {
+    while matches!(chars.get(j), Some(c) if ('0'..='?').contains(c)) {
+        j += 1;
+    }
+    while matches!(chars.get(j), Some(c) if (' '..='/').contains(c)) {
+        j += 1;
+    }
+    if matches!(chars.get(j), Some(c) if ('@'..='~').contains(c)) {
+        j += 1;
+    }
+    j
+}
+
+/// Index just past a string-type sequence (OSC/DCS/SOS/PM/APC) whose payload
+/// starts at `j`: after its BEL or `ESC '\'` terminator, or the end of input.
+fn string_sequence_end(chars: &[char], mut j: usize) -> usize {
+    loop {
+        match chars.get(j) {
+            None => return j,
+            Some('\u{7}') => return j + 1,
+            Some('\u{1b}') if chars.get(j + 1) == Some(&'\\') => return j + 2,
+            Some(_) => j += 1,
+        }
+    }
 }
 
 #[cfg(test)]

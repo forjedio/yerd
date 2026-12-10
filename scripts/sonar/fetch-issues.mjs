@@ -38,7 +38,7 @@ function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
     const [flag, inline] = argv[i].split(/=(.*)/s, 2);
-    const take = () => (inline !== undefined ? inline : argv[++i]);
+    const take = () => (inline === undefined ? argv[++i] : inline);
     switch (flag) {
       case "--branch":
         args.branch = take();
@@ -227,22 +227,29 @@ async function fetchHotspots(config, components) {
 
 function htmlToText(html) {
   return html
-    .replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (_, code) => `\n\`\`\`\n${code.trim()}\n\`\`\`\n`)
-    .replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, "`$1`")
-    .replace(/<h[1-6][^>]*>/gi, "\n#### ")
-    .replace(/<li[^>]*>/gi, "\n- ")
-    .replace(/<(br|\/p|\/h[1-6]|\/ul|\/ol|\/div)[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
-    .replace(/&amp;/g, "&")
-    .replace(/\n{3,}/g, "\n\n")
+    .replaceAll(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (_, code) => "\n```\n" + code.trim() + "\n```\n")
+    .replaceAll(/<code[^>]*>([\s\S]*?)<\/code>/gi, "`$1`")
+    .replaceAll(/<h[1-6][^>]*>/gi, "\n#### ")
+    .replaceAll(/<li[^>]*>/gi, "\n- ")
+    .replaceAll(/<(br|\/p|\/h[1-6]|\/ul|\/ol|\/div)[^>]*>/gi, "\n")
+    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll(/&#39;|&apos;/g, "'")
+    .replaceAll("&nbsp;", " ")
+    .replaceAll(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replaceAll(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replaceAll("&amp;", "&")
+    .replaceAll(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+const SECTION_ORDER = ["introduction", "root_cause", "assess_the_problem", "how_to_fix", "resources"];
+
+function sectionRank(key) {
+  const index = SECTION_ORDER.indexOf(key);
+  return index === -1 ? SECTION_ORDER.length : index;
 }
 
 async function fetchRuleDetails(config, ruleKeys, known) {
@@ -250,10 +257,12 @@ async function fetchRuleDetails(config, ruleKeys, known) {
   for (const key of ruleKeys) {
     const result = await sonarGet(config, "/api/rules/show", { key });
     const rule = result.ok ? result.data.rule : known.get(key) ?? { key };
-    const sections = (rule.descriptionSections ?? []).map((section) => ({
-      key: section.key,
-      text: htmlToText(section.content ?? ""),
-    }));
+    const sections = (rule.descriptionSections ?? [])
+      .map((section) => ({
+        key: section.key,
+        text: htmlToText(section.content ?? ""),
+      }))
+      .sort((a, b) => sectionRank(a.key) - sectionRank(b.key));
     if (sections.length === 0 && (rule.htmlDesc || rule.mdDesc)) {
       sections.push({ key: "default", text: htmlToText(rule.htmlDesc ?? rule.mdDesc) });
     }
@@ -367,30 +376,47 @@ function location(item) {
   return item.endLine && item.endLine !== item.line ? `L${item.line}-${item.endLine}` : `L${item.line}`;
 }
 
+function flowLine(step) {
+  let line = "  - see `" + step.file + "`";
+  if (step.line) {
+    line += ":" + step.line;
+  }
+  if (step.message) {
+    line += ": " + step.message;
+  }
+  return line;
+}
+
+function renderItem(lines, item, rules, describe) {
+  const name = rules[item.rule]?.name;
+  const ruleName = name && name !== item.rule ? " (" + name + ")" : "";
+  const { tag, extra } = describe(item);
+  lines.push(
+    `- **${location(item)}** [${tag}] ${item.message}`,
+    "  - rule `" + item.rule + "`" + ruleName + ", key `" + item.key + "`" + extra,
+  );
+  for (const step of item.flows.flat()) {
+    lines.push(flowLine(step));
+  }
+}
+
+function groupByFile(items) {
+  const byFile = new Map();
+  for (const item of items) {
+    byFile.set(item.file, [...(byFile.get(item.file) ?? []), item]);
+  }
+  return [...byFile].sort(([a], [b]) => a.localeCompare(b));
+}
+
 function renderByFile(lines, items, rules, describe) {
   if (items.length === 0) {
     lines.push("", "None.");
     return;
   }
-  const byFile = new Map();
-  for (const item of items) {
-    byFile.set(item.file, [...(byFile.get(item.file) ?? []), item]);
-  }
-  for (const [file, fileItems] of [...byFile].sort(([a], [b]) => a.localeCompare(b))) {
-    lines.push("", `### \`${file}\` (${fileItems.length})`, "");
+  for (const [file, fileItems] of groupByFile(items)) {
+    lines.push("", "### `" + file + "` (" + fileItems.length + ")", "");
     for (const item of fileItems) {
-      const name = rules[item.rule]?.name;
-      const ruleName = name && name !== item.rule ? ` (${name})` : "";
-      const { tag, extra } = describe(item);
-      lines.push(
-        `- **${location(item)}** [${tag}] ${item.message}`,
-        `  - rule \`${item.rule}\`${ruleName}, key \`${item.key}\`${extra}`,
-      );
-      for (const flow of item.flows) {
-        for (const step of flow) {
-          lines.push(`  - see \`${step.file}\`${step.line ? `:${step.line}` : ""}${step.message ? `: ${step.message}` : ""}`);
-        }
-      }
+      renderItem(lines, item, rules, describe);
     }
   }
 }
@@ -402,19 +428,60 @@ function countTable(heading, counts) {
   return [`| ${heading} | Count |`, "|---|---|", ...Object.entries(counts).map(([name, count]) => `| ${name} | ${count} |`), ""];
 }
 
+function scopeLabel(meta) {
+  if (meta.branch) {
+    return "branch " + meta.branch;
+  }
+  if (meta.pullRequest) {
+    return "pull request " + meta.pullRequest;
+  }
+  return "main branch";
+}
+
+function countLabel(count, total) {
+  return total > count ? count + " of " + total + " (search limit reached)" : String(count);
+}
+
+function hotspotsLabel(meta, hotspots) {
+  if (meta.hotspotsError) {
+    return "not downloaded (HTTP " + meta.hotspotsError + ")";
+  }
+  return countLabel(hotspots.length, meta.hotspotsTotal);
+}
+
+function renderHotspots(lines, meta, hotspots, rules) {
+  if (meta.hotspotsError) {
+    lines.push("", "Not downloaded, so hotspots may exist that are not listed here.");
+    return;
+  }
+  renderByFile(lines, hotspots, rules, (hotspot) => ({
+    tag: [hotspot.probability, hotspot.securityCategory].filter(Boolean).join(" ") || "HOTSPOT",
+    extra: "",
+  }));
+}
+
+function renderRules(lines, rules) {
+  for (const rule of Object.values(rules).sort((a, b) => a.key.localeCompare(b.key))) {
+    lines.push("", "### `" + rule.key + "`: " + rule.name, "");
+    if (rule.language) {
+      lines.push(`Language: ${rule.language}`, "");
+    }
+    for (const section of rule.description.filter((entry) => entry.text)) {
+      lines.push(section.key === "default" ? section.text : `**${section.key}**\n\n${section.text}`, "");
+    }
+  }
+}
+
 function renderMarkdown(report) {
   const { meta, summary, issues, hotspots, rules } = report;
-  const truncated = (count, total) => (total > count ? ` of ${total} (search limit reached)` : "");
   const lines = [
     `# SonarQube issues: ${meta.project}`,
     "",
     `- Fetched: ${meta.fetchedAt}`,
     `- Server: ${meta.host}`,
-    `- Scope: ${meta.branch ? `branch ${meta.branch}` : meta.pullRequest ? `pull request ${meta.pullRequest}` : "main branch"}`,
-    `- Open issues: ${issues.length}${truncated(issues.length, meta.total)}`,
-    meta.hotspotsError
-      ? `- Security hotspots to review: not downloaded (HTTP ${meta.hotspotsError})`
-      : `- Security hotspots to review: ${hotspots.length}${truncated(hotspots.length, meta.hotspotsTotal)}`,
+    `- Scope: ${scopeLabel(meta)}`,
+    `- Open issues: ${countLabel(issues.length, meta.total)}`,
+    `- Security hotspots to review: ${hotspotsLabel(meta, hotspots)}`,
     "",
     "File paths are relative to the repository root. Line numbers come from the",
     "last SonarQube analysis and may have drifted if the file changed since. Each",
@@ -431,31 +498,14 @@ function renderMarkdown(report) {
     ...(meta.hotspotsError ? [] : countTable("Hotspot probability", summary.hotspotsByProbability)),
     "## Security hotspots by file",
   ];
-  if (meta.hotspotsError) {
-    lines.push("", "Not downloaded, so hotspots may exist that are not listed here.");
-  } else {
-    renderByFile(lines, hotspots, rules, (hotspot) => ({
-      tag: [hotspot.probability, hotspot.securityCategory].filter(Boolean).join(" ") || "HOTSPOT",
-      extra: "",
-    }));
-  }
+  renderHotspots(lines, meta, hotspots, rules);
   lines.push("", "## Issues by file");
   renderByFile(lines, issues, rules, (issue) => ({
     tag: label(issue),
     extra: issue.effort ? `, effort ${issue.effort}` : "",
   }));
   lines.push("", "## Rules");
-  for (const rule of Object.values(rules).sort((a, b) => a.key.localeCompare(b.key))) {
-    lines.push("", `### \`${rule.key}\`: ${rule.name}`, "");
-    if (rule.language) {
-      lines.push(`Language: ${rule.language}`, "");
-    }
-    for (const section of rule.description) {
-      if (section.text) {
-        lines.push(section.key === "default" ? section.text : `**${section.key}**\n\n${section.text}`, "");
-      }
-    }
-  }
+  renderRules(lines, rules);
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
@@ -472,7 +522,9 @@ async function main() {
   const normalisedHotspots = hotspots
     .map((hotspot) => normaliseHotspot(hotspot, components, config.project))
     .sort(byRankFileLine);
-  const ruleKeys = [...new Set([...normalised, ...normalisedHotspots].map((item) => item.rule).filter(Boolean))].sort();
+  const ruleKeys = [...new Set([...normalised, ...normalisedHotspots].map((item) => item.rule).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
   console.log(`Fetching ${ruleKeys.length} rule descriptions`);
   const ruleDetails = await fetchRuleDetails(config, ruleKeys, rules);
   const report = {

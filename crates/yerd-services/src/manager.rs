@@ -162,86 +162,26 @@ where
         }
 
         let id = def.id();
-        let log_path = version::instance_log_path(&self.dirs, wire_id);
-        let config_path = version::config_path(&self.dirs, id);
-        let socket = version::socket_path(&self.dirs, id);
-        let init_file = version::init_file_path(&self.dirs, id);
-
-        let (program, versioned) = if let Some(program) = program_override {
-            (program, None)
-        } else {
-            let v = version.as_ref().ok_or_else(|| ServiceError::Unsupported {
-                service: wire_id.to_owned(),
-                detail: "a versioned service requires a version".to_owned(),
-            })?;
-            let bin = def
-                .server_binary()
-                .ok_or_else(|| ServiceError::Unsupported {
-                    service: wire_id.to_owned(),
-                    detail: "type has no server binary".to_owned(),
-                })?;
-            let program = version::server_path(&self.dirs, id, bin, v);
-            if !program.is_file() {
-                return Err(ServiceError::VersionNotInstalled {
-                    service: wire_id.to_owned(),
-                    version: v.clone(),
-                });
-            }
-            let datadir = version::datadir(&self.dirs, id, def.datadir_scope(), v);
-            (program, Some((v.clone(), datadir)))
-        };
+        let paths = LaunchPaths::new(&self.dirs, id, wire_id);
+        let (program, versioned) =
+            self.resolve_program(def.as_ref(), wire_id, version.as_ref(), program_override)?;
 
         if let Some((v, datadir)) = versioned.as_ref() {
-            self.init_datadir_if_needed(def.as_ref(), wire_id, v, datadir, &log_path)
+            self.init_datadir_if_needed(def.as_ref(), wire_id, v, datadir, &paths.log_path)
                 .await?;
         }
 
         self.preflight_port(wire_id, port)?;
         let listen = Listen::TcpLoopback(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port));
 
-        if let Some((v, datadir)) = versioned.as_ref() {
-            Self::prepare_dirs(
-                def.as_ref(),
-                wire_id,
-                datadir,
-                &config_path,
-                &log_path,
-                &socket,
-            )?;
-            if let Some(sql) = def.bootstrap_sql() {
-                std::fs::write(&init_file, sql.as_bytes()).map_err(|source| {
-                    ServiceError::ConfigWrite {
-                        path: init_file.clone(),
-                        service: wire_id.to_owned(),
-                        source,
-                    }
-                })?;
-            }
-            let preload = if def.preloads_bundled_extensions() {
-                let install_dir = version::install_dir(&self.dirs, id, v);
-                postgres_preload_libraries(&install_dir)
-            } else {
-                Vec::new()
-            };
-            if let Some(rendered) =
-                def.render_config(port, datadir, &socket, &log_path, &init_file, &preload)
-            {
-                write_service_config(
-                    def.as_ref(),
-                    wire_id,
-                    &self.dirs,
-                    &config_path,
-                    &rendered,
-                    &overrides,
-                )?;
-            }
-        } else if let Some(parent) = log_path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| ServiceError::ConfigWrite {
-                path: parent.to_path_buf(),
-                service: wire_id.to_owned(),
-                source,
-            })?;
-        }
+        self.write_launch_files(
+            def.as_ref(),
+            wire_id,
+            versioned.as_ref(),
+            port,
+            &paths,
+            &overrides,
+        )?;
 
         let geo_env = match versioned.as_ref() {
             Some((v, _)) if def.injects_geo_data() => {
@@ -265,9 +205,9 @@ where
             let ctx = LaunchContext {
                 port,
                 program: &program,
-                config_path: &config_path,
+                config_path: &paths.config_path,
                 datadir: &datadir_path,
-                log_path: &log_path,
+                log_path: &paths.log_path,
                 geo_env: &geo_env,
                 cwd: cwd.as_deref(),
                 credentials: credentials.as_ref(),
@@ -275,7 +215,7 @@ where
             let mut plan = def.plan_launch(&ctx)?;
             set_own_process_group(&mut plan.command);
             if plan.capture_output_to_log {
-                attach_log(&mut plan.command, &log_path, wire_id)?;
+                attach_log(&mut plan.command, &paths.log_path, wire_id)?;
             }
             Ok(plan.command)
         };
@@ -320,6 +260,104 @@ where
                 source: std::io::Error::other("ensure: drive returned Stopped"),
             }),
         }
+    }
+
+    /// The program to launch and, for a versioned engine, its version and
+    /// datadir. A per-site app server runs `program_override` unversioned.
+    fn resolve_program(
+        &self,
+        def: &dyn ServiceDefinition,
+        wire_id: &str,
+        version: Option<&ServiceVersion>,
+        program_override: Option<PathBuf>,
+    ) -> Result<(PathBuf, Option<(ServiceVersion, PathBuf)>), ServiceError> {
+        if let Some(program) = program_override {
+            return Ok((program, None));
+        }
+        let id = def.id();
+        let v = version.ok_or_else(|| ServiceError::Unsupported {
+            service: wire_id.to_owned(),
+            detail: "a versioned service requires a version".to_owned(),
+        })?;
+        let bin = def
+            .server_binary()
+            .ok_or_else(|| ServiceError::Unsupported {
+                service: wire_id.to_owned(),
+                detail: "type has no server binary".to_owned(),
+            })?;
+        let program = version::server_path(&self.dirs, id, bin, v);
+        if !program.is_file() {
+            return Err(ServiceError::VersionNotInstalled {
+                service: wire_id.to_owned(),
+                version: v.clone(),
+            });
+        }
+        let datadir = version::datadir(&self.dirs, id, def.datadir_scope(), v);
+        Ok((program, Some((v.clone(), datadir))))
+    }
+
+    /// Lay out the dirs, bootstrap SQL and rendered config of a versioned
+    /// engine, or just the log directory of an unversioned app server.
+    fn write_launch_files(
+        &self,
+        def: &dyn ServiceDefinition,
+        wire_id: &str,
+        versioned: Option<&(ServiceVersion, PathBuf)>,
+        port: u16,
+        paths: &LaunchPaths,
+        overrides: &BTreeMap<String, String>,
+    ) -> Result<(), ServiceError> {
+        let Some((v, datadir)) = versioned else {
+            if let Some(parent) = paths.log_path.parent() {
+                std::fs::create_dir_all(parent).map_err(|source| ServiceError::ConfigWrite {
+                    path: parent.to_path_buf(),
+                    service: wire_id.to_owned(),
+                    source,
+                })?;
+            }
+            return Ok(());
+        };
+        Self::prepare_dirs(
+            def,
+            wire_id,
+            datadir,
+            &paths.config_path,
+            &paths.log_path,
+            &paths.socket,
+        )?;
+        if let Some(sql) = def.bootstrap_sql() {
+            std::fs::write(&paths.init_file, sql.as_bytes()).map_err(|source| {
+                ServiceError::ConfigWrite {
+                    path: paths.init_file.clone(),
+                    service: wire_id.to_owned(),
+                    source,
+                }
+            })?;
+        }
+        let preload = if def.preloads_bundled_extensions() {
+            let install_dir = version::install_dir(&self.dirs, def.id(), v);
+            postgres_preload_libraries(&install_dir)
+        } else {
+            Vec::new()
+        };
+        if let Some(rendered) = def.render_config(
+            port,
+            datadir,
+            &paths.socket,
+            &paths.log_path,
+            &paths.init_file,
+            &preload,
+        ) {
+            write_service_config(
+                def,
+                wire_id,
+                &self.dirs,
+                &paths.config_path,
+                &rendered,
+                overrides,
+            )?;
+        }
+        Ok(())
     }
 
     /// Fast path for [`Self::ensure`]: if `wire_id` is recorded `Running` and its
@@ -863,6 +901,25 @@ where
     }
 }
 
+/// The per-instance files a launch reads or writes.
+struct LaunchPaths {
+    log_path: PathBuf,
+    config_path: PathBuf,
+    socket: PathBuf,
+    init_file: PathBuf,
+}
+
+impl LaunchPaths {
+    fn new(dirs: &PlatformDirs, id: &str, wire_id: &str) -> Self {
+        Self {
+            log_path: version::instance_log_path(dirs, wire_id),
+            config_path: version::config_path(dirs, id),
+            socket: version::socket_path(dirs, id),
+            init_file: version::init_file_path(dirs, id),
+        }
+    }
+}
+
 /// Write a service's Yerd-owned config plus, for an override-capable type, its
 /// two sidecar files in `conf.d/`.
 ///
@@ -1152,28 +1209,45 @@ fn find_geo_data_dirs(
             continue;
         };
         for entry in entries.flatten() {
-            let Ok(ft) = entry.file_type() else {
-                continue;
-            };
-            if ft.is_dir() {
-                stack.push(entry.path());
-            } else if ft.is_file() {
-                match entry.file_name().to_str() {
-                    Some("proj.db") if proj.is_none() => {
-                        proj = entry.path().parent().map(std::path::Path::to_path_buf);
-                    }
-                    Some("gdalvrt.xsd") if gdal.is_none() => {
-                        gdal = entry.path().parent().map(std::path::Path::to_path_buf);
-                    }
-                    _ => {}
-                }
-            }
+            visit_geo_data_entry(&entry, &mut stack, &mut proj, &mut gdal);
             if proj.is_some() && gdal.is_some() {
                 return (proj, gdal);
             }
         }
     }
     (proj, gdal)
+}
+
+fn visit_geo_data_entry(
+    entry: &std::fs::DirEntry,
+    stack: &mut Vec<std::path::PathBuf>,
+    proj: &mut Option<std::path::PathBuf>,
+    gdal: &mut Option<std::path::PathBuf>,
+) {
+    let Ok(ft) = entry.file_type() else {
+        return;
+    };
+    if ft.is_dir() {
+        stack.push(entry.path());
+    } else if ft.is_file() {
+        record_geo_data_file(entry, proj, gdal);
+    }
+}
+
+fn record_geo_data_file(
+    entry: &std::fs::DirEntry,
+    proj: &mut Option<std::path::PathBuf>,
+    gdal: &mut Option<std::path::PathBuf>,
+) {
+    match entry.file_name().to_str() {
+        Some("proj.db") if proj.is_none() => {
+            *proj = entry.path().parent().map(std::path::Path::to_path_buf);
+        }
+        Some("gdalvrt.xsd") if gdal.is_none() => {
+            *gdal = entry.path().parent().map(std::path::Path::to_path_buf);
+        }
+        _ => {}
+    }
 }
 
 /// Refuse to start Postgres against a datadir initialised by a different major

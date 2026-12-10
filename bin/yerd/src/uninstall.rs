@@ -616,57 +616,17 @@ mod unix_impl {
     /// `apt purge`; anything else is deleted. `yerd` (this running binary) is
     /// removed last - unlinking a running executable is safe on Unix.
     fn remove_binaries(actor: &Actor, residue: &mut Vec<String>) {
-        let mut dirs: Vec<PathBuf> = Vec::new();
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(Path::to_path_buf));
         let headless_dir = yerd_platform::install_mode::current_exe_dir().filter(|d| {
             d.join(yerd_platform::pure::install_receipt::RECEIPT_FILE)
                 .is_file()
         });
-        if let Some(d) = exe_dir {
-            dirs.push(d);
-        }
-        if let Some(d) = &headless_dir {
-            dirs.push(d.clone());
-        }
-        dirs.push(actor.home.join(".local").join("bin"));
-        dirs.push(PathBuf::from("/usr/local/bin"));
-        dirs.push(PathBuf::from("/usr/bin"));
-        let dirs = dedup(dirs);
+        let dirs = candidate_bin_dirs(actor, headless_dir.as_deref());
 
         let mut packaged = false;
         for name in INSTALLED_FILES {
             for dir in &dirs {
-                let path = dir.join(name);
-                let Ok(md) = std::fs::symlink_metadata(&path) else {
-                    continue;
-                };
-                if md.file_type().is_symlink() {
-                    if std::fs::remove_file(&path).is_ok() {
-                        println!(
-                            "  {}",
-                            crate::t!(
-                                "cli-system-uninstall-removed-symlink",
-                                path = path.display().to_string()
-                            )
-                        );
-                    }
-                    continue;
-                }
-                if is_system_install_dir(dir) {
+                if remove_installed_file(dir, &dir.join(name), residue) {
                     packaged = true;
-                    continue;
-                }
-                match std::fs::remove_file(&path) {
-                    Ok(()) => println!(
-                        "  {}",
-                        crate::t!(
-                            "cli-system-uninstall-removed",
-                            path = path.display().to_string()
-                        )
-                    ),
-                    Err(e) => residue.push(format!("{} ({e})", path.display())),
                 }
             }
         }
@@ -688,6 +648,61 @@ mod unix_impl {
             #[cfg(not(target_os = "linux"))]
             residue.push(crate::t!("cli-system-uninstall-residue-system-binaries"));
         }
+    }
+
+    /// The dirs the yerd binaries may live in, deduplicated: the running exe's
+    /// dir, a receipt-marked headless install dir, `~/.local/bin`, and the
+    /// system dirs.
+    fn candidate_bin_dirs(actor: &Actor, headless_dir: Option<&Path>) -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf));
+        if let Some(d) = exe_dir {
+            dirs.push(d);
+        }
+        if let Some(d) = headless_dir {
+            dirs.push(d.to_path_buf());
+        }
+        dirs.push(actor.home.join(".local").join("bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+        dirs.push(PathBuf::from("/usr/bin"));
+        dedup(dirs)
+    }
+
+    /// Remove the installed file at `path` in candidate `dir`: a symlink is
+    /// unlinked, any other file deleted. Returns `true` for a real file in a
+    /// package-managed system dir, which is left in place.
+    fn remove_installed_file(dir: &Path, path: &Path, residue: &mut Vec<String>) -> bool {
+        let Ok(md) = std::fs::symlink_metadata(path) else {
+            return false;
+        };
+        if md.file_type().is_symlink() {
+            if std::fs::remove_file(path).is_ok() {
+                println!(
+                    "  {}",
+                    crate::t!(
+                        "cli-system-uninstall-removed-symlink",
+                        path = path.display().to_string()
+                    )
+                );
+            }
+            return false;
+        }
+        if is_system_install_dir(dir) {
+            return true;
+        }
+        match std::fs::remove_file(path) {
+            Ok(()) => println!(
+                "  {}",
+                crate::t!(
+                    "cli-system-uninstall-removed",
+                    path = path.display().to_string()
+                )
+            ),
+            Err(e) => residue.push(format!("{} ({e})", path.display())),
+        }
+        false
     }
 
     /// Remove the `yerd-` prefixed regular files a newer headless release added

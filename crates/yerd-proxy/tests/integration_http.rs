@@ -3036,14 +3036,7 @@ async fn run_fake_fcgi_staged(
         let _ = signal.send(());
     }
     for (record_type, payload) in records {
-        if respond_before_stdin {
-            if gate.recv().await.is_none() {
-                return;
-            }
-            if !never_read_stdin {
-                read_records_until_empty(&mut conn, RECORD_STDIN).await;
-            }
-        } else if !wait_for_permit_or_close(&mut conn, &mut gate).await {
+        if !next_staged_permit(&mut conn, &mut gate, respond_before_stdin, never_read_stdin).await {
             return;
         }
         write_record(&mut conn, record_type, &payload).await;
@@ -3053,6 +3046,26 @@ async fn run_fake_fcgi_staged(
         return;
     }
     read_to_eof(&mut conn).await;
+}
+
+/// The wait before each staged record after the first. `false` when the
+/// backend should stop because the gate was dropped or the peer closed.
+async fn next_staged_permit(
+    conn: &mut TcpStream,
+    gate: &mut tokio::sync::mpsc::Receiver<()>,
+    respond_before_stdin: bool,
+    never_read_stdin: bool,
+) -> bool {
+    if !respond_before_stdin {
+        return wait_for_permit_or_close(conn, gate).await;
+    }
+    if gate.recv().await.is_none() {
+        return false;
+    }
+    if !never_read_stdin {
+        read_records_until_empty(conn, RECORD_STDIN).await;
+    }
+    true
 }
 
 /// Read and discard FCGI records until an empty record of `stop_type` (the
@@ -3066,22 +3079,22 @@ async fn read_records_until_empty(conn: &mut TcpStream, stop_type: u8) {
         let record_type = header[1];
         let content_len = u16::from_be_bytes([header[4], header[5]]) as usize;
         let padding = header[6] as usize;
-        if content_len > 0 {
-            let mut content = vec![0u8; content_len];
-            if conn.read_exact(&mut content).await.is_err() {
-                return;
-            }
-        }
-        if padding > 0 {
-            let mut pad = vec![0u8; padding];
-            if conn.read_exact(&mut pad).await.is_err() {
-                return;
-            }
+        if !discard_bytes(conn, content_len).await || !discard_bytes(conn, padding).await {
+            return;
         }
         if record_type == stop_type && content_len == 0 {
             return;
         }
     }
+}
+
+/// Read and drop `len` bytes. `false` when the peer went away first.
+async fn discard_bytes(conn: &mut TcpStream, len: usize) -> bool {
+    if len == 0 {
+        return true;
+    }
+    let mut buf = vec![0u8; len];
+    conn.read_exact(&mut buf).await.is_ok()
 }
 
 /// Wait for the next permit while watching for the peer closing. `true` when a
@@ -4430,38 +4443,51 @@ async fn spawn_app_upstream() -> (u16, Arc<tokio::sync::Mutex<Vec<String>>>) {
     let heads = Arc::new(tokio::sync::Mutex::new(Vec::new()));
     let seen = heads.clone();
     tokio::spawn(async move {
-        while let Ok((mut stream, _)) = listener.accept().await {
-            let seen = seen.clone();
-            tokio::spawn(async move {
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 1024];
-                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match stream.read(&mut chunk).await {
-                        Ok(0) | Err(_) => return,
-                        Ok(n) => buf.extend_from_slice(&chunk[..n]),
-                    }
-                }
-                let head = String::from_utf8_lossy(&buf).to_ascii_lowercase();
-                let upgrade = head.contains("upgrade: websocket");
-                seen.lock().await.push(head);
-                if upgrade {
-                    let resp = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
-                    let _ = stream.write_all(resp.as_bytes()).await;
-                    while let Ok(n) = stream.read(&mut chunk).await {
-                        if n == 0 || stream.write_all(&chunk[..n]).await.is_err() {
-                            break;
-                        }
-                    }
-                } else {
-                    let resp =
-                        "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\napp";
-                    let _ = stream.write_all(resp.as_bytes()).await;
-                    let _ = stream.shutdown().await;
-                }
-            });
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(serve_app_connection(stream, seen.clone()));
         }
     });
     (port, heads)
+}
+
+async fn serve_app_connection(mut stream: TcpStream, seen: Arc<tokio::sync::Mutex<Vec<String>>>) {
+    let Some(buf) = read_request_head(&mut stream).await else {
+        return;
+    };
+    let head = String::from_utf8_lossy(&buf).to_ascii_lowercase();
+    let upgrade = head.contains("upgrade: websocket");
+    seen.lock().await.push(head);
+    if upgrade {
+        let resp =
+            "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
+        let _ = stream.write_all(resp.as_bytes()).await;
+        echo_until_closed(&mut stream).await;
+    } else {
+        let resp = "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\napp";
+        let _ = stream.write_all(resp.as_bytes()).await;
+        let _ = stream.shutdown().await;
+    }
+}
+
+async fn read_request_head(stream: &mut TcpStream) -> Option<Vec<u8>> {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 1024];
+    while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => return None,
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+        }
+    }
+    Some(buf)
+}
+
+async fn echo_until_closed(stream: &mut TcpStream) {
+    let mut chunk = [0u8; 1024];
+    while let Ok(n) = stream.read(&mut chunk).await {
+        if n == 0 || stream.write_all(&chunk[..n]).await.is_err() {
+            break;
+        }
+    }
 }
 
 /// A loopback port nothing listens on, picked below the OS ephemeral range
