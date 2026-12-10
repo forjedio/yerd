@@ -45,10 +45,12 @@ app and the CLI are both clients of the same daemon, so anything you click you
 can also script, and the two never disagree.
 
 <div align="center">
+<a href="https://yerd.app/guide/desktop-app">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/overview-light.webp" />
   <img src="https://yerd.app/images/overview-dark.webp" alt="The Overview dashboard in the Yerd desktop app: sites, services and PHP versions at a glance" width="840" />
 </picture>
+</a>
 </div>
 
 ## ✨ Highlights
@@ -176,49 +178,61 @@ wrong and fixes the safe problems for you.
 <table>
 <tr>
 <td width="50%" align="center">
+<a href="https://yerd.app/guide/sites">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/sites-light.webp" />
   <img src="https://yerd.app/images/sites-dark.webp" alt="The Sites page: parked and linked sites beside the selected site's PHP and Node versions, HTTPS and domains" />
 </picture>
+</a>
 <br /><sub><b>Sites</b> · every project, its PHP, Node, HTTPS and domains</sub>
 </td>
 <td width="50%" align="center">
+<a href="https://yerd.app/guide/laravel-dumps">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/insights-overview-light.webp" />
   <img src="https://yerd.app/images/insights-overview-dark.webp" alt="The Insights overview for a site: latency, throughput, where the time goes and detected issues" />
 </picture>
+</a>
 <br /><sub><b>Insights</b> · latency, time breakdown and N+1 detection</sub>
 </td>
 </tr>
 <tr>
 <td align="center">
+<a href="https://yerd.app/guide/site-processes">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/site-processes-light.webp" />
   <img src="https://yerd.app/images/site-processes-dark.webp" alt="The Processes card for a site with Vite, Horizon and a scheduler" />
 </picture>
+</a>
 <br /><sub><b>Processes</b> · Vite and Horizon, started only when you need them</sub>
 </td>
 <td align="center">
+<a href="https://yerd.app/guide/services">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/services-light.webp" />
   <img src="https://yerd.app/images/services-dark.webp" alt="The Services page with databases, caches and storage" />
 </picture>
+</a>
 <br /><sub><b>Services</b> · databases, caches and S3, all native</sub>
 </td>
 </tr>
 <tr>
 <td align="center">
+<a href="https://yerd.app/guide/mail">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/mail-light.webp" />
   <img src="https://yerd.app/images/mail-dark.webp" alt="The Mail page with a captured email open" />
 </picture>
+</a>
 <br /><sub><b>Mail</b> · every outgoing email, caught locally</sub>
 </td>
 <td align="center">
+<a href="https://yerd.app/guide/php-versions">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/php-light.webp" />
   <img src="https://yerd.app/images/php-dark.webp" alt="The PHP page: installed versions beside a version's settings, extensions and Xdebug switch" />
 </picture>
+</a>
 <br /><sub><b>PHP</b> · versions, ini settings, extensions and Xdebug</sub>
 </td>
 </tr>
@@ -231,7 +245,17 @@ Laravel Rust and Laravel Go sites · S3-compatible storage · MongoDB · databas
 snapshots · Tinker from the app and the CLI · the app and docs in French,
 Spanish, Dutch and German.
 
-**[Read the release notes →](https://yerd.app/releases/v2-1-1)**
+**[Read the 2.1.1 release notes →](https://yerd.app/releases/v2-1-1)**
+
+## 🎨 New in 2.1.0
+
+A fully redesigned desktop app with ⌘K search · per-project Node versions ·
+built-in Xdebug · a committed `.yerd.toml` with `yerd init` · routing rules and
+custom response headers · Cloudflare, ngrok and zrok sharing · service config
+overrides and client tools on your `PATH` · headless server installs ·
+corporate proxy support.
+
+**[Read the 2.1.0 release notes →](https://yerd.app/releases/v2-1-0)**
 
 ## ⚖️ How Yerd compares
 
@@ -240,17 +264,17 @@ project. These are the rows where they differ.
 
 |  | **Yerd** | Laravel Herd | Lerd | Flock | EnvKit |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Price | **Free** | Free, Pro $99/yr | Free | Free | Free |
-| Open source | ✅ MIT | ❌ | ✅ MIT | 🟡 AGPL-3.0 | ❌ |
-| macOS | ✅ | ✅ | 🟡 Podman VM | ✅ | ✅ |
+| Price | **Free** | Free<br />Pro $99/yr | Free | Free | Free |
+| Open source | ✅<br />MIT | ❌ | ✅<br />MIT | 🟡<br />AGPL-3.0 | ❌ |
+| macOS | ✅ | ✅ | 🟡<br />Podman VM | ✅ | ✅ |
 | Linux | ✅ | ❌ | ✅ | ✅ | ✅ |
-| Windows | ⏳ Planned | ✅ | 🟡 WSL2 | ✅ | ✅ |
+| Windows | ⏳<br />Planned | ✅ | 🟡<br />WSL2 | ✅ | ✅ |
 | Runs without containers | ✅ | ✅ | ❌ | ✅ | ✅ |
-| MySQL, PostgreSQL, Redis free | ✅ | 🟡 Pro | ✅ | ✅ | ✅ |
-| Mail capture free | ✅ | 🟡 Pro | ✅ | ✅ | ✅ |
-| Dumps and query capture free | ✅ | 🟡 Pro | ✅ | ✅ | ✅ |
+| MySQL, PostgreSQL, Redis free | ✅ | 🟡<br />Pro | ✅ | ✅ | ✅ |
+| Mail capture free | ✅ | 🟡<br />Pro | ✅ | ✅ | ✅ |
+| Dumps and query capture free | ✅ | 🟡<br />Pro | ✅ | ✅ | ✅ |
 | Queue and Vite processes per site | ✅ | ✅ | ✅ | ❌ | ✅ |
-| Public share links | ✅ Cloudflare, ngrok, zrok | ✅ Expose | ✅ Six providers | ✅ Cloudflare | ✅ |
+| Public share links | ✅<br />Cloudflare, ngrok, zrok | ✅<br />Expose | ✅<br />Six providers | ✅<br />Cloudflare | ✅ |
 
 <sub>From each project's own documentation, December 2026. The full,
 honest write-ups, including where the others are the better pick:
