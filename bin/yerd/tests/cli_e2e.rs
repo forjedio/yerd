@@ -1258,6 +1258,38 @@ mod tests {
         assert!(out.stdout.is_empty());
     }
 
+    /// `db drop` and `db snapshot delete` without `--yes` and without a terminal
+    /// are refused before any request is sent: exit 2 with the refusal, never
+    /// the daemon-down exit (69) a sent request would produce in an empty home.
+    #[test]
+    fn destructive_db_commands_refuse_off_tty_without_yes() {
+        let home = tempfile::tempdir().unwrap();
+        for (args, refusal) in [
+            (
+                vec!["db", "drop", "postgres", "scratch_db"],
+                "refusing to drop a database without confirmation",
+            ),
+            (
+                vec![
+                    "db",
+                    "snapshot",
+                    "delete",
+                    "postgres",
+                    "scratch_db",
+                    "20261209T143005000Z",
+                ],
+                "refusing to delete a snapshot without confirmation",
+            ),
+        ] {
+            let out = run_yerd(home.path(), &args);
+            assert_eq!(out.status.code(), Some(2), "{args:?} {out:?}");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(stderr.contains(refusal), "{stderr}");
+            assert!(stderr.contains("--yes"), "{stderr}");
+            assert!(out.stdout.is_empty(), "{out:?}");
+        }
+    }
+
     /// A build dir has no install receipt, so it is not a headless install and
     /// `yerd daemon install` must refuse before touching any service manager.
     #[test]
