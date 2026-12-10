@@ -925,26 +925,34 @@ pub fn plan_reconcile(
                 .extend(old.processes.iter().map(|p| (site.clone(), p.name.clone())));
             continue;
         };
-        for process in &old.processes {
-            let unchanged = new.get(&process.name) == Some(process);
-            if process.mode != ProcessMode::OnRequest && !unchanged {
-                plan.stop.push((site.clone(), process.name.clone()));
-            }
-        }
+        plan.stop.extend(changed(site, old, Some(new), |m| {
+            m != ProcessMode::OnRequest
+        }));
         if old.on_request() != new.on_request() {
             plan.cool.push(site.clone());
         }
     }
     for (site, new) in desired {
-        let old = current.get(site);
-        for process in &new.processes {
-            let unchanged = old.and_then(|o| o.get(&process.name)) == Some(process);
-            if process.mode == ProcessMode::Always && !unchanged {
-                plan.start.push((site.clone(), process.name.clone()));
-            }
-        }
+        plan.start
+            .extend(changed(site, new, current.get(site), |m| {
+                m == ProcessMode::Always
+            }));
     }
     plan
+}
+
+/// `(site, name)` of each process in `set` whose mode passes `include` and
+/// whose definition is absent or different in `other`.
+fn changed<'a>(
+    site: &'a str,
+    set: &'a SiteProcessSet,
+    other: Option<&'a SiteProcessSet>,
+    include: fn(ProcessMode) -> bool,
+) -> impl Iterator<Item = (String, String)> + 'a {
+    set.processes
+        .iter()
+        .filter(move |p| include(p.mode) && other.and_then(|o| o.get(&p.name)) != Some(*p))
+        .map(move |p| (site.to_owned(), p.name.clone()))
 }
 
 /// The marker that identifies a process group as Yerd's after a daemon

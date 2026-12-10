@@ -18,13 +18,13 @@ interface ShotRecord {
 }
 
 const escape = (value: string): string =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 const key = (id: string, lang: string, theme: string): string => `${id}|${lang}|${theme}`;
 
 /** The first line of each distinct error, the specific ones before Playwright's generic test timeout. */
 function describeErrors(errors: TestError[]): string | undefined {
-  const lines = errors.map((e) => (e.message ?? e.value ?? "").replace(/\x1b\[[0-9;]*m/g, "").split("\n")[0].trim()).filter(Boolean);
+  const lines = errors.map((e) => (e.message ?? e.value ?? "").replaceAll(/\x1b\[[0-9;]*m/g, "").split("\n")[0].trim()).filter(Boolean);
   const unique = [...new Set(lines)];
   const generic = (line: string) => line.startsWith("Test timeout");
   const ordered = [...unique.filter((line) => !generic(line)), ...unique.filter(generic)];
@@ -57,9 +57,9 @@ ul { margin: 4px 0 0; padding-left: 16px; color: #d97706; font-size: 11px; }
  * with what this run did to each, and prints a summary of failures and warnings.
  */
 export default class ContactSheetReporter implements Reporter {
-  private records = new Map<string, ShotRecord>();
+  private readonly records = new Map<string, ShotRecord>();
   private warmupError?: string;
-  private loadErrors: string[] = [];
+  private readonly loadErrors: string[] = [];
 
   onError(error: TestError): void {
     this.loadErrors.push(describeErrors([error]) ?? "unknown error");
@@ -125,19 +125,21 @@ export default class ContactSheetReporter implements Reporter {
       image = `<a href="${escape(src)}"><img loading="lazy" src="${escape(src)}" alt=""></a>`;
     }
     const error = record && record.status !== "passed" && record.status !== "skipped" ? `<p class="error">${escape(record.error ?? record.status)}</p>` : "";
-    const warnings = record?.warnings.length ? `<ul>${record.warnings.map((w) => `<li>${escape(w)}</li>`).join("")}</ul>` : "";
+    const items = (record?.warnings ?? []).map((w) => `<li>${escape(w)}</li>`).join("");
+    const warnings = items ? `<ul>${items}</ul>` : "";
     return `<figure class="${theme}">${image}<figcaption>${escape(id)} · ${theme}${badge}</figcaption>${error}${warnings}</figure>`;
+  }
+
+  private status(ranCount: number): string {
+    if (this.loadErrors.length) return `Run error: ${escape(this.loadErrors.join(" | "))}`;
+    if (this.warmupError) return `Warm-up failed: ${escape(this.warmupError)}`;
+    if (ranCount) return `${ranCount} capture(s) ran this time`;
+    return "No captures ran this time";
   }
 
   private sheet(ranCount: number): string {
     const nav = LANGS.map((lang) => `<a href="#${lang}">${lang}</a>`).join("");
-    const status = this.loadErrors.length
-      ? `Run error: ${escape(this.loadErrors.join(" | "))}`
-      : this.warmupError
-        ? `Warm-up failed: ${escape(this.warmupError)}`
-        : ranCount
-          ? `${ranCount} capture(s) ran this time`
-          : "No captures ran this time";
+    const status = this.status(ranCount);
     const sections = LANGS.map((lang) => {
       const cells = shots.flatMap((shot) => THEMES.map((theme) => this.cell(shot.id, lang, theme))).join("\n");
       return `<section id="${lang}"><h2>${lang}</h2><div class="grid">\n${cells}\n</div></section>`;

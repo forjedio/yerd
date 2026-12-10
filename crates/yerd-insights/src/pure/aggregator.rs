@@ -38,7 +38,7 @@ use yerd_ipc::{DumpCategory, InsightsOverview, InsightsRange, InsightsSort};
 use crate::error::InsightsError;
 use crate::pure::contract::{ExtFrame, ExtSummary, ProxySample};
 use crate::pure::dict::{Dict, DictEntry, SAMPLE_SQL_MAX};
-use crate::pure::issues::{detect, QueryEvent, Thresholds};
+use crate::pure::issues::{detect, IssueHit, QueryEvent, Thresholds};
 use crate::pure::model::{
     parse_key_hex, DetailEvent, FinalRequest, FpUse, RequestDetail, RequestIssue,
 };
@@ -196,6 +196,192 @@ impl SiteState {
             .unflushed_rollups
             .entry(minute)
             .or_insert_with(|| MinuteRollup::new(minute)));
+    }
+
+    /// Drop rollups past retention or over [`MAX_ROLLUPS`], then retain only
+    /// the dict, open issues and dismissed keys they still reference. True
+    /// when the dismissed set shrank.
+    fn prune_rollups(&mut self, now: u64) -> bool {
+        if !rollups_over_limit(&self.rollups, now) {
+            return false;
+        }
+        while rollups_over_limit(&self.rollups, now) {
+            self.rollups.pop_front();
+        }
+        let keys = referenced_keys(self.rollups.iter(), &self.dict);
+        self.dict.retain(&keys);
+        self.open_issues = open_issue_keys(self.rollups.iter());
+        let before = self.dismissed.len();
+        let dict = &self.dict;
+        self.dismissed.retain(|k| dict.contains(*k));
+        self.dismissed.len() != before
+    }
+
+    fn insert_sql_and_issues(
+        &mut self,
+        sql_entries: Vec<(u64, DictEntry)>,
+        hits: &[IssueHit],
+        route_id: u64,
+    ) {
+        for (k, e) in sql_entries {
+            self.dict.insert(k, e);
+        }
+        for h in hits {
+            self.dict.insert(
+                h.key,
+                DictEntry::Issue {
+                    kind: h.kind,
+                    fp_hash: h.fp_hash,
+                    file: h.file.clone(),
+                    line: h.line,
+                    route_id,
+                },
+            );
+            self.open_issues.insert(h.key);
+        }
+    }
+}
+
+fn rollups_over_limit(rollups: &VecDeque<MinuteRollup>, now: u64) -> bool {
+    rollups
+        .front()
+        .is_some_and(|r| r.minute.saturating_add(RETENTION_MS) <= now)
+        || rollups.len() > MAX_ROLLUPS
+}
+
+/// Frames lost for a request: those announced by the summary but not
+/// received, or, with no summary and `count_missing`, the gap up to the
+/// highest sequence seen (at least one), plus frames dropped by the cap.
+fn dropped_frames(p: Option<&Pending>, summary: Option<&ExtSummary>, count_missing: bool) -> u32 {
+    let Some(p) = p else {
+        return 0;
+    };
+    let missing = match summary {
+        Some(sm) => sm.frames.saturating_sub(p.received),
+        None if count_missing => (p.max_seq.saturating_add(1).saturating_sub(p.received)).max(1),
+        None => 0,
+    };
+    missing.saturating_add(p.cap_dropped)
+}
+
+/// A request's frames folded into its detail events, queries and totals.
+struct FrameFold {
+    events: Vec<DetailEvent>,
+    queries: Vec<QueryEvent>,
+    fp_uses: BTreeMap<u64, FpUse>,
+    sql_entries: Vec<(u64, DictEntry)>,
+    db_us: u64,
+    http_us: u64,
+    dumps: u32,
+    logs: u32,
+    detail_bytes: usize,
+    truncated: bool,
+}
+
+impl FrameFold {
+    fn new(frames: usize) -> Self {
+        Self {
+            events: Vec::with_capacity(frames),
+            queries: Vec::new(),
+            fp_uses: BTreeMap::new(),
+            sql_entries: Vec::new(),
+            db_us: 0,
+            http_us: 0,
+            dumps: 0,
+            logs: 0,
+            detail_bytes: 0,
+            truncated: false,
+        }
+    }
+
+    fn fold(&mut self, idx: u32, f: ExtFrame) {
+        let dur_us = match f.category {
+            DumpCategory::Query => Some(self.fold_query(idx, &f.payload)),
+            DumpCategory::Http => {
+                let us = ms_field_us(&f.payload, "duration_ms").unwrap_or(0);
+                self.http_us = self.http_us.saturating_add(us);
+                Some(us)
+            }
+            DumpCategory::Dump => {
+                self.dumps = self.dumps.saturating_add(1);
+                None
+            }
+            DumpCategory::Log => {
+                self.logs = self.logs.saturating_add(1);
+                None
+            }
+            _ => None,
+        };
+        if !self.truncated {
+            self.push_detail(idx, f, dur_us);
+        }
+    }
+
+    /// Fold one query frame; returns its time in microseconds.
+    fn fold_query(&mut self, idx: u32, payload: &Value) -> u64 {
+        let time_us = ms_field_us(payload, "time_ms").unwrap_or(0);
+        self.db_us = self.db_us.saturating_add(time_us);
+        let sql = str_of(payload, "sql").unwrap_or("");
+        let full = str_of(payload, "sql_full").unwrap_or("");
+        let fp = fingerprint(sql);
+        let q = QueryEvent::new(
+            idx,
+            sql,
+            &fp,
+            full,
+            payload.get("bindings").unwrap_or(&Value::Null),
+            time_us,
+            payload.get("row_count").and_then(Value::as_u64),
+            str_of(payload, "file").map(str::to_owned),
+            payload
+                .get("line")
+                .and_then(Value::as_u64)
+                .and_then(|l| u32::try_from(l).ok()),
+        );
+        let u = self.fp_uses.entry(q.fp_hash).or_insert(FpUse {
+            fp: q.fp_hash,
+            count: 0,
+            time_us: 0,
+        });
+        u.count = u.count.saturating_add(1);
+        u.time_us = u.time_us.saturating_add(time_us);
+        self.note_sql(q.fp_hash, if full.is_empty() { sql } else { full }, fp);
+        self.queries.push(q);
+        time_us
+    }
+
+    fn note_sql(&mut self, fp_hash: u64, sample: &str, mut fingerprint: String) {
+        if self.sql_entries.iter().any(|(k, _)| *k == fp_hash) {
+            return;
+        }
+        let mut sample_sql = sample.to_owned();
+        truncate_utf8(&mut sample_sql, SAMPLE_SQL_MAX);
+        truncate_utf8(&mut fingerprint, DETAIL_SQL_MAX);
+        self.sql_entries.push((
+            fp_hash,
+            DictEntry::Sql {
+                fingerprint,
+                sample_sql,
+            },
+        ));
+    }
+
+    fn push_detail(&mut self, idx: u32, f: ExtFrame, dur_us: Option<u64>) {
+        let mut payload = f.payload;
+        cap_strings(&mut payload, None);
+        let size = approx_size(&payload) + 32;
+        if self.detail_bytes + size > DETAIL_MAX {
+            self.truncated = true;
+            return;
+        }
+        self.detail_bytes += size;
+        self.events.push(DetailEvent {
+            idx,
+            category: f.category,
+            t_us: f.t_us,
+            dur_us,
+            payload,
+        });
     }
 }
 
@@ -485,6 +671,26 @@ impl Aggregator {
     /// window, discard orphans, trim `recent`, and prune rollups once the
     /// oldest minute is past 24h.
     pub fn tick(&mut self, now: u64) -> TickOutcome {
+        let (finalise, orphans) = self.due_pending(now);
+        for id in finalise {
+            self.finalise_pending(&id, now);
+        }
+        for id in orphans {
+            self.discard_orphan(&id, now);
+        }
+        let mut outcome = TickOutcome::default();
+        for (name, site) in &mut self.sites {
+            site.recent
+                .retain(|e| !(e.flushed && e.req.ts_ms.saturating_add(RECENT_MS) < now));
+            if site.prune_rollups(now) {
+                outcome.dismissed_changed.push(name.clone());
+            }
+        }
+        outcome
+    }
+
+    /// Pending ids due at `now`: `(to finalise, orphans to discard)`.
+    fn due_pending(&self, now: u64) -> (Vec<String>, Vec<String>) {
         let mut finalise: Vec<String> = Vec::new();
         let mut orphans: Vec<String> = Vec::new();
         for (id, p) in &self.pending {
@@ -501,63 +707,30 @@ impl Aggregator {
                 _ => {}
             }
         }
-        for id in finalise {
-            self.finalise_pending(&id, now);
+        (finalise, orphans)
+    }
+
+    fn discard_orphan(&mut self, id: &str, now: u64) {
+        let Some(p) = self.remove_pending(id) else {
+            return;
+        };
+        let lost = p
+            .summary
+            .as_ref()
+            .map_or(p.received, |s| p.received.max(s.frames));
+        self.remember_finalised(id);
+        if !p.frame_site.is_empty() {
+            self.site_mut(&p.frame_site, now)
+                .apply(now, |r| r.dropped_frames += u64::from(lost));
         }
-        for id in orphans {
-            if let Some(p) = self.remove_pending(&id) {
-                let lost = p
-                    .summary
-                    .as_ref()
-                    .map_or(p.received, |s| p.received.max(s.frames));
-                self.remember_finalised(&id);
-                if !p.frame_site.is_empty() {
-                    self.site_mut(&p.frame_site, now)
-                        .apply(now, |r| r.dropped_frames += u64::from(lost));
-                }
-            }
-        }
-        let mut outcome = TickOutcome::default();
-        for (name, site) in &mut self.sites {
-            site.recent
-                .retain(|e| !(e.flushed && e.req.ts_ms.saturating_add(RECENT_MS) < now));
-            let expired = |r: &MinuteRollup| r.minute.saturating_add(RETENTION_MS) <= now;
-            if site.rollups.front().is_some_and(expired) || site.rollups.len() > MAX_ROLLUPS {
-                while site.rollups.front().is_some_and(expired) || site.rollups.len() > MAX_ROLLUPS
-                {
-                    site.rollups.pop_front();
-                }
-                let keys = referenced_keys(site.rollups.iter(), &site.dict);
-                site.dict.retain(&keys);
-                site.open_issues = open_issue_keys(site.rollups.iter());
-                let before = site.dismissed.len();
-                let dict = &site.dict;
-                site.dismissed.retain(|k| dict.contains(*k));
-                if site.dismissed.len() != before {
-                    outcome.dismissed_changed.push(name.clone());
-                }
-            }
-        }
-        outcome
     }
 
     #[allow(clippy::too_many_lines)]
     fn finalise(&mut self, s: ProxySample, p: Option<Pending>, now: u64) {
         let summary = p.as_ref().and_then(|p| p.summary.clone());
         let count_missing = summary.is_some() || self.v2_seen.contains(&s.php);
-        let dropped_frames = match &p {
-            Some(p) => {
-                let missing = match &summary {
-                    Some(sm) => sm.frames.saturating_sub(p.received),
-                    None if count_missing && s.traced => {
-                        (p.max_seq.saturating_add(1).saturating_sub(p.received)).max(1)
-                    }
-                    None => 0,
-                };
-                missing.saturating_add(p.cap_dropped)
-            }
-            None => 0,
-        };
+        let dropped_frames =
+            dropped_frames(p.as_ref(), summary.as_ref(), count_missing && s.traced);
         if summary.is_some() {
             self.v2_seen.insert(s.php.clone());
         }
@@ -573,90 +746,12 @@ impl Aggregator {
         );
         let route_id = route.id();
 
-        let mut events: Vec<DetailEvent> = Vec::with_capacity(frames.len());
-        let mut queries: Vec<QueryEvent> = Vec::new();
-        let mut fp_uses: BTreeMap<u64, FpUse> = BTreeMap::new();
-        let mut sql_entries: Vec<(u64, DictEntry)> = Vec::new();
-        let (mut db_us, mut http_us, mut dumps, mut logs) = (0u64, 0u64, 0u32, 0u32);
-        let mut detail_bytes = 0usize;
-        let mut truncated = false;
+        let mut fold = FrameFold::new(frames.len());
         for (i, f) in frames.into_iter().enumerate() {
-            let idx = u32::try_from(i).unwrap_or(u32::MAX);
-            let mut dur_us = None;
-            match f.category {
-                DumpCategory::Query => {
-                    let time_us = ms_field_us(&f.payload, "time_ms").unwrap_or(0);
-                    db_us = db_us.saturating_add(time_us);
-                    dur_us = Some(time_us);
-                    let sql = str_of(&f.payload, "sql").unwrap_or("");
-                    let full = str_of(&f.payload, "sql_full").unwrap_or("");
-                    let fp = fingerprint(sql);
-                    let q = QueryEvent::new(
-                        idx,
-                        sql,
-                        &fp,
-                        full,
-                        f.payload.get("bindings").unwrap_or(&Value::Null),
-                        time_us,
-                        f.payload.get("row_count").and_then(Value::as_u64),
-                        str_of(&f.payload, "file").map(str::to_owned),
-                        f.payload
-                            .get("line")
-                            .and_then(Value::as_u64)
-                            .and_then(|l| u32::try_from(l).ok()),
-                    );
-                    let u = fp_uses.entry(q.fp_hash).or_insert(FpUse {
-                        fp: q.fp_hash,
-                        count: 0,
-                        time_us: 0,
-                    });
-                    u.count = u.count.saturating_add(1);
-                    u.time_us = u.time_us.saturating_add(time_us);
-                    if !sql_entries.iter().any(|(k, _)| *k == q.fp_hash) {
-                        let mut sample_sql = if full.is_empty() { sql } else { full }.to_owned();
-                        truncate_utf8(&mut sample_sql, SAMPLE_SQL_MAX);
-                        let mut fingerprint = fp;
-                        truncate_utf8(&mut fingerprint, DETAIL_SQL_MAX);
-                        sql_entries.push((
-                            q.fp_hash,
-                            DictEntry::Sql {
-                                fingerprint,
-                                sample_sql,
-                            },
-                        ));
-                    }
-                    queries.push(q);
-                }
-                DumpCategory::Http => {
-                    let us = ms_field_us(&f.payload, "duration_ms").unwrap_or(0);
-                    http_us = http_us.saturating_add(us);
-                    dur_us = Some(us);
-                }
-                DumpCategory::Dump => dumps = dumps.saturating_add(1),
-                DumpCategory::Log => logs = logs.saturating_add(1),
-                _ => {}
-            }
-            if truncated {
-                continue;
-            }
-            let mut payload = f.payload;
-            cap_strings(&mut payload, None);
-            let size = approx_size(&payload) + 32;
-            if detail_bytes + size > DETAIL_MAX {
-                truncated = true;
-                continue;
-            }
-            detail_bytes += size;
-            events.push(DetailEvent {
-                idx,
-                category: f.category,
-                t_us: f.t_us,
-                dur_us,
-                payload,
-            });
+            fold.fold(u32::try_from(i).unwrap_or(u32::MAX), f);
         }
 
-        let hits = detect(&queries, &self.thresholds);
+        let hits = detect(&fold.queries, &self.thresholds);
         let has_summary = summary.is_some();
         let cold = !s.proxy_error && self.first_since_pool_start(&s.site, &s.php) && has_summary;
         let wait_us = summary
@@ -665,8 +760,8 @@ impl Aggregator {
         let app_us = wait_us.map(|w| {
             s.duration_us
                 .saturating_sub(w)
-                .saturating_sub(db_us)
-                .saturating_sub(http_us)
+                .saturating_sub(fold.db_us)
+                .saturating_sub(fold.http_us)
         });
         let mut content_type = s.content_type.clone();
         if let Some(ct) = content_type.as_mut() {
@@ -695,24 +790,25 @@ impl Aggregator {
             proxy_error: s.proxy_error,
             traced: s.traced,
             has_summary,
-            has_detail: !events.is_empty(),
-            queries: u32::try_from(queries.len()).unwrap_or(u32::MAX),
-            dumps,
-            logs,
+            has_detail: !fold.events.is_empty(),
+            queries: u32::try_from(fold.queries.len()).unwrap_or(u32::MAX),
+            dumps: fold.dumps,
+            logs: fold.logs,
             dropped_frames,
-            db_us: has_summary.then_some(db_us),
-            http_us: has_summary.then_some(http_us),
+            db_us: has_summary.then_some(fold.db_us),
+            http_us: has_summary.then_some(fold.http_us),
             wait_us,
             app_us,
-            fingerprints: fp_uses.into_values().collect(),
+            fingerprints: fold.fp_uses.into_values().collect(),
             issues: hits.iter().map(RequestIssue::from).collect(),
         };
+        let events = fold.events;
         let detail = (!events.is_empty()).then(|| {
             Arc::new(RequestDetail {
                 id: s.id.clone(),
                 events,
                 issues: hits.clone(),
-                truncated: truncated || cap_dropped,
+                truncated: fold.truncated || cap_dropped,
             })
         });
 
@@ -728,26 +824,11 @@ impl Aggregator {
                 action: route.action,
             },
         );
-        for (k, e) in sql_entries {
-            site.dict.insert(k, e);
-        }
-        for h in &hits {
-            site.dict.insert(
-                h.key,
-                DictEntry::Issue {
-                    kind: h.kind,
-                    fp_hash: h.fp_hash,
-                    file: h.file.clone(),
-                    line: h.line,
-                    route_id,
-                },
-            );
-            site.open_issues.insert(h.key);
-        }
+        site.insert_sql_and_issues(fold.sql_entries, &hits, route_id);
         site.apply(req.ts_ms, |r| r.fold_request(&req));
         site.unflushed_bytes = site
             .unflushed_bytes
-            .saturating_add(SUMMARY_BYTES + detail_bytes);
+            .saturating_add(SUMMARY_BYTES + fold.detail_bytes);
         site.recent.push_back(RecentEntry {
             req,
             detail,

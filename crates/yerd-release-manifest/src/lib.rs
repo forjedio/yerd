@@ -479,45 +479,55 @@ pub fn parse_notes_body(body: &str) -> (Vec<NoteItem>, Vec<NoteItem>, Vec<NoteIt
     let mut section = Section::Skip;
 
     for raw in body.lines() {
-        let line = raw.trim_end();
-        if let Some(next) = heading_section(line) {
-            section = next;
-            continue;
-        }
-        if section == Section::Skip || line.starts_with(char::is_whitespace) {
-            continue;
-        }
-        let entry = line
-            .strip_prefix("* ")
-            .or_else(|| line.strip_prefix("- "))
-            .map(str::trim);
-        let Some(entry) = entry else {
-            if !line.trim().is_empty() {
-                section = Section::Skip;
-            }
+        let Some(entry) = section_entry(raw.trim_end(), &mut section) else {
             continue;
         };
-        if entry.is_empty() || is_housekeeping(entry) {
-            continue;
-        }
-        match section {
-            Section::Features => features.push(note_item(entry)),
-            Section::Fixes => fixes.push(note_item(entry)),
-            Section::Others => others.push(note_item(entry)),
-            Section::Changelog => {
-                if let Some(rest) = entry.strip_prefix("[Feat] ") {
-                    features.push(note_item(rest.trim_start()));
-                } else if let Some(rest) = entry.strip_prefix("[Fix] ") {
-                    fixes.push(note_item(rest.trim_start()));
-                } else {
-                    others.push(note_item(entry));
-                }
-            }
-            Section::Skip => {}
+        match routed(section, entry) {
+            (Section::Features, text) => features.push(note_item(text)),
+            (Section::Fixes, text) => fixes.push(note_item(text)),
+            (_, text) => others.push(note_item(text)),
         }
     }
 
     (features, fixes, others)
+}
+
+/// The bullet text of `line` when it is a kept item of `section`. Headings
+/// switch `section`; a plain paragraph line ends it.
+fn section_entry<'a>(line: &'a str, section: &mut Section) -> Option<&'a str> {
+    if let Some(next) = heading_section(line) {
+        *section = next;
+        return None;
+    }
+    if *section == Section::Skip || line.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let Some(entry) = line
+        .strip_prefix("* ")
+        .or_else(|| line.strip_prefix("- "))
+        .map(str::trim)
+    else {
+        if !line.trim().is_empty() {
+            *section = Section::Skip;
+        }
+        return None;
+    };
+    (!entry.is_empty() && !is_housekeeping(entry)).then_some(entry)
+}
+
+/// The section an entry lands in: a changelog entry routes by its `[Feat]`
+/// or `[Fix]` prefix, which is stripped.
+fn routed(section: Section, entry: &str) -> (Section, &str) {
+    if section != Section::Changelog {
+        return (section, entry);
+    }
+    if let Some(rest) = entry.strip_prefix("[Feat] ") {
+        return (Section::Features, rest.trim_start());
+    }
+    if let Some(rest) = entry.strip_prefix("[Fix] ") {
+        return (Section::Fixes, rest.trim_start());
+    }
+    (Section::Others, entry)
 }
 
 /// Build the notes file for one GitHub release.
@@ -1100,6 +1110,14 @@ mod notes_tests {
                 0,
                 1,
                 0,
+            ),
+            ("### Others\n* E\n*  \n- \n\n* F\n", 0, 0, 1),
+            ("## What's Changed\n* [Fix]   G\n* [Docs] H\n", 0, 1, 0),
+            (
+                "### Fixes\n\n* A\n### Features\n* B\n### Others\n* C\n",
+                1,
+                1,
+                1,
             ),
         ];
         for (body, f, x, o) in cases {

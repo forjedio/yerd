@@ -225,36 +225,20 @@ pub async fn try_serve_index(
         return StaticOutcome::NotFound;
     };
 
-    let real_dir = match canonical_within(&served_root.join(&rel), &real_root).await {
-        Some(Containment::Ok(path)) => {
-            if is_hidden_resolved(&path, &real_served, &real_root) {
-                return StaticOutcome::Hidden {
-                    requested_path: uri_path.to_owned(),
-                };
-            }
-            path
-        }
-        Some(Containment::Escaped(resolved)) if !symlink_protection => resolved,
-        Some(Containment::Escaped(resolved)) => {
-            return StaticOutcome::SymlinkEscape {
-                requested_path: uri_path.to_owned(),
-                resolved,
-                allowed_root: real_root,
-            };
-        }
-        None => return StaticOutcome::NotFound,
+    let real_dir = match resolve_index_dir(
+        &served_root.join(&rel),
+        &real_served,
+        &real_root,
+        uri_path,
+        symlink_protection,
+    )
+    .await
+    {
+        Ok(path) => path,
+        Err(outcome) => return outcome,
     };
 
-    let Ok(dir_meta) = tokio::fs::metadata(&real_dir).await else {
-        return StaticOutcome::NotFound;
-    };
-    if !dir_meta.is_dir() {
-        return StaticOutcome::NotFound;
-    }
-    if tokio::fs::metadata(real_dir.join("index.php"))
-        .await
-        .is_ok()
-    {
+    if !is_index_eligible_dir(&real_dir).await {
         return StaticOutcome::NotFound;
     }
 
@@ -262,46 +246,125 @@ pub async fn try_serve_index(
 
     for name in ["index.html", "index.htm"] {
         let probe = canonical_within(&real_dir.join(name), &real_root).await;
-        let candidate = match probe {
-            Some(Containment::Ok(real_file)) => Some(real_file),
-            Some(Containment::Escaped(resolved)) if !symlink_protection => Some(resolved),
-            Some(Containment::Escaped(resolved)) => {
-                if first_refusal.is_none() {
-                    first_refusal = Some(StaticOutcome::SymlinkEscape {
-                        requested_path: uri_path.to_owned(),
-                        resolved,
-                        allowed_root: real_root.clone(),
-                    });
-                }
-                None
-            }
-            None => None,
+        let Some(real_file) = index_candidate(
+            probe,
+            symlink_protection,
+            uri_path,
+            &real_root,
+            &mut first_refusal,
+        ) else {
+            continue;
         };
-        if let Some(real_file) = candidate {
-            if is_php_source(&real_file) {
-                continue;
-            }
-            if is_hidden_resolved(&real_file, &real_served, &real_root) {
-                if first_refusal.is_none() {
-                    first_refusal = Some(StaticOutcome::Hidden {
-                        requested_path: uri_path.to_owned(),
-                    });
-                }
-                continue;
-            }
-            let is_file = tokio::fs::metadata(&real_file)
-                .await
-                .is_ok_and(|meta| meta.is_file());
-            if !is_file {
-                continue;
-            }
-            if let Some(resp) = respond_with_file(method, &real_file).await {
-                return StaticOutcome::Served(resp);
-            }
+        if let Some(outcome) = serve_index_candidate(
+            method,
+            &real_file,
+            &real_served,
+            &real_root,
+            uri_path,
+            &mut first_refusal,
+        )
+        .await
+        {
+            return outcome;
         }
     }
 
     first_refusal.unwrap_or(StaticOutcome::NotFound)
+}
+
+/// Canonical directory for an index request, or the outcome to return
+/// instead (hidden, escaped with protection on, or missing).
+async fn resolve_index_dir(
+    dir: &Path,
+    real_served: &Path,
+    real_root: &Path,
+    uri_path: &str,
+    symlink_protection: bool,
+) -> Result<PathBuf, StaticOutcome> {
+    match canonical_within(dir, real_root).await {
+        Some(Containment::Ok(path)) => {
+            if is_hidden_resolved(&path, real_served, real_root) {
+                return Err(StaticOutcome::Hidden {
+                    requested_path: uri_path.to_owned(),
+                });
+            }
+            Ok(path)
+        }
+        Some(Containment::Escaped(resolved)) if !symlink_protection => Ok(resolved),
+        Some(Containment::Escaped(resolved)) => Err(StaticOutcome::SymlinkEscape {
+            requested_path: uri_path.to_owned(),
+            resolved,
+            allowed_root: real_root.to_path_buf(),
+        }),
+        None => Err(StaticOutcome::NotFound),
+    }
+}
+
+/// A directory with an `index.php` belongs to the front controller.
+async fn is_index_eligible_dir(real_dir: &Path) -> bool {
+    let Ok(dir_meta) = tokio::fs::metadata(real_dir).await else {
+        return false;
+    };
+    if !dir_meta.is_dir() {
+        return false;
+    }
+    tokio::fs::metadata(real_dir.join("index.php"))
+        .await
+        .is_err()
+}
+
+fn index_candidate(
+    probe: Option<Containment>,
+    symlink_protection: bool,
+    uri_path: &str,
+    real_root: &Path,
+    first_refusal: &mut Option<StaticOutcome>,
+) -> Option<PathBuf> {
+    match probe {
+        Some(Containment::Ok(real_file)) => Some(real_file),
+        Some(Containment::Escaped(resolved)) if !symlink_protection => Some(resolved),
+        Some(Containment::Escaped(resolved)) => {
+            if first_refusal.is_none() {
+                *first_refusal = Some(StaticOutcome::SymlinkEscape {
+                    requested_path: uri_path.to_owned(),
+                    resolved,
+                    allowed_root: real_root.to_path_buf(),
+                });
+            }
+            None
+        }
+        None => None,
+    }
+}
+
+async fn serve_index_candidate(
+    method: &Method,
+    real_file: &Path,
+    real_served: &Path,
+    real_root: &Path,
+    uri_path: &str,
+    first_refusal: &mut Option<StaticOutcome>,
+) -> Option<StaticOutcome> {
+    if is_php_source(real_file) {
+        return None;
+    }
+    if is_hidden_resolved(real_file, real_served, real_root) {
+        if first_refusal.is_none() {
+            *first_refusal = Some(StaticOutcome::Hidden {
+                requested_path: uri_path.to_owned(),
+            });
+        }
+        return None;
+    }
+    let is_file = tokio::fs::metadata(real_file)
+        .await
+        .is_ok_and(|meta| meta.is_file());
+    if !is_file {
+        return None;
+    }
+    respond_with_file(method, real_file)
+        .await
+        .map(StaticOutcome::Served)
 }
 
 /// Serve a routing rule's static target (`target_rel`, relative to

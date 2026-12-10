@@ -427,103 +427,145 @@ pub struct OverviewInput<'a> {
     pub dismissed: &'a BTreeSet<u64>,
 }
 
-/// Compute the Overview for one site.
-///
-/// The 5m range is exact, from `recent`, in 30 points of 10 s; static,
-/// dropped counts come from the rollups of the minutes it overlaps. 1h uses 60
-/// minute points and 24h 96 points of 15 min, both from rollups. The p50 delta
-/// (5m and 1h only) compares against the previous equal window taken from
-/// minute rollups, because those requests may already be trimmed from
-/// `recent`. That window ends at the minute holding the current window's
-/// start, so no request is counted on both sides. `ext_available` is left
-/// `true`: the caller knows the site's PHP version.
-#[must_use]
-#[allow(clippy::too_many_lines)]
-pub fn overview(input: &OverviewInput<'_>, range: InsightsRange, now_ms: u64) -> InsightsOverview {
-    let (width, count) = layout(range);
-    let span = width * count;
-    let start = (now_ms - now_ms % width + width).saturating_sub(span);
-    let mut points: Vec<MinuteRollup> = (0..count)
-        .map(|i| MinuteRollup::new(start + i * width))
-        .collect();
-    let mut total = MinuteRollup::new(start);
-    let bucket = |ts: u64| -> Option<usize> {
-        (ts >= start && ts < start + span)
-            .then(|| usize::try_from((ts - start) / width).unwrap_or(0))
-    };
-    if range == InsightsRange::FiveMinutes {
-        for r in input.recent.iter().filter(|r| bucket(r.ts_ms).is_some()) {
-            total.fold_request(r);
-            if let Some(p) = bucket(r.ts_ms).and_then(|i| points.get_mut(i)) {
-                p.fold_request(r);
-            }
-        }
-        total.dropped_frames = 0;
-        let first_minute = minute_of(start);
-        for m in input
-            .rollups
-            .iter()
-            .filter(|m| m.minute >= first_minute && m.minute <= now_ms)
-        {
-            total.static_skipped += m.static_skipped;
-            total.dropped_requests += m.dropped_requests;
-            total.dropped_frames += m.dropped_frames;
-        }
-    } else {
-        for m in &input.rollups {
-            if let Some(i) = bucket(m.minute) {
-                total.merge(m);
-                if let Some(p) = points.get_mut(i) {
-                    p.merge(m);
-                }
-            }
+/// The buckets of an Overview: `count` points of `width` ms from `start`.
+struct Window {
+    start: u64,
+    width: u64,
+    count: u64,
+}
+
+impl Window {
+    fn new(range: InsightsRange, now_ms: u64) -> Self {
+        let (width, count) = layout(range);
+        let start = (now_ms - now_ms % width + width).saturating_sub(width * count);
+        Self {
+            start,
+            width,
+            count,
         }
     }
 
-    let p50 = total.warm_hist.quantile(0.5).map(us_to_ms);
-    let p95 = total.warm_hist.quantile(0.95).map(us_to_ms);
-    let p50_delta_ms = if range == InsightsRange::OneDay {
-        None
-    } else {
-        let cur_start = minute_of(start);
-        let prev_start = cur_start.saturating_sub(range.millis());
-        let mut prev = LatencyHist::new();
-        for m in input
-            .rollups
-            .iter()
-            .filter(|m| m.minute >= prev_start && m.minute < cur_start)
-        {
-            prev.merge(&m.warm_hist);
-        }
-        match (p50, prev.quantile(0.5)) {
-            (Some(cur), Some(before)) => Some(cur - us_to_ms(before)),
-            _ => None,
-        }
-    };
+    fn span(&self) -> u64 {
+        self.width * self.count
+    }
 
-    let series: Vec<InsightsPoint> = points
+    fn bucket(&self, ts: u64) -> Option<usize> {
+        (ts >= self.start && ts < self.start + self.span())
+            .then(|| usize::try_from((ts - self.start) / self.width).unwrap_or(0))
+    }
+}
+
+/// Fold the exact 5m window from `recent`, taking static and dropped counts
+/// from the rollups of the minutes it overlaps.
+fn fold_recent(
+    input: &OverviewInput<'_>,
+    window: &Window,
+    now_ms: u64,
+    total: &mut MinuteRollup,
+    points: &mut [MinuteRollup],
+) {
+    for r in input
+        .recent
+        .iter()
+        .filter(|r| window.bucket(r.ts_ms).is_some())
+    {
+        total.fold_request(r);
+        if let Some(p) = window.bucket(r.ts_ms).and_then(|i| points.get_mut(i)) {
+            p.fold_request(r);
+        }
+    }
+    total.dropped_frames = 0;
+    let first_minute = minute_of(window.start);
+    for m in input
+        .rollups
+        .iter()
+        .filter(|m| m.minute >= first_minute && m.minute <= now_ms)
+    {
+        total.static_skipped += m.static_skipped;
+        total.dropped_requests += m.dropped_requests;
+        total.dropped_frames += m.dropped_frames;
+    }
+}
+
+fn fold_rollups(
+    input: &OverviewInput<'_>,
+    window: &Window,
+    total: &mut MinuteRollup,
+    points: &mut [MinuteRollup],
+) {
+    for m in &input.rollups {
+        let Some(i) = window.bucket(m.minute) else {
+            continue;
+        };
+        total.merge(m);
+        if let Some(p) = points.get_mut(i) {
+            p.merge(m);
+        }
+    }
+}
+
+/// The p50 change against the previous equal window, from minute rollups.
+fn p50_delta(
+    input: &OverviewInput<'_>,
+    range: InsightsRange,
+    start: u64,
+    p50: Option<f64>,
+) -> Option<f64> {
+    if range == InsightsRange::OneDay {
+        return None;
+    }
+    let cur_start = minute_of(start);
+    let prev_start = cur_start.saturating_sub(range.millis());
+    let mut prev = LatencyHist::new();
+    for m in input
+        .rollups
+        .iter()
+        .filter(|m| m.minute >= prev_start && m.minute < cur_start)
+    {
+        prev.merge(&m.warm_hist);
+    }
+    match (p50, prev.quantile(0.5)) {
+        (Some(cur), Some(before)) => Some(cur - us_to_ms(before)),
+        _ => None,
+    }
+}
+
+fn series(points: &[MinuteRollup], window: &Window) -> Vec<InsightsPoint> {
+    points
         .iter()
         .enumerate()
         .map(|(i, p)| InsightsPoint {
-            t_ms: start + u64::try_from(i).unwrap_or(0) * width,
+            t_ms: window.start + u64::try_from(i).unwrap_or(0) * window.width,
             count: p.requests,
             p50_ms: p.warm_hist.quantile(0.5).map(us_to_ms),
             p95_ms: p.warm_hist.quantile(0.95).map(us_to_ms),
             errors: p.s5xx,
         })
-        .collect();
-    let spike = series
+        .collect()
+}
+
+/// The highest point p95 and its time; the earliest wins a tie.
+fn p95_spike(series: &[InsightsPoint]) -> Option<(f64, u64)> {
+    series
         .iter()
         .filter_map(|p| p.p95_ms.map(|v| (v, p.t_ms)))
         .fold(None, |best: Option<(f64, u64)>, cur| match best {
             Some(b) if b.0 >= cur.0 => Some(b),
             _ => Some(cur),
-        });
+        })
+}
 
+fn kpis(
+    total: &MinuteRollup,
+    range: InsightsRange,
+    dict: &Dict,
+    p50_delta_ms: Option<f64>,
+    spike: Option<(f64, u64)>,
+) -> InsightsKpis {
     let minutes = (range.millis() / MINUTE_MS).max(1);
-    let kpis = InsightsKpis {
-        p50_ms: p50,
-        p95_ms: p95,
+    InsightsKpis {
+        p50_ms: total.warm_hist.quantile(0.5).map(us_to_ms),
+        p95_ms: total.warm_hist.quantile(0.95).map(us_to_ms),
         p50_delta_ms,
         p95_spike_ms: spike.map(|s| s.0),
         p95_spike_at_ms: spike.map(|s| s.1),
@@ -541,9 +583,39 @@ pub fn overview(input: &OverviewInput<'_>, range: InsightsRange, now_ms: u64) ->
             .then(|| f(total.queries_total) / f(total.ext_requests)),
         queries_max: total.max_queries.0,
         queries_max_route: (total.max_queries.0 > 0)
-            .then(|| route_display(input.dict, total.max_queries.1))
+            .then(|| route_display(dict, total.max_queries.1))
             .flatten(),
-    };
+    }
+}
+
+/// Compute the Overview for one site.
+///
+/// The 5m range is exact, from `recent`, in 30 points of 10 s; static,
+/// dropped counts come from the rollups of the minutes it overlaps. 1h uses 60
+/// minute points and 24h 96 points of 15 min, both from rollups. The p50 delta
+/// (5m and 1h only) compares against the previous equal window taken from
+/// minute rollups, because those requests may already be trimmed from
+/// `recent`. That window ends at the minute holding the current window's
+/// start, so no request is counted on both sides. `ext_available` is left
+/// `true`: the caller knows the site's PHP version.
+#[must_use]
+pub fn overview(input: &OverviewInput<'_>, range: InsightsRange, now_ms: u64) -> InsightsOverview {
+    let window = Window::new(range, now_ms);
+    let mut points: Vec<MinuteRollup> = (0..window.count)
+        .map(|i| MinuteRollup::new(window.start + i * window.width))
+        .collect();
+    let mut total = MinuteRollup::new(window.start);
+    if range == InsightsRange::FiveMinutes {
+        fold_recent(input, &window, now_ms, &mut total, &mut points);
+    } else {
+        fold_rollups(input, &window, &mut total, &mut points);
+    }
+
+    let p50 = total.warm_hist.quantile(0.5).map(us_to_ms);
+    let p50_delta_ms = p50_delta(input, range, window.start, p50);
+    let series = series(&points, &window);
+    let spike = p95_spike(&series);
+    let kpis = kpis(&total, range, input.dict, p50_delta_ms, spike);
 
     InsightsOverview {
         range,

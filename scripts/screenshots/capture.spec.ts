@@ -26,13 +26,13 @@ function text(lang: string, value: Text): string {
 
 /** Replaces `{t:key}` and `{t:key|name=value,...}` tokens with the quoted-safe catalog string. */
 function selector(lang: string, css: string): string {
-  return css.replace(/\{t:([\w.]+)(?:\|([^}]*))?\}/g, (_all, key: string, rawParams?: string) => {
+  return css.replaceAll(/\{t:([\w.]+)(?:\|([^}]*))?\}/g, (_all, key: string, rawParams?: string) => {
     const params: Params = {};
     for (const pair of rawParams ? rawParams.split(",") : []) {
       const [name, ...rest] = pair.split("=");
       params[name.trim()] = rest.join("=").trim();
     }
-    return L(lang, key, params).replace(/"/g, '\\"');
+    return L(lang, key, params).replaceAll('"', String.raw`\"`);
   });
 }
 
@@ -44,6 +44,36 @@ function locate(page: Page, lang: string, target: Target): Locator {
   return target.nth === -1 ? locator.last() : locator.nth(target.nth);
 }
 
+type StepOf<K extends string> = Extract<Step, Record<K, unknown>>;
+
+async function selectStep(select: Locator, step: StepOf<"select">): Promise<void> {
+  let value = step.value;
+  if (step.labelContains !== undefined) {
+    const options = await select.locator("option").evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, o.textContent ?? ""]));
+    value = options.find(([, label]) => label.includes(step.labelContains ?? ""))?.[0];
+    if (value === undefined) throw new Error(`no option containing "${step.labelContains}"`);
+  }
+  if (value === undefined) throw new Error("select step needs value or labelContains");
+  await select.selectOption(value);
+}
+
+async function checkStep(box: Locator): Promise<void> {
+  if ((await box.getAttribute("aria-checked")) !== "true") await box.click();
+}
+
+async function scrollStep(target: Locator, step: StepOf<"scroll">): Promise<void> {
+  await target.evaluate(
+    (el, { block, closest }) => (closest ? el.closest(closest) : el)?.scrollIntoView({ block }),
+    { block: step.block ?? "start", closest: step.closest ?? null },
+  );
+}
+
+async function customStep(page: Page, ctx: StepContext, step: StepOf<"custom">): Promise<void> {
+  const custom = customSteps[step.custom];
+  if (!custom) throw new Error(`unknown custom step ${String(step.custom)}`);
+  return custom(page, ctx, step.args ?? {});
+}
+
 async function runStep(page: Page, ctx: StepContext, step: Step): Promise<void> {
   const at = (target: Target) => locate(page, ctx.lang, target);
   if ("click" in step) return at(step.click).click();
@@ -51,38 +81,13 @@ async function runStep(page: Page, ctx: StepContext, step: Step): Promise<void> 
   if ("fill" in step) return at(step.fill).fill(step.value);
   if ("press" in step) return step.on === undefined ? page.keyboard.press(step.press) : at(step.on).press(step.press);
   if ("focus" in step) return at(step.focus).focus();
-  if ("select" in step) {
-    const select = at(step.select);
-    let value = step.value;
-    if (step.labelContains !== undefined) {
-      const options = await select.locator("option").evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, o.textContent ?? ""]));
-      value = options.find(([, label]) => label.includes(step.labelContains ?? ""))?.[0];
-      if (value === undefined) throw new Error(`no option containing "${step.labelContains}"`);
-    }
-    if (value === undefined) throw new Error("select step needs value or labelContains");
-    await select.selectOption(value);
-    return;
-  }
-  if ("check" in step) {
-    const box = at(step.check);
-    if ((await box.getAttribute("aria-checked")) !== "true") await box.click();
-    return;
-  }
-  if ("scroll" in step) {
-    await at(step.scroll).evaluate(
-      (el, { block, closest }) => (closest ? el.closest(closest) : el)?.scrollIntoView({ block }),
-      { block: step.block ?? "start", closest: step.closest ?? null },
-    );
-    return;
-  }
+  if ("select" in step) return selectStep(at(step.select), step);
+  if ("check" in step) return checkStep(at(step.check));
+  if ("scroll" in step) return scrollStep(at(step.scroll), step);
   if ("waitFor" in step) return at(step.waitFor).waitFor();
   if ("wait" in step) return page.waitForTimeout(step.wait);
   if ("clock" in step) return page.clock.setFixedTime(NOW + step.clock);
-  if ("custom" in step) {
-    const custom = customSteps[step.custom];
-    if (!custom) throw new Error(`unknown custom step ${String(step.custom)}`);
-    return custom(page, ctx, step.args ?? {});
-  }
+  if ("custom" in step) return customStep(page, ctx, step);
   throw new Error(`unknown step ${JSON.stringify(step)}`);
 }
 

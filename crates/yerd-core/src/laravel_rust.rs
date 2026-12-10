@@ -129,29 +129,38 @@ pub fn set_env_values(env: &str, pairs: &[(&str, &str)]) -> String {
             .iter_mut()
             .find(|line| line.trim_start().starts_with(&prefix));
         if let Some(line) = found {
-            let ending = if line.ends_with("\r\n") {
-                "\r\n"
-            } else if line.ends_with('\n') {
-                "\n"
-            } else {
-                ""
-            };
-            *line = format!("{key}={value}{ending}");
+            *line = format!("{key}={value}{}", line_ending(line));
         } else {
-            let newline = if lines.iter().any(|l| l.ends_with("\r\n")) {
-                "\r\n"
-            } else {
-                "\n"
-            };
-            if let Some(last) = lines.last_mut() {
-                if !last.ends_with('\n') {
-                    last.push_str(newline);
-                }
-            }
-            lines.push(format!("{key}={value}{newline}"));
+            append_env_line(&mut lines, &format!("{key}={value}"));
         }
     }
     lines.concat()
+}
+
+fn line_ending(line: &str) -> &'static str {
+    if line.ends_with("\r\n") {
+        "\r\n"
+    } else if line.ends_with('\n') {
+        "\n"
+    } else {
+        ""
+    }
+}
+
+/// Append `entry` as a new line, using CRLF when the file already does and
+/// terminating an unterminated last line first.
+fn append_env_line(lines: &mut Vec<String>, entry: &str) {
+    let newline = if lines.iter().any(|l| l.ends_with("\r\n")) {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    if let Some(last) = lines.last_mut() {
+        if !last.ends_with('\n') {
+            last.push_str(newline);
+        }
+    }
+    lines.push(format!("{entry}{newline}"));
 }
 
 #[cfg(test)]
@@ -408,6 +417,19 @@ mod tests {
                 "A=0\r\nB=0\r\n",
                 &[("A", "1"), ("C", "2")],
                 "A=1\r\nB=0\r\nC=2\r\n",
+            ),
+            ("empty env appends", "", &[("A", "1")], "A=1\n"),
+            (
+                "crlf append after a missing final newline",
+                "A=0\r\nB=0",
+                &[("C", "2")],
+                "A=0\r\nB=0\r\nC=2\r\n",
+            ),
+            (
+                "indented key replaced",
+                "  A=0\n",
+                &[("A", "1"), ("A", "2")],
+                "A=2\n",
             ),
             (
                 "commented line skipped",

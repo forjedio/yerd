@@ -240,6 +240,23 @@ struct Terminated {
     gone: bool,
 }
 
+/// The supervision loop's state carried between actions.
+struct SuperviseRun<Child> {
+    defaults: SiteProcessDefaults,
+    policy: SupervisorPolicy,
+    fsm: PoolState,
+    child: Option<Child>,
+    started: Instant,
+    baseline: Option<SystemTime>,
+    first: bool,
+}
+
+impl<Child> SuperviseRun<Child> {
+    fn step(&mut self, event: Event) -> Action {
+        step(&mut self.fsm, event, &self.policy)
+    }
+}
+
 struct Driver<S: ProcessSpawner, C: Clock, P: ReadyProbe> {
     shared: Arc<Shared<S, C, P>>,
     spec: DriverSpec,
@@ -779,200 +796,220 @@ where
             .await
     }
 
-    #[allow(clippy::too_many_lines)]
     async fn supervise(&mut self) {
         let defaults = self.shared.defaults();
         let policy = self.policy(&defaults);
         let mut fsm = PoolState::Stopped;
         let mut action = step(&mut fsm, Event::EnsureRequested, &policy);
-        let mut child: Option<S::Child> = None;
-        let mut started = self.now();
-        let mut baseline = None;
-        let mut first = true;
+        let mut run = SuperviseRun {
+            defaults,
+            policy,
+            fsm,
+            child: None,
+            started: self.now(),
+            baseline: None,
+            first: true,
+        };
         loop {
-            match action {
-                Action::Spawn => {
-                    if self.stop_flag() || self.shared.is_shutting_down() {
-                        self.publish_stopped();
-                        return;
-                    }
-                    if let Some(message) = self.go_block_reason().await {
-                        self.fail(message, Vec::new());
-                        return;
-                    }
-                    if !first {
-                        self.restarts += 1;
-                    }
-                    let restarts = self.restarts;
-                    baseline = self.readiness_file_state().await;
-                    let spawned = self.spawn_child(first).await;
-                    first = false;
-                    started = self.now();
-                    match spawned {
-                        Ok(None) => {
-                            self.publish_stopped();
-                            return;
-                        }
-                        Ok(Some(c)) => {
-                            let pid = c.id();
-                            child = Some(c);
-                            self.publish(|s| {
-                                s.state = ProcessRunState::Starting;
-                                s.pid = Some(pid);
-                                s.restarts = restarts;
-                            });
-                            action = step(&mut fsm, Event::SpawnSucceeded { pid }, &policy);
-                        }
-                        Err(message) => {
-                            self.publish(|s| {
-                                s.pid = None;
-                                s.restarts = restarts;
-                                s.last_error = Some(message);
-                            });
-                            action = step(
-                                &mut fsm,
-                                Event::Crashed {
-                                    reason: ExitReason::Unknown,
-                                },
-                                &policy,
-                            );
-                        }
-                    }
-                }
-                Action::HealthCheck => {
-                    let Some(c) = child.as_mut() else {
-                        action = step(
-                            &mut fsm,
-                            Event::Crashed {
-                                reason: ExitReason::Unknown,
-                            },
-                            &policy,
-                        );
-                        continue;
-                    };
-                    let event = self.health_check(c, started, baseline, &defaults).await;
-                    if let Event::Crashed { reason } = event {
-                        let pgid = c.id();
-                        child = None;
-                        if !self.on_crash(pgid, reason).await {
-                            self.give_up_on_stray().await;
-                            return;
-                        }
-                    }
-                    action = step(&mut fsm, event, &policy);
-                }
+            let next = match action {
+                Action::Spawn => self.on_spawn(&mut run).await,
+                Action::HealthCheck => self.on_health_check(&mut run).await,
                 Action::Kill {
                     signal: KillSignal::Term,
-                } => {
-                    let Some(mut c) = child.take() else {
-                        self.publish_stopped();
-                        return;
-                    };
-                    let stopping = matches!(fsm, PoolState::Stopping { .. });
-                    if stopping {
-                        self.publish(|s| s.state = ProcessRunState::Stopping);
-                    }
-                    let ended = self.terminate(&mut c, policy.stop_grace).await;
-                    self.cleaned(c.id(), ended.gone).await;
-                    if stopping {
-                        if ended.killed {
-                            let _ = step(
-                                &mut fsm,
-                                Event::StopTick {
-                                    elapsed_since_stopping: Elapsed(policy.stop_grace),
-                                },
-                                &policy,
-                            );
-                        }
-                        let _ = step(&mut fsm, Event::StopComplete, &policy);
-                        self.publish(|s| {
-                            s.state = ProcessRunState::Stopped;
-                            s.pid = None;
-                            s.exit_code = ended.reason.and_then(exit_code);
-                        });
-                        return;
-                    }
-                    if !ended.gone {
-                        self.give_up_on_stray().await;
-                        return;
-                    }
-                    let reason = ended.reason.unwrap_or(ExitReason::Unknown);
-                    let message = tr!(
-                        self.lang(),
-                        "daemon-processes-not-ready",
-                        seconds = policy.health_check_window.as_secs().to_string()
-                    );
-                    self.publish(|s| {
-                        s.pid = None;
-                        s.last_error = Some(message);
-                    });
-                    action = step(&mut fsm, Event::Crashed { reason }, &policy);
-                }
+                } => self.on_term(&mut run).await,
                 Action::Kill {
                     signal: KillSignal::Kill,
                 } => {
-                    if let Some(c) = child.as_mut() {
-                        self.shared.table.signal_group(c.id(), true);
-                        let _ = c.kill(KillSignal::Kill, self.protocol()).await;
-                    }
-                    action = Action::None;
+                    self.force_kill(&mut run).await;
+                    Some(Action::None)
                 }
-                Action::Backoff { wait } => {
-                    self.publish(|s| {
-                        s.state = ProcessRunState::Starting;
-                        s.pid = None;
-                    });
-                    action = tokio::select! {
-                        () = tokio::time::sleep(wait) => step(&mut fsm, Event::BackoffElapsed, &policy),
-                        () = stop_signalled(&mut self.stop) => step(&mut fsm, Event::StopRequested, &policy),
-                    };
-                }
+                Action::Backoff { wait } => Some(self.on_backoff(&mut run, wait).await),
                 Action::EmitError(_) => {
-                    let message = self.snap.borrow().last_error.clone().unwrap_or_else(|| {
-                        tr!(
-                            self.lang(),
-                            "daemon-processes-kept-failing",
-                            name = self.spec.process.name()
-                        )
-                    });
-                    self.give_up(message).await;
-                    return;
+                    self.on_emit_error().await;
+                    None
                 }
-                Action::None => {
-                    let PoolState::Running { pid } = fsm else {
-                        self.publish_stopped();
-                        return;
-                    };
-                    self.publish(|s| {
-                        s.state = ProcessRunState::Running;
-                        s.pid = Some(pid);
-                    });
-                    let Some(c) = child.as_mut() else {
-                        action = step(
-                            &mut fsm,
-                            Event::Crashed {
-                                reason: ExitReason::Unknown,
-                            },
-                            &policy,
-                        );
-                        continue;
-                    };
-                    let event = tokio::select! {
-                        r = c.wait() => Event::Crashed { reason: r.unwrap_or(ExitReason::Unknown) },
-                        () = stop_signalled(&mut self.stop) => Event::StopRequested,
-                    };
-                    if let Event::Crashed { reason } = event {
-                        let pgid = c.id();
-                        child = None;
-                        if !self.on_crash(pgid, reason).await {
-                            self.give_up_on_stray().await;
-                            return;
-                        }
-                    }
-                    action = step(&mut fsm, event, &policy);
-                }
+                Action::None => self.on_running(&mut run).await,
+            };
+            let Some(next) = next else {
+                return;
+            };
+            action = next;
+        }
+    }
+
+    /// The supervision loop's handlers each return the next action, or `None`
+    /// when the driver is done.
+    async fn on_spawn(&mut self, run: &mut SuperviseRun<S::Child>) -> Option<Action> {
+        if self.stop_flag() || self.shared.is_shutting_down() {
+            self.publish_stopped();
+            return None;
+        }
+        if let Some(message) = self.go_block_reason().await {
+            self.fail(message, Vec::new());
+            return None;
+        }
+        if !run.first {
+            self.restarts += 1;
+        }
+        let restarts = self.restarts;
+        run.baseline = self.readiness_file_state().await;
+        let spawned = self.spawn_child(run.first).await;
+        run.first = false;
+        run.started = self.now();
+        match spawned {
+            Ok(None) => {
+                self.publish_stopped();
+                None
+            }
+            Ok(Some(c)) => {
+                let pid = c.id();
+                run.child = Some(c);
+                self.publish(|s| {
+                    s.state = ProcessRunState::Starting;
+                    s.pid = Some(pid);
+                    s.restarts = restarts;
+                });
+                Some(run.step(Event::SpawnSucceeded { pid }))
+            }
+            Err(message) => {
+                self.publish(|s| {
+                    s.pid = None;
+                    s.restarts = restarts;
+                    s.last_error = Some(message);
+                });
+                Some(run.step(Event::Crashed {
+                    reason: ExitReason::Unknown,
+                }))
             }
         }
+    }
+
+    async fn on_health_check(&mut self, run: &mut SuperviseRun<S::Child>) -> Option<Action> {
+        let Some(c) = run.child.as_mut() else {
+            return Some(run.step(Event::Crashed {
+                reason: ExitReason::Unknown,
+            }));
+        };
+        let event = self
+            .health_check(c, run.started, run.baseline, &run.defaults)
+            .await;
+        let pgid = c.id();
+        self.feed_event(run, pgid, event).await
+    }
+
+    /// Feeds `event` to the state machine, first reaping a crashed group;
+    /// `None` when that group survived SIGKILL and the driver gave up.
+    async fn feed_event(
+        &mut self,
+        run: &mut SuperviseRun<S::Child>,
+        pgid: u32,
+        event: Event,
+    ) -> Option<Action> {
+        if let Event::Crashed { reason } = event {
+            run.child = None;
+            if !self.on_crash(pgid, reason).await {
+                self.give_up_on_stray().await;
+                return None;
+            }
+        }
+        Some(run.step(event))
+    }
+
+    async fn on_term(&mut self, run: &mut SuperviseRun<S::Child>) -> Option<Action> {
+        let Some(mut c) = run.child.take() else {
+            self.publish_stopped();
+            return None;
+        };
+        let stopping = matches!(run.fsm, PoolState::Stopping { .. });
+        if stopping {
+            self.publish(|s| s.state = ProcessRunState::Stopping);
+        }
+        let ended = self.terminate(&mut c, run.policy.stop_grace).await;
+        self.cleaned(c.id(), ended.gone).await;
+        if stopping {
+            self.finish_stop(run, &ended);
+            return None;
+        }
+        if !ended.gone {
+            self.give_up_on_stray().await;
+            return None;
+        }
+        let reason = ended.reason.unwrap_or(ExitReason::Unknown);
+        let message = tr!(
+            self.lang(),
+            "daemon-processes-not-ready",
+            seconds = run.policy.health_check_window.as_secs().to_string()
+        );
+        self.publish(|s| {
+            s.pid = None;
+            s.last_error = Some(message);
+        });
+        Some(run.step(Event::Crashed { reason }))
+    }
+
+    fn finish_stop(&self, run: &mut SuperviseRun<S::Child>, ended: &Terminated) {
+        if ended.killed {
+            let _ = run.step(Event::StopTick {
+                elapsed_since_stopping: Elapsed(run.policy.stop_grace),
+            });
+        }
+        let _ = run.step(Event::StopComplete);
+        self.publish(|s| {
+            s.state = ProcessRunState::Stopped;
+            s.pid = None;
+            s.exit_code = ended.reason.and_then(exit_code);
+        });
+    }
+
+    async fn force_kill(&self, run: &mut SuperviseRun<S::Child>) {
+        if let Some(c) = run.child.as_mut() {
+            self.shared.table.signal_group(c.id(), true);
+            let _ = c.kill(KillSignal::Kill, self.protocol()).await;
+        }
+    }
+
+    async fn on_backoff(&mut self, run: &mut SuperviseRun<S::Child>, wait: Duration) -> Action {
+        self.publish(|s| {
+            s.state = ProcessRunState::Starting;
+            s.pid = None;
+        });
+        tokio::select! {
+            () = tokio::time::sleep(wait) => run.step(Event::BackoffElapsed),
+            () = stop_signalled(&mut self.stop) => run.step(Event::StopRequested),
+        }
+    }
+
+    async fn on_emit_error(&mut self) {
+        let message = self.snap.borrow().last_error.clone().unwrap_or_else(|| {
+            tr!(
+                self.lang(),
+                "daemon-processes-kept-failing",
+                name = self.spec.process.name()
+            )
+        });
+        self.give_up(message).await;
+    }
+
+    async fn on_running(&mut self, run: &mut SuperviseRun<S::Child>) -> Option<Action> {
+        let PoolState::Running { pid } = run.fsm else {
+            self.publish_stopped();
+            return None;
+        };
+        self.publish(|s| {
+            s.state = ProcessRunState::Running;
+            s.pid = Some(pid);
+        });
+        let Some(c) = run.child.as_mut() else {
+            return Some(run.step(Event::Crashed {
+                reason: ExitReason::Unknown,
+            }));
+        };
+        let event = tokio::select! {
+            r = c.wait() => Event::Crashed { reason: r.unwrap_or(ExitReason::Unknown) },
+            () = stop_signalled(&mut self.stop) => Event::StopRequested,
+        };
+        let pgid = c.id();
+        self.feed_event(run, pgid, event).await
     }
 
     /// Fail for good because the last group survived SIGKILL: respawning

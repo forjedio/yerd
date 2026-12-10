@@ -190,23 +190,12 @@ async fn run_until_shutdown(
     daemon: Daemon,
     shutdown_rx: watch::Receiver<bool>,
 ) -> Result<Outcome, DaemonError> {
-    let dns_handle = if let Some(bound) = daemon.dns_bound {
-        let responder = yerd_dns::Responder::new(daemon.dns_tld.clone());
-        let dns_answer = daemon.dns_answer;
-        let mut rx = shutdown_rx.clone();
-        Some(tokio::spawn(async move {
-            bound
-                .serve(responder, dns_answer, async move {
-                    let _ = rx.changed().await;
-                })
-                .await
-        }))
-    } else {
-        tracing::warn!(
-            "DNS responder disabled (degraded): dns_port couldn't bind - .test names won't resolve until the port is fixed and the daemon restarts"
-        );
-        None
-    };
+    let dns_handle = spawn_dns(
+        daemon.dns_bound,
+        &daemon.dns_tld,
+        daemon.dns_answer,
+        shutdown_rx.clone(),
+    );
 
     let (lan_enabled, lan_tld, lan_dns_port, lan_setup_port) = {
         let cfg = daemon.state.config.lock().await;
@@ -229,46 +218,14 @@ async fn run_until_shutdown(
         .site_processes
         .spawn_idle_sweeper(shutdown_rx.clone());
 
-    let proxy_handle = if let (Some(http_listener), Some(tls_listener)) =
-        (daemon.http_listener, daemon.https_listener)
-    {
-        let router = daemon.state.router.clone();
-        let resolver = Arc::new(DaemonBackendResolver {
-            php_manager: daemon.php_manager.clone(),
-            wordpress_sites: daemon.state.wordpress_sites.clone(),
-            state: daemon.state.clone(),
-            tap: daemon.state.insights.tap.clone(),
-        });
-        let https = yerd_proxy::HttpsBinding {
-            listener: tls_listener,
-            public_port: daemon.state.redirect_https_port.clone(),
-            cert_store: daemon.cert_store.clone(),
-        };
-        let mut rx = shutdown_rx.clone();
-        let login_tokens = daemon.state.wordpress_login_tokens.clone();
-        let login_prepend_script = daemon.state.wordpress_login_prepend_script.clone();
-        let symlink_protection = daemon.state.symlink_protection.clone();
-        let client_tls = build_proxy_client_tls()?;
-        Some(tokio::spawn(yerd_proxy::ProxyServer::serve(
-            http_listener,
-            Some(https),
-            router,
-            resolver,
-            login_tokens,
-            login_prepend_script,
-            symlink_protection,
-            client_tls,
-            lan_enabled,
-            async move {
-                let _ = rx.changed().await;
-            },
-        )))
-    } else {
-        tracing::warn!(
-            "web proxy disabled (degraded): no HTTP/HTTPS listeners - sites won't be served until the fallback ports are fixed and the daemon restarts"
-        );
-        None
-    };
+    let proxy_handle = spawn_proxy(
+        (daemon.http_listener, daemon.https_listener),
+        &daemon.state,
+        &daemon.php_manager,
+        &daemon.cert_store,
+        lan_enabled,
+        shutdown_rx.clone(),
+    )?;
 
     let tunnel_handle = spawn_tunnel_listener(
         daemon.tunnel_listener,
@@ -319,65 +276,13 @@ async fn run_until_shutdown(
         })
     };
 
-    let network_refresher = {
-        let state = daemon.state.clone();
-        let mut rx = shutdown_rx.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(crate::network::RESOLVE_TTL);
-            tick.tick().await;
-            loop {
-                tokio::select! {
-                    _ = tick.tick() => {
-                        state
-                            .network
-                            .refresh(&state, crate::network::LoginShell::UseCached)
-                            .await;
-                    }
-                    _ = rx.changed() => break,
-                }
-            }
-        })
-    };
+    let network_refresher = tokio::spawn(run_network_refresher(
+        daemon.state.clone(),
+        shutdown_rx.clone(),
+    ));
 
-    let update_check_handle = {
-        let state = daemon.state.clone();
-        let mut rx = shutdown_rx.clone();
-        tokio::spawn(async move {
-            if !state.network.wait_ready_or_shutdown(&mut rx).await {
-                return;
-            }
-            let mut php_tick = tokio::time::interval(Duration::from_secs(12 * 60 * 60));
-            let mut self_tick = tokio::time::interval(SELF_UPDATE_WAKE);
-            loop {
-                tokio::select! {
-                    _ = php_tick.tick() => {
-                        let dl = crate::network::downloader(&state).await;
-                        let polls = async {
-                            tokio::join!(
-                                crate::php_updates::poll_and_refresh(
-                                    &state,
-                                    &dl,
-                                    yerd_update::PHP_LISTING_PUBLIC_KEY,
-                                ),
-                                crate::node_updates::poll_and_refresh(&state, &dl),
-                                crate::tool_updates::poll_and_refresh(&state, &dl),
-                            )
-                        };
-                        tokio::select! {
-                            _ = polls => {}
-                            _ = rx.changed() => break,
-                        }
-                    }
-                    _ = self_tick.tick() => {
-                        let dl = crate::network::downloader(&state).await;
-                        crate::self_update::poll_if_due(&state, &dl, yerd_update::UPDATE_PUBLIC_KEY)
-                            .await;
-                    }
-                    _ = rx.changed() => break,
-                }
-            }
-        })
-    };
+    let update_check_handle =
+        tokio::spawn(run_update_checks(daemon.state.clone(), shutdown_rx.clone()));
 
     let watch_handle = {
         let state = daemon.state.clone();
@@ -414,20 +319,10 @@ async fn run_until_shutdown(
             .load(std::sync::atomic::Ordering::SeqCst),
     ));
 
-    let _ext_install = {
-        let state = daemon.state.clone();
-        let mut rx = shutdown_rx.clone();
-        tokio::spawn(async move {
-            if !state.network.wait_ready_or_shutdown(&mut rx).await {
-                return;
-            }
-            if state.config.lock().await.dumps.enabled {
-                let dl = crate::network::downloader(&state).await;
-                let replaced = crate::ext_install::ensure_for_installed(&state.dirs, &dl).await;
-                crate::dump_server::restart_started_pools(&state, &replaced).await;
-            }
-        })
-    };
+    let _ext_install = tokio::spawn(ensure_dump_extensions(
+        daemon.state.clone(),
+        shutdown_rx.clone(),
+    ));
 
     let _pcov_shims = {
         let state = daemon.state.clone();
@@ -472,30 +367,18 @@ async fn run_until_shutdown(
     let mut wait_rx = shutdown_rx;
     let _ = wait_rx.changed().await;
 
-    if let Some(dns_handle) = dns_handle {
-        let _ = tokio::time::timeout(Duration::from_secs(10), dns_handle).await;
-    }
-    if let Some(proxy_handle) = proxy_handle {
-        let _ = tokio::time::timeout(Duration::from_secs(10), proxy_handle).await;
-    }
-    if let Some(tunnel_handle) = tunnel_handle {
-        let _ = tokio::time::timeout(Duration::from_secs(10), tunnel_handle).await;
-    }
-    if let Some(redirect_probe_handle) = redirect_probe_handle {
-        let _ = tokio::time::timeout(Duration::from_secs(5), redirect_probe_handle).await;
-    }
-    if let Some(lan_setup_handle) = lan_setup_handle {
-        let _ = tokio::time::timeout(Duration::from_secs(5), lan_setup_handle).await;
-    }
+    join_within(dns_handle, Duration::from_secs(10)).await;
+    join_within(proxy_handle, Duration::from_secs(10)).await;
+    join_within(tunnel_handle, Duration::from_secs(10)).await;
+    join_within(redirect_probe_handle, Duration::from_secs(5)).await;
+    join_within(lan_setup_handle, Duration::from_secs(5)).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), ipc_handle).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), dump_handle).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), insights_handle).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), update_check_handle).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), network_refresher).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), watch_handle).await;
-    if let Some(mail_handle) = mail_handle {
-        let _ = tokio::time::timeout(Duration::from_secs(5), mail_handle).await;
-    }
+    join_within(mail_handle, Duration::from_secs(5)).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), site_process_sweeper).await;
     daemon.state.site_processes.shutdown().await;
 
@@ -613,6 +496,156 @@ async fn spawn_lan_setup(
         ctx,
         shutdown_rx,
     )))
+}
+
+fn spawn_dns(
+    bound: Option<yerd_dns::Bound>,
+    tld: &yerd_core::Tld,
+    dns_answer: yerd_dns::AnswerAddrs,
+    shutdown_rx: watch::Receiver<bool>,
+) -> Option<tokio::task::JoinHandle<Result<(), yerd_dns::DnsError>>> {
+    let Some(bound) = bound else {
+        tracing::warn!(
+            "DNS responder disabled (degraded): dns_port couldn't bind - .test names won't resolve until the port is fixed and the daemon restarts"
+        );
+        return None;
+    };
+    let responder = yerd_dns::Responder::new(tld.clone());
+    let mut rx = shutdown_rx;
+    Some(tokio::spawn(async move {
+        bound
+            .serve(responder, dns_answer, async move {
+                let _ = rx.changed().await;
+            })
+            .await
+    }))
+}
+
+fn spawn_proxy(
+    listeners: (
+        Option<tokio::net::TcpListener>,
+        Option<tokio::net::TcpListener>,
+    ),
+    state: &Arc<state::DaemonState>,
+    php_manager: &Arc<tokio::sync::Mutex<crate::backend_resolver::DaemonPhpManager>>,
+    cert_store: &Arc<crate::cert_store::DaemonCertStore>,
+    lan_enabled: bool,
+    shutdown_rx: watch::Receiver<bool>,
+) -> Result<Option<tokio::task::JoinHandle<Result<(), yerd_proxy::ProxyError>>>, DaemonError> {
+    let (Some(http_listener), Some(tls_listener)) = listeners else {
+        tracing::warn!(
+            "web proxy disabled (degraded): no HTTP/HTTPS listeners - sites won't be served until the fallback ports are fixed and the daemon restarts"
+        );
+        return Ok(None);
+    };
+    let router = state.router.clone();
+    let resolver = Arc::new(DaemonBackendResolver {
+        php_manager: php_manager.clone(),
+        wordpress_sites: state.wordpress_sites.clone(),
+        state: state.clone(),
+        tap: state.insights.tap.clone(),
+    });
+    let https = yerd_proxy::HttpsBinding {
+        listener: tls_listener,
+        public_port: state.redirect_https_port.clone(),
+        cert_store: cert_store.clone(),
+    };
+    let mut rx = shutdown_rx;
+    let login_tokens = state.wordpress_login_tokens.clone();
+    let login_prepend_script = state.wordpress_login_prepend_script.clone();
+    let symlink_protection = state.symlink_protection.clone();
+    let client_tls = build_proxy_client_tls()?;
+    Ok(Some(tokio::spawn(yerd_proxy::ProxyServer::serve(
+        http_listener,
+        Some(https),
+        router,
+        resolver,
+        login_tokens,
+        login_prepend_script,
+        symlink_protection,
+        client_tls,
+        lan_enabled,
+        async move {
+            let _ = rx.changed().await;
+        },
+    ))))
+}
+
+async fn run_network_refresher(state: Arc<state::DaemonState>, mut rx: watch::Receiver<bool>) {
+    let mut tick = tokio::time::interval(crate::network::RESOLVE_TTL);
+    tick.tick().await;
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {
+                state
+                    .network
+                    .refresh(&state, crate::network::LoginShell::UseCached)
+                    .await;
+            }
+            _ = rx.changed() => break,
+        }
+    }
+}
+
+/// The PHP/Node/tool listing poll (every 12h) and self-update wake loop, once
+/// the network settings are resolved.
+async fn run_update_checks(state: Arc<state::DaemonState>, mut rx: watch::Receiver<bool>) {
+    if !state.network.wait_ready_or_shutdown(&mut rx).await {
+        return;
+    }
+    let mut php_tick = tokio::time::interval(Duration::from_secs(12 * 60 * 60));
+    let mut self_tick = tokio::time::interval(SELF_UPDATE_WAKE);
+    loop {
+        tokio::select! {
+            _ = php_tick.tick() => {
+                if !poll_listings_or_shutdown(&state, &mut rx).await {
+                    break;
+                }
+            }
+            _ = self_tick.tick() => {
+                let dl = crate::network::downloader(&state).await;
+                crate::self_update::poll_if_due(&state, &dl, yerd_update::UPDATE_PUBLIC_KEY)
+                    .await;
+            }
+            _ = rx.changed() => break,
+        }
+    }
+}
+
+/// Polls the PHP, Node and tool listings; `false` when shutdown interrupted it.
+async fn poll_listings_or_shutdown(
+    state: &Arc<state::DaemonState>,
+    rx: &mut watch::Receiver<bool>,
+) -> bool {
+    let dl = crate::network::downloader(state).await;
+    let polls = async {
+        tokio::join!(
+            crate::php_updates::poll_and_refresh(state, &dl, yerd_update::PHP_LISTING_PUBLIC_KEY),
+            crate::node_updates::poll_and_refresh(state, &dl),
+            crate::tool_updates::poll_and_refresh(state, &dl),
+        )
+    };
+    tokio::select! {
+        _ = polls => true,
+        _ = rx.changed() => false,
+    }
+}
+
+async fn ensure_dump_extensions(state: Arc<state::DaemonState>, mut rx: watch::Receiver<bool>) {
+    if !state.network.wait_ready_or_shutdown(&mut rx).await {
+        return;
+    }
+    if state.config.lock().await.dumps.enabled {
+        let dl = crate::network::downloader(&state).await;
+        let replaced = crate::ext_install::ensure_for_installed(&state.dirs, &dl).await;
+        crate::dump_server::restart_started_pools(&state, &replaced).await;
+    }
+}
+
+async fn join_within<T>(handle: Option<tokio::task::JoinHandle<T>>, limit: Duration) {
+    if let Some(handle) = handle {
+        let _ = tokio::time::timeout(limit, handle).await;
+    }
 }
 
 fn spawn_redirect_probe(

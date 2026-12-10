@@ -692,6 +692,13 @@ struct Counts {
     failed: usize,
 }
 
+/// What [`Applier::available_labels`] found for one service.
+enum AvailableLabels {
+    Ready(Vec<String>),
+    Failed,
+    Cancelled,
+}
+
 struct Applier<'a> {
     id: &'a str,
     state: &'a Arc<DaemonState>,
@@ -1192,77 +1199,108 @@ impl Applier<'_> {
                 .unwrap_or_default();
             let selected = status.and_then(|s| s.selected_version.clone());
             let running = status.is_some_and(|s| s.state == ServiceRunState::Running);
-            let available = if installed.is_empty() && selected.is_none() {
-                let labels =
-                    crate::services::available_labels(self.state.lang(), engine, self.dl).await;
-                if is_cancelled(cancel_rx) {
-                    return false;
-                }
-                match labels {
-                    Ok(labels) => labels,
-                    Err(message) => {
-                        self.fail(format!("{engine}: {message}")).await;
-                        continue;
-                    }
-                }
-            } else {
-                Vec::new()
+            let needs_available = installed.is_empty() && selected.is_none();
+            let available = match self
+                .available_labels(engine, needs_available, cancel_rx)
+                .await
+            {
+                AvailableLabels::Ready(labels) => labels,
+                AvailableLabels::Failed => continue,
+                AvailableLabels::Cancelled => return false,
             };
-            match service_action(prefix, &installed, selected.as_deref(), &available, running) {
-                ServiceAction::Satisfied { start: false } => {
-                    self.unchanged(format!("{engine} {prefix}")).await;
-                }
-                ServiceAction::Satisfied { start: true } => {
-                    let version = match selected {
-                        Some(_) => None,
-                        None => newest_matching(prefix, &installed),
-                    };
-                    match crate::services::start_service_at(engine, version, self.state).await {
-                        Response::Ok => self.applied(Verb::Started, engine).await,
-                        Response::Error { message, .. } => {
-                            self.fail(tr!(
-                                self.lang(),
-                                "daemon-project-start-failed",
-                                engine = engine.as_str(),
-                                message = message
-                            ))
-                            .await;
-                        }
-                        other => {
-                            let what = tr!(
-                                self.lang(),
-                                "daemon-project-start",
-                                engine = engine.as_str()
-                            );
-                            self.fail(unexpected(self.lang(), &what, &other)).await;
-                        }
-                    }
-                }
-                ServiceAction::Install(label) => self.install_service(engine, &label).await,
-                ServiceAction::Mismatch => {
-                    let current = selected.clone().unwrap_or_else(|| installed.join(", "));
-                    self.warn(tr!(
-                        self.lang(),
-                        "daemon-project-service-mismatch",
-                        engine = engine.as_str(),
-                        current = current,
-                        file = PROJECT_FILE_NAME,
-                        prefix = prefix.as_str()
-                    ))
-                    .await;
-                }
-                ServiceAction::Unavailable => {
-                    self.fail(tr!(
-                        self.lang(),
-                        "daemon-project-service-unavailable",
-                        engine = engine.as_str(),
-                        prefix = prefix.as_str()
-                    ))
-                    .await;
-                }
-            }
+            let action =
+                service_action(prefix, &installed, selected.as_deref(), &available, running);
+            self.apply_service_action(engine, prefix, action, selected, &installed)
+                .await;
         }
         true
+    }
+
+    /// The installable labels for `engine` when nothing is installed or
+    /// selected (`needed`), else none. A fetch failure is reported here.
+    async fn available_labels(
+        &mut self,
+        engine: &str,
+        needed: bool,
+        cancel_rx: &watch::Receiver<bool>,
+    ) -> AvailableLabels {
+        if !needed {
+            return AvailableLabels::Ready(Vec::new());
+        }
+        let labels = crate::services::available_labels(self.state.lang(), engine, self.dl).await;
+        if is_cancelled(cancel_rx) {
+            return AvailableLabels::Cancelled;
+        }
+        match labels {
+            Ok(labels) => AvailableLabels::Ready(labels),
+            Err(message) => {
+                self.fail(format!("{engine}: {message}")).await;
+                AvailableLabels::Failed
+            }
+        }
+    }
+
+    async fn apply_service_action(
+        &mut self,
+        engine: &str,
+        prefix: &str,
+        action: ServiceAction,
+        selected: Option<String>,
+        installed: &[String],
+    ) {
+        match action {
+            ServiceAction::Satisfied { start: false } => {
+                self.unchanged(format!("{engine} {prefix}")).await;
+            }
+            ServiceAction::Satisfied { start: true } => {
+                let version = match selected {
+                    Some(_) => None,
+                    None => newest_matching(prefix, installed),
+                };
+                self.start_service(engine, version).await;
+            }
+            ServiceAction::Install(label) => self.install_service(engine, &label).await,
+            ServiceAction::Mismatch => {
+                let current = selected.unwrap_or_else(|| installed.join(", "));
+                self.warn(tr!(
+                    self.lang(),
+                    "daemon-project-service-mismatch",
+                    engine = engine,
+                    current = current,
+                    file = PROJECT_FILE_NAME,
+                    prefix = prefix
+                ))
+                .await;
+            }
+            ServiceAction::Unavailable => {
+                self.fail(tr!(
+                    self.lang(),
+                    "daemon-project-service-unavailable",
+                    engine = engine,
+                    prefix = prefix
+                ))
+                .await;
+            }
+        }
+    }
+
+    async fn start_service(&mut self, engine: &str, version: Option<&str>) {
+        match crate::services::start_service_at(engine, version, self.state).await {
+            Response::Ok => self.applied(Verb::Started, engine).await,
+            Response::Error { message, .. } => {
+                self.fail(tr!(
+                    self.lang(),
+                    "daemon-project-start-failed",
+                    engine = engine,
+                    message = message
+                ))
+                .await;
+            }
+            other => {
+                let what = tr!(self.lang(), "daemon-project-start", engine = engine);
+                self.fail(unexpected(self.lang(), &what, &other)).await;
+            }
+        }
     }
 
     async fn install_service(&mut self, engine: &str, label: &str) {

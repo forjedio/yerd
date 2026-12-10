@@ -649,25 +649,7 @@ fn reconcile_shims_for_host(
 
     let debug_available = |v: PhpVersion| yerd_core::php_xdebug::is_available(v, os, arch);
     for &v in &installed {
-        place_managed(
-            &bin.join(versioned_shim_name(v, ShimKind::Clean)),
-            dirs,
-            yerd_bin,
-        );
-        if !v.is_legacy() {
-            place_managed(
-                &bin.join(versioned_shim_name(v, ShimKind::Cover)),
-                dirs,
-                yerd_bin,
-            );
-        }
-        if debug_available(v) {
-            place_managed(
-                &bin.join(versioned_shim_name(v, ShimKind::Debug)),
-                dirs,
-                yerd_bin,
-            );
-        }
+        place_version_shims(&bin, v, debug_available(v), dirs, yerd_bin);
     }
     place_managed(&bin.join("phpcover"), dirs, yerd_bin);
     place_managed(&bin.join("phpdebug"), dirs, yerd_bin);
@@ -684,25 +666,68 @@ fn reconcile_shims_for_host(
     for entry in entries.flatten() {
         let fname = entry.file_name();
         let Some(name) = fname.to_str() else { continue };
-        if name == "php" || name == "phpcover" || name == "phpdebug" {
-            continue;
-        }
-        let Some(v) = managed_shim_version(name) else {
-            continue;
-        };
-        let stale_cover = name.ends_with(ShimKind::Cover.suffix()) && v.is_legacy();
-        let stale_debug = name.ends_with(ShimKind::Debug.suffix()) && !debug_available(v);
-        if installed.contains(&v) && !stale_cover && !stale_debug {
-            continue;
-        }
-        let path = entry.path();
-        if is_yerd_link(&path, dirs, yerd_bin) {
-            let _ = std::fs::remove_file(&path);
-        } else if std::fs::symlink_metadata(&path).is_ok() {
-            tracing::warn!(path = %path.display(), "not pruning a shim Yerd didn't create");
+        if is_stale_shim(name, &installed, &debug_available) {
+            prune_shim(&entry.path(), dirs, yerd_bin);
         }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn place_version_shims(
+    bin: &Path,
+    v: PhpVersion,
+    with_debug: bool,
+    dirs: &PlatformDirs,
+    yerd_bin: &Path,
+) {
+    place_managed(
+        &bin.join(versioned_shim_name(v, ShimKind::Clean)),
+        dirs,
+        yerd_bin,
+    );
+    if !v.is_legacy() {
+        place_managed(
+            &bin.join(versioned_shim_name(v, ShimKind::Cover)),
+            dirs,
+            yerd_bin,
+        );
+    }
+    if with_debug {
+        place_managed(
+            &bin.join(versioned_shim_name(v, ShimKind::Debug)),
+            dirs,
+            yerd_bin,
+        );
+    }
+}
+
+/// True for a managed versioned shim whose version is gone, or a legacy cover
+/// shim, or a debug shim for a version without a bundled Xdebug.
+#[cfg(unix)]
+fn is_stale_shim(
+    name: &str,
+    installed: &[PhpVersion],
+    debug_available: &impl Fn(PhpVersion) -> bool,
+) -> bool {
+    if matches!(name, "php" | "phpcover" | "phpdebug") {
+        return false;
+    }
+    let Some(v) = managed_shim_version(name) else {
+        return false;
+    };
+    let stale_cover = name.ends_with(ShimKind::Cover.suffix()) && v.is_legacy();
+    let stale_debug = name.ends_with(ShimKind::Debug.suffix()) && !debug_available(v);
+    !installed.contains(&v) || stale_cover || stale_debug
+}
+
+#[cfg(unix)]
+fn prune_shim(path: &Path, dirs: &PlatformDirs, yerd_bin: &Path) {
+    if is_yerd_link(path, dirs, yerd_bin) {
+        let _ = std::fs::remove_file(path);
+    } else if std::fs::symlink_metadata(path).is_ok() {
+        tracing::warn!(path = %path.display(), "not pruning a shim Yerd didn't create");
+    }
 }
 
 /// True if `path` is a link a shim reconcile placed and may replace or prune:

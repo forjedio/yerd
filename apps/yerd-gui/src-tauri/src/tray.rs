@@ -732,159 +732,9 @@ fn build_menu(app: &AppHandle, state: &TrayState, dark: bool) -> tauri::Result<M
     push(&mut items, PredefinedMenuItem::separator(app)?);
 
     if state.running {
-        push(
-            &mut items,
-            disabled(app, "noop:header", tr!(lang, "desktop-tray-daemon-running"))?,
-        );
-        if let (Some(http), Some(https)) = (state.http, state.https) {
-            push(
-                &mut items,
-                disabled(app, "noop:ports", format!("HTTP :{http} · HTTPS :{https}"))?,
-            );
-        }
-        if state.update_target.is_none() {
-            push(
-                &mut items,
-                action(
-                    app,
-                    "update:check",
-                    tr!(lang, "desktop-tray-check-updates"),
-                    icons::CHECK_UPDATES,
-                    dark,
-                )?,
-            );
-        }
-        push(
-            &mut items,
-            action(
-                app,
-                "daemon:restart",
-                tr!(lang, "desktop-tray-restart-daemon"),
-                icons::RESTART,
-                dark,
-            )?,
-        );
-        push(
-            &mut items,
-            action(
-                app,
-                "daemon:stop",
-                tr!(lang, "desktop-tray-stop-daemon"),
-                icons::STOP,
-                dark,
-            )?,
-        );
-        push(&mut items, PredefinedMenuItem::separator(app)?);
-
-        if !state.installed.is_empty() {
-            push(
-                &mut items,
-                disabled(app, "noop:phplabel", tr!(lang, "desktop-tray-default-php"))?,
-            );
-            for v in &state.installed {
-                let checked = state.default_php.as_deref() == Some(v.as_str());
-                let label = format!("    {}PHP {v}", if checked { "✓ " } else { "  " });
-                push(
-                    &mut items,
-                    MenuItem::with_id(app, format!("php:set:{v}"), label, true, None::<&str>)?,
-                );
-            }
-            push(&mut items, PredefinedMenuItem::separator(app)?);
-        }
-
-        push(
-            &mut items,
-            action(
-                app,
-                "new-site",
-                tr!(lang, "desktop-tray-new-laravel-site"),
-                icons::NEW_SITE,
-                dark,
-            )?,
-        );
-        push(
-            &mut items,
-            action(
-                app,
-                "sites:link",
-                tr!(lang, "desktop-tray-link-site"),
-                icons::LINK,
-                dark,
-            )?,
-        );
-        push(
-            &mut items,
-            action(
-                app,
-                "sites:park",
-                tr!(lang, "desktop-tray-park-directory"),
-                icons::PARK,
-                dark,
-            )?,
-        );
-        push(&mut items, PredefinedMenuItem::separator(app)?);
-        push(
-            &mut items,
-            action(
-                app,
-                "mail",
-                mail_label(lang, state.unread),
-                icons::MAIL,
-                dark,
-            )?,
-        );
-        push(
-            &mut items,
-            action(
-                app,
-                "dumps",
-                tr!(lang, "desktop-tray-dumps"),
-                icons::DUMPS,
-                dark,
-            )?,
-        );
-        push(&mut items, PredefinedMenuItem::separator(app)?);
-        for (id, page, icon) in NAV_ITEMS {
-            push(&mut items, action(app, *id, page.label(lang), icon, dark)?);
-        }
-        push(&mut items, PredefinedMenuItem::separator(app)?);
+        push_running_items(app, state, dark, &mut items)?;
     } else {
-        push(
-            &mut items,
-            disabled(app, "noop:header", tr!(lang, "desktop-tray-daemon-stopped"))?,
-        );
-        push(
-            &mut items,
-            action(
-                app,
-                "daemon:start",
-                tr!(lang, "desktop-tray-start-daemon"),
-                icons::START,
-                dark,
-            )?,
-        );
-        push(&mut items, PredefinedMenuItem::separator(app)?);
-        push(
-            &mut items,
-            action(
-                app,
-                "mail",
-                mail_label(lang, state.unread),
-                icons::MAIL,
-                dark,
-            )?,
-        );
-        push(
-            &mut items,
-            action(
-                app,
-                "dumps",
-                tr!(lang, "desktop-tray-dumps"),
-                icons::DUMPS,
-                dark,
-            )?,
-        );
-        push(&mut items, PredefinedMenuItem::separator(app)?);
+        push_stopped_items(app, state, dark, &mut items)?;
     }
 
     push(
@@ -898,6 +748,191 @@ fn build_menu(app: &AppHandle, state: &TrayState, dark: bool) -> tauri::Result<M
         )?,
     );
     finish_menu(app, &items)
+}
+
+/// The running-daemon block of [`build_menu`].
+fn push_running_items(
+    app: &AppHandle,
+    state: &TrayState,
+    dark: bool,
+    items: &mut Vec<Box<dyn IsMenuItem<Wry>>>,
+) -> tauri::Result<()> {
+    let lang = state.language;
+    push(
+        items,
+        disabled(app, "noop:header", tr!(lang, "desktop-tray-daemon-running"))?,
+    );
+    if let (Some(http), Some(https)) = (state.http, state.https) {
+        push(
+            items,
+            disabled(app, "noop:ports", format!("HTTP :{http} · HTTPS :{https}"))?,
+        );
+    }
+    if state.update_target.is_none() {
+        push(
+            items,
+            action(
+                app,
+                "update:check",
+                tr!(lang, "desktop-tray-check-updates"),
+                icons::CHECK_UPDATES,
+                dark,
+            )?,
+        );
+    }
+    push(
+        items,
+        action(
+            app,
+            "daemon:restart",
+            tr!(lang, "desktop-tray-restart-daemon"),
+            icons::RESTART,
+            dark,
+        )?,
+    );
+    push(
+        items,
+        action(
+            app,
+            "daemon:stop",
+            tr!(lang, "desktop-tray-stop-daemon"),
+            icons::STOP,
+            dark,
+        )?,
+    );
+    push(items, PredefinedMenuItem::separator(app)?);
+
+    if !state.installed.is_empty() {
+        push_default_php_items(app, state, items)?;
+    }
+
+    push(
+        items,
+        action(
+            app,
+            "new-site",
+            tr!(lang, "desktop-tray-new-laravel-site"),
+            icons::NEW_SITE,
+            dark,
+        )?,
+    );
+    push(
+        items,
+        action(
+            app,
+            "sites:link",
+            tr!(lang, "desktop-tray-link-site"),
+            icons::LINK,
+            dark,
+        )?,
+    );
+    push(
+        items,
+        action(
+            app,
+            "sites:park",
+            tr!(lang, "desktop-tray-park-directory"),
+            icons::PARK,
+            dark,
+        )?,
+    );
+    push(items, PredefinedMenuItem::separator(app)?);
+    push(
+        items,
+        action(
+            app,
+            "mail",
+            mail_label(lang, state.unread),
+            icons::MAIL,
+            dark,
+        )?,
+    );
+    push(
+        items,
+        action(
+            app,
+            "dumps",
+            tr!(lang, "desktop-tray-dumps"),
+            icons::DUMPS,
+            dark,
+        )?,
+    );
+    push(items, PredefinedMenuItem::separator(app)?);
+    for (id, page, icon) in NAV_ITEMS {
+        push(items, action(app, *id, page.label(lang), icon, dark)?);
+    }
+    push(items, PredefinedMenuItem::separator(app)?);
+    Ok(())
+}
+
+/// The installed PHP versions under a "Default PHP:" label, the default ticked.
+fn push_default_php_items(
+    app: &AppHandle,
+    state: &TrayState,
+    items: &mut Vec<Box<dyn IsMenuItem<Wry>>>,
+) -> tauri::Result<()> {
+    let lang = state.language;
+    push(
+        items,
+        disabled(app, "noop:phplabel", tr!(lang, "desktop-tray-default-php"))?,
+    );
+    for v in &state.installed {
+        let checked = state.default_php.as_deref() == Some(v.as_str());
+        let label = format!("    {}PHP {v}", if checked { "✓ " } else { "  " });
+        push(
+            items,
+            MenuItem::with_id(app, format!("php:set:{v}"), label, true, None::<&str>)?,
+        );
+    }
+    push(items, PredefinedMenuItem::separator(app)?);
+    Ok(())
+}
+
+/// The stopped-daemon block of [`build_menu`].
+fn push_stopped_items(
+    app: &AppHandle,
+    state: &TrayState,
+    dark: bool,
+    items: &mut Vec<Box<dyn IsMenuItem<Wry>>>,
+) -> tauri::Result<()> {
+    let lang = state.language;
+    push(
+        items,
+        disabled(app, "noop:header", tr!(lang, "desktop-tray-daemon-stopped"))?,
+    );
+    push(
+        items,
+        action(
+            app,
+            "daemon:start",
+            tr!(lang, "desktop-tray-start-daemon"),
+            icons::START,
+            dark,
+        )?,
+    );
+    push(items, PredefinedMenuItem::separator(app)?);
+    push(
+        items,
+        action(
+            app,
+            "mail",
+            mail_label(lang, state.unread),
+            icons::MAIL,
+            dark,
+        )?,
+    );
+    push(
+        items,
+        action(
+            app,
+            "dumps",
+            tr!(lang, "desktop-tray-dumps"),
+            icons::DUMPS,
+            dark,
+        )?,
+    );
+    push(items, PredefinedMenuItem::separator(app)?);
+    Ok(())
 }
 
 /// The collapsed menu shown during a daemon transition: a disabled status line

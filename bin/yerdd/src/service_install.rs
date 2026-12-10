@@ -275,55 +275,82 @@ pub fn extract_tar_gz(
             .map_err(|e| extract_err(what, &e))?
             .into_owned();
         let name = path.to_string_lossy().into_owned();
-        if !is_safe_member(&name) {
-            return Err(unsafe_member(what, &name, None));
-        }
-        let Some(mapped) = map(&path) else {
+        let Some(rel) = member_rel(&path, &name, what, map)? else {
             continue;
         };
-        if mapped.as_os_str().is_empty() {
-            continue;
-        }
-        if !is_safe_member(&mapped.to_string_lossy()) {
-            return Err(unsafe_member(what, &name, None));
-        }
-        let rel: PathBuf = mapped
-            .components()
-            .filter(|c| matches!(c, std::path::Component::Normal(_)))
-            .collect();
-        if rel.as_os_str().is_empty() {
-            continue;
-        }
-        create_real_parents(dest, &rel, &name, what)?;
-        let out = dest.join(&rel);
-        let kind = entry.header().entry_type();
-        if kind.is_dir()
-            && out
-                .symlink_metadata()
-                .is_ok_and(|m| m.file_type().is_symlink())
-        {
-            return Err(unsafe_member(what, &name, Some("directory over a symlink")));
-        }
-        if kind.is_symlink() {
-            let target = link_target(&entry, &name, what)?;
-            if !is_safe_link_target(&rel, &target) {
-                return Err(unsafe_member(
-                    what,
-                    &name,
-                    Some(&format!(
-                        "link target {} leaves the archive",
-                        target.display()
-                    )),
-                ));
-            }
-        } else if kind.is_hard_link() {
-            let target = link_target(&entry, &name, what)?;
-            let src = hard_link_source(&target, dest, map, &name, what)?;
-            fs_ctx(std::fs::hard_link(&src, &out), &out)?;
-            continue;
-        }
-        entry.unpack(&out).map_err(|e| extract_err(what, &e))?;
+        extract_member(&mut entry, dest, &rel, &name, what, map)?;
     }
+    Ok(())
+}
+
+/// The checked path of member `path` relative to the extraction root, or
+/// `None` when `map` skips it or it maps to the root itself.
+fn member_rel(
+    path: &Path,
+    name: &str,
+    what: &str,
+    map: &dyn Fn(&Path) -> Option<PathBuf>,
+) -> Result<Option<PathBuf>, ServiceError> {
+    if !is_safe_member(name) {
+        return Err(unsafe_member(what, name, None));
+    }
+    let Some(mapped) = map(path) else {
+        return Ok(None);
+    };
+    if mapped.as_os_str().is_empty() {
+        return Ok(None);
+    }
+    if !is_safe_member(&mapped.to_string_lossy()) {
+        return Err(unsafe_member(what, name, None));
+    }
+    let rel: PathBuf = mapped
+        .components()
+        .filter(|c| matches!(c, std::path::Component::Normal(_)))
+        .collect();
+    if rel.as_os_str().is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(rel))
+}
+
+/// Write one member at `dest/rel`, enforcing the [`extract_tar_gz`] link and
+/// symlink rules.
+fn extract_member<R: std::io::Read>(
+    entry: &mut tar::Entry<'_, R>,
+    dest: &Path,
+    rel: &Path,
+    name: &str,
+    what: &str,
+    map: &dyn Fn(&Path) -> Option<PathBuf>,
+) -> Result<(), ServiceError> {
+    create_real_parents(dest, rel, name, what)?;
+    let out = dest.join(rel);
+    let kind = entry.header().entry_type();
+    if kind.is_dir()
+        && out
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return Err(unsafe_member(what, name, Some("directory over a symlink")));
+    }
+    if kind.is_symlink() {
+        let target = link_target(entry, name, what)?;
+        if !is_safe_link_target(rel, &target) {
+            return Err(unsafe_member(
+                what,
+                name,
+                Some(&format!(
+                    "link target {} leaves the archive",
+                    target.display()
+                )),
+            ));
+        }
+    } else if kind.is_hard_link() {
+        let target = link_target(entry, name, what)?;
+        let src = hard_link_source(&target, dest, map, name, what)?;
+        return fs_ctx(std::fs::hard_link(&src, &out), &out);
+    }
+    entry.unpack(&out).map_err(|e| extract_err(what, &e))?;
     Ok(())
 }
 

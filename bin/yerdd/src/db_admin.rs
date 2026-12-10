@@ -1085,19 +1085,7 @@ async fn replay(
     if let Some(job) = job {
         job.phase("Preparing").await;
     }
-    let exists = database_exists(ctx, db)
-        .await
-        .map_err(ReplayError::before)?;
-    if !exists && mode == ReplayMode::IntoExisting {
-        return Err(ReplayError::before(Response::Error {
-            code: ErrorCode::NotFound,
-            message: tr!(lang, "daemon-db-not-found", name = format!("{db:?}")),
-        }));
-    }
-    if !exists {
-        database::validate_db_name(db)
-            .map_err(|e| ReplayError::before(invalid_name(&e.to_string())))?;
-    }
+    let exists = check_replay_target(ctx, db, mode).await?;
     let saved = match safety {
         Some(plan) if exists && mode == ReplayMode::Replace => Some(
             take_safety_snapshot(ctx, db, plan, job)
@@ -1107,24 +1095,7 @@ async fn replay(
         _ => None,
     };
     let applied = async {
-        if exists && mode == ReplayMode::Replace {
-            mark_touched(job);
-            run_client(ctx, &database::drop_sql(ctx.engine, db))
-                .await
-                .map_err(ReplayError::after)?;
-        }
-        if !exists || mode == ReplayMode::Replace {
-            mark_touched(job);
-            run_client(ctx, &database::create_sql(ctx.engine, db))
-                .await
-                .map_err(|r| {
-                    if exists {
-                        ReplayError::after(r)
-                    } else {
-                        ReplayError::before(r)
-                    }
-                })?;
-        }
+        recreate_replay_target(ctx, db, exists, mode, job).await?;
         if let Some(job) = job {
             job.phase(match mode {
                 ReplayMode::Replace | ReplayMode::IntoExisting => "Restoring",
@@ -1139,6 +1110,55 @@ async fn replay(
     }
     .await;
     applied.map_err(|e| e.with_saved(lang, saved.as_deref()))
+}
+
+/// Whether the [`replay`] target exists, refusing a missing one in
+/// `IntoExisting` mode and an invalid name for one that would be created.
+async fn check_replay_target(ctx: &DbCtx, db: &str, mode: ReplayMode) -> Result<bool, ReplayError> {
+    let exists = database_exists(ctx, db)
+        .await
+        .map_err(ReplayError::before)?;
+    if !exists && mode == ReplayMode::IntoExisting {
+        return Err(ReplayError::before(Response::Error {
+            code: ErrorCode::NotFound,
+            message: tr!(ctx.lang, "daemon-db-not-found", name = format!("{db:?}")),
+        }));
+    }
+    if !exists {
+        database::validate_db_name(db)
+            .map_err(|e| ReplayError::before(invalid_name(&e.to_string())))?;
+    }
+    Ok(exists)
+}
+
+/// Drop and recreate an existing target in `Replace` mode, or create a missing
+/// one. A failed CREATE of a database that did not exist touched nothing.
+async fn recreate_replay_target(
+    ctx: &DbCtx,
+    db: &str,
+    exists: bool,
+    mode: ReplayMode,
+    job: Option<&JobCtx>,
+) -> Result<(), ReplayError> {
+    if exists && mode == ReplayMode::Replace {
+        mark_touched(job);
+        run_client(ctx, &database::drop_sql(ctx.engine, db))
+            .await
+            .map_err(ReplayError::after)?;
+    }
+    if !exists || mode == ReplayMode::Replace {
+        mark_touched(job);
+        run_client(ctx, &database::create_sql(ctx.engine, db))
+            .await
+            .map_err(|r| {
+                if exists {
+                    ReplayError::after(r)
+                } else {
+                    ReplayError::before(r)
+                }
+            })?;
+    }
+    Ok(())
 }
 
 /// Open `source` for [`replay`] and check it before anything is touched: its

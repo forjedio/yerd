@@ -97,7 +97,7 @@ function htmlPath(page) {
 function headings(html) {
   return [...html.matchAll(HEADING)].map((m) => ({
     id: m[2],
-    text: m[3].replace(/<[^>]*>/g, '').replace(/&ZeroWidthSpace;|\u200b/g, '').trim(),
+    text: m[3].replaceAll(/<[^>]*>/g, '').replaceAll(/&ZeroWidthSpace;|\u200b/g, '').trim(),
   }))
 }
 

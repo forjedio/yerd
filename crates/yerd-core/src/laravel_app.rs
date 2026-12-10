@@ -9,7 +9,9 @@
 //! the port probe arrives as a closure.
 
 use std::collections::BTreeSet;
+use std::iter::Peekable;
 use std::ops::RangeInclusive;
+use std::str::Chars;
 use std::time::Duration;
 
 use crate::detect::SiteFramework;
@@ -161,40 +163,45 @@ pub(crate) fn strip_comments(source: &str) -> String {
     let mut chars = source.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '"' | '`' => {
-                out.push(c);
-                let mut escaped = false;
-                for s in chars.by_ref() {
-                    out.push(s);
-                    if escaped {
-                        escaped = false;
-                    } else if c == '"' && s == '\\' {
-                        escaped = true;
-                    } else if s == c || (c == '"' && s == '\n') {
-                        break;
-                    }
-                }
-            }
-            '/' if chars.peek() == Some(&'/') => {
-                while chars.peek().is_some_and(|n| *n != '\n') {
-                    chars.next();
-                }
-            }
+            '"' | '`' => copy_string(c, &mut chars, &mut out),
+            '/' if chars.peek() == Some(&'/') => while chars.next_if(|n| *n != '\n').is_some() {},
             '/' if chars.peek() == Some(&'*') => {
                 chars.next();
                 out.push(' ');
-                let mut prev = '\0';
-                for s in chars.by_ref() {
-                    if prev == '*' && s == '/' {
-                        break;
-                    }
-                    prev = s;
-                }
+                skip_block_comment(&mut chars);
             }
             _ => out.push(c),
         }
     }
     out
+}
+
+/// Copy a string opened by `quote` through its closing quote. A `"` string
+/// honours backslash escapes and ends at a newline; a backtick string is raw.
+fn copy_string(quote: char, chars: &mut Peekable<Chars<'_>>, out: &mut String) {
+    out.push(quote);
+    let interpreted = quote == '"';
+    let mut escaped = false;
+    for s in chars.by_ref() {
+        out.push(s);
+        if escaped {
+            escaped = false;
+        } else if interpreted && s == '\\' {
+            escaped = true;
+        } else if s == quote || (interpreted && s == '\n') {
+            break;
+        }
+    }
+}
+
+fn skip_block_comment(chars: &mut Peekable<Chars<'_>>) {
+    let mut prev = '\0';
+    for s in chars.by_ref() {
+        if prev == '*' && s == '/' {
+            break;
+        }
+        prev = s;
+    }
 }
 
 #[cfg(test)]
@@ -318,6 +325,14 @@ mod tests {
             ),
             ("escaped quote", "\"a\\\"/*\" b", "\"a\\\"/*\" b"),
             ("raw string", "`/* x */` y", "`/* x */` y"),
+            ("newline ends a string", "\"a\n// c", "\"a\n"),
+            ("raw string spans lines", "`a\n// b` c", "`a\n// b` c"),
+            ("backslash in raw string", "`a\\` // c", "`a\\` "),
+            ("unterminated string", "\"a /* b", "\"a /* b"),
+            ("empty block", "a/**/b", "a b"),
+            ("block needs its own star", "a/*/b", "a "),
+            ("lone slash", "a / b", "a / b"),
+            ("trailing slash", "a/", "a/"),
         ];
         for (name, src, want) in cases {
             assert_eq!(strip_comments(src), *want, "{name}");

@@ -671,66 +671,11 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
                 )
             })
             .collect(),
-        mail: if c.mail == crate::MailSection::default() {
-            None
-        } else {
-            Some(MailSectionSer {
-                enabled: c.mail.enabled,
-                port: c.mail.port,
-            })
-        },
-        dumps: if c.dumps == crate::schema::DumpsSection::default() {
-            None
-        } else {
-            Some(DumpsSectionSer {
-                enabled: c.dumps.enabled,
-                port: c.dumps.port,
-                persist: c.dumps.persist,
-                features: &c.dumps.features,
-            })
-        },
-        tunnel: if c.tunnel == crate::schema::TunnelSection::default() {
-            None
-        } else {
-            Some(TunnelSectionSer {
-                default_provider: c.tunnel.default_provider,
-                named: &c.tunnel.named,
-                sites: &c.tunnel.sites,
-                passwords: &c.tunnel.passwords,
-                ngrok: if c.tunnel.ngrok.is_empty() {
-                    None
-                } else {
-                    Some(NgrokSer {
-                        authtoken: c.tunnel.ngrok.authtoken.as_deref(),
-                        domain: c.tunnel.ngrok.domain.as_deref(),
-                    })
-                },
-            })
-        },
-        groups: if c.groups.is_empty() {
-            None
-        } else {
-            Some(GroupsSectionSer {
-                order: &c.groups.order,
-                members: &c.groups.members,
-            })
-        },
-        domains: if c
-            .domains
-            .linked
-            .values()
-            .chain(c.domains.parked.values())
-            .chain(c.domains.proxy.values())
-            .all(crate::schema::DomainDelta::is_empty)
-        {
-            None
-        } else {
-            Some(DomainsSectionSer {
-                linked: domain_delta_map(&c.domains.linked),
-                parked: domain_delta_map(&c.domains.parked),
-                proxy: domain_delta_map(&c.domains.proxy),
-            })
-        },
+        mail: mail_ser(c),
+        dumps: dumps_ser(c),
+        tunnel: tunnel_ser(c),
+        groups: groups_ser(c),
+        domains: domains_ser(c),
         proxies: c
             .proxies
             .iter()
@@ -740,98 +685,15 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
                 secure: p.secure(),
             })
             .collect(),
-        proxy_rules: {
-            let linked = proxy_rule_map(&c.proxy_rules.linked);
-            let parked = proxy_rule_map(&c.proxy_rules.parked);
-            if linked.is_empty() && parked.is_empty() {
-                None
-            } else {
-                Some(ProxyRulesSectionSer { linked, parked })
-            }
-        },
-        node: if c.node == crate::NodeSection::default() {
-            None
-        } else {
-            Some(NodeSectionSer {
-                default: c.node.default.as_deref(),
-                sites: &c.node.sites,
-            })
-        },
-        route_rules: {
-            let linked = route_rule_map(&c.route_rules.linked);
-            let parked = route_rule_map(&c.route_rules.parked);
-            if linked.is_empty() && parked.is_empty() {
-                None
-            } else {
-                Some(RouteRulesSectionSer { linked, parked })
-            }
-        },
-        response_headers: {
-            let linked = response_header_map(&c.response_headers.linked);
-            let parked = response_header_map(&c.response_headers.parked);
-            let proxy = response_header_map(&c.response_headers.proxy);
-            if linked.is_empty() && parked.is_empty() && proxy.is_empty() {
-                None
-            } else {
-                Some(ResponseHeadersSectionSer {
-                    linked,
-                    parked,
-                    proxy,
-                })
-            }
-        },
-        network: if c.network == crate::NetworkSection::default() {
-            None
-        } else {
-            Some(NetworkSectionSer {
-                mode: c.network.mode.as_str(),
-                http_proxy: c.network.http_proxy.as_ref().map(ProxyUrl::as_str),
-                https_proxy: c.network.https_proxy.as_ref().map(ProxyUrl::as_str),
-                no_proxy: &c.network.no_proxy,
-            })
-        },
-        favourites: if c.favourites.is_empty() {
-            None
-        } else {
-            Some(FavouritesSectionSer {
-                sites: &c.favourites.sites,
-            })
-        },
-        added: if c.added.is_empty() {
-            None
-        } else {
-            Some(AddedSectionSer {
-                baseline_pending: &c.added.baseline_pending,
-                linked: &c.added.linked,
-                parked: &c.added.parked,
-            })
-        },
-        insights: if c.insights.is_empty() {
-            None
-        } else {
-            let t = c.insights.thresholds;
-            Some(InsightsSectionSer {
-                sites: &c.insights.sites,
-                thresholds: (t != crate::InsightsThresholds::default()).then_some(
-                    InsightsThresholdsSer {
-                        n_plus_one_min: t.n_plus_one_min,
-                        duplicate_min: t.duplicate_min,
-                        slow_query_ms: t.slow_query_ms,
-                        large_read_rows: t.large_read_rows,
-                        max_queries: t.max_queries,
-                    },
-                ),
-            })
-        },
-        site_processes: {
-            let linked = site_process_map(&c.site_processes.linked);
-            let parked = site_process_map(&c.site_processes.parked);
-            if linked.is_empty() && parked.is_empty() {
-                None
-            } else {
-                Some(SiteProcessesSectionSer { linked, parked })
-            }
-        },
+        proxy_rules: proxy_rules_ser(c),
+        node: node_ser(c),
+        route_rules: route_rules_ser(c),
+        response_headers: response_headers_ser(c),
+        network: network_ser(c),
+        favourites: favourites_ser(c),
+        added: added_ser(c),
+        insights: insights_ser(c),
+        site_processes: site_processes_ser(c),
         site_process_defaults: SiteProcessDefaultsSer::from_defaults(&c.site_process_defaults),
         laravel_rust: (!c.laravel_rust.is_empty()).then_some(LaravelRustSectionSer {
             linked: &c.laravel_rust.linked,
@@ -843,6 +705,199 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
         }),
     };
     toml::to_string_pretty(&w).map_err(Into::into)
+}
+
+fn mail_ser(c: &Config) -> Option<MailSectionSer> {
+    if c.mail == crate::MailSection::default() {
+        None
+    } else {
+        Some(MailSectionSer {
+            enabled: c.mail.enabled,
+            port: c.mail.port,
+        })
+    }
+}
+
+fn dumps_ser(c: &Config) -> Option<DumpsSectionSer<'_>> {
+    if c.dumps == crate::schema::DumpsSection::default() {
+        None
+    } else {
+        Some(DumpsSectionSer {
+            enabled: c.dumps.enabled,
+            port: c.dumps.port,
+            persist: c.dumps.persist,
+            features: &c.dumps.features,
+        })
+    }
+}
+
+fn tunnel_ser(c: &Config) -> Option<TunnelSectionSer<'_>> {
+    if c.tunnel == crate::schema::TunnelSection::default() {
+        None
+    } else {
+        Some(TunnelSectionSer {
+            default_provider: c.tunnel.default_provider,
+            named: &c.tunnel.named,
+            sites: &c.tunnel.sites,
+            passwords: &c.tunnel.passwords,
+            ngrok: if c.tunnel.ngrok.is_empty() {
+                None
+            } else {
+                Some(NgrokSer {
+                    authtoken: c.tunnel.ngrok.authtoken.as_deref(),
+                    domain: c.tunnel.ngrok.domain.as_deref(),
+                })
+            },
+        })
+    }
+}
+
+fn groups_ser(c: &Config) -> Option<GroupsSectionSer<'_>> {
+    if c.groups.is_empty() {
+        None
+    } else {
+        Some(GroupsSectionSer {
+            order: &c.groups.order,
+            members: &c.groups.members,
+        })
+    }
+}
+
+fn domains_ser(c: &Config) -> Option<DomainsSectionSer<'_>> {
+    if c.domains
+        .linked
+        .values()
+        .chain(c.domains.parked.values())
+        .chain(c.domains.proxy.values())
+        .all(crate::schema::DomainDelta::is_empty)
+    {
+        None
+    } else {
+        Some(DomainsSectionSer {
+            linked: domain_delta_map(&c.domains.linked),
+            parked: domain_delta_map(&c.domains.parked),
+            proxy: domain_delta_map(&c.domains.proxy),
+        })
+    }
+}
+
+fn proxy_rules_ser(c: &Config) -> Option<ProxyRulesSectionSer<'_>> {
+    {
+        let linked = proxy_rule_map(&c.proxy_rules.linked);
+        let parked = proxy_rule_map(&c.proxy_rules.parked);
+        if linked.is_empty() && parked.is_empty() {
+            None
+        } else {
+            Some(ProxyRulesSectionSer { linked, parked })
+        }
+    }
+}
+
+fn node_ser(c: &Config) -> Option<NodeSectionSer<'_>> {
+    if c.node == crate::NodeSection::default() {
+        None
+    } else {
+        Some(NodeSectionSer {
+            default: c.node.default.as_deref(),
+            sites: &c.node.sites,
+        })
+    }
+}
+
+fn route_rules_ser(c: &Config) -> Option<RouteRulesSectionSer<'_>> {
+    {
+        let linked = route_rule_map(&c.route_rules.linked);
+        let parked = route_rule_map(&c.route_rules.parked);
+        if linked.is_empty() && parked.is_empty() {
+            None
+        } else {
+            Some(RouteRulesSectionSer { linked, parked })
+        }
+    }
+}
+
+fn response_headers_ser(c: &Config) -> Option<ResponseHeadersSectionSer<'_>> {
+    {
+        let linked = response_header_map(&c.response_headers.linked);
+        let parked = response_header_map(&c.response_headers.parked);
+        let proxy = response_header_map(&c.response_headers.proxy);
+        if linked.is_empty() && parked.is_empty() && proxy.is_empty() {
+            None
+        } else {
+            Some(ResponseHeadersSectionSer {
+                linked,
+                parked,
+                proxy,
+            })
+        }
+    }
+}
+
+fn network_ser(c: &Config) -> Option<NetworkSectionSer<'_>> {
+    if c.network == crate::NetworkSection::default() {
+        None
+    } else {
+        Some(NetworkSectionSer {
+            mode: c.network.mode.as_str(),
+            http_proxy: c.network.http_proxy.as_ref().map(ProxyUrl::as_str),
+            https_proxy: c.network.https_proxy.as_ref().map(ProxyUrl::as_str),
+            no_proxy: &c.network.no_proxy,
+        })
+    }
+}
+
+fn favourites_ser(c: &Config) -> Option<FavouritesSectionSer<'_>> {
+    if c.favourites.is_empty() {
+        None
+    } else {
+        Some(FavouritesSectionSer {
+            sites: &c.favourites.sites,
+        })
+    }
+}
+
+fn added_ser(c: &Config) -> Option<AddedSectionSer<'_>> {
+    if c.added.is_empty() {
+        None
+    } else {
+        Some(AddedSectionSer {
+            baseline_pending: &c.added.baseline_pending,
+            linked: &c.added.linked,
+            parked: &c.added.parked,
+        })
+    }
+}
+
+fn insights_ser(c: &Config) -> Option<InsightsSectionSer<'_>> {
+    if c.insights.is_empty() {
+        None
+    } else {
+        let t = c.insights.thresholds;
+        Some(InsightsSectionSer {
+            sites: &c.insights.sites,
+            thresholds: (t != crate::InsightsThresholds::default()).then_some(
+                InsightsThresholdsSer {
+                    n_plus_one_min: t.n_plus_one_min,
+                    duplicate_min: t.duplicate_min,
+                    slow_query_ms: t.slow_query_ms,
+                    large_read_rows: t.large_read_rows,
+                    max_queries: t.max_queries,
+                },
+            ),
+        })
+    }
+}
+
+fn site_processes_ser(c: &Config) -> Option<SiteProcessesSectionSer<'_>> {
+    {
+        let linked = site_process_map(&c.site_processes.linked);
+        let parked = site_process_map(&c.site_processes.parked);
+        if linked.is_empty() && parked.is_empty() {
+            None
+        } else {
+            Some(SiteProcessesSectionSer { linked, parked })
+        }
+    }
 }
 
 /// Build a borrowed `[response_headers.*]` map, pruning any site whose header
