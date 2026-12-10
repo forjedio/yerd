@@ -150,15 +150,41 @@ fn needs_shell_quoting(path: &Path) -> bool {
         .any(|b| b.is_ascii() && !(b.is_ascii_alphanumeric() || b"/._-+,:@%=".contains(b)))
 }
 
+/// Whether `path` can go into a `-d auto_prepend_file=` value unquoted. PHP
+/// parses that value as INI, where characters such as `"`, `$`, `;` and the
+/// bitwise operators change its meaning, so only plain path characters,
+/// spaces, `'` and non-ASCII bytes qualify. Pure.
+fn ini_safe_path(path: &Path) -> bool {
+    path.as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .all(|b| !b.is_ascii() || b.is_ascii_alphanumeric() || b" /._-+,:@%='".contains(b))
+}
+
+/// Writes the prepend and returns its canonical path, which is what PHP
+/// reports as `__FILE__` and so what nested runs pass on. Fails if that path
+/// isn't [`ini_safe_path`].
+fn usable_argv_escape_prepend(dirs: &PlatformDirs) -> std::io::Result<PathBuf> {
+    let path = std::fs::canonicalize(ensure_argv_escape_prepend(dirs)?)?;
+    if ini_safe_path(&path) {
+        Ok(path)
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("{} can't be passed to PHP as an ini value", path.display()),
+        ))
+    }
+}
+
 /// The `auto_prepend_file` to pass, if any: only when the installed WP-CLI
-/// splices `argv[0]` unescaped and `boot_fs` needs shell quoting. A write
-/// failure prints a warning and returns `None`, so `wp` still runs.
+/// splices `argv[0]` unescaped and `boot_fs` needs shell quoting. A failure
+/// prints a warning and returns `None`, so `wp` still runs.
 fn argv_escape_prepend(dirs: &PlatformDirs, boot_fs: &Path) -> Option<PathBuf> {
     let class_wp_cli = std::fs::read_to_string(boot_fs.parent()?.join("class-wp-cli.php")).ok()?;
     if !splices_argv0_unescaped(&class_wp_cli) || !needs_shell_quoting(boot_fs) {
         return None;
     }
-    match ensure_argv_escape_prepend(dirs) {
+    match usable_argv_escape_prepend(dirs) {
         Ok(path) => Some(path),
         Err(e) => {
             eprintln!(
@@ -431,6 +457,25 @@ mod tests {
         ];
         for (source, expected) in cases {
             assert_eq!(splices_argv0_unescaped(source), expected, "{source:?}");
+        }
+    }
+
+    #[test]
+    fn ini_safe_path_rejects_ini_special_characters() {
+        let cases = [
+            (
+                "/Users/x/Library/Application Support/io.yerd.Yerd/wp-cli-shim/escape-argv0.php",
+                true,
+            ),
+            ("/home/o'brien/caf\u{e9}/escape-argv0.php", true),
+            ("/home/x/a\"b/escape-argv0.php", false),
+            ("/home/x/${HOME}/escape-argv0.php", false),
+            ("/home/x/a;b/escape-argv0.php", false),
+            ("/home/x/a(b)/escape-argv0.php", false),
+            ("/home/x/a\\b/escape-argv0.php", false),
+        ];
+        for (path, expected) in cases {
+            assert_eq!(ini_safe_path(Path::new(path)), expected, "{path}");
         }
     }
 
