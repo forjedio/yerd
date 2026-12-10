@@ -214,12 +214,16 @@ fn push_entity_headers(out: &mut Vec<(Vec<u8>, Vec<u8>)>, headers: &http::Header
     }
 }
 
+/// Maps request headers to `HTTP_*` params. A `Proxy` header is dropped so a
+/// client cannot set `HTTP_PROXY` (httpoxy, CVE-2016-5385), which some PHP
+/// HTTP clients read as the outbound proxy.
 fn push_http_headers(out: &mut Vec<(Vec<u8>, Vec<u8>)>, headers: &http::HeaderMap) {
     for (name, value) in headers {
         if matches!(
             name,
             &http::header::HOST | &http::header::CONTENT_TYPE | &http::header::CONTENT_LENGTH
-        ) {
+        ) || name.as_str() == "proxy"
+        {
             continue;
         }
         push(out, &cgi_header_key(name), value.as_bytes());
@@ -729,5 +733,31 @@ mod tests {
             Some(b"forged".as_slice())
         );
         assert!(lookup(&pairs, b"YERD_TRACE_ID").is_none());
+    }
+
+    /// httpoxy: a client `Proxy` header must never become `HTTP_PROXY`.
+    #[test]
+    fn client_proxy_header_is_not_passed_as_http_proxy() {
+        let mut headers = make_headers("app.test");
+        headers.insert("Proxy", "http://attacker:8080".parse().unwrap());
+        headers.insert("Proxy-Authorization", "Basic x".parse().unwrap());
+        let pairs = build_params(
+            "GET",
+            "/",
+            &headers,
+            Path::new("/srv"),
+            None,
+            None,
+            false,
+            "127.0.0.1:1".parse().unwrap(),
+            "127.0.0.1:80".parse().unwrap(),
+            None,
+            None,
+        );
+        assert!(lookup(&pairs, b"HTTP_PROXY").is_none());
+        assert_eq!(
+            lookup(&pairs, b"HTTP_PROXY_AUTHORIZATION"),
+            Some(b"Basic x".as_slice())
+        );
     }
 }
