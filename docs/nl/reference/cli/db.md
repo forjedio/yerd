@@ -18,14 +18,14 @@ superuser zonder wachtwoord voor lokale ontwikkeling.
 | --- | --- |
 | `yerd db list <SVC>` | Toon de databases in de service (systeemdatabases worden weggefilterd). |
 | `yerd db create <SVC> <NAME>` | Maak een nieuwe database aan. |
-| `yerd db drop <SVC> <NAME>` | Verwijder een database (onomkeerbaar). |
+| `yerd db drop <SVC> <NAME> [--yes]` | Verwijder een database (onomkeerbaar). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Dump een database naar een `.sql`-bestand, met gzip gecomprimeerd als `<FILE>` op `.gz` eindigt. |
 | `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Vervang een database door een `.sql`- of `.sql.gz`-bestand: bewaar een snapshot van de huidige staat, verwijder hem, maak hem opnieuw aan en speel het bestand af. |
 | `yerd db import <SVC> <NAME> <FILE>` | Importeer een `.sql`- of `.sql.gz`-bestand in een database en maak de database aan als die ontbreekt. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Maak een gzip-snapshot van een database, eventueel met een naam. |
 | `yerd db snapshot list <SVC> <NAME>` | Toon de snapshots van een database, de nieuwste eerst. |
 | `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Vervang een database door een van zijn snapshots en bewaar eerst een snapshot van de huidige staat. |
-| `yerd db snapshot delete <SVC> <NAME> <ID>` | Verwijder één snapshot. |
+| `yerd db snapshot delete <SVC> <NAME> <ID> [--yes]` | Verwijder één snapshot. |
 | `yerd db snapshot keep <COUNT>` | Stel in hoeveel naamloze snapshots per database bewaard blijven. |
 
 ```sh
@@ -36,6 +36,8 @@ yerd db restore mysql my_app ./my_app.sql.gz
 yerd db snapshot create mysql my_app before-upgrade
 yerd db drop mysql my_app
 ```
+
+`drop` en `snapshot delete` kun je niet ongedaan maken, dus net als `restore` vragen ze eerst om bevestiging: in een terminal vragen ze het op stderr en gaan ze alleen verder als je `yes` antwoordt; zonder terminal (scripts, CI) weigeren ze, tenzij je `--yes` (`-y`) meegeeft.
 
 ## Databasenamen {#database-names}
 
