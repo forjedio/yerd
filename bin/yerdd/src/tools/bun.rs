@@ -5,7 +5,6 @@
 //! Integrity uses the per-release `SHASUMS256.txt`. The version is resolved from
 //! the GitHub "latest release" API (`tag_name`, e.g. `bun-v1.3.14`).
 
-use std::io::{Cursor, Read as _};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -14,7 +13,8 @@ use yerd_php::{current_os_arch, is_safe_member, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
 use super::{
-    extract_root_dir, sha_for_asset, stage_and_swap, tool_dir, verify_sha256, Tool, ToolError,
+    extract_root_dir, open_archive, sha_for_asset, stage_and_swap, tool_dir, verify_sha256, Tool,
+    ToolError,
 };
 
 const LATEST_API: &str = "https://api.github.com/repos/oven-sh/bun/releases/latest";
@@ -84,15 +84,20 @@ pub async fn install(dirs: &PlatformDirs, dl: &dyn Downloader) -> Result<(), Too
     let want_sha = sha_for_asset(&String::from_utf8_lossy(&sums), &asset)
         .ok_or_else(|| ToolError::Download(format!("bun: {asset} not in SHASUMS256.txt")))?;
 
-    let bytes = dl
-        .download(&zip_url)
-        .await
-        .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    verify_sha256(&bytes, &want_sha, &asset)?;
-
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &zip_url,
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
     let version = display_version(&tag).to_owned();
-    stage_and_swap(dirs, Tool::Bun, &version, |staging| {
-        unpack_zip(&bytes, staging, &asset)
+    super::go::off_executor(|| {
+        verify_sha256(&archive, &want_sha, &asset)?;
+        stage_and_swap(dirs, Tool::Bun, &version, |staging| {
+            unpack_zip(open_archive(&archive)?, staging, &asset)
+        })
     })?;
     tracing::info!(version = %version, "installed Bun");
     Ok(())
@@ -116,9 +121,13 @@ pub(crate) fn shim_links(dirs: &PlatformDirs) -> Vec<(String, PathBuf)> {
 /// Unzip Bun's archive into `dest`, preserving the executable bit on the `bun`
 /// binary. Member names are validated against traversal; the sha256 check above
 /// is the integrity boundary.
-fn unpack_zip(zip_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolError> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes))
-        .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
+fn unpack_zip(
+    zip: impl std::io::Read + std::io::Seek,
+    dest: &Path,
+    label: &str,
+) -> Result<(), ToolError> {
+    let mut archive =
+        zip::ZipArchive::new(zip).map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
     for i in 0..archive.len() {
         let mut entry = archive
             .by_index(i)
@@ -143,12 +152,10 @@ fn unpack_zip(zip_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolErro
             std::fs::create_dir_all(parent)
                 .map_err(|e| ToolError::Unpack(format!("{}: {e}", parent.display())))?;
         }
-        let mut buf = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or(0));
-        entry
-            .read_to_end(&mut buf)
-            .map_err(|e| ToolError::Unpack(format!("{name}: {e}")))?;
-        std::fs::write(&out, &buf)
+        let mut file = std::fs::File::create(&out)
             .map_err(|e| ToolError::Unpack(format!("{}: {e}", out.display())))?;
+        std::io::copy(&mut entry, &mut file)
+            .map_err(|e| ToolError::Unpack(format!("{name}: {e}")))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -167,6 +174,8 @@ fn unpack_zip(zip_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolErro
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
+    use std::io::Cursor;
+
     use super::*;
 
     #[test]
@@ -192,7 +201,7 @@ mod tests {
             w.finish().unwrap();
         }
         let tmp = tempfile::tempdir().unwrap();
-        unpack_zip(&buf, tmp.path(), "bun.zip").unwrap();
+        unpack_zip(Cursor::new(buf), tmp.path(), "bun.zip").unwrap();
         let bin = tmp.path().join("bun-darwin-aarch64").join("bun");
         assert_eq!(std::fs::read(&bin).unwrap(), b"#!fake-bun");
         #[cfg(unix)]

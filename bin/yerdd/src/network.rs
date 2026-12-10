@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use tokio::io::AsyncWriteExt as _;
 use yerd_core::network::{
     child_env_plan as plan_for, from_env_lookup, render_env_file, resolve, scrub, ChildEnvPlan,
     ProxyUrl, ResolveInput, ResolvedProxy, SystemProxy,
@@ -441,6 +442,28 @@ impl ReqwestDownloader {
         let refs: Vec<&ProxyUrl> = self.secrets.iter().collect();
         scrub(text, &refs)
     }
+
+    fn transport_error(&self, url: &str, e: &reqwest::Error) -> DownloadError {
+        DownloadError::Transport {
+            url: url.to_owned(),
+            reason: self.scrub(&e.to_string()),
+        }
+    }
+
+    /// Send the GET and reject a non-success status, before any body is read.
+    async fn start(&self, url: &str) -> Result<reqwest::Response, DownloadError> {
+        let client = self.client.as_ref().map_err(|e| DownloadError::Transport {
+            url: url.to_owned(),
+            reason: format!("{INVALID_CONFIG_PREFIX}: {e}"),
+        })?;
+        client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| self.transport_error(url, &e))?
+            .error_for_status()
+            .map_err(|e| self.transport_error(url, &e))
+    }
 }
 
 #[async_trait]
@@ -459,30 +482,49 @@ impl Downloader for ReqwestDownloader {
         url: &str,
         progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
     ) -> Result<Vec<u8>, DownloadError> {
-        let client = self.client.as_ref().map_err(|e| DownloadError::Transport {
-            url: url.to_owned(),
-            reason: format!("{INVALID_CONFIG_PREFIX}: {e}"),
-        })?;
-        let transport = |e: reqwest::Error| DownloadError::Transport {
-            url: url.to_owned(),
-            reason: self.scrub(&e.to_string()),
-        };
-        let mut resp = client
-            .get(url)
-            .send()
-            .await
-            .map_err(transport)?
-            .error_for_status()
-            .map_err(transport)?;
+        let mut resp = self.start(url).await?;
         let total = resp.content_length();
         let cap = total.map_or(0, |n| n.min(64 * 1024 * 1024) as usize);
         let mut buf = Vec::with_capacity(cap);
         progress(0, total);
-        while let Some(chunk) = resp.chunk().await.map_err(transport)? {
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| self.transport_error(url, &e))?
+        {
             buf.extend_from_slice(&chunk);
             progress(buf.len() as u64, total);
         }
         Ok(buf)
+    }
+
+    /// Writes each body chunk to `sink` as it arrives, so an install archive is
+    /// never held whole in memory (issue #355).
+    async fn download_into(
+        &self,
+        url: &str,
+        sink: &mut (dyn tokio::io::AsyncWrite + Unpin + Send),
+        progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> Result<(), DownloadError> {
+        let mut resp = self.start(url).await?;
+        let total = resp.content_length();
+        let mut done: u64 = 0;
+        progress(0, total);
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| self.transport_error(url, &e))?
+        {
+            sink.write_all(&chunk)
+                .await
+                .map_err(|e| DownloadError::Write {
+                    url: url.to_owned(),
+                    reason: e.to_string(),
+                })?;
+            done = done.saturating_add(chunk.len() as u64);
+            progress(done, total);
+        }
+        Ok(())
     }
 }
 
@@ -1164,6 +1206,81 @@ mod tests {
             }
             other => panic!("expected Transport, got {other:?}"),
         }
+    }
+
+    async fn body_origin(body: Vec<u8>) -> (u16, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = vec![0u8; 4096];
+                let n = stream.read(&mut buf).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+                if head.starts_with("GET /archive ") {
+                    let header = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(header.as_bytes()).await;
+                    let _ = stream.write_all(&body).await;
+                } else {
+                    let _ = stream
+                        .write_all(
+                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnope",
+                        )
+                        .await;
+                }
+                let _ = stream.shutdown().await;
+            }
+        });
+        (port, task)
+    }
+
+    #[tokio::test]
+    async fn download_into_streams_the_body_to_a_file_with_progress() {
+        let body: Vec<u8> = (0u8..=250).cycle().take(200 * 1024).collect();
+        let (port, task) = body_origin(body.clone()).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("archive.part");
+        let mut file = tokio::fs::File::create(&path).await.unwrap();
+        let seen: StdMutex<Vec<(u64, Option<u64>)>> = StdMutex::new(Vec::new());
+        let record = |done: u64, total: Option<u64>| seen.lock().unwrap().push((done, total));
+
+        ReqwestDownloader::direct()
+            .download_into(
+                &format!("http://127.0.0.1:{port}/archive"),
+                &mut file,
+                &record,
+            )
+            .await
+            .unwrap();
+        file.flush().await.unwrap();
+        drop(file);
+
+        assert_eq!(std::fs::read(&path).unwrap(), body);
+        let seen = seen.into_inner().unwrap();
+        let len = body.len() as u64;
+        assert_eq!(seen.first(), Some(&(0, Some(len))));
+        assert_eq!(seen.last(), Some(&(len, Some(len))));
+        assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{seen:?}");
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn download_into_rejects_a_non_success_status_and_writes_nothing() {
+        let (port, task) = body_origin(b"unused".to_vec()).await;
+        let mut sink: Vec<u8> = Vec::new();
+        let err = ReqwestDownloader::direct()
+            .download_into(
+                &format!("http://127.0.0.1:{port}/missing"),
+                &mut sink,
+                &|_, _| {},
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DownloadError::Transport { .. }), "{err:?}");
+        assert!(sink.is_empty());
+        task.abort();
     }
 
     #[test]

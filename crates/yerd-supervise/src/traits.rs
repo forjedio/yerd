@@ -8,6 +8,7 @@
 use std::io;
 
 use async_trait::async_trait;
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 use crate::error::{DownloadError, ExitReason};
 use crate::listen::Listen;
@@ -105,5 +106,76 @@ pub trait Downloader: Send + Sync + 'static {
     ) -> Result<Vec<u8>, DownloadError> {
         let _ = progress;
         self.download(url).await
+    }
+
+    /// Stream the body at `url` into `sink`, reporting progress like
+    /// [`Self::download_with_progress`]. The caller flushes the sink afterwards.
+    ///
+    /// The default buffers the whole body through
+    /// [`Self::download_with_progress`] and then writes it; a streaming
+    /// transport (the daemon's real downloader) overrides it so a large install
+    /// archive is never held whole in memory. A failed write is a
+    /// [`DownloadError::Write`].
+    async fn download_into(
+        &self,
+        url: &str,
+        sink: &mut (dyn AsyncWrite + Unpin + Send),
+        progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> Result<(), DownloadError> {
+        let bytes = self.download_with_progress(url, progress).await?;
+        sink.write_all(&bytes)
+            .await
+            .map_err(|e| DownloadError::Write {
+                url: url.to_owned(),
+                reason: e.to_string(),
+            })
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests {
+    use super::*;
+
+    struct BytesOnly(Result<Vec<u8>, String>);
+
+    #[async_trait]
+    impl Downloader for BytesOnly {
+        async fn download(&self, url: &str) -> Result<Vec<u8>, DownloadError> {
+            self.0.clone().map_err(|reason| DownloadError::Transport {
+                url: url.to_owned(),
+                reason,
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn default_download_into_writes_the_body_to_the_sink() {
+        let dl = BytesOnly(Ok(b"archive bytes".to_vec()));
+        let mut sink: Vec<u8> = Vec::new();
+        dl.download_into("https://x/a.tgz", &mut sink, &|_, _| {})
+            .await
+            .unwrap();
+        assert_eq!(sink, b"archive bytes");
+    }
+
+    #[tokio::test]
+    async fn default_download_into_forwards_transport_errors() {
+        let dl = BytesOnly(Err("boom".into()));
+        let mut sink: Vec<u8> = Vec::new();
+        let err = dl
+            .download_into("https://x/a.tgz", &mut sink, &|_, _| {})
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, DownloadError::Transport { url, reason } if url == "https://x/a.tgz" && reason == "boom"),
+            "{err:?}"
+        );
+        assert!(sink.is_empty());
     }
 }

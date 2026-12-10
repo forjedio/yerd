@@ -102,7 +102,8 @@ children are taken down by tokio's `kill_on_drop(true)`.
 fake. `DownloadError` carries a flattened message string rather than wrapping a
 transport type, so a test fake can construct it without pulling in `reqwest`.
 **Checksum verification of the fetched bytes is the caller's job, not the
-downloader's.**
+downloader's.** `download_into` streams a body into an `AsyncWrite` sink; the
+daemon uses it to save install archives to disk without buffering them.
 :::
 
 ## The pure state machine (`supervisor`)

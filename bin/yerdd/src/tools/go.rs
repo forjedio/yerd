@@ -42,7 +42,7 @@ use yerd_platform::PlatformDirs;
 
 #[cfg(unix)]
 use super::{extract_root_dir, tool_dir};
-use super::{note, stage_and_swap, verify_sha256, ProgressTx, Tool, ToolError};
+use super::{note, stage_and_swap, verify_sha256, ProgressTx, TempDownload, Tool, ToolError};
 
 /// go.dev's JSON list of current stable releases with per-file checksums.
 pub(crate) const FEED_URL: &str = "https://go.dev/dl/?mode=json";
@@ -243,11 +243,15 @@ pub async fn install(
         progress,
         tr!(lang, "daemon-tools-downloading", asset = filename.as_str()),
     );
-    let bytes = dl
-        .download(&format!("{DL_BASE}/{filename}"))
-        .await
-        .map_err(|e| ToolError::Download(format!("{filename}: {e}")))?;
-    off_executor(|| verify_and_place(dirs, &version, &filename, &bytes, &want_sha))?;
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &format!("{DL_BASE}/{filename}"),
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| ToolError::Download(format!("{filename}: {e}")))?;
+    off_executor(|| verify_and_place(dirs, &version, &filename, &archive, &want_sha))?;
     tracing::info!(version = %version, "installed Go");
     Ok(())
 }
@@ -274,12 +278,12 @@ fn verify_and_place(
     dirs: &PlatformDirs,
     version: &str,
     filename: &str,
-    bytes: &[u8],
+    archive: &TempDownload,
     want_sha: &str,
 ) -> Result<(), ToolError> {
-    verify_sha256(bytes, want_sha, filename)?;
+    verify_sha256(archive, want_sha, filename)?;
     stage_and_swap(dirs, Tool::Go, version, |staging| {
-        super::unpack_tar_gz(bytes, staging, filename)?;
+        super::unpack_tar_gz(super::open_archive(archive)?, staging, filename)?;
         let bin = staging.join("go").join("bin");
         for name in ["go", "gofmt"] {
             if !bin.join(name).is_file() {

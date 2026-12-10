@@ -12,7 +12,8 @@ use std::process::ExitStatus;
 
 use thiserror::Error;
 
-/// Error returned by [`crate::traits::Downloader::download`].
+/// Error returned by [`crate::traits::Downloader::download`] and its siblings:
+/// either the transfer or the local write of the fetched body failed.
 ///
 /// Carries a flattened message rather than wrapping a transport type so that
 /// test fakes can construct it without pulling in `reqwest`, and so the public
@@ -28,6 +29,15 @@ pub enum DownloadError {
         /// The URL that failed to download.
         url: String,
         /// Flattened underlying error.
+        reason: String,
+    },
+    /// The body arrived but could not be written to the caller's sink (disk
+    /// full, permission denied, a vanished temp dir).
+    #[error("could not save download from {url}: {reason}")]
+    Write {
+        /// The URL whose body could not be saved.
+        url: String,
+        /// Flattened underlying I/O error.
         reason: String,
     },
 }

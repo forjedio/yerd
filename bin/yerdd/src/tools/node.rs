@@ -185,42 +185,48 @@ pub(crate) async fn install_release(
             asset = asset.as_str()
         ),
     );
-    let bytes = match progress {
+    let downloads = crate::download::downloads_dir(dirs);
+    let archive = match progress {
         Some(tx) => {
             let last = AtomicU64::new(u64::MAX);
             let cb = |done: u64, total: Option<u64>| {
                 crate::php_install::emit_byte_progress(tx, &asset, done, total, &last);
             };
-            dl.download_with_progress(&tarball_url, &cb).await
+            crate::download::fetch(dl, &downloads, &tarball_url, &cb).await
         }
-        None => dl.download(&tarball_url).await,
+        None => {
+            crate::download::fetch(dl, &downloads, &tarball_url, &crate::download::no_progress)
+                .await
+        }
     }
     .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
     note(progress, tr!(lang, "daemon-tools-node-verifying"));
-    verify_sha256(&bytes, &want_sha, &asset)?;
+    super::go::off_executor(|| verify_sha256(&archive, &want_sha, &asset))?;
 
     note(progress, tr!(lang, "daemon-tools-node-unpacking"));
-    stage_at(
-        &yerd_platform::node::versions_dir(dirs).join(&exact),
-        &exact,
-        |staging| {
-            super::unpack_tar_gz(&bytes, staging, &asset)?;
-            let bin = super::extract_root_dir(staging)?.join("bin");
-            if ["node", "npm", "npx"]
-                .iter()
-                .any(|name| !bin.join(name).is_file())
-            {
-                return Err(ToolError::Unpack(
-                    "Node archive is missing node/npm/npx".to_owned(),
-                ));
-            }
-            if let Some(codename) = &codename {
-                std::fs::write(staging.join(".lts"), codename)
-                    .map_err(|e| ToolError::Io(e.to_string()))?;
-            }
-            Ok(())
-        },
-    )?;
+    super::go::off_executor(|| {
+        stage_at(
+            &yerd_platform::node::versions_dir(dirs).join(&exact),
+            &exact,
+            |staging| {
+                super::unpack_tar_gz(super::open_archive(&archive)?, staging, &asset)?;
+                let bin = super::extract_root_dir(staging)?.join("bin");
+                if ["node", "npm", "npx"]
+                    .iter()
+                    .any(|name| !bin.join(name).is_file())
+                {
+                    return Err(ToolError::Unpack(
+                        "Node archive is missing node/npm/npx".to_owned(),
+                    ));
+                }
+                if let Some(codename) = &codename {
+                    std::fs::write(staging.join(".lts"), codename)
+                        .map_err(|e| ToolError::Io(e.to_string()))?;
+                }
+                Ok(())
+            },
+        )
+    })?;
     tracing::info!(version = %version, "installed Node.js");
     note(
         progress,
@@ -432,7 +438,8 @@ mod tests {
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         std::io::Write::write_all(&mut gz, &tar.into_inner().unwrap()).unwrap();
 
-        super::super::unpack_tar_gz(&gz.finish().unwrap(), tmp.path(), "node.tar.gz").unwrap();
+        super::super::unpack_tar_gz(gz.finish().unwrap().as_slice(), tmp.path(), "node.tar.gz")
+            .unwrap();
 
         let npm = tmp.path().join("node-v1/bin/npm");
         assert_eq!(
