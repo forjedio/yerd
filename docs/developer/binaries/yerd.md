@@ -221,22 +221,32 @@ invocation) and, on a match, runs WP-CLI under *that site's* pinned PHP version,
 scoped to its served root via `--path=` - so `wp option get siteurl` and friends
 behave the way the site is actually served, with no `--path` flag or `cd`-ing
 into `public/` needed. Outside any registered site, or if the daemon is
-unreachable, slow, or finds no match, it falls back to the default managed PHP
-with no working-directory change, identical to the cover and composer shims. If
+unreachable, slow, or finds no match, it falls back to the default managed PHP,
+identical to the cover and composer shims. Either way PHP runs from the caller's
+current directory, so relative path arguments, WordPress install discovery and
+`wp-cli.yml` lookup resolve from where `wp` was typed. If
 cwd *is* inside a site but that site's pinned PHP version isn't installed, it
 fails loudly rather than silently running under an unrelated version.
 
 WP-CLI re-invokes its own entry point for some subcommands
-(`WP_CLI::launch_self()`, used by `rewrite structure` among others) via a raw
-shell string built from `argv[0]` - on macOS that path always runs through
-`~/Library/Application Support/...`, which always contains a space and would
-silently split the re-invoked shell command. The shim works around this by
-exec'ing WP-CLI's boot script under its bare file name with `cwd` set to the
-script's own directory rather than the site, keeping "which WordPress install"
-and "process cwd" decoupled via `--path=` - see
-[`bin/yerdd/src/create_site/wordpress.rs`](https://github.com/forjedio/yerd/blob/main/bin/yerdd/src/create_site/wordpress.rs)
-for the daemon-side scaffolding path that hits the same bug and works around it
-the same way.
+(`WP_CLI::launch_self()`, used by `rewrite structure` among others, plus
+`runcommand` with `launch` and alias groups) via a raw shell string. Releases
+before 3.0 splice in `argv[0]` unescaped, and on macOS the absolute
+`boot-fs.php` path always runs through `~/Library/Application Support/...`,
+which contains a space and would split the re-invoked command. When the
+installed `class-wp-cli.php` still splices it unescaped and the path needs
+quoting, the shim passes
+`-d auto_prepend_file={data}/wp-cli-shim/escape-argv0.php` (WP-CLI 3.0 and
+later escape the path themselves and get no prepend). That prepend rewrites
+`argv[0]` so every re-invocation's command line carries both the escaped script
+path and the same `-d` flag. The flag has to travel on the command line because
+WP-CLI starts those children with an empty environment; each child runs the
+prepend again, so it holds at any nesting depth. A user's own
+`auto_prepend_file` is overridden for `wp` runs only (WP-CLI's `--require`
+covers that use). The daemon-side WordPress helpers (see
+[`bin/yerdd/src/create_site/wordpress.rs`](https://github.com/forjedio/yerd/blob/main/bin/yerdd/src/create_site/wordpress.rs))
+still use the older approach: the boot script's bare file name with `cwd` set
+to its own directory and `--path=` naming the install.
 
 ## Tool shims and the proxy fill-in (`tool_shim.rs`, `shim.rs`)
 
