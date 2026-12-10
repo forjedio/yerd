@@ -236,6 +236,33 @@ describe("TinkerDialog", () => {
     expect(document.querySelector('[data-testid="tinker-run"]')).not.toBeNull();
   });
 
+  it("releases a stranded job once Cancel finds it gone", async () => {
+    pollJobToEnd.mockRejectedValue(new Error("frame too large"));
+    jobCancel
+      .mockRejectedValueOnce(new Error("daemon busy"))
+      .mockRejectedValueOnce(Object.assign(new Error("no such job"), { code: "not_found" }));
+    mountDialog();
+    await type("sleep(60)");
+    el("tinker-run").click();
+    await settle();
+    expect(document.querySelector('[data-testid="tinker-run"]')).toBeNull();
+
+    el("tinker-cancel").click();
+    await settle();
+    expect(document.querySelector('[data-testid="tinker-run"]')).not.toBeNull();
+  });
+
+  it("doesn't strand a job that was already gone when following it failed", async () => {
+    pollJobToEnd.mockRejectedValue(new Error("frame too large"));
+    jobCancel.mockRejectedValueOnce(Object.assign(new Error("no such job"), { code: "not_found" }));
+    mountDialog();
+    await type("1 + 1");
+    el("tinker-run").click();
+    await settle();
+    expect(el("tinker-status").textContent).toContain("Failed");
+    expect(document.querySelector('[data-testid="tinker-run"]')).not.toBeNull();
+  });
+
   it("remembers a Cancel clicked before the job has started", async () => {
     let started: (id: string) => void = () => undefined;
     runTinker.mockImplementation(() => new Promise((resolve) => (started = resolve)));

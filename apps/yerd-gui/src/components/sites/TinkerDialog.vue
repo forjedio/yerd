@@ -82,6 +82,18 @@ async function stop(): Promise<void> {
   if (id) await jobCancel(id).catch(() => undefined);
 }
 
+/**
+ * Cancel job `id`; true once it no longer holds the dialog. `not_found` counts:
+ * the job already ended and the daemon pruned it. Any other failure leaves the
+ * job possibly running.
+ */
+async function release(id: string): Promise<boolean> {
+  return jobCancel(id).then(
+    () => true,
+    (e: Partial<IpcError> | undefined) => e?.code === "not_found",
+  );
+}
+
 async function scrollToEnd(): Promise<void> {
   await nextTick();
   if (box.value) box.value.scrollTop = box.value.scrollHeight;
@@ -121,7 +133,7 @@ async function run(): Promise<void> {
     error.value = final.state === "failed" ? (final.error ?? "") : "";
   } catch (e) {
     if (gen !== generation) return;
-    const released = jobId ? await jobCancel(jobId).then(() => true, () => false) : true;
+    const released = jobId ? await release(jobId) : true;
     if (gen !== generation) return;
     stranded.value = !released;
     outcome.value = "failed";
@@ -144,8 +156,8 @@ async function cancel(): Promise<void> {
     return;
   }
   const id = jobId;
-  const cancelled = await jobCancel(id).then(() => true, () => false);
-  if (cancelled && stranded.value && jobId === id) {
+  const released = await release(id);
+  if (released && stranded.value && jobId === id) {
     stranded.value = false;
     jobId = null;
   }
