@@ -156,7 +156,7 @@ pub async fn install(
     )
     .await
     .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    verify_and_place(dirs, tag, &asset, &archive, &want_sha)?;
+    super::go::off_executor(|| verify_and_place(dirs, tag, &asset, &archive, &want_sha))?;
     note(
         progress,
         tr!(

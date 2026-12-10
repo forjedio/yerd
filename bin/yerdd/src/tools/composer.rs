@@ -90,13 +90,14 @@ pub async fn install(dirs: &PlatformDirs, dl: &dyn Downloader) -> Result<(), Too
     )
     .await
     .map_err(|e| ToolError::Download(format!("composer.phar: {e}")))?;
-    verify_sha256(&phar, &want_sha, "composer.phar")?;
-
-    stage_and_swap(dirs, Tool::Composer, &version, |staging| {
-        let dest = staging.join("composer.phar");
-        std::fs::copy(phar.path(), &dest)
-            .map(|_| ())
-            .map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))
+    super::go::off_executor(|| {
+        verify_sha256(&phar, &want_sha, "composer.phar")?;
+        stage_and_swap(dirs, Tool::Composer, &version, |staging| {
+            let dest = staging.join("composer.phar");
+            std::fs::copy(phar.path(), &dest)
+                .map(|_| ())
+                .map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))
+        })
     })?;
     tracing::info!(version = %version, "installed Composer");
     Ok(())

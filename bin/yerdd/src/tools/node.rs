@@ -201,30 +201,32 @@ pub(crate) async fn install_release(
     }
     .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
     note(progress, tr!(lang, "daemon-tools-node-verifying"));
-    verify_sha256(&archive, &want_sha, &asset)?;
+    super::go::off_executor(|| verify_sha256(&archive, &want_sha, &asset))?;
 
     note(progress, tr!(lang, "daemon-tools-node-unpacking"));
-    stage_at(
-        &yerd_platform::node::versions_dir(dirs).join(&exact),
-        &exact,
-        |staging| {
-            super::unpack_tar_gz(super::open_archive(&archive)?, staging, &asset)?;
-            let bin = super::extract_root_dir(staging)?.join("bin");
-            if ["node", "npm", "npx"]
-                .iter()
-                .any(|name| !bin.join(name).is_file())
-            {
-                return Err(ToolError::Unpack(
-                    "Node archive is missing node/npm/npx".to_owned(),
-                ));
-            }
-            if let Some(codename) = &codename {
-                std::fs::write(staging.join(".lts"), codename)
-                    .map_err(|e| ToolError::Io(e.to_string()))?;
-            }
-            Ok(())
-        },
-    )?;
+    super::go::off_executor(|| {
+        stage_at(
+            &yerd_platform::node::versions_dir(dirs).join(&exact),
+            &exact,
+            |staging| {
+                super::unpack_tar_gz(super::open_archive(&archive)?, staging, &asset)?;
+                let bin = super::extract_root_dir(staging)?.join("bin");
+                if ["node", "npm", "npx"]
+                    .iter()
+                    .any(|name| !bin.join(name).is_file())
+                {
+                    return Err(ToolError::Unpack(
+                        "Node archive is missing node/npm/npx".to_owned(),
+                    ));
+                }
+                if let Some(codename) = &codename {
+                    std::fs::write(staging.join(".lts"), codename)
+                        .map_err(|e| ToolError::Io(e.to_string()))?;
+                }
+                Ok(())
+            },
+        )
+    })?;
     tracing::info!(version = %version, "installed Node.js");
     note(
         progress,

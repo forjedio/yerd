@@ -235,7 +235,7 @@ pub async fn install(
     )
     .await
     .map_err(|e| CloudflaredInstallError::Download(format!("{asset_name}: {e}")))?;
-    let got = crate::download::sha256_file(download.path())
+    let got = super::go::off_executor(|| crate::download::sha256_file(download.path()))
         .map_err(|e| CloudflaredInstallError::Io(format!("{}: {e}", download.path().display())))?;
 
     verify_integrity(
@@ -248,16 +248,18 @@ pub async fn install(
     if is_tgz {
         note(progress, tr!(lang, "daemon-tools-extracting"));
     }
-    stage_and_swap(dirs, Tool::Cloudflared, &release.tag_name, |staging| {
-        let dest = staging.join(BINARY);
-        if is_tgz {
-            extract_cloudflared_from_tgz(super::open_archive(&download)?, &dest)?;
-        } else {
-            std::fs::copy(download.path(), &dest)
-                .map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))?;
-            set_executable(&dest)?;
-        }
-        Ok(())
+    super::go::off_executor(|| {
+        stage_and_swap(dirs, Tool::Cloudflared, &release.tag_name, |staging| {
+            let dest = staging.join(BINARY);
+            if is_tgz {
+                extract_cloudflared_from_tgz(super::open_archive(&download)?, &dest)?;
+            } else {
+                std::fs::copy(download.path(), &dest)
+                    .map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))?;
+                set_executable(&dest)?;
+            }
+            Ok(())
+        })
     })?;
     note(
         progress,

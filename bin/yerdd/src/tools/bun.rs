@@ -92,11 +92,12 @@ pub async fn install(dirs: &PlatformDirs, dl: &dyn Downloader) -> Result<(), Too
     )
     .await
     .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    verify_sha256(&archive, &want_sha, &asset)?;
-
     let version = display_version(&tag).to_owned();
-    stage_and_swap(dirs, Tool::Bun, &version, |staging| {
-        unpack_zip(open_archive(&archive)?, staging, &asset)
+    super::go::off_executor(|| {
+        verify_sha256(&archive, &want_sha, &asset)?;
+        stage_and_swap(dirs, Tool::Bun, &version, |staging| {
+            unpack_zip(open_archive(&archive)?, staging, &asset)
+        })
     })?;
     tracing::info!(version = %version, "installed Bun");
     Ok(())

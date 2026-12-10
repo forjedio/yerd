@@ -455,7 +455,7 @@ async fn download_and_run(
     note(progress, tr!(lang, "daemon-tools-rustup-verifying"));
     let want = sha_for_asset(&String::from_utf8_lossy(&sums), "./rustup-init")
         .ok_or_else(|| ToolError::Sha256Mismatch("no checksum for rustup-init".to_owned()))?;
-    verify_sha256(&init, &want, INIT_NAME)?;
+    super::go::off_executor(|| verify_sha256(&init, &want, INIT_NAME))?;
     let exe = scratch.join(INIT_NAME);
     init.persist(&exe)
         .map_err(|e| ToolError::Io(format!("{}: {e}", exe.display())))?;

@@ -113,7 +113,7 @@ pub async fn install(dirs: &PlatformDirs, dl: &dyn Downloader) -> Result<(), Too
     )
     .await
     .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    verify_and_place(dirs, plat, &tag, &asset, &archive, &want_sha)?;
+    super::go::off_executor(|| verify_and_place(dirs, plat, &tag, &asset, &archive, &want_sha))?;
     tracing::info!(version = %tag, "installed pnpm");
     Ok(())
 }
