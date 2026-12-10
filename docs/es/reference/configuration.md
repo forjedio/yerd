@@ -382,13 +382,13 @@ supera la validación (`UnknownService`). Consulta [Servicios y bases de datos](
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | cadena         | Versión instalada a la que está fijado este motor. | sin fijar |
 | `port`      | entero (u16)   | Puerto de loopback en el que escucha el motor.     | sin fijar |
-| `enabled`   | booleano       | Si el demonio arranca el servicio al iniciarse (`yerd service set-autostart`). | `true`  |
+| `enabled`   | booleano       | Si el demonio arranca el servicio al iniciarse (`yerd service set-autostart`). | `true` (`false` para `[services."reverb:<site>"]` por sitio) |
 | `overrides` | tabla          | Directivas libres de configuración del motor (ver abajo). | vacío   |
 
 `version` y `port` se omiten del formato cuando no están fijados; `enabled` siempre lleva un valor.
 
 ::: tip Consejo
-`enabled` decide si el demonio inicia automáticamente el servicio al arrancar. `stop` no lo cambia; `yerd service set-autostart <id> off` mantiene un motor apagado. Consulta [Servicios y bases de datos](../guide/services#auto-start-on-boot).
+`enabled` decide si el demonio inicia automáticamente el servicio al arrancar. `stop` no lo cambia; `yerd service set-autostart <id> off` mantiene un motor apagado al arrancar, pero no lo detiene si está en marcha. Consulta [Servicios y bases de datos](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

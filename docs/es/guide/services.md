@@ -395,9 +395,10 @@ El demonio arranca automáticamente **todos los servicios con el inicio automát
 segundo plano, para que el arranque en frío lento de una base de datos nunca retrase el proxy ni el DNS). El
 inicio automático de un motor está activado por defecto en cuanto Yerd guarda ajustes para él
 (al añadirlo o instalarlo, al arrancarlo por primera vez o al cambiar su puerto o sus sobrescrituras), salvo que lo añadieras con
-`yerd service add --autostart off`; los servidores de aplicación por sitio
-vienen desactivados. `stop` no cambia este ajuste, así que un motor detenido vuelve en el siguiente
-arranque del demonio. Para mantener uno apagado, ejecuta `yerd service set-autostart <id> off`.
+`yerd service add --autostart off`. Los servidores de aplicación por sitio vienen desactivados al añadirlos,
+pero un primer arranque (o cualquier otro ajuste guardado) en uno sin entrada guardada lo activa. `stop`
+no cambia este ajuste: un servicio detenido solo vuelve en el siguiente arranque del demonio si tiene el
+inicio automático activado. Para mantener uno apagado, ejecuta `yerd service set-autostart <id> off`.
 
 ::: tip MySQL y MariaDB comparten el puerto 3306
 Solo uno puede escuchar en `3306` a la vez. Si ambos están instalados, gana el que se enlace

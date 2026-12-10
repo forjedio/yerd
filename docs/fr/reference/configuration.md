@@ -382,13 +382,13 @@ la validation (`UnknownService`). Voir [Services et bases de données](../guide/
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | chaîne         | Version installée à laquelle ce moteur est fixé.   | non défini |
 | `port`      | entier (u16)   | Port loopback sur lequel écoute le moteur.         | non défini |
-| `enabled`   | booléen        | Si le démon démarre le service au lancement (`yerd service set-autostart`). | `true`  |
+| `enabled`   | booléen        | Si le démon démarre le service au lancement (`yerd service set-autostart`). | `true` (`false` pour `[services."reverb:<site>"]` par site) |
 | `overrides` | table          | Directives de configuration libres du moteur (voir ci-dessous). | vide |
 
 `version` et `port` sont omis du format filaire quand ils ne sont pas définis ; `enabled` porte toujours une valeur.
 
 ::: tip Astuce
-`enabled` détermine si le démon démarre automatiquement le service au lancement. `stop` ne le modifie pas ; `yerd service set-autostart <id> off` garde un moteur arrêté. Voir [Services et bases de données](../guide/services#auto-start-on-boot).
+`enabled` détermine si le démon démarre automatiquement le service au lancement. `stop` ne le modifie pas ; `yerd service set-autostart <id> off` garde un moteur arrêté au lancement, sans l'arrêter s'il tourne. Voir [Services et bases de données](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

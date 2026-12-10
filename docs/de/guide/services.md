@@ -429,9 +429,12 @@ einer Datenbank nie Proxy oder DNS verzögert). Der Autostart einer Engine ist
 standardmäßig an, sobald Yerd Einstellungen für sie speichert (beim Hinzufügen
 oder Installieren, beim ersten Start oder bei einer Port- oder
 Überschreibungsänderung), außer du hast sie
-mit `yerd service add --autostart off` hinzugefügt; Anwendungsserver pro Site sind standardmäßig aus. `stop` ändert die
-Einstellung nicht, daher kommt eine gestoppte Engine beim nächsten Daemon-Start
-wieder. Damit eine aus bleibt, führe `yerd service set-autostart <id> off` aus.
+mit `yerd service add --autostart off` hinzugefügt. Anwendungsserver pro Site
+sind beim Hinzufügen standardmäßig aus, aber ein erster Start (oder eine andere
+gespeicherte Einstellung) bei einem ohne gespeicherten Eintrag schaltet ihn an.
+`stop` ändert die Einstellung nicht: Ein gestoppter Dienst kommt beim nächsten
+Daemon-Start nur wieder, wenn sein Autostart an ist. Damit einer aus bleibt,
+führe `yerd service set-autostart <id> off` aus.
 
 ::: tip MySQL und MariaDB teilen sich Port 3306
 Nur eine kann gleichzeitig auf `3306` lauschen. Sind beide installiert, gewinnt

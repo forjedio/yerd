@@ -439,10 +439,12 @@ Le démon démarre automatiquement **chaque service dont le démarrage automatiq
 démarrage automatique d'un moteur est activé par défaut dès que Yerd enregistre
 des réglages pour lui (ajout ou installation, premier démarrage, ou changement
 de port ou de surcharges), sauf si vous l'avez ajouté avec
-`yerd service add --autostart off` ; les serveurs d'application par site sont désactivés par
-défaut. `stop` ne modifie pas ce réglage, donc un moteur arrêté revient au
-prochain démarrage du démon. Pour en garder un arrêté, lancez
-`yerd service set-autostart <id> off`.
+`yerd service add --autostart off`. Les serveurs d'application par site sont
+désactivés par défaut à l'ajout, mais un premier démarrage (ou tout autre
+réglage enregistré) sur l'un d'eux sans entrée enregistrée l'active. `stop` ne
+modifie pas ce réglage : un service arrêté ne revient au prochain démarrage du
+démon que si son démarrage automatique est activé. Pour en garder un arrêté,
+lancez `yerd service set-autostart <id> off`.
 
 ::: tip MySQL et MariaDB partagent le port 3306
 Un seul peut écouter sur `3306` à la fois. Si les deux sont installés, le

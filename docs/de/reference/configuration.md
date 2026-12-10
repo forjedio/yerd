@@ -384,13 +384,13 @@ die Prüfung nicht (`UnknownService`). Siehe [Dienste und Datenbanken](../guide/
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | String         | Installierte Version, auf die diese Engine festgelegt ist. | nicht gesetzt |
 | `port`      | Integer (u16)  | Loopback-Port, auf dem die Engine lauscht.         | nicht gesetzt |
-| `enabled`   | Boolean        | Ob der Daemon den Dienst beim Booten startet (`yerd service set-autostart`). | `true`  |
+| `enabled`   | Boolean        | Ob der Daemon den Dienst beim Booten startet (`yerd service set-autostart`). | `true` (`false` für `[services."reverb:<site>"]` pro Site) |
 | `overrides` | Tabelle        | Freie Konfigurationsdirektiven der Engine (siehe unten). | leer    |
 
 `version` und `port` fehlen im Wire-Format, wenn sie nicht gesetzt sind; `enabled` hat immer einen Wert.
 
 ::: tip Tipp
-`enabled` legt fest, ob der Daemon den Dienst beim Booten automatisch startet. `stop` ändert es nicht; mit `yerd service set-autostart <id> off` bleibt eine Engine aus. Siehe [Dienste und Datenbanken](../guide/services#auto-start-on-boot).
+`enabled` legt fest, ob der Daemon den Dienst beim Booten automatisch startet. `stop` ändert es nicht; mit `yerd service set-autostart <id> off` bleibt eine Engine beim Booten aus, wird aber nicht gestoppt, wenn sie läuft. Siehe [Dienste und Datenbanken](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

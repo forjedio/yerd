@@ -380,13 +380,13 @@ validation (`UnknownService`). See [Services & Databases](../guide/services).
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | string         | Installed version this engine is pinned to.        | unset   |
 | `port`      | integer (u16)  | Loopback port the engine listens on.               | unset   |
-| `enabled`   | boolean        | Whether the daemon starts the service on boot (`yerd service set-autostart`). | `true`  |
+| `enabled`   | boolean        | Whether the daemon starts the service on boot (`yerd service set-autostart`). | `true` (`false` for per-site `[services."reverb:<site>"]`) |
 | `overrides` | table          | Free-form engine config directives (see below).    | empty   |
 
 `version` and `port` are omitted from the wire when unset; `enabled` always carries a value.
 
 ::: tip
-`enabled` decides whether the daemon auto-starts the service on boot. `stop` leaves it unchanged; `yerd service set-autostart <id> off` keeps an engine off. See [Services & Databases](../guide/services#auto-start-on-boot).
+`enabled` decides whether the daemon auto-starts the service on boot. `stop` leaves it unchanged; `yerd service set-autostart <id> off` keeps an engine off at boot but does not stop it if it is running. See [Services & Databases](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

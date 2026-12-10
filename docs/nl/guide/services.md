@@ -395,9 +395,11 @@ De daemon start **elke service waarvan automatisch starten (`enabled`) aan staat
 achtergrond, zodat een trage koude start van een database de proxy of DNS nooit vertraagt). Automatisch
 starten staat voor een engine standaard aan zodra Yerd instellingen voor hem opslaat
 (bij toevoegen of installeren, de eerste start, of een wijziging van poort of overrides), tenzij je hem hebt toegevoegd met
-`yerd service add --autostart off`; app-servers per site staan standaard uit.
-`stop` laat de instelling ongewijzigd, dus een gestopte engine komt terug bij de volgende start van de
-daemon. Wil je er een uit houden, voer dan `yerd service set-autostart <id> off` uit.
+`yerd service add --autostart off`. App-servers per site staan standaard uit als je ze toevoegt, maar
+een eerste start (of een andere opgeslagen instelling) bij een zonder opgeslagen item zet het aan.
+`stop` laat de instelling ongewijzigd: een gestopte service komt alleen terug bij de volgende start van
+de daemon als automatisch starten aan staat. Wil je er een uit houden, voer dan
+`yerd service set-autostart <id> off` uit.
 
 ::: tip MySQL en MariaDB delen poort 3306
 Er kan er maar één tegelijk op `3306` luisteren. Als beide geïnstalleerd zijn, wint degene die

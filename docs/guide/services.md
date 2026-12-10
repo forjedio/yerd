@@ -392,9 +392,11 @@ The daemon auto-starts **every service whose auto-start (`enabled`) is on** when
 it starts (in the background, so a slow database cold-boot never delays the proxy
 or DNS). An engine's auto-start is on by default as soon as Yerd saves settings for it
 (adding or installing it, a first start, or a port or override change), unless
-you added it with `yerd service add --autostart off`; per-site app servers default to off. `stop` leaves the setting unchanged, so a stopped engine
-returns on the next daemon start. To keep one off, run
-`yerd service set-autostart <id> off`.
+you added it with `yerd service add --autostart off`. Per-site app servers
+default to off when added, but a first start (or any other saved setting) on one
+with no saved entry turns it on. `stop` leaves the setting unchanged: a stopped
+service returns on the next daemon start only if its auto-start is on. To keep
+one off, run `yerd service set-autostart <id> off`.
 
 ::: tip MySQL and MariaDB share port 3306
 Only one can listen on `3306` at a time. If both are installed, whichever binds

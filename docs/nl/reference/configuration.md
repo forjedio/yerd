@@ -341,13 +341,13 @@ Geïnstalleerde services, één tabel per engine, op zijn `id` (`mysql`, `mariad
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | string         | Geïnstalleerde versie waaraan deze engine vastzit. | niet gezet |
 | `port`      | integer (u16)  | Loopback-poort waarop de engine luistert.          | niet gezet |
-| `enabled`   | boolean        | Of de daemon de service bij het opstarten start (`yerd service set-autostart`). | `true`  |
+| `enabled`   | boolean        | Of de daemon de service bij het opstarten start (`yerd service set-autostart`). | `true` (`false` voor `[services."reverb:<site>"]` per site) |
 | `overrides` | table          | Vrije configuratiedirectives van de engine (zie hieronder). | leeg    |
 
 `version` en `port` ontbreken op de wire als ze niet gezet zijn; `enabled` heeft altijd een waarde.
 
 ::: tip Tip
-`enabled` bepaalt of de daemon de service bij het opstarten automatisch start. `stop` laat het ongewijzigd; `yerd service set-autostart <id> off` houdt een engine uit. Zie [Services en databases](../guide/services#auto-start-on-boot).
+`enabled` bepaalt of de daemon de service bij het opstarten automatisch start. `stop` laat het ongewijzigd; `yerd service set-autostart <id> off` houdt een engine uit bij het opstarten, maar stopt hem niet als hij draait. Zie [Services en databases](../guide/services#auto-start-on-boot).
 :::
 
 ```toml
