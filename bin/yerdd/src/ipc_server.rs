@@ -2710,8 +2710,11 @@ async fn forget_xdebug(state: &DaemonState, version: yerd_core::PhpVersion) -> R
     saved
 }
 
-/// `use <ver>` (global) - require the version installed, set the live default +
-/// site fallback (`config.php.default`), persist, and repoint the `php` shim.
+/// `use <ver>` (global) - require the version installed, place the `php` shim,
+/// then set the live default + site fallback (`config.php.default`) through
+/// [`handle_mutation`], so unpinned parked sites are re-resolved and the live
+/// router is swapped straight away. The shim is placed before the config lock is
+/// taken because `handle_mutation` takes that lock itself.
 async fn set_default_php(version: yerd_core::PhpVersion, state: &DaemonState) -> Response {
     if version.is_legacy() {
         return Response::Error {
@@ -2733,32 +2736,22 @@ async fn set_default_php(version: yerd_core::PhpVersion, state: &DaemonState) ->
             ),
         };
     }
-    {
-        let mut cfg_guard = state.config.lock().await;
-        let mut new = cfg_guard.clone();
-        new.php.default = version;
-        if let Some(yerd_bin) = yerd_sibling() {
-            if let Err(e) = crate::php_install::set_default_shim(&state.dirs, &yerd_bin) {
-                return internal(tr!(
-                    state.lang(),
-                    "daemon-ipc-php-shim-failed",
-                    error = e.to_string()
-                ));
-            }
-        } else {
-            tracing::warn!("cannot locate the `yerd` binary; skipping php shim update");
-        }
-        if let Err(e) = new.save(&state.config_path) {
+    if let Some(yerd_bin) = yerd_sibling() {
+        if let Err(e) = crate::php_install::set_default_shim(&state.dirs, &yerd_bin) {
             return internal(tr!(
                 state.lang(),
-                "daemon-ipc-config-save-failed",
+                "daemon-ipc-php-shim-failed",
                 error = e.to_string()
             ));
         }
-        *cfg_guard = new;
+    } else {
+        tracing::warn!("cannot locate the `yerd` binary; skipping php shim update");
+    }
+    let resp = handle_mutation(Request::SetDefaultPhp { version }, state).await;
+    if !matches!(resp, Response::Ok) {
+        return resp;
     }
     reconcile_shims_for(state).await;
-    tracing::info!(version = %version, "set default PHP");
     Response::Ok
 }
 
@@ -7443,6 +7436,76 @@ Subject: Captured\r\n\r\nhi\r\n";
                 assert_eq!(app.site.php(), PhpVersion::new(8, 4));
             }
             other => panic!("expected Sites, got {other:?}"),
+        }
+    }
+
+    /// Regression for #350: `SetDefaultPhp` re-resolves sites registered before
+    /// the switch, in `ListSites` and in the live router the proxy serves from,
+    /// while pinned parked and linked sites keep their version.
+    #[tokio::test]
+    async fn set_default_php_re_resolves_existing_unpinned_sites() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let v84 = PhpVersion::new(8, 4);
+        let v85 = PhpVersion::new(8, 5);
+        fake_install(&state.dirs, v84);
+        fake_install(&state.dirs, v85);
+        assert!(matches!(
+            dispatch(Request::SetDefaultPhp { version: v84 }, &state).await,
+            Response::Ok
+        ));
+
+        let sites_root = tmp.path().join("sites");
+        std::fs::create_dir_all(sites_root.join("alpha")).unwrap();
+        std::fs::create_dir_all(sites_root.join("beta")).unwrap();
+        assert!(matches!(
+            dispatch(Request::Park { path: sites_root }, &state).await,
+            Response::Ok
+        ));
+        assert!(matches!(
+            dispatch(
+                Request::SetPhp {
+                    name: "beta".into(),
+                    version: v84,
+                },
+                &state
+            )
+            .await,
+            Response::Ok
+        ));
+        let app_dir = tmp.path().join("app");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "app".into(),
+                    path: app_dir,
+                },
+                &state
+            )
+            .await,
+            Response::Ok
+        ));
+
+        let resp = dispatch(Request::SetDefaultPhp { version: v85 }, &state).await;
+        assert!(matches!(resp, Response::Ok), "got {resp:?}");
+
+        let Response::Sites { sites } = dispatch(Request::ListSites, &state).await else {
+            panic!("expected Sites");
+        };
+        let unpinned_parked = ("alpha", v85);
+        let pinned_parked = ("beta", v84);
+        let linked = ("app", v84);
+        for (name, expected) in [unpinned_parked, pinned_parked, linked] {
+            let listed = sites.iter().find(|s| s.site.name() == name).unwrap();
+            assert_eq!(listed.site.php(), expected, "ListSites {name}");
+            let served = state
+                .router
+                .read()
+                .await
+                .get(name)
+                .map(yerd_core::Site::php);
+            assert_eq!(served, Some(expected), "router {name}");
         }
     }
 
