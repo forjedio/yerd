@@ -251,6 +251,17 @@ pub trait HealthProbe: Send + Sync + 'static {
 #[async_trait]
 pub trait Downloader: Send + Sync + 'static {
     async fn download(&self, url: &str) -> Result<Vec<u8>, DownloadError>;
+    async fn download_with_progress(
+        &self,
+        url: &str,
+        progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> Result<Vec<u8>, DownloadError>; // default: ignores progress
+    async fn download_into(
+        &self,
+        url: &str,
+        sink: &mut (dyn AsyncWrite + Unpin + Send),
+        progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> Result<(), DownloadError>; // default: buffers, then writes
 }
 ```
 
@@ -264,7 +275,7 @@ pub trait Downloader: Send + Sync + 'static {
 
 ### The `Downloader` seam and offline tests
 
-`yerd-php` is dependency-light on purpose. The `Downloader` trait is transport-agnostic - only `async-trait`, no `reqwest`. The real `reqwest`-backed implementation lives in the daemon (`bin/yerdd`), and tests inject a fake. `DownloadError` carries a *flattened* message string rather than wrapping a transport type, so a test fake can construct it without pulling in `reqwest`. **SHA-256 verification of the fetched bytes is the caller's job, not the downloader's.**
+`yerd-php` is dependency-light on purpose. The `Downloader` trait is transport-agnostic - only `async-trait`, no `reqwest`. The real `reqwest`-backed implementation lives in the daemon (`bin/yerdd`), and tests inject a fake. `DownloadError` carries a *flattened* message string rather than wrapping a transport type, so a test fake can construct it without pulling in `reqwest`. **SHA-256 verification of the fetched bytes is the caller's job, not the downloader's.** Install archives go through `download_into`: the daemon streams them to a temp file under `{data}/.downloads` and hashes and unpacks that file, so an archive is never held whole in memory. Small JSON and checksum fetches keep using `download`.
 
 ### Production impls (`real.rs`)
 

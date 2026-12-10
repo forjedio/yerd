@@ -39,7 +39,7 @@ use yerd_ipc::ToolStatus;
 use yerd_php::Downloader;
 use yerd_platform::PlatformDirs;
 
-use crate::ext_install::sha256_hex;
+use crate::download::TempDownload;
 
 /// The dev tools yerd can install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -670,9 +670,15 @@ pub(crate) fn sha_for_asset(sums_text: &str, exact_filename: &str) -> Option<Str
     None
 }
 
-/// Verify `bytes` against `want_sha` (hex). `label` names the asset for errors.
-pub(crate) fn verify_sha256(bytes: &[u8], want_sha: &str, label: &str) -> Result<(), ToolError> {
-    let got = sha256_hex(bytes);
+/// Verify a downloaded file against `want_sha` (hex), hashing it from disk.
+/// `label` names the asset for errors.
+pub(crate) fn verify_sha256(
+    download: &TempDownload,
+    want_sha: &str,
+    label: &str,
+) -> Result<(), ToolError> {
+    let got = crate::download::sha256_file(download.path())
+        .map_err(|e| ToolError::Io(format!("{}: {e}", download.path().display())))?;
     if got.eq_ignore_ascii_case(want_sha) {
         Ok(())
     } else {
@@ -680,6 +686,13 @@ pub(crate) fn verify_sha256(bytes: &[u8], want_sha: &str, label: &str) -> Result
             "{label}: got {got}, want {want_sha}"
         )))
     }
+}
+
+/// Open a downloaded archive for reading, as a [`ToolError::Io`] on failure.
+pub(crate) fn open_archive(download: &TempDownload) -> Result<std::fs::File, ToolError> {
+    download
+        .open()
+        .map_err(|e| ToolError::Io(format!("{}: {e}", download.path().display())))
 }
 
 /// A `v<semver>` tag made of ASCII alphanumerics, `.` and `-` only. The tag is
@@ -700,22 +713,27 @@ pub(crate) fn valid_tag(tag: &str) -> bool {
 /// guarantees of [`crate::service_install::extract_tar_gz`]: in-tree symlinks
 /// (Node's `npm`/`npx`) and hard links (pnpm) are kept, anything that would
 /// reach outside `dest` is refused. `label` names the archive in errors.
-pub(crate) fn unpack_tar_gz(gz_bytes: &[u8], dest: &Path, label: &str) -> Result<(), ToolError> {
-    crate::service_install::extract_tar_gz(gz_bytes, dest, label, &|p| Some(p.to_path_buf()))
+pub(crate) fn unpack_tar_gz(
+    gz: impl std::io::Read,
+    dest: &Path,
+    label: &str,
+) -> Result<(), ToolError> {
+    crate::service_install::extract_tar_gz(gz, dest, label, &|p| Some(p.to_path_buf()))
         .map_err(|e| ToolError::Unpack(e.to_string()))
 }
 
-/// The bytes of the regular file named exactly `member` at the root of a
-/// `.tar.gz` (no directory component, no `./` prefix). Symlinks, directories,
-/// and same-named files in subdirectories are skipped, so the result is always
-/// the archive's own top-level executable. `label` names the archive for errors.
-pub(crate) fn extract_file_from_tgz(
-    gz: &[u8],
+/// Stream the regular file named exactly `member` at the root of a tar (no
+/// directory component, no `./` prefix) into `out`, then mark it `rwxr-xr-x`.
+/// Symlinks, directories, and same-named files in subdirectories are skipped,
+/// so the result is always the archive's own top-level executable. `label`
+/// names the archive for errors.
+pub(crate) fn extract_tar_member(
+    tar: impl std::io::Read,
     member: &str,
     label: &str,
-) -> Result<Vec<u8>, ToolError> {
-    use std::io::Read as _;
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(gz));
+    out: &Path,
+) -> Result<(), ToolError> {
+    let mut archive = tar::Archive::new(tar);
     let entries = archive
         .entries()
         .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
@@ -727,11 +745,11 @@ pub(crate) fn extract_file_from_tgz(
             .as_os_str()
             == member;
         if is_member && entry.header().entry_type().is_file() {
-            let mut buf = Vec::new();
-            entry
-                .read_to_end(&mut buf)
+            let mut file = std::fs::File::create(out)
+                .map_err(|e| ToolError::Io(format!("{}: {e}", out.display())))?;
+            std::io::copy(&mut entry, &mut file)
                 .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
-            return Ok(buf);
+            return set_mode_755(out);
         }
     }
     Err(ToolError::Unpack(format!(
@@ -739,22 +757,35 @@ pub(crate) fn extract_file_from_tgz(
     )))
 }
 
+/// [`extract_tar_member`] over a `.tar.gz` reader.
+pub(crate) fn extract_file_from_tgz(
+    gz: impl std::io::Read,
+    member: &str,
+    label: &str,
+    out: &Path,
+) -> Result<(), ToolError> {
+    extract_tar_member(flate2::read::GzDecoder::new(gz), member, label, out)
+}
+
 /// Write `bytes` as the executable `staging/name` (`rwxr-xr-x` on Unix).
+#[cfg(test)]
 pub(crate) fn write_executable(staging: &Path, name: &str, bytes: &[u8]) -> Result<(), ToolError> {
     let dest = staging.join(name);
     std::fs::write(&dest, bytes).map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))?;
     set_mode_755(&dest)
 }
 
+/// Mark `path` `rwxr-xr-x` (a no-op off Unix).
 #[cfg(unix)]
-fn set_mode_755(path: &Path) -> Result<(), ToolError> {
+pub(crate) fn set_mode_755(path: &Path) -> Result<(), ToolError> {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
         .map_err(|e| ToolError::Io(format!("chmod {}: {e}", path.display())))
 }
 
+/// Mark `path` `rwxr-xr-x` (a no-op off Unix).
 #[cfg(not(unix))]
-fn set_mode_755(_path: &Path) -> Result<(), ToolError> {
+pub(crate) fn set_mode_755(_path: &Path) -> Result<(), ToolError> {
     Ok(())
 }
 
@@ -1156,10 +1187,15 @@ mod tests {
             ("not gzip", b"definitely not gzip".to_vec(), None),
         ];
         for (name, gz, want) in cases {
-            let got = extract_file_from_tgz(&gz, "ngrok", "test.tar.gz");
-            match want {
-                Some(bytes) => assert_eq!(got.unwrap(), bytes, "{name}"),
-                None => assert!(matches!(got, Err(ToolError::Unpack(_))), "{name}: {got:?}"),
+            let tmp = tempfile::tempdir().unwrap();
+            let out = tmp.path().join("ngrok");
+            let got = extract_file_from_tgz(gz.as_slice(), "ngrok", "test.tar.gz", &out);
+            if let Some(bytes) = want {
+                got.unwrap();
+                assert_eq!(std::fs::read(&out).unwrap(), bytes, "{name}");
+            } else {
+                assert!(matches!(got, Err(ToolError::Unpack(_))), "{name}: {got:?}");
+                assert!(!out.exists(), "{name}");
             }
         }
     }

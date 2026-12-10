@@ -210,6 +210,7 @@ pub async fn bring_up_with_dirs(
     let seeded = seed_language(&mut config, os_locale.as_deref(), existing_install);
     let early_save_failed = config_was_absent && !save_at_startup(&config, &config_path);
     crate::db_admin::sweep_part_files(&dirs.data);
+    crate::download::sweep_part_files(&dirs);
 
     let bundled = discover_bundled(&dirs).map_err(DaemonError::from)?;
     let binaries: BTreeMap<PhpVersion, PathBuf> = bundled.into_iter().collect();

@@ -26,8 +26,7 @@ use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
 use super::{
-    drain, external, note, sha_for_asset, verify_sha256, write_executable, ProgressTx, Tool,
-    ToolError,
+    drain, external, note, set_mode_755, sha_for_asset, verify_sha256, ProgressTx, Tool, ToolError,
 };
 
 /// Where the official `rustup-init` builds are published, one dir per target.
@@ -449,16 +448,18 @@ async fn download_and_run(
         .download(&format!("{url}.sha256"))
         .await
         .map_err(|e| ToolError::Download(format!("{INIT_NAME}.sha256: {e}")))?;
-    let bytes = dl
-        .download(&url)
+    let init = crate::download::fetch(dl, scratch, &url, &crate::download::no_progress)
         .await
         .map_err(|e| ToolError::Download(format!("{INIT_NAME}: {e}")))?;
 
     note(progress, tr!(lang, "daemon-tools-rustup-verifying"));
     let want = sha_for_asset(&String::from_utf8_lossy(&sums), "./rustup-init")
         .ok_or_else(|| ToolError::Sha256Mismatch("no checksum for rustup-init".to_owned()))?;
-    verify_sha256(&bytes, &want, INIT_NAME)?;
-    write_executable(scratch, INIT_NAME, &bytes)?;
+    verify_sha256(&init, &want, INIT_NAME)?;
+    let exe = scratch.join(INIT_NAME);
+    init.persist(&exe)
+        .map_err(|e| ToolError::Io(format!("{}: {e}", exe.display())))?;
+    set_mode_755(&exe)?;
 
     note(progress, tr!(lang, "daemon-tools-rustup-running-init"));
     let mut cmd = tokio::process::Command::new(scratch.join(INIT_NAME));

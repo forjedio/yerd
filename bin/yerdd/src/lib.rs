@@ -19,6 +19,7 @@ pub mod codeigniter_url_sync;
 pub mod create_site;
 pub mod db_admin;
 pub mod detect_cache;
+pub mod download;
 pub mod dump_server;
 pub mod error;
 pub mod ext_install;

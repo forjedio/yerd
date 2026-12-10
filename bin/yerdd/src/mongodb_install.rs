@@ -8,7 +8,6 @@
 //! download goes through the caller's [`Downloader`], which the daemon builds
 //! with `crate::network::downloader`, so the outbound proxy applies.
 
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use yerd_php::is_safe_member;
@@ -19,6 +18,7 @@ use yerd_services::mongodb::{
 use yerd_services::{current_os_arch, Os, ServiceError, ServiceVersion};
 use yerd_supervise::Downloader;
 
+use crate::download::TempDownload;
 use crate::service_install::{
     extract_msg, extract_tar_gz, fs_ctx, place_install, require_file, write_version_marker,
 };
@@ -94,40 +94,52 @@ pub(crate) async fn install(
     let shell_feed = dl.download(MONGOSH_FEED_URL).await?;
     let shells = mongodb::shell_candidates(&shell_feed, host)?;
 
-    let server_bytes = fetch_verified(dl, &server).await?;
-    let (shell, shell_bytes) = fetch_first_verified(dl, &shells).await?;
+    let downloads = crate::download::downloads_dir(dirs);
+    let server_archive = fetch_verified(dl, &downloads, &server).await?;
+    let (shell, shell_archive) = fetch_first_verified(dl, &downloads, &shells).await?;
 
     let guard = crate::service_install::install_lock().await;
     place_install(&guard, SERVICE_ID, version, dirs, |staging| {
-        unpack(&server_bytes, &server, staging, mongodb::keep_server_member)?;
-        unpack(&shell_bytes, shell, staging, mongodb::keep_shell_member)?;
+        unpack(
+            &server_archive,
+            &server,
+            staging,
+            mongodb::keep_server_member,
+        )?;
+        unpack(&shell_archive, shell, staging, mongodb::keep_shell_member)?;
         require_file(staging, "bin/mongod", &server.url)?;
         require_file(staging, "bin/mongosh", &shell.url)?;
         write_version_marker(staging)
     })
 }
 
+/// Stream `download` into a temp file under `dir` and check it against its
+/// published digest; a mismatch drops (and so removes) the file.
 async fn fetch_verified(
     dl: &dyn Downloader,
+    dir: &Path,
     download: &MongoDownload,
-) -> Result<Vec<u8>, ServiceError> {
-    let bytes = dl.download(&download.url).await?;
-    mongodb::verify_sha256(&bytes, &download.sha256, &download.url)?;
-    Ok(bytes)
+) -> Result<TempDownload, ServiceError> {
+    let archive =
+        crate::download::fetch(dl, dir, &download.url, &crate::download::no_progress).await?;
+    let got = fs_ctx(crate::download::sha256_file(archive.path()), archive.path())?;
+    mongodb::verify_sha256_hex(&got, &download.sha256, &download.url)?;
+    Ok(archive)
 }
 
 /// Download the first of `candidates` (newest first, at most
-/// [`SHELL_ATTEMPTS`]) whose bytes match its published digest. A digest
+/// [`SHELL_ATTEMPTS`]) whose archive matches its published digest. A digest
 /// mismatch or a failed download moves on to the next candidate; when every
 /// attempt fails, the last error is returned.
 async fn fetch_first_verified<'a>(
     dl: &dyn Downloader,
+    dir: &Path,
     candidates: &'a [MongoDownload],
-) -> Result<(&'a MongoDownload, Vec<u8>), ServiceError> {
+) -> Result<(&'a MongoDownload, TempDownload), ServiceError> {
     let mut last = None;
     for candidate in candidates.iter().take(SHELL_ATTEMPTS) {
-        match fetch_verified(dl, candidate).await {
-            Ok(bytes) => return Ok((candidate, bytes)),
+        match fetch_verified(dl, dir, candidate).await {
+            Ok(archive) => return Ok((candidate, archive)),
             Err(e) => {
                 tracing::warn!(url = %candidate.url, error = %e, "mongosh download failed, trying an older release");
                 last = Some(e);
@@ -143,10 +155,10 @@ async fn fetch_first_verified<'a>(
     }
 }
 
-/// Unpack `bytes` into `staging` with the archive's top-level dir stripped,
+/// Unpack `archive` into `staging` with the archive's top-level dir stripped,
 /// keeping only the members `keep` accepts.
 fn unpack(
-    bytes: &[u8],
+    archive: &TempDownload,
     download: &MongoDownload,
     staging: &Path,
     keep: fn(&str) -> bool,
@@ -157,9 +169,10 @@ fn unpack(
             .filter(|rel| keep(rel))
             .map(PathBuf::from)
     };
+    let file = fs_ctx(archive.open(), archive.path())?;
     match download.kind {
-        ArchiveKind::TarGz => extract_tar_gz(bytes, staging, &download.url, &map),
-        ArchiveKind::Zip => extract_zip(bytes, staging, &download.url, &map),
+        ArchiveKind::TarGz => extract_tar_gz(file, staging, &download.url, &map),
+        ArchiveKind::Zip => extract_zip(file, staging, &download.url, &map),
     }
 }
 
@@ -168,13 +181,12 @@ fn unpack(
 /// Unix mode bits are kept; an entry without them gets `0o755` under `bin/`
 /// and `0o644` elsewhere.
 fn extract_zip(
-    zip_bytes: &[u8],
+    zip: impl std::io::Read + std::io::Seek,
     dest: &Path,
     what: &str,
     map: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Result<(), ServiceError> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes))
-        .map_err(|e| extract_msg(what, e.to_string()))?;
+    let mut archive = zip::ZipArchive::new(zip).map_err(|e| extract_msg(what, e.to_string()))?;
     for i in 0..archive.len() {
         let mut entry = archive
             .by_index(i)
@@ -231,7 +243,7 @@ fn extract_zip(
 )]
 mod tests {
     use std::collections::HashMap;
-    use std::io::Write;
+    use std::io::{Cursor, Write};
 
     use yerd_services::release::Arch;
     use yerd_services::s3::sigv4::sha256_hex;
@@ -556,6 +568,8 @@ mod tests {
                 b"mongosh",
                 "{label}"
             );
+            let downloads = crate::download::downloads_dir(&dirs);
+            assert_eq!(std::fs::read_dir(&downloads).unwrap().count(), 0, "{label}");
         }
     }
 
@@ -622,7 +636,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let bytes = zip_of(&[("root/bin/../../../escape", b"x", 0o644)]);
 
-        let err = extract_zip(&bytes, tmp.path(), "evil.zip", &|n| Some(n.to_owned()));
+        let err = extract_zip(Cursor::new(bytes), tmp.path(), "evil.zip", &|n| {
+            Some(n.to_owned())
+        });
 
         assert!(matches!(err, Err(ServiceError::Extract { .. })), "{err:?}");
     }

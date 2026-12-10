@@ -30,8 +30,8 @@ use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
 use super::{
-    note, sha_for_asset, stage_and_swap, tool_dir, valid_tag, verify_sha256, write_executable,
-    ProgressTx, Tool, ToolError,
+    note, open_archive, sha_for_asset, stage_and_swap, tool_dir, valid_tag, verify_sha256,
+    ProgressTx, TempDownload, Tool, ToolError,
 };
 use crate::state::DaemonState;
 
@@ -181,10 +181,14 @@ pub async fn install(
         progress,
         tr!(lang, "daemon-tools-downloading", asset = asset),
     );
-    let bytes = dl
-        .download(&format!("{RELEASE_BASE}/{tag}/{asset}"))
-        .await
-        .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &format!("{RELEASE_BASE}/{tag}/{asset}"),
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
     let sums = dl
         .download(&format!("{RELEASE_BASE}/{tag}/{SUMS_FILE}"))
         .await
@@ -197,7 +201,7 @@ pub async fn install(
 
     let staged = stage_probed(
         &scratch,
-        &bytes,
+        &archive,
         asset,
         &[&summed, &digest],
         &version,
@@ -229,18 +233,18 @@ pub async fn install(
     Ok(())
 }
 
-/// Verify `bytes` against every published checksum, unpack the binary into
+/// Verify `archive` against every published checksum, unpack the binary into
 /// `scratch` and require it to report `version`.
 async fn stage_probed(
     scratch: &Path,
-    bytes: &[u8],
+    archive: &TempDownload,
     asset: &str,
     checksums: &[&str],
     version: &str,
     proxy_env: &yerd_core::network::ChildEnvPlan,
     lang: Language,
 ) -> Result<(), ToolError> {
-    super::go::off_executor(|| unpack(bytes, asset, checksums, scratch))?;
+    super::go::off_executor(|| unpack(archive, asset, checksums, scratch))?;
     let reported = probe(&scratch.join(BIN_NAME), proxy_env).await?;
     if reported == version {
         return Ok(());
@@ -255,14 +259,23 @@ async fn stage_probed(
 
 /// Verify, then decompress the CLI and write it into `scratch`. Synchronous so
 /// it finishes under `tool_mutate`, see [`super::go::off_executor`].
-fn unpack(bytes: &[u8], asset: &str, checksums: &[&str], scratch: &Path) -> Result<(), ToolError> {
+fn unpack(
+    archive: &TempDownload,
+    asset: &str,
+    checksums: &[&str],
+    scratch: &Path,
+) -> Result<(), ToolError> {
     for want in checksums {
-        verify_sha256(bytes, want, asset)?;
+        verify_sha256(archive, want, asset)?;
     }
-    let exe = extract_file_from_tar_xz(bytes, &member(asset), asset)?;
     std::fs::create_dir_all(scratch)
         .map_err(|e| ToolError::Io(format!("{}: {e}", scratch.display())))?;
-    write_executable(scratch, BIN_NAME, &exe)
+    extract_file_from_tar_xz(
+        open_archive(archive)?,
+        &member(asset),
+        asset,
+        &scratch.join(BIN_NAME),
+    )
 }
 
 /// The version on a `Laravel CLI X.Y.Z` line of `--version` output.
@@ -430,35 +443,24 @@ fn remove_dir_if_present(dir: &Path) -> Result<(), ToolError> {
     }
 }
 
-/// The bytes of the regular file whose path inside a `.tar.xz` is exactly
-/// `member`, such as the nested `laravel-cli-<target>/laravel`. Symlinks,
-/// directories and other paths are skipped. `label` names the archive for
-/// errors.
-fn extract_file_from_tar_xz(xz: &[u8], member: &str, label: &str) -> Result<Vec<u8>, ToolError> {
-    use std::io::Read as _;
+/// Stream the regular file whose path inside a `.tar.xz` is exactly `member`,
+/// such as the nested `laravel-cli-<target>/laravel`, into the executable file
+/// `out`. Symlinks, directories and other paths are skipped. `label` names the
+/// archive for errors.
+///
+/// The xz layer is decompressed into memory: `lzma-rs` 0.3 cannot stream xz
+/// (it buffers each block internally), so only the compressed download and the
+/// extracted member go through disk (issue #355).
+fn extract_file_from_tar_xz(
+    xz: impl std::io::Read,
+    member: &str,
+    label: &str,
+    out: &Path,
+) -> Result<(), ToolError> {
     let mut tar_bytes = Vec::new();
     lzma_rs::xz_decompress(&mut std::io::BufReader::new(xz), &mut tar_bytes)
         .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
-    let mut archive = tar::Archive::new(tar_bytes.as_slice());
-    let entries = archive
-        .entries()
-        .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
-    for entry in entries {
-        let mut entry = entry.map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
-        let is_member = entry
-            .path()
-            .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?
-            .as_os_str()
-            == member;
-        if is_member && entry.header().entry_type().is_file() {
-            let mut buf = Vec::new();
-            entry
-                .read_to_end(&mut buf)
-                .map_err(|e| ToolError::Unpack(format!("{label}: {e}")))?;
-            return Ok(buf);
-        }
-    }
-    Err(ToolError::Unpack(format!("no {member} in {label}")))
+    super::extract_tar_member(tar_bytes.as_slice(), member, label, out)
 }
 
 /// Release fixtures shared with the `tools`, `tool_updates` and `ipc_server`
@@ -558,6 +560,7 @@ pub(crate) mod fixtures {
 )]
 mod tests {
     use super::*;
+    use crate::tools::write_executable;
 
     const GOOD_SCRIPT: &str = "#!/bin/sh\necho 'Laravel CLI 0.5.0'\n";
 
@@ -738,13 +741,15 @@ mod tests {
             ("laravel-cli-aarch64-apple-darwin/LICENSE.md", b"license"),
             (member.as_str(), b"the binary"),
         ]);
-        assert_eq!(
-            extract_file_from_tar_xz(&archive, &member, "a").unwrap(),
-            b"the binary"
-        );
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("laravel");
+        extract_file_from_tar_xz(archive.as_slice(), &member, "a", &out).unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"the binary");
+        let other = tmp.path().join("other");
         let missing = tar_xz(&[("laravel", b"root decoy")]);
-        assert!(extract_file_from_tar_xz(&missing, &member, "a").is_err());
-        assert!(extract_file_from_tar_xz(b"not xz", &member, "a").is_err());
+        assert!(extract_file_from_tar_xz(missing.as_slice(), &member, "a", &other).is_err());
+        assert!(extract_file_from_tar_xz(&b"not xz"[..], &member, "a", &other).is_err());
+        assert!(!other.exists());
     }
 
     #[cfg(unix)]

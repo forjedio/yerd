@@ -45,8 +45,8 @@ pub(crate) async fn install_lock() -> InstallGuard {
 
 /// Install `service_id` at `version` into `data/services/<id>/<version>/`.
 ///
-/// Resolves the artifact from yerd's services listing, downloads the `.tar.gz`,
-/// safely unpacks it into a staging dir, verifies the server binary is present,
+/// Resolves the artifact from yerd's services listing, streams the `.tar.gz` to
+/// a temp file, safely unpacks it into a staging dir, verifies the server binary is present,
 /// then atomically swaps it into place and records the version marker.
 /// Idempotent: reinstalling replaces the dir.
 ///
@@ -79,13 +79,18 @@ pub async fn install(
     let listing = dl.download(&listing_url()).await?;
     let listing = String::from_utf8_lossy(&listing);
     let artifact = resolve_from_listing(&listing, service_id, version, os, arch)?;
-    let bytes = dl.download(&artifact.url).await?;
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &artifact.url,
+        &crate::download::no_progress,
+    )
+    .await?;
 
     let guard = install_lock().await;
     place_install(&guard, service_id, version, dirs, |staging| {
-        extract_tar_gz(&bytes, staging, &artifact.url, &|name| {
-            Some(name.to_path_buf())
-        })?;
+        let gz = fs_ctx(archive.open(), archive.path())?;
+        extract_tar_gz(gz, staging, &artifact.url, &|name| Some(name.to_path_buf()))?;
         require_file(staging, &format!("bin/{server_binary}"), &artifact.url)?;
         write_version_marker(staging)
     })
@@ -258,12 +263,12 @@ fn purge_version_datadirs(
 /// already under `dest` must come from earlier checked extractions, and
 /// nothing else may write to it during extraction.
 pub fn extract_tar_gz(
-    gz_bytes: &[u8],
+    gz: impl std::io::Read,
     dest: &Path,
     what: &str,
     map: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Result<(), ServiceError> {
-    let decoder = flate2::read::GzDecoder::new(gz_bytes);
+    let decoder = flate2::read::GzDecoder::new(gz);
     let mut archive = tar::Archive::new(decoder);
     archive.set_preserve_permissions(true);
     archive.set_mask(0o7022);
@@ -633,6 +638,35 @@ mod tests {
         gz.finish().unwrap()
     }
 
+    #[tokio::test]
+    async fn install_streams_the_archive_and_leaves_no_temp_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        let (os, arch) = current_os_arch().unwrap();
+        let version: ServiceVersion = "9.1.0".parse().unwrap();
+        let listing = format!(
+            r#"{{"schema":1,"services":{{"redis":{{"versions":[{{"version":"9.1.0","platforms":["{}"]}}]}}}}}}"#,
+            yerd_services::platform_token(os, arch)
+        );
+        let mut dl = crate::test_support::UrlDl::default().with(&listing_url(), &listing);
+        dl.0.insert(
+            yerd_services::artifact_url("redis", &version, os, arch),
+            tar_gz_raw(&[(b"bin/redis-server", b"server")]),
+        );
+
+        install("redis", Some("redis-server"), &version, &dirs, &dl)
+            .await
+            .unwrap();
+
+        let root = version::install_dir(&dirs, "redis", &version);
+        assert_eq!(
+            std::fs::read(root.join("bin/redis-server")).unwrap(),
+            b"server"
+        );
+        let downloads = crate::download::downloads_dir(&dirs);
+        assert_eq!(std::fs::read_dir(&downloads).unwrap().count(), 0);
+    }
+
     #[test]
     fn extract_tar_gz_maps_and_skips_members() {
         let tmp = tempfile::tempdir().unwrap();
@@ -646,7 +680,7 @@ mod tests {
             (rel != Path::new("bin/drop-me")).then(|| rel.to_path_buf())
         };
 
-        extract_tar_gz(&bytes, tmp.path(), "a.tgz", &map).unwrap();
+        extract_tar_gz(bytes.as_slice(), tmp.path(), "a.tgz", &map).unwrap();
 
         assert_eq!(
             std::fs::read(tmp.path().join("bin/server")).unwrap(),
@@ -662,7 +696,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let bytes = tar_gz_raw(&[(b"root/../../escape", b"x")]);
 
-        let err = extract_tar_gz(&bytes, tmp.path(), "a.tgz", &|_| {
+        let err = extract_tar_gz(bytes.as_slice(), tmp.path(), "a.tgz", &|_| {
             Some(PathBuf::from("safe"))
         });
 
@@ -689,7 +723,7 @@ mod tests {
             None
         };
 
-        extract_tar_gz(&bytes, tmp.path(), "a.tgz", &map).unwrap();
+        extract_tar_gz(bytes.as_slice(), tmp.path(), "a.tgz", &map).unwrap();
 
         assert_eq!(seen.into_inner(), vec![raw.to_vec()]);
     }

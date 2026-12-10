@@ -523,7 +523,17 @@ pub fn keep_shell_member(rel: &str) -> bool {
 ///
 /// [`ServiceError::Integrity`] naming `what` when the digests differ.
 pub fn verify_sha256(bytes: &[u8], want: &str, what: &str) -> Result<(), ServiceError> {
-    let got = sha256_hex(bytes);
+    verify_sha256_hex(&sha256_hex(bytes), want, what)
+}
+
+/// Check an already computed hex SHA-256 `got` against the published `want`
+/// (case-insensitive, surrounding whitespace in `want` ignored). The daemon
+/// hashes downloaded archives from disk and checks the digest here.
+///
+/// # Errors
+///
+/// [`ServiceError::Integrity`] naming `what` when the digests differ.
+pub fn verify_sha256_hex(got: &str, want: &str, what: &str) -> Result<(), ServiceError> {
     if got.eq_ignore_ascii_case(want.trim()) {
         Ok(())
     } else {
@@ -1214,6 +1224,38 @@ mod tests {
                     assert!(detail.contains(&digest), "{detail}");
                 }
                 (other, _) => panic!("{want:?}: unexpected {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn verify_sha256_hex_compares_digests() {
+        let digest = sha256_hex(b"mongod");
+        let cases = [
+            ("match", digest.clone(), digest.clone(), true),
+            (
+                "case-insensitive",
+                digest.to_ascii_uppercase(),
+                digest.clone(),
+                true,
+            ),
+            (
+                "trimmed want",
+                digest.clone(),
+                format!("  {digest}\n"),
+                true,
+            ),
+            ("mismatch", digest.clone(), sha256_hex(b"other"), false),
+        ];
+        for (name, got, want, ok) in cases {
+            match (verify_sha256_hex(&got, &want, "x.tgz"), ok) {
+                (Ok(()), true) => {}
+                (Err(ServiceError::Integrity { what, detail }), false) => {
+                    assert_eq!(what, "x.tgz", "{name}");
+                    assert!(detail.contains(&got), "{name}: {detail}");
+                    assert!(detail.contains(want.trim()), "{name}: {detail}");
+                }
+                (other, _) => panic!("{name}: unexpected {other:?}"),
             }
         }
     }

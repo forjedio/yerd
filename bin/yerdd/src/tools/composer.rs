@@ -82,15 +82,21 @@ pub async fn install(dirs: &PlatformDirs, dl: &dyn Downloader) -> Result<(), Too
     let sha_url = format!("{phar_url}.sha256sum");
 
     let want_sha = fetch_sha256sum(dl, &sha_url).await?;
-    let bytes = dl
-        .download(&phar_url)
-        .await
-        .map_err(|e| ToolError::Download(format!("composer.phar: {e}")))?;
-    verify_sha256(&bytes, &want_sha, "composer.phar")?;
+    let phar = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &phar_url,
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| ToolError::Download(format!("composer.phar: {e}")))?;
+    verify_sha256(&phar, &want_sha, "composer.phar")?;
 
     stage_and_swap(dirs, Tool::Composer, &version, |staging| {
         let dest = staging.join("composer.phar");
-        std::fs::write(&dest, &bytes).map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))
+        std::fs::copy(phar.path(), &dest)
+            .map(|_| ())
+            .map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))
     })?;
     tracing::info!(version = %version, "installed Composer");
     Ok(())

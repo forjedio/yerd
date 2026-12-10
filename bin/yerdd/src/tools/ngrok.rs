@@ -23,8 +23,8 @@ use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
 use super::{
-    extract_file_from_tgz, note, stage_and_swap, verify_sha256, write_executable, ProgressTx, Tool,
-    ToolError,
+    extract_file_from_tgz, note, open_archive, stage_and_swap, verify_sha256, ProgressTx,
+    TempDownload, Tool, ToolError,
 };
 
 /// ngrok's official versioned download archive (HTML, newest release first).
@@ -187,11 +187,15 @@ pub async fn install(
         progress,
         tr!(lang, "daemon-tools-downloading", asset = asset.as_str()),
     );
-    let bytes = dl
-        .download(&release.url)
-        .await
-        .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    verify_and_place(dirs, &release, &asset, &bytes)?;
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &release.url,
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
+    verify_and_place(dirs, &release, &asset, &archive)?;
     note(
         progress,
         tr!(
@@ -211,12 +215,12 @@ fn verify_and_place(
     dirs: &PlatformDirs,
     release: &NgrokRelease,
     asset: &str,
-    bytes: &[u8],
+    archive: &TempDownload,
 ) -> Result<(), ToolError> {
-    verify_sha256(bytes, &release.sha256, asset)?;
-    let binary = extract_file_from_tgz(bytes, BINARY, asset)?;
+    verify_sha256(archive, &release.sha256, asset)?;
     stage_and_swap(dirs, Tool::Ngrok, &release.version, |staging| {
-        write_executable(staging, BINARY, &binary)
+        let gz = open_archive(archive)?;
+        extract_file_from_tgz(gz, BINARY, asset, &staging.join(BINARY))
     })
 }
 
@@ -476,6 +480,8 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, ToolError::Sha256Mismatch(_)), "{err:?}");
         assert!(!super::super::tool_dir(&dirs, Tool::Ngrok).exists());
+        let downloads = crate::download::downloads_dir(&dirs);
+        assert_eq!(std::fs::read_dir(&downloads).unwrap().count(), 0);
     }
 
     #[tokio::test]

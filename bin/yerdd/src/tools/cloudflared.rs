@@ -227,27 +227,37 @@ pub async fn install(
             asset = asset_name.as_str()
         ),
     );
-    let bytes = dl
-        .download(&asset.browser_download_url)
-        .await
-        .map_err(|e| CloudflaredInstallError::Download(format!("{asset_name}: {e}")))?;
+    let download = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &asset.browser_download_url,
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| CloudflaredInstallError::Download(format!("{asset_name}: {e}")))?;
+    let got = crate::download::sha256_file(download.path())
+        .map_err(|e| CloudflaredInstallError::Io(format!("{}: {e}", download.path().display())))?;
 
     verify_integrity(
-        &bytes,
+        &got,
         pinned_sha256(&release.tag_name, &asset_name),
         asset.digest.as_deref(),
         &asset_name,
     )?;
 
-    let binary = if is_tgz {
+    if is_tgz {
         note(progress, tr!(lang, "daemon-tools-extracting"));
-        extract_cloudflared_from_tgz(&bytes)?
-    } else {
-        bytes
-    };
-
+    }
     stage_and_swap(dirs, Tool::Cloudflared, &release.tag_name, |staging| {
-        write_binary(staging, &binary)
+        let dest = staging.join(BINARY);
+        if is_tgz {
+            extract_cloudflared_from_tgz(super::open_archive(&download)?, &dest)?;
+        } else {
+            std::fs::copy(download.path(), &dest)
+                .map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))?;
+            set_executable(&dest)?;
+        }
+        Ok(())
     })?;
     note(
         progress,
@@ -263,6 +273,7 @@ pub async fn install(
 }
 
 /// Write `bytes` as the executable `cloudflared` inside a staging dir.
+#[cfg(test)]
 fn write_binary(staging: &Path, bytes: &[u8]) -> Result<(), ToolError> {
     let dest = staging.join(BINARY);
     std::fs::write(&dest, bytes).map_err(|e| ToolError::Io(format!("{}: {e}", dest.display())))?;
@@ -270,17 +281,17 @@ fn write_binary(staging: &Path, bytes: &[u8]) -> Result<(), ToolError> {
     Ok(())
 }
 
-/// Verify `bytes`, fail-closed. A compiled-in `pinned` hash is authoritative
+/// Verify the downloaded file's hex SHA-256 `got`, fail-closed. A compiled-in
+/// `pinned` hash is authoritative
 /// when present (and the GitHub `digest`, if any, is cross-checked against it);
 /// otherwise the GitHub `digest` is required and must match. With neither, the
 /// install is refused rather than trusting TLS alone.
 fn verify_integrity(
-    bytes: &[u8],
+    got: &str,
     pinned: Option<&str>,
     digest: Option<&str>,
     label: &str,
 ) -> Result<(), CloudflaredInstallError> {
-    let got = yerd_update::sha256_hex(bytes);
     let github = digest.and_then(|d| d.strip_prefix("sha256:"));
     if let Some(want) = pinned {
         if !got.eq_ignore_ascii_case(want) {
@@ -311,10 +322,13 @@ fn verify_integrity(
     }
 }
 
-/// Pull the single `cloudflared` executable out of a macOS `.tgz`.
-fn extract_cloudflared_from_tgz(gz_bytes: &[u8]) -> Result<Vec<u8>, CloudflaredInstallError> {
-    use std::io::Read as _;
-    let decoder = flate2::read::GzDecoder::new(gz_bytes);
+/// Stream the single `cloudflared` executable out of a macOS `.tgz` into the
+/// executable file `out`.
+fn extract_cloudflared_from_tgz(
+    gz: impl std::io::Read,
+    out: &Path,
+) -> Result<(), CloudflaredInstallError> {
+    let decoder = flate2::read::GzDecoder::new(gz);
     let mut archive = tar::Archive::new(decoder);
     let entries = archive
         .entries()
@@ -327,11 +341,11 @@ fn extract_cloudflared_from_tgz(gz_bytes: &[u8]) -> Result<Vec<u8>, CloudflaredI
             .into_owned();
         let is_cloudflared = path.file_name().is_some_and(|n| n == "cloudflared");
         if is_cloudflared && entry.header().entry_type().is_file() {
-            let mut buf = Vec::new();
-            entry
-                .read_to_end(&mut buf)
+            let mut file = std::fs::File::create(out)
+                .map_err(|e| CloudflaredInstallError::Io(format!("{}: {e}", out.display())))?;
+            std::io::copy(&mut entry, &mut file)
                 .map_err(|e| CloudflaredInstallError::Unpack(e.to_string()))?;
-            return Ok(buf);
+            return set_executable(out);
         }
     }
     Err(CloudflaredInstallError::Unpack(
@@ -487,18 +501,17 @@ mod tests {
 
     #[test]
     fn verify_integrity_is_fail_closed() {
-        let bytes = b"hello cloudflared";
-        let hex = yerd_update::sha256_hex(bytes);
+        let hex = yerd_update::sha256_hex(b"hello cloudflared");
         let good = format!("sha256:{hex}");
-        assert!(verify_integrity(bytes, None, Some(&good), "x").is_ok());
-        assert!(verify_integrity(bytes, None, Some("sha256:deadbeef"), "x").is_err());
+        assert!(verify_integrity(&hex, None, Some(&good), "x").is_ok());
+        assert!(verify_integrity(&hex, None, Some("sha256:deadbeef"), "x").is_err());
         assert!(matches!(
-            verify_integrity(bytes, None, None, "x"),
+            verify_integrity(&hex, None, None, "x"),
             Err(CloudflaredInstallError::MissingDigest(_))
         ));
-        assert!(verify_integrity(bytes, Some(&hex), None, "x").is_ok());
-        assert!(verify_integrity(bytes, Some("deadbeef"), Some(&good), "x").is_err());
-        assert!(verify_integrity(bytes, Some(&hex), Some("sha256:deadbeef"), "x").is_err());
+        assert!(verify_integrity(&hex, Some(&hex), None, "x").is_ok());
+        assert!(verify_integrity(&hex, Some("deadbeef"), Some(&good), "x").is_err());
+        assert!(verify_integrity(&hex, Some(&hex), Some("sha256:deadbeef"), "x").is_err());
     }
 
     #[test]
@@ -546,9 +559,11 @@ mod tests {
 
     #[test]
     fn extract_pulls_cloudflared_from_tgz() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("cloudflared");
         let gz = tgz_with_cloudflared(b"ELF-ish cloudflared bytes");
-        let out = extract_cloudflared_from_tgz(&gz).unwrap();
-        assert_eq!(out, b"ELF-ish cloudflared bytes");
+        extract_cloudflared_from_tgz(gz.as_slice(), &out).unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"ELF-ish cloudflared bytes");
     }
 
     #[tokio::test]
