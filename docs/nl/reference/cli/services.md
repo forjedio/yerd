@@ -79,7 +79,7 @@ voor de lijsten met extensies, het gedrag van de gedeelde datamap en de GPL-situ
 | Commando | Beschrijving |
 | --- | --- |
 | `yerd service start <SVC>` | Start de service nu. |
-| `yerd service stop <SVC>` | Stop de service voor de huidige sessie. Geïnstalleerde engines starten bij de volgende start van de daemon weer automatisch; gebruik `uninstall` om er een uit te houden. |
+| `yerd service stop <SVC>` | Stop de service nu. Automatisch starten blijft ongewijzigd, dus een engine die met Yerd moet starten, komt terug bij de volgende start van de daemon; `yerd service set-autostart <SVC> off` houdt hem uit. |
 | `yerd service restart <SVC>` | Herstart de draaiende service. |
 
 ```sh

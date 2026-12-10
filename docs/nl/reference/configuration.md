@@ -48,7 +48,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `parked`    | table                | Paden van geparkeerde mappen.                                     | leeg           |
 | `linked`    | array of tables      | Expliciet gekoppelde sites.                                       | leeg           |
 | `overrides` | array of tables      | Overrides per site voor **geparkeerde** sites.                    | leeg           |
-| `services`  | table                | Tabellen `[services.<id>]` per service; elke geïnstalleerde engine start automatisch bij het opstarten. | leeg           |
+| `services`  | table                | Tabellen `[services.<id>]` per service; alleen services waarvan `enabled` aan staat, starten bij het opstarten. | leeg           |
 | `mail`      | table                | Ingebouwde SMTP-server die mail opvangt.                          | aan / `2525`   |
 | `dumps`     | table                | Instellingen voor extensietelemetrie: de globale opnameschakelaar, poort en vastgelegde signalen. | aan / `2304`   |
 | `tunnel`    | table                | Sites delen: benoemde Cloudflare-tunnels, deelwachtwoorden, tunnelproviders. | leeg           |
@@ -341,13 +341,13 @@ Geïnstalleerde services, één tabel per engine, op zijn `id` (`mysql`, `mariad
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | string         | Geïnstalleerde versie waaraan deze engine vastzit. | niet gezet |
 | `port`      | integer (u16)  | Loopback-poort waarop de engine luistert.          | niet gezet |
-| `enabled`   | boolean        | Laatst vastgelegde start-/stopintentie (alleen status). | `true`  |
+| `enabled`   | boolean        | Of de daemon de service bij het opstarten start (`yerd service set-autostart`). | `true` (`false` voor `[services."reverb:<site>"]` per site) |
 | `overrides` | table          | Vrije configuratiedirectives van de engine (zie hieronder). | leeg    |
 
 `version` en `port` ontbreken op de wire als ze niet gezet zijn; `enabled` heeft altijd een waarde.
 
 ::: tip Tip
-`enabled` bepaalt niet langer het automatisch starten bij het opstarten - de daemon start **elke geïnstalleerde** engine automatisch, ongeacht deze vlag. Een `stop` geldt alleen voor de huidige sessie; gebruik `uninstall` om een engine uit te houden. Zie [Services en databases](../guide/services#auto-start-on-boot).
+`enabled` bepaalt of de daemon de service bij het opstarten automatisch start. `stop` laat het ongewijzigd; `yerd service set-autostart <id> off` houdt een engine uit bij het opstarten, maar stopt hem niet als hij draait. Zie [Services en databases](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

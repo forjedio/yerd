@@ -84,7 +84,7 @@ compartido y la postura GPL de `full`.
 | Comando | Descripción |
 | --- | --- |
 | `yerd service start <SVC>` | Inicia el servicio ahora. |
-| `yerd service stop <SVC>` | Detiene el servicio durante la sesión actual. Los motores instalados vuelven a arrancar solos en el siguiente inicio del demonio; usa `uninstall` para mantener uno apagado. |
+| `yerd service stop <SVC>` | Detiene el servicio ahora. El inicio automático no cambia, así que un motor configurado para arrancar con Yerd vuelve en el siguiente inicio del demonio; `yerd service set-autostart <SVC> off` lo mantiene apagado. |
 | `yerd service restart <SVC>` | Reinicia el servicio en ejecución. |
 
 ```sh

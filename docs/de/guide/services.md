@@ -160,7 +160,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -405,8 +405,8 @@ Homebrew), überall dort, wo `{data}/bin` zuerst kommt.
 
 Installierte Dienste werden in deiner [Konfigurationsdatei](../reference/configuration)
 in Tabellen `[services.<id>]` pro Dienst festgehalten, jeweils mit der
-festgelegten `version`, dem `port` und einem Flag `enabled` (ein Vermerk der
-letzten Start-/Stopp-Absicht):
+festgelegten `version`, dem `port` und einem Flag `enabled` (ob der Daemon ihn
+beim Booten startet; siehe `yerd service set-autostart`):
 
 ```toml
 [services.redis]
@@ -423,11 +423,18 @@ Untertabelle `[services.<id>.overrides]`; siehe
 
 ### Autostart beim Booten {#auto-start-on-boot}
 
-Der Daemon startet beim eigenen Start **jede installierte Engine** automatisch
-(im Hintergrund, damit ein langsamer Kaltstart einer Datenbank nie Proxy oder
-DNS verzögert). Das Flag `enabled` steuert das **nicht** – ein Dienst, den du
-mit `stop` anhältst, kommt beim nächsten Daemon-Start wieder. Um eine Engine
-dauerhaft auszuschalten, deinstalliere sie mit `uninstall`.
+Der Daemon startet beim eigenen Start **jeden Dienst, dessen Autostart
+(`enabled`) an ist**, automatisch (im Hintergrund, damit ein langsamer Kaltstart
+einer Datenbank nie Proxy oder DNS verzögert). Der Autostart einer Engine ist
+standardmäßig an, sobald Yerd Einstellungen für sie speichert (beim Hinzufügen
+oder Installieren, beim ersten Start oder bei einer Port- oder
+Überschreibungsänderung), außer du hast sie
+mit `yerd service add --autostart off` hinzugefügt. Anwendungsserver pro Site
+sind beim Hinzufügen standardmäßig aus, aber ein erster Start (oder eine andere
+gespeicherte Einstellung) bei einem ohne gespeicherten Eintrag schaltet ihn an.
+`stop` ändert die Einstellung nicht: Ein gestoppter Dienst kommt beim nächsten
+Daemon-Start nur wieder, wenn sein Autostart an ist. Damit einer aus bleibt,
+führe `yerd service set-autostart <id> off` aus.
 
 ::: tip MySQL und MariaDB teilen sich Port 3306
 Nur eine kann gleichzeitig auf `3306` lauschen. Sind beide installiert, gewinnt

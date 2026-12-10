@@ -48,7 +48,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `parked`    | Tabelle              | Pfade geparkter Verzeichnisse.                                    | leer           |
 | `linked`    | Array von Tabellen   | Explizit verknüpfte Sites.                                        | leer           |
 | `overrides` | Array von Tabellen   | Überschreibungen pro Site für **geparkte** Sites.                 | leer           |
-| `services`  | Tabelle              | Tabellen `[services.<id>]` pro Dienst; jede installierte Engine startet beim Booten automatisch. | leer           |
+| `services`  | Tabelle              | Tabellen `[services.<id>]` pro Dienst; nur Dienste, deren `enabled` an ist, starten beim Booten. | leer           |
 | `mail`      | Tabelle              | Eingebauter SMTP-Server zur E-Mail-Erfassung.                     | an / `2525`    |
 | `dumps`     | Tabelle              | Telemetrie-Einstellungen der Erweiterung: globaler Erfassungsschalter, Port und erfasste Signale. | an / `2304`    |
 | `tunnel`    | Tabelle              | Sites teilen: benannte Cloudflare-Tunnel, Freigabepasswörter, Tunnel-Anbieter. | leer           |
@@ -384,13 +384,13 @@ die Prüfung nicht (`UnknownService`). Siehe [Dienste und Datenbanken](../guide/
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | String         | Installierte Version, auf die diese Engine festgelegt ist. | nicht gesetzt |
 | `port`      | Integer (u16)  | Loopback-Port, auf dem die Engine lauscht.         | nicht gesetzt |
-| `enabled`   | Boolean        | Letzte Start/Stopp-Absicht (nur Status).           | `true`  |
+| `enabled`   | Boolean        | Ob der Daemon den Dienst beim Booten startet (`yerd service set-autostart`). | `true` (`false` für `[services."reverb:<site>"]` pro Site) |
 | `overrides` | Tabelle        | Freie Konfigurationsdirektiven der Engine (siehe unten). | leer    |
 
 `version` und `port` fehlen im Wire-Format, wenn sie nicht gesetzt sind; `enabled` hat immer einen Wert.
 
 ::: tip Tipp
-`enabled` steuert den automatischen Start beim Booten nicht mehr: Der Daemon startet **jede installierte** Engine automatisch, unabhängig von diesem Flag. Ein `stop` gilt nur für die aktuelle Sitzung; mit `uninstall` bleibt eine Engine aus. Siehe [Dienste und Datenbanken](../guide/services#auto-start-on-boot).
+`enabled` legt fest, ob der Daemon den Dienst beim Booten automatisch startet. `stop` ändert es nicht; mit `yerd service set-autostart <id> off` bleibt eine Engine beim Booten aus, wird aber nicht gestoppt, wenn sie läuft. Siehe [Dienste und Datenbanken](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

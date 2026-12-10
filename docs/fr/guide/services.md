@@ -164,7 +164,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -414,8 +414,8 @@ Homebrew) partout où `{data}/bin` vient en premier.
 Les services installés sont enregistrés dans votre
 [fichier de configuration](../reference/configuration) sous des tables
 `[services.<id>]` par service, chacune portant la `version` épinglée, le `port`
-et un indicateur `enabled` (une trace de la dernière intention de
-démarrage/arrêt) :
+et un indicateur `enabled` (si le démon le démarre au lancement ; voir
+`yerd service set-autostart`) :
 
 ```toml
 [services.redis]
@@ -433,12 +433,18 @@ ci-dessous.
 
 ### Démarrage automatique {#auto-start-on-boot}
 
-Le démon démarre automatiquement **chaque moteur installé** à son lancement (en
-arrière-plan, pour qu'un démarrage à froid lent d'une base de données ne
-retarde jamais le proxy ni le DNS). L'indicateur `enabled` ne conditionne
-**pas** ce comportement - un service que vous arrêtez avec `stop` revient au
-prochain démarrage du démon. Pour qu'un moteur reste arrêté définitivement,
-désinstallez-le avec `uninstall`.
+Le démon démarre automatiquement **chaque service dont le démarrage automatique
+(`enabled`) est activé** à son lancement (en arrière-plan, pour qu'un démarrage
+à froid lent d'une base de données ne retarde jamais le proxy ni le DNS). Le
+démarrage automatique d'un moteur est activé par défaut dès que Yerd enregistre
+des réglages pour lui (ajout ou installation, premier démarrage, ou changement
+de port ou de surcharges), sauf si vous l'avez ajouté avec
+`yerd service add --autostart off`. Les serveurs d'application par site sont
+désactivés par défaut à l'ajout, mais un premier démarrage (ou tout autre
+réglage enregistré) sur l'un d'eux sans entrée enregistrée l'active. `stop` ne
+modifie pas ce réglage : un service arrêté ne revient au prochain démarrage du
+démon que si son démarrage automatique est activé. Pour en garder un arrêté,
+lancez `yerd service set-autostart <id> off`.
 
 ::: tip MySQL et MariaDB partagent le port 3306
 Un seul peut écouter sur `3306` à la fois. Si les deux sont installés, le

@@ -48,7 +48,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 | `parked`    | table                | Chemins des répertoires parqués.                                  | vide           |
 | `linked`    | tableau de tables    | Sites liés explicitement.                                         | vide           |
 | `overrides` | tableau de tables    | Surcharges par site pour les sites **parqués**.                   | vide           |
-| `services`  | table                | Tables `[services.<id>]` par service ; chaque moteur installé démarre automatiquement au lancement. | vide |
+| `services`  | table                | Tables `[services.<id>]` par service ; seuls les services dont `enabled` est activé démarrent au lancement. | vide |
 | `mail`      | table                | Serveur SMTP intégré de capture des e-mails.                      | activé / `2525` |
 | `dumps`     | table                | Réglages de télémétrie de l'extension : interrupteur global de capture, port et signaux capturés. | activé / `2304` |
 | `tunnel`    | table                | Partage de sites : tunnels nommés Cloudflare, mots de passe de partage, fournisseurs de tunnel. | vide |
@@ -382,13 +382,13 @@ la validation (`UnknownService`). Voir [Services et bases de données](../guide/
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | chaîne         | Version installée à laquelle ce moteur est fixé.   | non défini |
 | `port`      | entier (u16)   | Port loopback sur lequel écoute le moteur.         | non défini |
-| `enabled`   | booléen        | Trace de la dernière intention de démarrage/arrêt (statut uniquement). | `true`  |
+| `enabled`   | booléen        | Si le démon démarre le service au lancement (`yerd service set-autostart`). | `true` (`false` pour `[services."reverb:<site>"]` par site) |
 | `overrides` | table          | Directives de configuration libres du moteur (voir ci-dessous). | vide |
 
 `version` et `port` sont omis du format filaire quand ils ne sont pas définis ; `enabled` porte toujours une valeur.
 
 ::: tip Astuce
-`enabled` ne contrôle plus le démarrage automatique au lancement : le démon démarre automatiquement **chaque moteur installé**, quelle que soit la valeur de ce drapeau. Un `stop` ne dure que pour la session en cours ; utilisez `uninstall` pour qu'un moteur reste arrêté. Voir [Services et bases de données](../guide/services#auto-start-on-boot).
+`enabled` détermine si le démon démarre automatiquement le service au lancement. `stop` ne le modifie pas ; `yerd service set-autostart <id> off` garde un moteur arrêté au lancement, sans l'arrêter s'il tourne. Voir [Services et bases de données](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

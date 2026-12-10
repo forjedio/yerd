@@ -953,7 +953,8 @@ pub async fn set_service_site(service_id: &str, new_site: &str, state: &DaemonSt
     Response::ServiceInstanceId { id: new_wire }
 }
 
-/// `start service <wire-id>` - ensure it's running. Does not change autostart.
+/// `start service <wire-id>` - ensure it's running. Keeps the autostart flag,
+/// except that a missing entry is created with it on.
 pub async fn start_service(service_id: &str, state: &DaemonState) -> Response {
     start_service_at(service_id, None, state).await
 }
@@ -1389,9 +1390,11 @@ fn build_status(
 /// Auto-start every instance whose `enabled` flag is set. Runs as a background
 /// task so a slow/failing cold-boot never blocks the proxy/DNS listeners.
 ///
-/// Boot autostart now **honours `enabled`**: an engine whose last user action
-/// was `Stop` (persisted `enabled=false`) stays stopped; single-instance engines
-/// default `enabled=true`, per-site app servers `false`.
+/// Boot autostart **honours `enabled`**, which `stop` never changes.
+/// `set-autostart` and `add` set it explicitly, and `persist_instance` creates
+/// a missing entry with `enabled = true` the first time any setting is saved
+/// (start, restart, change-version, port, overrides). An installed engine with
+/// no entry is not boot-started.
 pub async fn auto_start_installed(state: Arc<DaemonState>) {
     let enabled: Vec<String> = {
         let cfg = state.config.lock().await;
