@@ -86,6 +86,8 @@ cli-map-col-binary = BINAIRE
 cli-map-col-settings = RÉGLAGES
 cli-map-col-exposed-site = SITE EXPOSÉ
 cli-map-col-hostname = NOM D'HÔTE
+cli-map-col-created = CRÉÉ
+cli-map-col-size = TAILLE
 
 ## Network
 
@@ -134,6 +136,11 @@ cli-map-node-installed = versions de Node installées :
 cli-map-no-log-output = aucune sortie de journal
 cli-map-no-overrides = aucune surcharge
 cli-map-no-databases = aucune base de données
+cli-map-no-snapshots = aucun instantané
+cli-map-snapshot-keep = conservation des { $count } instantané(s) sans nom les plus récents par base de données ; les instantanés nommés ne sont jamais supprimés
+cli-map-db-job-snapshot = instantané
+cli-map-db-job-restore = restauration
+cli-map-db-job-import = importation
 cli-map-no-buckets = aucun bucket
 cli-map-bucket-stats = { $objects } { $objects ->
         [one] objet

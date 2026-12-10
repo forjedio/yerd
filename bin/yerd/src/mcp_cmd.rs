@@ -14,8 +14,8 @@
 //! `bin/yerd/src/main.rs`), so a blocked read starves nothing. It does mean the
 //! session is single-flight - while a daemon exchange is in progress the loop
 //! cannot answer a `ping` - which is why every exchange is timeout-bounded and
-//! why tools avoid long-running daemon operations (`create_site` and
-//! `install_php` return a job id immediately and are polled). The one exception
+//! why tools avoid long-running daemon operations (`create_site`, `install_php`
+//! and `snapshot_database` return a job id immediately and are polled). The one exception
 //! is `set_xdebug`: switching Xdebug on may download and load-probe a single
 //! `xdebug.so` of a few MB before restarting one pool. That work is bounded, so
 //! it runs synchronously under its own longer [`XDEBUG_EXCHANGE_TIMEOUT`]
@@ -832,6 +832,34 @@ mod tests {
                 INSIGHTS_EXCHANGE_TIMEOUT,
                 TOOL_EXCHANGE_TIMEOUT,
             ]
+        );
+    }
+
+    /// Job-starting tools reply with a job id once the work is queued, so they
+    /// keep the default deadline; the job itself is followed with `job_status`.
+    #[tokio::test]
+    async fn job_starting_tools_keep_the_default_deadline() {
+        let fake = FakeDaemon::default();
+        let snapshot = json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {
+                "name": "snapshot_database",
+                "arguments": { "service": "mysql", "name": "app" },
+            },
+        })
+        .to_string();
+        let _ = session(Availability::Enabled, &[initialize(), snapshot], &fake).await;
+
+        assert_eq!(
+            fake.deadlines(),
+            vec![(
+                Request::CreateDbSnapshot {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    snapshot_name: None,
+                },
+                TOOL_EXCHANGE_TIMEOUT,
+            )]
         );
     }
 

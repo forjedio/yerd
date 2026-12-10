@@ -125,6 +125,20 @@ are separate variants rather than a flag so the rule fails closed: a daemon
 older than these requests rejects an unknown request type, where it would
 silently ignore an unknown field and start the process.
 
+**Database snapshots, not backups.** `snapshot_database` maps to
+`CreateDbSnapshot`, which writes only into Yerd's own snapshot folder;
+`BackupDatabase` is excluded because it takes a caller-chosen path an agent
+could aim at any file the user can write. The tool never sends a snapshot name.
+Unnamed snapshots are pruned to the per-database keep-count, while named ones
+are never pruned, and there is no tool to delete them, so agent-named snapshots
+could grow the disk without bound. The cost is that an agent's snapshot counts
+toward the keep-count like any other unnamed one, and can rotate out the oldest
+unnamed snapshot; the user's named snapshots are never touched. Because that
+prune can delete a recovery point, the tool is marked `destructiveHint: true`
+rather than additive. Restoring,
+deleting and the keep-count setting are not exposed: a restore drops and
+recreates the database.
+
 **Annotations.** Every tool carries MCP `annotations` so a client can
 auto-approve reads and prompt for changes. The spec defaults `destructiveHint`
 and `openWorldHint` to `true`, so `annotations_for` spells every hint out. A

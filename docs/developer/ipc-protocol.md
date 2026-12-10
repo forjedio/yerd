@@ -192,8 +192,14 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `ServiceLogs { service, lines }` | `{"type":"service_logs","service":"redis","lines":100}` |
 | `ListDatabases { service }` | `{"type":"list_databases","service":"mysql"}` |
 | `CreateDatabase` / `DropDatabase` | `{"type":"create_database","service":"mysql","name":"app"}` (and `drop_database`) |
-| `BackupDatabase { service, name, path }` | `{"type":"backup_database","service":"mysql","name":"app","path":"/tmp/app.sql"}` |
-| `RestoreDatabase { service, name, path }` | `{"type":"restore_database","service":"mysql","name":"app","path":"/tmp/app.sql"}` |
+| `BackupDatabase { service, name, path }` | `{"type":"backup_database","service":"mysql","name":"app","path":"/tmp/app.sql"}` (gzip when `path` ends in `.gz`) |
+| `RestoreDatabase { service, name, path, replace, skip_snapshot }` | `{"type":"restore_database","service":"mysql","name":"app","path":"/tmp/app.sql","replace":true}` (`replace` and `skip_snapshot` default `false` and are skipped; with `replace: true` an existing database is first saved as an unnamed safety snapshot unless `skip_snapshot`, then dropped and recreated, or created when missing, before the replay; without it, as older clients send, the file is replayed into the existing database with no drop or create; a `.gz` source is gunzipped and a source that is not SQL text is refused before anything runs) |
+| `ImportDatabase { service, name, path }` | `{"type":"import_database","service":"mysql","name":"app","path":"/tmp/app.sql.gz"}` (creates the database when missing, never drops; replies `JobStarted`; poll `JobStatus`) |
+| `CreateDbSnapshot { service, name, snapshot_name: Option }` | `{"type":"create_db_snapshot","service":"mysql","name":"app","snapshot_name":"before"}` (`snapshot_name` skipped when `None`; replies `JobStarted`) |
+| `ListDbSnapshots { service, name }` | `{"type":"list_db_snapshots","service":"mysql","name":"app"}` (replies `DbSnapshots { snapshots, keep }`, newest first) |
+| `RestoreDbSnapshot { service, name, id, skip_snapshot }` | `{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005000Z"}` (safety snapshot unless `skip_snapshot`, then drop, recreate, replay; `skip_snapshot` defaults `false` and is skipped; replies `JobStarted`) |
+| `DeleteDbSnapshot { service, name, id }` | `{"type":"delete_db_snapshot","service":"mysql","name":"app","id":"20261209T143005000Z"}` (replies `Ok`) |
+| `SetDbSnapshotKeep { keep }` | `{"type":"set_db_snapshot_keep","keep":10}` (replies `Ok`; `0` is refused with `InvalidSetting`) |
 | `ListBuckets` | `{"type":"list_buckets"}` (replies `Buckets { buckets }`) |
 | `CreateBucket { name }` | `{"type":"create_bucket","name":"assets"}` (replies `Ok`) |
 | `DropBucket { name }` | `{"type":"drop_bucket","name":"assets"}` (replies `BucketDropped { objects_removed }`) |
@@ -254,11 +260,29 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `AgentJobStatus { job_id, cursor }` | `{"type":"agent_job_status","job_id":"job-3","cursor":0}` (`JobStatus` for `yerd mcp`: a private job such as a Tinker run answers `NotFound`, exactly like an unknown id) |
 
 Database `name` has operation-specific validation. `CreateDatabase` uses Yerd's
-portable creation allowlist. `DropDatabase`, `BackupDatabase`, and
-`RestoreDatabase` address an existing engine database and preserve the supplied
-name exactly; only an empty name or embedded NUL is rejected. Drop and restore
-continue to protect engine system databases. `ListDatabases` returns exact decoded
-names in `DatabaseSummary`, including surrounding whitespace and line breaks.
+portable creation allowlist. `DropDatabase`, `BackupDatabase`, `RestoreDatabase`,
+`ImportDatabase` and the snapshot requests address an existing engine database and
+preserve the supplied name exactly; only an empty name or embedded NUL is
+rejected. `RestoreDatabase` with `replace: true` and `RestoreDbSnapshot` drop and
+recreate the target before replaying, and `ImportDatabase` never drops an existing
+one; when the target is missing, these three create it, and then the name must
+pass the strict creation allowlist. `RestoreDatabase` without `replace` neither
+drops nor creates, and a missing target is refused with `NotFound`. A daemon
+older than the `replace` field ignores it and replays without dropping, so the
+CLI/GUI and the daemon must be upgraded together (Yerd ships them together). Drop, restore and import refuse engine system databases.
+Before a replacing restore (`RestoreDatabase` with `replace: true`, or
+`RestoreDbSnapshot`) drops an existing database, the daemon saves its current
+state as an unnamed snapshot. If that fails the restore fails before anything is
+dropped, and the error says nothing was changed. The safety snapshot counts
+toward the keep-count, and its prune never removes it or the snapshot being
+restored. `skip_snapshot: true` (the CLI's `--no-snapshot`) skips it; the GUI
+never sends it. A daemon older than `skip_snapshot` ignores the field.
+`ListDatabases` returns exact decoded names in `DatabaseSummary`, including
+surrounding whitespace and line breaks. `DbSnapshotSummary` is
+`{ id, name: Option, created_at, size_bytes }` (`name` skipped when `None`,
+`created_at` in Unix seconds UTC); the snapshot id is the file stem
+`YYYYMMDDTHHMMSSmmmZ[-<name>]` (UTC, with milliseconds) and is validated by the daemon, so a client cannot
+address a path outside the snapshot directory.
 
 Note `Unpark { path: String }` deliberately uses a `String`, not `PathBuf`: clients echo a value straight back from `Response::Parked`, and an exact-identity match avoids lossy path normalisation (the daemon does not canonicalise it).
 

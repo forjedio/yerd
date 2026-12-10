@@ -123,7 +123,7 @@ The daemon's modules (`src/lib.rs` re-exports each as `pub mod`):
 | `wordpress_versions` | Cached `WordPress` core-version list for the create-site wizard's version dropdown. |
 | `services` | Service-instance lifecycle over IPC: add/remove/start/stop/restart, port and autostart changes, and the free-form [configuration overrides](../crates/yerd-services#configuration-overrides) (`SetServiceOverrides` / `ServiceOverrides`). |
 | `service_install` | Download + unpack prebuilt service builds per engine and version. |
-| `db_admin` | SQL database administration (`ListDatabases`, `CreateDatabase`, `DropDatabase`, backup/restore). |
+| `db_admin` | SQL database administration (`ListDatabases`, `CreateDatabase`, `DropDatabase`, backup/restore with `.sql.gz`, and the import and snapshot jobs). |
 | `project_file` | `.yerd.toml` project files: the `ProjectConfigDraft` / `ExportProjectConfig` replies, the `ApplyProjectConfig` job, and the write-back `sync` hook. See [Project files](#project-files-yerd-toml). |
 | `jobs` | The background-job registry behind `JobStarted` / `JobStatus` (site creation, streamed installs). A job can be private, which `AgentJobStatus` reports as unknown. |
 | `tinker` | `RunTinker`: runs a snippet through `php artisan tinker` as a private job, with the code on stdin and a fixed `--execute` driver that prints the last expression's value. |
@@ -261,7 +261,7 @@ After `run_until_shutdown` returns, the signal task is **aborted** rather than a
 - **WordPress:** `CreateSite` (Laravel, Laravel Rust, Laravel Go, WordPress, CodeIgniter, CakePHP or Slim spec) → a background job under `create_site::*`, polled via `JobStatus`. `MintWordpressLoginToken`, `SetWordpressAutoLogin` → `handle_mutation`, `WordpressAdminUsers`, `AvailableWordpressVersions` → `wordpress_login::*` / `wordpress_users::*` / `wordpress_versions::*`. See [WordPress support](#wordpress-support) above.
 - **Lifecycle:** `RestartDaemon` (Unix only).
 
-The dispatch also routes the **services / database-admin** families (`ListServices`, `InstallService`, `StartService`/`StopService`/`RestartService`, `CreateDatabase`/`ListDatabases`/`DropDatabase`/`BackupDatabase`/`RestoreDatabase`, …) to `services::*` / `db_admin::*`.
+The dispatch also routes the **services / database-admin** families (`ListServices`, `InstallService`, `StartService`/`StopService`/`RestartService`, `CreateDatabase`/`ListDatabases`/`DropDatabase`/`BackupDatabase`/`RestoreDatabase`, `ListDbSnapshots`/`DeleteDbSnapshot`/`SetDbSnapshotKeep`, …) to `services::*` / `db_admin::*`.
 
 ### The mutation pipeline
 

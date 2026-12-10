@@ -28,7 +28,20 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v39 (current)
+### v40 (current)
+
+**Added:** the optional top-level `db_snapshot_keep` scalar: how many unnamed [database snapshots](../reference/cli/db) to keep per database (pruning runs after each new snapshot; named snapshots are never pruned). It is omitted until set with `yerd db snapshot keep <count>` or from the desktop app, and absent means the default of 10. Validation rejects `0`.
+
+```toml
+version = 40
+db_snapshot_keep = 5
+```
+
+**Migration from v39:** bare version bump - the key reads as unset (keep 10) when absent.
+
+**To downgrade to v39:** stop the daemon, delete the `db_snapshot_keep = …` line and change `version = 40` to `version = 39` (a v39 daemon rejects the unknown key under `deny_unknown_fields`). Snapshot files under the data directory's `snapshots/` folder are plain `.sql.gz` files: an older build ignores them, and they still restore by hand with `gunzip -c <file> | mysql <db>` (or `psql`).
+
+### v39
 
 **Added:** the optional top-level `language` scalar: the interface language the daemon, the `yerd` CLI and the desktop app render in (`"en"`, `"fr"`, `"es"`, `"nl"` or `"de"`; `"nl"` and `"de"` were added later without a schema bump, so a v39 build that predates one of them refuses to start on that `language` value until you change it to a language it ships or delete the line). It stays absent until the daemon seeds it from a supported OS locale, so a file from a daemon that has never started, or whose OS locale is unsupported or `C`/`POSIX`, carries no `language` key.
 

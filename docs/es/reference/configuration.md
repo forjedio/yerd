@@ -33,7 +33,7 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 
 | Clave       | Tipo TOML            | Significado                                                        | Por defecto    |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | entero               | Versión del esquema en disco. **Obligatoria**; esta versión escribe `39`. | `n/a (required)` |
+| `version`   | entero               | Versión del esquema en disco. **Obligatoria**; esta versión escribe `40`. | `n/a (required)` |
 | `tld`       | cadena               | TLD que sirve el resolvedor de Yerd.                              | `"test"`       |
 | `dns_port`  | entero (u16)         | Puerto de loopback del responder DNS `.test` integrado.           | `1053`         |
 | `update_channel` | cadena          | Canal de autoactualización: `"stable"` o `"edge"`.                | `"stable"`     |
@@ -72,7 +72,7 @@ Los mapas libres son la excepción, porque sus claves *son* los datos. `[service
 
 ### `version` {#version}
 
-La versión del esquema. Esta clave es **obligatoria**: si falta `version` es un error grave (`MissingVersion`), y un valor no entero o negativo se rechaza (`NonIntegerVersion`). La versión actual del esquema es `38`, y Yerd siempre escribe `version = 38`. Los archivos antiguos, de `version = 1` a `version = 37`, se migran automáticamente al cargarse. Consulta [Versionado del esquema](#schema-versioning-and-migration) más abajo.
+La versión del esquema. Esta clave es **obligatoria**: si falta `version` es un error grave (`MissingVersion`), y un valor no entero o negativo se rechaza (`NonIntegerVersion`). La versión actual del esquema es `40`, y Yerd siempre escribe `version = 40`. Los archivos antiguos, de `version = 1` a `version = 39`, se migran automáticamente al cargarse. Consulta [Versionado del esquema](#schema-versioning-and-migration) más abajo.
 
 ### `tld` {#tld}
 
@@ -923,14 +923,14 @@ los ajustes de la app de escritorio.
 
 ## Versionado y migración del esquema {#schema-versioning-and-migration}
 
-Todo archivo de configuración **debe** llevar una clave `version = N` de nivel superior: es el único disparador de la migración hacia delante. La versión actual del esquema es `38`.
+Todo archivo de configuración **debe** llevar una clave `version = N` de nivel superior: es el único disparador de la migración hacia delante. La versión actual del esquema es `40`.
 
 Cuando el demonio carga un archivo, actúa según la versión que encuentra:
 
 ```text
-found  > CURRENT (38)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (38)   →  parse directly
-found  < CURRENT (38)   →  walk forward migration steps, then parse
+found  > CURRENT (40)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (40)   →  parse directly
+found  < CURRENT (40)   →  walk forward migration steps, then parse
 ```
 
 Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se rechaza en lugar de leerse mal. Los archivos antiguos se migran hacia delante en el sitio, de versión en versión, antes de la deserialización y la validación normales:

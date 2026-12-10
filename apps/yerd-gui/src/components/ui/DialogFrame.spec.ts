@@ -74,4 +74,32 @@ describe("DialogFrame", () => {
     dialog.unmount();
     toaster.unmount();
   });
+
+  it("ignores Escape, outside clicks and the close button while locked", async () => {
+    const dialog = mount(DialogFrame, {
+      attachTo: document.body,
+      props: { open: true, title: "Snapshots", locked: true },
+    });
+    await flushPromises();
+    await settle();
+    await settle();
+
+    const close = document.querySelector<HTMLButtonElement>('[data-testid="dialog-close"]');
+    expect(close?.disabled).toBe(true);
+    close?.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const outside = document.createElement("div");
+    document.body.append(outside);
+    pointerDown(outside);
+    await settle();
+    await flushPromises();
+    expect(dialog.emitted("update:open")).toBeUndefined();
+
+    await dialog.setProps({ locked: false });
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await settle();
+    await flushPromises();
+    expect(dialog.emitted("update:open")).toEqual([[false]]);
+    dialog.unmount();
+  });
 });

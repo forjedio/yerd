@@ -252,6 +252,9 @@ pub struct DaemonState {
     /// Background-job registry. Long-running operations (site creation) run as
     /// jobs whose streamed progress the client polls via `JobStatus`.
     pub jobs: crate::jobs::JobRegistry,
+    /// The databases with a restore, import or snapshot create in flight, so two
+    /// such operations never run against one database at once.
+    pub db_ops: crate::db_admin::DbOpLocks,
     /// Site names held by an in-flight `CreateSite` job, so two concurrent
     /// creates can't both scaffold (then fight over registering) the same name.
     pub reserved_names: Mutex<HashSet<String>>,

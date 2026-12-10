@@ -320,7 +320,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 39\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 39\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
 }
 
 #[test]
@@ -341,7 +341,7 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 39\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
 }
 
 #[test]
@@ -352,8 +352,44 @@ fn v38_config_migrates_to_v39_pinned_to_english() {
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
     assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 39\n"));
+    assert!(s.starts_with("version = 40\n"));
     assert!(s.contains("language = \"en\"\n"), "got: {s}");
+}
+
+#[test]
+fn v39_config_migrates_to_v40_with_no_keep() {
+    let v39 = "version = 39\ntld = \"test\"\nlanguage = \"fr\"\n";
+    let v40 = v39.replace("version = 39", "version = 40");
+    let migrated = Config::from_toml(v39).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v40).unwrap());
+    assert_eq!(migrated.db_snapshot_keep, None);
+    let s = migrated.to_toml().unwrap();
+    assert!(s.starts_with("version = 40\n"));
+    assert!(!s.contains("db_snapshot_keep"), "got: {s}");
+}
+
+#[test]
+fn db_snapshot_keep_round_trips() {
+    for keep in [1, 10, 250] {
+        let mut c = Config::default();
+        c.db_snapshot_keep = Some(keep);
+        let s = c.to_toml().unwrap();
+        assert!(
+            s.contains(&format!("db_snapshot_keep = {keep}\n")),
+            "got: {s}"
+        );
+        assert_eq!(Config::from_toml(&s).unwrap(), c);
+    }
+}
+
+#[test]
+fn zero_db_snapshot_keep_is_rejected() {
+    match Config::from_toml("version = 40\ndb_snapshot_keep = 0\n") {
+        Err(yerd_config::ConfigError::Validate {
+            reason: yerd_config::ValidateErrorReason::DbSnapshotKeepZero,
+        }) => {}
+        other => panic!("expected DbSnapshotKeepZero, got {other:?}"),
+    }
 }
 
 #[test]
