@@ -265,6 +265,12 @@ fn chosen_node(
 /// `super::write_pnpm_wrapper`). Anything that still slips through is stripped defensively in
 /// `crate::jobs::JobRegistry::push_log`.
 ///
+/// `-v` turns off the installer's concise output. Without a terminal, concise
+/// output runs each step as a Laravel Prompts task whose logger has nowhere to
+/// write, so Composer's output, including the reason a step failed, is
+/// discarded and the step is still marked `✔`. At `-v` the installer streams
+/// each command's output instead, so it reaches the job log.
+///
 /// No authentication only applies to the official kits (see [`no_auth`]) and
 /// drops `--teams` and `--livewire-class-components`: the installer turns them
 /// into `:dev-*` branches that the blank kits do not have.
@@ -274,6 +280,7 @@ fn build_new_args(name: &str, o: &LaravelOptions) -> Vec<String> {
         name.to_owned(),
         "--no-interaction".to_owned(),
         "--no-ansi".to_owned(),
+        "-v".to_owned(),
     ];
     match &o.starter_kit {
         StarterKit::None => {}
@@ -470,6 +477,7 @@ mod tests {
                 "blog",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--pest",
                 "--database",
                 "sqlite",
@@ -499,6 +507,7 @@ mod tests {
                     "x",
                     "--no-interaction",
                     "--no-ansi",
+                    "-v",
                     flag,
                     "--no-authentication",
                     "--pest",
@@ -523,6 +532,7 @@ mod tests {
                 "x",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--teams",
                 "--pest",
                 "--database",
@@ -550,6 +560,7 @@ mod tests {
                 "shop",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--react",
                 "--pest",
                 "--database",
@@ -583,6 +594,7 @@ mod tests {
                 "crm",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--livewire",
                 "--workos",
                 "--livewire-class-components",
