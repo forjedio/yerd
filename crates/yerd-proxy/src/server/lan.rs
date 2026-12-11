@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use http::header::HOST;
 use hyper::body::Incoming;
@@ -17,14 +18,17 @@ use hyper::service::service_fn;
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
 use yerd_core::site_process::{has_forwarding_header, request_origin};
 
 use super::{
-    bad_request_response, failed_request_response, not_found_response, serve_routed,
-    site_path_rules, PrependSource, RoutedCtx, SharedRouter,
+    bad_request_response, failed_request_response, misdirected_response, not_found_response,
+    serve_routed, site_path_rules, PrependSource, RoutedCtx, SharedRouter,
 };
 use crate::client_tls::ProxyClientTls;
 use crate::error::ProxyError;
+use crate::forward::upgrade::CloseSignal;
 use crate::forward::BoxBody;
 use crate::traits::BackendResolver;
 use crate::ProxyServer;
@@ -50,15 +54,19 @@ struct LanCtx<R> {
 }
 
 impl ProxyServer {
-    /// Serve one site on its LAN port until `shutdown` resolves.
+    /// Serve one site on its LAN port until `shutdown` resolves. On shutdown
+    /// the listener closes, idle keep-alive connections and upgraded tunnels
+    /// end, and requests in flight get a short grace period, so the site is
+    /// no longer served once this returns.
     ///
     /// Plain HTTP/1.1 (with upgrades). Each connection passes the same
     /// [`yerd_core::is_lan_source`] peer filter as the main listeners in LAN
-    /// mode. Every request is served as `binding.site` whatever its `Host`,
-    /// never redirected to HTTPS, and never consumes a one-click login token. A
-    /// `WordPress` site gets the public-URL override for the request's own
-    /// host, as on the tunnel. A request without a `Host` answers `400`; once
-    /// the site is gone, every request answers `404`.
+    /// mode. Every request is served as `binding.site`, never redirected to
+    /// HTTPS, and never consumes a one-click login token. A `WordPress` site
+    /// gets the public-URL override for the request's own host, as on the
+    /// tunnel. A request without a `Host` answers `400`, and one whose `Host`
+    /// is neither an IP literal nor one of the site's own names answers `421`
+    /// (DNS rebinding). Once the site is gone, every request answers `404`.
     pub async fn serve_lan_site<R, S>(
         binding: LanSiteBinding,
         router: SharedRouter,
@@ -85,18 +93,26 @@ impl ProxyServer {
             client_tls,
             public_url_prepend,
         });
+        let (close_tx, close_rx) = watch::channel(false);
+        let mut connections = JoinSet::new();
         tokio::pin!(shutdown);
         loop {
             tokio::select! {
                 biased;
                 () = &mut shutdown => break,
+                Some(_) = connections.join_next(), if !connections.is_empty() => {}
                 accepted = listener.accept() => {
                     match accepted {
                         Ok((stream, peer)) => {
                             if !yerd_core::is_lan_source(peer.ip()) {
                                 continue;
                             }
-                            tokio::spawn(serve_lan_connection(stream, peer, ctx.clone()));
+                            connections.spawn(serve_lan_connection(
+                                stream,
+                                peer,
+                                ctx.clone(),
+                                close_rx.clone(),
+                            ));
                         }
                         Err(e) => {
                             tracing::debug!(
@@ -109,23 +125,47 @@ impl ProxyServer {
                 }
             }
         }
+        drop(listener);
+        let _ = close_tx.send(true);
+        let drained = async { while connections.join_next().await.is_some() {} };
+        if tokio::time::timeout(CLOSE_GRACE, drained).await.is_err() {
+            connections.abort_all();
+        }
         Ok(())
     }
 }
 
+/// How long a closing LAN listener lets in-flight requests finish before it
+/// drops their connections.
+const CLOSE_GRACE: Duration = Duration::from_secs(1);
+
+/// Serve one connection until it ends or `close` turns `true`. On close, an
+/// idle keep-alive connection ends at once, a request in flight finishes
+/// first, and an upgraded tunnel (which carries the same signal) ends too.
 async fn serve_lan_connection<R: BackendResolver>(
     stream: tokio::net::TcpStream,
     peer: SocketAddr,
     ctx: Arc<LanCtx<R>>,
+    mut close: watch::Receiver<bool>,
 ) {
     let server_addr = stream
         .local_addr()
         .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)));
     let io = TokioIo::new(stream);
-    let svc = service_fn(move |req| handle_lan_request(req, peer, server_addr, ctx.clone()));
+    let signal = CloseSignal(close.clone());
+    let svc = service_fn(move |mut req: Request<Incoming>| {
+        req.extensions_mut().insert(signal.clone());
+        handle_lan_request(req, peer, server_addr, ctx.clone())
+    });
     let conn = hyper::server::conn::http1::Builder::new()
         .serve_connection(io, svc)
         .with_upgrades();
+    tokio::pin!(conn);
+    tokio::select! {
+        _ = conn.as_mut() => return,
+        _ = close.wait_for(|closed| *closed) => {}
+    }
+    conn.as_mut().graceful_shutdown();
     let _ = conn.await;
 }
 
@@ -161,6 +201,10 @@ async fn dispatch_lan<R: BackendResolver>(
         let Some(site) = guard.get(&ctx.site).cloned() else {
             return Ok(not_found_response());
         };
+        let own_name = guard.resolve(&host).is_some_and(|s| s.name() == ctx.site);
+        if !own_name && !yerd_core::lan::host_is_ip_literal(&host) {
+            return Ok(misdirected_response());
+        }
         let (matched, route) = site_path_rules(&guard, &site, req.uri().path());
         let headers = guard.shared_response_headers(site.name());
         (site, matched, route, headers)

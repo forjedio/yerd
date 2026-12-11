@@ -68,15 +68,21 @@ Scan this on a phone on the same network:
   load on the device. Yerd prints a warning; set them to the LAN URL while you
   test, or build URLs from the request.
 - **Vite's dev server stays local.** Live reload and `@vite` dev assets point
-  at your machine's Vite server, which the device can't reach. Run
-  `npm run build` to serve built assets. Yerd notes this when it finds a
-  `vite.config.*` file.
+  at your machine's Vite server, which the device can't reach. Stop the dev
+  server (`npm run dev`) first: while it runs, its `hot` file keeps `@vite`
+  pointing at it. Then run `npm run build` to serve built assets. Yerd notes
+  this when it finds a `vite.config.*` file.
+- **Reached by IP address.** The port answers a `Host` that is an IP address
+  (or the site's own `.test` name) and refuses any other name with
+  `421 Misdirected Request`, so a web page can't use DNS rebinding to read the
+  site. Closing a site also drops devices' open connections to it.
 
 `--json` prints the site's port, URL, whether it is listening and its warnings.
 
 ## How it works
 
-- **The web proxy and DNS responder bind `0.0.0.0`** while LAN mode is on. A
+- **The web proxy, the DNS responder and the ports of sites you open with
+  `yerd lan open` bind `0.0.0.0`** while LAN mode is on. A
   peer filter drops any connection whose source address isn't private
   (RFC 1918 / link-local / loopback) - a blast-radius reducer, **not**
   authentication, so a host firewall is still recommended.
@@ -84,7 +90,8 @@ Scan this on a phone on the same network:
   `127.0.0.1`; other LAN devices get your machine's LAN IP. IPv6 (`AAAA`) is not
   served in LAN mode.
 - **Databases, mail capture, dumps, and the IPC socket stay loopback-only.** Only
-  the web + DNS + the bootstrap endpoint leave loopback.
+  the web, DNS, the bootstrap endpoint and the ports of sites you open with
+  `yerd lan open` leave loopback.
 - Enabling or disabling **restarts the daemon** (a listen socket's bind address
   is fixed when it's opened), so the change is enforced, not merely saved.
 

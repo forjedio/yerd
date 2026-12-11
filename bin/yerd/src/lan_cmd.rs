@@ -198,7 +198,7 @@ mod tests {
     fn format_site_explains_an_inactive_or_unbound_site() {
         let inactive = format_site(&site(None, false, vec![]));
         assert!(inactive.contains("7400"), "{inactive}");
-        assert!(inactive.contains("yerd lan enable"), "{inactive}");
+        assert!(inactive.contains("yerd lan status"), "{inactive}");
         assert!(!inactive.contains('\u{2588}'));
         let unbound = format_site(&site(Some("http://192.168.1.4:7400"), false, vec![]));
         assert!(unbound.contains("7400"), "{unbound}");

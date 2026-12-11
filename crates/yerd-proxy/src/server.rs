@@ -1907,6 +1907,18 @@ fn not_found_response() -> Response<BoxBody> {
         .unwrap_or_else(|_| Response::new(empty_body()))
 }
 
+/// `421 Misdirected Request` for a LAN-port request whose `Host` is neither an
+/// IP literal nor one of the site's own names, so a DNS-rebinding page can't
+/// read the site.
+fn misdirected_response() -> Response<BoxBody> {
+    Response::builder()
+        .status(StatusCode::MISDIRECTED_REQUEST)
+        .header(SERVER, server_header())
+        .header(CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(bytes_body(b"This port only answers to its IP address.\n"))
+        .unwrap_or_else(|_| Response::new(empty_body()))
+}
+
 fn tunnel_not_found_response() -> Response<BoxBody> {
     Response::builder()
         .status(StatusCode::NOT_FOUND)

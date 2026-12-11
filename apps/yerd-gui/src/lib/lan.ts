@@ -31,6 +31,17 @@ export function remoteSetupCommand(url: string, sha256: string): string {
   );
 }
 
+/** The macOS command that forwards LAN traffic on ports 80 and 443 to Yerd, as
+ *  `yerd lan enable` prints it. The GUI has no elevation flow for it yet. */
+export const ELEVATE_LAN_COMMAND = "sudo yerd elevate lan";
+
+/** Whole minutes left on a remote-setup code that expires at `deadlineMs`,
+ *  rounded up so "1 min" shows until the end. `null` once the code has expired. */
+export function codeMinutesLeft(deadlineMs: number, nowMs: number): number | null {
+  const left = deadlineMs - nowMs;
+  return left > 0 ? Math.ceil(left / 60_000) : null;
+}
+
 /** Sites that could be opened on the LAN: every site not already open, by name. */
 export function openableSites(sites: SiteEntry[], open: LanSite[]): string[] {
   const taken = new Set(open.map((s) => s.site));

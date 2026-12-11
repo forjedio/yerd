@@ -35,6 +35,34 @@ pub fn site_url(ip: Ipv4Addr, port: u16) -> String {
     format!("http://{ip}:{port}")
 }
 
+/// Whether a `Host` header value (`host` or `host:port`) names an IP literal,
+/// IPv4 or bracketed IPv6.
+///
+/// A site's LAN port serves one fixed site, so it can't route by name. It
+/// accepts an IP literal, which is what a device on the LAN sends, and refuses
+/// other hostnames: a DNS-rebinding page can only send its own hostname, never
+/// an IP literal.
+#[must_use]
+pub fn host_is_ip_literal(raw_host: &str) -> bool {
+    let raw_host = raw_host.trim();
+    if let Some(rest) = raw_host.strip_prefix('[') {
+        let Some((inside, after)) = rest.split_once(']') else {
+            return false;
+        };
+        let port_ok = after.is_empty() || after.strip_prefix(':').is_some_and(is_port);
+        return port_ok && inside.parse::<std::net::Ipv6Addr>().is_ok();
+    }
+    let (host, port_ok) = match raw_host.split_once(':') {
+        Some((host, port)) => (host, is_port(port)),
+        None => (raw_host, true),
+    };
+    port_ok && host.parse::<Ipv4Addr>().is_ok()
+}
+
+fn is_port(s: &str) -> bool {
+    !s.is_empty() && s.parse::<u16>().is_ok()
+}
+
 /// The [`URL_ENV_KEYS`] whose active value in `env` (the text of a `.env`
 /// file) is a URL on a `.{tld}` host, in [`URL_ENV_KEYS`] order.
 ///
@@ -54,12 +82,32 @@ fn last_value<'a>(env: &'a str, key: &str) -> Option<&'a str> {
         let line = line.trim();
         let line = line.strip_prefix("export ").unwrap_or(line);
         let (k, v) = line.split_once('=')?;
-        (k.trim() == key).then_some(v.trim())
+        (k.trim() == key).then(|| dotenv_value(v))
     })
 }
 
+/// A `.env` value with its quotes and any trailing ` # comment` removed. A `#`
+/// inside quotes, or one not preceded by whitespace, is part of the value.
+fn dotenv_value(raw: &str) -> &str {
+    let raw = raw.trim();
+    for quote in ['"', '\''] {
+        if let Some(rest) = raw.strip_prefix(quote) {
+            return rest.split_once(quote).map_or(rest, |(inner, _)| inner);
+        }
+    }
+    let end = raw
+        .char_indices()
+        .find(|&(i, c)| {
+            c == '#'
+                && raw
+                    .get(..i)
+                    .is_some_and(|before| before.ends_with(char::is_whitespace))
+        })
+        .map_or(raw.len(), |(i, _)| i);
+    raw.get(..end).unwrap_or(raw).trim_end()
+}
+
 fn url_host_in_tld(value: &str, tld: &str) -> bool {
-    let value = value.trim_matches(|c| c == '"' || c == '\'');
     let Some((_, rest)) = value.split_once("://") else {
         return false;
     };
@@ -107,7 +155,7 @@ mod tests {
 
     #[test]
     fn local_url_keys_table() {
-        let cases: [(&str, &str, &[&str]); 13] = [
+        let cases: [(&str, &str, &[&str]); 17] = [
             ("no keys", "APP_NAME=x\n", &[]),
             ("app url on tld", "APP_URL=http://app.test\n", &["APP_URL"]),
             (
@@ -137,9 +185,52 @@ mod tests {
                 &[],
             ),
             ("upper case host", "APP_URL=HTTP://APP.TEST\n", &["APP_URL"]),
+            (
+                "trailing comment",
+                "APP_URL=http://app.test # local URL\n",
+                &["APP_URL"],
+            ),
+            (
+                "quoted with trailing comment",
+                "APP_URL=\"http://app.test\" # local URL\n",
+                &["APP_URL"],
+            ),
+            (
+                "hash inside quotes",
+                "APP_URL=\"http://app.test/#top\"\n",
+                &["APP_URL"],
+            ),
+            (
+                "comment naming a test URL",
+                "APP_URL=http://192.168.1.4:7400 # was http://app.test\n",
+                &[],
+            ),
         ];
         for (label, env, want) in cases {
             assert_eq!(local_url_keys(env, "test"), want, "{label}");
+        }
+    }
+
+    #[test]
+    fn host_is_ip_literal_table() {
+        let cases: [(&str, bool); 14] = [
+            ("192.168.1.42", true),
+            ("192.168.1.42:7400", true),
+            ("127.0.0.1:7400", true),
+            ("[::1]", true),
+            ("[::1]:7400", true),
+            ("[fe80::1]:7400", true),
+            ("attacker.example", false),
+            ("attacker.example:7400", false),
+            ("shop.test:7400", false),
+            ("localhost:7400", false),
+            ("192.168.1.42:", false),
+            ("192.168.1.42:port", false),
+            ("[::1]x", false),
+            ("", false),
+        ];
+        for (host, want) in cases {
+            assert_eq!(host_is_ip_literal(host), want, "{host:?}");
         }
     }
 

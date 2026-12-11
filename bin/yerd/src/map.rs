@@ -2872,9 +2872,14 @@ pub fn render_tunnels_with_qr(resp: &Response, json: bool) -> Rendered {
     rendered
 }
 
+/// A QR code per share with a URL. A failed share is skipped: its URL is from
+/// the last run and leads nowhere, and the desktop app hides its code too.
 fn format_tunnel_qrs(tunnels: &[TunnelInfo]) -> String {
     let mut out = String::new();
     for t in tunnels {
+        if t.state == TunnelRunState::Failed {
+            continue;
+        }
         let Some(url) = t.url.as_deref() else {
             continue;
         };
@@ -4005,8 +4010,11 @@ mod tests {
         let mut live = share("app", TunnelProvider::Cloudflare);
         live.url = Some("https://abc.trycloudflare.com".into());
         let pending = share("blog", TunnelProvider::Ngrok);
+        let mut failed = share("shop", TunnelProvider::Cloudflare);
+        failed.url = Some("https://stale.trycloudflare.com".into());
+        failed.state = TunnelRunState::Failed;
         let resp = Response::Tunnels {
-            tunnels: vec![live, pending],
+            tunnels: vec![live, pending, failed],
             cloudflared: installed_cloudflared(),
         };
         let plain = render(&resp, false).stdout;
@@ -4020,6 +4028,10 @@ mod tests {
         assert!(
             !extra.contains("blog"),
             "a share without a URL gets no code"
+        );
+        assert!(
+            !extra.contains("stale"),
+            "a failed share's stale URL gets no code"
         );
         assert!(extra.contains('\u{2588}'));
         assert_eq!(

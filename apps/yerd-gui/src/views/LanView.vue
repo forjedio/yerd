@@ -28,7 +28,7 @@ import {
   sitesAndParked,
 } from "@/ipc/client";
 import type { LanSite, RemoteSetupCode } from "@/ipc/types";
-import { openableSites, remoteSetupCommand } from "@/lib/lan";
+import { codeMinutesLeft, ELEVATE_LAN_COMMAND, openableSites, remoteSetupCommand } from "@/lib/lan";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { copyUrlWithToast, copyWithToast } from "@/lib/toastActions";
 import { cn } from "@/lib/utils";
@@ -44,17 +44,27 @@ const daemon = useDaemon();
 const { report, connected } = daemon;
 const { isMac } = usePlatform();
 
-const { data: siteData } = useResource("sites", sitesAndParked);
+const { data: siteData, refresh: refreshSites } = useResource("sites", sitesAndParked);
 
 const lanSites = ref<LanSite[]>([]);
+const active = ref<boolean | null>(null);
 const loaded = ref(false);
 const switching = ref(false);
 const busy = ref<string | null>(null);
 const picked = ref("");
 const setup = ref<RemoteSetupCode | null>(null);
+const setupDeadline = ref(0);
+const now = ref(Date.now());
 const minting = ref(false);
+let ticker: ReturnType<typeof setInterval> | undefined;
 
-const enabled = computed(() => report.value?.lan_enabled === true);
+/** LAN mode as saved in config. */
+const saved = computed(() => report.value?.lan_enabled === true);
+/** LAN mode as the running daemon serves it, which lags `saved` until a
+ *  restart succeeds. Falls back to `saved` before the first load. */
+const enabled = computed(() => active.value ?? saved.value);
+const restartNeeded = computed(() => active.value !== null && report.value !== null && saved.value !== active.value);
+const minutesLeft = computed(() => (setup.value ? codeMinutesLeft(setupDeadline.value, now.value) : null));
 const online = computed(() => connected.value === true);
 const candidates = computed(() => openableSites(siteData.value?.sites ?? [], lanSites.value));
 const pickOptions = computed(() => [
@@ -67,7 +77,9 @@ const command = computed(() =>
 
 async function loadSites(): Promise<void> {
   try {
-    lanSites.value = (await listLanSites()).sites;
+    const listed = await listLanSites();
+    lanSites.value = listed.sites;
+    active.value = listed.active;
   } catch (e) {
     toast.error(t("lan.loadFailed"), (e as IpcError).message);
   } finally {
@@ -76,12 +88,20 @@ async function loadSites(): Promise<void> {
 }
 
 async function reload(): Promise<void> {
-  await Promise.all([loadSites(), daemon.refresh()]);
+  await Promise.all([loadSites(), daemon.refresh(), refreshSites({ force: true })]);
+}
+
+function clearSetup(): void {
+  setup.value = null;
+  if (ticker !== undefined) {
+    clearInterval(ticker);
+    ticker = undefined;
+  }
 }
 
 async function toggleMode(on: boolean): Promise<void> {
   switching.value = true;
-  setup.value = null;
+  clearSetup();
   try {
     await setLanEnabled(on);
     const restart = await restartAndAwait(daemon);
@@ -90,10 +110,10 @@ async function toggleMode(on: boolean): Promise<void> {
       return;
     }
     toast.success(on ? t("lan.turnedOn") : t("lan.turnedOff"));
-    await loadSites();
   } catch (e) {
     toast.error(t("lan.toggleFailed"), (e as IpcError).message);
   } finally {
+    await loadSites();
     switching.value = false;
   }
 }
@@ -101,7 +121,18 @@ async function toggleMode(on: boolean): Promise<void> {
 async function mint(): Promise<void> {
   minting.value = true;
   try {
-    setup.value = await mintRemoteSetupCode();
+    const code = await mintRemoteSetupCode();
+    clearSetup();
+    now.value = Date.now();
+    setupDeadline.value = now.value + code.expires_in_secs * 1000;
+    setup.value = code;
+    ticker = setInterval(() => {
+      now.value = Date.now();
+      if (minutesLeft.value === null && ticker !== undefined) {
+        clearInterval(ticker);
+        ticker = undefined;
+      }
+    }, 1000);
   } catch (e) {
     toast.error(t("lan.codeFailed"), (e as IpcError).message);
   } finally {
@@ -144,6 +175,7 @@ onMounted(() => {
   void loadSites();
 });
 onUnmounted(registerViewActions({ refresh: () => void reload() }));
+onUnmounted(clearSetup);
 
 const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
 </script>
@@ -197,9 +229,27 @@ const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
               </span>
             </div>
           </div>
+          <InfoBanner v-if="restartNeeded && !switching" class="mt-4" data-testid="lan-restart-needed">
+            {{ saved ? $t("lan.restartNeededOn") : $t("lan.restartNeededOff") }}
+          </InfoBanner>
           <InfoBanner v-if="enabled" class="mt-4">
             {{ isMac ? $t("lan.firewallMac") : $t("lan.firewallLinux") }}
           </InfoBanner>
+          <div v-if="enabled && isMac" class="mt-3" data-testid="lan-elevate">
+            <p class="text-[13px] text-muted-foreground">{{ $t("lan.elevateHint") }}</p>
+            <div class="mt-2 flex items-center gap-2 rounded-md border bg-sidebar p-3">
+              <code class="min-w-0 flex-1 break-all font-mono text-xs">{{ ELEVATE_LAN_COMMAND }}</code>
+              <Button
+                variant="outline"
+                size="icon"
+                class="size-8 shrink-0"
+                :aria-label="$t('common.copy')"
+                @click="copyWithToast(ELEVATE_LAN_COMMAND, { title: $t('lan.copiedCommand') })"
+              >
+                <Copy />
+              </Button>
+            </div>
+          </div>
         </section>
 
         <section :class="cn(CARD, 'p-5')" data-testid="lan-setup">
@@ -220,7 +270,7 @@ const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
               {{ $t("lan.createCode") }}
             </Button>
           </div>
-          <div v-if="setup" class="mt-4" data-testid="lan-setup-command">
+          <div v-if="setup && minutesLeft !== null" class="mt-4" data-testid="lan-setup-command">
             <div class="flex items-start gap-2 rounded-md border bg-sidebar p-3">
               <code class="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed">{{ command }}</code>
               <Button
@@ -233,10 +283,11 @@ const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
                 <Copy />
               </Button>
             </div>
-            <p class="mt-2 text-xs text-faint">
-              {{ $t("lan.codeExpires", { minutes: Math.max(1, Math.round(setup.expires_in_secs / 60)) }) }}
-            </p>
+            <p class="mt-2 text-xs text-faint">{{ $t("lan.codeExpires", { minutes: minutesLeft }) }}</p>
           </div>
+          <p v-else-if="setup" class="mt-4 text-[13px] text-warning" data-testid="lan-setup-expired">
+            {{ $t("lan.codeExpired") }}
+          </p>
         </section>
 
         <section class="flex flex-col gap-3" data-testid="lan-sites">

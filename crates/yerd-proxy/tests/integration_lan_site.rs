@@ -1,7 +1,9 @@
 //! Per-site LAN listener integration test: drive `ProxyServer::serve_lan_site`
 //! against a fake FastCGI listener and a hyper client. Asserts that the one
-//! site is served whatever the `Host`, that the real `Host` reaches PHP and
-//! any upstream, and that a request is presented as plain HTTP.
+//! site is served for an IP-literal `Host` or its own name and refused for any
+//! other, that the real `Host` reaches PHP and any upstream, that a request is
+//! presented as plain HTTP, and that stopping the listener drops idle
+//! keep-alive connections.
 
 #![allow(
     clippy::unwrap_used,
@@ -274,7 +276,7 @@ fn param<'a>(params: &'a HashMap<String, String>, name: &str) -> Option<&'a str>
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn any_host_reaches_the_site_as_plain_http_with_the_real_host() {
+async fn lan_ip_host_reaches_the_site_as_plain_http_with_the_real_host() {
     let h = Setup::new(site("shop")).start().await;
 
     let reply = get(h.addr, Some(LAN_HOST), "/cart?x=1").await;
@@ -295,6 +297,66 @@ async fn any_host_reaches_the_site_as_plain_http_with_the_real_host() {
     assert_eq!(param(&params, "REQUEST_URI"), Some("/cart?x=1"));
     assert!(param(&params, "PHP_VALUE").is_none());
     h.stop().await;
+}
+
+/// A DNS-rebinding page can only send its own hostname, so a `Host` that is
+/// neither an IP literal nor one of the site's names is refused before PHP.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn foreign_host_is_421_and_never_reaches_php() {
+    let h = Setup::new(site("shop")).start().await;
+
+    let port = h.addr.port();
+    let reply = get(h.addr, Some(&format!("attacker.example:{port}")), "/").await;
+
+    assert_eq!(reply.status, 421);
+    assert!(h.captured.lock().await.is_empty(), "PHP is never reached");
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn own_test_name_and_ip_literals_are_served() {
+    for host in ["shop.test:7400", "127.0.0.1:7400", "[::1]:7400"] {
+        let h = Setup::new(site("shop")).start().await;
+        let reply = get(h.addr, Some(host), "/").await;
+        assert_eq!(reply.status, 200, "{host}");
+        let params = h.captured.lock().await.clone();
+        assert_eq!(param(&params, "HTTP_HOST"), Some(host), "{host}");
+        h.stop().await;
+    }
+    let h = Setup::new(site("shop")).start().await;
+    let other = get(h.addr, Some("blog.test:7400"), "/").await;
+    assert_eq!(other.status, 421, "another site's name");
+    h.stop().await;
+}
+
+/// Closing the site drops a device's idle keep-alive connection, so it can't
+/// keep sending requests after `yerd lan close` returns.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stopping_the_listener_closes_keep_alive_connections() {
+    let h = Setup::new(site("shop")).start().await;
+    let stream = TcpStream::connect(h.addr).await.unwrap();
+    let (mut sender, conn) =
+        hyper::client::conn::http1::handshake::<_, Empty<Bytes>>(TokioIo::new(stream))
+            .await
+            .unwrap();
+    let conn = tokio::spawn(conn);
+    let request = || {
+        Request::builder()
+            .method("GET")
+            .uri("/")
+            .header("Host", LAN_HOST)
+            .body(Empty::<Bytes>::new())
+            .unwrap()
+    };
+    let first = sender.send_request(request()).await.unwrap();
+    assert_eq!(first.status(), 200);
+    let _ = first.into_body().collect().await.unwrap();
+
+    h.stop().await;
+
+    let closed = tokio::time::timeout(std::time::Duration::from_secs(5), conn).await;
+    assert!(closed.is_ok(), "the server closed the idle connection");
+    assert!(sender.send_request(request()).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

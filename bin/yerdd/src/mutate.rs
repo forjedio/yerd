@@ -2195,8 +2195,9 @@ pub(crate) fn routed_site_name(router: &SiteRouter, site: &str) -> Option<String
 
 /// Open the routed site `site` on the LAN, or close it. Opening keeps the
 /// site's port when it already has one and otherwise takes the first port of
-/// [`yerd_core::lan::PORT_RANGE`] that no other Yerd setting claims and
-/// `is_free` reports unused. Closing a site that isn't open is a no-op.
+/// [`yerd_core::lan::PORT_RANGE`] that no other Yerd setting claims (site
+/// process readiness ports and local proxy upstreams included, so a stopped
+/// app's port isn't taken) and `is_free` reports unused. Closing a site that isn't open is a no-op.
 pub(crate) fn apply_set_site_lan(
     cfg: &mut Config,
     router: &SiteRouter,
@@ -2244,6 +2245,8 @@ pub(crate) fn apply_set_site_lan(
     }
     let mut taken = crate::services::reserved_ports(cfg);
     taken.insert(cfg.lan_setup_port);
+    taken.extend(crate::laravel_app::local_proxy_ports(cfg));
+    taken.extend(crate::laravel_app::process_ready_ports(cfg));
     let port = yerd_core::lan::allocate_port(&taken, is_free)
         .ok_or_else(|| MutateError::NoFreePort(tr!(lang, "daemon-mutate-lan-no-free-port")))?;
     let map = if linked {
@@ -3485,6 +3488,33 @@ mod tests {
             .unwrap();
         apply_set_site_lan(&mut cfg, &r, "api", true, |_| true).unwrap();
         assert_eq!(cfg.lan_ports.linked.get("api"), Some(&7403));
+    }
+
+    #[test]
+    fn set_site_lan_skips_process_and_local_proxy_ports() {
+        let mut cfg = Config::default();
+        let worker = yerd_core::site_process::SiteProcess::new(
+            "app",
+            "npm run serve",
+            None,
+            yerd_core::site_process::ProcessKind::Daemon,
+            yerd_core::site_process::ProcessMode::OnRequest,
+            Some(yerd_core::site_process::Readiness::Tcp(7400)),
+            yerd_core::site_process::StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        cfg.site_processes
+            .parked
+            .entry("/srv/other".to_owned())
+            .or_default()
+            .set = yerd_core::site_process::SiteProcessSet::new(None, None, vec![worker]).unwrap();
+        let target = yerd_core::UpstreamTarget::from_url_str("http://127.0.0.1:7401").unwrap();
+        cfg.proxies
+            .push(yerd_core::ProxySite::new("vite", target).unwrap());
+        let r = router_with_parked("shop", "/srv/shop");
+        apply_set_site_lan(&mut cfg, &r, "shop", true, |_| true).unwrap();
+        assert_eq!(cfg.lan_ports.parked.get("/srv/shop"), Some(&7402));
     }
 
     #[test]

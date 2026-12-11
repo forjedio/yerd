@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LanSite, SiteEntry } from "@/ipc/types";
 
-import { lanSiteState, openableSites, remoteSetupCommand, warningText } from "./lan";
+import { codeMinutesLeft, lanSiteState, openableSites, remoteSetupCommand, warningText } from "./lan";
 
 const lan = (over: Partial<LanSite> = {}): LanSite => ({
   site: "shop",
@@ -33,5 +33,16 @@ describe("lan helpers", () => {
   it("openableSites skips open sites and sorts by name", () => {
     const sites = [{ name: "zeta" }, { name: "shop" }, { name: "blog" }] as SiteEntry[];
     expect(openableSites(sites, [lan()])).toEqual(["blog", "zeta"]);
+  });
+
+  it.each([
+    [600_000, 0, 10],
+    [600_000, 1, 10],
+    [600_000, 540_001, 1],
+    [600_000, 599_999, 1],
+    [600_000, 600_000, null],
+    [600_000, 700_000, null],
+  ])("codeMinutesLeft(%i, %i) is %s", (deadline, now, want) => {
+    expect(codeMinutesLeft(deadline, now)).toBe(want);
   });
 });

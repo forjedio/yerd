@@ -112,7 +112,12 @@ pub(crate) async fn install(
 /// Start, stop or move listeners so exactly the sites with a LAN port are
 /// served, each on its port. Does nothing but stop listeners while LAN mode is
 /// down. A port that fails to bind is logged and retried on the next call.
+///
+/// The config is read while the `running` lock is held, so two overlapping
+/// calls apply in order and a stale snapshot can't restart a listener that a
+/// later call (a `yerd lan close`) has already stopped.
 pub(crate) async fn reconcile(state: &DaemonState) {
+    let mut running = state.lan_listeners.running.lock().await;
     let configured = {
         let cfg = state.config.lock().await;
         let router = state.router.read().await;
@@ -126,7 +131,6 @@ pub(crate) async fn reconcile(state: &DaemonState) {
     } else {
         BTreeMap::new()
     };
-    let mut running = state.lan_listeners.running.lock().await;
     let outdated: Vec<String> = running
         .iter()
         .filter(|(name, r)| desired.get(*name) != Some(&r.port))
