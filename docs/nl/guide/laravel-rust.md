@@ -37,7 +37,7 @@ start de app (zie [De app draaien](#running-the-app)).
    PHP-kiezer, omdat de app zijn eigen server draait. Kies de **Locatie** en of je via **HTTPS** wilt serveren, en klik dan op
    **Volgende: Opties**.
 
-   <ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="De stap Project van het dialoogvenster Nieuwe site met de tegel Laravel geselecteerd en Rust gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, en geen PHP-versiekiezer" />
+   <ThemedImage light="/images/create-laravel-rust-1-light.webp" dark="/images/create-laravel-rust-1-dark.webp" alt="De stap Project van het dialoogvenster Nieuwe site met de tegel Laravel geselecteerd en Rust gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, en geen PHP-versiekiezer" />
 
    Als rustup ontbreekt, biedt een stap **Ontbrekende tools** aan om het eerst te installeren.
    Is rustup er wel maar is Rust ouder dan 1.99, dan zegt de rij welke versie
@@ -50,19 +50,19 @@ start de app (zie [De app draaien](#running-the-app)).
 2. **Opties** vraagt alleen naar de **Database**. De strook **Wat Yerd gaat doen**
    toont de opdrachten die de taak uitvoert. Klik op **Site aanmaken**.
 
-   <ThemedImage light="/images/create-laravel-rust-2-light.png" dark="/images/create-laravel-rust-2-dark.png" alt="De stap Opties van Nieuwe Laravel Rust-site: de keuze Database met SQLite geselecteerd (PostgreSQL en MySQL ernaast), en de strook Wat Yerd gaat doen met laravel new orders --rust en laravel migrate" />
+   <ThemedImage light="/images/create-laravel-rust-2-light.webp" dark="/images/create-laravel-rust-2-dark.webp" alt="De stap Opties van Nieuwe Laravel Rust-site: de keuze Database met SQLite geselecteerd (PostgreSQL en MySQL ernaast), en de strook Wat Yerd gaat doen met laravel new orders --rust en laravel migrate" />
 
 3. De voortgangsweergave vinkt elke fase af, met de nieuwste uitvoer onder de
    fase die loopt. **Project opzetten** downloadt de starter-app, draait `npm install`
    en compileert hem, dus het eerste aanmaken kan enkele minuten duren. Je kunt het
    dialoogvenster sluiten: het aanmaken gaat op de achtergrond door.
 
-   <ThemedImage light="/images/create-laravel-rust-3-light.png" dark="/images/create-laravel-rust-3-dark.png" alt="Het dialoogvenster Nieuwe site maakt orders.test aan na 1 minuut 35 seconden: Voorcontrole klaar, Project opzetten bezig met de cargo build-uitvoer in het log eronder, daarna nog Configureren, Migreren, Registreren bij Yerd en Klaar" />
+   <ThemedImage light="/images/create-laravel-rust-3-light.webp" dark="/images/create-laravel-rust-3-dark.webp" alt="Het dialoogvenster Nieuwe site maakt orders.test aan na 1 minuut 35 seconden: Voorcontrole klaar, Project opzetten bezig met de cargo build-uitvoer in het log eronder, daarna nog Configureren, Migreren, Registreren bij Yerd en Klaar" />
 
 4. Als het klaar is, toont het dialoogvenster het adres van de site met **In editor**,
    **Finder** en **Site openen**.
 
-   <ThemedImage light="/images/create-laravel-rust-4-light.png" dark="/images/create-laravel-rust-4-dark.png" alt="Het voltooide dialoogvenster Nieuwe Laravel Rust-site: orders.test is klaar op https://orders.test, Laravel Rust met SQLite, duurde 4m 12s, met In editor, Finder en Site openen" />
+   <ThemedImage light="/images/create-laravel-rust-4-light.webp" dark="/images/create-laravel-rust-4-dark.webp" alt="Het voltooide dialoogvenster Nieuwe Laravel Rust-site: orders.test is klaar op https://orders.test, Laravel Rust met SQLite, duurde 4m 12s, met In editor, Finder en Site openen" />
 
 ### Vanaf de CLI {#from-the-cli}
 
@@ -129,7 +129,7 @@ toont het adres waar Yerd naartoe doorstuurt, de schakelaar **Draaien met Yerd**
 waarschuwing als de app de proxy van Yerd nog niet vertrouwt (zie
 [De proxy-headers van Yerd vertrouwen](#trusting-yerd-s-proxy-headers)).
 
-<ThemedImage light="/images/laravel-rust-site-light.png" dark="/images/laravel-rust-site-dark.png" alt="De pagina Sites met storefront.test geselecteerd: de lijst labelt de site als Laravel Rust zonder PHP-versie, en de inspector toont Framework 'Laravel Rust, geserveerd door zijn eigen server', daarna een kaart Laravel Rust met het adres 127.0.0.1:8100, de schakelaar Draaien met Yerd aan, en een waarschuwing 'Proxy niet vertrouwd' met de trust_proxies-regel om te kopiëren" />
+<ThemedImage light="/images/laravel-rust-site-light.webp" dark="/images/laravel-rust-site-dark.webp" alt="De pagina Sites met storefront.test geselecteerd: de lijst labelt de site als Laravel Rust zonder PHP-versie, en de inspector toont Framework 'Laravel Rust, geserveerd door zijn eigen server', daarna een kaart Laravel Rust met het adres 127.0.0.1:8100, de schakelaar Draaien met Yerd aan, en een waarschuwing 'Proxy niet vertrouwd' met de trust_proxies-regel om te kopiëren" />
 
 ## De poort {#the-port}
 

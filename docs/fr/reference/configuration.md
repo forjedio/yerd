@@ -48,7 +48,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 | `parked`    | table                | Chemins des répertoires parqués.                                  | vide           |
 | `linked`    | tableau de tables    | Sites liés explicitement.                                         | vide           |
 | `overrides` | tableau de tables    | Surcharges par site pour les sites **parqués**.                   | vide           |
-| `services`  | table                | Tables `[services.<id>]` par service ; chaque moteur installé démarre automatiquement au lancement. | vide |
+| `services`  | table                | Tables `[services.<id>]` par service ; seuls les services dont `enabled` est activé démarrent au lancement. | vide |
 | `mail`      | table                | Serveur SMTP intégré de capture des e-mails.                      | activé / `2525` |
 | `dumps`     | table                | Réglages de télémétrie de l'extension : interrupteur global de capture, port et signaux capturés. | activé / `2304` |
 | `tunnel`    | table                | Partage de sites : tunnels nommés Cloudflare, mots de passe de partage, fournisseurs de tunnel. | vide |
@@ -118,7 +118,7 @@ Le texte traduit sert uniquement à l'affichage. Les sorties lisibles par une ma
 
 ### `db_snapshot_keep` {#db-snapshot-keep}
 
-Le nombre d'[instantanés de base de données](cli/db) sans nom à conserver par base. Après chaque `yerd db snapshot create` réussi, les instantanés sans nom les plus anciens de cette base au-delà de ce nombre sont supprimés ; les instantanés pris avec un nom ne sont jamais élagués. Une seule valeur s'applique à toutes les bases. Définissez-la avec `yerd db snapshot keep <count>` ou depuis la carte Bases de données de l'application de bureau. La clé est absente tant qu'elle n'est pas définie, ce qui signifie `10` ; `0` est rejeté.
+Le nombre d'[instantanés de base de données](cli/db) sans nom à conserver par base. Après chaque `yerd db snapshot create` réussi, les instantanés sans nom les plus anciens de cette base au-delà de ce nombre sont supprimés ; les instantanés pris avec un nom ne sont jamais élagués. Une seule valeur s'applique à toutes les bases. Définissez-la avec `yerd db snapshot keep <count>` ou depuis la carte **Bases de données** de l'application de bureau. La clé est absente tant qu'elle n'est pas définie, ce qui vaut `10` ; `0` est refusé.
 
 ### `[ports]` {#ports}
 
@@ -383,13 +383,13 @@ la validation (`UnknownService`). Voir [Services et bases de données](../guide/
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | chaîne         | Version installée à laquelle ce moteur est fixé.   | non défini |
 | `port`      | entier (u16)   | Port loopback sur lequel écoute le moteur.         | non défini |
-| `enabled`   | booléen        | Trace de la dernière intention de démarrage/arrêt (statut uniquement). | `true`  |
+| `enabled`   | booléen        | Si le démon démarre le service au lancement (`yerd service set-autostart`). | `true` (`false` pour `[services."reverb:<site>"]` par site) |
 | `overrides` | table          | Directives de configuration libres du moteur (voir ci-dessous). | vide |
 
 `version` et `port` sont omis du format filaire quand ils ne sont pas définis ; `enabled` porte toujours une valeur.
 
 ::: tip Astuce
-`enabled` ne contrôle plus le démarrage automatique au lancement : le démon démarre automatiquement **chaque moteur installé**, quelle que soit la valeur de ce drapeau. Un `stop` ne dure que pour la session en cours ; utilisez `uninstall` pour qu'un moteur reste arrêté. Voir [Services et bases de données](../guide/services#auto-start-on-boot).
+`enabled` détermine si le démon démarre automatiquement le service au lancement. `stop` ne le modifie pas ; `yerd service set-autostart <id> off` garde un moteur arrêté au lancement, sans l'arrêter s'il tourne. Voir [Services et bases de données](../guide/services#auto-start-on-boot).
 :::
 
 ```toml
@@ -1011,7 +1011,7 @@ Un fichier écrit par une version de Yerd *plus récente* que celle que vous ex�
 - **`v36 → v37`** est un simple changement de version : v37 a **ajouté** la table facultative `[laravel_rust]` (ports des sites Laravel Rust), vide par défaut en son absence.
 - **`v37 → v38`** est un simple changement de version : v38 a **ajouté** la table facultative `[laravel_go]` (ports des sites Laravel Go), vide par défaut en son absence.
 - **`v38 → v39`** ajoute `language = "en"` en son absence : v39 a **ajouté** le scalaire facultatif de premier niveau `language`, qu'une nouvelle installation initialise depuis la locale de l'OS au premier démarrage du démon, tandis qu'une installation mise à jour reste en anglais.
-- **`v39 → v40`** est un simple changement de version : v40 a **ajouté** le scalaire facultatif de premier niveau `db_snapshot_keep` (le nombre d'instantanés de base de données sans nom à conserver), qui vaut 10 en son absence.
+- **`v39 → v40`** est une simple montée de version : v40 a **ajouté** le scalaire facultatif de premier niveau `db_snapshot_keep` (le nombre d'instantanés de base de données sans nom à conserver), qui vaut 10 en son absence.
 - **`v40 → v41`** est un simple changement de version : v41 a **ajouté** la table facultative `[lan_ports]` (le port réseau local propre à chaque site ouvert sur le réseau local), vide par défaut en son absence.
 
 La version du schéma sur disque est volontairement découplée de la version du protocole IPC ; les deux évoluent indépendamment.

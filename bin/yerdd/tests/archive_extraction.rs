@@ -69,7 +69,30 @@ fn extract_tar_gz_refuses_the_issue_304_symlink_escape() {
         Member::File("root/bin/x/marker.txt", b"pwned"),
     ]);
 
-    let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
+    let result = extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &identity);
+
+    assert_unsafe(&result, "unsafe");
+    assert!(dest.join("root/bin/x").symlink_metadata().is_err());
+    assert!(!tmp.path().join("a/marker.txt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn extract_tar_gz_from_a_file_reader_keeps_containment() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = nested_dest(tmp.path());
+    let archive = tmp.path().join("escape.tar.gz");
+    std::fs::write(
+        &archive,
+        tar_gz_members(&[
+            Member::Symlink("root/bin/x", "../../../../.."),
+            Member::File("root/bin/x/marker.txt", b"pwned"),
+        ]),
+    )
+    .unwrap();
+
+    let file = std::fs::File::open(&archive).unwrap();
+    let result = extract_tar_gz(file, &dest, "a.tgz", &identity);
 
     assert_unsafe(&result, "unsafe");
     assert!(dest.join("root/bin/x").symlink_metadata().is_err());
@@ -83,7 +106,7 @@ fn extract_tar_gz_refuses_an_absolute_symlink_target() {
     let dest = nested_dest(tmp.path());
     let bytes = tar_gz_members(&[Member::Symlink("root/lib/l", "/etc/hosts")]);
 
-    let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
+    let result = extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &identity);
 
     assert_unsafe(&result, "leaves the archive");
     assert!(dest.join("root/lib/l").symlink_metadata().is_err());
@@ -100,7 +123,7 @@ fn extract_tar_gz_refuses_writing_through_an_in_tree_symlink() {
         Member::File("root/lnk/f", b"f"),
     ]);
 
-    let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
+    let result = extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &identity);
 
     assert_unsafe(&result, "written through a symlink");
     assert!(!dest.join("root/bin/f").exists());
@@ -116,7 +139,7 @@ fn extract_tar_gz_refuses_a_link_placed_through_a_self_symlink() {
         Member::Symlink("d/d/d/x", "../../.."),
     ]);
 
-    let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
+    let result = extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &identity);
 
     assert_unsafe(&result, "written through a symlink");
     assert!(dest
@@ -135,7 +158,7 @@ fn extract_tar_gz_refuses_escaping_hard_links() {
         std::fs::write(tmp.path().join("a/b/c/outside"), b"secret").unwrap();
         let bytes = tar_gz_members(&[Member::Dir("root/dir/"), Member::Hardlink("root/h", target)]);
 
-        let result = extract_tar_gz(&bytes, &dest, "a.tgz", &identity);
+        let result = extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &identity);
 
         assert_unsafe(&result, "unsafe");
         assert!(dest.join("root/h").symlink_metadata().is_err(), "{target}");
@@ -152,7 +175,7 @@ fn extract_tar_gz_refuses_a_hard_link_to_a_skipped_member() {
     ]);
     let map = |p: &Path| (p != Path::new("root/skip")).then(|| p.to_path_buf());
 
-    let result = extract_tar_gz(&bytes, &dest, "a.tgz", &map);
+    let result = extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &map);
 
     assert_unsafe(&result, "unsafe");
     assert!(dest.join("root/h").symlink_metadata().is_err());
@@ -171,7 +194,7 @@ fn extract_tar_gz_keeps_in_tree_symlinks_and_hard_links() {
     ]);
     let map = |p: &Path| p.strip_prefix("root").ok().map(Path::to_path_buf);
 
-    extract_tar_gz(&bytes, &dest, "a.tgz", &map).unwrap();
+    extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &map).unwrap();
 
     assert_eq!(
         std::fs::read_link(dest.join("lib/libfoo.so")).unwrap(),
@@ -211,7 +234,7 @@ fn extract_tar_gz_strips_special_and_group_write_bits_and_skips_the_root() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     std::io::Write::write_all(&mut gz, &builder.into_inner().unwrap()).unwrap();
 
-    extract_tar_gz(&gz.finish().unwrap(), &dest, "a.tgz", &identity).unwrap();
+    extract_tar_gz(gz.finish().unwrap().as_slice(), &dest, "a.tgz", &identity).unwrap();
 
     assert_eq!(mode(&dest), before);
     assert_eq!(mode(&dest.join("bin")), 0o755);
@@ -229,7 +252,7 @@ fn extract_tar_gz_replaces_a_symlink_instead_of_writing_through_it() {
         Member::File("root/l", b"new"),
     ]);
 
-    extract_tar_gz(&bytes, &dest, "a.tgz", &identity).unwrap();
+    extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &identity).unwrap();
 
     assert_eq!(std::fs::read(dest.join("root/t")).unwrap(), b"target");
     let l = dest.join("root/l");
@@ -265,7 +288,7 @@ fn extract_tar_gz_refuses_a_directory_member_over_a_symlink() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     std::io::Write::write_all(&mut gz, &builder.into_inner().unwrap()).unwrap();
 
-    let result = extract_tar_gz(&gz.finish().unwrap(), &dest, "a.tgz", &identity);
+    let result = extract_tar_gz(gz.finish().unwrap().as_slice(), &dest, "a.tgz", &identity);
 
     assert_unsafe(&result, "directory over a symlink");
     assert_eq!(mode(&dest), before);
@@ -278,7 +301,7 @@ fn extract_tar_gz_skips_a_member_mapped_to_the_root() {
     let bytes = tar_gz_members(&[Member::Dir("root/"), Member::File("root/bin/server", b"s")]);
     let map = |p: &Path| p.strip_prefix("root").ok().map(Path::to_path_buf);
 
-    extract_tar_gz(&bytes, &dest, "a.tgz", &map).unwrap();
+    extract_tar_gz(bytes.as_slice(), &dest, "a.tgz", &map).unwrap();
 
     assert_eq!(std::fs::read(dest.join("bin/server")).unwrap(), b"s");
 }

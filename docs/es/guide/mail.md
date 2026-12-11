@@ -12,7 +12,7 @@ ya ejecuta tus sitios, PHP, HTTPS y DNS.
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="La página Correo: la bandeja de entrada junto a una confirmación de pedido en HTML en la pestaña Vista previa, con su adjunto PDF y una imagen remota bloqueada" />
+<ThemedImage light="/images/mail-light.webp" dark="/images/mail-dark.webp" alt="La página Correo: la bandeja de entrada junto a una confirmación de pedido en HTML en la pestaña Vista previa, con su adjunto PDF y una imagen remota bloqueada" />
 
 La [app de escritorio](./desktop-app) muestra la captura de correo en su propia página **Correo**
 de la barra lateral. Es la forma más completa de controlar
@@ -37,12 +37,12 @@ la captura y leer lo que se ha atrapado.
 - El botón para separar abre la ventana **Correos** independiente, con la misma bandeja de entrada y el mismo
   lector, para que puedas tener el correo capturado junto a tu editor y tu navegador.
 
-<ThemedImage light="/images/mail-setup-light.png" dark="/images/mail-setup-dark.png" alt="El diálogo de configuración del correo: el interruptor de captura, la dirección SMTP con Cambiar puerto y las claves del .env de Laravel rellenadas con el nombre y la dirección del remitente" />
+<ThemedImage light="/images/mail-setup-light.webp" dark="/images/mail-setup-dark.webp" alt="El diálogo de configuración del correo: el interruptor de captura, la dirección SMTP con Cambiar puerto y las claves del .env de Laravel rellenadas con el nombre y la dirección del remitente" />
 
 En una ventana estrecha, la bandeja de entrada se convierte en una tabla con la app remitente, el destinatario
 y la hora, y un mensaje se abre en un panel lateral sobre ella:
 
-<ThemedImage light="/images/mail-compact-light.png" dark="/images/mail-compact-dark.png" alt="La página Correo en una ventana estrecha, con el correo capturado en forma de tabla" />
+<ThemedImage light="/images/mail-compact-light.webp" dark="/images/mail-compact-dark.webp" alt="La página Correo en una ventana estrecha, con el correo capturado en forma de tabla" />
 
 El correo capturado se marca como **leído o no leído**. Los mensajes nuevos cuentan para una
 insignia de no leídos que aparece en tres sitios: una píldora en el elemento **Correo** de la barra lateral
@@ -155,7 +155,7 @@ individuales, borrarlo todo, abrir **archivos adjuntos** y seguir enlaces **http
 mailto / tel** tanto en cuerpos HTML como de texto plano (se abren en el navegador /
 gestor de tu sistema operativo).
 
-<ThemedImage light="/images/mails-light.png" dark="/images/mails-dark.png" alt="La ventana independiente Correos con un correo de restablecimiento de contraseña abierto" />
+<ThemedImage light="/images/mails-light.webp" dark="/images/mails-dark.webp" alt="La ventana independiente Correos con un correo de restablecimiento de contraseña abierto" />
 
 El cuerpo HTML se sanea con **DOMPurify** y se renderiza en un **Shadow DOM**
 dentro del lector (así los clics en enlaces funcionan de forma fiable en WKWebView de macOS). Los enlaces
@@ -173,7 +173,7 @@ pestañas indica qué se ha bloqueado (por ejemplo, "1 imagen remota bloqueada")
 cuando lo quieras ver y **Ocultar** para volver a bloquearlo. La pestaña **Encabezados** lista esas
 URL bajo **Contenido remoto**.
 
-<ThemedImage light="/images/mail-headers-light.png" dark="/images/mail-headers-dark.png" alt="La pestaña Encabezados de un correo capturado, con todos los encabezados y la imagen de seguimiento bloqueada bajo Contenido remoto" />
+<ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="La pestaña Encabezados de un correo capturado, con todos los encabezados y la imagen de seguimiento bloqueada bajo Contenido remoto" />
 
 Los adjuntos que no van en línea aparecen en una franja bajo el
 encabezado del mensaje y se abren con la app predeterminada del sistema operativo; **Eliminar** borra el mensaje

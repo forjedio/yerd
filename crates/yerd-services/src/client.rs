@@ -185,25 +185,9 @@ pub fn connection_plan(
                     .push(("MYSQL_UNIX_PORT", socket.as_os_str().to_owned()));
             }
         }
-        ClientDefaults::Postgres => {
-            let env_host =
-                env_is_set("PGHOST") || env_is_set("PGHOSTADDR") || env_is_set("PGSERVICE");
-            if env_host || args.iter().any(names_postgres_host) {
-                return plan;
-            }
-            plan.env.push(("PGHOST", OsString::from("127.0.0.1")));
-            if !env_is_set("PGPORT") {
-                plan.env.push(("PGPORT", OsString::from(port.to_string())));
-            }
-            if !env_is_set("PGUSER") {
-                plan.env.push(("PGUSER", OsString::from("postgres")));
-            }
-        }
+        ClientDefaults::Postgres => add_postgres_defaults(&mut plan, port, args, env_is_set),
         ClientDefaults::Valkey => {
-            let targeted = args
-                .iter()
-                .any(|a| VALKEY_TARGET_FLAGS.iter().any(|f| a.as_os_str() == *f));
-            if port != VALKEY_DEFAULT_PORT && !targeted {
+            if port != VALKEY_DEFAULT_PORT && !valkey_names_target(args) {
                 plan.leading_args = vec!["-p".to_owned(), port.to_string()];
             }
         }
@@ -214,6 +198,30 @@ pub fn connection_plan(
         }
     }
     plan
+}
+
+fn add_postgres_defaults(
+    plan: &mut ConnectionPlan,
+    port: u16,
+    args: &[OsString],
+    env_is_set: &dyn Fn(&str) -> bool,
+) {
+    let env_host = env_is_set("PGHOST") || env_is_set("PGHOSTADDR") || env_is_set("PGSERVICE");
+    if env_host || args.iter().any(names_postgres_host) {
+        return;
+    }
+    plan.env.push(("PGHOST", OsString::from("127.0.0.1")));
+    if !env_is_set("PGPORT") {
+        plan.env.push(("PGPORT", OsString::from(port.to_string())));
+    }
+    if !env_is_set("PGUSER") {
+        plan.env.push(("PGUSER", OsString::from("postgres")));
+    }
+}
+
+fn valkey_names_target(args: &[OsString]) -> bool {
+    args.iter()
+        .any(|a| VALKEY_TARGET_FLAGS.iter().any(|f| a.as_os_str() == *f))
 }
 
 /// Whether `mongosh` arguments name the server, or ask for no server

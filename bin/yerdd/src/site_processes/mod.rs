@@ -39,7 +39,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use yerd_core::network::ChildEnvPlan;
 use yerd_core::site_process::{
     gate, idle_expired, in_declared_order, plan_reconcile, wake_allowed, Gate, ProcessKind,
-    ProcessMode, SiteAction, SiteEvent, SitePhase, SiteProcess, SiteProcessDefaults,
+    ProcessMode, ReconcilePlan, SiteAction, SiteEvent, SitePhase, SiteProcess, SiteProcessDefaults,
     SiteProcessSet, LOADING_RETRY_AFTER,
 };
 use yerd_core::{Language, SiteKind, SiteRouter};
@@ -868,57 +868,111 @@ where
             .iter()
             .filter(|p| p.mode() == ProcessMode::OnRequest)
             .collect();
+        if !self
+            .warmup_runs(&rt, generation, &mut cancel, &on_request)
+            .await
+        {
+            return;
+        }
+        let Some(waits) = self.start_warmup_daemons(&rt, generation, &cancel, &on_request) else {
+            return;
+        };
+        self.await_warmup_daemons(&rt, generation, &mut cancel, &on_request, waits)
+            .await;
+    }
+
+    /// Runs each `on_request` `run` in order to a clean exit; `false` when the
+    /// warm-up ended (fenced off, cancelled, or a run failed).
+    async fn warmup_runs(
+        self: &Arc<Self>,
+        rt: &Arc<SiteRuntime>,
+        generation: u64,
+        cancel: &mut watch::Receiver<bool>,
+        on_request: &[&SiteProcess],
+    ) -> bool {
         for process in on_request.iter().filter(|p| p.kind() == ProcessKind::Run) {
-            let mut rx = {
-                let mut core = lock(&rt.core);
-                if core.generation != generation || *cancel.borrow() {
-                    return;
-                }
-                self.start_driver(&rt, &mut core, process, false, Vec::new())
+            let Some(mut rx) = self.start_warmup_run(rt, generation, cancel, process) else {
+                return false;
             };
             let outcome = tokio::select! {
                 r = rx.wait_for(ProcessSnapshot::settled) => r.ok().map(|s| s.clone()),
-                () = cancelled(&mut cancel) => return,
+                () = cancelled(cancel) => return false,
             };
             if !outcome.as_ref().is_some_and(ProcessSnapshot::succeeded) {
                 let failure =
                     Failure::from_snapshot(self.shared.lang(), process.name(), outcome.as_ref());
-                self.warmup_failed(&rt, generation, failure);
-                return;
+                self.warmup_failed(rt, generation, failure);
+                return false;
             }
         }
-        let mut waits = {
-            let mut core = lock(&rt.core);
-            if core.generation != generation || *cancel.borrow() {
-                return;
-            }
-            let mut waits = Vec::new();
-            for process in on_request
-                .iter()
-                .filter(|p| p.kind() == ProcessKind::Daemon)
-            {
-                let reuse = core
-                    .slots
-                    .get(process.name())
-                    .and_then(Slot::live)
-                    .filter(|h| h.process == **process)
-                    .map(|h| h.snapshot.clone());
-                let rx = match reuse {
-                    Some(rx) => rx,
-                    None => self.start_driver(&rt, &mut core, process, false, Vec::new()),
-                };
-                waits.push((process.name().to_owned(), rx));
-            }
-            waits
-        };
+        true
+    }
+
+    fn start_warmup_run(
+        self: &Arc<Self>,
+        rt: &Arc<SiteRuntime>,
+        generation: u64,
+        cancel: &watch::Receiver<bool>,
+        process: &SiteProcess,
+    ) -> Option<watch::Receiver<ProcessSnapshot>> {
+        let mut core = lock(&rt.core);
+        if core.generation != generation || *cancel.borrow() {
+            return None;
+        }
+        Some(self.start_driver(rt, &mut core, process, false, Vec::new()))
+    }
+
+    /// Starts (or reuses the live driver of) every `on_request` daemon and
+    /// returns their snapshots; `None` when fenced off or cancelled.
+    fn start_warmup_daemons(
+        self: &Arc<Self>,
+        rt: &Arc<SiteRuntime>,
+        generation: u64,
+        cancel: &watch::Receiver<bool>,
+        on_request: &[&SiteProcess],
+    ) -> Option<Vec<(String, watch::Receiver<ProcessSnapshot>)>> {
+        let mut core = lock(&rt.core);
+        if core.generation != generation || *cancel.borrow() {
+            return None;
+        }
+        let mut waits = Vec::new();
+        for process in on_request
+            .iter()
+            .filter(|p| p.kind() == ProcessKind::Daemon)
+        {
+            let reuse = core
+                .slots
+                .get(process.name())
+                .and_then(Slot::live)
+                .filter(|h| h.process == **process)
+                .map(|h| h.snapshot.clone());
+            let rx = match reuse {
+                Some(rx) => rx,
+                None => self.start_driver(rt, &mut core, process, false, Vec::new()),
+            };
+            waits.push((process.name().to_owned(), rx));
+        }
+        Some(waits)
+    }
+
+    /// Waits for the warm-up daemons to settle, re-waiting on any that crashed
+    /// after reporting ready, then publishes the warm-up's result.
+    async fn await_warmup_daemons(
+        self: &Arc<Self>,
+        rt: &Arc<SiteRuntime>,
+        generation: u64,
+        cancel: &mut watch::Receiver<bool>,
+        on_request: &[&SiteProcess],
+        mut waits: Vec<(String, watch::Receiver<ProcessSnapshot>)>,
+    ) {
         loop {
             let result = tokio::select! {
                 r = await_all_settled(waits) => r,
-                () = cancelled(&mut cancel) => return,
+                () = cancelled(cancel) => return,
             };
             if let Err((name, snapshot)) = result {
                 let failure = Failure::from_snapshot(self.shared.lang(), &name, snapshot.as_ref());
-                self.warmup_failed(&rt, generation, failure);
+                self.warmup_failed(rt, generation, failure);
                 return;
             }
             rt.touch(self.now());
@@ -926,14 +980,14 @@ where
             if core.generation != generation || core.phase != SitePhase::WarmingUp {
                 return;
             }
-            match Self::daemons_not_running(self.shared.lang(), &core, &on_request) {
+            match Self::daemons_not_running(self.shared.lang(), &core, on_request) {
                 Err(failure) => {
-                    self.fail_warmup(&rt, &mut core, failure);
+                    self.fail_warmup(rt, &mut core, failure);
                     return;
                 }
                 Ok(retrying) if retrying.is_empty() => {
                     core.warmup = None;
-                    self.apply(&rt, &mut core, SiteEvent::WarmupSucceeded);
+                    self.apply(rt, &mut core, SiteEvent::WarmupSucceeded);
                     return;
                 }
                 Ok(retrying) => waits = retrying,
@@ -1195,57 +1249,41 @@ where
                 self.retire_runtime(&rt);
             }
         }
-        for (name, (set, root)) in &desired {
-            let rt = match sites.get(name) {
-                Some(rt) if !lock(&rt.core).removed => Arc::clone(rt),
-                old => {
-                    let inherited = old.map(|rt| inherited_drivers(rt)).unwrap_or_default();
-                    let rt = Arc::new(SiteRuntime::new(
-                        name,
-                        set.clone(),
-                        root.clone(),
-                        now,
-                        inherited,
-                    ));
-                    sites.insert(name.clone(), Arc::clone(&rt));
-                    rt
-                }
-            };
-            let mut core = lock(&rt.core);
-            core.set = set.clone();
-            core.root.clone_from(root);
-            let mut stopping = Vec::new();
-            for (_, process) in plan.stop.iter().filter(|(s, _)| s == name) {
-                if let Some(slot) = core.slots.get_mut(process) {
-                    if slot
-                        .current
-                        .as_ref()
-                        .is_some_and(|h| h.process.mode() != ProcessMode::OnRequest)
-                    {
-                        slot.retire_current();
-                    }
-                    if set.get(process).is_none() {
-                        slot.manually_stopped = false;
-                    }
-                    stopping.extend(slot.chain());
-                }
-            }
-            for (_, process) in plan.start.iter().filter(|(s, _)| s == name) {
-                let Some(definition) = set.get(process) else {
-                    continue;
-                };
-                let stopped = core.slots.get(process).is_some_and(|s| s.manually_stopped);
-                if !stopped {
-                    let _ =
-                        self.start_driver(&rt, &mut core, definition, deferred, stopping.clone());
-                }
-            }
-            if plan.cool.iter().any(|s| s == name) {
-                self.apply(&rt, &mut core, SiteEvent::Stop { explicit: false });
-            }
-            core.prune();
+        for (name, entry) in &desired {
+            let rt = runtime_for(&mut sites, name, entry, now);
+            self.reconcile_site(&rt, name, entry, &plan, deferred);
         }
         *applied = wanted;
+    }
+
+    /// Applies `plan` to one desired site's runtime: swap in its definitions,
+    /// stop what the plan stops, start what it starts (unless manually
+    /// stopped), and cool the site when its `on_request` set changed.
+    fn reconcile_site(
+        self: &Arc<Self>,
+        rt: &Arc<SiteRuntime>,
+        name: &str,
+        (set, root): &(SiteProcessSet, PathBuf),
+        plan: &ReconcilePlan,
+        deferred: bool,
+    ) {
+        let mut core = lock(&rt.core);
+        core.set = set.clone();
+        core.root.clone_from(root);
+        let stopping = retire_planned_stops(&mut core, plan, name, set);
+        for (_, process) in plan.start.iter().filter(|(s, _)| s == name) {
+            let Some(definition) = set.get(process) else {
+                continue;
+            };
+            let stopped = core.slots.get(process).is_some_and(|s| s.manually_stopped);
+            if !stopped {
+                let _ = self.start_driver(rt, &mut core, definition, deferred, stopping.clone());
+            }
+        }
+        if plan.cool.iter().any(|s| s == name) {
+            self.apply(rt, &mut core, SiteEvent::Stop { explicit: false });
+        }
+        core.prune();
     }
 
     /// Retire a vanished site's runtime: an explicit stop (which never
@@ -1456,7 +1494,6 @@ where
     /// runtime) are captured once, with their names and stop graces, and that same set decides the
     /// deadline (the longest grace plus the SIGKILL wait, at least 60 s) and,
     /// if it passes, which processes the `Internal` error names.
-    #[allow(clippy::too_many_lines)]
     pub async fn stop(
         self: &Arc<Self>,
         state: &DaemonState,
@@ -1467,71 +1504,9 @@ where
         let Some(rt) = self.live_runtime(&site).await else {
             return self.unknown_site(state, &site).await;
         };
-        let (mut phase_rx, waited, wait) = {
-            let mut core = lock(&rt.core);
-            let targets: Vec<SiteProcess> = match name {
-                None => core.set.processes().to_vec(),
-                Some(n) => match core.set.get(n) {
-                    Some(p) => vec![p.clone()],
-                    None => {
-                        return not_found(tr!(
-                            state.lang(),
-                            "daemon-mutate-no-process",
-                            name = site.as_str(),
-                            process = n
-                        ))
-                    }
-                },
-            };
-            let stops_set =
-                name.is_none() || targets.iter().any(|p| p.mode() == ProcessMode::OnRequest);
-            let mut waited: Vec<(String, Inherited)> = Vec::new();
-            if stops_set {
-                self.apply(&rt, &mut core, SiteEvent::Stop { explicit: true });
-            }
-            if name.is_none() {
-                for slot in core.slots.values_mut() {
-                    slot.retire_current();
-                    for handle in &slot.retired {
-                        handle.request_stop();
-                    }
-                }
-            }
-            if stops_set {
-                for (slot_name, slot) in &core.slots {
-                    waited.extend(
-                        slot.drivers()
-                            .into_iter()
-                            .filter(|d| {
-                                name.is_none() || d.process.mode() == ProcessMode::OnRequest
-                            })
-                            .map(|d| (slot_name.clone(), d)),
-                    );
-                }
-            }
-            for process in targets
-                .iter()
-                .filter(|p| p.mode() != ProcessMode::OnRequest)
-            {
-                if let Some(slot) = core.slots.get_mut(process.name()) {
-                    slot.retire_current();
-                    slot.manually_stopped = process.mode() == ProcessMode::Always;
-                    if name.is_some() {
-                        waited.extend(
-                            slot.drivers()
-                                .into_iter()
-                                .map(|d| (process.name().to_owned(), d)),
-                        );
-                    }
-                }
-            }
-            let grace = waited
-                .iter()
-                .map(|(_, d)| d.stop_grace)
-                .max()
-                .unwrap_or_default();
-            let wait = STOP_WAIT.max(grace + driver::KILL_WAIT + STOP_MARGIN);
-            (rt.phase_tx.subscribe(), waited, wait)
+        let (mut phase_rx, waited, wait) = match self.begin_stop(&rt, state, &site, name) {
+            Ok(begun) => begun,
+            Err(resp) => return resp,
         };
         let dones: Vec<watch::Receiver<bool>> =
             waited.iter().map(|(_, d)| d.done.clone()).collect();
@@ -1547,13 +1522,7 @@ where
         if waited_ok.is_ok() {
             return Response::Ok;
         }
-        let mut still: Vec<String> = waited
-            .into_iter()
-            .filter(|(_, d)| !d.is_done())
-            .map(|(name, _)| name)
-            .collect();
-        still.sort();
-        still.dedup();
+        let still = still_stopping(waited);
         if still.is_empty() {
             return Response::Ok;
         }
@@ -1567,6 +1536,47 @@ where
                 names = still.join(", ")
             ),
         }
+    }
+
+    /// Under the runtime lock: stop the targets of [`Self::stop`] and capture
+    /// the drivers it must wait for, with the phase receiver and the deadline.
+    #[allow(clippy::type_complexity)]
+    fn begin_stop(
+        self: &Arc<Self>,
+        rt: &Arc<SiteRuntime>,
+        state: &DaemonState,
+        site: &str,
+        name: Option<&str>,
+    ) -> Result<
+        (
+            watch::Receiver<PhaseSnapshot>,
+            Vec<(String, Inherited)>,
+            Duration,
+        ),
+        Response,
+    > {
+        let mut core = lock(&rt.core);
+        let targets = stop_targets(&core, state, site, name)?;
+        let stops_set =
+            name.is_none() || targets.iter().any(|p| p.mode() == ProcessMode::OnRequest);
+        let mut waited: Vec<(String, Inherited)> = Vec::new();
+        if stops_set {
+            self.apply(rt, &mut core, SiteEvent::Stop { explicit: true });
+        }
+        if name.is_none() {
+            stop_every_slot(&mut core);
+        }
+        if stops_set {
+            waited.extend(set_stop_drivers(&core, name));
+        }
+        stop_standalone_targets(&mut core, &targets, name, &mut waited);
+        let grace = waited
+            .iter()
+            .map(|(_, d)| d.stop_grace)
+            .max()
+            .unwrap_or_default();
+        let wait = STOP_WAIT.max(grace + driver::KILL_WAIT + STOP_MARGIN);
+        Ok((rt.phase_tx.subscribe(), waited, wait))
     }
 
     /// Restart one `daemon` process (see `Request::RestartSiteProcess`) by
@@ -1758,6 +1768,21 @@ where
         .ok()
     }
 
+    /// SIGKILLs the group of every driver across `runtimes` not yet done.
+    fn kill_remaining(&self, runtimes: &[Arc<SiteRuntime>]) {
+        for rt in runtimes {
+            let core = lock(&rt.core);
+            for driver in core.slots.values().flat_map(Slot::drivers) {
+                if driver.is_done() {
+                    continue;
+                }
+                if let Some(pid) = driver.snapshot.borrow().pid {
+                    self.shared.table.signal_group(pid, true);
+                }
+            }
+        }
+    }
+
     /// Stop everything for daemon shutdown: block new starts, cancel the
     /// launch gate and every warm-up, stop every driver with its grace, and
     /// after [`SHUTDOWN_WAIT`] SIGKILL whatever is left. Pidfiles of groups
@@ -1766,56 +1791,182 @@ where
         self.shared.shutting_down.store(true, Ordering::SeqCst);
         self.shared.gate.send_replace(LaunchGate::Cancelled);
         let runtimes: Vec<Arc<SiteRuntime>> = self.sites.read().await.values().cloned().collect();
-        let stopping = runtimes.clone();
-        let wait = async move {
-            let warmups: Vec<JoinHandle<()>> = stopping
-                .iter()
-                .filter_map(|rt| {
-                    lock(&rt.core).warmup.take().map(|(cancel, handle)| {
-                        cancel.send_replace(true);
-                        handle
-                    })
-                })
-                .collect();
-            for handle in warmups {
-                let _ = handle.await;
-            }
-            let dones: Vec<watch::Receiver<bool>> = stopping
-                .iter()
-                .flat_map(|rt| {
-                    let mut core = lock(&rt.core);
-                    for slot in core.slots.values_mut() {
-                        slot.retire_current();
-                        for handle in &slot.retired {
-                            handle.request_stop();
-                        }
-                    }
-                    core.slots
-                        .values()
-                        .flat_map(Slot::predecessors)
-                        .collect::<Vec<_>>()
-                })
-                .collect();
-            for mut done in dones {
-                let _ = done.wait_for(|d| *d).await;
-            }
-        };
+        let wait = stop_all_and_wait(runtimes.clone());
         if tokio::time::timeout(SHUTDOWN_WAIT, wait).await.is_err() {
-            for rt in &runtimes {
-                let core = lock(&rt.core);
-                for driver in core.slots.values().flat_map(Slot::drivers) {
-                    if driver.is_done() {
-                        continue;
-                    }
-                    if let Some(pid) = driver.snapshot.borrow().pid {
-                        self.shared.table.signal_group(pid, true);
-                    }
-                }
-            }
+            self.kill_remaining(&runtimes);
         }
         if let Some(dirs) = self.shared.launch_dirs() {
             orphans::remove_dead_pidfiles(self.shared.table.as_ref(), &dirs);
         }
+    }
+}
+
+/// The live runtime for `name`, or a fresh one registered in `sites` that
+/// inherits a removed runtime's drivers.
+fn runtime_for(
+    sites: &mut HashMap<String, Arc<SiteRuntime>>,
+    name: &str,
+    (set, root): &(SiteProcessSet, PathBuf),
+    now: Instant,
+) -> Arc<SiteRuntime> {
+    match sites.get(name) {
+        Some(rt) if !lock(&rt.core).removed => Arc::clone(rt),
+        old => {
+            let inherited = old.map(|rt| inherited_drivers(rt)).unwrap_or_default();
+            let rt = Arc::new(SiteRuntime::new(
+                name,
+                set.clone(),
+                root.clone(),
+                now,
+                inherited,
+            ));
+            sites.insert(name.to_owned(), Arc::clone(&rt));
+            rt
+        }
+    }
+}
+
+/// Retires the planned stops of `site`'s non-`on_request` processes and
+/// returns the `done` flags of every driver being stopped.
+fn retire_planned_stops(
+    core: &mut Core,
+    plan: &ReconcilePlan,
+    site: &str,
+    set: &SiteProcessSet,
+) -> Vec<watch::Receiver<bool>> {
+    let mut stopping = Vec::new();
+    for (_, process) in plan.stop.iter().filter(|(s, _)| s == site) {
+        let Some(slot) = core.slots.get_mut(process) else {
+            continue;
+        };
+        if slot
+            .current
+            .as_ref()
+            .is_some_and(|h| h.process.mode() != ProcessMode::OnRequest)
+        {
+            slot.retire_current();
+        }
+        if set.get(process).is_none() {
+            slot.manually_stopped = false;
+        }
+        stopping.extend(slot.chain());
+    }
+    stopping
+}
+
+/// The processes a [`SiteProcesses::stop`] names: all of them, or the one
+/// named, which must exist.
+fn stop_targets(
+    core: &Core,
+    state: &DaemonState,
+    site: &str,
+    name: Option<&str>,
+) -> Result<Vec<SiteProcess>, Response> {
+    let Some(n) = name else {
+        return Ok(core.set.processes().to_vec());
+    };
+    match core.set.get(n) {
+        Some(p) => Ok(vec![p.clone()]),
+        None => Err(not_found(tr!(
+            state.lang(),
+            "daemon-mutate-no-process",
+            name = site,
+            process = n
+        ))),
+    }
+}
+
+fn stop_every_slot(core: &mut Core) {
+    for slot in core.slots.values_mut() {
+        slot.retire_current();
+        for handle in &slot.retired {
+            handle.request_stop();
+        }
+    }
+}
+
+/// The drivers a set-wide stop waits for: every driver with no name given,
+/// else only the `on_request` ones.
+fn set_stop_drivers(core: &Core, name: Option<&str>) -> Vec<(String, Inherited)> {
+    let mut waited = Vec::new();
+    for (slot_name, slot) in &core.slots {
+        waited.extend(
+            slot.drivers()
+                .into_iter()
+                .filter(|d| name.is_none() || d.process.mode() == ProcessMode::OnRequest)
+                .map(|d| (slot_name.clone(), d)),
+        );
+    }
+    waited
+}
+
+/// Stops each non-`on_request` target alone, keeping an `always` one stopped,
+/// and with a name given adds its drivers to `waited`.
+fn stop_standalone_targets(
+    core: &mut Core,
+    targets: &[SiteProcess],
+    name: Option<&str>,
+    waited: &mut Vec<(String, Inherited)>,
+) {
+    for process in targets
+        .iter()
+        .filter(|p| p.mode() != ProcessMode::OnRequest)
+    {
+        let Some(slot) = core.slots.get_mut(process.name()) else {
+            continue;
+        };
+        slot.retire_current();
+        slot.manually_stopped = process.mode() == ProcessMode::Always;
+        if name.is_some() {
+            waited.extend(
+                slot.drivers()
+                    .into_iter()
+                    .map(|d| (process.name().to_owned(), d)),
+            );
+        }
+    }
+}
+
+/// The sorted, de-duplicated names of the waited drivers not yet done.
+fn still_stopping(waited: Vec<(String, Inherited)>) -> Vec<String> {
+    let mut still: Vec<String> = waited
+        .into_iter()
+        .filter(|(_, d)| !d.is_done())
+        .map(|(name, _)| name)
+        .collect();
+    still.sort();
+    still.dedup();
+    still
+}
+
+/// Shutdown's graceful phase: cancel and await every warm-up, then stop every
+/// driver and wait for all of them to finish.
+async fn stop_all_and_wait(stopping: Vec<Arc<SiteRuntime>>) {
+    let warmups: Vec<JoinHandle<()>> = stopping
+        .iter()
+        .filter_map(|rt| {
+            lock(&rt.core).warmup.take().map(|(cancel, handle)| {
+                cancel.send_replace(true);
+                handle
+            })
+        })
+        .collect();
+    for handle in warmups {
+        let _ = handle.await;
+    }
+    let dones: Vec<watch::Receiver<bool>> = stopping
+        .iter()
+        .flat_map(|rt| {
+            let mut core = lock(&rt.core);
+            stop_every_slot(&mut core);
+            core.slots
+                .values()
+                .flat_map(Slot::predecessors)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for mut done in dones {
+        let _ = done.wait_for(|d| *d).await;
     }
 }
 

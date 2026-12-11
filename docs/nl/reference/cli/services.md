@@ -47,6 +47,9 @@ en dat kun je niet ongedaan maken. Bij `versitygw` wist `--purge` ook de gegener
 zodat een herinstallatie nieuwe krijgt. Een purge wordt geweigerd, zonder dat er iets verandert,
 zolang een andere geïnstalleerde versie van de service dezelfde datamap
 gebruikt; verwijder eerst die versie, of verwijder zonder `--purge`.
+Verwijder je de laatste geïnstalleerde versie van een engine, dan verdwijnen ook
+de instellingen (poort, autostart, configuratie-overrides), en met `--purge` ook
+de logs en configuratiebestanden.
 :::
 
 ::: info MongoDB komt van MongoDB, onder de SSPL
@@ -79,7 +82,7 @@ voor de lijsten met extensies, het gedrag van de gedeelde datamap en de GPL-situ
 | Commando | Beschrijving |
 | --- | --- |
 | `yerd service start <SVC>` | Start de service nu. |
-| `yerd service stop <SVC>` | Stop de service voor de huidige sessie. Geïnstalleerde engines starten bij de volgende start van de daemon weer automatisch; gebruik `uninstall` om er een uit te houden. |
+| `yerd service stop <SVC>` | Stop de service nu. Automatisch starten blijft ongewijzigd, dus een engine die met Yerd moet starten, komt terug bij de volgende start van de daemon; `yerd service set-autostart <SVC> off` houdt hem uit. |
 | `yerd service restart <SVC>` | Herstart de draaiende service. |
 
 ```sh

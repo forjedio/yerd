@@ -22,7 +22,7 @@ Abschnitt **Xdebug** ihres Inspektors um. Der Schalter wirkt sofort: Beim ersten
 Mal lädt Yerd Xdebug für diese Version herunter, prüft, ob es sich laden lässt, und startet den
 Pool dieser Version damit neu. Die Liste zeigt dann **Xdebug an** für die Version.
 
-<ThemedImage light="/images/xdebug-settings-light.png" dark="/images/xdebug-settings-dark.png" alt="Die Seite PHP mit ausgewähltem PHP 8.4, zum Xdebug-Abschnitt gescrollt: der Schalter an, die Modi Schrittweises Debugging und Entwicklungshilfen ausgewählt, die Startoption Nur mit Trigger mit einer Schaltfläche Anwenden und der Hinweis zum IDE-Port; die Liste zeigt Xdebug an für 8.4" />
+<ThemedImage light="/images/xdebug-settings-light.webp" dark="/images/xdebug-settings-dark.webp" alt="Die Seite PHP mit ausgewähltem PHP 8.4, zum Xdebug-Abschnitt gescrollt: der Schalter an, die Modi Schrittweises Debugging und Entwicklungshilfen ausgewählt, die Startoption Nur mit Trigger mit einer Schaltfläche Anwenden und der Hinweis zum IDE-Port; die Liste zeigt Xdebug an für 8.4" />
 
 Im selben Abschnitt wählst du die [Modi](#modes) und legst fest, ob Xdebug
 **bei jeder Anfrage** oder nur **mit Trigger** startet. Diese Änderungen werden vorgemerkt: Ändere

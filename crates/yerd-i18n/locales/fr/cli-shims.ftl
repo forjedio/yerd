@@ -52,7 +52,7 @@ cli-shims-php-not-installed = PHP { $version } n'est pas installé. Exécutez `y
 cli-shims-cli-cover-ignored = YERD_COVER=1 ignoré ({ $reason }) ; exécution sans couverture de code
 cli-shims-laravel-missing = l'installateur Laravel n'est pas installé. Installez-le depuis la page Outils (ou exécutez `yerd install tool laravel`)
 cli-shims-wp-cli-missing = WP-CLI n'est pas installé. Installez-le depuis la page Outils (ou exécutez `yerd install tool wp-cli`)
-cli-shims-wp-invalid-path = { $path } : chemin de fichier non valide
+cli-shims-wp-prepend-unavailable = impossible d'écrire l'assistant de lancement de WP-CLI ({ $error }) ; les sous-commandes qui relancent WP-CLI peuvent échouer. Mettez WP-CLI à jour vers la 3.0 ou ultérieure pour l'éviter
 cli-shims-tool-not-installed = { $tool } n'est pas installé
 cli-shims-tool-no-node-default = aucune version de Node par défaut n'est définie
 cli-shims-tool-config-too-new = yerd.toml a été écrit par une version plus récente de Yerd (schéma de configuration v{ $found }, ce yerd lit la v{ $current }) ; mettez à jour Yerd pour que sa CLI corresponde au démon

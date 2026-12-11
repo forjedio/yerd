@@ -35,95 +35,101 @@ fn signed_exponent(token: &str, next: char) -> bool {
         && !token.starts_with("0X")
 }
 
+type Chars<'a> = std::iter::Peekable<std::str::Chars<'a>>;
+
 /// The fingerprint of `sql`. See the module docs.
 #[must_use]
 pub fn fingerprint(sql: &str) -> String {
     let mut out = String::with_capacity(sql.len());
     let mut chars = sql.chars().peekable();
     let mut pending_space = false;
-    let push = |out: &mut String, pending_space: &mut bool, s: &str| {
-        if *pending_space && !out.is_empty() {
-            out.push(' ');
-        }
-        *pending_space = false;
-        out.push_str(s);
-    };
     while let Some(c) = chars.next() {
         if c.is_whitespace() {
             pending_space = true;
             continue;
         }
-        if c == '\'' {
-            while let Some(n) = chars.next() {
-                if n == '\\' {
-                    chars.next();
-                } else if n == '\'' {
-                    if chars.peek() == Some(&'\'') {
-                        chars.next();
-                    } else {
-                        break;
-                    }
-                }
-            }
-            push(&mut out, &mut pending_space, "?");
-            continue;
+        let glued = !pending_space && out.chars().next_back().is_some_and(is_word_char);
+        let token = next_token(c, &mut chars, glued);
+        if pending_space && !out.is_empty() {
+            out.push(' ');
         }
-        if c == '"' || c == '`' {
-            let mut quoted = String::new();
-            quoted.push(c);
-            for n in chars.by_ref() {
-                quoted.push(n);
-                if n == c {
-                    break;
-                }
-            }
-            push(&mut out, &mut pending_space, &quoted);
-            continue;
-        }
-        if c.is_ascii_digit() {
-            let glued = !pending_space && out.chars().next_back().is_some_and(is_word_char);
-            let mut token = String::new();
-            token.push(c);
-            while let Some(&n) = chars.peek() {
-                if n.is_alphanumeric() || n == '.' || n == '_' || signed_exponent(&token, n) {
-                    token.push(n);
-                    chars.next();
-                } else {
-                    break;
-                }
-            }
-            if glued {
-                push(&mut out, &mut pending_space, &token.to_lowercase());
-            } else {
-                push(&mut out, &mut pending_space, "?");
-            }
-            continue;
-        }
-        if c == '$' && chars.peek().is_some_and(char::is_ascii_digit) {
-            while chars.peek().is_some_and(char::is_ascii_digit) {
-                chars.next();
-            }
-            push(&mut out, &mut pending_space, "?");
-            continue;
-        }
-        if is_word_char(c) {
-            let mut word = String::new();
-            word.push(c);
-            while let Some(&n) = chars.peek() {
-                if is_word_char(n) {
-                    word.push(n);
-                    chars.next();
-                } else {
-                    break;
-                }
-            }
-            push(&mut out, &mut pending_space, &word.to_lowercase());
-            continue;
-        }
-        let mut buf = [0u8; 4];
-        push(&mut out, &mut pending_space, c.encode_utf8(&mut buf));
+        pending_space = false;
+        out.push_str(&token);
     }
     collapse_in_lists(&out)
+}
+
+/// The fingerprint text of the token starting with `c`. `glued` is true when
+/// the token directly follows a word character, so a number there is part of
+/// an identifier rather than a literal.
+fn next_token(c: char, chars: &mut Chars<'_>, glued: bool) -> String {
+    match c {
+        '\'' => {
+            skip_string_literal(chars);
+            "?".to_owned()
+        }
+        '"' | '`' => quoted_identifier(c, chars),
+        _ if c.is_ascii_digit() => {
+            let token = number(c, chars);
+            if glued {
+                token.to_lowercase()
+            } else {
+                "?".to_owned()
+            }
+        }
+        '$' if chars.peek().is_some_and(char::is_ascii_digit) => {
+            while chars.next_if(char::is_ascii_digit).is_some() {}
+            "?".to_owned()
+        }
+        _ if is_word_char(c) => word(c, chars).to_lowercase(),
+        _ => c.to_string(),
+    }
+}
+
+/// Consume a single-quoted string after its opening quote, honouring `\`
+/// escapes and doubled `''`.
+fn skip_string_literal(chars: &mut Chars<'_>) {
+    while let Some(n) = chars.next() {
+        match n {
+            '\\' => {
+                chars.next();
+            }
+            '\'' if chars.next_if_eq(&'\'').is_none() => break,
+            _ => {}
+        }
+    }
+}
+
+fn quoted_identifier(quote: char, chars: &mut Chars<'_>) -> String {
+    let mut quoted = String::new();
+    quoted.push(quote);
+    for n in chars.by_ref() {
+        quoted.push(n);
+        if n == quote {
+            break;
+        }
+    }
+    quoted
+}
+
+fn number(first: char, chars: &mut Chars<'_>) -> String {
+    let mut token = String::new();
+    token.push(first);
+    while let Some(n) = chars
+        .next_if(|&n| n.is_alphanumeric() || n == '.' || n == '_' || signed_exponent(&token, n))
+    {
+        token.push(n);
+    }
+    token
+}
+
+fn word(first: char, chars: &mut Chars<'_>) -> String {
+    let mut word = String::new();
+    word.push(first);
+    while let Some(n) = chars.next_if(|&n| is_word_char(n)) {
+        word.push(n);
+    }
+    word
 }
 
 /// Rewrite `in (?, ?, ...)` and `in (?)` to `in (?+)`.
@@ -324,6 +330,39 @@ mod tests {
                 "select \"in (?)\", `a in (?, ?)` from t where x in (3)",
                 "select \"in (?)\", `a in (?, ?)` from t where x in (?+)",
             ),
+        ];
+        for (sql, want) in cases {
+            assert_eq!(fingerprint(sql), *want, "{sql}");
+        }
+    }
+
+    #[test]
+    fn fingerprint_edge_cases() {
+        let cases: &[(&str, &str)] = &[
+            ("", ""),
+            ("   ", ""),
+            ("select 'unterminated", "select ?"),
+            ("select 'a\\", "select ?"),
+            ("select 'it''s', 'x'", "select ?, ?"),
+            ("select '' from t", "select ? from t"),
+            ("select \"open", "select \"open"),
+            ("select `a``b`", "select `a``b`"),
+            ("select $ from t", "select $ from t"),
+            ("select $a1, a$1 from t", "select $a1, a$1 from t"),
+            ("select $1x", "select ?x"),
+            ("select 1.5e3x, 1_000, 12abc", "select ?, ?, ?"),
+            ("select 1e+", "select ?"),
+            ("select 0XAe-1", "select ?-?"),
+            ("SELECT ÄbC, Ünï FROM T", "select äbc, ünï from t"),
+            ("select x.1", "select x.?"),
+            ("select x+1", "select x+?"),
+            ("a\n\t,b", "a ,b"),
+            ("where id IN(1,2)", "where id in(?+)"),
+            ("where id in ()", "where id in ()"),
+            ("where id in (?", "where id in (?"),
+            ("where pin (1)", "where pin (?)"),
+            ("select ①", "select ①"),
+            ("select a①", "select a①"),
         ];
         for (sql, want) in cases {
             assert_eq!(fingerprint(sql), *want, "{sql}");

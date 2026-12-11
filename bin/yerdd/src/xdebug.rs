@@ -1166,17 +1166,27 @@ mod tests {
     }
 
     fn temp_files(state: &DaemonState) -> Vec<std::path::PathBuf> {
-        let dir = crate::ext_install::xdebug_so_path(&state.dirs, V84)
+        let list = |dir: &std::path::Path, keep: &dyn Fn(&std::path::Path) -> bool| {
+            std::fs::read_dir(dir)
+                .map(|rd| {
+                    rd.map(|e| e.unwrap().path())
+                        .filter(|p| keep(p))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
+        let so_dir = crate::ext_install::xdebug_so_path(&state.dirs, V84)
             .parent()
             .unwrap()
             .to_path_buf();
-        std::fs::read_dir(dir)
-            .map(|rd| {
-                rd.map(|e| e.unwrap().path())
-                    .filter(|p| p.to_string_lossy().ends_with(".tmp"))
-                    .collect()
-            })
-            .unwrap_or_default()
+        let mut leftovers = list(
+            &crate::download::downloads_dir(&state.dirs),
+            &|p: &std::path::Path| p.to_string_lossy().ends_with(".part"),
+        );
+        leftovers.extend(list(&so_dir, &|p: &std::path::Path| {
+            !p.extension().is_some_and(|ext| ext == "so")
+        }));
+        leftovers
     }
 
     #[tokio::test]
@@ -1483,6 +1493,9 @@ mod tests {
         let runner = FakeRunner::new(true);
         let guard = state.php_settings_mutate.lock().await;
         let (replaced, ()) = tokio::join!(refresh(&state, &dl, &runner), async {
+            while runner.calls() == 0 {
+                tokio::task::yield_now().await;
+            }
             assert_eq!(runner.calls(), 1);
             state.shutdown_tx.send_replace(true);
             drop(guard);

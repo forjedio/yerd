@@ -68,7 +68,7 @@ markiert die primäre; `yerd domain list` bleibt auf Sites beschränkt. In der
 Desktop-App findest du dieselben Steuerelemente in der Karte **Domains** im
 Inspektor eines Proxys auf der Seite Proxys.
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="Die Seite Proxys: Proxys für ganze Domains und Pfade auf Sites, mit der Route eines Proxys (Weiterleiten an samt Bearbeiten-Schaltfläche), HTTPS-Schalter und Domains im Inspektor" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="Die Seite Proxys: Proxys für ganze Domains und Pfade auf Sites, mit der Route eines Proxys (Weiterleiten an samt Bearbeiten-Schaltfläche), HTTPS-Schalter und Domains im Inspektor" />
 
 Eine Domain kann nur von einer Site oder einem Proxy beansprucht werden.
 Beanspruchen zwei dieselbe, werden alle **Sites** vor jedem Proxy berücksichtigt,
@@ -106,7 +106,7 @@ In der Desktop-App legt **Neuer Proxy** auf der Seite Proxys beide Formen an:
 Wähle **Eine ganze Domain** oder **Ein Pfad einer Site**, dann den Namen bzw.
 die Site und den Pfad, und den Upstream.
 
-<ThemedImage light="/images/proxies-new-light.png" dark="/images/proxies-new-dark.png" alt="Der Dialog Neuer Proxy im Modus Ein Pfad einer Site, der invoicing.test/app an 127.0.0.1:8081 weiterleitet" />
+<ThemedImage light="/images/proxies-new-light.webp" dark="/images/proxies-new-dark.webp" alt="Der Dialog Neuer Proxy im Modus Ein Pfad einer Site, der invoicing.test/app an 127.0.0.1:8081 weiterleitet" />
 
 Um den Upstream eines bestehenden Proxys oder Pfads zu ändern, wähle ihn aus und
 nutze die Schaltfläche **Bearbeiten** in seiner Zeile „Weiterleiten an“ im
@@ -114,7 +114,7 @@ Inspektor. Der Dialog nimmt dieselbe `http://`-Adresse wie Neuer Proxy, und
 **Speichern** bleibt deaktiviert, bis sich die Adresse tatsächlich ändert. Ein
 Pfad, den ein Dienst verwaltet, zeigt statt der Schaltfläche „Verwaltet von“.
 
-<ThemedImage light="/images/proxies-edit-light.png" dark="/images/proxies-edit-dark.png" alt="Der Dialog Upstream bearbeiten für account.test, der die Adresse unter Weiterleiten an von 127.0.0.1:48087 auf 127.0.0.1:48088 ändert" />
+<ThemedImage light="/images/proxies-edit-light.webp" dark="/images/proxies-edit-dark.webp" alt="Der Dialog Upstream bearbeiten für account.test, der die Adresse unter Weiterleiten an von 127.0.0.1:48087 auf 127.0.0.1:48088 ändert" />
 
 ## Upstreams und Header {#upstreams-and-headers}
 
@@ -161,7 +161,7 @@ eine ganze Domain eine Karte **Antwort-Header** mit **Header hinzufügen**,
 **Bearbeiten** und **Entfernen**. Pfadregeln nehmen keine Header. Die
 Validierungsregeln findest du unter [Antwort-Header](../reference/cli/headers).
 
-<ThemedImage light="/images/proxies-header-dialog-light.png" dark="/images/proxies-header-dialog-dark.png" alt="Der Dialog Antwort-Header hinzufügen für den Proxy frontend.test, mit dem Namen Access-Control-Allow-Origin und dem Wert https://app.test" />
+<ThemedImage light="/images/proxies-header-dialog-light.webp" dark="/images/proxies-header-dialog-dark.webp" alt="Der Dialog Antwort-Header hinzufügen für den Proxy frontend.test, mit dem Namen Access-Control-Allow-Origin und dem Wert https://app.test" />
 
 ## Konfiguration auflisten {#listing-what-s-configured}
 

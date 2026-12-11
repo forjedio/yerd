@@ -61,35 +61,11 @@ pub fn reap_with(table: &dyn ProcessTable, dirs: &PlatformDirs, grace: Duration)
     let mut owned = Vec::new();
     let mut records = Vec::new();
     for path in pidfiles(dirs) {
-        let parsed = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| parse_pidfile(&text));
-        let Some((pgid, marker)) = parsed else {
-            let _ = std::fs::remove_file(&path);
+        let Some((pgid, verified)) = inspect_pidfile(table, &path) else {
             continue;
         };
-        if yerd_platform::pure::process_signal::signal_target(pgid).is_none() {
-            let _ = std::fs::remove_file(&path);
-            continue;
-        }
-        match table.command_line(pgid) {
-            Some(cmdline) if cmdline.contains(&marker) => {
-                if !owned.contains(&pgid) {
-                    owned.push(pgid);
-                }
-            }
-            Some(_) => {
-                let _ = std::fs::remove_file(&path);
-                continue;
-            }
-            None if table.group_alive(pgid) => {
-                tracing::warn!(
-                    pgid,
-                    path = %path.display(),
-                    "a site process group from a previous daemon run outlived its leader, so it cannot be verified; leaving it running"
-                );
-            }
-            None => {}
+        if verified && !owned.contains(&pgid) {
+            owned.push(pgid);
         }
         records.push((pgid, path));
     }
@@ -114,6 +90,46 @@ pub fn reap_with(table: &dyn ProcessTable, dirs: &PlatformDirs, grace: Duration)
         table.signal_group(*pgid, true);
     }
     wait_gone(table, &stubborn, grace);
+    remove_gone_pidfiles(table, records, &stubborn);
+    owned
+}
+
+/// Reads one pidfile: its group id and whether the leader still runs the
+/// recorded marker. `None` (after deleting it) for a malformed pidfile, an
+/// unsignallable id, or a PID that now runs something else.
+fn inspect_pidfile(table: &dyn ProcessTable, path: &std::path::Path) -> Option<(u32, bool)> {
+    let parsed = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| parse_pidfile(&text));
+    let Some((pgid, marker)) = parsed else {
+        let _ = std::fs::remove_file(path);
+        return None;
+    };
+    if yerd_platform::pure::process_signal::signal_target(pgid).is_none() {
+        let _ = std::fs::remove_file(path);
+        return None;
+    }
+    match table.command_line(pgid) {
+        Some(cmdline) if cmdline.contains(&marker) => Some((pgid, true)),
+        Some(_) => {
+            let _ = std::fs::remove_file(path);
+            None
+        }
+        None if table.group_alive(pgid) => {
+            tracing::warn!(
+                pgid,
+                path = %path.display(),
+                "a site process group from a previous daemon run outlived its leader, so it cannot be verified; leaving it running"
+            );
+            Some((pgid, false))
+        }
+        None => Some((pgid, false)),
+    }
+}
+
+/// Deletes the pidfile of every group that is gone, logging any kept because
+/// its group survived SIGKILL.
+fn remove_gone_pidfiles(table: &dyn ProcessTable, records: Vec<(u32, PathBuf)>, stubborn: &[u32]) {
     for (pgid, path) in records {
         if table.group_alive(pgid) {
             if stubborn.contains(&pgid) {
@@ -123,7 +139,6 @@ pub fn reap_with(table: &dyn ProcessTable, dirs: &PlatformDirs, grace: Duration)
             let _ = std::fs::remove_file(&path);
         }
     }
-    owned
 }
 
 /// Reap orphans with the OS process table on the blocking pool.

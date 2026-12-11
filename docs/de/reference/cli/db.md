@@ -20,14 +20,14 @@ Entwicklung.
 | --- | --- |
 | `yerd db list <SVC>` | Die Datenbanken des Dienstes auflisten (Systemdatenbanken werden ausgefiltert). |
 | `yerd db create <SVC> <NAME>` | Eine neue Datenbank anlegen. |
-| `yerd db drop <SVC> <NAME>` | Eine Datenbank löschen (unwiderruflich). |
+| `yerd db drop <SVC> <NAME> [--yes]` | Eine Datenbank löschen (unwiderruflich). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Eine Datenbank in eine `.sql`-Datei sichern, gzip-komprimiert, wenn `<FILE>` auf `.gz` endet. |
 | `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Eine Datenbank durch eine `.sql`- oder `.sql.gz`-Datei ersetzen: einen Snapshot ihres aktuellen Stands speichern, löschen, neu anlegen, dann die Datei einspielen. |
 | `yerd db import <SVC> <NAME> <FILE>` | Eine `.sql`- oder `.sql.gz`-Datei in eine Datenbank importieren und die Datenbank anlegen, falls sie fehlt. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Einen gzip-Snapshot einer Datenbank erstellen, optional mit Namen. |
 | `yerd db snapshot list <SVC> <NAME>` | Die Snapshots einer Datenbank auflisten, die neuesten zuerst. |
 | `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Eine Datenbank durch einen ihrer Snapshots ersetzen und vorher einen Snapshot ihres aktuellen Stands speichern. |
-| `yerd db snapshot delete <SVC> <NAME> <ID>` | Einen Snapshot löschen. |
+| `yerd db snapshot delete <SVC> <NAME> <ID> [--yes]` | Einen Snapshot löschen. |
 | `yerd db snapshot keep <COUNT>` | Festlegen, wie viele unbenannte Snapshots pro Datenbank behalten werden. |
 
 ```sh
@@ -38,6 +38,8 @@ yerd db restore mysql my_app ./my_app.sql.gz
 yerd db snapshot create mysql my_app before-upgrade
 yerd db drop mysql my_app
 ```
+
+`drop` und `snapshot delete` lassen sich nicht rückgängig machen, deshalb fragen sie wie `restore` zuerst nach einer Bestätigung: Im Terminal fragen sie auf stderr nach und machen nur weiter, wenn du mit `yes` antwortest; ohne Terminal (Skripte, CI) verweigern sie, es sei denn, du übergibst `--yes` (`-y`).
 
 ## Datenbanknamen {#database-names}
 
@@ -170,8 +172,11 @@ yerd db snapshot keep 20
   wäre, als `h-` plus Hex-SHA-256 des Namens. So teilen sich Namen, die sich
   nur in der Groß-/Kleinschreibung unterscheiden, auf einem Dateisystem ohne
   Unterscheidung der Groß-/Kleinschreibung nie einen Ordner. Die Ordner gehören
-  nur deinem Benutzer. Jede Datei ist ein gewöhnlicher gzip-SQL-Dump, du kannst
-  sie also auch von Hand wiederherstellen (`gunzip -c <file> | mysql <db>`).
+  nur deinem Benutzer. Wenn du den letzten Snapshot einer Datenbank löschst,
+  wird auch ihr Ordner entfernt, sobald er leer ist. Ein leerer Datenbankordner,
+  der übrig bleibt, wird beim nächsten Start des Daemons entfernt. Jede Datei
+  ist ein gewöhnlicher gzip-SQL-Dump, du kannst sie also auch von Hand
+  wiederherstellen (`gunzip -c <file> | mysql <db>`).
 - **Aufbewahrung.** Nach jedem erfolgreichen `snapshot create` und nach dem
   Sicherheits-Snapshot einer Wiederherstellung werden die ältesten *unbenannten*
   Snapshots dieser Datenbank über der Behalten-Anzahl gelöscht.

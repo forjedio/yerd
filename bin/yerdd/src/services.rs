@@ -522,11 +522,20 @@ pub async fn change_service_version(
 /// loses its stored credentials file, so a purged reinstall gets fresh keys. A
 /// plain uninstall keeps the file beside the retained datadir. A purge is
 /// refused, before anything is stopped or removed, while another installed
-/// version still uses the same datadir; a purge holds the install lock from
-/// that check through the delete so a concurrent install can't slip in
-/// between. The running instance is stopped only when it runs the version
-/// being removed (or, on a purge, shares its datadir), so uninstalling an idle
-/// version leaves the live one serving.
+/// version still uses the same datadir. The whole uninstall holds the install
+/// lock, so no install can land between the purge check, the last-version
+/// check and the delete. The running instance is stopped only when it runs the
+/// version being removed (or, on a purge, shares its datadir), so uninstalling
+/// an idle version leaves the live one serving.
+///
+/// Uninstalling the last installed version (see [`uninstalls_last_version`])
+/// first stops the engine whatever version it runs; if that stop fails the
+/// error is returned and nothing is deleted. After the delete its config entry
+/// is dropped so it no longer autostarts and can be added again, and a purge
+/// also removes its logs and config files. A failed config save there only
+/// warns, keeps the entry and leftover files, and still reports success because
+/// files were already removed; a retry won't clear the entry (the version is
+/// no longer installed), but `yerd service remove <id>` does.
 pub async fn uninstall_service(
     service_id: &str,
     version: &str,
@@ -541,8 +550,8 @@ pub async fn uninstall_service(
         Ok(v) => v,
         Err(e) => return service_error_response(&e),
     };
-    let _install_guard = if purge {
-        let guard = service_install::install_lock().await;
+    let _install_guard = service_install::install_lock().await;
+    if purge {
         if let Err(e) = service_install::check_purge_exclusive(
             def.id(),
             def.server_binary(),
@@ -552,25 +561,17 @@ pub async fn uninstall_service(
         ) {
             return service_error_response(&e);
         }
-        Some(guard)
-    } else {
-        None
-    };
+    }
+    let last = uninstalls_last_version(&*def, &version, &state.dirs);
     let mut mgr = state.service_manager.lock().await;
-    let running = mgr
-        .snapshots()
-        .into_iter()
-        .find(|s| s.service == def.id())
-        .map(|s| {
-            let installed = match (&s.version, def.server_binary()) {
-                (Some(v), Some(binary)) => {
-                    svc_version::server_path(&state.dirs, def.id(), binary, v).is_file()
-                }
-                _ => false,
-            };
-            (s.version, installed)
-        });
-    if uninstall_stops_instance(running.as_ref(), &version, purge) {
+    let running = running_instance(&mut mgr, &*def, &state.dirs);
+    if last && running.is_some() {
+        if let Err(e) = mgr.stop(def.id()).await {
+            tracing::warn!(service = def.id(), error = %e,
+                "couldn't stop the engine before uninstalling its last version");
+            return service_error_response(&e);
+        }
+    } else if uninstall_stops_instance(running.as_ref(), &version, purge) {
         let _ = mgr.stop(def.id()).await;
     }
     let outcome = service_install::uninstall(
@@ -584,19 +585,55 @@ pub async fn uninstall_service(
     drop(mgr);
     match outcome {
         Ok(retained) => {
-            if let Some(path) = retained {
-                tracing::info!(service = def.id(), datadir = %path.display(),
-                    "uninstalled service; datadir retained (use --purge to delete)");
-            }
-            if purge && def.uses_root_credentials() {
-                if let Err(e) = credentials::remove(&state.dirs, def.id()) {
+            after_uninstall(&*def, retained, purge, &state.dirs);
+            if last && forget_instance(&*def, state).await && purge {
+                if let Err(e) = service_install::remove_service_leftovers(def.id(), &state.dirs) {
                     tracing::warn!(service = def.id(), error = %e,
-                        "uninstalled service; couldn't delete its stored access keys");
+                        "uninstalled service; couldn't remove its leftover files");
                 }
             }
             Response::Ok
         }
         Err(e) => service_error_response(&e),
+    }
+}
+
+/// The supervised instance of `def`, as its version and whether that
+/// version's server binary is still installed.
+fn running_instance(
+    mgr: &mut DaemonServiceManager,
+    def: &dyn ServiceDefinition,
+    dirs: &PlatformDirs,
+) -> Option<(Option<ServiceVersion>, bool)> {
+    mgr.snapshots()
+        .into_iter()
+        .find(|s| s.service == def.id())
+        .map(|s| {
+            let installed = match (&s.version, def.server_binary()) {
+                (Some(v), Some(binary)) => {
+                    svc_version::server_path(dirs, def.id(), binary, v).is_file()
+                }
+                _ => false,
+            };
+            (s.version, installed)
+        })
+}
+
+fn after_uninstall(
+    def: &dyn ServiceDefinition,
+    retained: Option<PathBuf>,
+    purge: bool,
+    dirs: &PlatformDirs,
+) {
+    if let Some(path) = retained {
+        tracing::info!(service = def.id(), datadir = %path.display(),
+            "uninstalled service; datadir retained (use --purge to delete)");
+    }
+    if purge && def.uses_root_credentials() {
+        if let Err(e) = credentials::remove(dirs, def.id()) {
+            tracing::warn!(service = def.id(), error = %e,
+                "uninstalled service; couldn't delete its stored access keys");
+        }
     }
 }
 
@@ -643,90 +680,25 @@ pub async fn add_service(
     };
     let autostart = autostart.unwrap_or(def.default_autostart());
 
-    let (site_name, program_override, cwd) = if def.requires_site() {
-        let Some(site_name) = site else {
-            return err(
-                ErrorCode::SiteNotFound,
-                &tr!(lang, "daemon-services-requires-site"),
-            );
-        };
-        let (doc_root, php) = {
-            let router = state.router.read().await;
-            match router.get(site_name) {
-                Some(s) => (s.document_root().to_path_buf(), s.php()),
-                None => return unknown_site(lang, site_name),
-            }
-        };
-        if !crate::laravel_detect::is_laravel(&doc_root) {
-            return err(
-                ErrorCode::SiteNotLaravel,
-                &tr!(
-                    lang,
-                    "daemon-services-site-not-laravel-artisan",
-                    site = format!("{site_name:?}")
-                ),
-            );
-        }
-        let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
-        (Some(site_name.to_owned()), Some(php_cli), Some(doc_root))
-    } else {
-        (None, None, None)
+    let (site_name, program_override, cwd) = match site_target(&*def, site, lang, state).await {
+        Ok(target) => target,
+        Err(resp) => return resp,
     };
 
     let wire = wire_id(def.id(), site_name.as_deref());
 
-    {
-        let cfg = state.config.lock().await;
-        let exists = cfg.services.instances.contains_key(&wire)
-            || (matches!(def.multiplicity(), Multiplicity::Single)
-                && !installed_versions(def.id(), &state.dirs).is_empty());
-        if exists {
-            return err(
-                ErrorCode::InstanceAlreadyExists,
-                &tr!(lang, "daemon-services-instance-exists", id = wire.as_str()),
-            );
-        }
+    if let Err(resp) = check_instance_absent(&*def, &wire, lang, state).await {
+        return resp;
     }
 
-    let reserved = {
-        let cfg = state.config.lock().await;
-        reserved_ports(&cfg)
-    };
-    let chosen_port = match port {
-        Some(p) => {
-            if reserved.contains(&p) {
-                return err(
-                    ErrorCode::PortReserved,
-                    &tr!(lang, "daemon-services-port-reserved", port = p.to_string()),
-                );
-            }
-            p
-        }
-        None => match pick_free_port(def.default_port(), &reserved) {
-            Some(p) => p,
-            None => {
-                return err(
-                    ErrorCode::Internal,
-                    &tr!(lang, "daemon-services-no-free-port"),
-                )
-            }
-        },
+    let chosen_port = match choose_port(&*def, port, lang, state).await {
+        Ok(p) => p,
+        Err(resp) => return resp,
     };
 
-    let version_obj = if def.requires_version() {
-        let vstr = version.unwrap_or_default();
-        let v: ServiceVersion = match vstr.parse() {
-            Ok(v) => v,
-            Err(e) => return service_error_response(&e),
-        };
-        if let Err(e) =
-            service_install::install(def.id(), def.server_binary(), &v, &state.dirs, dl).await
-        {
-            return service_error_response(&e);
-        }
-        Some(v)
-    } else {
-        None
+    let version_obj = match install_requested_version(&*def, version, state, dl).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
     };
 
     if let Err(resp) = persist_instance(state, &wire, |inst| {
@@ -760,6 +732,112 @@ pub async fn add_service(
         Ok(()) => Response::ServiceInstanceId { id: wire },
         Err(resp) => resp,
     }
+}
+
+/// For a per-site type, the linked Laravel site's name, its PHP CLI and its
+/// document root; all `None` for any other type.
+async fn site_target(
+    def: &dyn ServiceDefinition,
+    site: Option<&str>,
+    lang: Language,
+    state: &DaemonState,
+) -> Result<(Option<String>, Option<PathBuf>, Option<PathBuf>), Response> {
+    if !def.requires_site() {
+        return Ok((None, None, None));
+    }
+    let Some(site_name) = site else {
+        return Err(err(
+            ErrorCode::SiteNotFound,
+            &tr!(lang, "daemon-services-requires-site"),
+        ));
+    };
+    let (doc_root, php) = {
+        let router = state.router.read().await;
+        match router.get(site_name) {
+            Some(s) => (s.document_root().to_path_buf(), s.php()),
+            None => return Err(unknown_site(lang, site_name)),
+        }
+    };
+    if !crate::laravel_detect::is_laravel(&doc_root) {
+        return Err(err(
+            ErrorCode::SiteNotLaravel,
+            &tr!(
+                lang,
+                "daemon-services-site-not-laravel-artisan",
+                site = format!("{site_name:?}")
+            ),
+        ));
+    }
+    let php_cli = crate::php_install::cli_binary_path(&state.dirs, php);
+    Ok((Some(site_name.to_owned()), Some(php_cli), Some(doc_root)))
+}
+
+/// Refuses a `wire` instance that already exists, or a second instance of a
+/// single-instance type that has a version installed.
+async fn check_instance_absent(
+    def: &dyn ServiceDefinition,
+    wire: &str,
+    lang: Language,
+    state: &DaemonState,
+) -> Result<(), Response> {
+    let cfg = state.config.lock().await;
+    let exists = cfg.services.instances.contains_key(wire)
+        || (matches!(def.multiplicity(), Multiplicity::Single)
+            && !installed_versions(def.id(), &state.dirs).is_empty());
+    if exists {
+        return Err(err(
+            ErrorCode::InstanceAlreadyExists,
+            &tr!(lang, "daemon-services-instance-exists", id = wire),
+        ));
+    }
+    Ok(())
+}
+
+/// The requested port unless reserved, else the first free one from the
+/// type's default.
+async fn choose_port(
+    def: &dyn ServiceDefinition,
+    port: Option<u16>,
+    lang: Language,
+    state: &DaemonState,
+) -> Result<u16, Response> {
+    let reserved = {
+        let cfg = state.config.lock().await;
+        reserved_ports(&cfg)
+    };
+    match port {
+        Some(p) if reserved.contains(&p) => Err(err(
+            ErrorCode::PortReserved,
+            &tr!(lang, "daemon-services-port-reserved", port = p.to_string()),
+        )),
+        Some(p) => Ok(p),
+        None => pick_free_port(def.default_port(), &reserved).ok_or_else(|| {
+            err(
+                ErrorCode::Internal,
+                &tr!(lang, "daemon-services-no-free-port"),
+            )
+        }),
+    }
+}
+
+/// For a versioned type, parse and install `version`; `None` otherwise.
+async fn install_requested_version(
+    def: &dyn ServiceDefinition,
+    version: Option<&str>,
+    state: &DaemonState,
+    dl: &dyn Downloader,
+) -> Result<Option<ServiceVersion>, Response> {
+    if !def.requires_version() {
+        return Ok(None);
+    }
+    let v: ServiceVersion = version
+        .unwrap_or_default()
+        .parse()
+        .map_err(|e| service_error_response(&e))?;
+    service_install::install(def.id(), def.server_binary(), &v, &state.dirs, dl)
+        .await
+        .map_err(|e| service_error_response(&e))?;
+    Ok(Some(v))
 }
 
 /// `remove-service <wire-id> [--purge]` - remove a per-site (or version-less)
@@ -882,7 +960,8 @@ pub async fn set_service_site(service_id: &str, new_site: &str, state: &DaemonSt
     Response::ServiceInstanceId { id: new_wire }
 }
 
-/// `start service <wire-id>` - ensure it's running. Does not change autostart.
+/// `start service <wire-id>` - ensure it's running. Keeps the autostart flag,
+/// except that a missing entry is created with it on.
 pub async fn start_service(service_id: &str, state: &DaemonState) -> Response {
     start_service_at(service_id, None, state).await
 }
@@ -1318,9 +1397,11 @@ fn build_status(
 /// Auto-start every instance whose `enabled` flag is set. Runs as a background
 /// task so a slow/failing cold-boot never blocks the proxy/DNS listeners.
 ///
-/// Boot autostart now **honours `enabled`**: an engine whose last user action
-/// was `Stop` (persisted `enabled=false`) stays stopped; single-instance engines
-/// default `enabled=true`, per-site app servers `false`.
+/// Boot autostart **honours `enabled`**, which `stop` never changes.
+/// `set-autostart` and `add` set it explicitly, and `persist_instance` creates
+/// a missing entry with `enabled = true` the first time any setting is saved
+/// (start, restart, change-version, port, overrides). An installed engine with
+/// no entry is not boot-started.
 pub async fn auto_start_installed(state: Arc<DaemonState>) {
     let enabled: Vec<String> = {
         let cfg = state.config.lock().await;
@@ -1559,6 +1640,93 @@ async fn persist_instance(
     match save_cfg(&cfg, state) {
         Response::Ok => Ok(Response::Ok),
         other => Err(other),
+    }
+}
+
+/// Whether uninstalling `target` leaves no installed version of `def`. Only
+/// single-instance versioned engines qualify; per-site and version-less types
+/// never do. Runs before anything is deleted, under the install lock, so the
+/// one scan can't race an install. Installs are compared by directory identity
+/// (see [`install_identity`]), so a label that differs only in case but names
+/// the same directory on a case-insensitive filesystem is the same install. A
+/// scan error fails closed: a warning, and the uninstall proceeds as a
+/// non-last one.
+fn uninstalls_last_version(
+    def: &dyn ServiceDefinition,
+    target: &ServiceVersion,
+    dirs: &PlatformDirs,
+) -> bool {
+    if !def.requires_version() || !matches!(def.multiplicity(), Multiplicity::Single) {
+        return false;
+    }
+    let Some(binary) = def.server_binary() else {
+        return false;
+    };
+    let identity =
+        |v: &ServiceVersion| install_identity(&svc_version::install_dir(dirs, def.id(), v), v);
+    let target_identity = identity(target);
+    let scanned = match svc_version::installed_versions(dirs, def.id(), binary) {
+        Ok(versions) => Some(versions.iter().map(identity).collect::<Vec<_>>()),
+        Err(e) => {
+            tracing::warn!(service = def.id(), error = %e,
+                "couldn't scan installed versions; uninstalling as a non-last version");
+            None
+        }
+    };
+    is_last_install(target_identity.as_ref(), scanned.as_deref())
+}
+
+/// Whether the target install (`None` when its directory is missing) is the
+/// only one a scan found (`None` on a scan error; an entry is `None` when its
+/// identity couldn't be read). An empty clean scan with the target directory
+/// present, such as a partial install with no server binary, counts as last.
+fn is_last_install<T: PartialEq>(target: Option<&T>, scanned: Option<&[Option<T>]>) -> bool {
+    match (target, scanned) {
+        (Some(target), Some(scanned)) => scanned.iter().all(|v| v.as_ref() == Some(target)),
+        _ => false,
+    }
+}
+
+/// Identity of an install directory, `None` if it isn't a readable directory:
+/// its device and inode, so differently spelled paths to one directory match.
+/// Symlinks aren't followed, so a linked version dir never counts as the same
+/// install as its target (uninstalling it removes only the link).
+#[cfg(unix)]
+fn install_identity(dir: &std::path::Path, _version: &ServiceVersion) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::symlink_metadata(dir)
+        .ok()
+        .filter(std::fs::Metadata::is_dir)
+        .map(|m| (m.dev(), m.ino()))
+}
+
+/// Identity of an install directory, `None` if it isn't a directory: its
+/// version label folded to ASCII lowercase, matching the case-insensitive
+/// comparison in [`uninstall_stops_instance`].
+#[cfg(not(unix))]
+fn install_identity(dir: &std::path::Path, version: &ServiceVersion) -> Option<String> {
+    dir.is_dir().then(|| version.as_str().to_ascii_lowercase())
+}
+
+/// Drop the engine's config entry (clone, validate, save, commit), reporting
+/// whether it is gone. A failed save warns and keeps the entry.
+async fn forget_instance(def: &dyn ServiceDefinition, state: &DaemonState) -> bool {
+    let mut cfg = state.config.lock().await;
+    if !cfg.services.instances.contains_key(def.id()) {
+        return true;
+    }
+    let mut next = cfg.clone();
+    next.services.instances.remove(def.id());
+    match save_cfg(&next, state) {
+        Response::Ok => {
+            *cfg = next;
+            true
+        }
+        other => {
+            tracing::warn!(service = def.id(), response = ?other,
+                "uninstalled the last version but couldn't save the config; keeping its config entry");
+            false
+        }
     }
 }
 
@@ -1841,6 +2009,11 @@ mod tests {
             Err(Response::Error { code, message }) => {
                 assert_eq!(code, ErrorCode::NotFound);
                 assert!(message.contains("redis"));
+                assert!(
+                    message.contains("`yerd service install redis <version>`"),
+                    "{message}"
+                );
+                assert!(message.contains("`yerd service available`"), "{message}");
             }
             other => panic!("expected NotFound error, got {other:?}"),
         }
@@ -2249,6 +2422,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         let (install, datadir, creds) = stage_versitygw(&state.dirs);
+        let log = svc_version::log_path(&state.dirs, "versitygw");
+        std::fs::write(&log, b"started\n").unwrap();
         let before = std::fs::read_to_string(&creds).unwrap();
         assert!(matches!(
             uninstall_service("versitygw", "1.7.0", false, &state).await,
@@ -2257,6 +2432,7 @@ mod tests {
         assert!(!install.exists());
         assert!(datadir.join("media").is_dir());
         assert_eq!(std::fs::read_to_string(&creds).unwrap(), before);
+        assert!(log.is_file());
     }
 
     #[tokio::test]
@@ -2279,6 +2455,7 @@ mod tests {
         let state = state_in(tmp.path());
         let (install, datadir, creds) = stage_versitygw(&state.dirs);
         install_fake(&state.dirs, "versitygw", "1.8.0");
+        seed_instance(&state, "versitygw", "1.7.0").await;
         match uninstall_service("versitygw", "1.7.0", true, &state).await {
             Response::Error { code, message } => {
                 assert_eq!(code, ErrorCode::InvalidPath);
@@ -2290,6 +2467,194 @@ mod tests {
         assert!(install.is_dir());
         assert!(datadir.join("media").is_dir());
         assert!(creds.is_file());
+        assert!(state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .contains_key("versitygw"));
+    }
+
+    async fn seed_instance(state: &DaemonState, service: &str, version: &str) {
+        state.config.lock().await.services.instances.insert(
+            service.to_owned(),
+            ServiceInstance {
+                version: Some(version.to_owned()),
+                enabled: true,
+                ..ServiceInstance::default()
+            },
+        );
+    }
+
+    type ForgetCase<'a> = (&'a str, &'a [&'a str], &'a str, bool, bool);
+
+    #[tokio::test]
+    async fn uninstall_forgets_the_instance_only_with_its_last_version() {
+        let cases: [ForgetCase<'_>; 4] = [
+            ("versitygw", &["1.7.0"], "1.7.0", false, false),
+            ("versitygw", &["1.7.0"], "1.7.0", true, false),
+            ("versitygw", &["1.7.0", "1.8.0"], "1.7.0", false, true),
+            ("meilisearch", &["1.10.0", "1.11.0"], "1.10.0", true, true),
+        ];
+        for (service, installed, target, purge, want_entry) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            for version in installed {
+                install_fake(&state.dirs, service, version);
+            }
+            seed_instance(&state, service, target).await;
+            let resp = uninstall_service(service, target, purge, &state).await;
+            assert!(matches!(resp, Response::Ok), "{service} {target}: {resp:?}");
+            let cfg = state.config.lock().await;
+            let entry = cfg.services.instances.get(service);
+            assert_eq!(entry.is_some(), want_entry, "{service} {installed:?}");
+            if let Some(entry) = entry {
+                assert_eq!(entry.version.as_deref(), Some(target));
+                assert!(entry.enabled);
+            } else {
+                let saved = yerd_config::Config::load(&state.config_path).unwrap();
+                assert!(!saved.services.instances.contains_key(service));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn uninstall_succeeds_and_keeps_the_entry_when_the_config_save_fails() {
+        for purge in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = state_in(tmp.path());
+            stage_versitygw(&state.dirs);
+            let log = svc_version::log_path(&state.dirs, "versitygw");
+            std::fs::write(&log, b"started\n").unwrap();
+            seed_instance(&state, "versitygw", "1.7.0").await;
+            std::fs::create_dir_all(&state.config_path).unwrap();
+            let resp = uninstall_service("versitygw", "1.7.0", purge, &state).await;
+            assert!(matches!(resp, Response::Ok), "purge {purge}: {resp:?}");
+            assert!(
+                state
+                    .config
+                    .lock()
+                    .await
+                    .services
+                    .instances
+                    .contains_key("versitygw"),
+                "purge {purge}"
+            );
+            assert!(log.is_file(), "purge {purge}");
+        }
+    }
+
+    type LastInstallCase = (&'static str, Option<u32>, Option<Vec<Option<u32>>>, bool);
+
+    #[test]
+    fn is_last_install_only_when_every_scanned_install_is_the_target_dir() {
+        let cases: [LastInstallCase; 7] = [
+            ("only the target dir", Some(1), Some(vec![Some(1)]), true),
+            (
+                "case-variant label, same dir",
+                Some(1),
+                Some(vec![Some(1), Some(1)]),
+                true,
+            ),
+            (
+                "another distinct dir",
+                Some(1),
+                Some(vec![Some(1), Some(2)]),
+                false,
+            ),
+            (
+                "unreadable other install",
+                Some(1),
+                Some(vec![Some(1), None]),
+                false,
+            ),
+            ("scan error", Some(1), None, false),
+            ("target dir missing", None, Some(vec![]), false),
+            (
+                "empty scan, target dir present",
+                Some(1),
+                Some(vec![]),
+                true,
+            ),
+        ];
+        for (label, target, scanned, want) in cases {
+            assert_eq!(
+                is_last_install(target.as_ref(), scanned.as_deref()),
+                want,
+                "{label}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn add_is_unblocked_after_uninstalling_the_last_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "versitygw", "1.7.0");
+        seed_instance(&state, "versitygw", "1.7.0").await;
+        let def = def_of("versitygw");
+        match check_instance_absent(&*def, "versitygw", state.lang(), &state).await {
+            Err(Response::Error { code, .. }) => {
+                assert_eq!(code, ErrorCode::InstanceAlreadyExists);
+            }
+            other => panic!("expected InstanceAlreadyExists, got {other:?}"),
+        }
+        assert!(matches!(
+            uninstall_service("versitygw", "1.7.0", false, &state).await,
+            Response::Ok
+        ));
+        assert!(
+            check_instance_absent(&*def, "versitygw", state.lang(), &state)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn purge_of_the_last_version_leaves_no_service_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        stage_versitygw(&state.dirs);
+        let log = svc_version::log_path(&state.dirs, "versitygw");
+        std::fs::write(&log, b"started\n").unwrap();
+        std::fs::write(svc_version::config_path(&state.dirs, "versitygw"), b"conf").unwrap();
+        assert!(matches!(
+            uninstall_service("versitygw", "1.7.0", true, &state).await,
+            Response::Ok
+        ));
+        assert!(!svc_version::service_root(&state.dirs, "versitygw").exists());
+        assert!(!log.parent().unwrap().exists());
+    }
+
+    #[tokio::test]
+    async fn purge_of_the_last_version_keeps_data_retained_for_another_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let def = def_of("postgres");
+        install_fake(&state.dirs, "postgres", "17.2");
+        let older: ServiceVersion = "16.4".parse().unwrap();
+        let kept = svc_version::datadir(&state.dirs, "postgres", def.datadir_scope(), &older)
+            .join("PG_VERSION");
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, b"16").unwrap();
+        let log = svc_version::log_path(&state.dirs, "postgres");
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        std::fs::write(&log, b"started\n").unwrap();
+        seed_instance(&state, "postgres", "17.2").await;
+        assert!(matches!(
+            uninstall_service("postgres", "17.2", true, &state).await,
+            Response::Ok
+        ));
+        assert!(kept.is_file());
+        assert!(!log.exists());
+        assert!(!state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .contains_key("postgres"));
     }
 
     type StopCase<'a> = (Option<(Option<&'a str>, bool)>, &'a str, bool, bool);
@@ -2405,7 +2770,9 @@ mod tests {
         let (_, message) = err_parts(start_service("redis", &state).await);
         assert!(message.starts_with("aucune version de "), "{message}");
         assert!(
-            message.ends_with("exécutez d'abord `yerd service install redis`"),
+            message.ends_with(
+                "exécutez `yerd service install redis <version>` (voir `yerd service available`)"
+            ),
             "{message}"
         );
     }

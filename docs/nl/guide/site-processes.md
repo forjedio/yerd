@@ -83,7 +83,7 @@ naar buiten gaat.
 
 Open **Sites**, selecteer de site en scrol in de inspector naar **Processen**.
 
-<ThemedImage light="/images/site-processes-light.png" dark="/images/site-processes-dark.png" alt="De kaart Processen voor acme-shop.test met de site Actief: migrate (Eenmalig, Op verzoek, Gestopt met 0), vite (Daemon, Op verzoek, Actief, klaar bij bestand public/hot), horizon (Daemon, Op verzoek, Actief) en schedule (Daemon, Handmatig, Gestopt), elk met knoppen voor log, bewerken en verwijderen, plus Instellingen, Alles starten en Alles stoppen in de kop" />
+<ThemedImage light="/images/site-processes-light.webp" dark="/images/site-processes-dark.webp" alt="De kaart Processen voor acme-shop.test met de site Actief: migrate (Eenmalig, Op verzoek, Gestopt met 0), vite (Daemon, Op verzoek, Actief, klaar bij bestand public/hot), horizon (Daemon, Op verzoek, Actief) en schedule (Daemon, Handmatig, Gestopt), elk met knoppen voor log, bewerken en verwijderen, plus Instellingen, Alles starten en Alles stoppen in de kop" />
 
 - **Alles starten** en **Alles stoppen** in de kop starten of stoppen de hele site.
   Processen op verzoek starten en stoppen altijd samen, omdat de site ze allemaal
@@ -101,7 +101,7 @@ Open **Sites**, selecteer de site en scrol in de inspector naar **Processen**.
 opdracht in, die je daarna kunt aanpassen: Vite, Horizon, Queue-worker, Scheduler,
 Reverb of Migraties. Een preset die de site al gebruikt, is grijs.
 
-<ThemedImage light="/images/site-process-add-light.png" dark="/images/site-process-add-dark.png" alt="Het dialoogvenster Proces toevoegen met de preset Queue-worker gekozen: naam 'queue', type Daemon, opdracht 'php artisan queue:work', werkmap op de root van de site gelaten, Start ingesteld op Op verzoek, Klaar als 'Na een paar seconden nog actief', stopsignaal SIGTERM en een stopmarge van 70 seconden" />
+<ThemedImage light="/images/site-process-add-light.webp" dark="/images/site-process-add-dark.webp" alt="Het dialoogvenster Proces toevoegen met de preset Queue-worker gekozen: naam 'queue', type Daemon, opdracht 'php artisan queue:work', werkmap op de root van de site gelaten, Start ingesteld op Op verzoek, Klaar als 'Na een paar seconden nog actief', stopsignaal SIGTERM en een stopmarge van 70 seconden" />
 
 | Veld | Betekenis |
 | --- | --- |
@@ -128,7 +128,7 @@ mee.
 **Logs** op een rij toont de laatste 200 regels uitvoer van dat proces.
 **Vernieuwen** laadt ze opnieuw.
 
-<ThemedImage light="/images/site-process-logs-light.png" dark="/images/site-process-logs-dark.png" alt="Het dialoogvenster met de vite-logs, met de opstartbanner van Vite, de lokale URL, de APP_URL-regel van de Laravel-plugin en drie hot-module-reload-updates" />
+<ThemedImage light="/images/site-process-logs-light.webp" dark="/images/site-process-logs-dark.webp" alt="Het dialoogvenster met de vite-logs, met de opstartbanner van Vite, de lokale URL, de APP_URL-regel van de Laravel-plugin en drie hot-module-reload-updates" />
 
 Logs staan in de statusmap van Yerd onder `site-processes/<site>/<name>.log`. Als
 een log de grootte voor logrotatie bereikt (standaard 10 MB), wordt het verplaatst
@@ -138,7 +138,7 @@ naar `<name>.log.1`, dat het vorige vervangt, en begint er een nieuw log.
 
 **Instellingen** in de kop van de kaart bevat de twee waarden die een site kan overschrijven:
 
-<ThemedImage light="/images/site-process-settings-light.png" dark="/images/site-process-settings-dark.png" alt="Het dialoogvenster Procesinstellingen: 'Stoppen na inactiviteit van (minuten)' met 15 (standaard), en 'Wekken via delingen en LAN' ingesteld op Standaard (aan)" />
+<ThemedImage light="/images/site-process-settings-light.webp" dark="/images/site-process-settings-dark.webp" alt="Het dialoogvenster Procesinstellingen: 'Stoppen na inactiviteit van (minuten)' met 15 (standaard), en 'Wekken via delingen en LAN' ingesteld op Standaard (aan)" />
 
 - **Stoppen na inactiviteit van** is de inactiviteitstime-out van de site in
   minuten. Laat het leeg om de globale standaard te volgen.
@@ -153,7 +153,7 @@ naar `<name>.log.1`, dat het vorige vervangt, en begint er een nieuw log.
 gebruikt, tenzij die ze overschrijft. Elk veld toont de ingebouwde waarde totdat
 je die wijzigt.
 
-<ThemedImage light="/images/site-process-defaults-light.png" dark="/images/site-process-defaults-dark.png" alt="De kaart Siteprocessen in de Instellingen met elk veld op de standaardwaarde: inactiviteitstime-out 15 minuten, request vasthouden 30 s, afkoeltijd na fout 10 s, uitvoer-time-out 600 s, levenscontrole 3 s, stopmarge 10 s, logrotatie 10 MB, en Wekken via delingen en LAN aan" />
+<ThemedImage light="/images/site-process-defaults-light.webp" dark="/images/site-process-defaults-dark.webp" alt="De kaart Siteprocessen in de Instellingen met elk veld op de standaardwaarde: inactiviteitstime-out 15 minuten, request vasthouden 30 s, afkoeltijd na fout 10 s, uitvoer-time-out 600 s, levenscontrole 3 s, stopmarge 10 s, logrotatie 10 MB, en Wekken via delingen en LAN aan" />
 
 | Instelling | Standaard | Betekenis |
 | --- | --- | --- |

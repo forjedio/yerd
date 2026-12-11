@@ -47,6 +47,9 @@ there is no undo. For `versitygw`, `--purge` also deletes the generated access
 keys, so a reinstall gets new ones. A purge is refused, with nothing changed,
 while another installed version of the service still uses the same data
 directory; uninstall that version first, or uninstall without `--purge`.
+Uninstalling an engine's last installed version also removes its settings
+(port, autostart, config overrides), and with `--purge` its logs and config
+files too.
 :::
 
 ::: info MongoDB comes from MongoDB, under the SSPL
@@ -79,7 +82,7 @@ for the extension lists, the shared-datadir behaviour, and the GPL posture of
 | Command | Description |
 | --- | --- |
 | `yerd service start <SVC>` | Start the service now. |
-| `yerd service stop <SVC>` | Stop the service for the current session. Installed engines auto-start again on the next daemon start; `uninstall` to keep one off. |
+| `yerd service stop <SVC>` | Stop the service now. Auto-start is unchanged, so an engine set to start with Yerd comes back on the next daemon start; `yerd service set-autostart <SVC> off` keeps it off. |
 | `yerd service restart <SVC>` | Restart the running service. |
 
 ```sh

@@ -54,7 +54,7 @@ La elevación del resolvedor comprueba primero el estado del DNS del demonio. Si
 La página **Diagnóstico** de la app de escritorio replica esto exactamente: un botón **Corregir** por fila (confianza de la CA, resolvedor de `.test`, puertos privilegiados) ejecuta el mismo asistente `yerd elevate` bajo un aviso del sistema operativo, y cuando una fila ya está configurada, un botón **Revertir** la revierte.
 :::
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Los permisos del sistema de la página Diagnóstico: la CA local y el resolvedor de .test aún sin conceder, con Corregir y Corregir todo" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Los permisos del sistema de la página Diagnóstico: la CA local y el resolvedor de .test aún sin conceder, con Corregir y Corregir todo" />
 
 Revierte cualquiera de ellos con `unelevate`, usando los mismos destinos:
 
@@ -132,7 +132,7 @@ Aquí es donde más difieren las plataformas.
 
   ::: warning Lo que detiene el reenviador de macOS
   - Ejecuta `sudo yerd elevate ports` con `sudo` desde tu propia cuenta, no desde una sesión de root: el reenviador se ejecuta como el usuario que invocó `sudo`.
-  - Si desactivas "Yerd" en Ajustes del Sistema ▸ General ▸ Ítems de inicio ▸ Permitir en segundo plano, puede que los trabajos no se carguen.
+  - Los trabajos del reenviador aparecen como "Yerd" en Ajustes del Sistema ▸ General ▸ Ítems de inicio ▸ Permitir en segundo plano. Si lo desactivas, puede que los trabajos no se carguen. (Los reenviadores instalados por Yerd 2.1.0 o anterior pueden aparecer con el nombre de un desarrollador hasta que vuelvas a ejecutar `sudo yerd elevate ports`.)
   - Si mueves o borras `Yerd.app`, los trabajos apuntan a un reenviador que no existe: las peticiones a 80/443 se quedan colgadas en lugar de fallar, y `yerd doctor` indica que la redirección está instalada pero no llega a Yerd. Vuelve a ejecutar `sudo yerd elevate ports` desde la nueva ubicación de la app.
   :::
 

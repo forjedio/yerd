@@ -115,6 +115,12 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
         Request::JobStatus { job_id, cursor } => {
             localize_unknown_job(state.jobs.poll(&job_id, cursor).await, &job_id, state)
         }
+        Request::AgentJobStatus { job_id, cursor } => localize_unknown_job(
+            state.jobs.poll_as_agent(&job_id, cursor).await,
+            &job_id,
+            state,
+        ),
+        Request::RunTinker { site, code } => crate::tinker::start(&site, code, state.clone()).await,
         Request::SetInsightsEnabled { site, enabled } => {
             crate::insights::set_enabled(state, &site, enabled).await
         }
@@ -266,17 +272,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::GetSiteProcessDefaults => site_process_defaults(state).await,
         Request::AddRouteRule { ref site, .. } => {
             let name_lc = site.to_ascii_lowercase();
-            let framework = if state.app_ports.read().await.contains_key(&name_lc) {
-                crate::laravel_app::framework_of(state, &name_lc).await
-            } else {
-                None
-            };
-            match framework {
-                Some(framework) => {
-                    crate::laravel_app::route_rules_unsupported(state.lang(), &name_lc, framework)
-                }
-                None => handle_mutation(req, state).await,
-            }
+            add_route_rule(req, state, name_lc).await
         }
         Request::SetLaravelRustServer { ref site, enabled } => {
             let name_lc = site.to_ascii_lowercase();
@@ -1387,95 +1383,35 @@ async fn update_php(version: Option<yerd_core::PhpVersion>, state: &DaemonState)
             }
         }
     };
-    let targets: Vec<yerd_core::PhpVersion> = match version {
-        Some(v) => {
-            if crate::php_install::installed_patch(&state.dirs, v).is_none() {
-                return Response::Error {
-                    code: ErrorCode::NotFound,
-                    message: tr!(
-                        state.lang(),
-                        "daemon-ipc-php-not-installed-run-install",
-                        version = v.to_string()
-                    ),
-                };
-            }
-            vec![v]
-        }
-        None => crate::php_updates::installed_minors(state),
+    let targets = match update_targets(version, state) {
+        Ok(t) => t,
+        Err(resp) => return resp,
     };
-    let key = yerd_update::PHP_LISTING_PUBLIC_KEY;
-    let has_stable = targets.iter().any(|v| !v.is_legacy());
-    let has_legacy = targets.iter().any(|v| v.is_legacy());
-    let stable = if has_stable {
-        match crate::php_install::fetch_verified_listing(&dl, key, yerd_php::Channel::Stable).await
-        {
-            Ok(body) => Some(body),
-            Err(e) => {
-                return internal(tr!(
-                    state.lang(),
-                    "daemon-ipc-php-listing-verify-failed",
-                    error = e.to_string()
-                ))
-            }
-        }
-    } else {
-        None
+    let (stable, legacy) = match fetch_update_listings(&dl, &targets, state).await {
+        Ok(listings) => listings,
+        Err(resp) => return resp,
     };
-    let legacy = if has_legacy {
-        crate::php_install::fetch_verified_listing(&dl, key, yerd_php::Channel::Legacy)
-            .await
-            .ok()
-    } else {
-        None
+    let ctx = PhpUpdateCtx {
+        state,
+        dl: &dl,
+        os,
+        arch,
+        explicit: version.is_some(),
+        stable: stable.as_deref(),
+        legacy: legacy.as_deref(),
     };
     let _guard = state.php_mutate.lock().await;
     let mut updated: Vec<yerd_core::PhpVersion> = Vec::new();
     let mut pending_error: Option<yerd_php::PhpError> = None;
     for minor in targets {
-        let Some(installed) = crate::php_install::installed_patch(&state.dirs, minor) else {
-            continue;
-        };
-        let installed_rev = crate::php_install::installed_revision(&state.dirs, minor);
-        let channel = yerd_php::Channel::of(minor);
-        let listing = match channel {
-            yerd_php::Channel::Stable => stable.as_deref().unwrap_or_default(),
-            yerd_php::Channel::Legacy => match legacy.as_deref() {
-                Some(body) => body,
-                None if version.is_some() => {
-                    return internal(tr!(state.lang(), "daemon-ipc-php-legacy-listing-failed"))
-                }
-                None => continue,
-            },
-        };
-        let artifact = match yerd_php::resolve_from_listing(listing, minor, os, arch, channel) {
-            Ok(a) => a,
-            Err(yerd_php::PhpError::VersionUnavailable { .. }) if version.is_none() => continue,
-            Err(e) => {
+        match update_one_php(&ctx, minor).await {
+            PhpUpdateStep::Skip => {}
+            PhpUpdateStep::Updated => updated.push(minor),
+            PhpUpdateStep::Failed(e) => {
                 pending_error = Some(e);
                 break;
             }
-        };
-        if yerd_php::is_newer_build(
-            &installed,
-            installed_rev,
-            &artifact.full_version,
-            artifact.revision,
-        ) {
-            if let Err(e) = crate::php_install::install(
-                minor,
-                &state.dirs,
-                &dl,
-                yerd_update::PHP_LISTING_PUBLIC_KEY,
-                None,
-            )
-            .await
-            {
-                tracing::error!(version = %minor, error = %e, "PHP update failed");
-                pending_error = Some(e);
-                break;
-            }
-            tracing::info!(version = %minor, from = %installed, to = %artifact.full_version, "updated PHP");
-            updated.push(minor);
+            PhpUpdateStep::Abort(resp) => return resp,
         }
     }
     restart_updated_pools(state, &updated).await;
@@ -1487,6 +1423,141 @@ async fn update_php(version: Option<yerd_core::PhpVersion>, state: &DaemonState)
         };
     }
     php_versions_response(state).await
+}
+
+/// The minors an update covers: the requested one (which must be installed) or
+/// every installed minor.
+fn update_targets(
+    version: Option<yerd_core::PhpVersion>,
+    state: &DaemonState,
+) -> Result<Vec<yerd_core::PhpVersion>, Response> {
+    let Some(v) = version else {
+        return Ok(crate::php_updates::installed_minors(state));
+    };
+    if crate::php_install::installed_patch(&state.dirs, v).is_none() {
+        return Err(Response::Error {
+            code: ErrorCode::NotFound,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-not-installed-run-install",
+                version = v.to_string()
+            ),
+        });
+    }
+    Ok(vec![v])
+}
+
+/// Fetches the stable and legacy listings the targets need. A stable listing
+/// failure is fatal; a legacy one is left as `None` for the caller to judge.
+async fn fetch_update_listings(
+    dl: &dyn yerd_php::Downloader,
+    targets: &[yerd_core::PhpVersion],
+    state: &DaemonState,
+) -> Result<(Option<String>, Option<String>), Response> {
+    let key = yerd_update::PHP_LISTING_PUBLIC_KEY;
+    let has_stable = targets.iter().any(|v| !v.is_legacy());
+    let has_legacy = targets.iter().any(|v| v.is_legacy());
+    let stable = if has_stable {
+        match crate::php_install::fetch_verified_listing(dl, key, yerd_php::Channel::Stable).await {
+            Ok(body) => Some(body),
+            Err(e) => {
+                return Err(internal(tr!(
+                    state.lang(),
+                    "daemon-ipc-php-listing-verify-failed",
+                    error = e.to_string()
+                )))
+            }
+        }
+    } else {
+        None
+    };
+    let legacy = if has_legacy {
+        crate::php_install::fetch_verified_listing(dl, key, yerd_php::Channel::Legacy)
+            .await
+            .ok()
+    } else {
+        None
+    };
+    Ok((stable, legacy))
+}
+
+struct PhpUpdateCtx<'a> {
+    state: &'a DaemonState,
+    dl: &'a dyn yerd_php::Downloader,
+    os: yerd_php::Os,
+    arch: yerd_php::Arch,
+    explicit: bool,
+    stable: Option<&'a str>,
+    legacy: Option<&'a str>,
+}
+
+enum PhpUpdateStep {
+    Skip,
+    Updated,
+    Failed(yerd_php::PhpError),
+    Abort(Response),
+}
+
+/// The listing for `channel`, `Ok(None)` when a missing legacy listing should
+/// skip the minor, or an error response when an explicit update needs it.
+fn update_listing<'a>(
+    ctx: &PhpUpdateCtx<'a>,
+    channel: yerd_php::Channel,
+) -> Result<Option<&'a str>, Response> {
+    match channel {
+        yerd_php::Channel::Stable => Ok(Some(ctx.stable.unwrap_or_default())),
+        yerd_php::Channel::Legacy => match ctx.legacy {
+            Some(body) => Ok(Some(body)),
+            None if ctx.explicit => Err(internal(tr!(
+                ctx.state.lang(),
+                "daemon-ipc-php-legacy-listing-failed"
+            ))),
+            None => Ok(None),
+        },
+    }
+}
+
+async fn update_one_php(ctx: &PhpUpdateCtx<'_>, minor: yerd_core::PhpVersion) -> PhpUpdateStep {
+    let state = ctx.state;
+    let Some(installed) = crate::php_install::installed_patch(&state.dirs, minor) else {
+        return PhpUpdateStep::Skip;
+    };
+    let installed_rev = crate::php_install::installed_revision(&state.dirs, minor);
+    let channel = yerd_php::Channel::of(minor);
+    let listing = match update_listing(ctx, channel) {
+        Ok(Some(body)) => body,
+        Ok(None) => return PhpUpdateStep::Skip,
+        Err(resp) => return PhpUpdateStep::Abort(resp),
+    };
+    let artifact = match yerd_php::resolve_from_listing(listing, minor, ctx.os, ctx.arch, channel) {
+        Ok(a) => a,
+        Err(yerd_php::PhpError::VersionUnavailable { .. }) if !ctx.explicit => {
+            return PhpUpdateStep::Skip
+        }
+        Err(e) => return PhpUpdateStep::Failed(e),
+    };
+    if !yerd_php::is_newer_build(
+        &installed,
+        installed_rev,
+        &artifact.full_version,
+        artifact.revision,
+    ) {
+        return PhpUpdateStep::Skip;
+    }
+    if let Err(e) = crate::php_install::install(
+        minor,
+        &state.dirs,
+        ctx.dl,
+        yerd_update::PHP_LISTING_PUBLIC_KEY,
+        None,
+    )
+    .await
+    {
+        tracing::error!(version = %minor, error = %e, "PHP update failed");
+        return PhpUpdateStep::Failed(e);
+    }
+    tracing::info!(version = %minor, from = %installed, to = %artifact.full_version, "updated PHP");
+    PhpUpdateStep::Updated
 }
 
 /// Restart the FPM pool of each just-updated minor that has a **started** pool
@@ -2377,99 +2448,23 @@ async fn restart_all_php(state: &DaemonState) -> Response {
 /// That retry answers with the plain PHP list like a real uninstall, so the
 /// CLI and GUI need no new response shape, and its errors never claim the
 /// version was removed by this request.
-#[allow(clippy::too_many_lines)]
 async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> Response {
     let installed = installed_versions(state);
     if !installed.contains(&version) {
-        let has_entry = state.config.lock().await.php.xdebug.contains_key(&version);
-        let leftovers = if has_entry {
-            Ok(true)
-        } else {
-            xdebug_files_left(state.lang(), &state.dirs, version)
-        };
-        return match leftovers {
-            Err(e) => internal(tr!(
-                state.lang(),
-                "daemon-ipc-xdebug-leftover-check-failed",
-                version = version.to_string(),
-                error = e
-            )),
-            Ok(true) => match remove_xdebug_leftovers(state, version).await {
-                Ok(()) => {
-                    tracing::info!(
-                        version = %version,
-                        "PHP {version} isn't installed; removed leftover Xdebug files"
-                    );
-                    php_versions_response(state).await
-                }
-                Err(e) => internal(tr!(
-                    state.lang(),
-                    "daemon-ipc-xdebug-leftover-remove-failed",
-                    version = version.to_string(),
-                    error = e
-                )),
-            },
-            Ok(false) => Response::Error {
-                code: ErrorCode::NotFound,
-                message: tr!(
-                    state.lang(),
-                    "daemon-ipc-php-not-installed",
-                    version = version.to_string()
-                ),
-            },
-        };
+        return uninstall_xdebug_leftovers_only(version, state).await;
     }
 
     let default = state.config.lock().await.php.default;
-    let (sites_using, total_sites) = {
-        let router = state.router.read().await;
-        let frameworks = state.framework_sites.read().await;
-        let php_sites: Vec<&yerd_core::Site> = router
-            .iter()
-            .filter(|s| {
-                !frameworks
-                    .get(s.name())
-                    .is_some_and(|f| yerd_core::SiteFramework::is_app(*f))
-            })
-            .collect();
-        let using: Vec<String> = php_sites
-            .iter()
-            .filter(|s| s.php() == version)
-            .map(|s| s.name().to_owned())
-            .collect();
-        (using, php_sites.len())
-    };
-
-    if !sites_using.is_empty() {
-        return Response::Error {
-            code: ErrorCode::InvalidPath,
-            message: tr!(
-                state.lang(),
-                "daemon-ipc-php-in-use",
-                version = version.to_string(),
-                sites = sites_using.join(", ")
-            ),
-        };
-    }
-    if installed.len() <= 1 && total_sites > 0 {
-        return Response::Error {
-            code: ErrorCode::InvalidPath,
-            message: tr!(
-                state.lang(),
-                "daemon-ipc-php-last-version",
-                version = version.to_string()
-            ),
-        };
-    }
-    if version == default && installed.len() > 1 {
-        return Response::Error {
-            code: ErrorCode::InvalidPath,
-            message: tr!(
-                state.lang(),
-                "daemon-ipc-php-is-default",
-                version = version.to_string()
-            ),
-        };
+    let (sites_using, total_sites) = php_sites_using(state, version).await;
+    if let Some(blocked) = uninstall_php_blocker(
+        state,
+        version,
+        default,
+        installed.len(),
+        &sites_using,
+        total_sites,
+    ) {
+        return blocked;
     }
 
     let _ = state.php_manager.lock().await.stop(version).await;
@@ -2500,6 +2495,117 @@ async fn uninstall_php(version: yerd_core::PhpVersion, state: &DaemonState) -> R
     }
     tracing::info!(version = %version, "uninstalled PHP");
     php_versions_response(state).await
+}
+
+/// The retry path of [`uninstall_php`] for a version that is no longer
+/// installed: finish any Xdebug cleanup left behind, else report not found.
+async fn uninstall_xdebug_leftovers_only(
+    version: yerd_core::PhpVersion,
+    state: &DaemonState,
+) -> Response {
+    let has_entry = state.config.lock().await.php.xdebug.contains_key(&version);
+    let leftovers = if has_entry {
+        Ok(true)
+    } else {
+        xdebug_files_left(state.lang(), &state.dirs, version)
+    };
+    match leftovers {
+        Err(e) => internal(tr!(
+            state.lang(),
+            "daemon-ipc-xdebug-leftover-check-failed",
+            version = version.to_string(),
+            error = e
+        )),
+        Ok(true) => match remove_xdebug_leftovers(state, version).await {
+            Ok(()) => {
+                tracing::info!(
+                    version = %version,
+                    "PHP {version} isn't installed; removed leftover Xdebug files"
+                );
+                php_versions_response(state).await
+            }
+            Err(e) => internal(tr!(
+                state.lang(),
+                "daemon-ipc-xdebug-leftover-remove-failed",
+                version = version.to_string(),
+                error = e
+            )),
+        },
+        Ok(false) => Response::Error {
+            code: ErrorCode::NotFound,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-not-installed",
+                version = version.to_string()
+            ),
+        },
+    }
+}
+
+/// The PHP (non-app) sites pinned to `version`, and the total PHP site count.
+async fn php_sites_using(
+    state: &DaemonState,
+    version: yerd_core::PhpVersion,
+) -> (Vec<String>, usize) {
+    let router = state.router.read().await;
+    let frameworks = state.framework_sites.read().await;
+    let php_sites: Vec<&yerd_core::Site> = router
+        .iter()
+        .filter(|s| {
+            !frameworks
+                .get(s.name())
+                .is_some_and(|f| yerd_core::SiteFramework::is_app(*f))
+        })
+        .collect();
+    let using: Vec<String> = php_sites
+        .iter()
+        .filter(|s| s.php() == version)
+        .map(|s| s.name().to_owned())
+        .collect();
+    (using, php_sites.len())
+}
+
+/// Why `version` can't be uninstalled right now, if anything blocks it.
+fn uninstall_php_blocker(
+    state: &DaemonState,
+    version: yerd_core::PhpVersion,
+    default: yerd_core::PhpVersion,
+    installed_count: usize,
+    sites_using: &[String],
+    total_sites: usize,
+) -> Option<Response> {
+    if !sites_using.is_empty() {
+        return Some(Response::Error {
+            code: ErrorCode::InvalidPath,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-in-use",
+                version = version.to_string(),
+                sites = sites_using.join(", ")
+            ),
+        });
+    }
+    if installed_count <= 1 && total_sites > 0 {
+        return Some(Response::Error {
+            code: ErrorCode::InvalidPath,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-last-version",
+                version = version.to_string()
+            ),
+        });
+    }
+    if version == default && installed_count > 1 {
+        return Some(Response::Error {
+            code: ErrorCode::InvalidPath,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-php-is-default",
+                version = version.to_string()
+            ),
+        });
+    }
+    None
 }
 
 /// An uninstalled version's bundled `xdebug.so` and `debug.ini`.
@@ -2607,8 +2713,11 @@ async fn forget_xdebug(state: &DaemonState, version: yerd_core::PhpVersion) -> R
     saved
 }
 
-/// `use <ver>` (global) - require the version installed, set the live default +
-/// site fallback (`config.php.default`), persist, and repoint the `php` shim.
+/// `use <ver>` (global) - require the version installed, place the `php` shim,
+/// then set the live default + site fallback (`config.php.default`) through
+/// [`handle_mutation`], so unpinned parked sites are re-resolved and the live
+/// router is swapped straight away. The shim is placed before the config lock is
+/// taken because `handle_mutation` takes that lock itself.
 async fn set_default_php(version: yerd_core::PhpVersion, state: &DaemonState) -> Response {
     if version.is_legacy() {
         return Response::Error {
@@ -2630,32 +2739,22 @@ async fn set_default_php(version: yerd_core::PhpVersion, state: &DaemonState) ->
             ),
         };
     }
-    {
-        let mut cfg_guard = state.config.lock().await;
-        let mut new = cfg_guard.clone();
-        new.php.default = version;
-        if let Some(yerd_bin) = yerd_sibling() {
-            if let Err(e) = crate::php_install::set_default_shim(&state.dirs, &yerd_bin) {
-                return internal(tr!(
-                    state.lang(),
-                    "daemon-ipc-php-shim-failed",
-                    error = e.to_string()
-                ));
-            }
-        } else {
-            tracing::warn!("cannot locate the `yerd` binary; skipping php shim update");
-        }
-        if let Err(e) = new.save(&state.config_path) {
+    if let Some(yerd_bin) = yerd_sibling() {
+        if let Err(e) = crate::php_install::set_default_shim(&state.dirs, &yerd_bin) {
             return internal(tr!(
                 state.lang(),
-                "daemon-ipc-config-save-failed",
+                "daemon-ipc-php-shim-failed",
                 error = e.to_string()
             ));
         }
-        *cfg_guard = new;
+    } else {
+        tracing::warn!("cannot locate the `yerd` binary; skipping php shim update");
+    }
+    let resp = handle_mutation(Request::SetDefaultPhp { version }, state).await;
+    if !matches!(resp, Response::Ok) {
+        return resp;
     }
     reconcile_shims_for(state).await;
-    tracing::info!(version = %version, "set default PHP");
     Response::Ok
 }
 
@@ -3116,49 +3215,8 @@ async fn set_php_directives(
     let _mutate_guard = state.php_settings_mutate.lock().await;
     let mut cfg_guard = state.config.lock().await;
     let mut new = cfg_guard.clone();
-    for (key, value) in directives {
-        if let Err(e) = yerd_core::php_directives::validate_name(&key) {
-            return Response::Error {
-                code: ErrorCode::InvalidPath,
-                message: e.to_string(),
-            };
-        }
-        if let Some(hint) = yerd_core::php_directives::reserved(&key) {
-            return Response::Error {
-                code: ErrorCode::InvalidPath,
-                message: tr!(
-                    state.lang(),
-                    "daemon-ipc-directive-managed",
-                    key = key.as_str(),
-                    hint = hint
-                ),
-            };
-        }
-        if value.is_empty() {
-            if let Some(map) = new.php.directives.get_mut(&version) {
-                map.remove(&key);
-            }
-            continue;
-        }
-        if let Err(e) = yerd_core::php_directives::validate_value(&value) {
-            return Response::Error {
-                code: ErrorCode::InvalidPath,
-                message: e.to_string(),
-            };
-        }
-        new.php
-            .directives
-            .entry(version)
-            .or_default()
-            .insert(key, value.trim().to_owned());
-    }
-    if new
-        .php
-        .directives
-        .get(&version)
-        .is_some_and(std::collections::BTreeMap::is_empty)
-    {
-        new.php.directives.remove(&version);
+    if let Err(resp) = merge_php_directives(&mut new, version, directives, state) {
+        return resp;
     }
 
     if new.php.directives == cfg_guard.php.directives {
@@ -3186,6 +3244,64 @@ async fn set_php_directives(
     apply_version_php_config(state, version).await;
     tracing::info!(version = %version, "applied per-version PHP ini directives");
     php_versions_response(state).await
+}
+
+/// Validates `directives` and merges them into `new`'s entry for `version`;
+/// an empty value removes the directive and an emptied map is dropped.
+fn merge_php_directives(
+    new: &mut yerd_config::Config,
+    version: yerd_core::PhpVersion,
+    directives: std::collections::BTreeMap<String, String>,
+    state: &DaemonState,
+) -> Result<(), Response> {
+    for (key, value) in directives {
+        check_directive_name(&key, state)?;
+        if value.is_empty() {
+            if let Some(map) = new.php.directives.get_mut(&version) {
+                map.remove(&key);
+            }
+            continue;
+        }
+        yerd_core::php_directives::validate_value(&value).map_err(|e| Response::Error {
+            code: ErrorCode::InvalidPath,
+            message: e.to_string(),
+        })?;
+        new.php
+            .directives
+            .entry(version)
+            .or_default()
+            .insert(key, value.trim().to_owned());
+    }
+    if new
+        .php
+        .directives
+        .get(&version)
+        .is_some_and(std::collections::BTreeMap::is_empty)
+    {
+        new.php.directives.remove(&version);
+    }
+    Ok(())
+}
+
+fn check_directive_name(key: &str, state: &DaemonState) -> Result<(), Response> {
+    if let Err(e) = yerd_core::php_directives::validate_name(key) {
+        return Err(Response::Error {
+            code: ErrorCode::InvalidPath,
+            message: e.to_string(),
+        });
+    }
+    if let Some(hint) = yerd_core::php_directives::reserved(key) {
+        return Err(Response::Error {
+            code: ErrorCode::InvalidPath,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-directive-managed",
+                key = key,
+                hint = hint
+            ),
+        });
+    }
+    Ok(())
 }
 
 /// `yerd php pool set/unset` - merge per-version FPM pool settings into the
@@ -3598,80 +3714,21 @@ fn php_error_code(e: &yerd_php::PhpError) -> ErrorCode {
 /// that share the lock.
 #[allow(clippy::too_many_lines)]
 pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Response {
-    let canonical = match &req {
-        Request::Park { path } | Request::Link { path, .. } => {
-            match canonicalize_dir(state.lang(), path) {
-                Ok(p) => Some(p),
-                Err(resp) => return resp,
-            }
-        }
-        _ => None,
-    };
-    let link_web_subpath = match &req {
-        Request::Link { .. } => canonical.as_deref().map(detect_web_subpath),
-        _ => None,
+    let (canonical, link_web_subpath) = match mutation_paths(&req, state) {
+        Ok(paths) => paths,
+        Err(resp) => return resp,
     };
 
     let mut cfg_guard = state.config.lock().await;
     let mut new = cfg_guard.clone();
 
     let live_default = new.php.default;
-    let applied = match &req {
-        Request::SetWebRoot { name, path } => {
-            match resolve_web_root_mutation(
-                &mut new,
-                &*state.router.read().await,
-                name,
-                path.as_deref(),
-            ) {
-                Ok(a) => a,
-                Err(resp) => return resp,
-            }
-        }
-        Request::SetSiteLan { site, open } => match mutate::apply_set_site_lan(
-            &mut new,
-            &*state.router.read().await,
-            site,
-            *open,
-            crate::laravel_app::port_is_free,
-        ) {
-            Ok(a) => a,
-            Err(e) => {
-                return Response::Error {
-                    code: mutate::error_code(&e),
-                    message: e.to_string(),
-                }
-            }
-        },
-        _ => match mutate::apply(
-            &mut new,
-            &*state.router.read().await,
-            &req,
-            canonical,
-            live_default,
-        ) {
-            Ok(a) => a,
-            Err(e) => {
-                return Response::Error {
-                    code: mutate::error_code(&e),
-                    message: e.to_string(),
-                }
-            }
-        },
+    let applied = match apply_mutation_delta(&mut new, &req, canonical, live_default, state).await {
+        Ok(a) => a,
+        Err(resp) => return resp,
     };
 
-    if let (Request::Link { name, .. }, Some(subpath)) = (&req, &link_web_subpath) {
-        let name_lc = name.to_ascii_lowercase();
-        if let Some(site) = new.linked.iter_mut().find(|s| s.name() == name_lc) {
-            site.set_web_subpath(subpath);
-        }
-    }
-    if let Request::Link { name, .. } = &req {
-        new.added
-            .linked
-            .entry(name.to_ascii_lowercase())
-            .or_insert_with(crate::self_update::now_epoch);
-    }
+    record_link(&mut new, &req, link_web_subpath.as_deref());
 
     if let Err(e) = new.validate() {
         return internal(tr!(
@@ -3681,18 +3738,10 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
         ));
     }
 
-    let mut routing = match rebuild_for_mutation(&new, state) {
+    let (routing, renames) = match rebuild_with_parked_renames(&mut new, state).await {
         Ok(r) => r,
         Err(resp) => return resp,
     };
-    let renames =
-        startup::live_parked_renames(&*state.router.read().await, &routing.0, &new.parked.claims);
-    if startup::rekey_parked_names(&mut new, &renames) {
-        routing = match rebuild_for_mutation(&new, state) {
-            Ok(r) => r,
-            Err(resp) => return resp,
-        };
-    }
     let (candidate, candidate_wordpress, candidate_laravel, candidate_framework) = routing;
     let pending: std::collections::HashSet<&str> =
         renames.iter().map(|r| r.doc_root.as_str()).collect();
@@ -3743,6 +3792,21 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     Response::Ok
 }
 
+/// Refuses route rules on a served Laravel app site, otherwise applies the mutation.
+async fn add_route_rule(req: Request, state: &DaemonState, name_lc: String) -> Response {
+    let framework = if state.app_ports.read().await.contains_key(&name_lc) {
+        crate::laravel_app::framework_of(state, &name_lc).await
+    } else {
+        None
+    };
+    match framework {
+        Some(framework) => {
+            crate::laravel_app::route_rules_unsupported(state.lang(), &name_lc, framework)
+        }
+        None => handle_mutation(req, state).await,
+    }
+}
+
 /// Turn `framework`'s managed server on or off for a site that is detected as
 /// that framework (it has a port), or, when turning off, one that still has
 /// leftover config from when it was. Anything else is `not_found`.
@@ -3782,18 +3846,104 @@ async fn site_process_defaults(state: &DaemonState) -> Response {
 
 /// The candidate routing for a mutated config, with a duplicate site name
 /// reported as `AlreadyExists` and any other failure as `Internal`.
+type MutationRouting = (
+    yerd_core::SiteRouter,
+    startup::WordpressSites,
+    startup::LaravelSites,
+    startup::FrameworkSites,
+);
+
+/// The canonical directory of a `Park`/`Link` and a `Link`'s detected web
+/// subpath, resolved before `state.config` is locked.
+fn mutation_paths(
+    req: &Request,
+    state: &DaemonState,
+) -> Result<(Option<PathBuf>, Option<String>), Response> {
+    let canonical = match req {
+        Request::Park { path } | Request::Link { path, .. } => {
+            Some(canonicalize_dir(state.lang(), path)?)
+        }
+        _ => None,
+    };
+    let link_web_subpath = match req {
+        Request::Link { .. } => canonical.as_deref().map(detect_web_subpath),
+        _ => None,
+    };
+    Ok((canonical, link_web_subpath))
+}
+
+async fn apply_mutation_delta(
+    new: &mut yerd_config::Config,
+    req: &Request,
+    canonical: Option<PathBuf>,
+    live_default: yerd_core::PhpVersion,
+    state: &DaemonState,
+) -> Result<mutate::Applied, Response> {
+    match req {
+        Request::SetWebRoot { name, path } => {
+            resolve_web_root_mutation(new, &*state.router.read().await, name, path.as_deref())
+        }
+        Request::SetSiteLan { site, open } => mutate::apply_set_site_lan(
+            new,
+            &*state.router.read().await,
+            site,
+            *open,
+            crate::laravel_app::port_is_free,
+        )
+        .map_err(|e| Response::Error {
+            code: mutate::error_code(&e),
+            message: e.to_string(),
+        }),
+        _ => mutate::apply(
+            new,
+            &*state.router.read().await,
+            req,
+            canonical,
+            live_default,
+        )
+        .map_err(|e| Response::Error {
+            code: mutate::error_code(&e),
+            message: e.to_string(),
+        }),
+    }
+}
+
+/// Stamps a `Link`'s detected web subpath and first-added time onto `new`.
+fn record_link(new: &mut yerd_config::Config, req: &Request, web_subpath: Option<&str>) {
+    let Request::Link { name, .. } = req else {
+        return;
+    };
+    if let Some(subpath) = web_subpath {
+        let name_lc = name.to_ascii_lowercase();
+        if let Some(site) = new.linked.iter_mut().find(|s| s.name() == name_lc) {
+            site.set_web_subpath(subpath);
+        }
+    }
+    new.added
+        .linked
+        .entry(name.to_ascii_lowercase())
+        .or_insert_with(crate::self_update::now_epoch);
+}
+
+/// Rebuilds the router for `new`, rekeying parked sites renamed by the
+/// rebuild and rebuilding once more when any were.
+async fn rebuild_with_parked_renames(
+    new: &mut yerd_config::Config,
+    state: &DaemonState,
+) -> Result<(MutationRouting, Vec<startup::ParkedRename>), Response> {
+    let mut routing = rebuild_for_mutation(new, state)?;
+    let renames =
+        startup::live_parked_renames(&*state.router.read().await, &routing.0, &new.parked.claims);
+    if startup::rekey_parked_names(new, &renames) {
+        routing = rebuild_for_mutation(new, state)?;
+    }
+    Ok((routing, renames))
+}
+
 fn rebuild_for_mutation(
     cfg: &yerd_config::Config,
     state: &DaemonState,
-) -> Result<
-    (
-        yerd_core::SiteRouter,
-        startup::WordpressSites,
-        startup::LaravelSites,
-        startup::FrameworkSites,
-    ),
-    Response,
-> {
+) -> Result<MutationRouting, Response> {
     startup::build_router(cfg, &state.dirs, &state.detect_cache).map_err(|e| match e {
         DaemonError::Core(yerd_core::CoreError::DuplicateSite { name }) => Response::Error {
             code: ErrorCode::AlreadyExists,
@@ -7301,6 +7451,76 @@ Subject: Captured\r\n\r\nhi\r\n";
                 assert_eq!(app.site.php(), PhpVersion::new(8, 4));
             }
             other => panic!("expected Sites, got {other:?}"),
+        }
+    }
+
+    /// Regression for #350: `SetDefaultPhp` re-resolves sites registered before
+    /// the switch, in `ListSites` and in the live router the proxy serves from,
+    /// while pinned parked and linked sites keep their version.
+    #[tokio::test]
+    async fn set_default_php_re_resolves_existing_unpinned_sites() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let v84 = PhpVersion::new(8, 4);
+        let v85 = PhpVersion::new(8, 5);
+        fake_install(&state.dirs, v84);
+        fake_install(&state.dirs, v85);
+        assert!(matches!(
+            dispatch(Request::SetDefaultPhp { version: v84 }, &state).await,
+            Response::Ok
+        ));
+
+        let sites_root = tmp.path().join("sites");
+        std::fs::create_dir_all(sites_root.join("alpha")).unwrap();
+        std::fs::create_dir_all(sites_root.join("beta")).unwrap();
+        assert!(matches!(
+            dispatch(Request::Park { path: sites_root }, &state).await,
+            Response::Ok
+        ));
+        assert!(matches!(
+            dispatch(
+                Request::SetPhp {
+                    name: "beta".into(),
+                    version: v84,
+                },
+                &state
+            )
+            .await,
+            Response::Ok
+        ));
+        let app_dir = tmp.path().join("app");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        assert!(matches!(
+            dispatch(
+                Request::Link {
+                    name: "app".into(),
+                    path: app_dir,
+                },
+                &state
+            )
+            .await,
+            Response::Ok
+        ));
+
+        let resp = dispatch(Request::SetDefaultPhp { version: v85 }, &state).await;
+        assert!(matches!(resp, Response::Ok), "got {resp:?}");
+
+        let Response::Sites { sites } = dispatch(Request::ListSites, &state).await else {
+            panic!("expected Sites");
+        };
+        let unpinned_parked = ("alpha", v85);
+        let pinned_parked = ("beta", v84);
+        let linked = ("app", v84);
+        for (name, expected) in [unpinned_parked, pinned_parked, linked] {
+            let listed = sites.iter().find(|s| s.site.name() == name).unwrap();
+            assert_eq!(listed.site.php(), expected, "ListSites {name}");
+            let served = state
+                .router
+                .read()
+                .await
+                .get(name)
+                .map(yerd_core::Site::php);
+            assert_eq!(served, Some(expected), "router {name}");
         }
     }
 

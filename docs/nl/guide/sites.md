@@ -17,7 +17,7 @@ voor je.
 
 De pagina **Sites** in de zijbalk is de thuisbasis voor het beheren van je sites. Hij toont elke `.test`-site in gegroepeerde secties naast een inspector voor de geselecteerde site, met **Map parkeren**, **Nieuwe groep** en **Nieuwe site** in de werkbalk. Het meeste dagelijkse sitewerk doe je hier, zonder de terminal.
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="De pagina Sites in de Yerd-desktop-app" />
+<ThemedImage light="/images/sites-light.webp" dark="/images/sites-dark.webp" alt="De pagina Sites in de Yerd-desktop-app" />
 
 - **Map parkeren** opent een mapkiezer en parkeert de gekozen map; **Nieuwe groep** maakt een lege [groep](#site-groups) aan; **Nieuwe site** opent het dialoogvenster [Nieuwe site](#create-a-new-site).
 - Een **oranje balk** onder de werkbalk meldt alles wat sites lastiger bereikbaar maakt: webpoorten 80/443 bezet of niet doorgestuurd (zodat URL's een poort bevatten), of de lokale CA van Yerd niet vertrouwd (browsers waarschuwen bij HTTPS). De actie **Diagnose uitvoeren** / **Nu vertrouwen** opent Diagnose (zie [Diagnose](./diagnostics)).
@@ -37,13 +37,13 @@ In een breed venster (de standaardgrootte) staat de inspector naast de lijst. Hi
 - **Response-headers**: de eigen response-headers van de site, elk met **Bewerken** en **Verwijderen**; **Header toevoegen** opent een dialoogvenster.
 - Onderaan **Parkeren opheffen…** (een geparkeerde site) of **Site verwijderen…** (een gekoppelde site). Parkeren opheffen stopt met het serveren van de hele geparkeerde map, dus elke site erin en niet alleen deze; de bevestiging zegt om hoeveel sites het gaat. Beide vragen om bevestiging; je bestanden worden nooit verwijderd.
 
-<ThemedImage light="/images/site-inspector-domains-light.png" dark="/images/site-inspector-domains-dark.png" alt="De site-inspector, gescrold naar de kaart Domeinen (een primair domein, een alias, een subdomein en een wildcard) en de kaart Response-headers" />
+<ThemedImage light="/images/site-inspector-domains-light.webp" dark="/images/site-inspector-domains-dark.webp" alt="De site-inspector, gescrold naar de kaart Domeinen (een primair domein, een alias, een subdomein en een wildcard) en de kaart Response-headers" />
 
-<ThemedImage light="/images/site-unpark-confirm-light.png" dark="/images/site-unpark-confirm-dark.png" alt="De bevestiging Parkeren van ~/Sites opheffen?, die meldt dat 8 sites in de map niet meer worden geserveerd" />
+<ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="De bevestiging Parkeren van ~/Sites opheffen?, die meldt dat 8 sites in de map niet meer worden geserveerd" />
 
 Het **⋯**-menu bevat **URL kopiëren**, **Openbaar delen…**, **Webroot wijzigen…** (niet voor WordPress), **Naar groep verplaatsen**, **Routeringsregels…** (inclusief de front-controller-schakelaar), **Editor** (een editor per site), **WP Admin** voor WordPress-sites of **Insights** (opent de pagina Insights voor die site) voor andere sites, en **Parkeren opheffen** of **Site verwijderen…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="Het geopende ⋯-menu van de site-inspector, met het submenu Naar groep verplaatsen dat Geen groep, Klantwerk en Nieuwe groep… toont" />
+<ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="Het geopende ⋯-menu van de site-inspector, met het submenu Naar groep verplaatsen dat Geen groep, Klantwerk en Nieuwe groep… toont" />
 
 Voor de volledige rondleiding door de app, zie [Functies](./desktop-app#sites).
 
@@ -60,7 +60,7 @@ Sites kun je ordenen in benoemde groepen - een cosmetische laag die alleen in de
 
 Groepsnamen zijn uniek zonder onderscheid tussen hoofd- en kleine letters (net als sitenamen) en mogen niet `Unallocated` zijn, want die naam blijft gereserveerd.
 
-<ThemedImage light="/images/site-new-group-light.png" dark="/images/site-new-group-dark.png" alt="De popover Nieuwe groep vanuit Naar groep verplaatsen, met de nieuwe groep Zijprojecten en een knop Aanmaken en verplaatsen" />
+<ThemedImage light="/images/site-new-group-light.webp" dark="/images/site-new-group-dark.webp" alt="De popover Nieuwe groep vanuit Naar groep verplaatsen, met de nieuwe groep Zijprojecten en een knop Aanmaken en verplaatsen" />
 
 ### Een bestaande map koppelen {#link-an-existing-folder}
 
@@ -68,7 +68,7 @@ Groepsnamen zijn uniek zonder onderscheid tussen hoofd- en kleine letters (net a
 
 Als de map een gecommitte [`.yerd.toml`](./project-file) heeft, biedt het dialoogvenster aan om die toe te passen: de sitenaam, PHP, HTTPS en de rest komen dan uit het bestand.
 
-<ThemedImage light="/images/site-link-folder-light.png" dark="/images/site-link-folder-dark.png" alt="Het dialoogvenster Bestaande map koppelen met ~/Code/storefront gekozen, de sitenaam storefront, PHP 8.4 en de HTTPS-schakelaar" />
+<ThemedImage light="/images/site-link-folder-light.webp" dark="/images/site-link-folder-dark.webp" alt="Het dialoogvenster Bestaande map koppelen met ~/Code/storefront gekozen, de sitenaam storefront, PHP 8.4 en de HTTPS-schakelaar" />
 
 ## Een nieuwe site aanmaken {#create-a-new-site}
 
@@ -83,13 +83,13 @@ Naast het registreren van mappen die je al hebt, kan de app ook **een gloednieuw
 - **PHP-versie** - de versie waarop de site (en de installer) draait. Alleen versies die de starter ondersteunt, worden aangeboden. Laravel Rust en Laravel Go hebben geen PHP-kiezer, omdat de app zijn eigen server draait.
 - **HTTPS** - serveer de site vanaf dag één via TLS (je kunt dit later ook nog omzetten).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="De stap Project van het dialoogvenster Nieuwe site met de Laravel-tegel geselecteerd en PHP gekozen onder Taal, de projectnaam bookings, de locatie ~/Sites, PHP 8.4 en HTTPS aan" />
+<ThemedImage light="/images/create-laravel-1-light.webp" dark="/images/create-laravel-1-dark.webp" alt="De stap Project van het dialoogvenster Nieuwe site met de Laravel-tegel geselecteerd en PHP gekozen onder Taal, de projectnaam bookings, de locatie ~/Sites, PHP 8.4 en HTTPS aan" />
 
 **Volgende** controleert de toolchain van de starter. Als er iets ontbreekt, toont een stap **Ontbrekende tools** elke tool en installeert **Ontbrekende tools installeren** ze (eenmalig, zonder je shellprofiel aan te passen; rustup, nodig voor Laravel Rust, is de uitzondering en voegt er `~/.cargo/bin` aan toe). Voor Laravel Go toont de stap Go, met **Go installeren**, of **Go bijwerken** als de Go van Yerd ouder is dan 1.27, en **Laravel CLI bijwerken** als de geïnstalleerde Laravel CLI ouder is dan 0.5.0; daarna ga je verder naar **Opties**. Tools die je al [extern hebt geïnstalleerd](./tooling#external-tools), zoals een globale Composer, tellen mee.
 
 **Site aanmaken** schakelt het dialoogvenster over naar een voortgangsweergave: elke fase wordt afgevinkt, met de laatste uitvoer van de installer onder de fase die bezig is, en **Log verbergen** / **Log tonen** schakelt het volledige log in of uit. Je kunt het dialoogvenster sluiten, of de pagina Sites verlaten, terwijl het loopt - het aanmaken gaat op de achtergrond door, is zichtbaar in de activiteitsindicator in de zijbalk, en een melding laat weten wanneer het klaar of mislukt is - en als je **Nieuwe site** opnieuw opent, zie je de voortgang. Er wordt steeds maar één site tegelijk aangemaakt. Op dezelfde manier loopt een installatie gewoon door als je het dialoogvenster sluit terwijl **Ontbrekende tools installeren** bezig is, en zie je die terug als je het opnieuw opent. Als het klaar is, toont het dialoogvenster de URL en een samenvatting, met **In editor**, **Finder** en **Site openen**. Mislukt het, dan brengt **Terug** je naar Opties met je keuzes bewaard.
 
-<ThemedImage light="/images/create-laravel-3-light.png" dark="/images/create-laravel-3-dark.png" alt="Het dialoogvenster Nieuwe site dat storefront.test aanmaakt: Voorcontrole klaar, Project opzetten bezig en het log van de installer eronder" />
+<ThemedImage light="/images/create-laravel-3-light.webp" dark="/images/create-laravel-3-dark.webp" alt="Het dialoogvenster Nieuwe site dat storefront.test aanmaakt: Voorcontrole klaar, Project opzetten bezig en het log van de installer eronder" />
 
 ### Laravel {#laravel}
 
@@ -109,9 +109,9 @@ Voor een Laravel-site heb je een PHP-versie tussen 8.3 en 8.5 nodig, **Composer*
 
 Een balk **Wat Yerd gaat doen** toont de `laravel new`-opdracht die je keuzes opleveren en wat Yerd eromheen installeert. De voortgangsfasen zijn **Voorcontrole → Project opzetten → Registreren bij Yerd → Klaar**.
 
-<ThemedImage light="/images/create-laravel-2-light.png" dark="/images/create-laravel-2-dark.png" alt="De stap Opties voor een nieuwe Laravel-site met de Vue-starterkit, ingebouwde auth, Pest, SQLite, npm, de Node-versiekiezer en de balk Wat Yerd gaat doen" />
+<ThemedImage light="/images/create-laravel-2-light.webp" dark="/images/create-laravel-2-dark.webp" alt="De stap Opties voor een nieuwe Laravel-site met de Vue-starterkit, ingebouwde auth, Pest, SQLite, npm, de Node-versiekiezer en de balk Wat Yerd gaat doen" />
 
-<ThemedImage light="/images/create-laravel-4-light.png" dark="/images/create-laravel-4-dark.png" alt="Het voltooide dialoogvenster voor een nieuwe Laravel-site: storefront.test is klaar, met In editor, Finder en Site openen" />
+<ThemedImage light="/images/create-laravel-4-light.webp" dark="/images/create-laravel-4-dark.webp" alt="Het voltooide dialoogvenster voor een nieuwe Laravel-site: storefront.test is klaar, met In editor, Finder en Site openen" />
 
 ### WordPress {#wordpress}
 
@@ -121,7 +121,7 @@ Voor een WordPress-site heb je een PHP-versie en **WP-CLI** nodig. WP-CLI moet d
 
 Kies **WordPress** onder **Beginnen met** in de stap Project; alleen PHP-versies die WordPress ondersteunt, worden aangeboden.
 
-<ThemedImage light="/images/create-wordpress-1-light.png" dark="/images/create-wordpress-1-dark.png" alt="De stap Project van het dialoogvenster Nieuwe site met WordPress gekozen en de projectnaam journal" />
+<ThemedImage light="/images/create-wordpress-1-light.webp" dark="/images/create-wordpress-1-dark.webp" alt="De stap Project van het dialoogvenster Nieuwe site met WordPress gekozen en de projectnaam journal" />
 
 **Opties** voor WordPress:
 
@@ -133,11 +133,11 @@ Kies **WordPress** onder **Beginnen met** in de stap Project; alleen PHP-versies
 
 Yerd richt de database in als onderdeel van het aanmaken van de site, en installeert/start eerst de gekozen engine als die nog niet draait - zie [Services en databases](./services). Daarna draait het `core download`/`config create`/`core install` van WP-CLI en stelt het nette permalinks in. De fasen zijn **Voorcontrole → Database aanmaken → WordPress downloaden → Configureren → Installeren → Registreren bij Yerd → Klaar**, en het eindscherm voegt **WP Admin** toe om in te loggen als de beheerder die je net hebt aangemaakt (zie hieronder).
 
-<ThemedImage light="/images/create-wordpress-2-light.png" dark="/images/create-wordpress-2-dark.png" alt="De stap Opties voor een nieuwe WordPress-site: sitetitel, gebruikersnaam, e-mail en wachtwoord van de beheerder, core-versie, locale en de MySQL-database-instellingen" />
+<ThemedImage light="/images/create-wordpress-2-light.webp" dark="/images/create-wordpress-2-dark.webp" alt="De stap Opties voor een nieuwe WordPress-site: sitetitel, gebruikersnaam, e-mail en wachtwoord van de beheerder, core-versie, locale en de MySQL-database-instellingen" />
 
-<ThemedImage light="/images/create-wordpress-3-light.png" dark="/images/create-wordpress-3-dark.png" alt="Het dialoogvenster Nieuwe site dat journal.test aanmaakt, met de database aangemaakt, WordPress gedownload en Configureren bezig" />
+<ThemedImage light="/images/create-wordpress-3-light.webp" dark="/images/create-wordpress-3-dark.webp" alt="Het dialoogvenster Nieuwe site dat journal.test aanmaakt, met de database aangemaakt, WordPress gedownload en Configureren bezig" />
 
-<ThemedImage light="/images/create-wordpress-4-light.png" dark="/images/create-wordpress-4-dark.png" alt="Het voltooide dialoogvenster voor een nieuwe WordPress-site: journal.test is klaar, met In editor, Finder, WP Admin en Site openen" />
+<ThemedImage light="/images/create-wordpress-4-light.webp" dark="/images/create-wordpress-4-dark.webp" alt="Het voltooide dialoogvenster voor een nieuwe WordPress-site: journal.test is klaar, met In editor, Finder, WP Admin en Site openen" />
 
 ### Laravel Rust {#laravel-rust}
 
@@ -147,7 +147,7 @@ Voor een Laravel Rust-site heb je **rustup** nodig met **Rust 1.99 of nieuwer**.
 
 Kies **Laravel** onder **Beginnen met**, typ de **Projectnaam** en kies dan **Rust** onder **Taal**. De stap Project laat de PHP-kiezer weg, omdat de app zijn eigen server draait, en de naam moet met een letter beginnen en mag alleen letters, cijfers en `-` bevatten.
 
-<ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="De stap Project van het dialoogvenster Nieuwe site met de Laravel-tegel geselecteerd en Rust gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, zonder PHP-versiekiezer" />
+<ThemedImage light="/images/create-laravel-rust-1-light.webp" dark="/images/create-laravel-rust-1-dark.webp" alt="De stap Project van het dialoogvenster Nieuwe site met de Laravel-tegel geselecteerd en Rust gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, zonder PHP-versiekiezer" />
 
 **Opties** voor Laravel Rust bestaat uit de **Database**: **SQLite** (de standaard), **PostgreSQL** of **MySQL**, waarbij de laatste twee de service van Yerd gebruiken en een database die naar de site is vernoemd. De fasen zijn **Voorcontrole → Database aanmaken** (alleen PostgreSQL en MySQL) **→ Project opzetten → Configureren → Migreren → Registreren bij Yerd → Klaar**. De volledige uitleg, met wat elke stap doet, staat in [Een nieuwe Laravel Rust-site aanmaken](./laravel-rust#create-a-new-laravel-rust-site).
 
@@ -159,7 +159,7 @@ Voor een Laravel Go-site heb je **Go 1.27 of nieuwer** nodig en, zodra die is ge
 
 Kies **Laravel** onder **Beginnen met**, typ de **Projectnaam** en kies dan **Go** onder **Taal**. Net als bij Laravel Rust is er geen PHP-kiezer, en de naam moet met een letter beginnen en mag alleen letters, cijfers en `-` bevatten. **Opties** bestaat uit de **Database**: **SQLite** (de standaard), **PostgreSQL** of **MySQL**. De volledige uitleg staat in [Een nieuwe Laravel Go-site aanmaken](./laravel-go#create-a-new-laravel-go-site).
 
-<ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="De stap Project van het dialoogvenster Nieuwe site met de Laravel-tegel geselecteerd en Go gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, zonder PHP-versiekiezer" />
+<ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="De stap Project van het dialoogvenster Nieuwe site met de Laravel-tegel geselecteerd en Go gekozen onder Taal, de projectnaam orders, de locatie ~/Sites en HTTPS aan, zonder PHP-versiekiezer" />
 
 ### CodeIgniter, CakePHP en Slim {#codeigniter-cakephp-and-slim}
 
@@ -184,7 +184,7 @@ Een WordPress-site die je via **Nieuwe site** aanmaakt, heeft **beheerderslogin 
 - De inspector van een WordPress-site heeft **WP Admin** in zijn **⋯**-menu, dat de `/wp-admin/` van de site al ingelogd opent als login met één klik aan staat.
 - Zet het aan of uit, en kies **als wie** je inlogt, via de kaart **Omgeving** in de inspector: de schakelaar **WordPress automatisch inloggen** en een kiezer **Inloggen als** (standaard de eerst aangemaakte beheerder). Als de lijst met beheerders niet kan worden gelezen (bijvoorbeeld omdat de database van de site gestopt is), meldt de kaart dat met een link **Opnieuw** en blijft je instelling zoals die was.
 
-<ThemedImage light="/images/site-wordpress-light.png" dark="/images/site-wordpress-dark.png" alt="De inspector voor blog.test, een WordPress-site, met de schakelaar WordPress automatisch inloggen aan en Inloggen als ingesteld op Alex Morgan" />
+<ThemedImage light="/images/site-wordpress-light.webp" dark="/images/site-wordpress-dark.webp" alt="De inspector voor blog.test, een WordPress-site, met de schakelaar WordPress automatisch inloggen aan en Inloggen als ingesteld op Alex Morgan" />
 
 ::: info Hoe het werkt
 **WP Admin** openen maakt een kortlevend inlogtoken voor eenmalig gebruik aan en plakt het achter de `/wp-admin/`-URL. De proxy herkent en verbruikt het token bij het eerste verzoek en logt je in voordat hij doorverwijst - het is nooit een tweede keer geldig, en het doet niets buiten dat ene verzoek. Als de resolver uit staat ([Toegang via localhost](./localhost-access)) of het aanmaken om welke reden dan ook mislukt, valt **WP Admin** terug op het gewone inlogscherm van WordPress.
@@ -389,7 +389,7 @@ yerd domain reset blog                 # back to the default apex only
 
 Bij een WordPress-site herschrijft het wijzigen van het primaire domein ook `siteurl`/`home`. In de desktop-app vind je hetzelfde op de kaart **Domeinen** van de site-inspector, waar **Domein toevoegen** en **Bewerken** op elke rij dit dialoogvenster openen:
 
-<ThemedImage light="/images/site-domain-dialog-light.png" dark="/images/site-domain-dialog-dark.png" alt="Het dialoogvenster Domein toevoegen met api.acme-shop.test ingevuld" />
+<ThemedImage light="/images/site-domain-dialog-light.webp" dark="/images/site-domain-dialog-dark.webp" alt="Het dialoogvenster Domein toevoegen met api.acme-shop.test ingevuld" />
 
 Zie de [domeinreferentie](../reference/cli/domains) voor alle opdrachten en regels.
 
@@ -454,7 +454,7 @@ yerd root my-app --auto      # forget the override; go back to auto-detection
 De [weergave Sites](./desktop-app#sites) toont het geserveerde pad in de site-inspector, en het **⋯**-menu → **Webroot wijzigen…** stelt het direct in - laat het veld leeg om terug te gaan naar automatische detectie.
 :::
 
-<ThemedImage light="/images/site-web-root-light.png" dark="/images/site-web-root-dark.png" alt="Het dialoogvenster Webroot wijzigen met public als webroot" />
+<ThemedImage light="/images/site-web-root-light.webp" dark="/images/site-web-root-dark.webp" alt="Het dialoogvenster Webroot wijzigen met public als webroot" />
 
 ## Routeringsregels {#routing-rules}
 
@@ -479,7 +479,7 @@ Een regel geldt alleen als het verzoek bij geen enkel echt bestand uitkwam, dus 
 
 In de desktop-app toont het **⋯**-menu van de site → **Routeringsregels…** de regels, voegt ze toe en verwijdert ze, en bevat het de schakelaar **Via front controller routeren**:
 
-<ThemedImage light="/images/site-routing-rules-light.png" dark="/images/site-routing-rules-dark.png" alt="Het dialoogvenster Routeringsregels voor portal.test, met de front-controller-schakelaar aan en regels die /api naar api/index.php en /reports naar reports/index.html sturen" />
+<ThemedImage light="/images/site-routing-rules-light.webp" dark="/images/site-routing-rules-dark.webp" alt="Het dialoogvenster Routeringsregels voor portal.test, met de front-controller-schakelaar aan en regels die /api naar api/index.php en /reports naar reports/index.html sturen" />
 
 Zie [Routeringsregels](../reference/cli/routes) voor de volledige werking, en let op dat dit iets anders is dan een [padregel van een reverse proxy](./proxies), die doorstuurt naar een aparte draaiende service in plaats van naar een bestand in de site.
 
@@ -494,7 +494,7 @@ yerd header set api Access-Control-Allow-Origin https://app.test
 
 Een ingestelde header vervangt een header met dezelfde naam die de app stuurt, en geldt evengoed voor PHP-antwoorden, statische bestanden, de eigen foutpagina's van Yerd en redirects. Stel headers in via de kaart **Response-headers** in de site-inspector van de desktop-app (elke rij heeft **Bewerken** en **Verwijderen**; **Header toevoegen** opent een dialoogvenster), of zie [Response-headers](../reference/cli/headers) voor de volledige werking.
 
-<ThemedImage light="/images/site-header-dialog-light.png" dark="/images/site-header-dialog-dark.png" alt="Het dialoogvenster Response-header toevoegen met de naam Access-Control-Allow-Credentials en de waarde true" />
+<ThemedImage light="/images/site-header-dialog-light.webp" dark="/images/site-header-dialog-dark.webp" alt="Het dialoogvenster Response-header toevoegen met de naam Access-Control-Allow-Credentials en de waarde true" />
 
 ## Streamende antwoorden (SSE / Livewire `wire:stream`) {#streaming-responses-sse-livewire-wire-stream}
 

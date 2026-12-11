@@ -36,6 +36,7 @@ import {
   setSiteProcessDefaults,
   setSiteProcessSettings,
   phpLogs,
+  runTinker,
   siteProcessLogs,
   startSiteProcesses,
   stopSiteProcesses,
@@ -640,6 +641,17 @@ describe("site process commands", () => {
     invokeMock.mockResolvedValue({ type: "php_logs", lines: ["NOTICE: ready"] });
     await expect(phpLogs("8.4", 500)).resolves.toEqual(["NOTICE: ready"]);
     expect(invokeMock).toHaveBeenCalledWith("php_logs", { version: "8.4", lines: 500 });
+  });
+
+  it("runTinker sends the site and code and returns the job id", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "job-7" });
+    await expect(runTinker("acme", "User::count()")).resolves.toBe("job-7");
+    expect(invokeMock).toHaveBeenCalledWith("run_tinker", { site: "acme", code: "User::count()" });
+  });
+
+  it("runTinker rejects a reply that is not a job", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(runTinker("acme", "1")).rejects.toThrow("run_tinker");
   });
 
   it("siteProcessLogs unwraps the lines", async () => {

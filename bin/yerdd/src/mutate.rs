@@ -95,10 +95,12 @@ pub(crate) fn not_found_site(cfg: &Config, name_lc: &str) -> MutateError {
 /// version assigned to newly linked sites.
 ///
 /// Pure: no filesystem, clock, or environment access. Only the site-, group- and
-/// favourite-mutation variants are handled; anything else is
-/// [`MutateError::Invalid`] (the I/O wrapper never routes `Ping`/`ListSites`
-/// here). The group and favourite variants ignore `router`/`canonical`/
-/// `default_php`, since both are config-only overlays.
+/// favourite-mutation variants and the global default-PHP switch are handled;
+/// anything else is [`MutateError::Invalid`] (the I/O wrapper never routes
+/// `Ping`/`ListSites` here). The group and favourite variants ignore
+/// `router`/`canonical`/`default_php`, since both are config-only overlays. The
+/// default-PHP switch ignores `router`/`canonical` and only sets
+/// `cfg.php.default`; its legacy and installed checks stay in the I/O wrapper.
 pub fn apply(
     cfg: &mut Config,
     router: &SiteRouter,
@@ -173,10 +175,18 @@ pub fn apply(
         Request::SetLaravelGoServer { site, enabled } => {
             apply_set_app_server(cfg, router, site, *enabled, AppFramework::Go)
         }
+        Request::SetDefaultPhp { version } => Ok(apply_set_default_php(cfg, *version)),
         _ => Err(MutateError::Invalid(tr!(
             lang,
             "daemon-mutate-unsupported-request"
         ))),
+    }
+}
+
+fn apply_set_default_php(cfg: &mut Config, version: PhpVersion) -> Applied {
+    cfg.php.default = version;
+    Applied {
+        summary: format!("default php={version}"),
     }
 }
 
@@ -326,74 +336,55 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
     let lang = cfg.language.unwrap_or_default();
     let name_lc = name.to_ascii_lowercase();
     let Some(site) = cfg.linked.iter().find(|s| s.name() == name_lc) else {
-        return if router.get(&name_lc).is_some() {
-            Err(MutateError::NotFound(tr!(
-                lang,
-                "daemon-mutate-unlink-parked",
-                name = name_lc
-            )))
-        } else {
-            Err(not_found_site(cfg, &name_lc))
-        };
+        return Err(unlink_not_found(cfg, router, lang, &name_lc));
     };
     let docroot_key = override_key(site);
     let reparks = parent_is_parked_root(cfg, &docroot_key);
     cfg.linked.retain(|s| s.name() != name_lc);
-    if let Some(delta) = cfg.domains.linked.remove(&name_lc) {
-        if reparks {
-            cfg.domains.parked.insert(docroot_key.clone(), delta);
-        }
-    }
-    if let Some(rules) = cfg.proxy_rules.linked.remove(&name_lc) {
-        if reparks {
-            cfg.proxy_rules.parked.insert(docroot_key.clone(), rules);
-        }
-    }
-    if let Some(rules) = cfg.route_rules.linked.remove(&name_lc) {
-        if reparks {
-            cfg.route_rules.parked.insert(docroot_key.clone(), rules);
-        }
-    }
-    if let Some(headers) = cfg.response_headers.linked.remove(&name_lc) {
-        if reparks {
-            cfg.response_headers
-                .parked
-                .insert(docroot_key.clone(), headers);
-        }
-    }
-    if let Some(port) = cfg.laravel_rust.linked.remove(&name_lc) {
-        if reparks {
-            cfg.laravel_rust
-                .parked
-                .entry(docroot_key.clone())
-                .or_insert(port);
-        }
-    }
-    if let Some(port) = cfg.laravel_go.linked.remove(&name_lc) {
-        if reparks {
-            cfg.laravel_go
-                .parked
-                .entry(docroot_key.clone())
-                .or_insert(port);
-        }
-    }
-    if let Some(port) = cfg.lan_ports.linked.remove(&name_lc) {
-        if reparks {
-            cfg.lan_ports
-                .parked
-                .entry(docroot_key.clone())
-                .or_insert(port);
-        }
-    }
-    if let Some(entry) = cfg.site_processes.linked.remove(&name_lc) {
-        if reparks && !cfg.site_processes.parked.contains_key(&docroot_key) {
-            let rust_twin = cfg.laravel_rust.parked.get(&docroot_key).copied();
-            let go_twin = cfg.laravel_go.parked.get(&docroot_key).copied();
-            let entry = retarget_app_server(lang, entry, AppFramework::Rust, rust_twin)?;
-            let entry = retarget_app_server(lang, entry, AppFramework::Go, go_twin)?;
-            cfg.site_processes.parked.insert(docroot_key.clone(), entry);
-        }
-    }
+    let target = reparks.then_some(docroot_key.as_str());
+    repark_replacing(
+        &mut cfg.domains.linked,
+        &mut cfg.domains.parked,
+        &name_lc,
+        target,
+    );
+    repark_replacing(
+        &mut cfg.proxy_rules.linked,
+        &mut cfg.proxy_rules.parked,
+        &name_lc,
+        target,
+    );
+    repark_replacing(
+        &mut cfg.route_rules.linked,
+        &mut cfg.route_rules.parked,
+        &name_lc,
+        target,
+    );
+    repark_replacing(
+        &mut cfg.response_headers.linked,
+        &mut cfg.response_headers.parked,
+        &name_lc,
+        target,
+    );
+    repark_keeping(
+        &mut cfg.laravel_rust.linked,
+        &mut cfg.laravel_rust.parked,
+        &name_lc,
+        target,
+    );
+    repark_keeping(
+        &mut cfg.laravel_go.linked,
+        &mut cfg.laravel_go.parked,
+        &name_lc,
+        target,
+    );
+    repark_keeping(
+        &mut cfg.lan_ports.linked,
+        &mut cfg.lan_ports.parked,
+        &name_lc,
+        target,
+    );
+    repark_site_processes(cfg, lang, &name_lc, target)?;
     let added_at = cfg.added.linked.remove(&name_lc);
     if reparks {
         cfg.added
@@ -408,6 +399,69 @@ fn apply_unlink(cfg: &mut Config, router: &SiteRouter, name: &str) -> Result<App
             name = name_lc
         ),
     })
+}
+
+fn unlink_not_found(
+    cfg: &Config,
+    router: &SiteRouter,
+    lang: Language,
+    name_lc: &str,
+) -> MutateError {
+    if router.get(name_lc).is_some() {
+        MutateError::NotFound(tr!(lang, "daemon-mutate-unlink-parked", name = name_lc))
+    } else {
+        not_found_site(cfg, name_lc)
+    }
+}
+
+/// Remove `name`'s linked entry and, when it reparks under `docroot_key`, move
+/// it to the parked side, overwriting any parked entry.
+fn repark_replacing<V>(
+    linked: &mut BTreeMap<String, V>,
+    parked: &mut BTreeMap<String, V>,
+    name: &str,
+    docroot_key: Option<&str>,
+) {
+    if let (Some(value), Some(key)) = (linked.remove(name), docroot_key) {
+        parked.insert(key.to_owned(), value);
+    }
+}
+
+/// Like [`repark_replacing`], but keeps a parked entry that already exists.
+fn repark_keeping<V>(
+    linked: &mut BTreeMap<String, V>,
+    parked: &mut BTreeMap<String, V>,
+    name: &str,
+    docroot_key: Option<&str>,
+) {
+    if let (Some(value), Some(key)) = (linked.remove(name), docroot_key) {
+        parked.entry(key.to_owned()).or_insert(value);
+    }
+}
+
+/// Move `name`'s site processes to the parked side unless the parked site
+/// already has some, retargeting its app servers at the parked twin's ports.
+fn repark_site_processes(
+    cfg: &mut Config,
+    lang: Language,
+    name: &str,
+    docroot_key: Option<&str>,
+) -> Result<(), MutateError> {
+    let Some(entry) = cfg.site_processes.linked.remove(name) else {
+        return Ok(());
+    };
+    let Some(key) = docroot_key else {
+        return Ok(());
+    };
+    if cfg.site_processes.parked.contains_key(key) {
+        return Ok(());
+    }
+    let rust_twin = cfg.laravel_rust.parked.get(key).copied();
+    let go_twin = cfg.laravel_go.parked.get(key).copied();
+    let entry = retarget_app_server(lang, entry, AppFramework::Rust, rust_twin)?;
+    let entry = retarget_app_server(lang, entry, AppFramework::Go, go_twin)?;
+    cfg.site_processes.parked.insert(key.to_owned(), entry);
+    Ok(())
 }
 
 /// Point `framework`'s managed server process carried over by an unlink at
@@ -2226,6 +2280,28 @@ mod tests {
 
     fn empty_router() -> SiteRouter {
         SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()))
+    }
+
+    #[test]
+    fn set_default_php_sets_default_and_leaves_pins_alone() {
+        let mut cfg = Config::default();
+        cfg.overrides
+            .entry("/srv/blog".to_string())
+            .or_default()
+            .php = Some(v(8, 4));
+        cfg.linked
+            .push(Site::linked("app", "/srv/app", v(8, 4)).unwrap());
+        let applied = apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::SetDefaultPhp { version: v(8, 5) },
+            None,
+            v(8, 3),
+        );
+        assert!(applied.is_ok());
+        assert_eq!(cfg.php.default, v(8, 5));
+        assert_eq!(cfg.overrides.get("/srv/blog").unwrap().php, Some(v(8, 4)));
+        assert_eq!(cfg.linked.first().unwrap().php(), v(8, 4));
     }
 
     fn router_with_parked(name: &str, root: &str) -> SiteRouter {

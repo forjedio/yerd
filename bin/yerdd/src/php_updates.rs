@@ -62,16 +62,20 @@ pub async fn poll_and_refresh(state: &DaemonState, dl: &dyn Downloader, public_k
             return;
         }
     };
-    let stable = if minors.iter().any(|v| !v.is_legacy()) {
-        fetch_channel(dl, public_key, Channel::Stable).await
-    } else {
-        None
-    };
-    let legacy = if minors.iter().any(|v| v.is_legacy()) {
-        fetch_channel(dl, public_key, Channel::Legacy).await
-    } else {
-        None
-    };
+    let stable = fetch_channel_if(
+        minors.iter().any(|v| !v.is_legacy()),
+        dl,
+        public_key,
+        Channel::Stable,
+    )
+    .await;
+    let legacy = fetch_channel_if(
+        minors.iter().any(|v| v.is_legacy()),
+        dl,
+        public_key,
+        Channel::Legacy,
+    )
+    .await;
 
     let previous = state.php_updates.read().await.clone();
     let mut latest: HashMap<PhpVersion, (String, u32)> = HashMap::new();
@@ -95,25 +99,38 @@ pub async fn poll_and_refresh(state: &DaemonState, dl: &dyn Downloader, public_k
                 return;
             }
         };
-        if let Some(installed) = installed_patch(&state.dirs, minor) {
-            let installed_rev = installed_revision(&state.dirs, minor);
-            if is_newer_build(
-                &installed,
-                installed_rev,
-                &artifact.full_version,
-                artifact.revision,
-            ) {
-                tracing::info!(
-                    version = %minor,
-                    installed = %display_build(&installed, installed_rev),
-                    latest = %display_build(&artifact.full_version, artifact.revision),
-                    "a newer PHP build is available (run `yerd update php`)"
-                );
-            }
-        }
+        log_if_newer(state, minor, &artifact.full_version, artifact.revision);
         latest.insert(minor, (artifact.full_version, artifact.revision));
     }
     *state.php_updates.write().await = latest;
+}
+
+async fn fetch_channel_if(
+    needed: bool,
+    dl: &dyn Downloader,
+    public_key: &str,
+    channel: Channel,
+) -> Option<String> {
+    if needed {
+        fetch_channel(dl, public_key, channel).await
+    } else {
+        None
+    }
+}
+
+fn log_if_newer(state: &DaemonState, minor: PhpVersion, latest: &str, latest_rev: u32) {
+    let Some(installed) = installed_patch(&state.dirs, minor) else {
+        return;
+    };
+    let installed_rev = installed_revision(&state.dirs, minor);
+    if is_newer_build(&installed, installed_rev, latest, latest_rev) {
+        tracing::info!(
+            version = %minor,
+            installed = %display_build(&installed, installed_rev),
+            latest = %display_build(latest, latest_rev),
+            "a newer PHP build is available (run `yerd update php`)"
+        );
+    }
 }
 
 /// Available updates derived from the cache + installed markers (no network).

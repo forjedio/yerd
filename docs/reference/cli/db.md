@@ -18,14 +18,14 @@ local-dev superuser.
 | --- | --- |
 | `yerd db list <SVC>` | List the databases in the service (system databases are filtered out). |
 | `yerd db create <SVC> <NAME>` | Create a new database. |
-| `yerd db drop <SVC> <NAME>` | Drop a database (irreversible). |
+| `yerd db drop <SVC> <NAME> [--yes]` | Drop a database (irreversible). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Dump a database to a `.sql` file, or a gzip-compressed one when `<FILE>` ends in `.gz`. |
 | `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Replace a database with a `.sql` or `.sql.gz` file: save a snapshot of its current state, drop it, recreate it, then replay the file. |
 | `yerd db import <SVC> <NAME> <FILE>` | Import a `.sql` or `.sql.gz` file into a database, creating the database when it is missing. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Take a gzip snapshot of a database, optionally named. |
 | `yerd db snapshot list <SVC> <NAME>` | List a database's snapshots, newest first. |
 | `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Replace a database with one of its snapshots, saving a snapshot of its current state first. |
-| `yerd db snapshot delete <SVC> <NAME> <ID>` | Delete one snapshot. |
+| `yerd db snapshot delete <SVC> <NAME> <ID> [--yes]` | Delete one snapshot. |
 | `yerd db snapshot keep <COUNT>` | Set how many unnamed snapshots to keep per database. |
 
 ```sh
@@ -36,6 +36,8 @@ yerd db restore mysql my_app ./my_app.sql.gz
 yerd db snapshot create mysql my_app before-upgrade
 yerd db drop mysql my_app
 ```
+
+`drop` and `snapshot delete` can't be undone, so like `restore` they ask for confirmation first: on a terminal they prompt on stderr and only continue when you answer `yes`; without a terminal (scripts, CI) they refuse unless you pass `--yes` (`-y`).
 
 ## Database names
 
@@ -153,6 +155,9 @@ yerd db snapshot keep 20
   `x-417070`), or, when that would be longer than 255 bytes, as `h-` followed
   by the hex SHA-256 of the name. So names differing only in case never share a
   folder on a case-insensitive disk. The directories are private to your user.
+  Deleting a database's last snapshot also removes its folder once the folder is
+  empty. Any empty database folder that is left is removed the next time the
+  daemon starts.
   Each file is an ordinary gzip SQL dump, so you can also restore it by hand
   (`gunzip -c <file> | mysql <db>`).
 - **Retention.** After each successful `snapshot create`, and after the safety

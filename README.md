@@ -1,382 +1,443 @@
 <div align="center">
-  
-<img src="https://yerd.app/images/social-card.png?v=2" alt="Yerd - Local PHP, without the weight. Every project in a parked folder is live on its own .test domain - HTTPS, per-site PHP, databases and mail. One tiny Rust daemon, and no Docker anywhere." width="840" />
 
-</div>
+<a href="https://yerd.app">
+  <img src="https://yerd.app/images/social-card.png?v=2" alt="Yerd - Local PHP, without the weight. Every project in a parked folder is live on its own .test domain - HTTPS, per-site PHP, databases and mail. One tiny Rust daemon, and no Docker anywhere." width="840" />
+</a>
 
----
+<br />
+<br />
 
-<div align="center">
-
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
-[![Platforms: macOS · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Linux-success.svg)](#installation)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
+[![Platforms: macOS · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Linux-success.svg)](#-install)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org)
-[![Docs](https://img.shields.io/badge/docs-yerd.app-3a63ee.svg)](https://yerd.app)
+[![Latest release](https://img.shields.io/github/v/release/forjedio/yerd?color=3a63ee&label=release)](https://github.com/forjedio/yerd/releases/latest)
 [![Docs deploy](https://github.com/forjedio/yerd/actions/workflows/docs.yml/badge.svg)](https://github.com/forjedio/yerd/actions/workflows/docs.yml)
 
-📖 **[Read the documentation at yerd.app →](https://yerd.app)**
+### Local PHP, without the weight.
+
+**Free · open source · rootless · no Docker · one Rust daemon under 32 MB**
+
+[**Website**](https://yerd.app) ·
+[**Get started**](https://yerd.app/guide/getting-started) ·
+[**Download**](https://github.com/forjedio/yerd/releases/latest) ·
+[**What's new in 2.1.1**](https://yerd.app/releases/v2-1-1) ·
+[**Compare**](https://yerd.app/vs/)
+
+📖 Docs in
+[English](https://yerd.app) ·
+[Français](https://yerd.app/fr/) ·
+[Español](https://yerd.app/es/) ·
+[Nederlands](https://yerd.app/nl/) ·
+[Deutsch](https://yerd.app/de/)
 
 </div>
 
 ---
+
+Yerd is a local PHP development environment for **macOS and Linux**. Park a
+folder and every project in it is live on its own `.test` domain, over trusted
+HTTPS, with its own PHP and Node versions. Databases, caches, S3 storage, mail
+capture, request insights, dev processes and public share links come with it,
+all running as native processes under one small daemon.
+
+It ships as a **single desktop app**, and the `yerd` CLI comes inside it. The
+app and the CLI are both clients of the same daemon, so anything you click you
+can also script, and the two never disagree.
 
 <div align="center">
-
+<a href="https://yerd.app/guide/desktop-app">
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/sites-light.png" />
-  <img src="https://yerd.app/images/sites-dark.png" alt="The Sites page in the Yerd desktop app: parked and linked sites grouped in a list, beside the selected site's PHP and Node versions, HTTPS, framework and domains" width="840" />
+  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/overview-light.webp" />
+  <img src="https://yerd.app/images/overview-dark.webp" alt="The Overview dashboard in the Yerd desktop app: sites, services and PHP versions at a glance" width="840" />
 </picture>
-
+</a>
 </div>
 
-Yerd is a **single desktop app** for macOS and Linux - the daemon, the `yerd`
-CLI, and a privileged one-shot helper are all bundled inside it. The GUI is a
-thin client over a small (under 32 MB) native background daemon: park a folder and
-every project in it is live on its own `.test` domain, with one-click control of
-PHP and Node versions, HTTPS, domains, reverse proxies, databases, mail capture,
-live Laravel dumps, and public sharing. A guided
-[onboarding journey](https://yerd.app/guide/getting-started#first-launch-the-onboarding-journey)
-gets you from install to serving sites in a couple of minutes. Every button maps to the same
-daemon the [CLI](https://yerd.app/reference/cli/) drives, so the app and the
-terminal never drift out of sync - and if you prefer the keyboard, `yerd` does
-everything the app does. Running it on a server? The
-[headless install](#headless-servers) gives you just the CLI and daemon.
+## ✨ Highlights
 
----
+<table>
+<tr>
+<td width="50%" valign="top">
 
-## Why Yerd?
+**🚀 Zero-config sites**<br />
+Drop a project in a parked folder and it's live at `<name>.test`, with the
+framework and web root detected. Add extra domains, subdomains and wildcards per
+site.
 
-- 🚀 **Zero-config sites** - drop a project in a parked folder, it's live at `<name>.test`, framework and web root auto-detected. New Laravel and WordPress sites in a few clicks.
-- 🔒 **Trusted HTTPS** per site from a local CA - no `mkcert`, no browser warnings.
-- 🐘 **Multiple PHP versions** (8.2 - 8.5, plus opt-in legacy 7.4 / 8.0 / 8.1), pinned per site, with per-version ini settings, custom extensions, and a one-click **Xdebug** toggle.
-- 🟢 **Node versions per project** - picked up from `.nvmrc` / `.node-version`, or pinned per site.
-- 🌐 **Domains, proxies and routing** - extra domains, subdomains and wildcards per site; reverse proxies to local services (Reverb, Vite, anything on a port); routing rules for nested front controllers and SPAs; custom response headers.
-- 🗄️ **Native MySQL · MariaDB · PostgreSQL · Redis (Valkey) · Meilisearch** - plus per-site Laravel Reverb - no Docker.
-- 📬 **Mail capture** and a live **Laravel dump / query inspector**, built in.
-- 🌍 **Share any site publicly** in one click via Cloudflare Tunnel - a quick link, or a stable hostname on your own domain, with optional password.
-- 📱 **LAN access** - open your `.test` sites from a phone or another machine on your network.
-- 🧰 **Composer, Node, Bun, pnpm, the Laravel installer, WP-CLI, cloudflared, ngrok, and zrok** installed on demand as standalone binaries - no system package manager.
-- 🤖 **AI agents welcome** - a built-in MCP server lets Claude Code, Cursor and friends manage sites, databases, mail and dumps.
-- 🏢 **Corporate-network friendly** - an outbound HTTP proxy (system, manual, or off) for every download and tool Yerd runs.
-- 🪶 **One daemon under 32 MB** - no containers, no VM, no Electron.
-- 🛡️ **Rootless** - setup elevates once; daily use never does.
-- 🔌 **Works without admin** - can't route `.test`? Reach any site at `http://localhost:8080/~<name>.test`.
-- 🔍 **Self-diagnosing** with `yerd status`, `yerd doctor`, and one-click fixes in the app.
+</td>
+<td width="50%" valign="top">
 
----
+**🔒 Trusted HTTPS**<br />
+A local certificate authority issues a certificate per site on demand. No
+`mkcert`, no browser warnings, no OpenSSL anywhere.
 
-## Yerd vs. Herd vs. Lerd
+</td>
+</tr>
+<tr>
+<td valign="top">
 
-|  | Laravel Herd | Lerd | **Yerd** |
-|---|:---:|:---:|:---:|
-| Free | ✅ (Pro is paid) | ✅ | ✅ |
-| Open source | ❌ | ✅ | ✅ |
-| Linux support | ❌ | ✅ | ✅ |
-| macOS support | ✅ | ✅ | ✅ |
-| Windows support | ✅ | ✅ (WSL2) | ❌ * |
-| Automatic `.test` domains | ✅ | ✅ | ✅ |
-| HTTPS with a trusted local CA | ✅ | ✅ | ✅ |
-| Multiple PHP versions | ✅ | ✅ | ✅ |
-| PHP version **per site** | ✅ | ✅ | ✅ |
-| First-class CLI | ✅ | ✅ | ✅ |
-| Desktop / tray GUI | ✅ | ✅ | ✅ |
-| Database & cache services (MySQL · PostgreSQL · Redis …) | ✅ (Pro) | ✅ | ✅ |
-| Local mail capture (catch outgoing email) | ✅ (Pro) | ✅ | ✅ |
-| Laravel dump / query inspector | ✅ (Pro) | ✅ | ✅ |
-| Share a site publicly (tunnel) | ✅ | ✅ | ✅ |
-| MCP server for AI agents | ✅ | ✅ | ✅ |
-| Runs rootless day-to-day | ✅ | ✅ † | ✅ |
-| **No** Docker / Podman / containers required | ✅ | ❌ | ✅ |
-| Lightweight (no VM, no container images) | ✅ | ❌ | ✅ |
-| Under the hood | Native app (nginx + dnsmasq) | Containers (rootless Podman) | Native Rust (`rustls` proxy + embedded DNS) |
+**🐘 PHP per site**<br />
+PHP 8.2 to 8.5 (plus opt-in legacy 7.4, 8.0 and 8.1), pinned per site, with
+per-version ini settings, custom extensions, pcov coverage and a one-click
+Xdebug toggle.
 
-<sub>❌\* = Windows isn't supported yet - it's planned. Yerd runs today on macOS and Linux.</sub>
-<br><sub>**Lerd** runs nginx, PHP-FPM and your services as **rootless Podman**
-containers (Linux and macOS; Windows through WSL2) - so it adds services easily,
-but it pulls and runs container images rather than native processes, and Podman
-needs a Linux VM on macOS. † Rootless by design on Podman.</sub>
-<br><sub>**On Laravel Valet:** Valet is the original macOS-only Laravel dev tool
-(nginx + dnsmasq, installed via Homebrew/Composer). None of the three require it -
-Herd is the native standalone successor that bundles its own nginx (and reuses
-Valet's framework "drivers"), Lerd runs everything in containers, and Yerd uses
-its own Rust proxy + DNS. No Valet, no Homebrew.</sub>
-<br><sub>Comparison as of November 2026, from each project's own documentation.</sub>
+</td>
+<td valign="top">
 
----
+**🟢 Node, Composer and friends**<br />
+Node per project from `.nvmrc`, plus Composer, Bun, pnpm, the Laravel
+installer, WP-CLI, rustup and Go, installed on demand as standalone binaries.
 
-## Installation
+</td>
+</tr>
+<tr>
+<td valign="top">
 
-Yerd is a **single desktop app** - the daemon (`yerdd`), the `yerd` CLI, the
-privileged `yerd-helper`, and on macOS the `yerd-forward` port forwarder are all
-embedded inside it. PHP, services, and tools are downloaded on demand, only when
-you ask for them. Grab the latest **stable release** from the
-[releases page](https://github.com/forjedio/yerd/releases) (`<ver>` is the
-version with dashes, e.g. `2-1-0`):
+**🗄️ Native services**<br />
+MySQL, MariaDB, PostgreSQL, MongoDB, Redis (Valkey), Meilisearch, S3-compatible
+storage and Laravel Reverb. Create databases, back them up, and snapshot them
+before a risky migration.
+
+</td>
+<td valign="top">
+
+**📊 Insights**<br />
+Latency, throughput and where each request spends its time, with N+1 queries
+detected for you and a live feed of dumps, queries and logs.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**⚙️ Processes on demand**<br />
+Vite, Horizon, queue workers and the scheduler start on a site's first request
+and stop when it goes idle, with rotated logs.
+
+</td>
+<td valign="top">
+
+**📬 Mail capture and Tinker**<br />
+Every email your apps send is caught locally and readable in the app. Run a
+Tinker snippet against any Laravel site from the app or the terminal.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🌍 Share and LAN**<br />
+Share a site publicly through Cloudflare Tunnel, ngrok or zrok, optionally with
+a password, or open your `.test` sites from a phone on your network.
+
+</td>
+<td valign="top">
+
+**🔀 Proxies and routing**<br />
+Reverse-proxy any local port to a `.test` domain, route path prefixes for nested
+front controllers and SPAs, and set custom response headers.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🦀 Laravel, in PHP, Rust and Go**<br />
+Create Laravel, WordPress and Composer projects in a few clicks, and serve
+Laravel Rust and Laravel Go apps with their dev servers managed for you.
+
+</td>
+<td valign="top">
+
+**🤖 Built for AI agents**<br />
+A built-in MCP server lets Claude Code, Cursor and others manage sites,
+databases, mail, insights and processes.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🌐 Speaks your language**<br />
+The app, the CLI and the docs are available in English, French, Spanish, Dutch
+and German.
+
+</td>
+<td valign="top">
+
+**🛡️ Rootless and self-diagnosing**<br />
+Setup elevates once and daily use never does. `yerd doctor` explains what's
+wrong and fixes the safe problems for you.
+
+</td>
+</tr>
+</table>
+
+## 🖼️ A look inside
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="https://yerd.app/guide/sites">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/sites-light.webp" />
+  <img src="https://yerd.app/images/sites-dark.webp" alt="The Sites page: parked and linked sites beside the selected site's PHP and Node versions, HTTPS and domains" />
+</picture>
+</a>
+<br /><sub><b>Sites</b> · every project, its PHP, Node, HTTPS and domains</sub>
+</td>
+<td width="50%" align="center">
+<a href="https://yerd.app/guide/laravel-dumps">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/insights-overview-light.webp" />
+  <img src="https://yerd.app/images/insights-overview-dark.webp" alt="The Insights overview for a site: latency, throughput, where the time goes and detected issues" />
+</picture>
+</a>
+<br /><sub><b>Insights</b> · latency, time breakdown and N+1 detection</sub>
+</td>
+</tr>
+<tr>
+<td align="center">
+<a href="https://yerd.app/guide/site-processes">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/site-processes-light.webp" />
+  <img src="https://yerd.app/images/site-processes-dark.webp" alt="The Processes card for a site with Vite, Horizon and a scheduler" />
+</picture>
+</a>
+<br /><sub><b>Processes</b> · Vite and Horizon, started only when you need them</sub>
+</td>
+<td align="center">
+<a href="https://yerd.app/guide/services">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/services-light.webp" />
+  <img src="https://yerd.app/images/services-dark.webp" alt="The Services page with databases, caches and storage" />
+</picture>
+</a>
+<br /><sub><b>Services</b> · databases, caches and S3, all native</sub>
+</td>
+</tr>
+<tr>
+<td align="center">
+<a href="https://yerd.app/guide/mail">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/mail-light.webp" />
+  <img src="https://yerd.app/images/mail-dark.webp" alt="The Mail page with a captured email open" />
+</picture>
+</a>
+<br /><sub><b>Mail</b> · every outgoing email, caught locally</sub>
+</td>
+<td align="center">
+<a href="https://yerd.app/guide/php-versions">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/php-light.webp" />
+  <img src="https://yerd.app/images/php-dark.webp" alt="The PHP page: installed versions beside a version's settings, extensions and Xdebug switch" />
+</picture>
+</a>
+<br /><sub><b>PHP</b> · versions, ini settings, extensions and Xdebug</sub>
+</td>
+</tr>
+</table>
+
+## 🆕 New in 2.1.1
+
+Insights for request performance and N+1 detection · on-demand site processes ·
+Laravel Rust and Laravel Go sites · S3-compatible storage · MongoDB · database
+snapshots · Tinker from the app and the CLI · the app and docs in French,
+Spanish, Dutch and German.
+
+**[Read the 2.1.1 release notes →](https://yerd.app/releases/v2-1-1)**
+
+## 🎨 New in 2.1.0
+
+A fully redesigned desktop app with ⌘K search · per-project Node versions ·
+built-in Xdebug · a committed `.yerd.toml` with `yerd init` · routing rules and
+custom response headers · Cloudflare, ngrok and zrok sharing · service config
+overrides and client tools on your `PATH` · headless server installs ·
+corporate proxy support.
+
+**[Read the 2.1.0 release notes →](https://yerd.app/releases/v2-1-0)**
+
+## ⚖️ How Yerd compares
+
+Every tool below serves `.test` sites over trusted HTTPS with a PHP version per
+project. These are the rows where they differ.
+
+|  | **Yerd** | Laravel Herd | Lerd | Flock | EnvKit |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Price | **Free** | Free<br />Pro $99/yr | Free | Free | Free |
+| Open source | ✅<br />MIT | ❌ | ✅<br />MIT | 🟡<br />AGPL-3.0 | ❌ |
+| macOS | ✅ | ✅ | 🟡<br />Podman VM | ✅ | ✅ |
+| Linux | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Windows | ⏳<br />Planned | ✅ | 🟡<br />WSL2 | ✅ | ✅ |
+| Runs without containers | ✅ | ✅ | ❌ | ✅ | ✅ |
+| MySQL, PostgreSQL, Redis free | ✅ | 🟡<br />Pro | ✅ | ✅ | ✅ |
+| Mail capture free | ✅ | 🟡<br />Pro | ✅ | ✅ | ✅ |
+| Dumps and query capture free | ✅ | 🟡<br />Pro | ✅ | ✅ | ✅ |
+| Queue and Vite processes per site | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Public share links | ✅<br />Cloudflare, ngrok, zrok | ✅<br />Expose | ✅<br />Six providers | ✅<br />Cloudflare | ✅ |
+
+<sub>From each project's own documentation, December 2026. The full,
+honest write-ups, including where the others are the better pick:
+[all alternatives](https://yerd.app/vs/) ·
+[vs Laravel Herd](https://yerd.app/vs/laravel-herd) ·
+[vs Lerd](https://yerd.app/vs/lerd) ·
+[vs Flock](https://yerd.app/vs/flock) ·
+[vs EnvKit](https://yerd.app/vs/envkit)</sub>
+
+## 📦 Install
+
+Grab the latest release from the
+[releases page](https://github.com/forjedio/yerd/releases/latest). PHP,
+services and tools are downloaded on demand, only when you ask for them.
 
 | Platform | Download | Install |
 |---|---|---|
-| macOS (Apple Silicon) | `Yerd_MacOS_AppleSilicon_v<ver>.dmg` | open, drag to Applications |
-| Linux · Debian/Ubuntu (x86-64) | `Yerd_Linux_x86_64_v<ver>.deb` | `sudo apt install ./Yerd_Linux_x86_64_v<ver>.deb` |
-| Linux · Debian/Ubuntu (arm64) | `Yerd_Linux_Arm64_v<ver>.deb` | `sudo apt install ./Yerd_Linux_Arm64_v<ver>.deb` |
-| Linux · Arch (x86-64) | `Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` | `sudo pacman -U ./Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` |
-| Linux · Fedora (x86-64) | `Yerd_Linux_x86_64_v<ver>.rpm` | `sudo dnf install ./Yerd_Linux_x86_64_v<ver>.rpm` |
-| Linux · Fedora (arm64) | `Yerd_Linux_Arm64_v<ver>.rpm` | `sudo dnf install ./Yerd_Linux_Arm64_v<ver>.rpm` |
-| Servers (no GUI) | `…headless.tar.gz` | `curl -fsSL https://yerd.app/install.sh \| sh` - see [Headless](#headless-servers) |
+| macOS (Apple Silicon) | `Yerd_MacOS_AppleSilicon_v<ver>.dmg` | Open it, drag Yerd to Applications |
+| Debian / Ubuntu (x86-64, arm64) | `Yerd_Linux_<arch>_v<ver>.deb` | `sudo apt install ./Yerd_Linux_<arch>_v<ver>.deb` |
+| Fedora (x86-64, arm64) | `Yerd_Linux_<arch>_v<ver>.rpm` | `sudo dnf install ./Yerd_Linux_<arch>_v<ver>.rpm` |
+| Arch (x86-64) | `Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` | `sudo pacman -U ./Yerd_Linux_x86_64_v<ver>.pkg.tar.zst` |
+| Servers (no GUI) | headless tarball | `curl -fsSL https://yerd.app/install.sh \| sh` |
 
-> **Arch note.** If you have a leftover `/usr/bin/yerd` from the old v1 (Go)
-> project, remove it first - pacman refuses to install over a file it doesn't
-> own. Run `pacman -Syu` before installing/upgrading so the WebKit/GTK libraries
-> the app links match (it's built against current Arch packages).
+<sub>`<ver>` is the version with dashes, such as `2-1-1`; `<arch>` is `x86_64`
+or `Arm64`.</sub>
 
-On first launch the app **starts its bundled daemon** - so on macOS setup is
-essentially drag-and-drop. It then walks you through a **one-time**
-`sudo yerd elevate` to trust the local CA, route `*.test`, and bind ports 80/443.
-Everything after runs as your user - never as root.
+On first launch a short onboarding walks you through a **one-time** elevation
+that trusts the local CA, routes `*.test` and allows ports 80 and 443.
+Everything after that runs as your user. On macOS, enable the `yerd` command
+from *Settings → Integrations and security → Terminal CLI*; on Linux it's
+already on your `PATH`.
 
-### Terminal CLI
+<details>
+<summary><b>Headless servers, Arch notes and more</b></summary>
 
-The `yerd` command ships with the app: on **Linux** the `.deb`/`.pkg.tar.zst`
-puts it on your `PATH`; on **macOS** open *Settings → Integrations and security
-→ Terminal CLI*. Then the one-time setup is available from the terminal too:
+<br />
 
-```bash
-sudo yerd elevate    # trust the CA · route *.test · allow 80/443
-```
-
-### Headless (servers)
-
-On a server you only reach over SSH, skip the desktop app and install just the
-CLI, daemon, and helper - no GUI, no WebKit/GTK, no login session needed:
+**Headless.** On a server you only reach over SSH, install just the CLI, daemon
+and helper, with no GUI and no login session:
 
 ```bash
 curl -fsSL https://yerd.app/install.sh | sh   # installs into ~/.yerd/bin, as your user
-yerd daemon install                           # Linux: systemd user service, starts at boot
+yerd daemon install                           # Linux: systemd user service
 sudo ~/.yerd/bin/yerd daemon install          # macOS: LaunchDaemon that runs yerdd as you
 ```
 
-Supports Linux x86-64/arm64 (glibc 2.34+ and systemd; the bundled database and
-search engines need glibc 2.38+) and Apple Silicon macOS.
-`yerd update` updates a headless install in place, and `yerd lan enable` plus
-`yerd remote-setup` let other machines browse its sites over trusted HTTPS. See
-[Headless Install](https://yerd.app/guide/headless) for options, elevation over
-SSH, and uninstalling.
+Supports Linux x86-64 and arm64 (glibc 2.34+ and systemd; the bundled database
+and search engines need glibc 2.38+) and Apple Silicon macOS. `yerd update`
+updates it in place, and `yerd lan enable` with `yerd remote-setup` lets other
+machines browse its sites over trusted HTTPS. See
+[Headless install](https://yerd.app/guide/headless).
 
----
+**Arch.** Remove any leftover `/usr/bin/yerd` from the old v1 (Go) project
+first, and run `pacman -Syu` before installing so the WebKit and GTK libraries
+match.
 
-## Quick start
+**Can't elevate?** On a locked-down machine, every site is still reachable at
+`http://localhost:8080/~<name>.test`. See
+[Localhost access](https://yerd.app/guide/localhost-access).
 
-Yerd is **GUI-first**: the desktop app drives everything from a few clicks. Each
-step below shows the app, with the equivalent `yerd` CLI commands as an
-alternative - both are clients of the same daemon, so anything you do in one
-shows up in the other.
+**Coming from Herd, Valet or Lerd?** See
+[Switching to Yerd](https://yerd.app/guide/switching-to-yerd).
 
-### 1. Install a PHP version
+</details>
 
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/php-light.png" />
-  <img src="https://yerd.app/images/php-dark.png" alt="The PHP page in the Yerd desktop app: installed versions beside PHP 8.4's settings, extensions and Xdebug switch" width="820" />
-</picture>
-</div>
+## ⚡ Quick start
 
-On the **PHP** page, click **Install another version**, pick one, and it becomes
-your default (the first one always does). Manage updates, the global default,
-ini settings, extensions, and Xdebug from the same page.
-
-Alternative - the CLI:
+The app does all of this in a few clicks. In the terminal:
 
 ```bash
-yerd install php 8.5    # download + install a PHP version
-yerd use 8.5            # make it the global default
+yerd install php 8.5                # download a prebuilt PHP and make it the default
+yerd park ~/Sites                   # ~/Sites/blog -> http://blog.test
+yerd secure blog                    # -> https://blog.test, trusted
 ```
 
-### 2. Add and secure sites
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/site-link-folder-light.png" />
-  <img src="https://yerd.app/images/site-link-folder-dark.png" alt="The Link an existing folder dialog on the Sites page: a folder, site name, PHP version and HTTPS toggle" width="820" />
-</picture>
-</div>
-
-On the **Sites** page, **Park folder** (every sub-folder becomes `<name>.test`),
-**link** a single project, or create a new Laravel or WordPress site with
-**New site**. Then flip HTTPS, pick PHP and Node versions, and add domains per
-site - no commands.
-
-Alternative - the CLI:
+And a little further:
 
 ```bash
-yerd park ~/Sites            # ~/Sites/blog -> http://blog.test
-yerd link my-app ~/code/my-app   # -> http://my-app.test
-yerd secure my-app           # -> https://my-app.test (trusted local CA)
-yerd use my-app 8.3          # pin just this site to a PHP version
-```
-
-Open `https://my-app.test` in your browser - that's it.
-
-### 3. Check and fix your environment
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/doctor-light.png" />
-  <img src="https://yerd.app/images/doctor-dark.png" alt="The Doctor page in the Yerd desktop app" width="820" />
-</picture>
-</div>
-
-The **Doctor** page checks your setup (CA trust, the `.test` resolver,
-privileged ports, PHP, sites) and offers **one-click fixes**.
-
-Alternative - the CLI:
-
-```bash
-yerd status        # what's running
-yerd doctor        # diagnose problems
-yerd doctor fix    # apply the safe fixes
-```
-
-### 4. Share a site publicly
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://yerd.app/images/share-light.png" />
-  <img src="https://yerd.app/images/share-dark.png" alt="The Share page in the Yerd desktop app: quick links and sites on your own domain, with a shared site's public URL and status" width="820" />
-</picture>
-</div>
-
-On the **Share** page (or **Share publicly…** from a site's menu), share a site as
-a one-off `*.trycloudflare.com` quick link - or connect your own Cloudflare
-account for a stable hostname on a domain you manage, optionally behind a
-password. Outbound-only, no open ports, no `sudo`.
-
-Alternative - the CLI:
-
-```bash
-yerd install tool cloudflared  # one-time: fetch cloudflared
-yerd tunnel share app          # -> https://calm-river-1234.trycloudflare.com
-yerd tunnel stop app           # take it back offline
-```
-
----
-
-## CLI command reference
-
-| Group | Commands |
-|---|---|
-| **Sites** | `sites`, `park`, `unpark`, `link`, `unlink`, `root`, `front-controller`, `list parked` |
-| **Domains & routing** | `domain list\|add\|remove\|primary\|reset`, `route add\|remove\|list`, `header set\|remove\|list` |
-| **Proxies** | `proxy add\|edit\|remove\|list` |
-| **HTTPS** | `secure`, `unsecure` |
-| **PHP** | `use`, `install php`, `uninstall php`, `update php`, `restart php`, `list php`, `set php`, `unset php`, `php ext\|ini\|pool`, `xdebug on\|off\|status`, `coverage` |
-| **Node** | `node use\|unset\|uninstall\|list` |
-| **Tooling** | `tools`, `install tool`, `uninstall tool`, `exec`, `which`, `path install\|uninstall\|print` |
-| **Services** | `services`, `service available\|install\|add\|remove\|change-version\|uninstall\|start\|stop\|restart\|set-port\|set-autostart\|set-site\|set\|unset\|overrides\|logs` |
-| **Databases** | `db list\|create\|drop\|backup\|restore\|import\|snapshot` |
-| **Mail** | `mail list\|show\|clear` |
-| **Sharing** | `tunnel share\|stop\|status\|login\|create\|delete\|list\|route\|set-host\|password\|publish\|unpublish` |
-| **LAN** | `lan enable\|disable\|status`, `remote-setup` |
-| **AI agents** | `mcp` |
-| **Network** | `network proxy` |
-| **Diagnostics** | `ping`, `status`, `doctor`, `doctor fix` |
-| **Elevation** | `elevate [trust\|resolver\|ports\|lan]`, `unelevate` |
-| **Daemon** | `restart daemon`, `daemon install\|start\|stop` |
-| **Self-update** | `update [--yes] [--edge\|--stable]` |
-| **Uninstall** | `uninstall [--yes]`, `uninstall php`, `uninstall tool` |
-
-```bash
-yerd park ~/Sites            # ~/Sites/blog -> http://blog.test
-yerd secure my-app           # -> https://my-app.test
-yerd install php 8.5 && yerd use my-app 8.5
-yerd domain add my-app '*.my-app.test'          # wildcard subdomains
+yerd use blog 8.4                               # pin one site to a PHP version
+yerd domain add blog '*.blog.test'              # wildcard subdomains
 yerd proxy add reverb http://127.0.0.1:8080     # -> http://reverb.test
-yerd db create mysql my_app
-yerd tunnel share my-app     # -> https://calm-river-1234.trycloudflare.com
-yerd status                  # what's running
+yerd db create mysql blog
+yerd db snapshot create mysql blog before-upgrade
+yerd processes add blog vite "npm run dev"      # started on the first request
+yerd tinker blog -e 'User::count()'
+yerd tunnel share blog                          # a public link in one command
+yerd language fr                                # the app and CLI, in French
+yerd doctor                                     # what's wrong, and how to fix it
 ```
 
-Add `--json` to any command for machine-readable output. Full details, flags,
-and JSON shapes: [CLI reference →](https://yerd.app/reference/cli/)
+Add `--json` to any command for machine-readable output. Commit a `.yerd.toml`
+with `yerd init` so teammates get the same PHP, domains and processes. Every
+command is in the [CLI reference](https://yerd.app/reference/cli/).
 
----
+## 🤖 AI agents
 
-## Principles
+`yerd mcp` is a built-in [MCP](https://modelcontextprotocol.io) server. Point
+Claude Code, Cursor or any MCP client at it and your agent can create and link
+sites, install PHP, manage databases and snapshots, read captured mail, inspect
+slow requests and restart processes, all through the same daemon you use. Turn
+it on in *Settings → Integrations and security → AI agents (MCP)*, then see
+[AI agents](https://yerd.app/guide/ai-agents).
 
-Yerd is built around a few deliberate decisions that make it safe, fast, and
-maintainable.
+## 🧩 How it's built
 
-### 🛡️ Rootless, with a tight privilege boundary
+```text
+ ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
+ │ Desktop app │   │  yerd CLI   │   │ MCP server  │      thin clients
+ └──────┬──────┘   └──────┬──────┘   └──────┬──────┘
+        └─────────────────┼─────────────────┘
+                          ▼  per-user socket
+               ┌─────────────────────┐
+               │   yerdd (your user) │   proxy · TLS · DNS · PHP-FPM
+               │      < 32 MB        │   services · mail · insights
+               └─────────────────────┘
+                          ▲  only during setup
+               ┌─────────────────────┐
+               │     yerd-helper     │   one-shot, typed, auditable
+               └─────────────────────┘
+```
 
-Yerd runs as **three** pieces (plus a tiny port forwarder on macOS), and the
-GUI/daemon **never** run as root:
+- **Rootless.** The daemon, the app and the CLI never run as root. The only
+  privileged piece is `yerd-helper`, a one-shot binary that trusts the CA, routes
+  `.test` and allows ports 80/443, then exits. It never shells out and never
+  touches the network.
+- **One source of truth.** The daemon owns all state; the app, the CLI and the
+  MCP server are clients that never reimplement its logic.
+- **Pure core, I/O at the edges.** Business logic lives in library crates tested
+  with in-memory fakes; filesystem, network, process and OS calls sit behind
+  traits with one implementation per OS.
+- **Rust all the way down.** A hand-rolled `rustls` reverse proxy, its own DNS
+  responder, and no OpenSSL, nginx, Homebrew or Valet.
+- **Local and quiet.** Yerd only reaches the network for what you ask it to
+  download and for update checks. Updates are notify-only, and every download
+  respects your [corporate proxy](https://yerd.app/guide/corporate-networks).
 
-- **`yerdd`** - the unprivileged per-user daemon. It owns all runtime state and
-  serves the proxy, DNS, and PHP-FPM pools.
-- **`yerd`** - the CLI, a thin client that just talks to the daemon over a
-  per-user socket.
-- **`yerd-helper`** - a strict, auditable one-shot binary for the handful of
-  operations that genuinely need root (trust the CA, configure the DNS resolver,
-  grant the port capability on Linux or install the port forwarder on macOS). It
-  takes typed arguments, never shells out, never touches the network, does
-  exactly one thing, and exits.
-- **`yerd-forward`** (macOS only) - a small relay that launchd starts **as your
-  user** to carry ports 80/443 to the daemon's rootless ports. It never runs as
-  root.
+The [developer docs](https://yerd.app/developer/architecture) cover the crate
+layout, the IPC protocol and the cross-platform rules.
 
-Setup may elevate **once**; daily use never does. And if you **can't** elevate at
-all - a locked-down machine where `.test` can't be routed - sites stay reachable
-over plain `http://localhost:8080/~<name>.test` (Yerd pins that origin to the
-site, or shows a picker), so you're never blocked. See
-[Localhost Access](https://yerd.app/guide/localhost-access).
+## 🤝 Contributing
 
-### 🔒 HTTPS without the hassle
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), then
+[building from source](docs/developer/building.md). Please read the
+[code of conduct](CODE_OF_CONDUCT.md), and report security issues as described
+in [SECURITY.md](SECURITY.md).
 
-Yerd generates a local certificate authority and issues a leaf certificate per
-site on demand, terminated by a hand-rolled `rustls` reverse proxy.
-`sudo yerd elevate trust` adds the CA to your system trust store - after that,
-every `.test` site is green-padlock valid. **No OpenSSL anywhere.**
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
 
-### 🧠 One source of truth
+## 📜 Lineage and license
 
-The daemon owns state. The CLI and the GUI are both *clients* - they never
-reimplement daemon logic, so the CLI and GUI can never disagree.
-
-### 🧩 A clean, testable core
-
-> **Pure logic lives in library crates. I/O and OS calls are pushed to the edges
-> behind traits.**
-
-Business logic is unit-tested with in-memory fakes; real filesystem, network,
-process, and OS calls live behind traits (`ProcessSpawner`, `TrustStore`,
-`ResolverInstaller`, `PortBinder`, `Clock`, …) with one implementation per OS.
-The result: a large, fast test suite and behaviour that's identical across
-platforms.
-
-### 🔕 Local and quiet
-
-Yerd only reaches the network to download what you ask for (a PHP build, a
-service, a dev tool, `cloudflared`) and to check for updates and fetch release
-notes. Nothing is shared publicly until you ask, and updates are
-**notify-only**: Yerd tells you when a newer version exists, but never installs
-anything behind your back. Behind a corporate proxy? Every download and tool Yerd
-runs goes through the [outbound proxy](https://yerd.app/guide/corporate-networks)
-you configure.
-
----
-
-## Lineage
-
-Yerd v2 is a ground-up rewrite of **our own v1 package**
-([`LumoSolutions/yerd`](https://github.com/LumoSolutions/yerd)) - the Go tool we
-first built to scratch this itch. Shipping v1 taught us a lot, and we rebuilt Yerd
-from scratch in Rust to make it cross-platform, rootless, and far easier to
-maintain. v1 is reference-only: there's no command-surface or config-format
-compatibility. Where v1 built PHP from source and leaned on `sudo` for most
-operations, v2 ships prebuilt PHP and runs unprivileged.
-
----
-
-## License
+Yerd v2 is a ground-up Rust rewrite of our own Go tool,
+[`LumoSolutions/yerd`](https://github.com/LumoSolutions/yerd). v2 ships prebuilt
+PHP, runs unprivileged and works on Linux as well as macOS; it shares no
+commands or config with v1
+([upgrading from v1](https://yerd.app/guide/upgrading-from-v1)).
 
 Licensed under the [MIT License](LICENSE.md).
 
-A [Forjed](https://forjed.io) project · [github.com/forjedio/yerd](https://github.com/forjedio/yerd)
+<div align="center">
+<br />
+<sub>A <a href="https://forjed.io">Forjed</a> project · <a href="https://yerd.app">yerd.app</a></sub>
+</div>

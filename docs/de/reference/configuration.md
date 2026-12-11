@@ -42,13 +42,13 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `lan_enabled` | Boolean            | `.test`-Sites für andere Geräte im LAN freigeben ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | Integer (u16)   | Port für den Bootstrap-Endpunkt entfernter LAN-Geräte.             | `7073`         |
 | `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen (`"en"` beim Update) |
-| `db_snapshot_keep` | Integer (u32) | Wie viele unbenannte Datenbank-Snapshots pro Datenbank behalten werden ([`yerd db snapshot keep`](cli/db)). Muss 1 oder höher sein. | `10` |
+| `db_snapshot_keep` | Ganzzahl (u32) | Wie viele unbenannte Datenbank-Snapshots pro Datenbank behalten werden ([`yerd db snapshot keep`](cli/db)). Muss 1 oder größer sein. | `10` |
 | `ports`     | Tabelle              | HTTP-/HTTPS-Ports zum Lauschen.                                   | `80` / `443`   |
 | `php`       | Tabelle              | PHP-Standards, globale ini-Einstellungen, Überschreibungen pro Version und Pool-Einstellungen. | siehe unten |
 | `parked`    | Tabelle              | Pfade geparkter Verzeichnisse.                                    | leer           |
 | `linked`    | Array von Tabellen   | Explizit verknüpfte Sites.                                        | leer           |
 | `overrides` | Array von Tabellen   | Überschreibungen pro Site für **geparkte** Sites.                 | leer           |
-| `services`  | Tabelle              | Tabellen `[services.<id>]` pro Dienst; jede installierte Engine startet beim Booten automatisch. | leer           |
+| `services`  | Tabelle              | Tabellen `[services.<id>]` pro Dienst; nur Dienste, deren `enabled` an ist, starten beim Booten. | leer           |
 | `mail`      | Tabelle              | Eingebauter SMTP-Server zur E-Mail-Erfassung.                     | an / `2525`    |
 | `dumps`     | Tabelle              | Telemetrie-Einstellungen der Erweiterung: globaler Erfassungsschalter, Port und erfasste Signale. | an / `2304`    |
 | `tunnel`    | Tabelle              | Sites teilen: benannte Cloudflare-Tunnel, Freigabepasswörter, Tunnel-Anbieter. | leer           |
@@ -118,7 +118,7 @@ Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale de
 
 ### `db_snapshot_keep` {#db-snapshot-keep}
 
-Wie viele unbenannte [Datenbank-Snapshots](cli/db) pro Datenbank behalten werden. Nach jedem erfolgreichen `yerd db snapshot create` werden die ältesten unbenannten Snapshots dieser Datenbank über dieser Anzahl gelöscht; mit Namen erstellte Snapshots werden nie entfernt. Ein Wert gilt für alle Datenbanken. Setze ihn mit `yerd db snapshot keep <count>` oder über die Datenbanken-Karte der Desktop-App. Der Schlüssel fehlt, bis er gesetzt wird, was `10` bedeutet; `0` wird abgelehnt.
+Wie viele unbenannte [Datenbank-Snapshots](cli/db) pro Datenbank behalten werden. Nach jedem erfolgreichen `yerd db snapshot create` werden die ältesten unbenannten Snapshots dieser Datenbank über dieser Anzahl gelöscht; Snapshots mit Namen werden nie entfernt. Ein Wert gilt für alle Datenbanken. Du setzt ihn mit `yerd db snapshot keep <count>` oder in der Desktop-App auf der Karte **Datenbanken**. Der Schlüssel fehlt, bis er gesetzt wird, und steht dann für `10`; `0` wird abgelehnt.
 
 ### `[ports]` {#ports}
 
@@ -385,13 +385,13 @@ die Prüfung nicht (`UnknownService`). Siehe [Dienste und Datenbanken](../guide/
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | String         | Installierte Version, auf die diese Engine festgelegt ist. | nicht gesetzt |
 | `port`      | Integer (u16)  | Loopback-Port, auf dem die Engine lauscht.         | nicht gesetzt |
-| `enabled`   | Boolean        | Letzte Start/Stopp-Absicht (nur Status).           | `true`  |
+| `enabled`   | Boolean        | Ob der Daemon den Dienst beim Booten startet (`yerd service set-autostart`). | `true` (`false` für `[services."reverb:<site>"]` pro Site) |
 | `overrides` | Tabelle        | Freie Konfigurationsdirektiven der Engine (siehe unten). | leer    |
 
 `version` und `port` fehlen im Wire-Format, wenn sie nicht gesetzt sind; `enabled` hat immer einen Wert.
 
 ::: tip Tipp
-`enabled` steuert den automatischen Start beim Booten nicht mehr: Der Daemon startet **jede installierte** Engine automatisch, unabhängig von diesem Flag. Ein `stop` gilt nur für die aktuelle Sitzung; mit `uninstall` bleibt eine Engine aus. Siehe [Dienste und Datenbanken](../guide/services#auto-start-on-boot).
+`enabled` legt fest, ob der Daemon den Dienst beim Booten automatisch startet. `stop` ändert es nicht; mit `yerd service set-autostart <id> off` bleibt eine Engine beim Booten aus, wird aber nicht gestoppt, wenn sie läuft. Siehe [Dienste und Datenbanken](../guide/services#auto-start-on-boot).
 :::
 
 ```toml
@@ -1022,7 +1022,7 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v36 → v37`** ist eine reine Versionserhöhung: v37 hat die optionale Tabelle `[laravel_rust]` (Ports von Laravel-Rust-Sites) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v37 → v38`** ist eine reine Versionserhöhung: v38 hat die optionale Tabelle `[laravel_go]` (Ports von Laravel-Go-Sites) **hinzugefügt**, die ohne Angabe leer ist.
 - **`v38 → v39`** fügt `language = "en"` hinzu, wenn der Schlüssel fehlt: v39 hat den optionalen Skalar `language` auf oberster Ebene **hinzugefügt**, den eine neue Installation beim ersten Start des Daemons aus der Locale des OS übernimmt, während eine aktualisierte Installation auf Englisch bleibt.
-- **`v39 → v40`** ist eine reine Versionserhöhung: v40 hat den optionalen Skalar `db_snapshot_keep` auf oberster Ebene (wie viele unbenannte Datenbank-Snapshots behalten werden) **hinzugefügt**, der ohne Angabe 10 bedeutet.
+- **`v39 → v40`** ist ein reiner Versionssprung: v40 hat den optionalen Skalar `db_snapshot_keep` auf oberster Ebene **hinzugefügt** (die Anzahl unbenannter Datenbank-Snapshots, die behalten werden), der ohne Wert 10 bedeutet.
 - **`v40 → v41`** ist eine reine Versionserhöhung: v41 hat die optionale Tabelle `[lan_ports]` (der eigene LAN-Port jeder im LAN geöffneten Site) **hinzugefügt**, die ohne Angabe leer ist.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.

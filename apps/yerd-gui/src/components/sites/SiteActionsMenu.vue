@@ -14,6 +14,7 @@ import {
   Route,
   ScrollText,
   Share2,
+  SquareTerminal,
   Trash2,
   UserRound,
   Wifi,
@@ -24,6 +25,7 @@ import { useRouter } from "vue-router";
 
 import LogTailDialog from "@/components/LogTailDialog.vue";
 import SiteRoutesPanel from "@/components/SiteRoutesPanel.vue";
+import TinkerDialog from "@/components/sites/TinkerDialog.vue";
 import WebRootDialog from "@/components/sites/WebRootDialog.vue";
 import Button from "@/components/ui/Button.vue";
 import {
@@ -111,6 +113,7 @@ const newGroupName = ref("");
 const webRootOpen = ref(false);
 const routingOpen = ref(false);
 const phpLogOpen = ref(false);
+const tinkerOpen = ref(false);
 
 function fetchPhpLog(lines: number): Promise<string[]> {
   return phpLogs(props.site.php, lines);
@@ -268,6 +271,13 @@ async function closeLan(name: string): Promise<void> {
           >
             <ScrollText class="size-4" /> {{ $t("sites.actions.phpLog") }}
           </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="site.is_laravel"
+            data-testid="tinker-item"
+            @select="later(() => (tinkerOpen = true))"
+          >
+            <SquareTerminal class="size-4" /> {{ $t("sites.actions.tinker") }}
+          </DropdownMenuItem>
           <DropdownMenuItem @select="emit('applyProjectFile', site)">
             <FileCog class="size-4" /> {{ $t("sites.actions.applyProject") }}
           </DropdownMenuItem>
@@ -402,5 +412,7 @@ async function closeLan(name: string): Promise<void> {
     :fetch="fetchPhpLog"
     testid="php-log"
   />
+
+  <TinkerDialog v-if="site.is_laravel" v-model:open="tinkerOpen" :site="site.name" />
 
 </template>

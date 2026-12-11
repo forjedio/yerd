@@ -325,6 +325,22 @@ pub enum Command {
         )]
         args: Vec<std::ffi::OsString>,
     },
+    /// Run PHP code once in a Laravel site's application context, through
+    /// `php artisan tinker` with the site's PHP version. Prints the code's
+    /// output and the value of its last expression; an exception exits 1.
+    /// Ctrl-C cancels the run.
+    Tinker {
+        /// Site name. Defaults to the site containing the current directory.
+        site: Option<String>,
+        /// The code to run, e.g. `User::count()`, or `-` to read it from stdin.
+        #[arg(
+            short = 'e',
+            long = "execute",
+            value_name = "CODE",
+            allow_hyphen_values = true
+        )]
+        execute: String,
+    },
     /// Print the absolute path of the binary `yerd exec` would use, resolved
     /// the same way (current directory's site, or `--site <name>`). With
     /// `--json`, reports the version and which site it came from too. Local -
@@ -1067,12 +1083,13 @@ pub enum ServiceAction {
         #[arg(long)]
         purge: bool,
     },
-    /// Start (and enable auto-start for) a service.
+    /// Start a service. Keeps its auto-start setting, but saves it on for a
+    /// service with no saved settings yet (see `yerd service set-autostart`).
     Start {
         /// Service id.
         service: String,
     },
-    /// Stop (and disable auto-start for) a service.
+    /// Stop a service without changing its auto-start (see `yerd service set-autostart`).
     Stop {
         /// Service id.
         service: String,
@@ -1359,6 +1376,9 @@ pub enum DbAction {
         service: String,
         /// Database name to drop.
         name: String,
+        /// Skip the confirmation prompt.
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Back a database up to a SQL file (gzip-compressed when the file name ends in `.gz`).
     Backup {
@@ -1449,6 +1469,9 @@ pub enum DbSnapshotAction {
         name: String,
         /// Snapshot id, as shown by `yerd db snapshot list`.
         id: String,
+        /// Skip the confirmation prompt.
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Set how many unnamed snapshots to keep per database (all databases).
     Keep {
@@ -1471,6 +1494,9 @@ pub enum S3Action {
     DropBucket {
         /// Bucket name to delete.
         name: String,
+        /// Skip the confirmation prompt.
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Show a bucket's object count and total size.
     BucketStats {
@@ -2028,16 +2054,111 @@ mod tests {
             }
         ));
 
-        let cli = parse(&["yerd", "s3", "drop-bucket", "media"]);
-        let Command::S3 {
-            action: S3Action::DropBucket { name },
-        } = cli.command
-        else {
-            panic!("expected s3 drop-bucket");
-        };
-        assert_eq!(name, "media");
+        for (args, want) in [
+            (&["yerd", "s3", "drop-bucket", "media"][..], false),
+            (&["yerd", "s3", "drop-bucket", "-y", "media"][..], true),
+            (&["yerd", "s3", "drop-bucket", "media", "--yes"][..], true),
+        ] {
+            let cli = parse(args);
+            let Command::S3 {
+                action: S3Action::DropBucket { name, yes },
+            } = cli.command
+            else {
+                panic!("expected s3 drop-bucket");
+            };
+            assert_eq!(name, "media");
+            assert_eq!(yes, want, "{args:?}");
+        }
 
         assert!(Cli::try_parse_from(["yerd", "s3", "create-bucket"]).is_err());
+    }
+
+    #[test]
+    fn parses_yes_on_db_drop_and_snapshot_delete() {
+        for (args, want) in [
+            (
+                &["yerd", "db", "drop", "-y", "postgres", "scratch_db"][..],
+                true,
+            ),
+            (
+                &["yerd", "db", "drop", "--yes", "postgres", "scratch_db"][..],
+                true,
+            ),
+            (&["yerd", "db", "drop", "postgres", "scratch_db"][..], false),
+        ] {
+            let cli = parse(args);
+            let Command::Db {
+                action: DbAction::Drop { service, name, yes },
+            } = cli.command
+            else {
+                panic!("expected db drop");
+            };
+            assert_eq!(service, "postgres");
+            assert_eq!(name, "scratch_db");
+            assert_eq!(yes, want, "{args:?}");
+        }
+
+        for (args, want) in [
+            (
+                &[
+                    "yerd",
+                    "db",
+                    "snapshot",
+                    "delete",
+                    "mysql",
+                    "shop",
+                    "20261209T143005123Z",
+                    "-y",
+                ][..],
+                true,
+            ),
+            (
+                &[
+                    "yerd",
+                    "db",
+                    "snapshot",
+                    "delete",
+                    "mysql",
+                    "shop",
+                    "20261209T143005123Z",
+                    "--yes",
+                ][..],
+                true,
+            ),
+            (
+                &[
+                    "yerd",
+                    "db",
+                    "snapshot",
+                    "delete",
+                    "mysql",
+                    "shop",
+                    "20261209T143005123Z",
+                ][..],
+                false,
+            ),
+        ] {
+            let cli = parse(args);
+            let Command::Db {
+                action:
+                    DbAction::Snapshot {
+                        action:
+                            DbSnapshotAction::Delete {
+                                service,
+                                name,
+                                id,
+                                yes,
+                            },
+                    },
+            } = cli.command
+            else {
+                panic!("expected db snapshot delete");
+            };
+            assert_eq!(service, "mysql");
+            assert_eq!(name, "shop");
+            assert_eq!(id, "20261209T143005123Z");
+            assert_eq!(yes, want, "{args:?}");
+        }
     }
 
     /// `yerd exec php -v` must work without a `--` separator: the flags after

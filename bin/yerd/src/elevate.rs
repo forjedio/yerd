@@ -207,18 +207,8 @@ mod unix_impl {
         undo: bool,
     ) -> Result<(), ClientError> {
         #[cfg(not(target_os = "macos"))]
-        if (target == ElevateTarget::Ports || target == ElevateTarget::Lan) && undo {
-            println!(
-                "==> {target:?}: {}",
-                crate::t!("cli-system-elevate-caps-not-dropped")
-            );
-            println!(
-                "    {}",
-                crate::t!(
-                    "cli-system-elevate-caps-manual",
-                    yerdd = yerdd.display().to_string()
-                )
-            );
+        if undo && forwards_ports(target) {
+            print_caps_guidance(target, yerdd);
             return Ok(());
         }
 
@@ -239,55 +229,13 @@ mod unix_impl {
                 for notice in notices {
                     println!("    {notice}");
                 }
-                if !undo && (target == ElevateTarget::Ports || target == ElevateTarget::Lan) {
-                    #[cfg(not(target_os = "macos"))]
-                    {
-                        println!("    {}", crate::t!("cli-system-elevate-restart-for-ports"));
-                        println!("    {}", crate::t!("cli-system-elevate-setcap-reset-note"));
-                    }
-                    #[cfg(target_os = "macos")]
-                    if target == ElevateTarget::Ports {
-                        if forwarder_reaches_yerd() {
-                            println!("    {}", crate::t!("cli-system-elevate-forwarder-live"));
-                            println!(
-                                "    {}",
-                                crate::t!(
-                                    "cli-system-elevate-redirects-drop-port",
-                                    port = facts.https_port.to_string()
-                                )
-                            );
-                        } else {
-                            println!(
-                                "    {}",
-                                crate::t!("cli-system-elevate-forwarder-not-reaching")
-                            );
-                        }
-                    } else {
-                        println!(
-                            "    {}",
-                            crate::t!(
-                                "cli-system-elevate-lan-forwarder-live",
-                                ip = facts.lan_ip.map_or_else(
-                                    || crate::t!("cli-system-elevate-your-lan-ip"),
-                                    |ip| ip.to_string()
-                                )
-                            )
-                        );
-                    }
+                if !undo && forwards_ports(target) {
+                    print_forwarding_ready(target, facts);
                 }
                 Ok(())
             }
             Some(78) => {
-                println!(
-                    "    {}",
-                    crate::t!("cli-system-elevate-skipped-unsupported")
-                );
-                if target == ElevateTarget::Resolver {
-                    println!(
-                        "    {}",
-                        crate::t!("cli-system-elevate-linux-resolver-needs")
-                    );
-                }
+                print_skipped_unsupported(target);
                 Ok(())
             }
             Some(65) => Err(ClientError::Refused(declined_message(target))),
@@ -298,6 +246,76 @@ mod unix_impl {
             None => Err(ClientError::Usage(crate::t!(
                 "cli-system-elevate-helper-signal"
             ))),
+        }
+    }
+
+    fn forwards_ports(target: ElevateTarget) -> bool {
+        target == ElevateTarget::Ports || target == ElevateTarget::Lan
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn print_caps_guidance(target: ElevateTarget, yerdd: &Path) {
+        println!(
+            "==> {target:?}: {}",
+            crate::t!("cli-system-elevate-caps-not-dropped")
+        );
+        println!(
+            "    {}",
+            crate::t!(
+                "cli-system-elevate-caps-manual",
+                yerdd = yerdd.display().to_string()
+            )
+        );
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn print_forwarding_ready(_target: ElevateTarget, _facts: &Facts) {
+        println!("    {}", crate::t!("cli-system-elevate-restart-for-ports"));
+        println!("    {}", crate::t!("cli-system-elevate-setcap-reset-note"));
+    }
+
+    #[cfg(target_os = "macos")]
+    fn print_forwarding_ready(target: ElevateTarget, facts: &Facts) {
+        if target != ElevateTarget::Ports {
+            println!(
+                "    {}",
+                crate::t!(
+                    "cli-system-elevate-lan-forwarder-live",
+                    ip = facts.lan_ip.map_or_else(
+                        || crate::t!("cli-system-elevate-your-lan-ip"),
+                        |ip| ip.to_string()
+                    )
+                )
+            );
+            return;
+        }
+        if forwarder_reaches_yerd() {
+            println!("    {}", crate::t!("cli-system-elevate-forwarder-live"));
+            println!(
+                "    {}",
+                crate::t!(
+                    "cli-system-elevate-redirects-drop-port",
+                    port = facts.https_port.to_string()
+                )
+            );
+        } else {
+            println!(
+                "    {}",
+                crate::t!("cli-system-elevate-forwarder-not-reaching")
+            );
+        }
+    }
+
+    fn print_skipped_unsupported(target: ElevateTarget) {
+        println!(
+            "    {}",
+            crate::t!("cli-system-elevate-skipped-unsupported")
+        );
+        if target == ElevateTarget::Resolver {
+            println!(
+                "    {}",
+                crate::t!("cli-system-elevate-linux-resolver-needs")
+            );
         }
     }
 

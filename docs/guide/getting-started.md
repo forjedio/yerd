@@ -117,7 +117,7 @@ sites in a couple of minutes.
 
 ### Step 1 - Install the daemon
 
-<ThemedImage light="/images/welcome1-light.png" dark="/images/welcome1-dark.png" alt="Welcome journey step 1: install and start the Yerd daemon" />
+<ThemedImage light="/images/welcome1-light.webp" dark="/images/welcome1-dark.webp" alt="Welcome journey step 1: install and start the Yerd daemon" />
 
 The journey opens by introducing **`yerdd`**, the small background service that
 does all the real work - it supervises PHP-FPM, serves your `.test` sites over
@@ -141,7 +141,7 @@ there; once approved it connects automatically.
 
 ### Step 2 - Install a PHP version
 
-<ThemedImage light="/images/welcome2-light.png" dark="/images/welcome2-dark.png" alt="Welcome journey step 2: install a PHP version" />
+<ThemedImage light="/images/welcome2-light.webp" dark="/images/welcome2-dark.webp" alt="Welcome journey step 2: install a PHP version" />
 
 Pick a PHP version to install - the **latest** is selected for you, and the
 **first version you install automatically becomes your default**. It downloads
@@ -152,7 +152,7 @@ Not ready? Click **Skip for now** and install one later.
 
 ### Step 3 - Park a projects folder
 
-<ThemedImage light="/images/welcome3-light.png" dark="/images/welcome3-dark.png" alt="Welcome journey step 3: park a projects folder" />
+<ThemedImage light="/images/welcome3-light.webp" dark="/images/welcome3-dark.webp" alt="Welcome journey step 3: park a projects folder" />
 
 Point Yerd at a folder of projects and every subfolder is served automatically
 at `<name>.test`. Click **Choose a folder…**, pick your `~/Sites` (or wherever
@@ -164,7 +164,7 @@ Skippable - park a folder whenever you're ready.
 
 ### Step 4 - Trust &amp; system access
 
-<ThemedImage light="/images/welcome4-light.png" dark="/images/welcome4-dark.png" alt="Welcome journey step 4: trust the local CA, install the .test resolver, and bind privileged ports" />
+<ThemedImage light="/images/welcome4-light.webp" dark="/images/welcome4-dark.webp" alt="Welcome journey step 4: trust the local CA, install the .test resolver, and bind privileged ports" />
 
 For HTTPS on `.test` and serving on the standard ports 80/443, Yerd needs three
 OS-level privileges:
@@ -186,12 +186,12 @@ See [Elevation & Privileges](./elevation) for details.
 
 ### Step 5 - You're all set
 
-<ThemedImage light="/images/welcome5-light.png" dark="/images/welcome5-dark.png" alt="Welcome journey step 5: setup complete" />
+<ThemedImage light="/images/welcome5-light.webp" dark="/images/welcome5-dark.webp" alt="Welcome journey step 5: setup complete" />
 
 That's it. Click **Get started** and Yerd marks setup complete and drops you on
 the **Overview** dashboard.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="The Yerd desktop app, landed on the Overview dashboard" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="The Yerd desktop app, landed on the Overview dashboard" />
 
 The journey won't show again on this machine - next time the app opens
 straight into the dashboard, or the **Start Yerd** screen if the daemon happens

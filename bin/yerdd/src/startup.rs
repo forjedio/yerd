@@ -210,6 +210,8 @@ pub async fn bring_up_with_dirs(
     let seeded = seed_language(&mut config, os_locale.as_deref(), existing_install);
     let early_save_failed = config_was_absent && !save_at_startup(&config, &config_path);
     crate::db_admin::sweep_part_files(&dirs.data);
+    crate::db_admin::sweep_empty_snapshot_dirs(&dirs.data);
+    crate::download::sweep_part_files(&dirs);
 
     let bundled = discover_bundled(&dirs).map_err(DaemonError::from)?;
     let binaries: BTreeMap<PhpVersion, PathBuf> = bundled.into_iter().collect();
@@ -290,60 +292,17 @@ pub async fn bring_up_with_dirs(
     let cfg_https = config.ports.https;
     let fb_http = config.ports.fallback_http;
     let fb_https = config.ports.fallback_https;
-    let binder = ActivePortBinder::new();
-    let (http_listener, tls_listener, bound_http, bound_https, web_unbound) = match binder
-        .bind_pair(
-            config.lan_enabled,
-            (cfg_http, cfg_https),
-            (fb_http, fb_https),
-        ) {
-        Ok(pair) => {
-            let bound_http = pair.http.port().map_err(|source| DaemonError::Io {
-                path: PathBuf::from("<http listener>"),
-                source,
-            })?;
-            let bound_https = pair.https.port().map_err(|source| DaemonError::Io {
-                path: PathBuf::from("<https listener>"),
-                source,
-            })?;
-            if (bound_http, bound_https) != (cfg_http, cfg_https) {
-                tracing::warn!(
-                        http = bound_http,
-                        https = bound_https,
-                        wanted_http = cfg_http,
-                        wanted_https = cfg_https,
-                        "bound rootless fallback ports; .test URLs will need explicit ports until setcap or a port-redirector is configured"
-                    );
-            }
-            let http_listener = into_tokio_listener(pair.http.listener)?;
-            let tls_listener = into_tokio_listener(pair.https.listener)?;
-            (
-                Some(http_listener),
-                Some(tls_listener),
-                bound_http,
-                bound_https,
-                None,
-            )
-        }
-        Err(e) => {
-            tracing::error!(
-                error = %e,
-                fallback_http = fb_http,
-                fallback_https = fb_https,
-                "could not bind web ports; serving disabled - free the ports or change the fallback ports in Settings, then restart"
-            );
-            (
-                None,
-                None,
-                0,
-                0,
-                Some(yerd_ipc::UnboundWeb {
-                    http: fb_http,
-                    https: fb_https,
-                }),
-            )
-        }
-    };
+    let WebPorts {
+        http_listener,
+        tls_listener,
+        bound_http,
+        bound_https,
+        web_unbound,
+    } = bind_web_ports(
+        config.lan_enabled,
+        (cfg_http, cfg_https),
+        (fb_http, fb_https),
+    )?;
 
     let ffi_cache = Arc::new(crate::ffi_cache::FfiCache::new(Arc::new(
         yerd_php::TokioCommandRunner,
@@ -416,49 +375,10 @@ pub async fn bring_up_with_dirs(
 
     let ipc_listener = build_ipc_listener(&dirs)?;
 
-    // LAN mode: discover the host's routable IPv4 (fail-closed - a discovery
-    // error leaves `lan_ip = None`, so DNS answers fall back to loopback while
-    // the daemon still serves locally), bind the responder on `0.0.0.0` so other
-    // devices can reach it, and answer `.test` with split-horizon.
-    let lan_ip: Option<Ipv4Addr> = if config.lan_enabled {
-        match yerd_platform::ActiveLanIpProvider::new().lan_ipv4() {
-            Ok(ip) => Some(ip),
-            Err(e) => {
-                tracing::warn!(error = %e, "LAN IP discovery failed; .test answers fall back to loopback");
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let dns_answer = if config.lan_enabled {
-        yerd_dns::AnswerAddrs::lan(lan_ip)
-    } else {
-        yerd_dns::AnswerAddrs::loopback()
-    };
-
+    let (lan_ip, dns_answer, dns_ip) = lan_dns_plan(config.lan_enabled);
     let cfg_dns = config.dns_port;
-    let dns_ip = if config.lan_enabled {
-        IpAddr::V4(Ipv4Addr::UNSPECIFIED)
-    } else {
-        DNS_IP
-    };
     let dns_want = SocketAddr::new(dns_ip, cfg_dns);
-    let (dns_bound, dns_addr, dns_unbound) = match yerd_dns::Bound::bind(dns_want).await {
-        Ok(bound) => {
-            let addr = normalize_dns_advertise_addr(bound.local_addr());
-            tracing::info!(dns = %addr, "DNS responder bound");
-            (Some(bound), addr, None)
-        }
-        Err(e) => {
-            tracing::error!(
-                error = %e,
-                dns = %dns_want,
-                "could not bind DNS responder; name resolution disabled - free dns_port or change it in Settings, then restart"
-            );
-            (None, dns_want, Some(cfg_dns))
-        }
-    };
+    let (dns_bound, dns_addr, dns_unbound) = bind_dns(dns_want, cfg_dns).await;
 
     let mail_enabled = config.mail.enabled;
     let mail_port = config.mail.port;
@@ -469,31 +389,12 @@ pub async fn bring_up_with_dirs(
                 source: std::io::Error::other(e.to_string()),
             })?,
         );
-    let mail_listener = if mail_enabled {
-        match yerd_mail::bind(mail_port).await {
-            Ok(listener) => {
-                tracing::info!(port = mail_port, "mail capture SMTP server bound");
-                Some(listener)
-            }
-            Err(e) => {
-                tracing::warn!(port = mail_port, error = %e, "mail capture disabled: could not bind port");
-                None
-            }
-        }
-    } else {
-        None
-    };
+    let mail_listener = bind_mail(mail_enabled, mail_port).await;
     let mail_listening = mail_listener.is_some();
     let symlink_protection_on = config.symlink_protection;
     let language = config.language.unwrap_or_default();
 
-    let tunnel_listener = match tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await {
-        Ok(listener) => Some(listener),
-        Err(e) => {
-            tracing::warn!(error = %e, "could not bind the tunnel origin listener; public sharing is unavailable");
-            None
-        }
-    };
+    let tunnel_listener = bind_tunnel_origin().await;
     let tunnel_origin_port = tunnel_listener
         .as_ref()
         .and_then(|l| l.local_addr().ok())
@@ -620,6 +521,144 @@ pub async fn bring_up_with_dirs(
         renamed_sites,
         new_app_sites,
     })
+}
+
+/// The web listeners [`bring_up_with_dirs`] bound, or the degraded state when
+/// neither the desired nor the fallback ports could be bound.
+struct WebPorts {
+    http_listener: Option<tokio::net::TcpListener>,
+    tls_listener: Option<tokio::net::TcpListener>,
+    bound_http: u16,
+    bound_https: u16,
+    web_unbound: Option<yerd_ipc::UnboundWeb>,
+}
+
+fn bind_web_ports(
+    lan_enabled: bool,
+    (cfg_http, cfg_https): (u16, u16),
+    (fb_http, fb_https): (u16, u16),
+) -> Result<WebPorts, DaemonError> {
+    let binder = ActivePortBinder::new();
+    match binder.bind_pair(lan_enabled, (cfg_http, cfg_https), (fb_http, fb_https)) {
+        Ok(pair) => {
+            let bound_http = pair.http.port().map_err(|source| DaemonError::Io {
+                path: PathBuf::from("<http listener>"),
+                source,
+            })?;
+            let bound_https = pair.https.port().map_err(|source| DaemonError::Io {
+                path: PathBuf::from("<https listener>"),
+                source,
+            })?;
+            if (bound_http, bound_https) != (cfg_http, cfg_https) {
+                tracing::warn!(
+                    http = bound_http,
+                    https = bound_https,
+                    wanted_http = cfg_http,
+                    wanted_https = cfg_https,
+                    "bound rootless fallback ports; .test URLs will need explicit ports until setcap or a port-redirector is configured"
+                );
+            }
+            let http_listener = into_tokio_listener(pair.http.listener)?;
+            let tls_listener = into_tokio_listener(pair.https.listener)?;
+            Ok(WebPorts {
+                http_listener: Some(http_listener),
+                tls_listener: Some(tls_listener),
+                bound_http,
+                bound_https,
+                web_unbound: None,
+            })
+        }
+        Err(e) => {
+            tracing::error!(
+                error = %e,
+                fallback_http = fb_http,
+                fallback_https = fb_https,
+                "could not bind web ports; serving disabled - free the ports or change the fallback ports in Settings, then restart"
+            );
+            Ok(WebPorts {
+                http_listener: None,
+                tls_listener: None,
+                bound_http: 0,
+                bound_https: 0,
+                web_unbound: Some(yerd_ipc::UnboundWeb {
+                    http: fb_http,
+                    https: fb_https,
+                }),
+            })
+        }
+    }
+}
+
+/// LAN mode: discover the host's routable IPv4 (fail-closed: a discovery
+/// error leaves it `None`, so DNS answers fall back to loopback while the
+/// daemon still serves locally), bind the responder on `0.0.0.0` so other
+/// devices can reach it, and answer `.test` with split-horizon. Returns the
+/// LAN IP, the DNS answers and the DNS bind IP.
+fn lan_dns_plan(lan_enabled: bool) -> (Option<Ipv4Addr>, yerd_dns::AnswerAddrs, IpAddr) {
+    if !lan_enabled {
+        return (None, yerd_dns::AnswerAddrs::loopback(), DNS_IP);
+    }
+    let lan_ip = match yerd_platform::ActiveLanIpProvider::new().lan_ipv4() {
+        Ok(ip) => Some(ip),
+        Err(e) => {
+            tracing::warn!(error = %e, "LAN IP discovery failed; .test answers fall back to loopback");
+            None
+        }
+    };
+    (
+        lan_ip,
+        yerd_dns::AnswerAddrs::lan(lan_ip),
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+    )
+}
+
+/// Binds the DNS responder on `dns_want`; when that fails the daemon runs
+/// without name resolution and reports `cfg_dns` as unbound.
+async fn bind_dns(
+    dns_want: SocketAddr,
+    cfg_dns: u16,
+) -> (Option<yerd_dns::Bound>, SocketAddr, Option<u16>) {
+    match yerd_dns::Bound::bind(dns_want).await {
+        Ok(bound) => {
+            let addr = normalize_dns_advertise_addr(bound.local_addr());
+            tracing::info!(dns = %addr, "DNS responder bound");
+            (Some(bound), addr, None)
+        }
+        Err(e) => {
+            tracing::error!(
+                error = %e,
+                dns = %dns_want,
+                "could not bind DNS responder; name resolution disabled - free dns_port or change it in Settings, then restart"
+            );
+            (None, dns_want, Some(cfg_dns))
+        }
+    }
+}
+
+async fn bind_mail(enabled: bool, port: u16) -> Option<tokio::net::TcpListener> {
+    if !enabled {
+        return None;
+    }
+    match yerd_mail::bind(port).await {
+        Ok(listener) => {
+            tracing::info!(port = port, "mail capture SMTP server bound");
+            Some(listener)
+        }
+        Err(e) => {
+            tracing::warn!(port = port, error = %e, "mail capture disabled: could not bind port");
+            None
+        }
+    }
+}
+
+async fn bind_tunnel_origin() -> Option<tokio::net::TcpListener> {
+    match tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await {
+        Ok(listener) => Some(listener),
+        Err(e) => {
+            tracing::warn!(error = %e, "could not bind the tunnel origin listener; public sharing is unavailable");
+            None
+        }
+    }
 }
 
 /// Site name → `is_wordpress`, refreshed on every router rebuild - see
@@ -1078,7 +1117,54 @@ fn assign_parked_names(
 
     let held = held_claims(candidates, &names, taken, claims);
     let winners: HashSet<usize> = held.values().copied().collect();
+    let contest = name_contest(&names, &winners);
 
+    let mut out: Vec<Option<String>> = vec![None; names.len()];
+    for (name, index) in &held {
+        if let Some(slot) = out.get_mut(*index) {
+            *slot = Some(name.clone());
+        }
+    }
+    let mut picked: HashSet<String> = held.keys().cloned().collect();
+    let open: Vec<bool> = contest
+        .alive
+        .iter()
+        .enumerate()
+        .map(|(index, alive)| *alive && !winners.contains(&index))
+        .collect();
+    keep_unchanged_names(
+        &mut out,
+        &names,
+        candidates,
+        &open,
+        &held,
+        taken,
+        &mut picked,
+    );
+    pick_changed_names(
+        &mut out,
+        &names,
+        candidates,
+        &open,
+        &contest,
+        taken,
+        &mut picked,
+    );
+    out
+}
+
+type ParkedNames = [(Option<String>, Option<String>)];
+
+/// Steps 2, 3 and 5 of [`assign_parked_names`]: which folders survive the
+/// legacy-name dedupe, the legacy names they reserve, and how many unclaimed
+/// changed folders want each stripped name.
+struct NameContest<'a> {
+    alive: Vec<bool>,
+    reserved: HashSet<&'a str>,
+    wanted: HashMap<&'a str, usize>,
+}
+
+fn name_contest<'a>(names: &'a ParkedNames, winners: &HashSet<usize>) -> NameContest<'a> {
     let mut seen: HashSet<&str> = HashSet::new();
     for (index, (legacy, _)) in names.iter().enumerate() {
         if let (true, Some(legacy)) = (winners.contains(&index), legacy.as_deref()) {
@@ -1098,29 +1184,43 @@ fn assign_parked_names(
         .filter(|(_, alive)| **alive)
         .filter_map(|((legacy, _), _)| legacy.as_deref())
         .collect();
+    let wanted = wanted_counts(names, &alive, winners);
+    NameContest {
+        alive,
+        reserved,
+        wanted,
+    }
+}
+
+fn wanted_counts<'a>(
+    names: &'a ParkedNames,
+    alive: &[bool],
+    winners: &HashSet<usize>,
+) -> HashMap<&'a str, usize> {
     let mut wanted: HashMap<&str, usize> = HashMap::new();
-    for (index, ((legacy, preferred), alive)) in names.iter().zip(&alive).enumerate() {
+    for (index, ((legacy, preferred), alive)) in names.iter().zip(alive).enumerate() {
         if let (true, Some(legacy), Some(preferred)) = (*alive, legacy, preferred.as_deref()) {
             if preferred != legacy && !winners.contains(&index) {
                 *wanted.entry(preferred).or_default() += 1;
             }
         }
     }
+    wanted
+}
 
-    let mut out: Vec<Option<String>> = vec![None; names.len()];
-    for (name, index) in &held {
-        if let Some(slot) = out.get_mut(*index) {
-            *slot = Some(name.clone());
-        }
-    }
-    let mut picked: HashSet<String> = held.keys().cloned().collect();
-    let open: Vec<bool> = alive
-        .iter()
-        .enumerate()
-        .map(|(index, alive)| *alive && !winners.contains(&index))
-        .collect();
+/// Step 4 of [`assign_parked_names`]: open folders whose name does not change
+/// keep it unless a linked site holds it or another folder claims it.
+fn keep_unchanged_names(
+    out: &mut [Option<String>],
+    names: &ParkedNames,
+    candidates: &[ParkedCandidate<'_>],
+    open: &[bool],
+    held: &HashMap<String, usize>,
+    taken: &TakenNames<'_>,
+    picked: &mut HashSet<String>,
+) {
     for (((slot, (legacy, preferred)), candidate), open) in
-        out.iter_mut().zip(&names).zip(candidates).zip(&open)
+        out.iter_mut().zip(names).zip(candidates).zip(open)
     {
         let (true, Some(legacy)) = (*open, legacy.as_deref()) else {
             continue;
@@ -1140,8 +1240,21 @@ fn assign_parked_names(
         picked.insert(legacy.to_owned());
         *slot = Some(legacy.to_owned());
     }
+}
+
+/// Step 6 of [`assign_parked_names`]: open folders whose name changes take
+/// their uncontested, unheld stripped name, else their free legacy name.
+fn pick_changed_names(
+    out: &mut [Option<String>],
+    names: &ParkedNames,
+    candidates: &[ParkedCandidate<'_>],
+    open: &[bool],
+    contest: &NameContest<'_>,
+    taken: &TakenNames<'_>,
+    picked: &mut HashSet<String>,
+) {
     for (((slot, (legacy, preferred)), candidate), open) in
-        out.iter_mut().zip(&names).zip(candidates).zip(&open)
+        out.iter_mut().zip(names).zip(candidates).zip(open)
     {
         let (true, Some(legacy)) = (*open, legacy.as_deref()) else {
             continue;
@@ -1150,9 +1263,9 @@ fn assign_parked_names(
             continue;
         }
         let pick = preferred.as_deref().filter(|p| {
-            wanted.get(p).copied() == Some(1)
+            contest.wanted.get(p).copied() == Some(1)
                 && !taken.blocks(p, candidate.doc_root)
-                && !reserved.contains(p)
+                && !contest.reserved.contains(p)
                 && !picked.contains(*p)
         });
         let fallback = Some(legacy).filter(|l| !taken.linked.contains(l) && !picked.contains(*l));
@@ -1161,7 +1274,6 @@ fn assign_parked_names(
             *slot = Some(name.to_owned());
         }
     }
-    out
 }
 
 /// The claimed names that hold, mapped to the index of the candidate holding
@@ -1599,21 +1711,7 @@ fn build_parked_site(
     let key = doc_root.to_string_lossy().into_owned();
     let ov = cfg.overrides.get(&key);
     if let Some(ov) = ov {
-        if let Some(php) = ov.php {
-            site.set_php(php);
-        }
-        if let Some(secure) = ov.secure {
-            site.set_secure(secure);
-        }
-        if let Some(wp_auto_login) = ov.wp_auto_login {
-            site.set_wp_auto_login(wp_auto_login);
-        }
-        if ov.wp_auto_login_user.is_some() {
-            site.set_wp_auto_login_user(ov.wp_auto_login_user.clone());
-        }
-        if ov.front_controller.is_some() {
-            site.set_front_controller(ov.front_controller);
-        }
+        apply_parked_override(&mut site, ov);
     }
 
     if let Some(rel) = ov.and_then(|o| o.web_root.as_deref()) {
@@ -1627,6 +1725,24 @@ fn build_parked_site(
     }
 
     Some(site)
+}
+
+fn apply_parked_override(site: &mut Site, ov: &yerd_config::SiteOverride) {
+    if let Some(php) = ov.php {
+        site.set_php(php);
+    }
+    if let Some(secure) = ov.secure {
+        site.set_secure(secure);
+    }
+    if let Some(wp_auto_login) = ov.wp_auto_login {
+        site.set_wp_auto_login(wp_auto_login);
+    }
+    if ov.wp_auto_login_user.is_some() {
+        site.set_wp_auto_login_user(ov.wp_auto_login_user.clone());
+    }
+    if ov.front_controller.is_some() {
+        site.set_front_controller(ov.front_controller);
+    }
 }
 
 /// A per-process id clients use to detect that a restart actually completed.

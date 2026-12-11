@@ -57,7 +57,7 @@ Services werken volgens hetzelfde model als [PHP-versies](./php-versions):
 De [desktop-app](./desktop-app) toont elke engine op de pagina **Services**
 in de zijbalk.
 
-<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="De pagina Services in de Yerd-desktop-app" />
+<ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="De pagina Services in de Yerd-desktop-app" />
 
 **Service toevoegen** opent een dialoog
 met één stap: kies een tegel (geïnstalleerde engines tonen *Toegevoegd*), dan de versie (of, voor
@@ -65,7 +65,7 @@ Reverb, de Laravel-site), de poort (de eerstvolgende vrije poort is al ingevuld)
 de service met Yerd start. De daemon start elke engine die met Yerd moet starten automatisch,
 dus wat je installeert blijft draaien na een herstart van je computer.
 
-<ThemedImage light="/images/services-add-light.png" dark="/images/services-add-dark.png" alt="De dialoog Service toevoegen met MariaDB gekozen, de versie, de eerstvolgende vrije poort en Starten met Yerd" />
+<ThemedImage light="/images/services-add-light.webp" dark="/images/services-add-dark.webp" alt="De dialoog Service toevoegen met MariaDB gekozen, de versie, de eerstvolgende vrije poort en Starten met Yerd" />
 
 De lijst groepeert services onder **Databases**, **Cache en zoeken**, **Opslag**
 en **Per site**. Elke rij toont de versie, status, poort en (voor een draaiende
@@ -76,7 +76,7 @@ buckets. Selecteer er een om de inspector te openen:
   twee seconden ververst, met Kopiëren). **Starten**, **Herstarten** en **Stoppen** verschijnen wanneer
   ze van toepassing zijn.
 
-  <ThemedImage light="/images/services-logs-light.png" dark="/images/services-logs-dark.png" alt="De logdialoog van MySQL, een live tail van de servicelog met een foutregel in rood" />
+  <ThemedImage light="/images/services-logs-light.webp" dark="/images/services-logs-dark.webp" alt="De logdialoog van MySQL, een live tail van de servicelog met een foutregel in rood" />
 
 - Het `···`-menu bevat **Verwijderen** voor een engine, met de optie *Ook de
   opgeslagen data verwijderen* (zonder die optie blijft je data op schijf staan voor een herinstallatie), of
@@ -97,7 +97,7 @@ buckets. Selecteer er een om de inspector te openen:
   oudere releaselijn zetten. Meilisearch-indexen gaan niet mee; bouw ze opnieuw op met
   Laravel Scout.
 
-  <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="De dialoog om de MySQL-versie te wijzigen, met een nieuwere versie vooraf geselecteerd" />
+  <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="De dialoog om de MySQL-versie te wijzigen, met een nieuwere versie vooraf geselecteerd" />
 
 - **Databases** (SQL-engines): **Nieuwe database**, **Importeren**, een filter en **Testkopieën
   verbergen**, dat de kopieën voor parallel testen van Laravel (`app_test_1`, …)
@@ -113,16 +113,16 @@ buckets. Selecteer er een om de inspector te openen:
   naamloze snapshots bewaard blijven. Imports en snapshots tonen hun voortgang met een knop
   **Annuleren**, en de andere databaseacties wachten tot ze klaar zijn.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden en Database verwijderen" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden en Database verwijderen" />
 
-  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="Het dialoogvenster Snapshots van crm: een naamveld met Snapshot maken, een lijst met benoemde en naamloze snapshots met datum, grootte en knoppen om te herstellen en te verwijderen, en het aantal naamloze snapshots dat bewaard blijft" />
+  <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="Het dialoogvenster Snapshots van crm: een naamveld met Snapshot maken, een lijst met benoemde en naamloze snapshots met datum, grootte en knoppen om te herstellen en te verwijderen, en het aantal naamloze snapshots dat bewaard blijft" />
 
 - **Laravel-app verbinden**: het kant-en-klare `.env`-blok voor de engine, met een
   databasekiezer die `DB_DATABASE` invult voor SQL-engines, en **Kopiëren voor
   .env**. MongoDB toont een vast blok (zie [MongoDB](#mongodb)). Een Reverb-instantie toont de server- en browserhelft (Echo)
   naast elkaar.
 
-  <ThemedImage light="/images/services-reverb-light.png" dark="/images/services-reverb-dark.png" alt="Een Reverb-instantie per site in de inspector van Services, met de .env-blokken voor server en browser naast elkaar" />
+  <ThemedImage light="/images/services-reverb-light.webp" dark="/images/services-reverb-dark.webp" alt="Een Reverb-instantie per site in de inspector van Services, met de .env-blokken voor server en browser naast elkaar" />
 
 - **Config-overrides**: je eigen configuratiedirectieven voor de engine (alleen voor engines
   met een configbestand; zie [hieronder](#service-configuration-overrides)). Ze worden toegepast bij de volgende
@@ -133,7 +133,7 @@ buckets. Selecteer er een om de inspector te openen:
 In een smal venster wordt de lijst een tabel (versie, poort, status, details)
 en schuift de inspector als lade in wanneer je op een rij klikt.
 
-<ThemedImage light="/images/services-compact-light.png" dark="/images/services-compact-dark.png" alt="De pagina Services in een smal venster, met services als tabel met versie, poort, status en details" />
+<ThemedImage light="/images/services-compact-light.webp" dark="/images/services-compact-dark.webp" alt="De pagina Services in een smal venster, met services als tabel met versie, poort, status en details" />
 
 ## Vanaf de opdrachtregel {#from-the-command-line}
 
@@ -146,7 +146,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -373,7 +373,8 @@ overal waar `{data}/bin` eerst komt.
 
 Geïnstalleerde services worden vastgelegd in je [configbestand](../reference/configuration)
 in tabellen `[services.<id>]` per service, elk met de vastgezette `version`,
-de `port` en een vlag `enabled` (een registratie van de laatste start/stop-intentie):
+de `port` en een vlag `enabled` (of de daemon hem bij het opstarten start; zie
+`yerd service set-autostart`):
 
 ```toml
 [services.redis]
@@ -390,10 +391,15 @@ hieronder.
 
 ### Automatisch starten bij het opstarten {#auto-start-on-boot}
 
-De daemon start **elke geïnstalleerde engine** automatisch wanneer hij zelf start (op de
-achtergrond, zodat een trage koude start van een database de proxy of DNS nooit vertraagt). De
-vlag `enabled` bepaalt dit **niet**: een service die je `stop`t, komt terug bij de volgende
-start van de daemon. Wil je een engine definitief uit hebben, `uninstall` hem dan.
+De daemon start **elke service waarvan automatisch starten (`enabled`) aan staat** automatisch wanneer hij zelf start (op de
+achtergrond, zodat een trage koude start van een database de proxy of DNS nooit vertraagt). Automatisch
+starten staat voor een engine standaard aan zodra Yerd instellingen voor hem opslaat
+(bij toevoegen of installeren, de eerste start, of een wijziging van poort of overrides), tenzij je hem hebt toegevoegd met
+`yerd service add --autostart off`. App-servers per site staan standaard uit als je ze toevoegt, maar
+een eerste start (of een andere opgeslagen instelling) bij een zonder opgeslagen item zet het aan.
+`stop` laat de instelling ongewijzigd: een gestopte service komt alleen terug bij de volgende start van
+de daemon als automatisch starten aan staat. Wil je er een uit houden, voer dan
+`yerd service set-autostart <id> off` uit.
 
 ::: tip MySQL en MariaDB delen poort 3306
 Er kan er maar één tegelijk op `3306` luisteren. Als beide geïnstalleerd zijn, wint degene die
@@ -579,7 +585,7 @@ zegt dit wanneer je MongoDB installeert: de CLI toont hem bij `install`,
 en `yerd init` voegt hem toe aan de uitvoer van het toepassen.
 :::
 
-<ThemedImage light="/images/services-add-mongodb-light.png" dark="/images/services-add-mongodb-dark.png" alt="De dialoog Service toevoegen met MongoDB gekozen, versie 8.0.38, poort 27017, Starten met Yerd aan en de SSPL-licentiemelding eronder" />
+<ThemedImage light="/images/services-add-mongodb-light.webp" dark="/images/services-add-mongodb-dark.webp" alt="De dialoog Service toevoegen met MongoDB gekozen, versie 8.0.38, poort 27017, Starten met Yerd aan en de SSPL-licentiemelding eronder" />
 
 ### Versies {#versions}
 
@@ -690,7 +696,7 @@ MONGODB_URI=mongodb://127.0.0.1:27017
 MONGODB_DATABASE=your_database
 ```
 
-<ThemedImage light="/images/services-mongodb-light.png" dark="/images/services-mongodb-dark.png" alt="MongoDB 8.0.38 geselecteerd op de pagina Services, de inspector met het adres 127.0.0.1:27017 en de kaart Verbinden met het .env-blok voor laravel-mongodb" />
+<ThemedImage light="/images/services-mongodb-light.webp" dark="/images/services-mongodb-dark.webp" alt="MongoDB 8.0.38 geselecteerd op de pagina Services, de inspector met het adres 127.0.0.1:27017 en de kaart Verbinden met het .env-blok voor laravel-mongodb" />
 
 ## PostgreSQL: basis- en PostGIS-builds (`full`) {#postgresql-base-and-postgis-full-builds}
 

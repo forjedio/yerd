@@ -1740,6 +1740,13 @@ pub async fn job_cancel(job_id: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::JobCancel { job_id }).await?)
 }
 
+/// Start a Tinker run of `code` in `site`'s application context; replies with
+/// the job to poll via [`job_status`].
+#[tauri::command]
+pub async fn run_tinker(site: String, code: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::RunTinker { site, code }).await?)
+}
+
 // ── host helpers ───────────────────────────────────────────────────────────
 
 fn validated_project_directory(path: String) -> Result<PathBuf, GuiError> {
@@ -2016,60 +2023,58 @@ fn write_mail_attachment_file(
 /// Kept local to avoid a new dependency for this one host helper (mirrors the
 /// encoder in `yerd-mail`'s MIME path).
 fn base64_decode(input: &str) -> Result<Vec<u8>, GuiError> {
-    fn sextet(c: u8) -> Option<u8> {
-        match c {
-            b'A'..=b'Z' => Some(c - b'A'),
-            b'a'..=b'z' => Some(c - b'a' + 26),
-            b'0'..=b'9' => Some(c - b'0' + 52),
-            b'+' => Some(62),
-            b'/' => Some(63),
-            _ => None,
-        }
-    }
-
     let raw = input.as_bytes();
     if raw.len() % 4 != 0 {
-        return Err(GuiError::internal("attachment data is not valid base64"));
+        return Err(invalid_base64());
     }
     let mut out = Vec::with_capacity(raw.len() / 4 * 3);
     let quartets = raw.len() / 4;
     for (i, chunk) in raw.chunks_exact(4).enumerate() {
-        let [c0, c1, c2, c3] = <[u8; 4]>::try_from(chunk)
-            .map_err(|_| GuiError::internal("attachment data is not valid base64"))?;
-        let pad2 = c2 == b'=';
-        let pad3 = c3 == b'=';
-        if pad2 && !pad3 {
-            return Err(GuiError::internal("attachment data is not valid base64"));
-        }
-        let is_last = i + 1 == quartets;
-        if (pad2 || pad3) && !is_last {
-            return Err(GuiError::internal("attachment data is not valid base64"));
-        }
-        let s0 =
-            sextet(c0).ok_or_else(|| GuiError::internal("attachment data is not valid base64"))?;
-        let s1 =
-            sextet(c1).ok_or_else(|| GuiError::internal("attachment data is not valid base64"))?;
-        let s2 = if pad2 {
-            0
-        } else {
-            sextet(c2).ok_or_else(|| GuiError::internal("attachment data is not valid base64"))?
-        };
-        let s3 = if pad3 {
-            0
-        } else {
-            sextet(c3).ok_or_else(|| GuiError::internal("attachment data is not valid base64"))?
-        };
-        let n =
-            (u32::from(s0) << 18) | (u32::from(s1) << 12) | (u32::from(s2) << 6) | u32::from(s3);
-        out.push(((n >> 16) & 0xff) as u8);
-        if !pad2 {
-            out.push(((n >> 8) & 0xff) as u8);
-        }
-        if !pad3 {
-            out.push((n & 0xff) as u8);
-        }
+        decode_quartet(chunk, i + 1 == quartets, &mut out)?;
     }
     Ok(out)
+}
+
+fn invalid_base64() -> GuiError {
+    GuiError::internal("attachment data is not valid base64")
+}
+
+fn base64_sextet(c: u8) -> Result<u8, GuiError> {
+    match c {
+        b'A'..=b'Z' => Ok(c - b'A'),
+        b'a'..=b'z' => Ok(c - b'a' + 26),
+        b'0'..=b'9' => Ok(c - b'0' + 52),
+        b'+' => Ok(62),
+        b'/' => Ok(63),
+        _ => Err(invalid_base64()),
+    }
+}
+
+/// Decode one four-character group into `out`. `=` padding may only end the
+/// `is_last` group, and a padded third character needs a padded fourth.
+fn decode_quartet(chunk: &[u8], is_last: bool, out: &mut Vec<u8>) -> Result<(), GuiError> {
+    let [c0, c1, c2, c3] = <[u8; 4]>::try_from(chunk).map_err(|_| invalid_base64())?;
+    let pad2 = c2 == b'=';
+    let pad3 = c3 == b'=';
+    if pad2 && !pad3 {
+        return Err(invalid_base64());
+    }
+    if (pad2 || pad3) && !is_last {
+        return Err(invalid_base64());
+    }
+    let s0 = base64_sextet(c0)?;
+    let s1 = base64_sextet(c1)?;
+    let s2 = if pad2 { 0 } else { base64_sextet(c2)? };
+    let s3 = if pad3 { 0 } else { base64_sextet(c3)? };
+    let n = (u32::from(s0) << 18) | (u32::from(s1) << 12) | (u32::from(s2) << 6) | u32::from(s3);
+    out.push(((n >> 16) & 0xff) as u8);
+    if !pad2 {
+        out.push(((n >> 8) & 0xff) as u8);
+    }
+    if !pad3 {
+        out.push((n & 0xff) as u8);
+    }
+    Ok(())
 }
 
 fn safe_attachment_filename(name: &str) -> String {

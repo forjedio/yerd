@@ -63,7 +63,7 @@ La prise en charge des services suit le même modèle que les
 L'[application de bureau](./desktop-app) présente chaque moteur sur sa page
 **Services**, dans la barre latérale.
 
-<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="La page Services de l'application de bureau Yerd" />
+<ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="La page Services de l'application de bureau Yerd" />
 
 **Ajouter un service** ouvre une boîte de dialogue en une seule étape :
 choisissez une tuile (les moteurs installés indiquent *Ajouté*), puis la version
@@ -72,7 +72,7 @@ pré-rempli) et s'il démarre avec Yerd. Le démon démarre automatiquement chaq
 moteur réglé pour démarrer avec Yerd, de sorte que ce que vous installez reste
 actif d'un redémarrage à l'autre.
 
-<ThemedImage light="/images/services-add-light.png" dark="/images/services-add-dark.png" alt="La boîte de dialogue Ajouter un service avec MariaDB choisi, sa version, le prochain port libre et Démarrer avec Yerd" />
+<ThemedImage light="/images/services-add-light.webp" dark="/images/services-add-dark.webp" alt="La boîte de dialogue Ajouter un service avec MariaDB choisi, sa version, le prochain port libre et Démarrer avec Yerd" />
 
 La liste regroupe les services sous **Bases de données**, **Cache et
 recherche**, **Stockage** et **Par site** ; chaque ligne affiche sa version, son
@@ -84,7 +84,7 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   lignes, actualisées toutes les deux secondes, avec Copier). **Démarrer**,
   **Redémarrer** et **Arrêter** apparaissent quand ils s'appliquent.
 
-  <ThemedImage light="/images/services-logs-light.png" dark="/images/services-logs-dark.png" alt="La boîte de dialogue des journaux de MySQL, un suivi en direct du journal du service avec une ligne d'erreur en rouge" />
+  <ThemedImage light="/images/services-logs-light.webp" dark="/images/services-logs-dark.webp" alt="La boîte de dialogue des journaux de MySQL, un suivi en direct du journal du service avec une ligne d'erreur en rouge" />
 
 - Le menu `···` contient **Désinstaller** pour un moteur, avec une option
   *Supprimer aussi les données stockées* (sans elle, vos données restent sur le
@@ -110,7 +110,7 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   Les index Meilisearch ne sont pas conservés ; reconstruisez-les avec Laravel
   Scout.
 
-  <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="La boîte de dialogue Changer la version de MySQL, qui présélectionne une version plus récente" />
+  <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="La boîte de dialogue Changer la version de MySQL, qui présélectionne une version plus récente" />
 
 - **Bases de données** (moteurs SQL) : **Ajouter**, **Importer**, un filtre, et
   **Masquer les copies de test**, qui regroupe les copies de test parallèle de
@@ -129,9 +129,9 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   affichent leur progression avec un bouton **Annuler**, et les autres actions
   sur les bases attendent qu'ils se terminent.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Instantanés…, Utiliser pour la connexion et Supprimer la base de données" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Instantanés…, Utiliser pour la connexion et Supprimer la base de données" />
 
-  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="La boîte de dialogue Instantanés de crm : un champ de nom avec Prendre un instantané, une liste d'instantanés nommés et sans nom avec leur date, leur taille et des boutons pour restaurer et supprimer, et le nombre d'instantanés sans nom à conserver" />
+  <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="La boîte de dialogue Instantanés de crm : un champ de nom avec Prendre un instantané, une liste d'instantanés nommés et sans nom avec leur date, leur taille et des boutons pour restaurer et supprimer, et le nombre d'instantanés sans nom à conserver" />
 
 - **Connecter une app Laravel** : le bloc `.env` prêt à l'emploi pour le moteur,
   avec un sélecteur de base de données qui renseigne `DB_DATABASE` pour les
@@ -139,7 +139,7 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   [MongoDB](#mongodb)). Une instance Reverb affiche côte à côte sa partie
   serveur et sa partie navigateur (Echo).
 
-  <ThemedImage light="/images/services-reverb-light.png" dark="/images/services-reverb-dark.png" alt="Une instance Reverb par site dans l'inspecteur Services, avec ses blocs .env serveur et navigateur côte à côte" />
+  <ThemedImage light="/images/services-reverb-light.webp" dark="/images/services-reverb-dark.webp" alt="Une instance Reverb par site dans l'inspecteur Services, avec ses blocs .env serveur et navigateur côte à côte" />
 
 - **Surcharges de configuration** : vos propres directives de configuration du
   moteur (moteurs à fichier de configuration uniquement ; voir
@@ -151,7 +151,7 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
 Dans une fenêtre étroite, la liste devient un tableau (version, port, état,
 détails) et l'inspecteur s'ouvre en tiroir quand vous cliquez sur une ligne.
 
-<ThemedImage light="/images/services-compact-light.png" dark="/images/services-compact-dark.png" alt="La page Services dans une fenêtre étroite, listant les services sous forme de tableau avec version, port, état et détails" />
+<ThemedImage light="/images/services-compact-light.webp" dark="/images/services-compact-dark.webp" alt="La page Services dans une fenêtre étroite, listant les services sous forme de tableau avec version, port, état et détails" />
 
 ## Depuis la ligne de commande {#from-the-command-line}
 
@@ -164,7 +164,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -414,8 +414,8 @@ Homebrew) partout où `{data}/bin` vient en premier.
 Les services installés sont enregistrés dans votre
 [fichier de configuration](../reference/configuration) sous des tables
 `[services.<id>]` par service, chacune portant la `version` épinglée, le `port`
-et un indicateur `enabled` (une trace de la dernière intention de
-démarrage/arrêt) :
+et un indicateur `enabled` (si le démon le démarre au lancement ; voir
+`yerd service set-autostart`) :
 
 ```toml
 [services.redis]
@@ -433,12 +433,18 @@ ci-dessous.
 
 ### Démarrage automatique {#auto-start-on-boot}
 
-Le démon démarre automatiquement **chaque moteur installé** à son lancement (en
-arrière-plan, pour qu'un démarrage à froid lent d'une base de données ne
-retarde jamais le proxy ni le DNS). L'indicateur `enabled` ne conditionne
-**pas** ce comportement - un service que vous arrêtez avec `stop` revient au
-prochain démarrage du démon. Pour qu'un moteur reste arrêté définitivement,
-désinstallez-le avec `uninstall`.
+Le démon démarre automatiquement **chaque service dont le démarrage automatique
+(`enabled`) est activé** à son lancement (en arrière-plan, pour qu'un démarrage
+à froid lent d'une base de données ne retarde jamais le proxy ni le DNS). Le
+démarrage automatique d'un moteur est activé par défaut dès que Yerd enregistre
+des réglages pour lui (ajout ou installation, premier démarrage, ou changement
+de port ou de surcharges), sauf si vous l'avez ajouté avec
+`yerd service add --autostart off`. Les serveurs d'application par site sont
+désactivés par défaut à l'ajout, mais un premier démarrage (ou tout autre
+réglage enregistré) sur l'un d'eux sans entrée enregistrée l'active. `stop` ne
+modifie pas ce réglage : un service arrêté ne revient au prochain démarrage du
+démon que si son démarrage automatique est activé. Pour en garder un arrêté,
+lancez `yerd service set-autostart <id> off`.
 
 ::: tip MySQL et MariaDB partagent le port 3306
 Un seul peut écouter sur `3306` à la fois. Si les deux sont installés, le
@@ -639,7 +645,7 @@ vous installez MongoDB : la CLI l'affiche pour `install`, `change-version` et
 service**, et `yerd init` l'ajoute à la sortie de l'application.
 :::
 
-<ThemedImage light="/images/services-add-mongodb-light.png" dark="/images/services-add-mongodb-dark.png" alt="La boîte de dialogue Ajouter un service avec MongoDB choisi, la version 8.0.38, le port 27017, Démarrer avec Yerd activé et l'avis de licence SSPL en dessous" />
+<ThemedImage light="/images/services-add-mongodb-light.webp" dark="/images/services-add-mongodb-dark.webp" alt="La boîte de dialogue Ajouter un service avec MongoDB choisi, la version 8.0.38, le port 27017, Démarrer avec Yerd activé et l'avis de licence SSPL en dessous" />
 
 ### Versions {#versions}
 
@@ -759,7 +765,7 @@ MONGODB_URI=mongodb://127.0.0.1:27017
 MONGODB_DATABASE=your_database
 ```
 
-<ThemedImage light="/images/services-mongodb-light.png" dark="/images/services-mongodb-dark.png" alt="MongoDB 8.0.38 sélectionné sur la page Services, son inspecteur affichant l'adresse 127.0.0.1:27017 et la carte Connecter avec le bloc .env de laravel-mongodb" />
+<ThemedImage light="/images/services-mongodb-light.webp" dark="/images/services-mongodb-dark.webp" alt="MongoDB 8.0.38 sélectionné sur la page Services, son inspecteur affichant l'adresse 127.0.0.1:27017 et la carte Connecter avec le bloc .env de laravel-mongodb" />
 
 ## PostgreSQL : builds de base et PostGIS (`full`) {#postgresql-base-and-postgis-full-builds}
 

@@ -60,7 +60,7 @@ privilégiés) lance le même assistant `yerd elevate` derrière une invite du
 système, et une fois une ligne configurée, un bouton **Révoquer** l'annule.
 :::
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="Les Autorisations système de la page Diagnostic : l'AC locale et le résolveur .test pas encore accordés, avec Corriger et Tout corriger" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="Les Autorisations système de la page Diagnostic : l'AC locale et le résolveur .test pas encore accordés, avec Corriger et Tout corriger" />
 
 Annulez n'importe quelle partie avec `unelevate`, avec les mêmes cibles :
 
@@ -149,7 +149,7 @@ C'est ici que les plateformes divergent le plus.
 
   ::: warning Ce qui empêche le relais macOS de fonctionner
   - Lancez `sudo yerd elevate ports` avec `sudo` depuis votre propre compte, et non depuis une session root : le relais s'exécute sous l'utilisateur qui a invoqué `sudo`.
-  - Si vous désactivez « Yerd » dans Réglages Système ▸ Général ▸ Ouverture ▸ Autoriser en arrière-plan, les tâches risquent de ne pas se charger.
+  - Les tâches du redirecteur apparaissent sous « Yerd » dans Réglages Système ▸ Général ▸ Ouverture ▸ Autoriser en arrière-plan. Si vous le désactivez, les tâches risquent de ne pas se charger. (Les redirecteurs installés par Yerd 2.1.0 ou antérieur peuvent apparaître sous le nom d'un développeur jusqu'à ce que vous relanciez `sudo yerd elevate ports`.)
   - Si vous déplacez ou supprimez `Yerd.app`, les tâches pointent vers un relais absent : les requêtes vers 80/443 restent bloquées au lieu d'échouer, et `yerd doctor` signale que la redirection est installée mais n'atteint pas Yerd. Relancez `sudo yerd elevate ports` depuis le nouvel emplacement de l'application.
   :::
 

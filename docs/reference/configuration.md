@@ -48,7 +48,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `parked`    | table                | Parked directory paths.                                           | empty          |
 | `linked`    | array of tables      | Explicitly linked sites.                                          | empty          |
 | `overrides` | array of tables      | Per-site overrides for **parked** sites.                          | empty          |
-| `services`  | table                | Per-service `[services.<id>]` tables; every installed engine auto-starts on boot. | empty          |
+| `services`  | table                | Per-service `[services.<id>]` tables; only services whose `enabled` is on start on boot. | empty          |
 | `mail`      | table                | Built-in mail-capture SMTP server.                                | on / `2525`    |
 | `dumps`     | table                | Extension telemetry settings: the global capture switch, port and captured signals. | on / `2304`    |
 | `tunnel`    | table                | Site sharing: Cloudflare named tunnels, share passwords, tunnel providers. | empty          |
@@ -381,13 +381,13 @@ validation (`UnknownService`). See [Services & Databases](../guide/services).
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | string         | Installed version this engine is pinned to.        | unset   |
 | `port`      | integer (u16)  | Loopback port the engine listens on.               | unset   |
-| `enabled`   | boolean        | Record of the last start/stop intent (status only). | `true`  |
+| `enabled`   | boolean        | Whether the daemon starts the service on boot (`yerd service set-autostart`). | `true` (`false` for per-site `[services."reverb:<site>"]`) |
 | `overrides` | table          | Free-form engine config directives (see below).    | empty   |
 
 `version` and `port` are omitted from the wire when unset; `enabled` always carries a value.
 
 ::: tip
-`enabled` no longer gates boot auto-start - the daemon auto-starts **every installed** engine regardless of this flag. A `stop` lasts only the current session; `uninstall` to keep an engine off. See [Services & Databases](../guide/services#auto-start-on-boot).
+`enabled` decides whether the daemon auto-starts the service on boot. `stop` leaves it unchanged; `yerd service set-autostart <id> off` keeps an engine off at boot but does not stop it if it is running. See [Services & Databases](../guide/services#auto-start-on-boot).
 :::
 
 ```toml

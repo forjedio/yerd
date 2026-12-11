@@ -163,20 +163,29 @@ fn application_bundles_in(
             .and_then(|value| value.to_str())
             .unwrap_or_default();
         if let Some(stem) = name.strip_suffix(".app") {
-            for spec in IDE_SPECS {
-                if !wanted.contains(&spec.id) || found.iter().any(|(id, _)| *id == spec.id) {
-                    continue;
-                }
-                if mac_app_name_matches(spec.id, stem) {
-                    found.push((spec.id, path.clone()));
-                    break;
-                }
-            }
+            match_application_bundle(&path, stem, wanted, found);
         } else if depth > 0 {
             application_bundles_in(&path, depth - 1, wanted, found);
         }
         if found.len() == wanted.len() {
             return;
+        }
+    }
+}
+
+fn match_application_bundle(
+    path: &Path,
+    stem: &str,
+    wanted: &[&'static str],
+    found: &mut Vec<(&'static str, PathBuf)>,
+) {
+    for spec in IDE_SPECS {
+        if !wanted.contains(&spec.id) || found.iter().any(|(id, _)| *id == spec.id) {
+            continue;
+        }
+        if mac_app_name_matches(spec.id, stem) {
+            found.push((spec.id, path.to_path_buf()));
+            break;
         }
     }
 }

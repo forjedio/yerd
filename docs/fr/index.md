@@ -28,8 +28,8 @@ hero:
       link: https://github.com/forjedio/yerd
   platforms: macOS (Apple Silicon) · Debian · Ubuntu · Arch · Fedora
   shot:
-    light: /images/sites-light.png
-    dark: /images/sites-dark.png
+    light: /images/sites-light.webp
+    dark: /images/sites-dark.webp
     alt: La page Sites de l'application de bureau Yerd, avec les détails d'un site ouverts à côté de la liste
 
 stats:
@@ -109,15 +109,15 @@ app:
   heading: UNE SEULE FENÊTRE SUR TOUTE LA CHAÎNE D'OUTILS.
   sub: Sites, versions de PHP, services, e-mails et télémétrie Laravel - l'application de bureau est une fine fenêtre sur le même démon que pilote la CLI.
   primary:
-    light: /images/overview-light.png
-    dark: /images/overview-dark.png
+    light: /images/overview-light.webp
+    dark: /images/overview-dark.webp
     alt: Le tableau de bord Aperçu de l'application de bureau Yerd
   secondary:
-    - light: /images/mail-light.png
-      dark: /images/mail-dark.png
+    - light: /images/mail-light.webp
+      dark: /images/mail-dark.webp
       alt: La page E-mails de l'application de bureau Yerd, avec un e-mail capturé ouvert
-    - light: /images/services-light.png
-      dark: /images/services-dark.png
+    - light: /images/services-light.webp
+      dark: /images/services-dark.webp
       alt: La page Services de l'application de bureau Yerd
   captions:
     - APERÇU · tous les projets et services d'un coup d'œil

@@ -19,7 +19,8 @@ use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
 use super::{
-    extract_root_dir, stage_and_swap, tool_dir, valid_tag, verify_sha256, Tool, ToolError,
+    extract_root_dir, open_archive, stage_and_swap, tool_dir, valid_tag, verify_sha256,
+    TempDownload, Tool, ToolError,
 };
 
 const LATEST_API: &str = "https://api.github.com/repos/pnpm/pnpm/releases/latest";
@@ -104,11 +105,15 @@ pub async fn install(dirs: &PlatformDirs, dl: &dyn Downloader) -> Result<(), Too
     })?;
 
     let url = format!("{RELEASE_BASE}/{tag}/{asset}");
-    let bytes = dl
-        .download(&url)
-        .await
-        .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    verify_and_place(dirs, plat, &tag, &asset, &bytes, &want_sha)?;
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &url,
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
+    super::go::off_executor(|| verify_and_place(dirs, plat, &tag, &asset, &archive, &want_sha))?;
     tracing::info!(version = %tag, "installed pnpm");
     Ok(())
 }
@@ -123,15 +128,15 @@ fn verify_and_place(
     plat: &str,
     tag: &str,
     asset: &str,
-    bytes: &[u8],
+    archive: &TempDownload,
     want_sha: &str,
 ) -> Result<(), ToolError> {
-    verify_sha256(bytes, want_sha, asset)?;
+    verify_sha256(archive, want_sha, asset)?;
     stage_and_swap(dirs, Tool::Pnpm, tag, |staging| {
         let root = staging.join(format!("pnpm-{plat}"));
         std::fs::create_dir_all(&root)
             .map_err(|e| ToolError::Io(format!("{}: {e}", root.display())))?;
-        super::unpack_tar_gz(bytes, &root, asset)?;
+        super::unpack_tar_gz(open_archive(archive)?, &root, asset)?;
         link_pnpx(&root, asset)
     })
 }
@@ -328,7 +333,7 @@ mod tests {
     #[test]
     fn unpack_tar_gz_resolves_hard_links_inside_dest() {
         let tmp = tempfile::tempdir().unwrap();
-        unpack_tar_gz(&pnpm_tarball(), tmp.path(), "pnpm.tar.gz").unwrap();
+        unpack_tar_gz(pnpm_tarball().as_slice(), tmp.path(), "pnpm.tar.gz").unwrap();
         assert_eq!(
             std::fs::read(tmp.path().join("dist").join("b")).unwrap(),
             b"license"
@@ -349,7 +354,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dest = tmp.path().join("dest");
         std::fs::create_dir(&dest).unwrap();
-        let err = unpack_tar_gz(&traversal_tarball(), &dest, "evil.tar.gz").unwrap_err();
+        let err = unpack_tar_gz(traversal_tarball().as_slice(), &dest, "evil.tar.gz").unwrap_err();
         assert!(matches!(err, ToolError::Unpack(_)), "{err:?}");
         assert!(!tmp.path().join("evil").exists());
     }
@@ -393,7 +398,12 @@ mod tests {
         link.set_cksum();
         b.append(&link, std::io::empty()).unwrap();
 
-        let err = unpack_tar_gz(&gzip(&b.into_inner().unwrap()), &dest, "evil.tar.gz").unwrap_err();
+        let err = unpack_tar_gz(
+            gzip(&b.into_inner().unwrap()).as_slice(),
+            &dest,
+            "evil.tar.gz",
+        )
+        .unwrap_err();
 
         assert!(matches!(err, ToolError::Unpack(_)), "{err:?}");
         assert!(dest.join("pnpx").symlink_metadata().is_err());

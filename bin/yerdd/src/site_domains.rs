@@ -56,30 +56,47 @@ pub(crate) fn build(cfg: &Config, sites: Vec<Site>) -> SiteRouter {
     let claims = build_claims(&claimants(&plans, &proxy_plans));
 
     let mut router = SiteRouter::new(RouterConfig::with_tld(cfg.tld.clone()));
+    insert_sites(&mut router, &plans, &claims);
+    insert_proxies(&mut router, cfg, &proxy_plans, plans.len(), &claims);
+    for plan in &plans {
+        attach_site_rules(&mut router, cfg, &plan.site);
+    }
+    router
+}
+
+/// The domains in `effective` that claimant `idx` won.
+fn won_domains(effective: &[Domain], claims: &HashMap<String, usize>, idx: usize) -> Vec<Domain> {
+    effective
+        .iter()
+        .filter(|d| claims.get(d.as_str()).is_some_and(|owner| *owner == idx))
+        .cloned()
+        .collect()
+}
+
+fn insert_sites(router: &mut SiteRouter, plans: &[SitePlan], claims: &HashMap<String, usize>) {
     for (idx, plan) in plans.iter().enumerate() {
-        let won: Vec<Domain> = plan
-            .effective
-            .iter()
-            .filter(|d| claims.get(d.as_str()).is_some_and(|owner| *owner == idx))
-            .cloned()
-            .collect();
+        let won = won_domains(&plan.effective, claims, idx);
         let primary = choose_primary(plan.site.name(), &won, Some(&plan.primary));
         if let Err(e) = router.insert_with_domains(plan.site.clone(), won, primary) {
             tracing::error!(site = plan.site.name(), error = %e, "dropping site: router insert failed");
         }
     }
+}
 
+/// Insert every non-name-shadowed proxy; claimant indices continue after the
+/// `first_idx` sites.
+fn insert_proxies(
+    router: &mut SiteRouter,
+    cfg: &Config,
+    proxy_plans: &[ProxyPlan],
+    first_idx: usize,
+    claims: &HashMap<String, usize>,
+) {
     for (offset, plan) in proxy_plans.iter().enumerate() {
         if plan.shadowed {
             continue;
         }
-        let idx = plans.len() + offset;
-        let won: Vec<Domain> = plan
-            .effective
-            .iter()
-            .filter(|d| claims.get(d.as_str()).is_some_and(|owner| *owner == idx))
-            .cloned()
-            .collect();
+        let won = won_domains(&plan.effective, claims, first_idx + offset);
         let primary = choose_primary(plan.proxy.name(), &won, Some(&plan.primary));
         if let Err(e) = router.insert_proxy_with_domains(plan.proxy.clone(), won, primary) {
             tracing::error!(proxy = plan.proxy.name(), error = %e, "dropping proxy: router insert failed");
@@ -87,40 +104,37 @@ pub(crate) fn build(cfg: &Config, sites: Vec<Site>) -> SiteRouter {
             router.set_response_headers(plan.proxy.name(), headers.clone());
         }
     }
+}
 
-    for plan in &plans {
-        let rules = match plan.site.kind() {
-            yerd_core::SiteKind::Linked => cfg.proxy_rules.linked.get(plan.site.name()),
-            yerd_core::SiteKind::Parked => cfg
-                .proxy_rules
-                .parked
-                .get(&plan.site.document_root().to_string_lossy().into_owned()),
-        };
-        if let Some(rules) = rules {
-            router.set_proxy_rules(plan.site.name(), rules.clone());
-        }
-        let route_rules = match plan.site.kind() {
-            yerd_core::SiteKind::Linked => cfg.route_rules.linked.get(plan.site.name()),
-            yerd_core::SiteKind::Parked => cfg
-                .route_rules
-                .parked
-                .get(&plan.site.document_root().to_string_lossy().into_owned()),
-        };
-        if let Some(route_rules) = route_rules {
-            router.set_route_rules(plan.site.name(), route_rules.clone());
-        }
-        let response_headers = match plan.site.kind() {
-            yerd_core::SiteKind::Linked => cfg.response_headers.linked.get(plan.site.name()),
-            yerd_core::SiteKind::Parked => cfg
-                .response_headers
-                .parked
-                .get(&plan.site.document_root().to_string_lossy().into_owned()),
-        };
-        if let Some(response_headers) = response_headers {
-            router.set_response_headers(plan.site.name(), response_headers.clone());
+/// `site`'s entry in a linked (keyed by name) / parked (keyed by
+/// document-root) config table.
+fn site_entry<'a, V>(
+    linked: &'a BTreeMap<String, V>,
+    parked: &'a BTreeMap<String, V>,
+    site: &Site,
+) -> Option<&'a V> {
+    match site.kind() {
+        yerd_core::SiteKind::Linked => linked.get(site.name()),
+        yerd_core::SiteKind::Parked => {
+            parked.get(&site.document_root().to_string_lossy().into_owned())
         }
     }
-    router
+}
+
+fn attach_site_rules(router: &mut SiteRouter, cfg: &Config, site: &Site) {
+    if let Some(rules) = site_entry(&cfg.proxy_rules.linked, &cfg.proxy_rules.parked, site) {
+        router.set_proxy_rules(site.name(), rules.clone());
+    }
+    if let Some(route_rules) = site_entry(&cfg.route_rules.linked, &cfg.route_rules.parked, site) {
+        router.set_route_rules(site.name(), route_rules.clone());
+    }
+    if let Some(response_headers) = site_entry(
+        &cfg.response_headers.linked,
+        &cfg.response_headers.parked,
+        site,
+    ) {
+        router.set_response_headers(site.name(), response_headers.clone());
+    }
 }
 
 /// A domain wanted by more than one claimant. `build` resolves this

@@ -19,6 +19,9 @@ vi.mock("@/ipc/client", () => ({
   openInBrowser: vi.fn(),
   mintWordPressLoginToken: vi.fn(),
   phpLogs: phpLogsMock,
+  runTinker: vi.fn(),
+  pollJobToEnd: vi.fn(),
+  jobCancel: vi.fn(),
 }));
 
 vi.mock("@/composables/useToast", () => ({
@@ -170,6 +173,21 @@ describe("SiteActionsMenu with real reka components", () => {
     mountMenu({ ...SITE, framework: "laravel_rust" } as SiteEntry);
     await openMenu();
     expect(document.querySelector('[data-testid="php-log-item"]')).toBeNull();
+  });
+
+  it("offers Tinker only for a Laravel site", async () => {
+    mountMenu();
+    await openMenu();
+    expect(document.querySelector('[data-testid="tinker-item"]')).toBeNull();
+  });
+
+  it("opens the Tinker dialog for a Laravel site", async () => {
+    mountMenu({ ...SITE, is_laravel: true });
+    await openMenu();
+    el('[data-testid="tinker-item"]').click();
+    await settle(50);
+    expect(document.querySelector('[data-testid="tinker-code"]')).not.toBeNull();
+    expect(document.body.textContent).toContain("Tinker · blog");
   });
 
   it("restores focus to the trigger when the menu closes normally", async () => {

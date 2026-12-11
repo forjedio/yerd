@@ -47,6 +47,9 @@ sans retour possible. Pour `versitygw`, `--purge` supprime aussi les clés d'acc
 générées : une réinstallation en obtient donc de nouvelles. Une purge est refusée, sans rien modifier,
 tant qu'une autre version installée du service utilise encore le même répertoire
 de données ; désinstallez d'abord cette version, ou désinstallez sans `--purge`.
+Désinstaller la dernière version installée d'un moteur supprime aussi ses réglages
+(port, démarrage automatique, surcharges de configuration), et avec `--purge` ses journaux
+et fichiers de configuration également.
 :::
 
 ::: info MongoDB provient de MongoDB, sous SSPL
@@ -79,7 +82,7 @@ pour les listes d'extensions, le comportement du répertoire de données partag�
 | Commande | Description |
 | --- | --- |
 | `yerd service start <SVC>` | Démarrer le service maintenant. |
-| `yerd service stop <SVC>` | Arrêter le service pour la session en cours. Les moteurs installés redémarrent automatiquement au prochain démarrage du démon ; utilisez `uninstall` pour en garder un arrêté. |
+| `yerd service stop <SVC>` | Arrêter le service maintenant. Le démarrage automatique n'est pas modifié, donc un moteur configuré pour démarrer avec Yerd revient au prochain démarrage du démon ; `yerd service set-autostart <SVC> off` le garde arrêté. |
 | `yerd service restart <SVC>` | Redémarrer le service en cours d'exécution. |
 
 ```sh

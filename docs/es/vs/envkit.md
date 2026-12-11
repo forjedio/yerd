@@ -32,7 +32,7 @@ verdict:
     points:
       - Usas Windows. EnvKit funciona ahí y Yerd todavía no.
       - Necesitas Typesense, Memcached, Apache o FrankenPHP, o phpMyAdmin y pgAdmin en un clic.
-      - Quieres un panel de Git y un REPL de Tinker dentro de la app.
+      - Quieres un panel de Git dentro de la app.
       - Vienes de Laragon, XAMPP o WampServer y quieres un importador.
 
 table:
@@ -95,8 +95,10 @@ table:
           cells: [yes, yes]
         - feature: Xdebug
           cells: [yes, yes]
-        - feature: Panel de Git y Tinker en la app
+        - feature: Panel de Git en la app
           cells: [no, yes]
+        - feature: Tinker en la app
+          cells: [yes, yes]
     - name: Compartir e IA
       rows:
         - feature: Enlaces públicos para compartir

@@ -14,7 +14,7 @@ betreibt.
 
 ## In der Desktop-App {#in-the-desktop-app}
 
-<ThemedImage light="/images/mail-light.png" dark="/images/mail-dark.png" alt="Die Seite E-Mails: der Posteingang neben einer HTML-Bestellbestätigung im Tab Vorschau, mit ihrem PDF-Anhang und einem blockierten externen Bild" />
+<ThemedImage light="/images/mail-light.webp" dark="/images/mail-dark.webp" alt="Die Seite E-Mails: der Posteingang neben einer HTML-Bestellbestätigung im Tab Vorschau, mit ihrem PDF-Anhang und einem blockierten externen Bild" />
 
 Die [Desktop-App](./desktop-app) zeigt die E-Mail-Erfassung auf einer eigenen
 Seite **E-Mails** in der Seitenleiste. Dort steuerst
@@ -41,13 +41,13 @@ du die Erfassung am komfortabelsten und liest, was abgefangen wurde.
   Posteingang und Reader, damit du abgefangene E-Mails neben Editor und Browser
   behalten kannst.
 
-<ThemedImage light="/images/mail-setup-light.png" dark="/images/mail-setup-dark.png" alt="Der Dialog zur E-Mail-Einrichtung: der Erfassungsschalter, die SMTP-Adresse mit Port ändern und die Laravel-.env-Schlüssel, ausgefüllt aus Absendername und -adresse" />
+<ThemedImage light="/images/mail-setup-light.webp" dark="/images/mail-setup-dark.webp" alt="Der Dialog zur E-Mail-Einrichtung: der Erfassungsschalter, die SMTP-Adresse mit Port ändern und die Laravel-.env-Schlüssel, ausgefüllt aus Absendername und -adresse" />
 
 In einem schmalen Fenster wird der Posteingang zu einer Tabelle mit sendender
 App, Empfänger und Uhrzeit, und eine Nachricht öffnet sich in einer Seitenleiste
 darüber:
 
-<ThemedImage light="/images/mail-compact-light.png" dark="/images/mail-compact-dark.png" alt="Die Seite E-Mails in einem schmalen Fenster, die abgefangene E-Mails als Tabelle auflistet" />
+<ThemedImage light="/images/mail-compact-light.webp" dark="/images/mail-compact-dark.webp" alt="Die Seite E-Mails in einem schmalen Fenster, die abgefangene E-Mails als Tabelle auflistet" />
 
 Abgefangene E-Mails werden als **gelesen oder ungelesen** geführt. Neue
 Nachrichten zählen zu einem Ungelesen-Badge, das an drei Stellen erscheint: als
@@ -168,7 +168,7 @@ leeren, **Dateianhänge** öffnen und **http(s)-, mailto- und tel-Links** in
 HTML- und Klartextinhalten folgen (sie öffnen sich im Browser bzw. Handler
 deines Betriebssystems).
 
-<ThemedImage light="/images/mails-light.png" dark="/images/mails-dark.png" alt="Das eigenständige Fenster E-Mails mit einer geöffneten Passwort-Reset-E-Mail" />
+<ThemedImage light="/images/mails-light.webp" dark="/images/mails-dark.webp" alt="Das eigenständige Fenster E-Mails mit einer geöffneten Passwort-Reset-E-Mail" />
 
 Der HTML-Inhalt wird mit **DOMPurify** bereinigt und im Reader in einem
 **Shadow DOM** gerendert (damit Link-Klicks unter macOS WKWebView zuverlässig
@@ -189,7 +189,7 @@ dein eigener Rechner aus. Eine Leiste neben den Tabs sagt, was blockiert wurde
 es willst, und mit **Ausblenden** blockierst du es wieder. Der Tab **Header**
 listet diese URLs unter **Externe Inhalte** auf.
 
-<ThemedImage light="/images/mail-headers-light.png" dark="/images/mail-headers-dark.png" alt="Der Tab Header einer abgefangenen E-Mail mit allen Headern und dem blockierten Tracking-Bild unter Externe Inhalte" />
+<ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="Der Tab Header einer abgefangenen E-Mail mit allen Headern und dem blockierten Tracking-Bild unter Externe Inhalte" />
 
 Nicht eingebettete Anhänge erscheinen in einem Band unter dem Nachrichtenkopf
 und öffnen sich mit der Standard-App des Betriebssystems; **Löschen** entfernt

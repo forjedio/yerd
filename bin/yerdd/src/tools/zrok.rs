@@ -21,8 +21,8 @@ use yerd_php::{current_os_arch, Arch, Downloader, Os};
 use yerd_platform::PlatformDirs;
 
 use super::{
-    extract_file_from_tgz, note, stage_and_swap, valid_tag, verify_sha256, write_executable,
-    ProgressTx, Tool, ToolError,
+    extract_file_from_tgz, note, open_archive, stage_and_swap, valid_tag, verify_sha256,
+    ProgressTx, TempDownload, Tool, ToolError,
 };
 
 /// The release list (newest first); one page is ample to reach the latest v2.
@@ -148,11 +148,15 @@ pub async fn install(
         tr!(lang, "daemon-tools-downloading", asset = asset.as_str()),
     );
     let url = format!("{RELEASE_BASE}/{tag}/{asset}");
-    let bytes = dl
-        .download(&url)
-        .await
-        .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
-    verify_and_place(dirs, tag, &asset, &bytes, &want_sha)?;
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &url,
+        &crate::download::no_progress,
+    )
+    .await
+    .map_err(|e| ToolError::Download(format!("{asset}: {e}")))?;
+    super::go::off_executor(|| verify_and_place(dirs, tag, &asset, &archive, &want_sha))?;
     note(
         progress,
         tr!(
@@ -172,13 +176,13 @@ fn verify_and_place(
     dirs: &PlatformDirs,
     tag: &str,
     asset: &str,
-    bytes: &[u8],
+    archive: &TempDownload,
     want_sha: &str,
 ) -> Result<(), ToolError> {
-    verify_sha256(bytes, want_sha, asset)?;
-    let binary = extract_file_from_tgz(bytes, BINARY, asset)?;
+    verify_sha256(archive, want_sha, asset)?;
     stage_and_swap(dirs, Tool::Zrok, tag, |staging| {
-        write_executable(staging, BINARY, &binary)
+        let gz = open_archive(archive)?;
+        extract_file_from_tgz(gz, BINARY, asset, &staging.join(BINARY))
     })
 }
 

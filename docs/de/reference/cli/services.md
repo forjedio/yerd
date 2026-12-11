@@ -51,6 +51,9 @@ werden die gespeicherten Daten der Engine gelöscht, ohne Rückgängig. Bei
 Neuinstallation neue bekommt. Das Löschen wird ohne jede Änderung verweigert,
 solange eine andere installierte Version des Dienstes dasselbe Datenverzeichnis
 nutzt; deinstalliere zuerst diese Version oder deinstalliere ohne `--purge`.
+Deinstallierst du die letzte installierte Version einer Engine, werden auch ihre
+Einstellungen (Port, Autostart, Konfigurationsüberschreibungen) entfernt, mit
+`--purge` zusätzlich ihre Logs und Konfigurationsdateien.
 :::
 
 ::: info MongoDB kommt von MongoDB, unter der SSPL
@@ -85,7 +88,7 @@ Datenverzeichnisses und die GPL-Lage von `full`.
 | Befehl | Beschreibung |
 | --- | --- |
 | `yerd service start <SVC>` | Den Dienst jetzt starten. |
-| `yerd service stop <SVC>` | Den Dienst für die aktuelle Sitzung stoppen. Installierte Engines starten beim nächsten Start des Daemons wieder automatisch; deinstalliere eine mit `uninstall`, damit sie aus bleibt. |
+| `yerd service stop <SVC>` | Den Dienst jetzt stoppen. Der Autostart bleibt unverändert, daher kommt eine Engine, die mit Yerd starten soll, beim nächsten Start des Daemons wieder; mit `yerd service set-autostart <SVC> off` bleibt sie aus. |
 | `yerd service restart <SVC>` | Den laufenden Dienst neu starten. |
 
 ```sh

@@ -91,7 +91,8 @@ ignored by clients, which then see a schema-less tool. The golden test pins it.
 - `tests/tools.rs` - the catalog name list is **pinned**; every entry is
   well-formed, builds its request, and exposes no destructive tool. Each tool's
   annotation class (read-only, additive, or changing existing state) is pinned
-  too.
+  too. `job_status` is pinned to `AgentJobStatus`, so an agent can never read
+  a private job such as a Tinker run.
 - `tests/render.rs` - content shape, error mapping, status trimming, job hints.
 - `tests/no_runtime_deps.rs` - the manifest declares no async runtime. Note this
   checks the *manifest*, not the resolved graph like the other pure crates'
@@ -123,6 +124,20 @@ daemon enforces the rule, because `yerd-mcp` can't see a process's mode. They
 are separate variants rather than a flag so the rule fails closed: a daemon
 older than these requests rejects an unknown request type, where it would
 silently ignore an unknown field and start the process.
+
+**Database snapshots, not backups.** `snapshot_database` maps to
+`CreateDbSnapshot`, which writes only into Yerd's own snapshot folder;
+`BackupDatabase` is excluded because it takes a caller-chosen path an agent
+could aim at any file the user can write. The tool never sends a snapshot name.
+Unnamed snapshots are pruned to the per-database keep-count, while named ones
+are never pruned, and there is no tool to delete them, so agent-named snapshots
+could grow the disk without bound. The cost is that an agent's snapshot counts
+toward the keep-count like any other unnamed one, and can rotate out the oldest
+unnamed snapshot; the user's named snapshots are never touched. Because that
+prune can delete a recovery point, the tool is marked `destructiveHint: true`
+rather than additive. Restoring,
+deleting and the keep-count setting are not exposed: a restore drops and
+recreates the database.
 
 **Annotations.** Every tool carries MCP `annotations` so a client can
 auto-approve reads and prompt for changes. The spec defaults `destructiveHint`

@@ -6,6 +6,8 @@
 //! output.
 
 use std::fmt::Write as _;
+use std::iter::Peekable;
+use std::str::Chars;
 
 use http::header::{HeaderMap, ACCEPT};
 use http::Method;
@@ -233,24 +235,28 @@ fn strip_ansi(line: &str) -> String {
             continue;
         }
         match chars.next() {
-            Some('[') => {
-                for c in chars.by_ref() {
-                    if ('\u{40}'..='\u{7e}').contains(&c) {
-                        break;
-                    }
-                }
-            }
-            Some(']') => {
-                while let Some(c) = chars.next() {
-                    if c == '\u{7}' || (c == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
-                        break;
-                    }
-                }
-            }
+            Some('[') => skip_csi(&mut chars),
+            Some(']') => skip_osc(&mut chars),
             _ => {}
         }
     }
     out
+}
+
+fn skip_csi(chars: &mut Peekable<Chars<'_>>) {
+    for c in chars.by_ref() {
+        if ('\u{40}'..='\u{7e}').contains(&c) {
+            break;
+        }
+    }
+}
+
+fn skip_osc(chars: &mut Peekable<Chars<'_>>) {
+    while let Some(c) = chars.next() {
+        if c == '\u{7}' || (c == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
+            break;
+        }
+    }
 }
 
 fn retry_script(retry_after_secs: u64) -> String {

@@ -196,9 +196,7 @@ pub fn parse_scutil_proxy(output: &str) -> Option<MacProxySettings> {
         let line = line.trim();
         if line == "}" {
             depth = depth.saturating_sub(1);
-            if depth < 2 {
-                in_exceptions = false;
-            }
+            in_exceptions &= depth >= 2;
             continue;
         }
         let opens = line.ends_with('{');
@@ -208,19 +206,29 @@ pub fn parse_scutil_proxy(output: &str) -> Option<MacProxySettings> {
             }
             continue;
         }
-        if let Some((key, value)) = line.split_once(" : ") {
-            let value = value.trim();
-            if depth == 1 {
-                apply_scutil_key(&mut s, key.trim(), value, &mut in_exceptions);
-            } else if depth == 2 && in_exceptions {
-                s.exceptions.push(value.to_owned());
-            }
-        }
+        apply_scutil_entry(&mut s, line, depth, &mut in_exceptions);
         if opens {
             depth += 1;
         }
     }
     Some(s)
+}
+
+fn apply_scutil_entry(
+    s: &mut MacProxySettings,
+    line: &str,
+    depth: usize,
+    in_exceptions: &mut bool,
+) {
+    let Some((key, value)) = line.split_once(" : ") else {
+        return;
+    };
+    let value = value.trim();
+    if depth == 1 {
+        apply_scutil_key(s, key.trim(), value, in_exceptions);
+    } else if depth == 2 && *in_exceptions {
+        s.exceptions.push(value.to_owned());
+    }
 }
 
 fn apply_scutil_key(s: &mut MacProxySettings, key: &str, value: &str, in_exceptions: &mut bool) {

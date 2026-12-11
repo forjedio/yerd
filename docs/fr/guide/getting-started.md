@@ -127,7 +127,7 @@ des sites servis en quelques minutes.
 
 ### Étape 1 - Installer le démon {#step-1-install-the-daemon}
 
-<ThemedImage light="/images/welcome1-light.png" dark="/images/welcome1-dark.png" alt="Étape 1 du parcours d'accueil : installer et démarrer le démon Yerd" />
+<ThemedImage light="/images/welcome1-light.webp" dark="/images/welcome1-dark.webp" alt="Étape 1 du parcours d'accueil : installer et démarrer le démon Yerd" />
 
 Le parcours commence par présenter **`yerdd`**, le petit service d'arrière-plan
 qui fait tout le vrai travail - il supervise PHP-FPM, sert vos sites `.test` en
@@ -154,7 +154,7 @@ l'autorisation donnée, la connexion se fait automatiquement.
 
 ### Étape 2 - Installer une version de PHP {#step-2-install-a-php-version}
 
-<ThemedImage light="/images/welcome2-light.png" dark="/images/welcome2-dark.png" alt="Étape 2 du parcours d'accueil : installer une version de PHP" />
+<ThemedImage light="/images/welcome2-light.webp" dark="/images/welcome2-dark.webp" alt="Étape 2 du parcours d'accueil : installer une version de PHP" />
 
 Choisissez une version de PHP à installer - la **plus récente** est
 présélectionnée, et la **première version que vous installez devient
@@ -168,7 +168,7 @@ tard.
 
 ### Étape 3 - Parquer un dossier de projets {#step-3-park-a-projects-folder}
 
-<ThemedImage light="/images/welcome3-light.png" dark="/images/welcome3-dark.png" alt="Étape 3 du parcours d'accueil : parquer un dossier de projets" />
+<ThemedImage light="/images/welcome3-light.webp" dark="/images/welcome3-dark.webp" alt="Étape 3 du parcours d'accueil : parquer un dossier de projets" />
 
 Indiquez à Yerd un dossier de projets et chaque sous-dossier est servi
 automatiquement sur `<name>.test`. Cliquez sur **Choisir un dossier…**,
@@ -181,7 +181,7 @@ Facultatif - parquez un dossier quand vous serez prêt.
 
 ### Étape 4 - Confiance et accès système {#step-4-trust-amp-system-access}
 
-<ThemedImage light="/images/welcome4-light.png" dark="/images/welcome4-dark.png" alt="Étape 4 du parcours d'accueil : approuver l'autorité de certification locale, installer le résolveur .test et utiliser les ports privilégiés" />
+<ThemedImage light="/images/welcome4-light.webp" dark="/images/welcome4-dark.webp" alt="Étape 4 du parcours d'accueil : approuver l'autorité de certification locale, installer le résolveur .test et utiliser les ports privilégiés" />
 
 Pour le HTTPS sur `.test` et le service sur les ports standard 80/443, Yerd a
 besoin de trois privilèges au niveau du système :
@@ -207,12 +207,12 @@ les détails.
 
 ### Étape 5 - Tout est prêt {#step-5-you-re-all-set}
 
-<ThemedImage light="/images/welcome5-light.png" dark="/images/welcome5-dark.png" alt="Étape 5 du parcours d'accueil : configuration terminée" />
+<ThemedImage light="/images/welcome5-light.webp" dark="/images/welcome5-dark.webp" alt="Étape 5 du parcours d'accueil : configuration terminée" />
 
 C'est tout. Cliquez sur **Commencer** : Yerd marque la configuration comme
 terminée et vous dépose sur le tableau de bord **Aperçu**.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="L'application de bureau Yerd, ouverte sur le tableau de bord Aperçu" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="L'application de bureau Yerd, ouverte sur le tableau de bord Aperçu" />
 
 Le parcours ne s'affichera plus sur cette machine - la prochaine fois,
 l'application s'ouvrira directement sur le tableau de bord, ou sur l'écran

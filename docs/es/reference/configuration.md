@@ -42,13 +42,13 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 | `lan_enabled` | booleano           | Expone los sitios `.test` a otros dispositivos de la LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | entero (u16)    | Puerto del endpoint de configuración de dispositivos remotos en la LAN. | `7073`         |
 | `language`  | cadena               | Idioma de la interfaz de la CLI y la app de escritorio: `"en"`, `"fr"`, `"es"`, `"nl"` o `"de"` ([`yerd language`](cli/language)). | tomado del locale del SO (`"en"` al actualizar) |
-| `db_snapshot_keep` | entero (u32) | Cuántas instantáneas de base de datos sin nombre se conservan por base de datos ([`yerd db snapshot keep`](cli/db)). Debe ser 1 o mayor. | `10` |
+| `db_snapshot_keep` | entero (u32) | Cuántas instantáneas sin nombre de base de datos se conservan por base de datos ([`yerd db snapshot keep`](cli/db)). Debe ser 1 o más. | `10` |
 | `ports`     | tabla                | Puertos de escucha HTTP / HTTPS.                                  | `80` / `443`   |
 | `php`       | tabla                | Valores por defecto de PHP, ajustes ini globales, sobrescrituras por versión y ajustes del pool. | ver abajo |
 | `parked`    | tabla                | Rutas de los directorios estacionados.                            | vacío          |
 | `linked`    | array de tablas      | Sitios enlazados explícitamente.                                  | vacío          |
 | `overrides` | array de tablas      | Sobrescrituras por sitio para sitios **estacionados**.            | vacío          |
-| `services`  | tabla                | Tablas `[services.<id>]` por servicio; cada motor instalado se inicia solo al arrancar. | vacío          |
+| `services`  | tabla                | Tablas `[services.<id>]` por servicio; solo los servicios con `enabled` activado se inician al arrancar. | vacío          |
 | `mail`      | tabla                | Servidor SMTP integrado de captura de correo.                     | activado / `2525` |
 | `dumps`     | tabla                | Ajustes de telemetría de la extensión: el interruptor global de captura, el puerto y las señales capturadas. | activado / `2304` |
 | `tunnel`    | tabla                | Compartir sitios: túneles con nombre de Cloudflare, contraseñas de compartición, proveedores de túnel. | vacío          |
@@ -118,7 +118,7 @@ El texto traducido es solo para mostrar. La salida legible por máquinas (`--jso
 
 ### `db_snapshot_keep` {#db-snapshot-keep}
 
-Cuántas [instantáneas de base de datos](cli/db) sin nombre se conservan por base de datos. Tras cada `yerd db snapshot create` correcto, se borran las instantáneas sin nombre más antiguas de esa base de datos que superen este número; las instantáneas tomadas con nombre nunca se eliminan. Un único valor se aplica a todas las bases de datos. Configúralo con `yerd db snapshot keep <count>` o desde la tarjeta de bases de datos de la app de escritorio. La clave no existe hasta que se configura, lo que equivale a `10`; `0` se rechaza.
+Cuántas [instantáneas de base de datos](cli/db) sin nombre se conservan por base de datos. Tras cada `yerd db snapshot create` correcto, se borran las instantáneas sin nombre más antiguas de esa base de datos que superen este número; las instantáneas tomadas con nombre nunca se podan. Un único valor se aplica a todas las bases de datos. Cámbialo con `yerd db snapshot keep <count>` o desde la tarjeta **Bases de datos** de la app de escritorio. La clave no existe hasta que se define, lo que equivale a `10`; `0` se rechaza.
 
 ### `[ports]` {#ports}
 
@@ -383,13 +383,13 @@ supera la validación (`UnknownService`). Consulta [Servicios y bases de datos](
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | cadena         | Versión instalada a la que está fijado este motor. | sin fijar |
 | `port`      | entero (u16)   | Puerto de loopback en el que escucha el motor.     | sin fijar |
-| `enabled`   | booleano       | Registro de la última intención de inicio/parada (solo informativo). | `true`  |
+| `enabled`   | booleano       | Si el demonio arranca el servicio al iniciarse (`yerd service set-autostart`). | `true` (`false` para `[services."reverb:<site>"]` por sitio) |
 | `overrides` | tabla          | Directivas libres de configuración del motor (ver abajo). | vacío   |
 
 `version` y `port` se omiten del formato cuando no están fijados; `enabled` siempre lleva un valor.
 
 ::: tip Consejo
-`enabled` ya no controla el inicio automático al arrancar: el demonio inicia automáticamente **todos los motores instalados** sea cual sea este indicador. Un `stop` dura solo la sesión actual; usa `uninstall` para mantener un motor apagado. Consulta [Servicios y bases de datos](../guide/services#auto-start-on-boot).
+`enabled` decide si el demonio inicia automáticamente el servicio al arrancar. `stop` no lo cambia; `yerd service set-autostart <id> off` mantiene un motor apagado al arrancar, pero no lo detiene si está en marcha. Consulta [Servicios y bases de datos](../guide/services#auto-start-on-boot).
 :::
 
 ```toml
@@ -1003,7 +1003,7 @@ Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se r
 - **`v36 → v37`** es un simple cambio de versión: la v37 **añadió** la tabla opcional `[laravel_rust]` (puertos de los sitios Laravel Rust), vacía por defecto cuando falta.
 - **`v37 → v38`** es un simple cambio de versión: la v38 **añadió** la tabla opcional `[laravel_go]` (puertos de los sitios Laravel Go), vacía por defecto cuando falta.
 - **`v38 → v39`** añade `language = "en"` si no existe: la v39 **añadió** el escalar opcional de nivel superior `language`, que una instalación nueva rellena a partir del locale del SO en el primer arranque del demonio, mientras que una instalación actualizada sigue en inglés.
-- **`v39 → v40`** es un simple cambio de versión: la v40 **añadió** el escalar opcional de nivel superior `db_snapshot_keep` (cuántas instantáneas de base de datos sin nombre se conservan), que vale 10 cuando falta.
+- **`v39 → v40`** es un simple cambio de versión: la v40 **añadió** el escalar opcional de nivel superior `db_snapshot_keep` (el número de instantáneas sin nombre de base de datos que se conservan), que vale 10 si no existe.
 - **`v40 → v41`** es un simple cambio de versión: la v41 **añadió** la tabla opcional `[lan_ports]` (el puerto de LAN propio de cada sitio abierto en la LAN), vacía por defecto cuando falta.
 
 La versión del esquema en disco está desacoplada a propósito de la versión del protocolo IPC; ambas evolucionan de forma independiente.

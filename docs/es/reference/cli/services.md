@@ -51,6 +51,9 @@ también borra las claves de acceso generadas, así que una reinstalación recib
 claves nuevas. Una purga se rechaza, sin cambiar nada, mientras otra versión
 instalada del servicio siga usando el mismo directorio de datos; desinstala antes
 esa versión, o desinstala sin `--purge`.
+Desinstalar la última versión instalada de un motor también borra sus ajustes
+(puerto, inicio automático, sobrescrituras de configuración), y con `--purge`
+también sus registros y archivos de configuración.
 :::
 
 ::: info MongoDB viene de MongoDB, bajo la SSPL
@@ -84,7 +87,7 @@ compartido y la postura GPL de `full`.
 | Comando | Descripción |
 | --- | --- |
 | `yerd service start <SVC>` | Inicia el servicio ahora. |
-| `yerd service stop <SVC>` | Detiene el servicio durante la sesión actual. Los motores instalados vuelven a arrancar solos en el siguiente inicio del demonio; usa `uninstall` para mantener uno apagado. |
+| `yerd service stop <SVC>` | Detiene el servicio ahora. El inicio automático no cambia, así que un motor configurado para arrancar con Yerd vuelve en el siguiente inicio del demonio; `yerd service set-autostart <SVC> off` lo mantiene apagado. |
 | `yerd service restart <SVC>` | Reinicia el servicio en ejecución. |
 
 ```sh

@@ -64,7 +64,7 @@ het primaire domein; `yerd domain list` blijft alleen voor sites. In de desktop-
 vind je dezelfde bediening op de kaart **Domeinen** in de inspector van een proxy
 op de pagina Proxy's.
 
-<ThemedImage light="/images/proxies-light.png" dark="/images/proxies-dark.png" alt="De pagina Proxy's: proxy's voor hele domeinen en paden op sites, met in de inspector de route van een proxy (Doorsturen naar met de knop Bewerken), de HTTPS-schakelaar en de domeinen" />
+<ThemedImage light="/images/proxies-light.webp" dark="/images/proxies-dark.webp" alt="De pagina Proxy's: proxy's voor hele domeinen en paden op sites, met in de inspector de route van een proxy (Doorsturen naar met de knop Bewerken), de HTTPS-schakelaar en de domeinen" />
 
 Een domein kan maar door één site of proxy worden geclaimd. Claimen er twee
 hetzelfde domein, dan wordt elke **site** vóór een proxy bekeken, en wint een
@@ -101,7 +101,7 @@ In de desktop-app voegt **Nieuwe proxy** op de pagina Proxy's beide vormen toe:
 kies **Een heel domein** of **Een pad op een site**, dan de naam of de site en
 het pad, en de upstream.
 
-<ThemedImage light="/images/proxies-new-light.png" dark="/images/proxies-new-dark.png" alt="Het dialoogvenster Nieuwe proxy in de modus Een pad op een site, dat invoicing.test/app doorstuurt naar 127.0.0.1:8081" />
+<ThemedImage light="/images/proxies-new-light.webp" dark="/images/proxies-new-dark.webp" alt="Het dialoogvenster Nieuwe proxy in de modus Een pad op een site, dat invoicing.test/app doorstuurt naar 127.0.0.1:8081" />
 
 Om de upstream van een bestaande proxy of een bestaand pad te wijzigen, selecteer
 je die en gebruik je de knop **Bewerken** op de rij "Doorsturen naar" in de
@@ -109,7 +109,7 @@ inspector. Het dialoogvenster accepteert hetzelfde `http://`-adres als Nieuwe
 proxy, en **Opslaan** blijft uitgeschakeld totdat het adres echt verandert. Een
 pad dat een service beheert, toont "Beheerd door" in plaats van de knop.
 
-<ThemedImage light="/images/proxies-edit-light.png" dark="/images/proxies-edit-dark.png" alt="Het dialoogvenster Upstream bewerken voor account.test, dat het adres bij Doorsturen naar wijzigt van 127.0.0.1:48087 naar 127.0.0.1:48088" />
+<ThemedImage light="/images/proxies-edit-light.webp" dark="/images/proxies-edit-dark.webp" alt="Het dialoogvenster Upstream bewerken voor account.test, dat het adres bij Doorsturen naar wijzigt van 127.0.0.1:48087 naar 127.0.0.1:48088" />
 
 ## Upstreams en headers {#upstreams-and-headers}
 
@@ -155,7 +155,7 @@ een heel domein een kaart **Response-headers** met **Header toevoegen**,
 **Bewerken** en **Verwijderen**. Padregels krijgen geen headers. Zie
 [Response-headers](../reference/cli/headers) voor de validatieregels.
 
-<ThemedImage light="/images/proxies-header-dialog-light.png" dark="/images/proxies-header-dialog-dark.png" alt="Het dialoogvenster Response-header toevoegen voor de proxy frontend.test, met de naam Access-Control-Allow-Origin en de waarde https://app.test" />
+<ThemedImage light="/images/proxies-header-dialog-light.webp" dark="/images/proxies-header-dialog-dark.webp" alt="Het dialoogvenster Response-header toevoegen voor de proxy frontend.test, met de naam Access-Control-Allow-Origin en de waarde https://app.test" />
 
 ## Tonen wat er is ingesteld {#listing-what-s-configured}
 

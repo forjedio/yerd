@@ -369,7 +369,8 @@ pub async fn list_snapshots(service_id: &str, name: &str, state: &DaemonState) -
     }
 }
 
-/// `db snapshot delete` - remove one snapshot file.
+/// `db snapshot delete` - remove one snapshot file, then the database's
+/// snapshot directory when that was its last snapshot.
 pub async fn delete_snapshot(
     service_id: &str,
     name: &str,
@@ -388,9 +389,22 @@ pub async fn delete_snapshot(
         Err(e) => return snapshot_error(ctx.lang, &e, name),
     };
     match delete_in_dir(&dir, id, ctx.lang).await {
-        Ok(()) => Response::Ok,
+        Ok(()) => {
+            remove_empty_snapshot_dir(&dir).await;
+            Response::Ok
+        }
         Err(r) => r,
     }
+}
+
+/// Remove a database's snapshot directory when it no longer holds anything, so
+/// a database without snapshots leaves no folder behind. A directory that still
+/// holds files, such as a snapshot being written, is left alone (`remove_dir`
+/// only removes empty ones). It takes no [`DbOpLocks`] claim: a writer that
+/// prepared the directory just before it was removed recreates it when opening
+/// its part file (see [`open_part_file`]). Returns whether it was removed.
+async fn remove_empty_snapshot_dir(dir: &Path) -> bool {
+    tokio::fs::remove_dir(dir).await.is_ok()
 }
 
 /// `db snapshot restore` - save the database's current state as an unnamed
@@ -544,6 +558,23 @@ pub fn sweep_part_files(data: &Path) -> usize {
                         "could not remove a leftover snapshot part file"
                     ),
                 }
+            }
+        }
+    }
+    removed
+}
+
+/// Remove the empty database directories under `<data>/snapshots/*/`, left by
+/// databases whose snapshots were all deleted before empty directories were
+/// cleaned up, or by a snapshot job that stopped before writing a file. Runs at
+/// startup after [`sweep_part_files`], before any job can start. Directories
+/// that hold anything are left alone. Returns how many were removed.
+pub fn sweep_empty_snapshot_dirs(data: &Path) -> usize {
+    let mut removed = 0;
+    for engine_dir in subdirs(&data.join("snapshots")) {
+        for db_dir in subdirs(&engine_dir) {
+            if std::fs::remove_dir(&db_dir).is_ok() {
+                removed += 1;
             }
         }
     }
@@ -1085,19 +1116,7 @@ async fn replay(
     if let Some(job) = job {
         job.phase("Preparing").await;
     }
-    let exists = database_exists(ctx, db)
-        .await
-        .map_err(ReplayError::before)?;
-    if !exists && mode == ReplayMode::IntoExisting {
-        return Err(ReplayError::before(Response::Error {
-            code: ErrorCode::NotFound,
-            message: tr!(lang, "daemon-db-not-found", name = format!("{db:?}")),
-        }));
-    }
-    if !exists {
-        database::validate_db_name(db)
-            .map_err(|e| ReplayError::before(invalid_name(&e.to_string())))?;
-    }
+    let exists = check_replay_target(ctx, db, mode).await?;
     let saved = match safety {
         Some(plan) if exists && mode == ReplayMode::Replace => Some(
             take_safety_snapshot(ctx, db, plan, job)
@@ -1107,24 +1126,7 @@ async fn replay(
         _ => None,
     };
     let applied = async {
-        if exists && mode == ReplayMode::Replace {
-            mark_touched(job);
-            run_client(ctx, &database::drop_sql(ctx.engine, db))
-                .await
-                .map_err(ReplayError::after)?;
-        }
-        if !exists || mode == ReplayMode::Replace {
-            mark_touched(job);
-            run_client(ctx, &database::create_sql(ctx.engine, db))
-                .await
-                .map_err(|r| {
-                    if exists {
-                        ReplayError::after(r)
-                    } else {
-                        ReplayError::before(r)
-                    }
-                })?;
-        }
+        recreate_replay_target(ctx, db, exists, mode, job).await?;
         if let Some(job) = job {
             job.phase(match mode {
                 ReplayMode::Replace | ReplayMode::IntoExisting => "Restoring",
@@ -1139,6 +1141,55 @@ async fn replay(
     }
     .await;
     applied.map_err(|e| e.with_saved(lang, saved.as_deref()))
+}
+
+/// Whether the [`replay`] target exists, refusing a missing one in
+/// `IntoExisting` mode and an invalid name for one that would be created.
+async fn check_replay_target(ctx: &DbCtx, db: &str, mode: ReplayMode) -> Result<bool, ReplayError> {
+    let exists = database_exists(ctx, db)
+        .await
+        .map_err(ReplayError::before)?;
+    if !exists && mode == ReplayMode::IntoExisting {
+        return Err(ReplayError::before(Response::Error {
+            code: ErrorCode::NotFound,
+            message: tr!(ctx.lang, "daemon-db-not-found", name = format!("{db:?}")),
+        }));
+    }
+    if !exists {
+        database::validate_db_name(db)
+            .map_err(|e| ReplayError::before(invalid_name(&e.to_string())))?;
+    }
+    Ok(exists)
+}
+
+/// Drop and recreate an existing target in `Replace` mode, or create a missing
+/// one. A failed CREATE of a database that did not exist touched nothing.
+async fn recreate_replay_target(
+    ctx: &DbCtx,
+    db: &str,
+    exists: bool,
+    mode: ReplayMode,
+    job: Option<&JobCtx>,
+) -> Result<(), ReplayError> {
+    if exists && mode == ReplayMode::Replace {
+        mark_touched(job);
+        run_client(ctx, &database::drop_sql(ctx.engine, db))
+            .await
+            .map_err(ReplayError::after)?;
+    }
+    if !exists || mode == ReplayMode::Replace {
+        mark_touched(job);
+        run_client(ctx, &database::create_sql(ctx.engine, db))
+            .await
+            .map_err(|r| {
+                if exists {
+                    ReplayError::after(r)
+                } else {
+                    ReplayError::before(r)
+                }
+            })?;
+    }
+    Ok(())
 }
 
 /// Open `source` for [`replay`] and check it before anything is touched: its
@@ -1701,18 +1752,26 @@ fn prepare_snapshot_dirs(data: &Path, service_id: &str, db: &str) -> std::io::Re
 
 /// Create the part file beside `final_path` with `create_new`, so two snapshots
 /// with the same id cannot both own it: the second gets `AlreadyExists`.
+///
+/// A `snapshot delete` removes the database's directory once it is empty, which
+/// can land between the writer preparing the directory and opening this file.
+/// The file's directory is then missing (`NotFound`), so it is recreated
+/// (private, as in `prepare_snapshot_dirs`) and the open is tried once more.
 async fn open_part_file(
     final_path: &Path,
     id: &str,
     lang: Language,
 ) -> Result<(tokio::fs::File, PathBuf), Response> {
     let part = tmp_sibling(final_path);
-    match tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&part)
-        .await
-    {
+    let mut opened = create_part(&part).await;
+    if let (Err(e), Some(dir)) = (&opened, final_path.parent()) {
+        if e.kind() == std::io::ErrorKind::NotFound
+            && crate::secure_fs::create_private_dir(dir).is_ok()
+        {
+            opened = create_part(&part).await;
+        }
+    }
+    match opened {
         Ok(f) => Ok((f, part)),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(snapshot_exists(lang, id)),
         Err(e) => Err(internal(tr!(
@@ -1722,6 +1781,15 @@ async fn open_part_file(
             error = e.to_string()
         ))),
     }
+}
+
+/// Create `part` for writing, failing if it already exists.
+async fn create_part(part: &Path) -> std::io::Result<tokio::fs::File> {
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(part)
+        .await
 }
 
 /// Give a finished part file its final name without overwriting: `hard_link`
@@ -2630,6 +2698,83 @@ mod tests {
             .path()
             .join("snapshots/mysql/20261209T143008000Z.sql.gz.yerd-part")
             .exists());
+    }
+
+    #[test]
+    fn sweep_empty_snapshot_dirs_removes_only_empty_database_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(sweep_empty_snapshot_dirs(tmp.path()), 0);
+        let empty = tmp.path().join("snapshots/mysql/old_db");
+        let kept = tmp.path().join("snapshots/mysql/app");
+        let empty_pg = tmp.path().join("snapshots/postgres/x-417070");
+        for dir in [&empty, &kept, &empty_pg] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(kept.join("20261209T143005000Z.sql.gz"), b"x").unwrap();
+
+        assert_eq!(sweep_empty_snapshot_dirs(tmp.path()), 2);
+        assert!(!empty.exists());
+        assert!(!empty_pg.exists());
+        assert_eq!(file_names(&kept), ["20261209T143005000Z.sql.gz"]);
+        assert!(tmp.path().join("snapshots/postgres").exists());
+        assert_eq!(sweep_empty_snapshot_dirs(tmp.path()), 0);
+    }
+
+    #[tokio::test]
+    async fn empty_snapshot_dir_is_removed_only_when_empty() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("snapshots/mysql/app");
+        std::fs::create_dir_all(&dir).unwrap();
+        for id in ["20261209T143005000Z", "20261209T143006000Z-before"] {
+            std::fs::write(dir.join(snapshot::snapshot_file_name(id)), b"x").unwrap();
+        }
+
+        delete_in_dir(&dir, "20261209T143005000Z", Language::En)
+            .await
+            .unwrap();
+        assert!(!remove_empty_snapshot_dir(&dir).await);
+        assert_eq!(file_names(&dir), ["20261209T143006000Z-before.sql.gz"]);
+
+        delete_in_dir(&dir, "20261209T143006000Z-before", Language::En)
+            .await
+            .unwrap();
+        assert!(remove_empty_snapshot_dir(&dir).await);
+        assert!(!dir.exists());
+        assert!(tmp.path().join("snapshots/mysql").exists());
+        assert!(!remove_empty_snapshot_dir(&dir).await);
+    }
+
+    /// A delete that removes the empty directory after a writer prepared it
+    /// must not fail the writer: opening the part file recreates it.
+    #[tokio::test]
+    async fn open_part_file_recreates_a_removed_snapshot_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = prepare_snapshot_dirs(tmp.path(), "mysql", "app").unwrap();
+        assert!(remove_empty_snapshot_dir(&dir).await);
+
+        let final_path = dir.join("20261209T143005000Z.sql.gz");
+        let (_, part) = open_part_file(&final_path, "20261209T143005000Z", Language::En)
+            .await
+            .unwrap();
+        assert!(part.exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+        }
+
+        assert!(
+            !remove_empty_snapshot_dir(&dir).await,
+            "holds the part file"
+        );
+
+        std::fs::remove_file(&part).unwrap();
+        assert!(remove_empty_snapshot_dir(&dir).await);
+        let (_, safety_part, _) = open_safety_part(&dir, STAMP_BASE, Language::En)
+            .await
+            .unwrap();
+        assert!(safety_part.exists());
     }
 
     #[tokio::test]

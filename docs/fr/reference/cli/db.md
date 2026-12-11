@@ -18,14 +18,14 @@ de développement local sans mot de passe.
 | --- | --- |
 | `yerd db list <SVC>` | Lister les bases de données du service (les bases système sont filtrées). |
 | `yerd db create <SVC> <NAME>` | Créer une nouvelle base de données. |
-| `yerd db drop <SVC> <NAME>` | Supprimer une base de données (irréversible). |
+| `yerd db drop <SVC> <NAME> [--yes]` | Supprimer une base de données (irréversible). |
 | `yerd db backup <SVC> <NAME> <FILE>` | Sauvegarder une base de données dans un fichier `.sql`, compressé en gzip quand `<FILE>` se termine par `.gz`. |
 | `yerd db restore <SVC> <NAME> <FILE> [--yes] [--no-snapshot]` | Remplacer une base de données par un fichier `.sql` ou `.sql.gz` : enregistrer un instantané de son état actuel, la supprimer, la recréer, puis rejouer le fichier. |
 | `yerd db import <SVC> <NAME> <FILE>` | Importer un fichier `.sql` ou `.sql.gz` dans une base de données, en la créant si elle n'existe pas. |
 | `yerd db snapshot create <SVC> <NAME> [SNAPSHOT_NAME]` | Prendre un instantané gzip d'une base de données, nommé ou non. |
 | `yerd db snapshot list <SVC> <NAME>` | Lister les instantanés d'une base de données, du plus récent au plus ancien. |
 | `yerd db snapshot restore <SVC> <NAME> <ID> [--yes] [--no-snapshot]` | Remplacer une base de données par l'un de ses instantanés, en enregistrant d'abord un instantané de son état actuel. |
-| `yerd db snapshot delete <SVC> <NAME> <ID>` | Supprimer un instantané. |
+| `yerd db snapshot delete <SVC> <NAME> <ID> [--yes]` | Supprimer un instantané. |
 | `yerd db snapshot keep <COUNT>` | Définir le nombre d'instantanés sans nom conservés par base de données. |
 
 ```sh
@@ -36,6 +36,8 @@ yerd db restore mysql my_app ./my_app.sql.gz
 yerd db snapshot create mysql my_app before-upgrade
 yerd db drop mysql my_app
 ```
+
+`drop` et `snapshot delete` sont irréversibles : comme `restore`, elles demandent d'abord une confirmation. Dans un terminal, elles posent la question sur stderr et ne continuent que si vous répondez `yes` ; sans terminal (scripts, CI), elles refusent sauf si vous passez `--yes` (`-y`).
 
 ## Noms des bases de données {#database-names}
 
@@ -150,8 +152,10 @@ yerd db snapshot keep 20
   `x-` suivi de l'hexadécimal de ses octets UTF-8 (`App` devient `x-417070`), ou, si cela
   dépassait 255 octets, `h-` suivi du SHA-256 hexadécimal du nom. Ainsi, deux noms qui ne
   diffèrent que par la casse ne partagent jamais un dossier sur un disque insensible à la casse.
-  Les dossiers ne sont accessibles qu'à votre utilisateur. Chaque fichier est un export SQL gzip
-  ordinaire : vous pouvez aussi le restaurer à la main (`gunzip -c <file> | mysql <db>`).
+  Les dossiers ne sont accessibles qu'à votre utilisateur. Supprimer le dernier instantané d'une
+  base supprime aussi son dossier une fois celui-ci vide. Tout dossier de base vide restant est
+  supprimé au prochain démarrage du démon. Chaque fichier est un export SQL gzip ordinaire :
+  vous pouvez aussi le restaurer à la main (`gunzip -c <file> | mysql <db>`).
 - **Rétention.** Après chaque `snapshot create` réussi, et après l'instantané de sécurité pris
   par une restauration, les instantanés *sans nom* les plus anciens de cette base au-delà du
   nombre à conserver sont supprimés. Les instantanés de sécurité sont sans nom : ils comptent

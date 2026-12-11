@@ -57,7 +57,7 @@ Service support follows the same model as [PHP versions](./php-versions):
 The [desktop app](./desktop-app) surfaces every engine on its **Services** page
 in the sidebar.
 
-<ThemedImage light="/images/services-light.png" dark="/images/services-dark.png" alt="The Services page in the Yerd desktop app" />
+<ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="The Services page in the Yerd desktop app" />
 
 **Add service** opens a one-step
 dialog: pick a tile (installed engines read *Added*), then the version (or, for
@@ -65,7 +65,7 @@ Reverb, the Laravel site), the port (the next free one is filled in) and whether
 it starts with Yerd. The daemon auto-starts every engine set to start with Yerd,
 so what you install stays running across reboots.
 
-<ThemedImage light="/images/services-add-light.png" dark="/images/services-add-dark.png" alt="The Add a service dialog with MariaDB picked, its version, the next free port and Start with Yerd" />
+<ThemedImage light="/images/services-add-light.webp" dark="/images/services-add-dark.webp" alt="The Add a service dialog with MariaDB picked, its version, the next free port and Start with Yerd" />
 
 The list groups services under **Databases**, **Cache & search**, **Storage**
 and **Per-site**, each row showing its version, state, port and (for a running
@@ -76,7 +76,7 @@ buckets. Selecting one opens its inspector:
   every two seconds, with Copy). **Start**, **Restart** and **Stop** appear when
   they apply.
 
-  <ThemedImage light="/images/services-logs-light.png" dark="/images/services-logs-dark.png" alt="The MySQL logs dialog, a live tail of the service log with an error line in red" />
+  <ThemedImage light="/images/services-logs-light.webp" dark="/images/services-logs-dark.webp" alt="The MySQL logs dialog, a live tail of the service log with an error line in red" />
 
 - The `···` menu holds **Uninstall** for an engine, with an *Also delete the
   stored data* option (without it your data stays on disk for a reinstall), or
@@ -97,7 +97,7 @@ buckets. Selecting one opens its inspector:
   older release line too. Meilisearch indexes don't carry over; rebuild them with
   Laravel Scout.
 
-  <ThemedImage light="/images/services-change-version-light.png" dark="/images/services-change-version-dark.png" alt="The Change MySQL version dialog, preselecting a newer version" />
+  <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="The Change MySQL version dialog, preselecting a newer version" />
 
 - **Databases** (SQL engines): **New database**, **Import**, a filter, and
   **Hide test copies**, which folds Laravel's parallel-testing copies
@@ -112,16 +112,16 @@ buckets. Selecting one opens its inspector:
   unnamed snapshots to keep. Imports and snapshots show their progress with a
   **Cancel** button, and the other database actions wait until they finish.
 
-  <ThemedImage light="/images/manage-databases-light.png" dark="/images/manage-databases-dark.png" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Snapshots…, Use in Connect and Delete database" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Snapshots…, Use in Connect and Delete database" />
 
-  <ThemedImage light="/images/database-snapshots-light.png" dark="/images/database-snapshots-dark.png" alt="The Snapshots of crm dialog: a name field with Take snapshot, a list of named and unnamed snapshots with their date and size and restore and delete buttons, and the number of unnamed snapshots to keep" />
+  <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="The Snapshots of crm dialog: a name field with Take snapshot, a list of named and unnamed snapshots with their date and size and restore and delete buttons, and the number of unnamed snapshots to keep" />
 
 - **Connect a Laravel app**: the ready-made `.env` block for the engine, with a
   database picker that fills in `DB_DATABASE` for SQL engines, and **Copy for
   .env**. MongoDB shows a fixed block (see [MongoDB](#mongodb)). A Reverb instance shows its server and browser (Echo) halves side by
   side.
 
-  <ThemedImage light="/images/services-reverb-light.png" dark="/images/services-reverb-dark.png" alt="A per-site Reverb instance in the Services inspector, with its server and browser .env blocks side by side" />
+  <ThemedImage light="/images/services-reverb-light.webp" dark="/images/services-reverb-dark.webp" alt="A per-site Reverb instance in the Services inspector, with its server and browser .env blocks side by side" />
 
 - **Config overrides**: your own engine config directives (config-backed engines
   only; see [below](#service-configuration-overrides)). They apply on the next
@@ -132,7 +132,7 @@ buckets. Selecting one opens its inspector:
 In a narrow window the list becomes a table (version, port, status, details)
 and the inspector slides in as a drawer when you click a row.
 
-<ThemedImage light="/images/services-compact-light.png" dark="/images/services-compact-dark.png" alt="The Services page in a narrow window, listing services as a table with version, port, status and details" />
+<ThemedImage light="/images/services-compact-light.webp" dark="/images/services-compact-dark.webp" alt="The Services page in a narrow window, listing services as a table with version, port, status and details" />
 
 ## From the command line
 
@@ -145,7 +145,7 @@ yerd service install postgres 17-full  # PostGIS build (see below)
 yerd services                     # list everything: version, state, port
 
 yerd service start redis        # start it now
-yerd service stop redis         # stop for this session (returns on next daemon start)
+yerd service stop redis         # stop now (auto-start unchanged; see set-autostart)
 yerd service restart redis
 
 yerd service set-port redis 6380   # change the loopback port (next start)
@@ -370,7 +370,8 @@ wherever `{data}/bin` comes first.
 
 Installed services are recorded in your [config file](../reference/configuration)
 under per-service `[services.<id>]` tables, each carrying the pinned `version`,
-the `port`, and an `enabled` flag (a record of the last start/stop intent):
+the `port`, and an `enabled` flag (whether the daemon starts it on boot; see
+`yerd service set-autostart`):
 
 ```toml
 [services.redis]
@@ -387,10 +388,15 @@ below.
 
 ### Auto-start on boot
 
-The daemon auto-starts **every installed engine** when it starts (in the
-background, so a slow database cold-boot never delays the proxy or DNS). The
-`enabled` flag does **not** gate this - a service you `stop` returns on the next
-daemon start. To keep an engine off for good, `uninstall` it.
+The daemon auto-starts **every service whose auto-start (`enabled`) is on** when
+it starts (in the background, so a slow database cold-boot never delays the proxy
+or DNS). An engine's auto-start is on by default as soon as Yerd saves settings for it
+(adding or installing it, a first start, or a port or override change), unless
+you added it with `yerd service add --autostart off`. Per-site app servers
+default to off when added, but a first start (or any other saved setting) on one
+with no saved entry turns it on. `stop` leaves the setting unchanged: a stopped
+service returns on the next daemon start only if its auto-start is on. To keep
+one off, run `yerd service set-autostart <id> off`.
 
 ::: tip MySQL and MariaDB share port 3306
 Only one can listen on `3306` at a time. If both are installed, whichever binds
@@ -576,7 +582,7 @@ notice says so when you install MongoDB: the CLI prints it for `install`,
 dialog, and `yerd init` adds it to the apply output.
 :::
 
-<ThemedImage light="/images/services-add-mongodb-light.png" dark="/images/services-add-mongodb-dark.png" alt="The Add a service dialog with MongoDB picked, version 8.0.38, port 27017, Start with Yerd on and the SSPL licence notice below" />
+<ThemedImage light="/images/services-add-mongodb-light.webp" dark="/images/services-add-mongodb-dark.webp" alt="The Add a service dialog with MongoDB picked, version 8.0.38, port 27017, Start with Yerd on and the SSPL licence notice below" />
 
 ### Versions
 
@@ -687,7 +693,7 @@ MONGODB_URI=mongodb://127.0.0.1:27017
 MONGODB_DATABASE=your_database
 ```
 
-<ThemedImage light="/images/services-mongodb-light.png" dark="/images/services-mongodb-dark.png" alt="MongoDB 8.0.38 selected on the Services page, its inspector showing the address 127.0.0.1:27017 and the Connect card with the laravel-mongodb .env block" />
+<ThemedImage light="/images/services-mongodb-light.webp" dark="/images/services-mongodb-dark.webp" alt="MongoDB 8.0.38 selected on the Services page, its inspector showing the address 127.0.0.1:27017 and the Connect card with the laravel-mongodb .env block" />
 
 ## PostgreSQL: base and PostGIS (`full`) builds
 

@@ -45,8 +45,8 @@ pub(crate) async fn install_lock() -> InstallGuard {
 
 /// Install `service_id` at `version` into `data/services/<id>/<version>/`.
 ///
-/// Resolves the artifact from yerd's services listing, downloads the `.tar.gz`,
-/// safely unpacks it into a staging dir, verifies the server binary is present,
+/// Resolves the artifact from yerd's services listing, streams the `.tar.gz` to
+/// a temp file, safely unpacks it into a staging dir, verifies the server binary is present,
 /// then atomically swaps it into place and records the version marker.
 /// Idempotent: reinstalling replaces the dir.
 ///
@@ -79,13 +79,18 @@ pub async fn install(
     let listing = dl.download(&listing_url()).await?;
     let listing = String::from_utf8_lossy(&listing);
     let artifact = resolve_from_listing(&listing, service_id, version, os, arch)?;
-    let bytes = dl.download(&artifact.url).await?;
+    let archive = crate::download::fetch(
+        dl,
+        &crate::download::downloads_dir(dirs),
+        &artifact.url,
+        &crate::download::no_progress,
+    )
+    .await?;
 
     let guard = install_lock().await;
     place_install(&guard, service_id, version, dirs, |staging| {
-        extract_tar_gz(&bytes, staging, &artifact.url, &|name| {
-            Some(name.to_path_buf())
-        })?;
+        let gz = fs_ctx(archive.open(), archive.path())?;
+        extract_tar_gz(gz, staging, &artifact.url, &|name| Some(name.to_path_buf()))?;
         require_file(staging, &format!("bin/{server_binary}"), &artifact.url)?;
         write_version_marker(staging)
     })
@@ -168,6 +173,52 @@ pub fn uninstall(
         Ok(None)
     } else {
         Ok(datadir.exists().then_some(datadir))
+    }
+}
+
+/// After a purge of an engine's last installed version, delete its per-service
+/// state files (log, rendered config, `conf.d`, init SQL), then remove the
+/// engine's state, data and runtime dirs if they are now empty.
+///
+/// It never removes a datadir or install dir: a datadir the user kept from an
+/// earlier plain uninstall keeps the service root alive. It must not
+/// `remove_dir_all` the state dir, because on macOS `state == data`, so that
+/// dir is also the service root. Credentials are left to the purge's own
+/// credentials cleanup. Only called for single-instance versioned engines, so
+/// Reverb's per-site logs are out of scope.
+pub(crate) fn remove_service_leftovers(
+    service_id: &str,
+    dirs: &PlatformDirs,
+) -> Result<(), ServiceError> {
+    let log = version::log_path(dirs, service_id);
+    for file in [
+        log.clone(),
+        version::config_path(dirs, service_id),
+        version::init_file_path(dirs, service_id),
+    ] {
+        remove_if_present(std::fs::remove_file(&file), &file)?;
+    }
+    let confd = version::confd_dir(dirs, service_id);
+    remove_if_present(std::fs::remove_dir_all(&confd), &confd)?;
+    let socket = version::socket_path(dirs, service_id);
+    for dir in [
+        log.parent(),
+        Some(version::service_root(dirs, service_id).as_path()),
+        socket.parent(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let _ = std::fs::remove_dir(dir);
+    }
+    Ok(())
+}
+
+/// Treat a removal of something already gone as success.
+fn remove_if_present(r: std::io::Result<()>, path: &Path) -> Result<(), ServiceError> {
+    match r {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => fs_ctx(other, path),
     }
 }
 
@@ -258,12 +309,12 @@ fn purge_version_datadirs(
 /// already under `dest` must come from earlier checked extractions, and
 /// nothing else may write to it during extraction.
 pub fn extract_tar_gz(
-    gz_bytes: &[u8],
+    gz: impl std::io::Read,
     dest: &Path,
     what: &str,
     map: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Result<(), ServiceError> {
-    let decoder = flate2::read::GzDecoder::new(gz_bytes);
+    let decoder = flate2::read::GzDecoder::new(gz);
     let mut archive = tar::Archive::new(decoder);
     archive.set_preserve_permissions(true);
     archive.set_mask(0o7022);
@@ -275,55 +326,82 @@ pub fn extract_tar_gz(
             .map_err(|e| extract_err(what, &e))?
             .into_owned();
         let name = path.to_string_lossy().into_owned();
-        if !is_safe_member(&name) {
-            return Err(unsafe_member(what, &name, None));
-        }
-        let Some(mapped) = map(&path) else {
+        let Some(rel) = member_rel(&path, &name, what, map)? else {
             continue;
         };
-        if mapped.as_os_str().is_empty() {
-            continue;
-        }
-        if !is_safe_member(&mapped.to_string_lossy()) {
-            return Err(unsafe_member(what, &name, None));
-        }
-        let rel: PathBuf = mapped
-            .components()
-            .filter(|c| matches!(c, std::path::Component::Normal(_)))
-            .collect();
-        if rel.as_os_str().is_empty() {
-            continue;
-        }
-        create_real_parents(dest, &rel, &name, what)?;
-        let out = dest.join(&rel);
-        let kind = entry.header().entry_type();
-        if kind.is_dir()
-            && out
-                .symlink_metadata()
-                .is_ok_and(|m| m.file_type().is_symlink())
-        {
-            return Err(unsafe_member(what, &name, Some("directory over a symlink")));
-        }
-        if kind.is_symlink() {
-            let target = link_target(&entry, &name, what)?;
-            if !is_safe_link_target(&rel, &target) {
-                return Err(unsafe_member(
-                    what,
-                    &name,
-                    Some(&format!(
-                        "link target {} leaves the archive",
-                        target.display()
-                    )),
-                ));
-            }
-        } else if kind.is_hard_link() {
-            let target = link_target(&entry, &name, what)?;
-            let src = hard_link_source(&target, dest, map, &name, what)?;
-            fs_ctx(std::fs::hard_link(&src, &out), &out)?;
-            continue;
-        }
-        entry.unpack(&out).map_err(|e| extract_err(what, &e))?;
+        extract_member(&mut entry, dest, &rel, &name, what, map)?;
     }
+    Ok(())
+}
+
+/// The checked path of member `path` relative to the extraction root, or
+/// `None` when `map` skips it or it maps to the root itself.
+fn member_rel(
+    path: &Path,
+    name: &str,
+    what: &str,
+    map: &dyn Fn(&Path) -> Option<PathBuf>,
+) -> Result<Option<PathBuf>, ServiceError> {
+    if !is_safe_member(name) {
+        return Err(unsafe_member(what, name, None));
+    }
+    let Some(mapped) = map(path) else {
+        return Ok(None);
+    };
+    if mapped.as_os_str().is_empty() {
+        return Ok(None);
+    }
+    if !is_safe_member(&mapped.to_string_lossy()) {
+        return Err(unsafe_member(what, name, None));
+    }
+    let rel: PathBuf = mapped
+        .components()
+        .filter(|c| matches!(c, std::path::Component::Normal(_)))
+        .collect();
+    if rel.as_os_str().is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(rel))
+}
+
+/// Write one member at `dest/rel`, enforcing the [`extract_tar_gz`] link and
+/// symlink rules.
+fn extract_member<R: std::io::Read>(
+    entry: &mut tar::Entry<'_, R>,
+    dest: &Path,
+    rel: &Path,
+    name: &str,
+    what: &str,
+    map: &dyn Fn(&Path) -> Option<PathBuf>,
+) -> Result<(), ServiceError> {
+    create_real_parents(dest, rel, name, what)?;
+    let out = dest.join(rel);
+    let kind = entry.header().entry_type();
+    if kind.is_dir()
+        && out
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return Err(unsafe_member(what, name, Some("directory over a symlink")));
+    }
+    if kind.is_symlink() {
+        let target = link_target(entry, name, what)?;
+        if !is_safe_link_target(rel, &target) {
+            return Err(unsafe_member(
+                what,
+                name,
+                Some(&format!(
+                    "link target {} leaves the archive",
+                    target.display()
+                )),
+            ));
+        }
+    } else if kind.is_hard_link() {
+        let target = link_target(entry, name, what)?;
+        let src = hard_link_source(&target, dest, map, name, what)?;
+        return fs_ctx(std::fs::hard_link(&src, &out), &out);
+    }
+    entry.unpack(&out).map_err(|e| extract_err(what, &e))?;
     Ok(())
 }
 
@@ -606,6 +684,35 @@ mod tests {
         gz.finish().unwrap()
     }
 
+    #[tokio::test]
+    async fn install_streams_the_archive_and_leaves_no_temp_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        let (os, arch) = current_os_arch().unwrap();
+        let version: ServiceVersion = "9.1.0".parse().unwrap();
+        let listing = format!(
+            r#"{{"schema":1,"services":{{"redis":{{"versions":[{{"version":"9.1.0","platforms":["{}"]}}]}}}}}}"#,
+            yerd_services::platform_token(os, arch)
+        );
+        let mut dl = crate::test_support::UrlDl::default().with(&listing_url(), &listing);
+        dl.0.insert(
+            yerd_services::artifact_url("redis", &version, os, arch),
+            tar_gz_raw(&[(b"bin/redis-server", b"server")]),
+        );
+
+        install("redis", Some("redis-server"), &version, &dirs, &dl)
+            .await
+            .unwrap();
+
+        let root = version::install_dir(&dirs, "redis", &version);
+        assert_eq!(
+            std::fs::read(root.join("bin/redis-server")).unwrap(),
+            b"server"
+        );
+        let downloads = crate::download::downloads_dir(&dirs);
+        assert_eq!(std::fs::read_dir(&downloads).unwrap().count(), 0);
+    }
+
     #[test]
     fn extract_tar_gz_maps_and_skips_members() {
         let tmp = tempfile::tempdir().unwrap();
@@ -619,7 +726,7 @@ mod tests {
             (rel != Path::new("bin/drop-me")).then(|| rel.to_path_buf())
         };
 
-        extract_tar_gz(&bytes, tmp.path(), "a.tgz", &map).unwrap();
+        extract_tar_gz(bytes.as_slice(), tmp.path(), "a.tgz", &map).unwrap();
 
         assert_eq!(
             std::fs::read(tmp.path().join("bin/server")).unwrap(),
@@ -635,7 +742,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let bytes = tar_gz_raw(&[(b"root/../../escape", b"x")]);
 
-        let err = extract_tar_gz(&bytes, tmp.path(), "a.tgz", &|_| {
+        let err = extract_tar_gz(bytes.as_slice(), tmp.path(), "a.tgz", &|_| {
             Some(PathBuf::from("safe"))
         });
 
@@ -662,7 +769,7 @@ mod tests {
             None
         };
 
-        extract_tar_gz(&bytes, tmp.path(), "a.tgz", &map).unwrap();
+        extract_tar_gz(bytes.as_slice(), tmp.path(), "a.tgz", &map).unwrap();
 
         assert_eq!(seen.into_inner(), vec![raw.to_vec()]);
     }
@@ -783,6 +890,58 @@ mod tests {
             );
             assert!(root.join("data-8.2").is_dir(), "purge {purge}");
             assert!(root.join("data-7.0").is_dir(), "purge {purge}");
+        }
+    }
+
+    #[test]
+    fn remove_service_leftovers_clears_state_and_empty_dirs() {
+        let cases = [
+            (false, false, false),
+            (false, true, true),
+            (true, false, false),
+            (true, true, true),
+        ];
+        for (state_is_data, keep_older_datadir, want_root_exists) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let mut dirs = dirs_in(tmp.path());
+            if state_is_data {
+                dirs.state = dirs.data.clone();
+            }
+            let id = "postgres";
+            let state_files = [
+                version::log_path(&dirs, id),
+                version::config_path(&dirs, id),
+                version::confd_dir(&dirs, id).join("50-local.cnf"),
+                version::init_file_path(&dirs, id),
+            ];
+            for file in &state_files {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, b"x").unwrap();
+            }
+            let runtime = version::socket_path(&dirs, id)
+                .parent()
+                .unwrap()
+                .to_path_buf();
+            std::fs::create_dir_all(&runtime).unwrap();
+            let root = version::service_root(&dirs, id);
+            let kept = root.join("data-16").join("x");
+            if keep_older_datadir {
+                std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+                std::fs::write(&kept, b"keep").unwrap();
+            }
+
+            remove_service_leftovers(id, &dirs).unwrap();
+
+            let case = format!("state_is_data {state_is_data}, kept {keep_older_datadir}");
+            for file in &state_files {
+                assert!(!file.exists(), "{case}: {} survived", file.display());
+            }
+            assert!(!version::confd_dir(&dirs, id).exists(), "{case}");
+            assert_eq!(root.exists(), want_root_exists, "{case}");
+            if want_root_exists {
+                assert_eq!(std::fs::read(&kept).unwrap(), b"keep", "{case}");
+            }
+            assert!(!runtime.exists(), "{case}");
         }
     }
 

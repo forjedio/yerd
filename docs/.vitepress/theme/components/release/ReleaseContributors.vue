@@ -5,6 +5,7 @@ import { REPO } from './types'
 
 // Contributor cards: avatar, name, handle, a "first contribution" badge, and
 // the pull requests each person shipped in this release.
+// A single contributor gets one full-width spotlight card, and two share the row.
 interface Contribution {
   pr: number
   title: string
@@ -33,7 +34,7 @@ const s = useThemeStrings()
   <section id="contributors" class="y-section y-rel-section y-glow y-glow--left">
     <SectionHead :eyebrow="eyebrow" :heading="heading" :sub="sub" />
 
-    <ul class="y-people">
+    <ul class="y-people" :class="{ 'is-solo': people.length === 1, 'is-pair': people.length === 2 }">
       <li
         v-for="(person, i) in people"
         :key="person.login"

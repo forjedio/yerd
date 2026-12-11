@@ -4,7 +4,7 @@ Yerd is een snelle, open-source lokale PHP-ontwikkelomgeving die zonder rootrech
 
 Heb je [Laravel Herd](https://herd.laravel.com) gebruikt, dan ken je de aantrekkingskracht: je opent `https://my-app.test` en het werkt gewoon - de juiste PHP-versie, een vertrouwd certificaat, geen gedoe. Yerd doet hetzelfde, op macOS en Linux, en is volledig open-source.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="Het Overzicht-dashboard van de Yerd-desktop-app" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="Het Overzicht-dashboard van de Yerd-desktop-app" />
 
 ## Waarom Yerd? {#why-yerd}
 

@@ -88,6 +88,7 @@ fn catalog_names_are_pinned() {
         "list_services",
         "list_databases",
         "create_database",
+        "snapshot_database",
         "start_service",
         "restart_service",
         "list_site_processes",
@@ -128,11 +129,19 @@ fn no_destructive_tools_are_exposed() {
         "stop_site_processes",
         "restore_database",
         "backup_database",
+        "restore_snapshot",
+        "restore_database_snapshot",
+        "delete_snapshot",
+        "delete_database_snapshot",
+        "set_snapshot_keep",
+        "import_database",
         "clear_insights",
         "start_tunnel",
         "doctor_fix",
         "job_cancel",
         "restart_daemon",
+        "tinker",
+        "run_tinker",
     ];
     for name in tool_names() {
         assert!(
@@ -216,6 +225,7 @@ fn required_arguments_are_declared_in_the_schema() {
         ("set_php_setting", vec!["name", "value"]),
         ("list_databases", vec!["service"]),
         ("create_database", vec!["service", "name"]),
+        ("snapshot_database", vec!["service", "name"]),
         ("start_service", vec!["service"]),
         ("restart_service", vec!["service"]),
         ("start_site_processes", vec!["site"]),
@@ -286,6 +296,7 @@ fn schema_property_names_match_the_builder() {
         ("set_xdebug", vec!["enabled", "modes", "start", "version"]),
         ("list_databases", vec!["service"]),
         ("create_database", vec!["name", "service"]),
+        ("snapshot_database", vec!["name", "service"]),
         ("start_service", vec!["service"]),
         ("restart_service", vec!["service"]),
         ("start_site_processes", vec!["name", "site"]),
@@ -437,6 +448,10 @@ fn every_tool_builds_a_request() {
         ("list_databases", json!({ "service": "mysql" })),
         (
             "create_database",
+            json!({ "service": "mysql", "name": "db" }),
+        ),
+        (
+            "snapshot_database",
             json!({ "service": "mysql", "name": "db" }),
         ),
         ("set_mail_enabled", json!({ "enabled": true })),
@@ -805,14 +820,14 @@ fn paging_tools_default_their_cursors_to_zero() {
     );
     assert_eq!(
         built("job_status", json!({ "job_id": "j1" })),
-        Request::JobStatus {
+        Request::AgentJobStatus {
             job_id: "j1".to_owned(),
             cursor: 0,
         }
     );
     assert_eq!(
         built("job_status", json!({ "job_id": "j1", "cursor": 12 })),
-        Request::JobStatus {
+        Request::AgentJobStatus {
             job_id: "j1".to_owned(),
             cursor: 12,
         }
@@ -1016,6 +1031,58 @@ fn service_and_process_tools_map_to_their_requests() {
             name: "queue".into(),
         }
     );
+}
+
+/// The snapshot is always unnamed: unnamed snapshots rotate under the
+/// per-database keep-count, while named ones are never pruned and no tool can
+/// delete them, so an agent could otherwise grow the disk without bound.
+#[test]
+fn snapshot_database_maps_to_an_unnamed_snapshot() {
+    for (args, service, name) in [
+        (json!({ "service": "mysql", "name": "app" }), "mysql", "app"),
+        (
+            json!({ "service": "postgres", "name": "shop_dev" }),
+            "postgres",
+            "shop_dev",
+        ),
+        (
+            json!({ "service": "mariadb", "name": "legacy-db" }),
+            "mariadb",
+            "legacy-db",
+        ),
+    ] {
+        assert_eq!(
+            built("snapshot_database", args.clone()),
+            Request::CreateDbSnapshot {
+                service: service.into(),
+                name: name.into(),
+                snapshot_name: None,
+            },
+            "{args}"
+        );
+    }
+}
+
+/// No argument may steer where or under what name the snapshot is written.
+#[test]
+fn snapshot_database_rejects_bad_or_extra_arguments() {
+    for (args, needle) in [
+        (json!({ "name": "app" }), "service"),
+        (json!({ "service": "mysql" }), "name"),
+        (json!({ "service": "mysql", "name": 7 }), "name"),
+        (json!({ "service": true, "name": "app" }), "service"),
+        (
+            json!({ "service": "mysql", "name": "app", "snapshot_name": "keep" }),
+            "snapshot_name",
+        ),
+        (
+            json!({ "service": "mysql", "name": "app", "path": "/tmp/app.sql.gz" }),
+            "path",
+        ),
+    ] {
+        let message = invalid_params_message("snapshot_database", args.clone());
+        assert!(message.contains(needle), "{args}: {message}");
+    }
 }
 
 #[test]

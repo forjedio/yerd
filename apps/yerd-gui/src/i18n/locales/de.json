@@ -1164,8 +1164,24 @@
       "routingTitle": "Routing-Regeln · {host}",
       "phpLog": "PHP-Protokoll",
       "phpLogTitle": "Protokoll von PHP {version}",
+      "tinker": "Tinker",
       "frontController": "Über Front-Controller leiten",
       "frontControllerHint": "An: Jede Anfrage läuft über die {index} der Site (Laravel, Symfony). Aus: Aufgerufene {php}-Dateien werden direkt ausgeführt (reines PHP)."
+    },
+    "tinker": {
+      "title": "Tinker · {site}",
+      "codeLabel": "PHP-Code",
+      "placeholder": "User::count()",
+      "run": "Ausführen",
+      "cancel": "Abbrechen",
+      "history": "Verlauf",
+      "running": "Läuft…",
+      "succeeded": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen",
+      "noOutput": "Die Ausgabe erscheint hier.",
+      "copied": "Ausgabe kopiert",
+      "hint": "Läuft einmal mit php artisan tinker im Projekt der Site. Der Wert des letzten Ausdrucks wird angezeigt. Tab rückt ein, Umschalt+Tab verlässt den Editor."
     },
     "linkFolder": {
       "title": "Bestehenden Ordner verknüpfen",

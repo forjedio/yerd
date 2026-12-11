@@ -17,7 +17,7 @@ for you.
 
 The **Sites** page in the sidebar is the home base for managing your sites. It lists every `.test` site in grouped sections beside an inspector for the selected site, with **Park folder**, **New group** and **New site** in the toolbar. Most day-to-day site work happens here without touching the terminal.
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="The Sites page in the Yerd desktop app" />
+<ThemedImage light="/images/sites-light.webp" dark="/images/sites-dark.webp" alt="The Sites page in the Yerd desktop app" />
 
 - **Park folder** opens a directory picker and parks it; **New group** creates an empty [group](#site-groups); **New site** opens the [New site](#create-a-new-site) dialog.
 - An **amber strip** under the toolbar flags anything that makes sites harder to reach: web ports 80/443 busy or not forwarded (so URLs carry a port), or Yerd's local CA not trusted (browsers warn on HTTPS). Its **Run Doctor** / **Trust now** action opens Doctor (see [Diagnostics](./diagnostics)).
@@ -37,13 +37,13 @@ In a wide window (the default size) the inspector sits beside the list. It keeps
 - **Response headers**: the site's custom response headers, each with **Edit** and **Remove**; **Add header** opens a dialog.
 - **Unpark folder…** (a parked site) or **Remove site…** (a linked site) at the bottom. Unpark stops serving the whole parked folder, every site in it, not just this one; the confirmation says how many sites that is. Both ask for confirmation; your files are never deleted.
 
-<ThemedImage light="/images/site-inspector-domains-light.png" dark="/images/site-inspector-domains-dark.png" alt="The site inspector scrolled to its Domains card (a primary domain, an alias, a subdomain and a wildcard) and its Response headers card" />
+<ThemedImage light="/images/site-inspector-domains-light.webp" dark="/images/site-inspector-domains-dark.webp" alt="The site inspector scrolled to its Domains card (a primary domain, an alias, a subdomain and a wildcard) and its Response headers card" />
 
-<ThemedImage light="/images/site-unpark-confirm-light.png" dark="/images/site-unpark-confirm-dark.png" alt="The Unpark ~/Sites? confirmation, saying 8 sites in the folder stop being served" />
+<ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="The Unpark ~/Sites? confirmation, saying 8 sites in the folder stop being served" />
 
 The **⋯** menu has **Copy URL**, **Share publicly…**, **Change web root…** (not for WordPress), **Move to group**, **Routing rules…** (including the front-controller switch), **Editor** (a per-site editor override), **WP Admin** for WordPress sites or **Insights** (opens the Insights page on that site) for others, and **Unpark** or **Remove site…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="The site inspector's ⋯ menu open, with the Move to group submenu showing No group, Client work and New group…" />
+<ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="The site inspector's ⋯ menu open, with the Move to group submenu showing No group, Client work and New group…" />
 
 For the full tour of the app, see [Features](./desktop-app#sites).
 
@@ -60,7 +60,7 @@ Sites can be organised into named groups - a GUI-only, cosmetic layer for scanni
 
 Group names are unique case-insensitively (like site names) and can't be `Unallocated`, which stays reserved.
 
-<ThemedImage light="/images/site-new-group-light.png" dark="/images/site-new-group-dark.png" alt="The New group popover from Move to group, naming a new group Side projects with a Create & move button" />
+<ThemedImage light="/images/site-new-group-light.webp" dark="/images/site-new-group-dark.webp" alt="The New group popover from Move to group, naming a new group Side projects with a Create & move button" />
 
 ### Link an existing folder
 
@@ -68,7 +68,7 @@ Group names are unique case-insensitively (like site names) and can't be `Unallo
 
 If the folder has a committed [`.yerd.toml`](./project-file), the dialog offers to apply it instead: the site name, PHP, HTTPS and the rest come from the file.
 
-<ThemedImage light="/images/site-link-folder-light.png" dark="/images/site-link-folder-dark.png" alt="The Link an existing folder dialog with ~/Code/storefront chosen, the site name storefront, PHP 8.4 and the HTTPS switch" />
+<ThemedImage light="/images/site-link-folder-light.webp" dark="/images/site-link-folder-dark.webp" alt="The Link an existing folder dialog with ~/Code/storefront chosen, the site name storefront, PHP 8.4 and the HTTPS switch" />
 
 ## Create a new site
 
@@ -83,13 +83,13 @@ Beyond registering folders you already have, the app can **scaffold a brand-new 
 - **PHP version** - the version the site (and the installer) runs on. Only versions the starter supports are offered. Laravel Rust and Laravel Go have no PHP picker, since the app runs its own server.
 - **HTTPS** - serve it over TLS from day one (you can toggle this later too).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and PHP chosen under Language, the project name bookings, the ~/Sites location, PHP 8.4 and HTTPS on" />
+<ThemedImage light="/images/create-laravel-1-light.webp" dark="/images/create-laravel-1-dark.webp" alt="The New site dialog's Project step with the Laravel tile selected and PHP chosen under Language, the project name bookings, the ~/Sites location, PHP 8.4 and HTTPS on" />
 
 **Next** checks the starter's toolchain. If something is missing, a **Missing tools** step lists each tool and **Install missing tools** installs them (once, without touching your shell profile; rustup, needed for Laravel Rust, is the exception and adds `~/.cargo/bin` to it). For Laravel Go it lists Go, offering **Install Go**, or **Update Go** when Yerd's Go is older than 1.27, and **Update Laravel CLI** when the installed Laravel CLI is older than 0.5.0, then continues to **Options**. Tools you already have [installed externally](./tooling#external-tools), such as a global Composer, count.
 
 **Create site** switches the dialog to a progress view: each phase ticks off with the installer's latest output under the running one, and **Hide log** / **Show log** toggles the full log. You can close the dialog, or leave the Sites page, while it runs - creation keeps going in the background, shows in the sidebar's activity indicator, and a notification announces when it finishes or fails - and reopening **New site** shows its progress. Only one site is created at a time. Likewise, closing the dialog while **Install missing tools** runs leaves the install going, and reopening shows it. When it's done, the dialog shows the URL and a summary, with **Open in editor**, **Finder** and **Open site**. If it fails, **Back** returns to Options with your choices kept.
 
-<ThemedImage light="/images/create-laravel-3-light.png" dark="/images/create-laravel-3-dark.png" alt="The New site dialog creating storefront.test: Preflight done, Scaffolding running, and the installer's log below" />
+<ThemedImage light="/images/create-laravel-3-light.webp" dark="/images/create-laravel-3-dark.webp" alt="The New site dialog creating storefront.test: Preflight done, Scaffolding running, and the installer's log below" />
 
 ### Laravel
 
@@ -109,9 +109,9 @@ Creating a Laravel site needs a PHP version between 8.3 and 8.5, **Composer**, a
 
 A **What Yerd will do** strip shows the `laravel new` command your choices produce and what Yerd installs around it. The progress phases are **Preflight → Scaffolding → Registering with Yerd → Ready**.
 
-<ThemedImage light="/images/create-laravel-2-light.png" dark="/images/create-laravel-2-dark.png" alt="The New Laravel site Options step with the Vue starter kit, built-in auth, Pest, SQLite, npm, the Node version picker and the What Yerd will do strip" />
+<ThemedImage light="/images/create-laravel-2-light.webp" dark="/images/create-laravel-2-dark.webp" alt="The New Laravel site Options step with the Vue starter kit, built-in auth, Pest, SQLite, npm, the Node version picker and the What Yerd will do strip" />
 
-<ThemedImage light="/images/create-laravel-4-light.png" dark="/images/create-laravel-4-dark.png" alt="The finished New Laravel site dialog: storefront.test is ready, with Open in editor, Finder and Open site" />
+<ThemedImage light="/images/create-laravel-4-light.webp" dark="/images/create-laravel-4-dark.webp" alt="The finished New Laravel site dialog: storefront.test is ready, with Open in editor, Finder and Open site" />
 
 ### WordPress
 
@@ -121,7 +121,7 @@ Creating a WordPress site needs a PHP version and **WP-CLI**. WP-CLI must be Yer
 
 Pick **WordPress** under **Start from** on the Project step; only PHP versions WordPress supports are offered.
 
-<ThemedImage light="/images/create-wordpress-1-light.png" dark="/images/create-wordpress-1-dark.png" alt="The New site dialog's Project step with WordPress selected and the project name journal" />
+<ThemedImage light="/images/create-wordpress-1-light.webp" dark="/images/create-wordpress-1-dark.webp" alt="The New site dialog's Project step with WordPress selected and the project name journal" />
 
 **Options** for WordPress:
 
@@ -133,11 +133,11 @@ Pick **WordPress** under **Start from** on the Project step; only PHP versions W
 
 Yerd provisions the database as part of creating the site, installing/starting the chosen engine first if it isn't already running - see [Services & Databases](./services). It then runs WP-CLI's `core download`/`config create`/`core install` and sets pretty permalinks. The phases are **Preflight → Provisioning database → Downloading WordPress → Configuring → Installing → Registering with Yerd → Ready**, and the Done screen adds **WP Admin** to sign in as the administrator you just created (see below).
 
-<ThemedImage light="/images/create-wordpress-2-light.png" dark="/images/create-wordpress-2-dark.png" alt="The New WordPress site Options step: site title, admin username, email and password, core version, locale, and the MySQL database settings" />
+<ThemedImage light="/images/create-wordpress-2-light.webp" dark="/images/create-wordpress-2-dark.webp" alt="The New WordPress site Options step: site title, admin username, email and password, core version, locale, and the MySQL database settings" />
 
-<ThemedImage light="/images/create-wordpress-3-light.png" dark="/images/create-wordpress-3-dark.png" alt="The New site dialog creating journal.test, with the database provisioned, WordPress downloaded and Configuring running" />
+<ThemedImage light="/images/create-wordpress-3-light.webp" dark="/images/create-wordpress-3-dark.webp" alt="The New site dialog creating journal.test, with the database provisioned, WordPress downloaded and Configuring running" />
 
-<ThemedImage light="/images/create-wordpress-4-light.png" dark="/images/create-wordpress-4-dark.png" alt="The finished New WordPress site dialog: journal.test is ready, with Open in editor, Finder, WP Admin and Open site" />
+<ThemedImage light="/images/create-wordpress-4-light.webp" dark="/images/create-wordpress-4-dark.webp" alt="The finished New WordPress site dialog: journal.test is ready, with Open in editor, Finder, WP Admin and Open site" />
 
 ### Laravel Rust
 
@@ -147,7 +147,7 @@ Creating a Laravel Rust site needs **rustup** with **Rust 1.99 or newer**. Yerd 
 
 Pick **Laravel** under **Start from**, type the **Project name**, then pick **Rust** under **Language**. The Project step drops the PHP picker, since the app runs its own server, and the name must start with a letter and use only letters, digits and `-`.
 
-<ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Rust chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+<ThemedImage light="/images/create-laravel-rust-1-light.webp" dark="/images/create-laravel-rust-1-dark.webp" alt="The New site dialog's Project step with the Laravel tile selected and Rust chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
 
 **Options** for Laravel Rust is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**, the last two using Yerd's service and a database named after the site. The phases are **Preflight → Provisioning database** (PostgreSQL and MySQL only) **→ Scaffolding → Configuring → Migrating → Registering with Yerd → Ready**. The full walkthrough, with what each step does, is in [Create a new Laravel Rust site](./laravel-rust#create-a-new-laravel-rust-site).
 
@@ -159,7 +159,7 @@ Creating a Laravel Go site needs **Go 1.27 or newer** and, once one is installed
 
 Pick **Laravel** under **Start from**, type the **Project name**, then pick **Go** under **Language**. As for Laravel Rust, there is no PHP picker, and the name must start with a letter and use only letters, digits and `-`. **Options** is the **Database**: **SQLite** (the default), **PostgreSQL** or **MySQL**. The full walkthrough is in [Create a new Laravel Go site](./laravel-go#create-a-new-laravel-go-site).
 
-<ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="The New site dialog's Project step with the Laravel tile selected and Go chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
+<ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="The New site dialog's Project step with the Laravel tile selected and Go chosen under Language, the project name orders, the ~/Sites location and HTTPS on, and no PHP version picker" />
 
 ### CodeIgniter, CakePHP and Slim
 
@@ -184,7 +184,7 @@ A WordPress site created through **New site** has **one-click admin login** turn
 - A WordPress site's inspector has **WP Admin** in its **⋯** menu, which opens the site's `/wp-admin/` pre-authenticated when one-click login is on.
 - Turn it on or off, and choose **who** to sign in as, from the inspector's **Environment** card: the **WordPress auto-login** switch and a **Sign in as** picker (defaults to the earliest-created administrator). If the admin list can't be read (for example, the site's database is stopped), the card says so with a **Retry** link and leaves your setting as it is.
 
-<ThemedImage light="/images/site-wordpress-light.png" dark="/images/site-wordpress-dark.png" alt="The inspector for blog.test, a WordPress site, with the WordPress auto-login switch on and Sign in as set to Alex Morgan" />
+<ThemedImage light="/images/site-wordpress-light.webp" dark="/images/site-wordpress-dark.webp" alt="The inspector for blog.test, a WordPress site, with the WordPress auto-login switch on and Sign in as set to Alex Morgan" />
 
 ::: info How it works
 Opening **WP Admin** mints a short-lived, single-use login token and appends it to the `/wp-admin/` URL. The proxy recognises and consumes the token on the first request, signing you in before redirecting - it's never valid a second time, and it does nothing outside that one request. If the resolver is off ([Localhost Access](./localhost-access)) or minting fails for any reason, **WP Admin** falls back to WordPress's ordinary login screen instead.
@@ -389,7 +389,7 @@ yerd domain reset blog                 # back to the default apex only
 
 For a WordPress site, changing the primary domain also rewrites its `siteurl`/`home`. In the desktop app the same lives in the site inspector's **Domains** card, where **Add domain** and each row's **Edit** open this dialog:
 
-<ThemedImage light="/images/site-domain-dialog-light.png" dark="/images/site-domain-dialog-dark.png" alt="The Add domain dialog with api.acme-shop.test typed in" />
+<ThemedImage light="/images/site-domain-dialog-light.webp" dark="/images/site-domain-dialog-dark.webp" alt="The Add domain dialog with api.acme-shop.test typed in" />
 
 See the [domains reference](../reference/cli/domains) for the full command surface and rules.
 
@@ -454,7 +454,7 @@ yerd root my-app --auto      # forget the override; go back to auto-detection
 The [Sites view](./desktop-app#sites) shows the served path in the site inspector, and its **⋯** menu → **Change web root…** sets it directly - leave the field blank to go back to auto-detection.
 :::
 
-<ThemedImage light="/images/site-web-root-light.png" dark="/images/site-web-root-dark.png" alt="The Change web root dialog with public as the web root" />
+<ThemedImage light="/images/site-web-root-light.webp" dark="/images/site-web-root-dark.webp" alt="The Change web root dialog with public as the web root" />
 
 ## Routing rules
 
@@ -479,7 +479,7 @@ A rule only applies when the request matched no real file, so assets and real di
 
 In the desktop app, the site's **⋯** menu → **Routing rules…** lists the rules, adds and removes them, and holds the **Route through front controller** switch:
 
-<ThemedImage light="/images/site-routing-rules-light.png" dark="/images/site-routing-rules-dark.png" alt="The Routing rules dialog for portal.test, with the front-controller switch on and rules sending /api to api/index.php and /reports to reports/index.html" />
+<ThemedImage light="/images/site-routing-rules-light.webp" dark="/images/site-routing-rules-dark.webp" alt="The Routing rules dialog for portal.test, with the front-controller switch on and rules sending /api to api/index.php and /reports to reports/index.html" />
 
 See [Routing rules](../reference/cli/routes) for the full semantics, and note this is different from a [reverse proxy path rule](./proxies), which forwards to a separate running service rather than to a file inside the site.
 
@@ -494,7 +494,7 @@ yerd header set api Access-Control-Allow-Origin https://app.test
 
 A configured header replaces any same-named header the app sends, and applies to PHP responses, static files, Yerd's own error pages and redirects alike. Set headers from the **Response headers** card in the desktop app's site inspector (each row has **Edit** and **Remove**; **Add header** opens a dialog), or see [Response headers](../reference/cli/headers) for the full semantics.
 
-<ThemedImage light="/images/site-header-dialog-light.png" dark="/images/site-header-dialog-dark.png" alt="The Add response header dialog with the name Access-Control-Allow-Credentials and the value true" />
+<ThemedImage light="/images/site-header-dialog-light.webp" dark="/images/site-header-dialog-dark.webp" alt="The Add response header dialog with the name Access-Control-Allow-Credentials and the value true" />
 
 ## Streaming responses (SSE / Livewire `wire:stream`)
 

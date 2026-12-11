@@ -14,8 +14,8 @@
 //! `bin/yerd/src/main.rs`), so a blocked read starves nothing. It does mean the
 //! session is single-flight - while a daemon exchange is in progress the loop
 //! cannot answer a `ping` - which is why every exchange is timeout-bounded and
-//! why tools avoid long-running daemon operations (`create_site` and
-//! `install_php` return a job id immediately and are polled). The one exception
+//! why tools avoid long-running daemon operations (`create_site`, `install_php`
+//! and `snapshot_database` return a job id immediately and are polled). The one exception
 //! is `set_xdebug`: switching Xdebug on may download and load-probe a single
 //! `xdebug.so` of a few MB before restarting one pool. That work is bounded, so
 //! it runs synchronously under its own longer [`XDEBUG_EXCHANGE_TIMEOUT`]
@@ -215,24 +215,8 @@ where
         };
 
         let outgoing = server.handle_line(&line);
-        let reply = match outgoing {
-            Outgoing::None => continue,
-            Outgoing::Reply(reply) => reply,
-            Outgoing::CallDaemon(call) => {
-                let result = exchange(call.request.clone(), tool_timeout(&call.request)).await;
-                call.complete(result)
-            }
-            Outgoing::PolicyBlocked(call) => {
-                if let Some(fresh) = repoll(&mut exchange).await {
-                    server.set_availability(fresh);
-                }
-                if server.availability() == Availability::Enabled {
-                    let result = exchange(call.request.clone(), tool_timeout(&call.request)).await;
-                    call.complete(result)
-                } else {
-                    server.gate_reply(&call)
-                }
-            }
+        let Some(reply) = reply_for(outgoing, &mut server, &mut exchange).await else {
+            continue;
         };
 
         if write_line(&mut writer, &reply).is_err() {
@@ -240,6 +224,44 @@ where
         }
     }
     ExitCode::SUCCESS
+}
+
+/// The line to write for `outgoing`, exchanging with the daemon when the call
+/// needs it. A blocked call re-polls the gate first and only runs if the
+/// session is now enabled. `None` when nothing is written.
+async fn reply_for<F, Fut>(
+    outgoing: Outgoing,
+    server: &mut Server,
+    exchange: &mut F,
+) -> Option<String>
+where
+    F: FnMut(Request, Duration) -> Fut,
+    Fut: Future<Output = Result<Response, String>>,
+{
+    match outgoing {
+        Outgoing::None => None,
+        Outgoing::Reply(reply) => Some(reply),
+        Outgoing::CallDaemon(call) => Some(call_daemon(call, exchange).await),
+        Outgoing::PolicyBlocked(call) => {
+            if let Some(fresh) = repoll(exchange).await {
+                server.set_availability(fresh);
+            }
+            if server.availability() == Availability::Enabled {
+                Some(call_daemon(call, exchange).await)
+            } else {
+                Some(server.gate_reply(&call))
+            }
+        }
+    }
+}
+
+async fn call_daemon<F, Fut>(call: yerd_mcp::PendingCall, exchange: &mut F) -> String
+where
+    F: FnMut(Request, Duration) -> Fut,
+    Fut: Future<Output = Result<Response, String>>,
+{
+    let result = exchange(call.request.clone(), tool_timeout(&call.request)).await;
+    call.complete(result)
 }
 
 /// Re-read the gate state for a blocked call. `None` leaves the session's
@@ -832,6 +854,34 @@ mod tests {
                 INSIGHTS_EXCHANGE_TIMEOUT,
                 TOOL_EXCHANGE_TIMEOUT,
             ]
+        );
+    }
+
+    /// Job-starting tools reply with a job id once the work is queued, so they
+    /// keep the default deadline; the job itself is followed with `job_status`.
+    #[tokio::test]
+    async fn job_starting_tools_keep_the_default_deadline() {
+        let fake = FakeDaemon::default();
+        let snapshot = json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {
+                "name": "snapshot_database",
+                "arguments": { "service": "mysql", "name": "app" },
+            },
+        })
+        .to_string();
+        let _ = session(Availability::Enabled, &[initialize(), snapshot], &fake).await;
+
+        assert_eq!(
+            fake.deadlines(),
+            vec![(
+                Request::CreateDbSnapshot {
+                    service: "mysql".into(),
+                    name: "app".into(),
+                    snapshot_name: None,
+                },
+                TOOL_EXCHANGE_TIMEOUT,
+            )]
         );
     }
 

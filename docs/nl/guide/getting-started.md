@@ -122,7 +122,7 @@ door, dan ga je in een paar minuten van installatie naar het serveren van sites.
 
 ### Stap 1 - De daemon installeren {#step-1-install-the-daemon}
 
-<ThemedImage light="/images/welcome1-light.png" dark="/images/welcome1-dark.png" alt="Onboarding stap 1: de Yerd-daemon installeren en starten" />
+<ThemedImage light="/images/welcome1-light.webp" dark="/images/welcome1-dark.webp" alt="Onboarding stap 1: de Yerd-daemon installeren en starten" />
 
 De onboarding begint met een introductie van **`yerdd`**, de kleine
 achtergrondservice die al het echte werk doet - hij bewaakt PHP-FPM, serveert
@@ -148,7 +148,7 @@ maakt hij automatisch verbinding.
 
 ### Stap 2 - Een PHP-versie installeren {#step-2-install-a-php-version}
 
-<ThemedImage light="/images/welcome2-light.png" dark="/images/welcome2-dark.png" alt="Onboarding stap 2: een PHP-versie installeren" />
+<ThemedImage light="/images/welcome2-light.webp" dark="/images/welcome2-dark.webp" alt="Onboarding stap 2: een PHP-versie installeren" />
 
 Kies een PHP-versie om te installeren - de **nieuwste** is al voor je
 geselecteerd, en de **eerste versie die je installeert wordt automatisch je
@@ -160,7 +160,7 @@ Nog niet klaar? Klik op **Nu overslaan** en installeer er later een.
 
 ### Stap 3 - Een projectenmap parkeren {#step-3-park-a-projects-folder}
 
-<ThemedImage light="/images/welcome3-light.png" dark="/images/welcome3-dark.png" alt="Onboarding stap 3: een projectenmap parkeren" />
+<ThemedImage light="/images/welcome3-light.webp" dark="/images/welcome3-dark.webp" alt="Onboarding stap 3: een projectenmap parkeren" />
 
 Wijs Yerd een map met projecten aan en elke submap wordt automatisch
 geserveerd op `<name>.test`. Klik op **Map kiezen…**, kies je `~/Sites` (of
@@ -172,7 +172,7 @@ Overslaan mag - parkeer een map wanneer je er klaar voor bent.
 
 ### Stap 4 - Vertrouwen en systeemtoegang {#step-4-trust-amp-system-access}
 
-<ThemedImage light="/images/welcome4-light.png" dark="/images/welcome4-dark.png" alt="Onboarding stap 4: de lokale CA vertrouwen, de .test-resolver installeren en geprivilegieerde poorten binden" />
+<ThemedImage light="/images/welcome4-light.webp" dark="/images/welcome4-dark.webp" alt="Onboarding stap 4: de lokale CA vertrouwen, de .test-resolver installeren en geprivilegieerde poorten binden" />
 
 Voor HTTPS op `.test` en serveren op de standaardpoorten 80/443 heeft Yerd drie
 rechten op systeemniveau nodig:
@@ -197,12 +197,12 @@ Alles wat je hier toekent, kun je terugdraaien vanuit Diagnose (of met
 
 ### Stap 5 - Je bent klaar {#step-5-you-re-all-set}
 
-<ThemedImage light="/images/welcome5-light.png" dark="/images/welcome5-dark.png" alt="Onboarding stap 5: setup voltooid" />
+<ThemedImage light="/images/welcome5-light.webp" dark="/images/welcome5-dark.webp" alt="Onboarding stap 5: setup voltooid" />
 
 Dat was het. Klik op **Aan de slag**: Yerd markeert de setup als voltooid en
 zet je op het dashboard **Overzicht**.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="De Yerd-desktop-app, geopend op het Overzicht-dashboard" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="De Yerd-desktop-app, geopend op het Overzicht-dashboard" />
 
 De onboarding verschijnt niet meer op deze machine - de volgende keer opent de
 app meteen op het dashboard, of op het scherm **Yerd starten** als de daemon

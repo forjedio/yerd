@@ -18,6 +18,13 @@
 //! them for. A daemon too old to know those requests rejects them outright.
 //! Stopping is not included, as it is the one way to take a working setup down.
 //!
+//! Snapshotting a database is included, restoring or deleting one is not.
+//! `snapshot_database` writes only into Yerd's own snapshot folder, so unlike
+//! a backup it takes no caller-chosen path that could overwrite a user's file.
+//! Its snapshots are always unnamed: those rotate under the per-database
+//! keep-count, while named ones are never pruned and an agent has no tool to
+//! delete them, so a looping agent would grow the disk without bound.
+//!
 //! The other axis is **egress**: nothing here may send a developer's data off
 //! the machine. That is why tunnels are absent and why proxy upstreams are
 //! restricted to loopback (see [`req_local_url`]) even though the CLI allows
@@ -138,6 +145,10 @@ const TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "create_database",
         description: "Create a database in a running SQL service.",
+    },
+    ToolDef {
+        name: "snapshot_database",
+        description: "Save a gzip snapshot of a database into Yerd's own snapshot folder, e.g. before a risky migration (background job: poll job_status with the returned job_id); snapshots are unnamed, so the oldest unnamed ones beyond the keep-count are pruned.",
     },
     ToolDef {
         name: "start_service",
@@ -338,6 +349,11 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
             service: req_str(args, "service")?,
             name: req_str(args, "name")?,
         },
+        "snapshot_database" => Request::CreateDbSnapshot {
+            service: req_str(args, "service")?,
+            name: req_str(args, "name")?,
+            snapshot_name: None,
+        },
         "start_service" => Request::StartService {
             service: req_str(args, "service")?,
         },
@@ -390,7 +406,7 @@ fn build_request(name: &'static str, args: &Value) -> Result<Request, ArgError> 
         },
         "status" => Request::Status,
         "diagnose" => Request::Diagnose,
-        "job_status" => Request::JobStatus {
+        "job_status" => Request::AgentJobStatus {
             job_id: req_str(args, "job_id")?,
             cursor: opt_u64(args, "cursor", 0)?,
         },
@@ -712,6 +728,13 @@ fn schema_for(name: &str) -> Value {
             ],
             &["service", "name"],
         ),
+        "snapshot_database" => schema(
+            &[
+                ("service", string_prop("Service id, e.g. mysql, mariadb, or postgres")),
+                ("name", string_prop("Database name to snapshot")),
+            ],
+            &["service", "name"],
+        ),
         "set_mail_enabled" | "set_dumps_enabled" => schema(
             &[("enabled", bool_prop("True to enable, false to disable"))],
             &["enabled"],
@@ -773,7 +796,7 @@ fn schema_for(name: &str) -> Value {
         ),
         "job_status" => schema(
             &[
-                ("job_id", string_prop("Job id returned by create_site or install_php")),
+                ("job_id", string_prop("Job id returned by create_site, install_php or snapshot_database")),
                 ("cursor", int_prop("Log cursor: pass the next_cursor from the previous poll to get only new lines (default 0)")),
             ],
             &["job_id"],

@@ -31,6 +31,12 @@ should do; the caller does it. The stdio loop and the daemon exchange live in
   That exclusion is the feature's safety story, and `tests/tools.rs` pins it.
   Start and restart of services and site processes are allowed: they only run
   what Yerd would run on its own, and a restart is recoverable.
+- Let an agent choose where or under what name a database is written.
+  `snapshot_database` maps to `CreateDbSnapshot` with no `snapshot_name`, so
+  it writes into Yerd's snapshot folder and rotates under the keep-count;
+  named snapshots are never pruned, so agent-named ones would grow the disk
+  without bound. `BackupDatabase` (caller-chosen path), snapshot restore and
+  delete, and the keep-count setting stay out.
 - Start or restart a `manual` site process. Those are arbitrary user commands
   (a deploy, a data sync), so they can be an egress path. The process tools
   map to the agent-only `AgentStartSiteProcesses`/`AgentRestartSiteProcess`
@@ -40,6 +46,12 @@ should do; the caller does it. The stdio loop and the daemon exchange live in
   that predates them rejects an unknown variant, but would silently drop an
   unknown field and run the process. Don't filter on the MCP side instead,
   since `yerd-mcp` can't see a process's mode.
+- Run user code or read a private job. `RunTinker` is never mapped: agents
+  already have a shell, and running code over MCP is a new attack surface.
+  Tinker runs are private jobs whose output can hold secrets, so `job_status`
+  maps to the agent-only `AgentJobStatus`, which the daemon answers with
+  `NotFound` for a private job, exactly as for an unknown id. Never map
+  `job_status` back to the plain `JobStatus`.
 - Add an **egress** path — anything that can send a developer's data off the
   machine. Tunnels are excluded for this reason, and proxy upstreams are
   loopback-only (`req_local_url`) even though the CLI allows any host. An agent

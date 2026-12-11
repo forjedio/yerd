@@ -36,7 +36,7 @@ normalised URL path, or by script for sites that run `.php` files directly.
 3. Load any page on the site. Static files (CSS, JS, images) are skipped and
    counted separately; the first PHP request appears within a couple of seconds.
 
-<ThemedImage light="/images/insights-empty-light.png" dark="/images/insights-empty-dark.png" alt="The Insights page with no sites being recorded: the site bar shows only + Add a site, and the page explains Insights with an Add a site button" />
+<ThemedImage light="/images/insights-empty-light.webp" dark="/images/insights-empty-dark.webp" alt="The Insights page with no sites being recorded: the site bar shows only + Add a site, and the page explains Insights with an Add a site button" />
 
 ### Site tabs
 
@@ -102,7 +102,7 @@ The Overview summarises the selected range:
   queries are the top 50 by total time, and the caption says so when a site has
   more.
 
-<ThemedImage light="/images/insights-overview-light.png" dark="/images/insights-overview-dark.png" alt="The Insights Overview for acme.test over the last hour, with site tabs for acme, crm, acme-api, a paused invoicing and portal: KPI tiles for P50, P95, requests, failed and queries per request, the cold-request status line, the latency chart with a few empty minutes bridged and an amber p95 spike dot, where the time goes, and the detected issues list" />
+<ThemedImage light="/images/insights-overview-light.webp" dark="/images/insights-overview-dark.webp" alt="The Insights Overview for acme.test over the last hour, with site tabs for acme, crm, acme-api, a paused invoicing and portal: KPI tiles for P50, P95, requests, failed and queries per request, the cold-request status line, the latency chart with a few empty minutes bridged and an amber p95 spike dot, where the time goes, and the detected issues list" />
 
 The time is the proxy's: what the browser actually waited for. Work your app does
 after the response has been sent (for example Laravel's terminate middleware) is
@@ -136,7 +136,7 @@ Pick a request to see where its time went:
 
 In a narrow window the list becomes a table and the request opens in a drawer.
 
-<ThemedImage light="/images/insights-requests-light.png" dark="/images/insights-requests-dark.png" alt="The Requests tab with GET /orders/1042 selected: its time breakdown bar, a collapsed box reading 3 issues identified, and the event timeline grouped into Boot, Middleware and Controller phases with the 48 repeated queries in one row" />
+<ThemedImage light="/images/insights-requests-light.webp" dark="/images/insights-requests-dark.webp" alt="The Requests tab with GET /orders/1042 selected: its time breakdown bar, a collapsed box reading 3 issues identified, and the event timeline grouped into Boot, Middleware and Controller phases with the 48 repeated queries in one row" />
 
 ## Issues
 
@@ -160,7 +160,7 @@ don't intend to fix; it moves under the **Dismissed** chip and stops counting
 toward the badge next to **Insights** in the sidebar, which shows the open
 issues across your recording sites.
 
-<ThemedImage light="/images/insights-issues-light.png" dark="/images/insights-issues-dark.png" alt="The Issues tab listing five open issues for acme.test: two N+1s, a duplicate query, a slow query and a large read, each with its route and time cost, plus type chips and a Dismissed chip" />
+<ThemedImage light="/images/insights-issues-light.webp" dark="/images/insights-issues-dark.webp" alt="The Issues tab listing five open issues for acme.test: two N+1s, a duplicate query, a slow query and a large read, each with its route and time cost, plus type chips and a Dismissed chip" />
 
 ## Live Feed
 
@@ -179,7 +179,7 @@ beside your editor and browser. It follows the site selected in Insights, shows
 it in its title bar, and has a **pin on top** button. The tray's **Dumps** item
 and `⇧⌘D` (`Ctrl+Shift+D`) open the same window.
 
-<ThemedImage light="/images/insights-live-feed-light.png" dark="/images/insights-live-feed-dark.png" alt="The pop-out Live feed window for acme with the dump server live on port 2304: recent requests on the left and GET /orders/1042 selected, showing its cache hit, queries, an Order model dump, a queued job and a Blade view" />
+<ThemedImage light="/images/insights-live-feed-light.webp" dark="/images/insights-live-feed-dark.webp" alt="The pop-out Live feed window for acme with the dump server live on port 2304: recent requests on the left and GET /orders/1042 selected, showing its cache hit, queries, an Order model dump, a queued job and a Blade view" />
 
 The Live feed only shows sites that are recording, since those are the only
 requests the extension reports.
@@ -233,7 +233,7 @@ The **sliders** button in the toolbar opens **Insights settings**:
 - **PHP extension:** each installed PHP version with **INSTALLED**, **NOT
   INSTALLED**, or **TOO OLD: TIMING ONLY** for legacy versions.
 
-<ThemedImage light="/images/insights-settings-light.png" dark="/images/insights-settings-dark.png" alt="The Insights settings dialog: the five issue thresholds, the Capture from the PHP extension switch, the dump server on 127.0.0.1:2304 with Change port, the captured signal switches with Outgoing HTTP off, and the extension status for PHP 7.4, 8.3, 8.4 and 8.5" />
+<ThemedImage light="/images/insights-settings-light.webp" dark="/images/insights-settings-dark.webp" alt="The Insights settings dialog: the five issue thresholds, the Capture from the PHP extension switch, the dump server on 127.0.0.1:2304 with Change port, the captured signal switches with Outgoing HTTP off, and the extension status for PHP 7.4, 8.3, 8.4 and 8.5" />
 
 ## The PHP extension
 

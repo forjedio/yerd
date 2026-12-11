@@ -105,10 +105,11 @@ pub enum XdebugFetchError {
     },
 }
 
-/// A downloaded, SHA-verified `xdebug.so` held at a temp sibling of its final
-/// path until it has been load-probed. [`StagedSo::publish`] renames it into
-/// place; dropping it unpublished (a failed probe, a timeout, a cancelled
-/// request) deletes the temp file, so the last good `.so` is never touched.
+/// A downloaded, SHA-verified `xdebug.so` held as a temp file under
+/// [`crate::download::downloads_dir`] until it has been load-probed.
+/// [`StagedSo::publish`] renames it into place; dropping it unpublished (a
+/// failed probe, a timeout, a cancelled request) deletes the temp file, so the
+/// last good `.so` is never touched.
 #[derive(Debug)]
 pub struct StagedSo {
     tmp: PathBuf,
@@ -123,11 +124,16 @@ impl StagedSo {
         &self.tmp
     }
 
-    /// Atomically rename the staged file over its final path.
+    /// Create the final directory if needed and atomically rename the staged
+    /// file over its final path.
     ///
     /// # Errors
-    /// The rename's I/O error; the temp file is then removed on drop.
+    /// The directory creation or rename's I/O error; the temp file is then
+    /// removed on drop.
     pub fn publish(mut self) -> std::io::Result<()> {
+        if let Some(parent) = self.dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         std::fs::rename(&self.tmp, &self.dest)?;
         self.published = true;
         Ok(())
@@ -322,7 +328,7 @@ async fn place_from_manifest(
     if existing_matches(&dest, &file.sha256) {
         return Ok(false);
     }
-    download_and_place(dl, &file.name, &file.sha256, &dest)
+    download_and_place(dirs, dl, &file.name, &file.sha256, &dest)
         .await
         .map_err(|e| PlaceError::Download(e.to_string()))?;
     tracing::info!(php = %minor, ext = spec.label, "installed PHP extension");
@@ -331,8 +337,8 @@ async fn place_from_manifest(
 
 /// Stage the bundled `xdebug.so` for `v`: fetch the Xdebug manifest, find the
 /// `(v, os, arch)` entry, and, unless the file on disk already matches its
-/// SHA-256, download and verify it into a [`StagedSo`] next to the final path.
-/// The final `.so` is never written here. The triple is injected so tests
+/// SHA-256, download and verify it into a [`StagedSo`] in the downloads dir.
+/// Nothing under the final `.so`'s directory is written here. The triple is injected so tests
 /// don't depend on the CI host.
 ///
 /// # Errors
@@ -408,11 +414,12 @@ async fn stage_from_manifest(
         return Ok(XdebugStage::Current);
     }
     let url = format!("{RELEASE_BASE}/{}", file.name);
-    let bytes = dl
-        .download(&url)
+    let downloads = crate::download::downloads_dir(dirs);
+    let tmp = crate::download::fetch(dl, &downloads, &url, &crate::download::no_progress)
         .await
         .map_err(|e| XdebugFetchError::Download(format!("download {}: {e}", file.name)))?;
-    let got = sha256_hex(&bytes);
+    let got = crate::download::sha256_file(tmp.path())
+        .map_err(|e| XdebugFetchError::Download(format!("read {}: {e}", tmp.path().display())))?;
     if !got.eq_ignore_ascii_case(&file.sha256) {
         return Err(XdebugFetchError::ChecksumMismatch {
             name: file.name.clone(),
@@ -420,10 +427,8 @@ async fn stage_from_manifest(
             want: file.sha256.clone(),
         });
     }
-    let tmp = write_temp_sibling(&dest, &bytes)
-        .map_err(|e| XdebugFetchError::Download(format!("write {}: {e}", dest.display())))?;
     Ok(XdebugStage::Staged(StagedSo {
-        tmp,
+        tmp: tmp.into_path(),
         dest,
         published: false,
     }))
@@ -459,49 +464,31 @@ pub(crate) fn existing_matches(path: &Path, want: &str) -> bool {
     }
 }
 
+/// Fetch `name` into the downloads dir, verify it against `want_sha`, and
+/// only then create `dest`'s directory and rename the file into place.
 async fn download_and_place(
+    dirs: &PlatformDirs,
     dl: &dyn Downloader,
     name: &str,
     want_sha: &str,
     dest: &Path,
 ) -> std::io::Result<()> {
     let url = format!("{RELEASE_BASE}/{name}");
-    let bytes = dl
-        .download(&url)
+    let downloads = crate::download::downloads_dir(dirs);
+    let tmp = crate::download::fetch(dl, &downloads, &url, &crate::download::no_progress)
         .await
         .map_err(|e| std::io::Error::other(format!("download {name}: {e}")))?;
-    let got = sha256_hex(&bytes);
+    let got = crate::download::sha256_file(tmp.path())?;
     if !got.eq_ignore_ascii_case(want_sha) {
         return Err(std::io::Error::other(format!(
             "sha256 mismatch for {name}: got {got}, want {want_sha}"
         )));
     }
-    let tmp = write_temp_sibling(dest, &bytes)?;
-    if let Err(e) = std::fs::rename(&tmp, dest) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(())
-}
-
-/// Write `bytes` to a unique temp sibling of `dest` (pid + sequence, so
-/// overlapping installs of the same version don't share a temp path) and
-/// return its path, creating the parent directory first.
-fn write_temp_sibling(dest: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = dest.with_extension(format!("so.{}.{}.tmp", std::process::id(), seq));
-    if let Err(e) = std::fs::write(&tmp, bytes) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(tmp)
+    tmp.persist(dest)
 }
-
-/// Monotonic counter for unique temp filenames (combined with the pid).
-static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
@@ -800,6 +787,8 @@ mod tests {
             other => panic!("expected a checksum mismatch, got {other:?}"),
         }
         assert!(!dirs.data.join("php-ext").join("php-8.4").exists());
+        let downloads = crate::download::downloads_dir(&dirs);
+        assert_eq!(std::fs::read_dir(&downloads).unwrap().count(), 0);
     }
 
     #[tokio::test]

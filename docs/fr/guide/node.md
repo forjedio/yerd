@@ -11,7 +11,7 @@ ou une préférence enregistrée par site.
 
 Ouvrez la page **Node** depuis la barre latérale :
 
-<ThemedImage light="/images/node-versions-light.png" dark="/images/node-versions-dark.png" alt="La page Node : Node 24.11.1 (la version par défaut, LTS Krypton, utilisée par 7 sites) et Node 22.21.0 (LTS Jod, 2 sites), la carte Comment un site choisit son Node, et Sites hors de la version par défaut listant api.test et crm.test sur Node 22 et legacy-app.test avec Node 18 manquant" />
+<ThemedImage light="/images/node-versions-light.webp" dark="/images/node-versions-dark.webp" alt="La page Node : Node 24.11.1 (la version par défaut, LTS Krypton, utilisée par 7 sites) et Node 22.21.0 (LTS Jod, 2 sites), la carte Comment un site choisit son Node, et Sites hors de la version par défaut listant api.test et crm.test sur Node 22 et legacy-app.test avec Node 18 manquant" />
 
 - **Actualiser** et **Installer** se trouvent dans la barre d'outils de la page.
   Un bandeau rappelle que `node`, `npm` et `npx` seuls utilisent toujours la
@@ -46,7 +46,7 @@ Ouvrez la page **Node** depuis la barre latérale :
   inférieures à 9 ne sont pas proposées. Si le calendrier des versions ne peut
   pas être récupéré, la liste se charge quand même, sans badges EOL.
 
-<ThemedImage light="/images/node-install-light.png" dark="/images/node-install-dark.png" alt="La boîte de dialogue Installer une version de Node, avec les interrupteurs de version exacte et de fin de vie, et Node 26 (LTS Lithium) présélectionné" />
+<ThemedImage light="/images/node-install-light.webp" dark="/images/node-install-dark.webp" alt="La boîte de dialogue Installer une version de Node, avec les interrupteurs de version exacte et de fin de vie, et Node 26 (LTS Lithium) présélectionné" />
 
 - Les installations s'exécutent en arrière-plan avec un journal en direct ;
   **Masquer** le ferme pendant que l'installation continue, et l'indicateur
@@ -90,14 +90,14 @@ installée, la ligne affiche l'erreur avec un bouton **Installer Node X** qui
 l'installe sur place (avec la progression en direct), et un lien vers la page
 Node.
 
-<ThemedImage light="/images/node-site-selectversion-light.png" dark="/images/node-site-selectversion-dark.png" alt="L'inspecteur de api.test : version de Node 24 enregistrée comme préférence, avec un avertissement indiquant que le .nvmrc du projet (22) est prioritaire" />
+<ThemedImage light="/images/node-site-selectversion-light.webp" dark="/images/node-site-selectversion-dark.webp" alt="L'inspecteur de api.test : version de Node 24 enregistrée comme préférence, avec un avertissement indiquant que le .nvmrc du projet (22) est prioritaire" />
 
 Quand vous créez un site Laravel depuis **Nouveau site**, son étape Options
 comporte un sélecteur **Version de Node** dès que deux versions ou plus sont
 installées : le build utilise cette version, et elle est enregistrée comme
 préférence du nouveau site.
 
-<ThemedImage light="/images/node-newsite-version-light.png" dark="/images/node-newsite-version-dark.png" alt="L'étape Options du nouveau site Laravel avec Node 22.21.0 choisi comme version de Node" />
+<ThemedImage light="/images/node-newsite-version-light.webp" dark="/images/node-newsite-version-dark.webp" alt="L'étape Options du nouveau site Laravel avec Node 22.21.0 choisi comme version de Node" />
 
 ## Depuis la ligne de commande {#from-the-command-line}
 

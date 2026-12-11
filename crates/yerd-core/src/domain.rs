@@ -122,24 +122,27 @@ fn validate_steps(raw: &str) -> Result<String, DomainErrorReason> {
     let lowered = raw.to_ascii_lowercase();
     let labels: Vec<&str> = lowered.split('.').collect();
     for (i, label) in labels.iter().enumerate() {
-        if label.is_empty() {
-            return Err(DomainErrorReason::EmptyLabel);
-        }
-        if label.contains('*') {
-            if *label != "*" {
-                return Err(DomainErrorReason::MisplacedWildcard);
-            }
-            if i != 0 {
-                return Err(DomainErrorReason::MisplacedWildcard);
-            }
-            if labels.len() == 1 {
-                return Err(DomainErrorReason::BareWildcard);
-            }
-            continue;
-        }
-        validate_label(label)?;
+        validate_any_label(label, i, labels.len())?;
     }
     Ok(lowered)
+}
+
+/// Label `index` of `count`: a wildcard must be the whole first label of a
+/// multi-label name; anything else is a plain DNS label.
+fn validate_any_label(label: &str, index: usize, count: usize) -> Result<(), DomainErrorReason> {
+    if label.is_empty() {
+        return Err(DomainErrorReason::EmptyLabel);
+    }
+    if !label.contains('*') {
+        return validate_label(label);
+    }
+    if label != "*" || index != 0 {
+        return Err(DomainErrorReason::MisplacedWildcard);
+    }
+    if count == 1 {
+        return Err(DomainErrorReason::BareWildcard);
+    }
+    Ok(())
 }
 
 /// One non-wildcard DNS label: `[a-z0-9-]`, 1..=63 bytes, no leading/trailing `-`.

@@ -48,7 +48,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `parked`    | table                | Paden van geparkeerde mappen.                                     | leeg           |
 | `linked`    | array of tables      | Expliciet gekoppelde sites.                                       | leeg           |
 | `overrides` | array of tables      | Overrides per site voor **geparkeerde** sites.                    | leeg           |
-| `services`  | table                | Tabellen `[services.<id>]` per service; elke geïnstalleerde engine start automatisch bij het opstarten. | leeg           |
+| `services`  | table                | Tabellen `[services.<id>]` per service; alleen services waarvan `enabled` aan staat, starten bij het opstarten. | leeg           |
 | `mail`      | table                | Ingebouwde SMTP-server die mail opvangt.                          | aan / `2525`   |
 | `dumps`     | table                | Instellingen voor extensietelemetrie: de globale opnameschakelaar, poort en vastgelegde signalen. | aan / `2304`   |
 | `tunnel`    | table                | Sites delen: benoemde Cloudflare-tunnels, deelwachtwoorden, tunnelproviders. | leeg           |
@@ -118,7 +118,7 @@ Vertaalde tekst is alleen voor weergave. Machineleesbare uitvoer (`--json`, fout
 
 ### `db_snapshot_keep` {#db-snapshot-keep}
 
-Hoeveel naamloze [databasesnapshots](cli/db) per database bewaard blijven. Na elke geslaagde `yerd db snapshot create` worden de oudste naamloze snapshots van die database boven dit aantal verwijderd; snapshots die met een naam zijn gemaakt, worden nooit opgeruimd. Eén waarde geldt voor elke database. Stel hem in met `yerd db snapshot keep <count>` of via de kaart Databases in de desktop-app. De sleutel ontbreekt tot hij is ingesteld, wat `10` betekent; `0` wordt geweigerd.
+Hoeveel naamloze [databasesnapshots](cli/db) per database bewaard blijven. Na elke geslaagde `yerd db snapshot create` worden de oudste naamloze snapshots van die database boven dit aantal verwijderd; snapshots met een naam worden nooit opgeruimd. Eén waarde geldt voor elke database. Je stelt hem in met `yerd db snapshot keep <count>` of in de desktop-app op de kaart **Databases**. De sleutel ontbreekt tot hij is gezet, wat `10` betekent; `0` wordt geweigerd.
 
 ### `[ports]` {#ports}
 
@@ -342,13 +342,13 @@ Geïnstalleerde services, één tabel per engine, op zijn `id` (`mysql`, `mariad
 | ----------- | -------------- | -------------------------------------------------- | ------- |
 | `version`   | string         | Geïnstalleerde versie waaraan deze engine vastzit. | niet gezet |
 | `port`      | integer (u16)  | Loopback-poort waarop de engine luistert.          | niet gezet |
-| `enabled`   | boolean        | Laatst vastgelegde start-/stopintentie (alleen status). | `true`  |
+| `enabled`   | boolean        | Of de daemon de service bij het opstarten start (`yerd service set-autostart`). | `true` (`false` voor `[services."reverb:<site>"]` per site) |
 | `overrides` | table          | Vrije configuratiedirectives van de engine (zie hieronder). | leeg    |
 
 `version` en `port` ontbreken op de wire als ze niet gezet zijn; `enabled` heeft altijd een waarde.
 
 ::: tip Tip
-`enabled` bepaalt niet langer het automatisch starten bij het opstarten - de daemon start **elke geïnstalleerde** engine automatisch, ongeacht deze vlag. Een `stop` geldt alleen voor de huidige sessie; gebruik `uninstall` om een engine uit te houden. Zie [Services en databases](../guide/services#auto-start-on-boot).
+`enabled` bepaalt of de daemon de service bij het opstarten automatisch start. `stop` laat het ongewijzigd; `yerd service set-autostart <id> off` houdt een engine uit bij het opstarten, maar stopt hem niet als hij draait. Zie [Services en databases](../guide/services#auto-start-on-boot).
 :::
 
 ```toml
@@ -850,7 +850,7 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v36 → v37`** is een kale versieverhoging: v37 heeft de optionele tabel `[laravel_rust]` (poorten van Laravel Rust-sites) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 - **`v37 → v38`** is een kale versieverhoging: v38 heeft de optionele tabel `[laravel_go]` (poorten van Laravel Go-sites) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 - **`v38 → v39`** voegt `language = "en"` toe als de sleutel ontbreekt: v39 heeft de optionele scalaire `language` op het hoogste niveau **toegevoegd**, die een nieuwe installatie bij de eerste start van de daemon afleidt van de OS-locale, terwijl een geüpgradede installatie in het Engels blijft.
-- **`v39 → v40`** is een kale versieverhoging: v40 heeft de optionele scalaire `db_snapshot_keep` op het hoogste niveau (het aantal naamloze databasesnapshots dat bewaard blijft) **toegevoegd**, die 10 is als hij ontbreekt.
+- **`v39 → v40`** is een kale versieverhoging: v40 heeft de optionele scalaire `db_snapshot_keep` op het hoogste niveau **toegevoegd** (het aantal naamloze databasesnapshots dat bewaard blijft), die 10 betekent als hij ontbreekt.
 - **`v40 → v41`** is een kale versieverhoging: v41 heeft de optionele tabel `[lan_ports]` (de eigen LAN-poort van elke site die op het LAN open is) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.

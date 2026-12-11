@@ -1683,22 +1683,27 @@ fn validate_domains(c: &Config) -> Result<(), ConfigError> {
         .chain(c.domains.parked.values())
         .chain(c.domains.proxy.values())
     {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
-        for d in &delta.added {
-            if !seen.insert(d.as_str()) {
-                return Err(ve(ValidateErrorReason::DomainAddedDuplicate));
-            }
+        validate_domain_delta(delta)?;
+    }
+    Ok(())
+}
+
+fn validate_domain_delta(delta: &crate::schema::DomainDelta) -> Result<(), ConfigError> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for d in &delta.added {
+        if !seen.insert(d.as_str()) {
+            return Err(ve(ValidateErrorReason::DomainAddedDuplicate));
         }
-        for s in &delta.suppressed {
-            if seen.contains(s.as_str()) {
-                return Err(ve(ValidateErrorReason::DomainAddedSuppressedOverlap));
-            }
-        }
-        if let Some(p) = &delta.primary {
-            if p.is_wildcard() {
-                return Err(ve(ValidateErrorReason::DomainPrimaryWildcard));
-            }
-        }
+    }
+    if delta.suppressed.iter().any(|s| seen.contains(s.as_str())) {
+        return Err(ve(ValidateErrorReason::DomainAddedSuppressedOverlap));
+    }
+    if delta
+        .primary
+        .as_ref()
+        .is_some_and(yerd_core::Domain::is_wildcard)
+    {
+        return Err(ve(ValidateErrorReason::DomainPrimaryWildcard));
     }
     Ok(())
 }
@@ -1756,6 +1761,13 @@ fn validate_groups(c: &Config) -> Result<(), ConfigError> {
 /// ASCII, no whitespace, no leading `-`) and a domain must look like a DNS
 /// name. Errors never echo either value.
 fn validate_tunnel(c: &Config) -> Result<(), ConfigError> {
+    validate_tunnel_named(c)?;
+    validate_tunnel_sites(c)?;
+    validate_tunnel_passwords(c)?;
+    validate_tunnel_ngrok(c)
+}
+
+fn validate_tunnel_named(c: &Config) -> Result<(), ConfigError> {
     if c.tunnel.named.len() > 1 {
         return Err(ve(ValidateErrorReason::TunnelMultipleNamed));
     }
@@ -1767,6 +1779,10 @@ fn validate_tunnel(c: &Config) -> Result<(), ConfigError> {
             return Err(ve(ValidateErrorReason::TunnelKeyInvalid));
         }
     }
+    Ok(())
+}
+
+fn validate_tunnel_sites(c: &Config) -> Result<(), ConfigError> {
     let mut seen_hostnames = std::collections::BTreeSet::new();
     for (site, hostname) in &c.tunnel.sites {
         if site.is_empty() || hostname.is_empty() {
@@ -1782,6 +1798,10 @@ fn validate_tunnel(c: &Config) -> Result<(), ConfigError> {
             return Err(ve(ValidateErrorReason::TunnelDuplicateHostname));
         }
     }
+    Ok(())
+}
+
+fn validate_tunnel_passwords(c: &Config) -> Result<(), ConfigError> {
     for (site, password) in &c.tunnel.passwords {
         if !is_safe_key(site) {
             return Err(ve(ValidateErrorReason::TunnelKeyInvalid));
@@ -1790,15 +1810,24 @@ fn validate_tunnel(c: &Config) -> Result<(), ConfigError> {
             return Err(ve(ValidateErrorReason::TunnelPasswordInvalid));
         }
     }
-    if let Some(token) = &c.tunnel.ngrok.authtoken {
-        if !yerd_core::tunnel_provider::is_valid_provider_token(token) {
-            return Err(ve(ValidateErrorReason::TunnelNgrokAuthtokenInvalid));
-        }
+    Ok(())
+}
+
+fn validate_tunnel_ngrok(c: &Config) -> Result<(), ConfigError> {
+    let ngrok = &c.tunnel.ngrok;
+    if ngrok
+        .authtoken
+        .as_deref()
+        .is_some_and(|t| !yerd_core::tunnel_provider::is_valid_provider_token(t))
+    {
+        return Err(ve(ValidateErrorReason::TunnelNgrokAuthtokenInvalid));
     }
-    if let Some(domain) = &c.tunnel.ngrok.domain {
-        if !is_plausible_hostname(domain) {
-            return Err(ve(ValidateErrorReason::TunnelNgrokDomainInvalid));
-        }
+    if ngrok
+        .domain
+        .as_deref()
+        .is_some_and(|d| !is_plausible_hostname(d))
+    {
+        return Err(ve(ValidateErrorReason::TunnelNgrokDomainInvalid));
     }
     Ok(())
 }
@@ -1947,25 +1976,24 @@ fn validate_web_roots(c: &Config) -> Result<(), ConfigError> {
 fn validate_known_services(c: &Config) -> Result<(), ConfigError> {
     for (key, inst) in &c.services.instances {
         let (ty, site) = split_wire_id(key);
-        if KNOWN_SINGLE_SERVICES.contains(&ty) {
-            if site.is_some() {
-                return Err(ve(ValidateErrorReason::UnknownService));
-            }
-        } else if KNOWN_PER_SITE_SERVICES.contains(&ty) {
-            match site {
-                Some(s) if is_valid_site_label(s) => {}
-                _ => return Err(ve(ValidateErrorReason::UnknownService)),
-            }
-        } else {
+        let site_mismatch = inst.site.as_deref().is_some_and(|f| Some(f) != site);
+        if !is_known_wire_id(ty, site) || site_mismatch {
             return Err(ve(ValidateErrorReason::UnknownService));
-        }
-        if let Some(field) = inst.site.as_deref() {
-            if Some(field) != site {
-                return Err(ve(ValidateErrorReason::UnknownService));
-            }
         }
     }
     Ok(())
+}
+
+/// A single-instance type takes no site suffix; a per-site type needs a valid
+/// one.
+fn is_known_wire_id(ty: &str, site: Option<&str>) -> bool {
+    if KNOWN_SINGLE_SERVICES.contains(&ty) {
+        return site.is_none();
+    }
+    if KNOWN_PER_SITE_SERVICES.contains(&ty) {
+        return site.is_some_and(is_valid_site_label);
+    }
+    false
 }
 
 /// Checked last (newest invariant): every `php.settings` entry must be a

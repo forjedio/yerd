@@ -59,7 +59,7 @@ uit via een prompt van het OS, en zodra een rij is ingesteld, draait een knop **
 het weer terug.
 :::
 
-<ThemedImage light="/images/doctor-permissions-light.png" dark="/images/doctor-permissions-dark.png" alt="De systeemmachtigingen op de pagina Diagnose: de lokale CA en de .test-resolver nog niet toegestaan, met Oplossen en Alles oplossen" />
+<ThemedImage light="/images/doctor-permissions-light.webp" dark="/images/doctor-permissions-dark.webp" alt="De systeemmachtigingen op de pagina Diagnose: de lokale CA en de .test-resolver nog niet toegestaan, met Oplossen en Alles oplossen" />
 
 Draai alles terug met `unelevate`, met dezelfde doelen:
 
@@ -146,7 +146,7 @@ Hier lopen de platforms het verst uiteen.
 
   ::: warning Wat de macOS-forwarder tegenhoudt
   - Voer `sudo yerd elevate ports` uit met `sudo` vanuit je eigen account, niet vanuit een root-login: de forwarder draait als de gebruiker die `sudo` aanriep.
-  - Als je "Yerd" uitzet in Systeeminstellingen ▸ Algemeen ▸ Inlogonderdelen ▸ Sta toe op achtergrond, worden de jobs mogelijk niet geladen.
+  - De forwarder-jobs staan als "Yerd" in Systeeminstellingen ▸ Algemeen ▸ Inlogonderdelen ▸ Sta toe op achtergrond. Zet je dat uit, dan worden de jobs mogelijk niet geladen. (Forwarders die Yerd 2.1.0 of ouder heeft geïnstalleerd, kunnen onder de naam van een ontwikkelaar staan tot je `sudo yerd elevate ports` opnieuw uitvoert.)
   - Als je `Yerd.app` verplaatst of verwijdert, wijzen de jobs naar een ontbrekende forwarder: verzoeken naar 80/443 blijven hangen in plaats van te mislukken, en `yerd doctor` meldt dat de omleiding is geïnstalleerd maar Yerd niet bereikt. Voer `sudo yerd elevate ports` opnieuw uit vanaf de nieuwe locatie van de app.
   :::
 

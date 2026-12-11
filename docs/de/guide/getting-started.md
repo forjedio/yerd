@@ -126,7 +126,7 @@ Sites.
 
 ### Schritt 1 – Den Daemon installieren {#step-1-install-the-daemon}
 
-<ThemedImage light="/images/welcome1-light.png" dark="/images/welcome1-dark.png" alt="Onboarding Schritt 1: den Yerd-Daemon installieren und starten" />
+<ThemedImage light="/images/welcome1-light.webp" dark="/images/welcome1-dark.webp" alt="Onboarding Schritt 1: den Yerd-Daemon installieren und starten" />
 
 Das Onboarding beginnt mit **`yerdd`**, dem kleinen Hintergrunddienst, der die
 eigentliche Arbeit erledigt – er überwacht PHP-FPM, stellt deine `.test`-Sites
@@ -153,7 +153,7 @@ er sich automatisch.
 
 ### Schritt 2 – Eine PHP-Version installieren {#step-2-install-a-php-version}
 
-<ThemedImage light="/images/welcome2-light.png" dark="/images/welcome2-dark.png" alt="Onboarding Schritt 2: eine PHP-Version installieren" />
+<ThemedImage light="/images/welcome2-light.webp" dark="/images/welcome2-dark.webp" alt="Onboarding Schritt 2: eine PHP-Version installieren" />
 
 Wähle eine PHP-Version zur Installation – die **neueste** ist vorausgewählt, und
 die **erste Version, die du installierst, wird automatisch zu deinem Standard**.
@@ -166,7 +166,7 @@ eine.
 
 ### Schritt 3 – Einen Projektordner parken {#step-3-park-a-projects-folder}
 
-<ThemedImage light="/images/welcome3-light.png" dark="/images/welcome3-dark.png" alt="Onboarding Schritt 3: einen Projektordner parken" />
+<ThemedImage light="/images/welcome3-light.webp" dark="/images/welcome3-dark.webp" alt="Onboarding Schritt 3: einen Projektordner parken" />
 
 Zeig Yerd einen Ordner mit Projekten, und jeder Unterordner wird automatisch
 unter `<name>.test` bereitgestellt. Klicke auf **Ordner wählen…**, wähle dein
@@ -179,7 +179,7 @@ auch verknüpfen. Den Unterschied zwischen Parken und Verknüpfen erklärt
 
 ### Schritt 4 – Vertrauen &amp; Systemzugriff {#step-4-trust-amp-system-access}
 
-<ThemedImage light="/images/welcome4-light.png" dark="/images/welcome4-dark.png" alt="Onboarding Schritt 4: der lokalen CA vertrauen, den .test-Resolver installieren und privilegierte Ports binden" />
+<ThemedImage light="/images/welcome4-light.webp" dark="/images/welcome4-dark.webp" alt="Onboarding Schritt 4: der lokalen CA vertrauen, den .test-Resolver installieren und privilegierte Ports binden" />
 
 Für HTTPS unter `.test` und die Bereitstellung auf den Standardports 80/443
 braucht Yerd drei Rechte auf Betriebssystemebene:
@@ -205,12 +205,12 @@ Alles, was du hier erteilst, lässt sich unter Diagnose (oder mit
 
 ### Schritt 5 – Alles bereit {#step-5-you-re-all-set}
 
-<ThemedImage light="/images/welcome5-light.png" dark="/images/welcome5-dark.png" alt="Onboarding Schritt 5: Einrichtung abgeschlossen" />
+<ThemedImage light="/images/welcome5-light.webp" dark="/images/welcome5-dark.webp" alt="Onboarding Schritt 5: Einrichtung abgeschlossen" />
 
 Das war's. Klicke auf **Los geht's**, Yerd markiert die Einrichtung als
 abgeschlossen und bringt dich zum Dashboard **Übersicht**.
 
-<ThemedImage light="/images/overview-light.png" dark="/images/overview-dark.png" alt="Die Yerd-Desktop-App nach dem Onboarding im Übersicht-Dashboard" />
+<ThemedImage light="/images/overview-light.webp" dark="/images/overview-dark.webp" alt="Die Yerd-Desktop-App nach dem Onboarding im Übersicht-Dashboard" />
 
 Das Onboarding erscheint auf diesem Rechner nicht noch einmal – beim nächsten Mal
 öffnet die App direkt das Dashboard oder, falls der Daemon gerade gestoppt ist,

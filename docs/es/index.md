@@ -28,8 +28,8 @@ hero:
       link: https://github.com/forjedio/yerd
   platforms: macOS (Apple Silicon) · Debian · Ubuntu · Arch · Fedora
   shot:
-    light: /images/sites-light.png
-    dark: /images/sites-dark.png
+    light: /images/sites-light.webp
+    dark: /images/sites-dark.webp
     alt: La página Sitios de la app de escritorio de Yerd, con los detalles de un sitio abiertos junto a la lista
 
 stats:
@@ -109,15 +109,15 @@ app:
   heading: UNA VENTANA PARA TODA LA CADENA DE HERRAMIENTAS.
   sub: Sitios, versiones de PHP, servicios, correo y telemetría de Laravel. La app de escritorio es una ventana ligera sobre el mismo demonio que controla la CLI.
   primary:
-    light: /images/overview-light.png
-    dark: /images/overview-dark.png
+    light: /images/overview-light.webp
+    dark: /images/overview-dark.webp
     alt: El panel Resumen de la app de escritorio de Yerd
   secondary:
-    - light: /images/mail-light.png
-      dark: /images/mail-dark.png
+    - light: /images/mail-light.webp
+      dark: /images/mail-dark.webp
       alt: La página Correo de la app de escritorio de Yerd, con un correo capturado abierto
-    - light: /images/services-light.png
-      dark: /images/services-dark.png
+    - light: /images/services-light.webp
+      dark: /images/services-dark.webp
       alt: La página Servicios de la app de escritorio de Yerd
   captions:
     - RESUMEN · todos los proyectos y servicios de un vistazo

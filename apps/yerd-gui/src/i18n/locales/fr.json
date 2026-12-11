@@ -1164,8 +1164,24 @@
       "routingTitle": "Règles de routage · {host}",
       "phpLog": "Journal PHP",
       "phpLogTitle": "Journal de PHP {version}",
+      "tinker": "Tinker",
       "frontController": "Router via le contrôleur frontal",
       "frontControllerHint": "Activé : chaque requête passe par le {index} du site (Laravel, Symfony). Désactivé : les fichiers {php} nommés sont exécutés directement (PHP simple)."
+    },
+    "tinker": {
+      "title": "Tinker · {site}",
+      "codeLabel": "Code PHP",
+      "placeholder": "User::count()",
+      "run": "Exécuter",
+      "cancel": "Annuler l'exécution",
+      "history": "Historique",
+      "running": "Exécution…",
+      "succeeded": "Terminé",
+      "failed": "Échec",
+      "cancelled": "Annulé",
+      "noOutput": "La sortie s'affiche ici.",
+      "copied": "Sortie copiée",
+      "hint": "S'exécute une fois avec php artisan tinker dans le projet du site. La valeur de la dernière expression est affichée. Tab indente ; Maj+Tab quitte l'éditeur."
     },
     "linkFolder": {
       "title": "Lier un dossier existant",

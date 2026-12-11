@@ -308,7 +308,7 @@ async fn remove_tree(dir: &Path) {
 }
 
 /// Outcome of a streamed subprocess run via [`run_command_streamed`].
-enum StreamedOutcome {
+pub(crate) enum StreamedOutcome {
     Ok,
     Failed(String),
     Cancelled,
@@ -384,8 +384,11 @@ async fn run_streamed(
 /// outbound proxy is applied too, since every step may reach the network.
 ///
 /// `stdin_data`, if given, is written to the child's stdin with a trailing
-/// newline and the pipe is then closed; with `None`, stdin is `/dev/null`.
-async fn run_command_streamed(
+/// newline and the pipe is then closed; with `None`, stdin is `/dev/null`. The
+/// write runs alongside the readers and stops with the run on cancel or
+/// timeout.
+/// Also used by [`crate::tinker`].
+pub(crate) async fn run_command_streamed(
     id: &str,
     mut cmd: tokio::process::Command,
     label: &str,
@@ -420,12 +423,6 @@ async fn run_command_streamed(
     };
     let pgid = child.id();
 
-    if let (Some(data), Some(mut stdin)) = (stdin_data, child.stdin.take()) {
-        use tokio::io::AsyncWriteExt as _;
-        let _ = stdin.write_all(data.as_bytes()).await;
-        let _ = stdin.write_all(b"\n").await;
-    }
-
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let mut readers = Vec::new();
@@ -435,10 +432,15 @@ async fn run_command_streamed(
     if let Some(err) = stderr {
         readers.push(spawn_reader(state.clone(), id.to_owned(), err));
     }
+    let writer = match (stdin_data, child.stdin.take()) {
+        (Some(data), Some(stdin)) => Some(spawn_writer(stdin, data.to_owned())),
+        _ => None,
+    };
 
     let deadline = tokio::time::Instant::now() + timeout;
     let aborts: Vec<_> = readers
         .iter()
+        .chain(writer.iter())
         .map(tokio::task::JoinHandle::abort_handle)
         .collect();
     let stop = |aborts: &[tokio::task::AbortHandle]| {
@@ -471,7 +473,7 @@ async fn run_command_streamed(
             let _ = r.await;
         }
     };
-    tokio::select! {
+    let outcome = tokio::select! {
         biased;
         () = drain => result,
         changed = cancel_rx.changed() => {
@@ -484,7 +486,26 @@ async fn run_command_streamed(
             kill_leftovers(pgid);
             StreamedOutcome::Failed(tr!(state.lang(), "daemon-create-timed-out", program = label))
         }
+    };
+    if let Some(w) = writer {
+        w.abort();
     }
+    outcome
+}
+
+/// Write `data` and a trailing newline to a child's stdin, then close it. A
+/// task of its own, so a child that never reads stdin can't hold up the output
+/// readers, cancellation, or the timeout.
+fn spawn_writer(
+    mut stdin: tokio::process::ChildStdin,
+    data: String,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        use tokio::io::AsyncWriteExt as _;
+        if stdin.write_all(data.as_bytes()).await.is_ok() {
+            let _ = stdin.write_all(b"\n").await;
+        }
+    })
 }
 
 /// Read a child pipe line-by-line into the job log.

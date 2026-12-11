@@ -8,10 +8,10 @@ body{position:relative;background:#070b14;color:#f2f5fb;font-family:'Space Grote
 .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:40px 40px;mask-image:radial-gradient(70% 90% at 30% 40%,#000,transparent 80%)}
 .brand{display:flex;align-items:center;gap:22px}
 .brand img{filter:drop-shadow(0 0 28px rgba(92,134,255,.55))}
-.word{font-family:'Outage Cut';letter-spacing:.02em;line-height:1;transform:translateY(.115em)}
-.head{font-family:'Outage Cut';line-height:1.08;letter-spacing:.01em}
+.word{font-family:'Outage Cut',sans-serif;letter-spacing:.02em;line-height:1;transform:translateY(.115em)}
+.head{font-family:'Outage Cut',sans-serif;line-height:1.08;letter-spacing:.01em}
 .head em{font-style:normal;color:#5c86ff}
 .lede{color:#a7b3c9;line-height:1.55}
 .lede b{color:#fff;font-weight:600}
-.lede code{font-family:'JetBrains Mono';font-size:.92em;color:#fff}
+.lede code{font-family:'JetBrains Mono',monospace;font-size:.92em;color:#fff}
 .shot{position:absolute;border-radius:14px;border:1px solid #2a3a5c;box-shadow:0 30px 80px -10px rgba(0,0,0,.75),0 0 0 1px rgba(92,134,255,.08),0 0 90px rgba(58,99,238,.25)}

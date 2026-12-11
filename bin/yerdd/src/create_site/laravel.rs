@@ -14,6 +14,7 @@ use yerd_ipc::{
     AuthProvider, CreateSiteSpec, Database, JsRuntime, LaravelOptions, StarterKit, Testing,
 };
 
+use yerd_core::Language;
 use yerd_i18n::tr;
 
 use super::{Outcome, StreamedOutcome};
@@ -58,44 +59,32 @@ pub(super) async fn run(
         return Outcome::Failed(tr!(lang, "daemon-create-composer-missing"));
     };
 
-    let managed_installer = tools::laravel::installer_bin(dirs);
-    let installer_bin = if managed_installer.is_file() {
-        managed_installer
-    } else if let Some(ext) =
-        crate::tools::external::find_in_path(&user_dirs, "laravel", &data_bin, data_root)
-    {
-        ext
-    } else {
+    let Some(installer_bin) = resolve_installer(dirs, &user_dirs, &data_bin, data_root) else {
         return Outcome::Failed(tr!(lang, "daemon-create-laravel-installer-missing"));
     };
 
-    if let Err(msg) = super::check_target_dir(lang, &project_dir) {
-        return Outcome::Failed(msg);
-    }
-    if let Err(msg) = super::probe_writable(lang, &spec.parent_dir) {
+    if let Err(msg) = check_target(lang, &project_dir, &spec.parent_dir) {
         return Outcome::Failed(msg);
     }
 
-    let node = match chosen_node(dirs, options) {
+    let node = match prepare_node(id, options, &user_dirs, state).await {
         Ok(node) => node,
         Err(msg) => return Outcome::Failed(msg),
     };
-    if let Err(msg) = ensure_js_runtime(id, options.js, node.is_some(), &user_dirs, state).await {
-        return Outcome::Failed(msg);
-    }
 
-    let job_bin = match super::build_job_bin(lang, job_dir, &php_cli, composer.managed_phar()) {
+    let job_bin = match prepare_job_bin(
+        lang,
+        job_dir,
+        &php_cli,
+        composer.managed_phar(),
+        options,
+        &user_dirs,
+        &data_bin,
+        state,
+    ) {
         Ok(b) => b,
         Err(msg) => return Outcome::Failed(msg),
     };
-    if options.js == JsRuntime::Pnpm {
-        let Some(real_pnpm) = resolve_pnpm(state, &user_dirs, &data_bin) else {
-            return Outcome::Failed(tr!(lang, "daemon-create-pnpm-missing"));
-        };
-        if let Err(msg) = super::write_pnpm_wrapper(lang, &job_bin, &real_pnpm) {
-            return Outcome::Failed(msg);
-        }
-    }
     if let Some(node) = &node {
         state
             .jobs
@@ -145,16 +134,8 @@ pub(super) async fn run(
         &mut cancel_rx,
     )
     .await;
-    match scaffold {
-        StreamedOutcome::Ok => {}
-        StreamedOutcome::Failed(msg) => {
-            let _ = std::fs::remove_dir_all(&project_dir);
-            return Outcome::Failed(msg);
-        }
-        StreamedOutcome::Cancelled => {
-            let _ = std::fs::remove_dir_all(&project_dir);
-            return Outcome::Cancelled;
-        }
+    if let Some(outcome) = scaffold_failure(scaffold, &project_dir) {
+        return outcome;
     }
 
     state.jobs.set_phase(id, "Registering").await;
@@ -163,13 +144,8 @@ pub(super) async fn run(
     {
         return Outcome::Failed(tr!(lang, "daemon-create-registration-failed", error = msg));
     }
-    if let Some(node) = &node {
-        let _mutate = state.tool_mutate.lock().await;
-        if let yerd_ipc::Response::Error { message, .. } =
-            crate::ipc_server::save_node_version(&node.version, Some(name), state).await
-        {
-            return Outcome::Failed(tr!(lang, "daemon-create-node-save-failed", error = message));
-        }
+    if let Err(message) = save_chosen_node(node.as_ref(), name, state).await {
+        return Outcome::Failed(tr!(lang, "daemon-create-node-save-failed", error = message));
     }
     let tld = state.config.lock().await.tld.as_str().to_owned();
     let url = crate::public_url::browser_url(state, &format!("{name}.{tld}"), spec.secure).await;
@@ -178,6 +154,89 @@ pub(super) async fn run(
         .push_log(id, tr!(lang, "daemon-create-serving", url = url))
         .await;
     Outcome::Succeeded
+}
+
+/// The managed Laravel installer, else an external `laravel` on the user's PATH.
+fn resolve_installer(
+    dirs: &yerd_platform::PlatformDirs,
+    user_dirs: &[PathBuf],
+    data_bin: &Path,
+    data_root: &Path,
+) -> Option<PathBuf> {
+    let managed = tools::laravel::installer_bin(dirs);
+    if managed.is_file() {
+        return Some(managed);
+    }
+    crate::tools::external::find_in_path(user_dirs, "laravel", data_bin, data_root)
+}
+
+fn check_target(lang: Language, project_dir: &Path, parent: &Path) -> Result<(), String> {
+    super::check_target_dir(lang, project_dir)?;
+    super::probe_writable(lang, parent)
+}
+
+/// Resolve the chosen Node release and make sure the JS runtime tools exist.
+async fn prepare_node(
+    id: &str,
+    options: &LaravelOptions,
+    user_dirs: &[PathBuf],
+    state: &Arc<DaemonState>,
+) -> Result<Option<yerd_platform::node::InstalledNode>, String> {
+    let node = chosen_node(&state.dirs, options)?;
+    ensure_js_runtime(id, options.js, node.is_some(), user_dirs, state).await?;
+    Ok(node)
+}
+
+/// Build the per-job bin dir, adding the pnpm wrapper for a pnpm job.
+#[allow(clippy::too_many_arguments)]
+fn prepare_job_bin(
+    lang: Language,
+    job_dir: &Path,
+    php_cli: &Path,
+    composer_phar: Option<&Path>,
+    options: &LaravelOptions,
+    user_dirs: &[PathBuf],
+    data_bin: &Path,
+    state: &Arc<DaemonState>,
+) -> Result<PathBuf, String> {
+    let job_bin = super::build_job_bin(lang, job_dir, php_cli, composer_phar)?;
+    if options.js == JsRuntime::Pnpm {
+        let Some(real_pnpm) = resolve_pnpm(state, user_dirs, data_bin) else {
+            return Err(tr!(lang, "daemon-create-pnpm-missing"));
+        };
+        super::write_pnpm_wrapper(lang, &job_bin, &real_pnpm)?;
+    }
+    Ok(job_bin)
+}
+
+/// The job's outcome when scaffolding did not succeed, after removing the
+/// partial project directory.
+fn scaffold_failure(scaffold: StreamedOutcome, project_dir: &Path) -> Option<Outcome> {
+    let outcome = match scaffold {
+        StreamedOutcome::Ok => return None,
+        StreamedOutcome::Failed(msg) => Outcome::Failed(msg),
+        StreamedOutcome::Cancelled => Outcome::Cancelled,
+    };
+    let _ = std::fs::remove_dir_all(project_dir);
+    Some(outcome)
+}
+
+/// Pin the chosen Node release to the new site, under the tool-mutate lock.
+async fn save_chosen_node(
+    node: Option<&yerd_platform::node::InstalledNode>,
+    name: &str,
+    state: &Arc<DaemonState>,
+) -> Result<(), String> {
+    let Some(node) = node else {
+        return Ok(());
+    };
+    let _mutate = state.tool_mutate.lock().await;
+    if let yerd_ipc::Response::Error { message, .. } =
+        crate::ipc_server::save_node_version(&node.version, Some(name), state).await
+    {
+        return Err(message);
+    }
+    Ok(())
 }
 
 /// The installed Node release the job builds with, when one was chosen and the
@@ -206,6 +265,12 @@ fn chosen_node(
 /// `super::write_pnpm_wrapper`). Anything that still slips through is stripped defensively in
 /// `crate::jobs::JobRegistry::push_log`.
 ///
+/// `-v` turns off the installer's concise output. Without a terminal, concise
+/// output runs each step as a Laravel Prompts task whose logger has nowhere to
+/// write, so Composer's output, including the reason a step failed, is
+/// discarded and the step is still marked `✔`. At `-v` the installer streams
+/// each command's output instead, so it reaches the job log.
+///
 /// No authentication only applies to the official kits (see [`no_auth`]) and
 /// drops `--teams` and `--livewire-class-components`: the installer turns them
 /// into `:dev-*` branches that the blank kits do not have.
@@ -215,6 +280,7 @@ fn build_new_args(name: &str, o: &LaravelOptions) -> Vec<String> {
         name.to_owned(),
         "--no-interaction".to_owned(),
         "--no-ansi".to_owned(),
+        "-v".to_owned(),
     ];
     match &o.starter_kit {
         StarterKit::None => {}
@@ -411,6 +477,7 @@ mod tests {
                 "blog",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--pest",
                 "--database",
                 "sqlite",
@@ -440,6 +507,7 @@ mod tests {
                     "x",
                     "--no-interaction",
                     "--no-ansi",
+                    "-v",
                     flag,
                     "--no-authentication",
                     "--pest",
@@ -464,6 +532,7 @@ mod tests {
                 "x",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--teams",
                 "--pest",
                 "--database",
@@ -491,6 +560,7 @@ mod tests {
                 "shop",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--react",
                 "--pest",
                 "--database",
@@ -524,6 +594,7 @@ mod tests {
                 "crm",
                 "--no-interaction",
                 "--no-ansi",
+                "-v",
                 "--livewire",
                 "--workos",
                 "--livewire-class-components",

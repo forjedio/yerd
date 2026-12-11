@@ -106,7 +106,7 @@ table:
         - feature: Profileur
           cells: [no, 'yes: SPX']
         - feature: Tinker dans l'application
-          cells: [no, 'partial: Pro']
+          cells: ['yes: Gratuit', 'partial: Pro']
     - name: Partage, IA et déploiements
       rows:
         - feature: Liens de partage publics

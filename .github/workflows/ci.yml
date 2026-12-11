@@ -22,16 +22,19 @@ jobs:
   #
   # `[Meta]` changes touch only repo metadata (docs stubs, labels, CI plumbing)
   # and skip the whole gate: a PR whose title starts with `[Meta]`, or a push
-  # whose head-commit message starts with `[Meta]`. The `if:` guards below are
-  # shared verbatim by every job.
+  # whose head-commit message starts with `[Meta]`. `[Docs]` changes skip the
+  # rust and frontend jobs the same way but still run the docs job, so the docs
+  # build and the translation check gate them.
   rust:
     name: rust (${{ matrix.os }})
     if: >-
       !(
         (github.event_name == 'pull_request' &&
-         startsWith(github.event.pull_request.title, '[Meta]')) ||
+         (startsWith(github.event.pull_request.title, '[Meta]') ||
+          startsWith(github.event.pull_request.title, '[Docs]'))) ||
         (github.event_name == 'push' &&
-         startsWith(github.event.head_commit.message, '[Meta]'))
+         (startsWith(github.event.head_commit.message, '[Meta]') ||
+          startsWith(github.event.head_commit.message, '[Docs]')))
       )
     runs-on: ${{ matrix.os }}
     strategy:
@@ -125,9 +128,11 @@ jobs:
     if: >-
       !(
         (github.event_name == 'pull_request' &&
-         startsWith(github.event.pull_request.title, '[Meta]')) ||
+         (startsWith(github.event.pull_request.title, '[Meta]') ||
+          startsWith(github.event.pull_request.title, '[Docs]'))) ||
         (github.event_name == 'push' &&
-         startsWith(github.event.head_commit.message, '[Meta]'))
+         (startsWith(github.event.head_commit.message, '[Meta]') ||
+          startsWith(github.event.head_commit.message, '[Docs]')))
       )
     runs-on: ubuntu-22.04
     defaults:
@@ -186,7 +191,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Reports fr/es/nl/de drift (pages, code blocks, images, links, anchors)
-      # without failing the job.
-      - name: Check translations (warn only)
-        run: npm run check:i18n -- --warn
+      # Fails on fr/es/nl/de drift (pages, code blocks, images, links, anchors).
+      # Maintainers add the translations to the PR before merge, which clears it.
+      - name: Check translations
+        run: npm run check:i18n

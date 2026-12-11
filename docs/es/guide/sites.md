@@ -17,7 +17,7 @@ por ti.
 
 La página **Sitios** de la barra lateral es la base para gestionar tus sitios. Lista todos los sitios `.test` en secciones agrupadas junto a un inspector del sitio seleccionado, con **Estacionar carpeta**, **Nuevo grupo** y **Nuevo sitio** en la barra de herramientas. La mayor parte del trabajo diario con sitios se hace aquí sin tocar la terminal.
 
-<ThemedImage light="/images/sites-light.png" dark="/images/sites-dark.png" alt="La página Sitios de la app de escritorio de Yerd" />
+<ThemedImage light="/images/sites-light.webp" dark="/images/sites-dark.webp" alt="La página Sitios de la app de escritorio de Yerd" />
 
 - **Estacionar carpeta** abre un selector de directorios y estaciona el elegido; **Nuevo grupo** crea un [grupo](#site-groups) vacío; **Nuevo sitio** abre el diálogo [Nuevo sitio](#create-a-new-site).
 - Una **franja ámbar** bajo la barra de herramientas avisa de lo que dificulta llegar a los sitios: los puertos web 80/443 ocupados o sin reenviar (así que las URL llevan un puerto), o la CA local de Yerd sin confianza (los navegadores avisan en HTTPS). Su acción **Ejecutar diagnóstico** / **Confiar ahora** abre Diagnóstico (consulta [Diagnóstico](./diagnostics)).
@@ -37,13 +37,13 @@ En una ventana ancha (el tamaño predeterminado) el inspector queda junto a la l
 - **Encabezados de respuesta**: los encabezados de respuesta personalizados del sitio, cada uno con **Editar** y **Quitar**; **Añadir encabezado** abre un diálogo.
 - **Desestacionar carpeta…** (un sitio estacionado) o **Eliminar sitio…** (un sitio enlazado) al final. Desestacionar deja de servir toda la carpeta estacionada, todos sus sitios, no solo este; la confirmación indica cuántos sitios son. Ambas piden confirmación; tus archivos nunca se borran.
 
-<ThemedImage light="/images/site-inspector-domains-light.png" dark="/images/site-inspector-domains-dark.png" alt="El inspector del sitio desplazado hasta su tarjeta Dominios (un dominio principal, un alias, un subdominio y un comodín) y su tarjeta Encabezados de respuesta" />
+<ThemedImage light="/images/site-inspector-domains-light.webp" dark="/images/site-inspector-domains-dark.webp" alt="El inspector del sitio desplazado hasta su tarjeta Dominios (un dominio principal, un alias, un subdominio y un comodín) y su tarjeta Encabezados de respuesta" />
 
-<ThemedImage light="/images/site-unpark-confirm-light.png" dark="/images/site-unpark-confirm-dark.png" alt="La confirmación ¿Desestacionar ~/Sites?, que indica que 8 sitios de la carpeta dejarán de servirse" />
+<ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="La confirmación ¿Desestacionar ~/Sites?, que indica que 8 sitios de la carpeta dejarán de servirse" />
 
 El menú **⋯** tiene **Copiar URL**, **Compartir públicamente…**, **Cambiar raíz web…** (no para WordPress), **Mover a grupo**, **Reglas de enrutamiento…** (incluido el interruptor del controlador frontal), **Editor** (un editor específico del sitio), **WP Admin** para sitios WordPress o **Insights** (abre la página Insights en ese sitio) para los demás, y **Desestacionar** o **Eliminar sitio…**.
 
-<ThemedImage light="/images/site-actions-menu-light.png" dark="/images/site-actions-menu-dark.png" alt="El menú ⋯ del inspector del sitio abierto, con el submenú Mover a grupo mostrando Sin grupo, Client work y Nuevo grupo…" />
+<ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="El menú ⋯ del inspector del sitio abierto, con el submenú Mover a grupo mostrando Sin grupo, Client work y Nuevo grupo…" />
 
 Para el recorrido completo de la app, consulta [Funciones](./desktop-app#sites).
 
@@ -60,7 +60,7 @@ Los sitios se pueden organizar en grupos con nombre: una capa estética, solo de
 
 Los nombres de grupo son únicos sin distinguir mayúsculas (como los nombres de sitio) y no pueden ser `Unallocated`, que queda reservado.
 
-<ThemedImage light="/images/site-new-group-light.png" dark="/images/site-new-group-dark.png" alt="El desplegable Nuevo grupo de Mover a grupo, nombrando un nuevo grupo Side projects con un botón Crear y mover" />
+<ThemedImage light="/images/site-new-group-light.webp" dark="/images/site-new-group-dark.webp" alt="El desplegable Nuevo grupo de Mover a grupo, nombrando un nuevo grupo Side projects con un botón Crear y mover" />
 
 ### Enlazar una carpeta existente {#link-an-existing-folder}
 
@@ -68,7 +68,7 @@ Los nombres de grupo son únicos sin distinguir mayúsculas (como los nombres de
 
 Si la carpeta tiene un [`.yerd.toml`](./project-file) versionado, el diálogo ofrece aplicarlo en su lugar: el nombre del sitio, PHP, HTTPS y lo demás vienen del archivo.
 
-<ThemedImage light="/images/site-link-folder-light.png" dark="/images/site-link-folder-dark.png" alt="El diálogo Enlazar una carpeta existente con ~/Code/storefront elegida, el nombre de sitio storefront, PHP 8.4 y el interruptor HTTPS" />
+<ThemedImage light="/images/site-link-folder-light.webp" dark="/images/site-link-folder-dark.webp" alt="El diálogo Enlazar una carpeta existente con ~/Code/storefront elegida, el nombre de sitio storefront, PHP 8.4 y el interruptor HTTPS" />
 
 ## Crear un sitio nuevo {#create-a-new-site}
 
@@ -83,13 +83,13 @@ Además de registrar carpetas que ya tienes, la app puede **generar un proyecto 
 - **Versión de PHP** - la versión con la que se ejecutan el sitio (y el instalador). Solo se ofrecen las versiones que admite la plantilla. Laravel Rust y Laravel Go no tienen selector de PHP, ya que la app ejecuta su propio servidor.
 - **HTTPS** - servirlo por TLS desde el primer día (también puedes cambiarlo después).
 
-<ThemedImage light="/images/create-laravel-1-light.png" dark="/images/create-laravel-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y PHP elegido en Lenguaje, el nombre de proyecto bookings, la ubicación ~/Sites, PHP 8.4 y HTTPS activado" />
+<ThemedImage light="/images/create-laravel-1-light.webp" dark="/images/create-laravel-1-dark.webp" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y PHP elegido en Lenguaje, el nombre de proyecto bookings, la ubicación ~/Sites, PHP 8.4 y HTTPS activado" />
 
 **Siguiente** comprueba las herramientas que necesita la plantilla. Si falta algo, un paso **Herramientas que faltan** lista cada herramienta e **Instalar lo que falta** las instala (una vez, sin tocar el perfil de tu shell; rustup, necesario para Laravel Rust, es la excepción y le añade `~/.cargo/bin`). Para Laravel Go lista Go, ofreciendo **Instalar Go**, o **Actualizar Go** cuando el Go de Yerd es anterior a 1.27, y **Actualizar la CLI de Laravel** cuando la CLI de Laravel instalada es anterior a 0.5.0, y luego continúa a **Opciones**. Cuentan las herramientas que ya tengas [instaladas externamente](./tooling#external-tools), como un Composer global.
 
 **Crear sitio** cambia el diálogo a una vista de progreso: cada fase se marca como completada, con la última salida del instalador bajo la que está en curso, y **Ocultar registro** / **Mostrar registro** alterna el registro completo. Puedes cerrar el diálogo, o salir de la página Sitios, mientras se ejecuta: la creación sigue en segundo plano, aparece en el indicador de actividad de la barra lateral y una notificación avisa cuando termina o falla; al volver a abrir **Nuevo sitio** se ve su progreso. Solo se crea un sitio a la vez. Del mismo modo, cerrar el diálogo mientras se ejecuta **Instalar lo que falta** deja la instalación en marcha, y al volver a abrirlo se muestra. Al terminar, el diálogo muestra la URL y un resumen, con **Abrir en el editor**, **Finder** y **Abrir sitio**. Si falla, **Atrás** vuelve a Opciones conservando tus elecciones.
 
-<ThemedImage light="/images/create-laravel-3-light.png" dark="/images/create-laravel-3-dark.png" alt="El diálogo Nuevo sitio creando storefront.test: Comprobaciones completadas, Generando el proyecto en curso y el registro del instalador debajo" />
+<ThemedImage light="/images/create-laravel-3-light.webp" dark="/images/create-laravel-3-dark.webp" alt="El diálogo Nuevo sitio creando storefront.test: Comprobaciones completadas, Generando el proyecto en curso y el registro del instalador debajo" />
 
 ### Laravel {#laravel}
 
@@ -109,9 +109,9 @@ Crear un sitio Laravel requiere una versión de PHP entre 8.3 y 8.5, **Composer*
 
 Una franja **Lo que hará Yerd** muestra el comando `laravel new` que producen tus elecciones y lo que Yerd instala a su alrededor. Las fases de progreso son **Comprobaciones → Generando el proyecto → Registrando en Yerd → Listo**.
 
-<ThemedImage light="/images/create-laravel-2-light.png" dark="/images/create-laravel-2-dark.png" alt="El paso Opciones de Nuevo sitio Laravel con el kit de inicio Vue, autenticación integrada, Pest, SQLite, npm, el selector de versión de Node y la franja Lo que hará Yerd" />
+<ThemedImage light="/images/create-laravel-2-light.webp" dark="/images/create-laravel-2-dark.webp" alt="El paso Opciones de Nuevo sitio Laravel con el kit de inicio Vue, autenticación integrada, Pest, SQLite, npm, el selector de versión de Node y la franja Lo que hará Yerd" />
 
-<ThemedImage light="/images/create-laravel-4-light.png" dark="/images/create-laravel-4-dark.png" alt="El diálogo Nuevo sitio Laravel terminado: storefront.test está listo, con Abrir en el editor, Finder y Abrir sitio" />
+<ThemedImage light="/images/create-laravel-4-light.webp" dark="/images/create-laravel-4-dark.webp" alt="El diálogo Nuevo sitio Laravel terminado: storefront.test está listo, con Abrir en el editor, Finder y Abrir sitio" />
 
 ### WordPress {#wordpress}
 
@@ -121,7 +121,7 @@ Crear un sitio WordPress requiere una versión de PHP y **WP-CLI**. WP-CLI debe 
 
 Elige **WordPress** en **Partir de** en el paso Proyecto; solo se ofrecen las versiones de PHP que admite WordPress.
 
-<ThemedImage light="/images/create-wordpress-1-light.png" dark="/images/create-wordpress-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con WordPress seleccionado y el nombre de proyecto journal" />
+<ThemedImage light="/images/create-wordpress-1-light.webp" dark="/images/create-wordpress-1-dark.webp" alt="El paso Proyecto del diálogo Nuevo sitio con WordPress seleccionado y el nombre de proyecto journal" />
 
 **Opciones** para WordPress:
 
@@ -133,11 +133,11 @@ Elige **WordPress** en **Partir de** en el paso Proyecto; solo se ofrecen las ve
 
 Yerd prepara la base de datos como parte de la creación del sitio, instalando e iniciando antes el motor elegido si aún no está en marcha; consulta [Servicios y bases de datos](./services). Después ejecuta `core download`/`config create`/`core install` de WP-CLI y configura los enlaces permanentes legibles. Las fases son **Comprobaciones → Creando la base de datos → Descargando WordPress → Configurando → Instalando → Registrando en Yerd → Listo**, y la pantalla final añade **WP Admin** para iniciar sesión como el administrador que acabas de crear (ver más abajo).
 
-<ThemedImage light="/images/create-wordpress-2-light.png" dark="/images/create-wordpress-2-dark.png" alt="El paso Opciones de Nuevo sitio WordPress: título del sitio, usuario, correo y contraseña del admin, versión del núcleo, idioma y los ajustes de la base de datos MySQL" />
+<ThemedImage light="/images/create-wordpress-2-light.webp" dark="/images/create-wordpress-2-dark.webp" alt="El paso Opciones de Nuevo sitio WordPress: título del sitio, usuario, correo y contraseña del admin, versión del núcleo, idioma y los ajustes de la base de datos MySQL" />
 
-<ThemedImage light="/images/create-wordpress-3-light.png" dark="/images/create-wordpress-3-dark.png" alt="El diálogo Nuevo sitio creando journal.test, con la base de datos creada, WordPress descargado y Configurando en curso" />
+<ThemedImage light="/images/create-wordpress-3-light.webp" dark="/images/create-wordpress-3-dark.webp" alt="El diálogo Nuevo sitio creando journal.test, con la base de datos creada, WordPress descargado y Configurando en curso" />
 
-<ThemedImage light="/images/create-wordpress-4-light.png" dark="/images/create-wordpress-4-dark.png" alt="El diálogo Nuevo sitio WordPress terminado: journal.test está listo, con Abrir en el editor, Finder, WP Admin y Abrir sitio" />
+<ThemedImage light="/images/create-wordpress-4-light.webp" dark="/images/create-wordpress-4-dark.webp" alt="El diálogo Nuevo sitio WordPress terminado: journal.test está listo, con Abrir en el editor, Finder, WP Admin y Abrir sitio" />
 
 ### Laravel Rust {#laravel-rust}
 
@@ -147,7 +147,7 @@ Crear un sitio Laravel Rust requiere **rustup** con **Rust 1.99 o superior**. Ye
 
 Elige **Laravel** en **Partir de**, escribe el **Nombre del proyecto** y luego elige **Rust** en **Lenguaje**. El paso Proyecto quita el selector de PHP, ya que la app ejecuta su propio servidor, y el nombre debe empezar por una letra y usar solo letras, dígitos y `-`.
 
-<ThemedImage light="/images/create-laravel-rust-1-light.png" dark="/images/create-laravel-rust-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Rust elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
+<ThemedImage light="/images/create-laravel-rust-1-light.webp" dark="/images/create-laravel-rust-1-dark.webp" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Rust elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
 
 Las **Opciones** de Laravel Rust se limitan a la **Base de datos**: **SQLite** (la predeterminada), **PostgreSQL** o **MySQL**; las dos últimas usan el servicio de Yerd y una base de datos con el nombre del sitio. Las fases son **Comprobaciones → Creando la base de datos** (solo PostgreSQL y MySQL) **→ Generando el proyecto → Configurando → Migrando → Registrando en Yerd → Listo**. El recorrido completo, con lo que hace cada paso, está en [Crear un sitio Laravel Rust nuevo](./laravel-rust#create-a-new-laravel-rust-site).
 
@@ -159,7 +159,7 @@ Crear un sitio Laravel Go requiere **Go 1.27 o superior** y, una vez instalada, 
 
 Elige **Laravel** en **Partir de**, escribe el **Nombre del proyecto** y luego elige **Go** en **Lenguaje**. Igual que con Laravel Rust, no hay selector de PHP, y el nombre debe empezar por una letra y usar solo letras, dígitos y `-`. Las **Opciones** se limitan a la **Base de datos**: **SQLite** (la predeterminada), **PostgreSQL** o **MySQL**. El recorrido completo está en [Crear un sitio Laravel Go nuevo](./laravel-go#create-a-new-laravel-go-site).
 
-<ThemedImage light="/images/create-laravel-go-1-light.png" dark="/images/create-laravel-go-1-dark.png" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Go elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
+<ThemedImage light="/images/create-laravel-go-1-light.webp" dark="/images/create-laravel-go-1-dark.webp" alt="El paso Proyecto del diálogo Nuevo sitio con el mosaico de Laravel seleccionado y Go elegido en Lenguaje, el nombre de proyecto orders, la ubicación ~/Sites y HTTPS activado, sin selector de versión de PHP" />
 
 ### CodeIgniter, CakePHP y Slim {#codeigniter-cakephp-and-slim}
 
@@ -184,7 +184,7 @@ Un sitio WordPress creado con **Nuevo sitio** tiene el **inicio de sesión de ad
 - El inspector de un sitio WordPress tiene **WP Admin** en su menú **⋯**, que abre el `/wp-admin/` del sitio ya autenticado cuando el inicio de sesión con un clic está activado.
 - Actívalo o desactívalo, y elige **con quién** iniciar sesión, desde la tarjeta **Entorno** del inspector: el interruptor **Inicio de sesión auto en WordPress** y un selector **Iniciar sesión como** (por defecto, el primer administrador creado). Si no se puede leer la lista de administradores (por ejemplo, la base de datos del sitio está detenida), la tarjeta lo indica con un enlace **Reintentar** y deja tu ajuste como está.
 
-<ThemedImage light="/images/site-wordpress-light.png" dark="/images/site-wordpress-dark.png" alt="El inspector de blog.test, un sitio WordPress, con el interruptor Inicio de sesión auto en WordPress activado e Iniciar sesión como establecido en Alex Morgan" />
+<ThemedImage light="/images/site-wordpress-light.webp" dark="/images/site-wordpress-dark.webp" alt="El inspector de blog.test, un sitio WordPress, con el interruptor Inicio de sesión auto en WordPress activado e Iniciar sesión como establecido en Alex Morgan" />
 
 ::: info Cómo funciona
 Abrir **WP Admin** genera un token de inicio de sesión de un solo uso y corta duración, y lo añade a la URL de `/wp-admin/`. El proxy reconoce y consume el token en la primera petición e inicia tu sesión antes de redirigir: nunca vale una segunda vez y no hace nada fuera de esa petición. Si el resolvedor está desactivado ([Acceso a localhost](./localhost-access)) o la generación falla por cualquier motivo, **WP Admin** recurre a la pantalla de inicio de sesión normal de WordPress.
@@ -389,7 +389,7 @@ yerd domain reset blog                 # back to the default apex only
 
 En un sitio WordPress, cambiar el dominio principal también reescribe su `siteurl`/`home`. En la app de escritorio, lo mismo está en la tarjeta **Dominios** del inspector del sitio, donde **Añadir dominio** y el **Editar** de cada fila abren este diálogo:
 
-<ThemedImage light="/images/site-domain-dialog-light.png" dark="/images/site-domain-dialog-dark.png" alt="El diálogo Añadir dominio con api.acme-shop.test escrito" />
+<ThemedImage light="/images/site-domain-dialog-light.webp" dark="/images/site-domain-dialog-dark.webp" alt="El diálogo Añadir dominio con api.acme-shop.test escrito" />
 
 Consulta la [referencia de dominios](../reference/cli/domains) para todos los comandos y reglas.
 
@@ -454,7 +454,7 @@ yerd root my-app --auto      # forget the override; go back to auto-detection
 La [vista Sitios](./desktop-app#sites) muestra la ruta servida en el inspector del sitio, y su menú **⋯** → **Cambiar raíz web…** la fija directamente; deja el campo vacío para volver a la detección automática.
 :::
 
-<ThemedImage light="/images/site-web-root-light.png" dark="/images/site-web-root-dark.png" alt="El diálogo Cambiar raíz web con public como raíz web" />
+<ThemedImage light="/images/site-web-root-light.webp" dark="/images/site-web-root-dark.webp" alt="El diálogo Cambiar raíz web con public como raíz web" />
 
 ## Reglas de enrutamiento {#routing-rules}
 
@@ -479,7 +479,7 @@ Una regla solo se aplica cuando la petición no coincidió con ningún archivo r
 
 En la app de escritorio, el menú **⋯** del sitio → **Reglas de enrutamiento…** lista las reglas, las añade y las quita, y contiene el interruptor **Enrutar por el controlador frontal**:
 
-<ThemedImage light="/images/site-routing-rules-light.png" dark="/images/site-routing-rules-dark.png" alt="El diálogo Reglas de enrutamiento de portal.test, con el interruptor del controlador frontal activado y reglas que envían /api a api/index.php y /reports a reports/index.html" />
+<ThemedImage light="/images/site-routing-rules-light.webp" dark="/images/site-routing-rules-dark.webp" alt="El diálogo Reglas de enrutamiento de portal.test, con el interruptor del controlador frontal activado y reglas que envían /api a api/index.php y /reports a reports/index.html" />
 
 Consulta [Reglas de enrutamiento](../reference/cli/routes) para la semántica completa, y ten en cuenta que esto es distinto de una [regla de ruta de proxy inverso](./proxies), que reenvía a un servicio independiente en ejecución en lugar de a un archivo dentro del sitio.
 
@@ -494,7 +494,7 @@ yerd header set api Access-Control-Allow-Origin https://app.test
 
 Un encabezado configurado sustituye a cualquier encabezado del mismo nombre que envíe la app, y se aplica por igual a las respuestas de PHP, los archivos estáticos, las páginas de error propias de Yerd y las redirecciones. Define encabezados desde la tarjeta **Encabezados de respuesta** del inspector del sitio en la app de escritorio (cada fila tiene **Editar** y **Quitar**; **Añadir encabezado** abre un diálogo), o consulta [Encabezados de respuesta](../reference/cli/headers) para la semántica completa.
 
-<ThemedImage light="/images/site-header-dialog-light.png" dark="/images/site-header-dialog-dark.png" alt="El diálogo Añadir encabezado de respuesta con el nombre Access-Control-Allow-Credentials y el valor true" />
+<ThemedImage light="/images/site-header-dialog-light.webp" dark="/images/site-header-dialog-dark.webp" alt="El diálogo Añadir encabezado de respuesta con el nombre Access-Control-Allow-Credentials y el valor true" />
 
 ## Respuestas en streaming (SSE / `wire:stream` de Livewire) {#streaming-responses-sse-livewire-wire-stream}
 
