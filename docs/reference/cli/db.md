@@ -155,8 +155,10 @@ yerd db snapshot keep 20
   `x-417070`), or, when that would be longer than 255 bytes, as `h-` followed
   by the hex SHA-256 of the name. So names differing only in case never share a
   folder on a case-insensitive disk. The directories are private to your user.
-  Deleting a database's last snapshot removes its folder too, and Yerd clears
-  any empty snapshot folders left behind when the daemon starts.
+  Deleting a database's last snapshot also removes its folder, once the folder
+  is empty and no restore, import or snapshot create is running on that
+  database. Any empty database folder that is left is removed the next time the
+  daemon starts.
   Each file is an ordinary gzip SQL dump, so you can also restore it by hand
   (`gunzip -c <file> | mysql <db>`).
 - **Retention.** After each successful `snapshot create`, and after the safety
