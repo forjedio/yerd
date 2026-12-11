@@ -369,7 +369,8 @@ pub async fn list_snapshots(service_id: &str, name: &str, state: &DaemonState) -
     }
 }
 
-/// `db snapshot delete` - remove one snapshot file.
+/// `db snapshot delete` - remove one snapshot file, then the database's
+/// snapshot directory when that was its last snapshot.
 pub async fn delete_snapshot(
     service_id: &str,
     name: &str,
@@ -388,9 +389,25 @@ pub async fn delete_snapshot(
         Err(e) => return snapshot_error(ctx.lang, &e, name),
     };
     match delete_in_dir(&dir, id, ctx.lang).await {
-        Ok(()) => Response::Ok,
+        Ok(()) => {
+            remove_empty_snapshot_dir(&state.db_ops, &ctx.service_id, name, &dir).await;
+            Response::Ok
+        }
         Err(r) => r,
     }
+}
+
+/// Remove `db`'s snapshot directory when it no longer holds anything, so a
+/// database without snapshots leaves no folder behind. Skipped while a restore,
+/// import or snapshot create holds the database, since it may be about to write
+/// into a directory it has just created. A directory that still holds files is
+/// left alone (`remove_dir` only removes empty ones). Returns whether it was
+/// removed.
+async fn remove_empty_snapshot_dir(locks: &DbOpLocks, service: &str, db: &str, dir: &Path) -> bool {
+    let Some(_guard) = locks.try_acquire(service, db) else {
+        return false;
+    };
+    tokio::fs::remove_dir(dir).await.is_ok()
 }
 
 /// `db snapshot restore` - save the database's current state as an unnamed
@@ -544,6 +561,23 @@ pub fn sweep_part_files(data: &Path) -> usize {
                         "could not remove a leftover snapshot part file"
                     ),
                 }
+            }
+        }
+    }
+    removed
+}
+
+/// Remove the empty database directories under `<data>/snapshots/*/`, left by
+/// databases whose snapshots were all deleted before empty directories were
+/// cleaned up, or by a snapshot job that stopped before writing a file. Runs at
+/// startup after [`sweep_part_files`], before any job can start. Directories
+/// that hold anything are left alone. Returns how many were removed.
+pub fn sweep_empty_snapshot_dirs(data: &Path) -> usize {
+    let mut removed = 0;
+    for engine_dir in subdirs(&data.join("snapshots")) {
+        for db_dir in subdirs(&engine_dir) {
+            if std::fs::remove_dir(&db_dir).is_ok() {
+                removed += 1;
             }
         }
     }
@@ -2650,6 +2684,57 @@ mod tests {
             .path()
             .join("snapshots/mysql/20261209T143008000Z.sql.gz.yerd-part")
             .exists());
+    }
+
+    #[test]
+    fn sweep_empty_snapshot_dirs_removes_only_empty_database_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(sweep_empty_snapshot_dirs(tmp.path()), 0);
+        let empty = tmp.path().join("snapshots/mysql/old_db");
+        let kept = tmp.path().join("snapshots/mysql/app");
+        let empty_pg = tmp.path().join("snapshots/postgres/x-417070");
+        for dir in [&empty, &kept, &empty_pg] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(kept.join("20261209T143005000Z.sql.gz"), b"x").unwrap();
+
+        assert_eq!(sweep_empty_snapshot_dirs(tmp.path()), 2);
+        assert!(!empty.exists());
+        assert!(!empty_pg.exists());
+        assert_eq!(file_names(&kept), ["20261209T143005000Z.sql.gz"]);
+        assert!(tmp.path().join("snapshots/postgres").exists());
+        assert_eq!(sweep_empty_snapshot_dirs(tmp.path()), 0);
+    }
+
+    #[tokio::test]
+    async fn empty_snapshot_dir_is_removed_only_when_empty_and_unlocked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("snapshots/mysql/app");
+        std::fs::create_dir_all(&dir).unwrap();
+        for id in ["20261209T143005000Z", "20261209T143006000Z-before"] {
+            std::fs::write(dir.join(snapshot::snapshot_file_name(id)), b"x").unwrap();
+        }
+        let locks = DbOpLocks::default();
+
+        delete_in_dir(&dir, "20261209T143005000Z", Language::En)
+            .await
+            .unwrap();
+        assert!(!remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
+        assert_eq!(file_names(&dir), ["20261209T143006000Z-before.sql.gz"]);
+
+        delete_in_dir(&dir, "20261209T143006000Z-before", Language::En)
+            .await
+            .unwrap();
+        let held = locks.try_acquire("mysql", "app").unwrap();
+        assert!(!remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
+        assert!(dir.exists());
+        std::mem::drop(held);
+
+        assert!(remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
+        assert!(!dir.exists());
+        assert!(tmp.path().join("snapshots/mysql").exists());
+        assert!(locks.try_acquire("mysql", "app").is_some());
+        assert!(!remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
     }
 
     #[tokio::test]
