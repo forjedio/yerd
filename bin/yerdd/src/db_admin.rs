@@ -390,23 +390,20 @@ pub async fn delete_snapshot(
     };
     match delete_in_dir(&dir, id, ctx.lang).await {
         Ok(()) => {
-            remove_empty_snapshot_dir(&state.db_ops, &ctx.service_id, name, &dir).await;
+            remove_empty_snapshot_dir(&dir).await;
             Response::Ok
         }
         Err(r) => r,
     }
 }
 
-/// Remove `db`'s snapshot directory when it no longer holds anything, so a
-/// database without snapshots leaves no folder behind. Skipped while a restore,
-/// import or snapshot create holds the database, since it may be about to write
-/// into a directory it has just created. A directory that still holds files is
-/// left alone (`remove_dir` only removes empty ones). Returns whether it was
-/// removed.
-async fn remove_empty_snapshot_dir(locks: &DbOpLocks, service: &str, db: &str, dir: &Path) -> bool {
-    let Some(_guard) = locks.try_acquire(service, db) else {
-        return false;
-    };
+/// Remove a database's snapshot directory when it no longer holds anything, so
+/// a database without snapshots leaves no folder behind. A directory that still
+/// holds files, such as a snapshot being written, is left alone (`remove_dir`
+/// only removes empty ones). It takes no [`DbOpLocks`] claim: a writer that
+/// prepared the directory just before it was removed recreates it when opening
+/// its part file (see [`open_part_file`]). Returns whether it was removed.
+async fn remove_empty_snapshot_dir(dir: &Path) -> bool {
     tokio::fs::remove_dir(dir).await.is_ok()
 }
 
@@ -1755,18 +1752,26 @@ fn prepare_snapshot_dirs(data: &Path, service_id: &str, db: &str) -> std::io::Re
 
 /// Create the part file beside `final_path` with `create_new`, so two snapshots
 /// with the same id cannot both own it: the second gets `AlreadyExists`.
+///
+/// A `snapshot delete` removes the database's directory once it is empty, which
+/// can land between the writer preparing the directory and opening this file.
+/// The file's directory is then missing (`NotFound`), so it is recreated
+/// (private, as in `prepare_snapshot_dirs`) and the open is tried once more.
 async fn open_part_file(
     final_path: &Path,
     id: &str,
     lang: Language,
 ) -> Result<(tokio::fs::File, PathBuf), Response> {
     let part = tmp_sibling(final_path);
-    match tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&part)
-        .await
-    {
+    let mut opened = create_part(&part).await;
+    if let (Err(e), Some(dir)) = (&opened, final_path.parent()) {
+        if e.kind() == std::io::ErrorKind::NotFound
+            && crate::secure_fs::create_private_dir(dir).is_ok()
+        {
+            opened = create_part(&part).await;
+        }
+    }
+    match opened {
         Ok(f) => Ok((f, part)),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(snapshot_exists(lang, id)),
         Err(e) => Err(internal(tr!(
@@ -1776,6 +1781,15 @@ async fn open_part_file(
             error = e.to_string()
         ))),
     }
+}
+
+/// Create `part` for writing, failing if it already exists.
+async fn create_part(part: &Path) -> std::io::Result<tokio::fs::File> {
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(part)
+        .await
 }
 
 /// Give a finished part file its final name without overwriting: `hard_link`
@@ -2707,34 +2721,60 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn empty_snapshot_dir_is_removed_only_when_empty_and_unlocked() {
+    async fn empty_snapshot_dir_is_removed_only_when_empty() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("snapshots/mysql/app");
         std::fs::create_dir_all(&dir).unwrap();
         for id in ["20261209T143005000Z", "20261209T143006000Z-before"] {
             std::fs::write(dir.join(snapshot::snapshot_file_name(id)), b"x").unwrap();
         }
-        let locks = DbOpLocks::default();
 
         delete_in_dir(&dir, "20261209T143005000Z", Language::En)
             .await
             .unwrap();
-        assert!(!remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
+        assert!(!remove_empty_snapshot_dir(&dir).await);
         assert_eq!(file_names(&dir), ["20261209T143006000Z-before.sql.gz"]);
 
         delete_in_dir(&dir, "20261209T143006000Z-before", Language::En)
             .await
             .unwrap();
-        let held = locks.try_acquire("mysql", "app").unwrap();
-        assert!(!remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
-        assert!(dir.exists());
-        std::mem::drop(held);
-
-        assert!(remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
+        assert!(remove_empty_snapshot_dir(&dir).await);
         assert!(!dir.exists());
         assert!(tmp.path().join("snapshots/mysql").exists());
-        assert!(locks.try_acquire("mysql", "app").is_some());
-        assert!(!remove_empty_snapshot_dir(&locks, "mysql", "app", &dir).await);
+        assert!(!remove_empty_snapshot_dir(&dir).await);
+    }
+
+    /// A delete that removes the empty directory after a writer prepared it
+    /// must not fail the writer: opening the part file recreates it.
+    #[tokio::test]
+    async fn open_part_file_recreates_a_removed_snapshot_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = prepare_snapshot_dirs(tmp.path(), "mysql", "app").unwrap();
+        assert!(remove_empty_snapshot_dir(&dir).await);
+
+        let final_path = dir.join("20261209T143005000Z.sql.gz");
+        let (_, part) = open_part_file(&final_path, "20261209T143005000Z", Language::En)
+            .await
+            .unwrap();
+        assert!(part.exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+        }
+
+        assert!(
+            !remove_empty_snapshot_dir(&dir).await,
+            "holds the part file"
+        );
+
+        std::fs::remove_file(&part).unwrap();
+        assert!(remove_empty_snapshot_dir(&dir).await);
+        let (_, safety_part, _) = open_safety_part(&dir, STAMP_BASE, Language::En)
+            .await
+            .unwrap();
+        assert!(safety_part.exists());
     }
 
     #[tokio::test]
