@@ -163,8 +163,11 @@ yerd db snapshot keep 20
   superara los 255 bytes, como `h-` seguido del SHA-256 en hexadecimal del nombre.
   Así, dos nombres que solo difieren en mayúsculas y minúsculas nunca comparten
   carpeta en un disco que no distingue entre ellas. Las carpetas son privadas para tu
-  usuario. Cada archivo es un volcado SQL gzip normal, así que también puedes
-  restaurarlo a mano (`gunzip -c <file> | mysql <db>`).
+  usuario. Al eliminar la última instantánea de una base de datos también se elimina su
+  carpeta, una vez que esta queda vacía. Cualquier carpeta de base de datos vacía que
+  quede se elimina la próxima vez que se inicie el demonio. Cada archivo es un volcado
+  SQL gzip normal, así que también puedes restaurarlo a mano
+  (`gunzip -c <file> | mysql <db>`).
 - **Retención.** Tras cada `snapshot create` correcto, y tras la instantánea de
   seguridad que crea una restauración, se eliminan las instantáneas *sin nombre* más
   antiguas de esa base de datos que superen el número a conservar. Las instantáneas de

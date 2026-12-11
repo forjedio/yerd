@@ -152,8 +152,10 @@ yerd db snapshot keep 20
   `x-` suivi de l'hexadécimal de ses octets UTF-8 (`App` devient `x-417070`), ou, si cela
   dépassait 255 octets, `h-` suivi du SHA-256 hexadécimal du nom. Ainsi, deux noms qui ne
   diffèrent que par la casse ne partagent jamais un dossier sur un disque insensible à la casse.
-  Les dossiers ne sont accessibles qu'à votre utilisateur. Chaque fichier est un export SQL gzip
-  ordinaire : vous pouvez aussi le restaurer à la main (`gunzip -c <file> | mysql <db>`).
+  Les dossiers ne sont accessibles qu'à votre utilisateur. Supprimer le dernier instantané d'une
+  base supprime aussi son dossier une fois celui-ci vide. Tout dossier de base vide restant est
+  supprimé au prochain démarrage du démon. Chaque fichier est un export SQL gzip ordinaire :
+  vous pouvez aussi le restaurer à la main (`gunzip -c <file> | mysql <db>`).
 - **Rétention.** Après chaque `snapshot create` réussi, et après l'instantané de sécurité pris
   par une restauration, les instantanés *sans nom* les plus anciens de cette base au-delà du
   nombre à conserver sont supprimés. Les instantanés de sécurité sont sans nom : ils comptent

@@ -172,8 +172,11 @@ yerd db snapshot keep 20
   wäre, als `h-` plus Hex-SHA-256 des Namens. So teilen sich Namen, die sich
   nur in der Groß-/Kleinschreibung unterscheiden, auf einem Dateisystem ohne
   Unterscheidung der Groß-/Kleinschreibung nie einen Ordner. Die Ordner gehören
-  nur deinem Benutzer. Jede Datei ist ein gewöhnlicher gzip-SQL-Dump, du kannst
-  sie also auch von Hand wiederherstellen (`gunzip -c <file> | mysql <db>`).
+  nur deinem Benutzer. Wenn du den letzten Snapshot einer Datenbank löschst,
+  wird auch ihr Ordner entfernt, sobald er leer ist. Ein leerer Datenbankordner,
+  der übrig bleibt, wird beim nächsten Start des Daemons entfernt. Jede Datei
+  ist ein gewöhnlicher gzip-SQL-Dump, du kannst sie also auch von Hand
+  wiederherstellen (`gunzip -c <file> | mysql <db>`).
 - **Aufbewahrung.** Nach jedem erfolgreichen `snapshot create` und nach dem
   Sicherheits-Snapshot einer Wiederherstellung werden die ältesten *unbenannten*
   Snapshots dieser Datenbank über der Behalten-Anzahl gelöscht.
