@@ -282,7 +282,8 @@ pub enum ValidateErrorReason {
     /// Two `[lan_ports]` entries share a port.
     LanPortDuplicate,
     /// A `[lan_ports]` port is one Yerd already uses for something else: a
-    /// web, DNS or remote-setup port, or a Laravel Rust or Laravel Go app port.
+    /// web, DNS, remote-setup, mail, dumps or service port, or a Laravel Rust
+    /// or Laravel Go app port.
     LanPortConflict,
 }
 
@@ -398,7 +399,7 @@ fn lan_ports_message(reason: ValidateErrorReason) -> &'static str {
         }
         ValidateErrorReason::LanPortPrivileged => "a lan_ports port must be 1024 or higher",
         ValidateErrorReason::LanPortDuplicate => "two lan_ports sites share a port",
-        _ => "a lan_ports port is already used by a web, DNS, remote-setup or app port",
+        _ => "a lan_ports port is already used by a web, DNS, remote-setup, mail, dumps, service or app port",
     }
 }
 

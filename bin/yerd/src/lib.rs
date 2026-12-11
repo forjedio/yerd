@@ -606,7 +606,9 @@ async fn run_lan_toggle(enabled: bool, json: bool) -> ExitCode {
 
 /// `yerd lan status`: a LAN-focused view of the daemon's `Status`, showing
 /// configured-vs-effective state so "enabled but not exposed" (and, on macOS,
-/// "disabled but the LAN forwarder still installed") are both visible.
+/// "disabled but the LAN forwarder still installed") are both visible. The
+/// open-site list is optional: when `ListLanSites` fails (an older daemon) the
+/// rest still prints and `--json` carries `"sites":null`.
 async fn run_lan_status(json: bool) -> ExitCode {
     use yerd_ipc::{Request, Response};
     let report = match transport::exchange(&Request::Status).await {
@@ -627,10 +629,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
         }
     };
 
-    let sites = match lan_cmd::fetch_sites().await {
-        Ok((_, sites)) => sites,
-        Err(code) => return code,
-    };
+    let sites = lan_cmd::fetch_sites().await.ok().map(|(_, sites)| sites);
 
     if json {
         let ip = report
@@ -639,7 +638,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
         let bound = report
             .lan_setup_bound
             .map_or_else(|| "null".to_owned(), |b| b.to_string());
-        let sites = serde_json::to_string(&sites).unwrap_or_else(|_| "[]".to_owned());
+        let sites = serde_json::to_string(&sites).unwrap_or_else(|_| "null".to_owned());
         println!(
             "{{\"lan_enabled\":{},\"lan_ip\":{ip},\"lan_setup_bound\":{bound},\"sites\":{sites}}}",
             report.lan_enabled
@@ -652,8 +651,8 @@ async fn run_lan_status(json: bool) -> ExitCode {
         println!("{}", crate::t!("cli-lib-lan-status-enable-hint"));
         #[cfg(target_os = "macos")]
         println!("{}", crate::t!("cli-lib-lan-status-residual-note"));
-        if !sites.is_empty() {
-            print!("{}", lan_cmd::format_status_sites(&sites));
+        if let Some(sites) = sites.as_deref().filter(|s| !s.is_empty()) {
+            print!("{}", lan_cmd::format_status_sites(sites));
         }
         return ExitCode::SUCCESS;
     }
@@ -678,7 +677,9 @@ async fn run_lan_status(json: bool) -> ExitCode {
     } else {
         println!("{}", crate::t!("cli-lib-lan-status-linux-firewall"));
     }
-    print!("{}", lan_cmd::format_status_sites(&sites));
+    if let Some(sites) = &sites {
+        print!("{}", lan_cmd::format_status_sites(sites));
+    }
     ExitCode::SUCCESS
 }
 

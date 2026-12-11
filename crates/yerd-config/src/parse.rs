@@ -1542,7 +1542,9 @@ fn validate_laravel_rust(c: &Config) -> Result<(), ConfigError> {
 /// `[lan_ports]`: linked keys name a `[[linked]]` site, every port is
 /// unprivileged (the daemon binds it itself, without elevation) and used once,
 /// and no port is one Yerd already listens on for something else: the web,
-/// DNS and remote-setup ports, or a Laravel Rust or Laravel Go app port.
+/// DNS, remote-setup, mail and dumps ports, a service's explicit port, or a
+/// Laravel Rust or Laravel Go app port. Service default ports live in the
+/// daemon's registry, so the daemon's allocator covers those.
 fn validate_lan_ports(c: &Config) -> Result<(), ConfigError> {
     let linked_names: BTreeSet<&str> = c.linked.iter().map(yerd_core::Site::name).collect();
     if c.lan_ports
@@ -1559,8 +1561,11 @@ fn validate_lan_ports(c: &Config) -> Result<(), ConfigError> {
         c.ports.fallback_https,
         c.dns_port,
         c.lan_setup_port,
+        c.mail.port,
+        c.dumps.port,
     ]
     .into_iter()
+    .chain(c.services.instances.values().filter_map(|i| i.port))
     .chain(c.laravel_rust.linked.values().copied())
     .chain(c.laravel_rust.parked.values().copied())
     .chain(c.laravel_go.linked.values().copied())

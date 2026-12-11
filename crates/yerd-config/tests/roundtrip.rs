@@ -403,7 +403,22 @@ fn lan_ports_round_trip() {
 #[test]
 fn invalid_lan_ports_are_rejected() {
     use yerd_config::ValidateErrorReason as R;
-    let cases: [(&str, &str, R); 6] = [
+    let cases: [(&str, &str, R); 9] = [
+        (
+            "default mail port",
+            "[lan_ports.parked]\n\"/srv/a\" = 2525\n",
+            R::LanPortConflict,
+        ),
+        (
+            "default dumps port",
+            "[lan_ports.parked]\n\"/srv/a\" = 2304\n",
+            R::LanPortConflict,
+        ),
+        (
+            "explicit service port",
+            "[services.redis]\nport = 7402\n\n[lan_ports.parked]\n\"/srv/a\" = 7402\n",
+            R::LanPortConflict,
+        ),
         (
             "unknown linked site",
             "[lan_ports.linked]\nghost = 7400\n",
