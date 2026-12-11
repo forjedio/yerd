@@ -4,7 +4,7 @@ import type { LaravelOptions } from "@/ipc/types";
  * The `laravel new` command a Laravel create job will run, for the New site
  * dialog's "What Yerd will do" strip. A display-only mirror of
  * `bin/yerdd/src/create_site/laravel.rs::build_new_args`: same flags in the same
- * order, minus the `--no-interaction`, `--no-ansi` and `--no-boost` noise. The
+ * order, minus the `--no-interaction`, `--no-ansi`, `-v` and `--no-boost` noise. The
  * daemon builds its own argv and never reads this string.
  */
 export function laravelCommand(name: string, o: LaravelOptions): string {
