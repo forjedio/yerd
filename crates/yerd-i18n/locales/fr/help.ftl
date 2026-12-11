@@ -219,6 +219,7 @@ help-s3-create-bucket = Créer un bucket
 help-s3-create-bucket--name = Nom du bucket (3 à 63 lettres minuscules, chiffres, tirets et points)
 help-s3-drop-bucket = Supprimer un bucket et tous les objets qu'il contient (irréversible)
 help-s3-drop-bucket--name = Nom du bucket à supprimer
+help-s3-drop-bucket--yes = Ignorer la demande de confirmation
 help-s3-bucket-stats = Afficher le nombre d'objets et la taille totale d'un bucket
 help-s3-bucket-stats--name = Nom du bucket
 help-s3-creds = Afficher le point de terminaison et les clés d'accès pour les clients S3

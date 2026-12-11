@@ -1476,6 +1476,9 @@ pub enum S3Action {
     DropBucket {
         /// Bucket name to delete.
         name: String,
+        /// Skip the confirmation prompt.
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Show a bucket's object count and total size.
     BucketStats {
@@ -2033,14 +2036,21 @@ mod tests {
             }
         ));
 
-        let cli = parse(&["yerd", "s3", "drop-bucket", "media"]);
-        let Command::S3 {
-            action: S3Action::DropBucket { name },
-        } = cli.command
-        else {
-            panic!("expected s3 drop-bucket");
-        };
-        assert_eq!(name, "media");
+        for (args, want) in [
+            (&["yerd", "s3", "drop-bucket", "media"][..], false),
+            (&["yerd", "s3", "drop-bucket", "-y", "media"][..], true),
+            (&["yerd", "s3", "drop-bucket", "media", "--yes"][..], true),
+        ] {
+            let cli = parse(args);
+            let Command::S3 {
+                action: S3Action::DropBucket { name, yes },
+            } = cli.command
+            else {
+                panic!("expected s3 drop-bucket");
+            };
+            assert_eq!(name, "media");
+            assert_eq!(yes, want, "{args:?}");
+        }
 
         assert!(Cli::try_parse_from(["yerd", "s3", "create-bucket"]).is_err());
     }

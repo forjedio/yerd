@@ -1258,8 +1258,8 @@ mod tests {
         assert!(out.stdout.is_empty());
     }
 
-    /// `db drop` and `db snapshot delete` without `--yes` and without a terminal
-    /// are refused before any request is sent: exit 2 with the refusal, never
+    /// `db drop`, `db snapshot delete` and `s3 drop-bucket` without `--yes` and
+    /// without a terminal are refused before any request is sent: exit 2 with the refusal, never
     /// the daemon-down exit (69) a sent request would produce in an empty home.
     #[test]
     fn destructive_db_commands_refuse_off_tty_without_yes() {
@@ -1279,6 +1279,10 @@ mod tests {
                     "20261209T143005000Z",
                 ],
                 "refusing to delete a snapshot without confirmation",
+            ),
+            (
+                vec!["s3", "drop-bucket", "user-uploads"],
+                "refusing to delete a bucket without confirmation",
             ),
         ] {
             let out = run_yerd(home.path(), &args);

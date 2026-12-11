@@ -219,6 +219,7 @@ help-s3-create-bucket = Einen Bucket anlegen
 help-s3-create-bucket--name = Name des Buckets (3 bis 63 Kleinbuchstaben, Ziffern, Bindestriche und Punkte)
 help-s3-drop-bucket = Einen Bucket mit allen darin enthaltenen Objekten löschen (unwiderruflich)
 help-s3-drop-bucket--name = Name des zu löschenden Buckets
+help-s3-drop-bucket--yes = Die Bestätigungsabfrage überspringen
 help-s3-bucket-stats = Objektanzahl und Gesamtgröße eines Buckets anzeigen
 help-s3-bucket-stats--name = Name des Buckets
 help-s3-creds = Endpunkt und Zugriffsschlüssel für S3-Clients anzeigen

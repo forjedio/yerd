@@ -1304,7 +1304,7 @@ fn s3_request(action: &S3Action) -> Request {
     match action {
         S3Action::Buckets => Request::ListBuckets,
         S3Action::CreateBucket { name } => Request::CreateBucket { name: name.clone() },
-        S3Action::DropBucket { name } => Request::DropBucket { name: name.clone() },
+        S3Action::DropBucket { name, yes: _ } => Request::DropBucket { name: name.clone() },
         S3Action::BucketStats { name } => Request::BucketStats { name: name.clone() },
         S3Action::Creds { show_secret } => Request::S3Credentials {
             show_secret: *show_secret,
@@ -1427,6 +1427,11 @@ pub enum Confirmation<'a> {
         /// Snapshot id being deleted.
         id: &'a str,
     },
+    /// `s3 drop-bucket`.
+    DropBucket {
+        /// Bucket being deleted with every object in it.
+        bucket: &'a str,
+    },
 }
 
 impl Confirmation<'_> {
@@ -1450,6 +1455,12 @@ impl Confirmation<'_> {
                 id = format!("{id:?}"),
                 name = format!("{db:?}")
             ),
+            Self::DropBucket { bucket } => {
+                crate::t!(
+                    "cli-lib-s3-drop-bucket-confirm",
+                    name = format!("{bucket:?}")
+                )
+            }
         }
     }
 
@@ -1460,6 +1471,7 @@ impl Confirmation<'_> {
             Self::Restore { .. } => crate::t!("cli-lib-db-restore-needs-yes"),
             Self::Drop { .. } => crate::t!("cli-lib-db-drop-needs-yes"),
             Self::DeleteSnapshot { .. } => crate::t!("cli-lib-db-snapshot-delete-needs-yes"),
+            Self::DropBucket { .. } => crate::t!("cli-lib-s3-drop-bucket-needs-yes"),
         }
     }
 }
@@ -1509,6 +1521,11 @@ pub fn confirmation(command: &Command) -> Option<Confirmation<'_>> {
         } => Some(Confirmation::DeleteSnapshot {
             db: name.as_str(),
             id: id.as_str(),
+        }),
+        Command::S3 {
+            action: S3Action::DropBucket { name, yes: false },
+        } => Some(Confirmation::DropBucket {
+            bucket: name.as_str(),
         }),
         _ => None,
     }
@@ -7274,6 +7291,16 @@ mod tests {
             (
                 S3Action::DropBucket {
                     name: "assets".into(),
+                    yes: false,
+                },
+                Request::DropBucket {
+                    name: "assets".into(),
+                },
+            ),
+            (
+                S3Action::DropBucket {
+                    name: "assets".into(),
+                    yes: true,
                 },
                 Request::DropBucket {
                     name: "assets".into(),
@@ -7577,6 +7604,17 @@ mod tests {
                 name: "app".into(),
             },
         };
+        let drop_bucket = |yes| Command::S3 {
+            action: crate::cli::S3Action::DropBucket {
+                name: "media".into(),
+                yes,
+            },
+        };
+        let create_bucket = Command::S3 {
+            action: crate::cli::S3Action::CreateBucket {
+                name: "media".into(),
+            },
+        };
         let cases = [
             (
                 restore(false, false),
@@ -7618,6 +7656,12 @@ mod tests {
                 }),
             ),
             (snap_delete(true), None),
+            (
+                drop_bucket(false),
+                Some(Confirmation::DropBucket { bucket: "media" }),
+            ),
+            (drop_bucket(true), None),
+            (create_bucket, None),
             (import, None),
             (create, None),
             (Command::Ping, None),
@@ -7663,6 +7707,15 @@ mod tests {
         assert!(delete.refusal().contains("--yes"));
         assert_ne!(drop.refusal(), restore.refusal());
         assert_ne!(delete.refusal(), drop.refusal());
+        let drop_bucket = Confirmation::DropBucket { bucket: "media" };
+        assert_eq!(
+            drop_bucket.prompt(),
+            "Delete bucket \"media\" and every object in it? This can't be undone. Type 'yes' to confirm:"
+        );
+        assert_eq!(
+            drop_bucket.refusal(),
+            "refusing to delete a bucket without confirmation; re-run with --yes to proceed non-interactively"
+        );
     }
 
     #[test]

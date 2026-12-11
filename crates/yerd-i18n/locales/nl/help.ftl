@@ -219,6 +219,7 @@ help-s3-create-bucket = Een bucket aanmaken
 help-s3-create-bucket--name = Naam van de bucket (3-63 kleine letters, cijfers, koppeltekens en punten)
 help-s3-drop-bucket = Een bucket en alle objecten erin verwijderen (onomkeerbaar)
 help-s3-drop-bucket--name = Naam van de bucket om te verwijderen
+help-s3-drop-bucket--yes = De bevestigingsvraag overslaan
 help-s3-bucket-stats = Het aantal objecten en de totale grootte van een bucket tonen
 help-s3-bucket-stats--name = Naam van de bucket
 help-s3-creds = Het endpoint en de toegangssleutels voor S3-clients tonen
