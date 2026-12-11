@@ -738,6 +738,45 @@ mod tests {
             .expect("response")
     }
 
+    /// Startup removes a stale snapshot part file and then the database folder
+    /// it leaves empty, keeping folders that still hold snapshots and the
+    /// engine folder. Fails if the empty-folder sweep is not wired in, or runs
+    /// before the part-file sweep.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn boot_sweeps_part_files_then_empty_snapshot_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let cfg_path = dirs.config.join("yerd.toml");
+
+        let engine = dirs.data.join("snapshots/mysql");
+        let stale = engine.join("stale_db");
+        let empty = engine.join("dropped_db");
+        let kept = engine.join("app");
+        for dir in [&stale, &empty, &kept] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(stale.join("20261209T143005000Z.sql.gz.yerd-part"), b"p").unwrap();
+        std::fs::write(kept.join("20261209T143005000Z.sql.gz"), b"x").unwrap();
+
+        let daemon =
+            yerdd::startup::bring_up_with_dirs(dirs.clone(), default_config(), cfg_path, None)
+                .await
+                .expect("bring_up_with_dirs");
+
+        assert!(
+            !stale.exists(),
+            "folder left with only a part file is removed"
+        );
+        assert!(!empty.exists(), "empty folder is removed");
+        assert!(kept.join("20261209T143005000Z.sql.gz").exists());
+        assert!(engine.exists(), "engine folder is kept");
+
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn boot_ping_shutdown_round_trip() {
         let tmp = tempfile::tempdir().unwrap();

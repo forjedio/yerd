@@ -156,9 +156,11 @@ yerd db snapshot keep 20
   door de hex van zijn UTF-8-bytes (`App` wordt `x-417070`), of, als dat langer dan
   255 bytes zou worden, als `h-` gevolgd door de hex-SHA-256 van de naam. Zo delen namen
   die alleen in hoofdletters verschillen nooit een map op een schijf die geen onderscheid
-  maakt tussen hoofd- en kleine letters. De mappen zijn alleen voor jouw gebruiker. Elk
-  bestand is een gewone gzip-SQL-dump, dus je kunt hem ook met de hand terugzetten
-  (`gunzip -c <file> | mysql <db>`).
+  maakt tussen hoofd- en kleine letters. De mappen zijn alleen voor jouw gebruiker. Als je
+  de laatste snapshot van een database verwijdert, wordt ook de map ervan verwijderd zodra
+  die leeg is. Een lege databasemap die overblijft, wordt verwijderd wanneer de daemon de
+  volgende keer start. Elk bestand is een gewone gzip-SQL-dump, dus je kunt hem ook met
+  de hand terugzetten (`gunzip -c <file> | mysql <db>`).
 - **Bewaren.** Na elke geslaagde `snapshot create`, en na de veiligheidssnapshot die
   een restore maakt, worden de oudste *naamloze* snapshots van die database boven het
   bewaaraantal verwijderd. Veiligheidssnapshots hebben geen naam, dus ze tellen mee
