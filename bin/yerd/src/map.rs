@@ -7604,17 +7604,6 @@ mod tests {
                 name: "app".into(),
             },
         };
-        let drop_bucket = |yes| Command::S3 {
-            action: crate::cli::S3Action::DropBucket {
-                name: "media".into(),
-                yes,
-            },
-        };
-        let create_bucket = Command::S3 {
-            action: crate::cli::S3Action::CreateBucket {
-                name: "media".into(),
-            },
-        };
         let cases = [
             (
                 restore(false, false),
@@ -7656,12 +7645,6 @@ mod tests {
                 }),
             ),
             (snap_delete(true), None),
-            (
-                drop_bucket(false),
-                Some(Confirmation::DropBucket { bucket: "media" }),
-            ),
-            (drop_bucket(true), None),
-            (create_bucket, None),
             (import, None),
             (create, None),
             (Command::Ping, None),
@@ -7669,6 +7652,28 @@ mod tests {
         for (command, want) in &cases {
             assert_eq!(confirmation(command), *want, "{command:?}");
         }
+    }
+
+    #[test]
+    fn confirmation_for_s3_drop_bucket_only_without_yes() {
+        use crate::cli::S3Action;
+        let drop_bucket = |yes| Command::S3 {
+            action: S3Action::DropBucket {
+                name: "media".into(),
+                yes,
+            },
+        };
+        let create_bucket = Command::S3 {
+            action: S3Action::CreateBucket {
+                name: "media".into(),
+            },
+        };
+        assert_eq!(
+            confirmation(&drop_bucket(false)),
+            Some(Confirmation::DropBucket { bucket: "media" })
+        );
+        assert_eq!(confirmation(&drop_bucket(true)), None);
+        assert_eq!(confirmation(&create_bucket), None);
     }
 
     #[test]
