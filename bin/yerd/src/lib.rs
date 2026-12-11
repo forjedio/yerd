@@ -401,7 +401,8 @@ async fn run_db_job(command: &Command, json: bool, noun: &str) -> ExitCode {
     init_cmd::follow(req, json, noun).await
 }
 
-/// Ask before a destructive db command (restore, drop, snapshot delete) runs.
+/// Ask before a destructive command (db restore, db drop, db snapshot delete,
+/// s3 drop-bucket) runs.
 /// Without a terminal it is refused (exit 2) with a hint to pass `--yes`, also
 /// as a job failure object on stdout when `json_failure` is set (the job
 /// commands); a declined prompt exits 1. The prompt goes to stderr so `--json`
