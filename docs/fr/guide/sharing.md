@@ -157,6 +157,7 @@ La façon la plus rapide de mettre un site en ligne :
 ```sh
 yerd tunnel share app        # -> https://calm-river-1234.trycloudflare.com
 yerd tunnel status           # see live shares, their provider and URLs
+yerd tunnel status --qr      # ... with a QR code under each URL, for a phone
 yerd tunnel stop app         # take it back offline
 ```
 
