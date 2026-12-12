@@ -771,7 +771,7 @@ api = 8102
 
 De webtools die Yerd zelf serveert (schema v41). Op dit moment is dat alleen
 [Adminer](../guide/tooling#adminer), na installatie geserveerd op
-`adminer.<tld>`. **Weggelaten** zolang Adminer op het standaarddomein staat.
+`adminer.<tld>`. **Weggelaten** zolang er geen domein is ingesteld (een expliciete `domain = "adminer"` blijft staan).
 
 | Sleutel              | TOML-type | Betekenis                                                               | Standaard   |
 | -------------------- | --------- | ----------------------------------------------------------------------- | ----------- |

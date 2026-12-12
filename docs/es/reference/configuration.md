@@ -907,7 +907,7 @@ api = 8102
 
 Las herramientas web que Yerd sirve él mismo (esquema v41). Hoy solo es
 [Adminer](../guide/tooling#adminer), servido en `adminer.<tld>` una vez
-instalado. **Se omite** mientras Adminer está en su dominio predeterminado.
+instalado. **Se omite** mientras no haya ningún dominio definido (un `domain = "adminer"` explícito se conserva).
 
 | Clave                | Tipo TOML | Significado                                                             | Predeterminado |
 | -------------------- | --------- | ----------------------------------------------------------------------- | -------------- |

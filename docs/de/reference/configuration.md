@@ -924,7 +924,7 @@ api = 8102
 
 Die Web-Tools, die Yerd selbst ausliefert (Schema v41). Derzeit ist das nur
 [Adminer](../guide/tooling#adminer), nach der Installation unter `adminer.<tld>`
-erreichbar. **Entfällt**, solange Adminer auf seiner Standard-Domain liegt.
+erreichbar. **Entfällt**, solange keine Domain gesetzt ist (ein explizites `domain = "adminer"` bleibt erhalten).
 
 | Schlüssel            | TOML-Typ | Bedeutung                                                               | Standard    |
 | -------------------- | -------- | ----------------------------------------------------------------------- | ----------- |

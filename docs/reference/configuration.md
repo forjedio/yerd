@@ -904,7 +904,7 @@ api = 8102
 
 The web tools Yerd serves itself (schema v41). Today that is only
 [Adminer](../guide/tooling#adminer), served on `adminer.<tld>` once installed.
-**Omitted** while Adminer is on its default domain.
+**Omitted** while no domain is set (an explicit `domain = "adminer"` is kept).
 
 | Key                  | TOML type | Meaning                                                                 | Default     |
 | -------------------- | --------- | ----------------------------------------------------------------------- | ----------- |
