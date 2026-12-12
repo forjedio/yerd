@@ -4,9 +4,9 @@ applyTo: "crates/yerd-i18n/**/*.rs"
 
 # yerd-i18n — Rust-side translation catalogs
 
-Project Fluent catalogs (English, French, Spanish, Dutch, German) for every Rust
-surface that shows text to a user: the daemon, the CLI, the doctor and the
-Tauri bridge.
+Project Fluent catalogs (English, French, Spanish, Dutch, German, Simplified Chinese)
+for every Rust surface that shows text to a user: the daemon, the CLI, the
+doctor and the Tauri bridge.
 
 **Layer:** strictly pure. Sync, no I/O, no async. Depends only on `yerd-core`
 (for `Language`) and the Fluent crates. Crate root carries
@@ -38,12 +38,12 @@ Tauri bridge.
   the key-usage test can find them. Enum-to-text goes through a `match` that
   returns literal keys. The CLI help walker is the only computed-key exception.
 - English text moves into the catalog verbatim. Every key added to `en` must
-  exist in fr, es, nl and de in the same change with the same `$variables`
+  exist in fr, es, nl, de and zh in the same change with the same `$variables`
   (the parity tests require it). Translations use French (formal "vous"),
-  Spanish ("tú"), Dutch (informal "je") and German (informal "du"). A
-  contributor who can't translate copies the English text and leaves that
-  locale unticked in the PR template's Maintainers section; a maintainer
-  translates it before merge.
+  Spanish ("tú"), Dutch (informal "je"), German (informal "du") and
+  Simplified Chinese. A contributor who can't translate copies the English
+  text and leaves that locale unticked in the PR template's Maintainers
+  section; a maintainer translates it before merge.
 - French puts an ASCII space before `:`, `?` and `!`; German puts none and
   quotes prose with „…“.
 - Ports, versions, PIDs and paths are passed as text; only counts that select a
@@ -61,8 +61,8 @@ Tauri bridge.
 
 ## Tests / invariants
 
-- `tests/catalogs.rs` — every file parses with no duplicate ids; fr, es, nl and
-  de define exactly the en ids (per-command `help-*` ids excepted, those are
+- `tests/catalogs.rs` — every file parses with no duplicate ids; fr, es, nl,
+  de and zh define exactly the en ids (per-command `help-*` ids excepted, those are
   checked against the clap tree by the CLI); every id uses the same
   `$variables` in every language.
 - `tests/keys_used_exist.rs` — every literal id used by the daemon, CLI, doctor
@@ -71,7 +71,7 @@ Tauri bridge.
 ## Review checklist
 
 - [ ] No I/O, env read or global mutable state added.
-- [ ] New keys exist in en, fr, es, nl and de with the same variables
+- [ ] New keys exist in en, fr, es, nl, de and zh with the same variables
       (English copies allowed until a maintainer translates).
 - [ ] Call sites use literal keys; wire prefixes stay outside the catalogs.
 - [ ] `cargo test -p yerd-i18n` passes.

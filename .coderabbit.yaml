@@ -21,11 +21,13 @@ reviews:
     - "!crates/yerd-i18n/locales/es/**"
     - "!crates/yerd-i18n/locales/fr/**"
     - "!crates/yerd-i18n/locales/nl/**"
+    - "!crates/yerd-i18n/locales/zh/**"
     # GUI (vue-i18n) translations; `en.json` stays reviewed.
     - "!apps/yerd-gui/src/i18n/locales/de.json"
     - "!apps/yerd-gui/src/i18n/locales/es.json"
     - "!apps/yerd-gui/src/i18n/locales/fr.json"
     - "!apps/yerd-gui/src/i18n/locales/nl.json"
+    - "!apps/yerd-gui/src/i18n/locales/zh.json"
     # Images.
     - "!**/*.png"
     - "!**/*.jpg"

@@ -49,6 +49,7 @@ that don't apply, or writing N/A when nothing is needed. -->
 - [ ] Spanish (es)
 - [ ] German (de)
 - [ ] Dutch (nl)
+- [ ] Simplified Chinese (zh)
 
 ### Screenshots
 

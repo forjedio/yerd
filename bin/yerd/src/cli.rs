@@ -605,6 +605,8 @@ pub enum LanguageArg {
     Nl,
     /// German.
     De,
+    /// Simplified Chinese.
+    Zh,
 }
 
 impl LanguageArg {
@@ -617,6 +619,7 @@ impl LanguageArg {
             Self::Es => yerd_core::Language::Es,
             Self::Nl => yerd_core::Language::Nl,
             Self::De => yerd_core::Language::De,
+            Self::Zh => yerd_core::Language::Zh,
         }
     }
 }
