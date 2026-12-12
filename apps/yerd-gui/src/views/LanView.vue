@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Copy, KeyRound, Plus, RefreshCw, Wifi } from "lucide-vue-next";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import LanSiteCard from "@/components/lan/LanSiteCard.vue";
@@ -47,7 +47,7 @@ const { isMac } = usePlatform();
 const { data: siteData, refresh: refreshSites } = useResource("sites", sitesAndParked);
 
 const lanSites = ref<LanSite[]>([]);
-const active = ref<boolean | null>(null);
+const running = ref<boolean | null>(null);
 const loaded = ref(false);
 const switching = ref(false);
 const busy = ref<string | null>(null);
@@ -60,10 +60,12 @@ let ticker: ReturnType<typeof setInterval> | undefined;
 
 /** LAN mode as saved in config. */
 const saved = computed(() => report.value?.lan_enabled === true);
-/** LAN mode as the running daemon serves it, which lags `saved` until a
- *  restart succeeds. Falls back to `saved` before the first load. */
-const enabled = computed(() => active.value ?? saved.value);
-const restartNeeded = computed(() => active.value !== null && report.value !== null && saved.value !== active.value);
+/** LAN mode as the running daemon started with it, which lags `saved` until a
+ *  restart succeeds. Not tied to the LAN address being found, so the switch
+ *  always offers the opposite of what is running. Falls back to `saved` before
+ *  the first load. */
+const enabled = computed(() => running.value ?? saved.value);
+const restartNeeded = computed(() => running.value !== null && report.value !== null && saved.value !== running.value);
 const minutesLeft = computed(() => (setup.value ? codeMinutesLeft(setupDeadline.value, now.value) : null));
 const online = computed(() => connected.value === true);
 const candidates = computed(() => openableSites(siteData.value?.sites ?? [], lanSites.value));
@@ -79,7 +81,7 @@ async function loadSites(): Promise<void> {
   try {
     const listed = await listLanSites();
     lanSites.value = listed.sites;
-    active.value = listed.active;
+    running.value = listed.running;
   } catch (e) {
     toast.error(t("lan.loadFailed"), (e as IpcError).message);
   } finally {
@@ -176,6 +178,15 @@ onMounted(() => {
 });
 onUnmounted(registerViewActions({ refresh: () => void reload() }));
 onUnmounted(clearSetup);
+
+/** A restart started elsewhere (`yerd lan enable`, Settings) changes what the
+ *  daemon runs with, so re-read it whenever a new daemon process appears. */
+watch(
+  () => report.value?.boot_id,
+  (boot, prev) => {
+    if (boot != null && prev != null && boot !== prev) void loadSites();
+  },
+);
 
 const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
 </script>

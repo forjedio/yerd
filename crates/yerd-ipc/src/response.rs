@@ -659,6 +659,9 @@ pub enum Response {
         /// Whether LAN mode is up in this daemon: it was on at startup and the
         /// LAN IP was found. Sites are only served while it is.
         active: bool,
+        /// Whether this daemon is running in LAN mode, even when no LAN IP was
+        /// found (so `active` is false). Only a restart changes it.
+        running: bool,
         /// The sites opened on the LAN, by name.
         sites: Vec<crate::LanSite>,
     },
@@ -1608,6 +1611,7 @@ mod variant_name_pinning {
         });
         pin_response(Response::LanSites {
             active: false,
+            running: false,
             sites: vec![],
         });
         for c in [

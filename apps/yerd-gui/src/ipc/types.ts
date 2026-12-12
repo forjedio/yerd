@@ -1015,7 +1015,7 @@ export type Response =
   | { type: "pong" }
   | { type: "sites"; sites: SiteEntry[] }
   | { type: "lan_site"; site: LanSite }
-  | { type: "lan_sites"; active: boolean; sites: LanSite[] }
+  | { type: "lan_sites"; active: boolean; running: boolean; sites: LanSite[] }
   | {
       type: "remote_setup";
       code: string;

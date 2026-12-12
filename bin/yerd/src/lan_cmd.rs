@@ -103,28 +103,13 @@ fn push_warnings(s: &mut String, warnings: &[LanWarning], indent: &str) {
     }
 }
 
-/// The `ListLanSites` reply, or the exit code after printing why it failed.
-pub(crate) async fn fetch_sites() -> Result<(bool, Vec<LanSite>), ExitCode> {
+/// The sites open on the LAN, or `None` when `ListLanSites` fails (an older
+/// daemon, or none running). Prints nothing: the list is optional in
+/// `yerd lan status`, so a failure must not look like one.
+pub(crate) async fn fetch_sites() -> Option<Vec<LanSite>> {
     match transport::exchange(&Request::ListLanSites).await {
-        Ok(Response::LanSites { active, sites }) => Ok((active, sites)),
-        Ok(Response::Error { message, .. }) => {
-            eprintln!("yerd: {message}");
-            Err(ExitCode::from(1))
-        }
-        Ok(other) => {
-            eprintln!(
-                "yerd: {}",
-                crate::t!(
-                    "cli-lib-unexpected-response",
-                    response = format!("{other:?}")
-                )
-            );
-            Err(ExitCode::from(1))
-        }
-        Err(e) => {
-            eprintln!("yerd: {}", e.user_message());
-            Err(ExitCode::from(69))
-        }
+        Ok(Response::LanSites { sites, .. }) => Some(sites),
+        _ => None,
     }
 }
 

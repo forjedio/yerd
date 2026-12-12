@@ -27,6 +27,7 @@ import type { LanSite, StatusReport } from "@/ipc/types";
 const SERVING: LanSite = { site: "shop", port: 7400, url: "http://10.0.0.2:7400", listening: true };
 
 let lanEnabled = false;
+let addressFound = true;
 let bootId = 1;
 let lanSites: LanSite[] = [];
 
@@ -36,7 +37,8 @@ function report(): StatusReport {
     boot_id: bootId,
     uptime_secs: 10,
     lan_enabled: lanEnabled,
-    ...(lanEnabled ? { lan_ip: "10.0.0.2", lan_setup_bound: true } : {}),
+    ...(lanEnabled ? { lan_setup_bound: true } : {}),
+    ...(lanEnabled && addressFound ? { lan_ip: "10.0.0.2" } : {}),
   } as unknown as StatusReport;
 }
 
@@ -46,7 +48,12 @@ function stubIpc() {
       case "status":
         return Promise.resolve({ type: "status", report: report() });
       case "list_lan_sites":
-        return Promise.resolve({ type: "lan_sites", active: lanEnabled, sites: lanSites });
+        return Promise.resolve({
+          type: "lan_sites",
+          active: lanEnabled && addressFound,
+          running: lanEnabled,
+          sites: lanSites,
+        });
       case "list_sites":
         return Promise.resolve({
           type: "sites",
@@ -105,6 +112,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   resetResourceCache();
   lanEnabled = false;
+  addressFound = true;
   bootId = 1;
   lanSites = [];
   hostPlatform.value = "macos";
@@ -192,5 +200,32 @@ describe("LanView", () => {
     expect(calls("set_lan_enabled")).toEqual([["set_lan_enabled", { enabled: true }]]);
     expect(calls("restart_daemon")).toHaveLength(1);
     expect(w.get('[role="switch"]').attributes("aria-checked")).toBe("true");
+  });
+
+  it("follows a restart started outside the page", async () => {
+    const w = await mountView();
+    expect(w.get('[role="switch"]').attributes("aria-checked")).toBe("false");
+
+    lanEnabled = true;
+    bootId += 1;
+    await useDaemon().refresh();
+    await flushPromises();
+
+    expect(w.get('[role="switch"]').attributes("aria-checked")).toBe("true");
+    expect(w.find('[data-testid="lan-restart-needed"]').exists()).toBe(false);
+  });
+
+  it("shows LAN mode on with an unknown address and lets it be turned off", async () => {
+    lanEnabled = true;
+    addressFound = false;
+    const w = await mountView();
+
+    expect(w.get('[role="switch"]').attributes("aria-checked")).toBe("true");
+    expect(w.get('[data-testid="lan-status"]').text()).toContain("Not found");
+    expect(w.find('[data-testid="lan-restart-needed"]').exists()).toBe(false);
+
+    await w.get('[role="switch"]').trigger("click");
+    await vi.waitFor(() => expect(calls("restart_daemon")).toHaveLength(1), { timeout: 3000 });
+    expect(calls("set_lan_enabled")).toEqual([["set_lan_enabled", { enabled: false }]]);
   });
 });

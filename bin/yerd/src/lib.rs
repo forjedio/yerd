@@ -629,7 +629,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
         }
     };
 
-    let sites = lan_cmd::fetch_sites().await.ok().map(|(_, sites)| sites);
+    let sites = lan_cmd::fetch_sites().await;
 
     if json {
         let ip = report

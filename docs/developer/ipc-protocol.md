@@ -218,7 +218,7 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `SetMcpEnabled { enabled }` | `{"type":"set_mcp_enabled","enabled":true}` |
 | `SetLanguage { language }` | `{"type":"set_language","language":"fr"}` |
 | `SetSiteLan { site, open }` | `{"type":"set_site_lan","site":"shop","open":true}` (`site` is a site name or one of its hosts; opening keeps the site's saved `[lan_ports]` port or takes the first free one in `7400-7599` and replies `LanSite`, a full range is `port_in_use`; closing replies `Ok` and is a no-op for a site that isn't open) |
-| `ListLanSites` | `{"type":"list_lan_sites"}` (replies `LanSites { active, sites }`: every open site, sorted by name, and whether LAN mode is serving them now) |
+| `ListLanSites` | `{"type":"list_lan_sites"}` (replies `LanSites { active, running, sites }`: every open site, sorted by name, whether LAN mode is serving them now, and whether the daemon started in LAN mode at all, which stays true when no LAN address was found) |
 | `ListDumps { since_id }` | `{"type":"list_dumps","since_id":0}` |
 | `ClearDumps` | `{"type":"clear_dumps"}` |
 | `DeleteDump { id }` | `{"type":"delete_dump","id":1}` |

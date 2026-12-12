@@ -315,6 +315,11 @@ pub struct DaemonState {
     /// rather than re-discovering, so they never disagree with the cert on a
     /// multi-homed host. `None` when LAN is off or discovery failed.
     pub lan_ip: Option<std::net::Ipv4Addr>,
+    /// Whether this daemon started in LAN mode (DNS on `0.0.0.0`), read from
+    /// config once at startup. Unlike [`Self::lan_ip`] it stays true when no LAN
+    /// address was found, and unlike the saved `lan_enabled` it does not change
+    /// until the next restart.
+    pub lan_mode: bool,
     /// Whether the LAN remote-setup bootstrap listener actually bound this boot.
     /// Read into `StatusReport::lan_setup_bound` for effective-vs-configured
     /// reporting. Only meaningful when LAN mode is on.

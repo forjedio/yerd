@@ -221,8 +221,8 @@ describe("client → command mapping", () => {
     expect(invokeMock).toHaveBeenCalledWith("set_lan_enabled", { enabled: true });
 
     const site = { site: "shop", port: 7400, url: "http://10.0.0.2:7400", listening: true };
-    invokeMock.mockResolvedValue({ type: "lan_sites", active: true, sites: [site] });
-    await expect(listLanSites()).resolves.toEqual({ active: true, sites: [site] });
+    invokeMock.mockResolvedValue({ type: "lan_sites", active: true, running: true, sites: [site] });
+    await expect(listLanSites()).resolves.toEqual({ active: true, running: true, sites: [site] });
     expect(invokeMock).toHaveBeenCalledWith("list_lan_sites", undefined);
 
     invokeMock.mockResolvedValue({ type: "lan_site", site });

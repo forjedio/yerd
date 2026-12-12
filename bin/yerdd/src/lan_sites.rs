@@ -315,6 +315,7 @@ pub(crate) async fn list(state: &DaemonState) -> Response {
     }
     Response::LanSites {
         active: state.lan_ip.is_some(),
+        running: state.lan_mode,
         sites,
     }
 }
@@ -425,7 +426,7 @@ mod tests {
 
     async fn listed(state: &Arc<DaemonState>) -> (bool, Vec<LanSite>) {
         match crate::ipc_server::respond(Request::ListLanSites, state).await {
-            Response::LanSites { active, sites } => (active, sites),
+            Response::LanSites { active, sites, .. } => (active, sites),
             other => panic!("expected LanSites, got {other:?}"),
         }
     }
@@ -481,6 +482,23 @@ mod tests {
             .unwrap()
             .lan_ports
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn list_reports_lan_mode_running_without_an_address() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = crate::test_support::state_in(tmp.path());
+        state.lan_mode = true;
+        let state = Arc::new(state);
+        match crate::ipc_server::respond(Request::ListLanSites, &state).await {
+            Response::LanSites {
+                active, running, ..
+            } => {
+                assert!(!active);
+                assert!(running);
+            }
+            other => panic!("expected LanSites, got {other:?}"),
+        }
     }
 
     #[tokio::test]

@@ -683,10 +683,13 @@ export async function mintRemoteSetupCode(): Promise<RemoteSetupCode> {
   };
 }
 
-/** The sites open on the LAN, and whether LAN mode is serving them now. */
-export async function listLanSites(): Promise<{ active: boolean; sites: LanSite[] }> {
+/** The sites open on the LAN, whether LAN mode is serving them now, and
+ *  whether the daemon is running in LAN mode at all (even with no address). */
+export async function listLanSites(): Promise<{ active: boolean; running: boolean; sites: LanSite[] }> {
   const r = ensureOk(await call<Response>("list_lan_sites"));
-  return r.type === "lan_sites" ? { active: r.active, sites: r.sites } : { active: false, sites: [] };
+  return r.type === "lan_sites"
+    ? { active: r.active, running: r.running, sites: r.sites }
+    : { active: false, running: false, sites: [] };
 }
 
 /** Open a site on its own LAN port. Resolves to its URL, port and warnings. */

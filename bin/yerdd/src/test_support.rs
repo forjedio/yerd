@@ -251,6 +251,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         favourite_sites: RwLock::new(std::collections::BTreeSet::new()),
         site_added: RwLock::new(yerd_config::AddedSection::default()),
         lan_ip: None,
+        lan_mode: false,
         lan_setup_bound: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         remote_setup_code: tokio::sync::Mutex::new(None),
         lan_setup_script_sha256: tokio::sync::Mutex::new(None),

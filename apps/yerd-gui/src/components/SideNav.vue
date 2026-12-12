@@ -61,9 +61,10 @@ const unread = computed(() => report.value?.mail?.unread ?? 0);
 const sharedSites = computed(() => report.value?.shared_sites ?? 0);
 const nodeUpdates = computed(() => report.value?.node_updates ?? 0);
 const daemonVersion = computed(() => report.value?.daemon_version ?? "");
-// The daemon reports `lan_ip` only while it is serving LAN mode, so the badge
-// matches the LAN page's switch rather than the saved `lan_enabled`, which
-// differs after a failed restart.
+// The daemon reports `lan_ip` only while LAN mode is saved on and a LAN address
+// was found at startup, so the badge means "reachable on the LAN". It can differ
+// from the LAN page's switch, which follows the running daemon, after a failed
+// restart or when no address was found.
 const lanOn = computed(() => report.value?.lan_ip != null);
 
 // Same shared "php" cache the PHP view uses, so the badge count matches what

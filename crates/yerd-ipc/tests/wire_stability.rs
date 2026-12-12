@@ -3270,6 +3270,7 @@ fn response_lan_site_byte_shape() {
 fn response_lan_sites_omits_empty_url_and_warnings() {
     let r = Response::LanSites {
         active: false,
+        running: true,
         sites: vec![yerd_ipc::LanSite {
             site: "shop".into(),
             port: 7400,
@@ -3281,7 +3282,7 @@ fn response_lan_sites_omits_empty_url_and_warnings() {
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(
         s,
-        r#"{"type":"lan_sites","active":false,"sites":[{"site":"shop","port":7400,"listening":false}]}"#
+        r#"{"type":"lan_sites","active":false,"running":true,"sites":[{"site":"shop","port":7400,"listening":false}]}"#
     );
     assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
 }
