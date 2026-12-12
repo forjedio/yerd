@@ -10,7 +10,7 @@ messages du démon lui-même.
 | Commande | Description |
 | --- | --- |
 | `yerd language` | Affiche la langue actuelle. Fonctionne démon arrêté. |
-| `yerd language <en\|fr\|es\|nl\|de>` | Passe en anglais, en français, en espagnol, en néerlandais ou en allemand. Nécessite que le démon tourne. |
+| `yerd language <en\|fr\|es\|nl\|de\|zh>` | Passe en anglais, en français, en espagnol, en néerlandais, en allemand ou en chinois simplifié. Nécessite que le démon tourne. |
 
 Les deux acceptent `--json`, qui affiche `{"language":"fr"}`.
 
@@ -22,6 +22,7 @@ yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
 yerd language nl       # Taal ingesteld op Nederlands (nl).
 yerd language de       # Sprache auf Deutsch (de) gesetzt.
+yerd language zh       # 已将语言设为简体中文（zh）。
 ```
 
 La confirmation s'affiche dans la nouvelle langue. L'application de bureau suit
@@ -33,10 +34,10 @@ nouvelle langue.
 - **Après le premier démarrage du démon :** la `language` enregistrée dans
   `yerd.toml`.
 - **Avant cela :** la locale de l'OS. Une locale `fr*` choisit le français,
-  `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, et toute autre
+  `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, `zh*` le chinois simplifié, et toute autre
   l'anglais. Le démon initialise le réglage à partir de la même locale lors de
   son premier démarrage et l'enregistre, mais seulement si la locale est
-  anglaise, française, espagnole, néerlandaise ou allemande : pour toute
+  anglaise, française, espagnole, néerlandaise, allemande ou chinoise : pour toute
   autre locale il reste non défini, afin que Yerd adopte la langue plus tard si
   vous passez l'OS dans une langue qu'il fournit. Sous macOS, un `LANG=C` ou
   `LC_ALL=C` neutre dans votre shell renvoie à la langue du système.

@@ -5,6 +5,7 @@ import en from "./locales/en.json";
 import es from "./locales/es.json";
 import fr from "./locales/fr.json";
 import nl from "./locales/nl.json";
+import zh from "./locales/zh.json";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -33,6 +34,7 @@ const others = {
   es: flatten(es as Tree),
   nl: flatten(nl as Tree),
   de: flatten(de as Tree),
+  zh: flatten(zh as Tree),
 };
 
 describe("GUI catalogs", () => {

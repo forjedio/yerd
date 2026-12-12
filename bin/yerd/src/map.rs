@@ -20,6 +20,7 @@ use crate::cli::{
     TunnelAction, TunnelProviderArg, ZrokAction,
 };
 use crate::error::ClientError;
+use crate::i18n::{column_width, padded_cell};
 
 /// Map a parsed [`Command`] to the wire [`Request`], validating site names and
 /// PHP versions client-side.
@@ -1846,17 +1847,16 @@ fn format_update_status(
     )
 }
 
-/// Rows of `label value`, the values aligned one column past the widest
-/// label plus `gap` spaces. Widths count chars, so accented labels align.
+/// Rows of `label value`, with `gap` spaces after the widest label.
 fn aligned_rows(rows: &[(String, String)], gap: usize) -> String {
     let width = rows
         .iter()
-        .map(|(label, _)| label.chars().count())
+        .map(|(label, _)| column_width(label))
         .max()
         .unwrap_or(0)
         + gap;
     rows.iter()
-        .map(|(label, value)| format!("{label:<width$}{value}"))
+        .map(|(label, value)| format!("{}{value}", padded_cell(label, width)))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -2237,7 +2237,7 @@ pub fn render_xdebug_status(resp: &Response, json: bool) -> Rendered {
             }
         })
         .collect();
-    let width = labels.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+    let width = labels.iter().map(|l| column_width(l)).max().unwrap_or(0);
     let mut out = String::new();
     for (v, label) in installed.iter().zip(&labels) {
         let available = xdebug_versions.contains(v);
@@ -2251,7 +2251,7 @@ pub fn render_xdebug_status(resp: &Response, json: bool) -> Rendered {
             _ if available => crate::t!("cli-map-xdebug-off"),
             _ => crate::t!("cli-map-xdebug-not-available"),
         };
-        let _ = writeln!(out, "PHP {label:<width$}  {state}");
+        let _ = writeln!(out, "PHP {}  {state}", padded_cell(label, width));
     }
     let _ = write!(
         out,
@@ -3311,11 +3311,11 @@ fn format_status(r: &StatusReport) -> String {
         &php,
     ]
     .iter()
-    .map(|l| l.chars().count())
+    .map(|l| column_width(l))
     .max()
     .unwrap_or(0)
         + 2;
-    let row = |label: &str, value: &str| format!("{label:<width$}{value}");
+    let row = |label: &str, value: &str| format!("{}{value}", padded_cell(label, width));
     let mut s = String::new();
     let rss = r
         .daemon_rss_bytes
@@ -4443,6 +4443,7 @@ mod tests {
             (LanguageArg::Es, yerd_core::Language::Es),
             (LanguageArg::Nl, yerd_core::Language::Nl),
             (LanguageArg::De, yerd_core::Language::De),
+            (LanguageArg::Zh, yerd_core::Language::Zh),
         ] {
             let want = Request::SetLanguage { language: expected };
             assert_eq!(language_request(Some(arg)), Some(want.clone()));

@@ -110,7 +110,7 @@ PHP-versie installeren, Yerd naar je projecten laten wijzen en het
 besturingssysteem de rechten geven voor HTTPS en de poorten 80/443.
 
 De onboarding opent in de taal van je systeem als Yerd die spreekt (Engels,
-Frans, Spaans, Nederlands of Duits), en het eerste scherm heeft een taalkiezer
+Frans, Spaans, Nederlands, Duits of vereenvoudigd Chinees), en het eerste scherm heeft een taalkiezer
 als je liever een andere taal gebruikt. Je keuze wordt opgeslagen zodra de daemon
 draait, en de `yerd`-CLI volgt hem ook. Je kunt hem later wijzigen onder
 **Instellingen › Weergave › Taal** (zie [`yerd language`](../reference/cli/language)).

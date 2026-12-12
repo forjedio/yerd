@@ -9176,6 +9176,7 @@ Subject: Captured\r\n\r\nhi\r\n";
             Language::Es,
             Language::Nl,
             Language::De,
+            Language::Zh,
             Language::En,
         ] {
             assert_eq!(

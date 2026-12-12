@@ -41,7 +41,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `mcp_enabled` | boolean            | Serve Yerd's tools to local AI agents over MCP (`yerd mcp`).       | `false`        |
 | `lan_enabled` | boolean            | Expose `.test` sites to other devices on the LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | integer (u16)   | Port for the LAN remote-device bootstrap endpoint.                 | `7073`         |
-| `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"`, `"es"`, `"nl"` or `"de"` ([`yerd language`](cli/language)). | seeded from the OS locale (`"en"` when upgrading) |
+| `language`  | string               | Interface language of the CLI and the desktop app: `"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` or `"zh"` ([`yerd language`](cli/language)). | seeded from the OS locale (`"en"` when upgrading) |
 | `db_snapshot_keep` | integer (u32) | How many unnamed database snapshots to keep per database ([`yerd db snapshot keep`](cli/db)). Must be 1 or higher. | `10` |
 | `ports`     | table                | HTTP / HTTPS listen ports.                                        | `80` / `443`   |
 | `php`       | table                | PHP defaults, global ini settings, per-version overrides and pool settings. | see below |
@@ -109,9 +109,9 @@ The flag gates tool *discovery*, not access. Any process running as your user ca
 
 ### `language`
 
-The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French), `"es"` (Spanish), `"nl"` (Dutch) or `"de"` (German). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › Appearance › Language**; both take effect immediately and the other client follows.
+The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French), `"es"` (Spanish), `"nl"` (Dutch), `"de"` (German) or `"zh"` (Simplified Chinese). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › Appearance › Language**; both take effect immediately and the other client follows.
 
-The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, `nl*` picks Dutch, `de*` picks German, anything else English. Existing users upgrading from a release without languages stay in English: an upgraded install reads as `"en"`, which is saved to `yerd.toml` with the next config change (or at startup if the old install never wrote one) and which you can change with `yerd language` or in Settings. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
+The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, `nl*` picks Dutch, `de*` picks German, `zh*` picks Simplified Chinese, anything else English. Existing users upgrading from a release without languages stay in English: an upgraded install reads as `"en"`, which is saved to `yerd.toml` with the next config change (or at startup if the old install never wrote one) and which you can change with `yerd language` or in Settings. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
 
 Translated text is display-only. Machine-readable output (`--json`, error `code`s, MCP tool names) and log lines stay English, and so do messages that come from other tools Yerd runs.
 

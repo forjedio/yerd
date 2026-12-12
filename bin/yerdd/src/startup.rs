@@ -1847,6 +1847,7 @@ mod tests {
             (None, Some("es_419"), false, Some(Language::Es), true),
             (None, Some("nl_NL.UTF-8"), false, Some(Language::Nl), true),
             (None, Some("de_DE"), false, Some(Language::De), true),
+            (None, Some("zh_CN.UTF-8"), false, Some(Language::Zh), true),
             (None, Some("pt_BR"), false, None, false),
             (None, Some("en_US.UTF-8"), false, Some(Language::En), true),
             (None, None, false, None, false),

@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { setLocale } from "@/i18n";
 
 import {
   appOptions,
@@ -83,6 +85,17 @@ describe("app filter", () => {
 });
 
 describe("times", () => {
+  afterEach(() => setLocale("en"));
+
+  it.each([
+    [new Date(2026, 1, 4, 8, 0), "2月4日", "2月4日 08:00"],
+    [new Date(2025, 10, 4, 11, 48), "2025年11月4日", "2025年11月4日 11:48"],
+  ])("uses Chinese date order for %s", (date, list, reader) => {
+    setLocale("zh");
+    expect(listTime(epoch(date), NOW)).toBe(list);
+    expect(readerTime(epoch(date), NOW)).toBe(reader);
+  });
+
   it.each([
     [new Date(2026, 10, 19, 14, 32), "14:32", "Today 14:32"],
     [new Date(2026, 10, 18, 23, 59), "Yesterday", "Yesterday 23:59"],

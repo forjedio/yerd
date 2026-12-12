@@ -41,7 +41,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `mcp_enabled` | boolean            | Yerds tools via MCP aan lokale AI-agents aanbieden (`yerd mcp`).   | `false`        |
 | `lan_enabled` | boolean            | `.test`-sites zichtbaar maken voor andere apparaten op het LAN ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | integer (u16)   | Poort voor het bootstrap-endpoint van externe apparaten op het LAN. | `7073`         |
-| `language`  | string               | Interfacetaal van de CLI en de desktop-app: `"en"`, `"fr"`, `"es"`, `"nl"` of `"de"` ([`yerd language`](cli/language)). | afgeleid van de OS-locale (`"en"` bij een upgrade) |
+| `language`  | string               | Interfacetaal van de CLI en de desktop-app: `"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` of `"zh"` ([`yerd language`](cli/language)). | afgeleid van de OS-locale (`"en"` bij een upgrade) |
 | `db_snapshot_keep` | integer (u32) | Hoeveel naamloze databasesnapshots per database bewaard blijven ([`yerd db snapshot keep`](cli/db)). Moet 1 of hoger zijn. | `10` |
 | `ports`     | table                | HTTP-/HTTPS-luisterpoorten.                                       | `80` / `443`   |
 | `php`       | table                | PHP-standaarden, globale ini-instellingen, overrides per versie en poolinstellingen. | zie hieronder |
@@ -109,9 +109,9 @@ De vlag regelt het *ontdekken* van tools, niet de toegang. Elk proces dat als jo
 
 ### `language` {#language}
 
-De interfacetaal die de `yerd`-CLI, de desktop-app (vensters, tray en menu's) en de eigen meldingen van de daemon gebruiken: `"en"` (Engels), `"fr"` (Frans), `"es"` (Spaans), `"nl"` (Nederlands) of `"de"` (Duits). Wijzig hem met [`yerd language`](cli/language) of in de desktop-app onder **Instellingen › Weergave › Taal**; beide werken direct en de andere client volgt.
+De interfacetaal die de `yerd`-CLI, de desktop-app (vensters, tray en menu's) en de eigen meldingen van de daemon gebruiken: `"en"` (Engels), `"fr"` (Frans), `"es"` (Spaans), `"nl"` (Nederlands), `"de"` (Duits) of `"zh"` (vereenvoudigd Chinees). Wijzig hem met [`yerd language`](cli/language) of in de desktop-app onder **Instellingen › Weergave › Taal**; beide werken direct en de andere client volgt.
 
-De sleutel ontbreekt tot de eerste start van de daemon, die hem afleidt van de OS-locale: een `fr*`-locale kiest Frans, `es*` Spaans, `nl*` Nederlands, `de*` Duits en al het andere Engels. Bestaande gebruikers die upgraden vanaf een release zonder talen blijven in het Engels: een geüpgradede installatie wordt gelezen als `"en"`, dat bij de volgende configuratiewijziging in `yerd.toml` wordt opgeslagen (of bij de start als de oude installatie er nooit een schreef) en dat je kunt wijzigen met `yerd language` of in Instellingen. Zolang de sleutel niet is gezet, vallen de CLI en de desktop-app zelf terug op de OS-locale.
+De sleutel ontbreekt tot de eerste start van de daemon, die hem afleidt van de OS-locale: een `fr*`-locale kiest Frans, `es*` Spaans, `nl*` Nederlands, `de*` Duits, `zh*` vereenvoudigd Chinees en al het andere Engels. Bestaande gebruikers die upgraden vanaf een release zonder talen blijven in het Engels: een geüpgradede installatie wordt gelezen als `"en"`, dat bij de volgende configuratiewijziging in `yerd.toml` wordt opgeslagen (of bij de start als de oude installatie er nooit een schreef) en dat je kunt wijzigen met `yerd language` of in Instellingen. Zolang de sleutel niet is gezet, vallen de CLI en de desktop-app zelf terug op de OS-locale.
 
 Vertaalde tekst is alleen voor weergave. Machineleesbare uitvoer (`--json`, fout-`code`s, MCP-toolnamen) en logregels blijven Engels, net als meldingen van andere tools die Yerd draait.
 

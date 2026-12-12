@@ -9,7 +9,7 @@ the desktop app (windows, tray and menus) and the daemon's own messages.
 | Command | Description |
 | --- | --- |
 | `yerd language` | Print the current language. Works with the daemon stopped. |
-| `yerd language <en\|fr\|es\|nl\|de>` | Switch to English, French, Spanish, Dutch or German. Needs the daemon running. |
+| `yerd language <en\|fr\|es\|nl\|de\|zh>` | Switch to English, French, Spanish, Dutch, German or Simplified Chinese. Needs the daemon running. |
 
 Both accept `--json`, which prints `{"language":"fr"}`.
 
@@ -21,6 +21,7 @@ yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
 yerd language nl       # Taal ingesteld op Nederlands (nl).
 yerd language de       # Sprache auf Deutsch (de) gesetzt.
+yerd language zh       # 已将语言设为简体中文（zh）。
 ```
 
 The confirmation is printed in the new language. The desktop app follows within
@@ -29,12 +30,11 @@ a few seconds; the next `yerd` command uses the new language straight away.
 ## How the language is chosen
 
 - **After the daemon's first start:** the `language` saved in `yerd.toml`.
-- **Before that:** the OS locale. A `fr*` locale picks French, `es*` picks
-  Spanish, `nl*` picks Dutch, `de*` picks German, anything else English. The
-  daemon seeds the setting from the same locale on its first start and saves
-  it, but only when the locale is English, French, Spanish, Dutch or German: on
-  any other locale it stays unset, so Yerd picks the
-  language up later if you switch the OS to one it ships. On macOS a neutral
+- **Before that:** the OS locale. Yerd uses the primary language code.
+  For example, `fr_CA` selects French and both `zh_CN.UTF-8` and `zh-Hans`
+  select Simplified Chinese. The daemon saves a supported language on its
+  first start. For other locales, Yerd uses English and leaves the setting
+  unset so a later switch to a supported OS language takes effect. On macOS a neutral
   `LANG=C` or `LC_ALL=C` in your shell falls through to the system language.
 - **Upgrading from a release without languages:** Yerd stays in English.
   Change it with `yerd language` or in Settings.

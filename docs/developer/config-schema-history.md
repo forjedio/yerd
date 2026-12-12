@@ -43,7 +43,7 @@ db_snapshot_keep = 5
 
 ### v39
 
-**Added:** the optional top-level `language` scalar: the interface language the daemon, the `yerd` CLI and the desktop app render in (`"en"`, `"fr"`, `"es"`, `"nl"` or `"de"`; `"nl"` and `"de"` were added later without a schema bump, so a v39 build that predates one of them refuses to start on that `language` value until you change it to a language it ships or delete the line). It stays absent until the daemon seeds it from a supported OS locale, so a file from a daemon that has never started, or whose OS locale is unsupported or `C`/`POSIX`, carries no `language` key.
+**Added:** the optional top-level `language` scalar: the interface language the daemon, the `yerd` CLI and the desktop app render in (`"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` or `"zh"`; `"nl"`, `"de"` and `"zh"` were added later without a schema bump, so a build that predates one of them refuses to start on that `language` value until you change it to a language it ships or delete the line). It stays absent until the daemon seeds it from a supported OS locale, so a file from a daemon that has never started, or whose OS locale is unsupported or `C`/`POSIX`, carries no `language` key.
 
 ```toml
 version = 39
@@ -54,7 +54,7 @@ language = "fr"
 
 **To downgrade to v38:** stop the daemon, delete the `language = "…"` line and change `version = 39` to `version = 38` (a v38 daemon rejects the unknown key under `deny_unknown_fields`). No other data changes; an older build is English-only.
 
-**Downgrading from a build with German to one without it:** a build without German refuses `language = "de"`, and because config errors are fatal its daemon will not start. Change the line to `language = "en"` (or `"fr"`/`"es"`), or delete it, before starting the older build. The schema version is unchanged.
+**Downgrading to a build with fewer languages:** the daemon rejects an unknown language code. Before downgrading, change `language = "zh"` (or any other unsupported code) to `language = "en"` or delete the line. Adding a language leaves the schema version unchanged.
 
 ### v38
 

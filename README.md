@@ -159,8 +159,8 @@ databases, mail, insights and processes.
 <td valign="top">
 
 **🌐 Speaks your language**<br />
-The app, the CLI and the docs are available in English, French, Spanish, Dutch
-and German.
+The app, CLI and docs support English, French, Spanish, Dutch and German.
+The app and CLI also support Simplified Chinese.
 
 </td>
 <td valign="top">

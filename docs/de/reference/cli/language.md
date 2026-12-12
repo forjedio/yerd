@@ -10,7 +10,7 @@ und die eigenen Meldungen des Daemons.
 | Befehl | Beschreibung |
 | --- | --- |
 | `yerd language` | Die aktuelle Sprache ausgeben. Funktioniert auch bei gestopptem Daemon. |
-| `yerd language <en\|fr\|es\|nl\|de>` | Zu Englisch, Französisch, Spanisch, Niederländisch oder Deutsch wechseln. Erfordert einen laufenden Daemon. |
+| `yerd language <en\|fr\|es\|nl\|de\|zh>` | Zu Englisch, Französisch, Spanisch, Niederländisch, Deutsch oder vereinfachtem Chinesisch wechseln. Erfordert einen laufenden Daemon. |
 
 Beide akzeptieren `--json`, das `{"language":"fr"}` ausgibt.
 
@@ -22,6 +22,7 @@ yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
 yerd language nl       # Taal ingesteld op Nederlands (nl).
 yerd language de       # Sprache auf Deutsch (de) gesetzt.
+yerd language zh       # 已将语言设为简体中文（zh）。
 ```
 
 Die Bestätigung wird in der neuen Sprache ausgegeben. Die Desktop-App folgt
@@ -33,10 +34,10 @@ sofort.
 - **Nach dem ersten Start des Daemons:** die in `yerd.toml` gespeicherte
   `language`.
 - **Davor:** die Locale des Betriebssystems. Eine `fr*`-Locale wählt
-  Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles
+  Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, `zh*` vereinfachtes Chinesisch, alles
   andere Englisch. Der Daemon belegt die Einstellung bei seinem ersten Start aus
   derselben Locale vor und speichert sie, aber nur, wenn die Locale Englisch,
-  Französisch, Spanisch, Niederländisch oder Deutsch ist: Bei jeder anderen Locale bleibt sie ungesetzt, sodass Yerd die
+  Französisch, Spanisch, Niederländisch, Deutsch oder vereinfachtes Chinesisch ist: Bei jeder anderen Locale bleibt sie ungesetzt, sodass Yerd die
   Sprache später übernimmt, wenn du das Betriebssystem auf eine Sprache
   umstellst, die Yerd mitbringt. Unter macOS fällt ein neutrales `LANG=C` oder
   `LC_ALL=C` in deiner Shell auf die Systemsprache zurück.

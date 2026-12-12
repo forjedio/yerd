@@ -4,7 +4,7 @@
  */
 import type { MailStatus, MailSummary } from "@/ipc/types";
 import type { RemoteContentKind, RemoteContentRef } from "@/lib/mailLinks";
-import { t } from "@/i18n";
+import { currentLanguage, t } from "@/i18n";
 
 const MONTHS = [
   "mail.time.jan",
@@ -99,9 +99,17 @@ function daysBefore(then: Date, now: Date): number {
   return Math.round((b - a) / DAY_MS);
 }
 
-function dayMonth(d: Date): string {
+function calendarDate(d: Date, kind: "year" | "older"): string {
+  if (currentLanguage() === "zh") {
+    return d.toLocaleDateString("zh", {
+      year: kind === "older" ? "numeric" : undefined,
+      month: "short",
+      day: "numeric",
+    });
+  }
   const month = MONTHS[d.getMonth()];
-  return `${d.getDate()} ${month ? t(month) : ""}`;
+  const date = `${d.getDate()} ${month ? t(month) : ""}`;
+  return kind === "older" ? `${date} ${d.getFullYear()}` : date;
 }
 
 function weekday(d: Date): string {
@@ -127,8 +135,7 @@ export function listTime(epoch: number, now: number): string {
   if (kind === "today") return clock(then);
   if (kind === "yesterday") return t("mail.time.yesterday");
   if (kind === "week") return weekday(then);
-  if (kind === "year") return dayMonth(then);
-  return `${dayMonth(then)} ${then.getFullYear()}`;
+  return calendarDate(then, kind);
 }
 
 /** The reader's time: `Today 14:32`, `Yesterday 09:10`, `Mon 11:48`, `4 Nov 11:48`
@@ -140,8 +147,8 @@ export function readerTime(epoch: number, now: number): string {
   if (kind === "today") return t("mail.time.todayAt", { time: clock(then) });
   if (kind === "yesterday") return t("mail.time.yesterdayAt", { time: clock(then) });
   if (kind === "week") return `${weekday(then)} ${clock(then)}`;
-  if (kind === "year") return `${dayMonth(then)} ${clock(then)}`;
-  return `${dayMonth(then)} ${then.getFullYear()}, ${clock(then)}`;
+  const separator = kind === "older" && currentLanguage() !== "zh" ? ", " : " ";
+  return `${calendarDate(then, kind)}${separator}${clock(then)}`;
 }
 
 /** The toolbar's capture pill. */
