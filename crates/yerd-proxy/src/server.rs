@@ -1,5 +1,10 @@
-//! `ProxyServer::serve` - accept loops + per-connection hyper service - and
-//! `ProxyServer::serve_tunnel`, the loopback-only tunnel origin listener.
+//! `ProxyServer::serve` - accept loops + per-connection hyper service -
+//! `ProxyServer::serve_tunnel`, the loopback-only tunnel origin listener, and
+//! `ProxyServer::serve_lan_site` (in [`lan`]), one site on its own LAN port.
+
+mod lan;
+
+pub use lan::LanSiteBinding;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -1899,6 +1904,18 @@ fn not_found_response() -> Response<BoxBody> {
         .header(SERVER, server_header())
         .header(CONTENT_TYPE, "text/plain; charset=utf-8")
         .body(bytes_body(b"No site matches this Host.\n"))
+        .unwrap_or_else(|_| Response::new(empty_body()))
+}
+
+/// `421 Misdirected Request` for a LAN-port request whose `Host` is neither an
+/// IP literal nor one of the site's own names, so a DNS-rebinding page can't
+/// read the site.
+fn misdirected_response() -> Response<BoxBody> {
+    Response::builder()
+        .status(StatusCode::MISDIRECTED_REQUEST)
+        .header(SERVER, server_header())
+        .header(CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(bytes_body(b"This port only answers to its IP address.\n"))
         .unwrap_or_else(|_| Response::new(empty_body()))
 }
 

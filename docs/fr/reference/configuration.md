@@ -33,7 +33,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 
 | Clé         | Type TOML            | Signification                                                     | Défaut         |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | entier               | Version du schéma sur disque. **Obligatoire** ; écrite `40` par cette version. | `n/a (required)` |
+| `version`   | entier               | Version du schéma sur disque. **Obligatoire** ; écrite `41` par cette version. | `n/a (required)` |
 | `tld`       | chaîne               | TLD servi par le résolveur de Yerd.                               | `"test"`       |
 | `dns_port`  | entier (u16)         | Port loopback du répondeur DNS `.test` intégré.                   | `1053`         |
 | `update_channel` | chaîne          | Canal de mise à jour automatique : `"stable"` ou `"edge"`.        | `"stable"`     |
@@ -64,16 +64,17 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 | `insights`  | table                | Sites dont l'enregistrement Insights est activé, et seuils de détection des problèmes. | vide / voir ci-dessous |
 | `laravel_rust` | table             | Ports loopback des sites Laravel Rust.                            | vide           |
 | `laravel_go` | table               | Ports loopback des sites Laravel Go.                              | vide           |
+| `lan_ports` | table                | Le port réseau local propre à chaque site ouvert avec [`yerd lan open`](cli/lan). | vide |
 
 ::: warning Les clés inconnues sont rejetées
-L'analyseur utilise `deny_unknown_fields` à tous les niveaux. Une clé mal orthographiée ou superflue (au premier niveau, ou dans `[ports]`, `[php]`, `[parked]`, une entrée `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, une entrée `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, une entrée `[[proxies]]`, une table `[services.<id>]`, une entrée `[[linked]]`, une entrée `[[overrides]]` ou une entrée `[[php.extensions.<version>]]`) est une erreur d'analyse bloquante : le démon refuse de charger le fichier au lieu de l'ignorer en silence.
+L'analyseur utilise `deny_unknown_fields` à tous les niveaux. Une clé mal orthographiée ou superflue (au premier niveau, ou dans `[ports]`, `[php]`, `[parked]`, une entrée `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, une entrée `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[lan_ports]`, une entrée `[[proxies]]`, une table `[services.<id>]`, une entrée `[[linked]]`, une entrée `[[overrides]]` ou une entrée `[[php.extensions.<version>]]`) est une erreur d'analyse bloquante : le démon refuse de charger le fichier au lieu de l'ignorer en silence.
 
 Les tables de forme libre font exception, car leurs clés *sont* les données. `[services.<id>.overrides]` (comme `[php.directives."<version>"]`) accepte des noms de directives arbitraires, donc `deny_unknown_fields` ne s'applique pas *à l'intérieur* : la forme des clés est vérifiée à la place, et une clé invalide est écartée au lieu de faire échouer le chargement. La règle s'applique toujours à la table `[services.<id>]` qui l'englobe.
 :::
 
 ### `version` {#version}
 
-La version du schéma. Cette clé est **obligatoire** : une `version` absente est une erreur bloquante (`MissingVersion`), et une valeur non entière ou négative est rejetée (`NonIntegerVersion`). La version actuelle du schéma est `40`, et Yerd écrit toujours `version = 40`. Les anciens fichiers de `version = 1` à `version = 39` sont migrés automatiquement au chargement. Voir [Versionnage du schéma](#schema-versioning-and-migration) ci-dessous.
+La version du schéma. Cette clé est **obligatoire** : une `version` absente est une erreur bloquante (`MissingVersion`), et une valeur non entière ou négative est rejetée (`NonIntegerVersion`). La version actuelle du schéma est `41`, et Yerd écrit toujours `version = 41`. Les anciens fichiers de `version = 1` à `version = 40` sont migrés automatiquement au chargement. Voir [Versionnage du schéma](#schema-versioning-and-migration) ci-dessous.
 
 ### `tld` {#tld}
 
@@ -905,6 +906,30 @@ api = 8102
 "/Users/you/Sites/shop" = 8103
 ```
 
+### `[lan_ports]` {#lan-ports}
+
+Le port sur lequel chaque site [ouvert sur le réseau local](cli/lan#opening-a-site-on-its-own-port)
+est servi (schéma v41), de forme identique à `[laravel_rust]` : les sites liés par
+nom, les sites parqués par racine de documents. **Omise** tant qu'aucun site n'est
+ouvert. Yerd choisit le premier port libre dans `7400`-`7599` quand vous ouvrez un
+site et le conserve jusqu'à ce que vous fermiez le site, si bien qu'une URL en
+favori ou un QR code scanné reste valide.
+
+```toml
+# Sites served on their own LAN port, assigned by Yerd.
+[lan_ports.linked]
+shop = 7400
+
+[lan_ports.parked]
+"/Users/you/Sites/blog" = 7401
+```
+
+Les ports doivent être supérieurs ou égaux à 1024, uniques, et non réservés par
+un autre réglage (les ports web et de repli, `dns_port`, `lan_setup_port`,
+`[laravel_rust]` et `[laravel_go]`). Une clé liée doit désigner un site
+`[[linked]]`. Lier, délier et déparquer reportent les entrées. Un port n'est
+servi que tant que le mode réseau local (`lan_enabled`) est actif.
+
 ### `[network]` {#network}
 
 Le proxy HTTP sortant (schéma v28) que Yerd utilise pour ses propres téléchargements,
@@ -936,14 +961,14 @@ réglages de l'application de bureau.
 
 ## Versionnage du schéma et migration {#schema-versioning-and-migration}
 
-Chaque fichier de configuration **doit** comporter une clé de premier niveau `version = N` : c'est le seul déclencheur de la migration ascendante. La version actuelle du schéma est `40`.
+Chaque fichier de configuration **doit** comporter une clé de premier niveau `version = N` : c'est le seul déclencheur de la migration ascendante. La version actuelle du schéma est `41`.
 
 Quand le démon charge un fichier, il agit selon la version trouvée :
 
 ```text
-found  > CURRENT (40)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (40)   →  parse directly
-found  < CURRENT (40)   →  walk forward migration steps, then parse
+found  > CURRENT (41)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (41)   →  parse directly
+found  < CURRENT (41)   →  walk forward migration steps, then parse
 ```
 
 Un fichier écrit par une version de Yerd *plus récente* que celle que vous exécutez est refusé plutôt que mal interprété. Les fichiers plus anciens sont migrés sur place, une version à la fois, avant la désérialisation et la validation habituelles :
@@ -987,6 +1012,7 @@ Un fichier écrit par une version de Yerd *plus récente* que celle que vous ex�
 - **`v37 → v38`** est un simple changement de version : v38 a **ajouté** la table facultative `[laravel_go]` (ports des sites Laravel Go), vide par défaut en son absence.
 - **`v38 → v39`** ajoute `language = "en"` en son absence : v39 a **ajouté** le scalaire facultatif de premier niveau `language`, qu'une nouvelle installation initialise depuis la locale de l'OS au premier démarrage du démon, tandis qu'une installation mise à jour reste en anglais.
 - **`v39 → v40`** est une simple montée de version : v40 a **ajouté** le scalaire facultatif de premier niveau `db_snapshot_keep` (le nombre d'instantanés de base de données sans nom à conserver), qui vaut 10 en son absence.
+- **`v40 → v41`** est un simple changement de version : v41 a **ajouté** la table facultative `[lan_ports]` (le port réseau local propre à chaque site ouvert sur le réseau local), vide par défaut en son absence.
 
 La version du schéma sur disque est volontairement découplée de la version du protocole IPC ; les deux évoluent indépendamment.
 

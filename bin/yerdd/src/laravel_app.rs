@@ -104,7 +104,7 @@ pub(crate) fn configured_port(
 
 /// Upstream ports of whole-host proxies and proxy rules that point at this
 /// machine (`127.0.0.1`, `localhost` or `::1`).
-fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
+pub(crate) fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
     let rules = cfg
         .proxy_rules
         .linked
@@ -123,7 +123,7 @@ fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
 
 /// Ports that site processes wait on (`Readiness::Tcp`), so a new app site
 /// never shares one with a process that is just not running yet.
-fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
+pub(crate) fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
     cfg.site_processes
         .linked
         .values()

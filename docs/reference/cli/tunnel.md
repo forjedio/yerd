@@ -25,7 +25,7 @@ zrok needs this machine enabled (`yerd tunnel zrok enable`).
 | --- | --- |
 | `yerd tunnel share <SITE> [--provider P] [--random-url]` | Share a site through the default provider, or `P` (`cloudflare`, `ngrok`, `zrok`). |
 | `yerd tunnel stop <SITE> [--provider P]` | Stop sharing a site (every share of it, or only the one through `P`). |
-| `yerd tunnel status` | Show live shares with their provider, and `cloudflared` install status. |
+| `yerd tunnel status [--qr]` | Show live shares with their provider, and `cloudflared` install status. `--qr` adds a QR code per share URL. |
 | `yerd tunnel login` | Log in to a Cloudflare account (opens a browser) for named tunnels. |
 | `yerd tunnel create <NAME>` | Create a named tunnel on the logged-in account. |
 | `yerd tunnel delete <NAME>` | Delete a named tunnel and forget it locally. |
@@ -117,6 +117,10 @@ A password-protected share is marked `(password)`. Under each row, an
 `error: …` line shows the most recent error from the provider's agent, and `warning: …`
 lines show the share's preflight warnings (on the named tunnel, each is prefixed
 with the site it applies to).
+
+`--qr` prints, after the table, each share's public URL with a QR code to scan
+on a phone. A share still waiting for its URL gets none. The desktop app's
+share details have the same code behind the QR button.
 
 ```text
 cloudflared: 2026.6.1

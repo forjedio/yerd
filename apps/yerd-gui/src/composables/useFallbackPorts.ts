@@ -1,27 +1,14 @@
+import { restartAndAwait } from "@/composables/restartAndAwait";
 import { useDaemon } from "@/composables/useDaemon";
 import { t } from "@/i18n";
-import {
-  IpcError,
-  restartDaemon,
-  setDnsPort,
-  setDumpsPort,
-  setFallbackPorts,
-  setMailPort,
-} from "@/ipc/client";
+import { IpcError, setDnsPort, setDumpsPort, setFallbackPorts, setMailPort } from "@/ipc/client";
 
 /**
  * Shared logic for editing the daemon's ports (rootless HTTP/HTTPS fallback,
  * DNS, mail, dumps), used by BOTH the Settings "Application Ports" editor and
  * the onboarding degraded-port panel so the validate → save → restart → re-check
- * flow can't diverge between them.
- *
- * The restart detection is deliberately careful (see `applyAndRestart`): the
- * shared `useDaemon` poller runs every 4 s, so a fast re-exec can complete
- * inside one gap - meaning a passive watch on `connected` could never observe
- * the drop, and `connected === true` holds at *both* ends of a restart. We
- * therefore actively drive `refresh()` and key completion on a change in the
- * daemon's per-process `boot_id` (the re-exec preserves the pid and
- * `uptime_secs` has only one-second granularity, so neither is reliable).
+ * flow can't diverge between them. The restart itself is
+ * {@link restartAndAwait}, which explains how completion is detected.
  */
 
 /** Minimum for the rootless HTTP/HTTPS fallback pair - a privileged port like
@@ -31,9 +18,6 @@ export const MAX_PORT = 65535;
 /** Minimum for the DNS/mail/dumps loopback ports, which may legitimately be
  *  below 1024 (the daemon binds them directly, no elevation involved). */
 export const MIN_LOOPBACK_PORT = 1;
-
-const POLL_MS = 500;
-const CEILING_MS = 20_000;
 
 export interface SaveResult {
   /** True once the daemon came back up without the changed port still degraded. */
@@ -52,10 +36,6 @@ export interface PortChanges {
   mail?: number;
   /** Dump-server port. */
   dumps?: number;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function useFallbackPorts() {
@@ -112,12 +92,6 @@ export function useFallbackPorts() {
       if (err) return { ok: false, message: err };
     }
 
-    // Snapshot the current process so we can tell the restarted daemon apart
-    // from the still-running one. `boot_id` is the reliable key; fall back to
-    // `uptime_secs` only if an older daemon omits it.
-    const baselineBootId = report.value?.boot_id ?? null;
-    const baselineUptime = report.value?.uptime_secs ?? Number.MAX_SAFE_INTEGER;
-
     // 2. Apply the setters. Order matters: `setDumpsPort` is the only setter
     //    that test-binds at call time (can throw PortInUse), so do it FIRST -
     //    a busy dumps port then aborts before any other config is written to
@@ -132,67 +106,38 @@ export function useFallbackPorts() {
     }
 
     // 3. Restart and wait for the new process.
-    try {
-      await restartDaemon();
-    } catch (e) {
-      // The restart tears down the socket, so `restartDaemon()` can reject with
-      // a dropped-connection error *even though the restart is underway*. That
-      // unreachable case is expected - the boot_id poll below is the
-      // authoritative completion check, so don't bail on it. Any *other* error
-      // means the daemon refused the restart (it never re-execs, so the poll
-      // would only time out with a useless message) - surface it immediately.
-      const err = e as IpcError;
-      if (!err.unreachable) {
-        return { ok: false, message: err.message };
-      }
+    const restart = await restartAndAwait({ report, connected, refresh });
+    if (!restart.ok) {
+      return { ok: false, message: restart.message ?? t("fallbackPorts.restartTimeout") };
     }
+    const now = report.value;
+    if (!now) return { ok: true };
 
-    let elapsed = 0;
-    while (elapsed < CEILING_MS) {
-      await sleep(POLL_MS);
-      elapsed += POLL_MS;
-      await refresh();
-      if (connected.value !== true || !report.value) continue;
-      const restarted =
-        baselineBootId !== null
-          ? report.value.boot_id != null && report.value.boot_id !== baselineBootId
-          : report.value.uptime_secs < baselineUptime;
-      if (!restarted) continue;
-
-      // 4. Scope the degraded check to what actually changed: a mail/dumps-only
-      //    save must not fail just because an *unrelated, pre-existing*
-      //    web/DNS conflict is still present.
-      if (changes.web && report.value.web_unbound != null) {
-        const u = report.value.web_unbound;
-        return {
-          ok: false,
-          message: t("fallbackPorts.webStillUnbound", { http: u.http, https: u.https }),
-        };
-      }
-      if (changes.dns != null && report.value.dns_unbound != null) {
-        return {
-          ok: false,
-          message: t("fallbackPorts.dnsStillUnbound", { port: report.value.dns_unbound }),
-        };
-      }
-      // Mail has no test-bind and no dedicated `*_unbound` field; detect a busy
-      // port via the SMTP listener state (`enabled && !listening` = port busy).
-      if (
-        changes.mail != null &&
-        report.value.mail?.enabled === true &&
-        report.value.mail.listening === false
-      ) {
-        return {
-          ok: false,
-          message: t("fallbackPorts.mailUnbound", { port: changes.mail }),
-        };
-      }
-      return { ok: true };
+    // 4. Scope the degraded check to what actually changed: a mail/dumps-only
+    //    save must not fail just because an *unrelated, pre-existing*
+    //    web/DNS conflict is still present.
+    if (changes.web && now.web_unbound != null) {
+      const u = now.web_unbound;
+      return {
+        ok: false,
+        message: t("fallbackPorts.webStillUnbound", { http: u.http, https: u.https }),
+      };
     }
-    return {
-      ok: false,
-      message: t("fallbackPorts.restartTimeout"),
-    };
+    if (changes.dns != null && now.dns_unbound != null) {
+      return {
+        ok: false,
+        message: t("fallbackPorts.dnsStillUnbound", { port: now.dns_unbound }),
+      };
+    }
+    // Mail has no test-bind and no dedicated `*_unbound` field; detect a busy
+    // port via the SMTP listener state (`enabled && !listening` = port busy).
+    if (changes.mail != null && now.mail?.enabled === true && now.mail.listening === false) {
+      return {
+        ok: false,
+        message: t("fallbackPorts.mailUnbound", { port: changes.mail }),
+      };
+    }
+    return { ok: true };
   }
 
   return {

@@ -13,6 +13,7 @@ pub mod detect;
 mod domain;
 mod error;
 mod host;
+pub mod lan;
 pub mod language;
 pub mod laravel_app;
 pub mod laravel_go;

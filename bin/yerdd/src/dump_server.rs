@@ -604,12 +604,25 @@ pub async fn set_port(state: &DaemonState, port: u16) -> Response {
 }
 
 /// Apply a mutation to the `[dumps]` config section, persist it, and rewrite the
-/// extension's state file.
+/// extension's state file. The whole config is validated under the same lock as
+/// the save: a dumps port that clashes with a LAN site's port would otherwise
+/// save fine and then stop the daemon loading it.
 async fn apply_config<F: FnOnce(&mut DumpsSection)>(state: &DaemonState, mutate: F) -> Response {
     let snapshot = {
         let mut cfg = state.config.lock().await;
-        mutate(&mut cfg.dumps);
-        if let Err(e) = cfg.save(&state.config_path) {
+        let mut new = cfg.clone();
+        mutate(&mut new.dumps);
+        if let Err(e) = new.validate() {
+            return Response::Error {
+                code: yerd_ipc::ErrorCode::Internal,
+                message: tr!(
+                    state.lang(),
+                    "daemon-ipc-config-validation-failed",
+                    error = e.to_string()
+                ),
+            };
+        }
+        if let Err(e) = new.save(&state.config_path) {
             return Response::Error {
                 code: yerd_ipc::ErrorCode::Internal,
                 message: tr!(
@@ -619,6 +632,7 @@ async fn apply_config<F: FnOnce(&mut DumpsSection)>(state: &DaemonState, mutate:
                 ),
             };
         }
+        *cfg = new;
         cfg.dumps.clone()
     };
     crate::insights::sync_tap(&state.insights.tap, &snapshot);
@@ -1119,6 +1133,31 @@ mod tests {
         assert_eq!(state.config.lock().await.dumps.port, free);
         let reloaded = yerd_config::Config::load(&state.config_path).unwrap();
         assert_eq!(reloaded.dumps.port, free);
+    }
+
+    #[tokio::test]
+    async fn set_port_refuses_a_lan_site_port() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let probe = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let lan_port = probe.local_addr().unwrap().port();
+        drop(probe);
+        let original = {
+            let mut cfg = state.config.lock().await;
+            cfg.lan_ports
+                .parked
+                .insert("/srv/shop".to_owned(), lan_port);
+            cfg.dumps.port
+        };
+
+        match set_port(&state, lan_port).await {
+            Response::Error { code, .. } => {
+                assert!(matches!(code, yerd_ipc::ErrorCode::Internal));
+            }
+            other => panic!("expected Error, got {other:?}"),
+        }
+        assert_eq!(state.config.lock().await.dumps.port, original);
+        assert!(!state.config_path.exists());
     }
 
     #[tokio::test]

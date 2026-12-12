@@ -25,6 +25,7 @@ pub mod error;
 pub mod exec_cmd;
 pub mod i18n;
 pub mod init_cmd;
+mod lan_cmd;
 #[cfg(unix)]
 pub mod laravel_shim;
 pub mod map;
@@ -33,6 +34,7 @@ pub mod mcp_cmd;
 pub mod node_cmd;
 pub mod path_cmd;
 pub mod processes_cmd;
+mod qr;
 pub mod secret;
 #[cfg(unix)]
 pub mod service_client_shim;
@@ -215,6 +217,12 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
         Command::Lan {
             action: crate::cli::LanAction::Status,
         } => run_lan_status(cli.json).await,
+        Command::Lan {
+            action: crate::cli::LanAction::Open { site },
+        } => lan_cmd::run_set(site, true, cli.json).await,
+        Command::Lan {
+            action: crate::cli::LanAction::Close { site },
+        } => lan_cmd::run_set(site, false, cli.json).await,
         Command::Language { language } => run_language(*language, cli.json).await,
         _ => return None,
     };
@@ -434,6 +442,9 @@ fn confirm(confirmation: &map::Confirmation<'_>, json_failure: bool) -> Result<(
 fn render_for(command: &Command, resp: &yerd_ipc::Response, json: bool) -> map::Rendered {
     match command {
         Command::Xdebug { .. } => map::render_xdebug_status(resp, json),
+        Command::Tunnel {
+            action: crate::cli::TunnelAction::Status { qr: true },
+        } => map::render_tunnels_with_qr(resp, json),
         _ => map::render(resp, json),
     }
 }
@@ -595,7 +606,9 @@ async fn run_lan_toggle(enabled: bool, json: bool) -> ExitCode {
 
 /// `yerd lan status`: a LAN-focused view of the daemon's `Status`, showing
 /// configured-vs-effective state so "enabled but not exposed" (and, on macOS,
-/// "disabled but the LAN forwarder still installed") are both visible.
+/// "disabled but the LAN forwarder still installed") are both visible. The
+/// open-site list is optional: when `ListLanSites` fails (an older daemon) the
+/// rest still prints and `--json` carries `"sites":null`.
 async fn run_lan_status(json: bool) -> ExitCode {
     use yerd_ipc::{Request, Response};
     let report = match transport::exchange(&Request::Status).await {
@@ -616,6 +629,8 @@ async fn run_lan_status(json: bool) -> ExitCode {
         }
     };
 
+    let sites = lan_cmd::fetch_sites().await;
+
     if json {
         let ip = report
             .lan_ip
@@ -623,8 +638,9 @@ async fn run_lan_status(json: bool) -> ExitCode {
         let bound = report
             .lan_setup_bound
             .map_or_else(|| "null".to_owned(), |b| b.to_string());
+        let sites = serde_json::to_string(&sites).unwrap_or_else(|_| "null".to_owned());
         println!(
-            "{{\"lan_enabled\":{},\"lan_ip\":{ip},\"lan_setup_bound\":{bound}}}",
+            "{{\"lan_enabled\":{},\"lan_ip\":{ip},\"lan_setup_bound\":{bound},\"sites\":{sites}}}",
             report.lan_enabled
         );
         return ExitCode::SUCCESS;
@@ -635,6 +651,9 @@ async fn run_lan_status(json: bool) -> ExitCode {
         println!("{}", crate::t!("cli-lib-lan-status-enable-hint"));
         #[cfg(target_os = "macos")]
         println!("{}", crate::t!("cli-lib-lan-status-residual-note"));
+        if let Some(sites) = sites.as_deref().filter(|s| !s.is_empty()) {
+            print!("{}", lan_cmd::format_status_sites(sites));
+        }
         return ExitCode::SUCCESS;
     }
 
@@ -657,6 +676,9 @@ async fn run_lan_status(json: bool) -> ExitCode {
         println!("{}", crate::t!("cli-lib-lan-status-macos-redirect"));
     } else {
         println!("{}", crate::t!("cli-lib-lan-status-linux-firewall"));
+    }
+    if let Some(sites) = &sites {
+        print!("{}", lan_cmd::format_status_sites(sites));
     }
     ExitCode::SUCCESS
 }

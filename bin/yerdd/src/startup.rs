@@ -375,7 +375,8 @@ pub async fn bring_up_with_dirs(
 
     let ipc_listener = build_ipc_listener(&dirs)?;
 
-    let (lan_ip, dns_answer, dns_ip) = lan_dns_plan(config.lan_enabled);
+    let lan_mode = config.lan_enabled;
+    let (lan_ip, dns_answer, dns_ip) = lan_dns_plan(lan_mode);
     let cfg_dns = config.dns_port;
     let dns_want = SocketAddr::new(dns_ip, cfg_dns);
     let (dns_bound, dns_addr, dns_unbound) = bind_dns(dns_want, cfg_dns).await;
@@ -486,9 +487,11 @@ pub async fn bring_up_with_dirs(
         favourite_sites,
         site_added,
         lan_ip,
+        lan_mode,
         lan_setup_bound: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         remote_setup_code: Mutex::new(None),
         lan_setup_script_sha256: Mutex::new(None),
+        lan_listeners: crate::lan_sites::LanListeners::default(),
     });
 
     {

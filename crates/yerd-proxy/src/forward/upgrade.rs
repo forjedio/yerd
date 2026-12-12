@@ -18,7 +18,7 @@ use http::header::{CONNECTION, UPGRADE};
 use http::{HeaderMap, HeaderValue};
 use http_body_util::{BodyExt, Empty};
 use hyper::body::Incoming;
-use hyper::upgrade::Upgraded;
+use hyper::upgrade::{OnUpgrade, Upgraded};
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
@@ -26,6 +26,18 @@ use tokio::net::TcpStream;
 use crate::admission::ActivityLease;
 use crate::error::ProxyError;
 use crate::forward::{empty_body, BoxBody};
+
+/// A signal, carried in a request's extensions, that ends the request's
+/// upgrade tunnel when it turns `true`. The per-site LAN listener sets it so a
+/// WebSocket opened through the site closes when the site is closed.
+#[derive(Clone)]
+pub(crate) struct CloseSignal(pub(crate) tokio::sync::watch::Receiver<bool>);
+
+impl CloseSignal {
+    async fn closed(mut self) {
+        let _ = self.0.wait_for(|closed| *closed).await;
+    }
+}
 
 /// Detect `Connection: Upgrade` per RFC 9110 §7.8.
 ///
@@ -72,7 +84,8 @@ pub async fn forward(
 /// tunnel that would never carry data.
 ///
 /// A site-process [`ActivityLease`] in the request's extensions moves into the
-/// tunnel task, so an open WebSocket keeps the site active until it closes.
+/// tunnel task, so an open WebSocket keeps the site active until it closes. A
+/// [`CloseSignal`] there ends the tunnel when it fires.
 pub(crate) async fn tunnel_over<IO>(
     mut req: Request<Incoming>,
     io: IO,
@@ -98,6 +111,7 @@ where
 
     let (mut parts, _body) = req.into_parts();
     let lease = parts.extensions.remove::<ActivityLease>();
+    let close = parts.extensions.remove::<CloseSignal>();
     let upstream_req = Request::from_parts(parts, Empty::<bytes::Bytes>::new());
     let mut backend_resp = sender
         .send_request(upstream_req)
@@ -121,27 +135,40 @@ where
 
     tokio::spawn(async move {
         let _lease = lease;
-        match tokio::try_join!(on_client, on_backend) {
-            Ok((client_upgraded, backend_upgraded)) => {
-                if let Err(e) = run_tunnel(client_upgraded, backend_upgraded).await {
-                    tracing::debug!(
-                        target: "yerd_proxy::upgrade",
-                        error = %e,
-                        "upgrade tunnel ended with error"
-                    );
+        let tunnel = finish_tunnel(on_client, on_backend);
+        match close {
+            Some(close) => {
+                tokio::select! {
+                    () = tunnel => {}
+                    () = close.closed() => {}
                 }
             }
-            Err(e) => {
-                tracing::debug!(
-                    target: "yerd_proxy::upgrade",
-                    error = %e,
-                    "upgrade future failed"
-                );
-            }
+            None => tunnel.await,
         }
     });
 
     Ok(resp)
+}
+
+async fn finish_tunnel(on_client: OnUpgrade, on_backend: OnUpgrade) {
+    match tokio::try_join!(on_client, on_backend) {
+        Ok((client_upgraded, backend_upgraded)) => {
+            if let Err(e) = run_tunnel(client_upgraded, backend_upgraded).await {
+                tracing::debug!(
+                    target: "yerd_proxy::upgrade",
+                    error = %e,
+                    "upgrade tunnel ended with error"
+                );
+            }
+        }
+        Err(e) => {
+            tracing::debug!(
+                target: "yerd_proxy::upgrade",
+                error = %e,
+                "upgrade future failed"
+            );
+        }
+    }
 }
 
 async fn run_tunnel(client: Upgraded, backend: Upgraded) -> io::Result<()> {

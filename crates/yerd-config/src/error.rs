@@ -273,6 +273,18 @@ pub enum ValidateErrorReason {
     LaravelGoDuplicatePort,
     /// `db_snapshot_keep` is `0`, which would prune every unnamed snapshot.
     DbSnapshotKeepZero,
+    /// A `[lan_ports.linked.<name>]` key names a linked site that does not
+    /// exist.
+    LanPortUnknownSite,
+    /// A `[lan_ports]` port is below 1024, which the daemon can't bind
+    /// without elevation.
+    LanPortPrivileged,
+    /// Two `[lan_ports]` entries share a port.
+    LanPortDuplicate,
+    /// A `[lan_ports]` port is one Yerd already uses for something else: a
+    /// web, DNS, remote-setup, mail, dumps or service port, or a Laravel Rust
+    /// or Laravel Go app port.
+    LanPortConflict,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -371,8 +383,23 @@ impl fmt::Display for ValidateErrorReason {
                 "a laravel_go port is shared with another Laravel Go or Laravel Rust site"
             }
             Self::DbSnapshotKeepZero => "db_snapshot_keep must be 1 or higher",
+            reason @ (Self::LanPortUnknownSite
+            | Self::LanPortPrivileged
+            | Self::LanPortDuplicate
+            | Self::LanPortConflict) => lan_ports_message(*reason),
         };
         f.write_str(msg)
+    }
+}
+
+fn lan_ports_message(reason: ValidateErrorReason) -> &'static str {
+    match reason {
+        ValidateErrorReason::LanPortUnknownSite => {
+            "a lan_ports port references a linked site that does not exist"
+        }
+        ValidateErrorReason::LanPortPrivileged => "a lan_ports port must be 1024 or higher",
+        ValidateErrorReason::LanPortDuplicate => "two lan_ports sites share a port",
+        _ => "a lan_ports port is already used by a web, DNS, remote-setup, mail, dumps, service or app port",
     }
 }
 
@@ -467,6 +494,10 @@ mod tests {
             ValidateErrorReason::LaravelGoPortZero,
             ValidateErrorReason::LaravelGoDuplicatePort,
             ValidateErrorReason::DbSnapshotKeepZero,
+            ValidateErrorReason::LanPortUnknownSite,
+            ValidateErrorReason::LanPortPrivileged,
+            ValidateErrorReason::LanPortDuplicate,
+            ValidateErrorReason::LanPortConflict,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");

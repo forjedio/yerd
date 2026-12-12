@@ -1517,8 +1517,8 @@ async fn start_one(wire: &str, state: &DaemonState) -> Result<(), ServiceError> 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
 /// Every port already spoken for by config: each service instance's configured
-/// or default port, plus mail / dumps / DNS / HTTP(S) and their fallbacks, and
-/// every Laravel Rust site's port.
+/// or default port, plus mail / dumps / DNS / HTTP(S) and their fallbacks,
+/// every Laravel Rust and Laravel Go site's port, and every LAN site port.
 pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     let reg = registry();
     let mut r = BTreeSet::new();
@@ -1538,6 +1538,7 @@ pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     r.extend(cfg.laravel_rust.parked.values());
     r.extend(cfg.laravel_go.linked.values());
     r.extend(cfg.laravel_go.parked.values());
+    r.extend(cfg.lan_ports.ports());
     r.remove(&0);
     r
 }

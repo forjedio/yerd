@@ -46,7 +46,20 @@ cli-lib-lan-status-address-unknown = {"  "}LAN address:      <discovery failed â
 cli-lib-lan-status-bootstrap-listening = {"  "}Bootstrap:        listening (run `yerd remote-setup` to provision a device)
 cli-lib-lan-status-bootstrap-unbound = {"  "}Bootstrap:        NOT bound (port busy? check `lan_setup_port`)
 cli-lib-lan-status-macos-redirect = {"  "}macOS redirect:   run `sudo yerd elevate lan` (and `elevate ports`) if 80/443 aren't reachable from the LAN yet.
-cli-lib-lan-status-linux-firewall = {"  "}Linux:            ensure `sudo yerd elevate ports` is applied and the host firewall allows 80/443/1053 from your LAN.
+cli-lib-lan-status-linux-firewall = {"  "}Linux:            ensure `sudo yerd elevate ports` is applied and the host firewall allows TCP 80/443, port 1053 (UDP and TCP), the remote-setup port (`lan_setup_port`, default TCP 7073) and the open sites' ports (TCP 7400-7599) from your LAN.
+
+## Sites open on the LAN (lan_cmd.rs)
+
+cli-lan-open-url = { $site } is open on the LAN at { $url }
+cli-lan-open-scan = Scan this on a phone on the same network:
+cli-lan-open-inactive = { $site } has LAN port { $port }, but it isn't served yet: LAN mode is off, or this computer's LAN address wasn't found. Run `yerd lan status` to see which.
+cli-lan-open-unbound = { $site } has LAN port { $port }, but the port couldn't be bound. Free the port, then run `yerd lan open { $site }` again.
+cli-lan-closed = { $site } is no longer served on the LAN.
+cli-lan-status-sites = {"  "}Open sites:
+cli-lan-status-sites-none = {"  "}Open sites:       none (open one with `yerd lan open <site>`)
+cli-lan-status-site-idle = {"    "}{ $site }  port { $port } (not served right now)
+cli-lan-warning-env-url = Warning: { $key } in .env points at a .test host, so links or assets built from it won't load on the device.
+cli-lan-warning-vite = Note: the site uses Vite, whose dev server stays on this machine, so live reload won't reach the device. Stop the dev server (`npm run dev`) and run `npm run build` to serve built assets.
 cli-lib-update-json-unsupported = --json is not supported with `update --yes` (apply); use it for the check-only `yerd update`
 cli-lib-update-channel-set = update channel set to { $channel }
 cli-lib-unexpected-setting-channel = unexpected response setting update channel

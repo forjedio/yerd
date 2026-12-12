@@ -54,8 +54,26 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 40\n"),
-        "expected first line `version = 40`; got: {s}"
+        s.starts_with("version = 41\n"),
+        "expected first line `version = 41`; got: {s}"
+    );
+}
+
+#[test]
+fn default_config_omits_lan_ports() {
+    let s = Config::default().to_toml().unwrap();
+    assert!(!s.contains("lan_ports"), "got: {s}");
+}
+
+#[test]
+fn lan_ports_table_is_emitted_last() {
+    let mut c = Config::default();
+    c.lan_ports.parked.insert("/srv/shop".to_owned(), 7401);
+    let s = c.to_toml().unwrap();
+    let default = Config::default().to_toml().unwrap();
+    assert_eq!(
+        s,
+        format!("{default}\n[lan_ports.parked]\n\"/srv/shop\" = 7401\n"),
     );
 }
 

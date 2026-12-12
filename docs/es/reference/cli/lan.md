@@ -26,13 +26,70 @@ una red que no sea de confianza.
 | --- | --- |
 | `yerd lan enable` | Expone los sitios `.test` a la LAN y reinicia el demonio para volver a enlazar. |
 | `yerd lan disable` | Vuelve a solo loopback y reinicia el demonio. |
-| `yerd lan status` | Muestra el estado configurado frente al efectivo, la IP de la LAN y el siguiente paso. |
+| `yerd lan status` | Muestra el estado configurado frente al efectivo, la IP de la LAN, los sitios abiertos con un código QR cada uno y el siguiente paso. |
+| `yerd lan open <site>` | Sirve un sitio en su propio puerto en `http://<lan-ip>:<port>` y muestra un código QR. |
+| `yerd lan close <site>` | Deja de servir el sitio en su propio puerto y olvida el puerto. |
 | `yerd remote-setup` | Genera un comando de un solo uso para preparar otro dispositivo. |
+
+En la aplicación de escritorio, la página **Red local** hace lo mismo: activa y
+desactiva el modo LAN, muestra la dirección de LAN, crea códigos de remote-setup
+y lista los sitios abiertos con sus códigos QR. El menú `···` de un sitio tiene
+**Abrir en la red local…**.
+
+## Abrir un sitio en su propio puerto {#opening-a-site-on-its-own-port}
+
+Un móvil no puede resolver nombres `.test` ni confiar en la CA de Yerd sin
+[prepararlo](#provisioning-a-device-—-yerd-remote-setup), y eso suele ser más de
+lo que quieres para un vistazo rápido. `yerd lan open` sirve en su lugar un solo
+sitio en su propio puerto en tu IP de LAN, así que cualquier dispositivo de la
+red puede abrirlo por su dirección:
+
+```sh
+$ yerd lan open shop
+shop is open on the LAN at http://192.168.1.42:7400
+
+Scan this on a phone on the same network:
+  █▀▀▀▀▀█ ▄▀ ▄ █▀▀▀▀▀█
+  …
+```
+
+- **Cada sitio conserva su puerto.** Yerd elige el primer puerto libre en
+  `7400`-`7599` y lo guarda en [`[lan_ports]`](../configuration#lan-ports), así
+  que un marcador o un código escaneado siguen funcionando tras reiniciar.
+  `yerd lan open` sobre un sitio ya abierto vuelve a mostrar la misma URL.
+- **Solo se exponen los sitios que abres** en estos puertos, y solo mientras el
+  modo LAN está activo. Abrir un sitio con el modo LAN desactivado guarda el
+  puerto; se sirve después de `yerd lan enable`. El filtro de pares de rangos
+  privados se aplica igual que en 80/443.
+- **HTTP simple, sin elevación.** El demonio enlaza el puerto por sí mismo tanto
+  en macOS como en Linux, así que no hay reenviador ni paso con `sudo`, y PHP ve
+  la dirección real del dispositivo en `REMOTE_ADDR`. La petición conserva el
+  `Host` que envió el dispositivo (`192.168.1.42:7400`); los servidores de
+  aplicaciones reciben `X-Forwarded-Host` y `X-Forwarded-Proto: http`, y
+  WordPress recibe la URL de LAN como su URL pública.
+- **Cuidado con las URL `.test` en la aplicación.** Si `APP_URL` o `ASSET_URL`
+  en el `.env` del sitio apuntan a un host `.test`, los enlaces y recursos
+  construidos a partir de ellas no cargarán en el dispositivo. Yerd muestra un
+  aviso; ponlas a la URL de LAN mientras pruebas, o construye las URL a partir
+  de la petición.
+- **El servidor de desarrollo de Vite sigue siendo local.** La recarga en vivo y
+  los recursos de desarrollo de `@vite` apuntan al servidor de Vite de tu
+  máquina, al que el dispositivo no puede llegar. Detén primero el servidor de
+  desarrollo (`npm run dev`): mientras está en marcha, su archivo `hot` hace que
+  `@vite` apunte a él. Después ejecuta `npm run build` para servir recursos
+  compilados. Yerd lo indica cuando encuentra un archivo `vite.config.*`.
+- **Se accede por dirección IP.** El puerto responde a un `Host` que sea una
+  dirección IP (o el propio nombre `.test` del sitio) y rechaza cualquier otro
+  nombre con `421 Misdirected Request`, para que una página web no pueda usar DNS
+  rebinding para leer el sitio. Cerrar un sitio también corta las conexiones
+  abiertas de los dispositivos con él.
+
+`--json` muestra el puerto del sitio, su URL, si está escuchando y sus avisos.
 
 ## Cómo funciona {#how-it-works}
 
-- **El proxy web y el resolvedor DNS se enlazan a `0.0.0.0`** mientras el modo
-  LAN está activo. Un filtro de pares descarta cualquier conexión cuya dirección
+- **El proxy web, el resolvedor DNS y los puertos de los sitios que abres con
+  `yerd lan open` se enlazan a `0.0.0.0`** mientras el modo LAN está activo. Un filtro de pares descarta cualquier conexión cuya dirección
   de origen no sea privada (RFC 1918 / enlace local / loopback): reduce el radio
   de impacto, **no** es autenticación, así que se sigue recomendando un
   cortafuegos en el equipo.
@@ -40,8 +97,8 @@ una red que no sea de confianza.
   `.test` a `127.0.0.1`; los demás dispositivos de la LAN reciben la IP de LAN de
   tu máquina. IPv6 (`AAAA`) no se sirve en modo LAN.
 - **Las bases de datos, la captura de correo, los dumps y el socket IPC siguen
-  solo en loopback.** Solo la web, el DNS y el endpoint de arranque salen de
-  loopback.
+  solo en loopback.** Solo la web, el DNS, el endpoint de arranque y los
+  puertos de los sitios que abres con `yerd lan open` salen de loopback.
 - Activarlo o desactivarlo **reinicia el demonio** (la dirección de enlace de un
   socket de escucha se fija al abrirlo), así que el cambio se aplica de verdad, no
   solo se guarda.
@@ -90,13 +147,18 @@ LAN:
 | 80, 443 | TCP | proxy web |
 | 1053 | UDP + TCP | resolvedor DNS de `.test` (o el `dns_port` que hayas configurado) |
 | 7073 | TCP | arranque de remote-setup (o el `lan_setup_port` que hayas configurado) |
+| 7400-7599 | TCP | sitios abiertos con `yerd lan open` |
 
 Ejemplo (`ufw`, sustituye la subred):
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 80,443,7073 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 7400:7599 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 1053
 ```
+
+En macOS, el cortafuegos de aplicaciones pregunta una vez si permitir que `yerdd`
+acepte conexiones entrantes; permítelo.
 
 ::: info IPv6
 Yerd solo enlaza listeners IPv4 (`0.0.0.0`), así que hoy no hay nada a lo que

@@ -41,7 +41,7 @@ Dans une fenêtre large (la taille par défaut), l'inspecteur se trouve à côt�
 
 <ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="La confirmation Déparquer ~/Sites ?, indiquant que 8 sites du dossier ne seront plus servis" />
 
-Le menu **⋯** propose **Copier l'URL**, **Partager publiquement…**, **Modifier la racine web…** (sauf pour WordPress), **Déplacer vers un groupe**, **Règles de routage…** (avec l'interrupteur du contrôleur frontal), **Éditeur** (un éditeur propre au site), **WP Admin** pour les sites WordPress ou **Insights** (ouvre la page Insights sur ce site) pour les autres, et **Déparquer** ou **Supprimer le site…**.
+Le menu **⋯** propose **Copier l'URL**, **Partager publiquement…**, **Ouvrir sur le réseau local…** (sert le site sur son propre [port sur le réseau local](../reference/cli/lan#opening-a-site-on-its-own-port) avec un QR code), **Modifier la racine web…** (sauf pour WordPress), **Déplacer vers un groupe**, **Règles de routage…** (avec l'interrupteur du contrôleur frontal), **Éditeur** (un éditeur propre au site), **WP Admin** pour les sites WordPress ou **Insights** (ouvre la page Insights sur ce site) pour les autres, et **Déparquer** ou **Supprimer le site…**.
 
 <ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="Le menu ⋯ de l'inspecteur de site ouvert, avec le sous-menu Déplacer vers un groupe affichant Aucun groupe, Projets clients et Nouveau groupe…" />
 

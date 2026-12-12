@@ -26,20 +26,76 @@ onbetrouwbaar netwerk.
 | --- | --- |
 | `yerd lan enable` | `.test`-sites beschikbaar maken op het LAN en daarna de daemon herstarten om opnieuw te binden. |
 | `yerd lan disable` | Terug naar alleen loopback en daarna de daemon herstarten. |
-| `yerd lan status` | De ingestelde en de werkelijke status tonen, plus het LAN-IP en de volgende stap. |
+| `yerd lan status` | De ingestelde en de werkelijke status tonen, plus het LAN-IP, de geopende sites met elk een QR-code en de volgende stap. |
+| `yerd lan open <site>` | Eén site op een eigen poort serveren op `http://<lan-ip>:<port>` en een QR-code tonen. |
+| `yerd lan close <site>` | Stoppen met het serveren van de site op een eigen poort en de poort vergeten. |
 | `yerd remote-setup` | Een eenmalig commando aanmaken om een ander apparaat in te richten. |
+
+In de desktop-app doet de pagina **LAN** hetzelfde: die zet de LAN-modus aan en
+uit, toont het LAN-adres, maakt remote-setup-codes aan en toont de geopende sites
+met hun QR-codes. Het `···`-menu van een site heeft **Openen op het LAN…**.
+
+## Een site op een eigen poort openen {#opening-a-site-on-its-own-port}
+
+Een telefoon kan `.test`-namen niet resolven en de CA van Yerd niet vertrouwen
+zonder [inrichting](#provisioning-a-device-—-yerd-remote-setup), en dat is vaak
+meer dan je wilt voor even snel kijken. `yerd lan open` serveert in plaats
+daarvan één site op een eigen poort op je LAN-IP, zodat elk apparaat in het
+netwerk hem via het adres kan openen:
+
+```sh
+$ yerd lan open shop
+shop is open on the LAN at http://192.168.1.42:7400
+
+Scan this on a phone on the same network:
+  █▀▀▀▀▀█ ▄▀ ▄ █▀▀▀▀▀█
+  …
+```
+
+- **Elke site houdt zijn poort.** Yerd kiest de eerste vrije poort in
+  `7400`-`7599` en slaat die op in [`[lan_ports]`](../configuration#lan-ports),
+  zodat een bladwijzer of een gescande code na een herstart blijft werken.
+  `yerd lan open` op een site die al open is, toont dezelfde URL opnieuw.
+- **Alleen sites die je opent, zijn bereikbaar** op deze poorten, en alleen
+  zolang de LAN-modus aan staat. Open je een site terwijl de LAN-modus uit staat,
+  dan wordt de poort opgeslagen; hij wordt geserveerd na `yerd lan enable`. Het
+  peerfilter voor privébereiken geldt net als op 80/443.
+- **Gewoon HTTP, geen elevatie.** De daemon bindt de poort zelf, op macOS en op
+  Linux, dus er is geen forwarder of `sudo`-stap, en PHP ziet het echte adres van
+  het apparaat in `REMOTE_ADDR`. Het verzoek houdt de `Host` die het apparaat
+  stuurde (`192.168.1.42:7400`); app-servers krijgen `X-Forwarded-Host` en
+  `X-Forwarded-Proto: http`, en WordPress krijgt de LAN-URL als publieke URL.
+- **Let op `.test`-URL's in de app.** Wijst `APP_URL` of `ASSET_URL` in de `.env`
+  van de site naar een `.test`-host, dan laden links en assets die daarmee worden
+  opgebouwd niet op het apparaat. Yerd toont een waarschuwing; zet ze tijdens het
+  testen op de LAN-URL, of bouw URL's op vanuit het verzoek.
+- **De dev-server van Vite blijft lokaal.** Live reload en `@vite`-dev-assets
+  wijzen naar de Vite-server op je machine, die het apparaat niet kan bereiken.
+  Stop eerst de dev-server (`npm run dev`): zolang die draait, laat zijn
+  `hot`-bestand `@vite` naar hem wijzen. Voer daarna `npm run build` uit om
+  gebouwde assets te serveren. Yerd meldt dit als het een `vite.config.*`-bestand
+  vindt.
+- **Bereikbaar via IP-adres.** De poort beantwoordt een `Host` die een IP-adres
+  is (of de eigen `.test`-naam van de site) en weigert elke andere naam met
+  `421 Misdirected Request`, zodat een webpagina de site niet via DNS-rebinding
+  kan uitlezen. Een site sluiten verbreekt ook de open verbindingen van
+  apparaten ermee.
+
+`--json` toont de poort van de site, de URL, of hij luistert en de
+waarschuwingen.
 
 ## Hoe het werkt {#how-it-works}
 
-- **De webproxy en de DNS-responder binden aan `0.0.0.0`** zolang de LAN-modus
-  aan staat. Een peerfilter laat elke verbinding vallen waarvan het bronadres
+- **De webproxy, de DNS-responder en de poorten van sites die je opent met
+  `yerd lan open` binden aan `0.0.0.0`** zolang de LAN-modus aan staat. Een peerfilter laat elke verbinding vallen waarvan het bronadres
   niet privé is (RFC 1918 / link-local / loopback). Dat beperkt de schade, maar
   is **geen** authenticatie, dus een firewall op de host blijft aan te raden.
 - **DNS antwoordt split-horizon.** Je eigen machine blijft `.test` naar
   `127.0.0.1` resolven; andere apparaten op het LAN krijgen het LAN-IP van je
   machine. IPv6 (`AAAA`) wordt in de LAN-modus niet geserveerd.
 - **Databases, mail opvangen, dumps en de IPC-socket blijven alleen op loopback.**
-  Alleen web, DNS en het bootstrap-endpoint gaan verder dan loopback.
+  Alleen web, DNS, het bootstrap-endpoint en de poorten van sites die je opent
+  met `yerd lan open` gaan verder dan loopback.
 - In- of uitschakelen **herstart de daemon** (het bindadres van een listen-socket
   ligt vast zodra die geopend is), zodat de wijziging echt geldt en niet alleen
   wordt opgeslagen.
@@ -86,13 +142,18 @@ Yerd stelt je firewall niet in. Sta deze poorten alleen toe vanuit je LAN-subnet
 | 80, 443 | TCP | webproxy |
 | 1053 | UDP + TCP | `.test`-DNS-responder (of je ingestelde `dns_port`) |
 | 7073 | TCP | bootstrap voor remote-setup (of je ingestelde `lan_setup_port`) |
+| 7400-7599 | TCP | sites geopend met `yerd lan open` |
 
 Voorbeeld (`ufw`, vervang het subnet):
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 80,443,7073 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 7400:7599 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 1053
 ```
+
+Op macOS vraagt de applicatiefirewall één keer of `yerdd` inkomende verbindingen
+mag accepteren; sta dat toe.
 
 ::: info IPv6
 Yerd bindt alleen IPv4-listeners (`0.0.0.0`), dus er valt vandaag niets via IPv6

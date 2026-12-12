@@ -53,7 +53,7 @@ Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de 
 | [Bases de datos](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
 | [Almacenamiento S3](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |
 | [Correo](./mail) | `mail list`, `mail show`, `mail clear` |
-| [Compartir en la LAN](./lan) | `lan enable`, `lan disable`, `lan status`, `remote-setup` |
+| [Compartir en la LAN](./lan) | `lan enable`, `lan disable`, `lan status`, `lan open`, `lan close`, `remote-setup` |
 | [Red](./network) | `network proxy status`, `network proxy set`, `network proxy system`, `network proxy off`, `network proxy test` |
 | [Idioma](./language) | `language` (muestra o cambia el idioma de la interfaz) |
 | [Túnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |

@@ -320,7 +320,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 41\n"));
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 41\n"));
 }
 
 #[test]
@@ -341,7 +341,7 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 41\n"));
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn v38_config_migrates_to_v39_pinned_to_english() {
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
     assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 40\n"));
+    assert!(s.starts_with("version = 41\n"));
     assert!(s.contains("language = \"en\"\n"), "got: {s}");
 }
 
@@ -364,8 +364,101 @@ fn v39_config_migrates_to_v40_with_no_keep() {
     assert_eq!(migrated, Config::from_toml(&v40).unwrap());
     assert_eq!(migrated.db_snapshot_keep, None);
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 40\n"));
+    assert!(s.starts_with("version = 41\n"));
     assert!(!s.contains("db_snapshot_keep"), "got: {s}");
+}
+
+#[test]
+fn v40_config_migrates_to_v41_with_no_lan_ports() {
+    let v40 = "version = 40\ntld = \"test\"\ndb_snapshot_keep = 5\n";
+    let v41 = v40.replace("version = 40", "version = 41");
+    let migrated = Config::from_toml(v40).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v41).unwrap());
+    assert!(migrated.lan_ports.is_empty());
+    let s = migrated.to_toml().unwrap();
+    assert!(s.starts_with("version = 41\n"));
+    assert!(!s.contains("lan_ports"), "got: {s}");
+}
+
+fn linked_site(name: &str) -> yerd_core::Site {
+    yerd_core::Site::linked(
+        name,
+        std::path::PathBuf::from(format!("/srv/{name}")),
+        yerd_core::PhpVersion::new(8, 3),
+    )
+    .unwrap()
+}
+
+#[test]
+fn lan_ports_round_trip() {
+    let mut c = Config::default();
+    c.linked.push(linked_site("api"));
+    c.lan_ports.linked.insert("api".to_owned(), 7400);
+    c.lan_ports.parked.insert("/srv/shop".to_owned(), 7401);
+    let s = c.to_toml().unwrap();
+    assert!(s.contains("[lan_ports.linked]\napi = 7400\n"), "got: {s}");
+    assert_eq!(Config::from_toml(&s).unwrap(), c);
+}
+
+#[test]
+fn invalid_lan_ports_are_rejected() {
+    use yerd_config::ValidateErrorReason as R;
+    let cases: [(&str, &str, R); 9] = [
+        (
+            "default mail port",
+            "[lan_ports.parked]\n\"/srv/a\" = 2525\n",
+            R::LanPortConflict,
+        ),
+        (
+            "default dumps port",
+            "[lan_ports.parked]\n\"/srv/a\" = 2304\n",
+            R::LanPortConflict,
+        ),
+        (
+            "explicit service port",
+            "[services.redis]\nport = 7402\n\n[lan_ports.parked]\n\"/srv/a\" = 7402\n",
+            R::LanPortConflict,
+        ),
+        (
+            "unknown linked site",
+            "[lan_ports.linked]\nghost = 7400\n",
+            R::LanPortUnknownSite,
+        ),
+        (
+            "privileged",
+            "[lan_ports.parked]\n\"/srv/a\" = 80\n",
+            R::LanPortPrivileged,
+        ),
+        (
+            "duplicate",
+            "[lan_ports.parked]\n\"/srv/a\" = 7400\n\"/srv/b\" = 7400\n",
+            R::LanPortDuplicate,
+        ),
+        (
+            "rootless web port",
+            "[lan_ports.parked]\n\"/srv/a\" = 8080\n",
+            R::LanPortConflict,
+        ),
+        (
+            "remote-setup port",
+            "[lan_ports.parked]\n\"/srv/a\" = 7073\n",
+            R::LanPortConflict,
+        ),
+        (
+            "app port",
+            "[laravel_rust.parked]\n\"/srv/b\" = 8100\n\n[lan_ports.parked]\n\"/srv/a\" = 8100\n",
+            R::LanPortConflict,
+        ),
+    ];
+    for (label, tables, want) in cases {
+        let toml = format!("version = 41\n\n{tables}");
+        match Config::from_toml(&toml) {
+            Err(yerd_config::ConfigError::Validate { reason }) => {
+                assert_eq!(reason, want, "{label}");
+            }
+            other => panic!("{label}: expected {want:?}, got {other:?}"),
+        }
+    }
 }
 
 #[test]

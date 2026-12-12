@@ -52,6 +52,7 @@
     "mail": "E-mails",
     "insights": "Insights",
     "share": "Partage",
+    "lan": "Réseau local",
     "doctor": "Diagnostic",
     "settings": "Réglages"
   },
@@ -289,6 +290,8 @@
     }
   },
   "ui": {
+    "qrCode": "QR code pour {text}",
+    "qrFailed": "Impossible de dessiner le QR code",
     "asyncState": {
       "failed": "Chargement impossible",
       "tryAgain": "Réessayer"
@@ -1149,6 +1152,9 @@
       "routing": "Règles de routage…",
       "applyProject": "Appliquer .yerd.toml",
       "exportProject": "Exporter vers .yerd.toml",
+      "openOnLan": "Ouvrir sur le réseau local…",
+      "lanTitle": "{site} sur le réseau local",
+      "lanHint": "Le site garde ce port jusqu'à ce que vous arrêtiez de le servir. Ce port ne sert que ce site.",
       "editor": "Éditeur",
       "unpark": "Déparquer {folder}…",
       "remove": "Supprimer le site…",
@@ -1865,7 +1871,9 @@
       "alsoShareThrough": "Partager aussi via {provider}",
       "needsSetUp": "à configurer",
       "quickNote": "Les liens rapides servent au développement. L'URL change à chaque redémarrage du tunnel, le trafic est limité à 200 requêtes simultanées et les server-sent events ne sont pas pris en charge. Pour une adresse stable, exposez plutôt le site sur votre propre domaine.",
-      "ngrokNote": "Le plan gratuit d'ngrok affiche une page d'avertissement unique aux navigateurs ; les webhooks et clients d'API ne sont pas concernés."
+      "ngrokNote": "Le plan gratuit d'ngrok affiche une page d'avertissement unique aux navigateurs ; les webhooks et clients d'API ne sont pas concernés.",
+      "qr": "Afficher le QR code",
+      "qrHint": "Scannez-le avec un téléphone pour ouvrir le partage."
     },
     "dialog": {
       "title": "Partager un site",
@@ -2843,6 +2851,46 @@
       "clearedFor": "Préférence enregistrée effacée pour : {names} - ils utiliseront leur fichier de projet ou la version globale par défaut.",
       "onlyRelease": "C'est votre seule version de Node, donc {node}, {npm} et {npx} quitteront votre PATH."
     }
+  },
+  "lan": {
+    "mode": "Mode réseau local",
+    "modeHint": "Servez vos sites aux téléphones et aux autres ordinateurs de ce réseau. Le changer redémarre le démon.",
+    "turnedOn": "Le mode réseau local est activé",
+    "turnedOff": "Le mode réseau local est désactivé",
+    "toggleFailed": "Impossible de changer le mode réseau local",
+    "restartTimeout": "Le démon n'est pas revenu à temps. Vérifiez-le sur la page Aperçu.",
+    "address": "Adresse locale",
+    "addressUnknown": "Introuvable. Cet ordinateur est-il connecté à un réseau ?",
+    "setupListener": "Configuration à distance",
+    "listening": "À l'écoute",
+    "notBound": "Pas à l'écoute. Son port est-il déjà utilisé ?",
+    "restartNeededOn": "Le mode réseau local est enregistré comme activé, mais le daemon tourne encore sans lui. Réactivez-le pour relancer le redémarrage.",
+    "restartNeededOff": "Le mode réseau local est enregistré comme désactivé, mais le daemon sert encore le réseau local. Désactivez-le de nouveau pour relancer le redémarrage.",
+    "firewallMac": "Si un autre appareil ne parvient pas à se connecter, autorisez Yerd dans le pare-feu de macOS.",
+    "elevateHint": "Pour joindre les noms .test sur les ports 80 et 443 depuis d'autres appareils, exécutez ceci une fois dans le Terminal :",
+    "firewallLinux": "Si un autre appareil ne parvient pas à se connecter, ouvrez à votre réseau dans le pare-feu les ports TCP 80, 443, 7073 (configuration à distance) et 7400-7599 (sites ouverts), ainsi que le port 1053 (UDP et TCP). Si vous avez modifié lan_setup_port, ouvrez ce port au lieu de 7073.",
+    "setupTitle": "Configurer un autre ordinateur",
+    "setupHint": "Faites en sorte qu'un autre ordinateur fasse confiance au certificat de Yerd et résolve les noms .test. Créez un code à usage unique, puis lancez la commande dans un terminal sur cet ordinateur.",
+    "createCode": "Créer un code de configuration",
+    "codeFailed": "Impossible de créer un code de configuration",
+    "codeExpires": "Le code expire dans {minutes} min.",
+    "codeExpired": "Ce code a expiré. Créez-en un nouveau.",
+    "copiedCommand": "Commande de configuration copiée",
+    "sitesTitle": "Sites sur le réseau local",
+    "sitesHint": "Chaque site a son propre port, pour qu'un téléphone puisse l'ouvrir sans les noms .test.",
+    "pickSite": "Choisir un site",
+    "openSite": "Ouvrir sur le réseau local",
+    "noSites": "Aucun site n'est encore ouvert sur le réseau local",
+    "loadFailed": "Impossible de charger les sites du réseau local",
+    "openFailed": "Impossible d'ouvrir {site} sur le réseau local",
+    "closeFailed": "Impossible d'arrêter de servir {site} sur le réseau local",
+    "closed": "{site} n'est plus sur le réseau local",
+    "stop": "Arrêter de servir",
+    "waiting": "Port {port}. Il sera servi dès que le mode réseau local sera activé et que l'adresse locale de cet ordinateur sera trouvée.",
+    "unbound": "Le port {port} n'a pas pu être ouvert. Libérez-le, puis ouvrez de nouveau le site.",
+    "scanHint": "Scannez avec un téléphone connecté au même réseau.",
+    "warnEnvUrl": "{key} dans .env pointe vers un hôte .test, donc les liens et les ressources construits à partir de cette valeur ne se chargeront pas sur l'appareil.",
+    "warnVite": "Ce site utilise Vite. Son serveur de développement reste sur cet ordinateur, donc le rechargement à chaud n'atteindra pas l'appareil. Arrêtez le serveur de développement (npm run dev) et lancez npm run build pour servir les ressources compilées."
   },
   "services": {
     "addService": "Ajouter un service",

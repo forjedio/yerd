@@ -88,6 +88,12 @@ import {
   setSiteFavourite,
   setSymlinkProtection,
   setMcpEnabled,
+  setLanEnabled,
+  listLanSites,
+  openSiteOnLan,
+  closeSiteOnLan,
+  mintRemoteSetupCode,
+  qrSvg,
   setXdebug,
   getNetworkSettings,
   setNetworkSettings,
@@ -207,6 +213,48 @@ describe("client → command mapping", () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await setMcpEnabled(true);
     expect(invokeMock).toHaveBeenCalledWith("set_mcp_enabled", { enabled: true });
+  });
+
+  it("LAN calls map to their commands and unwrap the replies", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setLanEnabled(true);
+    expect(invokeMock).toHaveBeenCalledWith("set_lan_enabled", { enabled: true });
+
+    const site = { site: "shop", port: 7400, url: "http://10.0.0.2:7400", listening: true };
+    invokeMock.mockResolvedValue({ type: "lan_sites", active: true, running: true, sites: [site] });
+    await expect(listLanSites()).resolves.toEqual({ active: true, running: true, sites: [site] });
+    expect(invokeMock).toHaveBeenCalledWith("list_lan_sites", undefined);
+
+    invokeMock.mockResolvedValue({ type: "lan_site", site });
+    await expect(openSiteOnLan("shop")).resolves.toEqual(site);
+    expect(invokeMock).toHaveBeenCalledWith("set_site_lan", { site: "shop", open: true });
+
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await closeSiteOnLan("shop");
+    expect(invokeMock).toHaveBeenCalledWith("set_site_lan", { site: "shop", open: false });
+
+    invokeMock.mockResolvedValue({
+      type: "remote_setup",
+      code: "c",
+      url: "http://10.0.0.2:1057/remote-setup?code=c",
+      script_sha256: "ab",
+      expires_in_secs: 600,
+    });
+    await expect(mintRemoteSetupCode()).resolves.toEqual({
+      code: "c",
+      url: "http://10.0.0.2:1057/remote-setup?code=c",
+      script_sha256: "ab",
+      expires_in_secs: 600,
+    });
+
+    invokeMock.mockResolvedValue("<svg/>");
+    await expect(qrSvg("http://x")).resolves.toBe("<svg/>");
+    expect(invokeMock).toHaveBeenCalledWith("qr_svg", { text: "http://x" });
+  });
+
+  it("openSiteOnLan rejects an unexpected reply", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(openSiteOnLan("shop")).rejects.toThrow(/unexpected/);
   });
 
   it("network settings calls send camelCase args and unwrap the reply", async () => {

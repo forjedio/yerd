@@ -52,6 +52,7 @@
     "mail": "E-Mails",
     "insights": "Insights",
     "share": "Teilen",
+    "lan": "LAN",
     "doctor": "Diagnose",
     "settings": "Einstellungen"
   },
@@ -289,6 +290,8 @@
     }
   },
   "ui": {
+    "qrCode": "QR-Code für {text}",
+    "qrFailed": "Der QR-Code konnte nicht gezeichnet werden",
     "asyncState": {
       "failed": "Konnte nicht geladen werden",
       "tryAgain": "Erneut versuchen"
@@ -1149,6 +1152,9 @@
       "routing": "Routing-Regeln…",
       "applyProject": ".yerd.toml anwenden",
       "exportProject": "Nach .yerd.toml exportieren",
+      "openOnLan": "Im LAN öffnen…",
+      "lanTitle": "{site} im LAN",
+      "lanHint": "Die Site behält diesen Port, bis du die Bereitstellung beendest. Dieser Port stellt nur diese Site bereit.",
       "editor": "Editor",
       "unpark": "Parken von {folder} aufheben…",
       "remove": "Site entfernen…",
@@ -1865,7 +1871,9 @@
       "alsoShareThrough": "Auch über {provider} teilen",
       "needsSetUp": "Einrichtung nötig",
       "quickNote": "Quick-Links sind für die Entwicklung gedacht. Die URL ändert sich bei jedem Neustart des Tunnels, der Verkehr ist auf 200 gleichzeitige Anfragen begrenzt und Server-Sent Events werden nicht unterstützt. Für eine feste Adresse gib die Site stattdessen auf deiner eigenen Domain frei.",
-      "ngrokNote": "Der kostenlose ngrok-Tarif zeigt Browsern einmalig eine Warnseite; Webhooks und API-Clients sind nicht betroffen."
+      "ngrokNote": "Der kostenlose ngrok-Tarif zeigt Browsern einmalig eine Warnseite; Webhooks und API-Clients sind nicht betroffen.",
+      "qr": "QR-Code anzeigen",
+      "qrHint": "Scanne ihn mit einem Handy, um die Freigabe zu öffnen."
     },
     "dialog": {
       "title": "Site teilen",
@@ -2843,6 +2851,46 @@
       "clearedFor": "Gespeicherte Präferenz entfernt für: {names} – sie nutzen jetzt ihre Projektdatei oder den globalen Standard.",
       "onlyRelease": "Das ist dein einziges Node-Release, daher verschwinden {node}, {npm} und {npx} aus deinem PATH."
     }
+  },
+  "lan": {
+    "mode": "LAN-Modus",
+    "modeHint": "Stelle deine Sites Handys und anderen Rechnern in diesem Netzwerk bereit. Eine Änderung startet den Daemon neu.",
+    "turnedOn": "Der LAN-Modus ist an",
+    "turnedOff": "Der LAN-Modus ist aus",
+    "toggleFailed": "Der LAN-Modus konnte nicht geändert werden",
+    "restartTimeout": "Der Daemon kam nicht rechtzeitig zurück. Prüfe ihn auf der Übersichtsseite.",
+    "address": "LAN-Adresse",
+    "addressUnknown": "Nicht gefunden. Ist dieser Rechner mit einem Netzwerk verbunden?",
+    "setupListener": "Fernkonfiguration",
+    "listening": "Lauscht",
+    "notBound": "Lauscht nicht. Ist der Port belegt?",
+    "restartNeededOn": "Der LAN-Modus ist als an gespeichert, aber der Daemon läuft noch ohne ihn. Schalte ihn erneut ein, um den Neustart zu wiederholen.",
+    "restartNeededOff": "Der LAN-Modus ist als aus gespeichert, aber der Daemon bedient das LAN noch. Schalte ihn erneut aus, um den Neustart zu wiederholen.",
+    "firewallMac": "Wenn ein anderes Gerät keine Verbindung bekommt, erlaube Yerd in der macOS-Firewall.",
+    "elevateHint": "Um .test-Namen von anderen Geräten aus auf den Ports 80 und 443 zu erreichen, führe dies einmal im Terminal aus:",
+    "firewallLinux": "Wenn ein anderes Gerät keine Verbindung bekommt, öffne in der Firewall für dein Netzwerk die TCP-Ports 80, 443, 7073 (Fernkonfiguration) und 7400-7599 (geöffnete Sites) sowie Port 1053 (UDP und TCP). Wenn du lan_setup_port geändert hast, öffne diesen Port statt 7073.",
+    "setupTitle": "Einen anderen Rechner einrichten",
+    "setupHint": "Lass einen anderen Rechner dem Zertifikat von Yerd vertrauen und .test-Namen auflösen. Erstelle einen Einmalcode und führe den Befehl dann in einem Terminal auf diesem Rechner aus.",
+    "createCode": "Einrichtungscode erstellen",
+    "codeFailed": "Der Einrichtungscode konnte nicht erstellt werden",
+    "codeExpires": "Der Code läuft in {minutes} Min. ab.",
+    "codeExpired": "Dieser Code ist abgelaufen. Erstelle einen neuen.",
+    "copiedCommand": "Einrichtungsbefehl kopiert",
+    "sitesTitle": "Sites im LAN",
+    "sitesHint": "Jede Site bekommt einen eigenen Port, damit ein Handy sie ohne .test-Namen öffnen kann.",
+    "pickSite": "Site auswählen",
+    "openSite": "Im LAN öffnen",
+    "noSites": "Noch ist keine Site im LAN geöffnet",
+    "loadFailed": "Die LAN-Sites konnten nicht geladen werden",
+    "openFailed": "{site} konnte nicht im LAN geöffnet werden",
+    "closeFailed": "Die Bereitstellung von {site} im LAN konnte nicht beendet werden",
+    "closed": "{site} ist nicht mehr im LAN",
+    "stop": "Bereitstellung beenden",
+    "waiting": "Port {port}. Wird bereitgestellt, sobald der LAN-Modus an ist und die LAN-Adresse dieses Rechners gefunden wurde.",
+    "unbound": "Port {port} konnte nicht geöffnet werden. Gib ihn frei und öffne die Site dann erneut.",
+    "scanHint": "Mit einem Handy im selben Netzwerk scannen.",
+    "warnEnvUrl": "{key} in .env zeigt auf einen .test-Host, daher laden Links und Assets, die daraus erzeugt werden, auf dem Gerät nicht.",
+    "warnVite": "Diese Site nutzt Vite. Der Dev-Server bleibt auf diesem Rechner, daher erreicht Live-Reload das Gerät nicht. Beende den Dev-Server (npm run dev) und führe npm run build aus, um gebaute Assets bereitzustellen."
   },
   "services": {
     "addService": "Dienst hinzufügen",

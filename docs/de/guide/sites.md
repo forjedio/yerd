@@ -41,7 +41,7 @@ In einem breiten Fenster (der Standardgröße) steht der Inspektor neben der Lis
 
 <ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="Die Bestätigung Parken von ~/Sites aufheben?, die meldet, dass 8 Sites im Ordner nicht mehr ausgeliefert werden" />
 
-Das **⋯**-Menü enthält **URL kopieren**, **Öffentlich teilen…**, **Web-Root ändern…** (nicht bei WordPress), **In Gruppe verschieben**, **Routing-Regeln…** (einschließlich des Front-Controller-Schalters), **Editor** (ein Editor nur für diese Site), **WP Admin** bei WordPress-Sites bzw. **Insights** (öffnet die Insights-Seite für diese Site) bei allen anderen sowie **Parken aufheben** oder **Site entfernen…**.
+Das **⋯**-Menü enthält **URL kopieren**, **Öffentlich teilen…**, **Im LAN öffnen…** (stellt die Site auf einem eigenen [LAN-Port](../reference/cli/lan#opening-a-site-on-its-own-port) mit QR-Code bereit), **Web-Root ändern…** (nicht bei WordPress), **In Gruppe verschieben**, **Routing-Regeln…** (einschließlich des Front-Controller-Schalters), **Editor** (ein Editor nur für diese Site), **WP Admin** bei WordPress-Sites bzw. **Insights** (öffnet die Insights-Seite für diese Site) bei allen anderen sowie **Parken aufheben** oder **Site entfernen…**.
 
 <ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="Das ⋯-Menü des Site-Inspektors geöffnet, mit dem Untermenü In Gruppe verschieben, das Keine Gruppe, Client work und Neue Gruppe… zeigt" />
 

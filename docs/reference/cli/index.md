@@ -53,7 +53,7 @@ The exceptions are the two passthrough commands. Anything after [`coverage`](./c
 | [Databases](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore`, `db import`, `db snapshot create`/`list`/`restore`/`delete`/`keep` |
 | [S3 storage](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |
 | [Mail](./mail) | `mail list`, `mail show`, `mail clear` |
-| [LAN sharing](./lan) | `lan enable`, `lan disable`, `lan status`, `remote-setup` |
+| [LAN sharing](./lan) | `lan enable`, `lan disable`, `lan status`, `lan open`, `lan close`, `remote-setup` |
 | [Network](./network) | `network proxy status`, `network proxy set`, `network proxy system`, `network proxy off`, `network proxy test` |
 | [Language](./language) | `language` (show or set the interface language) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
