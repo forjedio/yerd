@@ -39,6 +39,7 @@
     "dismiss": "Ausblenden",
     "confirm": "Bestätigen",
     "continue": "Weiter",
+    "listSeparator": ", ",
     "joinAnd": "{head} und {last}"
   },
   "nav": {
@@ -2511,6 +2512,10 @@
       "fri": "Fr.",
       "sat": "Sa.",
       "yesterday": "Gestern",
+      "dayMonth": "{day} {month}",
+      "dayMonthYear": "{day} {month} {year}",
+      "dateAt": "{date} {time}",
+      "olderAt": "{date}, {time}",
       "todayAt": "Heute {time}",
       "yesterdayAt": "Gestern {time}"
     },

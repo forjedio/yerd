@@ -99,9 +99,13 @@ function daysBefore(then: Date, now: Date): number {
   return Math.round((b - a) / DAY_MS);
 }
 
-function dayMonth(d: Date): string {
+function calendarDate(d: Date, kind: "year" | "older"): string {
   const month = MONTHS[d.getMonth()];
-  return `${d.getDate()} ${month ? t(month) : ""}`;
+  return t(kind === "older" ? "mail.time.dayMonthYear" : "mail.time.dayMonth", {
+    day: d.getDate(),
+    month: month ? t(month) : "",
+    year: d.getFullYear(),
+  });
 }
 
 function weekday(d: Date): string {
@@ -127,8 +131,7 @@ export function listTime(epoch: number, now: number): string {
   if (kind === "today") return clock(then);
   if (kind === "yesterday") return t("mail.time.yesterday");
   if (kind === "week") return weekday(then);
-  if (kind === "year") return dayMonth(then);
-  return `${dayMonth(then)} ${then.getFullYear()}`;
+  return calendarDate(then, kind);
 }
 
 /** The reader's time: `Today 14:32`, `Yesterday 09:10`, `Mon 11:48`, `4 Nov 11:48`
@@ -139,9 +142,8 @@ export function readerTime(epoch: number, now: number): string {
   const kind = dayKind(then, new Date(now * 1000));
   if (kind === "today") return t("mail.time.todayAt", { time: clock(then) });
   if (kind === "yesterday") return t("mail.time.yesterdayAt", { time: clock(then) });
-  if (kind === "week") return `${weekday(then)} ${clock(then)}`;
-  if (kind === "year") return `${dayMonth(then)} ${clock(then)}`;
-  return `${dayMonth(then)} ${then.getFullYear()}, ${clock(then)}`;
+  const date = kind === "week" ? weekday(then) : calendarDate(then, kind);
+  return t(kind === "older" ? "mail.time.olderAt" : "mail.time.dateAt", { date, time: clock(then) });
 }
 
 /** The toolbar's capture pill. */

@@ -36,7 +36,7 @@ machinery, a C dependency, or no plural support.
 | `src/lib.rs` | `tr`, the `tr!` macro, `has_message`, `resolve_language`, `LanguageCell`, `Arg`, the embedded catalogs and the bundle cache. |
 | `src/error.rs` | `I18nError`. |
 | `locales/<lang>/*.ftl` | One file per area: `common`, `daemon` (split into `daemon`, `daemon-sites`, `daemon-services`, `daemon-tools`, `daemon-tunnel`, `daemon-create`), `doctor`, `cli`, `help`, `desktop`. The list is `CATALOG_FILES` in `src/lib.rs`. |
-| `tests/catalogs.rs` | Parse, duplicate, en/fr/es/nl/de parity and per-message variable parity checks. |
+| `tests/catalogs.rs` | Parse, duplicate, en/fr/es/nl/de/zh parity and per-message variable parity checks. |
 | `tests/keys_used_exist.rs` | Scans the daemon, CLI, doctor and Tauri sources for `tr!(lang, "…")` / `t!("…")` and checks each id exists in English. |
 
 ## Public API
@@ -73,12 +73,12 @@ writes elsewhere, so the CLI's language lookup does not see it.
 
 1. Pick a key `<area>-<module>-<slug>` (for example `daemon-config-save-failed`)
    and add it to `locales/en/<area>.ftl` with the English text moved verbatim.
-2. Add the French (formal "vous"), Spanish ("tú"), Dutch (informal "je") and
-   German (informal "du") translations with the same `$variables` to
-   `locales/fr/<area>.ftl`, `locales/es/<area>.ftl`, `locales/nl/<area>.ftl`
-   and `locales/de/<area>.ftl`. The key must exist in every locale, but if you
-   can't translate, copy the English text and leave that locale unticked in the
-   PR template's Maintainers section; a maintainer translates it before merge.
+2. Add translations with the same `$variables` to `locales/<lang>/<area>.ftl`
+   for French (formal "vous"), Spanish ("tú"), Dutch (informal "je"),
+   German (informal "du") and Simplified Chinese (`zh`).
+   Every locale needs the key. For languages you don't speak, copy the English
+   text and leave the locale unticked in the PR template's Maintainers section.
+   A maintainer translates it before merge.
 3. Call it with a literal key: `tr!(lang, "daemon-config-save-failed", error = e.to_string())`,
    or `t!("cli-…")` inside the CLI.
 4. Run `cargo test -p yerd-i18n`.

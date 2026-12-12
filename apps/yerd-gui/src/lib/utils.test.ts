@@ -31,6 +31,8 @@ describe("humaniseAgo", () => {
     ["nl", 240, "4 minuten geleden"],
     ["de", 60, "vor 1 Minute"],
     ["de", 172_800, "vor 2 Tagen"],
+    ["zh", 60, "1 分钟前"],
+    ["zh", 172_800, "2 天前"],
   ] as const)("%s, %i seconds ago", (lang, age, expected) => {
     setLocale(lang);
     expect(humaniseAgo(now - age, now)).toBe(expected);
@@ -46,6 +48,7 @@ describe("joinWithAnd", () => {
     ["es", ["a", "b", "c"], "a, b y c"],
     ["nl", ["a", "b", "c"], "a, b en c"],
     ["de", ["a", "b"], "a und b"],
+    ["zh", ["a", "b", "c"], "a、b和c"],
   ] as const)("%s %j", (lang, names, expected) => {
     setLocale(lang);
     expect(joinWithAnd(names)).toBe(expected);

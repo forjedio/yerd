@@ -10,7 +10,7 @@ berichten van de daemon.
 | Commando | Beschrijving |
 | --- | --- |
 | `yerd language` | De huidige taal printen. Werkt ook als de daemon gestopt is. |
-| `yerd language <en\|fr\|es\|nl\|de>` | Overschakelen naar Engels, Frans, Spaans, Nederlands of Duits. De daemon moet draaien. |
+| `yerd language <en\|fr\|es\|nl\|de\|zh>` | Overschakelen naar Engels, Frans, Spaans, Nederlands, Duits of vereenvoudigd Chinees. De daemon moet draaien. |
 
 Beide accepteren `--json`, dat `{"language":"fr"}` print.
 
@@ -22,6 +22,7 @@ yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
 yerd language nl       # Taal ingesteld op Nederlands (nl).
 yerd language de       # Sprache auf Deutsch (de) gesetzt.
+yerd language zh       # 已将语言设为简体中文（zh）。
 ```
 
 De bevestiging wordt in de nieuwe taal geprint. De desktop-app volgt binnen een
@@ -29,15 +30,17 @@ paar seconden; het volgende `yerd`-commando gebruikt de nieuwe taal meteen.
 
 ## Hoe de taal wordt gekozen {#how-the-language-is-chosen}
 
-- **Na de eerste start van de daemon:** de `language` die in `yerd.toml` is opgeslagen.
-- **Daarvoor:** de locale van het OS. Een `fr*`-locale kiest Frans, `es*` kiest
-  Spaans, `nl*` kiest Nederlands, `de*` kiest Duits en al het andere Engels. De
-  daemon vult de instelling bij zijn eerste start op basis van dezelfde locale en
-  slaat die op, maar alleen als de locale Engels, Frans, Spaans, Nederlands of
-  Duits is: bij elke
-  andere locale blijft hij leeg, zodat Yerd de taal later alsnog oppikt als je
-  het OS overzet naar een taal die het meelevert. Op macOS valt een neutrale
-  `LANG=C` of `LC_ALL=C` in je shell terug op de systeemtaal.
+- **Opgeslagen taal.** De instelling `language` in `yerd.toml` heeft voorrang.
+- **Automatische herkenning.** Bij de eerste start slaat de daemon de
+  systeemtaal op als Yerd die ondersteunt. Zo kiest Yerd bij `fr_CA` voor
+  Frans. Op macOS gebruikt Yerd de systeemtaal als je shell `LANG=C` of
+  `LC_ALL=C` instelt.
+- Bij Chinees heeft het schrift voorrang op de regio. `Hans` staat voor
+  vereenvoudigd Chinees (`zh-Hans-TW`) en `Hant` voor traditioneel Chinees
+  (`zh-Hant-CN`). Als het schrift ontbreekt, kiest Yerd alleen bij `zh`,
+  `zh-CN`, `zh-SG` en `zh-MY` voor vereenvoudigd Chinees. Bij traditioneel
+  Chinees (ook `zh-TW`, `zh-HK` en `zh-MO`) en andere niet-ondersteunde
+  locales gebruikt Yerd Engels en blijft `language` leeg.
 - **Upgraden vanaf een release zonder talen:** Yerd blijft in het Engels.
   Wijzig de taal met `yerd language` of in Instellingen.
 - **Commando's met verhoogde rechten** (`sudo yerd …`, `pkexec yerd …`) lezen de

@@ -41,7 +41,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 | `mcp_enabled` | Boolean            | Yerds Werkzeuge über MCP (`yerd mcp`) für lokale KI-Agenten bereitstellen. | `false`        |
 | `lan_enabled` | Boolean            | `.test`-Sites für andere Geräte im LAN freigeben ([`yerd lan`](cli/lan)). | `false`   |
 | `lan_setup_port` | Integer (u16)   | Port für den Bootstrap-Endpunkt entfernter LAN-Geräte.             | `7073`         |
-| `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"` oder `"de"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen (`"en"` beim Update) |
+| `language`  | String               | Sprache der Oberfläche von CLI und Desktop-App: `"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` oder `"zh"` ([`yerd language`](cli/language)). | aus der Locale des OS übernommen (`"en"` beim Update) |
 | `db_snapshot_keep` | Ganzzahl (u32) | Wie viele unbenannte Datenbank-Snapshots pro Datenbank behalten werden ([`yerd db snapshot keep`](cli/db)). Muss 1 oder größer sein. | `10` |
 | `ports`     | Tabelle              | HTTP-/HTTPS-Ports zum Lauschen.                                   | `80` / `443`   |
 | `php`       | Tabelle              | PHP-Standards, globale ini-Einstellungen, Überschreibungen pro Version und Pool-Einstellungen. | siehe unten |
@@ -109,9 +109,13 @@ Das Flag steuert, ob Werkzeuge *gefunden* werden, nicht den Zugriff. Jeder Proze
 
 ### `language` {#language}
 
-Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray und Menüs) und die eigenen Meldungen des Daemons nutzen: `"en"` (Englisch), `"fr"` (Französisch), `"es"` (Spanisch), `"nl"` (Niederländisch) oder `"de"` (Deutsch). Du änderst sie mit [`yerd language`](cli/language) oder in der Desktop-App unter **Einstellungen › Darstellung › Sprache**; beides wirkt sofort, und der andere Client zieht nach.
+Die Sprache der Oberfläche, die die `yerd`-CLI, die Desktop-App (Fenster, Tray und Menüs) und die eigenen Meldungen des Daemons nutzen: `"en"` (Englisch), `"fr"` (Französisch), `"es"` (Spanisch), `"nl"` (Niederländisch), `"de"` (Deutsch) oder `"zh"` (vereinfachtes Chinesisch). Du änderst sie mit [`yerd language`](cli/language) oder in der Desktop-App unter **Einstellungen › Darstellung › Sprache**; beides wirkt sofort, und der andere Client zieht nach.
 
-Der Schlüssel fehlt bis zum ersten Start des Daemons, der ihn aus der Locale des OS übernimmt: Eine `fr*`-Locale wählt Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, alles andere Englisch. Bestehende Nutzer, die von einem Release ohne Sprachen aktualisieren, bleiben auf Englisch: Eine aktualisierte Installation wird als `"en"` gelesen. Der Wert wird bei der nächsten Konfigurationsänderung in `yerd.toml` gespeichert (oder beim Start, falls die alte Installation nie eine geschrieben hat), und du kannst ihn mit `yerd language` oder in den Einstellungen ändern. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
+Beim ersten Start speichert der Daemon die Systemsprache, sofern Yerd sie unterstützt. Ein bereits gespeicherter Wert für `language` hat Vorrang.
+
+Bei Chinesisch hat die Schrift Vorrang vor der Region. `Hans` steht für vereinfachtes Chinesisch (`zh-Hans-TW`), `Hant` für traditionelles Chinesisch (`zh-Hant-CN`). Ohne Schriftangabe wählt Yerd nur bei `zh`, `zh-CN`, `zh-SG` und `zh-MY` vereinfachtes Chinesisch. Bei traditionellem Chinesisch (einschließlich `zh-TW`, `zh-HK` und `zh-MO`) und anderen nicht unterstützten Locales verwendet Yerd Englisch und lässt `language` ungesetzt.
+
+Bestehende Nutzer, die von einem Release ohne Sprachen aktualisieren, bleiben auf Englisch: Eine aktualisierte Installation wird als `"en"` gelesen. Der Wert wird bei der nächsten Konfigurationsänderung in `yerd.toml` gespeichert (oder beim Start, falls die alte Installation nie eine geschrieben hat), und du kannst ihn mit `yerd language` oder in den Einstellungen ändern. Bis er gesetzt ist, greifen CLI und Desktop-App selbst auf die Locale des OS zurück.
 
 Übersetzter Text dient nur der Anzeige. Maschinenlesbare Ausgaben (`--json`, Fehler-`code`s, MCP-Werkzeugnamen) und Protokollzeilen bleiben Englisch, ebenso Meldungen anderer Werkzeuge, die Yerd ausführt.
 

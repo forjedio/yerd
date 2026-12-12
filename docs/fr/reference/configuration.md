@@ -41,7 +41,7 @@ Chaque champ ci-dessous correspond un pour un à un champ de `schema.rs`. Sur di
 | `mcp_enabled` | booléen            | Exposer les outils de Yerd aux agents IA locaux via MCP (`yerd mcp`). | `false`     |
 | `lan_enabled` | booléen            | Exposer les sites `.test` aux autres appareils du réseau local ([`yerd lan`](cli/lan)). | `false` |
 | `lan_setup_port` | entier (u16)    | Port du point d'accès de configuration des appareils distants du réseau local. | `7073` |
-| `language`  | chaîne               | Langue d'interface de la CLI et de l'application de bureau : `"en"`, `"fr"`, `"es"`, `"nl"` ou `"de"` ([`yerd language`](cli/language)). | initialisée depuis la locale de l'OS (`"en"` lors d'une mise à jour) |
+| `language`  | chaîne               | Langue d'interface de la CLI et de l'application de bureau : `"en"`, `"fr"`, `"es"`, `"nl"`, `"de"` ou `"zh"` ([`yerd language`](cli/language)). | initialisée depuis la locale de l'OS (`"en"` lors d'une mise à jour) |
 | `db_snapshot_keep` | entier (u32) | Nombre d'instantanés de base de données sans nom à conserver par base ([`yerd db snapshot keep`](cli/db)). Doit valoir 1 ou plus. | `10` |
 | `ports`     | table                | Ports d'écoute HTTP / HTTPS.                                      | `80` / `443`   |
 | `php`       | table                | Valeurs PHP par défaut, réglages ini globaux, surcharges par version et réglages de pool. | voir ci-dessous |
@@ -109,9 +109,13 @@ Le drapeau contrôle la *découverte* des outils, pas l'accès. Tout processus e
 
 ### `language` {#language}
 
-La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais) ou `"de"` (allemand). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
+La langue d'interface utilisée par la CLI `yerd`, l'application de bureau (fenêtres, icône de la barre d'état et menus) et les messages propres au démon : `"en"` (anglais), `"fr"` (français), `"es"` (espagnol), `"nl"` (néerlandais), `"de"` (allemand) ou `"zh"` (chinois simplifié). Changez-la avec [`yerd language`](cli/language) ou depuis l'application de bureau sous **Réglages › Apparence › Langue** ; les deux prennent effet immédiatement et l'autre client suit.
 
-La clé est absente jusqu'au premier démarrage du démon, qui l'initialise depuis la locale de l'OS : une locale `fr*` choisit le français, `es*` l'espagnol, `nl*` le néerlandais, `de*` l'allemand, toute autre l'anglais. Les utilisateurs existants qui mettent à jour depuis une version sans les langues restent en anglais : une installation mise à jour est lue comme `"en"`, valeur enregistrée dans `yerd.toml` à la prochaine modification de la configuration (ou au démarrage si l'ancienne installation n'en avait jamais écrit) et que vous pouvez changer avec `yerd language` ou dans les Réglages. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
+Au premier démarrage, le démon enregistre la langue du système si Yerd la prend en charge. Une valeur déjà enregistrée dans `language` est prioritaire.
+
+Pour le chinois, l'écriture prime sur la région. `Hans` indique le chinois simplifié (`zh-Hans-TW`), `Hant` le chinois traditionnel (`zh-Hant-CN`). Sans indication d'écriture, seuls `zh`, `zh-CN`, `zh-SG` et `zh-MY` sélectionnent le chinois simplifié. Pour le chinois traditionnel (y compris `zh-TW`, `zh-HK` et `zh-MO`) et les autres locales non prises en charge, Yerd utilise l'anglais et laisse `language` non défini.
+
+Les utilisateurs existants qui mettent à jour depuis une version sans les langues restent en anglais : une installation mise à jour est lue comme `"en"`, valeur enregistrée dans `yerd.toml` à la prochaine modification de la configuration (ou au démarrage si l'ancienne installation n'en avait jamais écrit) et que vous pouvez changer avec `yerd language` ou dans les Réglages. Tant qu'elle n'est pas initialisée, la CLI et l'application de bureau se replient elles-mêmes sur la locale de l'OS.
 
 Le texte traduit sert uniquement à l'affichage. Les sorties lisibles par une machine (`--json`, les `code`s d'erreur, les noms d'outils MCP) et les lignes de journal restent en anglais, tout comme les messages qui viennent d'autres outils exécutés par Yerd.
 

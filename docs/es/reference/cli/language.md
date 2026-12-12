@@ -10,7 +10,7 @@ mensajes del demonio.
 | Comando | Descripción |
 | --- | --- |
 | `yerd language` | Imprime el idioma actual. Funciona con el demonio detenido. |
-| `yerd language <en\|fr\|es\|nl\|de>` | Cambia a inglés, francés, español, neerlandés o alemán. Necesita el demonio en ejecución. |
+| `yerd language <en\|fr\|es\|nl\|de\|zh>` | Cambia a inglés, francés, español, neerlandés, alemán o chino simplificado. Necesita el demonio en ejecución. |
 
 Ambos aceptan `--json`, que imprime `{"language":"fr"}`.
 
@@ -22,6 +22,7 @@ yerd language fr       # Langue définie sur Français (fr).
 yerd language es       # Idioma cambiado a Español (es).
 yerd language nl       # Taal ingesteld op Nederlands (nl).
 yerd language de       # Sprache auf Deutsch (de) gesetzt.
+yerd language zh       # 已将语言设为简体中文（zh）。
 ```
 
 La confirmación se imprime en el nuevo idioma. La aplicación de escritorio lo
@@ -30,15 +31,17 @@ momento.
 
 ## Cómo se elige el idioma {#how-the-language-is-chosen}
 
-- **Después del primer inicio del demonio:** el `language` guardado en
-  `yerd.toml`.
-- **Antes de eso:** la configuración regional del sistema operativo. Una
-  configuración `fr*` elige francés, `es*` elige español, `nl*` elige
-  neerlandés, `de*` elige alemán y cualquier otra, inglés. El demonio inicializa
-  el ajuste a partir de esa misma configuración regional en su primer inicio y
-  lo guarda, pero solo cuando es inglés, francés, español, neerlandés o alemán: con cualquier otra se queda sin definir, para que Yerd adopte el idioma
-  más adelante si cambias el sistema operativo a uno que incluya. En macOS, un
-  `LANG=C` o `LC_ALL=C` neutro en tu shell recurre al idioma del sistema.
+- **Idioma guardado.** El ajuste `language` de `yerd.toml` tiene prioridad.
+- **Detección automática.** En el primer arranque, el demonio guarda el idioma
+  del sistema si Yerd lo admite. Por ejemplo, `fr_CA` selecciona el francés.
+  En macOS, si tu shell define `LANG=C` o `LC_ALL=C`, Yerd recurre al idioma
+  del sistema.
+- En chino, la escritura tiene prioridad sobre la región. `Hans` indica chino
+  simplificado (`zh-Hans-TW`) y `Hant`, chino tradicional (`zh-Hant-CN`). Si
+  se omite la escritura, solo `zh`, `zh-CN`, `zh-SG` y `zh-MY` seleccionan el
+  chino simplificado. Para el chino tradicional (incluidos `zh-TW`, `zh-HK` y
+  `zh-MO`) y otras configuraciones regionales no admitidas, Yerd usa el inglés
+  y deja `language` sin definir.
 - **Al actualizar desde una versión sin idiomas:** Yerd sigue en inglés.
   Cambia el idioma con `yerd language` o en Ajustes.
 - **Los comandos elevados** (`sudo yerd …`, `pkexec yerd …`) leen el ajuste del
