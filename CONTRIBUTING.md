@@ -156,7 +156,7 @@ A change is complete when:
   headings in the description. A `pr-checks` workflow checks both and fails,
   explaining each problem in its log, until they are fixed.
 - You only need working functionality and text in your primary language,
-  ideally English. Translations (fr, es, de, nl), localised docs pages
+  ideally English. Translations (fr, es, de, nl, zh), localised docs pages
   (`docs/fr`, `docs/es`, `docs/de`, `docs/nl`) and docs screenshots are
   optional: add any new message key to every locale file (copy the English text
   where you can't translate; the catalog tests check keys and placeholders, not
