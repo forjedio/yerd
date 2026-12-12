@@ -44,7 +44,7 @@ las elimina limpiamente al desinstalar.
 Abre la página **Herramientas** desde la barra lateral.
 Lista las herramientas de desarrollo que gestiona Yerd en dos grupos:
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas: Composer (con una actualización a 2.9.1), el instalador de Laravel, WP-CLI, cloudflared, ngrok y zrok instalados, y Bun (encontrado externamente en /opt/homebrew/bin) y pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas: Composer (con una actualización a 2.9.1), el instalador de Laravel, WP-CLI, cloudflared, ngrok, zrok y Adminer (en adminer.test) instalados, y Bun (encontrado externamente en /opt/homebrew/bin) y pnpm disponibles" />
 
 - **Instalados** lista cada herramienta instalada (**Composer**, **Bun**, **pnpm**, el
   **instalador de Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **CLI de Laravel**, **Adminer**) con su versión y los comandos que

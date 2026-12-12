@@ -127,7 +127,7 @@ Inspektor:
   und Snapshots zeigen ihren Fortschritt mit einem **Abbrechen**-Button, und die
   übrigen Datenbankaktionen warten, bis sie fertig sind.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="Die MySQL-Karte Datenbanken mit geöffnetem Menü einer Datenbank: In Datei sichern, Aus Datei wiederherstellen, Snapshots…, Zum Verbinden nutzen und Datenbank löschen" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="Die MySQL-Karte Datenbanken mit geöffnetem Menü einer Datenbank: In Datei sichern, Aus Datei wiederherstellen, Snapshots…, Zum Verbinden nutzen, In Adminer öffnen und Datenbank löschen" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="Der Dialog Snapshots von crm: ein Namensfeld mit Snapshot erstellen, eine Liste benannter und unbenannter Snapshots mit Datum, Größe und Knöpfen zum Wiederherstellen und Löschen, und die Zahl der unbenannten Snapshots, die behalten werden" />
 

@@ -115,7 +115,7 @@ buckets. Selecteer er een om de inspector te openen:
   naamloze snapshots bewaard blijven. Imports en snapshots tonen hun voortgang met een knop
   **Annuleren**, en de andere databaseacties wachten tot ze klaar zijn.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden en Database verwijderen" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden, Openen in Adminer en Database verwijderen" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="Het dialoogvenster Snapshots van crm: een naamveld met Snapshot maken, een lijst met benoemde en naamloze snapshots met datum, grootte en knoppen om te herstellen en te verwijderen, en het aantal naamloze snapshots dat bewaard blijft" />
 

@@ -115,7 +115,7 @@ buckets. Al seleccionar uno se abre su inspector:
   sin nombre se conservan. Las importaciones y las instantáneas muestran su progreso con un
   botón **Cancelar**, y las demás acciones de base de datos esperan a que terminen.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Instantáneas…, Usar para conectar y Eliminar base de datos" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Instantáneas…, Usar para conectar, Abrir en Adminer y Eliminar base de datos" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="El diálogo Instantáneas de crm: un campo de nombre con Crear instantánea, una lista de instantáneas con y sin nombre con su fecha, su tamaño y botones para restaurar y eliminar, y el número de instantáneas sin nombre que se conservan" />
 

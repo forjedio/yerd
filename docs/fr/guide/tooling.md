@@ -45,7 +45,7 @@ proprement à la désinstallation.
 Ouvrez la page **Outils** depuis la barre latérale. Elle liste les outils de développement gérés par Yerd en deux
 groupes :
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La page Outils : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel, WP-CLI, cloudflared, ngrok et zrok installés, et Bun (trouvé en externe dans /opt/homebrew/bin) et pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La page Outils : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel, WP-CLI, cloudflared, ngrok, zrok et Adminer (sur adminer.test) installés, et Bun (trouvé en externe dans /opt/homebrew/bin) et pnpm disponibles" />
 
 - **Installés** liste chaque outil installé (**Composer**, **Bun**, **pnpm**,
   l'**installateur Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**,

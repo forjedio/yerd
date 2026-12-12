@@ -125,7 +125,7 @@ The **Editor** submenu defaults to the Preferred editor set in [Settings](#setti
 
 ### Tooling
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="The Tooling page: installed Composer (update available), Laravel installer, WP-CLI, cloudflared, ngrok and zrok, with Bun (external) and pnpm available" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="The Tooling page: installed Composer (update available), Laravel installer, WP-CLI, cloudflared, ngrok, zrok and Adminer, with Bun (external) and pnpm available" />
 
 Installs self-contained developer tools - Composer, Bun, pnpm, the Laravel installer, WP-CLI, cloudflared (used by [Share](#share)), and the ngrok and zrok tunnel agents - onto your PATH alongside PHP, each managed by Yerd (install / update / uninstall) so they don't collide with system installs. Node.js isn't listed here: it has its own [Node](#node) page. See [Tooling](./tooling).
 

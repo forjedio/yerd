@@ -139,3 +139,8 @@ cli-commands-processes-built-in-was = （内置值：{ $value }）
 cli-commands-processes-no-log-output = 暂无日志输出。
 cli-commands-processes-starting = 正在启动 { $site } 的进程，并等待就绪…
 cli-commands-processes-restarting = 正在重启 { $site } 的 { $name }，并等待就绪…
+
+cli-commands-adminer-open-failed = 无法打开浏览器（{ $error }）。请在 30 秒内手动打开上方的 URL
+cli-commands-adminer-domain-in-use = 已被 { $owner } 使用，因此 Adminer 不在此域名上提供服务。请使用 `yerd adminer domain <domain>` 更改
+cli-commands-adminer-domain-set = Adminer 现已在 { $domain } 上提供服务
+cli-commands-adminer-domain-saved = 域名已保存：Adminer 安装后将在 { $domain } 上提供服务

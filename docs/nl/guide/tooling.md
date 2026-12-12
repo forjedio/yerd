@@ -45,7 +45,7 @@ je systeem, en verwijdert ze netjes bij het verwijderen van Yerd.
 Open de pagina **Tools** vanuit de zijbalk. Die
 toont de ontwikkeltools die Yerd beheert in twee groepen:
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De pagina Tools: Composer (met een update naar 2.9.1), de Laravel-installer, WP-CLI, cloudflared, ngrok en zrok geïnstalleerd, en Bun (extern gevonden in /opt/homebrew/bin) en pnpm beschikbaar" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De pagina Tools: Composer (met een update naar 2.9.1), de Laravel-installer, WP-CLI, cloudflared, ngrok, zrok en Adminer (op adminer.test) geïnstalleerd, en Bun (extern gevonden in /opt/homebrew/bin) en pnpm beschikbaar" />
 
 - **Geïnstalleerd** toont elke geïnstalleerde tool (**Composer**, **Bun**, **pnpm**, de
   **Laravel-installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**, **Adminer**) met de versie en de commando's die de tool

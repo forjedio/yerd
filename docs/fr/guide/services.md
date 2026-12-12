@@ -131,7 +131,7 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   affichent leur progression avec un bouton **Annuler**, et les autres actions
   sur les bases attendent qu'ils se terminent.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Instantanés…, Utiliser pour la connexion et Supprimer la base de données" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La carte Bases de données de MySQL avec le menu d'une base de données ouvert : Sauvegarder dans un fichier, Restaurer depuis un fichier, Instantanés…, Utiliser pour la connexion, Ouvrir dans Adminer et Supprimer la base de données" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="La boîte de dialogue Instantanés de crm : un champ de nom avec Prendre un instantané, une liste d'instantanés nommés et sans nom avec leur date, leur taille et des boutons pour restaurer et supprimer, et le nombre d'instantanés sans nom à conserver" />
 
