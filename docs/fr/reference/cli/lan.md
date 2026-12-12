@@ -33,10 +33,10 @@ terminé. Ne l'activez pas sur un réseau non fiable.
 | `yerd lan close <site>` | Arrête de servir le site sur son propre port et oublie le port. |
 | `yerd remote-setup` | Génère une commande à usage unique pour préparer un autre appareil. |
 
-Dans l'application de bureau, la page **LAN** fait la même chose : elle active
+Dans l'application de bureau, la page **Réseau local** fait la même chose : elle active
 et désactive le mode réseau local, affiche l'adresse locale, crée des codes
 remote-setup et liste les sites ouverts avec leurs QR codes. Le menu `···` d'un
-site propose **Open on LAN…**.
+site propose **Ouvrir sur le réseau local…**.
 
 ## Ouvrir un site sur son propre port {#opening-a-site-on-its-own-port}
 
@@ -79,17 +79,25 @@ Scan this on a phone on the same network:
   construisez les URL à partir de la requête.
 - **Le serveur de développement de Vite reste local.** Le rechargement à chaud
   et les ressources de développement `@vite` pointent vers le serveur Vite de
-  votre machine, que l'appareil ne peut pas atteindre. Lancez `npm run build`
-  pour servir des ressources compilées. Yerd le signale lorsqu'il trouve un
-  fichier `vite.config.*`.
+  votre machine, que l'appareil ne peut pas atteindre. Arrêtez d'abord le
+  serveur de développement (`npm run dev`) : tant qu'il tourne, son fichier `hot`
+  fait pointer `@vite` vers lui. Lancez ensuite `npm run build` pour servir des
+  ressources compilées. Yerd le signale lorsqu'il trouve un fichier
+  `vite.config.*`.
+- **Joint par adresse IP.** Le port répond à un `Host` qui est une adresse IP
+  (ou le nom `.test` du site lui-même) et refuse tout autre nom avec
+  `421 Misdirected Request`, pour qu'une page web ne puisse pas lire le site par
+  DNS rebinding. Fermer un site coupe aussi les connexions ouvertes des
+  appareils vers lui.
 
 `--json` affiche le port du site, son URL, s'il est à l'écoute et ses
 avertissements.
 
 ## Fonctionnement {#how-it-works}
 
-- **Le proxy web et le répondeur DNS se lient à `0.0.0.0`** tant que le mode
-  réseau local est actif. Un filtre de pairs rejette toute connexion dont
+- **Le proxy web, le répondeur DNS et les ports des sites ouverts avec
+  `yerd lan open` se lient à `0.0.0.0`** tant que le mode réseau local est
+  actif. Un filtre de pairs rejette toute connexion dont
   l'adresse source n'est pas privée (RFC 1918 / lien local / bouclage) : c'est
   un réducteur de surface d'exposition, **pas** une authentification, donc un
   pare-feu sur l'hôte reste recommandé.
@@ -98,8 +106,9 @@ avertissements.
   local obtiennent l'IP locale de votre machine. L'IPv6 (`AAAA`) n'est pas
   servie en mode réseau local.
 - **Les bases de données, la capture d'e-mails, les dumps et le socket IPC
-  restent limités au bouclage.** Seuls le web, le DNS et le point d'accès
-  d'amorçage sortent du bouclage.
+  restent limités au bouclage.** Seuls le web, le DNS, le point d'accès
+  d'amorçage et les ports des sites ouverts avec `yerd lan open` sortent du
+  bouclage.
 - Activer ou désactiver **redémarre le démon** (l'adresse de liaison d'un socket
   d'écoute est fixée à son ouverture), si bien que le changement est appliqué,
   pas seulement enregistré.

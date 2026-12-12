@@ -33,7 +33,7 @@ onbetrouwbaar netwerk.
 
 In de desktop-app doet de pagina **LAN** hetzelfde: die zet de LAN-modus aan en
 uit, toont het LAN-adres, maakt remote-setup-codes aan en toont de geopende sites
-met hun QR-codes. Het `···`-menu van een site heeft **Open on LAN…**.
+met hun QR-codes. Het `···`-menu van een site heeft **Openen op het LAN…**.
 
 ## Een site op een eigen poort openen {#opening-a-site-on-its-own-port}
 
@@ -71,23 +71,31 @@ Scan this on a phone on the same network:
   testen op de LAN-URL, of bouw URL's op vanuit het verzoek.
 - **De dev-server van Vite blijft lokaal.** Live reload en `@vite`-dev-assets
   wijzen naar de Vite-server op je machine, die het apparaat niet kan bereiken.
-  Voer `npm run build` uit om gebouwde assets te serveren. Yerd meldt dit als het
-  een `vite.config.*`-bestand vindt.
+  Stop eerst de dev-server (`npm run dev`): zolang die draait, laat zijn
+  `hot`-bestand `@vite` naar hem wijzen. Voer daarna `npm run build` uit om
+  gebouwde assets te serveren. Yerd meldt dit als het een `vite.config.*`-bestand
+  vindt.
+- **Bereikbaar via IP-adres.** De poort beantwoordt een `Host` die een IP-adres
+  is (of de eigen `.test`-naam van de site) en weigert elke andere naam met
+  `421 Misdirected Request`, zodat een webpagina de site niet via DNS-rebinding
+  kan uitlezen. Een site sluiten verbreekt ook de open verbindingen van
+  apparaten ermee.
 
 `--json` toont de poort van de site, de URL, of hij luistert en de
 waarschuwingen.
 
 ## Hoe het werkt {#how-it-works}
 
-- **De webproxy en de DNS-responder binden aan `0.0.0.0`** zolang de LAN-modus
-  aan staat. Een peerfilter laat elke verbinding vallen waarvan het bronadres
+- **De webproxy, de DNS-responder en de poorten van sites die je opent met
+  `yerd lan open` binden aan `0.0.0.0`** zolang de LAN-modus aan staat. Een peerfilter laat elke verbinding vallen waarvan het bronadres
   niet privé is (RFC 1918 / link-local / loopback). Dat beperkt de schade, maar
   is **geen** authenticatie, dus een firewall op de host blijft aan te raden.
 - **DNS antwoordt split-horizon.** Je eigen machine blijft `.test` naar
   `127.0.0.1` resolven; andere apparaten op het LAN krijgen het LAN-IP van je
   machine. IPv6 (`AAAA`) wordt in de LAN-modus niet geserveerd.
 - **Databases, mail opvangen, dumps en de IPC-socket blijven alleen op loopback.**
-  Alleen web, DNS en het bootstrap-endpoint gaan verder dan loopback.
+  Alleen web, DNS, het bootstrap-endpoint en de poorten van sites die je opent
+  met `yerd lan open` gaan verder dan loopback.
 - In- of uitschakelen **herstart de daemon** (het bindadres van een listen-socket
   ligt vast zodra die geopend is), zodat de wijziging echt geldt en niet alleen
   wordt opgeslagen.

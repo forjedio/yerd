@@ -1154,7 +1154,7 @@
       "exportProject": "Exportar a .yerd.toml",
       "openOnLan": "Abrir en la red local…",
       "lanTitle": "{site} en la red local",
-      "lanHint": "El sitio conserva este puerto hasta que dejes de servirlo. Los demás sitios siguen siendo privados.",
+      "lanHint": "El sitio conserva este puerto hasta que dejes de servirlo. Este puerto solo sirve este sitio.",
       "editor": "Editor",
       "unpark": "Desestacionar {folder}…",
       "remove": "Eliminar sitio…",
@@ -2868,7 +2868,7 @@
     "restartNeededOff": "El modo red local está guardado como desactivado, pero el daemon sigue sirviendo a la red local. Vuelve a desactivarlo para reintentar el reinicio.",
     "firewallMac": "Si otro dispositivo no puede conectarse, permite Yerd en el cortafuegos de macOS.",
     "elevateHint": "Para llegar a los nombres .test en los puertos 80 y 443 desde otros dispositivos, ejecuta esto una vez en Terminal:",
-    "firewallLinux": "Si otro dispositivo no puede conectarse, abre los puertos 80, 443, 1053 y 7400-7599 a tu red en el cortafuegos.",
+    "firewallLinux": "Si otro dispositivo no puede conectarse, abre a tu red en el cortafuegos los puertos TCP 80, 443, 7073 (configuración remota) y 7400-7599 (sitios abiertos), y el puerto 1053 (UDP y TCP). Si cambiaste lan_setup_port, abre ese puerto en lugar del 7073.",
     "setupTitle": "Configurar otro equipo",
     "setupHint": "Haz que otro equipo confíe en el certificado de Yerd y resuelva los nombres .test. Crea un código de un solo uso y ejecuta el comando en una terminal de ese equipo.",
     "createCode": "Crear código de configuración",
@@ -2886,11 +2886,11 @@
     "closeFailed": "No se pudo dejar de servir {site} en la red local",
     "closed": "{site} ya no está en la red local",
     "stop": "Dejar de servir",
-    "waiting": "Puerto {port}. Se servirá cuando el modo red local esté activado.",
+    "waiting": "Puerto {port}. Se servirá cuando el modo red local esté activado y se encuentre la dirección local de este equipo.",
     "unbound": "No se pudo abrir el puerto {port}. Libéralo y vuelve a abrir el sitio.",
     "scanHint": "Escanéalo con un teléfono conectado a la misma red.",
     "warnEnvUrl": "{key} en .env apunta a un host .test, así que los enlaces y recursos generados a partir de él no cargarán en el dispositivo.",
-    "warnVite": "Este sitio usa Vite. Su servidor de desarrollo se queda en este equipo, así que la recarga en caliente no llegará al dispositivo. Ejecuta npm run build para servir los recursos compilados."
+    "warnVite": "Este sitio usa Vite. Su servidor de desarrollo se queda en este equipo, así que la recarga en caliente no llegará al dispositivo. Detén el servidor de desarrollo (npm run dev) y ejecuta npm run build para servir los recursos compilados."
   },
   "services": {
     "addService": "Añadir servicio",

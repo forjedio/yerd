@@ -176,6 +176,8 @@ Publishes a local site to the public internet through a tunnel provider: Cloudfl
 
 ### LAN
 
+<ThemedImage light="/images/lan-light.webp" dark="/images/lan-dark.webp" alt="The LAN page with LAN mode on, the LAN address and remote setup listening, a setup code with its command, and two sites open on the LAN with their QR codes" />
+
 Serves your sites to phones and other computers on the same network. See [`yerd lan`](../reference/cli/lan) and [Opening a site on its own port](../reference/cli/lan#opening-a-site-on-its-own-port).
 
 - **LAN mode.** A switch that turns LAN mode on or off. Changing it restarts the daemon. While it's on, the card shows this computer's LAN address, whether the remote-setup listener is up, and firewall advice; on macOS it also shows the `sudo yerd elevate lan` command (with a copy button) that carries ports 80 and 443 from the network to Yerd. If a restart fails, the card says the saved setting and the running daemon disagree, so you can try again.

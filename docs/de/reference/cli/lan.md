@@ -36,7 +36,7 @@ Aktiviere sie nicht in einem nicht vertrauenswürdigen Netzwerk.
 In der Desktop-App macht die Seite **LAN** dasselbe: Sie schaltet den LAN-Modus
 ein und aus, zeigt die LAN-Adresse, erzeugt remote-setup-Codes und listet die
 geöffneten Sites mit ihren QR-Codes auf. Das `···`-Menü einer Site enthält
-**Open on LAN…**.
+**Im LAN öffnen…**.
 
 ## Eine Site auf einem eigenen Port öffnen {#opening-a-site-on-its-own-port}
 
@@ -77,16 +77,23 @@ Scan this on a phone on the same network:
   sie zum Testen auf die LAN-URL oder baue URLs aus der Anfrage.
 - **Der Dev-Server von Vite bleibt lokal.** Live-Reload und `@vite`-Dev-Assets
   zeigen auf den Vite-Server deines Rechners, den das Gerät nicht erreichen kann.
-  Führe `npm run build` aus, um gebaute Assets auszuliefern. Yerd weist darauf
-  hin, wenn es eine `vite.config.*`-Datei findet.
+  Beende zuerst den Dev-Server (`npm run dev`): Solange er läuft, lässt seine
+  `hot`-Datei `@vite` auf ihn zeigen. Führe dann `npm run build` aus, um gebaute
+  Assets auszuliefern. Yerd weist darauf hin, wenn es eine `vite.config.*`-Datei
+  findet.
+- **Erreichbar über die IP-Adresse.** Der Port beantwortet einen `Host`, der
+  eine IP-Adresse ist (oder der eigene `.test`-Name der Site), und lehnt jeden
+  anderen Namen mit `421 Misdirected Request` ab, damit eine Webseite die Site
+  nicht per DNS-Rebinding auslesen kann. Das Schließen einer Site trennt auch
+  die offenen Verbindungen der Geräte zu ihr.
 
 `--json` gibt den Port der Site, ihre URL, ob sie lauscht, und ihre Warnungen
 aus.
 
 ## Wie es funktioniert {#how-it-works}
 
-- **Der Web-Proxy und der DNS-Responder binden an `0.0.0.0`**, solange der
-  LAN-Modus an ist. Ein Peer-Filter verwirft jede Verbindung, deren
+- **Der Web-Proxy, der DNS-Responder und die Ports der Sites, die du mit
+  `yerd lan open` öffnest, binden an `0.0.0.0`**, solange der LAN-Modus an ist. Ein Peer-Filter verwirft jede Verbindung, deren
   Quelladresse nicht privat ist (RFC 1918 / Link-Local / Loopback). Das
   begrenzt den möglichen Schaden, ist aber **keine** Authentifizierung, daher
   wird eine Firewall auf dem Rechner weiterhin empfohlen.
@@ -94,7 +101,8 @@ aus.
   weiterhin zu `127.0.0.1` auf; andere LAN-Geräte erhalten die LAN-IP deines
   Rechners. IPv6 (`AAAA`) wird im LAN-Modus nicht ausgeliefert.
 - **Datenbanken, E-Mail-Erfassung, Dumps und der IPC-Socket bleiben auf
-  Loopback.** Nur Web, DNS und der Bootstrap-Endpunkt verlassen Loopback.
+  Loopback.** Nur Web, DNS, der Bootstrap-Endpunkt und die Ports der
+  Sites, die du mit `yerd lan open` öffnest, verlassen Loopback.
 - Einschalten oder Ausschalten **startet den Daemon neu** (die Bind-Adresse
   eines Listen-Sockets steht fest, wenn er geöffnet wird), sodass die Änderung
   durchgesetzt und nicht nur gespeichert wird.

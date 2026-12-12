@@ -386,7 +386,8 @@ der Eintrag in der Seitenleiste eine Anzahl.
   <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="Die Seite Teilen mit den Anbieterkarten für Cloudflare, ngrok und zrok, dem Filter Alle / Cloudflare / ngrok / zrok und einem ausgewählten, passwortgeschützten Cloudflare-Quick-Link, dessen Site auch über ngrok geteilt wird" />
 
 - Die Auswahl einer Freigabe zeigt ihre Details: das Anbieter-Badge, die
-  **Öffentliche URL** mit **Kopieren** und **Öffnen**, eine Leiste **Anbieter** /
+  **Öffentliche URL** mit **Kopieren**, **Öffnen** und einem QR-Button, der einen Code
+  zum Scannen mit dem Handy zeigt (ausgeblendet, solange die Freigabe fehlgeschlagen ist), eine Leiste **Anbieter** /
   **Lokale Site** / **Status** mit dem Zustand der Freigabe (Verbindet, Läuft,
   Verbindet neu, Fehlgeschlagen, neuer Versuch), ihrem letzten Fehler und dem
   verwendeten Binary, die anderen Freigaben der Site unter **… wird auch

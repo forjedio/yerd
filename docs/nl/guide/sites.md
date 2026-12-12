@@ -41,7 +41,7 @@ In een breed venster (de standaardgrootte) staat de inspector naast de lijst. Hi
 
 <ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="De bevestiging Parkeren van ~/Sites opheffen?, die meldt dat 8 sites in de map niet meer worden geserveerd" />
 
-Het **⋯**-menu bevat **URL kopiëren**, **Openbaar delen…**, **Webroot wijzigen…** (niet voor WordPress), **Naar groep verplaatsen**, **Routeringsregels…** (inclusief de front-controller-schakelaar), **Editor** (een editor per site), **WP Admin** voor WordPress-sites of **Insights** (opent de pagina Insights voor die site) voor andere sites, en **Parkeren opheffen** of **Site verwijderen…**.
+Het **⋯**-menu bevat **URL kopiëren**, **Openbaar delen…**, **Openen op het LAN…** (serveert de site op een eigen [LAN-poort](../reference/cli/lan#opening-a-site-on-its-own-port) met een QR-code), **Webroot wijzigen…** (niet voor WordPress), **Naar groep verplaatsen**, **Routeringsregels…** (inclusief de front-controller-schakelaar), **Editor** (een editor per site), **WP Admin** voor WordPress-sites of **Insights** (opent de pagina Insights voor die site) voor andere sites, en **Parkeren opheffen** of **Site verwijderen…**.
 
 <ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="Het geopende ⋯-menu van de site-inspector, met het submenu Naar groep verplaatsen dat Geen groep, Klantwerk en Nieuwe groep… toont" />
 

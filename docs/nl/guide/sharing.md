@@ -352,7 +352,8 @@ een aantal.
   <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="De pagina Delen met de providerkaarten van Cloudflare, ngrok en zrok, het filter Alle / Cloudflare / ngrok / zrok, en een met wachtwoord beveiligde snelle Cloudflare-link geselecteerd waarvan de site ook via ngrok wordt gedeeld" />
 
 - Als je een deling selecteert, zie je de details: de providerbadge, de **Openbare URL**
-  met **Kopiëren** en **Openen**, een strook met **Provider** / **Lokale site** / **Status**
+  met **Kopiëren**, **Openen** en een QR-knop die een code toont om met een telefoon te scannen
+  (verborgen zolang de deling mislukt is), een strook met **Provider** / **Lokale site** / **Status**
   met de toestand van de deling (Verbinden, Actief, Opnieuw verbinden, Mislukt, nieuwe poging),
   de laatste fout en de binary in gebruik, de andere delingen van de site onder **wordt ook
   gedeeld** (elk met **Openen**) plus **Ook delen via** voor de providers waar hij

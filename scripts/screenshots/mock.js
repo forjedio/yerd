@@ -36,6 +36,7 @@
     shared_sites: 1,
     boot_id: 1, symlink_protection: true, mcp_enabled: false,
     language: shot.lang ?? "en",
+    ...(shot.lan ? { lan_enabled: true, lan_ip: "192.168.1.42", lan_setup_bound: true } : {}),
   };
   const site = (name, php, framework, extra = {}) => ({
     name, document_root: `/Users/dev/Sites/${name}`, php, secure: true, kind: "linked", framework,
@@ -660,10 +661,31 @@
     };
   };
   const platform = () => "macos";
+  const lanSites = shot.lan ? [
+    { site: "acme-shop", port: 7400, url: "http://192.168.1.42:7400", listening: true },
+    { site: "blog", port: 7401, url: "http://192.168.1.42:7401", listening: true, warnings: [{ kind: "local_env_url", key: "WP_HOME" }] },
+  ] : [];
+  // Module rows (hex, 25 wide) from the qrcode crate at EcLevel::M, as the bridge renders them.
+  const QR_ROWS = {
+    "http://192.168.1.42:7400": "1fd497f,1053841,175485d,1748f5d,175705d,1046841,1fd557f,cc00,13fe297,99db9e,1ce1ef9,61e29f,1ed8dc1,11b1a32,1b78b8f,152d515,12ff5f6,1a712,1fd1559,105e511,17577fb,175546b,174b017,10472f7,1fd7f49",
+    "http://192.168.1.42:7401": "1fd497f,1050841,175d85d,1745f5d,175405d,104e841,1fd557f,5c00,13f5297,15a5b9e,b6fef9,a3829f,1548dc1,1301a32,1f58b8f,1419515,15d75f6,16712,1fd9559,1052511,17577fb,175146b,1747017,104f2f7,1fdaf49",
+  };
+  const qrSvg = (args) => {
+    const rows = (QR_ROWS[args?.text] ?? QR_ROWS["http://192.168.1.42:7400"]).split(",").map((h) => Number.parseInt(h, 16).toString(2).padStart(25, "0"));
+    const size = rows.length + 8;
+    const cells = rows.flatMap((row, y) => [...row].map((bit, x) => (bit === "1" ? `M${x + 4} ${y + 4}h1v1h-1z` : ""))).join("");
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#ffffff"/><path fill="#000000" d="${cells}"/></svg>`;
+  };
   const noReply = () => null;
   const handlers = new Map(Object.entries({
     status: () => ({ type: "status", report }),
     ping: () => ({ type: "pong" }),
+    list_lan_sites: () => ({ type: "lan_sites", active: !!shot.lan, running: !!shot.lan, sites: lanSites }),
+    mint_remote_setup_code: () => ({
+      type: "remote_setup", code: "4f8a2c61d93e07b5a1c6e84f2d09b73a", url: "http://192.168.1.42:7073/remote-setup?code=4f8a2c61d93e07b5a1c6e84f2d09b73a",
+      script_sha256: "9b1f0c4e7a2d58e3b6c1f0a94d27e85c3a6b0f1d9e4c27a85b3f6d0e1c9a4b72", expires_in_secs: 900,
+    }),
+    qr_svg: qrSvg,
     client_language: () => shot.lang ?? "en",
     gui_log: noReply,
     setup_state: () => ({ onboarded: !shot.onboarding, isSetUp: !shot.onboarding }),

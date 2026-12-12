@@ -1154,7 +1154,7 @@
       "exportProject": "Exporteren naar .yerd.toml",
       "openOnLan": "Openen op het LAN…",
       "lanTitle": "{site} op het LAN",
-      "lanHint": "De site houdt deze poort tot je stopt met serveren. Andere sites blijven privé.",
+      "lanHint": "De site houdt deze poort tot je stopt met serveren. Deze poort serveert alleen deze site.",
       "editor": "Editor",
       "unpark": "{folder} niet meer parkeren…",
       "remove": "Site verwijderen…",
@@ -2868,7 +2868,7 @@
     "restartNeededOff": "LAN-modus is opgeslagen als uit, maar de daemon bedient het LAN nog. Zet hem opnieuw uit om de herstart opnieuw te proberen.",
     "firewallMac": "Als een ander apparaat geen verbinding krijgt, sta Yerd toe in de macOS-firewall.",
     "elevateHint": "Voer dit één keer uit in Terminal om .test-namen op poort 80 en 443 vanaf andere apparaten te bereiken:",
-    "firewallLinux": "Als een ander apparaat geen verbinding krijgt, open dan poort 80, 443, 1053 en 7400-7599 voor je netwerk in de firewall.",
+    "firewallLinux": "Als een ander apparaat geen verbinding krijgt, open dan in de firewall voor je netwerk TCP-poort 80, 443, 7073 (instellen op afstand) en 7400-7599 (geopende sites), en poort 1053 (UDP en TCP). Heb je lan_setup_port gewijzigd, open dan die poort in plaats van 7073.",
     "setupTitle": "Een andere computer instellen",
     "setupHint": "Laat een andere computer het certificaat van Yerd vertrouwen en .test-namen resolven. Maak een eenmalige code en voer de opdracht uit in een terminal op die computer.",
     "createCode": "Instelcode maken",
@@ -2886,11 +2886,11 @@
     "closeFailed": "Kon niet stoppen met het serveren van {site} op het LAN",
     "closed": "{site} staat niet meer op het LAN",
     "stop": "Stoppen met serveren",
-    "waiting": "Poort {port}. Wordt geserveerd zodra de LAN-modus aan staat.",
+    "waiting": "Poort {port}. Wordt geserveerd zodra de LAN-modus aan staat en het LAN-adres van deze computer is gevonden.",
     "unbound": "Poort {port} kon niet worden geopend. Maak hem vrij en open de site opnieuw.",
     "scanHint": "Scan met een telefoon op hetzelfde netwerk.",
     "warnEnvUrl": "{key} in .env wijst naar een .test-host, dus links en assets die daarmee worden gemaakt laden niet op het apparaat.",
-    "warnVite": "Deze site gebruikt Vite. De dev-server blijft op deze computer, dus live reload bereikt het apparaat niet. Voer npm run build uit om gebouwde assets te serveren."
+    "warnVite": "Deze site gebruikt Vite. De dev-server blijft op deze computer, dus live reload bereikt het apparaat niet. Stop de dev-server (npm run dev) en voer npm run build uit om gebouwde assets te serveren."
   },
   "services": {
     "addService": "Service toevoegen",

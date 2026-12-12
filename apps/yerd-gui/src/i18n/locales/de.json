@@ -1154,7 +1154,7 @@
       "exportProject": "Nach .yerd.toml exportieren",
       "openOnLan": "Im LAN öffnen…",
       "lanTitle": "{site} im LAN",
-      "lanHint": "Die Site behält diesen Port, bis du die Bereitstellung beendest. Andere Sites bleiben privat.",
+      "lanHint": "Die Site behält diesen Port, bis du die Bereitstellung beendest. Dieser Port stellt nur diese Site bereit.",
       "editor": "Editor",
       "unpark": "Parken von {folder} aufheben…",
       "remove": "Site entfernen…",
@@ -2868,7 +2868,7 @@
     "restartNeededOff": "Der LAN-Modus ist als aus gespeichert, aber der Daemon bedient das LAN noch. Schalte ihn erneut aus, um den Neustart zu wiederholen.",
     "firewallMac": "Wenn ein anderes Gerät keine Verbindung bekommt, erlaube Yerd in der macOS-Firewall.",
     "elevateHint": "Um .test-Namen von anderen Geräten aus auf den Ports 80 und 443 zu erreichen, führe dies einmal im Terminal aus:",
-    "firewallLinux": "Wenn ein anderes Gerät keine Verbindung bekommt, öffne in der Firewall die Ports 80, 443, 1053 und 7400-7599 für dein Netzwerk.",
+    "firewallLinux": "Wenn ein anderes Gerät keine Verbindung bekommt, öffne in der Firewall für dein Netzwerk die TCP-Ports 80, 443, 7073 (Fernkonfiguration) und 7400-7599 (geöffnete Sites) sowie Port 1053 (UDP und TCP). Wenn du lan_setup_port geändert hast, öffne diesen Port statt 7073.",
     "setupTitle": "Einen anderen Rechner einrichten",
     "setupHint": "Lass einen anderen Rechner dem Zertifikat von Yerd vertrauen und .test-Namen auflösen. Erstelle einen Einmalcode und führe den Befehl dann in einem Terminal auf diesem Rechner aus.",
     "createCode": "Einrichtungscode erstellen",
@@ -2886,11 +2886,11 @@
     "closeFailed": "Die Bereitstellung von {site} im LAN konnte nicht beendet werden",
     "closed": "{site} ist nicht mehr im LAN",
     "stop": "Bereitstellung beenden",
-    "waiting": "Port {port}. Wird bereitgestellt, sobald der LAN-Modus an ist.",
+    "waiting": "Port {port}. Wird bereitgestellt, sobald der LAN-Modus an ist und die LAN-Adresse dieses Rechners gefunden wurde.",
     "unbound": "Port {port} konnte nicht geöffnet werden. Gib ihn frei und öffne die Site dann erneut.",
     "scanHint": "Mit einem Handy im selben Netzwerk scannen.",
     "warnEnvUrl": "{key} in .env zeigt auf einen .test-Host, daher laden Links und Assets, die daraus erzeugt werden, auf dem Gerät nicht.",
-    "warnVite": "Diese Site nutzt Vite. Der Dev-Server bleibt auf diesem Rechner, daher erreicht Live-Reload das Gerät nicht. Führe npm run build aus, um gebaute Assets bereitzustellen."
+    "warnVite": "Diese Site nutzt Vite. Der Dev-Server bleibt auf diesem Rechner, daher erreicht Live-Reload das Gerät nicht. Beende den Dev-Server (npm run dev) und führe npm run build aus, um gebaute Assets bereitzustellen."
   },
   "services": {
     "addService": "Dienst hinzufügen",

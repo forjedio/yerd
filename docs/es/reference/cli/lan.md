@@ -31,10 +31,10 @@ una red que no sea de confianza.
 | `yerd lan close <site>` | Deja de servir el sitio en su propio puerto y olvida el puerto. |
 | `yerd remote-setup` | Genera un comando de un solo uso para preparar otro dispositivo. |
 
-En la aplicación de escritorio, la página **LAN** hace lo mismo: activa y
+En la aplicación de escritorio, la página **Red local** hace lo mismo: activa y
 desactiva el modo LAN, muestra la dirección de LAN, crea códigos de remote-setup
 y lista los sitios abiertos con sus códigos QR. El menú `···` de un sitio tiene
-**Open on LAN…**.
+**Abrir en la red local…**.
 
 ## Abrir un sitio en su propio puerto {#opening-a-site-on-its-own-port}
 
@@ -74,16 +74,22 @@ Scan this on a phone on the same network:
   de la petición.
 - **El servidor de desarrollo de Vite sigue siendo local.** La recarga en vivo y
   los recursos de desarrollo de `@vite` apuntan al servidor de Vite de tu
-  máquina, al que el dispositivo no puede llegar. Ejecuta `npm run build` para
-  servir recursos compilados. Yerd lo indica cuando encuentra un archivo
-  `vite.config.*`.
+  máquina, al que el dispositivo no puede llegar. Detén primero el servidor de
+  desarrollo (`npm run dev`): mientras está en marcha, su archivo `hot` hace que
+  `@vite` apunte a él. Después ejecuta `npm run build` para servir recursos
+  compilados. Yerd lo indica cuando encuentra un archivo `vite.config.*`.
+- **Se accede por dirección IP.** El puerto responde a un `Host` que sea una
+  dirección IP (o el propio nombre `.test` del sitio) y rechaza cualquier otro
+  nombre con `421 Misdirected Request`, para que una página web no pueda usar DNS
+  rebinding para leer el sitio. Cerrar un sitio también corta las conexiones
+  abiertas de los dispositivos con él.
 
 `--json` muestra el puerto del sitio, su URL, si está escuchando y sus avisos.
 
 ## Cómo funciona {#how-it-works}
 
-- **El proxy web y el resolvedor DNS se enlazan a `0.0.0.0`** mientras el modo
-  LAN está activo. Un filtro de pares descarta cualquier conexión cuya dirección
+- **El proxy web, el resolvedor DNS y los puertos de los sitios que abres con
+  `yerd lan open` se enlazan a `0.0.0.0`** mientras el modo LAN está activo. Un filtro de pares descarta cualquier conexión cuya dirección
   de origen no sea privada (RFC 1918 / enlace local / loopback): reduce el radio
   de impacto, **no** es autenticación, así que se sigue recomendando un
   cortafuegos en el equipo.
@@ -91,8 +97,8 @@ Scan this on a phone on the same network:
   `.test` a `127.0.0.1`; los demás dispositivos de la LAN reciben la IP de LAN de
   tu máquina. IPv6 (`AAAA`) no se sirve en modo LAN.
 - **Las bases de datos, la captura de correo, los dumps y el socket IPC siguen
-  solo en loopback.** Solo la web, el DNS y el endpoint de arranque salen de
-  loopback.
+  solo en loopback.** Solo la web, el DNS, el endpoint de arranque y los
+  puertos de los sitios que abres con `yerd lan open` salen de loopback.
 - Activarlo o desactivarlo **reinicia el demonio** (la dirección de enlace de un
   socket de escucha se fija al abrirlo), así que el cambio se aplica de verdad, no
   solo se guarda.

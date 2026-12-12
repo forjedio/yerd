@@ -791,6 +791,13 @@ export const shots: Shot[] = [
       { wait: 500 },
     ],
   },
+  {
+    id: "lan",
+    route: "/lan",
+    mock: { gui: true, lan: true },
+    viewport: { width: 1312, height: 1200 },
+    steps: [{ click: '[data-action="mint"]' }, { waitFor: '[data-testid="lan-setup-command"]' }, { wait: 500 }],
+  },
   { id: "share-setup", route: "/integrations", mock: { gui: true, shares: true }, dsf: 2, crop: "dialog", steps: openProviders("cloudflare") },
   { id: "share-providers-ngrok", route: "/integrations", mock: { gui: true, shares: true }, dsf: 2, crop: "dialog", steps: openProviders("ngrok") },
   { id: "share-providers-zrok", route: "/integrations", mock: { gui: true, shares: true }, dsf: 2, crop: "dialog", steps: openProviders("zrok") },

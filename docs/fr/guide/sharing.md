@@ -352,7 +352,8 @@ affiche un compteur.
   <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="La page Partage avec les cartes des fournisseurs Cloudflare, ngrok et zrok, le filtre Tous / Cloudflare / ngrok / zrok, et un lien rapide Cloudflare protégé par mot de passe sélectionné, dont le site est aussi partagé via ngrok" />
 
 - Sélectionner un partage affiche ses détails : le badge du fournisseur, l'**URL publique**
-  avec **Copier** et **Ouvrir**, une bande **Fournisseur** / **Site local** / **Statut**
+  avec **Copier**, **Ouvrir** et un bouton QR qui affiche un code à scanner avec un téléphone
+  (masqué tant que le partage est en échec), une bande **Fournisseur** / **Site local** / **Statut**
   avec l'état du partage (Connexion, En cours, Reconnexion, Échec, nouvel essai),
   sa dernière erreur et le binaire utilisé, les autres partages du site sous **est aussi
   partagé** (chacun avec **Ouvrir**) plus **Partager aussi via** pour les fournisseurs par lesquels il
