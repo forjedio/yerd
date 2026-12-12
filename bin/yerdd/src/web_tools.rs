@@ -10,7 +10,7 @@
 //! [`open_adminer`] mints a single-use login URL for a running SQL service,
 //! and [`set_domain`] moves a web tool to another `.test` domain.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use yerd_config::Config;
 use yerd_core::{Domain, WebTool, WebToolBackend, WebToolKind};
@@ -37,14 +37,15 @@ pub fn adminer_root(dirs: &PlatformDirs) -> PathBuf {
     dirs.data.join("web-tools").join("adminer")
 }
 
-/// Write Adminer's wrapper and plugin, overwriting stale copies. Returns
-/// whether both were written; a failure is logged and leaves Adminer
-/// unrouted rather than failing the caller.
+/// Write Adminer's wrapper and plugin, overwriting stale copies. Each file is
+/// replaced atomically, so a failed rewrite leaves the previous complete copy
+/// in place. Returns whether both were written; a failure is logged rather
+/// than failing the caller.
 pub fn write_files(dirs: &PlatformDirs) -> bool {
     let root = adminer_root(dirs);
     let result = std::fs::create_dir_all(&root)
-        .and_then(|()| std::fs::write(root.join(PLUGIN_FILE), ADMINER_PLUGIN))
-        .and_then(|()| std::fs::write(root.join(INDEX_FILE), ADMINER_INDEX));
+        .and_then(|()| write_atomic(&root, PLUGIN_FILE, ADMINER_PLUGIN))
+        .and_then(|()| write_atomic(&root, INDEX_FILE, ADMINER_INDEX));
     match result {
         Ok(()) => true,
         Err(e) => {
@@ -56,6 +57,22 @@ pub fn write_files(dirs: &PlatformDirs) -> bool {
             false
         }
     }
+}
+
+/// Write `contents` to a temp file beside `root/name`, then rename it over the
+/// target. A failure removes the temp file and leaves the target untouched.
+fn write_atomic(root: &Path, name: &str, contents: &str) -> std::io::Result<()> {
+    let tmp = root.join(temp_name(name));
+    let result =
+        std::fs::write(&tmp, contents).and_then(|()| std::fs::rename(&tmp, root.join(name)));
+    if result.is_err() && tmp.is_file() {
+        std::fs::remove_file(&tmp).ok();
+    }
+    result
+}
+
+fn temp_name(name: &str) -> String {
+    format!(".{name}.tmp")
 }
 
 /// Remove `{data}/web-tools/adminer/`. A missing directory is fine; any other
@@ -71,6 +88,21 @@ pub fn remove_files(dirs: &PlatformDirs) {
             "couldn't remove Adminer's web tool files"
         ),
     }
+}
+
+/// Uninstall Adminer, taking its route down before its files go so no request
+/// lands on a half-removed install. When removing the tool fails, the wrapper
+/// files are restored if Adminer is still installed. Either way the route is
+/// recomputed afterwards from what is left on disk.
+pub async fn uninstall(state: &DaemonState) -> Result<(), crate::tools::ToolError> {
+    remove_files(&state.dirs);
+    refresh(state).await;
+    let removed = crate::tools::uninstall(&state.dirs, Tool::Adminer);
+    if removed.is_err() && adminer_installed(&state.dirs) {
+        write_files(&state.dirs);
+    }
+    refresh(state).await;
+    removed
 }
 
 /// Whether Adminer is installed (its `.version` marker exists).
@@ -139,9 +171,10 @@ pub fn adminer_login_payload(engine: SqlEngine, port: u16, db: Option<&str>) -> 
 
 /// `OpenAdminer`: check, in order, that Adminer is installed and routed, that
 /// no site or proxy shadows its domain, that the PHP version the routed tool
-/// runs on (the proxy's backend, not the live config default) is installed, that `database` is a usable name, that the web proxy is up and
-/// `.test` names resolve, and that `service` is a running SQL engine; then
-/// mint a 30-second login URL for it.
+/// runs on (the proxy's backend, not the live config default) is installed,
+/// that `database` is a usable name, that the web proxy is up and `.test`
+/// names aren't known to fail (an unknown resolver status passes), and that
+/// `service` is a running SQL engine; then mint a 30-second login URL for it.
 pub async fn open_adminer(service: &str, database: Option<&str>, state: &DaemonState) -> Response {
     let lang = state.lang();
     if !adminer_installed(&state.dirs) {
@@ -197,7 +230,7 @@ pub async fn open_adminer(service: &str, database: Option<&str>, state: &DaemonS
             );
         }
     }
-    if state.web_unbound.is_some() || !crate::public_url::names_resolve(state).await {
+    if state.web_unbound.is_some() || crate::public_url::names_known_unresolvable(state).await {
         let tld = state.router.read().await.config().tld().to_owned();
         return error(
             ErrorCode::InvalidSetting,
@@ -432,6 +465,58 @@ mod tests {
     }
 
     #[test]
+    fn write_files_leaves_no_temp_files_behind() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        assert!(write_files(&dirs));
+        let mut names: Vec<String> = std::fs::read_dir(adminer_root(&dirs))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, [INDEX_FILE, PLUGIN_FILE]);
+    }
+
+    #[test]
+    fn a_failed_rewrite_keeps_the_previous_complete_files_routable() {
+        for blocked in [PLUGIN_FILE, INDEX_FILE] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dirs = dirs_in(tmp.path());
+            install_marker(&dirs);
+            let root = adminer_root(&dirs);
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::write(root.join(INDEX_FILE), "<?php // old index").unwrap();
+            std::fs::write(root.join(PLUGIN_FILE), "<?php // old plugin").unwrap();
+            std::fs::create_dir(root.join(temp_name(blocked))).unwrap();
+
+            assert!(!write_files(&dirs), "{blocked}");
+
+            let want_plugin = if blocked == PLUGIN_FILE {
+                "<?php // old plugin"
+            } else {
+                ADMINER_PLUGIN
+            };
+            assert_eq!(
+                std::fs::read_to_string(root.join(INDEX_FILE)).unwrap(),
+                "<?php // old index",
+                "{blocked}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(root.join(PLUGIN_FILE)).unwrap(),
+                want_plugin,
+                "{blocked}"
+            );
+            let temps: Vec<String> = std::fs::read_dir(&root)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|n| n != INDEX_FILE && n != PLUGIN_FILE)
+                .collect();
+            assert_eq!(temps, [temp_name(blocked)], "{blocked}");
+            assert_eq!(planned(&Config::default(), &dirs).len(), 1, "{blocked}");
+        }
+    }
+
+    #[test]
     fn remove_files_removes_the_dir_and_tolerates_its_absence() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = dirs_in(tmp.path());
@@ -480,7 +565,10 @@ mod tests {
         assert!(ADMINER_PLUGIN.contains("return null;"));
         assert!(ADMINER_PLUGIN.contains("$password === ''"));
         assert!(ADMINER_PLUGIN.contains(
-            "!empty($_POST['logout']) && (empty($_SESSION['token']) || \\Adminer\\verify_token())"
+            "$authRuns = !empty($_POST['auth']) && (defined('YERD_TOKEN_LOGIN') || \\Adminer\\verify_token());"
+        ));
+        assert!(ADMINER_PLUGIN.contains(
+            "if (!$authRuns && !empty($_POST['logout']) && (empty($_SESSION['token']) || \\Adminer\\verify_token()))"
         ));
         assert!(!ADMINER_PLUGIN.contains("if (isset($_POST['logout']))"));
         assert!(!ADMINER_PLUGIN.contains("return false"));

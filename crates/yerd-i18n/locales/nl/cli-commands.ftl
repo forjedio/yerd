@@ -167,3 +167,4 @@ cli-commands-processes-restarting = { $name } voor { $site } wordt herstart; wac
 cli-commands-adminer-open-failed = kan je browser niet openen ({ $error }); open de URL hierboven zelf binnen 30 seconden
 cli-commands-adminer-domain-in-use = in gebruik door { $owner }, dus Adminer wordt daar niet geserveerd; wijzig het met `yerd adminer domain <domein>`
 cli-commands-adminer-domain-set = Adminer is nu bereikbaar op { $domain }
+cli-commands-adminer-domain-saved = Domein opgeslagen: Adminer is bereikbaar op { $domain } zodra het is geïnstalleerd

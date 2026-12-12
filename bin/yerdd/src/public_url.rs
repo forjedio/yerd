@@ -62,9 +62,23 @@ pub(crate) async fn names_resolve(state: &DaemonState) -> bool {
     if state.dns_unbound.is_some() {
         return false;
     }
+    !is_unbound(resolver_installed(state).await, false)
+}
+
+/// Whether `.test` names are known not to resolve: the DNS responder failed to
+/// bind or the resolver probe says it isn't installed. An unknown resolver
+/// status answers `false`, unlike [`names_resolve`].
+pub(crate) async fn names_known_unresolvable(state: &DaemonState) -> bool {
+    if state.dns_unbound.is_some() {
+        return true;
+    }
+    known_unresolvable(resolver_installed(state).await, false)
+}
+
+async fn resolver_installed(state: &DaemonState) -> Option<bool> {
     let tld = state.router.read().await.config().tld().to_owned();
     let dns_addr = state.dns_addr;
-    let resolver_installed = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         use yerd_platform::ResolverInstaller;
         yerd_platform::ActiveResolverInstaller::new()
             .is_installed(&tld, dns_addr)
@@ -72,8 +86,11 @@ pub(crate) async fn names_resolve(state: &DaemonState) -> bool {
     })
     .await
     .ok()
-    .flatten();
-    !is_unbound(resolver_installed, state.dns_unbound.is_some())
+    .flatten()
+}
+
+fn known_unresolvable(resolver_installed: Option<bool>, dns_unbound: bool) -> bool {
+    resolver_installed == Some(false) || dns_unbound
 }
 
 /// The GUI's `isUnbound`: only a resolver known to be installed counts as on,
@@ -137,6 +154,23 @@ mod tests {
         ] {
             assert_eq!(
                 is_unbound(installed, dns_unbound),
+                expected,
+                "{installed:?} {dns_unbound}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_definite_negative_is_known_unresolvable() {
+        for (installed, dns_unbound, expected) in [
+            (Some(true), false, false),
+            (None, false, false),
+            (Some(false), false, true),
+            (Some(true), true, true),
+            (None, true, true),
+        ] {
+            assert_eq!(
+                known_unresolvable(installed, dns_unbound),
                 expected,
                 "{installed:?} {dns_unbound}"
             );

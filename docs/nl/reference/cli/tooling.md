@@ -181,7 +181,8 @@ yerd adminer domain             # show the current domain
 een site of proxy het domein gebruikt, als je standaard PHP-versie niet is
 geïnstalleerd, als de webproxy van Yerd niet draait of `.test`-namen niet worden
 omgezet, of als de service geen draaiende SQL-engine is. Met `--json` toont
-`open` het antwoord `adminer_url` en `domain` `{"domain": …, "conflict": …}`.
+`open` het antwoord `adminer_url` zonder een browser te openen, omdat de
+inloglink maar één keer werkt, en toont `domain` `{"domain": …, "conflict": …}`.
 
 ## PATH instellen {#path-setup}
 

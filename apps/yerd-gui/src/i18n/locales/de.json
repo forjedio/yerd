@@ -2726,6 +2726,7 @@
     "rustupNote": "Öffne ein neues Terminal, um rustup, cargo und rustc zu nutzen",
     "offPath": "Genutzt von „Neue Site“; nicht in deinem PATH",
     "webToolNote": "Öffne es über das Menü einer Datenbank unter Dienste oder besuche {domain}",
+    "webToolConflictNote": "{domain} wird von {owner} verwendet, deshalb wird {name} dort nicht ausgeliefert. Ändere die Domain in der {name}-Zeile unter Werkzeuge.",
     "showLog": "Protokoll anzeigen",
     "starting": "Wird gestartet…",
     "keepsGoing": "Läuft weiter, wenn du das schließt",

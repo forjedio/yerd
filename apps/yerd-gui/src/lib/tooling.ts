@@ -135,11 +135,19 @@ export function onPathNote(bins: string[]): string {
 /**
  * The install success toast detail. rustup-init edits shell profiles rather
  * than linking into Yerd's PATH folder, so its commands need a new terminal. A
- * web tool (Adminer) says where to open it. Any other tool with no commands
+ * web tool (Adminer) says where to open it, or which site or proxy shadows its
+ * domain and where to change it. Any other tool with no commands
  * (the Laravel CLI) is kept off PATH.
  */
 export function installedNote(tool: ToolStatus): string {
   if (tool.id === "rustup") return t("tooling.rustupNote");
+  if (tool.web_tool?.conflict) {
+    return t("tooling.webToolConflictNote", {
+      domain: tool.web_tool.domain,
+      owner: tool.web_tool.conflict,
+      name: tool.display_name,
+    });
+  }
   if (tool.web_tool) return t("tooling.webToolNote", { domain: tool.web_tool.domain });
   if (tool.binaries.length === 0) return t("tooling.offPath");
   return onPathNote(tool.binaries);

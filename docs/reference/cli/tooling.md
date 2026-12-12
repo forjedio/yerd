@@ -181,7 +181,8 @@ yerd adminer domain             # show the current domain
 proxy uses its domain, when your default PHP version isn't installed, when Yerd's
 web proxy isn't running or `.test` names don't resolve, or when the service isn't
 a running SQL engine. With `--json`, `open` prints the `adminer_url` response
-and `domain` prints `{"domain": …, "conflict": …}`.
+without opening a browser, since the login link works only once, and `domain`
+prints `{"domain": …, "conflict": …}`.
 
 ## PATH setup
 

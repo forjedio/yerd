@@ -269,6 +269,29 @@ describe("ServiceDatabasesCard", () => {
     expect(installed.get('[data-db="blog"] [data-action="adminer"]').text()).toBe("Open in Adminer");
   });
 
+  it("fetches the tool list on mount only while its cache is cold", async () => {
+    client.listTools.mockResolvedValue([adminer(true)]);
+    await mountCard();
+    expect(client.listTools).toHaveBeenCalledTimes(1);
+
+    const again = await mountCard();
+    expect(client.listTools).toHaveBeenCalledTimes(1);
+    expect(again.get('[data-db="blog"] [data-action="adminer"]').text()).toBe("Open in Adminer");
+  });
+
+  it("refreshes a warm tool list when a row menu opens", async () => {
+    client.listTools.mockResolvedValue([adminer(true)]);
+    await mountCard();
+    const w = await mountCard();
+    expect(client.listTools).toHaveBeenCalledTimes(1);
+    expect(w.find('[data-db="blog"] [data-action="adminer"]').exists()).toBe(true);
+
+    client.listTools.mockResolvedValue([adminer(false)]);
+    await openMenu(w, "blog");
+    expect(client.listTools).toHaveBeenCalledTimes(2);
+    expect(w.find('[data-db="blog"] [data-action="adminer"]').exists()).toBe(false);
+  });
+
   it("opens the row's database in Adminer", async () => {
     client.listTools.mockResolvedValue([adminer(true)]);
     client.openAdminer.mockResolvedValue("http://adminer.test/?yerd_login_token=t");

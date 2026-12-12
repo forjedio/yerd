@@ -192,8 +192,9 @@ yerd adminer domain             # show the current domain
 eine Site oder ein Proxy seine Domain nutzt, deine Standard-PHP-Version nicht
 installiert ist, Yerds Web-Proxy nicht läuft oder `.test`-Namen nicht aufgelöst
 werden, oder wenn der Dienst kein laufender SQL-Dienst ist. Mit `--json` gibt
-`open` die Antwort `adminer_url` aus und `domain`
-`{"domain": …, "conflict": …}`.
+`open` die Antwort `adminer_url` aus, ohne einen Browser zu öffnen, da der
+Anmeldelink nur einmal funktioniert, und `domain` gibt
+`{"domain": …, "conflict": …}` aus.
 
 ## PATH einrichten {#path-setup}
 

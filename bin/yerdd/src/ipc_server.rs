@@ -2340,6 +2340,8 @@ pub(crate) async fn uninstall_tool(tool: &str, state: &DaemonState) -> Response 
         let removed = crate::tools::uninstall(&state.dirs, t);
         drop(guard);
         removed
+    } else if t == crate::tools::Tool::Adminer {
+        crate::web_tools::uninstall(state).await
     } else {
         crate::tools::uninstall(&state.dirs, t)
     };
@@ -2358,10 +2360,6 @@ pub(crate) async fn uninstall_tool(tool: &str, state: &DaemonState) -> Response 
                     ));
                 }
                 *guard = new;
-            }
-            if t == crate::tools::Tool::Adminer {
-                crate::web_tools::remove_files(&state.dirs);
-                crate::web_tools::refresh(state).await;
             }
             reconcile_tool_shims_now(state).await;
             Response::Ok
@@ -9819,6 +9817,81 @@ Subject: Captured\r\n\r\nhi\r\n";
         let resp = uninstall_tool("adminer", &state).await;
         assert!(matches!(resp, Response::Ok), "{resp:?}");
         assert!(!root.exists());
+        assert!(state
+            .router
+            .read()
+            .await
+            .web_tool(yerd_core::WebToolKind::Adminer)
+            .is_none());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_adminer_uninstall_restores_its_route() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        crate::tools::stage_and_swap(&state.dirs, crate::tools::Tool::Adminer, "v6.3.2", |s| {
+            std::fs::write(s.join("adminer.php"), "<?php")
+                .map_err(|e| crate::tools::ToolError::Io(e.to_string()))
+        })
+        .unwrap();
+        assert!(crate::web_tools::write_files(&state.dirs));
+        crate::web_tools::refresh(&state).await;
+        let tool_dir = crate::tools::tool_dir(&state.dirs, crate::tools::Tool::Adminer);
+        std::fs::set_permissions(&tool_dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let writable = std::fs::File::create(tool_dir.join(".probe")).is_ok();
+        std::fs::remove_file(tool_dir.join(".probe")).ok();
+        if writable {
+            std::fs::set_permissions(&tool_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+            return;
+        }
+
+        let resp = uninstall_tool("adminer", &state).await;
+        std::fs::set_permissions(&tool_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        assert!(matches!(resp, Response::Error { .. }), "{resp:?}");
+        assert!(crate::web_tools::adminer_installed(&state.dirs));
+        assert!(crate::web_tools::adminer_root(&state.dirs)
+            .join("index.php")
+            .is_file());
+        assert!(state
+            .router
+            .read()
+            .await
+            .web_tool(yerd_core::WebToolKind::Adminer)
+            .is_some());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn adminer_uninstall_drops_the_route_when_its_wrapper_files_stay() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        crate::tools::stage_and_swap(&state.dirs, crate::tools::Tool::Adminer, "v6.3.2", |s| {
+            std::fs::write(s.join("adminer.php"), "<?php")
+                .map_err(|e| crate::tools::ToolError::Io(e.to_string()))
+        })
+        .unwrap();
+        assert!(crate::web_tools::write_files(&state.dirs));
+        crate::web_tools::refresh(&state).await;
+        let root = crate::web_tools::adminer_root(&state.dirs);
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let writable = std::fs::File::create(root.join(".probe")).is_ok();
+        std::fs::remove_file(root.join(".probe")).ok();
+        if writable {
+            std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+            return;
+        }
+
+        let resp = uninstall_tool("adminer", &state).await;
+        let wrapper_stayed = root.join("index.php").is_file();
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        assert!(wrapper_stayed);
+        assert!(!crate::web_tools::adminer_installed(&state.dirs));
         assert!(state
             .router
             .read()

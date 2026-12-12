@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   Camera,
@@ -101,7 +101,12 @@ const layerOpen = defineModel<boolean>("layerOpen", { default: false });
 
 const { t } = useI18n();
 const toast = useToast();
-const { data: tools } = useResource("tools", listTools);
+const { data: tools, refresh: refreshTools } = useResource("tools", listTools, {
+  immediate: false,
+});
+onMounted(() => {
+  if (tools.value === null) void refreshTools();
+});
 
 const filter = ref("");
 const hideCopies = ref(true);
@@ -380,7 +385,9 @@ async function loadCount(name: string): Promise<void> {
 }
 
 function onMenuOpen(name: string, open: boolean): void {
-  if (open) void loadCount(name);
+  if (!open) return;
+  void loadCount(name);
+  void refreshTools();
 }
 
 /** Drop the pending inputs of a service the inspector has switched away from:

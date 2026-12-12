@@ -167,3 +167,4 @@ cli-commands-processes-restarting = reiniciando { $name } para { $site }; espera
 cli-commands-adminer-open-failed = no se pudo abrir tu navegador ({ $error }); abre tú mismo la URL de arriba en menos de 30 segundos
 cli-commands-adminer-domain-in-use = lo usa { $owner }, así que Adminer no se sirve ahí; cámbialo con `yerd adminer domain <dominio>`
 cli-commands-adminer-domain-set = Adminer responde ahora en { $domain }
+cli-commands-adminer-domain-saved = Dominio guardado: Adminer responderá en { $domain } cuando esté instalado

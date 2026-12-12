@@ -150,6 +150,14 @@ describe("installedNote", () => {
       tool("adminer", { binaries: [], web_tool: { domain: "db.test", conflict: null } }),
       "Open it from a database's menu in Services, or visit db.test",
     ],
+    [
+      tool("adminer", {
+        display_name: "Adminer",
+        binaries: [],
+        web_tool: { domain: "db.test", conflict: "db" },
+      }),
+      "db.test is used by db, so Adminer isn't served there. Change its domain on the Adminer row in Tooling.",
+    ],
   ])("$id", (t, expected) => {
     expect(installedNote(t)).toBe(expected);
   });

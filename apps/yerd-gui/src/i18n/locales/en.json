@@ -2726,6 +2726,7 @@
     "rustupNote": "Open a new terminal to use rustup, cargo and rustc",
     "offPath": "Used by New site; not on your PATH",
     "webToolNote": "Open it from a database's menu in Services, or visit {domain}",
+    "webToolConflictNote": "{domain} is used by {owner}, so {name} isn't served there. Change its domain on the {name} row in Tooling.",
     "showLog": "Show log",
     "starting": "Starting…",
     "keepsGoing": "Keeps going if you close this",

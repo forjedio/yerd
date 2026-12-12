@@ -181,8 +181,9 @@ yerd adminer domain             # show the current domain
 site ou un proxy utilise son domaine, quand votre version de PHP par défaut n'est
 pas installée, quand le proxy web de Yerd n'est pas démarré ou que les noms
 `.test` ne sont pas résolus, ou quand le service n'est pas un moteur SQL en cours
-d'exécution. Avec `--json`, `open` affiche la réponse `adminer_url` et `domain`
-affiche `{"domain": …, "conflict": …}`.
+d'exécution. Avec `--json`, `open` affiche la réponse `adminer_url`
+sans ouvrir de navigateur, car le lien de connexion ne fonctionne qu'une fois, et
+`domain` affiche `{"domain": …, "conflict": …}`.
 
 ## Configuration du PATH {#path-setup}
 
