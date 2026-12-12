@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Camera, Download, Ellipsis, FileUp, Plug, Plus, Search, Trash2, Upload } from "lucide-vue-next";
+import {
+  Camera,
+  Download,
+  Ellipsis,
+  ExternalLink,
+  FileUp,
+  Plug,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from "lucide-vue-next";
 
 import DatabaseSnapshotsDialog from "@/components/services/DatabaseSnapshotsDialog.vue";
 import { type DbJobResult, jobWarnings, warningDetail, withWarnings } from "@/components/services/dbJob";
@@ -17,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import Spinner from "@/components/ui/Spinner.vue";
 import Switch from "@/components/ui/Switch.vue";
+import { useResource } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
 import {
   backupDatabase,
@@ -26,6 +38,9 @@ import {
   IpcError,
   jobCancel,
   listDbSnapshots,
+  listTools,
+  openAdminer,
+  openInBrowser,
   pickOpenFile,
   pickSaveFile,
   pollJobToEnd,
@@ -46,7 +61,8 @@ import { cn } from "@/lib/utils";
  * The inspector's Databases card for a SQL engine: create, filter, fold
  * Laravel's parallel-testing copies under the database they came from, and a
  * row menu to back up, restore, open its Snapshots dialog (with the database's
- * snapshot count, fetched when the menu opens), use in Connect or delete, plus
+ * snapshot count, fetched when the menu opens), use in Connect, open in Adminer
+ * (when Adminer is installed, from the Tooling list it shares) or delete, plus
  * an Import action in the header. Delete and restore confirm in place, in
  * the row itself. The view owns the list (so the list row's count, the Connect
  * picker and this card agree); this card runs the mutations and emits
@@ -85,6 +101,7 @@ const layerOpen = defineModel<boolean>("layerOpen", { default: false });
 
 const { t } = useI18n();
 const toast = useToast();
+const { data: tools } = useResource("tools", listTools);
 
 const filter = ref("");
 const hideCopies = ref(true);
@@ -125,6 +142,9 @@ const footer = computed(() => databasesFooter(grouped.value.counts, hideCopies.v
 const trimmedName = computed(() => newName.value.trim());
 const nameInvalid = computed(() => trimmedName.value !== "" && !isValidDbName(trimmedName.value));
 const locked = computed(() => busy.value || jobRunning.value);
+const adminerReady = computed(() =>
+  (tools.value ?? []).some((tool) => tool.id === "adminer" && tool.installed),
+);
 
 watch(
   menuOpen,
@@ -192,6 +212,15 @@ async function doCreateDb(): Promise<void> {
 
 function later(fn: () => void): void {
   void nextTick(fn);
+}
+
+async function doOpenAdminer(name: string): Promise<void> {
+  try {
+    const url = await openAdminer(props.service.service, name);
+    await openInBrowser(url);
+  } catch (e) {
+    toast.error(t("services.databases.adminerFailed"), (e as IpcError).message);
+  }
 }
 
 function askDrop(name: string): void {
@@ -671,6 +700,14 @@ async function doImport(): Promise<void> {
                   @select="emit('useInConnect', row.name)"
                 >
                   <Plug class="size-4" /> {{ $t("services.databases.useInConnect") }}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  v-if="adminerReady"
+                  :disabled="busy"
+                  data-action="adminer"
+                  @select="doOpenAdminer(row.name)"
+                >
+                  <ExternalLink class="size-4" /> {{ $t("services.databases.openInAdminer") }}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

@@ -141,6 +141,28 @@ struct WireSer<'a> {
     // `None` (skipped) when empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     laravel_go: Option<LaravelRustSectionSer<'a>>,
+    // v41: optional `[web_tools]` table, emitted last so an existing config's
+    // byte shape is untouched. `None` (skipped) when every tool is default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_tools: Option<WebToolsSectionSer<'a>>,
+}
+
+#[derive(Serialize)]
+struct WebToolsSectionSer<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    adminer: Option<WebToolSettingsSer<'a>>,
+}
+
+#[derive(Serialize)]
+struct WebToolSettingsSer<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    domain: Option<&'a str>,
+}
+
+fn web_tool_settings_ser(s: &crate::WebToolSettings) -> Option<WebToolSettingsSer<'_>> {
+    (!s.is_default()).then(|| WebToolSettingsSer {
+        domain: s.domain.as_ref().map(yerd_core::Domain::as_str),
+    })
 }
 
 #[derive(Serialize)]
@@ -703,6 +725,9 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
             linked: &c.laravel_go.linked,
             parked: &c.laravel_go.parked,
         }),
+        web_tools: (!c.web_tools.is_empty()).then(|| WebToolsSectionSer {
+            adminer: web_tool_settings_ser(&c.web_tools.adminer),
+        }),
     };
     toml::to_string_pretty(&w).map_err(Into::into)
 }
@@ -1036,8 +1061,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 40\n"),
-            "expected `version = 40` first line; got: {s}"
+            s.starts_with("version = 41\n"),
+            "expected `version = 41` first line; got: {s}"
         );
     }
 

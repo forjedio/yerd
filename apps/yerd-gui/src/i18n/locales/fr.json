@@ -2715,7 +2715,8 @@
       "zrok": "zrok (zrok2) - tunnels publics open source vers vos sites locaux",
       "rustup": "Installateur de la chaîne Rust - fournit cargo et rustc dans ~/.cargo",
       "go": "La chaîne d'outils Go (go, gofmt). Laravel pour Go nécessite Go 1.27 ou plus récent.",
-      "laravelCli": "La CLI officielle de Laravel, utilisée par Nouveau site pour Laravel Rust et Go. Hors de votre PATH : laravel reste le Laravel Installer."
+      "laravelCli": "La CLI officielle de Laravel, utilisée par Nouveau site pour Laravel Rust et Go. Hors de votre PATH : laravel reste le Laravel Installer.",
+      "adminer": "Gestionnaire de bases de données web pour vos services MySQL, MariaDB et PostgreSQL. Fonctionne avec votre version de PHP par défaut."
     },
     "versionUnknown": "(version inconnue)",
     "needsMin": ", requiert {min} ou plus récent",
@@ -2724,6 +2725,7 @@
     "onPath": "{list} est dans votre PATH | {list} sont dans votre PATH",
     "rustupNote": "Ouvrez un nouveau terminal pour utiliser rustup, cargo et rustc",
     "offPath": "Utilisé par Nouveau site ; hors de votre PATH",
+    "webToolNote": "Ouvrez-le depuis le menu d'une base de données dans Services, ou rendez-vous sur {domain}",
     "showLog": "Voir le journal",
     "starting": "Démarrage…",
     "keepsGoing": "Continue si vous fermez ceci",
@@ -2775,6 +2777,13 @@
       "tool": "outil",
       "leavesPath": "{commands} quitte votre PATH. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment. | {commands} quittent votre PATH. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment.",
       "removesFromData": "Supprime {name} du dossier de données de Yerd. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment."
+    },
+    "webTool": {
+      "domain": "Domaine",
+      "change": "Modifier",
+      "domainLabel": "Domaine de {name}",
+      "inUse": "{domain} est utilisé par {owner}, qui s'ouvre donc à la place. Choisissez un autre domaine.",
+      "saveFailed": "Impossible de modifier le domaine"
     }
   },
   "node": {
@@ -2972,6 +2981,8 @@
       "backup": "Sauvegarder dans un fichier…",
       "restoreFrom": "Restaurer depuis un fichier…",
       "useInConnect": "Utiliser pour la connexion",
+      "openInAdminer": "Ouvrir dans Adminer",
+      "adminerFailed": "Impossible d'ouvrir Adminer",
       "delete": "Supprimer la base de données",
       "jobFailed": "La tâche a échoué.",
       "cancelFailed": "Impossible d'annuler la tâche",

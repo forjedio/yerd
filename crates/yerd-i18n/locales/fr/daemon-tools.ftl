@@ -45,3 +45,14 @@ daemon-tools-laravel-cli-install-failed = impossible d'installer le Laravel CLI 
 daemon-tools-laravel-cli-go-fix = cliquez sur Mettre à jour Laravel CLI dans Nouveau site, ou exécutez `yerd install tool laravel-cli` (ou utilisez Mettre à jour sur la ligne Laravel CLI de l'onglet Outils de Yerd dès qu'une mise à jour y apparaît).
 daemon-tools-laravel-cli-too-old = Laravel CLI { $version } est installé, mais Laravel Go nécessite { $min } ou une version plus récente : { $fix }
 daemon-tools-laravel-cli-version-unknown = Yerd n'a pas pu lire la version du Laravel CLI. Laravel Go nécessite { $min } ou une version plus récente : { $fix }
+
+daemon-adminer-not-installed = Adminer n'est pas installé. Exécutez `yerd install tool adminer`, ou cliquez sur Installer dans la carte Adminer de l'onglet Outils de Yerd.
+daemon-adminer-not-routed = Adminer est installé, mais Yerd n'a pas pu écrire les fichiers nécessaires pour le servir (consultez le journal du démon). Réinstallez-le avec `yerd install tool adminer`.
+daemon-adminer-files-failed = Adminer a été téléchargé, mais Yerd n'a pas pu écrire les fichiers nécessaires pour le servir (consultez le journal du démon) : il n'est donc pas encore servi. Exécutez `yerd install tool adminer` pour réessayer.
+daemon-adminer-domain-in-use = { $domain } est utilisé par { $owner }, Adminer n'y est donc pas servi. Attribuez un autre domaine à Adminer avec `yerd adminer domain <domaine>`, ou sur la ligne Adminer de l'onglet Outils de Yerd.
+daemon-adminer-php-missing = Adminer fonctionne avec votre version de PHP par défaut ({ $php }), qui n'est pas installée. Installez-la avec `yerd install php { $php }`.
+daemon-adminer-invalid-database = nom de base de données invalide { $name } : { $detail }
+daemon-adminer-unreachable = Le proxy web de Yerd n'est pas démarré ou les noms .{ $tld } ne sont pas résolus, Adminer ne peut donc pas être ouvert. Exécutez `yerd doctor` pour en savoir plus.
+daemon-web-tool-invalid-domain = { $domain } ne peut pas servir de domaine à un outil web : { $detail }
+daemon-web-tool-wildcard-domain = le domaine d'un outil web ne peut pas être un joker
+daemon-web-tool-domain-claimed = { $domain } est déjà utilisé par { $owner }. Choisissez un domaine qu'aucun site ni proxy n'utilise.

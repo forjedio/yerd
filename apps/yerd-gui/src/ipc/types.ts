@@ -989,6 +989,7 @@ export type Response =
   | ({ type: "site_process_defaults" } & SiteProcessDefaultsState)
   | { type: "laravel_rust_status"; status: LaravelRustStatus }
   | { type: "laravel_go_status"; status: LaravelGoStatus }
+  | { type: "adminer_url"; url: string }
   | {
       type: "info";
       dns_addr: string;
@@ -1237,6 +1238,19 @@ export interface ToolStatus {
    * the copy is older than the tool's minimum. Absent otherwise.
    */
   external_version?: string;
+  /**
+   * The web tool this tool is served as (only `adminer` today): its domain and
+   * the site or proxy shadowing it. Absent for every other tool.
+   */
+  web_tool?: WebToolStatus;
+}
+
+/** crates/yerd-ipc/src/status.rs - WebToolStatus. */
+export interface WebToolStatus {
+  /** The full domain the tool answers, e.g. `adminer.test`. */
+  domain: string;
+  /** The site or proxy that claims this domain and wins over the tool. */
+  conflict: string | null;
 }
 
 /** crates/yerd-ipc/src/status.rs - ToolComponent. A command bundled with a tool. */

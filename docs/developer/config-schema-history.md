@@ -28,7 +28,22 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v40 (current)
+### v41 (current)
+
+**Added:** the optional `[web_tools]` table, holding the domain of each web tool the daemon serves itself. Today the only one is [Adminer](../guide/tooling#adminer): `[web_tools.adminer]` with a single `domain` key, stored as a sub-part below the TLD (`"db"` means `db.test`). It is omitted while Adminer is on its default `adminer` domain, and a wildcard is rejected at load (`WebToolWildcardDomain`).
+
+```toml
+version = 41
+
+[web_tools.adminer]
+domain = "db"
+```
+
+**Migration from v40:** bare version bump - the table reads as empty (Adminer on `adminer.test`) when absent.
+
+**To downgrade to v40:** stop the daemon, delete the `[web_tools]` / `[web_tools.adminer]` table and its `domain = …` line, and change `version = 41` to `version = 40` (a v40 daemon rejects the unknown table under `deny_unknown_fields`). An older build doesn't know Adminer: it leaves `{data}/tools/adminer/` and `{data}/web-tools/adminer/` on disk unused, and you can delete both folders by hand.
+
+### v40
 
 **Added:** the optional top-level `db_snapshot_keep` scalar: how many unnamed [database snapshots](../reference/cli/db) to keep per database (pruning runs after each new snapshot; named snapshots are never pruned). It is omitted until set with `yerd db snapshot keep <count>` or from the desktop app, and absent means the default of 10. Validation rejects `0`.
 

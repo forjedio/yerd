@@ -2715,7 +2715,8 @@
       "zrok": "zrok (zrok2) - túneles públicos de código abierto a tus sitios locales",
       "rustup": "Instalador de la toolchain de Rust - proporciona cargo y rustc en ~/.cargo",
       "go": "La toolchain de Go (go, gofmt). Laravel para Go necesita Go 1.27 o posterior.",
-      "laravelCli": "La CLI oficial de Laravel, usada por Nuevo sitio para Laravel Rust y Go. No está en tu PATH: laravel sigue siendo el Laravel Installer."
+      "laravelCli": "La CLI oficial de Laravel, usada por Nuevo sitio para Laravel Rust y Go. No está en tu PATH: laravel sigue siendo el Laravel Installer.",
+      "adminer": "Gestor de bases de datos web para tus servicios MySQL, MariaDB y PostgreSQL. Funciona con tu versión de PHP predeterminada."
     },
     "versionUnknown": "(versión desconocida)",
     "needsMin": ", necesita {min} o posterior",
@@ -2724,6 +2725,7 @@
     "onPath": "{list} está en tu PATH | {list} están en tu PATH",
     "rustupNote": "Abre una terminal nueva para usar rustup, cargo y rustc",
     "offPath": "Lo usa Nuevo sitio; no está en tu PATH",
+    "webToolNote": "Ábrelo desde el menú de una base de datos en Servicios, o visita {domain}",
     "showLog": "Ver registro",
     "starting": "Iniciando…",
     "keepsGoing": "Sigue aunque cierres esto",
@@ -2775,6 +2777,13 @@
       "tool": "herramienta",
       "leavesPath": "{commands} sale de tu PATH. Tus proyectos no se tocan y puedes reinstalarla cuando quieras. | {commands} salen de tu PATH. Tus proyectos no se tocan y puedes reinstalarla cuando quieras.",
       "removesFromData": "Elimina {name} de la carpeta de datos de Yerd. Tus proyectos no se tocan y puedes reinstalarla cuando quieras."
+    },
+    "webTool": {
+      "domain": "Dominio",
+      "change": "Cambiar",
+      "domainLabel": "Dominio de {name}",
+      "inUse": "{domain} lo usa {owner}, así que se abre eso en su lugar. Elige otro dominio.",
+      "saveFailed": "No se pudo cambiar el dominio"
     }
   },
   "node": {
@@ -2972,6 +2981,8 @@
       "backup": "Copia de seguridad en archivo…",
       "restoreFrom": "Restaurar desde archivo…",
       "useInConnect": "Usar para conectar",
+      "openInAdminer": "Abrir en Adminer",
+      "adminerFailed": "No se pudo abrir Adminer",
       "delete": "Eliminar base de datos",
       "jobFailed": "La tarea ha fallado.",
       "cancelFailed": "No se pudo cancelar la tarea",

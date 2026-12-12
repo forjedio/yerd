@@ -3,7 +3,8 @@
 Yerd peut installer les **outils de développement** dont un projet
 PHP/Laravel/WordPress typique a besoin - [Composer](https://getcomposer.org), [Bun](https://bun.sh), [pnpm](https://pnpm.io), l'**installateur Laravel**,
 **WP-CLI**, **cloudflared** (le connecteur Cloudflare Tunnel utilisé pour le
-[partage](./sharing)), les agents de tunnel **ngrok** et **zrok**, et **Go** - de la même manière qu'il installe les [versions de PHP](./php-versions) :
+[partage](./sharing)), les agents de tunnel **ngrok** et **zrok**, **Go**, et le
+gestionnaire de bases de données **Adminer** - de la même manière qu'il installe les [versions de PHP](./php-versions) :
 des binaires autonomes récupérés à la demande (l'installateur Laravel et WP-CLI
 sont construits via Composer) et placés dans votre `PATH`. Pas de gestionnaire
 de paquets système, pas d'installation globale, rien à désinstaller à la main.
@@ -26,6 +27,7 @@ défaut et des préférences par site : voir [Node.js](./node).
 | rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (`rustup-init` officiel, s'installe dans `~/.cargo`) |
 | Go | `go` | `go`, `gofmt` | go.dev (archive officielle de la version) |
 | CLI Laravel | `laravel-cli` | aucune (hors de votre `PATH`) | github.com/laravel/cli-releases |
+| Adminer | `adminer` | aucune : une page web sur `adminer.test` (voir [Adminer](#adminer)) | github.com/vrana/adminer |
 
 rustup fournit le `cargo` avec lequel les sites [Laravel Rust](./laravel-rust) sont construits.
 Go est ce dont les sites [Laravel Go](./laravel-go) ont besoin, en version 1.27 ou plus récente. Le Go de Yerd passe en premier dans le `PATH` du processus `laravel-go`, devant tout autre Go que vous avez.
@@ -47,7 +49,9 @@ groupes :
 
 - **Installés** liste chaque outil installé (**Composer**, **Bun**, **pnpm**,
   l'**installateur Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**,
-  **Go**, **CLI Laravel**) avec sa version et les commandes qu'il fournit. Quand
+  **Go**, **CLI Laravel**, **Adminer**) avec sa version et les commandes qu'il fournit
+  (la ligne d'Adminer affiche à la place son domaine, avec **Modifier** pour le
+  changer ; voir [Adminer](#adminer)). Quand
   Yerd sait qu'une version plus récente existe, une pastille ambre **↑**
   l'affiche à côté de la version et **Mettre à jour** l'installe ; sinon,
   **Mettre à jour** est désactivé. Yerd vérifie les mises à jour des outils
@@ -93,6 +97,7 @@ yerd install tool laravel       # build the Laravel installer (needs Composer)
 yerd install tool wp-cli        # build WP-CLI (needs Composer)
 yerd install tool go            # go + gofmt
 yerd install tool laravel-cli   # the official Laravel CLI, for New site
+yerd install tool adminer       # the Adminer database manager, on adminer.test
 yerd uninstall tool bun         # remove a tool and its PATH commands
 ```
 
@@ -149,6 +154,38 @@ récente : **Mettre à jour** sur sa ligne, **Mettre à jour la CLI Laravel** da
 Nouveau site, ou `yerd install tool laravel-cli` récupère la dernière version.
 La désinstaller la supprime du dossier de données de Yerd ; la création suivante
 la télécharge de nouveau.
+
+## Adminer {#adminer}
+
+[Adminer](https://www.adminer.org) est un gestionnaire de bases de données web.
+Installez-le avec **Installer** sur sa carte dans Outils ou avec
+`yerd install tool adminer` : Yerd télécharge la version en un seul fichier
+depuis GitHub et la vérifie avec le condensé `sha256` de la release. Yerd la sert
+ensuite lui-même sur **`adminer.test`**, avec votre
+[version de PHP par défaut](./php-versions) (qui doit être installée), sans site,
+dossier ni commande dans le `PATH` à gérer.
+
+- **Ouvrir une base de données.** Dans [Services](./services#in-the-desktop-app),
+  le menu de la ligne d'une base de données propose **Ouvrir dans Adminer**, ou
+  exécutez `yerd adminer open mysql app` (ou `postgres`, `mariadb` ; omettez la
+  base pour la vue d'ensemble du serveur). Yerd ouvre votre navigateur déjà
+  connecté, avec le superutilisateur sans mot de passe du service. Le lien est à
+  usage unique et valable 30 secondes.
+- **Depuis cette machine uniquement.** `adminer.test` ne répond qu'aux requêtes
+  en boucle locale : un appareil passant par l'[accès LAN](../reference/cli/lan)
+  ou une URL [partagée](./sharing) reçoit un `403`. Visiter `adminer.test`
+  directement affiche le formulaire de connexion normal d'Adminer, qui refuse
+  comme d'habitude les mots de passe vides ; utilisez donc **Ouvrir dans
+  Adminer** pour les services Yerd sans mot de passe.
+- **Vos sites et proxys passent en premier.** Si un site ou un proxy utilise
+  `adminer.test` (ou un joker qui le couvre), c'est lui qui s'ouvre, et la ligne
+  d'Adminer dans Outils vous en avertit. Déplacez Adminer avec **Modifier** sur
+  sa ligne ou `yerd adminer domain db.test` ; `yerd adminer domain` affiche le
+  domaine actuel. Redéfinir `adminer.test` rétablit le domaine par défaut.
+- **Mises à jour.** Yerd vérifie les nouvelles versions d'Adminer comme pour
+  tout autre outil ; mettez-le à jour avec **Mettre à jour** ou
+  `yerd install tool adminer`. Le désinstaller supprime Adminer et cesse de
+  servir son domaine.
 
 ## Outils externes {#external-tools}
 
@@ -318,6 +355,8 @@ s'installent donc sans étape supplémentaire. Consultez
 | `{data}/tools/zrok/zrok2` | Le binaire de zrok. |
 | `{data}/tools/go/go/bin/{go,gofmt}` | La chaîne d'outils Go. |
 | `{data}/tools/laravel-cli/laravel` | La CLI Laravel (pas de shim dans le `PATH`). |
+| `{data}/tools/adminer/adminer.php` | La version d'Adminer. |
+| `{data}/web-tools/adminer/` | Le petit script d'entrée et le plugin par lesquels Yerd sert Adminer, réécrits à chaque démarrage. |
 | `{data}/bin/{composer,bun,bunx,pnpm,pnpx,laravel,wp,cloudflared,ngrok,zrok2,go,gofmt}` | Les shims du `PATH` (ceux de Node sont sur la page [Node.js](./node#where-things-live)). `cloudflared` pointe directement vers le binaire géré. |
 | `{data}/bin/{mysql,mysqldump,mariadb,mariadb-dump,psql,pg_dump,pg_dumpall,pg_restore,createdb,valkey-cli}` | Commandes clientes des services, présentes tant que le moteur est installé. Voir [Services et bases de données](./services#client-commands-on-your-path). |
 

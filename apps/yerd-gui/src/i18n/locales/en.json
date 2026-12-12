@@ -2715,7 +2715,8 @@
       "zrok": "zrok (zrok2) - open-source public tunnels to your local sites",
       "rustup": "Rust toolchain installer - provides cargo and rustc in ~/.cargo",
       "go": "The Go toolchain (go, gofmt). Laravel for Go needs Go 1.27 or newer.",
-      "laravelCli": "The official Laravel CLI, used by New site for Laravel Rust and Go. Not on your PATH: laravel stays the Laravel Installer."
+      "laravelCli": "The official Laravel CLI, used by New site for Laravel Rust and Go. Not on your PATH: laravel stays the Laravel Installer.",
+      "adminer": "Web-based database manager for your MySQL, MariaDB and PostgreSQL services. Runs on your default PHP version."
     },
     "versionUnknown": "(version unknown)",
     "needsMin": ", needs {min} or newer",
@@ -2724,6 +2725,7 @@
     "onPath": "{list} is on your PATH | {list} are on your PATH",
     "rustupNote": "Open a new terminal to use rustup, cargo and rustc",
     "offPath": "Used by New site; not on your PATH",
+    "webToolNote": "Open it from a database's menu in Services, or visit {domain}",
     "showLog": "Show log",
     "starting": "Starting…",
     "keepsGoing": "Keeps going if you close this",
@@ -2775,6 +2777,13 @@
       "tool": "tool",
       "leavesPath": "{commands} leaves your PATH. Your projects aren't touched, and you can reinstall it any time. | {commands} leave your PATH. Your projects aren't touched, and you can reinstall it any time.",
       "removesFromData": "Removes the {name} from Yerd's data folder. Your projects aren't touched, and you can reinstall it any time."
+    },
+    "webTool": {
+      "domain": "Domain",
+      "change": "Change",
+      "domainLabel": "{name} domain",
+      "inUse": "{domain} is used by {owner}, so it opens that instead. Choose another domain.",
+      "saveFailed": "Couldn't change the domain"
     }
   },
   "node": {
@@ -2972,6 +2981,8 @@
       "backup": "Back up to file…",
       "restoreFrom": "Restore from file…",
       "useInConnect": "Use in Connect",
+      "openInAdminer": "Open in Adminer",
+      "adminerFailed": "Couldn't open Adminer",
       "delete": "Delete database",
       "jobFailed": "The job failed.",
       "cancelFailed": "Couldn't cancel the job",

@@ -15,8 +15,10 @@
 //! never uninstalls it, and installing it when it is already there updates its
 //! stable toolchain instead. The Laravel CLI ([`laravel_cli`]) is marker-tracked
 //! but exposes no commands, so it is never on `PATH`: `laravel` there is the
-//! Laravel installer's shim.
+//! Laravel installer's shim. Adminer ([`adminer`]) is a single PHP file the
+//! daemon serves as a web tool, so it exposes no commands either.
 
+pub mod adminer;
 pub mod bun;
 pub mod cloudflared;
 pub mod composer;
@@ -80,6 +82,9 @@ pub enum Tool {
     /// Laravel Rust and Laravel Go. It exposes no commands and is never on
     /// `PATH`, because `laravel` there is the Laravel installer's shim.
     LaravelCli,
+    /// Adminer, a single PHP file served by the daemon as a web tool. It
+    /// exposes no commands.
+    Adminer,
 }
 
 /// Filename of the installed-version marker inside a tool's dir.
@@ -87,7 +92,7 @@ const VERSION_MARKER: &str = ".version";
 
 impl Tool {
     /// Every tool, for `list_status` / reconcile.
-    pub const ALL: [Tool; 12] = [
+    pub const ALL: [Tool; 13] = [
         Tool::Composer,
         Tool::Node,
         Tool::Bun,
@@ -100,6 +105,7 @@ impl Tool {
         Tool::Rustup,
         Tool::Go,
         Tool::LaravelCli,
+        Tool::Adminer,
     ];
 
     /// Stable id used on the wire and as the on-disk dir name.
@@ -118,6 +124,7 @@ impl Tool {
             Tool::Rustup => "rustup",
             Tool::Go => "go",
             Tool::LaravelCli => "laravel-cli",
+            Tool::Adminer => "adminer",
         }
     }
 
@@ -137,6 +144,7 @@ impl Tool {
             Tool::Rustup => "rustup",
             Tool::Go => "Go",
             Tool::LaravelCli => "Laravel CLI",
+            Tool::Adminer => "Adminer",
         }
     }
 
@@ -156,11 +164,12 @@ impl Tool {
             Tool::Zrok => "zrok2",
             Tool::Rustup => "rustup",
             Tool::Go => "go",
+            Tool::Adminer => "adminer",
         }
     }
 
     /// The commands this tool exposes in `{data}/bin`. None for the Laravel
-    /// CLI, which stays off `PATH`.
+    /// CLI, which stays off `PATH`, or for Adminer, which has no commands.
     #[must_use]
     pub const fn exposed_bins(self) -> &'static [&'static str] {
         match self {
@@ -175,7 +184,7 @@ impl Tool {
             Tool::Zrok => &["zrok2"],
             Tool::Rustup => &["rustup", "cargo", "rustc"],
             Tool::Go => &["go", "gofmt"],
-            Tool::LaravelCli => &[],
+            Tool::LaravelCli | Tool::Adminer => &[],
         }
     }
 
@@ -201,6 +210,8 @@ impl Tool {
     ///
     /// True for Go, but an external Go counts only at 1.27 or newer: see
     /// [`go::apply_external`].
+    ///
+    /// False for Adminer, which the daemon serves from its own managed copy.
     #[must_use]
     pub const fn accepts_external(self) -> bool {
         match self {
@@ -213,7 +224,7 @@ impl Tool {
             | Tool::Ngrok
             | Tool::Zrok
             | Tool::Go => true,
-            Tool::WpCli | Tool::Rustup | Tool::LaravelCli => false,
+            Tool::WpCli | Tool::Rustup | Tool::LaravelCli | Tool::Adminer => false,
         }
     }
 
@@ -335,6 +346,7 @@ pub fn status(dirs: &PlatformDirs, tool: Tool, node_default: Option<&str>) -> To
         update_available: None,
         components: Vec::new(),
         external_version: None,
+        web_tool: None,
     }
 }
 
@@ -410,6 +422,7 @@ pub(crate) async fn latest(
         Tool::Rustup => rustup::latest(dl).await?,
         Tool::Go => go::latest(dl).await?,
         Tool::LaravelCli => laravel_cli::latest(dl).await?,
+        Tool::Adminer => adminer::latest(dl).await?,
     };
     Ok(Some(version))
 }
@@ -479,6 +492,7 @@ pub async fn install(
         Tool::Rustup => rustup::install(dirs, dl, proxy_env, lang, progress).await,
         Tool::Go => go::install(dirs, dl, lang, progress).await,
         Tool::LaravelCli => laravel_cli::install(dirs, dl, proxy_env, lang, progress).await,
+        Tool::Adminer => adminer::install(dirs, dl, lang, progress).await,
     };
     match &result {
         Ok(()) => note(
@@ -550,7 +564,7 @@ fn shim_links(
         Tool::Cloudflared => cloudflared_links(dirs),
         Tool::Ngrok => vec![("ngrok".to_owned(), yerd_bin.to_path_buf())],
         Tool::Zrok => vec![("zrok2".to_owned(), yerd_bin.to_path_buf())],
-        Tool::Rustup | Tool::LaravelCli => Vec::new(),
+        Tool::Rustup | Tool::LaravelCli | Tool::Adminer => Vec::new(),
         Tool::Go => via_yerd(go::shim_links(dirs), yerd_bin),
     }
 }
@@ -614,7 +628,7 @@ pub fn reconcile_cloudflared_shim(_dirs: &PlatformDirs) -> Result<(), ToolError>
 /// `php_install::reconcile_shims`). rustup is skipped: it lives in `~/.cargo`,
 /// so Yerd never creates or prunes `rustup`, `cargo` or `rustc` in `{data}/bin`.
 /// The Laravel CLI is skipped too, so the installer's `laravel` shim is never
-/// touched on its behalf.
+/// touched on its behalf, and so is Adminer, which has no commands.
 /// Unix-only; no-op elsewhere.
 #[cfg(unix)]
 pub fn reconcile_tool_shims(
@@ -627,7 +641,7 @@ pub fn reconcile_tool_shims(
 
     let mut first_err = None;
     for &tool in &Tool::ALL {
-        if matches!(tool, Tool::Rustup | Tool::LaravelCli) {
+        if matches!(tool, Tool::Rustup | Tool::LaravelCli | Tool::Adminer) {
             continue;
         }
         let result = reconcile_tool(dirs, &bin, tool, node_default, || {
@@ -1029,7 +1043,8 @@ mod tests {
             .with(
                 laravel_cli::fixtures::LATEST_URL,
                 &laravel_cli::fixtures::release("v0.5.0", None),
-            );
+            )
+            .with(adminer::LATEST_API, adminer::RELEASE_FIXTURE);
         let cases: &[(Tool, Option<&str>)] = &[
             (Tool::Composer, Some("2.8.12")),
             (Tool::Bun, Some("v1.3.15")),
@@ -1042,6 +1057,7 @@ mod tests {
             (Tool::Node, None),
             (Tool::Rustup, Some("1.100.1")),
             (Tool::LaravelCli, Some("0.5.0")),
+            (Tool::Adminer, Some("v6.3.2")),
         ];
         for (tool, want) in cases {
             assert_eq!(
@@ -1073,6 +1089,7 @@ mod tests {
             assert_eq!(Tool::parse(t.id()), Some(t));
         }
         assert_eq!(Tool::parse("laravel-cli"), Some(Tool::LaravelCli));
+        assert_eq!(Tool::parse("adminer"), Some(Tool::Adminer));
         assert_eq!(Tool::parse("yarn"), None);
     }
 
@@ -1081,7 +1098,7 @@ mod tests {
         for t in Tool::ALL {
             assert!(!t.display_name().is_empty());
             assert!(!t.primary_bin().is_empty());
-            if t == Tool::LaravelCli {
+            if matches!(t, Tool::LaravelCli | Tool::Adminer) {
                 continue;
             }
             assert!(
@@ -1101,6 +1118,8 @@ mod tests {
         assert!(Tool::LaravelCli.exposed_bins().is_empty());
         assert_eq!(Tool::LaravelCli.primary_bin(), "laravel");
         assert_eq!(Tool::LaravelCli.display_name(), "Laravel CLI");
+        assert!(Tool::Adminer.exposed_bins().is_empty());
+        assert_eq!(Tool::Adminer.display_name(), "Adminer");
     }
 
     #[test]
@@ -1207,8 +1226,12 @@ mod tests {
         assert!(!Tool::WpCli.accepts_external());
         assert!(!Tool::Rustup.accepts_external());
         assert!(!Tool::LaravelCli.accepts_external());
+        assert!(!Tool::Adminer.accepts_external());
         for t in Tool::ALL {
-            if !matches!(t, Tool::WpCli | Tool::Rustup | Tool::LaravelCli) {
+            if !matches!(
+                t,
+                Tool::WpCli | Tool::Rustup | Tool::LaravelCli | Tool::Adminer
+            ) {
                 assert!(t.accepts_external(), "{t:?} should accept an external copy");
             }
         }

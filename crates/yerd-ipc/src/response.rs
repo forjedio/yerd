@@ -649,6 +649,12 @@ pub enum Response {
         /// The site's Laravel Go serving state.
         status: LaravelGoStatus,
     },
+    /// Reply to [`crate::Request::OpenAdminer`]. Additive.
+    AdminerUrl {
+        /// A single-use login URL, valid for 30 seconds, that lands the
+        /// browser in Adminer signed in to the requested service.
+        url: String,
+    },
 }
 
 /// A Laravel Rust site's serving state (see [`Response::LaravelRustStatus`]).
@@ -1060,6 +1066,7 @@ mod variant_name_pinning {
             Response::SiteProcessDefaults { .. } => {}
             Response::LaravelRustStatus { .. } => {}
             Response::LaravelGoStatus { .. } => {}
+            Response::AdminerUrl { .. } => {}
         }
     }
 
@@ -1369,6 +1376,7 @@ mod variant_name_pinning {
                 update_available: None,
                 components: Vec::new(),
                 external_version: None,
+                web_tool: None,
             }],
         });
         pin_response(Response::NodeVersions {
@@ -1577,6 +1585,9 @@ mod variant_name_pinning {
                 trust_proxies_hint: None,
                 go_problem: None,
             },
+        });
+        pin_response(Response::AdminerUrl {
+            url: "http://adminer.test/?yerd_login_token=t".into(),
         });
         for c in [
             ErrorCode::NotFound,

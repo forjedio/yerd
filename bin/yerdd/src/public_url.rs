@@ -49,6 +49,19 @@ pub async fn site_url(state: &DaemonState, host: &str, secure: bool) -> String {
 /// The URL to show a user for opening `host` now: [`site_url`], or the
 /// localhost switch URL while `.test` names don't resolve.
 pub async fn browser_url(state: &DaemonState, host: &str, secure: bool) -> String {
+    if !names_resolve(state).await {
+        return unbound_url(host, state.http.bound);
+    }
+    site_url(state, host, secure).await
+}
+
+/// Whether `.test` names resolve to Yerd right now: the resolver is known to be
+/// installed and the DNS responder is bound. A DNS responder that failed to
+/// bind answers `false` without probing the resolver.
+pub(crate) async fn names_resolve(state: &DaemonState) -> bool {
+    if state.dns_unbound.is_some() {
+        return false;
+    }
     let tld = state.router.read().await.config().tld().to_owned();
     let dns_addr = state.dns_addr;
     let resolver_installed = tokio::task::spawn_blocking(move || {
@@ -60,10 +73,7 @@ pub async fn browser_url(state: &DaemonState, host: &str, secure: bool) -> Strin
     .await
     .ok()
     .flatten();
-    if is_unbound(resolver_installed, state.dns_unbound.is_some()) {
-        return unbound_url(host, state.http.bound);
-    }
-    site_url(state, host, secure).await
+    !is_unbound(resolver_installed, state.dns_unbound.is_some())
 }
 
 /// The GUI's `isUnbound`: only a resolver known to be installed counts as on,

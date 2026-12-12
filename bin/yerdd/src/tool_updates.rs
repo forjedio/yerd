@@ -299,6 +299,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn managed_adminer_reports_a_newer_release() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        mark_installed(&state, Tool::Adminer, "v6.3.1");
+        let dl = online().with(
+            crate::tools::adminer::LATEST_API,
+            crate::tools::adminer::RELEASE_FIXTURE,
+        );
+        poll_and_refresh(&state, &dl).await;
+        assert_eq!(cached(&state, "adminer").await.as_deref(), Some("v6.3.2"));
+        assert_eq!(
+            by_id(&listed(&state).await, "adminer")
+                .update_available
+                .as_deref(),
+            Some("v6.3.2")
+        );
+
+        mark_installed(&state, Tool::Adminer, "v6.3.2");
+        assert_eq!(
+            by_id(&listed(&state).await, "adminer").update_available,
+            None
+        );
+    }
+
+    #[tokio::test]
     async fn no_managed_cloudflared_is_never_fetched() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
@@ -318,6 +343,7 @@ mod tests {
             external: false,
             external_path: None,
             external_version: None,
+            web_tool: None,
             update_available: None,
             components: vec![yerd_ipc::ToolComponent {
                 name: "rustc".to_owned(),

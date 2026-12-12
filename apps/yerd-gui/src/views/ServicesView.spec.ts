@@ -151,6 +151,8 @@ function stubIpc(opts: StubOpts = {}) {
         return Promise.resolve({ type: "service_overrides", overrides: {} });
       case "service_logs":
         return Promise.resolve({ type: "service_logs", lines: ["ready"] });
+      case "list_tools":
+        return Promise.resolve({ type: "tools", tools: [] });
       case "status":
         return Promise.resolve({ type: "status", report: useDaemon().report.value });
       case "list_buckets":

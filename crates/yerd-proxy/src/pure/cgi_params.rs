@@ -44,9 +44,14 @@
 use std::net::SocketAddr;
 use std::path::Path;
 
-/// A per-request `auto_prepend_file` override plus the custom param its
-/// script gates on. One enum (rather than parallel optional parameters) so a
-/// request can never carry two prepends, and "a gate param with no prepend
+/// FastCGI param carrying a web tool's one-click login payload. It does not
+/// start with `HTTP_`, so a client cannot inject it through a request header.
+pub const WEB_TOOL_LOGIN_PARAM: &str = "YERD_WEB_TOOL_LOGIN";
+
+/// A per-request override: an `auto_prepend_file` plus the custom param its
+/// script gates on, or a gate param read by a web tool's own entry script.
+/// One enum (rather than parallel optional parameters) so a request still
+/// carries at most one override, and "a prepend gate param with no prepend
 /// script" is unrepresentable.
 #[derive(Debug, Clone, Copy)]
 pub enum PrependParams<'a> {
@@ -69,6 +74,13 @@ pub enum PrependParams<'a> {
         /// The public origin (`https://<public host>`) to present as `home`
         /// and `siteurl`.
         url: &'a str,
+    },
+    /// A web tool's one-click login - present only for the one request that
+    /// consumed a valid login token. Emits [`WEB_TOOL_LOGIN_PARAM`] and no
+    /// `PHP_VALUE`: the tool's entry script reads it itself.
+    WebToolLogin {
+        /// The opaque login payload chosen when the token was minted.
+        payload: &'a str,
     },
 }
 
@@ -244,6 +256,10 @@ fn cgi_header_key(name: &http::HeaderName) -> Vec<u8> {
 
 fn push_prepend(out: &mut Vec<(Vec<u8>, Vec<u8>)>, prepend: PrependParams<'_>) {
     let (prepend_script, gate_name, gate_value): (&Path, &[u8], &str) = match prepend {
+        PrependParams::WebToolLogin { payload } => {
+            push(out, WEB_TOOL_LOGIN_PARAM.as_bytes(), payload.as_bytes());
+            return;
+        }
         PrependParams::AutoLogin {
             prepend_script,
             target_user,
@@ -567,6 +583,68 @@ mod tests {
             None,
         );
         assert_eq!(lookup(&pairs, b"YERD_LOGIN_USER"), Some(b"".as_slice()));
+    }
+
+    #[test]
+    fn web_tool_login_emits_only_its_param() {
+        let mut headers = make_headers("adminer.test");
+        headers.insert("yerd-web-tool-login", "forged".parse().unwrap());
+        let pairs = build_params(
+            "GET",
+            "/",
+            &headers,
+            Path::new("/data/web-tools/adminer"),
+            Some(Path::new("index.php")),
+            None,
+            false,
+            "127.0.0.1:1".parse().unwrap(),
+            "127.0.0.1:80".parse().unwrap(),
+            Some(PrependParams::WebToolLogin {
+                payload: r#"{"driver":"server"}"#,
+            }),
+            None,
+        );
+        assert_eq!(
+            lookup(&pairs, WEB_TOOL_LOGIN_PARAM.as_bytes()),
+            Some(br#"{"driver":"server"}"#.as_slice())
+        );
+        assert!(lookup(&pairs, b"PHP_VALUE").is_none());
+        assert!(lookup(&pairs, b"YERD_LOGIN_USER").is_none());
+        assert_eq!(
+            lookup(&pairs, b"HTTP_YERD_WEB_TOOL_LOGIN"),
+            Some(b"forged".as_slice())
+        );
+        assert_eq!(
+            pairs
+                .iter()
+                .filter(|(k, _)| k.as_slice() == WEB_TOOL_LOGIN_PARAM.as_bytes())
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn web_tool_login_is_not_settable_by_a_header() {
+        let mut headers = make_headers("adminer.test");
+        headers.insert("yerd-web-tool-login", "forged".parse().unwrap());
+        let pairs = build_params(
+            "GET",
+            "/",
+            &headers,
+            Path::new("/data/web-tools/adminer"),
+            Some(Path::new("index.php")),
+            None,
+            false,
+            "127.0.0.1:1".parse().unwrap(),
+            "127.0.0.1:80".parse().unwrap(),
+            None,
+            None,
+        );
+        assert!(lookup(&pairs, WEB_TOOL_LOGIN_PARAM.as_bytes()).is_none());
+        assert_eq!(
+            lookup(&pairs, b"HTTP_YERD_WEB_TOOL_LOGIN"),
+            Some(b"forged".as_slice())
+        );
     }
 
     #[test]

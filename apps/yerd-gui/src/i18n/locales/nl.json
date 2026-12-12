@@ -2715,7 +2715,8 @@
       "zrok": "zrok (zrok2) - open-source publieke tunnels naar je lokale sites",
       "rustup": "Installer voor de Rust-toolchain - levert cargo en rustc in ~/.cargo",
       "go": "De Go-toolchain (go, gofmt). Laravel for Go heeft Go 1.27 of nieuwer nodig.",
-      "laravelCli": "De officiële Laravel CLI, gebruikt door Nieuwe site voor Laravel Rust en Go. Niet op je PATH: laravel blijft de Laravel Installer."
+      "laravelCli": "De officiële Laravel CLI, gebruikt door Nieuwe site voor Laravel Rust en Go. Niet op je PATH: laravel blijft de Laravel Installer.",
+      "adminer": "Webgebaseerde databasebeheerder voor je MySQL-, MariaDB- en PostgreSQL-services. Draait op je standaard PHP-versie."
     },
     "versionUnknown": "(versie onbekend)",
     "needsMin": ", vereist {min} of nieuwer",
@@ -2724,6 +2725,7 @@
     "onPath": "{list} staat op je PATH | {list} staan op je PATH",
     "rustupNote": "Open een nieuwe terminal om rustup, cargo en rustc te gebruiken",
     "offPath": "Gebruikt door Nieuwe site; niet op je PATH",
+    "webToolNote": "Open het via het menu van een database in Services, of ga naar {domain}",
     "showLog": "Log tonen",
     "starting": "Starten…",
     "keepsGoing": "Gaat door als je dit sluit",
@@ -2775,6 +2777,13 @@
       "tool": "tool",
       "leavesPath": "{commands} verdwijnt van je PATH. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren. | {commands} verdwijnen van je PATH. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren.",
       "removesFromData": "Verwijdert de {name} uit de datamap van Yerd. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren."
+    },
+    "webTool": {
+      "domain": "Domein",
+      "change": "Wijzigen",
+      "domainLabel": "Domein van {name}",
+      "inUse": "{domain} wordt gebruikt door {owner}, dus dat wordt in plaats daarvan geopend. Kies een ander domein.",
+      "saveFailed": "Kan het domein niet wijzigen"
     }
   },
   "node": {
@@ -2972,6 +2981,8 @@
       "backup": "Back-up naar bestand…",
       "restoreFrom": "Herstellen uit bestand…",
       "useInConnect": "Gebruiken in Verbinden",
+      "openInAdminer": "Openen in Adminer",
+      "adminerFailed": "Kan Adminer niet openen",
       "delete": "Database verwijderen",
       "jobFailed": "De taak is mislukt.",
       "cancelFailed": "Kon de taak niet annuleren",

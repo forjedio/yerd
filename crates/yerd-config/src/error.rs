@@ -273,6 +273,8 @@ pub enum ValidateErrorReason {
     LaravelGoDuplicatePort,
     /// `db_snapshot_keep` is `0`, which would prune every unnamed snapshot.
     DbSnapshotKeepZero,
+    /// A `[web_tools.*] domain` is a wildcard; a web tool answers one host.
+    WebToolWildcardDomain,
 }
 
 impl fmt::Display for ValidateErrorReason {
@@ -371,6 +373,7 @@ impl fmt::Display for ValidateErrorReason {
                 "a laravel_go port is shared with another Laravel Go or Laravel Rust site"
             }
             Self::DbSnapshotKeepZero => "db_snapshot_keep must be 1 or higher",
+            Self::WebToolWildcardDomain => "a web tool domain cannot be a wildcard",
         };
         f.write_str(msg)
     }
@@ -467,6 +470,7 @@ mod tests {
             ValidateErrorReason::LaravelGoPortZero,
             ValidateErrorReason::LaravelGoDuplicatePort,
             ValidateErrorReason::DbSnapshotKeepZero,
+            ValidateErrorReason::WebToolWildcardDomain,
         ] {
             assert!(!r.to_string().is_empty());
             let _ = format!("{r:?}");

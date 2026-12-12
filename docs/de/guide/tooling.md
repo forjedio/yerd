@@ -3,7 +3,8 @@
 Yerd kann die **Entwicklerwerkzeuge** installieren, zu denen ein typisches
 PHP-, Laravel- oder WordPress-Projekt greift – [Composer](https://getcomposer.org), [Bun](https://bun.sh), [pnpm](https://pnpm.io), den **Laravel-Installer**,
 **WP-CLI**, **cloudflared** (den Cloudflare-Tunnel-Connector fürs
-[Teilen](./sharing)), die Tunnel-Agenten **ngrok** und **zrok** sowie **Go** – genauso, wie es [PHP-Versionen](./php-versions) installiert:
+[Teilen](./sharing)), die Tunnel-Agenten **ngrok** und **zrok**, **Go** sowie die
+Datenbankverwaltung **Adminer** – genauso, wie es [PHP-Versionen](./php-versions) installiert:
 eigenständige Binärdateien, bei Bedarf geladen (Laravel-Installer und WP-CLI
 werden über Composer gebaut) und in deinen `PATH` gelegt. Kein
 System-Paketmanager, keine globale Installation, nichts, was du von Hand
@@ -27,6 +28,7 @@ Standard und Präferenzen pro Site: siehe [Node.js](./node).
 | rustup | `rustup` | `rustup`, `cargo`, `rustc` | static.rust-lang.org (offizielles `rustup-init`, installiert nach `~/.cargo`) |
 | Go | `go` | `go`, `gofmt` | go.dev (offizielles Release-Tarball) |
 | Laravel CLI | `laravel-cli` | keine (nicht in deinem `PATH`) | github.com/laravel/cli-releases |
+| Adminer | `adminer` | keine: eine Webseite unter `adminer.test` (siehe [Adminer](#adminer)) | github.com/vrana/adminer |
 
 rustup liefert das `cargo`, mit dem [Laravel Rust](./laravel-rust)-Sites gebaut werden.
 Go brauchen [Laravel Go](./laravel-go)-Sites, ab Version 1.27. Yerds Go steht im `PATH` des `laravel-go`-Prozesses an erster Stelle, vor jedem anderen Go, das du hast.
@@ -47,8 +49,9 @@ Gruppen:
 <ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="Die Werkzeuge-Seite: Composer (mit einem Update auf 2.9.1), der Laravel-Installer, WP-CLI, cloudflared, ngrok und zrok installiert, dazu Bun (extern gefunden in /opt/homebrew/bin) und pnpm verfügbar" />
 
 - **Installiert** listet jedes installierte Werkzeug (**Composer**, **Bun**, **pnpm**, den
-  **Laravel-Installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**) mit seiner Version und den Befehlen, die es
-  bereitstellt. Weiß Yerd von einer neueren Version, zeigt ein bernsteinfarbener
+  **Laravel-Installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**, **Adminer**) mit seiner Version und den Befehlen, die es
+  bereitstellt. Die Zeile von Adminer zeigt stattdessen seine Domain, mit
+  **Ändern** zum Verlegen (siehe [Adminer](#adminer)). Weiß Yerd von einer neueren Version, zeigt ein bernsteinfarbener
   **↑**-Chip sie neben der Version an, und **Aktualisieren** installiert sie;
   sonst ist **Aktualisieren** deaktiviert. Yerd prüft alle 12 Stunden auf
   Werkzeug-Updates, und `yerd install tool <id>` holt immer das neueste
@@ -95,6 +98,7 @@ yerd install tool laravel       # build the Laravel installer (needs Composer)
 yerd install tool wp-cli        # build WP-CLI (needs Composer)
 yerd install tool go            # go + gofmt
 yerd install tool laravel-cli   # the official Laravel CLI, for New site
+yerd install tool adminer       # the Adminer database manager, on adminer.test
 yerd uninstall tool bun         # remove a tool and its PATH commands
 ```
 
@@ -150,6 +154,39 @@ Laravel Go braucht 0.5.0 oder neuer: **Aktualisieren** in ihrer Zeile,
 **Laravel CLI aktualisieren** in Neue Site oder `yerd install tool laravel-cli`
 holt das neueste Release. Beim Deinstallieren wird sie aus Yerds Datenordner
 entfernt; das nächste Anlegen lädt sie erneut herunter.
+
+## Adminer {#adminer}
+
+[Adminer](https://www.adminer.org) ist eine webbasierte Datenbankverwaltung.
+Installiere es mit **Installieren** auf seiner Karte in den Werkzeugen oder mit
+`yerd install tool adminer`: Yerd lädt die Version aus einer einzigen Datei von
+GitHub und prüft sie gegen den `sha256`-Digest des Releases. Danach liefert Yerd
+es selbst unter **`adminer.test`** aus, mit deiner
+[Standard-PHP-Version](./php-versions) (die installiert sein muss), ohne Site,
+Ordner oder `PATH`-Befehl, um die du dich kümmern musst.
+
+- **Eine Datenbank öffnen.** Unter [Dienste](./services#in-the-desktop-app) hat
+  das Zeilenmenü einer Datenbank **In Adminer öffnen**, oder führe
+  `yerd adminer open mysql app` aus (oder `postgres`, `mariadb`; lass die
+  Datenbank für die Serverübersicht weg). Yerd öffnet deinen Browser bereits
+  angemeldet, als passwortloser Superuser des Dienstes. Der Link ist einmalig
+  und 30 Sekunden gültig.
+- **Nur von diesem Rechner.** `adminer.test` beantwortet nur Loopback-Anfragen:
+  Ein Gerät über den [LAN-Zugriff](../reference/cli/lan) oder eine
+  [geteilte](./sharing) URL bekommt ein `403`. Rufst du `adminer.test` direkt
+  auf, siehst du das normale Anmeldeformular von Adminer, das leere Passwörter
+  wie gewohnt ablehnt; nutze für die passwortlosen Yerd-Dienste also **In
+  Adminer öffnen**.
+- **Deine Sites und Proxys haben Vorrang.** Nutzt eine Site oder ein Proxy
+  `adminer.test` (oder eine Wildcard, die es abdeckt), öffnet sich diese, und
+  die Zeile von Adminer in den Werkzeugen warnt dich. Verlege Adminer mit
+  **Ändern** in seiner Zeile oder mit `yerd adminer domain db.test`;
+  `yerd adminer domain` zeigt die aktuelle Domain. Setzt du wieder
+  `adminer.test`, gilt erneut die Standard-Domain.
+- **Updates.** Yerd prüft wie bei jedem anderen Werkzeug auf neue
+  Adminer-Versionen; aktualisiere mit **Aktualisieren** oder
+  `yerd install tool adminer`. Die Deinstallation entfernt Adminer und beendet
+  die Auslieferung seiner Domain.
 
 ## Externe Werkzeuge {#external-tools}
 
@@ -314,6 +351,8 @@ Erweiterungen steht unter [PHP-Versionen](./php-versions).
 | `{data}/tools/zrok/zrok2` | Die zrok-Binärdatei. |
 | `{data}/tools/go/go/bin/{go,gofmt}` | Die Go-Toolchain. |
 | `{data}/tools/laravel-cli/laravel` | Die Laravel CLI (kein `PATH`-Shim). |
+| `{data}/tools/adminer/adminer.php` | Die Adminer-Version. |
+| `{data}/web-tools/adminer/` | Das kleine Einstiegsskript und das Plugin, über die Yerd Adminer ausliefert, bei jedem Start neu geschrieben. |
 | `{data}/bin/{composer,bun,bunx,pnpm,pnpx,laravel,wp,cloudflared,ngrok,zrok2,go,gofmt}` | Die `PATH`-Shims (die von Node stehen auf der Seite [Node.js](./node#where-things-live)). `cloudflared` verlinkt direkt auf die verwaltete Binärdatei. |
 | `{data}/bin/{mysql,mysqldump,mariadb,mariadb-dump,psql,pg_dump,pg_dumpall,pg_restore,createdb,valkey-cli}` | Client-Befehle der Dienste, vorhanden, solange die Engine installiert ist. Siehe [Dienste und Datenbanken](./services#client-commands-on-your-path). |
 

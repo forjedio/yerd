@@ -136,8 +136,8 @@ pub enum Command {
     /// List local managed services and their status.
     Services,
     /// List installable dev tools (Composer, Node, Bun, pnpm, Laravel, WP-CLI,
-    /// cloudflared, ngrok, zrok, rustup, Go, Laravel CLI) and their install
-    /// status.
+    /// cloudflared, ngrok, zrok, rustup, Go, Laravel CLI, Adminer) and their
+    /// install status.
     Tools,
     /// Manage installed Node versions and defaults.
     Node {
@@ -156,6 +156,13 @@ pub enum Command {
         /// What to do.
         #[command(subcommand)]
         action: DbAction,
+    },
+    /// Open a running SQL service in Adminer, already signed in, or show or
+    /// change the domain Adminer answers on.
+    Adminer {
+        /// What to do.
+        #[command(subcommand)]
+        action: AdminerAction,
     },
     /// Manage buckets in the running S3 storage service (versitygw).
     S3 {
@@ -1336,6 +1343,25 @@ impl TunnelProviderArg {
     }
 }
 
+/// Action of `yerd adminer`.
+#[derive(clap::Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum AdminerAction {
+    /// Open Adminer in your browser, signed in to a running SQL service.
+    /// Prints the single-use login URL, valid for 30 seconds.
+    Open {
+        /// Service id: `mysql`, `mariadb`, or `postgres`.
+        service: String,
+        /// The database to open. Defaults to the server overview.
+        database: Option<String>,
+    },
+    /// Show the domain Adminer answers on, or move it to another one (for
+    /// example `db.test`). Setting `adminer.test` restores the default.
+    Domain {
+        /// The new domain. Omit it to show the current one.
+        domain: Option<String>,
+    },
+}
+
 /// Action of `yerd db`.
 #[derive(clap::Subcommand, Debug, Clone)]
 pub enum DbAction {
@@ -1681,10 +1707,10 @@ pub enum UninstallTarget {
         version: String,
     },
     /// Uninstall a dev tool (`composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-    /// `cloudflared`, `ngrok`, `zrok`, `go`).
+    /// `cloudflared`, `ngrok`, `zrok`, `go`, `adminer`).
     Tool {
         /// Tool id: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-        /// `cloudflared`, `ngrok`, `zrok`, or `go`.
+        /// `cloudflared`, `ngrok`, `zrok`, `go`, or `adminer`.
         id: String,
     },
 }
@@ -1703,8 +1729,8 @@ pub enum InstallTarget {
         legacy: bool,
     },
     /// Install a dev tool (`composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-    /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, `laravel-cli`) at its
-    /// latest release.
+    /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, `laravel-cli`, `adminer`)
+    /// at its latest release.
     ///
     /// Run it again to update a tool. For a rustup already on your machine it
     /// updates the stable Rust toolchain (`rustup update stable`).
@@ -1713,7 +1739,8 @@ pub enum InstallTarget {
     /// the Laravel Installer.
     Tool {
         /// Tool id: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-        /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, or `laravel-cli`.
+        /// `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, `laravel-cli`, or
+        /// `adminer`.
         id: String,
         /// Optional Node release selector, e.g. 24, v24.1.0, lts/* or lts/iron.
         version: Option<String>,

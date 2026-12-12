@@ -128,6 +128,7 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         Command::Processes { action } => crate::processes_cmd::processes_request(action)?,
         Command::Tunnel { action } => tunnel_request(action)?,
         Command::Db { action } => db_request(action),
+        Command::Adminer { action } => adminer_request(action),
         Command::S3 { action } => s3_request(action),
         Command::Mail { action } => mail_request(action),
         // `lan status` is normally intercepted in `run()` for a LAN-focused
@@ -374,6 +375,26 @@ fn mail_request(action: &MailAction) -> Request {
         MailAction::List => Request::ListMails,
         MailAction::Show { id } => Request::GetMail { id: id.clone() },
         MailAction::Clear => Request::ClearMails,
+    }
+}
+
+/// Map a `yerd adminer <action>` to its wire request. `domain` with no value
+/// reads the current domain from `ListTools`.
+#[must_use]
+pub fn adminer_request(action: &crate::cli::AdminerAction) -> Request {
+    use crate::cli::AdminerAction;
+    match action {
+        AdminerAction::Open { service, database } => Request::OpenAdminer {
+            service: service.clone(),
+            database: database.clone(),
+        },
+        AdminerAction::Domain {
+            domain: Some(domain),
+        } => Request::SetWebToolDomain {
+            tool: "adminer".to_owned(),
+            domain: domain.clone(),
+        },
+        AdminerAction::Domain { domain: None } => Request::ListTools,
     }
 }
 
@@ -2130,6 +2151,7 @@ pub fn render(resp: &Response, json: bool) -> Rendered {
         }
         Response::LaravelRustStatus { status } => Rendered::ok(format_laravel_rust_status(status)),
         Response::LaravelGoStatus { status } => Rendered::ok(format_laravel_go_status(status)),
+        Response::AdminerUrl { url } => Rendered::ok(url.clone()),
         _ => Rendered::err(crate::t!("cli-map-unexpected-response")),
     }
 }
@@ -5143,6 +5165,7 @@ mod tests {
                         update_available: None,
                         components: Vec::new(),
                         external_version: None,
+                        web_tool: None,
                     },
                     ToolStatus {
                         id: "bun".into(),
@@ -5155,6 +5178,7 @@ mod tests {
                         update_available: None,
                         components: Vec::new(),
                         external_version: None,
+                        web_tool: None,
                     },
                     ToolStatus {
                         id: "rustup".into(),
@@ -5176,6 +5200,7 @@ mod tests {
                             },
                         ],
                         external_version: None,
+                        web_tool: None,
                     },
                     ToolStatus {
                         id: "go".into(),
@@ -5188,6 +5213,7 @@ mod tests {
                         update_available: None,
                         components: Vec::new(),
                         external_version: Some("1.27.4".into()),
+                        web_tool: None,
                     },
                     ToolStatus {
                         id: "go".into(),
@@ -5200,6 +5226,7 @@ mod tests {
                         update_available: None,
                         components: Vec::new(),
                         external_version: Some("1.26.1".into()),
+                        web_tool: None,
                     },
                     ToolStatus {
                         id: "go".into(),
@@ -5212,6 +5239,7 @@ mod tests {
                         update_available: None,
                         components: Vec::new(),
                         external_version: None,
+                        web_tool: None,
                     },
                     ToolStatus {
                         id: "laravel-cli".into(),
@@ -5224,6 +5252,7 @@ mod tests {
                         update_available: None,
                         components: Vec::new(),
                         external_version: None,
+                        web_tool: None,
                     },
                 ],
             },

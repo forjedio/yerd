@@ -603,6 +603,7 @@ mod tests {
             update_available: None,
             components: Vec::new(),
             external_version: None,
+            web_tool: None,
         }
     }
 

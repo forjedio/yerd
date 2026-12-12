@@ -30,6 +30,7 @@ use yerd_ipc::{
     ReleaseNoteItem, ReleaseNotesEntry, Request, Response, ServiceAvailability, ServiceRunState,
     ServiceStatus, Severity, SiteCounts, SiteHostname, StagedArtifact, StatusReport, ToolComponent,
     ToolStatus, TunnelInfo, TunnelKind, TunnelProviderStatus, TunnelRunState, UpdateSource,
+    WebToolStatus,
 };
 
 // ---------- Request ----------
@@ -3492,6 +3493,7 @@ fn response_tools_byte_shape() {
             update_available: None,
             components: Vec::new(),
             external_version: None,
+            web_tool: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3514,6 +3516,7 @@ fn response_tools_external_byte_shape() {
             update_available: None,
             components: Vec::new(),
             external_version: None,
+            web_tool: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3536,6 +3539,7 @@ fn response_tools_update_available_byte_shape() {
             update_available: Some("2.8.12".into()),
             components: Vec::new(),
             external_version: None,
+            web_tool: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3567,6 +3571,7 @@ fn response_tools_components_byte_shape() {
                 },
             ],
             external_version: None,
+            web_tool: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3595,6 +3600,7 @@ fn response_tools_external_version_byte_shape() {
             update_available: None,
             components: Vec::new(),
             external_version: Some("1.27.4".into()),
+            web_tool: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3607,6 +3613,102 @@ fn response_tools_external_version_byte_shape() {
         panic!("expected tools");
     };
     assert_eq!(tools[0].external_version, None);
+}
+
+#[test]
+fn response_tools_web_tool_byte_shape() {
+    let tool = |conflict: Option<&str>| ToolStatus {
+        id: "adminer".into(),
+        display_name: "Adminer".into(),
+        installed: true,
+        version: Some("v6.3.2".into()),
+        binaries: Vec::new(),
+        external: false,
+        external_path: None,
+        update_available: None,
+        components: Vec::new(),
+        external_version: None,
+        web_tool: Some(WebToolStatus {
+            domain: "adminer.test".into(),
+            conflict: conflict.map(str::to_owned),
+        }),
+    };
+    let cases = [
+        (
+            None,
+            r#"{"type":"tools","tools":[{"id":"adminer","display_name":"Adminer","installed":true,"version":"v6.3.2","binaries":[],"web_tool":{"domain":"adminer.test","conflict":null}}]}"#,
+        ),
+        (
+            Some("adminer"),
+            r#"{"type":"tools","tools":[{"id":"adminer","display_name":"Adminer","installed":true,"version":"v6.3.2","binaries":[],"web_tool":{"domain":"adminer.test","conflict":"adminer"}}]}"#,
+        ),
+    ];
+    for (conflict, expected) in cases {
+        let r = Response::Tools {
+            tools: vec![tool(conflict)],
+        };
+        let s = serde_json::to_string(&r).unwrap();
+        assert_eq!(s, expected);
+        assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+    }
+
+    let legacy = r#"{"type":"tools","tools":[{"id":"composer","display_name":"Composer","installed":true,"version":"2.8.12","binaries":["composer"]}]}"#;
+    let Response::Tools { tools } = serde_json::from_str::<Response>(legacy).unwrap() else {
+        panic!("expected tools");
+    };
+    assert_eq!(tools[0].web_tool, None);
+}
+
+#[test]
+fn request_open_adminer_byte_shape() {
+    let cases = [
+        (
+            Request::OpenAdminer {
+                service: "mysql".into(),
+                database: Some("app".into()),
+            },
+            r#"{"type":"open_adminer","service":"mysql","database":"app"}"#,
+        ),
+        (
+            Request::OpenAdminer {
+                service: "postgres".into(),
+                database: None,
+            },
+            r#"{"type":"open_adminer","service":"postgres"}"#,
+        ),
+    ];
+    for (r, expected) in cases {
+        let s = serde_json::to_string(&r).unwrap();
+        assert_eq!(s, expected);
+        assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+    }
+}
+
+#[test]
+fn request_set_web_tool_domain_byte_shape() {
+    let r = Request::SetWebToolDomain {
+        tool: "adminer".into(),
+        domain: "db.test".into(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"set_web_tool_domain","tool":"adminer","domain":"db.test"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_adminer_url_byte_shape() {
+    let r = Response::AdminerUrl {
+        url: "http://adminer.test/?yerd_login_token=abc".into(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"adminer_url","url":"http://adminer.test/?yerd_login_token=abc"}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
 }
 
 // ---------- CreateSite / job model ----------

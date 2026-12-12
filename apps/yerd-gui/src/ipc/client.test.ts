@@ -88,6 +88,8 @@ import {
   setSiteFavourite,
   setSymlinkProtection,
   setMcpEnabled,
+  openAdminer,
+  setWebToolDomain,
   setXdebug,
   getNetworkSettings,
   setNetworkSettings,
@@ -207,6 +209,21 @@ describe("client → command mapping", () => {
     invokeMock.mockResolvedValue({ type: "ok" });
     await setMcpEnabled(true);
     expect(invokeMock).toHaveBeenCalledWith("set_mcp_enabled", { enabled: true });
+  });
+
+  it("openAdminer sends the service and database and returns the URL", async () => {
+    invokeMock.mockResolvedValue({ type: "adminer_url", url: "http://adminer.test/?yerd_login_token=t" });
+    await expect(openAdminer("mysql", "app")).resolves.toBe("http://adminer.test/?yerd_login_token=t");
+    expect(invokeMock).toHaveBeenCalledWith("open_adminer", { service: "mysql", database: "app" });
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await expect(openAdminer("postgres", null)).rejects.toBeInstanceOf(IpcError);
+    expect(invokeMock).toHaveBeenLastCalledWith("open_adminer", { service: "postgres", database: null });
+  });
+
+  it("setWebToolDomain sends the tool and domain", async () => {
+    invokeMock.mockResolvedValue({ type: "ok" });
+    await setWebToolDomain("adminer", "db.test");
+    expect(invokeMock).toHaveBeenCalledWith("set_web_tool_domain", { tool: "adminer", domain: "db.test" });
   });
 
   it("network settings calls send camelCase args and unwrap the reply", async () => {
