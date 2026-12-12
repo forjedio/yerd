@@ -649,6 +649,12 @@ pub enum Response {
         /// The site's Laravel Go serving state.
         status: LaravelGoStatus,
     },
+    /// Reply to [`crate::Request::OpenAdminer`]. Additive.
+    AdminerUrl {
+        /// A single-use login URL, valid for 30 seconds, that lands the
+        /// browser in Adminer signed in to the requested service.
+        url: String,
+    },
     /// Reply to [`crate::Request::SetSiteLan`] when opening a site.
     LanSite {
         /// The site's LAN serving state.
@@ -1080,6 +1086,7 @@ mod variant_name_pinning {
             Response::SiteProcessDefaults { .. } => {}
             Response::LaravelRustStatus { .. } => {}
             Response::LaravelGoStatus { .. } => {}
+            Response::AdminerUrl { .. } => {}
             Response::LanSite { .. } => {}
             Response::LanSites { .. } => {}
         }
@@ -1391,6 +1398,7 @@ mod variant_name_pinning {
                 update_available: None,
                 components: Vec::new(),
                 external_version: None,
+                web_tool: None,
             }],
         });
         pin_response(Response::NodeVersions {
@@ -1599,6 +1607,9 @@ mod variant_name_pinning {
                 trust_proxies_hint: None,
                 go_problem: None,
             },
+        });
+        pin_response(Response::AdminerUrl {
+            url: "http://adminer.test/?yerd_login_token=t".into(),
         });
         pin_response(Response::LanSite {
             site: crate::LanSite {

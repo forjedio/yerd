@@ -2728,7 +2728,8 @@
       "zrok": "zrok（zrok2），为本地站点提供开源的公共隧道",
       "rustup": "Rust 工具链安装器，在 ~/.cargo 中提供 cargo 和 rustc",
       "go": "Go 工具链（go、gofmt）。Laravel for Go 需要 Go 1.27 或更新版本。",
-      "laravelCli": "Laravel 官方 CLI，供“新建站点”创建 Laravel Rust 和 Go 项目。此工具不加入 PATH。laravel 命令仍指向 Laravel Installer。"
+      "laravelCli": "Laravel 官方 CLI，供“新建站点”创建 Laravel Rust 和 Go 项目。此工具不加入 PATH。laravel 命令仍指向 Laravel Installer。",
+      "adminer": "基于 Web 的数据库管理工具，用于管理 MySQL、MariaDB 和 PostgreSQL 服务。使用默认 PHP 版本运行。"
     },
     "versionUnknown": "（版本未知）",
     "needsMin": "，需要 {min} 或更新版本",
@@ -2737,6 +2738,8 @@
     "onPath": "{list} 已加入 PATH | {list} 已加入 PATH",
     "rustupNote": "打开新的终端以使用 rustup、cargo 和 rustc",
     "offPath": "用于新建站点，当前未加入 PATH",
+    "webToolNote": "可在“服务”中从数据库菜单打开，或访问 {domain}",
+    "webToolConflictNote": "{domain} 已被 {owner} 使用，因此 {name} 不在该域名上提供服务。请在“开发工具”的 {name} 项中更改其域名。",
     "showLog": "查看日志",
     "starting": "正在启动…",
     "keepsGoing": "关闭窗口后仍会继续",
@@ -2788,6 +2791,13 @@
       "tool": "工具",
       "leavesPath": "{commands} 将从 PATH 中移除。项目文件会保留，可随时重新安装。 | {commands} 将从 PATH 中移除。项目文件会保留，可随时重新安装。",
       "removesFromData": "将从 Yerd 的数据目录中移除 {name}。项目文件会保留，可随时重新安装。"
+    },
+    "webTool": {
+      "domain": "域名",
+      "change": "更改",
+      "domainLabel": "{name} 域名",
+      "inUse": "{domain} 已被 {owner} 使用，访问时会打开后者。请选择其他域名。",
+      "saveFailed": "更改域名失败"
     }
   },
   "node": {
@@ -3025,6 +3035,8 @@
       "backup": "备份到文件…",
       "restoreFrom": "从文件恢复…",
       "useInConnect": "选入连接配置",
+      "openInAdminer": "在 Adminer 中打开",
+      "adminerFailed": "打开 Adminer 失败",
       "delete": "删除数据库",
       "jobFailed": "任务失败。",
       "cancelFailed": "取消任务失败",

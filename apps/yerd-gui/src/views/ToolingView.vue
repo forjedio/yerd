@@ -6,6 +6,7 @@ import { CheckCircle2, Folder, RefreshCw, Trash2, Wrench } from "lucide-vue-next
 import PageHeader from "@/components/PageHeader.vue";
 import AvailableToolCard from "@/components/tooling/AvailableToolCard.vue";
 import ToolInstallLogDialog from "@/components/tooling/ToolInstallLogDialog.vue";
+import WebToolDomain from "@/components/tooling/WebToolDomain.vue";
 import Button from "@/components/ui/Button.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -306,6 +307,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                 <div v-if="t.binaries.length" class="mt-1.5 flex flex-wrap gap-1.5">
                   <code v-for="b in t.binaries" :key="b" :class="CMD">{{ b }}</code>
                 </div>
+                <WebToolDomain v-if="t.web_tool" :tool="t" :locked="locked" @changed="reload({ force: true })" />
               </div>
               <div class="flex shrink-0 items-center gap-2">
                 <Button

@@ -126,7 +126,7 @@ El submenú **Editor** usa por defecto el Editor preferido definido en [Ajustes]
 
 ### Herramientas {#tooling}
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas: Composer instalado (con actualización disponible), el instalador de Laravel, WP-CLI, cloudflared, ngrok y zrok, con Bun (externo) y pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas: Composer instalado (con actualización disponible), el instalador de Laravel, WP-CLI, cloudflared, ngrok, zrok y Adminer, con Bun (externo) y pnpm disponibles" />
 
 Instala herramientas de desarrollo autocontenidas (Composer, Bun, pnpm, el instalador de Laravel, WP-CLI, cloudflared (usado por [Compartir](#share)) y los agentes de túnel de ngrok y zrok) en tu PATH junto a PHP, cada una gestionada por Yerd (instalar / actualizar / desinstalar) para que no choquen con las instalaciones del sistema. Node.js no aparece aquí: tiene su propia página [Node](#node). Consulta [Herramientas](./tooling).
 

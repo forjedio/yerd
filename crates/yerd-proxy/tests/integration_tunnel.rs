@@ -26,7 +26,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
 
-use yerd_core::{PhpVersion, ResponseHeader, RouterConfig, Site, SiteRouter, Tld};
+use yerd_core::{
+    PhpVersion, ResponseHeader, RouterConfig, Site, SiteRouter, Tld, WebTool, WebToolBackend,
+    WebToolKind,
+};
 use yerd_proxy::{
     Backend, BackendResolver, ProxyClientTls, ProxyError, ProxyServer, SharedTunnelRoutes,
     TunnelBinding, TunnelRoute,
@@ -171,6 +174,7 @@ struct Setup {
     prepend: Option<PathBuf>,
     headers: Vec<ResponseHeader>,
     app_port: Option<u16>,
+    web_tools: Vec<WebTool>,
 }
 
 impl Setup {
@@ -189,6 +193,7 @@ impl Setup {
             prepend: Some(PathBuf::from(PREPEND)),
             headers: Vec::new(),
             app_port: None,
+            web_tools: Vec::new(),
         }
     }
 
@@ -202,6 +207,7 @@ impl Setup {
         let site_name = self.site.name().to_owned();
         router.insert(self.site).unwrap();
         router.set_response_headers(&site_name, self.headers);
+        router.set_web_tools(self.web_tools);
         let router = Arc::new(tokio::sync::RwLock::new(router));
         let route_map: SharedTunnelRoutes = Arc::new(tokio::sync::RwLock::new(self.routes));
         let resolver = Arc::new(TestResolver {
@@ -349,6 +355,34 @@ async fn mapped_host_whose_site_is_missing_is_404() {
     let reply = get(h.addr, "gone.example.com", "/", None).await;
 
     assert_eq!(reply.status, 404);
+    h.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_share_route_naming_a_web_tool_is_404() {
+    let mut setup = Setup::new(site("app", PathBuf::from("/srv/www/app")));
+    setup.web_tools = vec![WebTool::new(
+        WebToolKind::Adminer,
+        WebToolKind::Adminer.default_domain(),
+        WebToolBackend::Php {
+            entry: PathBuf::from("/data/web-tools/adminer/index.php"),
+            php: PhpVersion::new(8, 4),
+        },
+    )];
+    setup.routes.insert(
+        "adminer.example.com".to_owned(),
+        TunnelRoute {
+            site: "adminer".to_owned(),
+            password: None,
+        },
+    );
+    let h = setup.start().await;
+
+    for host in ["adminer.example.com", "adminer.test"] {
+        let reply = get(h.addr, host, "/", None).await;
+        assert_eq!(reply.status, 404, "{host}");
+    }
+    assert!(h.captured.lock().await.is_empty());
     h.stop().await;
 }
 

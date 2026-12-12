@@ -126,7 +126,7 @@ Het submenu **Editor** staat standaard op de voorkeurseditor uit [Instellingen](
 
 ### Tools {#tooling}
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De Tools-pagina: geïnstalleerde Composer (update beschikbaar), Laravel-installer, WP-CLI, cloudflared, ngrok en zrok, met Bun (extern) en pnpm beschikbaar" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De Tools-pagina: geïnstalleerde Composer (update beschikbaar), Laravel-installer, WP-CLI, cloudflared, ngrok, zrok en Adminer, met Bun (extern) en pnpm beschikbaar" />
 
 Installeert op zichzelf staande ontwikkeltools - Composer, Bun, pnpm, de Laravel-installer, WP-CLI, cloudflared (gebruikt door [Delen](#share)) en de tunnelagents ngrok en zrok - in je PATH naast PHP, elk beheerd door Yerd (installeren / bijwerken / verwijderen), zodat ze niet botsen met installaties op systeemniveau. Node.js staat hier niet: dat heeft een eigen [Node](#node)-pagina. Zie [Tools](./tooling).
 

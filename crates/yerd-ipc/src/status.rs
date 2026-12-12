@@ -673,6 +673,22 @@ pub struct ToolStatus {
     /// `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_version: Option<String>,
+    /// The web tool this tool is served as (only `adminer` today): the domain
+    /// it answers and whether a site or proxy shadows it. Skipped on the wire
+    /// when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_tool: Option<WebToolStatus>,
+}
+
+/// A web tool's domain and any claim that shadows it, for
+/// [`ToolStatus::web_tool`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebToolStatus {
+    /// The full domain the tool answers (`adminer.test`).
+    pub domain: String,
+    /// The site or proxy that claims this domain, which wins over the tool.
+    /// `None` when the tool is reachable on it.
+    pub conflict: Option<String>,
 }
 
 /// One bundled command of a tool and its version, for [`ToolStatus::components`].

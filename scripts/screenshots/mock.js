@@ -431,6 +431,7 @@
     { id: "cloudflared", display_name: "cloudflared", installed: true, version: "2026.10.0", binaries: ["cloudflared"] },
     { id: "ngrok", display_name: "ngrok", installed: true, version: "3.39.13", binaries: ["ngrok"] },
     { id: "zrok", display_name: "zrok", installed: true, version: "2.0.11", binaries: ["zrok2"] },
+    { id: "adminer", display_name: "Adminer", installed: true, version: "6.3.2", binaries: [], web_tool: { domain: "adminer.test", conflict: null } },
     { id: "bun", display_name: "Bun", installed: false, external: true, external_path: "/opt/homebrew/bin/bun", version: "1.3.2", binaries: ["bun", "bunx"] },
     { id: "pnpm", display_name: "pnpm", installed: false, version: null, binaries: ["pnpm", "pnpx"] },
   ];

@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `41` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `42` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -64,17 +64,18 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 | `insights`  | table                | Sites with Insights recording on, and the issue-detection thresholds. | empty / see below |
 | `laravel_rust` | table             | Loopback ports of Laravel Rust sites.                             | empty          |
 | `laravel_go` | table               | Loopback ports of Laravel Go sites.                               | empty          |
+| `web_tools` | table                | Domains of the web tools Yerd serves itself (Adminer).            | empty          |
 | `lan_ports` | table                | The own LAN port of each site opened with [`yerd lan open`](cli/lan). | empty     |
 
 ::: warning Unknown keys are rejected
-The parser uses `deny_unknown_fields` at every level. A typo'd or stray key (top-level, or inside `[ports]`, `[php]`, `[parked]`, a `[parked.claims."<docroot>"]` entry, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, a `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` entry, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[lan_ports]`, a `[[proxies]]` entry, a `[services.<id>]` table, a `[[linked]]` entry, an `[[overrides]]` entry, or a `[[php.extensions.<version>]]` entry) is a hard parse error - the daemon will refuse to load the file rather than silently ignore it.
+The parser uses `deny_unknown_fields` at every level. A typo'd or stray key (top-level, or inside `[ports]`, `[php]`, `[parked]`, a `[parked.claims."<docroot>"]` entry, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, a `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]` entry, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, a `[[proxies]]` entry, a `[services.<id>]` table, a `[[linked]]` entry, an `[[overrides]]` entry, or a `[[php.extensions.<version>]]` entry) is a hard parse error - the daemon will refuse to load the file rather than silently ignore it.
 
 The free-form maps are the exception, because their keys *are* the data. `[services.<id>.overrides]` (like `[php.directives."<version>"]`) takes arbitrary directive names, so `deny_unknown_fields` does not apply *inside* it - the keys are shape-checked instead, and a bad one is dropped rather than failing the load. It still applies to the enclosing `[services.<id>]` table.
 :::
 
 ### `version`
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `41`, and Yerd always writes `version = 41`. Older `version = 1` through `version = 40` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `42`, and Yerd always writes `version = 42`. Older `version = 1` through `version = 41` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
 
 ### `tld`
 
@@ -900,10 +901,31 @@ api = 8102
 "/Users/you/Sites/shop" = 8103
 ```
 
+### `[web_tools]`
+
+The web tools Yerd serves itself (schema v41). Today that is only
+[Adminer](../guide/tooling#adminer), served on `adminer.<tld>` once installed.
+**Omitted** while no domain is set (an explicit `domain = "adminer"` is kept).
+
+| Key                  | TOML type | Meaning                                                                 | Default     |
+| -------------------- | --------- | ----------------------------------------------------------------------- | ----------- |
+| `adminer.domain`     | string    | The domain Adminer answers on, without the TLD (`"db"` serves `db.test`). Never a wildcard. | `"adminer"` |
+
+```toml
+[web_tools.adminer]
+domain = "db"
+```
+
+A wildcard domain is a hard load error (`WebToolWildcardDomain`). A site or
+proxy that claims the same domain always wins; Adminer is reachable again as
+soon as the claim goes away. Manage this with
+[`yerd adminer domain`](cli/tooling#adminer) or **Change** on Adminer's row in
+the desktop app's Tooling.
+
 ### `[lan_ports]`
 
 The port each site [open on the LAN](cli/lan#opening-a-site-on-its-own-port)
-is served on (schema v41), shaped like `[laravel_rust]`: linked sites by name,
+is served on (schema v42), shaped like `[laravel_rust]`: linked sites by name,
 parked sites by document root. **Omitted** while no site is open. Yerd picks the
 first free port in `7400`-`7599` when you open a site and keeps it until you
 close the site, so a bookmarked URL or scanned QR code stays valid.
@@ -918,8 +940,8 @@ shop = 7400
 ```
 
 Ports must be 1024 or higher, unique, and not claimed by another setting (the
-web and fallback ports, `dns_port`, `lan_setup_port`, `[laravel_rust]` and
-`[laravel_go]`). A linked key must name a `[[linked]]` site. Linking, unlinking
+web and fallback ports, `dns_port`, `lan_setup_port`, `mail.port`,
+`dumps.port`, a service's explicit `port`, `[laravel_rust]` and `[laravel_go]`). A linked key must name a `[[linked]]` site. Linking, unlinking
 and unparking carry entries along. A port is only served while LAN mode
 (`lan_enabled`) is on.
 
@@ -953,14 +975,14 @@ the desktop app's Settings.
 
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `41`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `42`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (41)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (41)   →  parse directly
-found  < CURRENT (41)   →  walk forward migration steps, then parse
+found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (42)   →  parse directly
+found  < CURRENT (42)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:
@@ -1004,7 +1026,8 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v37 → v38`** is a bare version bump: v38 **added** the optional `[laravel_go]` table (Laravel Go site ports), which defaults to empty when absent.
 - **`v38 → v39`** adds `language = "en"` when absent: v39 **added** the optional top-level `language` scalar, which a fresh install seeds from the OS locale on the daemon's first start, while an upgraded install stays in English.
 - **`v39 → v40`** is a bare version bump: v40 **added** the optional top-level `db_snapshot_keep` scalar (the keep-count for unnamed database snapshots), which means 10 when absent.
-- **`v40 → v41`** is a bare version bump: v41 **added** the optional `[lan_ports]` table (the own LAN port of each site open on the LAN), which defaults to empty when absent.
+- **`v40 → v41`** is a bare version bump: v41 **added** the optional `[web_tools]` table (the domain Adminer is served on), which defaults to empty when absent.
+- **`v41 → v42`** is a bare version bump: v42 **added** the optional `[lan_ports]` table (the own LAN port of each site open on the LAN), which defaults to empty when absent.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 

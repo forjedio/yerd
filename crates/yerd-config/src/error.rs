@@ -273,6 +273,8 @@ pub enum ValidateErrorReason {
     LaravelGoDuplicatePort,
     /// `db_snapshot_keep` is `0`, which would prune every unnamed snapshot.
     DbSnapshotKeepZero,
+    /// A `[web_tools.*] domain` is a wildcard; a web tool answers one host.
+    WebToolWildcardDomain,
     /// A `[lan_ports.linked.<name>]` key names a linked site that does not
     /// exist.
     LanPortUnknownSite,
@@ -379,21 +381,25 @@ impl fmt::Display for ValidateErrorReason {
                 "a laravel_go port references a linked site that does not exist"
             }
             Self::LaravelGoPortZero => "a laravel_go port must be non-zero",
-            Self::LaravelGoDuplicatePort => {
-                "a laravel_go port is shared with another Laravel Go or Laravel Rust site"
-            }
             Self::DbSnapshotKeepZero => "db_snapshot_keep must be 1 or higher",
-            reason @ (Self::LanPortUnknownSite
+            reason @ (Self::LaravelGoDuplicatePort
+            | Self::WebToolWildcardDomain
+            | Self::LanPortUnknownSite
             | Self::LanPortPrivileged
             | Self::LanPortDuplicate
-            | Self::LanPortConflict) => lan_ports_message(*reason),
+            | Self::LanPortConflict) => later_reason_message(*reason),
         };
         f.write_str(msg)
     }
 }
 
-fn lan_ports_message(reason: ValidateErrorReason) -> &'static str {
+/// Messages for the newer reasons, kept out of `fmt` so it stays readable.
+fn later_reason_message(reason: ValidateErrorReason) -> &'static str {
     match reason {
+        ValidateErrorReason::LaravelGoDuplicatePort => {
+            "a laravel_go port is shared with another Laravel Go or Laravel Rust site"
+        }
+        ValidateErrorReason::WebToolWildcardDomain => "a web tool domain cannot be a wildcard",
         ValidateErrorReason::LanPortUnknownSite => {
             "a lan_ports port references a linked site that does not exist"
         }
@@ -494,6 +500,7 @@ mod tests {
             ValidateErrorReason::LaravelGoPortZero,
             ValidateErrorReason::LaravelGoDuplicatePort,
             ValidateErrorReason::DbSnapshotKeepZero,
+            ValidateErrorReason::WebToolWildcardDomain,
             ValidateErrorReason::LanPortUnknownSite,
             ValidateErrorReason::LanPortPrivileged,
             ValidateErrorReason::LanPortDuplicate,

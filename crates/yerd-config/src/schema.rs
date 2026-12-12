@@ -144,6 +144,9 @@ pub struct Config {
     /// Loopback ports assigned to Laravel Go sites, split by site class.
     /// Empty by default.
     pub laravel_go: LaravelRustSection,
+    /// Settings of the daemon-owned web tools (the Adminer domain). Empty by
+    /// default.
+    pub web_tools: WebToolsSection,
     /// LAN ports of the sites opened on the LAN (`yerd lan open`), split by
     /// site class. Empty by default.
     pub lan_ports: LanPortsSection,
@@ -186,8 +189,41 @@ impl Default for Config {
             site_process_defaults: SiteProcessDefaults::default(),
             laravel_rust: LaravelRustSection::default(),
             laravel_go: LaravelRustSection::default(),
+            web_tools: WebToolsSection::default(),
             lan_ports: LanPortsSection::default(),
         }
+    }
+}
+
+/// Settings of the daemon-owned web tools (see [`Config::web_tools`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WebToolsSection {
+    /// Adminer's settings (`[web_tools.adminer]`).
+    pub adminer: WebToolSettings,
+}
+
+impl WebToolsSection {
+    /// True when every tool has default settings, matching the serialiser,
+    /// which then omits the table.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.adminer.is_default()
+    }
+}
+
+/// One web tool's settings.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WebToolSettings {
+    /// The domain sub-part the tool answers (`db` for `db.test`). `None`
+    /// means the tool's default (`adminer`). Never a wildcard.
+    pub domain: Option<Domain>,
+}
+
+impl WebToolSettings {
+    /// True when nothing is customised, so the table is omitted.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        self.domain.is_none()
     }
 }
 

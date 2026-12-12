@@ -126,7 +126,7 @@ Le sous-menu **Éditeur** utilise par défaut l'Éditeur préféré défini dans
 
 ### Outils {#tooling}
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La page Outils : Composer (mise à jour disponible), l'installateur Laravel, WP-CLI, cloudflared, ngrok et zrok installés, avec Bun (externe) et pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La page Outils : Composer (mise à jour disponible), l'installateur Laravel, WP-CLI, cloudflared, ngrok, zrok et Adminer installés, avec Bun (externe) et pnpm disponibles" />
 
 Installe des outils de développement autonomes - Composer, Bun, pnpm, l'installateur Laravel, WP-CLI, cloudflared (utilisé par [Partage](#share)) et les agents de tunnel ngrok et zrok - dans votre PATH à côté de PHP, chacun géré par Yerd (installation / mise à jour / désinstallation) pour ne pas entrer en conflit avec les installations du système. Node.js n'est pas listé ici : il a sa propre page [Node](#node). Consultez [Outils](./tooling).
 

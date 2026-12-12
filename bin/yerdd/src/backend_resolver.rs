@@ -30,6 +30,38 @@ pub struct DaemonBackendResolver {
     pub tap: Arc<RequestTap>,
 }
 
+impl DaemonBackendResolver {
+    /// Ensure the FPM pool of `php` is running and return its backend.
+    /// `label` names the requester in a resolver error.
+    async fn fpm_backend(
+        &self,
+        php: yerd_core::PhpVersion,
+        label: &str,
+    ) -> Result<Backend, ProxyError> {
+        let (listen, master) = {
+            let mut mgr = self.php_manager.lock().await;
+            let listen = mgr
+                .ensure(php)
+                .await
+                .map_err(|e| ProxyError::BackendResolver {
+                    host: label.to_owned(),
+                    source: Box::new(e),
+                })?;
+            (listen, mgr.master_pid(php))
+        };
+        if let Some(pid) = master {
+            self.state
+                .insights
+                .observe_pool(&php.to_string(), pid)
+                .await;
+        }
+        match listen {
+            yerd_php::Listen::UnixSocket(p) => Ok(Backend::PhpFpm { socket: p }),
+            yerd_php::Listen::TcpLoopback(a) => Ok(Backend::PhpFpmTcp { addr: a }),
+        }
+    }
+}
+
 #[async_trait]
 impl BackendResolver for DaemonBackendResolver {
     async fn backend_for(&self, site: &yerd_core::Site) -> Result<Backend, ProxyError> {
@@ -42,27 +74,11 @@ impl BackendResolver for DaemonBackendResolver {
                 ))),
             });
         }
-        let (listen, master) = {
-            let mut mgr = self.php_manager.lock().await;
-            let listen = mgr
-                .ensure(site.php())
-                .await
-                .map_err(|e| ProxyError::BackendResolver {
-                    host: site.name().to_owned(),
-                    source: Box::new(e),
-                })?;
-            (listen, mgr.master_pid(site.php()))
-        };
-        if let Some(pid) = master {
-            self.state
-                .insights
-                .observe_pool(&site.php().to_string(), pid)
-                .await;
-        }
-        match listen {
-            yerd_php::Listen::UnixSocket(p) => Ok(Backend::PhpFpm { socket: p }),
-            yerd_php::Listen::TcpLoopback(a) => Ok(Backend::PhpFpmTcp { addr: a }),
-        }
+        self.fpm_backend(site.php(), site.name()).await
+    }
+
+    async fn web_tool_backend(&self, php: yerd_core::PhpVersion) -> Result<Backend, ProxyError> {
+        self.fpm_backend(php, "web tool").await
     }
 
     async fn allows_direct_script_execution(&self, site: &yerd_core::Site) -> bool {

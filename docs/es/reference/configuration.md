@@ -33,7 +33,7 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 
 | Clave       | Tipo TOML            | Significado                                                        | Por defecto    |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | entero               | Versión del esquema en disco. **Obligatoria**; esta versión escribe `41`. | `n/a (required)` |
+| `version`   | entero               | Versión del esquema en disco. **Obligatoria**; esta versión escribe `42`. | `n/a (required)` |
 | `tld`       | cadena               | TLD que sirve el resolvedor de Yerd.                              | `"test"`       |
 | `dns_port`  | entero (u16)         | Puerto de loopback del responder DNS `.test` integrado.           | `1053`         |
 | `update_channel` | cadena          | Canal de autoactualización: `"stable"` o `"edge"`.                | `"stable"`     |
@@ -64,17 +64,18 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 | `insights`  | tabla                | Sitios con la grabación de Insights activada y los umbrales de detección de problemas. | vacío / ver abajo |
 | `laravel_rust` | tabla             | Puertos de loopback de los sitios Laravel Rust.                   | vacío          |
 | `laravel_go` | tabla               | Puertos de loopback de los sitios Laravel Go.                     | vacío          |
+| `web_tools` | tabla                | Dominios de las herramientas web que Yerd sirve él mismo (Adminer). | vacío          |
 | `lan_ports` | tabla                | El puerto de LAN propio de cada sitio abierto con [`yerd lan open`](cli/lan). | vacío |
 
 ::: warning Las claves desconocidas se rechazan
-El analizador usa `deny_unknown_fields` en todos los niveles. Una clave mal escrita o sobrante (en el nivel superior o dentro de `[ports]`, `[php]`, `[parked]`, una entrada `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, una entrada `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[lan_ports]`, una entrada `[[proxies]]`, una tabla `[services.<id>]`, una entrada `[[linked]]`, una entrada `[[overrides]]` o una entrada `[[php.extensions.<version>]]`) es un error de análisis grave: el demonio se negará a cargar el archivo en lugar de ignorarla en silencio.
+El analizador usa `deny_unknown_fields` en todos los niveles. Una clave mal escrita o sobrante (en el nivel superior o dentro de `[ports]`, `[php]`, `[parked]`, una entrada `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, una entrada `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, una entrada `[[proxies]]`, una tabla `[services.<id>]`, una entrada `[[linked]]`, una entrada `[[overrides]]` o una entrada `[[php.extensions.<version>]]`) es un error de análisis grave: el demonio se negará a cargar el archivo en lugar de ignorarla en silencio.
 
 Los mapas libres son la excepción, porque sus claves *son* los datos. `[services.<id>.overrides]` (igual que `[php.directives."<version>"]`) acepta nombres de directiva arbitrarios, así que `deny_unknown_fields` no se aplica *dentro* de él: en su lugar se comprueba la forma de las claves, y una clave incorrecta se descarta en vez de hacer fallar la carga. Sí se sigue aplicando a la tabla `[services.<id>]` que lo contiene.
 :::
 
 ### `version` {#version}
 
-La versión del esquema. Esta clave es **obligatoria**: si falta `version` es un error grave (`MissingVersion`), y un valor no entero o negativo se rechaza (`NonIntegerVersion`). La versión actual del esquema es `41`, y Yerd siempre escribe `version = 41`. Los archivos antiguos, de `version = 1` a `version = 40`, se migran automáticamente al cargarse. Consulta [Versionado del esquema](#schema-versioning-and-migration) más abajo.
+La versión del esquema. Esta clave es **obligatoria**: si falta `version` es un error grave (`MissingVersion`), y un valor no entero o negativo se rechaza (`NonIntegerVersion`). La versión actual del esquema es `42`, y Yerd siempre escribe `version = 42`. Los archivos antiguos, de `version = 1` a `version = 41`, se migran automáticamente al cargarse. Consulta [Versionado del esquema](#schema-versioning-and-migration) más abajo.
 
 ### `tld` {#tld}
 
@@ -903,10 +904,31 @@ api = 8102
 "/Users/you/Sites/shop" = 8103
 ```
 
+### `[web_tools]` {#web-tools}
+
+Las herramientas web que Yerd sirve él mismo (esquema v41). Hoy solo es
+[Adminer](../guide/tooling#adminer), servido en `adminer.<tld>` una vez
+instalado. **Se omite** mientras no haya ningún dominio definido (un `domain = "adminer"` explícito se conserva).
+
+| Clave                | Tipo TOML | Significado                                                             | Predeterminado |
+| -------------------- | --------- | ----------------------------------------------------------------------- | -------------- |
+| `adminer.domain`     | cadena    | El dominio en el que responde Adminer, sin el TLD (`"db"` sirve `db.test`). Nunca un comodín. | `"adminer"` |
+
+```toml
+[web_tools.adminer]
+domain = "db"
+```
+
+Un dominio comodín es un error de carga grave (`WebToolWildcardDomain`). Un sitio
+o un proxy que reclama el mismo dominio siempre tiene prioridad; Adminer vuelve a
+estar accesible en cuanto desaparece ese reclamo. Gestiónalo con
+[`yerd adminer domain`](cli/tooling#adminer) o **Cambiar** en la fila de Adminer
+en Herramientas de la app de escritorio.
+
 ### `[lan_ports]` {#lan-ports}
 
 El puerto en el que se sirve cada sitio [abierto en la LAN](cli/lan#opening-a-site-on-its-own-port)
-(esquema v41), con la misma forma que `[laravel_rust]`: los sitios enlazados por
+(esquema v42), con la misma forma que `[laravel_rust]`: los sitios enlazados por
 nombre y los estacionados por raíz de documentos. **Se omite** mientras no haya
 ningún sitio abierto. Yerd elige el primer puerto libre en `7400`-`7599` cuando
 abres un sitio y lo conserva hasta que lo cierras, así que una URL guardada en
@@ -922,7 +944,7 @@ shop = 7400
 ```
 
 Los puertos deben ser 1024 o mayores, únicos y no estar reservados por otro
-ajuste (los puertos web y de respaldo, `dns_port`, `lan_setup_port`,
+ajuste (los puertos web y de respaldo, `dns_port`, `lan_setup_port`, `mail.port`, `dumps.port`, el `port` explícito de un servicio,
 `[laravel_rust]` y `[laravel_go]`). Una clave de enlazado debe nombrar un sitio
 `[[linked]]`. Enlazar, desenlazar y desestacionar trasladan las entradas. Un
 puerto solo se sirve mientras el modo LAN (`lan_enabled`) está activo.
@@ -957,14 +979,14 @@ los ajustes de la app de escritorio.
 
 ## Versionado y migración del esquema {#schema-versioning-and-migration}
 
-Todo archivo de configuración **debe** llevar una clave `version = N` de nivel superior: es el único disparador de la migración hacia delante. La versión actual del esquema es `41`.
+Todo archivo de configuración **debe** llevar una clave `version = N` de nivel superior: es el único disparador de la migración hacia delante. La versión actual del esquema es `42`.
 
 Cuando el demonio carga un archivo, actúa según la versión que encuentra:
 
 ```text
-found  > CURRENT (41)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (41)   →  parse directly
-found  < CURRENT (41)   →  walk forward migration steps, then parse
+found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (42)   →  parse directly
+found  < CURRENT (42)   →  walk forward migration steps, then parse
 ```
 
 Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se rechaza en lugar de leerse mal. Los archivos antiguos se migran hacia delante en el sitio, de versión en versión, antes de la deserialización y la validación normales:
@@ -1008,7 +1030,8 @@ Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se r
 - **`v37 → v38`** es un simple cambio de versión: la v38 **añadió** la tabla opcional `[laravel_go]` (puertos de los sitios Laravel Go), vacía por defecto cuando falta.
 - **`v38 → v39`** añade `language = "en"` si no existe: la v39 **añadió** el escalar opcional de nivel superior `language`, que una instalación nueva rellena a partir del locale del SO en el primer arranque del demonio, mientras que una instalación actualizada sigue en inglés.
 - **`v39 → v40`** es un simple cambio de versión: la v40 **añadió** el escalar opcional de nivel superior `db_snapshot_keep` (el número de instantáneas sin nombre de base de datos que se conservan), que vale 10 si no existe.
-- **`v40 → v41`** es un simple cambio de versión: la v41 **añadió** la tabla opcional `[lan_ports]` (el puerto de LAN propio de cada sitio abierto en la LAN), vacía por defecto cuando falta.
+- **`v40 → v41`** es un simple cambio de versión: la v41 **añadió** la tabla opcional `[web_tools]` (el dominio en el que se sirve Adminer), que queda vacía si no existe.
+- **`v42 → v42`** es un simple cambio de versión: la v42 **añadió** la tabla opcional `[lan_ports]` (el puerto de LAN propio de cada sitio abierto en la LAN), vacía por defecto cuando falta.
 
 La versión del esquema en disco está desacoplada a propósito de la versión del protocolo IPC; ambas evolucionan de forma independiente.
 

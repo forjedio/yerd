@@ -49,9 +49,36 @@ pub async fn site_url(state: &DaemonState, host: &str, secure: bool) -> String {
 /// The URL to show a user for opening `host` now: [`site_url`], or the
 /// localhost switch URL while `.test` names don't resolve.
 pub async fn browser_url(state: &DaemonState, host: &str, secure: bool) -> String {
+    if !names_resolve(state).await {
+        return unbound_url(host, state.http.bound);
+    }
+    site_url(state, host, secure).await
+}
+
+/// Whether `.test` names resolve to Yerd right now: the resolver is known to be
+/// installed and the DNS responder is bound. A DNS responder that failed to
+/// bind answers `false` without probing the resolver.
+pub(crate) async fn names_resolve(state: &DaemonState) -> bool {
+    if state.dns_unbound.is_some() {
+        return false;
+    }
+    !is_unbound(resolver_installed(state).await, false)
+}
+
+/// Whether `.test` names are known not to resolve: the DNS responder failed to
+/// bind or the resolver probe says it isn't installed. An unknown resolver
+/// status answers `false`, unlike [`names_resolve`].
+pub(crate) async fn names_known_unresolvable(state: &DaemonState) -> bool {
+    if state.dns_unbound.is_some() {
+        return true;
+    }
+    known_unresolvable(resolver_installed(state).await, false)
+}
+
+async fn resolver_installed(state: &DaemonState) -> Option<bool> {
     let tld = state.router.read().await.config().tld().to_owned();
     let dns_addr = state.dns_addr;
-    let resolver_installed = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         use yerd_platform::ResolverInstaller;
         yerd_platform::ActiveResolverInstaller::new()
             .is_installed(&tld, dns_addr)
@@ -59,11 +86,11 @@ pub async fn browser_url(state: &DaemonState, host: &str, secure: bool) -> Strin
     })
     .await
     .ok()
-    .flatten();
-    if is_unbound(resolver_installed, state.dns_unbound.is_some()) {
-        return unbound_url(host, state.http.bound);
-    }
-    site_url(state, host, secure).await
+    .flatten()
+}
+
+fn known_unresolvable(resolver_installed: Option<bool>, dns_unbound: bool) -> bool {
+    resolver_installed == Some(false) || dns_unbound
 }
 
 /// The GUI's `isUnbound`: only a resolver known to be installed counts as on,
@@ -127,6 +154,23 @@ mod tests {
         ] {
             assert_eq!(
                 is_unbound(installed, dns_unbound),
+                expected,
+                "{installed:?} {dns_unbound}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_definite_negative_is_known_unresolvable() {
+        for (installed, dns_unbound, expected) in [
+            (Some(true), false, false),
+            (None, false, false),
+            (Some(false), false, true),
+            (Some(true), true, true),
+            (None, true, true),
+        ] {
+            assert_eq!(
+                known_unresolvable(installed, dns_unbound),
                 expected,
                 "{installed:?} {dns_unbound}"
             );

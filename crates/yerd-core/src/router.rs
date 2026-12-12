@@ -25,6 +25,13 @@
 //! `api.foo` or the single-label wildcard `*.foo`. Resolution tries an exact
 //! match first, then exactly one single-label wildcard candidate (the host with
 //! its leftmost label replaced by `*`); exact always wins.
+//!
+//! ## Web tools
+//!
+//! Daemon-owned web tools ([`WebTool`]) are kept in their own list and are
+//! never inserted into the domain indices. A host routes to a web tool only
+//! after both the exact and the wildcard lookups miss, so any site or proxy
+//! claim on the same host wins.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -37,6 +44,7 @@ use crate::response_header::ResponseHeader;
 use crate::route_rule::RouteRule;
 use crate::site::Site;
 use crate::tld::Tld;
+use crate::web_tool::{WebTool, WebToolKind};
 
 /// Router configuration.
 ///
@@ -126,6 +134,9 @@ pub enum Route<'a> {
     Php(&'a Site),
     /// A whole-host reverse proxy.
     Proxy(&'a ProxySite),
+    /// A daemon-owned web tool. Matched only when no site or proxy claims the
+    /// host, exact or wildcard.
+    WebTool(&'a WebTool),
 }
 
 /// Host→site router.
@@ -165,6 +176,9 @@ pub struct SiteRouter {
     /// site or proxy. Shared so the proxy can take a per-request handle without
     /// copying.
     response_headers: BTreeMap<String, Arc<[ResponseHeader]>>,
+    /// Daemon-owned web tools, ranked below every site and proxy claim. Never
+    /// part of the domain indices.
+    web_tools: Vec<WebTool>,
 }
 
 impl SiteRouter {
@@ -182,6 +196,7 @@ impl SiteRouter {
             proxy_rules: BTreeMap::new(),
             route_rules: BTreeMap::new(),
             response_headers: BTreeMap::new(),
+            web_tools: Vec::new(),
         }
     }
 
@@ -386,16 +401,28 @@ impl SiteRouter {
     pub fn resolve(&self, host: &str) -> Option<&Site> {
         match self.resolve_route(host)? {
             Route::Php(site) => Some(site),
-            Route::Proxy(_) => None,
+            Route::Proxy(_) | Route::WebTool(_) => None,
         }
+    }
+
+    /// Replace the routed web tools with `tools`, stored as given.
+    pub fn set_web_tools(&mut self, tools: Vec<WebTool>) {
+        self.web_tools = tools;
+    }
+
+    /// The routed web tool of `kind`, if any.
+    #[must_use]
+    pub fn web_tool(&self, kind: WebToolKind) -> Option<&WebTool> {
+        self.web_tools.iter().find(|t| t.kind() == kind)
     }
 
     /// Resolves a `Host:` header value to a [`Route`] (PHP site or whole-host
     /// proxy).
     ///
     /// Exact domain match first; then a single-label wildcard match (the host
-    /// with its leftmost label replaced by `*`). No implicit catch-all: a host
-    /// with no matching exact or wildcard domain is unresolved.
+    /// with its leftmost label replaced by `*`); then a web tool whose domain
+    /// is exactly the host. No implicit catch-all: a host matching none of
+    /// these is unresolved.
     #[must_use]
     pub fn resolve_route(&self, host: &str) -> Option<Route<'_>> {
         let host = match host::normalise(host) {
@@ -426,7 +453,10 @@ impl SiteRouter {
                 return self.route_for(name);
             }
         }
-        None
+        self.web_tools
+            .iter()
+            .find(|t| t.domain().as_str() == sub)
+            .map(Route::WebTool)
     }
 
     /// Maps an already-resolved routing key to its `Route`. A key indexes at
@@ -655,8 +685,120 @@ mod tests {
         match r.resolve_route(host) {
             Some(Route::Proxy(p)) => Some(p.name()),
             Some(Route::Php(s)) => panic!("host {host:?} routed to PHP site {}", s.name()),
+            Some(Route::WebTool(t)) => panic!("host {host:?} routed to web tool {:?}", t.kind()),
             None => None,
         }
+    }
+
+    fn web_tool(sub: &str) -> WebTool {
+        WebTool::new(
+            WebToolKind::Adminer,
+            dom(sub),
+            crate::web_tool::WebToolBackend::Php {
+                entry: std::path::PathBuf::from("/d/web-tools/adminer/index.php"),
+                php: v83(),
+            },
+        )
+    }
+
+    /// What a host routes to, as `php:<name>`, `proxy:<name>`, `tool:<domain>`
+    /// or `none`.
+    fn route_label(r: &SiteRouter, host: &str) -> String {
+        match r.resolve_route(host) {
+            Some(Route::Php(s)) => format!("php:{}", s.name()),
+            Some(Route::Proxy(p)) => format!("proxy:{}", p.name()),
+            Some(Route::WebTool(t)) => format!("tool:{}", t.domain().as_str()),
+            None => "none".to_owned(),
+        }
+    }
+
+    #[test]
+    fn web_tools_rank_below_every_site_and_proxy_claim() {
+        type Setup = fn(&mut SiteRouter);
+        let cases: &[(&str, Setup, &str, &str, &str)] = &[
+            (
+                "free domain",
+                |_| {},
+                "adminer",
+                "adminer.test",
+                "tool:adminer",
+            ),
+            (
+                "site apex wins",
+                |r| r.insert(parked("adminer")).unwrap(),
+                "adminer",
+                "adminer.test",
+                "php:adminer",
+            ),
+            (
+                "proxy wins",
+                |r| r.insert_proxy(proxy("adminer")).unwrap(),
+                "adminer",
+                "adminer.test",
+                "proxy:adminer",
+            ),
+            (
+                "a site wildcard below the tool leaves it alone",
+                |r| insert_domains(r, "shop", &["shop", "*.adminer"]),
+                "adminer",
+                "adminer.test",
+                "tool:adminer",
+            ),
+            (
+                "a site wildcard over a moved tool wins",
+                |r| insert_domains(r, "shop", &["shop", "*.shop"]),
+                "db.shop",
+                "db.shop.test",
+                "php:shop",
+            ),
+            (
+                "moved tool on a free host",
+                |_| {},
+                "db",
+                "DB.test.",
+                "tool:db",
+            ),
+            (
+                "old default host no longer routes",
+                |_| {},
+                "db",
+                "adminer.test",
+                "none",
+            ),
+        ];
+        for (name, setup, tool_sub, host, want) in cases {
+            let mut r = router_with("test", &[]);
+            setup(&mut r);
+            r.set_web_tools(vec![web_tool(tool_sub)]);
+            assert_eq!(route_label(&r, host), *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn web_tools_stay_out_of_site_accessors() {
+        let mut r = router_with("test", &["app"]);
+        r.set_web_tools(vec![web_tool("adminer")]);
+        assert!(r.resolve("adminer.test").is_none());
+        assert!(r.get("adminer").is_none());
+        assert_eq!(r.len(), 1);
+        assert_eq!(r.iter().count(), 1);
+        assert_eq!(
+            r.web_tool(WebToolKind::Adminer)
+                .map(|t| t.domain().as_str()),
+            Some("adminer")
+        );
+    }
+
+    #[test]
+    fn set_web_tools_replaces_the_previous_list() {
+        let mut r = router_with("test", &[]);
+        r.set_web_tools(vec![web_tool("adminer")]);
+        r.set_web_tools(vec![web_tool("db")]);
+        assert_eq!(route_label(&r, "adminer.test"), "none");
+        assert_eq!(route_label(&r, "db.test"), "tool:db");
+        r.set_web_tools(Vec::new());
+        assert!(r.web_tool(WebToolKind::Adminer).is_none());
+        assert_eq!(route_label(&r, "db.test"), "none");
     }
 
     #[test]

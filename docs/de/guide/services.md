@@ -113,7 +113,9 @@ Inspektor:
   **Testkopien ausblenden**, das Laravels Kopien für parallele Tests
   (`app_test_1`, …) unter der Datenbank zusammenfasst, aus der sie stammen. Das
   `···`-Menü jeder Zeile bietet **In Datei sichern…**, **Aus Datei
-  wiederherstellen…**, **Snapshots…**, **Zum Verbinden nutzen** und
+  wiederherstellen…**, **Snapshots…**, **Zum Verbinden nutzen**, **In Adminer
+  öffnen** (sobald [Adminer](./tooling#adminer) installiert ist: öffnet die
+  Datenbank in deinem Browser, bereits angemeldet) und
   **Datenbank löschen**; Löschen und Wiederherstellen werden direkt in der Zeile
   bestätigt. Die Wiederherstellung speichert einen Snapshot des aktuellen Stands
   der Datenbank, löscht sie dann und legt sie neu an, bevor die Datei eingespielt
@@ -125,7 +127,7 @@ Inspektor:
   und Snapshots zeigen ihren Fortschritt mit einem **Abbrechen**-Button, und die
   übrigen Datenbankaktionen warten, bis sie fertig sind.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="Die MySQL-Karte Datenbanken mit geöffnetem Menü einer Datenbank: In Datei sichern, Aus Datei wiederherstellen, Snapshots…, Zum Verbinden nutzen und Datenbank löschen" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="Die MySQL-Karte Datenbanken mit geöffnetem Menü einer Datenbank: In Datei sichern, Aus Datei wiederherstellen, Snapshots…, Zum Verbinden nutzen, In Adminer öffnen und Datenbank löschen" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="Der Dialog Snapshots von crm: ein Namensfeld mit Snapshot erstellen, eine Liste benannter und unbenannter Snapshots mit Datum, Größe und Knöpfen zum Wiederherstellen und Löschen, und die Zahl der unbenannten Snapshots, die behalten werden" />
 
@@ -213,6 +215,9 @@ als `x-<hex>` gespeichert, oder als `h-<sha256>`, wenn das zu lang wäre); die
 benannte werden nie entfernt, und eine Wiederherstellung entfernt nie den
 Snapshot, aus dem sie wiederherstellt. Details stehen in der
 [CLI-Referenz zu Datenbanken](../reference/cli/db).
+
+Um eine Datenbank in [Adminer](./tooling#adminer) anzusehen, führe
+`yerd adminer open mysql my_app` aus: Dein Browser öffnet sich bereits angemeldet.
 
 ## S3-Speicher (versitygw) {#s3-storage-versitygw}
 

@@ -158,7 +158,7 @@ mod tests {
                 s
             })
             .collect();
-        crate::site_domains::build(&cfg, sites)
+        crate::site_domains::build(&cfg, sites, Vec::new())
     }
 
     #[test]

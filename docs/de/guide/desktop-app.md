@@ -126,7 +126,7 @@ Das Untermenü **Editor** nutzt standardmäßig den in den [Einstellungen](#sett
 
 ### Werkzeuge {#tooling}
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="Die Werkzeuge-Seite: installiert sind Composer (Update verfügbar), der Laravel-Installer, WP-CLI, cloudflared, ngrok und zrok, verfügbar Bun (extern) und pnpm" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="Die Werkzeuge-Seite: installiert sind Composer (Update verfügbar), der Laravel-Installer, WP-CLI, cloudflared, ngrok, zrok und Adminer, verfügbar Bun (extern) und pnpm" />
 
 Installiert eigenständige Entwicklerwerkzeuge – Composer, Bun, pnpm, den Laravel-Installer, WP-CLI, cloudflared (genutzt von [Teilen](#share)) sowie die Tunnel-Agenten von ngrok und zrok – neben PHP in deinen PATH, jeweils von Yerd verwaltet (installieren / aktualisieren / deinstallieren), damit sie nicht mit Systeminstallationen kollidieren. Node.js steht hier nicht: Es hat eine eigene Seite [Node](#node). Siehe [Werkzeuge](./tooling).
 

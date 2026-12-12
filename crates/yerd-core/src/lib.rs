@@ -35,6 +35,7 @@ mod site;
 pub mod site_process;
 mod tld;
 pub mod tunnel_provider;
+mod web_tool;
 
 /// `Server` header value the proxy stamps on its own (synthetic, non-forwarded)
 /// responses. It doubles as the signature the macOS privileged-port redirect
@@ -80,3 +81,4 @@ pub use site::{
     SiteKind,
 };
 pub use tld::Tld;
+pub use web_tool::{WebTool, WebToolBackend, WebToolKind};

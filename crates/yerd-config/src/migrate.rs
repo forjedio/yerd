@@ -65,6 +65,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v38_to_v39,
     migrate_v39_to_v40,
     migrate_v40_to_v41,
+    migrate_v41_to_v42,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -421,10 +422,15 @@ fn migrate_v39_to_v40(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 40)
 }
 
-/// `v40 → v41`: bump the version. v41 added the optional `[lan_ports]`
-/// table, empty when absent.
+/// `v40 → v41`: bump the version. v41 added the optional `[web_tools]` table.
 fn migrate_v40_to_v41(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 41)
+}
+
+/// `v41 → v42`: bump the version. v42 added the optional `[lan_ports]`
+/// table, empty when absent.
+fn migrate_v41_to_v42(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 42)
 }
 
 /// Set the top-level `version` key, erroring if the root is not a table.
@@ -496,7 +502,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 41);
+        assert_eq!(crate::CURRENT_VERSION, 42);
     }
 
     #[test]
