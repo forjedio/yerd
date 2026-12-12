@@ -36,12 +36,14 @@ momento.
   del sistema si Yerd lo admite. Por ejemplo, `fr_CA` selecciona el francés.
   En macOS, si tu shell define `LANG=C` o `LC_ALL=C`, Yerd recurre al idioma
   del sistema.
-- En chino, la escritura tiene prioridad sobre la región. `Hans` indica chino
-  simplificado (`zh-Hans-TW`) y `Hant`, chino tradicional (`zh-Hant-CN`). Si
-  se omite la escritura, solo `zh`, `zh-CN`, `zh-SG` y `zh-MY` seleccionan el
-  chino simplificado. Para el chino tradicional (incluidos `zh-TW`, `zh-HK` y
-  `zh-MO`) y otras configuraciones regionales no admitidas, Yerd usa el inglés
-  y deja `language` sin definir.
+- **Configuraciones regionales chinas.** Una escritura explícita tiene
+  prioridad sobre la región. `Hans` selecciona chino simplificado (incluso
+  `zh-Hans-TW`) y `Hant` identifica chino tradicional (incluso `zh-Hant-CN`).
+  Si se omite la escritura, solo `zh`, `zh-CN` (incluido `zh_CN.UTF-8`),
+  `zh-SG` y `zh-MY` seleccionan el chino simplificado. Para el chino
+  tradicional (incluidos `zh-TW`, `zh-HK` y `zh-MO`) y otras configuraciones
+  regionales no admitidas, Yerd usa el inglés y deja `language` sin definir,
+  para poder adoptar un idioma admitido en un arranque posterior.
 - **Al actualizar desde una versión sin idiomas:** Yerd sigue en inglés.
   Cambia el idioma con `yerd language` o en Ajustes.
 - **Los comandos elevados** (`sudo yerd …`, `pkexec yerd …`) leen el ajuste del

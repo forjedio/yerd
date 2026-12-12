@@ -35,12 +35,14 @@ paar seconden; het volgende `yerd`-commando gebruikt de nieuwe taal meteen.
   systeemtaal op als Yerd die ondersteunt. Zo kiest Yerd bij `fr_CA` voor
   Frans. Op macOS gebruikt Yerd de systeemtaal als je shell `LANG=C` of
   `LC_ALL=C` instelt.
-- Bij Chinees heeft het schrift voorrang op de regio. `Hans` staat voor
-  vereenvoudigd Chinees (`zh-Hans-TW`) en `Hant` voor traditioneel Chinees
-  (`zh-Hant-CN`). Als het schrift ontbreekt, kiest Yerd alleen bij `zh`,
-  `zh-CN`, `zh-SG` en `zh-MY` voor vereenvoudigd Chinees. Bij traditioneel
-  Chinees (ook `zh-TW`, `zh-HK` en `zh-MO`) en andere niet-ondersteunde
-  locales gebruikt Yerd Engels en blijft `language` leeg.
+- **Chinese locales.** Een expliciet schrift heeft voorrang op de regio.
+  `Hans` kiest vereenvoudigd Chinees (zelfs bij `zh-Hans-TW`) en `Hant` staat
+  voor traditioneel Chinees (zelfs bij `zh-Hant-CN`). Als het schrift
+  ontbreekt, kiest Yerd alleen bij `zh`, `zh-CN` (ook `zh_CN.UTF-8`), `zh-SG`
+  en `zh-MY` voor vereenvoudigd Chinees. Bij traditioneel Chinees (ook
+  `zh-TW`, `zh-HK` en `zh-MO`) en andere niet-ondersteunde locales gebruikt
+  Yerd Engels en blijft `language` leeg, zodat Yerd bij een latere start een
+  ondersteunde taal kan overnemen.
 - **Upgraden vanaf een release zonder talen:** Yerd blijft in het Engels.
   Wijzig de taal met `yerd language` of in Instellingen.
 - **Commando's met verhoogde rechten** (`sudo yerd …`, `pkexec yerd …`) lezen de

@@ -37,13 +37,15 @@ sofort.
   Systemsprache, sofern Yerd sie unterstützt. Bei `fr_CA` wählt Yerd
   beispielsweise Französisch. Unter macOS verwendet Yerd die Systemsprache,
   wenn in deiner Shell `LANG=C` oder `LC_ALL=C` gesetzt ist.
-- Bei Chinesisch hat die Schrift Vorrang vor der Region. `Hans` steht für
-  vereinfachtes Chinesisch (`zh-Hans-TW`), `Hant` für traditionelles
-  Chinesisch (`zh-Hant-CN`). Ohne Schriftangabe wählt Yerd nur bei `zh`,
-  `zh-CN`, `zh-SG` und `zh-MY` vereinfachtes Chinesisch. Bei traditionellem
-  Chinesisch (einschließlich `zh-TW`, `zh-HK` und `zh-MO`) und anderen nicht
-  unterstützten Locales verwendet Yerd Englisch und lässt `language`
-  ungesetzt.
+- **Chinesische Locales.** Eine ausdrückliche Schriftangabe hat Vorrang vor
+  der Region. `Hans` wählt vereinfachtes Chinesisch (selbst bei
+  `zh-Hans-TW`), `Hant` kennzeichnet traditionelles Chinesisch (selbst bei
+  `zh-Hant-CN`). Ohne Schriftangabe wählt Yerd nur bei `zh`, `zh-CN`
+  (einschließlich `zh_CN.UTF-8`), `zh-SG` und `zh-MY` vereinfachtes
+  Chinesisch. Bei traditionellem Chinesisch (einschließlich `zh-TW`, `zh-HK`
+  und `zh-MO`) und anderen nicht unterstützten Locales verwendet Yerd
+  Englisch und lässt `language` ungesetzt, damit bei einem späteren Start
+  eine unterstützte Sprache übernommen werden kann.
 - **Upgrade von einer Version ohne Sprachen:** Yerd bleibt auf Englisch.
   Ändere die Sprache mit `yerd language` oder in den Einstellungen.
 - **Befehle mit Rechteerhöhung** (`sudo yerd …`, `pkexec yerd …`) lesen die
