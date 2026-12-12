@@ -107,6 +107,19 @@ describe("WebToolDomain", () => {
     expect(client.setWebToolDomain).not.toHaveBeenCalled();
   });
 
+  it("ignores Enter while the view locks with the editor open", async () => {
+    const w = await mountDomain();
+    await button(w, "Change").trigger("click");
+    await flushPromises();
+    await w.get('[aria-label="Adminer domain"]').setValue("db.test");
+    await w.setProps({ locked: true });
+    await w.get('[aria-label="Adminer domain"]').trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(client.setWebToolDomain).not.toHaveBeenCalled();
+    expect((w.get('[aria-label="Adminer domain"]').element as HTMLInputElement).value).toBe("db.test");
+    expect(button(w, "Save").attributes("disabled")).toBeDefined();
+  });
+
   it("disables Change while the view is locked", async () => {
     const w = await mountDomain(adminer(), true);
     expect(button(w, "Change").attributes("disabled")).toBeDefined();

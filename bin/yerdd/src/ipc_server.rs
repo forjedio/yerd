@@ -2170,7 +2170,10 @@ async fn node_default_before_install(t: crate::tools::Tool, state: &DaemonState)
 /// Follow-up after a successful tool install, shared by the blocking and
 /// streamed paths. For Node, a configured default is kept; otherwise the
 /// previous effective default (a legacy pointer) is persisted when it still
-/// resolves, and otherwise the newly installed release becomes it.
+/// resolves, and otherwise the newly installed release becomes it. For Adminer
+/// the web tool files are written and the route refreshed; if the files can't
+/// be written the install reports an error (the download stays, so a retry
+/// only rewrites them).
 async fn finish_tool_install(
     t: crate::tools::Tool,
     state: &DaemonState,
@@ -2196,8 +2199,11 @@ async fn finish_tool_install(
         crate::tunnel::refresh_cloudflared_cache_after_install(state).await;
     }
     if t == crate::tools::Tool::Adminer {
-        crate::web_tools::write_files(&state.dirs);
+        let written = crate::web_tools::write_files(&state.dirs);
         crate::web_tools::refresh(state).await;
+        if !written {
+            return internal(tr!(state.lang(), "daemon-adminer-files-failed"));
+        }
     }
     reconcile_tool_shims_now(state).await;
     Response::Ok
@@ -9813,6 +9819,40 @@ Subject: Captured\r\n\r\nhi\r\n";
         let resp = uninstall_tool("adminer", &state).await;
         assert!(matches!(resp, Response::Ok), "{resp:?}");
         assert!(!root.exists());
+        assert!(state
+            .router
+            .read()
+            .await
+            .web_tool(yerd_core::WebToolKind::Adminer)
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn adminer_install_fails_when_its_files_cannot_be_written() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        crate::tools::stage_and_swap(&state.dirs, crate::tools::Tool::Adminer, "v6.3.2", |s| {
+            std::fs::write(s.join("adminer.php"), "<?php")
+                .map_err(|e| crate::tools::ToolError::Io(e.to_string()))
+        })
+        .unwrap();
+        std::fs::write(state.dirs.data.join("web-tools"), "a file, not a dir").unwrap();
+
+        let resp = finish_tool_install(
+            crate::tools::Tool::Adminer,
+            &state,
+            &crate::test_support::UrlDl::default(),
+            None,
+        )
+        .await;
+        assert_eq!(
+            resp,
+            Response::Error {
+                code: ErrorCode::Internal,
+                message: tr!(yerd_core::Language::En, "daemon-adminer-files-failed"),
+            }
+        );
+        assert!(crate::web_tools::adminer_installed(&state.dirs));
         assert!(state
             .router
             .read()

@@ -12,13 +12,16 @@
  * The constructor runs after Adminer has started the session. On the token
  * request (YERD_TOKEN_LOGIN, defined by index.php) it marks the session, and
  * verifyLoginToken() lets that one synthesised login skip the login form's
- * CSRF token. A logout clears the mark.
+ * CSRF token. A logout clears the mark only when it passes the same check
+ * Adminer's auth.inc.php applies before logging out (no session token yet, or
+ * a valid CSRF token via \Adminer\verify_token(), which bootstrap.inc.php has
+ * already loaded), so a forged or rejected logout keeps one-click access.
  */
 class YerdAdminerLogin extends \Adminer\Plugin
 {
     public function __construct()
     {
-        if (isset($_POST['logout'])) {
+        if (!empty($_POST['logout']) && (empty($_SESSION['token']) || \Adminer\verify_token())) {
             unset($_SESSION['yerd_passwordless']);
         }
         if (defined('YERD_TOKEN_LOGIN') && isset($_POST['auth']) && is_array($_POST['auth'])) {

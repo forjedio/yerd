@@ -80,12 +80,14 @@ pub fn adminer_installed(dirs: &PlatformDirs) -> bool {
 }
 
 /// The web tools the router should serve: Adminer, when it is installed and
-/// its wrapper is in place, on its configured domain (else `adminer`) and the
-/// default PHP version.
+/// both its wrapper and plugin are in place (an incomplete pair would fail
+/// every request), on its configured domain (else `adminer`) and the default
+/// PHP version.
 #[must_use]
 pub fn planned(cfg: &Config, dirs: &PlatformDirs) -> Vec<WebTool> {
-    let entry = adminer_root(dirs).join(INDEX_FILE);
-    if !adminer_installed(dirs) || !entry.is_file() {
+    let root = adminer_root(dirs);
+    let entry = root.join(INDEX_FILE);
+    if !adminer_installed(dirs) || !entry.is_file() || !root.join(PLUGIN_FILE).is_file() {
         return Vec::new();
     }
     vec![WebTool::new(
@@ -343,6 +345,26 @@ mod tests {
             ("not installed", |d| assert!(write_files(d)), None, None),
             ("installed, no files", install_marker, None, None),
             (
+                "installed, plugin missing",
+                |d| {
+                    install_marker(d);
+                    assert!(write_files(d));
+                    std::fs::remove_file(adminer_root(d).join(PLUGIN_FILE)).unwrap();
+                },
+                None,
+                None,
+            ),
+            (
+                "installed, index missing",
+                |d| {
+                    install_marker(d);
+                    assert!(write_files(d));
+                    std::fs::remove_file(adminer_root(d).join(INDEX_FILE)).unwrap();
+                },
+                None,
+                None,
+            ),
+            (
                 "installed with files",
                 |d| {
                     install_marker(d);
@@ -457,6 +479,10 @@ mod tests {
         assert!(ADMINER_PLUGIN.contains("defined('YERD_TOKEN_LOGIN') ? false : null"));
         assert!(ADMINER_PLUGIN.contains("return null;"));
         assert!(ADMINER_PLUGIN.contains("$password === ''"));
+        assert!(ADMINER_PLUGIN.contains(
+            "!empty($_POST['logout']) && (empty($_SESSION['token']) || \\Adminer\\verify_token())"
+        ));
+        assert!(!ADMINER_PLUGIN.contains("if (isset($_POST['logout']))"));
         assert!(!ADMINER_PLUGIN.contains("return false"));
     }
 

@@ -48,6 +48,7 @@ daemon-tools-laravel-cli-version-unknown = Yerd konnte die Version der Laravel C
 
 daemon-adminer-not-installed = Adminer ist nicht installiert. Führe `yerd install tool adminer` aus oder klicke in Yerds Werkzeugen auf der Adminer-Karte auf „Installieren“.
 daemon-adminer-not-routed = Adminer ist installiert, aber Yerd konnte die Dateien, die es zum Ausliefern braucht, nicht schreiben (siehe Daemon-Log). Installiere es mit `yerd install tool adminer` neu.
+daemon-adminer-files-failed = Adminer wurde heruntergeladen, aber Yerd konnte die Dateien, die es zum Ausliefern braucht, nicht schreiben (siehe Daemon-Log), deshalb wird es noch nicht ausgeliefert. Führe `yerd install tool adminer` aus, um es erneut zu versuchen.
 daemon-adminer-domain-in-use = { $domain } wird von { $owner } verwendet, deshalb wird Adminer dort nicht ausgeliefert. Gib Adminer mit `yerd adminer domain <domain>` oder in der Adminer-Zeile in Yerds Werkzeugen eine andere Domain.
 daemon-adminer-php-missing = Adminer läuft mit deiner Standard-PHP-Version ({ $php }), die nicht installiert ist. Installiere sie mit `yerd install php { $php }`.
 daemon-adminer-invalid-database = ungültiger Datenbankname { $name }: { $detail }

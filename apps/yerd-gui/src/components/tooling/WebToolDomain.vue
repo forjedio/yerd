@@ -15,7 +15,9 @@ import type { ToolStatus } from "@/ipc/types";
  * full domain, a warning when a site or proxy claims it (that claim wins), and
  * a Change button that swaps in an input. Saving moves the tool through the
  * daemon and emits `changed` so the view re-lists; a refusal toasts the
- * daemon's reason and keeps the input open.
+ * daemon's reason and keeps the input open. While the view is `locked` (an
+ * install or uninstall runs) Save, including Enter in the input, does nothing
+ * and the draft stays open.
  */
 const props = defineProps<{
   tool: ToolStatus;
@@ -45,7 +47,7 @@ function cancel(): void {
 
 async function save(): Promise<void> {
   const domain = draft.value.trim();
-  if (!domain || saving.value) return;
+  if (!domain || saving.value || props.locked) return;
   saving.value = true;
   try {
     await setWebToolDomain(props.tool.id, domain);
