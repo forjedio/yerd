@@ -13,6 +13,9 @@
  *
  * Unanswered commands log `unmocked: <cmd> <args>` at debug level; the harness
  * reports those as warnings.
+ *
+ * `QR_ROWS` holds each LAN URL's QR modules as hex rows (25 wide), generated with
+ * the qrcode crate at EcLevel::M as the bridge renders them, so the codes scan.
  */
 (() => {
   const shot = globalThis.__SHOT || {};
@@ -665,7 +668,6 @@
     { site: "acme-shop", port: 7400, url: "http://192.168.1.42:7400", listening: true },
     { site: "blog", port: 7401, url: "http://192.168.1.42:7401", listening: true, warnings: [{ kind: "local_env_url", key: "WP_HOME" }] },
   ] : [];
-  // Module rows (hex, 25 wide) from the qrcode crate at EcLevel::M, as the bridge renders them.
   const QR_ROWS = {
     "http://192.168.1.42:7400": "1fd497f,1053841,175485d,1748f5d,175705d,1046841,1fd557f,cc00,13fe297,99db9e,1ce1ef9,61e29f,1ed8dc1,11b1a32,1b78b8f,152d515,12ff5f6,1a712,1fd1559,105e511,17577fb,175546b,174b017,10472f7,1fd7f49",
     "http://192.168.1.42:7401": "1fd497f,1050841,175d85d,1745f5d,175405d,104e841,1fd557f,5c00,13f5297,15a5b9e,b6fef9,a3829f,1548dc1,1301a32,1f58b8f,1419515,15d75f6,16712,1fd9559,1052511,17577fb,175146b,1747017,104f2f7,1fdaf49",

@@ -272,7 +272,7 @@ const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
             <Button
               size="sm"
               class="shrink-0"
-              :disabled="!online || !enabled || minting"
+              :disabled="!online || !enabled || !report?.lan_ip || minting"
               data-action="mint"
               @click="mint"
             >

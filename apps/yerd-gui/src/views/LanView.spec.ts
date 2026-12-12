@@ -223,6 +223,7 @@ describe("LanView", () => {
     expect(w.get('[role="switch"]').attributes("aria-checked")).toBe("true");
     expect(w.get('[data-testid="lan-status"]').text()).toContain("Not found");
     expect(w.find('[data-testid="lan-restart-needed"]').exists()).toBe(false);
+    expect(w.get('[data-action="mint"]').attributes("disabled")).toBeDefined();
 
     await w.get('[role="switch"]').trigger("click");
     await vi.waitFor(() => expect(calls("restart_daemon")).toHaveLength(1), { timeout: 3000 });

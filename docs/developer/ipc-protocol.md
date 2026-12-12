@@ -313,7 +313,7 @@ pub enum Response {
     Error { code: ErrorCode, message: String },
     Parked { paths: Vec<String> },
     LanSite { site: LanSite },                    // SetSiteLan { open: true }
-    LanSites { active: bool, sites: Vec<LanSite> }, // sorted by site name
+    LanSites { active: bool, running: bool, sites: Vec<LanSite> }, // sorted by site name
     Info { dns_addr, tld, ca_path, ca_fingerprint, http_port, https_port },
     PhpVersions { installed, default, updates, settings, version_settings, directives, pool, ffi_versions, libvips_found, xdebug, xdebug_versions },
     AvailablePhp { available, installed, legacy },
