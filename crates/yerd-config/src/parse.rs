@@ -184,6 +184,40 @@ struct Wire {
     // v38: optional `[laravel_go]` table; absent in v37 and earlier → empty.
     #[serde(default)]
     laravel_go: LaravelRustSectionWire,
+    // v41: optional `[web_tools]` table; absent in v40 and earlier → empty.
+    #[serde(default)]
+    web_tools: WebToolsSectionWire,
+}
+
+/// The `[web_tools]` table: one sub-table per web tool.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WebToolsSectionWire {
+    #[serde(default)]
+    adminer: WebToolSettingsWire,
+}
+
+/// One `[web_tools.<id>]` table. `domain` is the stored sub-part (`db`),
+/// validated into a [`yerd_core::Domain`] in `TryFrom<Wire>`.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WebToolSettingsWire {
+    #[serde(default)]
+    domain: Option<String>,
+}
+
+impl TryFrom<WebToolSettingsWire> for crate::schema::WebToolSettings {
+    type Error = ConfigError;
+
+    fn try_from(w: WebToolSettingsWire) -> Result<Self, Self::Error> {
+        Ok(Self {
+            domain: w
+                .domain
+                .as_deref()
+                .map(yerd_core::Domain::parse_subpart)
+                .transpose()?,
+        })
+    }
 }
 
 /// The `[laravel_rust]` (and `[laravel_go]`) table: site key to loopback
@@ -1003,6 +1037,9 @@ impl TryFrom<Wire> for Config {
                 linked: w.laravel_go.linked,
                 parked: w.laravel_go.parked,
             },
+            web_tools: crate::schema::WebToolsSection {
+                adminer: w.web_tools.adminer.try_into()?,
+            },
         })
     }
 }
@@ -1397,6 +1434,14 @@ pub(crate) fn validate(c: &Config) -> Result<(), ConfigError> {
     validate_site_processes(c)?;
     validate_laravel_rust(c)?;
     c.site_process_defaults.validate()?;
+    if c.web_tools
+        .adminer
+        .domain
+        .as_ref()
+        .is_some_and(yerd_core::Domain::is_wildcard)
+    {
+        return Err(ve(ValidateErrorReason::WebToolWildcardDomain));
+    }
     if c.network.mode == yerd_core::network::OutboundProxyMode::Manual
         && c.network.http_proxy.is_none()
         && c.network.https_proxy.is_none()
@@ -2047,7 +2092,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 40,
+                current: 41,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

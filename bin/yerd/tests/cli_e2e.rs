@@ -373,6 +373,25 @@ mod tests {
             Response::Ok
         ));
 
+        let adminer_domain = |domain: Option<&str>| Command::Adminer {
+            action: yerd::cli::AdminerAction::Domain {
+                domain: domain.map(str::to_owned),
+            },
+        };
+        assert!(matches!(
+            send(&sock, &adminer_domain(Some("db.test"))).await,
+            Response::Ok
+        ));
+        match send(&sock, &adminer_domain(None)).await {
+            Response::Tools { tools } => {
+                let adminer = tools.iter().find(|t| t.id == "adminer").unwrap();
+                let status = adminer.web_tool.as_ref().unwrap();
+                assert_eq!(status.domain, "db.test");
+                assert_eq!(status.conflict, None);
+            }
+            other => panic!("expected Tools, got {other:?}"),
+        }
+
         shutdown_tx.send_replace(true);
         let _ = tokio::time::timeout(Duration::from_secs(5), ipc_task).await;
         drop(keep_alive);

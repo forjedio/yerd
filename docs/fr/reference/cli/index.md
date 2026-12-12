@@ -48,7 +48,7 @@ Les exceptions sont les deux commandes de transmission. Tout ce qui suit [`cover
 | [Xdebug](./xdebug) | `xdebug on`, `xdebug off`, `xdebug status`, plus les shims `phpdebug` / `php<version>debug` |
 | [Exec et Which](./exec) | `exec php`, `exec composer`, `which php` |
 | [Tinker](./tinker) | `tinker -e` |
-| [Outils](./tooling) | `tools`, `install tool`, `uninstall tool`, `path install`, `path uninstall`, `path print` |
+| [Outils](./tooling) | `tools`, `install tool`, `uninstall tool`, `adminer open`, `adminer domain`, `path install`, `path uninstall`, `path print` |
 | [Services](./services) | `services`, `service available`, `service install`, `service change-version`, `service uninstall`, `service start`, `service stop`, `service restart`, `service set-port`, `service set`, `service unset`, `service overrides`, `service logs`, `service add`, `service remove`, `service set-autostart`, `service set-site` |
 | [Bases de données](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
 | [Stockage S3](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |

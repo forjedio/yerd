@@ -240,6 +240,9 @@ pub async fn bring_up_with_dirs(
         crate::wordpress_login::PUBLIC_URL_PREPEND_SCRIPT_FILE,
         crate::wordpress_login::PUBLIC_URL_PREPEND_SCRIPT,
     );
+    if crate::web_tools::adminer_installed(&dirs) {
+        crate::web_tools::write_files(&dirs);
+    }
 
     let cert_store = Arc::new(DaemonCertStore::new(ca, dirs.data.join("leaves")));
 
@@ -715,7 +718,7 @@ pub(crate) fn build_routing(
     DaemonError,
 > {
     let (sites, watch_roots) = scan_sites(cfg, cfg.php.default, dirs, detect_cache)?;
-    let router = crate::site_domains::build(cfg, sites);
+    let router = crate::site_domains::build(cfg, sites, crate::web_tools::planned(cfg, dirs));
     let detected: HashMap<String, Option<yerd_core::SiteFramework>> = router
         .iter()
         .map(|site| {

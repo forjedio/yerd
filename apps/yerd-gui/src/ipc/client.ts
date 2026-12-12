@@ -1279,6 +1279,25 @@ export async function listDatabases(service: string): Promise<DatabaseSummary[]>
   return r.type === "databases" ? r.databases : [];
 }
 
+/** Mint a single-use, 30-second Adminer login URL for a running SQL service,
+ *  optionally landing in `database`. The caller opens it in the browser. */
+export async function openAdminer(
+  service: string,
+  database: string | null,
+): Promise<string> {
+  const r = ensureOk(await call<Response>("open_adminer", { service, database }));
+  if (r.type !== "adminer_url") {
+    throw new IpcError("unexpected response to open_adminer");
+  }
+  return r.url;
+}
+
+/** Move a web tool (only `adminer` today) to another `.test` domain. Setting
+ *  its default domain restores it. */
+export async function setWebToolDomain(tool: string, domain: string): Promise<void> {
+  ensureOk(await call<Response>("set_web_tool_domain", { tool, domain }));
+}
+
 export async function dropDatabase(service: string, name: string): Promise<void> {
   ensureOk(await call<Response>("drop_database", { service, name }));
 }

@@ -14,6 +14,7 @@ const client = vi.hoisted(() => ({
   createBucket: vi.fn(),
   dropBucket: vi.fn(),
   s3Credentials: vi.fn(),
+  listTools: vi.fn(),
 }));
 
 vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...client }));
@@ -146,6 +147,7 @@ function connectEnv(w: Inspector): string {
 beforeEach(() => {
   for (const fn of Object.values(client)) fn.mockReset().mockResolvedValue(undefined);
   client.serviceOverrides.mockResolvedValue({});
+  client.listTools.mockResolvedValue([]);
   clipboardWriteText.mockReset().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,

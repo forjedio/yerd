@@ -102,7 +102,9 @@ buckets. Selecteer er een om de inspector te openen:
 - **Databases** (SQL-engines): **Nieuwe database**, **Importeren**, een filter en **Testkopieën
   verbergen**, dat de kopieën voor parallel testen van Laravel (`app_test_1`, …)
   inklapt onder de database waar ze van afkomstig zijn. Het `···`-menu van elke rij biedt **Back-up naar
-  bestand…**, **Herstellen uit bestand…**, **Snapshots…**, **Gebruiken in Verbinden** en
+  bestand…**, **Herstellen uit bestand…**, **Snapshots…**, **Gebruiken in Verbinden**,
+  **Openen in Adminer** (zodra [Adminer](./tooling#adminer) is geïnstalleerd: opent
+  de database in je browser, al ingelogd) en
   **Database verwijderen**; verwijderen en herstellen bevestig je in de rij zelf. Herstellen
   bewaart een snapshot van de huidige staat van de database, verwijdert hem daarna en maakt
   hem opnieuw aan voordat het bestand wordt afgespeeld.
@@ -113,7 +115,7 @@ buckets. Selecteer er een om de inspector te openen:
   naamloze snapshots bewaard blijven. Imports en snapshots tonen hun voortgang met een knop
   **Annuleren**, en de andere databaseacties wachten tot ze klaar zijn.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden en Database verwijderen" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="De kaart Databases van MySQL met het menu van een database open: Back-up naar bestand, Herstellen uit bestand, Snapshots…, Gebruiken in Verbinden, Openen in Adminer en Database verwijderen" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="Het dialoogvenster Snapshots van crm: een naamveld met Snapshot maken, een lijst met benoemde en naamloze snapshots met datum, grootte en knoppen om te herstellen en te verwijderen, en het aantal naamloze snapshots dat bewaard blijft" />
 
@@ -197,6 +199,9 @@ blijven bewaard (instelbaar, en de veiligheidssnapshot van een restore telt mee)
 snapshots met een naam worden nooit opgeruimd, en een restore ruimt nooit de snapshot op
 waaruit hij terugzet. Zie de
 [CLI-referentie voor databases](../reference/cli/db) voor details.
+
+Om een database in [Adminer](./tooling#adminer) te bekijken, voer je
+`yerd adminer open mysql my_app` uit: je browser opent al ingelogd.
 
 ## S3-opslag (versitygw) {#s3-storage-versitygw}
 

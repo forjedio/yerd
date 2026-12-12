@@ -320,7 +320,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 41\n"));
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 41\n"));
 }
 
 #[test]
@@ -341,7 +341,7 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 40\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 41\n"));
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn v38_config_migrates_to_v39_pinned_to_english() {
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
     assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 40\n"));
+    assert!(s.starts_with("version = 41\n"));
     assert!(s.contains("language = \"en\"\n"), "got: {s}");
 }
 
@@ -364,8 +364,66 @@ fn v39_config_migrates_to_v40_with_no_keep() {
     assert_eq!(migrated, Config::from_toml(&v40).unwrap());
     assert_eq!(migrated.db_snapshot_keep, None);
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 40\n"));
+    assert!(s.starts_with("version = 41\n"));
     assert!(!s.contains("db_snapshot_keep"), "got: {s}");
+}
+
+#[test]
+fn v40_config_migrates_to_v41_with_no_web_tools() {
+    let v40 = "version = 40\ntld = \"test\"\nlanguage = \"fr\"\n";
+    let v41 = v40.replace("version = 40", "version = 41");
+    let migrated = Config::from_toml(v40).unwrap();
+    assert_eq!(migrated, Config::from_toml(&v41).unwrap());
+    assert!(migrated.web_tools.is_empty());
+    let s = migrated.to_toml().unwrap();
+    assert!(s.starts_with("version = 41\n"));
+    assert!(!s.contains("web_tools"), "got: {s}");
+}
+
+#[test]
+fn web_tools_absent_is_none() {
+    let c = Config::from_toml("version = 41\n").unwrap();
+    assert_eq!(c.web_tools.adminer.domain, None);
+}
+
+#[test]
+fn web_tool_domain_round_trips() {
+    for sub in ["db", "db.adminer", "adminer"] {
+        let mut c = Config::default();
+        c.web_tools.adminer.domain = Some(yerd_core::Domain::parse_subpart(sub).unwrap());
+        let s = c.to_toml().unwrap();
+        assert!(
+            s.contains(&format!("[web_tools.adminer]\ndomain = \"{sub}\"\n")),
+            "got: {s}"
+        );
+        assert_eq!(Config::from_toml(&s).unwrap(), c);
+    }
+}
+
+#[test]
+fn web_tool_config_errors() {
+    let wildcard = "version = 41\n\n[web_tools.adminer]\ndomain = \"*.db\"\n";
+    match Config::from_toml(wildcard) {
+        Err(yerd_config::ConfigError::Validate {
+            reason: yerd_config::ValidateErrorReason::WebToolWildcardDomain,
+        }) => {}
+        other => panic!("expected WebToolWildcardDomain, got {other:?}"),
+    }
+    let unknown_key = "version = 41\n\n[web_tools.adminer]\ndomain = \"db\"\nport = 1\n";
+    assert!(matches!(
+        Config::from_toml(unknown_key),
+        Err(yerd_config::ConfigError::Parse(_))
+    ));
+    let unknown_tool = "version = 41\n\n[web_tools.phpmyadmin]\ndomain = \"db\"\n";
+    assert!(matches!(
+        Config::from_toml(unknown_tool),
+        Err(yerd_config::ConfigError::Parse(_))
+    ));
+    let bad_domain = "version = 41\n\n[web_tools.adminer]\ndomain = \"bad domain\"\n";
+    assert!(matches!(
+        Config::from_toml(bad_domain),
+        Err(yerd_config::ConfigError::Core(_))
+    ));
 }
 
 #[test]

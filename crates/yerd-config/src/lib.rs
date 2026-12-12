@@ -34,8 +34,9 @@ pub use schema::{
     GroupsSection, InsightsSection, InsightsThresholds, LaravelRustSection, MailSection,
     NetworkSection, NgrokSettings, NodeSection, ParkedClaim, ParkedSection, PhpSection, Ports,
     ResponseHeadersSection, ServiceInstance, ServicesSection, SiteOverride,
-    SiteProcessesConfigEntry, SiteProcessesSection, TunnelSection, DEFAULT_DB_SNAPSHOT_KEEP,
-    DEFAULT_DNS_PORT, DEFAULT_DUMP_PORT, DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
+    SiteProcessesConfigEntry, SiteProcessesSection, TunnelSection, WebToolSettings,
+    WebToolsSection, DEFAULT_DB_SNAPSHOT_KEEP, DEFAULT_DNS_PORT, DEFAULT_DUMP_PORT,
+    DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
 };
 
 /// The on-disk schema version this crate writes. Bumped together with a new
@@ -170,6 +171,10 @@ pub use schema::{
 /// snapshots. It is `None` (the default of 10) when absent, so v39→v40 is a
 /// bare bump.
 ///
+/// v41 added the optional `[web_tools]` table ([`Config::web_tools`]) of
+/// per-web-tool settings (today the Adminer domain). It defaults to empty when
+/// absent, so v40→v41 is a bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 40;
+pub const CURRENT_VERSION: u32 = 41;

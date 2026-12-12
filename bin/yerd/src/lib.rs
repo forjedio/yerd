@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod adminer_cmd;
 pub mod apply;
 pub mod cli;
 #[cfg(unix)]
@@ -177,6 +178,9 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
             action: crate::cli::HeaderAction::List { site: Some(site) },
         } => run_header_list(site, cli.json).await,
         Command::Processes { action } => processes_cmd::run(action, cli.json).await,
+        Command::Adminer { action } => {
+            adminer_cmd::run(action, cli.json, &yerd_platform::ActiveSystemOpener::new()).await
+        }
         Command::Uninstall { target: None, yes } => uninstall::run(*yes),
         Command::Install {
             target: crate::cli::InstallTarget::Tool { .. },
@@ -954,7 +958,8 @@ fn print_no_update(current: &str, latest_stable: Option<&str>, ahead_of_stable: 
 
 /// Whether a successful streamed install should write Yerd's PATH block.
 /// Not for rustup, which installs into `~/.cargo` rather than `{data}/bin`,
-/// nor for the Laravel CLI, which is never put on `PATH`.
+/// nor for the Laravel CLI, which is never put on `PATH`, nor for Adminer,
+/// which has no commands.
 fn updates_path_block(start: &yerd_ipc::Request) -> bool {
     match start {
         yerd_ipc::Request::InstallToolStreamed { tool } => tool_updates_path_block(tool),
@@ -963,9 +968,10 @@ fn updates_path_block(start: &yerd_ipc::Request) -> bool {
 }
 
 /// Whether installing tool `id` should write Yerd's PATH block: not for
-/// rustup (it edits the profile itself) or the Laravel CLI (kept off PATH).
+/// rustup (it edits the profile itself), the Laravel CLI (kept off PATH) or
+/// Adminer (no commands).
 fn tool_updates_path_block(id: &str) -> bool {
-    id != "rustup" && id != "laravel-cli"
+    id != "rustup" && id != "laravel-cli" && id != "adminer"
 }
 
 /// Install a dev tool or a Node release as a streamed job (`start` is an
@@ -1503,6 +1509,7 @@ mod tests {
             ("node", true),
             ("rustup", false),
             ("laravel-cli", false),
+            ("adminer", false),
         ];
         for (tool, want) in cases {
             let start = Request::InstallToolStreamed {

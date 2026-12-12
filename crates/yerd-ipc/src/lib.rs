@@ -76,7 +76,7 @@ pub use status::{
     NamedTunnelMeta, PhpPoolStatus, PoolRunState, PortRedirectTargets, PortStatus,
     ServiceAvailability, ServiceRunState, ServiceStatus, Severity, SiteCounts, SiteHostname,
     StatusReport, ToolComponent, ToolStatus, TunnelInfo, TunnelKind, TunnelProviderStatus,
-    TunnelRunState, UnboundWeb, WordPressVersionInfo,
+    TunnelRunState, UnboundWeb, WebToolStatus, WordPressVersionInfo,
 };
 pub use update::{Channel, StagedArtifact, UpdateSource};
 

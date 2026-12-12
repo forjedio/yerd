@@ -272,9 +272,10 @@ pub struct DaemonState {
     /// network) when still fresh, or as a stale fallback when a re-fetch
     /// fails. See [`crate::wordpress_versions`].
     pub wordpress_versions: RwLock<Option<(Instant, Vec<yerd_ipc::WordPressVersionInfo>)>>,
-    /// One-click `WordPress` admin login token store, shared with `yerd-proxy`
-    /// via the [`yerd_proxy::LoginTokenConsumer`] trait. See
-    /// [`crate::wordpress_login`].
+    /// One-click login token store, shared with `yerd-proxy` via the
+    /// [`yerd_proxy::LoginTokenConsumer`] trait: `WordPress` admin logins keyed
+    /// by site name, and Adminer logins keyed by the `web-tool:adminer` scope.
+    /// See [`crate::wordpress_login`] and [`crate::web_tools`].
     pub wordpress_login_tokens: Arc<crate::wordpress_login::LoginTokenRegistry>,
     /// Path the `WordPress` auto-login prepend script was written to at
     /// startup (see [`crate::wordpress_login::write_prepend_script`]), or

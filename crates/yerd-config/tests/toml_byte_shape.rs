@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 40\n"),
-        "expected first line `version = 40`; got: {s}"
+        s.starts_with("version = 41\n"),
+        "expected first line `version = 41`; got: {s}"
     );
 }
 
@@ -143,6 +143,24 @@ fn seeded_language_is_a_scalar_before_tables() {
     let at = s.find("language = ").expect("scalar present");
     let first_table = s.find("\n[").expect("at least one table");
     assert!(at < first_table, "language must precede tables in: {s}");
+}
+
+#[test]
+fn default_config_omits_web_tools() {
+    let s = Config::default().to_toml().unwrap();
+    assert!(!s.contains("web_tools"), "got: {s}");
+}
+
+#[test]
+fn web_tools_table_is_appended_last() {
+    let mut c = Config::default();
+    c.web_tools.adminer.domain = Some(yerd_core::Domain::parse_subpart("db").unwrap());
+    let s = c.to_toml().unwrap();
+    let default = Config::default().to_toml().unwrap();
+    assert_eq!(
+        s,
+        format!("{default}\n[web_tools.adminer]\ndomain = \"db\"\n")
+    );
 }
 
 #[test]

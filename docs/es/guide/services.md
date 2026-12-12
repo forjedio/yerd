@@ -102,7 +102,9 @@ buckets. Al seleccionar uno se abre su inspector:
 - **Bases de datos** (motores SQL): **Nueva base**, **Importar**, un filtro y **Ocultar copias
   de prueba**, que agrupa las copias de pruebas paralelas de Laravel (`app_test_1`, …)
   bajo la base de datos de la que proceden. El menú `···` de cada fila ofrece **Copia de seguridad en
-  archivo…**, **Restaurar desde archivo…**, **Instantáneas…**, **Usar para conectar** y
+  archivo…**, **Restaurar desde archivo…**, **Instantáneas…**, **Usar para conectar**,
+  **Abrir en Adminer** (cuando [Adminer](./tooling#adminer) está instalado: abre la
+  base de datos en tu navegador con la sesión ya iniciada) y
   **Eliminar base de datos**; la eliminación y la restauración se confirman en la propia fila.
   Restaurar guarda una instantánea del estado actual de la base de datos y después la
   elimina y la vuelve a crear antes de reproducir el archivo.
@@ -113,7 +115,7 @@ buckets. Al seleccionar uno se abre su inspector:
   sin nombre se conservan. Las importaciones y las instantáneas muestran su progreso con un
   botón **Cancelar**, y las demás acciones de base de datos esperan a que terminen.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Instantáneas…, Usar para conectar y Eliminar base de datos" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="La tarjeta Bases de datos de MySQL con el menú de una base de datos abierto: Copia de seguridad en archivo, Restaurar desde archivo, Instantáneas…, Usar para conectar, Abrir en Adminer y Eliminar base de datos" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="El diálogo Instantáneas de crm: un campo de nombre con Crear instantánea, una lista de instantáneas con y sin nombre con su fecha, su tamaño y botones para restaurar y eliminar, y el número de instantáneas sin nombre que se conservan" />
 
@@ -197,6 +199,9 @@ sin nombre más recientes de cada base de datos (configurable, y la instantánea
 seguridad de una restauración cuenta para ese número), las que tienen nombre nunca se
 eliminan y una restauración nunca elimina la instantánea desde la que restaura. Consulta la [referencia de la CLI de bases de
 datos](../reference/cli/db) para más detalles.
+
+Para explorar una base de datos en [Adminer](./tooling#adminer), ejecuta
+`yerd adminer open mysql my_app`: abre tu navegador con la sesión ya iniciada.
 
 ## Almacenamiento S3 (versitygw) {#s3-storage-versitygw}
 

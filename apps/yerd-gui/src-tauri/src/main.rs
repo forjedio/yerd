@@ -168,6 +168,8 @@ fn main() {
             commands::set_service_site,
             commands::create_database,
             commands::list_databases,
+            commands::open_adminer,
+            commands::set_web_tool_domain,
             commands::drop_database,
             commands::backup_database,
             commands::restore_database,

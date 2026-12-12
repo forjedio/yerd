@@ -48,7 +48,7 @@ Die Ausnahmen sind die beiden Durchreich-Befehle. Alles nach [`coverage`](./cove
 | [Xdebug](./xdebug) | `xdebug on`, `xdebug off`, `xdebug status`, dazu die Shims `phpdebug` / `php<version>debug` |
 | [Exec und Which](./exec) | `exec php`, `exec composer`, `which php` |
 | [Tinker](./tinker) | `tinker -e` |
-| [Werkzeuge](./tooling) | `tools`, `install tool`, `uninstall tool`, `path install`, `path uninstall`, `path print` |
+| [Werkzeuge](./tooling) | `tools`, `install tool`, `uninstall tool`, `adminer open`, `adminer domain`, `path install`, `path uninstall`, `path print` |
 | [Dienste](./services) | `services`, `service available`, `service install`, `service change-version`, `service uninstall`, `service start`, `service stop`, `service restart`, `service set-port`, `service set`, `service unset`, `service overrides`, `service logs`, `service add`, `service remove`, `service set-autostart`, `service set-site` |
 | [Datenbanken](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
 | [S3-Speicher](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |

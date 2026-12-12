@@ -48,7 +48,7 @@ Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de 
 | [Xdebug](./xdebug) | `xdebug on`, `xdebug off`, `xdebug status`, además de los shims `phpdebug` / `php<version>debug` |
 | [Exec y Which](./exec) | `exec php`, `exec composer`, `which php` |
 | [Tinker](./tinker) | `tinker -e` |
-| [Herramientas](./tooling) | `tools`, `install tool`, `uninstall tool`, `path install`, `path uninstall`, `path print` |
+| [Herramientas](./tooling) | `tools`, `install tool`, `uninstall tool`, `adminer open`, `adminer domain`, `path install`, `path uninstall`, `path print` |
 | [Servicios](./services) | `services`, `service available`, `service install`, `service change-version`, `service uninstall`, `service start`, `service stop`, `service restart`, `service set-port`, `service set`, `service unset`, `service overrides`, `service logs`, `service add`, `service remove`, `service set-autostart`, `service set-site` |
 | [Bases de datos](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
 | [Almacenamiento S3](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |

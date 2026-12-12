@@ -103,8 +103,9 @@ buckets. Selecting one opens its inspector:
   **Hide test copies**, which folds Laravel's parallel-testing copies
   (`app_test_1`, …) under the database they came from. Each row's `···` menu
   offers **Back up to file…**, **Restore from file…**, **Snapshots…**, **Use in
-  Connect** and **Delete database**; delete and restore confirm in the row
-  itself. Restore saves a snapshot of the database's current state, then drops
+  Connect**, **Open in Adminer** (once [Adminer](./tooling#adminer) is
+  installed: opens the database in your browser, already signed in) and
+  **Delete database**; delete and restore confirm in the row itself. Restore saves a snapshot of the database's current state, then drops
   and recreates it before replaying the file.
   **Import** picks a `.sql` or `.sql.gz` file and asks which database to load it
   into, creating it when missing. **Snapshots…** (with the database's snapshot count)
@@ -112,7 +113,7 @@ buckets. Selecting one opens its inspector:
   unnamed snapshots to keep. Imports and snapshots show their progress with a
   **Cancel** button, and the other database actions wait until they finish.
 
-  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Snapshots…, Use in Connect and Delete database" />
+  <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="The MySQL Databases card with a database's menu open: Back up to file, Restore from file, Snapshots…, Use in Connect, Open in Adminer and Delete database" />
 
   <ThemedImage light="/images/database-snapshots-light.webp" dark="/images/database-snapshots-dark.webp" alt="The Snapshots of crm dialog: a name field with Take snapshot, a list of named and unnamed snapshots with their date and size and restore and delete buttons, and the number of unnamed snapshots to keep" />
 
@@ -194,6 +195,9 @@ each database are kept (configurable, and a restore's safety snapshot counts
 toward them), named ones are never pruned, and a restore never prunes the
 snapshot it restores from. See the
 [Databases CLI reference](../reference/cli/db) for details.
+
+To browse a database in [Adminer](./tooling#adminer), run
+`yerd adminer open mysql my_app`: it opens your browser already signed in.
 
 ## S3 storage (versitygw)
 
