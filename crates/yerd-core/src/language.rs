@@ -64,31 +64,30 @@ impl Language {
 
     /// Maps an OS locale tag to a language.
     ///
-    /// Only the primary subtag counts: everything from the first `-`, `_`, `.`
-    /// or `@` on is ignored, and case does not matter. Unsupported locales,
-    /// including `C`, `POSIX` and an empty tag, fall back to English.
+    /// Unsupported locales, including `C`, `POSIX` and an empty tag, fall back
+    /// to English. See [`Self::matching_locale_tag`] for the matching rules.
     #[must_use]
     pub fn from_locale_tag(tag: &str) -> Self {
         Self::matching_locale_tag(tag).unwrap_or(Self::En)
     }
 
-    /// The shipped language matching the primary subtag of an OS locale,
-    /// or `None` for an unsupported locale.
+    /// Matches the primary language subtag, returning `None` for unsupported locales.
+    /// Only Simplified Chinese ships, so `zh` also checks the script or, when
+    /// omitted, the region. A bare `zh` defaults to Simplified Chinese.
     #[must_use]
     pub fn matching_locale_tag(tag: &str) -> Option<Self> {
-        let primary = tag
-            .split(['-', '_', '.', '@'])
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
-        match primary.as_str() {
+        let locale = tag.split(['.', '@']).next()?.trim().to_ascii_lowercase();
+        let mut subtags = locale.split(['-', '_']);
+        match subtags.next()? {
             "en" => Some(Self::En),
             "fr" => Some(Self::Fr),
             "es" => Some(Self::Es),
             "nl" => Some(Self::Nl),
             "de" => Some(Self::De),
-            "zh" => Some(Self::Zh),
+            "zh" => match subtags.next() {
+                None | Some("hans" | "cn" | "sg" | "my") => Some(Self::Zh),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -138,6 +137,10 @@ mod tests {
             ("DE", Language::De),
             ("zh_CN.UTF-8", Language::Zh),
             ("zh-Hans-SG", Language::Zh),
+            ("zh-Hans-TW", Language::Zh),
+            ("zh_TW.UTF-8", Language::En),
+            ("zh-Hant-HK", Language::En),
+            ("zh-Hant-CN", Language::En),
             ("ZH", Language::Zh),
             ("it_IT", Language::En),
             ("C", Language::En),
@@ -160,7 +163,20 @@ mod tests {
             ("en_GB", Some(Language::En)),
             ("EN-us", Some(Language::En)),
             ("de_DE", Some(Language::De)),
+            ("zh", Some(Language::Zh)),
+            ("zh_CN.UTF-8", Some(Language::Zh)),
+            ("zh-SG", Some(Language::Zh)),
+            ("zh_MY", Some(Language::Zh)),
             ("zh-Hans", Some(Language::Zh)),
+            ("zh-Hans-TW", Some(Language::Zh)),
+            ("ZH_hAnS_hk.UTF-8", Some(Language::Zh)),
+            ("zh-Hant", None),
+            ("zh-Hant-CN", None),
+            ("zh-Hant-HK", None),
+            ("zh_TW.UTF-8", None),
+            ("zh_HK", None),
+            ("zh-MO", None),
+            ("zh-US", None),
             ("pt-BR", None),
             ("C", None),
             ("C.UTF-8", None),

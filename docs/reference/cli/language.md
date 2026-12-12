@@ -29,13 +29,17 @@ a few seconds; the next `yerd` command uses the new language straight away.
 
 ## How the language is chosen
 
-- **After the daemon's first start:** the `language` saved in `yerd.toml`.
-- **Before that:** the OS locale. Yerd uses the primary language code.
-  For example, `fr_CA` selects French and both `zh_CN.UTF-8` and `zh-Hans`
-  select Simplified Chinese. The daemon saves a supported language on its
-  first start. For other locales, Yerd uses English and leaves the setting
-  unset so a later switch to a supported OS language takes effect. On macOS a neutral
-  `LANG=C` or `LC_ALL=C` in your shell falls through to the system language.
+- **Saved preference.** The `language` in `yerd.toml` takes priority.
+- **Automatic selection.** On first start, the daemon saves the OS language
+  when Yerd supports it. For example, `fr_CA` selects French. On macOS a
+  neutral `LANG=C` or `LC_ALL=C` in your shell falls through to the system language.
+- **Chinese locales.** An explicit script takes priority over the region.
+  `Hans` selects Simplified Chinese (even `zh-Hans-TW`) and `Hant` identifies
+  Traditional Chinese (even `zh-Hant-CN`). Without a script, only `zh`, `zh-CN`
+  (including `zh_CN.UTF-8`), `zh-SG` and `zh-MY` select Simplified Chinese.
+  For Traditional Chinese (including `zh-TW`, `zh-HK` and `zh-MO`) and other
+  unsupported locales, Yerd uses English and leaves `language` unset so it
+  can pick up a supported language on a later start.
 - **Upgrading from a release without languages:** Yerd stays in English.
   Change it with `yerd language` or in Settings.
 - **Elevated commands** (`sudo yerd …`, `pkexec yerd …`) read the invoking

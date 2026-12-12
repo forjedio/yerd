@@ -149,12 +149,11 @@ mod tests {
         let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
     }
 
-    /// A first start with no readable OS locale (or only `C`/`POSIX`) leaves
-    /// `language` unset on disk, so a later start can still seed it, and
-    /// reports the English it renders in.
+    /// A missing or unsupported locale leaves `language` unset on disk so a
+    /// later start can still seed it. The daemon reports English meanwhile.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn first_start_without_a_locale_does_not_persist_a_language() {
-        for tag in [None, Some("C"), Some("POSIX")] {
+    async fn first_start_without_a_supported_locale_does_not_persist_a_language() {
+        for tag in [None, Some("C"), Some("POSIX"), Some("zh-Hant-TW")] {
             let tmp = tempfile::tempdir().unwrap();
             let dirs = make_dirs(tmp.path());
             let cfg = valid_config();

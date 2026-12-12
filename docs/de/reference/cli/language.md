@@ -31,16 +31,19 @@ sofort.
 
 ## Wie die Sprache gewählt wird {#how-the-language-is-chosen}
 
-- **Nach dem ersten Start des Daemons:** die in `yerd.toml` gespeicherte
-  `language`.
-- **Davor:** die Locale des Betriebssystems. Eine `fr*`-Locale wählt
-  Französisch, `es*` Spanisch, `nl*` Niederländisch, `de*` Deutsch, `zh*` vereinfachtes Chinesisch, alles
-  andere Englisch. Der Daemon belegt die Einstellung bei seinem ersten Start aus
-  derselben Locale vor und speichert sie, aber nur, wenn die Locale Englisch,
-  Französisch, Spanisch, Niederländisch, Deutsch oder vereinfachtes Chinesisch ist: Bei jeder anderen Locale bleibt sie ungesetzt, sodass Yerd die
-  Sprache später übernimmt, wenn du das Betriebssystem auf eine Sprache
-  umstellst, die Yerd mitbringt. Unter macOS fällt ein neutrales `LANG=C` oder
-  `LC_ALL=C` in deiner Shell auf die Systemsprache zurück.
+- **Gespeicherte Sprache.** Die Einstellung `language` in `yerd.toml` hat
+  Vorrang.
+- **Automatische Erkennung.** Beim ersten Start speichert der Daemon die
+  Systemsprache, sofern Yerd sie unterstützt. Bei `fr_CA` wählt Yerd
+  beispielsweise Französisch. Unter macOS verwendet Yerd die Systemsprache,
+  wenn in deiner Shell `LANG=C` oder `LC_ALL=C` gesetzt ist.
+- Bei Chinesisch hat die Schrift Vorrang vor der Region. `Hans` steht für
+  vereinfachtes Chinesisch (`zh-Hans-TW`), `Hant` für traditionelles
+  Chinesisch (`zh-Hant-CN`). Ohne Schriftangabe wählt Yerd nur bei `zh`,
+  `zh-CN`, `zh-SG` und `zh-MY` vereinfachtes Chinesisch. Bei traditionellem
+  Chinesisch (einschließlich `zh-TW`, `zh-HK` und `zh-MO`) und anderen nicht
+  unterstützten Locales verwendet Yerd Englisch und lässt `language`
+  ungesetzt.
 - **Upgrade von einer Version ohne Sprachen:** Yerd bleibt auf Englisch.
   Ändere die Sprache mit `yerd language` oder in den Einstellungen.
 - **Befehle mit Rechteerhöhung** (`sudo yerd …`, `pkexec yerd …`) lesen die

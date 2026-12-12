@@ -111,7 +111,11 @@ The flag gates tool *discovery*, not access. Any process running as your user ca
 
 The interface language the `yerd` CLI, the desktop app (windows, tray and menus) and the daemon's own messages use: `"en"` (English), `"fr"` (French), `"es"` (Spanish), `"nl"` (Dutch), `"de"` (German) or `"zh"` (Simplified Chinese). Change it with [`yerd language`](cli/language) or from the desktop app under **Settings › Appearance › Language**; both take effect immediately and the other client follows.
 
-The key is absent until the daemon's first start, which seeds it from the OS locale: a `fr*` locale picks French, `es*` picks Spanish, `nl*` picks Dutch, `de*` picks German, `zh*` picks Simplified Chinese, anything else English. Existing users upgrading from a release without languages stay in English: an upgraded install reads as `"en"`, which is saved to `yerd.toml` with the next config change (or at startup if the old install never wrote one) and which you can change with `yerd language` or in Settings. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
+A saved `language` takes priority. On first start, the daemon saves the OS language if Yerd supports it.
+
+For Chinese, the script takes priority over the region. `Hans` selects Simplified Chinese (`zh-Hans-TW`), while `Hant` identifies Traditional Chinese (`zh-Hant-CN`). Without a script, only `zh`, `zh-CN`, `zh-SG` and `zh-MY` select Simplified Chinese. For Traditional Chinese (including `zh-TW`, `zh-HK` and `zh-MO`) and other unsupported locales, Yerd uses English and leaves `language` unset.
+
+Existing users upgrading from a release without languages stay in English: an upgraded install reads as `"en"`, which is saved to `yerd.toml` with the next config change (or at startup if the old install never wrote one) and which you can change with `yerd language` or in Settings. Until it is seeded, the CLI and the desktop app fall back to the OS locale themselves.
 
 Translated text is display-only. Machine-readable output (`--json`, error `code`s, MCP tool names) and log lines stay English, and so do messages that come from other tools Yerd runs.
 

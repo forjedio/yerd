@@ -111,7 +111,11 @@ De vlag regelt het *ontdekken* van tools, niet de toegang. Elk proces dat als jo
 
 De interfacetaal die de `yerd`-CLI, de desktop-app (vensters, tray en menu's) en de eigen meldingen van de daemon gebruiken: `"en"` (Engels), `"fr"` (Frans), `"es"` (Spaans), `"nl"` (Nederlands), `"de"` (Duits) of `"zh"` (vereenvoudigd Chinees). Wijzig hem met [`yerd language`](cli/language) of in de desktop-app onder **Instellingen › Weergave › Taal**; beide werken direct en de andere client volgt.
 
-De sleutel ontbreekt tot de eerste start van de daemon, die hem afleidt van de OS-locale: een `fr*`-locale kiest Frans, `es*` Spaans, `nl*` Nederlands, `de*` Duits, `zh*` vereenvoudigd Chinees en al het andere Engels. Bestaande gebruikers die upgraden vanaf een release zonder talen blijven in het Engels: een geüpgradede installatie wordt gelezen als `"en"`, dat bij de volgende configuratiewijziging in `yerd.toml` wordt opgeslagen (of bij de start als de oude installatie er nooit een schreef) en dat je kunt wijzigen met `yerd language` of in Instellingen. Zolang de sleutel niet is gezet, vallen de CLI en de desktop-app zelf terug op de OS-locale.
+Bij de eerste start slaat de daemon de systeemtaal op als Yerd die ondersteunt. Een eerder opgeslagen waarde voor `language` heeft voorrang.
+
+Bij Chinees heeft het schrift voorrang op de regio. `Hans` staat voor vereenvoudigd Chinees (`zh-Hans-TW`) en `Hant` voor traditioneel Chinees (`zh-Hant-CN`). Als het schrift ontbreekt, kiest Yerd alleen bij `zh`, `zh-CN`, `zh-SG` en `zh-MY` voor vereenvoudigd Chinees. Bij traditioneel Chinees (ook `zh-TW`, `zh-HK` en `zh-MO`) en andere niet-ondersteunde locales gebruikt Yerd Engels en blijft `language` leeg.
+
+Bestaande gebruikers die upgraden vanaf een release zonder talen blijven in het Engels: een geüpgradede installatie wordt gelezen als `"en"`, dat bij de volgende configuratiewijziging in `yerd.toml` wordt opgeslagen (of bij de start als de oude installatie er nooit een schreef) en dat je kunt wijzigen met `yerd language` of in Instellingen. Zolang de sleutel niet is gezet, vallen de CLI en de desktop-app zelf terug op de OS-locale.
 
 Vertaalde tekst is alleen voor weergave. Machineleesbare uitvoer (`--json`, fout-`code`s, MCP-toolnamen) en logregels blijven Engels, net als meldingen van andere tools die Yerd draait.
 
