@@ -7,9 +7,10 @@ conector de Cloudflare Tunnel que usa la función de
 [compartir](../../guide/sharing)), los agentes de túnel **ngrok** (`ngrok`) y
 **zrok** (`zrok2`), y **Go** (`go`/`gofmt`)) como binarios autónomos en tu
 `PATH`, además de la **CLI de Laravel** oficial, que **Nuevo sitio** usa para
-Laravel Rust y Go y que se mantiene fuera de tu `PATH`. Cada una se identifica
+Laravel Rust y Go y que se mantiene fuera de tu `PATH`, y el gestor de bases de
+datos **Adminer**, que Yerd sirve en `adminer.test`. Cada una se identifica
 con un `id` corto: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-`cloudflared`, `ngrok`, `zrok`, `go` o `laravel-cli`. La
+`cloudflared`, `ngrok`, `zrok`, `go`, `laravel-cli` o `adminer`. La
 [guía de herramientas](../../guide/tooling) cubre el modelo en profundidad; esta
 página es la referencia de comandos.
 
@@ -42,9 +43,10 @@ zrok         not installed                        zrok2               -
 rustup       1.29.0 (cargo 1.96.0, rustc 1.96.0)  rustup,cargo,rustc  -
 go           external 1.27.4                      go,gofmt            /usr/local/go/bin/go
 laravel-cli  0.5.0                                -                   -
+adminer      v6.3.2                               -                   -
 ```
 
-`laravel-cli` no proporciona comandos, así que `COMMANDS` muestra `-`.
+`laravel-cli` y `adminer` no proporcionan comandos, así que `COMMANDS` muestra `-`.
 
 `LOCATION` se rellena para las herramientas `external` (las que ya están en tu
 `PATH` desde otro sitio que no es Yerd: Homebrew, `nvm`/`fnm`, un Composer
@@ -79,13 +81,14 @@ yerd install tool cloudflared # the Cloudflare Tunnel connector for sharing
 yerd install tool ngrok       # the ngrok agent
 yerd install tool zrok        # the zrok agent (zrok2)
 yerd install tool go          # go + gofmt (run again to update)
+yerd install tool adminer     # Adminer, served on adminer.test
 yerd install tool node        # run again to add the newest LTS beside the old one
 yerd node use 24              # then select it; the default isn't moved for you
 yerd uninstall tool bun       # remove bun and prune its shims
 ```
 
 `<ID>` es uno de `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-`cloudflared`, `ngrok`, `zrok`, `rustup`, `go` o `laravel-cli`. Un id desconocido
+`cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, `laravel-cli` o `adminer`. Un id desconocido
 devuelve un error `not_found`.
 
 `yerd install tool laravel-cli` descarga la última versión oficial de la CLI de
@@ -164,6 +167,33 @@ comandos, y borra la predeterminada global y todas las preferencias de sitio
 guardadas. Las instalaciones existentes en `{data}/tools/node` siguen siendo
 utilizables sin migración. Las nuevas versiones se guardan en
 `{data}/tools/node-versions/<version>`.
+
+## Adminer {#adminer}
+
+`yerd install tool adminer` descarga la última versión de Adminer (verificada con
+su `digest` de GitHub), que después Yerd sirve en `adminer.test`, solo desde este
+equipo, con tu versión de PHP predeterminada. Consulta la
+[guía de herramientas](../../guide/tooling#adminer).
+
+| Comando | Descripción |
+| --- | --- |
+| `yerd adminer open <SERVICE> [<DATABASE>]` | Abre Adminer en tu navegador con la sesión iniciada en un servicio SQL en ejecución (`mysql`, `mariadb` o `postgres`) como su superusuario sin contraseña, en `<DATABASE>` o en el resumen del servidor. Muestra la URL de inicio de sesión de un solo uso, válida durante 30 segundos; si no se puede abrir el navegador, abre esa URL tú mismo. |
+| `yerd adminer domain` | Muestra el dominio en el que responde Adminer y el sitio o proxy que lo usa, si lo hay (un sitio o un proxy siempre tiene prioridad). |
+| `yerd adminer domain <DOMAIN>` | Mueve Adminer a otro dominio bajo tu TLD, p. ej. `db.test`. Se rechazan los comodines y los dominios que ya usa un sitio o un proxy. `adminer.test` restaura el predeterminado. |
+
+```sh
+yerd adminer open mysql app     # sign in to MySQL and open the app database
+yerd adminer open postgres      # the PostgreSQL server overview
+yerd adminer domain db.test     # serve Adminer on db.test instead
+yerd adminer domain             # show the current domain
+```
+
+`open` falla con un mensaje claro cuando Adminer no está instalado, cuando un sitio
+o un proxy usa su dominio, cuando tu versión de PHP predeterminada no está
+instalada, cuando el proxy web de Yerd no está en ejecución o los nombres `.test`
+no se resuelven, o cuando el servicio no es un motor SQL en ejecución. Con
+`--json`, `open` muestra la respuesta `adminer_url` y `domain` muestra
+`{"domain": …, "conflict": …}`.
 
 ## Configuración del PATH {#path-setup}
 

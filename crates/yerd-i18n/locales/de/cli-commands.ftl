@@ -143,3 +143,7 @@ cli-commands-processes-built-in-was = (integriert: { $value })
 cli-commands-processes-no-log-output = keine Protokollausgabe
 cli-commands-processes-starting = Prozesse für { $site } werden gestartet; warten, bis sie bereit sind ...
 cli-commands-processes-restarting = { $name } für { $site } wird neu gestartet; warten, bis er bereit ist ...
+
+cli-commands-adminer-open-failed = dein Browser konnte nicht geöffnet werden ({ $error }); öffne die URL oben innerhalb von 30 Sekunden selbst
+cli-commands-adminer-domain-in-use = wird von { $owner } verwendet, deshalb wird Adminer dort nicht ausgeliefert; ändere sie mit `yerd adminer domain <domain>`
+cli-commands-adminer-domain-set = Adminer ist jetzt unter { $domain } erreichbar

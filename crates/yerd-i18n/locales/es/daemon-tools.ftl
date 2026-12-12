@@ -45,3 +45,13 @@ daemon-tools-laravel-cli-install-failed = no se pudo instalar el Laravel CLI: { 
 daemon-tools-laravel-cli-go-fix = haz clic en Actualizar Laravel CLI en Nuevo sitio, o ejecuta `yerd install tool laravel-cli` (o usa Actualizar en la fila de Laravel CLI en Herramientas de Yerd cuando muestre una actualización).
 daemon-tools-laravel-cli-too-old = Laravel CLI { $version } está instalado, pero Laravel Go necesita { $min } o posterior: { $fix }
 daemon-tools-laravel-cli-version-unknown = Yerd no pudo leer la versión del Laravel CLI. Laravel Go necesita { $min } o posterior: { $fix }
+
+daemon-adminer-not-installed = Adminer no está instalado. Ejecuta `yerd install tool adminer` o haz clic en Instalar en la tarjeta de Adminer en Herramientas de Yerd.
+daemon-adminer-not-routed = Adminer está instalado, pero Yerd no pudo escribir los archivos que necesita para servirlo (consulta el registro del daemon). Reinstálalo con `yerd install tool adminer`.
+daemon-adminer-domain-in-use = { $domain } lo usa { $owner }, así que Adminer no se sirve ahí. Asigna otro dominio a Adminer con `yerd adminer domain <dominio>` o en la fila de Adminer en Herramientas de Yerd.
+daemon-adminer-php-missing = Adminer funciona con tu versión de PHP predeterminada ({ $php }), que no está instalada. Instálala con `yerd install php { $php }`.
+daemon-adminer-invalid-database = nombre de base de datos no válido { $name }: { $detail }
+daemon-adminer-unreachable = El proxy web de Yerd no está en ejecución o los nombres .{ $tld } no se resuelven, así que no se puede abrir Adminer. Ejecuta `yerd doctor` para ver por qué.
+daemon-web-tool-invalid-domain = { $domain } no se puede usar como dominio de una herramienta web: { $detail }
+daemon-web-tool-wildcard-domain = el dominio de una herramienta web no puede ser un comodín
+daemon-web-tool-domain-claimed = { $domain } ya lo usa { $owner }. Elige un dominio que no use ningún sitio ni proxy.

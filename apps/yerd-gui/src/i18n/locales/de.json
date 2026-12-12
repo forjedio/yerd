@@ -2715,7 +2715,8 @@
       "zrok": "zrok (zrok2) – quelloffene öffentliche Tunnel zu deinen lokalen Sites",
       "rustup": "Rust-Toolchain-Installer – stellt cargo und rustc in ~/.cargo bereit",
       "go": "Die Go-Toolchain (go, gofmt). Laravel für Go braucht Go 1.27 oder neuer.",
-      "laravelCli": "Die offizielle Laravel CLI, genutzt von „Neue Site“ für Laravel Rust und Go. Nicht in deinem PATH: laravel bleibt der Laravel Installer."
+      "laravelCli": "Die offizielle Laravel CLI, genutzt von „Neue Site“ für Laravel Rust und Go. Nicht in deinem PATH: laravel bleibt der Laravel Installer.",
+      "adminer": "Webbasierte Datenbankverwaltung für deine MySQL-, MariaDB- und PostgreSQL-Dienste. Läuft mit deiner Standard-PHP-Version."
     },
     "versionUnknown": "(Version unbekannt)",
     "needsMin": ", braucht {min} oder neuer",
@@ -2724,6 +2725,7 @@
     "onPath": "{list} ist in deinem PATH | {list} sind in deinem PATH",
     "rustupNote": "Öffne ein neues Terminal, um rustup, cargo und rustc zu nutzen",
     "offPath": "Genutzt von „Neue Site“; nicht in deinem PATH",
+    "webToolNote": "Öffne es über das Menü einer Datenbank unter Dienste oder besuche {domain}",
     "showLog": "Protokoll anzeigen",
     "starting": "Wird gestartet…",
     "keepsGoing": "Läuft weiter, wenn du das schließt",
@@ -2775,6 +2777,13 @@
       "tool": "Werkzeug",
       "leavesPath": "{commands} verschwindet aus deinem PATH. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren. | {commands} verschwinden aus deinem PATH. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren.",
       "removesFromData": "Entfernt {name} aus Yerds Datenordner. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren."
+    },
+    "webTool": {
+      "domain": "Domain",
+      "change": "Ändern",
+      "domainLabel": "Domain von {name}",
+      "inUse": "{domain} wird von {owner} verwendet, deshalb öffnet sich stattdessen das. Wähle eine andere Domain.",
+      "saveFailed": "Domain konnte nicht geändert werden"
     }
   },
   "node": {
@@ -2972,6 +2981,8 @@
       "backup": "In Datei sichern…",
       "restoreFrom": "Aus Datei wiederherstellen…",
       "useInConnect": "Zum Verbinden nutzen",
+      "openInAdminer": "In Adminer öffnen",
+      "adminerFailed": "Adminer konnte nicht geöffnet werden",
       "delete": "Datenbank löschen",
       "jobFailed": "Der Vorgang ist fehlgeschlagen.",
       "cancelFailed": "Der Vorgang konnte nicht abgebrochen werden",

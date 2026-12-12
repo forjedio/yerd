@@ -633,6 +633,12 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::SetSymlinkProtection { enabled } => set_symlink_protection(enabled, state).await,
         Request::SetMcpEnabled { enabled } => set_mcp_enabled(enabled, state).await,
         Request::SetLanguage { language } => set_language(language, state).await,
+        Request::OpenAdminer { service, database } => {
+            crate::web_tools::open_adminer(&service, database.as_deref(), state).await
+        }
+        Request::SetWebToolDomain { tool, domain } => {
+            crate::web_tools::set_domain(&tool, &domain, state).await
+        }
         Request::GetNetworkSettings => crate::network::get_settings(state).await,
         Request::SetNetworkSettings {
             mode,
@@ -1795,6 +1801,8 @@ pub(crate) async fn install_php_streamed(
 /// under the config lock, so two concurrent first-installs can't both win.
 /// Best-effort (the install already succeeded) and does NOT reconcile shims -
 /// the caller's `refresh_pcov_and_shims` reconciles against the updated default.
+/// A web tool runs on the default PHP version, so once the config lock is
+/// released the web tool route is refreshed to carry the adopted version.
 async fn adopt_default_if_unset(version: yerd_core::PhpVersion, state: &DaemonState) {
     if version.is_legacy() {
         return;
@@ -1817,6 +1825,8 @@ async fn adopt_default_if_unset(version: yerd_core::PhpVersion, state: &DaemonSt
         return;
     }
     *cfg_guard = new;
+    drop(cfg_guard);
+    crate::web_tools::refresh(state).await;
     tracing::info!(version = %version, "adopted first installed PHP as the default");
 }
 
@@ -2051,8 +2061,9 @@ pub(crate) async fn reconcile_client_shims_now(state: &DaemonState) {
 /// `PATH` is probed with `go version`: its path and version are reported either
 /// way, but it is tagged `external` only at Go 1.27 or newer, see
 /// [`crate::tools::go`].
-/// Update availability is filled last, so rustup is compared once it is
-/// detected.
+/// Update availability is filled after detection, so rustup is compared once
+/// it is detected. Adminer's row also carries its web tool domain and any site
+/// or proxy shadowing it, installed or not.
 async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStatus> {
     let node_default = state.config.lock().await.node.default.clone();
     let mut tools = crate::tools::list_status(&state.dirs, node_default.as_deref());
@@ -2101,6 +2112,12 @@ async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStat
         t.external_path = found.map(|p| p.display().to_string());
     }
     crate::tool_updates::fill_update_available(state, &mut tools).await;
+    if let Some(t) = tools
+        .iter_mut()
+        .find(|t| t.id == crate::tools::Tool::Adminer.id())
+    {
+        t.web_tool = Some(crate::web_tools::adminer_status(state).await);
+    }
     tools
 }
 
@@ -2177,6 +2194,10 @@ async fn finish_tool_install(
     }
     if t == crate::tools::Tool::Cloudflared {
         crate::tunnel::refresh_cloudflared_cache_after_install(state).await;
+    }
+    if t == crate::tools::Tool::Adminer {
+        crate::web_tools::write_files(&state.dirs);
+        crate::web_tools::refresh(state).await;
     }
     reconcile_tool_shims_now(state).await;
     Response::Ok
@@ -2331,6 +2352,10 @@ pub(crate) async fn uninstall_tool(tool: &str, state: &DaemonState) -> Response 
                     ));
                 }
                 *guard = new;
+            }
+            if t == crate::tools::Tool::Adminer {
+                crate::web_tools::remove_files(&state.dirs);
+                crate::web_tools::refresh(state).await;
             }
             reconcile_tool_shims_now(state).await;
             Response::Ok
@@ -9653,6 +9678,35 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert_eq!(state.config.lock().await.php.default, before);
     }
 
+    #[tokio::test]
+    async fn adopting_a_default_moves_the_web_tool_to_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        state.config.lock().await.php.default = PhpVersion::new(8, 4);
+        crate::tools::stage_and_swap(&state.dirs, crate::tools::Tool::Adminer, "v6.3.2", |s| {
+            std::fs::write(s.join("adminer.php"), "<?php")
+                .map_err(|e| crate::tools::ToolError::Io(e.to_string()))
+        })
+        .unwrap();
+        assert!(crate::web_tools::write_files(&state.dirs));
+        crate::web_tools::refresh(&state).await;
+        let routed_php = |state: &DaemonState| {
+            let router = state.router.try_read().unwrap();
+            match router
+                .web_tool(yerd_core::WebToolKind::Adminer)
+                .map(yerd_core::WebTool::backend)
+            {
+                Some(yerd_core::WebToolBackend::Php { php, .. }) => Some(*php),
+                _ => None,
+            }
+        };
+        assert_eq!(routed_php(&state), Some(PhpVersion::new(8, 4)));
+
+        adopt_default_if_unset(PhpVersion::new(8, 3), &state).await;
+        assert_eq!(state.config.lock().await.php.default, PhpVersion::new(8, 3));
+        assert_eq!(routed_php(&state), Some(PhpVersion::new(8, 3)));
+    }
+
     // ---------- pure helpers ----------
 
     #[test]
@@ -9722,6 +9776,49 @@ Subject: Captured\r\n\r\nhi\r\n";
         })
         .unwrap();
         assert_eq!(path_needs_setup(&state).await, Some(false));
+    }
+
+    #[tokio::test]
+    async fn adminer_install_and_uninstall_refresh_the_route() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        crate::tools::stage_and_swap(&state.dirs, crate::tools::Tool::Adminer, "v6.3.2", |s| {
+            std::fs::write(s.join("adminer.php"), "<?php")
+                .map_err(|e| crate::tools::ToolError::Io(e.to_string()))
+        })
+        .unwrap();
+        let root = crate::web_tools::adminer_root(&state.dirs);
+
+        let resp = finish_tool_install(
+            crate::tools::Tool::Adminer,
+            &state,
+            &crate::test_support::UrlDl::default(),
+            None,
+        )
+        .await;
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        assert!(root.join("index.php").is_file());
+        assert!(root.join("yerd-adminer-plugin.php").is_file());
+        assert_eq!(
+            state
+                .router
+                .read()
+                .await
+                .web_tool(yerd_core::WebToolKind::Adminer)
+                .map(|t| t.domain().as_str().to_owned())
+                .as_deref(),
+            Some("adminer")
+        );
+
+        let resp = uninstall_tool("adminer", &state).await;
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        assert!(!root.exists());
+        assert!(state
+            .router
+            .read()
+            .await
+            .web_tool(yerd_core::WebToolKind::Adminer)
+            .is_none());
     }
 
     // ---------- additional `dispatch` arms ----------

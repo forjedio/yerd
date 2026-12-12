@@ -3,7 +3,8 @@
 //! `CertStore` is consulted per TLS handshake (synchronously, as rustls
 //! requires). `BackendResolver` is consulted per request to map a routed
 //! `&Site` to a concrete `Backend`. `LoginTokenConsumer` is consulted per
-//! request to check a one-click `WordPress` login token. All three keep
+//! request to check a one-click login token (`WordPress` or a web tool). All
+//! three keep
 //! `yerd-proxy` free of direct dependencies on `yerd-tls`, `yerd-php`, and
 //! `yerdd`'s concrete daemon state.
 
@@ -42,6 +43,16 @@ pub trait BackendResolver: Send + Sync + 'static {
     /// recommended one for foreign errors is
     /// [`ProxyError::BackendResolver`].
     async fn backend_for(&self, site: &yerd_core::Site) -> Result<Backend, ProxyError>;
+
+    /// The FPM backend of PHP version `php`, for a daemon-owned web tool
+    /// (see [`yerd_core::WebTool`]). Defaults to an error, so a resolver that
+    /// does not override it never serves web tools.
+    async fn web_tool_backend(&self, php: yerd_core::PhpVersion) -> Result<Backend, ProxyError> {
+        Err(ProxyError::BackendResolver {
+            host: format!("php {php}"),
+            source: "web tools are not supported by this resolver".into(),
+        })
+    }
 
     /// Whether `site` allows [`crate::forward::script_file::resolve_script`]'s
     /// direct-real-file-execution policy - i.e. whether a request may execute
@@ -105,19 +116,22 @@ pub trait BackendResolver: Send + Sync + 'static {
     }
 }
 
-/// Check and invalidate a one-click `WordPress` login token (the "WP Admin"
-/// site action).
+/// Check and invalidate a one-click login token: a `WordPress` site's (the
+/// "WP Admin" site action) or a web tool's (Adminer's "Open in Adminer").
 ///
 /// Implementer note: `consume` must check and invalidate atomically (e.g. a
 /// single locked remove-and-compare), so a token can never be consumed twice
 /// even under concurrent requests for the same token.
 pub trait LoginTokenConsumer: Send + Sync + 'static {
-    /// `Some(target_user)` if `token` is currently valid for `site` -
-    /// unexpired, matching, and not already consumed - where `target_user` is
-    /// the configured admin's `WordPress` login/username to sign in as, or
-    /// `""` if none was configured (resolved at mint time, since the daemon's
-    /// config isn't reachable from here - see `mint_wordpress_login_token`).
-    /// `None` on any invalid/expired/wrong-site presentation. Always consumes
+    /// `Some(payload)` if `token` is currently valid for the scope `site` -
+    /// unexpired, matching, and not already consumed. `site` is the token's
+    /// scope: a site name, or a web tool's
+    /// [`token_scope`](yerd_core::WebToolKind::token_scope). `payload` is the
+    /// opaque value chosen at mint time, since the daemon's config isn't
+    /// reachable from here: for `WordPress` the configured admin's login to
+    /// sign in as, or `""` if none was configured (see
+    /// `mint_wordpress_login_token`), and for a web tool its login payload.
+    /// `None` on any invalid/expired/wrong-scope presentation. Always consumes
     /// the token (removes it from the pending set) regardless of outcome, so
     /// a token is never checked more than once.
     fn consume(&self, site: &str, token: &str) -> Option<String>;

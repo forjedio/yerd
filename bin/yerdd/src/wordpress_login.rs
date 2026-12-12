@@ -48,7 +48,10 @@ impl LoginTokenRegistry {
     }
 
     /// Mint a new token valid for `site` until [`TOKEN_TTL`] elapses, resolved
-    /// to sign in as `target_user` (`None`/`""` = no preference). Also sweeps
+    /// to sign in as `target_user` (`None`/`""` = no preference). The same
+    /// registry serves web tools: there `site` is the tool's token scope
+    /// (`web-tool:adminer`, which no site name can equal) and `target_user` is
+    /// its opaque login payload, see [`crate::web_tools::open_adminer`]. Also sweeps
     /// out any already-expired entries, so a steady trickle of abandoned
     /// (never-presented) tokens doesn't grow the map unboundedly.
     #[allow(clippy::missing_panics_doc)]

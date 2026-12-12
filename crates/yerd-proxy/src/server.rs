@@ -27,7 +27,8 @@ use yerd_core::site_process::{
     has_forwarding_header, request_origin, RequestOrigin, LOADING_RETRY_AFTER,
 };
 use yerd_core::{
-    match_rule, ResponseHeader, Route, RouteRule, Site, SiteKind, SiteRouter, UpstreamTarget,
+    match_rule, PhpVersion, ResponseHeader, Route, RouteRule, Site, SiteKind, SiteRouter,
+    UpstreamTarget, WebTool, WebToolBackend,
 };
 
 use crate::admission::{hold_lease, Admission, AdmitRequest};
@@ -53,9 +54,17 @@ use crate::pure::warmup;
 use crate::tls::build_server_config;
 use crate::traits::{BackendResolver, CertStore, LoginTokenConsumer};
 
-/// Query param carrying the one-click `WordPress` login token (see
-/// `dispatch`'s interception branch below).
+/// Query param carrying a one-click login token: a `WordPress` site's (see
+/// [`consume_login_token_if_present`]) or a web tool's (see
+/// [`serve_web_tool`]).
 const LOGIN_TOKEN_PARAM: &str = "yerd_login_token";
+
+/// Body of the `403` a web tool answers to anything but a local browser.
+const WEB_TOOL_FORBIDDEN: &[u8] =
+    b"Yerd's web tools are only available from a browser on this computer.\n";
+
+/// Body of the `503` for a web tool backend this proxy cannot serve.
+const WEB_TOOL_UNAVAILABLE: &[u8] = b"This Yerd web tool is not available right now.\n";
 
 /// Router shared between the proxy's request path (read) and the daemon's
 /// mutation path (write-replace). Reads are brief and uncontended - each
@@ -645,6 +654,11 @@ async fn dispatch<R: BackendResolver, L: LoginTokenConsumer>(
     };
 
     let https = matches!(listener, Listener::Https);
+    let origin = request_origin(
+        peer_addr.ip(),
+        false,
+        has_forwarding_header(req.headers().keys().map(http::HeaderName::as_str)),
+    );
 
     let (site, unbound, matched, route, headers) =
         match resolve_request(&router, &req, &host).await? {
@@ -681,6 +695,21 @@ async fn dispatch<R: BackendResolver, L: LoginTokenConsumer>(
                 .await;
                 return Ok(finish_site_response(result, headers.as_deref()));
             }
+            Routed::WebTool(tool) => {
+                return serve_web_tool(
+                    req,
+                    &tool,
+                    WebToolCtx {
+                        origin,
+                        resolver: resolver.as_ref(),
+                        login_tokens: login_tokens.as_ref(),
+                        server_addr,
+                        peer_addr,
+                        https,
+                    },
+                )
+                .await;
+            }
             Routed::Respond(resp) => return Ok(resp),
         };
 
@@ -693,11 +722,6 @@ async fn dispatch<R: BackendResolver, L: LoginTokenConsumer>(
         }
     }
 
-    let origin = request_origin(
-        peer_addr.ip(),
-        false,
-        has_forwarding_header(req.headers().keys().map(http::HeaderName::as_str)),
-    );
     serve_routed(
         req,
         &site,
@@ -720,6 +744,113 @@ async fn dispatch<R: BackendResolver, L: LoginTokenConsumer>(
         },
     )
     .await
+}
+
+/// Per-request context for [`serve_web_tool`].
+struct WebToolCtx<'a, R, L: ?Sized> {
+    origin: RequestOrigin,
+    resolver: &'a R,
+    login_tokens: &'a L,
+    server_addr: SocketAddr,
+    peer_addr: SocketAddr,
+    https: bool,
+}
+
+/// Serve a request routed to a daemon-owned web tool. Main listeners only: the
+/// tunnel listener looks sites up by name and never reaches a web tool.
+///
+/// Anything but a [`RequestOrigin::Local`] request (a LAN peer, or a loopback
+/// peer carrying tunnel forwarding headers) gets a `403`. Every other request
+/// runs the tool's entry script on the FPM pool of its PHP version: there are
+/// no static files, no script resolution, no HTTP→HTTPS redirect, no Insights
+/// recording, no site-process gate and no custom response headers. A `GET`
+/// carrying a valid login token for the tool's scope has the token stripped and
+/// its payload passed to the entry script as
+/// [`cgi_params::WEB_TOOL_LOGIN_PARAM`].
+async fn serve_web_tool<R: BackendResolver, L: LoginTokenConsumer + ?Sized>(
+    mut req: Request<Incoming>,
+    tool: &WebTool,
+    ctx: WebToolCtx<'_, R, L>,
+) -> Result<Response<BoxBody>, ProxyError> {
+    if ctx.origin != RequestOrigin::Local {
+        return Ok(web_tool_response(
+            StatusCode::FORBIDDEN,
+            WEB_TOOL_FORBIDDEN.to_vec(),
+        ));
+    }
+    if upgrade::is_upgrade(req.headers()) {
+        return Ok(fcgi::upgrade_not_supported());
+    }
+    let (entry, php) = match tool.backend() {
+        WebToolBackend::Php { entry, php } => (entry, *php),
+        _ => return Ok(web_tool_unavailable_response()),
+    };
+    let (Some(root), Some(script)) = (entry.parent(), entry.file_name()) else {
+        return Ok(web_tool_unavailable_response());
+    };
+    let backend = match ctx.resolver.web_tool_backend(php).await {
+        Ok(bk @ (Backend::PhpFpm { .. } | Backend::PhpFpmTcp { .. })) => bk,
+        Ok(Backend::FrankenPhp { .. }) => return Ok(web_tool_unavailable_response()),
+        Err(e) => {
+            tracing::warn!(
+                target: "yerd_proxy::request",
+                tool = tool.kind().id(),
+                %php,
+                error = %e,
+                "web tool backend unavailable",
+            );
+            return Ok(web_tool_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                web_tool_needs_php_body(php).into_bytes(),
+            ));
+        }
+    };
+    let payload = if *req.method() == Method::GET {
+        take_login_token(&mut req, tool.kind().token_scope(), ctx.login_tokens)
+    } else {
+        None
+    };
+    let params = payload
+        .as_deref()
+        .map(|payload| cgi_params::PrependParams::WebToolLogin { payload });
+    fcgi::forward(
+        req,
+        backend,
+        root.to_path_buf(),
+        Some(PathBuf::from(script)),
+        None,
+        ctx.server_addr,
+        ctx.peer_addr,
+        ctx.https,
+        params,
+        None,
+    )
+    .await
+}
+
+/// The `503` body when a web tool's PHP version can't be started.
+fn web_tool_needs_php_body(php: PhpVersion) -> String {
+    format!(
+        "This tool runs on Yerd's default PHP version ({php}), which could not be started. \
+         Install it with `yerd install php {php}`.\n"
+    )
+}
+
+fn web_tool_unavailable_response() -> Response<BoxBody> {
+    web_tool_response(
+        StatusCode::SERVICE_UNAVAILABLE,
+        WEB_TOOL_UNAVAILABLE.to_vec(),
+    )
+}
+
+fn web_tool_response(status: StatusCode, body: Vec<u8>) -> Response<BoxBody> {
+    Response::builder()
+        .status(status)
+        .header(SERVER, server_header())
+        .header(CACHE_CONTROL, "no-store")
+        .header(CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(owned_bytes_body(body))
+        .unwrap_or_else(|_| Response::new(empty_body()))
 }
 
 /// Where a FastCGI request's `auto_prepend_file` override comes from.
@@ -1450,13 +1581,25 @@ fn consume_login_token_if_present<B, L: LoginTokenConsumer + ?Sized>(
     if !req.uri().path().starts_with("/wp-admin") {
         return None;
     }
+    take_login_token(req, site_name, login_tokens)
+}
+
+/// Consume the [`LOGIN_TOKEN_PARAM`] token on `req` for `scope`, if present
+/// and valid. On success the token is stripped from `req`'s URI, so it never
+/// reaches PHP or request logging, and the payload chosen at mint time is
+/// returned.
+fn take_login_token<B, L: LoginTokenConsumer + ?Sized>(
+    req: &mut Request<B>,
+    scope: &str,
+    login_tokens: &L,
+) -> Option<String> {
     let token = query::get_param(req.uri().query(), LOGIN_TOKEN_PARAM).map(str::to_owned)?;
-    let target_user = login_tokens.consume(site_name, &token)?;
+    let payload = login_tokens.consume(scope, &token)?;
     let stripped = query::strip_param(path_and_query_or_root(req.uri()), LOGIN_TOKEN_PARAM);
     if let Ok(new_uri) = stripped.parse::<http::Uri>() {
         *req.uri_mut() = new_uri;
     }
-    Some(target_user)
+    Some(payload)
 }
 
 /// Turn a [`static_file::StaticOutcome`] into a response to return
@@ -1569,6 +1712,8 @@ enum Routed {
         /// The proxy's configured response headers, applied in [`dispatch`].
         headers: Option<Arc<[ResponseHeader]>>,
     },
+    /// A daemon-owned web tool, served by [`serve_web_tool`].
+    WebTool(WebTool),
     /// A synthetic response to return directly.
     Respond(Response<BoxBody>),
 }
@@ -1623,6 +1768,7 @@ async fn resolve_request(
                 headers: guard.shared_response_headers(proxy.name()),
             });
         }
+        Some(Route::WebTool(tool)) => return Ok(Routed::WebTool(tool.clone())),
         None => {}
     }
     if !unbound::is_loopback_host(host) {

@@ -16,6 +16,9 @@ const client = vi.hoisted(() => ({
   restoreDbSnapshot: vi.fn(),
   deleteDbSnapshot: vi.fn(),
   setDbSnapshotKeep: vi.fn(),
+  listTools: vi.fn(),
+  openAdminer: vi.fn(),
+  openInBrowser: vi.fn(),
 }));
 
 vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...client }));
@@ -23,8 +26,9 @@ vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...c
 import ServiceDatabasesCard from "./ServiceDatabasesCard.vue";
 import DatabaseSnapshotsDialog from "./DatabaseSnapshotsDialog.vue";
 import type { DbJobResult } from "./dbJob";
+import { resetResourceCache } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
-import type { ServiceStatus } from "@/ipc/types";
+import type { ServiceStatus, ToolStatus } from "@/ipc/types";
 
 const Pass = { template: "<div><slot /></div>" };
 const MenuStub = {
@@ -113,8 +117,21 @@ function toasts() {
 beforeEach(() => {
   for (const fn of Object.values(client)) fn.mockReset().mockResolvedValue(undefined);
   client.listDbSnapshots.mockResolvedValue({ snapshots: [], keep: 10 });
+  client.listTools.mockResolvedValue([]);
+  resetResourceCache();
   for (const t of [...useToast().toasts.value]) useToast().dismiss(t.id);
 });
+
+function adminer(installed: boolean): ToolStatus {
+  return {
+    id: "adminer",
+    display_name: "Adminer",
+    installed,
+    version: installed ? "v6.3.2" : null,
+    binaries: [],
+    web_tool: { domain: "adminer.test", conflict: null },
+  };
+}
 
 afterEach(() => {
   mounted.forEach((w) => w.unmount());
@@ -240,6 +257,36 @@ describe("ServiceDatabasesCard", () => {
     const updates = w.emitted("update:layerOpen") ?? [];
     return updates[updates.length - 1]?.[0];
   }
+
+  it("hides Open in Adminer until Adminer is installed", async () => {
+    client.listTools.mockResolvedValue([adminer(false)]);
+    const w = await mountCard();
+    expect(w.find('[data-db="blog"] [data-action="adminer"]').exists()).toBe(false);
+
+    resetResourceCache();
+    client.listTools.mockResolvedValue([adminer(true)]);
+    const installed = await mountCard();
+    expect(installed.get('[data-db="blog"] [data-action="adminer"]').text()).toBe("Open in Adminer");
+  });
+
+  it("opens the row's database in Adminer", async () => {
+    client.listTools.mockResolvedValue([adminer(true)]);
+    client.openAdminer.mockResolvedValue("http://adminer.test/?yerd_login_token=t");
+    const w = await mountCard();
+    await menu(w, "blog", "adminer");
+    expect(client.openAdminer).toHaveBeenCalledWith("postgres", "blog");
+    expect(client.openInBrowser).toHaveBeenCalledWith("http://adminer.test/?yerd_login_token=t");
+    expect(toasts()).toEqual([]);
+  });
+
+  it("toasts the daemon's reason when Adminer can't be opened", async () => {
+    client.listTools.mockResolvedValue([adminer(true)]);
+    client.openAdminer.mockRejectedValue(new Error("adminer.test is used by adminer"));
+    const w = await mountCard();
+    await menu(w, "blog", "adminer");
+    expect(client.openInBrowser).not.toHaveBeenCalled();
+    expect(toasts()).toEqual([["Couldn't open Adminer", "adminer.test is used by adminer"]]);
+  });
 
   it("drops the layer when an open row menu unmounts with the engine stopping", async () => {
     const w = await mountCard();

@@ -40,6 +40,8 @@ export function toolDescription(id: string): string {
       return t("tooling.descriptions.go");
     case "laravel-cli":
       return t("tooling.descriptions.laravelCli");
+    case "adminer":
+      return t("tooling.descriptions.adminer");
     default:
       return "";
   }
@@ -133,10 +135,12 @@ export function onPathNote(bins: string[]): string {
 /**
  * The install success toast detail. rustup-init edits shell profiles rather
  * than linking into Yerd's PATH folder, so its commands need a new terminal. A
- * tool with no commands (the Laravel CLI) is kept off PATH.
+ * web tool (Adminer) says where to open it. Any other tool with no commands
+ * (the Laravel CLI) is kept off PATH.
  */
 export function installedNote(tool: ToolStatus): string {
   if (tool.id === "rustup") return t("tooling.rustupNote");
+  if (tool.web_tool) return t("tooling.webToolNote", { domain: tool.web_tool.domain });
   if (tool.binaries.length === 0) return t("tooling.offPath");
   return onPathNote(tool.binaries);
 }

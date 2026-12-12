@@ -946,6 +946,18 @@ pub async fn list_databases(service: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::ListDatabases { service }).await?)
 }
 
+/// Mint a single-use Adminer login URL for a running SQL service.
+#[tauri::command]
+pub async fn open_adminer(service: String, database: Option<String>) -> Result<Response, GuiError> {
+    finish(exchange(&Request::OpenAdminer { service, database }).await?)
+}
+
+/// Move a web tool (only `adminer`) to another `.test` domain.
+#[tauri::command]
+pub async fn set_web_tool_domain(tool: String, domain: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::SetWebToolDomain { tool, domain }).await?)
+}
+
 #[tauri::command]
 pub async fn drop_database(service: String, name: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::DropDatabase { service, name }).await?)

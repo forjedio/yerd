@@ -146,6 +146,10 @@ describe("installedNote", () => {
     [tool("composer"), "composer is on your PATH"],
     [tool("bun", { binaries: ["bun", "bunx"] }), "bun and bunx are on your PATH"],
     [tool("laravel-cli", { binaries: [] }), "Used by New site; not on your PATH"],
+    [
+      tool("adminer", { binaries: [], web_tool: { domain: "db.test", conflict: null } }),
+      "Open it from a database's menu in Services, or visit db.test",
+    ],
   ])("$id", (t, expected) => {
     expect(installedNote(t)).toBe(expected);
   });
@@ -164,6 +168,10 @@ describe("toolDescription", () => {
     [
       "laravel-cli",
       "The official Laravel CLI, used by New site for Laravel Rust and Go. Not on your PATH: laravel stays the Laravel Installer.",
+    ],
+    [
+      "adminer",
+      "Web-based database manager for your MySQL, MariaDB and PostgreSQL services. Runs on your default PHP version.",
     ],
     ["unknown", ""],
   ])("%s", (id, expected) => {

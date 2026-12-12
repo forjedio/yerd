@@ -691,8 +691,8 @@ fn lock_db(state: &DaemonState, ctx: &DbCtx, db: &str) -> Result<DbOpGuard, Resp
 
 /// Everything `run_client` needs, resolved once per request. All fields are owned,
 /// so a job can move it into its `'static` task.
-struct DbCtx {
-    engine: SqlEngine,
+pub(crate) struct DbCtx {
+    pub(crate) engine: SqlEngine,
     /// The service id, which is also the engine's snapshot directory name.
     service_id: String,
     /// The language error messages render in.
@@ -703,13 +703,13 @@ struct DbCtx {
     bin_dir: PathBuf,
     client_path: PathBuf,
     socket: PathBuf,
-    port: u16,
+    pub(crate) port: u16,
 }
 
 /// Resolve the service, verify it's a running SQL engine with a usable client
 /// binary, and gather the connection details. Holds the config / service-manager
 /// locks only briefly and never across the (later) client spawn.
-async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbCtx, Response> {
+pub(crate) async fn prepare(service_id: &str, state: &DaemonState) -> Result<DbCtx, Response> {
     let lang = state.lang();
     let Some(def) = ServiceRegistry::builtin().get(service_id) else {
         return Err(Response::Error {

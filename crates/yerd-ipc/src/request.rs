@@ -1446,6 +1446,25 @@ pub enum Request {
         /// The new language.
         language: yerd_core::Language,
     },
+    /// Mint a one-click Adminer login for a running SQL service, optionally
+    /// landing in `database`. Additive. Replies
+    /// [`crate::Response::AdminerUrl`].
+    OpenAdminer {
+        /// Service id (must be a running built-in SQL engine).
+        service: String,
+        /// The database to open, or `None` for the server overview.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        database: Option<String>,
+    },
+    /// Set the `.test` domain a web tool answers (only `adminer` today).
+    /// Additive. Setting the tool's default (`adminer.test`) restores it.
+    /// Replies [`crate::Response::Ok`].
+    SetWebToolDomain {
+        /// The web tool's id (`adminer`).
+        tool: String,
+        /// The full domain, e.g. `db.test`. Never a wildcard.
+        domain: String,
+    },
 }
 
 #[cfg(test)]
@@ -1658,6 +1677,8 @@ mod variant_name_pinning {
             Request::SetLaravelGoServer { .. } => {}
             Request::LaravelGoStatus { .. } => {}
             Request::SetLanguage { .. } => {}
+            Request::OpenAdminer { .. } => {}
+            Request::SetWebToolDomain { .. } => {}
         }
     }
 
@@ -2213,6 +2234,14 @@ mod variant_name_pinning {
         pin(Request::LaravelGoStatus { site: "app".into() });
         pin(Request::SetLanguage {
             language: yerd_core::Language::Fr,
+        });
+        pin(Request::OpenAdminer {
+            service: "mysql".into(),
+            database: Some("app".into()),
+        });
+        pin(Request::SetWebToolDomain {
+            tool: "adminer".into(),
+            domain: "db.test".into(),
         });
     }
 

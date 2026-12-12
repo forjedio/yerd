@@ -117,7 +117,9 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   Laravel (`app_test_1`, …) sous la base de données dont elles proviennent. Le
   menu `···` de chaque ligne propose **Sauvegarder dans un fichier…**,
   **Restaurer depuis un fichier…**, **Instantanés…**, **Utiliser pour la
-  connexion** et **Supprimer la base de données** ; la suppression et la
+  connexion**, **Ouvrir dans Adminer** (une fois [Adminer](./tooling#adminer)
+  installé : ouvre la base dans votre navigateur, déjà connecté) et
+  **Supprimer la base de données** ; la suppression et la
   restauration se confirment dans la ligne elle-même. La restauration enregistre
   un instantané de l'état actuel de la base, puis la supprime et la recrée avant
   de rejouer le fichier. **Importer** choisit un fichier
@@ -219,6 +221,9 @@ l'instantané de sécurité d'une restauration compte dans ce nombre), les
 instantanés nommés ne sont jamais élagués, et une restauration n'élague jamais
 l'instantané à partir duquel elle restaure. Consultez la [référence CLI des bases
 de données](../reference/cli/db) pour les détails.
+
+Pour parcourir une base de données dans [Adminer](./tooling#adminer), exécutez
+`yerd adminer open mysql my_app` : votre navigateur s'ouvre, déjà connecté.
 
 ## Stockage S3 (versitygw) {#s3-storage-versitygw}
 

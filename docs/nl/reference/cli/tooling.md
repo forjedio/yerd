@@ -6,9 +6,10 @@ Yerd installeert ontwikkeltools, **Composer**, **Node.js** (`node`/`npm`/`npx`),
 [delen](../../guide/sharing)), de tunnelagents **ngrok** (`ngrok`) en **zrok**
 (`zrok2`), en **Go** (`go`/`gofmt`), als zelfstandige binaries
 op je `PATH`, plus de officiële **Laravel CLI**, die Nieuwe site gebruikt voor
-Laravel Rust en Go en die buiten je `PATH` blijft. Elke tool heeft een
+Laravel Rust en Go en die buiten je `PATH` blijft, en de databasebeheerder
+**Adminer**, die Yerd serveert op `adminer.test`. Elke tool heeft een
 korte `id`: `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`,
-`cloudflared`, `ngrok`, `zrok`, `go` of `laravel-cli`. De
+`cloudflared`, `ngrok`, `zrok`, `go`, `laravel-cli` of `adminer`. De
 [gids Tools](../../guide/tooling) behandelt het model uitgebreid; deze pagina is de
 commandoreferentie.
 
@@ -40,9 +41,10 @@ zrok         not installed                        zrok2               -
 rustup       1.29.0 (cargo 1.96.0, rustc 1.96.0)  rustup,cargo,rustc  -
 go           external 1.27.4                      go,gofmt            /usr/local/go/bin/go
 laravel-cli  0.5.0                                -                   -
+adminer      v6.3.2                               -                   -
 ```
 
-`laravel-cli` levert geen commando's, dus `COMMANDS` toont `-`.
+`laravel-cli` en `adminer` leveren geen commando's, dus `COMMANDS` toont `-`.
 
 `LOCATION` wordt ingevuld voor `external` tools, die al op je
 `PATH` staan vanuit een andere bron dan Yerd (Homebrew, `nvm`/`fnm`, een globale
@@ -75,12 +77,13 @@ yerd install tool cloudflared # the Cloudflare Tunnel connector for sharing
 yerd install tool ngrok       # the ngrok agent
 yerd install tool zrok        # the zrok agent (zrok2)
 yerd install tool go          # go + gofmt (run again to update)
+yerd install tool adminer     # Adminer, served on adminer.test
 yerd install tool node        # run again to add the newest LTS beside the old one
 yerd node use 24              # then select it; the default isn't moved for you
 yerd uninstall tool bun       # remove bun and prune its shims
 ```
 
-`<ID>` is een van `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, `go` of `laravel-cli`. Een onbekende
+`<ID>` is een van `composer`, `node`, `bun`, `pnpm`, `laravel`, `wp-cli`, `cloudflared`, `ngrok`, `zrok`, `rustup`, `go`, `laravel-cli` of `adminer`. Een onbekende
 id geeft een `not_found`-fout.
 
 `yerd install tool laravel-cli` downloadt de nieuwste officiële release van de Laravel CLI
@@ -153,6 +156,32 @@ standaard; de Node-pagina in de desktop-app geeft hem een ster.
 en wist de globale standaard en elke opgeslagen sitevoorkeur. Bestaande installaties
 in `{data}/tools/node` blijven bruikbaar zonder migratie. Nieuwe releases staan in
 `{data}/tools/node-versions/<version>`.
+
+## Adminer {#adminer}
+
+`yerd install tool adminer` downloadt de nieuwste Adminer-release (gecontroleerd
+tegen de GitHub-`digest`), die Yerd daarna serveert op `adminer.test`, alleen
+vanaf deze machine en op je standaard PHP-versie. Zie de
+[gids Tools](../../guide/tooling#adminer).
+
+| Commando | Beschrijving |
+| --- | --- |
+| `yerd adminer open <SERVICE> [<DATABASE>]` | Opent Adminer in je browser, ingelogd op een draaiende SQL-service (`mysql`, `mariadb` of `postgres`) als de wachtwoordloze superuser, in `<DATABASE>` of het serveroverzicht. Toont de eenmalige inlog-URL, 30 seconden geldig; kan de browser niet worden geopend, open die URL dan zelf. |
+| `yerd adminer domain` | Toont het domein waarop Adminer bereikbaar is, en de site of proxy die het gebruikt, als die er is (een site of proxy gaat altijd voor). |
+| `yerd adminer domain <DOMAIN>` | Verplaatst Adminer naar een ander domein onder je TLD, bijv. `db.test`. Wildcards en een domein dat al door een site of proxy wordt gebruikt, worden geweigerd. `adminer.test` zet het standaarddomein terug. |
+
+```sh
+yerd adminer open mysql app     # sign in to MySQL and open the app database
+yerd adminer open postgres      # the PostgreSQL server overview
+yerd adminer domain db.test     # serve Adminer on db.test instead
+yerd adminer domain             # show the current domain
+```
+
+`open` mislukt met een duidelijke melding als Adminer niet is geïnstalleerd, als
+een site of proxy het domein gebruikt, als je standaard PHP-versie niet is
+geïnstalleerd, als de webproxy van Yerd niet draait of `.test`-namen niet worden
+omgezet, of als de service geen draaiende SQL-engine is. Met `--json` toont
+`open` het antwoord `adminer_url` en `domain` `{"domain": …, "conflict": …}`.
 
 ## PATH instellen {#path-setup}
 

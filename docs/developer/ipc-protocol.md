@@ -200,6 +200,8 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `RestoreDbSnapshot { service, name, id, skip_snapshot }` | `{"type":"restore_db_snapshot","service":"mysql","name":"app","id":"20261209T143005000Z"}` (safety snapshot unless `skip_snapshot`, then drop, recreate, replay; `skip_snapshot` defaults `false` and is skipped; replies `JobStarted`) |
 | `DeleteDbSnapshot { service, name, id }` | `{"type":"delete_db_snapshot","service":"mysql","name":"app","id":"20261209T143005000Z"}` (replies `Ok`) |
 | `SetDbSnapshotKeep { keep }` | `{"type":"set_db_snapshot_keep","keep":10}` (replies `Ok`; `0` is refused with `InvalidSetting`) |
+| `OpenAdminer { service, database: Option }` | `{"type":"open_adminer","service":"mysql","database":"app"}` (`database` skipped when `None`; replies `AdminerUrl { url }`, a single-use login URL valid for 30 seconds; refused with `NotFound` when Adminer or the default PHP version isn't installed, `AlreadyExists` when a site or proxy uses Adminer's domain, `InvalidPath` for a bad database name, `InvalidSetting` when the web proxy isn't running or `.test` names don't resolve, and the `yerd db` errors for the service) |
+| `SetWebToolDomain { tool, domain }` | `{"type":"set_web_tool_domain","tool":"adminer","domain":"db.test"}` (replies `Ok`; an unknown tool is `NotFound`, a wildcard or a domain outside the TLD is `InvalidSetting`, a domain a site or proxy uses is `AlreadyExists`; the tool's default domain restores it) |
 | `ListBuckets` | `{"type":"list_buckets"}` (replies `Buckets { buckets }`) |
 | `CreateBucket { name }` | `{"type":"create_bucket","name":"assets"}` (replies `Ok`) |
 | `DropBucket { name }` | `{"type":"drop_bucket","name":"assets"}` (replies `BucketDropped { objects_removed }`) |
@@ -362,6 +364,7 @@ pub enum Response {
     InsightsRequest { request: Box<InsightsRequestDetail> },     // boxed: large payload
     JobStarted { job_id: JobId },                 // CreateSite / InstallToolStreamed / InstallPhpStreamed / InstallNodeStreamed
     JobProgress { state: JobState, /* phase label, … */ },  // streamed updates
+    AdminerUrl { url: String },                   // OpenAdminer: single-use login URL
 }
 ```
 
@@ -401,6 +404,10 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 
 ::: info External version on `ToolStatus`
 `ToolStatus` gained `external_version: Option<String>` (last field, skipped when `None`): the version of a copy found on the user's `PATH`, set only for tools whose version Yerd checks. Only `go` sets it today: a Go found on `PATH` is tagged `external` only when it is 1.27 or newer, and an older one keeps `external: false` but still carries `external_path` and `external_version`, so clients can show what was found. Same additive, no-bump pattern as `components`; no `PROTOCOL_VERSION` bump.
+:::
+
+::: info Web tool on `ToolStatus`
+`ToolStatus` gained `web_tool: Option<WebToolStatus>` (last field, skipped when `None`): for a tool the daemon serves as a web page, its full domain and the site or proxy that claims it, as `WebToolStatus { domain, conflict: Option<String> }` (`conflict` is always emitted, `null` when the tool is reachable). Only `adminer` sets it, installed or not. Same additive, no-bump pattern as `external_version`; no `PROTOCOL_VERSION` bump.
 :::
 
 ::: info rustup updates through `InstallTool`
