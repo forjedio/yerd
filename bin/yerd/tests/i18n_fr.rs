@@ -58,6 +58,16 @@ fn language_messages_follow_the_cell_and_the_new_language() {
         down.user_message(),
         "Daemon läuft nicht: starte `yerdd` (/tmp/yerd.sock: refused)"
     );
+    yerd::i18n::init(Language::Zh);
+    assert_eq!(yerd::language_current_message(), "当前语言：简体中文（zh）");
+    assert_eq!(
+        yerd::language_set_message(Language::Zh),
+        "已将语言设为简体中文（zh）。"
+    );
+    assert_eq!(
+        down.user_message(),
+        "守护进程未运行，请启动 `yerdd`（/tmp/yerd.sock: refused）"
+    );
     yerd::i18n::init(Language::En);
     assert_eq!(yerd::language_current_message(), "Language: English (en)");
     assert_eq!(down.user_message(), down.to_string());

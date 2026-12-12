@@ -298,14 +298,17 @@ describe("GeneralView startup and appearance", () => {
     expect(switchFor(w, "Start the Yerd app minimized").attributes("disabled")).toBeDefined();
   });
 
-  it("switches the language through the daemon and re-renders in it", async () => {
+  it.each([
+    ["fr", "Langue"],
+    ["zh", "语言"],
+  ])("switches to %s through the daemon and re-renders in it", async (lang, label) => {
     const w = await mountView();
     expect(w.text()).toContain("Language");
-    await w.get('select[aria-label="Language"]').setValue("fr");
+    await w.get('select[aria-label="Language"]').setValue(lang);
     await flushPromises();
-    expect(mocks.setLanguage).toHaveBeenCalledWith("fr");
-    expect(w.find('select[aria-label="Langue"]').exists()).toBe(true);
-    expect(w.text()).toContain("Langue");
+    expect(mocks.setLanguage).toHaveBeenCalledWith(lang);
+    expect(w.find(`select[aria-label="${label}"]`).exists()).toBe(true);
+    expect(w.text()).toContain(label);
   });
 
   it("disables the language picker while the daemon is down", async () => {

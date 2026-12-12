@@ -89,7 +89,7 @@ pub fn may_show_help(args: &[OsString]) -> bool {
 
 /// Whether `answer` to a yes/no prompt means yes in `lang`. English `y` and
 /// `yes` are always accepted; French adds `o`/`oui`, Spanish `s`/`sí`/`si`,
-/// Dutch and German `j`/`ja`.
+/// Dutch and German `j`/`ja`, Chinese `是`.
 /// Case and surrounding whitespace are ignored.
 #[must_use]
 pub fn is_affirmative(lang: Language, answer: &str) -> bool {
@@ -99,12 +99,13 @@ pub fn is_affirmative(lang: Language, answer: &str) -> bool {
         Language::Fr => &["o", "oui"],
         Language::Es => &["s", "sí", "si"],
         Language::Nl | Language::De => &["j", "ja"],
+        Language::Zh => &["是"],
     };
     matches!(answer.as_str(), "y" | "yes") || localised.contains(&answer.as_str())
 }
 
 /// Whether `answer` to a yes/no prompt means no in `lang`. English `n` and
-/// `no` are always accepted; French adds `non`, Dutch `nee`, German `nein`.
+/// `no` are always accepted; French adds `non`, Dutch `nee`, German `nein`, Chinese `否`.
 /// Spanish `n`/`no` match English.
 #[must_use]
 pub fn is_negative(lang: Language, answer: &str) -> bool {
@@ -112,8 +113,28 @@ pub fn is_negative(lang: Language, answer: &str) -> bool {
     matches!(answer.as_str(), "n" | "no")
         || matches!(
             (lang, answer.as_str()),
-            (Language::Fr, "non") | (Language::Nl, "nee") | (Language::De, "nein")
+            (Language::Fr, "non")
+                | (Language::Nl, "nee")
+                | (Language::De, "nein")
+                | (Language::Zh, "否")
         )
+}
+
+/// Terminal columns occupied by labels in the shipped catalogs.
+/// shortcut: covers Han and fullwidth punctuation, revisit for other wide scripts.
+pub(crate) fn column_width(text: &str) -> usize {
+    text.chars()
+        .map(|c| match c {
+            '\u{4e00}'..='\u{9fff}' | '\u{ff01}'..='\u{ff60}' => 2,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// Left-align a translated label in a terminal column.
+pub(crate) fn padded_cell(text: &str, width: usize) -> String {
+    let padding = width.saturating_sub(column_width(text));
+    format!("{text}{:padding$}", "")
 }
 
 /// Translates a CLI message into the current language:
@@ -299,8 +320,7 @@ fn help_template(cmd: &clap::Command, lang: Language) -> String {
 
 /// Every `help-*` key the command tree implies, with its English text: one
 /// per visible command's `about` and `long_about` and per visible argument's
-/// `help` and `long_help`. French, Spanish, Dutch and German must carry
-/// exactly this set.
+/// `help` and `long_help`. Every translation must carry exactly this set.
 #[must_use]
 pub fn expected_help_keys(cmd: &clap::Command) -> Vec<(String, String)> {
     let mut keys = Vec::new();
@@ -352,6 +372,19 @@ mod tests {
     }
 
     #[test]
+    fn terminal_columns_align_chinese_and_latin_labels() {
+        for (label, expected) in [
+            ("版本", "版本    "),
+            ("状态：", "状态：  "),
+            ("守护进程", "守护进程"),
+            ("PHP", "PHP     "),
+            ("État", "État    "),
+        ] {
+            assert_eq!(padded_cell(label, 8), expected);
+        }
+    }
+
+    #[test]
     fn eager_language_cases() {
         for (configured, pre_translation, env_tag, expected) in [
             (
@@ -365,6 +398,7 @@ mod tests {
             (None, false, Some("es_419"), Some(Language::Es)),
             (None, false, Some("nl_BE"), Some(Language::Nl)),
             (None, false, Some("de_DE"), Some(Language::De)),
+            (None, false, Some("zh_CN.UTF-8"), Some(Language::Zh)),
             (None, false, Some("pt_BR"), Some(Language::En)),
             (None, false, Some("C"), None),
             (None, false, Some("POSIX"), None),
@@ -459,6 +493,11 @@ mod tests {
             (Language::De, "nein", false, true),
             (Language::De, "n", false, true),
             (Language::De, "oui", false, false),
+            (Language::Zh, " 是 ", true, false),
+            (Language::Zh, "否", false, true),
+            (Language::Zh, "yes", true, false),
+            (Language::Zh, "n", false, true),
+            (Language::Zh, "是的", false, false),
         ] {
             assert_eq!(is_affirmative(lang, answer), yes, "{lang:?} {answer:?}");
             assert_eq!(is_negative(lang, answer), no, "{lang:?} {answer:?}");
@@ -482,7 +521,10 @@ mod tests {
         let expected_ids: BTreeSet<String> = expected.iter().map(|(k, _)| k.clone()).collect();
         assert_eq!(expected_ids.len(), expected.len(), "duplicate help keys");
         assert!(catalog_help_ids(Language::En).is_empty());
-        for lang in [Language::Fr, Language::Es, Language::Nl, Language::De] {
+        for lang in Language::ALL
+            .into_iter()
+            .filter(|&lang| lang != Language::En)
+        {
             let have = catalog_help_ids(lang);
             let missing: Vec<String> = expected
                 .iter()

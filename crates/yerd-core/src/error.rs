@@ -132,7 +132,7 @@ pub enum CoreError {
     },
 
     /// A string was not a [`Language`](crate::Language) code.
-    #[error("invalid language {input:?}: expected en, fr, es, nl, or de")]
+    #[error("invalid language {input:?}: expected en, fr, es, nl, de, or zh")]
     InvalidLanguage {
         /// The raw input.
         input: String,

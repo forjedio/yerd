@@ -20,6 +20,7 @@ import en from "./locales/en.json";
 import es from "./locales/es.json";
 import fr from "./locales/fr.json";
 import nl from "./locales/nl.json";
+import zh from "./locales/zh.json";
 
 /** The shape every catalog must match: English's. */
 export type MessageSchema = typeof en;
@@ -34,6 +35,7 @@ export const LANGUAGE_OPTIONS: readonly { value: Language; label: string }[] = [
   { value: "es", label: "Español" },
   { value: "nl", label: "Nederlands" },
   { value: "de", label: "Deutsch" },
+  { value: "zh", label: "简体中文" },
 ];
 
 /**
@@ -52,7 +54,7 @@ export const i18n = createI18n<[MessageSchema], Language, false>({
   legacy: false,
   locale: "en",
   fallbackLocale: "en",
-  messages: { en, fr, es, nl, de },
+  messages: { en, fr, es, nl, de, zh },
   pluralRules: { fr: frPlural },
   missingWarn: import.meta.env.DEV,
   fallbackWarn: false,
@@ -63,7 +65,7 @@ export const t = i18n.global.t;
 
 /** Narrows any string to a shipped language, falling back to English. */
 export function parseLanguage(value: string | null | undefined): Language {
-  return value === "fr" || value === "es" || value === "nl" || value === "de" ? value : "en";
+  return LANGUAGE_OPTIONS.find((option) => option.value === value)?.value ?? "en";
 }
 
 /** The language the GUI is rendering in. */
