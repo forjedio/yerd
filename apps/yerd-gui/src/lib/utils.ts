@@ -1,7 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
-import { currentLanguage, t } from "@/i18n";
+import { t } from "@/i18n";
 import type { PoolRunState, ServiceRunState } from "@/ipc/types";
 
 /** shadcn-vue's `cn`: merge conditional class lists, de-duping Tailwind utils. */
@@ -12,7 +12,7 @@ export function cn(...inputs: ClassValue[]): string {
 /** Joins names for prose in the current language: `a`, `a and b`, `a, b and c`. */
 export function joinWithAnd(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  const separator = currentLanguage() === "zh" ? "、" : ", ";
+  const separator = t("common.listSeparator");
   return t("common.joinAnd", { head: names.slice(0, -1).join(separator), last: names[names.length - 1] });
 }
 

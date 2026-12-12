@@ -4,7 +4,7 @@
  */
 import type { MailStatus, MailSummary } from "@/ipc/types";
 import type { RemoteContentKind, RemoteContentRef } from "@/lib/mailLinks";
-import { currentLanguage, t } from "@/i18n";
+import { t } from "@/i18n";
 
 const MONTHS = [
   "mail.time.jan",
@@ -100,16 +100,12 @@ function daysBefore(then: Date, now: Date): number {
 }
 
 function calendarDate(d: Date, kind: "year" | "older"): string {
-  if (currentLanguage() === "zh") {
-    return d.toLocaleDateString("zh", {
-      year: kind === "older" ? "numeric" : undefined,
-      month: "short",
-      day: "numeric",
-    });
-  }
   const month = MONTHS[d.getMonth()];
-  const date = `${d.getDate()} ${month ? t(month) : ""}`;
-  return kind === "older" ? `${date} ${d.getFullYear()}` : date;
+  return t(kind === "older" ? "mail.time.dayMonthYear" : "mail.time.dayMonth", {
+    day: d.getDate(),
+    month: month ? t(month) : "",
+    year: d.getFullYear(),
+  });
 }
 
 function weekday(d: Date): string {
@@ -146,9 +142,8 @@ export function readerTime(epoch: number, now: number): string {
   const kind = dayKind(then, new Date(now * 1000));
   if (kind === "today") return t("mail.time.todayAt", { time: clock(then) });
   if (kind === "yesterday") return t("mail.time.yesterdayAt", { time: clock(then) });
-  if (kind === "week") return `${weekday(then)} ${clock(then)}`;
-  const separator = kind === "older" && currentLanguage() !== "zh" ? ", " : " ";
-  return `${calendarDate(then, kind)}${separator}${clock(then)}`;
+  const date = kind === "week" ? weekday(then) : calendarDate(then, kind);
+  return t(kind === "older" ? "mail.time.olderAt" : "mail.time.dateAt", { date, time: clock(then) });
 }
 
 /** The toolbar's capture pill. */
