@@ -9,7 +9,8 @@
 //!   passed on the CLI - single source of truth).
 //! - `[yerd-<version>]` pool block with `listen`, `pm`, `pm.max_children`,
 //!   `pm.process_idle_timeout` (ondemand only), `clear_env = no`,
-//!   `catch_workers_output = yes`.
+//!   `catch_workers_output = yes`, `security.limit_extensions` (see
+//!   [`LIMIT_EXTENSIONS`]).
 //!
 //! `clear_env = no` is deliberate: it lets the manager pre-scrub the env
 //! via [`crate::pure::env_scrub::allowlist`] before spawn instead of FPM
@@ -23,6 +24,17 @@ use std::fmt::Write;
 /// worker, and Insights then reports it as a cold start. Ten minutes keeps the
 /// few workers a dev session uses warm at a small memory cost.
 pub const ONDEMAND_IDLE_TIMEOUT: &str = "10m";
+
+/// Script extensions FPM may execute: FPM's default `.php .phar` plus the
+/// legacy extensions the proxy already routes to PHP (`yerd-proxy`
+/// `is_php_source`, minus `.phps`, which is highlighted source). Without them
+/// legacy apps (`.php3`, `.phtml`, ...) got `Access denied.` from FPM.
+///
+/// The proxy matches extensions case-insensitively but FPM compares them
+/// case-sensitively, so each one is also listed in upper case. Mixed case
+/// (`.Php`) is still refused by FPM.
+pub const LIMIT_EXTENSIONS: &str =
+    ".php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT";
 
 use crate::listen::Listen;
 use crate::pool::{PoolConfig, ProcessManagerMode};
@@ -49,6 +61,7 @@ pub fn render_fpm_conf(cfg: &PoolConfig) -> String {
     }
     let _ = writeln!(out, "clear_env = no");
     let _ = writeln!(out, "catch_workers_output = yes");
+    let _ = writeln!(out, "security.limit_extensions = {LIMIT_EXTENSIONS}");
 
     if let Some(path) = &cfg.ca_bundle {
         if let Some(p) = yerd_core::php_settings::sanitize_ca_bundle_path(path) {
@@ -164,6 +177,7 @@ pm.max_children = 16
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 ";
         assert_eq!(
             render_fpm_conf(&cfg_unix(ProcessManagerMode::OnDemand)),
