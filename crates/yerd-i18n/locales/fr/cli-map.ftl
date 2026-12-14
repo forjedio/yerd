@@ -125,6 +125,7 @@ cli-map-update-up-to-date-prerelease = à jour (sur une préversion en avance su
 cli-map-update-up-to-date = à jour
 cli-map-update-source-cached = en cache (hors ligne - dernières valeurs connues)
 cli-map-update-source-live = en direct
+cli-map-update-source-unverified = en cache (signature du manifeste de mise à jour invalide - dernières valeurs connues)
 
 ## Node
 

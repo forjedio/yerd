@@ -196,3 +196,5 @@ jobs:
             "https://${PULLZONE}/releases.json.minisig" \
             "https://${PULLZONE}/latest.json" \
             "https://${PULLZONE}/latest.json.minisig"
+          bash .github/scripts/cdn-verify-manifests.sh "https://${PULLZONE}" cdn \
+            releases.json latest.json

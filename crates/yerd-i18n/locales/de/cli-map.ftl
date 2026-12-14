@@ -125,6 +125,7 @@ cli-map-update-up-to-date-prerelease = aktuell (Vorabversion, neuer als die stab
 cli-map-update-up-to-date = aktuell
 cli-map-update-source-cached = zwischengespeichert (offline - zuletzt bekannte Werte)
 cli-map-update-source-live = live
+cli-map-update-source-unverified = zwischengespeichert (Update-Manifest hat die Signaturprüfung nicht bestanden - zuletzt bekannte Werte)
 
 ## Node
 

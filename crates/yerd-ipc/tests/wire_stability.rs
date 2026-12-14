@@ -4431,6 +4431,10 @@ fn update_source_each_variant_byte_shape() {
         serde_json::from_str::<UpdateSource>(r#""cached""#).unwrap(),
         UpdateSource::Cached
     );
+    assert_eq!(
+        serde_json::to_string(&UpdateSource::Unverified).unwrap(),
+        r#""unverified""#
+    );
 }
 
 #[test]

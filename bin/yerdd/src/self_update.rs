@@ -16,7 +16,8 @@
 //! worst case is a suppressed notification, never a bad install.)
 //!
 //! Network failure is tolerated: the periodic poll leaves the cache untouched,
-//! and `CheckUpdate` falls back to the cache with [`UpdateSource::Cached`].
+//! and `CheckUpdate` falls back to the cache with [`UpdateSource::Cached`], or
+//! [`UpdateSource::Unverified`] when the manifest failed its signature check.
 
 use yerd_i18n::tr;
 use yerd_ipc::{Response, StagedArtifact, UpdateSource};
@@ -48,9 +49,10 @@ fn current_version() -> semver::Version {
         .unwrap_or_else(|_| semver::Version::new(0, 0, 0))
 }
 
-/// Fetch, verify, and parse the signed release manifest from the CDN. Returns
-/// `None` on any network, signature, or decode failure (caller falls back to the
-/// cache).
+/// Fetch, verify, and parse the signed release manifest from the CDN. On failure
+/// returns the [`UpdateSource`] the caller reports with its cached fallback:
+/// [`UpdateSource::Unverified`] for a signature mismatch, otherwise
+/// [`UpdateSource::Cached`].
 ///
 /// The detached minisign signature is verified against `public_key` (production
 /// passes [`yerd_update::UPDATE_PUBLIC_KEY`]) **before** the body is parsed,
@@ -59,34 +61,37 @@ fn current_version() -> semver::Version {
 /// carries only the latest stable and RC releases - all the self-update decision
 /// needs - which are flattened into a `Vec<ReleaseMeta>` for [`select_target`];
 /// releases whose tag is not valid semver are dropped.
-async fn fetch_releases(dl: &dyn Downloader, public_key: &str) -> Option<Vec<ReleaseMeta>> {
+async fn fetch_releases(
+    dl: &dyn Downloader,
+    public_key: &str,
+) -> Result<Vec<ReleaseMeta>, UpdateSource> {
     let body = match dl.download(LATEST_MANIFEST_URL).await {
         Ok(b) => b,
         Err(e) => {
             tracing::debug!(error = %e, "yerd self-update: manifest fetch failed");
-            return None;
+            return Err(UpdateSource::Cached);
         }
     };
     let sig = match dl.download(LATEST_MANIFEST_SIG_URL).await {
         Ok(b) => b,
         Err(e) => {
             tracing::debug!(error = %e, "yerd self-update: manifest signature fetch failed");
-            return None;
+            return Err(UpdateSource::Cached);
         }
     };
     let sig = String::from_utf8_lossy(&sig);
     if let Err(e) = verify_minisign(public_key, &sig, &body) {
         tracing::warn!(error = %e, "yerd self-update: manifest signature verification failed");
-        return None;
+        return Err(UpdateSource::Unverified);
     }
     let manifest: LatestManifest = match serde_json::from_slice(&body) {
         Ok(m) => m,
         Err(e) => {
             tracing::debug!(error = %e, "yerd self-update: manifest decode failed");
-            return None;
+            return Err(UpdateSource::Cached);
         }
     };
-    Some(manifest_to_releases(manifest))
+    Ok(manifest_to_releases(manifest))
 }
 
 /// Flatten the manifest's `stable` + `rc` entries into the daemon's release
@@ -314,7 +319,7 @@ pub async fn poll_if_due(state: &DaemonState, dl: &dyn Downloader, public_key: &
 /// (does not install) when a newer version is available on the configured
 /// channel. Called by [`poll_if_due`] on its wall-clock-gated cadence.
 pub async fn poll_and_refresh(state: &DaemonState, dl: &dyn Downloader, public_key: &str) {
-    let Some(releases) = fetch_releases(dl, public_key).await else {
+    let Ok(releases) = fetch_releases(dl, public_key).await else {
         return;
     };
     let channel = configured_channel(state).await;
@@ -332,7 +337,8 @@ pub async fn poll_and_refresh(state: &DaemonState, dl: &dyn Downloader, public_k
 }
 
 /// `CheckUpdate` handler: do a live fetch (refreshing the cache) and report; on
-/// fetch failure, serve the cache marked [`UpdateSource::Cached`]. `channel`
+/// fetch failure, serve the cache marked [`UpdateSource::Cached`] (or
+/// [`UpdateSource::Unverified`] for a signature mismatch). `channel`
 /// overrides the configured preference for this check only.
 pub async fn check_update(
     channel_override: Option<yerd_ipc::Channel>,
@@ -345,18 +351,22 @@ pub async fn check_update(
         Some(c) => from_ipc(c),
         None => configured_channel(state).await,
     };
-    if let Some(releases) = fetch_releases(dl, public_key).await {
-        let decision = select_target(&releases, channel, &current);
-        *state.yerd_update.write().await = releases;
-        let snap = snapshot_from(&decision, now_epoch());
-        store_snapshot(state, snap.clone()).await;
-        response_from_snapshot(&snap, to_ipc(channel), UpdateSource::Live)
-    } else if let Some(snap) = state.update_snapshot.read().await.clone() {
-        response_from_snapshot(&snap, to_ipc(channel), UpdateSource::Cached)
+    let fallback = match fetch_releases(dl, public_key).await {
+        Ok(releases) => {
+            let decision = select_target(&releases, channel, &current);
+            *state.yerd_update.write().await = releases;
+            let snap = snapshot_from(&decision, now_epoch());
+            store_snapshot(state, snap.clone()).await;
+            return response_from_snapshot(&snap, to_ipc(channel), UpdateSource::Live);
+        }
+        Err(source) => source,
+    };
+    if let Some(snap) = state.update_snapshot.read().await.clone() {
+        response_from_snapshot(&snap, to_ipc(channel), fallback)
     } else {
         let cache = state.yerd_update.read().await;
         let decision = select_target(&cache, channel, &current);
-        status_response(&decision, UpdateSource::Cached, None)
+        status_response(&decision, fallback, None)
     }
 }
 
@@ -399,7 +409,7 @@ pub async fn stage_update(
         None => configured_channel(state).await,
     };
 
-    let Some(releases) = fetch_releases(dl, public_key).await else {
+    let Ok(releases) = fetch_releases(dl, public_key).await else {
         return internal(tr!(lang, "daemon-update-fetch-failed"));
     };
     let decision = select_target(&releases, channel, &current);

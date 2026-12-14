@@ -23,7 +23,8 @@ pub enum Channel {
 }
 
 /// Whether an [`crate::Response::UpdateStatus`] reflects a fresh network fetch
-/// or a cached value served because the live fetch failed (offline / rate-limit).
+/// or a cached value served because the live fetch failed (offline / rate-limit)
+/// or returned a manifest that failed signature verification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -32,6 +33,10 @@ pub enum UpdateSource {
     Live,
     /// The fetch failed; this is the last cached result.
     Cached,
+    /// The server answered but the manifest did not match its signature (for
+    /// example a CDN edge serving a stale manifest beside a new signature);
+    /// this is the last cached result.
+    Unverified,
 }
 
 /// The kind of staged update artifact, which tells the applier how to install

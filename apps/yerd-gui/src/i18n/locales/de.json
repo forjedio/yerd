@@ -362,6 +362,8 @@
     "toastPrerelease": "Du nutzt eine Vorabversion, neuer als Stable.",
     "toastOfflineTitle": "Update-Server nicht erreichbar",
     "toastOfflineDetail": "Zeige das zuletzt zwischengespeicherte Ergebnis - eventuell bist du offline.",
+    "toastUnverifiedTitle": "Update-Informationen konnten nicht verifiziert werden",
+    "toastUnverifiedDetail": "Der Update-Server hat Daten geliefert, die nicht zu ihrer Signatur passen. Zeige das zuletzt zwischengespeicherte Ergebnis - versuche es in ein paar Minuten erneut.",
     "toastLatest": "Du nutzt die neueste Version.",
     "checkFailed": "Suche nach Updates fehlgeschlagen",
     "applyFailed": "Update konnte nicht installiert werden",

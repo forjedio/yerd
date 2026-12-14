@@ -8821,7 +8821,7 @@ Subject: Captured\r\n\r\nhi\r\n";
                 source,
                 ..
             } => {
-                assert_eq!(source, yerd_ipc::UpdateSource::Cached);
+                assert_eq!(source, yerd_ipc::UpdateSource::Unverified);
                 assert_eq!(
                     latest_stable, None,
                     "a bad-signature manifest must not be trusted"

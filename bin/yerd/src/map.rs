@@ -1856,6 +1856,7 @@ fn format_update_status(
     };
     let src = match source {
         UpdateSource::Cached => crate::t!("cli-map-update-source-cached"),
+        UpdateSource::Unverified => crate::t!("cli-map-update-source-unverified"),
         _ => crate::t!("cli-map-update-source-live"),
     };
     aligned_rows(

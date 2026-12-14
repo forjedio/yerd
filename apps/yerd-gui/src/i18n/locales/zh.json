@@ -362,6 +362,8 @@
     "toastPrerelease": "当前预发行版比稳定版更新。",
     "toastOfflineTitle": "无法连接更新服务器",
     "toastOfflineDetail": "正在显示上次缓存的结果，网络可能已断开。",
+    "toastUnverifiedTitle": "无法验证更新信息",
+    "toastUnverifiedDetail": "更新服务器返回的数据与其签名不符，正在显示上次缓存的结果。请几分钟后重试。",
     "toastLatest": "已是最新版本。",
     "checkFailed": "无法检查更新",
     "applyFailed": "无法应用更新",

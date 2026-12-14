@@ -362,6 +362,8 @@
     "toastPrerelease": "You're on a pre-release ahead of stable.",
     "toastOfflineTitle": "Couldn't reach the update server",
     "toastOfflineDetail": "Showing the last cached result - you may be offline.",
+    "toastUnverifiedTitle": "Couldn't verify the update information",
+    "toastUnverifiedDetail": "The update server returned data that didn't match its signature, so the last cached result is shown. Try again in a few minutes.",
     "toastLatest": "You're on the latest version.",
     "checkFailed": "Couldn't check for updates",
     "applyFailed": "Couldn't apply the update",
