@@ -37,6 +37,7 @@ import type {
   InfoResponse,
   JobProgressResponse,
   Language,
+  LanSite,
   MailDetail,
   MailSummary,
   MajorLine,
@@ -46,6 +47,7 @@ import type {
   NodeSiteEntry,
   NodeSiteResponse,
   ReleaseNotesResponse,
+  RemoteSetupCode,
   ContributorsResponse,
   OutboundProxyMode,
   AddableServiceType,
@@ -660,6 +662,51 @@ export async function restartAllPhp(): Promise<void> {
  */
 export async function restartDaemon(): Promise<void> {
   ensureOk(await call<Response>("restart_daemon"));
+}
+
+// ── LAN ──────────────────────────────────────────────────────────────────────
+
+/** Persist LAN mode. It takes effect when the daemon restarts. */
+export async function setLanEnabled(enabled: boolean): Promise<void> {
+  ensureOk(await call<Response>("set_lan_enabled", { enabled }));
+}
+
+/** Mint a one-time remote-setup code for another device on the LAN. */
+export async function mintRemoteSetupCode(): Promise<RemoteSetupCode> {
+  const r = ensureOk(await call<Response>("mint_remote_setup_code"));
+  if (r.type !== "remote_setup") throw new IpcError("unexpected response to mint_remote_setup_code");
+  return {
+    code: r.code,
+    url: r.url,
+    script_sha256: r.script_sha256,
+    expires_in_secs: r.expires_in_secs,
+  };
+}
+
+/** The sites open on the LAN, whether LAN mode is serving them now, and
+ *  whether the daemon is running in LAN mode at all (even with no address). */
+export async function listLanSites(): Promise<{ active: boolean; running: boolean; sites: LanSite[] }> {
+  const r = ensureOk(await call<Response>("list_lan_sites"));
+  return r.type === "lan_sites"
+    ? { active: r.active, running: r.running, sites: r.sites }
+    : { active: false, running: false, sites: [] };
+}
+
+/** Open a site on its own LAN port. Resolves to its URL, port and warnings. */
+export async function openSiteOnLan(site: string): Promise<LanSite> {
+  const r = ensureOk(await call<Response>("set_site_lan", { site, open: true }));
+  if (r.type !== "lan_site") throw new IpcError("unexpected response to set_site_lan");
+  return r.site;
+}
+
+/** Stop serving a site on the LAN and forget its port. */
+export async function closeSiteOnLan(site: string): Promise<void> {
+  ensureOk(await call<Response>("set_site_lan", { site, open: false }));
+}
+
+/** An SVG QR code (markup) for `text`, rendered by the bridge. */
+export async function qrSvg(text: string): Promise<string> {
+  return call<string>("qr_svg", { text });
 }
 
 /**

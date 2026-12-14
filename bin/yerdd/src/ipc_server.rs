@@ -211,6 +211,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                             name,
                             &site.document_root().to_string_lossy(),
                         ),
+                        lan_port: state.lan_listeners.port_of(name),
                     }
                 })
                 .collect();
@@ -648,6 +649,8 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         } => crate::network::set_settings(state, mode, http_proxy, https_proxy, no_proxy).await,
         Request::TestNetwork => crate::network::test_network(state).await,
         Request::SetLanEnabled { enabled } => set_lan_enabled(enabled, state).await,
+        Request::SetSiteLan { .. } => crate::lan_sites::set_site_lan(req, state).await,
+        Request::ListLanSites => crate::lan_sites::list(state).await,
         Request::MintRemoteSetupCode => mint_remote_setup_code(state).await,
         Request::TrustBrowsers { uninstall } => trust_browsers(uninstall, state).await,
         Request::ListTools => Response::Tools {
@@ -3763,6 +3766,16 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
             error = e.to_string()
         ));
     }
+    if let Some(port) = crate::laravel_app::new_lan_port_clash(&cfg_guard, &new) {
+        return Response::Error {
+            code: ErrorCode::PortInUse,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-lan-port-clash",
+                port = port.to_string()
+            ),
+        };
+    }
 
     let (routing, renames) = match rebuild_with_parked_renames(&mut new, state).await {
         Ok(r) => r,
@@ -3801,6 +3814,7 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
     *state.framework_sites.write().await = candidate_framework;
     drop(cfg_guard);
     crate::tunnel::rebuild_routes(state).await;
+    crate::lan_sites::reconcile(state).await;
     crate::site_processes::reconcile(state, crate::site_processes::Launch::Now).await;
 
     state.watch_dirty.notify_one();
@@ -3897,6 +3911,9 @@ fn mutation_paths(
     Ok((canonical, link_web_subpath))
 }
 
+/// Runs the pure delta for `req` against `new`. `SetSiteLan` probes ports with
+/// blocking socket calls, so it runs on a blocking thread with owned copies of
+/// the config and router; the caller still holds the config lock throughout.
 async fn apply_mutation_delta(
     new: &mut yerd_config::Config,
     req: &Request,
@@ -3907,6 +3924,31 @@ async fn apply_mutation_delta(
     match req {
         Request::SetWebRoot { name, path } => {
             resolve_web_root_mutation(new, &*state.router.read().await, name, path.as_deref())
+        }
+        Request::SetSiteLan { site, open } => {
+            let router = state.router.read().await.clone();
+            let mut owned = std::mem::take(new);
+            let (site, open) = (site.clone(), *open);
+            let (owned, result) = tokio::task::spawn_blocking(move || {
+                let result = mutate::apply_set_site_lan(
+                    &mut owned,
+                    &router,
+                    &site,
+                    open,
+                    crate::laravel_app::port_is_free,
+                );
+                (owned, result)
+            })
+            .await
+            .map_err(|e| Response::Error {
+                code: ErrorCode::Internal,
+                message: e.to_string(),
+            })?;
+            *new = owned;
+            result.map_err(|e| Response::Error {
+                code: mutate::error_code(&e),
+                message: e.to_string(),
+            })
         }
         _ => mutate::apply(
             new,
@@ -5451,6 +5493,34 @@ mod tests {
             }
             other => panic!("expected ResponseHeaders, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn add_proxy_onto_a_lan_site_port_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        state
+            .config
+            .lock()
+            .await
+            .lan_ports
+            .parked
+            .insert("/srv/shop".to_owned(), 7400);
+
+        let resp = dispatch(
+            Request::AddProxy {
+                name: "vite".into(),
+                url: "http://127.0.0.1:7400".into(),
+            },
+            &state,
+        )
+        .await;
+        match resp {
+            Response::Error { code, .. } => assert_eq!(code, ErrorCode::PortInUse),
+            other => panic!("expected PortInUse error, got {other:?}"),
+        }
+        assert!(state.config.lock().await.proxies.is_empty());
+        assert!(!state.config_path.exists());
     }
 
     #[tokio::test]

@@ -53,7 +53,7 @@ De uitzonderingen zijn de twee doorgeefcommando's. Alles na [`coverage`](./cover
 | [Databases](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
 | [S3-opslag](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |
 | [Mail](./mail) | `mail list`, `mail show`, `mail clear` |
-| [Delen via LAN](./lan) | `lan enable`, `lan disable`, `lan status`, `remote-setup` |
+| [Delen via LAN](./lan) | `lan enable`, `lan disable`, `lan status`, `lan open`, `lan close`, `remote-setup` |
 | [Netwerk](./network) | `network proxy status`, `network proxy set`, `network proxy system`, `network proxy off`, `network proxy test` |
 | [Taal](./language) | `language` (de interfacetaal tonen of instellen) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |

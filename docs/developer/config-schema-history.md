@@ -28,7 +28,25 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v41 (current)
+### v42 (current)
+
+**Added:** the optional `[lan_ports]` table: the saved port of each site [open on the LAN](../reference/cli/lan#opening-a-site-on-its-own-port). Linked sites are keyed by name under `[lan_ports.linked]` and parked sites by document root under `[lan_ports.parked]`, the same split `[laravel_rust]` uses. The table is omitted while no site is open. Ports come from `7400-7599`; validation rejects a port below 1024, a port used twice, a port another setting claims (web, fallback, DNS, `lan_setup_port`, `mail.port`, `dumps.port`, a service's explicit `port`, Laravel Rust or Laravel Go) and a linked name with no `[[linked]]` entry.
+
+```toml
+version = 42
+
+[lan_ports.linked]
+shop = 7400
+
+[lan_ports.parked]
+"/Users/me/Sites/blog" = 7401
+```
+
+**Migration from v41:** bare version bump - the table reads as empty when absent.
+
+**To downgrade to v41:** stop the daemon, delete the `[lan_ports.linked]` and `[lan_ports.parked]` tables with their entries, and change `version = 42` to `version = 41` (a v41 daemon rejects the unknown table under `deny_unknown_fields`). The sites stop being served on their own ports; LAN mode itself (`lan_enabled`) is unchanged.
+
+### v41
 
 **Added:** the optional `[web_tools]` table, holding the domain of each web tool the daemon serves itself. Today the only one is [Adminer](../guide/tooling#adminer): `[web_tools.adminer]` with a single `domain` key, stored as a sub-part below the TLD (`"db"` means `db.test`). It is omitted while Adminer is on its default `adminer` domain, and a wildcard is rejected at load (`WebToolWildcardDomain`).
 

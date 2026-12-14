@@ -655,6 +655,22 @@ pub enum Response {
         /// browser in Adminer signed in to the requested service.
         url: String,
     },
+    /// Reply to [`crate::Request::SetSiteLan`] when opening a site.
+    LanSite {
+        /// The site's LAN serving state.
+        site: crate::LanSite,
+    },
+    /// Reply to [`crate::Request::ListLanSites`].
+    LanSites {
+        /// Whether LAN mode is up in this daemon: it was on at startup and the
+        /// LAN IP was found. Sites are only served while it is.
+        active: bool,
+        /// Whether this daemon is running in LAN mode, even when no LAN IP was
+        /// found (so `active` is false). Only a restart changes it.
+        running: bool,
+        /// The sites opened on the LAN, by name.
+        sites: Vec<crate::LanSite>,
+    },
 }
 
 /// A Laravel Rust site's serving state (see [`Response::LaravelRustStatus`]).
@@ -781,6 +797,10 @@ pub struct SiteEntry {
     /// Omitted when unknown, including sites that predate the record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added_at: Option<u64>,
+    /// The site's LAN port when it is opened on the LAN (`yerd lan open`).
+    /// Omitted when it isn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lan_port: Option<u16>,
 }
 
 /// One whole-host reverse proxy (reply element of [`Response::Proxies`]).
@@ -1067,6 +1087,8 @@ mod variant_name_pinning {
             Response::LaravelRustStatus { .. } => {}
             Response::LaravelGoStatus { .. } => {}
             Response::AdminerUrl { .. } => {}
+            Response::LanSite { .. } => {}
+            Response::LanSites { .. } => {}
         }
     }
 
@@ -1588,6 +1610,20 @@ mod variant_name_pinning {
         });
         pin_response(Response::AdminerUrl {
             url: "http://adminer.test/?yerd_login_token=t".into(),
+        });
+        pin_response(Response::LanSite {
+            site: crate::LanSite {
+                site: "app".into(),
+                port: 7400,
+                url: None,
+                listening: false,
+                warnings: vec![crate::LanWarning::Vite],
+            },
+        });
+        pin_response(Response::LanSites {
+            active: false,
+            running: false,
+            sites: vec![],
         });
         for c in [
             ErrorCode::NotFound,

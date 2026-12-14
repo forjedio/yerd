@@ -80,6 +80,10 @@ psl                = "2.1"
 fluent-bundle      = "0.16"
 fluent-syntax      = "0.12"
 unic-langid        = { version = "0.9", default-features = false }
+# QR codes for LAN and share URLs: a terminal render in the CLI and an SVG in
+# the desktop app. Default features pull in `image`; only `svg` is needed, and
+# with it the crate has no dependencies.
+qrcode             = { version = "0.14", default-features = false, features = ["svg"] }
 
 [workspace.lints.rust]
 unsafe_code  = "forbid"

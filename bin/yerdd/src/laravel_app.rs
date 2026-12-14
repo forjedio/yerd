@@ -104,7 +104,7 @@ pub(crate) fn configured_port(
 
 /// Upstream ports of whole-host proxies and proxy rules that point at this
 /// machine (`127.0.0.1`, `localhost` or `::1`).
-fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
+pub(crate) fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
     let rules = cfg
         .proxy_rules
         .linked
@@ -123,7 +123,7 @@ fn local_proxy_ports(cfg: &Config) -> BTreeSet<u16> {
 
 /// Ports that site processes wait on (`Readiness::Tcp`), so a new app site
 /// never shares one with a process that is just not running yet.
-fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
+pub(crate) fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
     cfg.site_processes
         .linked
         .values()
@@ -134,6 +134,22 @@ fn process_ready_ports(cfg: &Config) -> BTreeSet<u16> {
             _ => None,
         })
         .collect()
+}
+
+/// A LAN site port that `new` also uses as a local proxy target or a site
+/// process readiness port, when `old` did not already have that clash. Config
+/// validation can't see these ports, so the daemon checks them here.
+pub(crate) fn new_lan_port_clash(old: &Config, new: &Config) -> Option<u16> {
+    let clashes = |cfg: &Config| -> BTreeSet<u16> {
+        let lan: BTreeSet<u16> = cfg.lan_ports.ports().collect();
+        local_proxy_ports(cfg)
+            .into_iter()
+            .chain(process_ready_ports(cfg))
+            .filter(|p| lan.contains(p))
+            .collect()
+    };
+    let before = clashes(old);
+    clashes(new).into_iter().find(|p| !before.contains(p))
 }
 
 /// Give every routed Laravel Rust or Laravel Go site without a port one,
@@ -840,6 +856,79 @@ mod tests {
             .set = yerd_core::site_process::SiteProcessSet::new(None, None, vec![reverb]).unwrap();
         assert!(!reconcile_ports(&mut cfg, &r, &fw, |_| true).is_empty());
         assert_eq!(cfg.laravel_rust.parked.get("/parked/app"), Some(&8101));
+    }
+
+    fn with_proxy(port: u16) -> Config {
+        let mut cfg = Config::default();
+        let target =
+            yerd_core::UpstreamTarget::from_url_str(&format!("http://127.0.0.1:{port}")).unwrap();
+        cfg.proxies
+            .push(yerd_core::ProxySite::new("vite", target).unwrap());
+        cfg
+    }
+
+    fn with_ready_port(mut cfg: Config, port: u16) -> Config {
+        let reverb = yerd_core::site_process::SiteProcess::new(
+            "reverb",
+            "php artisan reverb:start",
+            None,
+            yerd_core::site_process::ProcessKind::Daemon,
+            yerd_core::site_process::ProcessMode::OnRequest,
+            Some(yerd_core::site_process::Readiness::Tcp(port)),
+            yerd_core::site_process::StopSignal::Term,
+            None,
+        )
+        .unwrap();
+        cfg.site_processes
+            .linked
+            .entry("api".to_owned())
+            .or_default()
+            .set = yerd_core::site_process::SiteProcessSet::new(None, None, vec![reverb]).unwrap();
+        cfg
+    }
+
+    fn with_lan(mut cfg: Config, port: u16) -> Config {
+        cfg.lan_ports.parked.insert("/srv/shop".to_owned(), port);
+        cfg
+    }
+
+    #[test]
+    fn new_lan_port_clash_reports_only_new_clashes() {
+        let cases = [
+            (
+                "no clash",
+                Config::default(),
+                with_lan(with_proxy(7401), 7400),
+                None,
+            ),
+            (
+                "new proxy clash",
+                with_lan(Config::default(), 7400),
+                with_lan(with_proxy(7400), 7400),
+                Some(7400),
+            ),
+            (
+                "new readiness clash",
+                with_lan(Config::default(), 7400),
+                with_lan(with_ready_port(Config::default(), 7400), 7400),
+                Some(7400),
+            ),
+            (
+                "clash already there",
+                with_lan(with_proxy(7400), 7400),
+                with_lan(with_ready_port(with_proxy(7400), 7400), 7400),
+                None,
+            ),
+            (
+                "lan port closed",
+                with_lan(with_proxy(7400), 7400),
+                with_proxy(7400),
+                None,
+            ),
+        ];
+        for (name, old, new, want) in cases {
+            assert_eq!(new_lan_port_clash(&old, &new), want, "{name}");
+        }
     }
 
     #[test]

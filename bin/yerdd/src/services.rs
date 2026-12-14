@@ -1517,8 +1517,8 @@ async fn start_one(wire: &str, state: &DaemonState) -> Result<(), ServiceError> 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
 /// Every port already spoken for by config: each service instance's configured
-/// or default port, plus mail / dumps / DNS / HTTP(S) and their fallbacks, and
-/// every Laravel Rust site's port.
+/// or default port, plus mail / dumps / DNS / HTTP(S) and their fallbacks,
+/// every Laravel Rust and Laravel Go site's port, and every LAN site port.
 pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     let reg = registry();
     let mut r = BTreeSet::new();
@@ -1538,6 +1538,7 @@ pub(crate) fn reserved_ports(cfg: &Config) -> BTreeSet<u16> {
     r.extend(cfg.laravel_rust.parked.values());
     r.extend(cfg.laravel_go.linked.values());
     r.extend(cfg.laravel_go.parked.values());
+    r.extend(cfg.lan_ports.ports());
     r.remove(&0);
     r
 }
@@ -1627,7 +1628,8 @@ async fn persist_instance(
 ) -> Result<Response, Response> {
     let mut cfg = state.config.lock().await;
     let (_, site) = parse_wire_id(wire);
-    let inst = cfg
+    let mut next = cfg.clone();
+    let inst = next
         .services
         .instances
         .entry(wire.to_string())
@@ -1636,8 +1638,11 @@ async fn persist_instance(
             ..ServiceInstance::default()
         });
     f(inst);
-    match save_cfg(&cfg, state) {
-        Response::Ok => Ok(Response::Ok),
+    match save_cfg(&next, state) {
+        Response::Ok => {
+            *cfg = next;
+            Ok(Response::Ok)
+        }
         other => Err(other),
     }
 }
@@ -2789,6 +2794,23 @@ mod tests {
             cfg.services.instances.get("mysql").unwrap().port,
             Some(13306)
         );
+    }
+
+    #[tokio::test]
+    async fn persist_instance_leaves_config_unchanged_when_validation_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let before = {
+            let mut cfg = state.config.lock().await;
+            cfg.lan_ports.parked.insert("/srv/shop".to_owned(), 13306);
+            cfg.clone()
+        };
+
+        let result = persist_instance(&state, "mysql", |inst| inst.port = Some(13306)).await;
+
+        assert!(matches!(result, Err(Response::Error { .. })));
+        assert_eq!(*state.config.lock().await, before);
+        assert!(!state.config_path.exists());
     }
 
     fn overrides_of(r: Response) -> BTreeMap<String, String> {

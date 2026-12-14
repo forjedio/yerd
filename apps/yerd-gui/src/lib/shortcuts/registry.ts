@@ -70,7 +70,7 @@ export interface Command {
 }
 
 /** Main-window palette navigation targets (not in sidebar order). Nine bind
- *  ⌘1…⌘9 via an explicit `digit`; Node, Proxies and Share have no digit (the
+ *  ⌘1…⌘9 via an explicit `digit`; Node, Proxies, Share and LAN have no digit (the
  *  digit slots are full), so they are reachable from the command palette only. */
 export const VIEW_TARGETS: { path: string; titleKey: string; digit?: number }[] = [
   { path: "/overview", titleKey: "nav.overview", digit: 1 },
@@ -83,6 +83,7 @@ export const VIEW_TARGETS: { path: string; titleKey: string; digit?: number }[] 
   { path: "/mail", titleKey: "nav.mail", digit: 6 },
   { path: "/insights", titleKey: "nav.insights", digit: 7 },
   { path: "/integrations", titleKey: "nav.share" },
+  { path: "/lan", titleKey: "nav.lan" },
   { path: "/general", titleKey: "nav.settings", digit: 8 },
   { path: "/doctor", titleKey: "nav.doctor", digit: 9 },
 ];

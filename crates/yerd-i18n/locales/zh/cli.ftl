@@ -44,7 +44,21 @@ cli-lib-lan-status-address-unknown = {"  "}局域网地址：    <发现失败�
 cli-lib-lan-status-bootstrap-listening = {"  "}初始化服务：    正在监听（运行 `yerd remote-setup` 配置设备）
 cli-lib-lan-status-bootstrap-unbound = {"  "}初始化服务：    未绑定（端口可能已被占用，请检查 `lan_setup_port`）
 cli-lib-lan-status-macos-redirect = {"  "}macOS 重定向：  若仍无法从局域网访问 80/443 端口，请运行 `sudo yerd elevate lan` 和 `elevate ports`。
-cli-lib-lan-status-linux-firewall = {"  "}Linux：         请确保已运行 `sudo yerd elevate ports`，且主机防火墙允许局域网访问 80/443/1053 端口。
+cli-lib-lan-status-linux-firewall = {"  "}Linux：         请确保已运行 `sudo yerd elevate ports`，且主机防火墙允许局域网访问 TCP 80/443 端口、1053 端口（UDP 和 TCP）、远程配置端口（`lan_setup_port`，默认 TCP 7073）以及已开放站点的端口（TCP 7400-7599）。
+
+## Sites open on the LAN (lan_cmd.rs)
+
+cli-lan-open-url = { $site } 已在局域网中开放：{ $url }
+cli-lan-open-scan = 使用同一网络中的手机扫描：
+cli-lan-open-inactive = { $site } 的局域网端口为 { $port }，但尚未提供服务：局域网模式已关闭，或未找到本机的局域网地址。运行 `yerd lan status` 查看具体原因。
+cli-lan-open-unbound = { $site } 的局域网端口为 { $port }，但无法绑定该端口。请释放端口后重新运行 `yerd lan open { $site }`。
+cli-lan-closed = 已停止在局域网中提供 { $site }。
+cli-lan-status-sites = {"  "}已开放站点：
+cli-lan-status-sites-none = {"  "}已开放站点：    无（可用 `yerd lan open <site>` 开放站点）
+cli-lan-status-site-idle = {"    "}{ $site }  端口 { $port }（当前未提供服务）
+cli-lan-warning-env-url = 警告：.env 中的 { $key } 指向 .test 主机，因此基于它生成的链接或资源无法在该设备上加载。
+cli-lan-warning-vite = 提示：此站点使用 Vite，其开发服务器只在本机运行，因此实时重载无法到达该设备。请停止开发服务器（`npm run dev`），然后运行 `npm run build` 以提供构建后的资源。
+
 cli-lib-update-json-unsupported = 执行 `update --yes` 应用更新时不支持 --json。请在仅检查更新的 `yerd update` 命令中使用此选项
 cli-lib-update-channel-set = 更新渠道已设为 { $channel }
 cli-lib-unexpected-setting-channel = 设置更新渠道时收到意外响应

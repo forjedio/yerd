@@ -26,7 +26,7 @@ y zrok necesita que esta máquina esté activada (`yerd tunnel zrok enable`).
 | --- | --- |
 | `yerd tunnel share <SITE> [--provider P] [--random-url]` | Comparte un sitio a través del proveedor por defecto, o de `P` (`cloudflare`, `ngrok`, `zrok`). |
 | `yerd tunnel stop <SITE> [--provider P]` | Deja de compartir un sitio (todos sus enlaces compartidos, o solo el de `P`). |
-| `yerd tunnel status` | Muestra los enlaces compartidos activos con su proveedor y el estado de instalación de `cloudflared`. |
+| `yerd tunnel status [--qr]` | Muestra los enlaces compartidos activos con su proveedor y el estado de instalación de `cloudflared`. `--qr` añade un código QR por cada URL compartida. |
 | `yerd tunnel login` | Inicia sesión en una cuenta de Cloudflare (abre un navegador) para los túneles con nombre. |
 | `yerd tunnel create <NAME>` | Crea un túnel con nombre en la cuenta con la sesión iniciada. |
 | `yerd tunnel delete <NAME>` | Borra un túnel con nombre y lo olvida localmente. |
@@ -125,6 +125,11 @@ cada fila, una línea `error: …` muestra el error más reciente del agente del
 proveedor, y las líneas `warning: …` muestran los avisos de comprobación previa
 del enlace compartido (en el túnel con nombre, cada uno lleva delante el sitio al
 que se aplica).
+
+`--qr` muestra, después de la tabla, la URL pública de cada enlace compartido con
+un código QR para escanear con el móvil. Un enlace compartido que aún espera su
+URL no recibe ninguno. Los detalles del enlace compartido en la aplicación de
+escritorio tienen el mismo código tras el botón QR.
 
 ```text
 cloudflared: 2026.6.1

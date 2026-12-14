@@ -50,6 +50,7 @@ daemon-ipc-extension-not-found = no extension named { $name } registered for PHP
 daemon-ipc-duplicate-site = duplicate site: { $name }
 daemon-ipc-router-rebuild-failed = router rebuild failed: { $error }
 daemon-ipc-proxy-self-loop = proxy target points at yerd's own listening port (routing loop)
+daemon-ipc-lan-port-clash = port { $port } is already used by a site open on the LAN; close it with `yerd lan close` or pick another port
 daemon-ipc-web-root-reset = { $name } web root reset to auto-detect
 daemon-ipc-web-root-project = { $name } now served from its project root
 daemon-ipc-web-root-set = { $name } now served from { $path }

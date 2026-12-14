@@ -27,7 +27,7 @@ rapide Cloudflare ne nécessite aucun compte ; les tunnels nommés nécessitent 
 | --- | --- |
 | `yerd tunnel share <SITE> [--provider P] [--random-url]` | Partage un site via le fournisseur par défaut, ou `P` (`cloudflare`, `ngrok`, `zrok`). |
 | `yerd tunnel stop <SITE> [--provider P]` | Arrête le partage d'un site (tous ses partages, ou seulement celui via `P`). |
-| `yerd tunnel status` | Affiche les partages actifs avec leur fournisseur, et l'état d'installation de `cloudflared`. |
+| `yerd tunnel status [--qr]` | Affiche les partages actifs avec leur fournisseur, et l'état d'installation de `cloudflared`. `--qr` ajoute un QR code par URL de partage. |
 | `yerd tunnel login` | Se connecte à un compte Cloudflare (ouvre un navigateur) pour les tunnels nommés. |
 | `yerd tunnel create <NAME>` | Crée un tunnel nommé sur le compte connecté. |
 | `yerd tunnel delete <NAME>` | Supprime un tunnel nommé et l'oublie localement. |
@@ -126,6 +126,11 @@ une ligne `error: …` affiche l'erreur la plus récente de l'agent du
 fournisseur, et des lignes `warning: …` affichent les avertissements préalables
 du partage (sur le tunnel nommé, chacun est précédé du site auquel il
 s'applique).
+
+`--qr` affiche, après le tableau, l'URL publique de chaque partage avec un QR
+code à scanner sur un téléphone. Un partage qui attend encore son URL n'en a
+pas. Les détails de partage de l'application de bureau ont le même code derrière
+le bouton QR.
 
 ```text
 cloudflared: 2026.6.1

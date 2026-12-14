@@ -68,6 +68,12 @@ export const router = createRouter({
       component: () => import("@/views/InsightsView.vue"),
     },
     {
+      path: "/lan",
+      name: "lan",
+      meta: { title: "nav.lan" },
+      component: () => import("@/views/LanView.vue"),
+    },
+    {
       path: "/integrations",
       name: "integrations",
       meta: { title: "nav.share" },

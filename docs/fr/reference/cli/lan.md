@@ -28,13 +28,76 @@ terminé. Ne l'activez pas sur un réseau non fiable.
 | --- | --- |
 | `yerd lan enable` | Expose les sites `.test` au réseau local, puis redémarre le démon pour refaire les liaisons. |
 | `yerd lan disable` | Revient au bouclage local uniquement, puis redémarre le démon. |
-| `yerd lan status` | Affiche l'état configuré et l'état effectif, l'IP locale et l'étape suivante. |
+| `yerd lan status` | Affiche l'état configuré et l'état effectif, l'IP locale, les sites ouverts avec un QR code chacun, et l'étape suivante. |
+| `yerd lan open <site>` | Sert un site sur son propre port à `http://<lan-ip>:<port>` et affiche un QR code. |
+| `yerd lan close <site>` | Arrête de servir le site sur son propre port et oublie le port. |
 | `yerd remote-setup` | Génère une commande à usage unique pour préparer un autre appareil. |
+
+Dans l'application de bureau, la page **Réseau local** fait la même chose : elle active
+et désactive le mode réseau local, affiche l'adresse locale, crée des codes
+remote-setup et liste les sites ouverts avec leurs QR codes. Le menu `···` d'un
+site propose **Ouvrir sur le réseau local…**.
+
+## Ouvrir un site sur son propre port {#opening-a-site-on-its-own-port}
+
+Un téléphone ne sait pas résoudre les noms `.test` ni faire confiance à
+l'autorité de certification de Yerd sans
+[préparation](#provisioning-a-device-—-yerd-remote-setup), ce qui est souvent
+plus que nécessaire pour un coup d'œil rapide. `yerd lan open` sert plutôt un
+seul site sur son propre port à votre IP locale, si bien que n'importe quel
+appareil du réseau peut l'ouvrir par son adresse :
+
+```sh
+$ yerd lan open shop
+shop is open on the LAN at http://192.168.1.42:7400
+
+Scan this on a phone on the same network:
+  █▀▀▀▀▀█ ▄▀ ▄ █▀▀▀▀▀█
+  …
+```
+
+- **Chaque site garde son port.** Yerd choisit le premier port libre dans
+  `7400`-`7599` et l'enregistre dans [`[lan_ports]`](../configuration#lan-ports),
+  si bien qu'un favori ou un code scanné continue de fonctionner après un
+  redémarrage. `yerd lan open` sur un site déjà ouvert affiche à nouveau la même
+  URL.
+- **Seuls les sites que vous ouvrez sont exposés** sur ces ports, et seulement
+  tant que le mode réseau local est actif. Ouvrir un site alors que le mode
+  réseau local est désactivé enregistre le port ; il est servi après
+  `yerd lan enable`. Le filtre de pairs sur les plages privées s'applique comme
+  sur 80/443.
+- **HTTP simple, sans élévation.** Le démon lie lui-même le port sous macOS
+  comme sous Linux, il n'y a donc ni redirecteur ni étape `sudo`, et PHP voit la
+  vraie adresse de l'appareil dans `REMOTE_ADDR`. La requête conserve le `Host`
+  envoyé par l'appareil (`192.168.1.42:7400`) ; les serveurs d'application
+  reçoivent `X-Forwarded-Host` et `X-Forwarded-Proto: http`, et WordPress reçoit
+  l'URL locale comme URL publique.
+- **Attention aux URL `.test` dans l'application.** Si `APP_URL` ou `ASSET_URL`
+  dans le `.env` du site pointe vers un hôte `.test`, les liens et les ressources
+  construits à partir de ces valeurs ne se chargeront pas sur l'appareil. Yerd
+  affiche un avertissement ; réglez-les sur l'URL locale pendant vos tests, ou
+  construisez les URL à partir de la requête.
+- **Le serveur de développement de Vite reste local.** Le rechargement à chaud
+  et les ressources de développement `@vite` pointent vers le serveur Vite de
+  votre machine, que l'appareil ne peut pas atteindre. Arrêtez d'abord le
+  serveur de développement (`npm run dev`) : tant qu'il tourne, son fichier `hot`
+  fait pointer `@vite` vers lui. Lancez ensuite `npm run build` pour servir des
+  ressources compilées. Yerd le signale lorsqu'il trouve un fichier
+  `vite.config.*`.
+- **Joint par adresse IP.** Le port répond à un `Host` qui est une adresse IP
+  (ou le nom `.test` du site lui-même) et refuse tout autre nom avec
+  `421 Misdirected Request`, pour qu'une page web ne puisse pas lire le site par
+  DNS rebinding. Fermer un site coupe aussi les connexions ouvertes des
+  appareils vers lui.
+
+`--json` affiche le port du site, son URL, s'il est à l'écoute et ses
+avertissements.
 
 ## Fonctionnement {#how-it-works}
 
-- **Le proxy web et le répondeur DNS se lient à `0.0.0.0`** tant que le mode
-  réseau local est actif. Un filtre de pairs rejette toute connexion dont
+- **Le proxy web, le répondeur DNS et les ports des sites ouverts avec
+  `yerd lan open` se lient à `0.0.0.0`** tant que le mode réseau local est
+  actif. Un filtre de pairs rejette toute connexion dont
   l'adresse source n'est pas privée (RFC 1918 / lien local / bouclage) : c'est
   un réducteur de surface d'exposition, **pas** une authentification, donc un
   pare-feu sur l'hôte reste recommandé.
@@ -43,8 +106,9 @@ terminé. Ne l'activez pas sur un réseau non fiable.
   local obtiennent l'IP locale de votre machine. L'IPv6 (`AAAA`) n'est pas
   servie en mode réseau local.
 - **Les bases de données, la capture d'e-mails, les dumps et le socket IPC
-  restent limités au bouclage.** Seuls le web, le DNS et le point d'accès
-  d'amorçage sortent du bouclage.
+  restent limités au bouclage.** Seuls le web, le DNS, le point d'accès
+  d'amorçage et les ports des sites ouverts avec `yerd lan open` sortent du
+  bouclage.
 - Activer ou désactiver **redémarre le démon** (l'adresse de liaison d'un socket
   d'écoute est fixée à son ouverture), si bien que le changement est appliqué,
   pas seulement enregistré.
@@ -95,13 +159,18 @@ sous-réseau local uniquement :
 | 80, 443 | TCP | proxy web |
 | 1053 | UDP + TCP | répondeur DNS `.test` (ou votre `dns_port` configuré) |
 | 7073 | TCP | amorçage de remote-setup (ou votre `lan_setup_port` configuré) |
+| 7400-7599 | TCP | sites ouverts avec `yerd lan open` |
 
 Exemple (`ufw`, remplacez le sous-réseau) :
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 80,443,7073 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 7400:7599 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 1053
 ```
+
+Sous macOS, le pare-feu applicatif demande une fois s'il faut autoriser `yerdd`
+à accepter les connexions entrantes ; autorisez-le.
 
 ::: info IPv6
 Yerd ne lie que des écouteurs IPv4 (`0.0.0.0`), il n'y a donc rien à atteindre

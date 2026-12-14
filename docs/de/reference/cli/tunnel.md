@@ -26,7 +26,7 @@ und für zrok muss dieser Rechner aktiviert sein (`yerd tunnel zrok enable`).
 | --- | --- |
 | `yerd tunnel share <SITE> [--provider P] [--random-url]` | Eine Site über den Standardanbieter oder über `P` (`cloudflare`, `ngrok`, `zrok`) teilen. |
 | `yerd tunnel stop <SITE> [--provider P]` | Das Teilen einer Site beenden (alle ihre Freigaben oder nur die über `P`). |
-| `yerd tunnel status` | Aktive Freigaben mit ihrem Anbieter und den Installationsstatus von `cloudflared` anzeigen. |
+| `yerd tunnel status [--qr]` | Aktive Freigaben mit ihrem Anbieter und den Installationsstatus von `cloudflared` anzeigen. `--qr` fügt pro Freigabe-URL einen QR-Code hinzu. |
 | `yerd tunnel login` | Bei einem Cloudflare-Konto anmelden (öffnet einen Browser), um benannte Tunnel zu nutzen. |
 | `yerd tunnel create <NAME>` | Einen benannten Tunnel im angemeldeten Konto anlegen. |
 | `yerd tunnel delete <NAME>` | Einen benannten Tunnel löschen und lokal vergessen. |
@@ -123,6 +123,11 @@ Eine passwortgeschützte Freigabe ist mit `(Passwort)` markiert. Unter jeder
 Zeile zeigt eine Zeile `error: …` den letzten Fehler des Agenten des Anbieters,
 und Zeilen `warning: …` zeigen die Vorabwarnungen der Freigabe (beim benannten
 Tunnel jeweils mit der Site davor, auf die sie sich beziehen).
+
+`--qr` gibt nach der Tabelle die öffentliche URL jeder Freigabe mit einem QR-Code
+zum Scannen mit dem Smartphone aus. Eine Freigabe, die noch auf ihre URL wartet,
+bekommt keinen. Die Freigabedetails der Desktop-App haben denselben Code hinter
+der QR-Schaltfläche.
 
 ```text
 cloudflared: 2026.6.1

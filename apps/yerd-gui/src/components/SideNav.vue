@@ -14,6 +14,7 @@ import {
   Settings,
   Share2,
   Stethoscope,
+  Wifi,
   Wrench,
 } from "lucide-vue-next";
 
@@ -35,7 +36,8 @@ import logoUrl from "@/assets/logo.svg";
 //
 // Badges: Sites shows the parked + linked count; PHP and Node their update
 // counts; Mail its unread count (clicking the pill opens the viewer); Share the
-// shared-site count; Insights its open-issue count; Doctor an amber dot when an OS
+// shared-site count; LAN an "on" pill while LAN mode is on; Insights its
+// open-issue count; Doctor an amber dot when an OS
 // privilege is unelevated; Settings a 1 when a Yerd update is available.
 type Item = {
   to: string;
@@ -59,6 +61,11 @@ const unread = computed(() => report.value?.mail?.unread ?? 0);
 const sharedSites = computed(() => report.value?.shared_sites ?? 0);
 const nodeUpdates = computed(() => report.value?.node_updates ?? 0);
 const daemonVersion = computed(() => report.value?.daemon_version ?? "");
+// The daemon reports `lan_ip` only while LAN mode is saved on and a LAN address
+// was found at startup, so the badge means "reachable on the LAN". It can differ
+// from the LAN page's switch, which follows the running daemon, after a failed
+// restart or when no address was found.
+const lanOn = computed(() => report.value?.lan_ip != null);
 
 // Same shared "php" cache the PHP view uses, so the badge count matches what
 // that page shows. `updates` is populated on the list_php response.
@@ -114,6 +121,7 @@ const items = computed<Item[]>(() => [
   },
   { to: "/insights", label: t("nav.insights"), icon: Gauge, badge: openIssues.value },
   { to: "/integrations", label: t("nav.share"), icon: Share2, badge: sharedSites.value },
+  { to: "/lan", label: t("nav.lan"), icon: Wifi, state: lanOn.value ? "on" : undefined },
 ]);
 
 const pinned = computed<Item[]>(() => [

@@ -1465,6 +1465,20 @@ pub enum Request {
         /// The full domain, e.g. `db.test`. Never a wildcard.
         domain: String,
     },
+    /// Open a site on its own LAN port, or close it. Opening gives the site a
+    /// stable port saved in config (kept if it already has one) and starts
+    /// serving it at `http://<lan-ip>:<port>` while LAN mode is up; closing
+    /// stops serving it and forgets the port. Opening replies
+    /// [`crate::Response::LanSite`]; closing replies [`crate::Response::Ok`].
+    SetSiteLan {
+        /// Site name.
+        site: String,
+        /// `true` opens the site on the LAN; `false` closes it.
+        open: bool,
+    },
+    /// List the sites opened on the LAN. Replies
+    /// [`crate::Response::LanSites`].
+    ListLanSites,
 }
 
 #[cfg(test)]
@@ -1679,6 +1693,8 @@ mod variant_name_pinning {
             Request::SetLanguage { .. } => {}
             Request::OpenAdminer { .. } => {}
             Request::SetWebToolDomain { .. } => {}
+            Request::SetSiteLan { .. } => {}
+            Request::ListLanSites => {}
         }
     }
 
@@ -2243,6 +2259,11 @@ mod variant_name_pinning {
             tool: "adminer".into(),
             domain: "db.test".into(),
         });
+        pin(Request::SetSiteLan {
+            site: "app".into(),
+            open: true,
+        });
+        pin(Request::ListLanSites);
     }
 
     fn laravel_options_fixture() -> crate::LaravelOptions {

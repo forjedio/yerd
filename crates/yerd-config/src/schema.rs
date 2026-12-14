@@ -147,6 +147,9 @@ pub struct Config {
     /// Settings of the daemon-owned web tools (the Adminer domain). Empty by
     /// default.
     pub web_tools: WebToolsSection,
+    /// LAN ports of the sites opened on the LAN (`yerd lan open`), split by
+    /// site class. Empty by default.
+    pub lan_ports: LanPortsSection,
 }
 
 impl Default for Config {
@@ -187,6 +190,7 @@ impl Default for Config {
             laravel_rust: LaravelRustSection::default(),
             laravel_go: LaravelRustSection::default(),
             web_tools: WebToolsSection::default(),
+            lan_ports: LanPortsSection::default(),
         }
     }
 }
@@ -220,6 +224,34 @@ impl WebToolSettings {
     #[must_use]
     pub fn is_default(&self) -> bool {
         self.domain.is_none()
+    }
+}
+
+/// The LAN port of each site opened on the LAN (see [`Config::lan_ports`]).
+///
+/// Keyed like [`LaravelRustSection`]: **linked** entries by site name,
+/// **parked** entries by document-root string (byte-exact). A port is assigned
+/// once and kept, so the site's LAN URL survives daemon restarts. Only the
+/// sites listed here are served on a LAN port.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LanPortsSection {
+    /// Linked-site ports, keyed by site name.
+    pub linked: BTreeMap<String, u16>,
+    /// Parked-site ports, keyed by document-root string.
+    pub parked: BTreeMap<String, u16>,
+}
+
+impl LanPortsSection {
+    /// True when no site is open on the LAN, matching the serialiser, which
+    /// then omits the table.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.linked.is_empty() && self.parked.is_empty()
+    }
+
+    /// Every assigned port, linked then parked.
+    pub fn ports(&self) -> impl Iterator<Item = u16> + '_ {
+        self.linked.values().chain(self.parked.values()).copied()
     }
 }
 

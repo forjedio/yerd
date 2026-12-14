@@ -1,10 +1,22 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { Copy, ExternalLink, Info, KeyRound, Plus, RotateCw, Square, TriangleAlert, X } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
+import {
+  Copy,
+  ExternalLink,
+  Info,
+  KeyRound,
+  Plus,
+  QrCode as QrIcon,
+  RotateCw,
+  Square,
+  TriangleAlert,
+  X,
+} from "lucide-vue-next";
 
 import { CARD } from "@/components/ui/styles";
 import Button from "@/components/ui/Button.vue";
 import InspectorFrame from "@/components/ui/InspectorFrame.vue";
+import QrCode from "@/components/ui/QrCode.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { CloudflaredStatus, Site, TunnelProvider, TunnelProviderStatus } from "@/ipc/types";
 import { providerName } from "@/lib/providers";
@@ -74,6 +86,13 @@ const locked = computed(() => props.busy !== null || !props.connected);
 const failed = computed(() => props.item?.state === "failed");
 const reachable = computed(() => !!props.item?.url && props.item.state !== "failed" && props.item.state !== "offline");
 const localHost = computed(() => `${props.item?.site ?? ""}.${props.tld}`);
+
+/** Whether the public URL's QR code is shown; hidden again for another share. */
+const showQr = ref(false);
+watch(
+  () => props.item?.key,
+  () => (showQr.value = false),
+);
 
 const subtitle = computed(() =>
   props.item ? shareSubtitle(props.item, localHost.value, scheme(props.site), props.tunnelName) : "",
@@ -216,7 +235,29 @@ const CELL_LABEL = "text-[11px] font-medium uppercase tracking-[0.6px] text-fain
           >
             <ExternalLink /> {{ $t("common.open") }}
           </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            :class="cn('size-8 shrink-0', showQr && 'text-brand')"
+            :disabled="!item.url"
+            :aria-label="$t('share.inspector.qr')"
+            :title="$t('share.inspector.qr')"
+            :aria-pressed="showQr"
+            data-action="qr"
+            @click="showQr = !showQr"
+          >
+            <QrIcon />
+          </Button>
         </template>
+      </div>
+
+      <div
+        v-if="showQr && item.url && !failed"
+        :class="cn(CARD, 'mt-4 flex items-center gap-5 p-5')"
+        data-testid="share-qr"
+      >
+        <QrCode :text="item.url" />
+        <p class="text-[13px] leading-relaxed text-muted-foreground">{{ $t("share.inspector.qrHint") }}</p>
       </div>
 
       <div

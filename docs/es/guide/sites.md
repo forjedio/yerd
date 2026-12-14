@@ -41,7 +41,7 @@ En una ventana ancha (el tamaño predeterminado) el inspector queda junto a la l
 
 <ThemedImage light="/images/site-unpark-confirm-light.webp" dark="/images/site-unpark-confirm-dark.webp" alt="La confirmación ¿Desestacionar ~/Sites?, que indica que 8 sitios de la carpeta dejarán de servirse" />
 
-El menú **⋯** tiene **Copiar URL**, **Compartir públicamente…**, **Cambiar raíz web…** (no para WordPress), **Mover a grupo**, **Reglas de enrutamiento…** (incluido el interruptor del controlador frontal), **Editor** (un editor específico del sitio), **WP Admin** para sitios WordPress o **Insights** (abre la página Insights en ese sitio) para los demás, y **Desestacionar** o **Eliminar sitio…**.
+El menú **⋯** tiene **Copiar URL**, **Compartir públicamente…**, **Abrir en la red local…** (sirve el sitio en su propio [puerto en la red local](../reference/cli/lan#opening-a-site-on-its-own-port) con un código QR), **Cambiar raíz web…** (no para WordPress), **Mover a grupo**, **Reglas de enrutamiento…** (incluido el interruptor del controlador frontal), **Editor** (un editor específico del sitio), **WP Admin** para sitios WordPress o **Insights** (abre la página Insights en ese sitio) para los demás, y **Desestacionar** o **Eliminar sitio…**.
 
 <ThemedImage light="/images/site-actions-menu-light.webp" dark="/images/site-actions-menu-dark.webp" alt="El menú ⋯ del inspector del sitio abierto, con el submenú Mover a grupo mostrando Sin grupo, Client work y Nuevo grupo…" />
 

@@ -31,9 +31,9 @@ pub use project::{
 };
 pub use schema::{
     AddedSection, Config, DomainDelta, DomainsSection, DumpsSection, ExtEntry, FavouritesSection,
-    GroupsSection, InsightsSection, InsightsThresholds, LaravelRustSection, MailSection,
-    NetworkSection, NgrokSettings, NodeSection, ParkedClaim, ParkedSection, PhpSection, Ports,
-    ResponseHeadersSection, ServiceInstance, ServicesSection, SiteOverride,
+    GroupsSection, InsightsSection, InsightsThresholds, LanPortsSection, LaravelRustSection,
+    MailSection, NetworkSection, NgrokSettings, NodeSection, ParkedClaim, ParkedSection,
+    PhpSection, Ports, ResponseHeadersSection, ServiceInstance, ServicesSection, SiteOverride,
     SiteProcessesConfigEntry, SiteProcessesSection, TunnelSection, WebToolSettings,
     WebToolsSection, DEFAULT_DB_SNAPSHOT_KEEP, DEFAULT_DNS_PORT, DEFAULT_DUMP_PORT,
     DEFAULT_MAIL_PORT, RESERVED_GROUP_NAME,
@@ -175,6 +175,10 @@ pub use schema::{
 /// per-web-tool settings (today the Adminer domain). It defaults to empty when
 /// absent, so v40→v41 is a bare bump.
 ///
+/// v42 added the optional `[lan_ports]` table ([`Config::lan_ports`]), the LAN
+/// port of each site opened on the LAN. It defaults to empty when absent, so
+/// v41→v42 is a bare bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 41;
+pub const CURRENT_VERSION: u32 = 42;

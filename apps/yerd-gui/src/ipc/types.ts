@@ -86,6 +86,37 @@ export interface SiteEntry extends Site {
   /** Unix seconds when the site was linked or created, or first discovered in
    *  a parked folder. Absent when unknown. */
   added_at?: number;
+  /** The site's own LAN port when it is open on the LAN. Omitted otherwise. */
+  lan_port?: number;
+}
+
+/** crates/yerd-ipc/src/lan.rs - why a site may not work fully on another
+ *  device. */
+export type LanWarning =
+  /** `APP_URL` or `ASSET_URL` in the site's `.env` points at a `.test` host. */
+  | { kind: "local_env_url"; key: string }
+  /** The site uses Vite, whose dev server and live reload stay on this machine. */
+  | { kind: "vite" };
+
+/** crates/yerd-ipc/src/lan.rs - a site open on the LAN. */
+export interface LanSite {
+  site: string;
+  /** The site's saved LAN port (7400-7599). */
+  port: number;
+  /** `http://<lan-ip>:<port>`, present while LAN mode is on and the LAN
+   *  address is known. */
+  url?: string;
+  /** Whether the daemon is listening on the port right now. */
+  listening: boolean;
+  warnings?: LanWarning[];
+}
+
+/** A freshly minted remote-setup code (`Response::RemoteSetup`). */
+export interface RemoteSetupCode {
+  code: string;
+  url: string;
+  script_sha256: string;
+  expires_in_secs: number;
 }
 
 /** crates/yerd-ipc/src/response.rs - WordPressAdminUser, for the auto-login
@@ -336,6 +367,12 @@ export interface StatusReport {
   /** The interface language the daemon renders in. Omitted by a daemon
    *  predating the field, in which case the GUI keeps its own language. */
   language?: Language;
+  /** Whether LAN mode is configured on. Applied on the daemon's next start. */
+  lan_enabled?: boolean;
+  /** The host's LAN IPv4, present while LAN mode is active. */
+  lan_ip?: string;
+  /** Whether the remote-setup listener bound. Omitted while LAN mode is off. */
+  lan_setup_bound?: boolean;
 }
 
 /** An interface language Yerd ships. Mirrors `yerd_core::Language`. */
@@ -977,6 +1014,15 @@ export interface LaravelGoStatus {
 export type Response =
   | { type: "pong" }
   | { type: "sites"; sites: SiteEntry[] }
+  | { type: "lan_site"; site: LanSite }
+  | { type: "lan_sites"; active: boolean; running: boolean; sites: LanSite[] }
+  | {
+      type: "remote_setup";
+      code: string;
+      url: string;
+      script_sha256: string;
+      expires_in_secs: number;
+    }
   | { type: "ok" }
   | { type: "error"; code: ErrorCode; message: string }
   | { type: "parked"; paths: string[] }

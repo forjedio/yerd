@@ -25,12 +25,64 @@ your host firewall). It is opt-in and off by default. Turn it off with
 | --- | --- |
 | `yerd lan enable` | Expose `.test` sites to the LAN, then restart the daemon to re-bind. |
 | `yerd lan disable` | Return to loopback-only, then restart the daemon. |
-| `yerd lan status` | Show configured-vs-effective state, the LAN IP, and the next step. |
+| `yerd lan status` | Show configured-vs-effective state, the LAN IP, the open sites with a QR code each, and the next step. |
+| `yerd lan open <site>` | Serve one site on its own port at `http://<lan-ip>:<port>` and print a QR code. |
+| `yerd lan close <site>` | Stop serving the site on its own port and forget the port. |
 | `yerd remote-setup` | Mint a one-time command to provision another device. |
+
+In the desktop app, the **LAN** page does the same: it turns LAN mode on and
+off, shows the LAN address, creates remote-setup codes and lists the open sites
+with their QR codes. A site's `···` menu has **Open on LAN…**.
+
+## Opening a site on its own port
+
+A phone can't resolve `.test` names or trust Yerd's CA without
+[provisioning](#provisioning-a-device-—-yerd-remote-setup), which is often more
+than you want for a quick look. `yerd lan open` serves a single site on its own
+port at your LAN IP instead, so any device on the network can open it by
+address:
+
+```sh
+$ yerd lan open shop
+shop is open on the LAN at http://192.168.1.42:7400
+
+Scan this on a phone on the same network:
+  █▀▀▀▀▀█ ▄▀ ▄ █▀▀▀▀▀█
+  …
+```
+
+- **Each site keeps its port.** Yerd picks the first free port in
+  `7400`-`7599` and saves it in [`[lan_ports]`](../configuration#lan-ports), so a
+  bookmark or a scanned code keeps working across restarts. `yerd lan open`
+  on an open site prints the same URL again.
+- **Only sites you open are exposed** on these ports, and only while LAN mode is
+  on. Opening a site while LAN mode is off saves the port; it is served after
+  `yerd lan enable`. The private-range peer filter applies as on 80/443.
+- **Plain HTTP, no elevation.** The daemon binds the port itself on both macOS
+  and Linux, so there is no forwarder or `sudo` step, and PHP sees the device's
+  real address in `REMOTE_ADDR`. The request keeps the `Host` the device sent
+  (`192.168.1.42:7400`); app servers get `X-Forwarded-Host` and
+  `X-Forwarded-Proto: http`, and WordPress gets the LAN URL as its public URL.
+- **Watch for `.test` URLs in the app.** If `APP_URL` or `ASSET_URL` in the
+  site's `.env` points at a `.test` host, links and assets built from it won't
+  load on the device. Yerd prints a warning; set them to the LAN URL while you
+  test, or build URLs from the request.
+- **Vite's dev server stays local.** Live reload and `@vite` dev assets point
+  at your machine's Vite server, which the device can't reach. Stop the dev
+  server (`npm run dev`) first: while it runs, its `hot` file keeps `@vite`
+  pointing at it. Then run `npm run build` to serve built assets. Yerd notes
+  this when it finds a `vite.config.*` file.
+- **Reached by IP address.** The port answers a `Host` that is an IP address
+  (or the site's own `.test` name) and refuses any other name with
+  `421 Misdirected Request`, so a web page can't use DNS rebinding to read the
+  site. Closing a site also drops devices' open connections to it.
+
+`--json` prints the site's port, URL, whether it is listening and its warnings.
 
 ## How it works
 
-- **The web proxy and DNS responder bind `0.0.0.0`** while LAN mode is on. A
+- **The web proxy, the DNS responder and the ports of sites you open with
+  `yerd lan open` bind `0.0.0.0`** while LAN mode is on. A
   peer filter drops any connection whose source address isn't private
   (RFC 1918 / link-local / loopback) - a blast-radius reducer, **not**
   authentication, so a host firewall is still recommended.
@@ -38,7 +90,8 @@ your host firewall). It is opt-in and off by default. Turn it off with
   `127.0.0.1`; other LAN devices get your machine's LAN IP. IPv6 (`AAAA`) is not
   served in LAN mode.
 - **Databases, mail capture, dumps, and the IPC socket stay loopback-only.** Only
-  the web + DNS + the bootstrap endpoint leave loopback.
+  the web, DNS, the bootstrap endpoint and the ports of sites you open with
+  `yerd lan open` leave loopback.
 - Enabling or disabling **restarts the daemon** (a listen socket's bind address
   is fixed when it's opened), so the change is enforced, not merely saved.
 
@@ -81,13 +134,18 @@ Yerd does not configure your firewall. Allow these from your LAN subnet only:
 | 80, 443 | TCP | web proxy |
 | 1053 | UDP + TCP | `.test` DNS responder (or your configured `dns_port`) |
 | 7073 | TCP | remote-setup bootstrap (or your configured `lan_setup_port`) |
+| 7400-7599 | TCP | sites opened with `yerd lan open` |
 
 Example (`ufw`, replace the subnet):
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 80,443,7073 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 7400:7599 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 1053
 ```
+
+On macOS the application firewall asks once whether to allow `yerdd` to accept
+incoming connections; allow it.
 
 ::: info IPv6
 Yerd binds only IPv4 (`0.0.0.0`) listeners, so there is nothing to reach over

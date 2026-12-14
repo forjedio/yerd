@@ -157,6 +157,7 @@ The fastest way to put a site online:
 ```sh
 yerd tunnel share app        # -> https://calm-river-1234.trycloudflare.com
 yerd tunnel status           # see live shares, their provider and URLs
+yerd tunnel status --qr      # ... with a QR code under each URL, for a phone
 yerd tunnel stop app         # take it back offline
 ```
 
@@ -351,7 +352,8 @@ shows a count.
   <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="The Share page with Cloudflare, ngrok and zrok provider cards, the All / Cloudflare / ngrok / zrok filter, and a password-protected Cloudflare quick link selected whose site is also shared through ngrok" />
 
 - Selecting a share shows its details: the provider badge, the **Public URL**
-  with **Copy** and **Open**, a **Provider** / **Local site** / **Status** strip
+  with **Copy**, **Open** and a QR button that shows a code to scan with a phone
+  (hidden while the share has failed), a **Provider** / **Local site** / **Status** strip
   with the share's state (Connecting, Running, Reconnecting, Failed, retrying),
   its last error and the binary in use, the site's other shares under **is also
   shared** (each with **Open**) plus **Also share through** for the providers it

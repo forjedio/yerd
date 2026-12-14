@@ -53,7 +53,7 @@ Die Ausnahmen sind die beiden Durchreich-Befehle. Alles nach [`coverage`](./cove
 | [Datenbanken](./db) | `db list`, `db create`, `db drop`, `db backup`, `db restore` |
 | [S3-Speicher](./s3) | `s3 buckets`, `s3 create-bucket`, `s3 drop-bucket`, `s3 bucket-stats`, `s3 creds` |
 | [E-Mails](./mail) | `mail list`, `mail show`, `mail clear` |
-| [LAN-Freigabe](./lan) | `lan enable`, `lan disable`, `lan status`, `remote-setup` |
+| [LAN-Freigabe](./lan) | `lan enable`, `lan disable`, `lan status`, `lan open`, `lan close`, `remote-setup` |
 | [Netzwerk](./network) | `network proxy status`, `network proxy set`, `network proxy system`, `network proxy off`, `network proxy test` |
 | [Sprache](./language) | `language` (die Oberflächensprache anzeigen oder festlegen) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |

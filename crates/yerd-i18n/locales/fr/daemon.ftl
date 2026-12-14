@@ -50,6 +50,7 @@ daemon-ipc-extension-not-found = aucune extension nommée { $name } n'est enregi
 daemon-ipc-duplicate-site = site en double : { $name }
 daemon-ipc-router-rebuild-failed = échec de la reconstruction du routeur : { $error }
 daemon-ipc-proxy-self-loop = la cible du proxy pointe vers le port d'écoute de yerd lui-même (boucle de routage)
+daemon-ipc-lan-port-clash = le port { $port } est déjà utilisé par un site ouvert sur le réseau local ; fermez-le avec `yerd lan close` ou choisissez un autre port
 daemon-ipc-web-root-reset = racine web de { $name } réinitialisée en détection automatique
 daemon-ipc-web-root-project = { $name } est désormais servi depuis la racine de son projet
 daemon-ipc-web-root-set = { $name } est désormais servi depuis { $path }

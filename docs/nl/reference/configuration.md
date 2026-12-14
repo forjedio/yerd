@@ -33,7 +33,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 
 | Sleutel     | TOML-type            | Betekenis                                                          | Standaard      |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `41`. | `n/a (required)` |
+| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `42`. | `n/a (required)` |
 | `tld`       | string               | TLD die Yerds resolver bedient.                                   | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback-poort voor de ingebouwde `.test`-DNS-responder.          | `1053`         |
 | `update_channel` | string          | Kanaal voor zelfupdates: `"stable"` of `"edge"`.                  | `"stable"`     |
@@ -65,16 +65,17 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 | `laravel_rust` | table             | Loopback-poorten van Laravel Rust-sites.                          | leeg           |
 | `laravel_go` | table               | Loopback-poorten van Laravel Go-sites.                            | leeg           |
 | `web_tools` | table                | Domeinen van de webtools die Yerd zelf serveert (Adminer).        | leeg           |
+| `lan_ports` | table                | De eigen LAN-poort van elke site die geopend is met [`yerd lan open`](cli/lan). | leeg |
 
 ::: warning Onbekende sleutels worden geweigerd
-De parser gebruikt `deny_unknown_fields` op elk niveau. Een sleutel met een typfout of een losse sleutel (op het hoogste niveau, of binnen `[ports]`, `[php]`, `[parked]`, een item `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, een item `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, een item `[[proxies]]`, een tabel `[services.<id>]`, een item `[[linked]]`, een item `[[overrides]]` of een item `[[php.extensions.<version>]]`) is een harde parsefout - de daemon weigert het bestand te laden in plaats van de sleutel stilletjes te negeren.
+De parser gebruikt `deny_unknown_fields` op elk niveau. Een sleutel met een typfout of een losse sleutel (op het hoogste niveau, of binnen `[ports]`, `[php]`, `[parked]`, een item `[parked.claims."<docroot>"]`, `[mail]`, `[dumps]`, `[dumps.features]`, `[domains]`, een item `[domains.linked.<name>]` / `[domains.parked."<docroot>"]` / `[domains.proxy.<name>]`, `[proxy_rules]`, `[route_rules]`, `[response_headers]`, `[network]`, `[favourites]`, `[added]`, `[insights]`, `[insights.thresholds]`, `[laravel_rust]`, `[laravel_go]`, `[web_tools]`, `[web_tools.adminer]`, `[lan_ports]`, een item `[[proxies]]`, een tabel `[services.<id>]`, een item `[[linked]]`, een item `[[overrides]]` of een item `[[php.extensions.<version>]]`) is een harde parsefout - de daemon weigert het bestand te laden in plaats van de sleutel stilletjes te negeren.
 
 De vrije maps zijn de uitzondering, omdat hun sleutels *zelf* de data zijn. `[services.<id>.overrides]` (net als `[php.directives."<version>"]`) accepteert willekeurige directivenamen, dus `deny_unknown_fields` geldt niet *binnen* die tabel - de sleutels worden in plaats daarvan op vorm gecontroleerd, en een foute sleutel wordt weggelaten in plaats van het laden te laten mislukken. Voor de omringende tabel `[services.<id>]` geldt het nog wel.
 :::
 
 ### `version` {#version}
 
-De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `41`, en Yerd schrijft altijd `version = 41`. Oudere bestanden met `version = 1` tot en met `version = 40` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
+De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `42`, en Yerd schrijft altijd `version = 42`. Oudere bestanden met `version = 1` tot en met `version = 41` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
 
 ### `tld` {#tld}
 
@@ -788,6 +789,21 @@ zodra die claim verdwijnt. Beheer dit met
 [`yerd adminer domain`](cli/tooling#adminer) of **Wijzigen** op de rij van Adminer
 in Tools van de desktop-app.
 
+### `[lan_ports]` {#lan-ports}
+
+De poort waarop elke [op het LAN geopende](cli/lan#opening-a-site-on-its-own-port) site wordt geserveerd (schema v42), opgebouwd zoals `[laravel_rust]`: gekoppelde sites op naam, geparkeerde sites op document root. **Ontbreekt** zolang er geen site open is. Yerd kiest de eerste vrije poort in `7400`-`7599` als je een site opent en houdt die vast tot je de site sluit, zodat een URL in je bladwijzers of een gescande QR-code geldig blijft.
+
+```toml
+# Sites served on their own LAN port, assigned by Yerd.
+[lan_ports.linked]
+shop = 7400
+
+[lan_ports.parked]
+"/Users/you/Sites/blog" = 7401
+```
+
+Poorten moeten 1024 of hoger zijn, uniek, en niet al in gebruik door een andere instelling (de web- en fallbackpoorten, `dns_port`, `lan_setup_port`, `mail.port`, `dumps.port`, de expliciete `port` van een service, `[laravel_rust]` en `[laravel_go]`). Een gekoppelde sleutel moet een `[[linked]]`-site noemen. Koppelen, ontkoppelen en niet meer parkeren nemen items mee. Een poort wordt alleen geserveerd zolang de LAN-modus (`lan_enabled`) aan staat.
+
 ### `[network]` {#network}
 
 De uitgaande HTTP-proxy (schema v28) die Yerd gebruikt voor zijn eigen downloads, updatecontroles en de tools die het draait. **Ontbreekt** zolang hij de standaardwaarden heeft (systeemdetectie, geen handmatige URL's, geen uitzonderingen). Zie de [gids voor uitgaande proxy's](../guide/corporate-networks).
@@ -810,14 +826,14 @@ URL's moeten `http://` of `https://` zijn, zonder pad; een foute URL is een hard
 
 ## Schemaversies en migratie {#schema-versioning-and-migration}
 
-Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `41`.
+Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `42`.
 
 Bij het laden van een bestand kiest de daemon de route op basis van de versie die hij aantreft:
 
 ```text
-found  > CURRENT (41)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (41)   →  parse directly
-found  < CURRENT (41)   →  walk forward migration steps, then parse
+found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (42)   →  parse directly
+found  < CURRENT (42)   →  walk forward migration steps, then parse
 ```
 
 Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait, wordt geweigerd in plaats van verkeerd gelezen. Oudere bestanden worden ter plekke gemigreerd, één versie tegelijk, voordat de normale wire-deserialisatie en validatie draaien:
@@ -862,6 +878,7 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v38 → v39`** voegt `language = "en"` toe als de sleutel ontbreekt: v39 heeft de optionele scalaire `language` op het hoogste niveau **toegevoegd**, die een nieuwe installatie bij de eerste start van de daemon afleidt van de OS-locale, terwijl een geüpgradede installatie in het Engels blijft.
 - **`v39 → v40`** is een kale versieverhoging: v40 heeft de optionele scalaire `db_snapshot_keep` op het hoogste niveau **toegevoegd** (het aantal naamloze databasesnapshots dat bewaard blijft), die 10 betekent als hij ontbreekt.
 - **`v40 → v41`** is een kale versieverhoging: v41 heeft de optionele tabel `[web_tools]` **toegevoegd** (het domein waarop Adminer wordt geserveerd), die leeg is als hij ontbreekt.
+- **`v42 → v42`** is een kale versieverhoging: v42 heeft de optionele tabel `[lan_ports]` (de eigen LAN-poort van elke site die op het LAN open is) **toegevoegd**, die standaard leeg is als hij ontbreekt.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.
 

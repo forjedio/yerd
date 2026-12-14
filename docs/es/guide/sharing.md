@@ -157,6 +157,7 @@ La forma más rápida de poner un sitio en línea:
 ```sh
 yerd tunnel share app        # -> https://calm-river-1234.trycloudflare.com
 yerd tunnel status           # see live shares, their provider and URLs
+yerd tunnel status --qr      # ... with a QR code under each URL, for a phone
 yerd tunnel stop app         # take it back offline
 ```
 
@@ -351,7 +352,8 @@ muestra un recuento.
   <ThemedImage light="/images/share-light.webp" dark="/images/share-dark.webp" alt="La página Compartir con las tarjetas de proveedor de Cloudflare, ngrok y zrok, el filtro Todos / Cloudflare / ngrok / zrok y un enlace rápido de Cloudflare protegido con contraseña seleccionado, cuyo sitio también se comparte con ngrok" />
 
 - Al seleccionar un enlace compartido se muestran sus detalles: la insignia del proveedor, la **URL pública**
-  con **Copiar** y **Abrir**, una franja **Proveedor** / **Sitio local** / **Estado**
+  con **Copiar**, **Abrir** y un botón QR que muestra un código para escanear con un teléfono
+  (oculto mientras el enlace compartido ha fallado), una franja **Proveedor** / **Sitio local** / **Estado**
   con el estado del enlace compartido (Conectando, En ejecución, Reconectando, Error, reintentando),
   su último error y el binario en uso, los otros enlaces compartidos del sitio bajo **también se
   comparte** (cada uno con **Abrir**), además de **Compartir también con** para los proveedores con los que

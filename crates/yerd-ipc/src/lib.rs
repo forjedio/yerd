@@ -26,6 +26,7 @@ mod dump;
 mod error;
 mod frame;
 mod insights;
+mod lan;
 mod message;
 mod network;
 mod node;
@@ -57,6 +58,7 @@ pub use insights::{
     InsightsRequestIssue, InsightsRequestSummary, InsightsRoute, InsightsRouteKind, InsightsSlice,
     InsightsSort, InsightsThresholds, InsightsTimePart,
 };
+pub use lan::{LanSite, LanWarning};
 pub use message::{decode_message, encode_message};
 pub use network::{EffectiveProxy, NetworkSettings, NetworkTestResult};
 pub use node::{NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry};

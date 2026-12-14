@@ -17,6 +17,7 @@ import {
   SquareTerminal,
   Trash2,
   UserRound,
+  Wifi,
 } from "lucide-vue-next";
 import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from "reka-ui";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
@@ -41,21 +42,25 @@ import Input from "@/components/ui/Input.vue";
 import Modal from "@/components/ui/Modal.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import Switch from "@/components/ui/Switch.vue";
+import LanSiteCard from "@/components/lan/LanSiteCard.vue";
 import { rememberInsightsSite } from "@/composables/useInsights";
-import { phpLogs } from "@/ipc/client";
-import type { GroupsState, SiteEntry, StatusReport } from "@/ipc/types";
+import { useToast } from "@/composables/useToast";
+import { t } from "@/i18n";
+import { closeSiteOnLan, openInBrowser, openSiteOnLan, phpLogs } from "@/ipc/client";
+import type { GroupsState, LanSite, SiteEntry, StatusReport } from "@/ipc/types";
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
 import { groupNameAvailable, isAppSite, tildify } from "@/lib/sites";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
-import { copyUrlWithToast } from "@/lib/toastActions";
+import { copyUrlWithToast, toastOnError } from "@/lib/toastActions";
 import { openWpAdmin } from "@/lib/wpAdmin";
 
 /**
  * The inspector's `···` menu. It holds the actions the draft draws (Copy URL,
  * Share publicly, Change web root, Move to group with its New group popover,
  * Routing rules, Unpark or Remove) plus those the old details sidebar had and
- * the draft does not (the Editor override, WP Admin or Insights).
+ * the draft does not (the Editor override, WP Admin or Insights), and Open on
+ * LAN, whose dialog shows the site's LAN URL and QR code.
  * Dialogs opened from here open on the next tick so the menu's focus restore
  * doesn't fight them.
  *
@@ -165,6 +170,34 @@ function openInsights(): void {
   rememberInsightsSite(props.site.name);
   void router.push("/insights");
 }
+
+const lanOpen = ref(false);
+const lanSite = ref<LanSite | null>(null);
+const lanError = ref<string | null>(null);
+const lanClosing = ref(false);
+
+/** Open the site on its LAN port (a no-op that keeps the port when it is open
+ *  already) and show its URL, QR code and warnings. */
+async function openLan(): Promise<void> {
+  lanSite.value = null;
+  lanError.value = null;
+  lanOpen.value = true;
+  try {
+    lanSite.value = await openSiteOnLan(props.site.name);
+  } catch (e) {
+    lanError.value = e instanceof Error ? e.message : String(e);
+  }
+}
+
+async function closeLan(name: string): Promise<void> {
+  lanClosing.value = true;
+  const ok = await toastOnError(t("lan.closeFailed", { site: name }), () => closeSiteOnLan(name));
+  lanClosing.value = false;
+  if (ok) {
+    lanOpen.value = false;
+    useToast().success(t("lan.closed", { site: name }));
+  }
+}
 </script>
 
 <template>
@@ -190,6 +223,9 @@ function openInsights(): void {
             <Spinner v-if="sharing" class="size-4" />
             <Share2 v-else class="size-4" />
             {{ $t("sites.actions.share") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem data-testid="lan-item" @select="later(openLan)">
+            <Wifi class="size-4" /> {{ $t("sites.actions.openOnLan") }}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -352,6 +388,21 @@ function openInsights(): void {
       <hr class="my-4" />
     </template>
     <SiteRoutesPanel :site="site" />
+  </Modal>
+
+  <Modal v-model:open="lanOpen" :title="$t('sites.actions.lanTitle', { site: site.name })" size="lg">
+    <div v-if="lanSite" data-testid="lan-dialog">
+      <LanSiteCard
+        :site="lanSite"
+        :closing="lanClosing"
+        @copy="copyUrlWithToast"
+        @open="openInBrowser"
+        @close="closeLan"
+      />
+      <p class="mt-3 text-xs text-faint">{{ $t("sites.actions.lanHint") }}</p>
+    </div>
+    <p v-else-if="lanError" class="text-[13px] text-destructive" data-testid="lan-error">{{ lanError }}</p>
+    <div v-else class="flex justify-center py-8"><Spinner class="size-5" /></div>
   </Modal>
 
   <LogTailDialog

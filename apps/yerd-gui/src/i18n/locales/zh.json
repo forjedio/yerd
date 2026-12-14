@@ -53,6 +53,7 @@
     "mail": "邮件",
     "insights": "Insights",
     "share": "共享",
+    "lan": "局域网",
     "doctor": "诊断",
     "settings": "设置"
   },
@@ -290,6 +291,8 @@
     }
   },
   "ui": {
+    "qrCode": "{text} 的二维码",
+    "qrFailed": "无法生成二维码",
     "asyncState": {
       "failed": "无法加载内容",
       "tryAgain": "重试"
@@ -1150,6 +1153,9 @@
       "routing": "路由规则…",
       "applyProject": "应用 .yerd.toml",
       "exportProject": "导出到 .yerd.toml",
+      "openOnLan": "在局域网中打开…",
+      "lanTitle": "{site} 已在局域网中开放",
+      "lanHint": "停止提供服务前，站点会一直保留此端口。此端口只为这个站点提供服务。",
       "editor": "编辑器",
       "unpark": "取消托管 {folder}…",
       "remove": "移除站点…",
@@ -1866,7 +1872,9 @@
       "alsoShareThrough": "同时通过 {provider} 共享",
       "needsSetUp": "需要配置",
       "quickNote": "快捷链接适用于开发。每次重启隧道都会更换 URL，最多支持 200 个并发请求，服务端发送事件（SSE）不可用。通过自有域名共享可获得固定地址。",
-      "ngrokNote": "使用 ngrok 免费套餐时，浏览器会在首次访问时显示警告页。Webhook 和 API 客户端可直接访问。"
+      "ngrokNote": "使用 ngrok 免费套餐时，浏览器会在首次访问时显示警告页。Webhook 和 API 客户端可直接访问。",
+      "qr": "显示二维码",
+      "qrHint": "用手机扫描即可打开此共享。"
     },
     "dialog": {
       "title": "共享站点",
@@ -2858,6 +2866,46 @@
       "clearedFor": "已清除这些站点的版本偏好：{names}。它们将使用项目文件指定的版本或全局默认版本。",
       "onlyRelease": "这是唯一已安装的 Node 版本，卸载后 {node}、{npm} 和 {npx} 将从 PATH 中移除。"
     }
+  },
+  "lan": {
+    "mode": "局域网模式",
+    "modeHint": "向同一网络中的手机和其他电脑提供站点服务。更改此设置会重启守护进程。",
+    "turnedOn": "已开启局域网模式",
+    "turnedOff": "已关闭局域网模式",
+    "toggleFailed": "无法更改局域网模式",
+    "restartTimeout": "守护进程未能及时恢复，请在概览页面查看其状态。",
+    "address": "局域网地址",
+    "addressUnknown": "未找到。本机是否已连接网络？",
+    "setupListener": "远程配置",
+    "listening": "正在监听",
+    "notBound": "未在监听。其端口是否已被占用？",
+    "restartNeededOn": "局域网模式已保存为开启，但守护进程仍在未开启该模式的状态下运行。请再次开启以重试重启。",
+    "restartNeededOff": "局域网模式已保存为关闭，但守护进程仍在向局域网提供服务。请再次关闭以重试重启。",
+    "firewallMac": "如果其他设备无法连接，请在 macOS 防火墙中允许 Yerd。",
+    "elevateHint": "如需让其他设备通过 80 和 443 端口访问 .test 域名，请在终端中运行以下命令（只需一次）：",
+    "firewallLinux": "如果其他设备无法连接，请在防火墙中向你的网络开放 TCP 端口 80、443、7073（远程配置）和 7400-7599（已开放的站点），以及 1053 端口（UDP 和 TCP）。如果修改过 lan_setup_port，请开放该端口而不是 7073。",
+    "setupTitle": "配置其他电脑",
+    "setupHint": "让其他电脑信任 Yerd 的证书并能解析 .test 域名。先创建一次性代码，然后在那台电脑的终端中运行该命令。",
+    "createCode": "创建配置代码",
+    "codeFailed": "无法创建配置代码",
+    "codeExpires": "代码将在 {minutes} 分钟后过期。",
+    "codeExpired": "此代码已过期，请重新创建。",
+    "copiedCommand": "已复制配置命令",
+    "sitesTitle": "局域网中的站点",
+    "sitesHint": "每个站点都有自己的端口，手机无需 .test 域名即可打开。",
+    "pickSite": "选择站点",
+    "openSite": "在局域网中打开",
+    "noSites": "尚未在局域网中开放任何站点",
+    "loadFailed": "无法加载局域网站点",
+    "openFailed": "无法在局域网中打开 {site}",
+    "closeFailed": "无法停止在局域网中提供 {site}",
+    "closed": "{site} 已不在局域网中提供",
+    "stop": "停止提供服务",
+    "waiting": "端口 {port}。开启局域网模式并找到本机的局域网地址后即可提供服务。",
+    "unbound": "无法打开端口 {port}。请释放该端口，然后重新打开站点。",
+    "scanHint": "使用同一网络中的手机扫描。",
+    "warnEnvUrl": ".env 中的 {key} 指向 .test 主机，因此基于它生成的链接和资源无法在该设备上加载。",
+    "warnVite": "此站点使用 Vite。其开发服务器只在本机上运行，因此实时重载无法到达该设备。请停止开发服务器（npm run dev），然后运行 npm run build 以提供构建后的资源。"
   },
   "services": {
     "addService": "添加服务",

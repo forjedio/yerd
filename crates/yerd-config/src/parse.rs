@@ -187,6 +187,10 @@ struct Wire {
     // v41: optional `[web_tools]` table; absent in v40 and earlier → empty.
     #[serde(default)]
     web_tools: WebToolsSectionWire,
+    // v42: optional `[lan_ports]` table, the same shape; absent in v41 and
+    // earlier → empty.
+    #[serde(default)]
+    lan_ports: LaravelRustSectionWire,
 }
 
 /// The `[web_tools]` table: one sub-table per web tool.
@@ -1040,6 +1044,10 @@ impl TryFrom<Wire> for Config {
             web_tools: crate::schema::WebToolsSection {
                 adminer: w.web_tools.adminer.try_into()?,
             },
+            lan_ports: crate::schema::LanPortsSection {
+                linked: w.lan_ports.linked,
+                parked: w.lan_ports.parked,
+            },
         })
     }
 }
@@ -1433,6 +1441,7 @@ pub(crate) fn validate(c: &Config) -> Result<(), ConfigError> {
     }
     validate_site_processes(c)?;
     validate_laravel_rust(c)?;
+    validate_lan_ports(c)?;
     c.site_process_defaults.validate()?;
     if c.web_tools
         .adminer
@@ -1570,6 +1579,53 @@ fn validate_laravel_rust(c: &Config) -> Result<(), ConfigError> {
             if !seen.insert(*port) {
                 return Err(ve(duplicate));
             }
+        }
+    }
+    Ok(())
+}
+
+/// `[lan_ports]`: linked keys name a `[[linked]]` site, every port is
+/// unprivileged (the daemon binds it itself, without elevation) and used once,
+/// and no port is one Yerd already listens on for something else: the web,
+/// DNS, remote-setup, mail and dumps ports, a service's explicit port, or a
+/// Laravel Rust or Laravel Go app port. Service default ports live in the
+/// daemon's registry, so the daemon's allocator covers those.
+fn validate_lan_ports(c: &Config) -> Result<(), ConfigError> {
+    let linked_names: BTreeSet<&str> = c.linked.iter().map(yerd_core::Site::name).collect();
+    if c.lan_ports
+        .linked
+        .keys()
+        .any(|site| !linked_names.contains(site.as_str()))
+    {
+        return Err(ve(ValidateErrorReason::LanPortUnknownSite));
+    }
+    let taken: BTreeSet<u16> = [
+        c.ports.http,
+        c.ports.https,
+        c.ports.fallback_http,
+        c.ports.fallback_https,
+        c.dns_port,
+        c.lan_setup_port,
+        c.mail.port,
+        c.dumps.port,
+    ]
+    .into_iter()
+    .chain(c.services.instances.values().filter_map(|i| i.port))
+    .chain(c.laravel_rust.linked.values().copied())
+    .chain(c.laravel_rust.parked.values().copied())
+    .chain(c.laravel_go.linked.values().copied())
+    .chain(c.laravel_go.parked.values().copied())
+    .collect();
+    let mut seen: BTreeSet<u16> = BTreeSet::new();
+    for port in c.lan_ports.ports() {
+        if port < crate::schema::FIRST_UNPRIVILEGED_PORT {
+            return Err(ve(ValidateErrorReason::LanPortPrivileged));
+        }
+        if !seen.insert(port) {
+            return Err(ve(ValidateErrorReason::LanPortDuplicate));
+        }
+        if taken.contains(&port) {
+            return Err(ve(ValidateErrorReason::LanPortConflict));
         }
     }
     Ok(())
@@ -2092,7 +2148,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 41,
+                current: 42,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }
