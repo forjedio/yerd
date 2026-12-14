@@ -6,6 +6,7 @@
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use yerd_ipc::{LanSite, LanWarning, Request, Response};
 
@@ -103,12 +104,22 @@ fn push_warnings(s: &mut String, warnings: &[LanWarning], indent: &str) {
     }
 }
 
-/// The sites open on the LAN, or `None` when `ListLanSites` fails (an older
-/// daemon, or none running). Prints nothing: the list is optional in
-/// `yerd lan status`, so a failure must not look like one.
+/// How long `yerd lan status` waits for the optional site list before
+/// printing without it.
+const FETCH_SITES_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The sites open on the LAN, or `None` when `ListLanSites` fails or takes
+/// longer than [`FETCH_SITES_TIMEOUT`] (an older daemon, none running, or one
+/// stuck). Prints nothing: the list is optional in `yerd lan status`, so a
+/// failure must not look like one.
 pub(crate) async fn fetch_sites() -> Option<Vec<LanSite>> {
-    match transport::exchange(&Request::ListLanSites).await {
-        Ok(Response::LanSites { sites, .. }) => Some(sites),
+    match tokio::time::timeout(
+        FETCH_SITES_TIMEOUT,
+        transport::exchange(&Request::ListLanSites),
+    )
+    .await
+    {
+        Ok(Ok(Response::LanSites { sites, .. })) => Some(sites),
         _ => None,
     }
 }

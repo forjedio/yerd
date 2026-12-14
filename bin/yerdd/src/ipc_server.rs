@@ -3901,6 +3901,9 @@ fn mutation_paths(
     Ok((canonical, link_web_subpath))
 }
 
+/// Runs the pure delta for `req` against `new`. `SetSiteLan` probes ports with
+/// blocking socket calls, so it runs on a blocking thread with owned copies of
+/// the config and router; the caller still holds the config lock throughout.
 async fn apply_mutation_delta(
     new: &mut yerd_config::Config,
     req: &Request,
@@ -3912,17 +3915,31 @@ async fn apply_mutation_delta(
         Request::SetWebRoot { name, path } => {
             resolve_web_root_mutation(new, &*state.router.read().await, name, path.as_deref())
         }
-        Request::SetSiteLan { site, open } => mutate::apply_set_site_lan(
-            new,
-            &*state.router.read().await,
-            site,
-            *open,
-            crate::laravel_app::port_is_free,
-        )
-        .map_err(|e| Response::Error {
-            code: mutate::error_code(&e),
-            message: e.to_string(),
-        }),
+        Request::SetSiteLan { site, open } => {
+            let router = state.router.read().await.clone();
+            let mut owned = std::mem::take(new);
+            let (site, open) = (site.clone(), *open);
+            let (owned, result) = tokio::task::spawn_blocking(move || {
+                let result = mutate::apply_set_site_lan(
+                    &mut owned,
+                    &router,
+                    &site,
+                    open,
+                    crate::laravel_app::port_is_free,
+                );
+                (owned, result)
+            })
+            .await
+            .map_err(|e| Response::Error {
+                code: ErrorCode::Internal,
+                message: e.to_string(),
+            })?;
+            *new = owned;
+            result.map_err(|e| Response::Error {
+                code: mutate::error_code(&e),
+                message: e.to_string(),
+            })
+        }
         _ => mutate::apply(
             new,
             &*state.router.read().await,
