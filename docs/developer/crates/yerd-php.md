@@ -81,6 +81,7 @@ pm.max_children = 16
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 ```
 
 Design decisions baked into the template:
@@ -90,6 +91,7 @@ Design decisions baked into the template:
 | `daemonize` | `no` | Yerd supervises FPM in the foreground. `--nodaemonize` is **not** also passed on the CLI - the config file is the single source of truth. |
 | `clear_env` | `no` | Deliberate: the manager pre-scrubs the environment via [`env_scrub::allowlist`](#env_scrub-the-security-boundary) before spawn, rather than letting FPM do its own (more aggressive) scrub. The allowlist is the security boundary. |
 | `catch_workers_output` | `yes` | Worker stdout/stderr is captured into `error_log` for diagnostics. |
+| `security.limit_extensions` | `.php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT` | FPM's default is `.php .phar`, which refused the legacy extensions the proxy already routes to PHP (`is_php_source`) with `Access denied.`. `.phps` is left out because it is highlighted source, never executed. Each extension is also listed in upper case: the proxy matches case-insensitively, FPM case-sensitively. |
 | `pm.process_idle_timeout` | `10m` (`ondemand` only) | FPM's default of 10 s retires workers after almost any pause, so the next page forks a fresh worker and Insights reports a cold start. Ten minutes keeps a dev session's few workers warm. |
 | pool name | `yerd-<version>` | Disambiguates pools by version (e.g. `[yerd-8.3]`). |
 

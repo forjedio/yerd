@@ -41,7 +41,7 @@ pm.max_children = 16
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
-security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 ";
     assert_eq!(render_fpm_conf(&cfg), want);
 }
@@ -73,7 +73,7 @@ pm.max_children = 32
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
-security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 ";
     assert_eq!(render_fpm_conf(&cfg), want);
 }
@@ -114,7 +114,7 @@ pm.max_children = 16
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
-security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 php_flag[display_errors] = On
 php_value[memory_limit] = 1G
 php_value[opcache.enable] = 1
@@ -157,7 +157,7 @@ pm.max_children = 16
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
-security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 php_flag[display_errors] = On
 php_admin_value[ffi.enable] = true
 php_value[memory_limit] = 1G
@@ -218,7 +218,7 @@ pm.max_children = 16
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
-security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 php_value[xdebug.idekey] = PHPSTORM
 ";
     assert_eq!(render_fpm_conf(&cfg), want);

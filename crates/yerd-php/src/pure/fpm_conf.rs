@@ -25,10 +25,16 @@ use std::fmt::Write;
 /// few workers a dev session uses warm at a small memory cost.
 pub const ONDEMAND_IDLE_TIMEOUT: &str = "10m";
 
-/// Script extensions FPM may execute. FPM's default is `.php .phar`, so legacy
-/// apps (`.php3`, `.phtml`, ...) got `Access denied.` even though the proxy
-/// already routes them to PHP (`yerd-proxy` `is_php_source`, minus `.phps`).
-pub const LIMIT_EXTENSIONS: &str = ".php .phar .phtml .php3 .php4 .php5 .php7 .pht";
+/// Script extensions FPM may execute: FPM's default `.php .phar` plus the
+/// legacy extensions the proxy already routes to PHP (`yerd-proxy`
+/// `is_php_source`, minus `.phps`, which is highlighted source). Without them
+/// legacy apps (`.php3`, `.phtml`, ...) got `Access denied.` from FPM.
+///
+/// The proxy matches extensions case-insensitively but FPM compares them
+/// case-sensitively, so each one is also listed in upper case. Mixed case
+/// (`.Php`) is still refused by FPM.
+pub const LIMIT_EXTENSIONS: &str =
+    ".php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT";
 
 use crate::listen::Listen;
 use crate::pool::{PoolConfig, ProcessManagerMode};
@@ -171,7 +177,7 @@ pm.max_children = 16
 pm.process_idle_timeout = 10m
 clear_env = no
 catch_workers_output = yes
-security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht
+security.limit_extensions = .php .phar .phtml .php3 .php4 .php5 .php7 .pht .PHP .PHAR .PHTML .PHP3 .PHP4 .PHP5 .PHP7 .PHT
 ";
         assert_eq!(
             render_fpm_conf(&cfg_unix(ProcessManagerMode::OnDemand)),
