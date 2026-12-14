@@ -50,6 +50,7 @@ daemon-ipc-extension-not-found = geen extensie met de naam { $name } geregistree
 daemon-ipc-duplicate-site = dubbele site: { $name }
 daemon-ipc-router-rebuild-failed = router opnieuw opbouwen is mislukt: { $error }
 daemon-ipc-proxy-self-loop = proxydoel wijst naar de eigen luisterpoort van yerd (routeringslus)
+daemon-ipc-lan-port-clash = poort { $port } wordt al gebruikt door een site die op het LAN openstaat; sluit die met `yerd lan close` of kies een andere poort
 daemon-ipc-web-root-reset = webroot van { $name } teruggezet naar automatische detectie
 daemon-ipc-web-root-project = { $name } wordt nu geserveerd vanuit de projectmap
 daemon-ipc-web-root-set = { $name } wordt nu geserveerd vanuit { $path }

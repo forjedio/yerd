@@ -50,6 +50,7 @@ daemon-ipc-extension-not-found = PHP { $version } 尚未注册名为 { $name } �
 daemon-ipc-duplicate-site = 站点重复：{ $name }
 daemon-ipc-router-rebuild-failed = 重建路由表失败：{ $error }
 daemon-ipc-proxy-self-loop = 代理目标指向 Yerd 自身的监听端口，会导致路由循环
+daemon-ipc-lan-port-clash = 端口 { $port } 已被一个在局域网中开放的站点占用；请用 `yerd lan close` 关闭该站点，或选择其他端口
 daemon-ipc-web-root-reset = 已将 { $name } 的 Web 根目录重置为自动检测
 daemon-ipc-web-root-project = { $name } 现已使用项目根目录作为 Web 根目录
 daemon-ipc-web-root-set = { $name } 现已使用 { $path } 作为 Web 根目录

@@ -3766,6 +3766,16 @@ pub(crate) async fn handle_mutation(req: Request, state: &DaemonState) -> Respon
             error = e.to_string()
         ));
     }
+    if let Some(port) = crate::laravel_app::new_lan_port_clash(&cfg_guard, &new) {
+        return Response::Error {
+            code: ErrorCode::PortInUse,
+            message: tr!(
+                state.lang(),
+                "daemon-ipc-lan-port-clash",
+                port = port.to_string()
+            ),
+        };
+    }
 
     let (routing, renames) = match rebuild_with_parked_renames(&mut new, state).await {
         Ok(r) => r,
@@ -5483,6 +5493,34 @@ mod tests {
             }
             other => panic!("expected ResponseHeaders, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn add_proxy_onto_a_lan_site_port_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        state
+            .config
+            .lock()
+            .await
+            .lan_ports
+            .parked
+            .insert("/srv/shop".to_owned(), 7400);
+
+        let resp = dispatch(
+            Request::AddProxy {
+                name: "vite".into(),
+                url: "http://127.0.0.1:7400".into(),
+            },
+            &state,
+        )
+        .await;
+        match resp {
+            Response::Error { code, .. } => assert_eq!(code, ErrorCode::PortInUse),
+            other => panic!("expected PortInUse error, got {other:?}"),
+        }
+        assert!(state.config.lock().await.proxies.is_empty());
+        assert!(!state.config_path.exists());
     }
 
     #[tokio::test]
