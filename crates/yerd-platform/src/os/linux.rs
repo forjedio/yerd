@@ -670,7 +670,9 @@ impl ResolverInstaller for LinuxResolverInstaller {
 
         let drop_in = drop_in_path(tld);
         if let Ok(text) = fs::read_to_string(drop_in) {
-            if resolved_drop_in::parse(&text).is_some_and(|parsed| parsed.domain == tld) {
+            if resolved_drop_in::parse(&text)
+                .is_some_and(|parsed| parsed.domain == tld && parsed.dns == addr)
+            {
                 return Ok(true);
             }
         }
