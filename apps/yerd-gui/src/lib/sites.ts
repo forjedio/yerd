@@ -161,8 +161,10 @@ export interface BuildSectionsInput {
   filtering: boolean;
 }
 
-function byName(a: SiteEntry, b: SiteEntry): number {
-  return a.name.localeCompare(b.name);
+function favouritesFirst(a: SiteEntry, b: SiteEntry): number {
+  return (
+    Number(b.favourite === true) - Number(a.favourite === true) || a.name.localeCompare(b.name)
+  );
 }
 
 /**
@@ -172,10 +174,11 @@ function byName(a: SiteEntry, b: SiteEntry): number {
  * a symlinked root). A membership naming a group that no longer exists counts as
  * ungrouped. Empty groups and folders stay visible while nothing is filtered so
  * they remain manageable; Linked and the trailing section show only with sites.
+ * Within a section, starred sites come first, then the rest, each by name.
  */
 export function buildSections(input: BuildSectionsInput): SiteSection[] {
   const { groups, parked, filtering } = input;
-  const sites = [...input.sites].sort(byName);
+  const sites = [...input.sites].sort(favouritesFirst);
   const known = new Set(groups.order.map(asciiLower));
   const groupOf = (s: SiteEntry): string | null => {
     const g = memberGroup(groups, s.name);

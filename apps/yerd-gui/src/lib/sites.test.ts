@@ -197,6 +197,67 @@ describe("buildSections", () => {
       [],
     );
   });
+
+  it.each([
+    ["no favourites", [site("gamma"), site("alpha"), site("beta")], ["alpha", "beta", "gamma"]],
+    [
+      "one late favourite",
+      [site("alpha"), site("gamma", { favourite: true }), site("beta")],
+      ["gamma", "alpha", "beta"],
+    ],
+    [
+      "several favourites",
+      [
+        site("zeta", { favourite: true }),
+        site("alpha"),
+        site("gamma"),
+        site("beta", { favourite: true }),
+      ],
+      ["beta", "zeta", "alpha", "gamma"],
+    ],
+    [
+      "favourite false",
+      [site("gamma", { favourite: false }), site("alpha"), site("beta", { favourite: false })],
+      ["alpha", "beta", "gamma"],
+    ],
+  ])("lists favourites first in a folder: %s", (_label, sites, want) => {
+    const sections = buildSections({ sites, groups: NO_GROUPS, parked: [herd], filtering: false });
+    expect(names(sections.find((s) => s.key === `dir:${herd}`))).toEqual(want);
+  });
+
+  it("lists favourites first in group and Linked sections", () => {
+    const sections = buildSections({
+      sites: [
+        site("aaa"),
+        site("mmm"),
+        site("zzz", { favourite: true }),
+        site("l-a", { kind: "linked", document_root: "/elsewhere/l-a" }),
+        site("l-z", { kind: "linked", document_root: "/elsewhere/l-z", favourite: true }),
+      ],
+      groups: { order: ["Work"], members: { aaa: "Work", mmm: "Work", zzz: "Work" } },
+      parked: [herd],
+      filtering: false,
+    });
+    expect(names(sections.find((s) => s.key === "Work"))).toEqual(["zzz", "aaa", "mmm"]);
+    expect(names(sections.find((s) => s.key === ":linked"))).toEqual(["l-z", "l-a"]);
+  });
+
+  it("keeps a late favourite above the overflow line", () => {
+    const folderSites = Array.from({ length: OVERFLOW_LIMIT + 3 }, (_, i) =>
+      site(`s${String(i).padStart(2, "0")}`, { favourite: i === OVERFLOW_LIMIT + 2 }),
+    );
+    const sections = buildSections({
+      sites: folderSites,
+      groups: NO_GROUPS,
+      parked: [herd],
+      filtering: false,
+    });
+    const folder = sections.find((s) => s.key === `dir:${herd}`);
+    expect(folder).toBeDefined();
+    const { rows, hidden } = visibleRows(folder as SiteSection, false, false);
+    expect(rows[0]?.name).toBe(`s${OVERFLOW_LIMIT + 2}`);
+    expect(hidden).toBe(3);
+  });
 });
 
 describe("visibleRows", () => {

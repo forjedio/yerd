@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import type { SiteEntry } from "@/ipc/types";
+import { buildSections, OVERFLOW_LIMIT, type SiteSection } from "@/lib/sites";
 import PhpVersionMenu from "./PhpVersionMenu.vue";
 import SitesList from "./SitesList.vue";
 
@@ -14,6 +15,40 @@ function site(name: string, extra: Partial<SiteEntry> = {}): SiteEntry {
     kind: "linked",
     ...extra,
   } as SiteEntry;
+}
+
+const LETTERS = "abcdefghijkl".split("");
+
+function linkedSections(starred: string[]): SiteSection[] {
+  return buildSections({
+    sites: LETTERS.map((n) => site(n, { favourite: starred.includes(n) })),
+    groups: { order: [], members: {} },
+    parked: [],
+    filtering: false,
+  });
+}
+
+function mountOverflow(sections: SiteSection[], selected: string) {
+  return mount(SitesList, {
+    props: {
+      sections,
+      layout: "list",
+      selected,
+      tld: "test",
+      defaultPhp: "8.4",
+      phpVersions: ["8.4"],
+      home: "/Users/dev",
+      nodeVersions: {},
+      filtering: false,
+      busy: () => false,
+      groupBusy: null,
+      groupOrder: [],
+    },
+  });
+}
+
+function moreLine(w: ReturnType<typeof mountOverflow>) {
+  return w.findAll("button").find((b) => b.text().startsWith("+ "));
 }
 
 function mountList(layout: "list" | "table") {
@@ -77,5 +112,23 @@ describe("SitesList", () => {
   it.each(["list", "table"] as const)("shows no PHP badge for a Laravel Go site (%s)", (layout) => {
     const w = mountList(layout);
     expect(w.get('[data-site="gopher"]').find('[data-testid="row-php"]').exists()).toBe(false);
+  });
+
+  it("expands the overflow when a star toggle pushes the visible selection behind it", async () => {
+    expect(LETTERS).toHaveLength(OVERFLOW_LIMIT + 2);
+    const w = mountOverflow(linkedSections(["k"]), "k");
+    expect(w.find('[data-site="k"]').exists()).toBe(true);
+    expect(moreLine(w)?.text()).toContain("+ 2 more");
+    await w.setProps({ sections: linkedSections([]) });
+    expect(w.find('[data-site="k"]').exists()).toBe(true);
+    expect(moreLine(w)).toBeUndefined();
+  });
+
+  it("leaves a selection that was already hidden behind the overflow", async () => {
+    const w = mountOverflow(linkedSections([]), "k");
+    expect(w.find('[data-site="k"]').exists()).toBe(false);
+    await w.setProps({ sections: linkedSections(["a"]) });
+    expect(w.find('[data-site="k"]').exists()).toBe(false);
+    expect(moreLine(w)?.text()).toContain("+ 2 more");
   });
 });
