@@ -10,7 +10,7 @@ import {
   Pencil,
   Star,
 } from "lucide-vue-next";
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import PhpVersionMenu from "@/components/sites/PhpVersionMenu.vue";
@@ -41,6 +41,8 @@ import { cn } from "@/lib/utils";
  * copies the URL (only when no text is selected). In the table, Space or → opens
  * the selected site's drawer. The shortcuts act only on a selection the user can
  * see: a site hidden by a filter, a collapsed section or the overflow is ignored.
+ * A visible selection that an update pushes behind its section's overflow, such
+ * as a star toggle re-sorting it, expands that section so it stays visible.
  */
 const props = defineProps<{
   sections: SiteSection[];
@@ -100,6 +102,21 @@ function showAll(sec: SiteSection): void {
 const flatRows = computed<SiteEntry[]>(() =>
   props.sections.flatMap((sec) => (expanded(sec) ? rowsOf(sec).rows : [])),
 );
+
+/**
+ * Expands the selected site's section when an update moves the selection from
+ * the visible rows to behind that section's overflow. A selection that was
+ * already hidden is left alone.
+ */
+watch(flatRows, (now, before) => {
+  const name = props.selected;
+  if (name === null || !before.some((r) => r.name === name)) return;
+  if (now.some((r) => r.name === name)) return;
+  const sec = props.sections.find(
+    (s) => expanded(s) && s.sites.some((r) => r.name === name),
+  );
+  if (sec && !rowsOf(sec).rows.some((r) => r.name === name)) showAll(sec);
+});
 
 /** The selected site when it is one of the visible rows, else null. */
 const visibleSelected = computed(() =>
