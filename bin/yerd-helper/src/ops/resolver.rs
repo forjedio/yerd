@@ -246,9 +246,9 @@ fn macos_back_up_existing(tld: &str, dest: &std::path::Path, content: &[u8]) {
 #[cfg(target_os = "linux")]
 pub fn uninstall_resolver(tld: &str) -> Result<(), HelperError> {
     let tld_obj = validate::require_valid_tld(tld)?;
+    let names = dnsmasq_file_names()?;
     let resolved_removed = remove_if_present(&drop_in_path(tld_obj.as_str()))?;
     let dnsmasq_removed = remove_if_present(&dnsmasq_path(tld_obj.as_str()))?;
-    let names = dnsmasq_file_names();
     let shared_needed =
         networkmanager_dnsmasq::shared_config_needed(names.as_slice(), tld_obj.as_str());
     let shared_removed = !shared_needed && remove_if_present(&networkmanager_path())?;
@@ -267,17 +267,28 @@ pub fn uninstall_resolver(tld: &str) -> Result<(), HelperError> {
 }
 
 /// File names in `dnsmasq.d`, so uninstall keeps the shared dnsmasq switch
-/// while another Yerd TLD still routes through it. Empty when unreadable.
+/// while another Yerd TLD still routes through it. Read before anything is
+/// removed: a missing directory is empty, but any other read error fails the
+/// uninstall with the config left as it was, rather than guessing "no other
+/// TLD" and deleting the shared switch.
 #[cfg(target_os = "linux")]
-fn dnsmasq_file_names() -> Vec<String> {
-    std::fs::read_dir(DNSMASQ_DIR)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter_map(|e| e.file_name().into_string().ok())
-                .collect()
-        })
-        .unwrap_or_default()
+fn dnsmasq_file_names() -> Result<Vec<String>, HelperError> {
+    let io_err = |source: std::io::Error| HelperError::Io {
+        path: PathBuf::from(DNSMASQ_DIR),
+        source,
+    };
+    let entries = match std::fs::read_dir(DNSMASQ_DIR) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(io_err(source)),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        if let Ok(name) = entry.map_err(io_err)?.file_name().into_string() {
+            names.push(name);
+        }
+    }
+    Ok(names)
 }
 
 #[cfg(target_os = "linux")]

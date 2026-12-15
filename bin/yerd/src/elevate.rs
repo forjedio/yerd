@@ -186,18 +186,22 @@ mod unix_impl {
         UninstallOld,
         /// The daemon refused `Commit` with an explicit error.
         CommitRejected,
-        /// The `Commit` reply was lost; the poll found the daemon on this TLD.
+        /// The `Commit` reply was lost; `Abort` then `DaemonInfo` found the
+        /// daemon on this TLD.
         CommitAmbiguous(CommitPoll),
     }
 
-    /// What the `DaemonInfo` poll after a lost `Commit` reply found.
+    /// What `DaemonInfo` reported after a lost `Commit` reply and an
+    /// acknowledged `Abort`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum CommitPoll {
         /// The daemon reports the new TLD: the commit landed.
         ReportsNew,
-        /// The daemon reports the old TLD: the commit did not land.
+        /// The daemon reports the old TLD. The `Abort` already cleared the
+        /// pending slot under the config lock, so a delayed `Commit` can no
+        /// longer apply.
         ReportsOld,
-        /// The daemon never answered (or reported a third TLD): unknown.
+        /// No proof before the deadline (or a third TLD): unknown.
         Unknown,
     }
 
@@ -235,7 +239,8 @@ mod unix_impl {
     /// user's file. Once the install has succeeded every OS uninstalls the new
     /// resolver, since that is what undoes it. Reinstalling the old resolver is
     /// idempotent and also repairs a partial Linux uninstall. A commit that
-    /// landed, or whose outcome is unknown, is never rolled back.
+    /// landed, or whose outcome is unknown, is never rolled back; after an
+    /// ambiguous commit the `Abort` has already been sent.
     pub(crate) fn rollback_for(
         change: &TldChange,
         failure: TldFailure,
@@ -252,17 +257,16 @@ mod unix_impl {
             TldFailure::Prepare => vec![RollbackStep::Abort],
             TldFailure::InstallNew if macos => vec![RollbackStep::Abort],
             TldFailure::InstallNew => vec![uninstall_new, RollbackStep::Abort],
-            TldFailure::UninstallOld
-            | TldFailure::CommitRejected
-            | TldFailure::CommitAmbiguous(CommitPoll::ReportsOld) => {
+            TldFailure::UninstallOld | TldFailure::CommitRejected => {
                 vec![install_old, uninstall_new, RollbackStep::Abort]
             }
+            TldFailure::CommitAmbiguous(CommitPoll::ReportsOld) => vec![install_old, uninstall_new],
             TldFailure::CommitAmbiguous(CommitPoll::ReportsNew | CommitPoll::Unknown) => Vec::new(),
         }
     }
 
-    /// Pure: classify the TLD a `DaemonInfo` poll reported after a lost
-    /// `Commit` reply. `None` means keep polling.
+    /// Pure: classify the TLD `DaemonInfo` reported after a lost `Commit`
+    /// reply and an acknowledged `Abort`. `None` means keep polling.
     fn classify_commit_poll(reported: Option<&str>, change: &TldChange) -> Option<CommitPoll> {
         let tld = reported?;
         Some(if tld == change.new {
@@ -274,10 +278,11 @@ mod unix_impl {
         })
     }
 
-    /// How long to poll `DaemonInfo` after a lost `Commit` reply.
+    /// How long to keep trying `Abort` then `DaemonInfo` after a lost
+    /// `Commit` reply.
     const COMMIT_POLL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
 
-    /// Interval between `DaemonInfo` polls.
+    /// Pause between attempts.
     const COMMIT_POLL_STEP: std::time::Duration = std::time::Duration::from_millis(200);
 
     /// `yerd tld set <new>` / `yerd tld reset`: switch the TLD Yerd serves,
@@ -407,14 +412,14 @@ mod unix_impl {
                         addr = change.addr.to_string()
                     )
                 );
-                Ok((!run_tld_helper(helper, &inv)).then_some(TldFailure::InstallNew))
+                Ok((!run_tld_helper(helper, inv).await).then_some(TldFailure::InstallNew))
             }
             TldStep::UninstallOld(inv) => {
                 println!(
                     "==> {}",
                     crate::t!("cli-system-tld-uninstall", tld = &change.old)
                 );
-                Ok((!run_tld_helper(helper, &inv)).then_some(TldFailure::UninstallOld))
+                Ok((!run_tld_helper(helper, inv).await).then_some(TldFailure::UninstallOld))
             }
             TldStep::Commit => {
                 println!(
@@ -432,9 +437,10 @@ mod unix_impl {
     /// A lost reply is ambiguous: the daemon may have saved and then failed to
     /// write the reply, in which case `handle_client` returns on the write
     /// error before it checks `restart_requested`. The re-exec then fires after
-    /// the reply to the next request on the socket, which is the first
-    /// `DaemonInfo` poll here. Keep that poll: without it a committed daemon
-    /// would never restart onto the new TLD.
+    /// the reply to the next request on the socket, which is the first `Abort`
+    /// sent here. Keep those follow-up requests: without them a committed
+    /// daemon would never restart onto the new TLD. The commit may also still
+    /// be queued, which is why `Abort` goes first: see [`abort_then_read_tld`].
     async fn commit(sock: &Path, change: &TldChange) -> Option<TldFailure> {
         match send_stage(sock, &change.new, TldChangeStage::Commit).await {
             Ok(Response::Ok) => None,
@@ -445,29 +451,59 @@ mod unix_impl {
                 );
                 Some(TldFailure::CommitRejected)
             }
-            _ => match poll_committed_tld(sock, change).await {
+            _ => match abort_then_read_tld(sock, change).await {
                 CommitPoll::ReportsNew => None,
                 poll => Some(TldFailure::CommitAmbiguous(poll)),
             },
         }
     }
 
-    /// Poll `DaemonInfo` on `sock` until it reports a TLD or the deadline
-    /// passes.
-    async fn poll_committed_tld(sock: &Path, change: &TldChange) -> CommitPoll {
-        let mut waited = std::time::Duration::ZERO;
-        while waited < COMMIT_POLL_DEADLINE {
-            let reported = match transport::exchange_at(sock, &Request::DaemonInfo).await {
-                Ok(Response::Info { tld, .. }) => Some(tld),
-                _ => None,
-            };
-            if let Some(poll) = classify_commit_poll(reported.as_deref(), change) {
-                return poll;
+    /// Resolve a lost `Commit` reply: send `Abort`, and once the daemon has
+    /// acknowledged it, read its TLD with `DaemonInfo`. `Abort` clears the
+    /// pending slot under the config lock and `Commit` refuses without it, so
+    /// after an acknowledged `Abort` an old TLD means the commit can never
+    /// apply and a new one means it already did. Retries until an absolute
+    /// deadline, each exchange bounded by the time left; no proof by then is
+    /// [`CommitPoll::Unknown`].
+    async fn abort_then_read_tld(sock: &Path, change: &TldChange) -> CommitPoll {
+        let deadline = tokio::time::Instant::now() + COMMIT_POLL_DEADLINE;
+        let abort = Request::SetTld {
+            tld: change.new.clone(),
+            stage: TldChangeStage::Abort,
+        };
+        while tokio::time::Instant::now() < deadline {
+            let aborted = matches!(
+                exchange_before(sock, &abort, deadline).await,
+                Some(Ok(Response::Ok))
+            );
+            if aborted {
+                let reported = match exchange_before(sock, &Request::DaemonInfo, deadline).await {
+                    Some(Ok(Response::Info { tld, .. })) => Some(tld),
+                    _ => None,
+                };
+                if let Some(poll) = classify_commit_poll(reported.as_deref(), change) {
+                    return poll;
+                }
             }
-            tokio::time::sleep(COMMIT_POLL_STEP).await;
-            waited += COMMIT_POLL_STEP;
+            tokio::time::sleep_until(std::cmp::min(
+                tokio::time::Instant::now() + COMMIT_POLL_STEP,
+                deadline,
+            ))
+            .await;
         }
         CommitPoll::Unknown
+    }
+
+    /// One exchange on `sock`, abandoned at `deadline`. `None` when time ran
+    /// out.
+    async fn exchange_before(
+        sock: &Path,
+        req: &Request,
+        deadline: tokio::time::Instant,
+    ) -> Option<Result<Response, ClientError>> {
+        tokio::time::timeout_at(deadline, transport::exchange_at(sock, req))
+            .await
+            .ok()
     }
 
     /// Roll back after `failure` and pick the exit code: 1 when the change was
@@ -489,7 +525,7 @@ mod unix_impl {
         let mut clean = true;
         for step in rollback_for(change, failure, cfg!(target_os = "macos")) {
             let ok = match step {
-                RollbackStep::Helper(inv) => run_tld_helper(helper, &inv),
+                RollbackStep::Helper(inv) => run_tld_helper(helper, inv).await,
                 RollbackStep::Abort => matches!(
                     send_stage(sock, &change.new, TldChangeStage::Abort).await,
                     Ok(Response::Ok)
@@ -539,9 +575,14 @@ mod unix_impl {
     }
 
     /// Run one helper invocation for the TLD flow, printing its outcome.
-    /// Anything but exit 0 is a failure here, including "unsupported".
-    fn run_tld_helper(helper: &Path, inv: &HelperInvocation) -> bool {
-        let error = match spawn_helper(helper, inv) {
+    /// Anything but exit 0 is a failure here, including "unsupported". The
+    /// helper's blocking wait runs off the async executor.
+    async fn run_tld_helper(helper: &Path, inv: HelperInvocation) -> bool {
+        let helper = helper.to_path_buf();
+        let outcome = tokio::task::spawn_blocking(move || spawn_helper(&helper, &inv))
+            .await
+            .unwrap_or_else(|e| Err(ClientError::Usage(e.to_string())));
+        let error = match outcome {
             Ok(Some(0)) => {
                 println!("    {}", crate::t!("cli-system-step-ok"));
                 return true;
@@ -1492,7 +1533,10 @@ mod unix_impl {
                 (
                     TldFailure::CommitAmbiguous(CommitPoll::ReportsOld),
                     false,
-                    full.clone(),
+                    vec![
+                        "install-resolver --tld test --addr 127.0.0.1:1053",
+                        "uninstall-resolver --tld yerd",
+                    ],
                 ),
                 (
                     TldFailure::CommitAmbiguous(CommitPoll::ReportsNew),

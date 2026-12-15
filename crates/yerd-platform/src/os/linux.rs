@@ -711,7 +711,7 @@ impl ResolverInstaller for LinuxResolverInstaller {
             let points_here = fs::read_to_string(&path)
                 .ok()
                 .and_then(|text| resolved_drop_in::parse(&text))
-                .is_some_and(|parsed| parsed.dns == addr);
+                .is_some_and(|parsed| parsed.dns == addr && parsed.domain == tld);
             if points_here {
                 found.push(InstalledResolver {
                     tld: tld.to_owned(),

@@ -98,7 +98,7 @@ mod unix {
 
     pub(super) async fn set_tld(raw: &str, phase: TldChangeStage, state: &DaemonState) -> Response {
         if phase == TldChangeStage::Abort {
-            return abort(raw, state);
+            return abort(raw, state).await;
         }
         let new = match Tld::new_selectable(raw) {
             Ok(tld) => tld,
@@ -113,6 +113,14 @@ mod unix {
                 tld = new.as_str()
             ));
         }
+        if cfg.dns_port != state.dns_addr.port() {
+            return invalid(tr!(
+                state.lang(),
+                "daemon-tld-dns-port-pending",
+                saved = cfg.dns_port.to_string(),
+                running = state.dns_addr.port().to_string()
+            ));
+        }
         let candidate = match cfg.with_tld(&new) {
             Ok(candidate) => candidate,
             Err(e) => {
@@ -124,6 +132,13 @@ mod unix {
             }
         };
         if phase == TldChangeStage::Commit {
+            if state.dns_pending_tld.get().as_ref() != Some(&new) {
+                return elevation_required(tr!(
+                    state.lang(),
+                    "daemon-tld-not-prepared",
+                    tld = new.as_str()
+                ));
+            }
             let new_installed = probe_installed(state, &new).await;
             if new_installed != Some(true) {
                 return elevation_required(tr!(
@@ -170,12 +185,15 @@ mod unix {
     }
 
     /// Clears the pending TLD only when it still holds the one being aborted,
-    /// so a stale abort cannot disarm a different change in flight.
-    fn abort(raw: &str, state: &DaemonState) -> Response {
-        let target = Tld::new(raw).ok();
-        if target.is_some() && state.dns_pending_tld.get() == target {
-            state.dns_pending_tld.set(None);
-        }
+    /// so a stale abort cannot disarm a different change in flight. Holds the
+    /// config lock like `Commit` does, so once an `Abort` has returned a
+    /// delayed `Commit` for the same TLD finds the slot empty and refuses.
+    async fn abort(raw: &str, state: &DaemonState) -> Response {
+        let Ok(target) = Tld::new(raw) else {
+            return Response::Ok;
+        };
+        let _cfg = state.config.lock().await;
+        state.dns_pending_tld.clear_if(&target);
         Response::Ok
     }
 
@@ -361,9 +379,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn commit_refused_unless_prepared_and_after_abort() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = state_in(tmp.path());
+        state.config.lock().await.save(&state.config_path).unwrap();
+        state.resolver = installed(&["yerd"]);
+        let (resp, state) = send(state, "yerd", TldChangeStage::Commit).await;
+        assert_eq!(code(&resp), Some(ErrorCode::TldElevationRequired));
+
+        state.dns_pending_tld.set(Some(Tld::new("yerd").unwrap()));
+        let (resp, state) = send(state, "yerd", TldChangeStage::Abort).await;
+        assert_eq!(resp, Response::Ok);
+        let (resp, state) = send(state, "yerd", TldChangeStage::Commit).await;
+        assert_eq!(code(&resp), Some(ErrorCode::TldElevationRequired));
+        let on_disk = yerd_config::Config::load(&state.config_path).unwrap();
+        assert_eq!(on_disk.tld.as_str(), "test");
+        assert!(!state.restart_requested.load(Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn a_pending_dns_port_change_refuses_every_stage() {
+        for phase in [
+            TldChangeStage::Check,
+            TldChangeStage::Prepare,
+            TldChangeStage::Commit,
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let mut state = state_in(tmp.path());
+            state.resolver = installed(&["yerd"]);
+            state.dns_pending_tld.set(Some(Tld::new("yerd").unwrap()));
+            state.config.lock().await.dns_port = state.dns_addr.port() + 1;
+            let (resp, state) = send(state, "yerd", phase).await;
+            assert_eq!(code(&resp), Some(ErrorCode::InvalidSetting), "{phase:?}");
+            assert!(
+                !state.restart_requested.load(Ordering::Acquire),
+                "{phase:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn commit_refused_when_new_resolver_missing() {
         let tmp = tempfile::tempdir().unwrap();
         let mut state = state_in(tmp.path());
+        state.dns_pending_tld.set(Some(Tld::new("yerd").unwrap()));
         state.resolver = installed(&[]);
         let (resp, state) = send(state, "yerd", TldChangeStage::Commit).await;
         assert_eq!(code(&resp), Some(ErrorCode::TldElevationRequired));
@@ -374,6 +433,7 @@ mod tests {
     async fn commit_refused_while_old_resolver_present() {
         let tmp = tempfile::tempdir().unwrap();
         let mut state = state_in(tmp.path());
+        state.dns_pending_tld.set(Some(Tld::new("yerd").unwrap()));
         state.config.lock().await.save(&state.config_path).unwrap();
         state.resolver = installed(&["test", "yerd"]);
         let (resp, state) = send(state, "yerd", TldChangeStage::Commit).await;
@@ -388,6 +448,7 @@ mod tests {
     async fn successful_commit_persists_rewrites_and_requests_restart() {
         let tmp = tempfile::tempdir().unwrap();
         let mut state = state_in(tmp.path());
+        state.dns_pending_tld.set(Some(Tld::new("yerd").unwrap()));
         state.config.lock().await.tunnel.passwords = BTreeMap::from([
             ("blog.test".to_owned(), "secret-one".to_owned()),
             ("shop".to_owned(), "secret-two".to_owned()),

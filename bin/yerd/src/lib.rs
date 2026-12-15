@@ -724,28 +724,29 @@ pub(crate) async fn restart_and_await_boot_change(_before: Option<u64>) -> Resul
 
 /// Poll `Status` on the daemon socket at `sock` (tolerating the transient
 /// connection failure while the daemon re-execs) until `boot_id` differs from
-/// `before` or a bounded timeout elapses. Takes the socket explicitly so the
-/// elevated `yerd tld set` can watch the invoking user's daemon, not root's.
+/// `before` or an absolute 15 s deadline passes; each `Status` exchange is
+/// bounded by the time left, so a hung socket cannot stretch the wait. Takes
+/// the socket explicitly so the elevated `yerd tld set` can watch the
+/// invoking user's daemon, not root's.
 #[cfg(unix)]
 pub(crate) async fn await_boot_change_at(
     sock: &std::path::Path,
     before: Option<u64>,
 ) -> Result<(), ClientError> {
+    use tokio::time::{sleep_until, timeout_at, Instant};
     use yerd_ipc::{Request, Response};
-    let deadline = std::time::Duration::from_secs(15);
+    let deadline = Instant::now() + std::time::Duration::from_secs(15);
     let step = std::time::Duration::from_millis(200);
-    let mut waited = std::time::Duration::ZERO;
     loop {
-        tokio::time::sleep(step).await;
-        waited += step;
-        if let Ok(Response::Status { report }) =
-            transport::exchange_at(sock, &Request::Status).await
+        sleep_until(std::cmp::min(Instant::now() + step, deadline)).await;
+        if let Ok(Ok(Response::Status { report })) =
+            timeout_at(deadline, transport::exchange_at(sock, &Request::Status)).await
         {
             if report.boot_id != before && report.boot_id.is_some() {
                 return Ok(());
             }
         }
-        if waited >= deadline {
+        if Instant::now() >= deadline {
             return Err(ClientError::Usage(crate::t!("cli-lib-restart-timeout")));
         }
     }

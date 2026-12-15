@@ -32,6 +32,21 @@ impl PendingTld {
     pub fn get(&self) -> Option<Tld> {
         self.0.read().ok().and_then(|slot| slot.clone())
     }
+
+    /// Clears the slot only when it holds `tld`, comparing and clearing under
+    /// one write lock so a concurrent `set` cannot slip in between. Returns
+    /// whether it cleared.
+    pub fn clear_if(&self, tld: &Tld) -> bool {
+        let Ok(mut slot) = self.0.write() else {
+            return false;
+        };
+        if slot.as_ref() == Some(tld) {
+            *slot = None;
+            true
+        } else {
+            false
+        }
+    }
 }
 
 /// Pure authoritative responder for the configured TLD, plus an optional
@@ -189,5 +204,17 @@ mod tests {
         assert_eq!(pending.get(), None);
         assert_eq!(responder.answer("app.yerd", QClass::A), Answer::Refused);
         assert_eq!(responder.answer("app.test", QClass::A), Answer::Loopback4);
+    }
+
+    #[test]
+    fn clear_if_clears_only_a_matching_slot() {
+        let pending = PendingTld::default();
+        let yerd = Tld::new("yerd").unwrap();
+        assert!(!pending.clear_if(&yerd));
+        pending.set(Some(yerd.clone()));
+        assert!(!pending.clear_if(&Tld::new("other").unwrap()));
+        assert_eq!(pending.get(), Some(yerd.clone()));
+        assert!(pending.clear_if(&yerd));
+        assert_eq!(pending.get(), None);
     }
 }
