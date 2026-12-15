@@ -214,6 +214,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
             ..yerd_platform::FakeResolverInstaller::default()
         }),
         dns_pending_tld: yerd_dns::PendingTld::default(),
+        tld_lookup_in_flight: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         network: crate::network::NetworkRuntime::new(
             Arc::new(yerd_platform::FakeSystemProxySource::default()),
             false,

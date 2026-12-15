@@ -28,7 +28,8 @@ doctor-resolver-elsewhere-detail = *.{ $tld } 的查询被转发到 { $actual }�
 doctor-stale-resolver-title = .{ $tld } 的解析器已过时
 doctor-stale-resolver-detail = { $path } 中仍安装着 *.{ $tld } 的 Yerd 解析器，但 Yerd 现在使用的是 .{ $current }。
 doctor-tld-not-resolving-title = TLD 未解析到 Yerd
-doctor-tld-not-resolving-detail = { $host } 未解析到本机，尽管 *.{ $tld } 的解析器已指向 Yerd。
+doctor-tld-not-resolving-detail-macos = { $host } 未解析到本机，尽管 *.{ $tld } 的解析器已指向 Yerd。macOS 可能仍在返回缓存的结果，或者 VPN 或 DNS 描述文件覆盖了该解析器。
+doctor-tld-not-resolving-detail-other = { $host } 未解析到本机，尽管 *.{ $tld } 的解析器已指向 Yerd。系统解析器可能绕过了它：/etc/resolv.conf 应指向 systemd-resolved 的存根（127.0.0.53）或 NetworkManager 的 dnsmasq，而 VPN 或自定义 DNS 设置也可能覆盖它。
 
 doctor-no-php-title = 尚未安装任何 PHP 版本
 doctor-no-php-detail = 请先安装一个 PHP 版本，以便为站点提供服务。

@@ -58,9 +58,10 @@ sudo yerd tld reset       # back to *.test
 | Código de salida | Significado |
 | --- | --- |
 | `0` | El TLD cambió y el demonio se reinició con él. |
-| `1` | El cambio falló o fue rechazado, y se deshizo. |
+| `1` | El cambio fue rechazado, o falló y se deshizo. |
 | `2` | El nombre no es un TLD válido. |
-| `74` | El cambio se guardó pero no se pudo confirmar el reinicio, o el resultado es desconocido. Ejecuta `yerd doctor`. |
+| `69` | No se pudo contactar con el demonio, o no se pudo leer el estado de su DNS. No se cambió nada. |
+| `74` | No se encontró el binario `yerd-helper` (no se cambió nada), o hay que revisar el resultado: el cambio se guardó pero no se pudo confirmar el reinicio, el resultado es desconocido, o la reversión no se completó. Ejecuta `yerd doctor`. |
 | `77` | No se ejecutó como root. |
 
 La [guía de elevación y privilegios](../../guide/elevation) explica en detalle el modelo de seguridad y la frontera de `yerd-helper`.

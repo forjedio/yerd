@@ -30,7 +30,8 @@ use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
     capture_stdout_with_timeout, executable_in_directories, file_names_in, group_exists,
-    lookup_host, process_exists, signal_process_group, spawn_and_check, DEFAULT_STARTUP_WINDOW,
+    lookup_host, process_exists, read_optional, signal_process_group, spawn_and_check,
+    DEFAULT_STARTUP_WINDOW,
 };
 use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
@@ -625,17 +626,19 @@ impl ResolverInstaller for MacosResolverInstaller {
             .and_then(|text| resolver_file::target(&text)))
     }
 
+    /// Fails when `/etc/resolver` exists but can't be listed, or a file in it
+    /// can't be read, rather than reporting it as absent.
     fn yerd_resolvers(&self, addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
-        let mut names = file_names_in(Path::new(RESOLVER_DIR));
+        let mut names = file_names_in(Path::new(RESOLVER_DIR))?;
         names.sort();
-        Ok(names
-            .into_iter()
-            .filter_map(|tld| {
-                let path = resolver_file_path(&tld);
-                let text = fs::read_to_string(&path).ok()?;
-                resolver_file::matches(&text, addr).then_some(InstalledResolver { tld, path })
-            })
-            .collect())
+        let mut found = Vec::new();
+        for tld in names {
+            let path = resolver_file_path(&tld);
+            if read_optional(&path)?.is_some_and(|text| resolver_file::matches(&text, addr)) {
+                found.push(InstalledResolver { tld, path });
+            }
+        }
+        Ok(found)
     }
 
     fn lookup(&self, host: &str) -> Option<Vec<std::net::IpAddr>> {

@@ -115,3 +115,13 @@ export function privilegeStatus(item: PrivilegeItem): string {
 export function needsElevation(r: StatusReport, isMac: boolean): boolean {
   return privilegeItems(r, isMac, false).some((i) => i.fixable);
 }
+
+/**
+ * Whether an elevated run failed because the OS password prompt was dismissed
+ * (or, under pkexec, denied). Matches the bridge's `elevate.rs` messages, which
+ * are fixed English text: "authorization was dismissed" from osascript and
+ * "authorization was dismissed or denied" from pkexec.
+ */
+export function isAuthorizationDismissed(e: unknown): boolean {
+  return e instanceof Error && e.message.startsWith("authorization was dismissed");
+}

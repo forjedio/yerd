@@ -62,11 +62,11 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "link_site",
-        description: "Serve an existing project directory as <name>.test.",
+        description: "Serve an existing project directory as <name>.<tld>.",
     },
     ToolDef {
         name: "park_directory",
-        description: "Park a directory so each child folder is served as its own .test site.",
+        description: "Park a directory so each child folder is served as its own <folder>.<tld> site.",
     },
     ToolDef {
         name: "list_parked",
@@ -83,7 +83,7 @@ const TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "add_domain",
         description:
-            "Add an extra domain or wildcard to a site or whole-host proxy, e.g. api.foo.test.",
+            "Add an extra domain or wildcard to a site or whole-host proxy, e.g. api.foo.<tld>.",
     },
     ToolDef {
         name: "remove_domain",
@@ -92,7 +92,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "add_proxy",
-        description: "Route a whole host, <name>.test, to a local upstream URL.",
+        description: "Route a whole host, <name>.<tld>, to a local upstream URL.",
     },
     ToolDef {
         name: "remove_proxy",
@@ -100,7 +100,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "add_proxy_rule",
-        description: "Proxy one path prefix of a site to a local upstream URL, e.g. app.test/reverb.",
+        description: "Proxy one path prefix of a site to a local upstream URL, e.g. app.<tld>/reverb.",
     },
     ToolDef {
         name: "remove_proxy_rule",
@@ -624,7 +624,7 @@ fn schema_for(name: &str) -> Value {
     match name {
         "create_site" => schema(
             &[
-                ("name", string_prop("Site name: one DNS label, becomes <name>.test and the new project directory")),
+                ("name", string_prop("Site name: one DNS label, becomes <name>.<tld> and the new project directory")),
                 ("parent_dir", string_prop("Absolute path of the directory to create the project inside")),
                 ("php", string_prop("PHP version to serve the site with, e.g. \"8.4\"")),
                 ("secure", bool_prop("Serve over HTTPS (default true)")),
@@ -638,7 +638,7 @@ fn schema_for(name: &str) -> Value {
         ),
         "link_site" => schema(
             &[
-                ("name", string_prop("Site name: one DNS label, becomes <name>.test")),
+                ("name", string_prop("Site name: one DNS label, becomes <name>.<tld>")),
                 ("path", string_prop("Absolute path of the existing project directory")),
             ],
             &["name", "path"],
@@ -664,13 +664,13 @@ fn schema_for(name: &str) -> Value {
         "add_domain" | "remove_domain" => schema(
             &[
                 ("name", string_prop("Site or proxy name")),
-                ("domain", string_prop("Full domain, e.g. api.foo.test or *.foo.test")),
+                ("domain", string_prop("Full domain, e.g. api.foo.<tld> or *.foo.<tld>")),
             ],
             &["name", "domain"],
         ),
         "add_proxy" => schema(
             &[
-                ("name", string_prop("Host label: serves <name>.test")),
+                ("name", string_prop("Host label: serves <name>.<tld>")),
                 ("url", string_prop("Upstream URL on this machine, e.g. http://127.0.0.1:8000; remote hosts are refused")),
             ],
             &["name", "url"],

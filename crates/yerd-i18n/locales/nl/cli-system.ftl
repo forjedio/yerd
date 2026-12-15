@@ -143,6 +143,7 @@ cli-system-elevate-not-owned = { $path } is niet van uid { $uid }; vertrouwen wo
 cli-system-elevate-world-writable = { $path } is schrijfbaar voor groep/iedereen; vertrouwen wordt geweigerd
 
 cli-system-tld-needs-root = het TLD wijzigen past systeem-DNS-instellingen aan en moet als root draaien, probeer: sudo yerd tld set <naam>
+cli-system-tld-reset-needs-root = het TLD wijzigen past systeem-DNS-instellingen aan en moet als root draaien, probeer: sudo yerd tld reset
 cli-system-tld-invalid = ‘{ $tld }’ is geen geldig TLD: gebruik één label van letters, cijfers en koppeltekens
 cli-system-tld-public = .{ $tld } is een openbaar topleveldomein; kies een privénaam zoals yerd of lan
 cli-system-tld-reserved = .{ $tld } is gereserveerd voor het lokale netwerk; kies een andere naam

@@ -466,6 +466,7 @@ pub async fn bring_up_with_dirs(
         libvips_probe: Arc::new(yerd_platform::ActiveLibvipsProbe::new()),
         resolver: Arc::new(yerd_platform::ActiveResolverInstaller::new()),
         dns_pending_tld: yerd_dns::PendingTld::default(),
+        tld_lookup_in_flight: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         network: crate::network::NetworkRuntime::production(),
         watch_dirty: tokio::sync::Notify::new(),
         config_unsaved: std::sync::atomic::AtomicBool::new(startup_save_failed),

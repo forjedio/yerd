@@ -209,6 +209,10 @@ pub struct DaemonState {
     /// A second TLD the DNS responder also answers while a TLD change is in
     /// flight. Shared with the responder; armed and cleared by `SetTld`.
     pub dns_pending_tld: yerd_dns::PendingTld,
+    /// Set while the doctor's probe-name lookup runs on the blocking pool. A
+    /// timed-out `getaddrinfo` keeps running, so this keeps repeated
+    /// diagnoses from stacking stuck lookups: at most one is in flight.
+    pub tld_lookup_in_flight: Arc<AtomicBool>,
     /// Outbound proxy state behind the client factory (`crate::network`).
     pub network: crate::network::NetworkRuntime,
     /// Pinged after a config mutation commits so the filesystem watcher

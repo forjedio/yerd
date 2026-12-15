@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
+  info: vi.fn(),
   platform: { value: "macos" },
 }));
 
@@ -38,7 +39,7 @@ vi.mock("@/composables/usePlatform", async () => {
 });
 
 vi.mock("@/composables/useToast", () => ({
-  useToast: () => ({ success: mocks.success, error: mocks.error }),
+  useToast: () => ({ success: mocks.success, error: mocks.error, info: mocks.info }),
 }));
 
 vi.mock("vue-router", () => ({
@@ -74,6 +75,7 @@ beforeEach(() => {
   mocks.refresh.mockReset().mockResolvedValue(undefined);
   mocks.success.mockReset();
   mocks.error.mockReset();
+  mocks.info.mockReset();
   mocks.platform.value = "macos";
 });
 
@@ -150,7 +152,29 @@ describe("TldCard", () => {
     expect(mocks.success).toHaveBeenCalledWith("TLD changed", "Sites are now served on .yerd.");
   });
 
-  it("shows the neutral toast and still refreshes when the change is rejected", async () => {
+  it("strips a leading and a trailing dot from the typed TLD", async () => {
+    const wrapper = await mountCard("test", true);
+    await wrapper.get('[data-testid="tld-input"]').setValue(".Yerd.");
+    await wrapper.get('[data-testid="tld-change"]').trigger("click");
+    await flushPromises();
+    expect(mocks.checkTld).toHaveBeenCalledWith("yerd");
+  });
+
+  it("spins the button that started the request, even when Change targets .test", async () => {
+    let release: () => void = () => {};
+    mocks.checkTld.mockReturnValue(new Promise<void>((resolve) => (release = resolve)));
+    const wrapper = await mountCard("yerd", true);
+    await wrapper.get('[data-testid="tld-input"]').setValue("test");
+    await wrapper.get('[data-testid="tld-change"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="tld-change"]').find(".animate-spin").exists()).toBe(true);
+    expect(wrapper.get('[data-testid="tld-reset"]').find(".animate-spin").exists()).toBe(false);
+    release();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="tld-change"]').find(".animate-spin").exists()).toBe(false);
+  });
+
+  it("treats a dismissed password prompt as a cancel and still refreshes", async () => {
     mocks.changeTld.mockRejectedValue(new Error("authorization was dismissed"));
     const wrapper = await mountCard("yerd", false);
     await wrapper.get('[data-testid="tld-reset"]').trigger("click");
@@ -159,10 +183,23 @@ describe("TldCard", () => {
     confirmButton().click();
     await flushPromises();
     expect(mocks.changeTld).toHaveBeenCalledWith("test");
+    expect(mocks.info).toHaveBeenCalledWith("TLD change cancelled");
+    expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the failure message and still refreshes when the change fails", async () => {
+    mocks.changeTld.mockRejectedValue(new Error("yerd tld exited with status 74"));
+    const wrapper = await mountCard("yerd", false);
+    await wrapper.get('[data-testid="tld-reset"]').trigger("click");
+    await flushPromises();
+    confirmButton().click();
+    await flushPromises();
     expect(mocks.error).toHaveBeenCalledWith(
       "TLD change not confirmed",
-      "The TLD change didn't complete or couldn't be confirmed; check Doctor.",
+      "yerd tld exited with status 74. The TLD change didn't complete or couldn't be confirmed; check Doctor.",
     );
+    expect(mocks.info).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 });

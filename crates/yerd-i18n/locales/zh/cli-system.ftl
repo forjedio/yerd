@@ -143,6 +143,7 @@ cli-system-elevate-not-owned = UID { $uid } 并非 { $path } 的所有者，已�
 cli-system-elevate-world-writable = { $path } 可被组用户或其他用户写入，已拒绝信任此文件。
 
 cli-system-tld-needs-root = 更改 TLD 会修改系统 DNS 设置，需要 root 权限。请尝试运行 sudo yerd tld set <名称>。
+cli-system-tld-reset-needs-root = 更改 TLD 会修改系统 DNS 设置，需要 root 权限。请尝试运行 sudo yerd tld reset。
 cli-system-tld-invalid = “{ $tld }”不是有效的 TLD：请使用由字母、数字和连字符组成的单个标签
 cli-system-tld-public = .{ $tld } 是公共顶级域名；请选择 yerd 或 lan 这样的私有名称
 cli-system-tld-reserved = .{ $tld } 保留给本地网络使用；请选择其他名称

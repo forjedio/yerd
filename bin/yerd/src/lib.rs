@@ -81,7 +81,7 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
         Command::Unelevate { target } => {
             elevate::run_elevate(target.map(crate::cli::ElevateTarget::from), true).await
         }
-        Command::Tld { action } => elevate::run_tld_change(action.target()).await,
+        Command::Tld { action } => elevate::run_tld_change(action).await,
         Command::Path { action } => path_cmd::run(*action),
         Command::Daemon { action } => daemon_cmd::run(*action),
         Command::Mcp => mcp_cmd::run().await,

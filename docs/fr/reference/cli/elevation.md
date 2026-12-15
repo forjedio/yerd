@@ -58,9 +58,10 @@ sudo yerd tld reset       # back to *.test
 | Code de sortie | Signification |
 | --- | --- |
 | `0` | Le TLD a changé et le démon a redémarré dessus. |
-| `1` | Le changement a échoué ou a été refusé, et a été annulé. |
+| `1` | Le changement a été refusé, ou il a échoué et a été annulé. |
 | `2` | Le nom n'est pas un TLD valide. |
-| `74` | Le changement est enregistré mais le redémarrage n'a pas pu être confirmé, ou le résultat est inconnu. Lancez `yerd doctor`. |
+| `69` | Le démon est injoignable, ou l'état de son DNS n'a pas pu être lu. Rien n'a été modifié. |
+| `74` | Le binaire `yerd-helper` est introuvable (rien n'a été modifié), ou le résultat doit être vérifié : le changement est enregistré mais le redémarrage n'a pas pu être confirmé, le résultat est inconnu, ou l'annulation n'a pas abouti entièrement. Lancez `yerd doctor`. |
 | `77` | Non lancé en root. |
 
 Le [guide Élévation et privilèges](../../guide/elevation) explique en détail le modèle de sécurité et la frontière que constitue `yerd-helper`.

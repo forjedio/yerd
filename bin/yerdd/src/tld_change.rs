@@ -50,15 +50,7 @@ pub async fn doctor_probe(state: &DaemonState) -> yerd_doctor::TldResolutionProb
         .into_iter()
         .map(|r| (r.tld, r.path.display().to_string()))
         .collect();
-    let resolver = std::sync::Arc::clone(&state.resolver);
-    let lookup = tokio::time::timeout(
-        LOOKUP_TIMEOUT,
-        tokio::task::spawn_blocking(move || resolver.lookup(&host)),
-    )
-    .await
-    .ok()
-    .and_then(Result::ok)
-    .flatten();
+    let lookup = probe_lookup(state, host).await;
     let mut expected = vec![
         std::net::IpAddr::from(std::net::Ipv4Addr::LOCALHOST),
         std::net::IpAddr::from(std::net::Ipv6Addr::LOCALHOST),
@@ -68,6 +60,37 @@ pub async fn doctor_probe(state: &DaemonState) -> yerd_doctor::TldResolutionProb
         resolvers,
         lookup,
         expected,
+    }
+}
+
+/// Look `host` up through the system resolver, at most one lookup at a time.
+/// While an earlier lookup is still running (it outlives its timeout, since a
+/// blocking `getaddrinfo` can't be cancelled) the result is
+/// [`yerd_doctor::ProbeLookup::Unknown`] and no new lookup starts.
+async fn probe_lookup(state: &DaemonState, host: String) -> yerd_doctor::ProbeLookup {
+    use std::sync::atomic::Ordering;
+    if state.tld_lookup_in_flight.swap(true, Ordering::AcqRel) {
+        return yerd_doctor::ProbeLookup::Unknown;
+    }
+    let in_flight = InFlight(std::sync::Arc::clone(&state.tld_lookup_in_flight));
+    let resolver = std::sync::Arc::clone(&state.resolver);
+    let task = tokio::task::spawn_blocking(move || {
+        let _in_flight = in_flight;
+        resolver.lookup(&host)
+    });
+    match tokio::time::timeout(LOOKUP_TIMEOUT, task).await {
+        Ok(Ok(Some(ips))) => yerd_doctor::ProbeLookup::Resolved(ips),
+        _ => yerd_doctor::ProbeLookup::Failed,
+    }
+}
+
+/// Clears the single-flight flag when the blocking lookup ends, including by
+/// a panic.
+struct InFlight(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -119,6 +142,13 @@ mod unix {
                 "daemon-tld-dns-port-pending",
                 saved = cfg.dns_port.to_string(),
                 running = state.dns_addr.port().to_string()
+            ));
+        }
+        if let Some(port) = state.dns_unbound {
+            return invalid(tr!(
+                state.lang(),
+                "daemon-tld-dns-unbound",
+                port = port.to_string()
             ));
         }
         let candidate = match cfg.with_tld(&new) {
@@ -411,6 +441,101 @@ mod tests {
             state.config.lock().await.dns_port = state.dns_addr.port() + 1;
             let (resp, state) = send(state, "yerd", phase).await;
             assert_eq!(code(&resp), Some(ErrorCode::InvalidSetting), "{phase:?}");
+            assert!(
+                !state.restart_requested.load(Ordering::Acquire),
+                "{phase:?}"
+            );
+        }
+    }
+
+    struct BlockingLookup {
+        release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl yerd_platform::ResolverInstaller for BlockingLookup {
+        fn install(
+            &self,
+            _: &str,
+            _: std::net::SocketAddr,
+        ) -> Result<(), yerd_platform::PlatformError> {
+            Ok(())
+        }
+
+        fn uninstall(&self, _: &str) -> Result<(), yerd_platform::PlatformError> {
+            Ok(())
+        }
+
+        fn is_installed(
+            &self,
+            _: &str,
+            _: std::net::SocketAddr,
+        ) -> Result<bool, yerd_platform::PlatformError> {
+            Ok(true)
+        }
+
+        fn lookup(&self, _: &str) -> Option<Vec<std::net::IpAddr>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let _ = self.release.lock().unwrap().recv();
+            Some(vec![std::net::IpAddr::from([127, 0, 0, 1])])
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stuck_probe_lookup_is_never_started_twice() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = state_in(tmp.path());
+        let (release, rx) = std::sync::mpsc::channel();
+        let fake = Arc::new(BlockingLookup {
+            release: std::sync::Mutex::new(rx),
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        });
+        state.resolver =
+            Arc::clone(&fake) as Arc<dyn yerd_platform::ResolverInstaller + Send + Sync>;
+
+        let first = super::doctor_probe(&state).await;
+        assert_eq!(first.lookup, yerd_doctor::ProbeLookup::Failed);
+        assert!(state.tld_lookup_in_flight.load(Ordering::Acquire));
+
+        let second = super::doctor_probe(&state).await;
+        assert_eq!(second.lookup, yerd_doctor::ProbeLookup::Unknown);
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 1);
+
+        release.send(()).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while state.tld_lookup_in_flight.load(Ordering::Acquire) {
+            assert!(std::time::Instant::now() < deadline, "flag never cleared");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+
+        release.send(()).unwrap();
+        let third = super::doctor_probe(&state).await;
+        assert_eq!(
+            third.lookup,
+            yerd_doctor::ProbeLookup::Resolved(vec![std::net::IpAddr::from([127, 0, 0, 1])])
+        );
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 2);
+        assert!(!state.tld_lookup_in_flight.load(Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn an_unbound_dns_responder_refuses_every_stage() {
+        for phase in [
+            TldChangeStage::Check,
+            TldChangeStage::Prepare,
+            TldChangeStage::Commit,
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let mut state = state_in(tmp.path());
+            state.resolver = installed(&["test", "yerd"]);
+            state.dns_unbound = Some(1053);
+            let (resp, state) = send(state, "yerd", phase).await;
+            assert_eq!(code(&resp), Some(ErrorCode::InvalidSetting), "{phase:?}");
+            let Response::Error { message, .. } = &resp else {
+                panic!("{phase:?}: {resp:?}");
+            };
+            assert!(message.contains("1053"), "{message}");
+            assert_eq!(state.dns_pending_tld.get(), None, "{phase:?}");
             assert!(
                 !state.restart_requested.load(Ordering::Acquire),
                 "{phase:?}"

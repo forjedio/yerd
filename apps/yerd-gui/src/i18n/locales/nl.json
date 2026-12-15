@@ -234,7 +234,8 @@
       "changed": "TLD gewijzigd",
       "changedBody": "Sites worden nu geserveerd op {tld}.",
       "unconfirmed": "TLD-wijziging niet bevestigd",
-      "unconfirmedBody": "De TLD-wijziging is niet voltooid of kon niet worden bevestigd; bekijk de diagnose."
+      "unconfirmedDetail": "{error}. De TLD-wijziging is niet voltooid of kon niet worden bevestigd; bekijk de diagnose.",
+      "cancelled": "TLD-wijziging geannuleerd"
     }
   },
   "sideNav": {

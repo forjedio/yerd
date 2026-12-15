@@ -23,7 +23,8 @@ use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
     capture_stdout_with_timeout, executable_in_directories, file_names_in, group_exists,
-    lookup_host, process_exists, signal_process_group, spawn_and_check, DEFAULT_STARTUP_WINDOW,
+    lookup_host, process_exists, read_optional, signal_process_group, spawn_and_check,
+    DEFAULT_STARTUP_WINDOW,
 };
 use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
@@ -682,6 +683,9 @@ impl ResolverInstaller for LinuxResolverInstaller {
             && networkmanager_dnsmasq::matches_dnsmasq(&dnsmasq, tld, addr))
     }
 
+    /// The target of whichever backend is active: the dnsmasq file while
+    /// Yerd's `NetworkManager` switch is on, else the systemd-resolved drop-in,
+    /// so a stale file of the inactive backend can't mislead the doctor.
     fn resolver_target(&self, tld: &str) -> Result<Option<SocketAddr>, PlatformError> {
         if tld.is_empty() {
             return Err(PlatformError::Resolver {
@@ -693,25 +697,28 @@ impl ResolverInstaller for LinuxResolverInstaller {
             .and_then(|text| resolved_drop_in::parse(&text))
             .filter(|parsed| parsed.domain == tld)
             .map(|parsed| parsed.dns);
-        if drop_in.is_some() {
-            return Ok(drop_in);
-        }
-        Ok(fs::read_to_string(dnsmasq_path(tld))
+        let dnsmasq = fs::read_to_string(dnsmasq_path(tld))
             .ok()
-            .and_then(|text| networkmanager_dnsmasq::parse_target(&text, tld)))
+            .and_then(|text| networkmanager_dnsmasq::parse_target(&text, tld));
+        let nm_active = fs::read_to_string(networkmanager_path())
+            .is_ok_and(|text| networkmanager_dnsmasq::matches_networkmanager(&text));
+        Ok(networkmanager_dnsmasq::active_target(
+            nm_active, drop_in, dnsmasq,
+        ))
     }
 
+    /// Fails when a resolver directory exists but can't be listed, or a Yerd
+    /// file in it can't be read, rather than reporting it as absent.
     fn yerd_resolvers(&self, addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
         let mut found = Vec::new();
-        let mut drop_ins = file_names_in(Path::new(DROP_IN_DIR));
+        let mut drop_ins = file_names_in(Path::new(DROP_IN_DIR))?;
         drop_ins.sort();
         for name in drop_ins {
             let Some(tld) = networkmanager_dnsmasq::yerd_file_tld(&name) else {
                 continue;
             };
             let path = drop_in_path(tld);
-            let points_here = fs::read_to_string(&path)
-                .ok()
+            let points_here = read_optional(&path)?
                 .and_then(|text| resolved_drop_in::parse(&text))
                 .is_some_and(|parsed| parsed.dns == addr && parsed.domain == tld);
             if points_here {
@@ -721,15 +728,14 @@ impl ResolverInstaller for LinuxResolverInstaller {
                 });
             }
         }
-        let mut dnsmasq = file_names_in(Path::new(DNSMASQ_DIR));
+        let mut dnsmasq = file_names_in(Path::new(DNSMASQ_DIR))?;
         dnsmasq.sort();
         for name in dnsmasq {
             let Some(tld) = networkmanager_dnsmasq::yerd_file_tld(&name) else {
                 continue;
             };
             let path = dnsmasq_path(tld);
-            let points_here = fs::read_to_string(&path)
-                .ok()
+            let points_here = read_optional(&path)?
                 .is_some_and(|text| networkmanager_dnsmasq::matches_dnsmasq(&text, tld, addr));
             if points_here {
                 found.push(InstalledResolver {

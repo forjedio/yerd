@@ -58,9 +58,10 @@ sudo yerd tld reset       # back to *.test
 | Exit-Code | Bedeutung |
 | --- | --- |
 | `0` | Die TLD wurde geändert und der Daemon damit neu gestartet. |
-| `1` | Die Änderung ist fehlgeschlagen oder wurde abgelehnt und wurde zurückgenommen. |
+| `1` | Die Änderung wurde abgelehnt, oder sie ist fehlgeschlagen und wurde zurückgenommen. |
 | `2` | Der Name ist keine gültige TLD. |
-| `74` | Die Änderung wurde gespeichert, aber der Neustart konnte nicht bestätigt werden, oder das Ergebnis ist unbekannt. Führe `yerd doctor` aus. |
+| `69` | Der Daemon war nicht erreichbar, oder sein DNS-Zustand konnte nicht gelesen werden. Es wurde nichts geändert. |
+| `74` | Das Binary `yerd-helper` wurde nicht gefunden (es wurde nichts geändert), oder das Ergebnis muss geprüft werden: Die Änderung wurde gespeichert, aber der Neustart konnte nicht bestätigt werden, das Ergebnis ist unbekannt, oder das Zurücksetzen wurde nicht vollständig abgeschlossen. Führe `yerd doctor` aus. |
 | `77` | Nicht als Root ausgeführt. |
 
 Die [Anleitung zu Rechteerhöhung und Berechtigungen](../../guide/elevation) erklärt das Sicherheitsmodell und die Grenze von `yerd-helper` im Detail.

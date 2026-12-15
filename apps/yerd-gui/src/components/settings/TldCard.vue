@@ -19,21 +19,24 @@ import Input from "@/components/ui/Input.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { usePlatform } from "@/composables/usePlatform";
+import { DEFAULT_TLD, useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { changeTld, checkTld, IpcError } from "@/ipc/client";
+import { isAuthorizationDismissed } from "@/lib/elevation";
 
-const DEFAULT_TLD = "test";
+type Action = "change" | "reset";
 
 const { report, refresh } = useDaemon();
 const { isMac, isLinux } = usePlatform();
 const toast = useToast();
 const { t } = useI18n();
 
-const current = computed(() => report.value?.tld ?? DEFAULT_TLD);
+const current = useTld();
 const draft = ref(current.value);
-const busy = ref<string | null>(null);
+const busy = ref<Action | null>(null);
 const error = ref<string | null>(null);
 const pending = ref<string | null>(null);
+const pendingAction = ref<Action | null>(null);
 const confirmOpen = ref(false);
 
 watch(current, (tld) => {
@@ -44,7 +47,9 @@ const supported = computed(() => isMac.value || isLinux.value);
 const gated = computed(
   () => current.value === DEFAULT_TLD && report.value?.resolver_installed !== true,
 );
-const normalized = computed(() => draft.value.trim().replace(/^\./, "").toLowerCase());
+const normalized = computed(() =>
+  draft.value.trim().replace(/^\./, "").replace(/\.$/, "").toLowerCase(),
+);
 const setDisabled = computed(() => !supported.value || gated.value || busy.value !== null);
 const changeDisabled = computed(
   () => setDisabled.value || normalized.value === "" || normalized.value === current.value,
@@ -53,12 +58,13 @@ const resetDisabled = computed(
   () => !supported.value || current.value === DEFAULT_TLD || busy.value !== null,
 );
 
-async function request(tld: string) {
-  busy.value = tld;
+async function request(tld: string, action: Action) {
+  busy.value = action;
   error.value = null;
   try {
     await checkTld(tld);
     pending.value = tld;
+    pendingAction.value = action;
     confirmOpen.value = true;
   } catch (e) {
     error.value = (e as IpcError).message;
@@ -71,14 +77,22 @@ async function confirm() {
   const tld = pending.value;
   if (tld === null) return;
   confirmOpen.value = false;
-  busy.value = tld;
+  busy.value = pendingAction.value;
   try {
     await changeTld(tld);
     toast.success(t("settings.tld.changed"), t("settings.tld.changedBody", { tld: `.${tld}` }));
-  } catch {
-    toast.error(t("settings.tld.unconfirmed"), t("settings.tld.unconfirmedBody"));
+  } catch (e) {
+    if (isAuthorizationDismissed(e)) {
+      toast.info(t("settings.tld.cancelled"));
+    } else {
+      toast.error(
+        t("settings.tld.unconfirmed"),
+        t("settings.tld.unconfirmedDetail", { error: (e as IpcError).message }),
+      );
+    }
   } finally {
     pending.value = null;
+    pendingAction.value = null;
     await refresh();
     busy.value = null;
   }
@@ -105,16 +119,16 @@ async function confirm() {
             aria-describedby="tld-desc"
             class="h-[34px] pl-5 font-mono"
             data-testid="tld-input"
-            @keydown.enter="!changeDisabled && request(normalized)"
+            @keydown.enter="!changeDisabled && request(normalized, 'change')"
           />
         </div>
         <Button
           size="sm"
           :disabled="changeDisabled"
           data-testid="tld-change"
-          @click="request(normalized)"
+          @click="request(normalized, 'change')"
         >
-          <Spinner v-if="busy !== null && busy !== DEFAULT_TLD" class="size-4" />
+          <Spinner v-if="busy === 'change'" class="size-4" />
           {{ $t("settings.tld.change") }}
         </Button>
         <Button
@@ -122,9 +136,9 @@ async function confirm() {
           variant="outline"
           :disabled="resetDisabled"
           data-testid="tld-reset"
-          @click="request(DEFAULT_TLD)"
+          @click="request(DEFAULT_TLD, 'reset')"
         >
-          <Spinner v-if="busy === DEFAULT_TLD" class="size-4" />
+          <Spinner v-if="busy === 'reset'" class="size-4" />
           <RotateCcw v-else />
           {{ $t("settings.tld.reset") }}
         </Button>

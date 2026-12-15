@@ -17,8 +17,10 @@ import { useShortcuts } from "@/lib/shortcuts/useShortcuts";
 import { sitesIntent } from "@/lib/shortcuts/sitesIntent";
 
 // The auxiliary "dumps" and "mails" windows render standalone viewers with no app
-// shell and must NOT run the daemon poller or the first-run auto-start (the main
-// window owns both). Branch on the window label, not the route (which is racy at
+// shell and must NOT run this component's daemon poller or the first-run
+// auto-start (the main window owns both). The dumps window starts its own slow
+// status poll in DumpsWindowView so it follows a TLD change; the mails window
+// polls nothing. Branch on the window label, not the route (which is racy at
 // first paint: Vue Router's initial navigation is async, so `route.meta` is still
 // empty on first render and a route-based check would briefly fall through to the
 // main AppShell).

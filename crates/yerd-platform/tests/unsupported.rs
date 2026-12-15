@@ -78,6 +78,16 @@ fn resolver_unsupported() {
             .unwrap_err(),
         PlatformError::Unsupported { .. }
     ));
+    assert!(matches!(
+        r.resolver_target("test").unwrap_err(),
+        PlatformError::Unsupported { .. }
+    ));
+    assert!(matches!(
+        r.yerd_resolvers("127.0.0.1:1053".parse().unwrap())
+            .unwrap_err(),
+        PlatformError::Unsupported { .. }
+    ));
+    assert!(r.lookup("yerd-resolver-probe.test").is_none());
 }
 
 #[test]

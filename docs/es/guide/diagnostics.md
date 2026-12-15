@@ -16,7 +16,7 @@ La página **Diagnóstico** (fijada en la parte inferior de la barra lateral) re
 Debajo de los hallazgos, **Permisos del sistema** muestra el estado a nivel del sistema operativo, cada uno con una acción de un clic tras un aviso del sistema operativo (la interfaz gráfica nunca se ejecuta como root):
 
 - **CA local de confianza**: si los sitios HTTPS son de confianza en el almacén del sistema.
-- **Resolvedor `.test` instalado**: si el sistema operativo enruta `*.test` al DNS de Yerd.
+- **Resolvedor `.<tld>` instalado**: si el sistema operativo enruta `*.<tld>` al DNS de Yerd, donde `<tld>` es el TLD en el que sirves tus sitios (`.test` por defecto).
 - **Puertos privilegiados 80/443**: si el demonio puede vincular los puertos estándar.
 
 Selecciona un permiso que no esté concedido y **Corregir** ejecuta la acción privilegiada; una vez que Yerd lo ha concedido, **Revertir** lo deshace tras una confirmación en la app y el aviso del sistema operativo. **Corregir todo**, junto a la etiqueta Permisos del sistema, aparece cuando hay dos o más por corregir. Revertir el resolvedor restaura el anterior en macOS; revertir los puertos solo está disponible en macOS.
@@ -133,6 +133,9 @@ Cuando no hay ningún problema:
 | `CaNotTrusted` | `Warn` | La CA local no está en el almacén de confianza del sistema, así que HTTPS muestra avisos. | `sudo yerd elevate trust` |
 | `PhpCaNotTrusted` | `Warn` | El paquete de CA del PHP incluido (`cacert.pem`) falta o está obsoleto, así que el HTTPS de PHP hacia `.test` falla con el cURL error 60. **Se corrige automáticamente.** | `yerd doctor fix` (reconstruye el paquete; reinicia Yerd si persiste) |
 | `ResolverNotInstalled` | `Warn` | El resolvedor del sistema operativo no enruta `*.<tld>` al DNS de Yerd. | `sudo yerd elevate resolver` |
+| `ResolverPointsElsewhere` | `Warn` | Hay un resolvedor para `*.<tld>` instalado, pero envía las consultas a otro sitio que no es la dirección DNS de Yerd (por ejemplo, un resto de Valet o Herd en el puerto 53). Se notifica en lugar de `ResolverNotInstalled`. | `sudo yerd elevate resolver` |
+| `StaleResolver` | `Warn` | Sigue instalado un resolvedor de Yerd para un TLD que ya no usas, normalmente porque un cambio de TLD no pudo eliminarlo. Un hallazgo por archivo, con su ruta. | El hallazgo muestra el comando exacto: `sudo rm <ruta>`, más una recarga de systemd-resolved o NetworkManager cuando el archivo lo necesita. Con NetworkManager también elimina el interruptor dnsmasq de Yerd cuando ningún TLD de Yerd lo necesita ya |
+| `TldNotResolving` | `Warn` | El resolvedor de tu TLD apunta a Yerd, pero un nombre de prueba bajo él sigue sin resolverse hacia este equipo. Reinstalar el resolvedor no ayuda: en macOS la causa suele ser una respuesta en caché o una VPN o un perfil DNS; en Linux, un resolvedor del sistema que omite systemd-resolved (`/etc/resolv.conf` debe indicar `127.0.0.53`) o el dnsmasq de NetworkManager, o una VPN o una configuración DNS personalizada. | macOS: `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`. Linux: revisa `cat /etc/resolv.conf` |
 | `NoPhpInstalled` | `Fail` | No hay ninguna versión de PHP instalada. | `yerd install php <default>` |
 | `DefaultPhpNotInstalled` | `Fail` | La versión de PHP predeterminada no está instalada (otras sí). | `yerd install php <default>` |
 | `FpmPoolFailed` | `Fail` | Un maestro FPM supervisado ha muerto. **Se corrige automáticamente.** | `yerd doctor fix`, o `yerd use <version>` |

@@ -159,10 +159,23 @@ pub struct TldResolutionProbe {
     /// Yerd's DNS responder.
     pub resolvers: Vec<(String, String)>,
     /// What the probe name under the configured TLD resolved to through the
-    /// system resolver. `None` when it did not resolve.
-    pub lookup: Option<Vec<IpAddr>>,
+    /// system resolver.
+    pub lookup: ProbeLookup,
     /// Addresses that count as "this machine" for the probe name.
     pub expected: Vec<IpAddr>,
+}
+
+/// The outcome of the system lookup of the probe name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ProbeLookup {
+    /// The name resolved to these addresses.
+    Resolved(Vec<IpAddr>),
+    /// The name did not resolve, or the lookup timed out.
+    Failed,
+    /// No lookup ran, for example because an earlier one is still stuck, so
+    /// nothing is known and no finding is raised.
+    #[default]
+    Unknown,
 }
 
 /// TLD-resolution findings the daemon appends to [`diagnose`]'s output: one
@@ -172,6 +185,10 @@ pub struct TldResolutionProbe {
 #[must_use]
 pub fn tld_findings(report: &StatusReport, probe: &TldResolutionProbe) -> Vec<Diagnosis> {
     let lang = report.lang();
+    let keep_nm_switch = probe
+        .resolvers
+        .iter()
+        .any(|(tld, path)| tld.as_str() == report.tld.as_str() && path.starts_with(NM_DNSMASQ_DIR));
     let mut out: Vec<Diagnosis> = probe
         .resolvers
         .iter()
@@ -187,29 +204,25 @@ pub fn tld_findings(report: &StatusReport, probe: &TldResolutionProbe) -> Vec<Di
                     path = path.as_str(),
                     current = report.tld.as_str()
                 ),
-                stale_resolver_remedy(path),
+                stale_resolver_remedy(path, keep_nm_switch),
             )
         })
         .collect();
     let resolver_ok = report.resolver_installed == Some(true)
         && report.resolver_points_to.is_none()
         && report.dns_unbound.is_none();
-    let reaches_yerd = probe
-        .lookup
-        .as_ref()
-        .is_some_and(|ips| ips.iter().any(|ip| probe.expected.contains(ip)));
-    if resolver_ok && !reaches_yerd {
+    let reaches_yerd = match &probe.lookup {
+        ProbeLookup::Resolved(ips) => Some(ips.iter().any(|ip| probe.expected.contains(ip))),
+        ProbeLookup::Failed => Some(false),
+        ProbeLookup::Unknown => None,
+    };
+    if resolver_ok && reaches_yerd == Some(false) {
         let host = format!("{}.{}", PROBE_LABEL, report.tld.as_str());
         out.push(warn(
             DiagnosisCode::TldNotResolving,
             tr!(lang, "doctor-tld-not-resolving-title"),
-            tr!(
-                lang,
-                "doctor-tld-not-resolving-detail",
-                host = host,
-                tld = report.tld.as_str()
-            ),
-            "sudo yerd elevate resolver",
+            tld_not_resolving_detail(lang, &host, report.tld.as_str()),
+            tld_not_resolving_remedy(),
         ));
     }
     out
@@ -225,15 +238,59 @@ const RESOLVED_DROP_IN_DIR: &str = "/etc/systemd/resolved.conf.d/";
 /// `NetworkManager` dnsmasq directory; files here need an NM DNS reload.
 const NM_DNSMASQ_DIR: &str = "/etc/NetworkManager/dnsmasq.d/";
 
+/// The shared `NetworkManager` switch that turns on its dnsmasq plugin for
+/// every Yerd TLD file in [`NM_DNSMASQ_DIR`].
+const NM_SWITCH_PATH: &str = "/etc/NetworkManager/conf.d/yerd-dnsmasq.conf";
+
 /// Manual removal command for a stale resolver, chosen from where the file
 /// lives so the matching service reloads (an `/etc/resolver` file needs none).
-fn stale_resolver_remedy(path: &str) -> String {
+///
+/// The helper keeps the shared `NetworkManager` switch while any Yerd TLD file
+/// remains in `dnsmasq.d`, so a stale file would otherwise hold it forever.
+/// Unless the configured TLD still routes through that directory
+/// (`keep_nm_switch`), the remedy removes the switch too; `rm -f` keeps it
+/// idempotent across several stale files.
+fn stale_resolver_remedy(path: &str, keep_nm_switch: bool) -> String {
     if path.starts_with(RESOLVED_DROP_IN_DIR) {
         format!("sudo rm {path} && sudo systemctl reload-or-restart systemd-resolved")
-    } else if path.starts_with(NM_DNSMASQ_DIR) {
+    } else if path.starts_with(NM_DNSMASQ_DIR) && keep_nm_switch {
         format!("sudo rm {path} && sudo nmcli general reload conf,dns-full")
+    } else if path.starts_with(NM_DNSMASQ_DIR) {
+        format!("sudo rm -f {path} {NM_SWITCH_PATH} && sudo nmcli general reload conf,dns-full")
     } else {
         format!("sudo rm {path}")
+    }
+}
+
+/// Detail for the TLD-not-resolving warning. The resolver file already points
+/// at Yerd, so reinstalling it changes nothing: on macOS the usual causes are a
+/// cached negative answer or a VPN/DNS profile, elsewhere a system resolver
+/// that bypasses systemd-resolved or `NetworkManager`'s dnsmasq.
+fn tld_not_resolving_detail(lang: Language, host: &str, tld: &str) -> String {
+    if cfg!(target_os = "macos") {
+        tr!(
+            lang,
+            "doctor-tld-not-resolving-detail-macos",
+            host = host,
+            tld = tld
+        )
+    } else {
+        tr!(
+            lang,
+            "doctor-tld-not-resolving-detail-other",
+            host = host,
+            tld = tld
+        )
+    }
+}
+
+/// Remedy for the TLD-not-resolving warning: flush the macOS DNS cache, or
+/// show which nameserver the system resolver uses elsewhere.
+fn tld_not_resolving_remedy() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
+    } else {
+        "cat /etc/resolv.conf"
     }
 }
 
@@ -1527,38 +1584,51 @@ mod tests {
     fn resolving_probe() -> TldResolutionProbe {
         TldResolutionProbe {
             resolvers: vec![],
-            lookup: Some(vec![IpAddr::from([127, 0, 0, 1])]),
+            lookup: ProbeLookup::Resolved(vec![IpAddr::from([127, 0, 0, 1])]),
             expected: loopback(),
         }
     }
 
     #[test]
     fn stale_resolver_remedy_follows_the_path_kind() {
-        let cases = [
-            ("/etc/resolver/test", "sudo rm /etc/resolver/test"),
+        let nm_stale = "/etc/NetworkManager/dnsmasq.d/yerd-test.conf";
+        let nm_active = "/etc/NetworkManager/dnsmasq.d/yerd-yerd.conf";
+        let cases: [(&str, Option<&str>, &str); 5] = [
+            ("/etc/resolver/test", Some("/etc/resolver/yerd"), "sudo rm /etc/resolver/test"),
             (
                 "/etc/systemd/resolved.conf.d/yerd-test.conf",
+                Some("/etc/systemd/resolved.conf.d/yerd-yerd.conf"),
                 "sudo rm /etc/systemd/resolved.conf.d/yerd-test.conf && sudo systemctl reload-or-restart systemd-resolved",
             ),
             (
-                "/etc/NetworkManager/dnsmasq.d/yerd-test.conf",
+                nm_stale,
+                Some(nm_active),
                 "sudo rm /etc/NetworkManager/dnsmasq.d/yerd-test.conf && sudo nmcli general reload conf,dns-full",
             ),
+            (
+                nm_stale,
+                None,
+                "sudo rm -f /etc/NetworkManager/dnsmasq.d/yerd-test.conf /etc/NetworkManager/conf.d/yerd-dnsmasq.conf && sudo nmcli general reload conf,dns-full",
+            ),
+            (
+                nm_stale,
+                Some("/etc/systemd/resolved.conf.d/yerd-yerd.conf"),
+                "sudo rm -f /etc/NetworkManager/dnsmasq.d/yerd-test.conf /etc/NetworkManager/conf.d/yerd-dnsmasq.conf && sudo nmcli general reload conf,dns-full",
+            ),
         ];
-        for (path, remedy) in cases {
+        for (path, active, remedy) in cases {
             let mut r = healthy();
             r.tld = "yerd".into();
+            let mut resolvers = vec![("test".to_owned(), path.to_owned())];
+            resolvers.extend(active.map(|a| ("yerd".to_owned(), a.to_owned())));
             let probe = TldResolutionProbe {
-                resolvers: vec![
-                    ("test".to_owned(), path.to_owned()),
-                    ("yerd".to_owned(), "/etc/resolver/yerd".to_owned()),
-                ],
+                resolvers,
                 ..resolving_probe()
             };
             let ds = tld_findings(&r, &probe);
             assert_eq!(codes(&ds), vec![DiagnosisCode::StaleResolver], "{path}");
             let finding = ds.first().unwrap();
-            assert_eq!(finding.remedy.as_deref(), Some(remedy));
+            assert_eq!(finding.remedy.as_deref(), Some(remedy), "{path} {active:?}");
             assert!(finding.detail.contains(path), "{}", finding.detail);
             assert!(finding.title.contains(".test"), "{}", finding.title);
         }
@@ -1567,21 +1637,25 @@ mod tests {
     #[test]
     fn tld_findings_table() {
         let unresolved = TldResolutionProbe {
-            lookup: None,
+            lookup: ProbeLookup::Failed,
             ..resolving_probe()
         };
         let outside = TldResolutionProbe {
-            lookup: Some(vec![IpAddr::from([10, 0, 0, 5])]),
+            lookup: ProbeLookup::Resolved(vec![IpAddr::from([10, 0, 0, 5])]),
             ..resolving_probe()
         };
         let lan_ip = IpAddr::from([192, 168, 1, 20]);
         let lan = TldResolutionProbe {
-            lookup: Some(vec![lan_ip]),
+            lookup: ProbeLookup::Resolved(vec![lan_ip]),
             expected: [loopback(), vec![lan_ip]].concat(),
             ..resolving_probe()
         };
         let own_resolver = TldResolutionProbe {
             resolvers: vec![("test".to_owned(), "/etc/resolver/test".to_owned())],
+            ..resolving_probe()
+        };
+        let unknown = TldResolutionProbe {
+            lookup: ProbeLookup::Unknown,
             ..resolving_probe()
         };
         let installed = healthy();
@@ -1591,7 +1665,7 @@ mod tests {
         missing.resolver_installed = Some(false);
         let mut unbound = healthy();
         unbound.dns_unbound = Some(1053);
-        let cases: [(&StatusReport, &TldResolutionProbe, &[DiagnosisCode]); 8] = [
+        let cases: [(&StatusReport, &TldResolutionProbe, &[DiagnosisCode]); 9] = [
             (&installed, &resolving_probe(), &[]),
             (&installed, &own_resolver, &[]),
             (&installed, &unresolved, &[DiagnosisCode::TldNotResolving]),
@@ -1600,6 +1674,7 @@ mod tests {
             (&unbound, &unresolved, &[]),
             (&installed, &outside, &[DiagnosisCode::TldNotResolving]),
             (&installed, &lan, &[]),
+            (&installed, &unknown, &[]),
         ];
         for (i, (report, probe, expected)) in cases.into_iter().enumerate() {
             assert_eq!(codes(&tld_findings(report, probe)), expected, "case {i}");
@@ -1611,7 +1686,7 @@ mod tests {
         let mut r = healthy();
         r.tld = "yerd".into();
         let probe = TldResolutionProbe {
-            lookup: None,
+            lookup: ProbeLookup::Failed,
             ..resolving_probe()
         };
         let ds = tld_findings(&r, &probe);
@@ -1621,10 +1696,14 @@ mod tests {
             "{}",
             finding.detail
         );
-        assert_eq!(
-            finding.remedy.as_deref(),
-            Some("sudo yerd elevate resolver")
-        );
+        let remedy = finding.remedy.as_deref().unwrap();
+        if cfg!(target_os = "macos") {
+            assert!(remedy.contains("dscacheutil -flushcache"), "{remedy}");
+            assert!(finding.detail.contains("VPN"), "{}", finding.detail);
+        } else {
+            assert_eq!(remedy, "cat /etc/resolv.conf");
+            assert!(finding.detail.contains("127.0.0.53"), "{}", finding.detail);
+        }
     }
 
     #[test]

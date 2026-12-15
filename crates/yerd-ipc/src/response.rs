@@ -1001,9 +1001,10 @@ pub enum ErrorCode {
     /// requests, so older clients never receive it.
     ProcessRefused,
     /// A TLD change needs elevation that has not happened: the resolver for the
-    /// current `.test` TLD is not installed yet, or at commit the new TLD's
-    /// resolver is missing or the old one is still present. Returned only for
-    /// [`crate::Request::SetTld`], so older clients never receive it.
+    /// current `.test` TLD is not installed yet, or at commit no matching
+    /// `Prepare` is armed (it never ran, or an `Abort` cleared it), the new
+    /// TLD's resolver is missing or the old one is still present. Returned
+    /// only for [`crate::Request::SetTld`], so older clients never receive it.
     TldElevationRequired,
     /// Catch-all for daemon-side failures that don't fit a typed code.
     /// Expand this enum rather than overloading `Internal`.

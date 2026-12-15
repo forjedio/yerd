@@ -149,6 +149,7 @@ cli-system-elevate-not-owned = { $path } no pertenece al uid { $uid }; se rechaz
 cli-system-elevate-world-writable = { $path } tiene permisos de escritura para el grupo o para todos; se rechaza confiar en él
 
 cli-system-tld-needs-root = cambiar el TLD modifica la configuración DNS del sistema y debe ejecutarse como root, prueba: sudo yerd tld set <nombre>
+cli-system-tld-reset-needs-root = cambiar el TLD modifica la configuración DNS del sistema y debe ejecutarse como root, prueba: sudo yerd tld reset
 cli-system-tld-invalid = «{ $tld }» no es un TLD válido: usa una sola etiqueta de letras, dígitos y guiones
 cli-system-tld-public = .{ $tld } es un dominio de nivel superior público; elige un nombre privado como yerd o lan
 cli-system-tld-reserved = .{ $tld } está reservado para la red local; elige otro nombre

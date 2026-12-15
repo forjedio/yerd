@@ -275,6 +275,10 @@ pub mod ops {
     pub const UNINSTALL_RESOLVER: &str = "uninstall-resolver";
     /// Resolver-presence probe.
     pub const IS_INSTALLED_RESOLVER: &str = "is-installed-resolver";
+    /// Resolver-target probe (where a TLD's resolver file points).
+    pub const RESOLVER_TARGET: &str = "resolver-target";
+    /// Listing of the resolver files that route a TLD to Yerd.
+    pub const YERD_RESOLVERS: &str = "yerd-resolvers";
     /// TCP listener bind.
     pub const BIND: &str = "bind";
     /// Atomic 80+443 / 8080+8443 bind.

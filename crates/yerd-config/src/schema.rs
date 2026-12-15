@@ -771,8 +771,11 @@ impl Config {
     /// A copy of this config retargeted to the TLD `new`.
     ///
     /// Legacy `<host>.<old>` keys in `[tunnel.sites]` and `[tunnel.passwords]`
-    /// are rewritten to `<host>.<new>`; when a rewritten key collides with an
-    /// existing one, the existing entry wins. The result is validated, so a
+    /// are rewritten to `<host>.<new>`. Keys are matched after the router's host
+    /// normalisation (case, trailing dot, port), since older builds stored them
+    /// as typed. A rewritten key replaces a stale `<host>.<new>` entry, which
+    /// never resolved under `old`; among legacy spellings of one host, the
+    /// already-normal key wins. The result is validated, so a
     /// proxy target that would loop under `new` is refused, and every stored
     /// domain delta and the Adminer domain must still form a valid FQDN.
     pub fn with_tld(&self, new: &Tld) -> Result<Self, crate::ConfigError> {
@@ -804,19 +807,31 @@ fn retarget_keys(
     new: &Tld,
 ) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    let mut rewritten = Vec::new();
+    let mut moved: BTreeMap<String, (bool, &String)> = BTreeMap::new();
     for (key, value) in map {
-        match key.strip_suffix(old_suffix) {
-            Some(host) if !host.is_empty() => {
-                rewritten.push((format!("{host}.{}", new.as_str()), value));
+        let normal = yerd_core::normalise_host(key);
+        let host = normal
+            .as_deref()
+            .and_then(|n| n.strip_suffix(old_suffix))
+            .filter(|h| !h.is_empty());
+        let Some(host) = host else {
+            out.insert(key.clone(), value.clone());
+            continue;
+        };
+        let exact = normal.as_deref() == Some(key.as_str());
+        let slot = moved.entry(format!("{host}.{}", new.as_str()));
+        match slot {
+            std::collections::btree_map::Entry::Vacant(v) => {
+                v.insert((exact, value));
             }
-            _ => {
-                out.insert(key.clone(), value.clone());
+            std::collections::btree_map::Entry::Occupied(mut o) if exact && !o.get().0 => {
+                o.insert((exact, value));
             }
+            std::collections::btree_map::Entry::Occupied(_) => {}
         }
     }
-    for (key, value) in rewritten {
-        out.entry(key).or_insert_with(|| value.clone());
+    for (key, (_, value)) in moved {
+        out.insert(key, value.clone());
     }
     out
 }
@@ -1291,17 +1306,39 @@ mod tests {
     }
 
     #[test]
-    fn with_tld_existing_key_wins_a_collision() {
-        let mut c = Config::default();
-        c.tunnel.passwords = BTreeMap::from([
-            ("blog.test".to_owned(), "legacy-pass".to_owned()),
-            ("blog.yerd".to_owned(), "kept-pass".to_owned()),
-        ]);
-        let next = c.with_tld(&tld("yerd")).unwrap();
-        assert_eq!(
-            next.tunnel.passwords,
-            BTreeMap::from([("blog.yerd".to_owned(), "kept-pass".to_owned())])
-        );
+    fn with_tld_retargets_keys_by_normalised_host() {
+        type Pairs = &'static [(&'static str, &'static str)];
+        let cases: &[(Pairs, Pairs)] = &[
+            (
+                &[("blog.test", "legacy-pass"), ("blog.yerd", "stale-pass")],
+                &[("blog.yerd", "legacy-pass")],
+            ),
+            (&[("Blog.test", "upper")], &[("blog.yerd", "upper")]),
+            (&[("blog.test.", "dotted")], &[("blog.yerd", "dotted")]),
+            (&[("blog.TEST:8443", "ported")], &[("blog.yerd", "ported")]),
+            (
+                &[("Blog.test", "upper"), ("blog.test", "normal")],
+                &[("blog.yerd", "normal")],
+            ),
+            (
+                &[("blog", "bare"), ("api.lan", "other")],
+                &[("api.lan", "other"), ("blog", "bare")],
+            ),
+            (&[(".test", "empty-host")], &[(".test", "empty-host")]),
+        ];
+        for (input, want) in cases {
+            let mut c = Config::default();
+            c.tunnel.passwords = input
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            let next = c.with_tld(&tld("yerd")).unwrap();
+            let want: BTreeMap<String, String> = want
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            assert_eq!(next.tunnel.passwords, want, "{input:?}");
+        }
     }
 
     #[test]

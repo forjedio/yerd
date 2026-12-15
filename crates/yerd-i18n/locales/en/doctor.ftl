@@ -28,7 +28,8 @@ doctor-resolver-elsewhere-detail = *.{ $tld } is routed to { $actual }, not Yerd
 doctor-stale-resolver-title = Stale resolver for .{ $tld }
 doctor-stale-resolver-detail = A Yerd resolver for *.{ $tld } is still installed at { $path }, but Yerd now serves .{ $current }.
 doctor-tld-not-resolving-title = TLD not resolving to Yerd
-doctor-tld-not-resolving-detail = { $host } does not resolve to this machine, although the *.{ $tld } resolver points at Yerd.
+doctor-tld-not-resolving-detail-macos = { $host } does not resolve to this machine, although the *.{ $tld } resolver points at Yerd. macOS may still be serving a cached answer, or a VPN or DNS profile may be overriding the resolver.
+doctor-tld-not-resolving-detail-other = { $host } does not resolve to this machine, although the *.{ $tld } resolver points at Yerd. The system resolver may be bypassing it: /etc/resolv.conf should name systemd-resolved's stub (127.0.0.53) or NetworkManager's dnsmasq, and a VPN or custom DNS setting can override it.
 
 doctor-no-php-title = No PHP versions installed
 doctor-no-php-detail = No site can be served until a PHP version is installed.

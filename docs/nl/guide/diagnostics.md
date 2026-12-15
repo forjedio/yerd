@@ -16,7 +16,7 @@ De pagina **Diagnose** (vast onderaan de zijbalk) toont dezelfde diagnose als de
 Onder de bevindingen toont **Systeemmachtigingen** de toestand op OS-niveau, elk met een actie van één klik achter een OS-prompt (de GUI draait nooit als root):
 
 - **Lokale CA vertrouwd**: of HTTPS-sites worden vertrouwd in de systeemopslag.
-- **.test-resolver geïnstalleerd**: of het OS `*.test` naar de DNS van Yerd routeert.
+- **`.<tld>`-resolver geïnstalleerd**: of het OS `*.<tld>` naar de DNS van Yerd routeert, waarbij `<tld>` het TLD is waarop je je sites serveert (standaard `.test`).
 - **Geprivilegieerde poorten 80/443**: of de daemon de standaardpoorten kan binden.
 
 Selecteer een machtiging die niet is verleend en **Oplossen** voert de actie met verhoogde rechten uit; heeft Yerd de machtiging verleend, dan maakt **Terugdraaien** het ongedaan na een bevestiging in de app en de OS-prompt. **Alles oplossen** bij het label Systeemmachtigingen verschijnt als er twee of meer moeten worden opgelost. Terugdraaien van de resolver zet op macOS je vorige resolver terug; poorten terugdraaien kan alleen op macOS.
@@ -133,6 +133,9 @@ Als er niets mis is:
 | `CaNotTrusted` | `Warn` | De lokale CA staat niet in de vertrouwensopslag van het systeem, dus HTTPS toont waarschuwingen. | `sudo yerd elevate trust` |
 | `PhpCaNotTrusted` | `Warn` | De CA-bundle van de meegeleverde PHP (`cacert.pem`) ontbreekt of is verouderd, dus HTTPS-requests van PHP naar `.test` mislukken met cURL-fout 60. **Automatisch op te lossen.** | `yerd doctor fix` (bouwt de bundle opnieuw op; herstart Yerd als het probleem blijft) |
 | `ResolverNotInstalled` | `Warn` | De OS-resolver routeert `*.<tld>` niet naar de DNS van Yerd. | `sudo yerd elevate resolver` |
+| `ResolverPointsElsewhere` | `Warn` | Er is een resolver voor `*.<tld>` geïnstalleerd, maar die stuurt verzoeken naar een ander adres dan de DNS van Yerd (bijvoorbeeld een overblijfsel van Valet of Herd op poort 53). Wordt gemeld in plaats van `ResolverNotInstalled`. | `sudo yerd elevate resolver` |
+| `StaleResolver` | `Warn` | Er is nog een Yerd-resolver geïnstalleerd voor een TLD die je niet meer gebruikt, meestal achtergebleven na een TLD-wijziging die hem niet kon verwijderen. Eén bevinding per bestand, met het pad. | De bevinding toont het precieze commando: `sudo rm <pad>`, plus een herlaad van systemd-resolved of NetworkManager waar het bestand dat nodig heeft. Bij NetworkManager verwijdert het ook de dnsmasq-schakelaar van Yerd als geen enkele Yerd-TLD die nog nodig heeft |
+| `TldNotResolving` | `Warn` | De resolver voor je TLD wijst naar Yerd, maar een testnaam daaronder wordt nog steeds niet naar deze machine opgelost. De resolver opnieuw installeren helpt niet: op macOS is de oorzaak meestal een antwoord uit de cache of een VPN of DNS-profiel; op Linux een systeemresolver die systemd-resolved (`/etc/resolv.conf` moet `127.0.0.53` noemen) of de dnsmasq van NetworkManager overslaat, of een VPN of eigen DNS-instelling. | macOS: `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`. Linux: controleer `cat /etc/resolv.conf` |
 | `NoPhpInstalled` | `Fail` | Er zijn geen PHP-versies geïnstalleerd. | `yerd install php <default>` |
 | `DefaultPhpNotInstalled` | `Fail` | De standaard-PHP-versie is niet geïnstalleerd (andere wel). | `yerd install php <default>` |
 | `FpmPoolFailed` | `Fail` | Een bewaakte FPM-master is gestopt. **Automatisch op te lossen.** | `yerd doctor fix`, of `yerd use <version>` |

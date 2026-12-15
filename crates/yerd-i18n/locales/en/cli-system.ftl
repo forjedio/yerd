@@ -143,6 +143,7 @@ cli-system-elevate-not-owned = { $path } is not owned by uid { $uid }; refusing 
 cli-system-elevate-world-writable = { $path } is group/world-writable; refusing to trust it
 
 cli-system-tld-needs-root = changing the TLD edits system DNS settings and must run as root, try: sudo yerd tld set <name>
+cli-system-tld-reset-needs-root = changing the TLD edits system DNS settings and must run as root, try: sudo yerd tld reset
 cli-system-tld-invalid = “{ $tld }” isn't a valid TLD: use a single label of letters, digits and hyphens
 cli-system-tld-public = .{ $tld } is a public top-level domain; pick a private name such as yerd or lan
 cli-system-tld-reserved = .{ $tld } is reserved for local network use; pick another name

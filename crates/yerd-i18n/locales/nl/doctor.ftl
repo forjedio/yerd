@@ -28,7 +28,8 @@ doctor-resolver-elsewhere-detail = *.{ $tld } wordt naar { $actual } gerouteerd,
 doctor-stale-resolver-title = Verouderde resolver voor .{ $tld }
 doctor-stale-resolver-detail = Er staat nog een Yerd-resolver voor *.{ $tld } in { $path }, maar Yerd serveert nu .{ $current }.
 doctor-tld-not-resolving-title = TLD wordt niet naar Yerd opgelost
-doctor-tld-not-resolving-detail = { $host } wordt niet naar deze machine opgelost, hoewel de resolver voor *.{ $tld } naar Yerd wijst.
+doctor-tld-not-resolving-detail-macos = { $host } wordt niet naar deze machine opgelost, hoewel de resolver voor *.{ $tld } naar Yerd wijst. macOS geeft misschien nog een antwoord uit de cache, of een VPN of DNS-profiel overschrijft de resolver.
+doctor-tld-not-resolving-detail-other = { $host } wordt niet naar deze machine opgelost, hoewel de resolver voor *.{ $tld } naar Yerd wijst. De systeemresolver slaat hem misschien over: /etc/resolv.conf moet de stub van systemd-resolved (127.0.0.53) of de dnsmasq van NetworkManager noemen, en een VPN of eigen DNS-instelling kan hem overschrijven.
 
 doctor-no-php-title = Geen PHP-versies geïnstalleerd
 doctor-no-php-detail = Er kan geen site worden geserveerd totdat er een PHP-versie is geïnstalleerd.

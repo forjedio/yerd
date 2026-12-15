@@ -104,6 +104,23 @@ pub fn shared_config_needed<S: AsRef<str>>(dnsmasq_file_names: &[S], removing_tl
         .any(|tld| tld != removing_tld)
 }
 
+/// The resolver target of the active backend for one TLD. While Yerd's
+/// `NetworkManager` dnsmasq switch is on (`nm_active`) its dnsmasq file wins;
+/// otherwise the systemd-resolved drop-in does, falling back to the dnsmasq file
+/// when there is no drop-in. Keeps a stale file of the inactive backend from
+/// being reported as where the TLD resolves.
+#[must_use]
+pub fn active_target(
+    nm_active: bool,
+    drop_in: Option<SocketAddr>,
+    dnsmasq: Option<SocketAddr>,
+) -> Option<SocketAddr> {
+    if nm_active && dnsmasq.is_some() {
+        return dnsmasq;
+    }
+    drop_in.or(dnsmasq)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -222,6 +239,27 @@ mod tests {
                 shared_config_needed(names, removing),
                 *want,
                 "{names:?} {removing}"
+            );
+        }
+    }
+
+    #[test]
+    fn active_target_prefers_the_active_backend() {
+        let yerd = Some(addr());
+        let other: Option<SocketAddr> = Some("127.0.0.1:53".parse().unwrap());
+        let cases = [
+            (true, other, yerd, yerd),
+            (true, other, None, other),
+            (false, other, yerd, other),
+            (false, None, yerd, yerd),
+            (true, None, None, None),
+            (false, None, None, None),
+        ];
+        for (nm_active, drop_in, dnsmasq, want) in cases {
+            assert_eq!(
+                active_target(nm_active, drop_in, dnsmasq),
+                want,
+                "{nm_active} {drop_in:?} {dnsmasq:?}"
             );
         }
     }

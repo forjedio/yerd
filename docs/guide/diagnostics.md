@@ -16,7 +16,7 @@ The **Doctor** page (pinned at the bottom of the sidebar) mirrors the CLI's diag
 Below the findings, **System permissions** lists the OS-level state, each with a one-click action behind an OS prompt (the GUI never runs as root):
 
 - **Local CA trusted** - whether HTTPS sites are trusted in the system store.
-- **`.test` resolver installed** - whether the OS routes `*.test` to Yerd's DNS.
+- **`.<tld>` resolver installed** - whether the OS routes `*.<tld>` to Yerd's DNS, where `<tld>` is the TLD you serve sites on (`.test` by default).
 - **Privileged ports 80/443** - whether the daemon can bind the standard ports.
 
 Select a permission that isn't granted and **Fix** runs the privileged action; once Yerd has granted it, **Revert** undoes it after an in-app confirm and the OS prompt. **Fix all** on the System permissions label appears when two or more need fixing. Reverting the resolver restores your previous one on macOS; port revert is macOS-only.
@@ -133,6 +133,9 @@ When nothing is wrong:
 | `CaNotTrusted` | `Warn` | The local CA isn't in the system trust store, so HTTPS shows warnings. | `sudo yerd elevate trust` |
 | `PhpCaNotTrusted` | `Warn` | The bundled PHP's CA bundle (`cacert.pem`) is missing or stale, so PHP HTTPS to `.test` fails with cURL error 60. **Auto-fixable.** | `yerd doctor fix` (rebuilds the bundle; restart Yerd if it persists) |
 | `ResolverNotInstalled` | `Warn` | The OS resolver doesn't route `*.<tld>` to Yerd's DNS. | `sudo yerd elevate resolver` |
+| `ResolverPointsElsewhere` | `Warn` | A resolver for `*.<tld>` is installed but sends queries somewhere other than Yerd's DNS address (for example a Valet or Herd leftover on port 53). Reported instead of `ResolverNotInstalled`. | `sudo yerd elevate resolver` |
+| `StaleResolver` | `Warn` | A Yerd resolver for a TLD you no longer use is still installed, usually left behind by a TLD change that couldn't remove it. One finding per file, naming its path. | The finding prints the exact command: `sudo rm <path>`, plus a systemd-resolved or NetworkManager reload where the file needs one. On NetworkManager it also removes Yerd's dnsmasq switch when no Yerd TLD needs it any more |
+| `TldNotResolving` | `Warn` | The resolver for your TLD points at Yerd, but a probe name under it still doesn't resolve to this machine. Reinstalling the resolver won't help: on macOS the cause is usually a cached answer or a VPN or DNS profile; on Linux, a system resolver that bypasses systemd-resolved (`/etc/resolv.conf` should name `127.0.0.53`) or NetworkManager's dnsmasq, or a VPN or custom DNS setting. | macOS: `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`. Linux: check `cat /etc/resolv.conf` |
 | `NoPhpInstalled` | `Fail` | No PHP versions installed. | `yerd install php <default>` |
 | `DefaultPhpNotInstalled` | `Fail` | The default PHP version isn't installed (others are). | `yerd install php <default>` |
 | `FpmPoolFailed` | `Fail` | A supervised FPM master died. **Auto-fixable.** | `yerd doctor fix`, or `yerd use <version>` |

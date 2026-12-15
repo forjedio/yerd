@@ -87,5 +87,6 @@ daemon-tld-not-elevated = the .{ $tld } resolver isn't installed yet; run `sudo 
 daemon-tld-resolver-missing = the .{ $tld } resolver isn't installed; change the TLD with `sudo yerd tld set <name>`
 daemon-tld-old-resolver-present = the old .{ $tld } resolver is still installed; change the TLD with `sudo yerd tld set <name>`
 daemon-tld-dns-port-pending = Yerd's DNS port is set to { $saved } but the responder still listens on { $running }; restart Yerd first, then change the TLD
+daemon-tld-dns-unbound = Yerd isn't serving DNS because it couldn't bind port { $port }; free that port or change dns_port, then restart Yerd before changing the TLD
 daemon-tld-not-prepared = no change to .{ $tld } is in progress; change the TLD with `sudo yerd tld set <name>`
 daemon-tld-unsupported = changing the TLD is not supported on this platform

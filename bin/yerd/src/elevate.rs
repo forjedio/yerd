@@ -22,7 +22,7 @@ pub use unix_impl::run_elevate;
 
 /// `yerd tld set|reset` needs the Unix resolver flow.
 #[cfg(not(unix))]
-pub async fn run_tld_change(_new: &str) -> std::process::ExitCode {
+pub async fn run_tld_change(_action: &crate::cli::TldAction) -> std::process::ExitCode {
     eprintln!("yerd: {}", crate::t!("cli-system-elevate-unix-only"));
     std::process::ExitCode::from(78)
 }
@@ -46,7 +46,7 @@ mod unix_impl {
     use yerd_ipc::{Request, Response, TldChangeStage};
     use yerd_platform::{CaFingerprint, HelperInvocation};
 
-    use crate::cli::ElevateTarget;
+    use crate::cli::{ElevateTarget, TldAction};
     use crate::error::ClientError;
     use crate::transport;
 
@@ -288,11 +288,12 @@ mod unix_impl {
     /// `yerd tld set <new>` / `yerd tld reset`: switch the TLD Yerd serves,
     /// run as root. Every daemon call, including the `boot_id` read and the
     /// restart wait, goes over the invoking user's socket, never root's.
-    pub async fn run_tld_change(raw: &str) -> ExitCode {
+    pub async fn run_tld_change(action: &TldAction) -> ExitCode {
         if !is_root() {
-            eprintln!("yerd: {}", crate::t!("cli-system-tld-needs-root"));
+            eprintln!("yerd: {}", needs_root_message(action));
             return ExitCode::from(77);
         }
+        let raw = action.target();
         let new = match yerd_core::Tld::new_selectable(raw) {
             Ok(tld) => tld,
             Err(e) => {
@@ -354,6 +355,14 @@ mod unix_impl {
                 );
                 ExitCode::from(74)
             }
+        }
+    }
+
+    /// The not-root refusal for `action`, naming the command to re-run.
+    fn needs_root_message(action: &TldAction) -> String {
+        match action {
+            TldAction::Set { .. } => crate::t!("cli-system-tld-needs-root"),
+            TldAction::Reset => crate::t!("cli-system-tld-reset-needs-root"),
         }
     }
 
@@ -507,7 +516,8 @@ mod unix_impl {
     }
 
     /// Roll back after `failure` and pick the exit code: 1 when the change was
-    /// undone, 74 when the commit's outcome is unknown.
+    /// undone, 74 when the commit's outcome is unknown or a rollback step
+    /// failed, so the system state needs checking with `yerd doctor`.
     async fn finish_failed(
         sock: &Path,
         helper: &Path,
@@ -533,14 +543,14 @@ mod unix_impl {
             };
             clean &= ok;
         }
-        if clean {
-            eprintln!(
-                "yerd: {}",
-                crate::t!("cli-system-tld-rolled-back", tld = &change.old)
-            );
-        } else {
+        if !clean {
             eprintln!("yerd: {}", crate::t!("cli-system-tld-rollback-incomplete"));
+            return ExitCode::from(74);
         }
+        eprintln!(
+            "yerd: {}",
+            crate::t!("cli-system-tld-rolled-back", tld = &change.old)
+        );
         ExitCode::from(1)
     }
 
@@ -1588,6 +1598,23 @@ mod unix_impl {
             f.dns_unbound = Some(1053);
             let message = dns_unbound_refusal(&f).unwrap();
             assert!(message.contains("couldn't bind port 1053"), "{message}");
+        }
+
+        #[test]
+        fn needs_root_message_names_the_command_to_rerun() {
+            let cases = [
+                (
+                    TldAction::Set {
+                        name: "yerd".to_owned(),
+                    },
+                    "sudo yerd tld set <name>",
+                ),
+                (TldAction::Reset, "sudo yerd tld reset"),
+            ];
+            for (action, command) in cases {
+                let message = needs_root_message(&action);
+                assert!(message.ends_with(command), "{message}");
+            }
         }
 
         #[test]

@@ -234,7 +234,8 @@
       "changed": "TLD 已更改",
       "changedBody": "站点现在使用 {tld} 提供服务。",
       "unconfirmed": "TLD 更改未确认",
-      "unconfirmedBody": "TLD 更改未完成或无法确认，请查看诊断。"
+      "unconfirmedDetail": "{error}。TLD 更改未完成或无法确认，请查看诊断。",
+      "cancelled": "已取消 TLD 更改"
     }
   },
   "sideNav": {

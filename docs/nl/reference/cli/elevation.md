@@ -58,9 +58,10 @@ sudo yerd tld reset       # back to *.test
 | Exitcode | Betekenis |
 | --- | --- |
 | `0` | De TLD is gewijzigd en de daemon is ermee herstart. |
-| `1` | De wijziging is mislukt of geweigerd, en is teruggedraaid. |
+| `1` | De wijziging is geweigerd, of is mislukt en teruggedraaid. |
 | `2` | De naam is geen geldige TLD. |
-| `74` | De wijziging is opgeslagen maar de herstart kon niet worden bevestigd, of de uitkomst is onbekend. Voer `yerd doctor` uit. |
+| `69` | De daemon was niet bereikbaar, of de DNS-status kon niet worden gelezen. Er is niets gewijzigd. |
+| `74` | Het `yerd-helper`-binary is niet gevonden (er is niets gewijzigd), of de uitkomst moet worden gecontroleerd: de wijziging is opgeslagen maar de herstart kon niet worden bevestigd, de uitkomst is onbekend, of het terugdraaien is niet volledig gelukt. Voer `yerd doctor` uit. |
 | `77` | Niet als root uitgevoerd. |
 
 De [gids Verhoging en rechten](../../guide/elevation) legt het beveiligingsmodel en de grens van `yerd-helper` in detail uit.

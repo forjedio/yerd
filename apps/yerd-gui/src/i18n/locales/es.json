@@ -234,7 +234,8 @@
       "changed": "TLD cambiado",
       "changedBody": "Los sitios ahora se sirven en {tld}.",
       "unconfirmed": "Cambio de TLD no confirmado",
-      "unconfirmedBody": "El cambio de TLD no se completó o no se pudo confirmar; revisa el diagnóstico."
+      "unconfirmedDetail": "{error}. El cambio de TLD no se completó o no se pudo confirmar; revisa el diagnóstico.",
+      "cancelled": "Cambio de TLD cancelado"
     }
   },
   "sideNav": {

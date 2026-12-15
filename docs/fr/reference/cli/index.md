@@ -58,7 +58,7 @@ Les exceptions sont les deux commandes de transmission. Tout ce qui suit [`cover
 | [Langue](./language) | `language` (affiche ou définit la langue de l'interface) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
 | [Diagnostics](./diagnostics) | `ping`, `status`, `doctor`, `doctor fix` |
-| [Élévation](./elevation) | `elevate`, `unelevate` |
+| [Élévation](./elevation) | `elevate`, `unelevate`, `tld set`, `tld reset` |
 | [Contrôle du démon](./daemon) | `restart daemon`, `daemon install`, `daemon start`, `daemon stop` |
 | [Mise à jour automatique](./update) | `update` (vérifie/applique une mise à jour de Yerd) |
 | [Désinstallation](./uninstall) | `uninstall` (désinstallation complète), `uninstall php`, `uninstall tool` |
@@ -75,7 +75,7 @@ Les exceptions sont les deux commandes de transmission. Tout ce qui suit [`cover
 | `69` | Le démon était injoignable (pour les commandes autres que `doctor`). |
 | `74` | Autre échec de transport ou d'E/S. |
 
-Pour `elevate`/`unelevate`, d'autres codes peuvent apparaître : `77` si la commande n'est pas lancée en root, `69` si les informations du démon ne peuvent pas être récupérées, `74` si les binaires voisins (helper/démon) sont introuvables, et `1` si une étape privilégiée a échoué.
+Pour `elevate`/`unelevate`, d'autres codes peuvent apparaître : `77` si la commande n'est pas lancée en root, `69` si les informations du démon ne peuvent pas être récupérées, `74` si les binaires voisins (helper/démon) sont introuvables, et `1` si une étape privilégiée a échoué. `yerd tld` utilise les mêmes codes, plus `2` pour un TLD invalide et `74` quand le résultat du changement doit être vérifié ; voir [Changer de TLD](./elevation#changing-the-tld).
 
 ```sh
 # Use the exit code in a script

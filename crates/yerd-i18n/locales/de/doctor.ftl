@@ -28,7 +28,8 @@ doctor-resolver-elsewhere-detail = *.{ $tld } wird an { $actual } weitergeleitet
 doctor-stale-resolver-title = Veralteter Resolver für .{ $tld }
 doctor-stale-resolver-detail = Unter { $path } ist noch ein Yerd-Resolver für *.{ $tld } installiert, Yerd bedient aber jetzt .{ $current }.
 doctor-tld-not-resolving-title = TLD wird nicht zu Yerd aufgelöst
-doctor-tld-not-resolving-detail = { $host } wird nicht zu diesem Rechner aufgelöst, obwohl der Resolver für *.{ $tld } auf Yerd zeigt.
+doctor-tld-not-resolving-detail-macos = { $host } wird nicht zu diesem Rechner aufgelöst, obwohl der Resolver für *.{ $tld } auf Yerd zeigt. macOS liefert vielleicht noch eine zwischengespeicherte Antwort, oder ein VPN oder DNS-Profil übersteuert den Resolver.
+doctor-tld-not-resolving-detail-other = { $host } wird nicht zu diesem Rechner aufgelöst, obwohl der Resolver für *.{ $tld } auf Yerd zeigt. Der System-Resolver umgeht ihn vielleicht: /etc/resolv.conf sollte den Stub von systemd-resolved (127.0.0.53) oder das dnsmasq von NetworkManager nennen, und ein VPN oder eine eigene DNS-Einstellung kann ihn übersteuern.
 
 doctor-no-php-title = Keine PHP-Versionen installiert
 doctor-no-php-detail = Keine Site kann ausgeliefert werden, bevor eine PHP-Version installiert ist.

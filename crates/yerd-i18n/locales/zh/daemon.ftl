@@ -87,5 +87,6 @@ daemon-tld-not-elevated = .{ $tld } 解析器尚未安装；请先运行 `sudo y
 daemon-tld-resolver-missing = .{ $tld } 解析器未安装；请使用 `sudo yerd tld set <name>` 更改 TLD
 daemon-tld-old-resolver-present = 旧的 .{ $tld } 解析器仍已安装；请使用 `sudo yerd tld set <name>` 更改 TLD
 daemon-tld-dns-port-pending = Yerd 的 DNS 端口已设为 { $saved }，但 DNS 服务仍在监听 { $running }；请先重启 Yerd，再更改 TLD
+daemon-tld-dns-unbound = Yerd 无法绑定 { $port } 端口，DNS 服务尚未启动；请释放该端口或修改 dns_port，重启 Yerd 后再更改 TLD
 daemon-tld-not-prepared = 当前没有切换到 .{ $tld } 的操作；请使用 `sudo yerd tld set <name>` 更改 TLD
 daemon-tld-unsupported = 当前平台不支持更改 TLD
