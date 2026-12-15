@@ -217,6 +217,24 @@
         "guiAutostart": "Impossible de modifier le démarrage auto de l'app",
         "minimized": "Impossible de modifier l'option de démarrage réduit"
       }
+    },
+    "tld": {
+      "group": "Suffixe de domaine",
+      "label": "TLD",
+      "description": "Les sites sont servis sur les domaines {tld}.",
+      "inputAria": "Nouveau TLD",
+      "change": "Changer",
+      "reset": "Revenir à .test",
+      "warning": "Changer de TLD peut provoquer des problèmes inattendus. Les URL des projets (comme APP_URL dans .env ou siteurl de WordPress) et les autres appareils configurés pour joindre Yerd ne sont pas mis à jour.",
+      "gated": "Terminez la configuration du DNS avant de changer de TLD.",
+      "unsupported": "Le changement de TLD n'est pas encore pris en charge sur cette plateforme.",
+      "confirmTitle": "Passer le TLD à {tld} ?",
+      "confirmBody": "Yerd demande votre mot de passe, fait pointer le DNS vers {tld} au lieu de {current} et redémarre le démon. Les sites répondent ensuite sur {tld}.",
+      "confirm": "Changer de TLD",
+      "changed": "TLD changé",
+      "changedBody": "Les sites sont désormais servis sur {tld}.",
+      "unconfirmed": "Changement de TLD non confirmé",
+      "unconfirmedBody": "Le changement de TLD n'a pas abouti ou n'a pas pu être confirmé ; consultez le diagnostic."
     }
   },
   "sideNav": {

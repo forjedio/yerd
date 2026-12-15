@@ -217,6 +217,24 @@
         "guiAutostart": "Couldn't change app autostart",
         "minimized": "Couldn't change the minimized option"
       }
+    },
+    "tld": {
+      "group": "Domain suffix",
+      "label": "TLD",
+      "description": "Sites are served on {tld} domains.",
+      "inputAria": "New TLD",
+      "change": "Change",
+      "reset": "Reset to .test",
+      "warning": "Changing the TLD may cause unexpected issues. Project URLs (such as .env APP_URL or WordPress siteurl) and other devices set up to reach Yerd are not updated.",
+      "gated": "Finish setting up DNS before changing the TLD.",
+      "unsupported": "Changing the TLD isn't supported on this platform yet.",
+      "confirmTitle": "Change the TLD to {tld}?",
+      "confirmBody": "Yerd asks for your password, points DNS at {tld} instead of {current}, and restarts the daemon. Sites then answer on {tld}.",
+      "confirm": "Change TLD",
+      "changed": "TLD changed",
+      "changedBody": "Sites are now served on {tld}.",
+      "unconfirmed": "TLD change not confirmed",
+      "unconfirmedBody": "The TLD change didn't complete or couldn't be confirmed; check Doctor."
     }
   },
   "sideNav": {

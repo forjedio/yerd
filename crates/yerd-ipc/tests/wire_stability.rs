@@ -1149,6 +1149,7 @@ fn response_error_each_code_byte_shape() {
         (ErrorCode::ProjectFileInvalid, "project_file_invalid"),
         (ErrorCode::ProcessStartFailed, "process_start_failed"),
         (ErrorCode::ProcessRefused, "process_refused"),
+        (ErrorCode::TldElevationRequired, "tld_elevation_required"),
         (ErrorCode::Internal, "internal"),
     ] {
         let r = Response::Error {
@@ -1190,6 +1191,7 @@ fn response_status_byte_shape() {
                 browser_trust: None,
             },
             resolver_installed: Some(true),
+            resolver_points_to: None,
             port_redirect: None,
             foreign_web_listener: None,
             resolver_backup: None,
@@ -1362,6 +1364,7 @@ fn sample_status_report() -> StatusReport {
             browser_trust: None,
         },
         resolver_installed: Some(true),
+        resolver_points_to: None,
         port_redirect: None,
         foreign_web_listener: None,
         resolver_backup: None,
@@ -1550,6 +1553,12 @@ fn diagnosis_code_each_variant_byte_shape() {
             DiagnosisCode::OutboundProxyPacUnsupported,
             r#""outbound_proxy_pac_unsupported""#,
         ),
+        (
+            DiagnosisCode::ResolverPointsElsewhere,
+            r#""resolver_points_elsewhere""#,
+        ),
+        (DiagnosisCode::StaleResolver, r#""stale_resolver""#),
+        (DiagnosisCode::TldNotResolving, r#""tld_not_resolving""#),
         (DiagnosisCode::AllGood, r#""all_good""#),
     ];
     for (code, expected) in cases {
@@ -1582,6 +1591,10 @@ fn error_code_each_variant_byte_shape() {
         (ErrorCode::ProjectFileInvalid, r#""project_file_invalid""#),
         (ErrorCode::ProcessStartFailed, r#""process_start_failed""#),
         (ErrorCode::ProcessRefused, r#""process_refused""#),
+        (
+            ErrorCode::TldElevationRequired,
+            r#""tld_elevation_required""#,
+        ),
         (ErrorCode::Internal, r#""internal""#),
     ];
     for (code, expected) in cases {
@@ -3231,6 +3244,45 @@ fn request_set_site_lan_byte_shape() {
     let s = serde_json::to_string(&r).unwrap();
     assert_eq!(s, r#"{"type":"set_site_lan","site":"shop","open":true}"#);
     assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_set_tld_byte_shape_each_stage() {
+    for (stage, text) in [
+        (yerd_ipc::TldChangeStage::Check, "check"),
+        (yerd_ipc::TldChangeStage::Prepare, "prepare"),
+        (yerd_ipc::TldChangeStage::Commit, "commit"),
+        (yerd_ipc::TldChangeStage::Abort, "abort"),
+    ] {
+        let r = Request::SetTld {
+            tld: "yerd".into(),
+            stage,
+        };
+        let s = serde_json::to_string(&r).unwrap();
+        let expected = format!(r#"{{"type":"set_tld","tld":"yerd","stage":"{text}"}}"#);
+        assert_eq!(s, expected, "stage = {stage:?}");
+        assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+    }
+}
+
+#[test]
+fn status_resolver_points_to_appears_only_when_set() {
+    let mut report = sample_status_report();
+    let s = serde_json::to_string(&report).unwrap();
+    assert!(!s.contains("resolver_points_to"), "absent when None: {s}");
+
+    report.resolver_points_to = Some("127.0.0.1:53".into());
+    let s = serde_json::to_string(&report).unwrap();
+    assert!(
+        s.contains(r#""resolver_installed":true,"resolver_points_to":"127.0.0.1:53","#),
+        "{s}"
+    );
+    let back: StatusReport = serde_json::from_str(&s).unwrap();
+    assert_eq!(back, report);
+
+    let legacy = serde_json::to_string(&sample_status_report()).unwrap();
+    let decoded: StatusReport = serde_json::from_str(&legacy).unwrap();
+    assert_eq!(decoded.resolver_points_to, None);
 }
 
 #[test]

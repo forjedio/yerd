@@ -375,10 +375,18 @@ mod tests {
         answer: AnswerAddrs,
         src: &str,
     ) -> Message {
-        let handler = LoopbackHandler {
-            responder: Responder::new(Tld::new(tld).unwrap()),
-            answer,
-        };
+        let responder = Responder::new(Tld::new(tld).unwrap());
+        handle_responder(responder, qname, qtype, answer, src).await
+    }
+
+    async fn handle_responder(
+        responder: Responder,
+        qname: &str,
+        qtype: RecordType,
+        answer: AnswerAddrs,
+        src: &str,
+    ) -> Message {
+        let handler = LoopbackHandler { responder, answer };
         let request = build_request_from(qname, qtype, src);
         let buf = Arc::new(Mutex::new(Vec::new()));
         let capture = CaptureHandler {
@@ -405,6 +413,23 @@ mod tests {
             Some(RData::A(rdata::A(ip))) => assert_eq!(*ip, std::net::Ipv4Addr::LOCALHOST),
             other => panic!("expected RData::A, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn armed_pending_tld_is_answered() {
+        let pending = crate::PendingTld::default();
+        pending.set(Some(Tld::new("yerd").unwrap()));
+        let responder = Responder::with_pending(Tld::new("test").unwrap(), pending);
+        let resp = handle_responder(
+            responder,
+            "yerd-resolver-probe.yerd.",
+            RecordType::A,
+            AnswerAddrs::loopback(),
+            "127.0.0.1:5353",
+        )
+        .await;
+        assert_eq!(resp.response_code(), ResponseCode::NoError);
+        assert_eq!(only_a(&resp), std::net::Ipv4Addr::LOCALHOST);
     }
 
     fn only_a(resp: &Message) -> std::net::Ipv4Addr {

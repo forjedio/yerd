@@ -143,6 +143,29 @@ Si la recarga falla, el asistente restaura los dos fragmentos anteriores e inten
 
 Windows está en la [hoja de ruta](./services). El plan enruta `.test` mediante la Name Resolution Policy Table (NRPT), el mecanismo nativo de Windows por sufijo, junto con IPC por named pipes y el almacén de certificados del sistema. Hoy no está implementado; en plataformas sin soporte, las operaciones del resolvedor devuelven un error `Unsupported`.
 
+## Cambiar el TLD {#changing-the-tld}
+
+Yerd sirve `.test` por defecto. Puedes cambiar a otro TLD de una sola etiqueta, como `.yerd`, desde **Ajustes ▸ Sufijo de dominio** en la aplicación de escritorio, o desde una terminal:
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+Un cambio necesita root porque sustituye el resolvedor del sistema. Yerd instala el resolvedor del nuevo TLD, quita el del antiguo, y después guarda el nuevo TLD y reinicia el demonio con él. Si algún paso falla, o cancelas la petición de contraseña, los pasos anteriores se deshacen y Yerd se queda en el TLD antiguo. Salir de `.test` requiere que su resolvedor ya esté instalado (`sudo yerd elevate resolver`); volver a `.test` siempre funciona.
+
+Yerd rechaza:
+
+- los TLD públicos, es decir, cualquier TLD de ICANN como `com`, `dev` o `app`, porque dirigir uno a tu máquina ocultaría sitios reales;
+- `local` y `localhost`;
+- los nombres con más de una etiqueta (`dev.test`) o con caracteres no válidos en una etiqueta DNS.
+
+::: warning Cambiar el TLD puede causar problemas inesperados
+Yerd traslada sus propios nombres: los sitios, los proxies y los túneles responden en el nuevo TLD, y los certificados HTTPS se emiten bajo demanda para los nuevos nombres. Nada fuera de Yerd se actualiza. Las URL de los proyectos como `APP_URL` en `.env` o el `siteurl` de WordPress, los marcadores del navegador y los demás dispositivos configurados para acceder a Yerd conservan el TLD antiguo hasta que los cambies.
+:::
+
+Tras un cambio, `yerd doctor` comprueba que un nombre bajo el nuevo TLD se resuelve hacia Yerd, e informa de cualquier resolvedor de Yerd que haya quedado para un TLD antiguo, junto con el comando que lo elimina.
+
 ## Comprobar que funciona {#verifying-it-works}
 
 `yerd status` muestra la dirección DNS que vinculó el demonio y si el sistema operativo apunta a ella:

@@ -175,6 +175,11 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
                 "elevate/unelevate are handled locally, not over IPC".to_owned(),
             ));
         }
+        Command::Tld { .. } => {
+            return Err(ClientError::Usage(
+                "tld is handled locally, not over IPC".to_owned(),
+            ));
+        }
         Command::Path { .. } => {
             return Err(ClientError::Usage(
                 "path is handled locally, not over IPC".to_owned(),
@@ -5864,6 +5869,7 @@ mod tests {
                 browser_trust: None,
             },
             resolver_installed: None,
+            resolver_points_to: None,
             port_redirect: None,
             foreign_web_listener: None,
             resolver_backup: None,
@@ -8137,6 +8143,14 @@ mod tests {
             },
             Command::Path {
                 action: crate::cli::PathAction::Install,
+            },
+            Command::Tld {
+                action: crate::cli::TldAction::Set {
+                    name: "yerd".to_owned(),
+                },
+            },
+            Command::Tld {
+                action: crate::cli::TldAction::Reset,
             },
             Command::Daemon {
                 action: crate::cli::DaemonAction::Install,

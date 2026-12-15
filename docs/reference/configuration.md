@@ -81,6 +81,8 @@ The schema version. This key is **required** - a missing `version` is a hard err
 
 The top-level domain Yerd's resolver answers for, without a leading dot. The default is `test`, giving you `myapp.test`. The value is validated by `yerd-core`: whitespace is rejected, and a trailing dot is silently stripped (`"test."` becomes `"test"`). See [DNS & .test Domains](../guide/dns).
 
+To change it, use `sudo yerd tld set <name>` (or the desktop app's Settings) rather than editing the file: the command also moves the OS resolver over and rewrites the names Yerd stores. A new TLD must be a single label that is not a public TLD, `local` or `localhost`. See [Changing the TLD](../guide/dns#changing-the-tld).
+
 ### `dns_port`
 
 The loopback UDP/TCP port the embedded `.test` DNS responder binds to. The default is `1053`. A fixed (non-ephemeral) port keeps the resolver configuration installed by `yerd elevate resolver` valid across daemon restarts. A value of `0` means "ephemeral" and is intended for development and tests only - it is not durable across restarts.

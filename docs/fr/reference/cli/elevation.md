@@ -39,4 +39,28 @@ Sur un hôte où une cible n'est pas prise en charge (par exemple `resolver` san
 
 `sudo yerd uninstall` annule ces trois cibles (il exécute le même `unelevate`) dans le cadre de la suppression complète de yerd : voir [Désinstallation](./uninstall). Lors du retrait d'une autorité de certification du magasin de confiance, `yerd-helper` vérifie d'abord que le certificat trouvé est bien celui de Yerd (Subject CN `Yerd Local CA`) et refuse sinon, afin qu'une empreinte erronée ne puisse pas supprimer une racine de confiance sans rapport.
 
+## Changer de TLD {#changing-the-tld}
+
+`yerd tld` change le TLD sur lequel Yerd sert les sites. Comme `elevate`, il doit être lancé avec `sudo` : il installe le résolveur du nouveau TLD et retire l'ancien via `yerd-helper`, puis demande au démon d'enregistrer le nouveau TLD et de redémarrer dessus.
+
+| Commande | Description |
+| --- | --- |
+| `sudo yerd tld set <NAME>` | Servir les sites sur `*.<NAME>` au lieu du TLD actuel. |
+| `sudo yerd tld reset` | Revenir au TLD `.test` par défaut. |
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+`<NAME>` doit être un seul label, et ni un TLD public (tout TLD de l'ICANN comme `com` ou `dev`), ni `local`, ni `localhost`. Si une étape échoue, les précédentes sont annulées et rien ne change. Les URL des projets et les autres appareils ne sont pas mis à jour ; voir [Changer de TLD](../../guide/dns#changing-the-tld).
+
+| Code de sortie | Signification |
+| --- | --- |
+| `0` | Le TLD a changé et le démon a redémarré dessus. |
+| `1` | Le changement a échoué ou a été refusé, et a été annulé. |
+| `2` | Le nom n'est pas un TLD valide. |
+| `74` | Le changement est enregistré mais le redémarrage n'a pas pu être confirmé, ou le résultat est inconnu. Lancez `yerd doctor`. |
+| `77` | Non lancé en root. |
+
 Le [guide Élévation et privilèges](../../guide/elevation) explique en détail le modèle de sécurité et la frontière que constitue `yerd-helper`.

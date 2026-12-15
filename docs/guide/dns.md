@@ -143,6 +143,29 @@ If reload fails, the helper restores both previous snippets and attempts to relo
 
 Windows is on the [roadmap](./services). The plan routes `.test` via the Name Resolution Policy Table (NRPT), Windows' native per-suffix mechanism, alongside named-pipe IPC and the system certificate store. Not implemented today; on unsupported platforms the resolver operations return an `Unsupported` error.
 
+## Changing the TLD
+
+Yerd serves `.test` by default. You can switch to another single-label TLD, such as `.yerd`, from **Settings ▸ Domain suffix** in the desktop app, or from a terminal:
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+A change needs root because it swaps the OS resolver. Yerd installs the resolver for the new TLD, removes the one for the old TLD, then saves the new TLD and restarts the daemon onto it. If any step fails, or you cancel the password prompt, the earlier steps are rolled back and Yerd stays on the old TLD. Moving away from `.test` needs its resolver in place first (`sudo yerd elevate resolver`); resetting to `.test` always works.
+
+Yerd refuses:
+
+- public TLDs, meaning every ICANN TLD such as `com`, `dev` or `app`, because routing one to your machine would shadow real sites;
+- `local` and `localhost`;
+- names with more than one label (`dev.test`) or characters that aren't valid in a DNS label.
+
+::: warning Changing the TLD may cause unexpected issues
+Yerd moves its own names over: sites, proxies and tunnels answer on the new TLD, and HTTPS certificates are issued for the new names on demand. Nothing outside Yerd is updated. Project URLs such as `APP_URL` in `.env` or the WordPress `siteurl`, browser bookmarks, and other devices you set up to reach Yerd keep the old TLD until you change them.
+:::
+
+After a change, `yerd doctor` checks that a name under the new TLD resolves to Yerd, and reports any Yerd resolver left behind for an old TLD along with the command that removes it.
+
 ## Verifying it works
 
 `yerd status` shows the DNS address the daemon bound and whether the OS points at it:

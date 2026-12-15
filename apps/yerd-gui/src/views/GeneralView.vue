@@ -24,6 +24,7 @@ import GuiLogsDialog from "@/components/settings/GuiLogsDialog.vue";
 import MadeByForjed from "@/components/settings/MadeByForjed.vue";
 import SettingRow from "@/components/settings/SettingRow.vue";
 import SettingsGroup from "@/components/settings/SettingsGroup.vue";
+import TldCard from "@/components/settings/TldCard.vue";
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
 import Input from "@/components/ui/Input.vue";
@@ -855,6 +856,8 @@ async function toggleGuiMinimized(on: boolean): Promise<void> {
             </Button>
           </div>
         </SettingsGroup>
+
+        <TldCard v-if="running" />
 
         <SettingsGroup :label="$t('settings.general.integrations')">
           <SettingRow :label="$t('settings.general.mcp.label')" description-id="mcp-enabled-desc">

@@ -64,6 +64,46 @@ pub fn matches_dnsmasq(text: &str, tld: &str, addr: SocketAddr) -> bool {
     })
 }
 
+/// Where a dnsmasq snippet routes `tld`: the address of its first
+/// `server=/<tld>/<ip>#<port>` line. `None` when there is none or it is
+/// malformed.
+#[must_use]
+pub fn parse_target(text: &str, tld: &str) -> Option<SocketAddr> {
+    text.lines().map(str::trim).find_map(|line| {
+        if line.starts_with('#') || line.starts_with(';') {
+            return None;
+        }
+        let (domain, server) = line.strip_prefix("server=/")?.split_once('/')?;
+        if domain != tld {
+            return None;
+        }
+        let (ip, port) = server.rsplit_once('#')?;
+        Some(SocketAddr::new(ip.parse().ok()?, port.parse().ok()?))
+    })
+}
+
+/// The TLD a Yerd resolver file name routes: `yerd-<tld>.conf` gives `<tld>`,
+/// any other name gives `None`. Only for listings of `dnsmasq.d` and
+/// `resolved.conf.d`: the shared `yerd-dnsmasq.conf` switch lives in
+/// `NetworkManager/conf.d`, so in these directories that name is the per-TLD
+/// file for a TLD named `dnsmasq`.
+#[must_use]
+pub fn yerd_file_tld(file_name: &str) -> Option<&str> {
+    let tld = file_name.strip_prefix("yerd-")?.strip_suffix(".conf")?;
+    (!tld.is_empty()).then_some(tld)
+}
+
+/// Whether the shared `NetworkManager` dnsmasq switch must stay after the
+/// resolver for `removing_tld` goes: true while any other Yerd TLD file
+/// remains among `dnsmasq_file_names` (the `dnsmasq.d` listing).
+#[must_use]
+pub fn shared_config_needed<S: AsRef<str>>(dnsmasq_file_names: &[S], removing_tld: &str) -> bool {
+    dnsmasq_file_names
+        .iter()
+        .filter_map(|name| yerd_file_tld(name.as_ref()))
+        .any(|tld| tld != removing_tld)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -124,5 +164,65 @@ mod tests {
             "test",
             addr
         ));
+    }
+
+    #[test]
+    fn parse_target_table() {
+        let cases: &[(&str, &str, Option<&str>)] = &[
+            (
+                "server=/test/127.0.0.1#1053\n",
+                "test",
+                Some("127.0.0.1:1053"),
+            ),
+            (
+                "# Managed by Yerd.\nserver=/yerd/127.0.0.2#5353\n",
+                "yerd",
+                Some("127.0.0.2:5353"),
+            ),
+            ("server=/test/127.0.0.1#1053\n", "yerd", None),
+            ("# server=/test/127.0.0.1#1053\n", "test", None),
+            ("server=/test/127.0.0.1\n", "test", None),
+            ("server=/test/nope#1053\n", "test", None),
+            ("", "test", None),
+        ];
+        for (text, tld, want) in cases {
+            let want = want.map(|w| w.parse::<SocketAddr>().unwrap());
+            assert_eq!(parse_target(text, tld), want, "{text:?} {tld}");
+        }
+    }
+
+    #[test]
+    fn yerd_file_tld_table() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("yerd-test.conf", Some("test")),
+            ("yerd-internal-dev.conf", Some("internal-dev")),
+            ("yerd-dnsmasq.conf", Some("dnsmasq")),
+            ("other.conf", None),
+            ("yerd-.conf", None),
+            ("yerd-test.conf.bak", None),
+        ];
+        for (name, want) in cases {
+            assert_eq!(yerd_file_tld(name), *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn shared_config_needed_table() {
+        let cases: &[(&[&str], &str, bool)] = &[
+            (&["yerd-test.conf"], "test", false),
+            (&["yerd-test.conf", "yerd-yerd.conf"], "test", true),
+            (&["yerd-yerd.conf"], "test", true),
+            (&["other.conf", "yerd-test.conf"], "test", false),
+            (&["yerd-test.conf", "yerd-dnsmasq.conf"], "test", true),
+            (&["yerd-dnsmasq.conf"], "dnsmasq", false),
+            (&[], "test", false),
+        ];
+        for (names, removing, want) in cases {
+            assert_eq!(
+                shared_config_needed(names, removing),
+                *want,
+                "{names:?} {removing}"
+            );
+        }
     }
 }

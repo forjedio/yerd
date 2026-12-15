@@ -62,7 +62,7 @@ pub use lan::{LanSite, LanWarning};
 pub use message::{decode_message, encode_message};
 pub use network::{EffectiveProxy, NetworkSettings, NetworkTestResult};
 pub use node::{NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry};
-pub use request::Request;
+pub use request::{Request, TldChangeStage};
 pub use response::{
     ErrorCode, LaravelGoStatus, LaravelRustStatus, PhpExtInfo, PhpUpdate, ProxyEntry,
     ProxyRuleEntry, Response, ResponseHeaderEntry, RouteRuleEntry, SiteEntry, WordPressAdminUser,

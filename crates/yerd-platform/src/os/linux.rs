@@ -22,8 +22,8 @@ use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
-    capture_stdout_with_timeout, executable_in_directories, group_exists, process_exists,
-    signal_process_group, spawn_and_check, DEFAULT_STARTUP_WINDOW,
+    capture_stdout_with_timeout, executable_in_directories, file_names_in, group_exists,
+    lookup_host, process_exists, signal_process_group, spawn_and_check, DEFAULT_STARTUP_WINDOW,
 };
 use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
@@ -41,7 +41,7 @@ use crate::pure::{
     networkmanager_dnsmasq, pem_match, port_plan, proc_metrics, process_signal, resolved_drop_in,
     system_roots,
 };
-use crate::resolver::ResolverInstaller;
+use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
 use crate::trust_store::{BrowserCaTrust, CaFingerprint, NssOutcome, TrustStore};
@@ -679,10 +679,77 @@ impl ResolverInstaller for LinuxResolverInstaller {
         Ok(networkmanager_dnsmasq::matches_networkmanager(&nm)
             && networkmanager_dnsmasq::matches_dnsmasq(&dnsmasq, tld, addr))
     }
+
+    fn resolver_target(&self, tld: &str) -> Result<Option<SocketAddr>, PlatformError> {
+        if tld.is_empty() {
+            return Err(PlatformError::Resolver {
+                reason: ResolverErrorReason::TldEmpty,
+            });
+        }
+        let drop_in = fs::read_to_string(drop_in_path(tld))
+            .ok()
+            .and_then(|text| resolved_drop_in::parse(&text))
+            .filter(|parsed| parsed.domain == tld)
+            .map(|parsed| parsed.dns);
+        if drop_in.is_some() {
+            return Ok(drop_in);
+        }
+        Ok(fs::read_to_string(dnsmasq_path(tld))
+            .ok()
+            .and_then(|text| networkmanager_dnsmasq::parse_target(&text, tld)))
+    }
+
+    fn yerd_resolvers(&self, addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
+        let mut found = Vec::new();
+        let mut drop_ins = file_names_in(Path::new(DROP_IN_DIR));
+        drop_ins.sort();
+        for name in drop_ins {
+            let Some(tld) = networkmanager_dnsmasq::yerd_file_tld(&name) else {
+                continue;
+            };
+            let path = drop_in_path(tld);
+            let points_here = fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| resolved_drop_in::parse(&text))
+                .is_some_and(|parsed| parsed.dns == addr);
+            if points_here {
+                found.push(InstalledResolver {
+                    tld: tld.to_owned(),
+                    path,
+                });
+            }
+        }
+        let mut dnsmasq = file_names_in(Path::new(DNSMASQ_DIR));
+        dnsmasq.sort();
+        for name in dnsmasq {
+            let Some(tld) = networkmanager_dnsmasq::yerd_file_tld(&name) else {
+                continue;
+            };
+            let path = dnsmasq_path(tld);
+            let points_here = fs::read_to_string(&path)
+                .ok()
+                .is_some_and(|text| networkmanager_dnsmasq::matches_dnsmasq(&text, tld, addr));
+            if points_here {
+                found.push(InstalledResolver {
+                    tld: tld.to_owned(),
+                    path,
+                });
+            }
+        }
+        Ok(found)
+    }
+
+    fn lookup(&self, host: &str) -> Option<Vec<std::net::IpAddr>> {
+        lookup_host(host)
+    }
 }
 
+const DROP_IN_DIR: &str = "/etc/systemd/resolved.conf.d";
+
+const DNSMASQ_DIR: &str = "/etc/NetworkManager/dnsmasq.d";
+
 fn drop_in_path(tld: &str) -> PathBuf {
-    PathBuf::from(format!("/etc/systemd/resolved.conf.d/yerd-{tld}.conf"))
+    PathBuf::from(format!("{DROP_IN_DIR}/yerd-{tld}.conf"))
 }
 
 fn networkmanager_path() -> PathBuf {
@@ -690,7 +757,7 @@ fn networkmanager_path() -> PathBuf {
 }
 
 fn dnsmasq_path(tld: &str) -> PathBuf {
-    PathBuf::from(format!("/etc/NetworkManager/dnsmasq.d/yerd-{tld}.conf"))
+    PathBuf::from(format!("{DNSMASQ_DIR}/yerd-{tld}.conf"))
 }
 
 /// Linux `PortBinder` implementation.

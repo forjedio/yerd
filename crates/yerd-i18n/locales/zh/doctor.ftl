@@ -23,6 +23,12 @@ doctor-php-ca-title = PHP 尚未信任本地 CA
 doctor-php-ca-detail = 在重建 CA 证书包之前，PHP 向 .test 站点发起的 HTTPS 请求会报 cURL 错误 60。若重建后仍然失败，请重启 Yerd。
 doctor-resolver-missing-title = 尚未安装解析器
 doctor-resolver-missing-detail = *.{ $tld } 的查询尚未转发到 Yerd 的 DNS 服务（{ $addr }）。
+doctor-resolver-elsewhere-title = 解析器指向了其他地址
+doctor-resolver-elsewhere-detail = *.{ $tld } 的查询被转发到 { $actual }，而不是 Yerd 的 DNS 服务（{ $addr }）。
+doctor-stale-resolver-title = .{ $tld } 的解析器已过时
+doctor-stale-resolver-detail = { $path } 中仍安装着 *.{ $tld } 的 Yerd 解析器，但 Yerd 现在使用的是 .{ $current }。
+doctor-tld-not-resolving-title = TLD 未解析到 Yerd
+doctor-tld-not-resolving-detail = { $host } 未解析到本机，尽管 *.{ $tld } 的解析器已指向 Yerd。
 
 doctor-no-php-title = 尚未安装任何 PHP 版本
 doctor-no-php-detail = 请先安装一个 PHP 版本，以便为站点提供服务。

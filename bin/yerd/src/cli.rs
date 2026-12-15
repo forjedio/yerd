@@ -274,6 +274,12 @@ pub enum Command {
         #[command(subcommand)]
         target: Option<UnelevateTarget>,
     },
+    /// Change the TLD Yerd serves sites on (run via `sudo`).
+    Tld {
+        /// What to do.
+        #[command(subcommand)]
+        action: TldAction,
+    },
     /// Add or remove yerd's shim directory (`php`, `composer`, …) from your
     /// shell's PATH. Local - does not talk to the daemon.
     Path {
@@ -693,6 +699,30 @@ pub enum PathAction {
     Uninstall,
     /// Print the shell snippet without modifying any file (for manual `eval`).
     Print,
+}
+
+/// Action of `yerd tld`.
+#[derive(clap::Subcommand, Debug, Clone, PartialEq, Eq)]
+pub enum TldAction {
+    /// Serve sites on `*.<name>` instead of the current TLD (run via `sudo`).
+    Set {
+        /// The new TLD: a single label that is not a public TLD, `local` or
+        /// `localhost`.
+        name: String,
+    },
+    /// Go back to the default `.test` TLD (run via `sudo`).
+    Reset,
+}
+
+impl TldAction {
+    /// The TLD this action switches to; `reset` means `test`.
+    #[must_use]
+    pub fn target(&self) -> &str {
+        match self {
+            Self::Set { name } => name,
+            Self::Reset => "test",
+        }
+    }
 }
 
 /// Action of `yerd daemon`.

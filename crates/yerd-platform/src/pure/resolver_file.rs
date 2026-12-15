@@ -79,6 +79,13 @@ pub fn parse(text: &str) -> Option<ResolverFile> {
     })
 }
 
+/// The address a `/etc/resolver/<tld>` file sends queries to, with a missing
+/// `port` line read as 53 per `resolver(5)`. `None` when it does not parse.
+#[must_use]
+pub fn target(text: &str) -> Option<SocketAddr> {
+    parse(text).map(|f| SocketAddr::new(f.nameserver, f.port))
+}
+
 /// True iff `text` parses to a `ResolverFile` equal to `expected`. Used by
 /// macOS `is_installed` so the probe ignores comments and ordering.
 #[must_use]
@@ -265,5 +272,20 @@ mod tests {
     fn latest_backup_empty_or_no_match_is_none() {
         assert_eq!(latest_backup(&[], "test"), None);
         assert_eq!(latest_backup(&["other-1.conf".to_owned()], "test"), None);
+    }
+
+    #[test]
+    fn target_table() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("nameserver 127.0.0.1\nport 1053\n", Some("127.0.0.1:1053")),
+            ("nameserver 127.0.0.1\n", Some("127.0.0.1:53")),
+            ("# note\nnameserver ::1\nport 5353\n", Some("[::1]:5353")),
+            ("port 1053\n", None),
+            ("", None),
+        ];
+        for (text, want) in cases {
+            let want = want.map(|w| w.parse::<SocketAddr>().unwrap());
+            assert_eq!(target(text), want, "{text:?}");
+        }
     }
 }

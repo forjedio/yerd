@@ -217,6 +217,24 @@
         "guiAutostart": "无法更改应用的自动启动设置",
         "minimized": "无法更改启动时最小化设置"
       }
+    },
+    "tld": {
+      "group": "域名后缀",
+      "label": "TLD",
+      "description": "站点使用 {tld} 域名提供服务。",
+      "inputAria": "新的 TLD",
+      "change": "更改",
+      "reset": "重置为 .test",
+      "warning": "更改 TLD 可能导致意外问题。项目 URL（例如 .env 中的 APP_URL 或 WordPress 的 siteurl）以及已配置为访问 Yerd 的其他设备不会被更新。",
+      "gated": "请先完成 DNS 设置，再更改 TLD。",
+      "unsupported": "此平台暂不支持更改 TLD。",
+      "confirmTitle": "将 TLD 更改为 {tld}？",
+      "confirmBody": "Yerd 会请求你的密码，将 DNS 从 {current} 指向 {tld}，并重启守护进程。之后站点将在 {tld} 上响应。",
+      "confirm": "更改 TLD",
+      "changed": "TLD 已更改",
+      "changedBody": "站点现在使用 {tld} 提供服务。",
+      "unconfirmed": "TLD 更改未确认",
+      "unconfirmedBody": "TLD 更改未完成或无法确认，请查看诊断。"
     }
   },
   "sideNav": {

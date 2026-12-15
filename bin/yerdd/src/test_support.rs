@@ -158,6 +158,7 @@ pub fn fake_php(dirs: &PlatformDirs, version: &str) {
 /// field is `pub` within the crate - rather than this function growing an
 /// ever-longer parameter list for every caller's one differing field.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn state_in(tmp: &Path) -> DaemonState {
     let dirs = dirs_in(tmp);
     let router = SiteRouter::new(RouterConfig::with_tld(Tld::new("test").unwrap()));
@@ -207,6 +208,12 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         detect_cache: Arc::new(crate::detect_cache::DetectCache::new()),
         ffi_cache: Arc::new(crate::ffi_cache::FfiCache::new(Arc::new(NoFfiRunner))),
         libvips_probe: Arc::new(yerd_platform::FakeLibvipsProbe { found: None }),
+        resolver: Arc::new(yerd_platform::FakeResolverInstaller {
+            installed: std::collections::BTreeSet::from(["test".to_owned()]),
+            lookup: Some(vec![std::net::IpAddr::from([127, 0, 0, 1])]),
+            ..yerd_platform::FakeResolverInstaller::default()
+        }),
+        dns_pending_tld: yerd_dns::PendingTld::default(),
         network: crate::network::NetworkRuntime::new(
             Arc::new(yerd_platform::FakeSystemProxySource::default()),
             false,

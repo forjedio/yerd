@@ -143,6 +143,29 @@ Als herladen mislukt, zet de helper beide vorige fragmenten terug en probeert hi
 
 Windows staat op de [roadmap](./services). Het plan routeert `.test` via de Name Resolution Policy Table (NRPT), het eigen mechanisme van Windows per achtervoegsel, naast IPC via named pipes en de certificaatopslag van het systeem. Dit is nog niet geïmplementeerd; op niet-ondersteunde platforms geven de resolverbewerkingen een `Unsupported`-fout.
 
+## De TLD wijzigen {#changing-the-tld}
+
+Yerd serveert standaard `.test`. Je kunt overstappen op een andere TLD van één label, zoals `.yerd`, via **Instellingen ▸ Domeinextensie** in de desktop-app, of vanuit een terminal:
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+Een wijziging heeft root nodig, omdat de resolver van het OS wordt vervangen. Yerd installeert de resolver voor de nieuwe TLD, verwijdert die voor de oude, slaat daarna de nieuwe TLD op en herstart de daemon ermee. Mislukt een stap, of annuleer je de wachtwoordvraag, dan worden de eerdere stappen teruggedraaid en blijft Yerd op de oude TLD. Om van `.test` af te stappen moet de resolver daarvan al geïnstalleerd zijn (`sudo yerd elevate resolver`); teruggaan naar `.test` werkt altijd.
+
+Yerd weigert:
+
+- publieke TLD's, dus elke ICANN-TLD zoals `com`, `dev` of `app`, omdat het naar je machine routeren ervan echte sites zou overschaduwen;
+- `local` en `localhost`;
+- namen met meer dan één label (`dev.test`) of met tekens die niet geldig zijn in een DNS-label.
+
+::: warning Het wijzigen van de TLD kan onverwachte problemen veroorzaken
+Yerd zet zijn eigen namen over: sites, proxy's en tunnels reageren op de nieuwe TLD, en HTTPS-certificaten worden op aanvraag voor de nieuwe namen uitgegeven. Niets buiten Yerd wordt bijgewerkt. Project-URL's zoals `APP_URL` in `.env` of de `siteurl` van WordPress, bladwijzers in je browser en andere apparaten die je hebt ingesteld om Yerd te bereiken, houden de oude TLD tot je ze aanpast.
+:::
+
+Na een wijziging controleert `yerd doctor` of een naam onder de nieuwe TLD naar Yerd resolvet, en meldt het elke Yerd-resolver die voor een oude TLD is achtergebleven, met het commando dat hem verwijdert.
+
 ## Controleren of het werkt {#verifying-it-works}
 
 `yerd status` toont het DNS-adres dat de daemon heeft gebonden en of het OS ernaar wijst:

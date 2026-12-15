@@ -479,6 +479,15 @@ pub enum TldErrorReason {
     LeadingOrTrailingHyphen,
     /// Total input length exceeded 253 bytes (RFC 1035).
     TooLong,
+    /// A selectable TLD must be a single DNS label.
+    MultiLabel,
+    /// The label is reserved for other uses (`local`, `localhost`).
+    Reserved,
+    /// The label is a live public (ICANN) TLD.
+    PublicSuffix,
+    /// The label looks like a number (all digits, or `0x` plus hex digits),
+    /// so URL parsers would read names under it as IPv4 addresses.
+    Numeric,
 }
 
 impl fmt::Display for TldErrorReason {
@@ -493,6 +502,10 @@ impl fmt::Display for TldErrorReason {
             Self::LabelTooLong => "tld label exceeds 63 bytes",
             Self::LeadingOrTrailingHyphen => "tld labels must not start or end with '-'",
             Self::TooLong => "tld exceeds 253 bytes",
+            Self::MultiLabel => "tld must be a single label",
+            Self::Reserved => "tld is reserved (local, localhost)",
+            Self::PublicSuffix => "tld is a public top-level domain",
+            Self::Numeric => "tld must not look like a number",
         };
         f.write_str(msg)
     }

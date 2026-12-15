@@ -29,8 +29,11 @@ fn networkmanager_path() -> PathBuf {
 }
 
 #[cfg(target_os = "linux")]
+const DNSMASQ_DIR: &str = "/etc/NetworkManager/dnsmasq.d";
+
+#[cfg(target_os = "linux")]
 fn dnsmasq_path(tld: &str) -> PathBuf {
-    PathBuf::from(format!("/etc/NetworkManager/dnsmasq.d/yerd-{tld}.conf"))
+    PathBuf::from(format!("{DNSMASQ_DIR}/yerd-{tld}.conf"))
 }
 
 #[cfg(target_os = "macos")]
@@ -244,8 +247,12 @@ fn macos_back_up_existing(tld: &str, dest: &std::path::Path, content: &[u8]) {
 pub fn uninstall_resolver(tld: &str) -> Result<(), HelperError> {
     let tld_obj = validate::require_valid_tld(tld)?;
     let resolved_removed = remove_if_present(&drop_in_path(tld_obj.as_str()))?;
-    let nm_removed = remove_if_present(&networkmanager_path())?
-        | remove_if_present(&dnsmasq_path(tld_obj.as_str()))?;
+    let dnsmasq_removed = remove_if_present(&dnsmasq_path(tld_obj.as_str()))?;
+    let names = dnsmasq_file_names();
+    let shared_needed =
+        networkmanager_dnsmasq::shared_config_needed(names.as_slice(), tld_obj.as_str());
+    let shared_removed = !shared_needed && remove_if_present(&networkmanager_path())?;
+    let nm_removed = dnsmasq_removed | shared_removed;
     if resolved_removed {
         let _ = run_command(
             "systemctl",
@@ -257,6 +264,20 @@ pub fn uninstall_resolver(tld: &str) -> Result<(), HelperError> {
         let _ = reload_networkmanager();
     }
     Ok(())
+}
+
+/// File names in `dnsmasq.d`, so uninstall keeps the shared dnsmasq switch
+/// while another Yerd TLD still routes through it. Empty when unreadable.
+#[cfg(target_os = "linux")]
+fn dnsmasq_file_names() -> Vec<String> {
+    std::fs::read_dir(DNSMASQ_DIR)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(target_os = "linux")]

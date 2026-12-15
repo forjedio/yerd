@@ -22,6 +22,27 @@ pub(crate) const DEFAULT_STARTUP_WINDOW: Duration = Duration::from_millis(500);
 /// Poll interval inside the startup window.
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
+/// Resolve `host` through the system resolver (`getaddrinfo`). `None` when
+/// the lookup fails.
+pub(crate) fn lookup_host(host: &str) -> Option<Vec<std::net::IpAddr>> {
+    use std::net::ToSocketAddrs;
+    let addrs = (host, 0).to_socket_addrs().ok()?;
+    Some(addrs.map(|a| a.ip()).collect())
+}
+
+/// File names in `dir`, skipping unreadable entries. Empty when the
+/// directory cannot be read.
+pub(crate) fn file_names_in(dir: &std::path::Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// First executable file named `name` in `directories`, or `None`.
 pub(crate) fn executable_in_directories<I>(name: &str, directories: I) -> Option<PathBuf>
 where

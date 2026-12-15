@@ -217,6 +217,24 @@
         "guiAutostart": "No se pudo cambiar el inicio automático de la app",
         "minimized": "No se pudo cambiar la opción de inicio minimizado"
       }
+    },
+    "tld": {
+      "group": "Sufijo de dominio",
+      "label": "TLD",
+      "description": "Los sitios se sirven en dominios {tld}.",
+      "inputAria": "Nuevo TLD",
+      "change": "Cambiar",
+      "reset": "Volver a .test",
+      "warning": "Cambiar el TLD puede causar problemas inesperados. Las URL de los proyectos (como APP_URL en .env o siteurl de WordPress) y los demás dispositivos configurados para acceder a Yerd no se actualizan.",
+      "gated": "Termina de configurar el DNS antes de cambiar el TLD.",
+      "unsupported": "Cambiar el TLD aún no es compatible con esta plataforma.",
+      "confirmTitle": "¿Cambiar el TLD a {tld}?",
+      "confirmBody": "Yerd pide tu contraseña, dirige el DNS a {tld} en lugar de {current} y reinicia el demonio. Después, los sitios responden en {tld}.",
+      "confirm": "Cambiar TLD",
+      "changed": "TLD cambiado",
+      "changedBody": "Los sitios ahora se sirven en {tld}.",
+      "unconfirmed": "Cambio de TLD no confirmado",
+      "unconfirmedBody": "El cambio de TLD no se completó o no se pudo confirmar; revisa el diagnóstico."
     }
   },
   "sideNav": {

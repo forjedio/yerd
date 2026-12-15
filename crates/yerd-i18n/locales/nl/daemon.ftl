@@ -76,3 +76,14 @@ daemon-network-config-invalid = configuratie van de uitgaande proxy is ongeldig:
 
 daemon-about-release-notes-failed = kan de release notes niet laden: { $error }
 daemon-about-contributors-failed = kan de bijdragers niet laden: { $error }
+
+daemon-tld-invalid = ‘{ $tld }’ is geen geldig TLD: gebruik één label van letters, cijfers en koppeltekens
+daemon-tld-public = .{ $tld } is een openbaar topleveldomein; kies een privénaam zoals yerd of lan
+daemon-tld-reserved = .{ $tld } is gereserveerd voor het lokale netwerk; kies een andere naam
+daemon-tld-numeric = .{ $tld } lijkt op een getal, dus browsers zouden sitenamen eronder als IP-adressen lezen; kies een naam met letters
+daemon-tld-unchanged = Yerd serveert .{ $tld } al
+daemon-tld-config-conflict = de configuratie kan niet naar het nieuwe TLD: { $error }
+daemon-tld-not-elevated = de resolver voor .{ $tld } is nog niet geïnstalleerd; voer eerst `sudo yerd elevate resolver` uit
+daemon-tld-resolver-missing = de resolver voor .{ $tld } is niet geïnstalleerd; wijzig het TLD met `sudo yerd tld set`
+daemon-tld-old-resolver-present = de oude resolver voor .{ $tld } is nog geïnstalleerd; wijzig het TLD met `sudo yerd tld set`
+daemon-tld-unsupported = het TLD wijzigen wordt niet ondersteund op dit platform

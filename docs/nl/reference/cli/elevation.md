@@ -39,4 +39,28 @@ Op een host waar een doel niet ondersteund wordt (bijvoorbeeld `resolver` zonder
 
 `sudo yerd uninstall` draait deze drie allemaal terug (het voert dezelfde `unelevate` uit) als onderdeel van het volledig verwijderen van yerd; zie [Verwijderen](./uninstall). Bij het verwijderen van een CA uit de trust store controleert `yerd-helper` eerst of het gevonden certificaat echt dat van Yerd is (Subject CN `Yerd Local CA`) en weigert anders, zodat een verkeerde vingerafdruk geen ongerelateerde vertrouwde root kan verwijderen.
 
+## De TLD wijzigen {#changing-the-tld}
+
+`yerd tld` wijzigt de TLD waarop Yerd sites serveert. Net als `elevate` moet het met `sudo` worden uitgevoerd: het installeert de resolver voor de nieuwe TLD en verwijdert de oude via `yerd-helper`, en laat daarna de daemon de nieuwe TLD opslaan en ermee herstarten.
+
+| Commando | Beschrijving |
+| --- | --- |
+| `sudo yerd tld set <NAME>` | Sites serveren op `*.<NAME>` in plaats van de huidige TLD. |
+| `sudo yerd tld reset` | Terug naar de standaard-TLD `.test`. |
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+`<NAME>` moet één label zijn, en geen publieke TLD (elke ICANN-TLD zoals `com` of `dev`), `local` of `localhost`. Mislukt een stap, dan worden de eerdere teruggedraaid en verandert er niets. Project-URL's en andere apparaten worden niet bijgewerkt; zie [De TLD wijzigen](../../guide/dns#changing-the-tld).
+
+| Exitcode | Betekenis |
+| --- | --- |
+| `0` | De TLD is gewijzigd en de daemon is ermee herstart. |
+| `1` | De wijziging is mislukt of geweigerd, en is teruggedraaid. |
+| `2` | De naam is geen geldige TLD. |
+| `74` | De wijziging is opgeslagen maar de herstart kon niet worden bevestigd, of de uitkomst is onbekend. Voer `yerd doctor` uit. |
+| `77` | Niet als root uitgevoerd. |
+
 De [gids Verhoging en rechten](../../guide/elevation) legt het beveiligingsmodel en de grens van `yerd-helper` in detail uit.

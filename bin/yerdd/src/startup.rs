@@ -464,6 +464,8 @@ pub async fn bring_up_with_dirs(
         detect_cache,
         ffi_cache,
         libvips_probe: Arc::new(yerd_platform::ActiveLibvipsProbe::new()),
+        resolver: Arc::new(yerd_platform::ActiveResolverInstaller::new()),
+        dns_pending_tld: yerd_dns::PendingTld::default(),
         network: crate::network::NetworkRuntime::production(),
         watch_dirty: tokio::sync::Notify::new(),
         config_unsaved: std::sync::atomic::AtomicBool::new(startup_save_failed),

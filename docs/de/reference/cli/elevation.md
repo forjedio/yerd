@@ -39,4 +39,28 @@ Auf einem Host, auf dem ein Ziel nicht unterstützt wird (zum Beispiel `resolver
 
 `sudo yerd uninstall` nimmt alle drei zurück (es führt dasselbe `unelevate` aus), wenn yerd vollständig entfernt wird; siehe [Deinstallation](./uninstall). Beim Entfernen einer CA aus dem Zertifikatsspeicher bestätigt `yerd-helper` zuerst, dass das gefundene Zertifikat Yerds eigenes ist (Subject CN `Yerd Local CA`), und verweigert sonst, sodass ein falscher Fingerabdruck keine fremde vertrauenswürdige Root-CA löschen kann.
 
+## Die TLD ändern {#changing-the-tld}
+
+`yerd tld` ändert die TLD, unter der Yerd Sites bereitstellt. Wie `elevate` muss es mit `sudo` laufen: Es installiert über `yerd-helper` den Resolver für die neue TLD und entfernt den alten, dann lässt es den Daemon die neue TLD speichern und damit neu starten.
+
+| Befehl | Beschreibung |
+| --- | --- |
+| `sudo yerd tld set <NAME>` | Sites unter `*.<NAME>` statt der aktuellen TLD bereitstellen. |
+| `sudo yerd tld reset` | Zur Standard-TLD `.test` zurückkehren. |
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+`<NAME>` muss ein einzelnes Label sein und darf weder eine öffentliche TLD (jede ICANN-TLD wie `com` oder `dev`) noch `local` oder `localhost` sein. Schlägt ein Schritt fehl, werden die vorherigen zurückgenommen und nichts ändert sich. Projekt-URLs und andere Geräte werden nicht angepasst; siehe [Die TLD ändern](../../guide/dns#changing-the-tld).
+
+| Exit-Code | Bedeutung |
+| --- | --- |
+| `0` | Die TLD wurde geändert und der Daemon damit neu gestartet. |
+| `1` | Die Änderung ist fehlgeschlagen oder wurde abgelehnt und wurde zurückgenommen. |
+| `2` | Der Name ist keine gültige TLD. |
+| `74` | Die Änderung wurde gespeichert, aber der Neustart konnte nicht bestätigt werden, oder das Ergebnis ist unbekannt. Führe `yerd doctor` aus. |
+| `77` | Nicht als Root ausgeführt. |
+
 Die [Anleitung zu Rechteerhöhung und Berechtigungen](../../guide/elevation) erklärt das Sicherheitsmodell und die Grenze von `yerd-helper` im Detail.

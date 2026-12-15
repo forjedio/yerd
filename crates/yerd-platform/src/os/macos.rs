@@ -29,8 +29,8 @@ use crate::locale::LocaleSource;
 use crate::metrics::SystemMetrics;
 use crate::opener::SystemOpener;
 use crate::os::unix::{
-    capture_stdout_with_timeout, executable_in_directories, group_exists, process_exists,
-    signal_process_group, spawn_and_check, DEFAULT_STARTUP_WINDOW,
+    capture_stdout_with_timeout, executable_in_directories, file_names_in, group_exists,
+    lookup_host, process_exists, signal_process_group, spawn_and_check, DEFAULT_STARTUP_WINDOW,
 };
 use crate::paths::{Paths, PlatformDirs};
 use crate::port_binder::{BoundPort, PortBinder, PortPair};
@@ -48,7 +48,7 @@ use crate::pure::system_proxy::{parse_scutil_proxy, MacProxySettings};
 use crate::pure::{
     launchd_ports, pem_match, pf_anchor, port_plan, process_signal, ps_metrics, resolver_file,
 };
-use crate::resolver::ResolverInstaller;
+use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
 use crate::trust_store::{BrowserCaTrust, CaFingerprint, NssOutcome, TrustStore};
@@ -613,10 +613,40 @@ impl ResolverInstaller for MacosResolverInstaller {
         // must read as NOT installed and get rewritten with the right port.
         Ok(resolver_file::matches(&text, addr))
     }
+
+    fn resolver_target(&self, tld: &str) -> Result<Option<SocketAddr>, PlatformError> {
+        if tld.is_empty() {
+            return Err(PlatformError::Resolver {
+                reason: ResolverErrorReason::TldEmpty,
+            });
+        }
+        Ok(fs::read_to_string(resolver_file_path(tld))
+            .ok()
+            .and_then(|text| resolver_file::target(&text)))
+    }
+
+    fn yerd_resolvers(&self, addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
+        let mut names = file_names_in(Path::new(RESOLVER_DIR));
+        names.sort();
+        Ok(names
+            .into_iter()
+            .filter_map(|tld| {
+                let path = resolver_file_path(&tld);
+                let text = fs::read_to_string(&path).ok()?;
+                resolver_file::matches(&text, addr).then_some(InstalledResolver { tld, path })
+            })
+            .collect())
+    }
+
+    fn lookup(&self, host: &str) -> Option<Vec<std::net::IpAddr>> {
+        lookup_host(host)
+    }
 }
 
+const RESOLVER_DIR: &str = "/etc/resolver";
+
 fn resolver_file_path(tld: &str) -> PathBuf {
-    PathBuf::from(format!("/etc/resolver/{tld}"))
+    PathBuf::from(format!("{RESOLVER_DIR}/{tld}"))
 }
 
 /// macOS `PortBinder` implementation.

@@ -316,6 +316,7 @@ fn encode_then_decode_response_roundtrip() {
                 browser_trust: Some(yerd_ipc::BrowserTrust::Untrusted),
             },
             resolver_installed: Some(false),
+            resolver_points_to: None,
             port_redirect: Some(true),
             foreign_web_listener: Some(true),
             resolver_backup: None,

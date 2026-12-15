@@ -217,6 +217,24 @@
         "guiAutostart": "Kan de autostart van de app niet wijzigen",
         "minimized": "Kan de optie geminimaliseerd starten niet wijzigen"
       }
+    },
+    "tld": {
+      "group": "Domeinextensie",
+      "label": "TLD",
+      "description": "Sites worden geserveerd op {tld}-domeinen.",
+      "inputAria": "Nieuwe TLD",
+      "change": "Wijzigen",
+      "reset": "Terug naar .test",
+      "warning": "Het wijzigen van de TLD kan onverwachte problemen veroorzaken. Project-URL's (zoals APP_URL in .env of siteurl van WordPress) en andere apparaten die zijn ingesteld om Yerd te bereiken, worden niet bijgewerkt.",
+      "gated": "Rond eerst de DNS-instelling af voordat je de TLD wijzigt.",
+      "unsupported": "Het wijzigen van de TLD wordt op dit platform nog niet ondersteund.",
+      "confirmTitle": "TLD wijzigen naar {tld}?",
+      "confirmBody": "Yerd vraagt om je wachtwoord, laat DNS naar {tld} wijzen in plaats van {current} en herstart de daemon. Daarna reageren sites op {tld}.",
+      "confirm": "TLD wijzigen",
+      "changed": "TLD gewijzigd",
+      "changedBody": "Sites worden nu geserveerd op {tld}.",
+      "unconfirmed": "TLD-wijziging niet bevestigd",
+      "unconfirmedBody": "De TLD-wijziging is niet voltooid of kon niet worden bevestigd; bekijk de diagnose."
     }
   },
   "sideNav": {

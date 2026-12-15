@@ -53,6 +53,7 @@ pub mod site_processes;
 pub mod startup;
 pub mod state;
 pub mod tinker;
+pub mod tld_change;
 pub mod tool_updates;
 pub mod tools;
 pub mod tracing_init;
@@ -196,6 +197,7 @@ async fn run_until_shutdown(
     let dns_handle = spawn_dns(
         daemon.dns_bound,
         &daemon.dns_tld,
+        daemon.state.dns_pending_tld.clone(),
         daemon.dns_answer,
         shutdown_rx.clone(),
     );
@@ -519,6 +521,7 @@ async fn spawn_lan_setup(
 fn spawn_dns(
     bound: Option<yerd_dns::Bound>,
     tld: &yerd_core::Tld,
+    pending: yerd_dns::PendingTld,
     dns_answer: yerd_dns::AnswerAddrs,
     shutdown_rx: watch::Receiver<bool>,
 ) -> Option<tokio::task::JoinHandle<Result<(), yerd_dns::DnsError>>> {
@@ -528,7 +531,7 @@ fn spawn_dns(
         );
         return None;
     };
-    let responder = yerd_dns::Responder::new(tld.clone());
+    let responder = yerd_dns::Responder::with_pending(tld.clone(), pending);
     let mut rx = shutdown_rx;
     Some(tokio::spawn(async move {
         bound

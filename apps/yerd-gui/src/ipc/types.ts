@@ -308,6 +308,9 @@ export interface StatusReport {
    *  replaced a pre-existing /etc/resolver/<tld>. Omitted (undefined) when nothing
    *  was replaced or the backup is older than the daemon's reporting window. */
   resolver_backup?: string | null;
+  /** The address the configured TLD's resolver points at, present only when it
+   *  differs from `dns_addr` (a stale or foreign resolver). */
+  resolver_points_to?: string;
   default_php: PhpVersion;
   php: PhpPoolStatus[];
   sites: SiteCounts;
@@ -395,6 +398,9 @@ export type DiagnosisCode =
   | "ca_not_trusted"
   | "ca_not_trusted_by_browsers"
   | "resolver_not_installed"
+  | "resolver_points_elsewhere"
+  | "stale_resolver"
+  | "tld_not_resolving"
   | "no_php_installed"
   | "default_php_not_installed"
   | "fpm_pool_failed"
@@ -811,6 +817,7 @@ export type ErrorCode =
   | "project_file_invalid"
   | "process_start_failed"
   | "process_refused"
+  | "tld_elevation_required"
   | "internal";
 
 /** One whole-host reverse proxy (`{name}.{tld}` → `target`). Reply element of a

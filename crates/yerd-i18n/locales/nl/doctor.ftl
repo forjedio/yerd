@@ -23,6 +23,12 @@ doctor-php-ca-title = PHP vertrouwt de lokale CA niet
 doctor-php-ca-detail = HTTPS-aanroepen vanuit PHP naar .test-sites mislukken met cURL-fout 60 totdat de CA-bundel opnieuw is opgebouwd. Herstart Yerd als het blijft mislukken.
 doctor-resolver-missing-title = Resolver niet geïnstalleerd
 doctor-resolver-missing-detail = *.{ $tld } wordt niet naar de DNS-responder van Yerd ({ $addr }) gerouteerd.
+doctor-resolver-elsewhere-title = Resolver wijst ergens anders heen
+doctor-resolver-elsewhere-detail = *.{ $tld } wordt naar { $actual } gerouteerd, niet naar de DNS-responder van Yerd ({ $addr }).
+doctor-stale-resolver-title = Verouderde resolver voor .{ $tld }
+doctor-stale-resolver-detail = Er staat nog een Yerd-resolver voor *.{ $tld } in { $path }, maar Yerd serveert nu .{ $current }.
+doctor-tld-not-resolving-title = TLD wordt niet naar Yerd opgelost
+doctor-tld-not-resolving-detail = { $host } wordt niet naar deze machine opgelost, hoewel de resolver voor *.{ $tld } naar Yerd wijst.
 
 doctor-no-php-title = Geen PHP-versies geïnstalleerd
 doctor-no-php-detail = Er kan geen site worden geserveerd totdat er een PHP-versie is geïnstalleerd.

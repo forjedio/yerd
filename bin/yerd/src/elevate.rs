@@ -20,6 +20,16 @@ pub async fn run_elevate(
 #[cfg(unix)]
 pub use unix_impl::run_elevate;
 
+/// `yerd tld set|reset` needs the Unix resolver flow.
+#[cfg(not(unix))]
+pub async fn run_tld_change(_new: &str) -> std::process::ExitCode {
+    eprintln!("yerd: {}", crate::t!("cli-system-elevate-unix-only"));
+    std::process::ExitCode::from(78)
+}
+
+#[cfg(unix)]
+pub use unix_impl::run_tld_change;
+
 // Small Unix helpers reused by `crate::uninstall` (root detection, the invoking
 // user's uid under sudo, sibling-binary resolution, and the audited helper
 // spawn) so the full-uninstall flow can revert the elevated system changes
@@ -33,7 +43,7 @@ mod unix_impl {
     use std::path::{Path, PathBuf};
     use std::process::{Command, ExitCode};
 
-    use yerd_ipc::{Request, Response};
+    use yerd_ipc::{Request, Response, TldChangeStage};
     use yerd_platform::{CaFingerprint, HelperInvocation};
 
     use crate::cli::ElevateTarget;
@@ -68,6 +78,11 @@ mod unix_impl {
         /// forwarder runs as. Unused on Linux.
         #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
         invoking_uid: Option<u32>,
+        /// The invoking user's daemon socket that answered, so a multi-step
+        /// flow keeps talking to the same daemon.
+        sock: PathBuf,
+        /// The daemon's `boot_id` from the `Status` reply, when it was fetched.
+        boot_id: Option<u64>,
     }
 
     /// Expand an optional target into the concrete list (None = all, in
@@ -133,6 +148,433 @@ mod unix_impl {
             ExitCode::from(1)
         } else {
             ExitCode::SUCCESS
+        }
+    }
+
+    /// A TLD change from `old` to `new`, with Yerd's DNS responder at `addr`.
+    #[derive(Debug, Clone)]
+    pub(crate) struct TldChange {
+        pub(crate) old: String,
+        pub(crate) new: String,
+        pub(crate) addr: SocketAddr,
+    }
+
+    /// One forward step of a TLD change, in the order it runs.
+    #[derive(Debug, Clone)]
+    pub(crate) enum TldStep {
+        /// `SetTld { Check }`: validate with no side effects.
+        Check,
+        /// `SetTld { Prepare }`: make the DNS responder also answer the new TLD.
+        Prepare,
+        /// Install the resolver for the new TLD.
+        InstallNew(HelperInvocation),
+        /// Remove the resolver for the old TLD.
+        UninstallOld(HelperInvocation),
+        /// `SetTld { Commit }`: save and re-exec on the new TLD.
+        Commit,
+    }
+
+    /// Which forward step failed, and for an ambiguous commit what the
+    /// follow-up `DaemonInfo` poll saw.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum TldFailure {
+        /// `Prepare` failed or its reply was lost.
+        Prepare,
+        /// The new resolver's install failed.
+        InstallNew,
+        /// The old resolver's removal failed.
+        UninstallOld,
+        /// The daemon refused `Commit` with an explicit error.
+        CommitRejected,
+        /// The `Commit` reply was lost; the poll found the daemon on this TLD.
+        CommitAmbiguous(CommitPoll),
+    }
+
+    /// What the `DaemonInfo` poll after a lost `Commit` reply found.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum CommitPoll {
+        /// The daemon reports the new TLD: the commit landed.
+        ReportsNew,
+        /// The daemon reports the old TLD: the commit did not land.
+        ReportsOld,
+        /// The daemon never answered (or reported a third TLD): unknown.
+        Unknown,
+    }
+
+    /// One undo step after a failure.
+    #[derive(Debug, Clone)]
+    pub(crate) enum RollbackStep {
+        /// Run this helper invocation.
+        Helper(HelperInvocation),
+        /// `SetTld { Abort }`: disarm `Prepare`.
+        Abort,
+    }
+
+    /// Pure: the forward steps of a TLD change.
+    pub(crate) fn plan_tld_change(change: &TldChange) -> Vec<TldStep> {
+        vec![
+            TldStep::Check,
+            TldStep::Prepare,
+            TldStep::InstallNew(HelperInvocation::InstallResolver {
+                tld: change.new.clone(),
+                addr: change.addr,
+            }),
+            TldStep::UninstallOld(HelperInvocation::UninstallResolver {
+                tld: change.old.clone(),
+            }),
+            TldStep::Commit,
+        ]
+    }
+
+    /// Pure: how to undo the steps before `failure`.
+    ///
+    /// A failed install on Linux removes the new resolver first, because the
+    /// systemd-resolved path writes its drop-in before the reload that can
+    /// fail. macOS skips that: `install_resolver` backs up a pre-existing
+    /// `/etc/resolver/<new>` only best-effort, so an uninstall could delete a
+    /// user's file. Once the install has succeeded every OS uninstalls the new
+    /// resolver, since that is what undoes it. Reinstalling the old resolver is
+    /// idempotent and also repairs a partial Linux uninstall. A commit that
+    /// landed, or whose outcome is unknown, is never rolled back.
+    pub(crate) fn rollback_for(
+        change: &TldChange,
+        failure: TldFailure,
+        macos: bool,
+    ) -> Vec<RollbackStep> {
+        let install_old = RollbackStep::Helper(HelperInvocation::InstallResolver {
+            tld: change.old.clone(),
+            addr: change.addr,
+        });
+        let uninstall_new = RollbackStep::Helper(HelperInvocation::UninstallResolver {
+            tld: change.new.clone(),
+        });
+        match failure {
+            TldFailure::Prepare => vec![RollbackStep::Abort],
+            TldFailure::InstallNew if macos => vec![RollbackStep::Abort],
+            TldFailure::InstallNew => vec![uninstall_new, RollbackStep::Abort],
+            TldFailure::UninstallOld
+            | TldFailure::CommitRejected
+            | TldFailure::CommitAmbiguous(CommitPoll::ReportsOld) => {
+                vec![install_old, uninstall_new, RollbackStep::Abort]
+            }
+            TldFailure::CommitAmbiguous(CommitPoll::ReportsNew | CommitPoll::Unknown) => Vec::new(),
+        }
+    }
+
+    /// Pure: classify the TLD a `DaemonInfo` poll reported after a lost
+    /// `Commit` reply. `None` means keep polling.
+    fn classify_commit_poll(reported: Option<&str>, change: &TldChange) -> Option<CommitPoll> {
+        let tld = reported?;
+        Some(if tld == change.new {
+            CommitPoll::ReportsNew
+        } else if tld == change.old {
+            CommitPoll::ReportsOld
+        } else {
+            CommitPoll::Unknown
+        })
+    }
+
+    /// How long to poll `DaemonInfo` after a lost `Commit` reply.
+    const COMMIT_POLL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
+
+    /// Interval between `DaemonInfo` polls.
+    const COMMIT_POLL_STEP: std::time::Duration = std::time::Duration::from_millis(200);
+
+    /// `yerd tld set <new>` / `yerd tld reset`: switch the TLD Yerd serves,
+    /// run as root. Every daemon call, including the `boot_id` read and the
+    /// restart wait, goes over the invoking user's socket, never root's.
+    pub async fn run_tld_change(raw: &str) -> ExitCode {
+        if !is_root() {
+            eprintln!("yerd: {}", crate::t!("cli-system-tld-needs-root"));
+            return ExitCode::from(77);
+        }
+        let new = match yerd_core::Tld::new_selectable(raw) {
+            Ok(tld) => tld,
+            Err(e) => {
+                eprintln!("yerd: {}", tld_rejection(raw, &e));
+                return ExitCode::from(2);
+            }
+        };
+        let facts = match fetch_facts(true).await {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("yerd: {e}");
+                return ExitCode::from(69);
+            }
+        };
+        if let Some(error) = &facts.dns_health_error {
+            eprintln!(
+                "yerd: {}",
+                crate::t!("cli-system-elevate-dns-health-unknown", error = error)
+            );
+            return ExitCode::from(69);
+        }
+        if let Some(message) = dns_unbound_refusal(&facts) {
+            eprintln!("yerd: {message}");
+            return ExitCode::from(1);
+        }
+        let (helper, _) = match sibling_binaries() {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!("yerd: {e}");
+                return ExitCode::from(74);
+            }
+        };
+        let change = TldChange {
+            old: facts.tld.clone(),
+            new: new.as_str().to_owned(),
+            addr: facts.dns_addr,
+        };
+        let sock = facts.sock.as_path();
+        for step in plan_tld_change(&change) {
+            match run_tld_step(step, sock, &helper, &change).await {
+                Ok(None) => {}
+                Ok(Some(failure)) => return finish_failed(sock, &helper, &change, failure).await,
+                Err(code) => return code,
+            }
+        }
+        match crate::await_boot_change_at(sock, facts.boot_id).await {
+            Ok(()) => {
+                println!("{}", crate::t!("cli-system-tld-done", tld = &change.new));
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!(
+                    "yerd: {}",
+                    crate::t!(
+                        "cli-system-tld-restart-unconfirmed",
+                        tld = &change.new,
+                        cause = e.user_message()
+                    )
+                );
+                ExitCode::from(74)
+            }
+        }
+    }
+
+    /// Run one forward step. `Ok(None)` when it succeeded, `Ok(Some(_))` when
+    /// it failed and needs a rollback, `Err` to exit at once (a failed `Check`
+    /// has nothing to undo).
+    async fn run_tld_step(
+        step: TldStep,
+        sock: &Path,
+        helper: &Path,
+        change: &TldChange,
+    ) -> Result<Option<TldFailure>, ExitCode> {
+        match step {
+            TldStep::Check => {
+                println!(
+                    "==> {}",
+                    crate::t!("cli-system-tld-checking", tld = &change.new)
+                );
+                match send_stage(sock, &change.new, TldChangeStage::Check).await {
+                    Ok(Response::Ok) => Ok(None),
+                    Ok(Response::Error { message, .. }) => {
+                        eprintln!("yerd: {message}");
+                        Err(ExitCode::from(1))
+                    }
+                    Ok(other) => {
+                        eprintln!(
+                            "yerd: {}",
+                            crate::t!(
+                                "cli-lib-unexpected-response",
+                                response = format!("{other:?}")
+                            )
+                        );
+                        Err(ExitCode::from(1))
+                    }
+                    Err(e) => {
+                        eprintln!("yerd: {e}");
+                        Err(ExitCode::from(69))
+                    }
+                }
+            }
+            TldStep::Prepare => {
+                match send_stage(sock, &change.new, TldChangeStage::Prepare).await {
+                    Ok(Response::Ok) => Ok(None),
+                    other => {
+                        report_stage_failure(other);
+                        Ok(Some(TldFailure::Prepare))
+                    }
+                }
+            }
+            TldStep::InstallNew(inv) => {
+                println!(
+                    "==> {}",
+                    crate::t!(
+                        "cli-system-tld-install",
+                        tld = &change.new,
+                        addr = change.addr.to_string()
+                    )
+                );
+                Ok((!run_tld_helper(helper, &inv)).then_some(TldFailure::InstallNew))
+            }
+            TldStep::UninstallOld(inv) => {
+                println!(
+                    "==> {}",
+                    crate::t!("cli-system-tld-uninstall", tld = &change.old)
+                );
+                Ok((!run_tld_helper(helper, &inv)).then_some(TldFailure::UninstallOld))
+            }
+            TldStep::Commit => {
+                println!(
+                    "==> {}",
+                    crate::t!("cli-system-tld-commit", tld = &change.new)
+                );
+                Ok(commit(sock, change).await)
+            }
+        }
+    }
+
+    /// Send `Commit`. `None` when it landed; otherwise the failure to roll
+    /// back from (or an unknown outcome, which rolls back nothing).
+    ///
+    /// A lost reply is ambiguous: the daemon may have saved and then failed to
+    /// write the reply, in which case `handle_client` returns on the write
+    /// error before it checks `restart_requested`. The re-exec then fires after
+    /// the reply to the next request on the socket, which is the first
+    /// `DaemonInfo` poll here. Keep that poll: without it a committed daemon
+    /// would never restart onto the new TLD.
+    async fn commit(sock: &Path, change: &TldChange) -> Option<TldFailure> {
+        match send_stage(sock, &change.new, TldChangeStage::Commit).await {
+            Ok(Response::Ok) => None,
+            Ok(Response::Error { message, .. }) => {
+                eprintln!(
+                    "    {}",
+                    crate::t!("cli-system-elevate-failed", error = message)
+                );
+                Some(TldFailure::CommitRejected)
+            }
+            _ => match poll_committed_tld(sock, change).await {
+                CommitPoll::ReportsNew => None,
+                poll => Some(TldFailure::CommitAmbiguous(poll)),
+            },
+        }
+    }
+
+    /// Poll `DaemonInfo` on `sock` until it reports a TLD or the deadline
+    /// passes.
+    async fn poll_committed_tld(sock: &Path, change: &TldChange) -> CommitPoll {
+        let mut waited = std::time::Duration::ZERO;
+        while waited < COMMIT_POLL_DEADLINE {
+            let reported = match transport::exchange_at(sock, &Request::DaemonInfo).await {
+                Ok(Response::Info { tld, .. }) => Some(tld),
+                _ => None,
+            };
+            if let Some(poll) = classify_commit_poll(reported.as_deref(), change) {
+                return poll;
+            }
+            tokio::time::sleep(COMMIT_POLL_STEP).await;
+            waited += COMMIT_POLL_STEP;
+        }
+        CommitPoll::Unknown
+    }
+
+    /// Roll back after `failure` and pick the exit code: 1 when the change was
+    /// undone, 74 when the commit's outcome is unknown.
+    async fn finish_failed(
+        sock: &Path,
+        helper: &Path,
+        change: &TldChange,
+        failure: TldFailure,
+    ) -> ExitCode {
+        if failure == TldFailure::CommitAmbiguous(CommitPoll::Unknown) {
+            eprintln!("yerd: {}", crate::t!("cli-system-tld-outcome-unknown"));
+            return ExitCode::from(74);
+        }
+        println!(
+            "==> {}",
+            crate::t!("cli-system-tld-rolling-back", tld = &change.old)
+        );
+        let mut clean = true;
+        for step in rollback_for(change, failure, cfg!(target_os = "macos")) {
+            let ok = match step {
+                RollbackStep::Helper(inv) => run_tld_helper(helper, &inv),
+                RollbackStep::Abort => matches!(
+                    send_stage(sock, &change.new, TldChangeStage::Abort).await,
+                    Ok(Response::Ok)
+                ),
+            };
+            clean &= ok;
+        }
+        if clean {
+            eprintln!(
+                "yerd: {}",
+                crate::t!("cli-system-tld-rolled-back", tld = &change.old)
+            );
+        } else {
+            eprintln!("yerd: {}", crate::t!("cli-system-tld-rollback-incomplete"));
+        }
+        ExitCode::from(1)
+    }
+
+    async fn send_stage(
+        sock: &Path,
+        tld: &str,
+        stage: TldChangeStage,
+    ) -> Result<Response, ClientError> {
+        transport::exchange_at(
+            sock,
+            &Request::SetTld {
+                tld: tld.to_owned(),
+                stage,
+            },
+        )
+        .await
+    }
+
+    fn report_stage_failure(outcome: Result<Response, ClientError>) {
+        let error = match outcome {
+            Ok(Response::Error { message, .. }) => message,
+            Ok(other) => crate::t!(
+                "cli-lib-unexpected-response",
+                response = format!("{other:?}")
+            ),
+            Err(e) => e.to_string(),
+        };
+        eprintln!(
+            "    {}",
+            crate::t!("cli-system-elevate-failed", error = error)
+        );
+    }
+
+    /// Run one helper invocation for the TLD flow, printing its outcome.
+    /// Anything but exit 0 is a failure here, including "unsupported".
+    fn run_tld_helper(helper: &Path, inv: &HelperInvocation) -> bool {
+        let error = match spawn_helper(helper, inv) {
+            Ok(Some(0)) => {
+                println!("    {}", crate::t!("cli-system-step-ok"));
+                return true;
+            }
+            Ok(Some(code)) => {
+                crate::t!("cli-system-elevate-helper-exited", code = code.to_string())
+            }
+            Ok(None) => crate::t!("cli-system-elevate-helper-signal"),
+            Err(e) => e.to_string(),
+        };
+        eprintln!(
+            "    {}",
+            crate::t!("cli-system-elevate-failed", error = error)
+        );
+        false
+    }
+
+    fn tld_rejection(raw: &str, e: &yerd_core::CoreError) -> String {
+        use yerd_core::{CoreError, TldErrorReason};
+        match e {
+            CoreError::InvalidTld {
+                reason: TldErrorReason::PublicSuffix,
+                ..
+            } => crate::t!("cli-system-tld-public", tld = raw),
+            CoreError::InvalidTld {
+                reason: TldErrorReason::Reserved,
+                ..
+            } => crate::t!("cli-system-tld-reserved", tld = raw),
+            CoreError::InvalidTld {
+                reason: TldErrorReason::Numeric,
+                ..
+            } => crate::t!("cli-system-tld-numeric", tld = raw),
+            _ => crate::t!("cli-system-tld-invalid", tld = raw),
         }
     }
 
@@ -345,11 +787,8 @@ mod unix_impl {
                         error = error
                     )));
                 }
-                if let Some(port) = facts.dns_unbound {
-                    return Err(ClientError::Usage(crate::t!(
-                        "cli-system-elevate-dns-unbound",
-                        port = port.to_string()
-                    )));
+                if let Some(message) = dns_unbound_refusal(facts) {
+                    return Err(ClientError::Usage(message));
                 }
                 HelperInvocation::InstallResolver {
                     tld: facts.tld.clone(),
@@ -421,6 +860,16 @@ mod unix_impl {
             #[cfg(target_os = "macos")]
             (ElevateTarget::Lan, true) => HelperInvocation::UninstallLanPortRedirect,
         })
+    }
+
+    /// Pure: why a resolver must not be pointed at Yerd's DNS port right now,
+    /// because the daemon could not bind its DNS responder there. Shared by
+    /// `elevate resolver` and `tld set`, which would otherwise route the TLD to
+    /// a dead port.
+    fn dns_unbound_refusal(facts: &Facts) -> Option<String> {
+        facts
+            .dns_unbound
+            .map(|port| crate::t!("cli-system-elevate-dns-unbound", port = port.to_string()))
     }
 
     /// Ports below this are privileged on every supported OS.
@@ -615,16 +1064,20 @@ mod unix_impl {
                     lan_ip,
                     ..
                 }) => {
-                    let (dns_unbound, dns_health_error) = if needs_dns_health {
+                    let (dns_unbound, dns_health_error, boot_id) = if needs_dns_health {
                         match transport::exchange_at(&sock, &Request::Status).await {
-                            Ok(Response::Status { report }) => (report.dns_unbound, None),
-                            Ok(other) => {
-                                (None, Some(format!("unexpected Status response: {other:?}")))
+                            Ok(Response::Status { report }) => {
+                                (report.dns_unbound, None, report.boot_id)
                             }
-                            Err(error) => (None, Some(error.to_string())),
+                            Ok(other) => (
+                                None,
+                                Some(format!("unexpected Status response: {other:?}")),
+                                None,
+                            ),
+                            Err(error) => (None, Some(error.to_string()), None),
                         }
                     } else {
-                        (None, None)
+                        (None, None, None)
                     };
                     return Ok(Facts {
                         dns_addr,
@@ -637,6 +1090,8 @@ mod unix_impl {
                         https_port,
                         lan_ip,
                         invoking_uid: sudo_uid(),
+                        sock,
+                        boot_id,
                     });
                 }
                 Ok(other) => {
@@ -787,6 +1242,8 @@ mod unix_impl {
                 https_port: 8443,
                 lan_ip: Some("192.168.1.42".parse().unwrap()),
                 invoking_uid: Some(501),
+                sock: PathBuf::from("/run/user/501/yerd/yerd.sock"),
+                boot_id: Some(7),
             }
         }
 
@@ -971,6 +1428,133 @@ mod unix_impl {
             let lan_msg = lan_err.to_string();
             assert!(lan_msg.contains("privileged port"), "{lan_msg}");
             assert!(lan_msg.contains("elevate lan"), "{lan_msg}");
+        }
+
+        fn change() -> TldChange {
+            TldChange {
+                old: "test".to_owned(),
+                new: "yerd".to_owned(),
+                addr: "127.0.0.1:1053".parse().unwrap(),
+            }
+        }
+
+        fn rollback_shape(steps: &[RollbackStep]) -> Vec<String> {
+            steps
+                .iter()
+                .map(|step| match step {
+                    RollbackStep::Helper(inv) => argv(inv).join(" "),
+                    RollbackStep::Abort => "abort".to_owned(),
+                })
+                .collect()
+        }
+
+        #[test]
+        fn plan_tld_change_runs_check_prepare_install_uninstall_commit() {
+            let shape: Vec<String> = plan_tld_change(&change())
+                .iter()
+                .map(|step| match step {
+                    TldStep::Check => "check".to_owned(),
+                    TldStep::Prepare => "prepare".to_owned(),
+                    TldStep::InstallNew(inv) | TldStep::UninstallOld(inv) => argv(inv).join(" "),
+                    TldStep::Commit => "commit".to_owned(),
+                })
+                .collect();
+            assert_eq!(
+                shape,
+                vec![
+                    "check",
+                    "prepare",
+                    "install-resolver --tld yerd --addr 127.0.0.1:1053",
+                    "uninstall-resolver --tld test",
+                    "commit",
+                ]
+            );
+        }
+
+        #[test]
+        fn rollback_for_table() {
+            let full = vec![
+                "install-resolver --tld test --addr 127.0.0.1:1053",
+                "uninstall-resolver --tld yerd",
+                "abort",
+            ];
+            let cases: [(TldFailure, bool, Vec<&str>); 10] = [
+                (TldFailure::Prepare, false, vec!["abort"]),
+                (
+                    TldFailure::InstallNew,
+                    false,
+                    vec!["uninstall-resolver --tld yerd", "abort"],
+                ),
+                (TldFailure::InstallNew, true, vec!["abort"]),
+                (TldFailure::UninstallOld, false, full.clone()),
+                (TldFailure::UninstallOld, true, full.clone()),
+                (TldFailure::CommitRejected, true, full.clone()),
+                (
+                    TldFailure::CommitAmbiguous(CommitPoll::ReportsOld),
+                    false,
+                    full.clone(),
+                ),
+                (
+                    TldFailure::CommitAmbiguous(CommitPoll::ReportsNew),
+                    false,
+                    vec![],
+                ),
+                (
+                    TldFailure::CommitAmbiguous(CommitPoll::Unknown),
+                    false,
+                    vec![],
+                ),
+                (
+                    TldFailure::CommitAmbiguous(CommitPoll::Unknown),
+                    true,
+                    vec![],
+                ),
+            ];
+            for (failure, macos, expected) in cases {
+                assert_eq!(
+                    rollback_shape(&rollback_for(&change(), failure, macos)),
+                    expected,
+                    "{failure:?} macos={macos}"
+                );
+            }
+        }
+
+        #[test]
+        fn commit_poll_classifies_the_reported_tld() {
+            let c = change();
+            assert_eq!(classify_commit_poll(None, &c), None);
+            assert_eq!(
+                classify_commit_poll(Some("yerd"), &c),
+                Some(CommitPoll::ReportsNew)
+            );
+            assert_eq!(
+                classify_commit_poll(Some("test"), &c),
+                Some(CommitPoll::ReportsOld)
+            );
+            assert_eq!(
+                classify_commit_poll(Some("other"), &c),
+                Some(CommitPoll::Unknown)
+            );
+        }
+
+        #[test]
+        fn dns_unbound_refusal_only_when_the_responder_is_unbound() {
+            assert_eq!(dns_unbound_refusal(&facts()), None);
+            let mut f = facts();
+            f.dns_unbound = Some(1053);
+            let message = dns_unbound_refusal(&f).unwrap();
+            assert!(message.contains("couldn't bind port 1053"), "{message}");
+        }
+
+        #[test]
+        fn tld_rejection_names_the_reason() {
+            let reject =
+                |raw: &str| tld_rejection(raw, &yerd_core::Tld::new_selectable(raw).unwrap_err());
+            assert!(reject("com").contains("public"), "{}", reject("com"));
+            assert!(reject("local").contains("reserved"), "{}", reject("local"));
+            assert!(reject("a_b").contains("valid TLD"), "{}", reject("a_b"));
+            assert!(reject("123").contains("number"), "{}", reject("123"));
+            assert!(reject("0x1f").contains("number"), "{}", reject("0x1f"));
         }
 
         #[test]

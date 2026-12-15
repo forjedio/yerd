@@ -23,6 +23,12 @@ doctor-php-ca-title = PHP no confía en la autoridad de certificación local
 doctor-php-ca-detail = Las llamadas HTTPS de PHP a los sitios .test fallan con el error 60 de cURL hasta que se reconstruya el paquete de certificados. Si sigue fallando, reinicia Yerd.
 doctor-resolver-missing-title = Resolvedor no instalado
 doctor-resolver-missing-detail = *.{ $tld } no se dirige al servidor DNS de Yerd ({ $addr }).
+doctor-resolver-elsewhere-title = El resolvedor apunta a otro sitio
+doctor-resolver-elsewhere-detail = *.{ $tld } se dirige a { $actual }, no al servidor DNS de Yerd ({ $addr }).
+doctor-stale-resolver-title = Resolvedor obsoleto para .{ $tld }
+doctor-stale-resolver-detail = Todavía hay un resolvedor de Yerd para *.{ $tld } instalado en { $path }, pero Yerd ahora sirve .{ $current }.
+doctor-tld-not-resolving-title = El TLD no se resuelve hacia Yerd
+doctor-tld-not-resolving-detail = { $host } no se resuelve hacia este equipo, aunque el resolvedor de *.{ $tld } apunta a Yerd.
 
 doctor-no-php-title = No hay ninguna versión de PHP instalada
 doctor-no-php-detail = No se puede servir ningún sitio hasta que instales una versión de PHP.

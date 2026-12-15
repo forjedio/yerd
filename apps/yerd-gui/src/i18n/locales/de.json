@@ -217,6 +217,24 @@
         "guiAutostart": "Autostart der App konnte nicht geändert werden",
         "minimized": "Option „Minimiert starten“ konnte nicht geändert werden"
       }
+    },
+    "tld": {
+      "group": "Domain-Endung",
+      "label": "TLD",
+      "description": "Sites werden unter {tld}-Domains bereitgestellt.",
+      "inputAria": "Neue TLD",
+      "change": "Ändern",
+      "reset": "Auf .test zurücksetzen",
+      "warning": "Das Ändern der TLD kann unerwartete Probleme verursachen. Projekt-URLs (etwa APP_URL in .env oder siteurl in WordPress) und andere Geräte, die für den Zugriff auf Yerd eingerichtet sind, werden nicht aktualisiert.",
+      "gated": "Schließe die DNS-Einrichtung ab, bevor du die TLD änderst.",
+      "unsupported": "Das Ändern der TLD wird auf dieser Plattform noch nicht unterstützt.",
+      "confirmTitle": "TLD auf {tld} ändern?",
+      "confirmBody": "Yerd fragt nach deinem Passwort, leitet DNS auf {tld} statt {current} um und startet den Daemon neu. Danach antworten Sites unter {tld}.",
+      "confirm": "TLD ändern",
+      "changed": "TLD geändert",
+      "changedBody": "Sites werden jetzt unter {tld} bereitgestellt.",
+      "unconfirmed": "TLD-Änderung nicht bestätigt",
+      "unconfirmedBody": "Die TLD-Änderung wurde nicht abgeschlossen oder konnte nicht bestätigt werden; sieh in der Diagnose nach."
     }
   },
   "sideNav": {

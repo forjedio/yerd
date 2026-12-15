@@ -76,3 +76,14 @@ daemon-network-config-invalid = la configuration du proxy sortant n'est pas vali
 
 daemon-about-release-notes-failed = impossible de charger les notes de version : { $error }
 daemon-about-contributors-failed = impossible de charger la liste des contributeurs : { $error }
+
+daemon-tld-invalid = « { $tld } » n'est pas un TLD valide : utilisez un seul libellé composé de lettres, de chiffres et de tirets
+daemon-tld-public = .{ $tld } est un domaine de premier niveau public ; choisissez un nom privé comme yerd ou lan
+daemon-tld-reserved = .{ $tld } est réservé au réseau local ; choisissez un autre nom
+daemon-tld-numeric = .{ $tld } ressemble à un nombre : les navigateurs liraient les noms de sites comme des adresses IP ; choisissez un nom avec des lettres
+daemon-tld-unchanged = Yerd sert déjà .{ $tld }
+daemon-tld-config-conflict = la configuration ne peut pas passer au nouveau TLD : { $error }
+daemon-tld-not-elevated = le résolveur .{ $tld } n'est pas encore installé ; lancez d'abord `sudo yerd elevate resolver`
+daemon-tld-resolver-missing = le résolveur .{ $tld } n'est pas installé ; changez le TLD avec `sudo yerd tld set`
+daemon-tld-old-resolver-present = l'ancien résolveur .{ $tld } est toujours installé ; changez le TLD avec `sudo yerd tld set`
+daemon-tld-unsupported = le changement de TLD n'est pas pris en charge sur cette plateforme
