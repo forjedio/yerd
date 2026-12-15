@@ -75,7 +75,7 @@ export function privilegeItems(
     },
     {
       key: "resolver",
-      label: t("elevation.resolverLabel"),
+      label: t("elevation.resolverLabel", { tld: r.tld }),
       value: r.resolver_installed,
       fixable: r.resolver_installed !== true,
       unelevatable: r.resolver_installed === true,

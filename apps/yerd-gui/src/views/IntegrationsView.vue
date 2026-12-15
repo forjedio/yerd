@@ -19,6 +19,7 @@ import Modal from "@/components/ui/Modal.vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { usePoll } from "@/composables/usePoll";
 import { useResource } from "@/composables/useResource";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { useWideLayout } from "@/composables/useWideLayout";
 import {
@@ -70,7 +71,7 @@ import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 
 const toast = useToast();
 const { t } = useI18n();
-const { connected, report, refresh: refreshDaemon } = useDaemon();
+const { connected, refresh: refreshDaemon } = useDaemon();
 const router = useRouter();
 const wide = useWideLayout();
 
@@ -78,7 +79,7 @@ const wide = useWideLayout();
  *  `enable:app` or `create`. */
 const busy = ref<string | null>(null);
 
-const tld = computed(() => report.value?.tld ?? "test");
+const tld = useTld();
 
 type SharePageData = {
   cloudflared: CloudflaredStatus;
@@ -769,7 +770,7 @@ const shareDisabled = computed(() => connected.value !== true || busy.value !== 
         <template #site>
           <strong class="font-mono text-foreground">{{ passwordSite }}</strong>
         </template>
-        <template #tld><span class="font-mono">.test</span></template>
+        <template #tld><span class="font-mono">.{{ tld }}</span></template>
       </i18n-t>
       <Input
         id="share-password"

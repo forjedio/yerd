@@ -15,8 +15,10 @@ function mk(over: {
   trusted?: boolean | null;
   resolver?: boolean | null;
   webUnbound?: { http: number; https: number } | null;
+  tld?: string;
 }): StatusReport {
   return {
+    tld: over.tld ?? "test",
     http: { requested: over.httpReq ?? 80, bound: 80, fell_back: over.httpFell ?? false },
     https: { requested: over.httpsReq ?? 443, bound: 443, fell_back: over.httpsFell ?? false },
     port_redirect: over.portRedirect,
@@ -79,6 +81,10 @@ describe("privilegeItems", () => {
       ".test resolver installed",
       "Privileged ports 80/443",
     ]);
+  });
+
+  it("names the configured TLD in the resolver label", () => {
+    expect(privilegeItems(mk({ tld: "yerd" }), false, false)[1]?.label).toBe(".yerd resolver installed");
   });
 
   it.each([

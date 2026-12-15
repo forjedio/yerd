@@ -5,6 +5,7 @@ import type { Component } from "vue";
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import { LIST_LABEL } from "@/components/ui/styles";
+import { useTld } from "@/composables/useTld";
 import type { Severity } from "@/ipc/types";
 import { type FindingGroup, permissionCopy, permissionKey } from "@/lib/doctor";
 import type { PrivilegeItem } from "@/lib/elevation";
@@ -28,6 +29,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{ select: [key: string]; fixAll: [] }>();
+const tld = useTld();
 
 const SEVERITY_TILE: Record<Severity, { icon: Component; class: string }> = {
   fail: { icon: CircleX, class: "border-destructive/25 bg-destructive/10 text-destructive" },
@@ -116,7 +118,7 @@ function rowClass(selected: boolean): string {
           </span>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[13px] font-semibold">{{ item.label }}</span>
-            <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ permissionCopy(item).summary }}</span>
+            <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ permissionCopy(item, tld).summary }}</span>
           </span>
           <Spinner v-if="busy?.endsWith(`:${item.target}`)" class="size-3.5 shrink-0" />
         </button>

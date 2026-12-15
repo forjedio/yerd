@@ -16,6 +16,7 @@ import ComingSoon from "@/components/ComingSoon.vue";
 import { CARD } from "@/components/ui/styles";
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
+import { useTld } from "@/composables/useTld";
 import type { Diagnosis, ElevateTarget, Severity } from "@/ipc/types";
 import { permissionCopy, severityChip } from "@/lib/doctor";
 import type { PrivilegeItem } from "@/lib/elevation";
@@ -53,7 +54,8 @@ const SEVERITY_CHIP_CLASS: Record<Severity, string> = {
   ok: CHIP_TONE.brand,
 };
 
-const copy = computed(() => (props.item ? permissionCopy(props.item) : null));
+const tld = useTld();
+const copy = computed(() => (props.item ? permissionCopy(props.item, tld.value) : null));
 
 const permissionTone = computed(() => {
   const v = props.item?.value;

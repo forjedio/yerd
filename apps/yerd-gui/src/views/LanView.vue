@@ -16,6 +16,7 @@ import { restartAndAwait } from "@/composables/restartAndAwait";
 import { useDaemon } from "@/composables/useDaemon";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useResource } from "@/composables/useResource";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import {
   closeSiteOnLan,
@@ -43,6 +44,7 @@ const toast = useToast();
 const daemon = useDaemon();
 const { report, connected } = daemon;
 const { isMac } = usePlatform();
+const tld = useTld();
 
 const { data: siteData, refresh: refreshSites } = useResource("sites", sitesAndParked);
 
@@ -247,7 +249,7 @@ const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
             {{ isMac ? $t("lan.firewallMac") : $t("lan.firewallLinux") }}
           </InfoBanner>
           <div v-if="enabled && isMac" class="mt-3" data-testid="lan-elevate">
-            <p class="text-[13px] text-muted-foreground">{{ $t("lan.elevateHint") }}</p>
+            <p class="text-[13px] text-muted-foreground">{{ $t("lan.elevateHint", { tld }) }}</p>
             <div class="mt-2 flex items-center gap-2 rounded-md border bg-sidebar p-3">
               <code class="min-w-0 flex-1 break-all font-mono text-xs">{{ ELEVATE_LAN_COMMAND }}</code>
               <Button
@@ -267,7 +269,7 @@ const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
               <h2 class="text-[15px] font-semibold">{{ $t("lan.setupTitle") }}</h2>
-              <p class="mt-1 text-[13px] text-muted-foreground">{{ $t("lan.setupHint") }}</p>
+              <p class="mt-1 text-[13px] text-muted-foreground">{{ $t("lan.setupHint", { tld }) }}</p>
             </div>
             <Button
               size="sm"
@@ -305,7 +307,7 @@ const ROW = "flex items-center justify-between gap-4 py-2 text-[13px]";
           <div class="flex items-end justify-between gap-4">
             <div class="min-w-0">
               <h2 :class="SECTION_LABEL">{{ $t("lan.sitesTitle") }}</h2>
-              <p class="mt-1 text-[13px] text-muted-foreground">{{ $t("lan.sitesHint") }}</p>
+              <p class="mt-1 text-[13px] text-muted-foreground">{{ $t("lan.sitesHint", { tld }) }}</p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
               <Select

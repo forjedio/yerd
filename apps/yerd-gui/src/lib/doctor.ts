@@ -92,12 +92,12 @@ export interface PermissionCopy {
   cardBody: string;
 }
 
-function description(target: ElevateTarget): string {
+function description(target: ElevateTarget, tld: string): string {
   switch (target) {
     case "trust":
-      return t("doctor.permission.description.trust");
+      return t("doctor.permission.description.trust", { tld });
     case "resolver":
-      return t("doctor.permission.description.resolver");
+      return t("doctor.permission.description.resolver", { tld });
     case "ports":
       return t("doctor.permission.description.ports");
   }
@@ -131,13 +131,13 @@ function card(item: PrivilegeItem): { cardTitle: string; cardBody: string } {
 }
 
 /** The row subtitle, chip, description and status card for a system permission. */
-export function permissionCopy(item: PrivilegeItem): PermissionCopy {
+export function permissionCopy(item: PrivilegeItem, tld: string): PermissionCopy {
   const status = privilegeStatus(item);
   const summary = status.charAt(0).toUpperCase() + status.slice(1);
   return {
     summary,
     chip: summary.split(" - ")[0] ?? summary,
-    description: description(item.target),
+    description: description(item.target, tld),
     ...card(item),
   };
 }

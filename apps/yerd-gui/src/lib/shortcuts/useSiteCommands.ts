@@ -16,6 +16,7 @@ import { computed, watch, type Ref } from "vue";
 
 import { useDaemon } from "@/composables/useDaemon";
 import { useResource } from "@/composables/useResource";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { t } from "@/i18n";
 import { IpcError, openInBrowser, setSecure, sitesAndParked } from "@/ipc/client";
@@ -95,6 +96,6 @@ export function useSiteCommands(paletteOpen: Ref<boolean>): Ref<Command[]> {
     },
   };
 
-  const tld = computed(() => report.value?.tld ?? "test");
+  const tld = useTld();
   return computed(() => buildSiteCommands(sites.value, tld.value, handlers));
 }

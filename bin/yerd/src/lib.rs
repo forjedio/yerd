@@ -657,7 +657,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
         #[cfg(target_os = "macos")]
         println!("{}", crate::t!("cli-lib-lan-status-residual-note"));
         if let Some(sites) = sites.as_deref().filter(|s| !s.is_empty()) {
-            print!("{}", lan_cmd::format_status_sites(sites));
+            print!("{}", lan_cmd::format_status_sites(sites, &report.tld));
         }
         return ExitCode::SUCCESS;
     }
@@ -683,7 +683,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
         println!("{}", crate::t!("cli-lib-lan-status-linux-firewall"));
     }
     if let Some(sites) = &sites {
-        print!("{}", lan_cmd::format_status_sites(sites));
+        print!("{}", lan_cmd::format_status_sites(sites, &report.tld));
     }
     ExitCode::SUCCESS
 }

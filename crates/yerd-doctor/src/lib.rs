@@ -256,7 +256,7 @@ fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
         Some(BrowserTrust::Untrusted) => out.push(warn(
             DiagnosisCode::CaNotTrustedByBrowsers,
             tr!(lang, "doctor-browser-untrusted-title"),
-            browser_untrusted_detail(lang),
+            browser_untrusted_detail(lang, report.tld.as_str()),
             "yerd elevate trust",
         )),
         Some(BrowserTrust::ToolMissing) => out.push(warn(
@@ -271,7 +271,7 @@ fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
         out.push(warn(
             DiagnosisCode::PhpCaNotTrusted,
             tr!(lang, "doctor-php-ca-title"),
-            tr!(lang, "doctor-php-ca-detail"),
+            tr!(lang, "doctor-php-ca-detail", tld = report.tld.as_str()),
             "yerd doctor fix",
         ));
     }
@@ -308,11 +308,11 @@ fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
 /// keeps its own NSS store; Chromium-family browsers there read the system
 /// keychain, so naming them would send users looking for a problem they do not
 /// have. Elsewhere all three keep separate stores.
-fn browser_untrusted_detail(lang: Language) -> String {
+fn browser_untrusted_detail(lang: Language, tld: &str) -> String {
     if cfg!(target_os = "macos") {
-        tr!(lang, "doctor-browser-untrusted-detail-macos")
+        tr!(lang, "doctor-browser-untrusted-detail-macos", tld = tld)
     } else {
-        tr!(lang, "doctor-browser-untrusted-detail-other")
+        tr!(lang, "doctor-browser-untrusted-detail-other", tld = tld)
     }
 }
 
@@ -556,7 +556,12 @@ fn port_findings(report: &StatusReport) -> Vec<Diagnosis> {
         out.push(warn(
             DiagnosisCode::DnsPortUnbound,
             tr!(lang, "doctor-dns-busy-title"),
-            tr!(lang, "doctor-dns-busy-detail", port = dns_port.to_string()),
+            tr!(
+                lang,
+                "doctor-dns-busy-detail",
+                port = dns_port.to_string(),
+                tld = report.tld.as_str()
+            ),
             tr!(lang, "doctor-dns-busy-remedy"),
         ));
     }
@@ -572,7 +577,11 @@ fn port_findings(report: &StatusReport) -> Vec<Diagnosis> {
         out.push(warn(
             DiagnosisCode::ForeignWebListener,
             tr!(lang, "doctor-foreign-listener-title"),
-            tr!(lang, "doctor-foreign-listener-detail"),
+            tr!(
+                lang,
+                "doctor-foreign-listener-detail",
+                tld = report.tld.as_str()
+            ),
             tr!(lang, "doctor-foreign-listener-remedy"),
         ));
     }
@@ -584,7 +593,8 @@ fn port_findings(report: &StatusReport) -> Vec<Diagnosis> {
                 lang,
                 "doctor-web-unbound-detail",
                 http = unbound.http.to_string(),
-                https = unbound.https.to_string()
+                https = unbound.https.to_string(),
+                tld = report.tld.as_str()
             ),
             Some(tr!(lang, "doctor-web-unbound-remedy")),
         ));
@@ -1257,6 +1267,33 @@ mod tests {
     }
 
     #[test]
+    fn port_and_trust_details_name_the_configured_tld() {
+        let mut r = healthy();
+        r.tld = "yerd".into();
+        r.dns_unbound = Some(1053);
+        r.web_unbound = Some(yerd_ipc::UnboundWeb {
+            http: 8080,
+            https: 8443,
+        });
+        r.ca.php_trusts_ca = Some(false);
+        r.ca.browser_trust = Some(BrowserTrust::Untrusted);
+        let ds = diagnose(&r, None, &[], None);
+        for code in [
+            DiagnosisCode::DnsPortUnbound,
+            DiagnosisCode::WebPortsUnbound,
+            DiagnosisCode::PhpCaNotTrusted,
+            DiagnosisCode::CaNotTrustedByBrowsers,
+        ] {
+            let d = ds
+                .iter()
+                .find(|d| d.code == code)
+                .unwrap_or_else(|| panic!("{code:?} present"));
+            assert!(d.detail.contains(".yerd"), "{code:?}: {}", d.detail);
+            assert!(!d.detail.contains(".test"), "{code:?}: {}", d.detail);
+        }
+    }
+
+    #[test]
     fn dns_unbound_surfaces_even_when_web_unbound() {
         let mut r = healthy();
         r.dns_unbound = Some(1053);
@@ -1615,7 +1652,7 @@ mod tests {
 
     #[test]
     fn browser_trust_details_are_platform_aware() {
-        let untrusted = browser_untrusted_detail(Language::En);
+        let untrusted = browser_untrusted_detail(Language::En, "test");
         let missing = certutil_missing_detail(Language::En);
         assert!(untrusted.contains("Firefox"));
         #[cfg(target_os = "macos")]

@@ -13,8 +13,9 @@ use yerd_ipc::{LanSite, LanWarning, Request, Response};
 use crate::transport;
 
 /// The human report for a site just opened on the LAN: the URL and a QR code
-/// while it is served, otherwise why not, then its warnings.
-pub(crate) fn format_site(site: &LanSite) -> String {
+/// while it is served, otherwise why not, then its warnings. `tld` is the
+/// daemon's configured TLD, named in the `.env` URL warning.
+pub(crate) fn format_site(site: &LanSite, tld: &str) -> String {
     let mut s = String::new();
     match (&site.url, site.listening) {
         (Some(url), true) => {
@@ -54,13 +55,14 @@ pub(crate) fn format_site(site: &LanSite) -> String {
             );
         }
     }
-    push_warnings(&mut s, &site.warnings, "");
+    push_warnings(&mut s, &site.warnings, "", tld);
     s
 }
 
 /// The open-sites block of `yerd lan status`: each site's URL (or port, while
-/// it isn't served) with a QR code, then its warnings.
-pub(crate) fn format_status_sites(sites: &[LanSite]) -> String {
+/// it isn't served) with a QR code, then its warnings. `tld` is the daemon's
+/// configured TLD, named in the `.env` URL warning.
+pub(crate) fn format_status_sites(sites: &[LanSite], tld: &str) -> String {
     let mut s = String::new();
     if sites.is_empty() {
         let _ = writeln!(s, "{}", crate::t!("cli-lan-status-sites-none"));
@@ -87,16 +89,16 @@ pub(crate) fn format_status_sites(sites: &[LanSite]) -> String {
                 );
             }
         }
-        push_warnings(&mut s, &site.warnings, "    ");
+        push_warnings(&mut s, &site.warnings, "    ", tld);
     }
     s
 }
 
-fn push_warnings(s: &mut String, warnings: &[LanWarning], indent: &str) {
+fn push_warnings(s: &mut String, warnings: &[LanWarning], indent: &str, tld: &str) {
     for w in warnings {
         let line = match w {
             LanWarning::LocalEnvUrl { key } => {
-                crate::t!("cli-lan-warning-env-url", key = key.clone())
+                crate::t!("cli-lan-warning-env-url", key = key.clone(), tld = tld)
             }
             LanWarning::Vite => crate::t!("cli-lan-warning-vite"),
         };
@@ -124,6 +126,15 @@ pub(crate) async fn fetch_sites() -> Option<Vec<LanSite>> {
     }
 }
 
+/// The daemon's configured TLD for the warning text, or the default when the
+/// status read fails (the warning then still names a likely TLD).
+async fn current_tld() -> String {
+    match transport::exchange(&Request::Status).await {
+        Ok(Response::Status { report }) => report.tld,
+        _ => yerd_core::Tld::default().as_str().to_owned(),
+    }
+}
+
 /// `yerd lan open <site>` / `yerd lan close <site>`.
 pub(crate) async fn run_set(site: &str, open: bool, json: bool) -> ExitCode {
     let req = Request::SetSiteLan {
@@ -135,7 +146,7 @@ pub(crate) async fn run_set(site: &str, open: bool, json: bool) -> ExitCode {
             if json {
                 println!("{}", serde_json::to_string(&site).unwrap_or_default());
             } else {
-                print!("{}", format_site(&site));
+                print!("{}", format_site(&site, &current_tld().await));
             }
             ExitCode::SUCCESS
         }
@@ -185,52 +196,62 @@ mod tests {
 
     #[test]
     fn format_site_shows_the_url_and_a_qr_code_when_served() {
-        let s = format_site(&site(Some("http://192.168.1.4:7400"), true, vec![]));
+        let s = format_site(&site(Some("http://192.168.1.4:7400"), true, vec![]), "test");
         assert!(s.contains("http://192.168.1.4:7400"), "{s}");
         assert!(s.contains('\u{2588}'), "QR code expected: {s}");
     }
 
     #[test]
     fn format_site_explains_an_inactive_or_unbound_site() {
-        let inactive = format_site(&site(None, false, vec![]));
+        let inactive = format_site(&site(None, false, vec![]), "test");
         assert!(inactive.contains("7400"), "{inactive}");
         assert!(inactive.contains("yerd lan status"), "{inactive}");
         assert!(!inactive.contains('\u{2588}'));
-        let unbound = format_site(&site(Some("http://192.168.1.4:7400"), false, vec![]));
+        let unbound = format_site(
+            &site(Some("http://192.168.1.4:7400"), false, vec![]),
+            "test",
+        );
         assert!(unbound.contains("7400"), "{unbound}");
         assert!(!unbound.contains('\u{2588}'));
     }
 
     #[test]
     fn format_site_lists_every_warning() {
-        let s = format_site(&site(
-            None,
-            false,
-            vec![
-                LanWarning::LocalEnvUrl {
-                    key: "ASSET_URL".into(),
-                },
-                LanWarning::Vite,
-            ],
-        ));
+        let s = format_site(
+            &site(
+                None,
+                false,
+                vec![
+                    LanWarning::LocalEnvUrl {
+                        key: "ASSET_URL".into(),
+                    },
+                    LanWarning::Vite,
+                ],
+            ),
+            "yerd",
+        );
         assert!(s.contains("ASSET_URL"), "{s}");
+        assert!(s.contains("a .yerd host"), "{s}");
         assert!(s.contains("Vite"), "{s}");
     }
 
     #[test]
     fn format_status_sites_table() {
-        let none = format_status_sites(&[]);
+        let none = format_status_sites(&[], "test");
         assert!(none.contains("yerd lan open"), "{none}");
-        let some = format_status_sites(&[
-            site(Some("http://10.0.0.2:7400"), true, vec![LanWarning::Vite]),
-            LanSite {
-                site: "blog".into(),
-                port: 7401,
-                url: None,
-                listening: false,
-                warnings: vec![],
-            },
-        ]);
+        let some = format_status_sites(
+            &[
+                site(Some("http://10.0.0.2:7400"), true, vec![LanWarning::Vite]),
+                LanSite {
+                    site: "blog".into(),
+                    port: 7401,
+                    url: None,
+                    listening: false,
+                    warnings: vec![],
+                },
+            ],
+            "test",
+        );
         assert!(some.contains("    shop  http://10.0.0.2:7400\n"), "{some}");
         assert!(some.contains("blog"), "{some}");
         assert!(some.contains("7401"), "{some}");

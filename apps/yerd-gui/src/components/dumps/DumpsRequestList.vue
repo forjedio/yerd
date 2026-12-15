@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { DumpsBusy } from "@/composables/useDumps";
+import { useTld } from "@/composables/useTld";
 import type { DumpsStatusResponse } from "@/ipc/types";
 import {
   type ChipKey,
@@ -50,6 +51,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const tld = useTld();
 const confirmClear = ref(false);
 const persist = computed(() => props.status?.persist ?? false);
 const paused = computed(() => !!props.status && !props.status.enabled);
@@ -136,7 +138,7 @@ const TABLE_COLS = "grid grid-cols-[70px_64px_minmax(0,1fr)_140px_70px_80px_80px
         <template v-else>
           <p class="mt-4 text-[15px] font-semibold">{{ $t("dumps.requests.waitingTitle") }}</p>
           <p class="mt-1.5 max-w-sm text-[13px] text-muted-foreground">
-            {{ $t("dumps.requests.waitingBody") }}
+            {{ $t("dumps.requests.waitingBody", { tld }) }}
           </p>
         </template>
       </div>

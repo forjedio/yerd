@@ -9,10 +9,11 @@ import DumpsCapturePill from "@/components/dumps/DumpsCapturePill.vue";
 import DumpsRequestDetail from "@/components/dumps/DumpsRequestDetail.vue";
 import DumpsRequestList from "@/components/dumps/DumpsRequestList.vue";
 import TitleBar from "@/components/TitleBar.vue";
+import { useDaemon } from "@/composables/useDaemon";
 import { useDumps } from "@/composables/useDumps";
 import { INSIGHTS_SITE_EVENT, storedInsightsSite } from "@/composables/useInsights";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
-import { status as daemonStatus } from "@/ipc/client";
 import { CATEGORY_CHIPS } from "@/lib/dumps";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { cn } from "@/lib/utils";
@@ -24,13 +25,17 @@ import { cn } from "@/lib/utils";
  * Insights, read from storage on open and then followed through the
  * `yerd:insights-site-changed` event (storage is re-read once the listener is
  * up, so a change in between isn't lost). The TLD for older extensions' host
- * form comes from one daemon status read. The title bar carries the site, the
+ * form comes from the shared status store, polled slowly in this window so a
+ * TLD change made in the main window reaches it too. The title bar carries the site, the
  * capture pill and pin on top; setup stays in the main window.
  */
+const TLD_POLL_MS = 15_000;
+
 const { t } = useI18n();
 const toast = useToast();
 const site = ref<string | null>(storedInsightsSite());
-const tld = ref("test");
+const daemon = useDaemon();
+const tld = useTld();
 const dumps = useDumps({ pollWhileHidden: true, follow: () => true, site: () => site.value, tld: () => tld.value });
 const { busy, category, query, requests, selected, selectedKey, status, visible } = dumps;
 
@@ -44,17 +49,8 @@ function followSite(next: string | null): void {
   }
 }
 
-async function loadTld(): Promise<void> {
-  try {
-    const report = await daemonStatus();
-    if (typeof report.tld === "string" && report.tld) tld.value = report.tld;
-  } catch {
-    return;
-  }
-}
-
 onMounted(async () => {
-  void loadTld();
+  daemon.start(TLD_POLL_MS);
   try {
     const off = await listen<string>(INSIGHTS_SITE_EVENT, ({ payload }) => {
       if (typeof payload === "string") followSite(payload);
@@ -68,6 +64,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  daemon.stop();
   disposed = true;
   unlisten?.();
 });

@@ -113,11 +113,11 @@ export function settingsBanners(
     });
   }
   const dns = report?.dns_unbound;
-  if (dns != null) {
+  if (report && dns != null) {
     out.push({
       id: "dns-unbound",
       tone: "destructive",
-      title: t("settings.banners.dnsUnboundTitle"),
+      title: t("settings.banners.dnsUnboundTitle", { tld: report.tld }),
       body: t("settings.banners.dnsUnboundBody", { port: dns }),
       loginItems: false,
     });
