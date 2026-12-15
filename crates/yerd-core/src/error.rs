@@ -488,6 +488,10 @@ pub enum TldErrorReason {
     /// The label looks like a number (all digits, or `0x` plus hex digits),
     /// so URL parsers would read names under it as IPv4 addresses.
     Numeric,
+    /// The label starts with the IDNA `xn--` prefix. Yerd has no Punycode
+    /// decoder, and browsers refuse such a label unless it decodes, so every
+    /// `xn--` label is refused for selection.
+    Punycode,
 }
 
 impl fmt::Display for TldErrorReason {
@@ -506,6 +510,7 @@ impl fmt::Display for TldErrorReason {
             Self::Reserved => "tld is reserved (local, localhost)",
             Self::PublicSuffix => "tld is a public top-level domain",
             Self::Numeric => "tld must not look like a number",
+            Self::Punycode => "tld must not be an xn-- (Punycode) label",
         };
         f.write_str(msg)
     }
@@ -678,6 +683,11 @@ mod tests {
             TldErrorReason::LabelTooLong,
             TldErrorReason::LeadingOrTrailingHyphen,
             TldErrorReason::TooLong,
+            TldErrorReason::MultiLabel,
+            TldErrorReason::Reserved,
+            TldErrorReason::PublicSuffix,
+            TldErrorReason::Numeric,
+            TldErrorReason::Punycode,
         ] {
             assert!(!r.to_string().is_empty());
             let _debug = format!("{r:?}");

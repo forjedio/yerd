@@ -78,9 +78,10 @@ daemon-about-release-notes-failed = no se pudieron cargar las notas de la versi�
 daemon-about-contributors-failed = no se pudo cargar la lista de colaboradores: { $error }
 
 daemon-tld-invalid = «{ $tld }» no es un TLD válido: usa una sola etiqueta de letras, dígitos y guiones
-daemon-tld-public = .{ $tld } es un dominio de nivel superior público; elige un nombre privado como yerd o lan
-daemon-tld-reserved = .{ $tld } está reservado para la red local; elige otro nombre
+daemon-tld-public = .{ $tld } es un dominio de nivel superior público; elige un nombre privado como yerd
+daemon-tld-reserved = .{ $tld } es un nombre de uso especial que los navegadores y los resolvedores no tratan como un TLD normal; elige otro nombre
 daemon-tld-numeric = .{ $tld } parece un número, así que los navegadores leerían los nombres de los sitios como direcciones IP; elige un nombre con letras
+daemon-tld-punycode = .{ $tld } es un nombre IDNA (xn--), que Yerd no admite; elige un nombre sencillo como yerd
 daemon-tld-unchanged = Yerd ya sirve .{ $tld }
 daemon-tld-config-conflict = la configuración no puede pasar al nuevo TLD: { $error }
 daemon-tld-not-elevated = el resolvedor de .{ $tld } aún no está instalado; ejecuta primero `sudo yerd elevate resolver`

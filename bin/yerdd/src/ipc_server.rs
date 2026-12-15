@@ -403,8 +403,8 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         },
         Request::Diagnose => {
             let outbound = crate::network::doctor_probe(state).await;
-            let tld_probe = crate::tld_change::doctor_probe(state).await;
             let report = build_status_report(state).await;
+            let tld_probe = crate::tld_change::doctor_probe(state, &report).await;
             let mut items = yerd_doctor::diagnose(
                 &report,
                 path_needs_setup(state).await,
@@ -1014,7 +1014,7 @@ fn domain_shadows(
 /// `domain_shadows` sees a consistent (config, router) pair rather than one from
 /// either side of a concurrent mutation.
 #[allow(clippy::too_many_lines)]
-async fn build_status_report(state: &DaemonState) -> yerd_ipc::StatusReport {
+pub(crate) async fn build_status_report(state: &DaemonState) -> yerd_ipc::StatusReport {
     use yerd_platform::SystemMetrics;
 
     let (
@@ -1354,7 +1354,7 @@ async fn run_doctor_fix(state: &DaemonState) -> Response {
 
     let after = build_status_report(state).await;
     let outbound = crate::network::doctor_probe(state).await;
-    let tld_probe = crate::tld_change::doctor_probe(state).await;
+    let tld_probe = crate::tld_change::doctor_probe(state, &after).await;
     let mut manual = yerd_doctor::diagnose(
         &after,
         path_needs_setup(state).await,

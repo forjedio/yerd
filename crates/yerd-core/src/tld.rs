@@ -23,7 +23,8 @@ impl Tld {
     }
 
     /// Validates a TLD a user may select: [`Tld::new`] plus a single label,
-    /// not `local` / `localhost`, and not a public ICANN TLD.
+    /// not `local` / `localhost`, not numeric, not a public ICANN TLD and not
+    /// an `xn--` label.
     ///
     /// The public check asks the compiled-in suffix list about a child name,
     /// so wildcard-only rules such as `*.ck` are caught too.
@@ -92,16 +93,19 @@ fn selectable_reason(label: &str) -> Option<TldErrorReason> {
     if label.contains('.') {
         return Some(TldErrorReason::MultiLabel);
     }
-    if matches!(label, "local" | "localhost") {
+    if matches!(label, "local" | "localhost" | "onion" | "invalid") {
         return Some(TldErrorReason::Reserved);
     }
     if looks_numeric(label) {
         return Some(TldErrorReason::Numeric);
     }
     let probe = format!("yerd-probe.{label}");
-    psl::suffix(probe.as_bytes())
-        .is_some_and(|s| s.is_known())
-        .then_some(TldErrorReason::PublicSuffix)
+    if psl::suffix(probe.as_bytes()).is_some_and(|s| s.is_known()) {
+        return Some(TldErrorReason::PublicSuffix);
+    }
+    label
+        .starts_with("xn--")
+        .then_some(TldErrorReason::Punycode)
 }
 
 /// WHATWG URL parsing treats a host whose last label is a number (decimal, or
@@ -267,6 +271,8 @@ mod tests {
             ("lan", "lan"),
             ("internal-dev", "internal-dev"),
             ("TEST", "test"),
+            ("xn", "xn"),
+            ("ab--cd", "ab--cd"),
         ] {
             let t = Tld::new_selectable(input).unwrap();
             assert_eq!(t.as_str(), expected, "input {input:?}");
@@ -286,11 +292,17 @@ mod tests {
             ("COM", PublicSuffix),
             ("local", Reserved),
             ("localhost", Reserved),
+            ("onion", Reserved),
+            ("invalid", Reserved),
             ("dev.test", MultiLabel),
             ("123", Numeric),
             ("0x1f", Numeric),
             ("0X1F", Numeric),
             ("0x", Numeric),
+            ("xn--zz", Punycode),
+            ("xn--yerd-abc", Punycode),
+            ("XN--ZZ", Punycode),
+            ("xn--p1ai", PublicSuffix),
             ("", Empty),
             (".test", LeadingOrTrailingDot),
             ("te st", ContainsWhitespace),

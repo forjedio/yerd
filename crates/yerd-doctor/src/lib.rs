@@ -155,9 +155,8 @@ fn outbound_proxy_findings(lang: Language, probe: &OutboundProxyProbe) -> Vec<Di
 /// Doctor-local: it is never sent over IPC.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TldResolutionProbe {
-    /// `(tld, path)` for every resolver file on disk that routes a TLD to
-    /// Yerd's DNS responder.
-    pub resolvers: Vec<(String, String)>,
+    /// The scan for Yerd-owned resolver files on disk.
+    pub resolvers: ResolverScan,
     /// What the probe name under the configured TLD resolved to through the
     /// system resolver.
     pub lookup: ProbeLookup,
@@ -165,32 +164,81 @@ pub struct TldResolutionProbe {
     pub expected: Vec<IpAddr>,
 }
 
+/// The outcome of the scan for Yerd-owned resolver files.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ResolverScan {
+    /// `(tld, path)` for every Yerd-owned resolver file on disk, whatever
+    /// address it points at.
+    Listed(Vec<(String, String)>),
+    /// The scan failed, even partly, so nothing is known about stale files
+    /// and no stale-resolver finding is raised.
+    #[default]
+    Failed,
+}
+
 /// The outcome of the system lookup of the probe name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum ProbeLookup {
     /// The name resolved to these addresses.
     Resolved(Vec<IpAddr>),
-    /// The name did not resolve, or the lookup timed out.
+    /// The lookup completed without an address.
     Failed,
-    /// No lookup ran, for example because an earlier one is still stuck, so
-    /// nothing is known and no finding is raised.
+    /// No answer is known: the lookup was skipped, timed out, or an earlier
+    /// one is still stuck. No finding is raised.
     #[default]
     Unknown,
 }
 
+/// Whether the probe-name lookup can change [`tld_findings`]: only while the
+/// configured TLD's resolver is installed, points at Yerd and the DNS
+/// responder is bound. The daemon skips the lookup otherwise.
+#[must_use]
+pub fn tld_lookup_needed(report: &StatusReport) -> bool {
+    report.resolver_installed == Some(true)
+        && report.resolver_points_to.is_none()
+        && report.dns_unbound.is_none()
+}
+
 /// TLD-resolution findings the daemon appends to [`diagnose`]'s output: one
-/// [`DiagnosisCode::StaleResolver`] per Yerd resolver left for another TLD, and
-/// [`DiagnosisCode::TldNotResolving`] when the configured TLD's resolver looks
-/// right but the probe name still does not reach this machine.
+/// [`DiagnosisCode::StaleResolver`] per Yerd resolver left for another TLD
+/// (none when the scan failed), and [`DiagnosisCode::TldNotResolving`] when
+/// the configured TLD's resolver looks right but the probe name still does not
+/// reach this machine.
 #[must_use]
 pub fn tld_findings(report: &StatusReport, probe: &TldResolutionProbe) -> Vec<Diagnosis> {
+    let mut out = match &probe.resolvers {
+        ResolverScan::Listed(resolvers) => stale_resolver_findings(report, resolvers),
+        ResolverScan::Failed => Vec::new(),
+    };
+    let reaches_yerd = match &probe.lookup {
+        ProbeLookup::Resolved(ips) => Some(ips.iter().any(|ip| probe.expected.contains(ip))),
+        ProbeLookup::Failed => Some(false),
+        ProbeLookup::Unknown => None,
+    };
+    if tld_lookup_needed(report) && reaches_yerd == Some(false) {
+        let lang = report.lang();
+        let host = format!("{}.{}", PROBE_LABEL, report.tld.as_str());
+        out.push(warn(
+            DiagnosisCode::TldNotResolving,
+            tr!(lang, "doctor-tld-not-resolving-title"),
+            tld_not_resolving_detail(lang, &host, report.tld.as_str()),
+            tld_not_resolving_remedy(),
+        ));
+    }
+    out
+}
+
+/// One [`DiagnosisCode::StaleResolver`] per listed resolver for a TLD other
+/// than the configured one.
+fn stale_resolver_findings(
+    report: &StatusReport,
+    resolvers: &[(String, String)],
+) -> Vec<Diagnosis> {
     let lang = report.lang();
-    let keep_nm_switch = probe
-        .resolvers
+    let keep_nm_switch = resolvers
         .iter()
         .any(|(tld, path)| tld.as_str() == report.tld.as_str() && path.starts_with(NM_DNSMASQ_DIR));
-    let mut out: Vec<Diagnosis> = probe
-        .resolvers
+    resolvers
         .iter()
         .filter(|(tld, _)| tld.as_str() != report.tld.as_str())
         .map(|(tld, path)| {
@@ -207,25 +255,7 @@ pub fn tld_findings(report: &StatusReport, probe: &TldResolutionProbe) -> Vec<Di
                 stale_resolver_remedy(path, keep_nm_switch),
             )
         })
-        .collect();
-    let resolver_ok = report.resolver_installed == Some(true)
-        && report.resolver_points_to.is_none()
-        && report.dns_unbound.is_none();
-    let reaches_yerd = match &probe.lookup {
-        ProbeLookup::Resolved(ips) => Some(ips.iter().any(|ip| probe.expected.contains(ip))),
-        ProbeLookup::Failed => Some(false),
-        ProbeLookup::Unknown => None,
-    };
-    if resolver_ok && reaches_yerd == Some(false) {
-        let host = format!("{}.{}", PROBE_LABEL, report.tld.as_str());
-        out.push(warn(
-            DiagnosisCode::TldNotResolving,
-            tr!(lang, "doctor-tld-not-resolving-title"),
-            tld_not_resolving_detail(lang, &host, report.tld.as_str()),
-            tld_not_resolving_remedy(),
-        ));
-    }
-    out
+        .collect()
 }
 
 /// Probe label queried under the configured TLD; matches the label the
@@ -296,8 +326,9 @@ fn tld_not_resolving_remedy() -> &'static str {
 
 /// CA-trust and resolver findings (each skipped when its probe is `None`).
 /// A resolver aimed somewhere other than Yerd is reported instead of the plain
-/// missing-resolver finding, since systemd-resolved's shape-only install check
-/// can say "installed" while its `DNS=` is wrong.
+/// missing-resolver finding: a foreign file (Valet, Herd) or one left by an
+/// older Yerd can route the TLD to another address, which reads as not
+/// installed but needs a different fix.
 fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
     let lang = report.lang();
     let mut out = Vec::new();
@@ -1583,7 +1614,7 @@ mod tests {
 
     fn resolving_probe() -> TldResolutionProbe {
         TldResolutionProbe {
-            resolvers: vec![],
+            resolvers: ResolverScan::Listed(vec![]),
             lookup: ProbeLookup::Resolved(vec![IpAddr::from([127, 0, 0, 1])]),
             expected: loopback(),
         }
@@ -1622,7 +1653,7 @@ mod tests {
             let mut resolvers = vec![("test".to_owned(), path.to_owned())];
             resolvers.extend(active.map(|a| ("yerd".to_owned(), a.to_owned())));
             let probe = TldResolutionProbe {
-                resolvers,
+                resolvers: ResolverScan::Listed(resolvers),
                 ..resolving_probe()
             };
             let ds = tld_findings(&r, &probe);
@@ -1651,7 +1682,26 @@ mod tests {
             ..resolving_probe()
         };
         let own_resolver = TldResolutionProbe {
-            resolvers: vec![("test".to_owned(), "/etc/resolver/test".to_owned())],
+            resolvers: ResolverScan::Listed(vec![(
+                "test".to_owned(),
+                "/etc/resolver/test".to_owned(),
+            )]),
+            ..resolving_probe()
+        };
+        let stale = TldResolutionProbe {
+            resolvers: ResolverScan::Listed(vec![(
+                "dev".to_owned(),
+                "/etc/resolver/dev".to_owned(),
+            )]),
+            ..resolving_probe()
+        };
+        let scan_failed = TldResolutionProbe {
+            resolvers: ResolverScan::Failed,
+            ..resolving_probe()
+        };
+        let scan_failed_unresolved = TldResolutionProbe {
+            resolvers: ResolverScan::Failed,
+            lookup: ProbeLookup::Failed,
             ..resolving_probe()
         };
         let unknown = TldResolutionProbe {
@@ -1665,9 +1715,16 @@ mod tests {
         missing.resolver_installed = Some(false);
         let mut unbound = healthy();
         unbound.dns_unbound = Some(1053);
-        let cases: [(&StatusReport, &TldResolutionProbe, &[DiagnosisCode]); 9] = [
+        let cases: [(&StatusReport, &TldResolutionProbe, &[DiagnosisCode]); 12] = [
             (&installed, &resolving_probe(), &[]),
             (&installed, &own_resolver, &[]),
+            (&installed, &stale, &[DiagnosisCode::StaleResolver]),
+            (&installed, &scan_failed, &[]),
+            (
+                &installed,
+                &scan_failed_unresolved,
+                &[DiagnosisCode::TldNotResolving],
+            ),
             (&installed, &unresolved, &[DiagnosisCode::TldNotResolving]),
             (&elsewhere, &unresolved, &[]),
             (&missing, &unresolved, &[]),
@@ -1678,6 +1735,28 @@ mod tests {
         ];
         for (i, (report, probe, expected)) in cases.into_iter().enumerate() {
             assert_eq!(codes(&tld_findings(report, probe)), expected, "case {i}");
+        }
+    }
+
+    #[test]
+    fn tld_lookup_needed_table() {
+        let mut elsewhere = healthy();
+        elsewhere.resolver_points_to = Some("127.0.0.1:53".to_owned());
+        let mut missing = healthy();
+        missing.resolver_installed = Some(false);
+        let mut unknown = healthy();
+        unknown.resolver_installed = None;
+        let mut unbound = healthy();
+        unbound.dns_unbound = Some(1053);
+        let cases = [
+            (healthy(), true),
+            (elsewhere, false),
+            (missing, false),
+            (unknown, false),
+            (unbound, false),
+        ];
+        for (i, (report, expected)) in cases.into_iter().enumerate() {
+            assert_eq!(tld_lookup_needed(&report), expected, "case {i}");
         }
     }
 

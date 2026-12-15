@@ -51,8 +51,11 @@ pub trait ResolverInstaller {
         Ok(None)
     }
 
-    /// Every resolver file on disk that routes some TLD to Yerd at `addr`.
-    /// Read-only.
+    /// Every Yerd-owned resolver file on disk, whatever TLD it routes and
+    /// whatever address it points at, so a file left for an old TLD or an old
+    /// DNS port is found too. Where the OS has no Yerd mark for older files,
+    /// a file pointing at Yerd's DNS responder `addr` also counts. Read-only;
+    /// a scan that fails part-way is an error, never a shorter list.
     fn yerd_resolvers(&self, _addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
         Ok(Vec::new())
     }

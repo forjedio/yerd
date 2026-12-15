@@ -39,8 +39,8 @@ use crate::pure::opener_spec::linux_default_openers;
 use crate::pure::system_proxy::parse_gsettings;
 use crate::pure::terminal_spec::{working_dir_flags, TERMINAL_SPECS};
 use crate::pure::{
-    networkmanager_dnsmasq, pem_match, port_plan, proc_metrics, process_signal, resolved_drop_in,
-    system_roots,
+    networkmanager_dnsmasq, pem_match, port_plan, proc_metrics, process_signal, resolv_conf,
+    resolved_drop_in, system_roots,
 };
 use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
@@ -662,86 +662,77 @@ impl ResolverInstaller for LinuxResolverInstaller {
         })
     }
 
+    /// Installed only when the backend the helper installs into (see
+    /// [`networkmanager_dnsmasq::active_installed`]) routes `tld` to `addr`,
+    /// so a stale file of the other backend doesn't count.
     fn is_installed(&self, tld: &str, addr: SocketAddr) -> Result<bool, PlatformError> {
         if tld.is_empty() {
             return Err(PlatformError::Resolver {
                 reason: ResolverErrorReason::TldEmpty,
             });
         }
-
-        let drop_in = drop_in_path(tld);
-        if let Ok(text) = fs::read_to_string(drop_in) {
-            if resolved_drop_in::parse(&text)
-                .is_some_and(|parsed| parsed.domain == tld && parsed.dns == addr)
-            {
-                return Ok(true);
-            }
-        }
-        let nm = fs::read_to_string(networkmanager_path()).unwrap_or_default();
-        let dnsmasq = fs::read_to_string(dnsmasq_path(tld)).unwrap_or_default();
-        Ok(networkmanager_dnsmasq::matches_networkmanager(&nm)
-            && networkmanager_dnsmasq::matches_dnsmasq(&dnsmasq, tld, addr))
+        let targets = backend_targets(tld);
+        Ok(networkmanager_dnsmasq::active_installed(
+            targets.backend,
+            targets.nm_active,
+            targets.drop_in,
+            targets.dnsmasq,
+            addr,
+        ))
     }
 
-    /// The target of whichever backend is active: the dnsmasq file while
-    /// Yerd's `NetworkManager` switch is on, else the systemd-resolved drop-in,
-    /// so a stale file of the inactive backend can't mislead the doctor.
+    /// The target of the backend the helper installs into, so a stale file of
+    /// the other backend can't mislead the doctor.
     fn resolver_target(&self, tld: &str) -> Result<Option<SocketAddr>, PlatformError> {
         if tld.is_empty() {
             return Err(PlatformError::Resolver {
                 reason: ResolverErrorReason::TldEmpty,
             });
         }
-        let drop_in = fs::read_to_string(drop_in_path(tld))
-            .ok()
-            .and_then(|text| resolved_drop_in::parse(&text))
-            .filter(|parsed| parsed.domain == tld)
-            .map(|parsed| parsed.dns);
-        let dnsmasq = fs::read_to_string(dnsmasq_path(tld))
-            .ok()
-            .and_then(|text| networkmanager_dnsmasq::parse_target(&text, tld));
-        let nm_active = fs::read_to_string(networkmanager_path())
-            .is_ok_and(|text| networkmanager_dnsmasq::matches_networkmanager(&text));
+        let targets = backend_targets(tld);
         Ok(networkmanager_dnsmasq::active_target(
-            nm_active, drop_in, dnsmasq,
+            targets.backend,
+            targets.nm_active,
+            targets.drop_in,
+            targets.dnsmasq,
         ))
     }
 
-    /// Fails when a resolver directory exists but can't be listed, or a Yerd
-    /// file in it can't be read, rather than reporting it as absent.
-    fn yerd_resolvers(&self, addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
+    /// Every `yerd-<tld>.conf` in the systemd-resolved drop-in and
+    /// `NetworkManager` dnsmasq directories that routes its TLD to loopback,
+    /// whatever the port (see [`networkmanager_dnsmasq::is_local_yerd_target`]),
+    /// so a file left for an old DNS port is listed but a LAN-client file aimed
+    /// at another machine's Yerd is not. Fails when a directory exists but
+    /// can't be listed, or a file in it can't be read, rather than reporting it
+    /// as absent.
+    fn yerd_resolvers(&self, _addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
         let mut found = Vec::new();
-        let mut drop_ins = file_names_in(Path::new(DROP_IN_DIR))?;
-        drop_ins.sort();
-        for name in drop_ins {
-            let Some(tld) = networkmanager_dnsmasq::yerd_file_tld(&name) else {
-                continue;
-            };
-            let path = drop_in_path(tld);
-            let points_here = read_optional(&path)?
-                .and_then(|text| resolved_drop_in::parse(&text))
-                .is_some_and(|parsed| parsed.dns == addr && parsed.domain == tld);
-            if points_here {
-                found.push(InstalledResolver {
-                    tld: tld.to_owned(),
-                    path,
-                });
-            }
-        }
-        let mut dnsmasq = file_names_in(Path::new(DNSMASQ_DIR))?;
-        dnsmasq.sort();
-        for name in dnsmasq {
-            let Some(tld) = networkmanager_dnsmasq::yerd_file_tld(&name) else {
-                continue;
-            };
-            let path = dnsmasq_path(tld);
-            let points_here = read_optional(&path)?
-                .is_some_and(|text| networkmanager_dnsmasq::matches_dnsmasq(&text, tld, addr));
-            if points_here {
-                found.push(InstalledResolver {
-                    tld: tld.to_owned(),
-                    path,
-                });
+        for (dir, path_for, target_of) in [
+            (
+                DROP_IN_DIR,
+                drop_in_path as fn(&str) -> PathBuf,
+                drop_in_target as fn(&str, &str) -> Option<SocketAddr>,
+            ),
+            (
+                DNSMASQ_DIR,
+                dnsmasq_path,
+                networkmanager_dnsmasq::parse_target,
+            ),
+        ] {
+            let mut names = file_names_in(Path::new(dir))?;
+            names.sort();
+            for name in names {
+                let Some(tld) = networkmanager_dnsmasq::yerd_file_tld(&name) else {
+                    continue;
+                };
+                let path = path_for(tld);
+                let target = read_optional(&path)?.and_then(|text| target_of(&text, tld));
+                if networkmanager_dnsmasq::is_local_yerd_target(target) {
+                    found.push(InstalledResolver {
+                        tld: tld.to_owned(),
+                        path,
+                    });
+                }
             }
         }
         Ok(found)
@@ -750,6 +741,41 @@ impl ResolverInstaller for LinuxResolverInstaller {
     fn lookup(&self, host: &str) -> Option<Vec<std::net::IpAddr>> {
         lookup_host(host)
     }
+}
+
+/// What the Linux resolver probes need for one TLD: the backend the helper
+/// would install into, whether Yerd's `NetworkManager` switch is on, and where
+/// the systemd-resolved drop-in and the dnsmasq file route the TLD.
+struct BackendTargets {
+    backend: resolv_conf::LinuxResolverBackend,
+    nm_active: bool,
+    drop_in: Option<SocketAddr>,
+    dnsmasq: Option<SocketAddr>,
+}
+
+/// Reads the same evidence as the helper's `install_resolver`
+/// (`/etc/resolv.conf` and `/run/systemd/resolve`) to pick the backend.
+fn backend_targets(tld: &str) -> BackendTargets {
+    let resolv = fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+    let resolved_runtime = fs::metadata("/run/systemd/resolve").is_ok_and(|m| m.is_dir());
+    BackendTargets {
+        backend: resolv_conf::detect_linux_backend(&resolv, resolved_runtime),
+        nm_active: fs::read_to_string(networkmanager_path())
+            .is_ok_and(|text| networkmanager_dnsmasq::matches_networkmanager(&text)),
+        drop_in: fs::read_to_string(drop_in_path(tld))
+            .ok()
+            .and_then(|text| drop_in_target(&text, tld)),
+        dnsmasq: fs::read_to_string(dnsmasq_path(tld))
+            .ok()
+            .and_then(|text| networkmanager_dnsmasq::parse_target(&text, tld)),
+    }
+}
+
+/// Where a systemd-resolved drop-in routes `tld`, when it is a drop-in for it.
+fn drop_in_target(text: &str, tld: &str) -> Option<SocketAddr> {
+    resolved_drop_in::parse(text)
+        .filter(|parsed| parsed.domain == tld)
+        .map(|parsed| parsed.dns)
 }
 
 const DROP_IN_DIR: &str = "/etc/systemd/resolved.conf.d";

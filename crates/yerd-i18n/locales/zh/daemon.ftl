@@ -78,9 +78,10 @@ daemon-about-release-notes-failed = 无法加载发行说明：{ $error }
 daemon-about-contributors-failed = 无法加载贡献者列表：{ $error }
 
 daemon-tld-invalid = “{ $tld }”不是有效的 TLD：请使用由字母、数字和连字符组成的单个标签
-daemon-tld-public = .{ $tld } 是公共顶级域名；请选择 yerd 或 lan 这样的私有名称
-daemon-tld-reserved = .{ $tld } 保留给本地网络使用；请选择其他名称
+daemon-tld-public = .{ $tld } 是公共顶级域名；请选择 yerd 这样的私有名称
+daemon-tld-reserved = .{ $tld } 是特殊用途名称，浏览器和解析器不会将其视为普通 TLD；请选择其他名称
 daemon-tld-numeric = .{ $tld } 看起来像数字，浏览器会把其下的站点名称当作 IP 地址；请选择包含字母的名称
+daemon-tld-punycode = .{ $tld } 是 IDNA（xn--）名称，Yerd 不支持；请选择 yerd 这样的普通名称
 daemon-tld-unchanged = Yerd 已在使用 .{ $tld }
 daemon-tld-config-conflict = 配置无法切换到新的 TLD：{ $error }
 daemon-tld-not-elevated = .{ $tld } 解析器尚未安装；请先运行 `sudo yerd elevate resolver`

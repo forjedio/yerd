@@ -78,9 +78,10 @@ daemon-about-release-notes-failed = kan de release notes niet laden: { $error }
 daemon-about-contributors-failed = kan de bijdragers niet laden: { $error }
 
 daemon-tld-invalid = ‘{ $tld }’ is geen geldig TLD: gebruik één label van letters, cijfers en koppeltekens
-daemon-tld-public = .{ $tld } is een openbaar topleveldomein; kies een privénaam zoals yerd of lan
-daemon-tld-reserved = .{ $tld } is gereserveerd voor het lokale netwerk; kies een andere naam
+daemon-tld-public = .{ $tld } is een openbaar topleveldomein; kies een privénaam zoals yerd
+daemon-tld-reserved = .{ $tld } is een naam voor speciaal gebruik die browsers en resolvers niet als een normale TLD behandelen; kies een andere naam
 daemon-tld-numeric = .{ $tld } lijkt op een getal, dus browsers zouden sitenamen eronder als IP-adressen lezen; kies een naam met letters
+daemon-tld-punycode = .{ $tld } is een IDNA-naam (xn--), die Yerd niet ondersteunt; kies een eenvoudige naam zoals yerd
 daemon-tld-unchanged = Yerd serveert .{ $tld } al
 daemon-tld-config-conflict = de configuratie kan niet naar het nieuwe TLD: { $error }
 daemon-tld-not-elevated = de resolver voor .{ $tld } is nog niet geïnstalleerd; voer eerst `sudo yerd elevate resolver` uit

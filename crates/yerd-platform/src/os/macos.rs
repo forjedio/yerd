@@ -626,15 +626,17 @@ impl ResolverInstaller for MacosResolverInstaller {
             .and_then(|text| resolver_file::target(&text)))
     }
 
-    /// Fails when `/etc/resolver` exists but can't be listed, or a file in it
-    /// can't be read, rather than reporting it as absent.
+    /// Yerd's files are the ones carrying its marker comment, whatever they
+    /// point at, plus unmarked ones (written before the marker) that point at
+    /// `addr`. Fails when `/etc/resolver` exists but can't be listed, or a
+    /// file in it can't be read, rather than reporting it as absent.
     fn yerd_resolvers(&self, addr: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
         let mut names = file_names_in(Path::new(RESOLVER_DIR))?;
         names.sort();
         let mut found = Vec::new();
         for tld in names {
             let path = resolver_file_path(&tld);
-            if read_optional(&path)?.is_some_and(|text| resolver_file::matches(&text, addr)) {
+            if read_optional(&path)?.is_some_and(|text| resolver_file::is_yerd_owned(&text, addr)) {
                 found.push(InstalledResolver { tld, path });
             }
         }

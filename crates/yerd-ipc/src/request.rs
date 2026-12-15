@@ -1482,8 +1482,10 @@ pub enum Request {
     /// One stage of changing the TLD Yerd serves. The elevated `yerd tld set`
     /// drives the stages around its resolver installs; the GUI sends only
     /// [`TldChangeStage::Check`]. Replies [`crate::Response::Ok`], or an error
-    /// with [`crate::ErrorCode::InvalidSetting`] or
-    /// [`crate::ErrorCode::TldElevationRequired`].
+    /// with [`crate::ErrorCode::InvalidSetting`],
+    /// [`crate::ErrorCode::TldElevationRequired`], or
+    /// [`crate::ErrorCode::Internal`] when `Commit` can't save the config or
+    /// the daemon's platform can't change the TLD.
     SetTld {
         /// The requested TLD, a single label such as `yerd`.
         tld: String,

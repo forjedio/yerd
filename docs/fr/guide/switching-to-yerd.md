@@ -142,7 +142,7 @@ Revenir en arrière est l'opération inverse : rendez les trois points d'accroch
    sudo yerd unelevate        # revert all three
    ```
    - Sur **macOS**, `unelevate resolver` **restaure la sauvegarde du résolveur** effectuée à l'étape 3 (ramenant le DNS à son état d'avant Yerd), et `unelevate ports` supprime le redirecteur de ports. Si vous avez utilisé l'[accès LAN](../reference/cli/lan), exécutez aussi `sudo yerd unelevate lan`, sinon le redirecteur LAN continue d'occuper 80/443 et l'autre outil ne peut pas s'y lier.
-   - Sur **Linux**, la commande supprime tous les fragments de résolveur systemd-resolved et NetworkManager appartenant à Yerd. `setcap` n'a pas d'inverse propre : `unelevate ports` se contente donc d'afficher la commande manuelle (`sudo setcap -r <path-to-yerdd>`) - la laisser est sans danger, mais exécutez-la si vous voulez la faire disparaître.
+   - Sur **Linux**, la commande supprime les fragments de résolveur systemd-resolved et NetworkManager du TLD, en conservant le commutateur NetworkManager partagé tant qu'un autre TLD de Yerd l'utilise encore. `setcap` n'a pas d'inverse propre : `unelevate ports` se contente donc d'afficher la commande manuelle (`sudo setcap -r <path-to-yerdd>`) - la laisser est sans danger, mais exécutez-la si vous voulez la faire disparaître.
 
 2. **Arrêtez le démon de Yerd** pour qu'il n'occupe pas les ports quand l'autre outil démarre :
    ```sh

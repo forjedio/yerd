@@ -53,15 +53,15 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-`<NAME>` must be a single label, and not a public TLD (any ICANN TLD such as `com` or `dev`), `local` or `localhost`. If a step fails, the earlier ones are rolled back and nothing changes. Project URLs and other devices are not updated; see [Changing the TLD](../../guide/dns#changing-the-tld).
+`<NAME>` must be a single label, and not a public TLD (any ICANN TLD such as `com` or `dev`), `local`, `localhost`, `onion`, `invalid`, a number such as `123` or `0x1f` (browsers would read the names as IP addresses), or an `xn--` (Punycode) label. If a step fails, the earlier ones are rolled back and nothing changes. Only one change runs at a time, and Ctrl-C or a closed terminal doesn't interrupt one half-way. Project URLs and other devices are not updated; see [Changing the TLD](../../guide/dns#changing-the-tld).
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | The TLD changed and the daemon restarted onto it. |
-| `1` | The change was refused, or it failed and was rolled back. |
+| `0` | The TLD changed and the daemon restarted onto it, including when a step failed after another run had already switched the daemon to that TLD. |
+| `1` | The change was refused (including while another TLD change is running), or it failed and nothing changed or it was rolled back. |
 | `2` | The name is not a valid TLD. |
 | `69` | The daemon couldn't be reached, or its DNS health couldn't be read. Nothing was changed. |
-| `74` | The `yerd-helper` binary couldn't be found (nothing was changed), or the result needs checking: the change was saved but the restart couldn't be confirmed, the outcome is unknown, or the rollback didn't complete. Run `yerd doctor`. |
+| `74` | The `yerd-helper` binary couldn't be found or the TLD change lock couldn't be taken (nothing was changed), or the result needs checking: the change was saved but the restart couldn't be confirmed, the outcome is unknown, or the rollback didn't complete. Run `yerd doctor`. |
 | `77` | Not run as root. |
 
 The [Elevation & Privileges guide](../../guide/elevation) explains the security model and the `yerd-helper` boundary in detail.

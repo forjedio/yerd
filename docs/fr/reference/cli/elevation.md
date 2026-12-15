@@ -53,15 +53,15 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-`<NAME>` doit être un seul label, et ni un TLD public (tout TLD de l'ICANN comme `com` ou `dev`), ni `local`, ni `localhost`. Si une étape échoue, les précédentes sont annulées et rien ne change. Les URL des projets et les autres appareils ne sont pas mis à jour ; voir [Changer de TLD](../../guide/dns#changing-the-tld).
+`<NAME>` doit être un seul label, et ni un TLD public (tout TLD de l'ICANN comme `com` ou `dev`), ni `local`, ni `localhost`, ni `onion`, ni `invalid`, ni un nombre comme `123` ou `0x1f` (les navigateurs liraient les noms comme des adresses IP), ni un label `xn--` (Punycode). Si une étape échoue, les précédentes sont annulées et rien ne change. Un seul changement s'exécute à la fois, et Ctrl-C ou la fermeture du terminal ne l'interrompt pas à mi-chemin. Les URL des projets et les autres appareils ne sont pas mis à jour ; voir [Changer de TLD](../../guide/dns#changing-the-tld).
 
 | Code de sortie | Signification |
 | --- | --- |
-| `0` | Le TLD a changé et le démon a redémarré dessus. |
-| `1` | Le changement a été refusé, ou il a échoué et a été annulé. |
+| `0` | Le TLD a changé et le démon a redémarré dessus, y compris quand une étape a échoué alors qu'une autre exécution avait déjà basculé le démon sur ce TLD. |
+| `1` | Le changement a été refusé (y compris pendant qu'un autre changement de TLD est en cours), ou il a échoué et rien n'a changé ou il a été annulé. |
 | `2` | Le nom n'est pas un TLD valide. |
 | `69` | Le démon est injoignable, ou l'état de son DNS n'a pas pu être lu. Rien n'a été modifié. |
-| `74` | Le binaire `yerd-helper` est introuvable (rien n'a été modifié), ou le résultat doit être vérifié : le changement est enregistré mais le redémarrage n'a pas pu être confirmé, le résultat est inconnu, ou l'annulation n'a pas abouti entièrement. Lancez `yerd doctor`. |
+| `74` | Le binaire `yerd-helper` est introuvable ou le verrou de changement de TLD n'a pas pu être pris (rien n'a été modifié), ou le résultat doit être vérifié : le changement est enregistré mais le redémarrage n'a pas pu être confirmé, le résultat est inconnu, ou l'annulation n'a pas abouti entièrement. Lancez `yerd doctor`. |
 | `77` | Non lancé en root. |
 
 Le [guide Élévation et privilèges](../../guide/elevation) explique en détail le modèle de sécurité et la frontière que constitue `yerd-helper`.

@@ -142,7 +142,7 @@ Volver atrás es el proceso inverso: devolver los tres ganchos a la otra herrami
    sudo yerd unelevate        # revert all three
    ```
    - En **macOS**, `unelevate resolver` **restaura la copia de seguridad del resolvedor** hecha en el Paso 3 (devolviendo el DNS a su estado anterior a Yerd), y `unelevate ports` elimina el reenviador de puertos. Si usaste el [acceso por LAN](../reference/cli/lan), ejecuta también `sudo yerd unelevate lan`; si no, el reenviador de LAN sigue ocupando 80/443 y la otra herramienta no puede enlazarlos.
-   - En **Linux**, elimina todos los fragmentos de resolución de systemd-resolved y NetworkManager que pertenecen a Yerd. `setcap` no tiene una reversión limpia, así que `unelevate ports` solo imprime el comando manual (`sudo setcap -r <path-to-yerdd>`): no pasa nada por dejarlo, pero ejecútalo si quieres eliminarlo.
+   - En **Linux**, elimina los fragmentos de resolución de systemd-resolved y NetworkManager del TLD, y mantiene el interruptor compartido de NetworkManager mientras otro TLD de Yerd lo siga usando. `setcap` no tiene una reversión limpia, así que `unelevate ports` solo imprime el comando manual (`sudo setcap -r <path-to-yerdd>`): no pasa nada por dejarlo, pero ejecútalo si quieres eliminarlo.
 
 2. **Detén el demonio de Yerd** para que no ocupe los puertos cuando arranque la otra herramienta:
    ```sh

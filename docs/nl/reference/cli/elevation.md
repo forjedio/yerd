@@ -53,15 +53,15 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-`<NAME>` moet één label zijn, en geen publieke TLD (elke ICANN-TLD zoals `com` of `dev`), `local` of `localhost`. Mislukt een stap, dan worden de eerdere teruggedraaid en verandert er niets. Project-URL's en andere apparaten worden niet bijgewerkt; zie [De TLD wijzigen](../../guide/dns#changing-the-tld).
+`<NAME>` moet één label zijn, en geen publieke TLD (elke ICANN-TLD zoals `com` of `dev`), `local`, `localhost`, `onion`, `invalid`, een getal zoals `123` of `0x1f` (browsers zouden de namen als IP-adressen lezen) of een `xn--`-label (Punycode). Mislukt een stap, dan worden de eerdere teruggedraaid en verandert er niets. Er loopt maar één wijziging tegelijk, en Ctrl-C of een gesloten terminal onderbreekt die niet halverwege. Project-URL's en andere apparaten worden niet bijgewerkt; zie [De TLD wijzigen](../../guide/dns#changing-the-tld).
 
 | Exitcode | Betekenis |
 | --- | --- |
-| `0` | De TLD is gewijzigd en de daemon is ermee herstart. |
-| `1` | De wijziging is geweigerd, of is mislukt en teruggedraaid. |
+| `0` | De TLD is gewijzigd en de daemon is ermee herstart, ook als een stap mislukte nadat een andere run de daemon al naar die TLD had overgezet. |
+| `1` | De wijziging is geweigerd (ook terwijl er een andere TLD-wijziging loopt), of is mislukt en er is niets veranderd of ze is teruggedraaid. |
 | `2` | De naam is geen geldige TLD. |
 | `69` | De daemon was niet bereikbaar, of de DNS-status kon niet worden gelezen. Er is niets gewijzigd. |
-| `74` | Het `yerd-helper`-binary is niet gevonden (er is niets gewijzigd), of de uitkomst moet worden gecontroleerd: de wijziging is opgeslagen maar de herstart kon niet worden bevestigd, de uitkomst is onbekend, of het terugdraaien is niet volledig gelukt. Voer `yerd doctor` uit. |
+| `74` | Het `yerd-helper`-binary is niet gevonden of de vergrendeling voor de TLD-wijziging kon niet worden verkregen (er is niets gewijzigd), of de uitkomst moet worden gecontroleerd: de wijziging is opgeslagen maar de herstart kon niet worden bevestigd, de uitkomst is onbekend, of het terugdraaien is niet volledig gelukt. Voer `yerd doctor` uit. |
 | `77` | Niet als root uitgevoerd. |
 
 De [gids Verhoging en rechten](../../guide/elevation) legt het beveiligingsmodel en de grens van `yerd-helper` in detail uit.

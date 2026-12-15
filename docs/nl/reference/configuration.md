@@ -81,7 +81,7 @@ De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is ee
 
 Het topleveldomein waarvoor Yerds resolver antwoordt, zonder punt ervoor. De standaard is `test`, wat je `myapp.test` geeft. De waarde wordt gevalideerd door `yerd-core`: witruimte wordt geweigerd en een punt aan het eind wordt stilletjes verwijderd (`"test."` wordt `"test"`). Zie [DNS en .test-domeinen](../guide/dns).
 
-Gebruik om hem te wijzigen `sudo yerd tld set <name>` (of de Instellingen van de desktop-app) in plaats van het bestand te bewerken: het commando zet ook de resolver van het OS over en herschrijft de namen die Yerd opslaat. Een nieuwe TLD moet één label zijn dat geen publieke TLD, `local` of `localhost` is. Zie [De TLD wijzigen](../guide/dns#changing-the-tld).
+Gebruik om hem te wijzigen `sudo yerd tld set <name>` (of de Instellingen van de desktop-app) in plaats van het bestand te bewerken: het commando zet ook de resolver van het OS over en herschrijft de namen die Yerd opslaat. Een nieuwe TLD moet één label zijn dat geen publieke TLD, `local`, `localhost`, `onion`, `invalid`, getal (`123`, `0x1f`) of `xn--`-label is. Zie [De TLD wijzigen](../guide/dns#changing-the-tld).
 
 ### `dns_port` {#dns-port}
 

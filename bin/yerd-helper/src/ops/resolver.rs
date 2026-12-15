@@ -187,13 +187,16 @@ fn restore_file(path: &std::path::Path, previous: Option<&[u8]>) {
     }
 }
 
+/// Write Yerd's `/etc/resolver/<tld>`. A foreign file it replaces is backed
+/// up first; an older Yerd file (one with the marker) is just overwritten, so
+/// uninstalling never restores a stale Yerd route.
 #[cfg(target_os = "macos")]
 pub fn install_resolver(tld: &str, addr: SocketAddr) -> Result<(), HelperError> {
     let tld_obj = validate::require_valid_tld(tld)?;
     let dest = resolver_file_path(tld_obj.as_str());
     let body = resolver_file::compose(addr);
     if let Ok(existing) = std::fs::read_to_string(&dest) {
-        if !resolver_file::matches(&existing, addr) {
+        if !resolver_file::matches(&existing, addr) && !resolver_file::has_marker(&existing) {
             macos_back_up_existing(tld_obj.as_str(), &dest, existing.as_bytes());
         }
     }

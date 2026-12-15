@@ -81,7 +81,7 @@ La versión del esquema. Esta clave es **obligatoria**: si falta `version` es un
 
 El dominio de nivel superior al que responde el resolvedor de Yerd, sin punto inicial. El valor por defecto es `test`, lo que te da `myapp.test`. El valor lo valida `yerd-core`: se rechazan los espacios en blanco, y un punto final se elimina en silencio (`"test."` pasa a ser `"test"`). Consulta [DNS y dominios .test](../guide/dns).
 
-Para cambiarlo, usa `sudo yerd tld set <name>` (o los Ajustes de la aplicación de escritorio) en lugar de editar el archivo: el comando también traslada el resolvedor del sistema y reescribe los nombres que guarda Yerd. Un nuevo TLD debe ser una sola etiqueta que no sea un TLD público, `local` ni `localhost`. Consulta [Cambiar el TLD](../guide/dns#changing-the-tld).
+Para cambiarlo, usa `sudo yerd tld set <name>` (o los Ajustes de la aplicación de escritorio) en lugar de editar el archivo: el comando también traslada el resolvedor del sistema y reescribe los nombres que guarda Yerd. Un nuevo TLD debe ser una sola etiqueta que no sea un TLD público, `local`, `localhost`, `onion`, `invalid`, un número (`123`, `0x1f`) ni una etiqueta `xn--`. Consulta [Cambiar el TLD](../guide/dns#changing-the-tld).
 
 ### `dns_port` {#dns-port}
 

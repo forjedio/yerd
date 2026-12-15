@@ -78,7 +78,7 @@ Daily use never touches root again. To undo it:
 sudo yerd unelevate resolver
 ```
 
-On macOS, undo is a **restore**: if a previous resolver was backed up when Yerd took over (see below), `unelevate resolver` puts it back and clears the saved backups; with no backup it removes Yerd's file. On Linux it removes every Yerd-owned resolver snippet, including artifacts from a previously active backend.
+On macOS, undo is a **restore**: if a previous resolver was backed up when Yerd took over (see below), `unelevate resolver` puts it back and clears the saved backups; with no backup it removes Yerd's file. On Linux it removes the TLD's snippets from both backends (the systemd-resolved drop-in and the NetworkManager dnsmasq rule), and the shared NetworkManager switch `yerd-dnsmasq.conf` too, unless another Yerd TLD still has a rule in `dnsmasq.d`.
 
 Install and uninstall are idempotent: re-installing an already-correct config changes nothing (and writes no backup), and uninstalling something absent succeeds quietly.
 
@@ -96,16 +96,19 @@ See [Elevation & Privileges](./elevation) for the privilege model and the [CLI R
 
 #### macOS
 
-Yerd writes a file named after the TLD (e.g. `/etc/resolver/test`) with two directives:
+Yerd writes a file named after the TLD (e.g. `/etc/resolver/test`) with a marker comment and two directives:
 
 ```text
+# Managed by Yerd.
 nameserver 127.0.0.1
 port 1053
 ```
 
+Yerd treats a file here as its own when it carries that marker, or, for files written before the marker existed, when it points at Yerd's DNS address.
+
 macOS reads it at the next query, so there's nothing to reload.
 
-If a file already exists there (a leftover from Valet, Herd, or older Yerd) and doesn't point at Yerd, the helper backs it up before overwriting. Backups land in `/Library/Application Support/io.yerd.Yerd/resolver-backups/` as `<tld>-<unix-seconds>.conf`, and `yerd doctor` reports the most recent. An already-correct file is left alone.
+If a file already exists there (a leftover from Valet or Herd) and doesn't point at Yerd, the helper backs it up before overwriting. An older Yerd file (one with the marker) is just overwritten, so it is never restored later. Backups land in `/Library/Application Support/io.yerd.Yerd/resolver-backups/` as `<tld>-<unix-seconds>.conf`, and `yerd doctor` reports the most recent. An already-correct file is left alone.
 
 `sudo yerd unelevate resolver` reverses this: it restores the most recent backup over `/etc/resolver/<tld>`, then deletes the saved backups. The restore is guarded - the helper only writes back a backup that is root-owned, not a symlink, and parses as a valid resolver file - so a tampered or junk backup is skipped in favour of a plain removal.
 
@@ -131,13 +134,13 @@ systemctl reload-or-restart systemd-resolved
 
 Detection is conservative. Yerd treats systemd-resolved as in charge only if `/run/systemd/resolve` exists, or `/etc/resolv.conf` carries the `systemd-resolved` marker in its first few lines.
 
-The resolved probe preserves its established shape-based contract: a well-formed route for the configured TLD counts as installed. The NetworkManager probe strictly verifies its TLD, address, and port snippets.
+A route counts as installed only when the active backend sends the TLD to Yerd's DNS address and port. While Yerd's NetworkManager switch is on, its dnsmasq rule decides; otherwise the systemd-resolved drop-in does, so a leftover file of the inactive backend never counts.
 
 #### Linux - NetworkManager with dnsmasq
 
 When resolved is absent and NetworkManager is detected, Yerd writes a `[main] dns=dnsmasq` override and a narrow rule such as `server=/test/127.0.0.1#1053`. The `dnsmasq` and `nmcli` executables must already be installed; Yerd does not install system packages. After the DNS-only reload, Yerd polls for up to five seconds until NetworkManager's local resolver answers a `.test` probe, while ordinary and VPN upstream DNS continue through NetworkManager.
 
-If reload fails, the helper restores both previous snippets and attempts to reload the prior configuration. Unelevation removes both Yerd-owned files, restoring NetworkManager's prior DNS mode. Other resolver managers remain unsupported; Yerd never edits `/etc/resolv.conf` directly because it is commonly regenerated.
+If reload fails, the helper restores both previous snippets and attempts to reload the prior configuration. Unelevation removes the TLD's rule in `dnsmasq.d`. The shared `[main] dns=dnsmasq` switch stays while another Yerd TLD still has a rule there, and goes with the last one, restoring NetworkManager's prior DNS mode. Other resolver managers remain unsupported; Yerd never edits `/etc/resolv.conf` directly because it is commonly regenerated.
 
 #### Windows - NRPT (planned)
 
@@ -152,19 +155,21 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-A change needs root because it swaps the OS resolver. Yerd installs the resolver for the new TLD, removes the one for the old TLD, then saves the new TLD and restarts the daemon onto it. If any step fails, or you cancel the password prompt, the earlier steps are rolled back and Yerd stays on the old TLD. Moving away from `.test` needs its resolver in place first (`sudo yerd elevate resolver`); resetting to `.test` always works.
+A change needs root because it swaps the OS resolver. Yerd installs the resolver for the new TLD, removes the one for the old TLD, then saves the new TLD and restarts the daemon onto it. If any step fails, or you cancel the password prompt, the earlier steps are rolled back and Yerd stays on the old TLD. Only one change runs at a time: a second `yerd tld set` started meanwhile, from the app or a terminal, is refused. Pressing Ctrl-C or closing the terminal doesn't stop a change half-way; Yerd finishes it or rolls it back first. Moving away from `.test` needs its resolver in place first (`sudo yerd elevate resolver`); resetting to `.test` always works.
 
 Yerd refuses:
 
 - public TLDs, meaning every ICANN TLD such as `com`, `dev` or `app`, because routing one to your machine would shadow real sites;
-- `local` and `localhost`;
+- `local`, `localhost`, `onion` and `invalid`, which networks, Tor and browsers treat specially;
+- names that look like a number, such as `123` or `0x1f`, because browsers read a host ending in one as an IP address;
+- `xn--` (Punycode) labels, which browsers refuse unless they decode as valid internationalised names;
 - names with more than one label (`dev.test`) or characters that aren't valid in a DNS label.
 
 ::: warning Changing the TLD may cause unexpected issues
 Yerd moves its own names over: sites, proxies and tunnels answer on the new TLD, and HTTPS certificates are issued for the new names on demand. Nothing outside Yerd is updated. Project URLs such as `APP_URL` in `.env` or the WordPress `siteurl`, browser bookmarks, and other devices you set up to reach Yerd keep the old TLD until you change them.
 :::
 
-After a change, `yerd doctor` checks that a name under the new TLD resolves to Yerd, and reports any Yerd resolver left behind for an old TLD along with the command that removes it.
+After a change, `yerd doctor` checks that a name under the new TLD resolves to Yerd, and reports any Yerd resolver left behind for an old TLD, whatever address it points at, along with the command that removes it. `sudo yerd uninstall` removes those too.
 
 ## Verifying it works
 

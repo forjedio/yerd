@@ -215,13 +215,21 @@ fn run_osascript(script: &str, verb: &str) -> Result<(), GuiError> {
         return Ok(());
     }
     let stderr = String::from_utf8_lossy(&out.stderr);
-    if stderr.contains("User canceled") || stderr.contains("-128") {
+    if is_user_cancel(&stderr) {
         return Err(GuiError::internal("authorization was dismissed"));
     }
     Err(GuiError::internal(format!(
         "yerd {verb} failed: {}",
         stderr.trim()
     )))
+}
+
+/// Whether osascript's stderr is its own "User canceled" error, which always
+/// ends in `(-128)`. Only the tail counts: the elevated command's output, which
+/// can carry a user-chosen TLD such as `dev-128`, comes earlier in the text.
+#[cfg(target_os = "macos")]
+fn is_user_cancel(stderr: &str) -> bool {
+    stderr.trim_end().ends_with("(-128)")
 }
 
 /// Escape a string for embedding inside an AppleScript double-quoted string
@@ -264,6 +272,23 @@ pub(crate) fn current_uid() -> u32 {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn user_cancel_is_only_osascripts_own_error() {
+        let cases = [
+            ("0:42: execution error: User canceled. (-128)\n", true),
+            ("execution error: User canceled. (-128)", true),
+            (
+                "execution error: yerd: nothing changed: Yerd still serves .dev-128 (1)",
+                false,
+            ),
+            ("yerd: rolled back to .dev-128", false),
+            ("", false),
+        ];
+        for (stderr, want) in cases {
+            assert_eq!(is_user_cancel(stderr), want, "{stderr}");
+        }
+    }
 
     #[test]
     fn shell_chunk_for_tld_set() {

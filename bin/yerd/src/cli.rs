@@ -706,8 +706,9 @@ pub enum PathAction {
 pub enum TldAction {
     /// Serve sites on `*.<name>` instead of the current TLD (run via `sudo`).
     Set {
-        /// The new TLD: a single label that is not a public TLD, `local` or
-        /// `localhost`.
+        /// The new TLD: a single label that is not a public TLD, `local`,
+        /// `localhost`, `onion`, `invalid`, a number (`123`, `0x1f`) or an
+        /// `xn--` label.
         name: String,
     },
     /// Go back to the default `.test` TLD (run via `sudo`).

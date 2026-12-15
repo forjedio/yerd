@@ -78,7 +78,7 @@ L'utilisation quotidienne ne nécessite plus jamais les droits root. Pour annule
 sudo yerd unelevate resolver
 ```
 
-Sur macOS, l'annulation est une **restauration** : si un résolveur précédent a été sauvegardé quand Yerd a pris le relais (voir ci-dessous), `unelevate resolver` le remet en place et supprime les sauvegardes ; sans sauvegarde, il supprime le fichier de Yerd. Sur Linux, elle supprime tous les fragments de résolveur appartenant à Yerd, y compris les restes d'un backend précédemment actif.
+Sur macOS, l'annulation est une **restauration** : si un résolveur précédent a été sauvegardé quand Yerd a pris le relais (voir ci-dessous), `unelevate resolver` le remet en place et supprime les sauvegardes ; sans sauvegarde, il supprime le fichier de Yerd. Sur Linux, elle supprime les fragments du TLD dans les deux backends (le drop-in systemd-resolved et la règle dnsmasq de NetworkManager), ainsi que le commutateur NetworkManager partagé `yerd-dnsmasq.conf`, sauf si un autre TLD de Yerd a encore une règle dans `dnsmasq.d`.
 
 L'installation et la désinstallation sont idempotentes : réinstaller une configuration déjà correcte ne change rien (et n'écrit aucune sauvegarde), et désinstaller quelque chose d'absent réussit sans bruit.
 
@@ -96,16 +96,19 @@ Consultez [Élévation et privilèges](./elevation) pour le modèle de privilèg
 
 #### macOS {#macos}
 
-Yerd écrit un fichier portant le nom du TLD (par ex. `/etc/resolver/test`) avec deux directives :
+Yerd écrit un fichier portant le nom du TLD (par ex. `/etc/resolver/test`) avec un commentaire marqueur et deux directives :
 
 ```text
+# Managed by Yerd.
 nameserver 127.0.0.1
 port 1053
 ```
 
+Yerd considère un fichier à cet endroit comme le sien s'il porte ce marqueur ou, pour les fichiers écrits avant l'existence du marqueur, s'il pointe vers l'adresse DNS de Yerd.
+
 macOS le lit à la requête suivante, il n'y a donc rien à recharger.
 
-Si un fichier existe déjà à cet endroit (un reste de Valet, de Herd ou d'une ancienne version de Yerd) et ne pointe pas vers Yerd, l'assistant le sauvegarde avant de l'écraser. Les sauvegardes sont placées dans `/Library/Application Support/io.yerd.Yerd/resolver-backups/` sous la forme `<tld>-<unix-seconds>.conf`, et `yerd doctor` signale la plus récente. Un fichier déjà correct est laissé tel quel.
+Si un fichier existe déjà à cet endroit (un reste de Valet ou de Herd) et ne pointe pas vers Yerd, l'assistant le sauvegarde avant de l'écraser. Un fichier d'une ancienne version de Yerd (portant le marqueur) est simplement écrasé, il n'est donc jamais restauré par la suite. Les sauvegardes sont placées dans `/Library/Application Support/io.yerd.Yerd/resolver-backups/` sous la forme `<tld>-<unix-seconds>.conf`, et `yerd doctor` signale la plus récente. Un fichier déjà correct est laissé tel quel.
 
 `sudo yerd unelevate resolver` inverse l'opération : il restaure la sauvegarde la plus récente à la place de `/etc/resolver/<tld>`, puis supprime les sauvegardes. La restauration est protégée : l'assistant ne réécrit qu'une sauvegarde appartenant à root, qui n'est pas un lien symbolique et qui s'analyse comme un fichier de résolveur valide. Une sauvegarde altérée ou inutilisable est donc ignorée au profit d'une simple suppression.
 
@@ -131,13 +134,13 @@ systemctl reload-or-restart systemd-resolved
 
 La détection est prudente. Yerd considère que systemd-resolved est aux commandes seulement si `/run/systemd/resolve` existe, ou si `/etc/resolv.conf` porte le marqueur `systemd-resolved` dans ses premières lignes.
 
-La vérification pour resolved conserve son contrat établi, fondé sur la forme : une route bien formée pour le TLD configuré compte comme installée. La vérification pour NetworkManager contrôle strictement le TLD, l'adresse et le port de ses fragments.
+Une route ne compte comme installée que si le backend actif envoie le TLD vers l'adresse et le port DNS de Yerd. Tant que le commutateur NetworkManager de Yerd est activé, c'est sa règle dnsmasq qui décide ; sinon, c'est le drop-in systemd-resolved, de sorte qu'un fichier restant du backend inactif ne compte jamais.
 
 #### Linux : NetworkManager avec dnsmasq {#linux-networkmanager-with-dnsmasq}
 
 Lorsque resolved est absent et que NetworkManager est détecté, Yerd écrit une surcharge `[main] dns=dnsmasq` et une règle ciblée telle que `server=/test/127.0.0.1#1053`. Les exécutables `dnsmasq` et `nmcli` doivent déjà être installés ; Yerd n'installe pas de paquets système. Après le rechargement limité au DNS, Yerd interroge pendant cinq secondes au maximum, jusqu'à ce que le résolveur local de NetworkManager réponde à une requête de test sur `.test`, tandis que le DNS amont ordinaire et celui du VPN continuent de passer par NetworkManager.
 
-Si le rechargement échoue, l'assistant restaure les deux fragments précédents et tente de recharger la configuration antérieure. L'annulation de l'élévation supprime les deux fichiers appartenant à Yerd, ce qui rétablit le mode DNS antérieur de NetworkManager. Les autres gestionnaires de résolveur restent non pris en charge ; Yerd ne modifie jamais directement `/etc/resolv.conf`, car ce fichier est souvent régénéré.
+Si le rechargement échoue, l'assistant restaure les deux fragments précédents et tente de recharger la configuration antérieure. L'annulation de l'élévation supprime la règle du TLD dans `dnsmasq.d`. Le commutateur partagé `[main] dns=dnsmasq` reste en place tant qu'un autre TLD de Yerd y a encore une règle, et disparaît avec la dernière, ce qui rétablit le mode DNS antérieur de NetworkManager. Les autres gestionnaires de résolveur restent non pris en charge ; Yerd ne modifie jamais directement `/etc/resolv.conf`, car ce fichier est souvent régénéré.
 
 #### Windows : NRPT (prévu) {#windows-nrpt-planned}
 
@@ -152,19 +155,21 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-Un changement nécessite les droits root, car il remplace le résolveur du système. Yerd installe le résolveur du nouveau TLD, retire celui de l'ancien, puis enregistre le nouveau TLD et redémarre le démon dessus. Si une étape échoue, ou si vous annulez la demande de mot de passe, les étapes précédentes sont annulées et Yerd reste sur l'ancien TLD. Quitter `.test` exige que son résolveur soit déjà en place (`sudo yerd elevate resolver`) ; revenir à `.test` fonctionne toujours.
+Un changement nécessite les droits root, car il remplace le résolveur du système. Yerd installe le résolveur du nouveau TLD, retire celui de l'ancien, puis enregistre le nouveau TLD et redémarre le démon dessus. Si une étape échoue, ou si vous annulez la demande de mot de passe, les étapes précédentes sont annulées et Yerd reste sur l'ancien TLD. Un seul changement s'exécute à la fois : un second `yerd tld set` lancé entre-temps, depuis l'application ou un terminal, est refusé. Appuyer sur Ctrl-C ou fermer le terminal n'interrompt pas un changement à mi-chemin ; Yerd le termine ou l'annule d'abord. Quitter `.test` exige que son résolveur soit déjà en place (`sudo yerd elevate resolver`) ; revenir à `.test` fonctionne toujours.
 
 Yerd refuse :
 
 - les TLD publics, c'est-à-dire tout TLD de l'ICANN comme `com`, `dev` ou `app`, car en router un vers votre machine masquerait de vrais sites ;
-- `local` et `localhost` ;
+- `local`, `localhost`, `onion` et `invalid`, que les réseaux, Tor et les navigateurs traitent à part ;
+- les noms qui ressemblent à un nombre, comme `123` ou `0x1f`, car les navigateurs lisent un hôte qui se termine par l'un d'eux comme une adresse IP ;
+- les labels `xn--` (Punycode), que les navigateurs refusent sauf s'ils se décodent en noms internationalisés valides ;
 - les noms à plusieurs labels (`dev.test`) ou contenant des caractères non valides dans un label DNS.
 
 ::: warning Changer de TLD peut provoquer des problèmes inattendus
 Yerd déplace ses propres noms : les sites, les proxys et les tunnels répondent sur le nouveau TLD, et les certificats HTTPS sont émis à la demande pour les nouveaux noms. Rien en dehors de Yerd n'est mis à jour. Les URL des projets comme `APP_URL` dans `.env` ou le `siteurl` de WordPress, les favoris du navigateur et les autres appareils configurés pour joindre Yerd gardent l'ancien TLD jusqu'à ce que vous les modifiiez.
 :::
 
-Après un changement, `yerd doctor` vérifie qu'un nom sous le nouveau TLD se résout vers Yerd, et signale tout résolveur Yerd laissé pour un ancien TLD, avec la commande qui le supprime.
+Après un changement, `yerd doctor` vérifie qu'un nom sous le nouveau TLD se résout vers Yerd, et signale tout résolveur Yerd laissé pour un ancien TLD, quelle que soit l'adresse vers laquelle il pointe, avec la commande qui le supprime. `sudo yerd uninstall` les supprime aussi.
 
 ## Vérifier que cela fonctionne {#verifying-it-works}
 

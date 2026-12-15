@@ -32,25 +32,35 @@ const LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 /// resolves to, and the addresses that count as this machine (loopback, plus
 /// the LAN IP in LAN mode).
 ///
-/// Do not call while holding `state.config`.
-pub async fn doctor_probe(state: &DaemonState) -> yerd_doctor::TldResolutionProbe {
-    let tld = state.config.lock().await.tld.clone();
-    let host = format!(
-        "{}.{}",
-        yerd_platform::pure::dns_probe::PROBE_LABEL,
-        tld.as_str()
-    );
+/// `report` is the status the findings are computed from. The lookup only
+/// runs when [`yerd_doctor::tld_lookup_needed`] says its answer can matter;
+/// otherwise it is [`yerd_doctor::ProbeLookup::Unknown`]. A resolver scan
+/// that fails, even partly, is [`yerd_doctor::ResolverScan::Failed`].
+pub async fn doctor_probe(
+    state: &DaemonState,
+    report: &yerd_ipc::StatusReport,
+) -> yerd_doctor::TldResolutionProbe {
     let addr = state.dns_addr;
     let resolver = std::sync::Arc::clone(&state.resolver);
-    let resolvers = tokio::task::spawn_blocking(move || resolver.yerd_resolvers(addr))
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|r| (r.tld, r.path.display().to_string()))
-        .collect();
-    let lookup = probe_lookup(state, host).await;
+    let resolvers = match tokio::task::spawn_blocking(move || resolver.yerd_resolvers(addr)).await {
+        Ok(Ok(found)) => yerd_doctor::ResolverScan::Listed(
+            found
+                .into_iter()
+                .map(|r| (r.tld, r.path.display().to_string()))
+                .collect(),
+        ),
+        _ => yerd_doctor::ResolverScan::Failed,
+    };
+    let lookup = if yerd_doctor::tld_lookup_needed(report) {
+        let host = format!(
+            "{}.{}",
+            yerd_platform::pure::dns_probe::PROBE_LABEL,
+            report.tld
+        );
+        probe_lookup(state, host).await
+    } else {
+        yerd_doctor::ProbeLookup::Unknown
+    };
     let mut expected = vec![
         std::net::IpAddr::from(std::net::Ipv4Addr::LOCALHOST),
         std::net::IpAddr::from(std::net::Ipv6Addr::LOCALHOST),
@@ -66,7 +76,9 @@ pub async fn doctor_probe(state: &DaemonState) -> yerd_doctor::TldResolutionProb
 /// Look `host` up through the system resolver, at most one lookup at a time.
 /// While an earlier lookup is still running (it outlives its timeout, since a
 /// blocking `getaddrinfo` can't be cancelled) the result is
-/// [`yerd_doctor::ProbeLookup::Unknown`] and no new lookup starts.
+/// [`yerd_doctor::ProbeLookup::Unknown`] and no new lookup starts. A lookup
+/// that times out is `Unknown` too, so a slow resolver is never reported as
+/// broken; only a lookup that finished without an address is `Failed`.
 async fn probe_lookup(state: &DaemonState, host: String) -> yerd_doctor::ProbeLookup {
     use std::sync::atomic::Ordering;
     if state.tld_lookup_in_flight.swap(true, Ordering::AcqRel) {
@@ -79,8 +91,9 @@ async fn probe_lookup(state: &DaemonState, host: String) -> yerd_doctor::ProbeLo
         resolver.lookup(&host)
     });
     match tokio::time::timeout(LOOKUP_TIMEOUT, task).await {
-        Ok(Ok(Some(ips))) => yerd_doctor::ProbeLookup::Resolved(ips),
-        _ => yerd_doctor::ProbeLookup::Failed,
+        Ok(Ok(Some(ips))) if !ips.is_empty() => yerd_doctor::ProbeLookup::Resolved(ips),
+        Ok(Ok(_)) => yerd_doctor::ProbeLookup::Failed,
+        Ok(Err(_)) | Err(_) => yerd_doctor::ProbeLookup::Unknown,
     }
 }
 
@@ -207,10 +220,10 @@ mod unix {
                 tld = old.as_str()
             ));
         }
-        drop(cfg);
         if phase == TldChangeStage::Prepare {
             state.dns_pending_tld.set(Some(new));
         }
+        drop(cfg);
         Response::Ok
     }
 
@@ -251,6 +264,10 @@ mod unix {
                 reason: TldErrorReason::Numeric,
                 ..
             } => tr!(state.lang(), "daemon-tld-numeric", tld = raw),
+            CoreError::InvalidTld {
+                reason: TldErrorReason::Punycode,
+                ..
+            } => tr!(state.lang(), "daemon-tld-punycode", tld = raw),
             _ => tr!(state.lang(), "daemon-tld-invalid", tld = raw),
         }
     }
@@ -356,6 +373,7 @@ mod tests {
             "test",
             "123",
             "0x1f",
+            "xn--zz",
         ] {
             let tmp = tempfile::tempdir().unwrap();
             let state = state_in(tmp.path());
@@ -493,11 +511,14 @@ mod tests {
         state.resolver =
             Arc::clone(&fake) as Arc<dyn yerd_platform::ResolverInstaller + Send + Sync>;
 
-        let first = super::doctor_probe(&state).await;
-        assert_eq!(first.lookup, yerd_doctor::ProbeLookup::Failed);
+        let report = crate::ipc_server::build_status_report(&state).await;
+        assert!(yerd_doctor::tld_lookup_needed(&report));
+
+        let first = super::doctor_probe(&state, &report).await;
+        assert_eq!(first.lookup, yerd_doctor::ProbeLookup::Unknown);
         assert!(state.tld_lookup_in_flight.load(Ordering::Acquire));
 
-        let second = super::doctor_probe(&state).await;
+        let second = super::doctor_probe(&state, &report).await;
         assert_eq!(second.lookup, yerd_doctor::ProbeLookup::Unknown);
         assert_eq!(fake.calls.load(Ordering::SeqCst), 1);
 
@@ -509,13 +530,87 @@ mod tests {
         }
 
         release.send(()).unwrap();
-        let third = super::doctor_probe(&state).await;
+        let third = super::doctor_probe(&state, &report).await;
         assert_eq!(
             third.lookup,
             yerd_doctor::ProbeLookup::Resolved(vec![std::net::IpAddr::from([127, 0, 0, 1])])
         );
         assert_eq!(fake.calls.load(Ordering::SeqCst), 2);
         assert!(!state.tld_lookup_in_flight.load(Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn doctor_probe_skips_the_lookup_unless_it_can_matter_and_keeps_scan_failures() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = state_in(tmp.path());
+        let fake = Arc::new(CountingLookup::default());
+        state.resolver =
+            Arc::clone(&fake) as Arc<dyn yerd_platform::ResolverInstaller + Send + Sync>;
+        let mut report = crate::ipc_server::build_status_report(&state).await;
+        let cases = [
+            (Some(true), None, None, true),
+            (Some(false), None, None, false),
+            (None, None, None, false),
+            (Some(true), Some("127.0.0.1:53".to_owned()), None, false),
+            (Some(true), None, Some(1053), false),
+        ];
+        for (installed, points_to, unbound, runs) in cases {
+            report.resolver_installed = installed;
+            report.resolver_points_to = points_to;
+            report.dns_unbound = unbound;
+            let before = fake.calls.load(Ordering::SeqCst);
+            let probe = super::doctor_probe(&state, &report).await;
+            let ran = fake.calls.load(Ordering::SeqCst) > before;
+            assert_eq!(ran, runs, "{installed:?}");
+            let expected = if runs {
+                yerd_doctor::ProbeLookup::Failed
+            } else {
+                yerd_doctor::ProbeLookup::Unknown
+            };
+            assert_eq!(probe.lookup, expected, "{installed:?}");
+            assert_eq!(probe.resolvers, yerd_doctor::ResolverScan::Failed);
+        }
+    }
+
+    #[derive(Default)]
+    struct CountingLookup {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl yerd_platform::ResolverInstaller for CountingLookup {
+        fn install(
+            &self,
+            _: &str,
+            _: std::net::SocketAddr,
+        ) -> Result<(), yerd_platform::PlatformError> {
+            Ok(())
+        }
+
+        fn uninstall(&self, _: &str) -> Result<(), yerd_platform::PlatformError> {
+            Ok(())
+        }
+
+        fn is_installed(
+            &self,
+            _: &str,
+            _: std::net::SocketAddr,
+        ) -> Result<bool, yerd_platform::PlatformError> {
+            Ok(true)
+        }
+
+        fn yerd_resolvers(
+            &self,
+            _: std::net::SocketAddr,
+        ) -> Result<Vec<yerd_platform::InstalledResolver>, yerd_platform::PlatformError> {
+            Err(yerd_platform::PlatformError::Unsupported {
+                operation: yerd_platform::error::ops::YERD_RESOLVERS,
+            })
+        }
+
+        fn lookup(&self, _: &str) -> Option<Vec<std::net::IpAddr>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Some(Vec::new())
+        }
     }
 
     #[tokio::test]

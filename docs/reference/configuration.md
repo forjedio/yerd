@@ -81,7 +81,7 @@ The schema version. This key is **required** - a missing `version` is a hard err
 
 The top-level domain Yerd's resolver answers for, without a leading dot. The default is `test`, giving you `myapp.test`. The value is validated by `yerd-core`: whitespace is rejected, and a trailing dot is silently stripped (`"test."` becomes `"test"`). See [DNS & .test Domains](../guide/dns).
 
-To change it, use `sudo yerd tld set <name>` (or the desktop app's Settings) rather than editing the file: the command also moves the OS resolver over and rewrites the names Yerd stores. A new TLD must be a single label that is not a public TLD, `local` or `localhost`. See [Changing the TLD](../guide/dns#changing-the-tld).
+To change it, use `sudo yerd tld set <name>` (or the desktop app's Settings) rather than editing the file: the command also moves the OS resolver over and rewrites the names Yerd stores. A new TLD must be a single label that is not a public TLD, `local`, `localhost`, `onion`, `invalid`, a number (`123`, `0x1f`) or an `xn--` label. See [Changing the TLD](../guide/dns#changing-the-tld).
 
 ### `dns_port`
 

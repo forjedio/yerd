@@ -50,6 +50,24 @@ mod unix_impl {
     use crate::error::ClientError;
     use crate::transport;
 
+    /// `println!` that drops write errors. The TLD flow keeps going to its
+    /// commit or rollback after the terminal hangs up, where `println!` would
+    /// panic on the dead terminal.
+    macro_rules! say {
+        ($($arg:tt)*) => {{
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stdout(), $($arg)*);
+        }};
+    }
+
+    /// [`say!`] for stderr.
+    macro_rules! say_err {
+        ($($arg:tt)*) => {{
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), $($arg)*);
+        }};
+    }
+
     /// Read-only daemon facts needed to drive the helper.
     struct Facts {
         dns_addr: SocketAddr,
@@ -230,22 +248,49 @@ mod unix_impl {
         ]
     }
 
-    /// Pure: how to undo the steps before `failure`.
+    /// What to do after a failed step.
+    #[derive(Debug, Clone)]
+    pub(crate) enum FailurePlan {
+        /// Nothing on the system changed: send a best-effort `Abort`, exit 1.
+        NotChanged,
+        /// The daemon already serves the new TLD (another run committed it):
+        /// roll nothing back, confirm the restart and report the change done.
+        AlreadySwitched,
+        /// Whether the TLD changed can't be known: exit 74.
+        OutcomeUnknown,
+        /// Run these steps: exit 1 when they all succeed, else 74.
+        RollBack(Vec<RollbackStep>),
+    }
+
+    /// Pure: whether `failure` needs the daemon's TLD read (`Abort`, then
+    /// `DaemonInfo`) before anything is rolled back. A failed `Prepare`
+    /// changed nothing, and an ambiguous `Commit` was already checked.
+    pub(crate) fn needs_tld_check(failure: TldFailure) -> bool {
+        matches!(
+            failure,
+            TldFailure::InstallNew | TldFailure::UninstallOld | TldFailure::CommitRejected
+        )
+    }
+
+    /// Pure: how to finish after `failure`, given what the daemon reported
+    /// (`check`, from [`abort_then_read_tld`] when [`needs_tld_check`]).
     ///
-    /// A failed install on Linux removes the new resolver first, because the
-    /// systemd-resolved path writes its drop-in before the reload that can
-    /// fail. macOS skips that: `install_resolver` backs up a pre-existing
-    /// `/etc/resolver/<new>` only best-effort, so an uninstall could delete a
-    /// user's file. Once the install has succeeded every OS uninstalls the new
-    /// resolver, since that is what undoes it. Reinstalling the old resolver is
-    /// idempotent and also repairs a partial Linux uninstall. A commit that
-    /// landed, or whose outcome is unknown, is never rolled back; after an
-    /// ambiguous commit the `Abort` has already been sent.
-    pub(crate) fn rollback_for(
+    /// A daemon already on the new TLD is never rolled back: undoing the
+    /// resolvers then would break the TLD it serves. A failed install on Linux
+    /// removes the new resolver first, because the systemd-resolved path
+    /// writes its drop-in before the reload that can fail. macOS skips that:
+    /// `install_resolver` backs up a pre-existing `/etc/resolver/<new>` only
+    /// best-effort, so an uninstall could delete a user's file. Once the
+    /// install has succeeded every OS uninstalls the new resolver, since that
+    /// is what undoes it. Reinstalling the old resolver is idempotent and also
+    /// repairs a partial Linux uninstall. `Abort` is sent again only when the
+    /// check didn't get one acknowledged.
+    pub(crate) fn plan_failure(
         change: &TldChange,
         failure: TldFailure,
+        check: Option<CommitPoll>,
         macos: bool,
-    ) -> Vec<RollbackStep> {
+    ) -> FailurePlan {
         let install_old = RollbackStep::Helper(HelperInvocation::InstallResolver {
             tld: change.old.clone(),
             addr: change.addr,
@@ -253,15 +298,28 @@ mod unix_impl {
         let uninstall_new = RollbackStep::Helper(HelperInvocation::UninstallResolver {
             tld: change.new.clone(),
         });
-        match failure {
-            TldFailure::Prepare => vec![RollbackStep::Abort],
-            TldFailure::InstallNew if macos => vec![RollbackStep::Abort],
-            TldFailure::InstallNew => vec![uninstall_new, RollbackStep::Abort],
-            TldFailure::UninstallOld | TldFailure::CommitRejected => {
-                vec![install_old, uninstall_new, RollbackStep::Abort]
+        let mut steps = match failure {
+            TldFailure::Prepare => return FailurePlan::NotChanged,
+            TldFailure::CommitAmbiguous(CommitPoll::ReportsNew) => {
+                return FailurePlan::AlreadySwitched
             }
-            TldFailure::CommitAmbiguous(CommitPoll::ReportsOld) => vec![install_old, uninstall_new],
-            TldFailure::CommitAmbiguous(CommitPoll::ReportsNew | CommitPoll::Unknown) => Vec::new(),
+            TldFailure::CommitAmbiguous(CommitPoll::Unknown) => return FailurePlan::OutcomeUnknown,
+            TldFailure::CommitAmbiguous(CommitPoll::ReportsOld) => {
+                return FailurePlan::RollBack(vec![install_old, uninstall_new])
+            }
+            TldFailure::InstallNew if macos => Vec::new(),
+            TldFailure::InstallNew => vec![uninstall_new],
+            TldFailure::UninstallOld | TldFailure::CommitRejected => {
+                vec![install_old, uninstall_new]
+            }
+        };
+        match check {
+            Some(CommitPoll::ReportsNew) => FailurePlan::AlreadySwitched,
+            Some(CommitPoll::ReportsOld) => FailurePlan::RollBack(steps),
+            Some(CommitPoll::Unknown) | None => {
+                steps.push(RollbackStep::Abort);
+                FailurePlan::RollBack(steps)
+            }
         }
     }
 
@@ -285,44 +343,62 @@ mod unix_impl {
     /// Pause between attempts.
     const COMMIT_POLL_STEP: std::time::Duration = std::time::Duration::from_millis(200);
 
+    /// How long one `SetTld` stage may take. The signal shield is up while the
+    /// stages run, so an unbounded wait on a wedged daemon could only be ended
+    /// with `SIGKILL`.
+    const STAGE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
     /// `yerd tld set <new>` / `yerd tld reset`: switch the TLD Yerd serves,
     /// run as root. Every daemon call, including the `boot_id` read and the
-    /// restart wait, goes over the invoking user's socket, never root's.
+    /// restart wait, goes over the invoking user's socket, never root's. The
+    /// whole run holds the TLD change lock, and the steps run with Ctrl-C and
+    /// hang-ups shielded so a failure is always finished or rolled back.
     pub async fn run_tld_change(action: &TldAction) -> ExitCode {
         if !is_root() {
-            eprintln!("yerd: {}", needs_root_message(action));
+            say_err!("yerd: {}", needs_root_message(action));
             return ExitCode::from(77);
         }
         let raw = action.target();
         let new = match yerd_core::Tld::new_selectable(raw) {
             Ok(tld) => tld,
             Err(e) => {
-                eprintln!("yerd: {}", tld_rejection(raw, &e));
+                say_err!("yerd: {}", tld_rejection(raw, &e));
                 return ExitCode::from(2);
+            }
+        };
+        let _lock = match lock_tld_change(Path::new(TLD_LOCK_PATH), 0) {
+            Ok(file) => file,
+            Err(TldLockError::Busy) => {
+                say_err!("yerd: {}", crate::t!("cli-system-tld-busy"));
+                return ExitCode::from(1);
+            }
+            Err(TldLockError::Failed(message)) => {
+                say_err!("yerd: {message}");
+                return ExitCode::from(74);
             }
         };
         let facts = match fetch_facts(true).await {
             Ok(f) => f,
             Err(e) => {
-                eprintln!("yerd: {e}");
+                say_err!("yerd: {e}");
                 return ExitCode::from(69);
             }
         };
         if let Some(error) = &facts.dns_health_error {
-            eprintln!(
+            say_err!(
                 "yerd: {}",
                 crate::t!("cli-system-elevate-dns-health-unknown", error = error)
             );
             return ExitCode::from(69);
         }
         if let Some(message) = dns_unbound_refusal(&facts) {
-            eprintln!("yerd: {message}");
+            say_err!("yerd: {message}");
             return ExitCode::from(1);
         }
         let (helper, _) = match sibling_binaries() {
             Ok(pair) => pair,
             Err(e) => {
-                eprintln!("yerd: {e}");
+                say_err!("yerd: {e}");
                 return ExitCode::from(74);
             }
         };
@@ -332,20 +408,28 @@ mod unix_impl {
             addr: facts.dns_addr,
         };
         let sock = facts.sock.as_path();
+        let _shield = shield_interrupts();
         for step in plan_tld_change(&change) {
             match run_tld_step(step, sock, &helper, &change).await {
                 Ok(None) => {}
-                Ok(Some(failure)) => return finish_failed(sock, &helper, &change, failure).await,
+                Ok(Some(failure)) => {
+                    return finish_failed(sock, &helper, &change, failure, facts.boot_id).await
+                }
                 Err(code) => return code,
             }
         }
-        match crate::await_boot_change_at(sock, facts.boot_id).await {
+        confirm_restart(sock, facts.boot_id, &change).await
+    }
+
+    /// Wait for the daemon to restart onto the new TLD and report it.
+    async fn confirm_restart(sock: &Path, boot_id: Option<u64>, change: &TldChange) -> ExitCode {
+        match crate::await_boot_change_at(sock, boot_id).await {
             Ok(()) => {
-                println!("{}", crate::t!("cli-system-tld-done", tld = &change.new));
+                say!("{}", crate::t!("cli-system-tld-done", tld = &change.new));
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!(
+                say_err!(
                     "yerd: {}",
                     crate::t!(
                         "cli-system-tld-restart-unconfirmed",
@@ -356,6 +440,126 @@ mod unix_impl {
                 ExitCode::from(74)
             }
         }
+    }
+
+    /// Where the lock that serialises `yerd tld set|reset` runs lives: a
+    /// root-only runtime directory, so only root can create or hold it.
+    #[cfg(target_os = "macos")]
+    const TLD_LOCK_PATH: &str = "/var/run/yerd-tld-change.lock";
+
+    /// Where the lock that serialises `yerd tld set|reset` runs lives: a
+    /// root-only runtime directory, so only root can create or hold it.
+    #[cfg(not(target_os = "macos"))]
+    const TLD_LOCK_PATH: &str = "/run/yerd-tld-change.lock";
+
+    /// Why the TLD change lock wasn't taken.
+    #[derive(Debug)]
+    enum TldLockError {
+        /// Another run holds it.
+        Busy,
+        /// It couldn't be opened or locked, or isn't a safe file; the message
+        /// says which.
+        Failed(String),
+    }
+
+    /// Take the exclusive lock that keeps two TLD changes (say, the app and a
+    /// terminal) from interleaving their resolver steps and rollbacks. Held
+    /// until the returned file drops. Refuses a lock path that is a symlink or
+    /// anything but a regular file owned by `owner` that only it can write.
+    fn lock_tld_change(path: &Path, owner: u32) -> Result<std::fs::File, TldLockError> {
+        use fs4::fs_std::FileExt as _;
+        use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+        let shown = path.display().to_string();
+        let failed = |e: std::io::Error| {
+            TldLockError::Failed(crate::t!(
+                "cli-system-tld-lock-failed",
+                path = shown.clone(),
+                error = e.to_string()
+            ))
+        };
+        let refused = || {
+            TldLockError::Failed(crate::t!(
+                "cli-system-tld-lock-unsafe",
+                path = shown.clone()
+            ))
+        };
+        match std::fs::symlink_metadata(path) {
+            Ok(md) if !md.file_type().is_file() => return Err(refused()),
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(failed(e)),
+        }
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(failed)?;
+        let md = file.metadata().map_err(failed)?;
+        if !md.is_file() || md.uid() != owner || md.mode() & 0o022 != 0 {
+            return Err(refused());
+        }
+        match file.try_lock_exclusive() {
+            Ok(true) => Ok(file),
+            Ok(false) => Err(TldLockError::Busy),
+            Err(e) => Err(failed(e)),
+        }
+    }
+
+    /// Keeps Ctrl-C, a closed terminal (SIGHUP) and SIGTERM from killing a
+    /// TLD change part-way. A helper the terminal's SIGINT kills fails its
+    /// step, and the normal rollback runs. Stops listening when dropped.
+    struct InterruptShield(tokio::task::JoinHandle<()>);
+
+    impl Drop for InterruptShield {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+
+    /// Install the signal handlers for [`InterruptShield`]. The first signal
+    /// prints a "please wait" note. After SIGHUP the terminal is gone, so
+    /// stdout and stderr move to `/dev/null` first: a write to a hung-up
+    /// terminal fails, and `println!` would panic mid-rollback. `None` when a
+    /// handler couldn't be installed.
+    fn shield_interrupts() -> Option<InterruptShield> {
+        use std::io::Write as _;
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut interrupt = signal(SignalKind::interrupt()).ok()?;
+        let mut hangup = signal(SignalKind::hangup()).ok()?;
+        let mut terminate = signal(SignalKind::terminate()).ok()?;
+        Some(InterruptShield(tokio::spawn(async move {
+            let mut noted = false;
+            loop {
+                let hung_up = tokio::select! {
+                    _ = interrupt.recv() => false,
+                    _ = hangup.recv() => true,
+                    _ = terminate.recv() => false,
+                };
+                if hung_up {
+                    silence_output();
+                }
+                if !noted {
+                    noted = true;
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "yerd: {}",
+                        crate::t!("cli-system-tld-interrupted")
+                    );
+                }
+            }
+        })))
+    }
+
+    /// Point stdout and stderr at `/dev/null`. Best effort.
+    fn silence_output() {
+        use std::os::fd::AsRawFd as _;
+        let Ok(null) = std::fs::OpenOptions::new().write(true).open("/dev/null") else {
+            return;
+        };
+        let _ = nix::unistd::dup2(null.as_raw_fd(), std::io::stdout().as_raw_fd());
+        let _ = nix::unistd::dup2(null.as_raw_fd(), std::io::stderr().as_raw_fd());
     }
 
     /// The not-root refusal for `action`, naming the command to re-run.
@@ -377,18 +581,18 @@ mod unix_impl {
     ) -> Result<Option<TldFailure>, ExitCode> {
         match step {
             TldStep::Check => {
-                println!(
+                say!(
                     "==> {}",
                     crate::t!("cli-system-tld-checking", tld = &change.new)
                 );
                 match send_stage(sock, &change.new, TldChangeStage::Check).await {
                     Ok(Response::Ok) => Ok(None),
                     Ok(Response::Error { message, .. }) => {
-                        eprintln!("yerd: {message}");
+                        say_err!("yerd: {message}");
                         Err(ExitCode::from(1))
                     }
                     Ok(other) => {
-                        eprintln!(
+                        say_err!(
                             "yerd: {}",
                             crate::t!(
                                 "cli-lib-unexpected-response",
@@ -398,7 +602,7 @@ mod unix_impl {
                         Err(ExitCode::from(1))
                     }
                     Err(e) => {
-                        eprintln!("yerd: {e}");
+                        say_err!("yerd: {e}");
                         Err(ExitCode::from(69))
                     }
                 }
@@ -413,7 +617,7 @@ mod unix_impl {
                 }
             }
             TldStep::InstallNew(inv) => {
-                println!(
+                say!(
                     "==> {}",
                     crate::t!(
                         "cli-system-tld-install",
@@ -424,14 +628,14 @@ mod unix_impl {
                 Ok((!run_tld_helper(helper, inv).await).then_some(TldFailure::InstallNew))
             }
             TldStep::UninstallOld(inv) => {
-                println!(
+                say!(
                     "==> {}",
                     crate::t!("cli-system-tld-uninstall", tld = &change.old)
                 );
                 Ok((!run_tld_helper(helper, inv).await).then_some(TldFailure::UninstallOld))
             }
             TldStep::Commit => {
-                println!(
+                say!(
                     "==> {}",
                     crate::t!("cli-system-tld-commit", tld = &change.new)
                 );
@@ -454,7 +658,7 @@ mod unix_impl {
         match send_stage(sock, &change.new, TldChangeStage::Commit).await {
             Ok(Response::Ok) => None,
             Ok(Response::Error { message, .. }) => {
-                eprintln!(
+                say_err!(
                     "    {}",
                     crate::t!("cli-system-elevate-failed", error = message)
                 );
@@ -515,25 +719,51 @@ mod unix_impl {
             .ok()
     }
 
-    /// Roll back after `failure` and pick the exit code: 1 when the change was
-    /// undone, 74 when the commit's outcome is unknown or a rollback step
-    /// failed, so the system state needs checking with `yerd doctor`.
+    /// Finish after `failure` and pick the exit code (see [`plan_failure`]):
+    /// 1 when nothing changed or the change was undone, 0 when the daemon
+    /// already serves the new TLD, 74 when the outcome is unknown or a
+    /// rollback step failed, so the system state needs checking with
+    /// `yerd doctor`.
     async fn finish_failed(
         sock: &Path,
         helper: &Path,
         change: &TldChange,
         failure: TldFailure,
+        boot_id: Option<u64>,
     ) -> ExitCode {
-        if failure == TldFailure::CommitAmbiguous(CommitPoll::Unknown) {
-            eprintln!("yerd: {}", crate::t!("cli-system-tld-outcome-unknown"));
-            return ExitCode::from(74);
-        }
-        println!(
+        let check = if needs_tld_check(failure) {
+            Some(abort_then_read_tld(sock, change).await)
+        } else {
+            None
+        };
+        let steps = match plan_failure(change, failure, check, cfg!(target_os = "macos")) {
+            FailurePlan::NotChanged => {
+                let _ = send_stage(sock, &change.new, TldChangeStage::Abort).await;
+                say_err!(
+                    "yerd: {}",
+                    crate::t!("cli-system-tld-rolled-back", tld = &change.old)
+                );
+                return ExitCode::from(1);
+            }
+            FailurePlan::AlreadySwitched => {
+                say!(
+                    "    {}",
+                    crate::t!("cli-system-tld-already-switched", tld = &change.new)
+                );
+                return confirm_restart(sock, boot_id, change).await;
+            }
+            FailurePlan::OutcomeUnknown => {
+                say_err!("yerd: {}", crate::t!("cli-system-tld-outcome-unknown"));
+                return ExitCode::from(74);
+            }
+            FailurePlan::RollBack(steps) => steps,
+        };
+        say!(
             "==> {}",
             crate::t!("cli-system-tld-rolling-back", tld = &change.old)
         );
         let mut clean = true;
-        for step in rollback_for(change, failure, cfg!(target_os = "macos")) {
+        for step in steps {
             let ok = match step {
                 RollbackStep::Helper(inv) => run_tld_helper(helper, inv).await,
                 RollbackStep::Abort => matches!(
@@ -544,10 +774,10 @@ mod unix_impl {
             clean &= ok;
         }
         if !clean {
-            eprintln!("yerd: {}", crate::t!("cli-system-tld-rollback-incomplete"));
+            say_err!("yerd: {}", crate::t!("cli-system-tld-rollback-incomplete"));
             return ExitCode::from(74);
         }
-        eprintln!(
+        say_err!(
             "yerd: {}",
             crate::t!("cli-system-tld-rolled-back", tld = &change.old)
         );
@@ -559,14 +789,19 @@ mod unix_impl {
         tld: &str,
         stage: TldChangeStage,
     ) -> Result<Response, ClientError> {
-        transport::exchange_at(
-            sock,
-            &Request::SetTld {
-                tld: tld.to_owned(),
-                stage,
-            },
-        )
-        .await
+        let request = Request::SetTld {
+            tld: tld.to_owned(),
+            stage,
+        };
+        let deadline = tokio::time::Instant::now() + STAGE_TIMEOUT;
+        exchange_before(sock, &request, deadline)
+            .await
+            .unwrap_or_else(|| {
+                Err(ClientError::Usage(crate::t!(
+                    "cli-system-tld-stage-timeout",
+                    seconds = STAGE_TIMEOUT.as_secs().to_string()
+                )))
+            })
     }
 
     fn report_stage_failure(outcome: Result<Response, ClientError>) {
@@ -578,7 +813,7 @@ mod unix_impl {
             ),
             Err(e) => e.to_string(),
         };
-        eprintln!(
+        say_err!(
             "    {}",
             crate::t!("cli-system-elevate-failed", error = error)
         );
@@ -589,12 +824,12 @@ mod unix_impl {
     /// helper's blocking wait runs off the async executor.
     async fn run_tld_helper(helper: &Path, inv: HelperInvocation) -> bool {
         let helper = helper.to_path_buf();
-        let outcome = tokio::task::spawn_blocking(move || spawn_helper(&helper, &inv))
+        let outcome = tokio::task::spawn_blocking(move || spawn_helper_shielded(&helper, &inv))
             .await
             .unwrap_or_else(|e| Err(ClientError::Usage(e.to_string())));
         let error = match outcome {
             Ok(Some(0)) => {
-                println!("    {}", crate::t!("cli-system-step-ok"));
+                say!("    {}", crate::t!("cli-system-step-ok"));
                 return true;
             }
             Ok(Some(code)) => {
@@ -603,7 +838,7 @@ mod unix_impl {
             Ok(None) => crate::t!("cli-system-elevate-helper-signal"),
             Err(e) => e.to_string(),
         };
-        eprintln!(
+        say_err!(
             "    {}",
             crate::t!("cli-system-elevate-failed", error = error)
         );
@@ -625,6 +860,10 @@ mod unix_impl {
                 reason: TldErrorReason::Numeric,
                 ..
             } => crate::t!("cli-system-tld-numeric", tld = raw),
+            CoreError::InvalidTld {
+                reason: TldErrorReason::Punycode,
+                ..
+            } => crate::t!("cli-system-tld-punycode", tld = raw),
             _ => crate::t!("cli-system-tld-invalid", tld = raw),
         }
     }
@@ -1238,18 +1477,48 @@ mod unix_impl {
         helper: &Path,
         inv: &HelperInvocation,
     ) -> Result<Option<i32>, ClientError> {
-        let status = Command::new(helper)
-            .env_clear()
-            .args(inv.to_argv())
-            .status()
-            .map_err(|e| {
-                ClientError::Usage(crate::t!(
-                    "cli-system-elevate-run-failed",
-                    path = helper.display().to_string(),
-                    error = e.to_string()
-                ))
-            })?;
+        wait_for_helper(&mut helper_command(helper, inv), helper)
+    }
+
+    /// [`spawn_helper`] in a process group of its own with no stdin, for the
+    /// TLD flow. The terminal's Ctrl-C and hang-up go to the foreground group
+    /// only, so they reach the shielded CLI but never kill a helper half-way
+    /// through a forward or rollback step. Its output is captured and relayed
+    /// once it exits, so a background-group write can never stop it on a
+    /// `tostop` terminal, and relaying ignores a hung-up terminal.
+    fn spawn_helper_shielded(
+        helper: &Path,
+        inv: &HelperInvocation,
+    ) -> Result<Option<i32>, ClientError> {
+        use std::io::Write as _;
+        use std::os::unix::process::CommandExt;
+        let output = helper_command(helper, inv)
+            .process_group(0)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| run_failed(helper, &e))?;
+        let _ = std::io::stdout().write_all(&output.stdout);
+        let _ = std::io::stderr().write_all(&output.stderr);
+        Ok(output.status.code())
+    }
+
+    fn helper_command(helper: &Path, inv: &HelperInvocation) -> Command {
+        let mut command = Command::new(helper);
+        command.env_clear().args(inv.to_argv());
+        command
+    }
+
+    fn wait_for_helper(command: &mut Command, helper: &Path) -> Result<Option<i32>, ClientError> {
+        let status = command.status().map_err(|e| run_failed(helper, &e))?;
         Ok(status.code())
+    }
+
+    fn run_failed(helper: &Path, e: &std::io::Error) -> ClientError {
+        ClientError::Usage(crate::t!(
+            "cli-system-elevate-run-failed",
+            path = helper.display().to_string(),
+            error = e.to_string()
+        ))
     }
 
     #[cfg(target_os = "linux")]
@@ -1499,6 +1768,15 @@ mod unix_impl {
                 .collect()
         }
 
+        fn plan_shape(plan: &FailurePlan) -> Vec<String> {
+            match plan {
+                FailurePlan::NotChanged => vec!["not-changed".to_owned()],
+                FailurePlan::AlreadySwitched => vec!["already-switched".to_owned()],
+                FailurePlan::OutcomeUnknown => vec!["outcome-unknown".to_owned()],
+                FailurePlan::RollBack(steps) => rollback_shape(steps),
+            }
+        }
+
         #[test]
         fn plan_tld_change_runs_check_prepare_install_uninstall_commit() {
             let shape: Vec<String> = plan_tld_change(&change())
@@ -1523,54 +1801,155 @@ mod unix_impl {
         }
 
         #[test]
-        fn rollback_for_table() {
-            let full = vec![
-                "install-resolver --tld test --addr 127.0.0.1:1053",
-                "uninstall-resolver --tld yerd",
-                "abort",
-            ];
-            let cases: [(TldFailure, bool, Vec<&str>); 10] = [
-                (TldFailure::Prepare, false, vec!["abort"]),
+        fn plan_failure_table() {
+            use CommitPoll::{ReportsNew, ReportsOld, Unknown};
+            use TldFailure::{CommitAmbiguous, CommitRejected, InstallNew, Prepare, UninstallOld};
+            let install_old = "install-resolver --tld test --addr 127.0.0.1:1053";
+            let uninstall_new = "uninstall-resolver --tld yerd";
+            let cases: Vec<(TldFailure, Option<CommitPoll>, bool, Vec<&str>)> = vec![
+                (Prepare, None, false, vec!["not-changed"]),
+                (Prepare, None, true, vec!["not-changed"]),
+                (InstallNew, Some(ReportsOld), false, vec![uninstall_new]),
+                (InstallNew, Some(ReportsOld), true, vec![]),
                 (
-                    TldFailure::InstallNew,
+                    InstallNew,
+                    Some(Unknown),
                     false,
-                    vec!["uninstall-resolver --tld yerd", "abort"],
+                    vec![uninstall_new, "abort"],
                 ),
-                (TldFailure::InstallNew, true, vec!["abort"]),
-                (TldFailure::UninstallOld, false, full.clone()),
-                (TldFailure::UninstallOld, true, full.clone()),
-                (TldFailure::CommitRejected, true, full.clone()),
+                (InstallNew, Some(Unknown), true, vec!["abort"]),
                 (
-                    TldFailure::CommitAmbiguous(CommitPoll::ReportsOld),
+                    InstallNew,
+                    Some(ReportsNew),
                     false,
-                    vec![
-                        "install-resolver --tld test --addr 127.0.0.1:1053",
-                        "uninstall-resolver --tld yerd",
-                    ],
+                    vec!["already-switched"],
                 ),
                 (
-                    TldFailure::CommitAmbiguous(CommitPoll::ReportsNew),
+                    UninstallOld,
+                    Some(ReportsOld),
                     false,
-                    vec![],
+                    vec![install_old, uninstall_new],
                 ),
                 (
-                    TldFailure::CommitAmbiguous(CommitPoll::Unknown),
-                    false,
-                    vec![],
-                ),
-                (
-                    TldFailure::CommitAmbiguous(CommitPoll::Unknown),
+                    UninstallOld,
+                    Some(ReportsOld),
                     true,
-                    vec![],
+                    vec![install_old, uninstall_new],
+                ),
+                (
+                    UninstallOld,
+                    Some(Unknown),
+                    false,
+                    vec![install_old, uninstall_new, "abort"],
+                ),
+                (
+                    UninstallOld,
+                    Some(ReportsNew),
+                    true,
+                    vec!["already-switched"],
+                ),
+                (
+                    CommitRejected,
+                    Some(ReportsOld),
+                    true,
+                    vec![install_old, uninstall_new],
+                ),
+                (
+                    CommitRejected,
+                    None,
+                    false,
+                    vec![install_old, uninstall_new, "abort"],
+                ),
+                (
+                    CommitRejected,
+                    Some(ReportsNew),
+                    false,
+                    vec!["already-switched"],
+                ),
+                (
+                    CommitAmbiguous(ReportsOld),
+                    None,
+                    false,
+                    vec![install_old, uninstall_new],
+                ),
+                (
+                    CommitAmbiguous(ReportsNew),
+                    None,
+                    false,
+                    vec!["already-switched"],
+                ),
+                (
+                    CommitAmbiguous(Unknown),
+                    None,
+                    false,
+                    vec!["outcome-unknown"],
+                ),
+                (
+                    CommitAmbiguous(Unknown),
+                    None,
+                    true,
+                    vec!["outcome-unknown"],
                 ),
             ];
-            for (failure, macos, expected) in cases {
+            for (failure, check, macos, expected) in cases {
                 assert_eq!(
-                    rollback_shape(&rollback_for(&change(), failure, macos)),
+                    plan_shape(&plan_failure(&change(), failure, check, macos)),
                     expected,
-                    "{failure:?} macos={macos}"
+                    "{failure:?} {check:?} macos={macos}"
                 );
             }
+        }
+
+        #[test]
+        fn only_failures_after_prepare_check_the_daemon_tld_first() {
+            let cases = [
+                (TldFailure::Prepare, false),
+                (TldFailure::InstallNew, true),
+                (TldFailure::UninstallOld, true),
+                (TldFailure::CommitRejected, true),
+                (TldFailure::CommitAmbiguous(CommitPoll::ReportsOld), false),
+                (TldFailure::CommitAmbiguous(CommitPoll::Unknown), false),
+            ];
+            for (failure, expected) in cases {
+                assert_eq!(needs_tld_check(failure), expected, "{failure:?}");
+            }
+        }
+
+        /// A child forked by a concurrent test briefly shares the lock's open
+        /// file until it execs, so the relock after `drop` retries.
+        #[test]
+        fn tld_lock_is_exclusive_and_refuses_unsafe_paths() {
+            let dir = tempfile::tempdir().unwrap();
+            let me = nix::unistd::geteuid().as_raw();
+            let path = dir.path().join("tld.lock");
+            let held = lock_tld_change(&path, me).unwrap();
+            assert!(matches!(
+                lock_tld_change(&path, me),
+                Err(TldLockError::Busy)
+            ));
+            drop(held);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while lock_tld_change(&path, me).is_err() {
+                assert!(std::time::Instant::now() < deadline, "lock never released");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert!(matches!(
+                lock_tld_change(&path, me + 1),
+                Err(TldLockError::Failed(_))
+            ));
+
+            let target = dir.path().join("target");
+            std::fs::write(&target, b"").unwrap();
+            let link = dir.path().join("link.lock");
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            assert!(matches!(
+                lock_tld_change(&link, me),
+                Err(TldLockError::Failed(_))
+            ));
+            assert!(matches!(
+                lock_tld_change(dir.path(), me),
+                Err(TldLockError::Failed(_))
+            ));
         }
 
         #[test]
@@ -1622,10 +2001,20 @@ mod unix_impl {
             let reject =
                 |raw: &str| tld_rejection(raw, &yerd_core::Tld::new_selectable(raw).unwrap_err());
             assert!(reject("com").contains("public"), "{}", reject("com"));
-            assert!(reject("local").contains("reserved"), "{}", reject("local"));
+            assert!(
+                reject("local").contains("special-use"),
+                "{}",
+                reject("local")
+            );
+            assert!(
+                reject("onion").contains("special-use"),
+                "{}",
+                reject("onion")
+            );
             assert!(reject("a_b").contains("valid TLD"), "{}", reject("a_b"));
             assert!(reject("123").contains("number"), "{}", reject("123"));
             assert!(reject("0x1f").contains("number"), "{}", reject("0x1f"));
+            assert!(reject("xn--zz").contains("xn--"), "{}", reject("xn--zz"));
         }
 
         #[test]
