@@ -155,7 +155,7 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-A change needs root because it swaps the OS resolver. Yerd installs the resolver for the new TLD, removes the one for the old TLD, then saves the new TLD and restarts the daemon onto it. If any step fails, or you cancel the password prompt, the earlier steps are rolled back and Yerd stays on the old TLD. Only one change runs at a time: a second `yerd tld set` started meanwhile, from the app or a terminal, is refused. Pressing Ctrl-C or closing the terminal doesn't stop a change half-way; Yerd finishes it or rolls it back first. Moving away from `.test` needs its resolver in place first (`sudo yerd elevate resolver`); resetting to `.test` always works.
+A change needs root because it swaps the OS resolver. Yerd installs the resolver for the new TLD, removes the one for the old TLD, then saves the new TLD and restarts the daemon onto it. If any step fails, or you cancel the password prompt, Yerd rolls the earlier steps back and stays on the old TLD. If the rollback or the restart can't be confirmed, `yerd tld set` exits with code `74`; run `yerd doctor` to see what needs fixing. Only one change runs at a time: a second `yerd tld set` started meanwhile, from the app or a terminal, is refused. Pressing Ctrl-C or closing the terminal doesn't stop a change half-way; Yerd finishes it or rolls it back first. Moving away from `.test` needs its resolver in place first (`sudo yerd elevate resolver`); resetting to `.test` always works.
 
 Yerd refuses:
 

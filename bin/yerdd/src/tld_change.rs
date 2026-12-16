@@ -230,13 +230,19 @@ mod unix {
     /// Clears the pending TLD only when it still holds the one being aborted,
     /// so a stale abort cannot disarm a different change in flight. Holds the
     /// config lock like `Commit` does, so once an `Abort` has returned a
-    /// delayed `Commit` for the same TLD finds the slot empty and refuses.
+    /// delayed `Commit` for the same TLD finds the slot empty and refuses. A
+    /// change that already committed keeps its pending TLD: the CLI aborts
+    /// after a lost `Commit` reply, and the responder must keep answering the
+    /// new TLD until the restart.
     async fn abort(raw: &str, state: &DaemonState) -> Response {
         let Ok(target) = Tld::new(raw) else {
             return Response::Ok;
         };
-        let _cfg = state.config.lock().await;
-        state.dns_pending_tld.clear_if(&target);
+        let cfg = state.config.lock().await;
+        if cfg.tld != target {
+            state.dns_pending_tld.clear_if(&target);
+        }
+        drop(cfg);
         Response::Ok
     }
 
@@ -424,6 +430,21 @@ mod tests {
         let (resp, state) = send(state, "yerd", TldChangeStage::Abort).await;
         assert_eq!(resp, Response::Ok);
         assert_eq!(state.dns_pending_tld.get(), None);
+    }
+
+    #[tokio::test]
+    async fn abort_after_a_commit_keeps_the_committed_tld_answering() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = state_in(tmp.path());
+        state.dns_pending_tld.set(Some(Tld::new("yerd").unwrap()));
+        state.resolver = installed(&["yerd"]);
+        let (resp, state) = send(state, "yerd", TldChangeStage::Commit).await;
+        assert_eq!(resp, Response::Ok);
+
+        let (resp, state) = send(state, "yerd", TldChangeStage::Abort).await;
+        assert_eq!(resp, Response::Ok);
+        assert_eq!(state.dns_pending_tld.get(), Some(Tld::new("yerd").unwrap()));
+        assert_eq!(state.config.lock().await.tld.as_str(), "yerd");
     }
 
     #[tokio::test]

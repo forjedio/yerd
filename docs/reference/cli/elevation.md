@@ -53,7 +53,7 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-`<NAME>` must be a single label, and not a public TLD (any ICANN TLD such as `com` or `dev`), `local`, `localhost`, `onion`, `invalid`, a number such as `123` or `0x1f` (browsers would read the names as IP addresses), or an `xn--` (Punycode) label. If a step fails, the earlier ones are rolled back and nothing changes. Only one change runs at a time, and Ctrl-C or a closed terminal doesn't interrupt one half-way. Project URLs and other devices are not updated; see [Changing the TLD](../../guide/dns#changing-the-tld).
+`<NAME>` must be a single label, and not a public TLD (any ICANN TLD such as `com` or `dev`), `local`, `localhost`, `onion`, `invalid`, a number such as `123` or `0x1f` (browsers would read the names as IP addresses), or an `xn--` (Punycode) label. If a step fails, Yerd rolls the earlier ones back so the old TLD stays in place. If that rollback, or the final restart, can't be confirmed, the command exits with `74`: run `yerd doctor` to see what needs fixing. Only one change runs at a time, and Ctrl-C or a closed terminal doesn't interrupt one half-way. Project URLs and other devices are not updated; see [Changing the TLD](../../guide/dns#changing-the-tld).
 
 | Exit code | Meaning |
 | --- | --- |

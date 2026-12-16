@@ -53,7 +53,7 @@ sudo yerd tld set yerd    # serve sites on *.yerd
 sudo yerd tld reset       # back to *.test
 ```
 
-`<NAME>` moet één label zijn, en geen publieke TLD (elke ICANN-TLD zoals `com` of `dev`), `local`, `localhost`, `onion`, `invalid`, een getal zoals `123` of `0x1f` (browsers zouden de namen als IP-adressen lezen) of een `xn--`-label (Punycode). Mislukt een stap, dan worden de eerdere teruggedraaid en verandert er niets. Er loopt maar één wijziging tegelijk, en Ctrl-C of een gesloten terminal onderbreekt die niet halverwege. Project-URL's en andere apparaten worden niet bijgewerkt; zie [De TLD wijzigen](../../guide/dns#changing-the-tld).
+`<NAME>` moet één label zijn, en geen publieke TLD (elke ICANN-TLD zoals `com` of `dev`), `local`, `localhost`, `onion`, `invalid`, een getal zoals `123` of `0x1f` (browsers zouden de namen als IP-adressen lezen) of een `xn--`-label (Punycode). Mislukt een stap, dan draait Yerd de eerdere terug zodat de oude TLD blijft. Kan dat terugdraaien, of de herstart aan het eind, niet worden bevestigd, dan eindigt het commando met code `74`: voer `yerd doctor` uit om te zien wat er hersteld moet worden. Er loopt maar één wijziging tegelijk, en Ctrl-C of een gesloten terminal onderbreekt die niet halverwege. Project-URL's en andere apparaten worden niet bijgewerkt; zie [De TLD wijzigen](../../guide/dns#changing-the-tld).
 
 | Exitcode | Betekenis |
 | --- | --- |
