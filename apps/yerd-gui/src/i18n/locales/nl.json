@@ -120,7 +120,13 @@
         "guiAria": "Yerd-app starten bij inloggen",
         "minimized": "Geminimaliseerd starten",
         "minimizedDescription": "Start in plaats daarvan verborgen in de tray.",
-        "minimizedAria": "Yerd-app geminimaliseerd starten"
+        "minimizedAria": "Yerd-app geminimaliseerd starten",
+        "daemonWithApp": "Daemon starten wanneer de Yerd-app start",
+        "daemonWithAppDescription": "Draait de daemon niet wanneer je de app opent, dan wordt hij gestart. Een daemon die al draait wordt altijd hergebruikt.",
+        "daemonWithAppAria": "Daemon starten wanneer de Yerd-app opent",
+        "daemonStopOnQuit": "Daemon stoppen wanneer je de Yerd-app afsluit",
+        "daemonStopOnQuitDescription": "Afsluiten via de tray of het app-menu stopt ook de daemon, waardoor je lokale sites en services stoppen. De meeste yerd-CLI-commando's werken pas weer als hij opnieuw is gestart (commando's die de daemon starten of stoppen werken nog wel). Het venster sluiten stopt hem niet.",
+        "daemonStopOnQuitAria": "Daemon stoppen wanneer je de Yerd-app afsluit"
       },
       "theme": {
         "label": "Thema",
@@ -215,7 +221,9 @@
         "symlink": "Kan de symlinkbeveiliging niet wijzigen",
         "daemonAutostart": "Kan de autostart van de daemon niet wijzigen",
         "guiAutostart": "Kan de autostart van de app niet wijzigen",
-        "minimized": "Kan de optie geminimaliseerd starten niet wijzigen"
+        "minimized": "Kan de optie geminimaliseerd starten niet wijzigen",
+        "daemonWithApp": "Kan het starten van de daemon met de app niet wijzigen",
+        "daemonStopOnQuit": "Kan het stoppen van de daemon bij afsluiten niet wijzigen"
       }
     },
     "tld": {

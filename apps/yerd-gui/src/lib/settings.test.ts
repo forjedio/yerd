@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AutostartState, StatusReport, UpdateStatusResponse } from "@/ipc/types";
-import { portFromAddr, settingsBanners, updateHeadline } from "./settings";
+import { portFromAddr, settingsBanners, shouldAutoStartDaemon, updateHeadline } from "./settings";
 
 const NOW = 1_000_000;
 
@@ -38,6 +38,19 @@ function report(over: Partial<StatusReport> = {}): StatusReport {
 }
 
 const TOOLTIP = "Current 2.1.0-rc.1 · stable 2.0.4 · edge 2.1.0";
+
+describe("shouldAutoStartDaemon", () => {
+  it.each([
+    [true, true, false],
+    [true, false, false],
+    [true, null, false],
+    [false, true, true],
+    [false, false, false],
+    [false, null, true],
+  ] as const)("reachable=%s startWithApp=%s -> %s", (reachable, startWithApp, expected) => {
+    expect(shouldAutoStartDaemon(reachable, startWithApp)).toBe(expected);
+  });
+});
 
 describe("portFromAddr", () => {
   it.each([

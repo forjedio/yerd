@@ -10,6 +10,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 
 import { t } from "@/i18n";
 import type {
+  AppLifecycle,
   AutostartState,
   CliPathStatus,
   AvailablePhpResponse,
@@ -1822,6 +1823,19 @@ export async function setAutostartGui(on: boolean, nudge = true): Promise<void> 
 
 export async function setAutostartGuiMinimized(on: boolean): Promise<void> {
   await call<void>("set_gui_minimized", { on });
+}
+
+/** The daemon start/stop-with-the-app preferences (no service-manager probe). */
+export async function getAppLifecycle(): Promise<AppLifecycle> {
+  return call<AppLifecycle>("get_app_lifecycle");
+}
+
+export async function setStartDaemonWithApp(on: boolean): Promise<void> {
+  await call<void>("set_start_daemon_with_app", { on });
+}
+
+export async function setStopDaemonOnQuit(on: boolean): Promise<void> {
+  await call<void>("set_stop_daemon_on_quit", { on });
 }
 
 export async function setGuiMaximized(maximized: boolean): Promise<void> {

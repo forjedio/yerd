@@ -113,6 +113,17 @@ struct GuiSettings {
     /// gui-settings.json without this field must still deserialize.
     #[serde(default)]
     site_ide_overrides: BTreeMap<String, String>,
+    /// "Start the daemon when the Yerd app starts", stored inverted so the
+    /// derived `Default`, a missing file, and a file written before this field
+    /// existed all mean the setting is on. `#[serde(default)]` is mandatory - an
+    /// existing gui-settings.json without this field must still deserialize.
+    #[serde(default)]
+    daemon_start_with_app_off: bool,
+    /// "Stop the daemon when the Yerd app quits"; off by default.
+    /// `#[serde(default)]` is mandatory - an existing gui-settings.json without
+    /// this field must still deserialize.
+    #[serde(default)]
+    daemon_stop_on_quit: bool,
 }
 
 /// Outcome of comparing the running GUI/daemon version against the version that
@@ -1594,6 +1605,52 @@ pub fn set_gui_minimized(on: bool) -> Result<(), GuiError> {
     update_settings(|s| s.gui_minimized = on)
 }
 
+/// The daemon start/stop-with-the-app preferences for the General tab and the
+/// app's boot. Read straight from `gui-settings.json`, with no service-manager
+/// probe, so it is cheap enough to call before the first paint.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppLifecycle {
+    /// Start the daemon when the app opens and finds it not running.
+    pub start_daemon_with_app: bool,
+    /// Stop the daemon when the user explicitly quits the app.
+    pub stop_daemon_on_quit: bool,
+}
+
+fn app_lifecycle(s: &GuiSettings) -> AppLifecycle {
+    AppLifecycle {
+        start_daemon_with_app: !s.daemon_start_with_app_off,
+        stop_daemon_on_quit: s.daemon_stop_on_quit,
+    }
+}
+
+/// Read the daemon start/stop-with-the-app preferences.
+#[tauri::command]
+pub fn get_app_lifecycle() -> AppLifecycle {
+    app_lifecycle(&load_settings())
+}
+
+/// Persist "Start the daemon when the Yerd app starts". This only gates the
+/// app's own start on launch: on macOS the first launch after an update can
+/// still start the daemon once, because the launch-time self-repair
+/// re-registers the background daemon (and so starts it) from the new bundle.
+#[tauri::command]
+pub fn set_start_daemon_with_app(on: bool) -> Result<(), GuiError> {
+    update_settings(|s| s.daemon_start_with_app_off = !on)
+}
+
+/// Persist "Stop the daemon when the Yerd app quits".
+#[tauri::command]
+pub fn set_stop_daemon_on_quit(on: bool) -> Result<(), GuiError> {
+    update_settings(|s| s.daemon_stop_on_quit = on)
+}
+
+/// Read the persisted "stop the daemon on quit" preference (used by the
+/// quit-time hook in `daemon.rs`).
+pub(crate) fn stop_daemon_on_quit() -> bool {
+    load_settings().daemon_stop_on_quit
+}
+
 /// Persist the main GUI window's native maximize state.
 #[tauri::command]
 pub fn set_gui_maximized(maximized: bool) -> Result<(), GuiError> {
@@ -1688,9 +1745,10 @@ pub(crate) fn prune_site_ide_overrides(known: &[String]) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{
-        daemon_self_repair_busy, decide, prune_site_overrides, read_settings_at, reg_action,
-        reg_plan, temp_settings_path, update_settings_if_at, write_settings_atomic, Decision,
-        GuiSettings, RegAction, StartPhase, TitleBarStyle, DAEMON_SELF_REPAIR_BUSY,
+        app_lifecycle, daemon_self_repair_busy, decide, prune_site_overrides, read_settings_at,
+        reg_action, reg_plan, temp_settings_path, update_settings_if_at, write_settings_atomic,
+        AppLifecycle, Decision, GuiSettings, RegAction, StartPhase, TitleBarStyle,
+        DAEMON_SELF_REPAIR_BUSY,
     };
     use crate::tray::TrayIconVariant;
     use semver::Version;
@@ -1900,6 +1958,71 @@ mod tests {
         update_settings_if_at(&path, |_| false).expect("no-op update succeeds");
 
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn gui_settings_without_lifecycle_fields_defaults_to_start_on_stop_off() {
+        let expected = AppLifecycle {
+            start_daemon_with_app: true,
+            stop_daemon_on_quit: false,
+        };
+        let parsed: GuiSettings = serde_json::from_str("{}").expect("empty object deserializes");
+        assert_eq!(app_lifecycle(&parsed), expected);
+        assert_eq!(app_lifecycle(&GuiSettings::default()), expected);
+    }
+
+    #[test]
+    fn app_lifecycle_maps_stored_fields() {
+        let cases = [
+            (false, false, true, false),
+            (false, true, true, true),
+            (true, false, false, false),
+            (true, true, false, true),
+        ];
+        for (start_off, stop_on_quit, start, stop) in cases {
+            let s = GuiSettings {
+                daemon_start_with_app_off: start_off,
+                daemon_stop_on_quit: stop_on_quit,
+                ..GuiSettings::default()
+            };
+            assert_eq!(
+                app_lifecycle(&s),
+                AppLifecycle {
+                    start_daemon_with_app: start,
+                    stop_daemon_on_quit: stop,
+                },
+                "start_off={start_off} stop_on_quit={stop_on_quit}"
+            );
+        }
+    }
+
+    #[test]
+    fn lifecycle_updates_leave_other_preferences_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gui-settings.json");
+        std::fs::write(&path, br#"{"daemon_autostart":true,"gui_minimized":true}"#).unwrap();
+
+        update_settings_if_at(&path, |s| {
+            s.daemon_start_with_app_off = true;
+            true
+        })
+        .unwrap();
+        let after_start = read_settings_at(&path);
+        assert!(after_start.daemon_autostart);
+        assert!(after_start.gui_minimized);
+        assert!(after_start.daemon_start_with_app_off);
+        assert!(!after_start.daemon_stop_on_quit);
+
+        update_settings_if_at(&path, |s| {
+            s.daemon_stop_on_quit = true;
+            true
+        })
+        .unwrap();
+        let after_stop = read_settings_at(&path);
+        assert!(after_stop.daemon_autostart);
+        assert!(after_stop.gui_minimized);
+        assert!(after_stop.daemon_start_with_app_off);
+        assert!(after_stop.daemon_stop_on_quit);
     }
 
     #[test]

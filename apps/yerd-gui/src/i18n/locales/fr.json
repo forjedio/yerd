@@ -120,7 +120,13 @@
         "guiAria": "Lancer l'app Yerd à la connexion",
         "minimized": "Démarrer réduit",
         "minimizedDescription": "Lancer masqué dans la barre d'état.",
-        "minimizedAria": "Lancer l'app Yerd réduite"
+        "minimizedAria": "Lancer l'app Yerd réduite",
+        "daemonWithApp": "Démarrer le démon au lancement de l'app Yerd",
+        "daemonWithAppDescription": "Si le démon ne tourne pas à l'ouverture de l'app, il est démarré. Un démon déjà en cours d'exécution est toujours réutilisé.",
+        "daemonWithAppAria": "Démarrer le démon à l'ouverture de l'app Yerd",
+        "daemonStopOnQuit": "Arrêter le démon en quittant l'app Yerd",
+        "daemonStopOnQuitDescription": "Quitter depuis la barre d'état ou le menu de l'app arrête aussi le démon, ce qui arrête vos sites et services locaux. La plupart des commandes de la CLI yerd ne fonctionneront plus tant qu'il n'aura pas été redémarré (les commandes qui démarrent ou arrêtent le démon fonctionnent toujours). Fermer la fenêtre ne l'arrête pas.",
+        "daemonStopOnQuitAria": "Arrêter le démon en quittant l'app Yerd"
       },
       "theme": {
         "label": "Thème",
@@ -215,7 +221,9 @@
         "symlink": "Impossible de modifier la protection des liens symboliques",
         "daemonAutostart": "Impossible de modifier le démarrage auto du démon",
         "guiAutostart": "Impossible de modifier le démarrage auto de l'app",
-        "minimized": "Impossible de modifier l'option de démarrage réduit"
+        "minimized": "Impossible de modifier l'option de démarrage réduit",
+        "daemonWithApp": "Impossible de modifier le démarrage du démon avec l'app",
+        "daemonStopOnQuit": "Impossible de modifier l'arrêt du démon en quittant"
       }
     },
     "tld": {

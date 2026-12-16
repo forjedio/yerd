@@ -4,6 +4,16 @@ import { humaniseAgo } from "@/lib/utils";
 
 /** Pure derivations for the Settings screen and its About section. No I/O. */
 
+/**
+ * Whether the app should start the daemon on launch: never when it's already
+ * reachable, and otherwise unless the user turned off "start the daemon with
+ * the app". `null` (the setting couldn't be read) keeps the old always-start
+ * behaviour.
+ */
+export function shouldAutoStartDaemon(reachable: boolean, startWithApp: boolean | null): boolean {
+  return !reachable && startWithApp !== false;
+}
+
 /** Extract the port from a `host:port` socket address (e.g. `127.0.0.1:1053`). */
 export function portFromAddr(addr: string | undefined): number {
   if (!addr) return 0;

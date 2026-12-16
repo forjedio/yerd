@@ -600,6 +600,9 @@ pub async fn set_update_channel(channel: String) -> Result<Response, GuiError> {
 /// `pkexec dpkg -i` (`.deb`) or `pkexec pacman -U` (`.pkg.tar.zst`), which prompt
 /// via the desktop polkit agent. The `kind_str` mapping below must stay in sync
 /// with the `YERD_APPLY_KIND` parser in `bin/yerd/src/apply.rs`.
+///
+/// The exit is flagged as the self-update relaunch so the quit-time "stop the
+/// daemon" preference doesn't stop the daemon.
 #[tauri::command]
 pub async fn apply_update(app: tauri::AppHandle, channel: Option<String>) -> Result<(), GuiError> {
     let channel = channel.as_deref().map(parse_channel).transpose()?;
@@ -621,6 +624,7 @@ pub async fn apply_update(app: tauri::AppHandle, channel: Option<String>) -> Res
         }
     };
     spawn_applier(&yerd, &path, kind_str)?;
+    crate::daemon::mark_self_update_exit();
     app.exit(0);
     Ok(())
 }

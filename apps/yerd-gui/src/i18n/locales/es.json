@@ -120,7 +120,13 @@
         "guiAria": "Iniciar la app de Yerd al iniciar sesión",
         "minimized": "Iniciar minimizada",
         "minimizedDescription": "Arranca oculta en la bandeja.",
-        "minimizedAria": "Iniciar la app de Yerd minimizada"
+        "minimizedAria": "Iniciar la app de Yerd minimizada",
+        "daemonWithApp": "Iniciar el demonio al abrir la app de Yerd",
+        "daemonWithAppDescription": "Si el demonio no está en ejecución al abrir la app, se inicia. Un demonio que ya está en ejecución siempre se reutiliza.",
+        "daemonWithAppAria": "Iniciar el demonio cuando se abre la app de Yerd",
+        "daemonStopOnQuit": "Detener el demonio al salir de la app de Yerd",
+        "daemonStopOnQuitDescription": "Salir desde la bandeja o el menú de la app también detiene el demonio, lo que detiene tus sitios y servicios locales. La mayoría de los comandos de la CLI yerd no funcionarán hasta que lo vuelvas a iniciar (los comandos que inician o detienen el demonio siguen funcionando). Cerrar la ventana no lo detiene.",
+        "daemonStopOnQuitAria": "Detener el demonio al salir de la app de Yerd"
       },
       "theme": {
         "label": "Tema",
@@ -215,7 +221,9 @@
         "symlink": "No se pudo cambiar la protección de enlaces simbólicos",
         "daemonAutostart": "No se pudo cambiar el inicio automático del demonio",
         "guiAutostart": "No se pudo cambiar el inicio automático de la app",
-        "minimized": "No se pudo cambiar la opción de inicio minimizado"
+        "minimized": "No se pudo cambiar la opción de inicio minimizado",
+        "daemonWithApp": "No se pudo cambiar el inicio del demonio con la app",
+        "daemonStopOnQuit": "No se pudo cambiar la detención del demonio al salir"
       }
     },
     "tld": {
