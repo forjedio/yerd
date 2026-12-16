@@ -336,7 +336,6 @@ fn main() {
             }
         })
         // Close-to-tray: hide instead of quitting; the tray's Quit item exits.
-        // Close never exits the app, so it never runs the quit-time daemon stop.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let _ = window.hide();
