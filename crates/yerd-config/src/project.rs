@@ -406,6 +406,7 @@ impl ProjectFile {
         let before = self.clone();
         match delta {
             SyncDelta::Php(v) => self.php = Some(v),
+            SyncDelta::ClearPhp => self.php = None,
             SyncDelta::Secure(b) => self.secure = Some(b),
             SyncDelta::Node(selector) => self.node = selector,
             SyncDelta::AddDomain(d) => self.domains.push(d),
@@ -614,6 +615,8 @@ pub struct SiteSnapshot {
 pub enum SyncDelta {
     /// Set `php`.
     Php(PhpVersion),
+    /// Remove `php`.
+    ClearPhp,
     /// Set `secure`.
     Secure(bool),
     /// Set `node` to the given selector, or remove it.

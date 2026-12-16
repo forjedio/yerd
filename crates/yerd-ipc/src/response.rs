@@ -750,6 +750,10 @@ pub struct SiteEntry {
     /// serde impl produces.
     #[serde(flatten)]
     pub site: Site,
+    /// Whether the site's PHP version is pinned. Omitted when it follows the
+    /// global default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub php_pinned: bool,
     /// Whether a `WordPress` marker (`wp-config.php`/`wp-load.php`) was found
     /// at the site's served root.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

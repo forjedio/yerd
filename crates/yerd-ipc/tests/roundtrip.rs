@@ -252,6 +252,7 @@ fn encode_then_decode_response_roundtrip() {
     let site = Site::parked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap();
     assert_response_roundtrips(Response::Sites {
         sites: vec![yerd_ipc::SiteEntry {
+            php_pinned: false,
             site: site.clone(),
             is_wordpress: false,
             primary_domain: None,
@@ -267,6 +268,7 @@ fn encode_then_decode_response_roundtrip() {
     });
     assert_response_roundtrips(Response::Sites {
         sites: vec![yerd_ipc::SiteEntry {
+            php_pinned: false,
             site,
             is_wordpress: true,
             primary_domain: Some("corp.test".into()),

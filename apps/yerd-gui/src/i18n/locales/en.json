@@ -1277,6 +1277,7 @@
     },
     "environment": {
       "phpSameAsDefault": "Same as the global default ({version})",
+      "phpFollowsDefault": "Follows the global default ({version})",
       "phpGlobalDefault": "Global default is {version}",
       "earliestAdmin": "Earliest admin (default)",
       "adminUsersFallback": "couldn't load admin users",

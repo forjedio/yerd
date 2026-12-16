@@ -10,6 +10,7 @@ El comando `use` cambia de significado según el número de argumentos:
 | --- | --- | --- |
 | `yerd use <VERSION>` | Define la predeterminada **global**: el shim `php` de la terminal y la versión de respaldo por sitio. | `yerd use 8.5` |
 | `yerd use <SITE> <VERSION>` | Define la versión de PHP de un único sitio con nombre. | `yerd use blog 8.3` |
+| `yerd use <SITE> --default` | Quita la versión fijada de un sitio, para que siga la predeterminada global. | `yerd use blog --default` |
 
 ```sh
 yerd use 8.5          # global default for the `php` shim and new sites

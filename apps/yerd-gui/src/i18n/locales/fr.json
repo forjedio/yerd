@@ -1277,6 +1277,7 @@
     },
     "environment": {
       "phpSameAsDefault": "Identique à la valeur globale ({version})",
+      "phpFollowsDefault": "Suit la valeur globale ({version})",
       "phpGlobalDefault": "Valeur globale : {version}",
       "earliestAdmin": "Premier administrateur (par défaut)",
       "adminUsersFallback": "impossible de charger les administrateurs",

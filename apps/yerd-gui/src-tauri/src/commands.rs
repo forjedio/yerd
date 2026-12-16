@@ -2161,6 +2161,7 @@ mod tests {
 
     fn site_entry(name: &str, root: &str) -> SiteEntry {
         SiteEntry {
+            php_pinned: false,
             site: yerd_core::Site::linked(name, PathBuf::from(root), PhpVersion::new(8, 3))
                 .expect("valid site"),
             is_wordpress: false,

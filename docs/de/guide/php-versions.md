@@ -366,7 +366,7 @@ Jetzt läuft `my-app.test` mit 8.3, während alle anderen Sites dem globalen Sta
 | Festgelegt (`yerd use <site> 8.3`) | `8.3` |
 | Nicht festgelegt | der globale Standard |
 
-Hebst du eine Festlegung auf, nutzt die Site wieder den jeweils aktuellen globalen Standard.
+Hebst du eine Festlegung auf (`yerd use <site> --default`), nutzt die Site wieder den jeweils aktuellen globalen Standard. Geparkte und verknüpfte Sites verhalten sich gleich: `yerd link` legt keine Version fest.
 
 Was jede Site verwendet, prüfst du mit `yerd sites`; es listet jede Site mit ihrer Art, PHP-Version, ihrem HTTPS-Status und Dokument-Root. Zum Parken und Verknüpfen siehe [Sites](./sites).
 
@@ -413,24 +413,6 @@ So fällt die Auflösung aus:
 | In einer registrierten Site | die gespeicherte Version dieser Site |
 | Außerhalb jeder Site | der globale Standard |
 | Mit `--site <name>` | die gespeicherte Version dieser Site, von überall |
-
-::: warning Die Version einer verknüpften Site folgt nicht dem Standard
-Jede registrierte Site wird zu einer konkreten Version aufgelöst, daher ist `source` auch dann `site`, wenn du für sie nie `yerd use <site> <version>` ausgeführt hast – es gibt keinen „nicht festgelegten“ Zustand, den man melden könnte.
-
-Die beiden Site-Arten kommen auf unterschiedliche Weise zu dieser Version, was wichtig wird, wenn du den globalen Standard änderst:
-
-- **Verknüpfte** Sites übernehmen den Standard beim Verknüpfen als **Momentaufnahme**. Eine spätere Änderung des Standards verschiebt sie nicht.
-- **Geparkte** Sites folgen dem aktuellen Standard, sofern du keine Version ausdrücklich festgelegt hast.
-
-```sh
-yerd link my-app      # default is 8.4 → my-app stores 8.4
-yerd use 8.5          # global default moves to 8.5
-php -v                # 8.5 - the bare shim follows the default
-yerd exec php -v      # 8.4 - my-app is still *served* on 8.4
-```
-
-`yerd exec` liegt hier richtig: Es entspricht dem, wie die Site tatsächlich läuft. Das ist aber bewusst nicht dasselbe wie „erbt den Standard“. Um auch eine verknüpfte Site umzustellen, lege die Version ausdrücklich mit `yerd use my-app 8.5` fest. `yerd sites` zeigt, wozu jede Site aktuell aufgelöst wird.
-:::
 
 Zwei bewusste Fehlerregeln:
 

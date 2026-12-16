@@ -51,7 +51,7 @@ struct WireSer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     node: Option<NodeSectionSer<'a>>,
     parked: ParkedSectionSer<'a>,
-    linked: &'a [yerd_core::Site],
+    linked: Vec<LinkedSiteSer<'a>>,
     // Array-of-tables (`[[overrides]]`), a sub-table region like `linked` - any
     // order among the tables is fine for `to_string_pretty`. Skipped when empty
     // so a default config emits no `[[overrides]]` (load-bearing for the
@@ -569,6 +569,40 @@ struct MailSectionSer {
     port: u16,
 }
 
+/// One `[[linked]]` table: `Site`'s own serde shape, except that `php` is
+/// written only when pinned (v43).
+#[derive(Serialize)]
+struct LinkedSiteSer<'a> {
+    name: &'a str,
+    document_root: &'a std::path::Path,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_subpath: Option<&'a std::path::Path>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    php: Option<yerd_core::PhpVersion>,
+    secure: bool,
+    kind: yerd_core::SiteKind,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    wp_auto_login: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wp_auto_login_user: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    front_controller: Option<bool>,
+}
+
+fn linked_ser(s: &yerd_core::Site) -> LinkedSiteSer<'_> {
+    LinkedSiteSer {
+        name: s.name(),
+        document_root: s.document_root(),
+        web_subpath: Some(s.web_subpath()).filter(|p| !p.as_os_str().is_empty()),
+        php: s.php_pinned().then(|| s.php()),
+        secure: s.secure(),
+        kind: s.kind(),
+        wp_auto_login: s.wp_auto_login(),
+        wp_auto_login_user: s.wp_auto_login_user(),
+        front_controller: s.front_controller(),
+    }
+}
+
 #[derive(Serialize)]
 struct OverrideSer<'a> {
     path: &'a str,
@@ -666,7 +700,7 @@ pub(crate) fn to_toml(c: &Config) -> Result<String, ConfigError> {
                 })
                 .collect(),
         },
-        linked: &c.linked,
+        linked: c.linked.iter().map(linked_ser).collect(),
         overrides: c
             .overrides
             .iter()
@@ -1069,8 +1103,8 @@ mod tests {
     fn default_to_toml_starts_with_version_line() {
         let s = to_toml(&Config::default()).unwrap();
         assert!(
-            s.starts_with("version = 42\n"),
-            "expected `version = 42` first line; got: {s}"
+            s.starts_with("version = 43\n"),
+            "expected `version = 43` first line; got: {s}"
         );
     }
 

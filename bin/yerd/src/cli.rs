@@ -57,6 +57,9 @@ pub enum Command {
         first: String,
         /// PHP version for the named site; omit to set the global default.
         version: Option<String>,
+        /// Clear the named site's PHP pin, so it follows the global default.
+        #[arg(long, conflicts_with = "version")]
+        default: bool,
     },
     /// Manage per-version PHP settings (currently: custom extensions).
     Php {

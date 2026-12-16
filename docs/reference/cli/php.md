@@ -10,6 +10,7 @@ The `use` command is overloaded by argument count:
 | --- | --- | --- |
 | `yerd use <VERSION>` | Set the **global** default: the terminal `php` shim and the per-site fallback. | `yerd use 8.5` |
 | `yerd use <SITE> <VERSION>` | Set the PHP version for a single named site. | `yerd use blog 8.3` |
+| `yerd use <SITE> --default` | Clear a site's pin, so it follows the global default. | `yerd use blog --default` |
 
 ```sh
 yerd use 8.5          # global default for the `php` shim and new sites

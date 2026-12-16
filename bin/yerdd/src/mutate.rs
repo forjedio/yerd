@@ -92,7 +92,7 @@ pub(crate) fn not_found_site(cfg: &Config, name_lc: &str) -> MutateError {
 /// `router` is the **pre-mutation** live router - read here so a `SetPhp` on a
 /// parked site can recover that site's `document_root`. `canonical` is the
 /// already-canonicalised directory for `Park`/`Link`. `default_php` is the
-/// version assigned to newly linked sites.
+/// version a newly linked site gets; the site is unpinned and follows it.
 ///
 /// Pure: no filesystem, clock, or environment access. Only the site-, group- and
 /// favourite-mutation variants and the global default-PHP switch are handled;
@@ -115,6 +115,7 @@ pub fn apply(
         Request::Unpark { path } => Ok(apply_unpark(cfg, path)),
         Request::Unlink { name } => apply_unlink(cfg, router, name),
         Request::SetPhp { name, version } => apply_set_php(cfg, router, name, *version),
+        Request::ClearPhp { name } => apply_clear_php(cfg, router, name),
         Request::SetSecure { name, secure } => apply_set_secure(cfg, router, name, *secure),
         Request::SetWordpressAutoLogin {
             name,
@@ -225,13 +226,14 @@ fn apply_link(
     let lang = cfg.language.unwrap_or_default();
     let path = canonical
         .ok_or_else(|| MutateError::Invalid(tr!(lang, "daemon-mutate-link-needs-path")))?;
-    let site = Site::linked(name, path, default_php).map_err(|e| {
+    let mut site = Site::linked(name, path, default_php).map_err(|e| {
         MutateError::Invalid(tr!(
             lang,
             "daemon-mutate-invalid-site-name",
             error = e.to_string()
         ))
     })?;
+    site.set_php_pinned(false);
     let name_lc = site.name().to_owned();
     if cfg.linked.iter().any(|s| s.name() == name_lc) {
         return Err(MutateError::AlreadyExists(tr!(
@@ -527,6 +529,7 @@ fn apply_set_php(
     let name_lc = name.to_ascii_lowercase();
     if let Some(site) = cfg.linked.iter_mut().find(|s| s.name() == name_lc) {
         site.set_php(version);
+        site.set_php_pinned(true);
         Ok(Applied {
             summary: tr!(
                 yerd_core::Language::En,
@@ -549,6 +552,32 @@ fn apply_set_php(
     } else {
         Err(not_found_site(cfg, &name_lc))
     }
+}
+
+/// Unpins a linked site, or drops `php` from a parked site's override (and the
+/// override once it is empty).
+fn apply_clear_php(
+    cfg: &mut Config,
+    router: &SiteRouter,
+    name: &str,
+) -> Result<Applied, MutateError> {
+    let name_lc = name.to_ascii_lowercase();
+    if let Some(site) = cfg.linked.iter_mut().find(|s| s.name() == name_lc) {
+        site.set_php_pinned(false);
+    } else if let Some(parked) = router.get(&name_lc) {
+        let key = override_key(parked);
+        if let Some(ov) = cfg.overrides.get_mut(&key) {
+            ov.php = None;
+            if *ov == yerd_config::SiteOverride::default() {
+                cfg.overrides.remove(&key);
+            }
+        }
+    } else {
+        return Err(not_found_site(cfg, &name_lc));
+    }
+    Ok(Applied {
+        summary: format!("{name_lc} php=default"),
+    })
 }
 
 fn apply_set_secure(

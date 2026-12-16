@@ -386,7 +386,7 @@ Désormais, `my-app.test` tourne sur 8.3 tandis que tous les autres sites suiven
 | Épinglé (`yerd use <site> 8.3`) | `8.3` |
 | Non épinglé | la version par défaut globale |
 
-Retirer un épinglage ramène le site à la version par défaut globale du moment.
+Retirer un épinglage (`yerd use <site> --default`) ramène le site à la version par défaut globale du moment. Les sites parqués et liés fonctionnent de la même façon : `yerd link` n'épingle rien.
 
 Vérifiez ce que chaque site résout avec `yerd sites`, qui liste chaque site avec son type, sa version de PHP, son état HTTPS et sa racine de documents. Voir [Sites](./sites) pour le parcage et la liaison.
 
@@ -433,24 +433,6 @@ Comment la résolution se fait :
 | Dans un site enregistré | la version enregistrée de ce site |
 | En dehors de tout site | la version par défaut globale |
 | Avec `--site <name>` | la version enregistrée de ce site, depuis n'importe où |
-
-::: warning La version d'un site lié ne suit pas la version par défaut
-Chaque site enregistré se résout en une version concrète : `source` vaut donc `site` même pour un site sur lequel vous n'avez jamais lancé `yerd use <site> <version>`. Il n'existe pas d'état « non épinglé » à signaler.
-
-Les deux types de sites obtiennent cette version différemment, ce qui compte quand vous changez la version par défaut globale :
-
-- Les sites **liés** **figent** la version par défaut au moment de la liaison. Changer la version par défaut ensuite ne les déplace pas.
-- Les sites **parqués** suivent la version par défaut actuelle, sauf si vous en avez épinglé un explicitement.
-
-```sh
-yerd link my-app      # default is 8.4 → my-app stores 8.4
-yerd use 8.5          # global default moves to 8.5
-php -v                # 8.5 - the bare shim follows the default
-yerd exec php -v      # 8.4 - my-app is still *served* on 8.4
-```
-
-`yerd exec` a raison ici : il correspond à la façon dont le site s'exécute réellement. Mais ce n'est délibérément pas la même chose qu'« hérite de la version par défaut ». Pour déplacer aussi un site lié, épinglez-le explicitement avec `yerd use my-app 8.5`. `yerd sites` montre ce que chaque site résout actuellement.
-:::
 
 Deux règles d'échec délibérées :
 

@@ -51,6 +51,7 @@ const phpSelectOptions = computed(() =>
 
 const phpSubtitle = computed(() => {
   if (!props.defaultPhp) return "";
+  if (!props.site.php_pinned) return t("sites.environment.phpFollowsDefault", { version: props.defaultPhp });
   return props.site.php === props.defaultPhp
     ? t("sites.environment.phpSameAsDefault", { version: props.defaultPhp })
     : t("sites.environment.phpGlobalDefault", { version: props.defaultPhp });

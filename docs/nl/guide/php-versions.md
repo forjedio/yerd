@@ -366,7 +366,7 @@ Nu draait `my-app.test` op 8.3, terwijl elke andere site de globale standaard vo
 | Vastgepind (`yerd use <site> 8.3`) | `8.3` |
 | Niet vastgepind | de globale standaard |
 
-Haal je een pin weg, dan valt de site terug op wat op dat moment de globale standaard is.
+Haal je een pin weg (`yerd use <site> --default`), dan valt de site terug op wat op dat moment de globale standaard is. Geparkeerde en gekoppelde sites werken hetzelfde: `yerd link` pint niets vast.
 
 Bekijk met `yerd sites` welke versie elke site gebruikt; die opdracht toont elke site met zijn type, PHP-versie, HTTPS-status en document root. Zie [Sites](./sites) voor parkeren en koppelen.
 
@@ -413,24 +413,6 @@ Zo pakt de bepaling uit:
 | Binnen een geregistreerde site | de opgeslagen versie van die site |
 | Buiten elke site | de globale standaard |
 | Met `--site <name>` | de opgeslagen versie van die site, vanaf elke plek |
-
-::: warning De versie van een gekoppelde site volgt de standaard niet
-Elke geregistreerde site wordt naar een concrete versie herleid, dus `source` is `site`, zelfs voor een site waarvoor je nooit `yerd use <site> <version>` hebt gedraaid - er is geen "niet vastgepinde" status om te melden.
-
-De twee soorten sites krijgen die versie op een andere manier, en dat is van belang als je de globale standaard wijzigt:
-
-- **Gekoppelde** sites nemen een **momentopname** van de standaard bij het koppelen. Wijzig je de standaard later, dan verhuizen ze niet mee.
-- **Geparkeerde** sites volgen de huidige standaard, tenzij je er expliciet een hebt vastgepind.
-
-```sh
-yerd link my-app      # default is 8.4 → my-app stores 8.4
-yerd use 8.5          # global default moves to 8.5
-php -v                # 8.5 - the bare shim follows the default
-yerd exec php -v      # 8.4 - my-app is still *served* on 8.4
-```
-
-`yerd exec` doet hier het juiste: het sluit aan bij hoe de site echt draait. Maar het is bewust niet hetzelfde als "erft de standaard". Wil je een gekoppelde site ook laten verhuizen, pin hem dan expliciet vast met `yerd use my-app 8.5`. `yerd sites` toont naar welke versie elke site op dit moment wordt herleid.
-:::
 
 Twee bewuste regels voor fouten:
 

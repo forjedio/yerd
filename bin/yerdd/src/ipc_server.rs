@@ -198,6 +198,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                     let is_laravel = laravel_sites.get(name).copied().unwrap_or(false);
                     yerd_ipc::SiteEntry {
                         site: site.clone(),
+                        php_pinned: site.php_pinned(),
                         is_wordpress,
                         primary_domain,
                         domains,
@@ -248,6 +249,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         | Request::Unlink { .. }
         | Request::Unpark { .. }
         | Request::SetPhp { .. }
+        | Request::ClearPhp { .. }
         | Request::SetSecure { .. }
         | Request::SetWebRoot { .. }
         | Request::SetWordpressAutoLogin { .. }
@@ -7655,9 +7657,9 @@ Subject: Captured\r\n\r\nhi\r\n";
         }
     }
 
-    /// Regression for #350: `SetDefaultPhp` re-resolves sites registered before
-    /// the switch, in `ListSites` and in the live router the proxy serves from,
-    /// while pinned parked and linked sites keep their version.
+    /// Regression for #350 and #365: `SetDefaultPhp` re-resolves unpinned parked
+    /// and linked sites, in `ListSites` and in the live router the proxy serves
+    /// from, while a pinned site keeps its version until `ClearPhp`.
     #[tokio::test]
     async fn set_default_php_re_resolves_existing_unpinned_sites() {
         let tmp = tempfile::tempdir().unwrap();
@@ -7711,7 +7713,7 @@ Subject: Captured\r\n\r\nhi\r\n";
         };
         let unpinned_parked = ("alpha", v85);
         let pinned_parked = ("beta", v84);
-        let linked = ("app", v84);
+        let linked = ("app", v85);
         for (name, expected) in [unpinned_parked, pinned_parked, linked] {
             let listed = sites.iter().find(|s| s.site.name() == name).unwrap();
             assert_eq!(listed.site.php(), expected, "ListSites {name}");
@@ -7723,6 +7725,22 @@ Subject: Captured\r\n\r\nhi\r\n";
                 .map(yerd_core::Site::php);
             assert_eq!(served, Some(expected), "router {name}");
         }
+
+        let resp = dispatch(
+            Request::ClearPhp {
+                name: "beta".into(),
+            },
+            &state,
+        )
+        .await;
+        assert!(matches!(resp, Response::Ok), "got {resp:?}");
+        let beta = state
+            .router
+            .read()
+            .await
+            .get("beta")
+            .map(yerd_core::Site::php);
+        assert_eq!(beta, Some(v85));
     }
 
     #[tokio::test]

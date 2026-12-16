@@ -1277,6 +1277,7 @@
     },
     "environment": {
       "phpSameAsDefault": "Gelijk aan de globale standaard ({version})",
+      "phpFollowsDefault": "Volgt de globale standaard ({version})",
       "phpGlobalDefault": "Globale standaard is {version}",
       "earliestAdmin": "Eerste beheerder (standaard)",
       "adminUsersFallback": "kan beheerders niet laden",

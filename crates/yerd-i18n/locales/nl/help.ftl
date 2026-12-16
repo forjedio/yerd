@@ -23,6 +23,7 @@ help-unpark--path = Map om niet langer te parkeren (voer `yerd list parked` uit 
 help-use = De PHP-versie instellen. Eén argument (`yerd use 8.5`) stelt de **globale** standaard in: de `php`-shim in de terminal en de terugvalversie voor sites. Twee argumenten (`yerd use <site> 8.5`) stellen de versie van één site in
 help-use--first = Een PHP-versie (globaal) of een sitenaam (als `version` is opgegeven)
 help-use--version = PHP-versie voor de genoemde site; laat weg om de globale standaard in te stellen
+help-use--default = De PHP-pin van de opgegeven site weghalen, zodat die de globale standaard volgt
 help-php = PHP-instellingen per versie beheren (nu: eigen extensies)
 help-php-ext = Eigen PHP-extensies (`.so`) beheren die zowel voor web (FPM) als CLI worden geladen
 help-php-ext-add = Een eigen extensie registreren voor een PHP-versie. De `.so` wordt eerst met die versie testgeladen voordat hij wordt opgeslagen

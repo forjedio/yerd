@@ -23,6 +23,7 @@ help-unpark--path = Zu entfernendes Verzeichnis (führe `yerd list parked` aus, 
 help-use = Die PHP-Version festlegen. Ein Argument (`yerd use 8.5`) setzt den **globalen** Standard: den `php`-Shim im Terminal und die Ausweichversion der Sites. Zwei Argumente (`yerd use <site> 8.5`) setzen die Version einer einzelnen Site
 help-use--first = Eine PHP-Version (global) oder ein Site-Name (wenn `version` angegeben ist)
 help-use--version = PHP-Version für die benannte Site; lass sie weg, um den globalen Standard zu setzen
+help-use--default = Die festgelegte PHP-Version der benannten Site aufheben, damit sie dem globalen Standard folgt
 help-php = PHP-Einstellungen pro Version verwalten (derzeit: eigene Erweiterungen)
 help-php-ext = Eigene PHP-Erweiterungen (`.so`) verwalten, die sowohl im Web (FPM) als auch in der CLI geladen werden
 help-php-ext-add = Eine eigene Erweiterung für eine PHP-Version registrieren. Vor dem Speichern wird geprüft, ob sich die `.so` mit dieser Version laden lässt

@@ -99,6 +99,7 @@ function site(overrides: Partial<SiteEntry> = {}): SiteEntry {
     name: "blog",
     document_root: "/srv/blog",
     php: "8.3",
+    php_pinned: true,
     secure: true,
     kind: "linked",
     is_laravel: true,
@@ -339,6 +340,9 @@ describe("SiteInspector environment", () => {
     await radio?.trigger("click");
     expect(w.emitted("changePhp")).toEqual([[site(), "8.4"]]);
     expect(w.text()).toContain("Global default is 8.4");
+    expect(mountInspector(site({ php_pinned: undefined })).text()).toContain(
+      "Follows the global default (8.4)",
+    );
   });
 
   it("writes no PHP change while arrow keys move through the versions", async () => {

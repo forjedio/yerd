@@ -62,6 +62,8 @@ export type SiteFramework =
  * `site` key). Omitted on the wire when absent.
  */
 export interface SiteEntry extends Site {
+  /** Whether the site's PHP version is pinned. Absent when it follows the global default. */
+  php_pinned?: boolean;
   is_wordpress?: boolean;
   /** Primary (canonical) domain FQDN, present only when it differs from the
    *  default `{name}.{tld}` apex (omitted otherwise). */

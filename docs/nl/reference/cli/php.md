@@ -10,6 +10,7 @@ Wat het commando `use` doet, hangt af van het aantal argumenten:
 | --- | --- | --- |
 | `yerd use <VERSION>` | Stel de **globale** standaard in: de `php`-shim in de terminal en de terugval per site. | `yerd use 8.5` |
 | `yerd use <SITE> <VERSION>` | Stel de PHP-versie in voor één site met een naam. | `yerd use blog 8.3` |
+| `yerd use <SITE> --default` | De pin van een site weghalen, zodat die de globale standaard volgt. | `yerd use blog --default` |
 
 ```sh
 yerd use 8.5          # global default for the `php` shim and new sites

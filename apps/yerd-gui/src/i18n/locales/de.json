@@ -1277,6 +1277,7 @@
     },
     "environment": {
       "phpSameAsDefault": "Wie der globale Standard ({version})",
+      "phpFollowsDefault": "Folgt dem globalen Standard ({version})",
       "phpGlobalDefault": "Globaler Standard ist {version}",
       "earliestAdmin": "Ältester Admin (Standard)",
       "adminUsersFallback": "Admin-Benutzer konnten nicht geladen werden",

@@ -14,6 +14,7 @@ use yerd_ipc::{Response, SiteEntry};
 
 fn linked_site() -> SiteEntry {
     SiteEntry {
+        php_pinned: false,
         site: Site::linked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap(),
         is_wordpress: false,
         primary_domain: None,

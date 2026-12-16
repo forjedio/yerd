@@ -156,6 +156,7 @@ pub enum SyncChange {
 pub fn sync_target(req: &Request) -> Option<(String, SyncChange)> {
     let (site, change) = match req {
         Request::SetPhp { name, version } => (name, SyncChange::Delta(SyncDelta::Php(*version))),
+        Request::ClearPhp { name } => (name, SyncChange::Delta(SyncDelta::ClearPhp)),
         Request::SetSecure { name, secure } => {
             (name, SyncChange::Delta(SyncDelta::Secure(*secure)))
         }
@@ -2461,6 +2462,12 @@ mod tests {
                     site: "acme".into(),
                 },
                 Some(("acme", SyncChange::Delta(SyncDelta::Node(None)))),
+            ),
+            (
+                Request::ClearPhp {
+                    name: "acme".into(),
+                },
+                Some(("acme", SyncChange::Delta(SyncDelta::ClearPhp))),
             ),
             (
                 Request::Link {

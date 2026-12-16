@@ -23,6 +23,7 @@ help-unpark--path = 要取消托管的目录（运行 `yerd list parked` 查看�
 help-use = 设置 PHP 版本。一个参数（`yerd use 8.5`）可设置全局默认版本，供终端的 `php` 转发程序及未指定版本的站点使用。两个参数（`yerd use <site> 8.5`）可设置单个站点的版本
 help-use--first = PHP 版本（全局），或提供 `version` 参数时指定站点名称
 help-use--version = 指定站点的 PHP 版本。省略时设置全局默认版本
+help-use--default = 取消指定站点固定的 PHP 版本，使其跟随全局默认版本
 help-php = 按版本管理 PHP 设置（目前支持自定义扩展）
 help-php-ext = 管理 Web（FPM）和 CLI 中加载的自定义 PHP 扩展（`.so`）
 help-php-ext-add = 为指定 PHP 版本注册自定义扩展。保存前会在该版本中试加载 `.so` 文件

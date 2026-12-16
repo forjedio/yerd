@@ -66,6 +66,7 @@ pub(crate) const STEPS: &[MigrationStep] = &[
     migrate_v39_to_v40,
     migrate_v40_to_v41,
     migrate_v41_to_v42,
+    migrate_v42_to_v43,
 ];
 
 /// `v0 → v1`: bump the version. v0 predates any shipped config, so there is no
@@ -433,6 +434,12 @@ fn migrate_v41_to_v42(value: &mut Value) -> Result<(), ConfigError> {
     set_version(value, 42)
 }
 
+/// `v42 → v43`: bump the version. v43 made `php` optional on `[[linked]]`;
+/// existing entries keep theirs and stay pinned.
+fn migrate_v42_to_v43(value: &mut Value) -> Result<(), ConfigError> {
+    set_version(value, 43)
+}
+
 /// Set the top-level `version` key, erroring if the root is not a table.
 fn set_version(value: &mut Value, n: i64) -> Result<(), ConfigError> {
     let table = value.as_table_mut().ok_or(ConfigError::Migration {
@@ -502,7 +509,7 @@ mod tests {
 
     #[test]
     fn current_version_pinned() {
-        assert_eq!(crate::CURRENT_VERSION, 42);
+        assert_eq!(crate::CURRENT_VERSION, 43);
     }
 
     #[test]
