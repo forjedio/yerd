@@ -120,7 +120,13 @@
         "guiAria": "登录时启动 Yerd 应用",
         "minimized": "启动时最小化",
         "minimizedDescription": "启动后将应用隐藏至系统托盘。",
-        "minimizedAria": "启动 Yerd 应用时最小化"
+        "minimizedAria": "启动 Yerd 应用时最小化",
+        "daemonWithApp": "启动 Yerd 应用时启动守护进程",
+        "daemonWithAppDescription": "打开应用时若守护进程未运行，则自动启动它。已在运行的守护进程总会被复用。",
+        "daemonWithAppAria": "打开 Yerd 应用时启动守护进程",
+        "daemonStopOnQuit": "退出 Yerd 应用时停止守护进程",
+        "daemonStopOnQuitDescription": "从托盘或应用菜单退出时也会停止守护进程，从而停止本地站点和服务。在重新启动之前，大多数 yerd CLI 命令将无法使用（启动或停止守护进程的命令仍可使用）。关闭窗口不会停止它。",
+        "daemonStopOnQuitAria": "退出 Yerd 应用时停止守护进程"
       },
       "theme": {
         "label": "主题",
@@ -215,7 +221,9 @@
         "symlink": "无法更改符号链接保护",
         "daemonAutostart": "无法更改守护进程的自动启动设置",
         "guiAutostart": "无法更改应用的自动启动设置",
-        "minimized": "无法更改启动时最小化设置"
+        "minimized": "无法更改启动时最小化设置",
+        "daemonWithApp": "无法更改随应用启动守护进程的设置",
+        "daemonStopOnQuit": "无法更改退出时停止守护进程的设置"
       }
     },
     "tld": {

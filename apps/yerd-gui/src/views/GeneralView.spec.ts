@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   cliPathStatus: vi.fn(),
   daemonInfo: vi.fn(),
   dumpsStatus: vi.fn(),
+  getAppLifecycle: vi.fn(),
   getAutostart: vi.fn(),
   getPreferredIde: vi.fn(),
   getTrayIconVariant: vi.fn(),
@@ -24,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   setLanguage: vi.fn(),
   setMcpEnabled: vi.fn(),
   setPreferredIde: vi.fn(),
+  setStartDaemonWithApp: vi.fn(),
+  setStopDaemonOnQuit: vi.fn(),
   setSymlinkProtection: vi.fn(),
   setTrayIconVariant: vi.fn(),
   hostPlatform: vi.fn(),
@@ -60,6 +63,7 @@ vi.mock("@/ipc/client", () => ({
   cliPathStatus: mocks.cliPathStatus,
   daemonInfo: mocks.daemonInfo,
   dumpsStatus: mocks.dumpsStatus,
+  getAppLifecycle: mocks.getAppLifecycle,
   getAutostart: mocks.getAutostart,
   getPreferredIde: mocks.getPreferredIde,
   getTrayIconVariant: mocks.getTrayIconVariant,
@@ -73,6 +77,8 @@ vi.mock("@/ipc/client", () => ({
   setLanguage: mocks.setLanguage,
   setMcpEnabled: mocks.setMcpEnabled,
   setPreferredIde: mocks.setPreferredIde,
+  setStartDaemonWithApp: mocks.setStartDaemonWithApp,
+  setStopDaemonOnQuit: mocks.setStopDaemonOnQuit,
   setSymlinkProtection: mocks.setSymlinkProtection,
   setTrayIconVariant: mocks.setTrayIconVariant,
   hostPlatform: mocks.hostPlatform,
@@ -209,6 +215,7 @@ beforeEach(() => {
   mocks.daemonInfo.mockResolvedValue({ fallback_http: 8080, fallback_https: 8443, dns_port: 1053 });
   mocks.dumpsStatus.mockResolvedValue({ port: 2304 });
   mocks.getAutostart.mockResolvedValue(makeAutostart());
+  mocks.getAppLifecycle.mockResolvedValue({ startDaemonWithApp: true, stopDaemonOnQuit: false });
   mocks.getPreferredIde.mockResolvedValue(null);
   mocks.getTrayIconVariant.mockResolvedValue("auto");
   mocks.getInstalledIdes.mockResolvedValue([]);
@@ -223,6 +230,8 @@ beforeEach(() => {
     mocks.setLanguage,
     mocks.setMcpEnabled,
     mocks.setPreferredIde,
+    mocks.setStartDaemonWithApp,
+    mocks.setStopDaemonOnQuit,
     mocks.setSymlinkProtection,
     mocks.setTrayIconVariant,
   ]) {
@@ -286,10 +295,14 @@ describe("GeneralView startup and appearance", () => {
     await switchFor(w, "Run the Yerd daemon in the background").trigger("click");
     await switchFor(w, "Start the Yerd app at login").trigger("click");
     await switchFor(w, "Start the Yerd app minimized").trigger("click");
+    await switchFor(w, "Start the daemon when the Yerd app opens").trigger("click");
+    await switchFor(w, "Stop the daemon when the Yerd app quits").trigger("click");
     await flushPromises();
     expect(mocks.setAutostartDaemon).toHaveBeenCalledWith(false);
     expect(mocks.setAutostartGui).toHaveBeenCalledWith(false);
     expect(mocks.setAutostartGuiMinimized).toHaveBeenCalledWith(true);
+    expect(mocks.setStartDaemonWithApp).toHaveBeenCalledWith(false);
+    expect(mocks.setStopDaemonOnQuit).toHaveBeenCalledWith(true);
   });
 
   it("disables Start minimized without app-at-login", async () => {

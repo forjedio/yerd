@@ -11,6 +11,8 @@
 //! app (Tauri `externalBin`) - there is no runtime download.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use yerd_core::Language;
 use yerd_i18n::tr;
@@ -290,6 +292,46 @@ pub async fn start_daemon(app: tauri::AppHandle, nudge: bool) -> Result<(), GuiE
 #[tauri::command]
 pub async fn stop_daemon() -> Result<(), GuiError> {
     stop().await
+}
+
+/// Set by the self-update just before it exits the app, so the quit-time stop
+/// leaves the daemon alone for the applier and the relaunched GUI.
+static SELF_UPDATE_EXIT: AtomicBool = AtomicBool::new(false);
+
+/// Mark the coming app exit as the self-update relaunch rather than a user quit.
+pub(crate) fn mark_self_update_exit() {
+    SELF_UPDATE_EXIT.store(true, Ordering::SeqCst);
+}
+
+/// Whether the quit-time hook should stop the daemon.
+fn should_stop_on_exit(stop_on_quit: bool, self_update: bool) -> bool {
+    stop_on_quit && !self_update
+}
+
+/// Upper bound on the quit-time stop, so a stalled service manager can't hold
+/// the quit forever.
+const QUIT_STOP_BUDGET: Duration = Duration::from_secs(6);
+
+/// Stop the daemon on an explicit quit when the user turned on "Stop the daemon
+/// when the Yerd app quits", unless this exit is the self-update relaunch.
+///
+/// Runs synchronously on the main thread from `RunEvent::Exit`, before the
+/// process exits: macOS `terminate:` (app-menu Quit, Cmd+Q, Dock Quit) exits as
+/// soon as the hook returns, so there is no later point to do it. The stop is
+/// bounded by [`QUIT_STOP_BUDGET`] because `launchctl`/`systemctl` run without a
+/// time limit; work still pending on the blocking pool dies with the process.
+/// Closing the window only hides it and never exits the app, so it never gets
+/// here.
+pub(crate) fn stop_on_exit() {
+    if !should_stop_on_exit(
+        crate::autostart::stop_daemon_on_quit(),
+        SELF_UPDATE_EXIT.load(Ordering::SeqCst),
+    ) {
+        return;
+    }
+    let _ = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(QUIT_STOP_BUDGET, stop()).await
+    });
 }
 
 /// The running daemon's pid via a `status` IPC, or `None` if unreachable.
@@ -628,7 +670,24 @@ fn compute_hints(
 mod tests {
     use yerd_core::Language;
 
-    use super::compute_hints;
+    use super::{compute_hints, should_stop_on_exit};
+
+    #[test]
+    fn should_stop_on_exit_cases() {
+        let cases = [
+            (false, false, false),
+            (false, true, false),
+            (true, false, true),
+            (true, true, false),
+        ];
+        for (stop_on_quit, self_update, expected) in cases {
+            assert_eq!(
+                should_stop_on_exit(stop_on_quit, self_update),
+                expected,
+                "stop_on_quit={stop_on_quit} self_update={self_update}"
+            );
+        }
+    }
 
     fn skew_log() -> Vec<String> {
         vec![

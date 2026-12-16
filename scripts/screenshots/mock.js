@@ -711,6 +711,7 @@
     daemon_version_conflict: noReply,
     get_autostart: () => ({ daemon: true, daemonSupported: true, gui: true, guiMinimized: !shot.settings, daemonPendingApproval: false, guiPendingApproval: false }),
     cli_path_status: () => ({ installed: !!shot.settings, target: "/usr/local/bin/yerd" }),
+    get_app_lifecycle: () => ({ startDaemonWithApp: true, stopDaemonOnQuit: false }),
     get_tray_icon_variant: () => "auto",
     available_php: availablePhp,
     available_node: () => ({ type: "available_node", majors: [

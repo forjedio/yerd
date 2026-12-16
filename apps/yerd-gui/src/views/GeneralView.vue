@@ -45,6 +45,7 @@ import {
   cliPathStatus,
   daemonInfo,
   dumpsStatus,
+  getAppLifecycle,
   getAutostart,
   getPreferredIde,
   getTrayIconVariant,
@@ -58,10 +59,13 @@ import {
   setLanguage,
   setMcpEnabled,
   setPreferredIde,
+  setStartDaemonWithApp,
+  setStopDaemonOnQuit,
   setSymlinkProtection,
   setTrayIconVariant,
 } from "@/ipc/client";
 import type {
+  AppLifecycle,
   AutostartState,
   CliPathStatus,
   Language,
@@ -85,6 +89,7 @@ const { style: titleBarStyle, setTitleBarStyle } = useTitleBarStyle();
 
 const busy = ref<string | null>(null);
 const autostart = ref<AutostartState | null>(null);
+const lifecycle = ref<AppLifecycle | null>(null);
 // Host platform - drives macOS-specific daemon copy (on macOS the daemon runs
 // as a background login item registered via SMAppService; see below) and
 // whether the Terminal CLI and Preferred editor rows are shown.
@@ -159,6 +164,14 @@ function onThemeChange(value: string): void {
 async function loadAutostart(): Promise<void> {
   try {
     autostart.value = await getAutostart();
+  } catch (e) {
+    toast.error(t("settings.general.errors.loadStartup"), (e as IpcError).message);
+  }
+}
+
+async function loadLifecycle(): Promise<void> {
+  try {
+    lifecycle.value = await getAppLifecycle();
   } catch (e) {
     toast.error(t("settings.general.errors.loadStartup"), (e as IpcError).message);
   }
@@ -274,6 +287,7 @@ async function openApproval(): Promise<void> {
 
 onMounted(() => {
   loadAutostart();
+  void loadLifecycle();
   void loadPlatform();
   loadCli();
   void loadTrayIconVariant();
@@ -616,6 +630,30 @@ async function toggleGuiMinimized(on: boolean): Promise<void> {
     await loadAutostart();
   }
 }
+
+async function toggleStartWithApp(on: boolean): Promise<void> {
+  busy.value = "app:daemon-start";
+  try {
+    await setStartDaemonWithApp(on);
+  } catch (e) {
+    toast.error(t("settings.general.errors.daemonWithApp"), (e as IpcError).message);
+  } finally {
+    busy.value = null;
+    await loadLifecycle();
+  }
+}
+
+async function toggleStopOnQuit(on: boolean): Promise<void> {
+  busy.value = "app:daemon-stop";
+  try {
+    await setStopDaemonOnQuit(on);
+  } catch (e) {
+    toast.error(t("settings.general.errors.daemonStopOnQuit"), (e as IpcError).message);
+  } finally {
+    busy.value = null;
+    await loadLifecycle();
+  }
+}
 </script>
 
 <template>
@@ -702,6 +740,28 @@ async function toggleGuiMinimized(on: boolean): Promise<void> {
                 :disabled="busy === 'login:gui-min' || !autostart?.gui"
                 :aria-label="$t('settings.general.startup.minimizedAria')"
                 @update:model-value="toggleGuiMinimized"
+              />
+            </template>
+          </SettingRow>
+          <SettingRow :label="$t('settings.general.startup.daemonWithApp')">
+            <template #description>{{ $t("settings.general.startup.daemonWithAppDescription") }}</template>
+            <template #control>
+              <Switch
+                :model-value="lifecycle?.startDaemonWithApp ?? true"
+                :disabled="busy === 'app:daemon-start'"
+                :aria-label="$t('settings.general.startup.daemonWithAppAria')"
+                @update:model-value="toggleStartWithApp"
+              />
+            </template>
+          </SettingRow>
+          <SettingRow :label="$t('settings.general.startup.daemonStopOnQuit')">
+            <template #description>{{ $t("settings.general.startup.daemonStopOnQuitDescription") }}</template>
+            <template #control>
+              <Switch
+                :model-value="lifecycle?.stopDaemonOnQuit ?? false"
+                :disabled="busy === 'app:daemon-stop'"
+                :aria-label="$t('settings.general.startup.daemonStopOnQuitAria')"
+                @update:model-value="toggleStopOnQuit"
               />
             </template>
           </SettingRow>

@@ -1628,6 +1628,15 @@ export interface AutostartState {
   guiPendingApproval: boolean;
 }
 
+/**
+ * Daemon start/stop-with-the-app preferences, read by `get_app_lifecycle` and
+ * written by `set_start_daemon_with_app` / `set_stop_daemon_on_quit`.
+ */
+export interface AppLifecycle {
+  startDaemonWithApp: boolean;
+  stopDaemonOnQuit: boolean;
+}
+
 /** Host-detected IDE option returned by `get_installed_ides`. */
 export interface IdeOption {
   id: string;

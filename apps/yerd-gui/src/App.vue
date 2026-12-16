@@ -13,6 +13,8 @@ import Spinner from "@/components/ui/Spinner.vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { useDaemonStart } from "@/composables/useDaemonStart";
 import { useOnboarding } from "@/composables/useOnboarding";
+import { getAppLifecycle } from "@/ipc/client";
+import { shouldAutoStartDaemon } from "@/lib/settings";
 import { useShortcuts } from "@/lib/shortcuts/useShortcuts";
 import { sitesIntent } from "@/lib/shortcuts/sitesIntent";
 
@@ -53,9 +55,23 @@ const standalone = computed(() => route.meta.standalone === true);
 // showing a static "not running" screen until a manual click retries it.
 // `useDaemonStart` is acquired here rather than at setup-time: unlike
 // `useDaemon`, merely calling it registers a `daemon-start-phase` listener as a
-// side effect, and this path never runs for the dumps/mails windows.
+// side effect, and this path never runs for the dumps/mails windows. The start
+// is skipped when the user turned off "start the daemon with the app"
+// (see `shouldAutoStartDaemon`); DaemonDownHero's Start button remains. Known
+// exception: on macOS the first launch after an update can still start the
+// daemon once, because the host's self-repair re-registers it from the new
+// bundle.
 async function autoStart(): Promise<void> {
   await useDaemonStart().start();
+}
+
+/** The "start the daemon with the app" preference, or `null` if it can't be read. */
+async function readStartWithApp(): Promise<boolean | null> {
+  try {
+    return (await getAppLifecycle()).startDaemonWithApp;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -93,7 +109,8 @@ onMounted(async () => {
   await registerTrayNav();
   const { reachable } = await probe();
   if (needsOnboarding.value) return;
-  if (!reachable) await autoStart();
+  const startWithApp = reachable ? null : await readStartWithApp();
+  if (shouldAutoStartDaemon(reachable, startWithApp)) await autoStart();
 });
 
 onUnmounted(() => {

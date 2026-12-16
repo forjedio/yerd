@@ -291,6 +291,9 @@ fn main() {
             autostart::set_autostart_daemon,
             autostart::set_autostart_gui,
             autostart::set_gui_minimized,
+            autostart::get_app_lifecycle,
+            autostart::set_start_daemon_with_app,
+            autostart::set_stop_daemon_on_quit,
             autostart::set_gui_maximized,
             commands::get_installed_ides,
             autostart::get_tray_icon_variant,
@@ -333,6 +336,7 @@ fn main() {
             }
         })
         // Close-to-tray: hide instead of quitting; the tray's Quit item exits.
+        // Close never exits the app, so it never runs the quit-time daemon stop.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let _ = window.hide();
@@ -342,10 +346,15 @@ fn main() {
                 api.prevent_close();
             }
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .unwrap_or_else(|e| {
             eprintln!("yerd-gui: fatal error while running: {e}");
             std::process::exit(1);
+        })
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                daemon::stop_on_exit();
+            }
         });
 }
 

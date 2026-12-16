@@ -120,7 +120,13 @@
         "guiAria": "Yerd-App bei der Anmeldung starten",
         "minimized": "Minimiert starten",
         "minimizedDescription": "Stattdessen unsichtbar im Tray starten.",
-        "minimizedAria": "Yerd-App minimiert starten"
+        "minimizedAria": "Yerd-App minimiert starten",
+        "daemonWithApp": "Daemon beim Start der Yerd-App starten",
+        "daemonWithAppDescription": "Läuft der Daemon beim Öffnen der App nicht, wird er gestartet. Ein bereits laufender Daemon wird immer weiterverwendet.",
+        "daemonWithAppAria": "Daemon beim Öffnen der Yerd-App starten",
+        "daemonStopOnQuit": "Daemon beim Beenden der Yerd-App stoppen",
+        "daemonStopOnQuitDescription": "Beenden über das Tray oder das App-Menü stoppt auch den Daemon und damit deine lokalen Sites und Dienste. Die meisten yerd-CLI-Befehle funktionieren erst wieder, wenn er neu gestartet wurde (Befehle, die den Daemon starten oder stoppen, funktionieren weiterhin). Das Schließen des Fensters stoppt ihn nicht.",
+        "daemonStopOnQuitAria": "Daemon beim Beenden der Yerd-App stoppen"
       },
       "theme": {
         "label": "Design",
@@ -215,7 +221,9 @@
         "symlink": "Symlink-Schutz konnte nicht geändert werden",
         "daemonAutostart": "Autostart des Daemons konnte nicht geändert werden",
         "guiAutostart": "Autostart der App konnte nicht geändert werden",
-        "minimized": "Option „Minimiert starten“ konnte nicht geändert werden"
+        "minimized": "Option „Minimiert starten“ konnte nicht geändert werden",
+        "daemonWithApp": "Start des Daemons mit der App konnte nicht geändert werden",
+        "daemonStopOnQuit": "Stoppen des Daemons beim Beenden konnte nicht geändert werden"
       }
     },
     "tld": {

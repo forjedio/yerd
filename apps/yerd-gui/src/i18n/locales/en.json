@@ -120,7 +120,13 @@
         "guiAria": "Start the Yerd app at login",
         "minimized": "Start minimized",
         "minimizedDescription": "Launch hidden to the tray instead.",
-        "minimizedAria": "Start the Yerd app minimized"
+        "minimizedAria": "Start the Yerd app minimized",
+        "daemonWithApp": "Start the daemon when the Yerd app starts",
+        "daemonWithAppDescription": "If the daemon isn't running when you open the app, start it. A daemon that's already running is always reused.",
+        "daemonWithAppAria": "Start the daemon when the Yerd app opens",
+        "daemonStopOnQuit": "Stop the daemon when the Yerd app quits",
+        "daemonStopOnQuitDescription": "Quitting from the tray or the app menu also stops the daemon, which stops your local sites and services. Most yerd CLI commands won't work until it's started again (commands that start or stop the daemon still do). Closing the window doesn't stop it.",
+        "daemonStopOnQuitAria": "Stop the daemon when the Yerd app quits"
       },
       "theme": {
         "label": "Theme",
@@ -215,7 +221,9 @@
         "symlink": "Couldn't change symlink protection",
         "daemonAutostart": "Couldn't change daemon autostart",
         "guiAutostart": "Couldn't change app autostart",
-        "minimized": "Couldn't change the minimized option"
+        "minimized": "Couldn't change the minimized option",
+        "daemonWithApp": "Couldn't change the start-with-app option",
+        "daemonStopOnQuit": "Couldn't change the stop-on-quit option"
       }
     },
     "tld": {
