@@ -144,9 +144,9 @@ export function useSiteEditor(site: () => SiteEntry | null) {
  * Open `siteName` in its resolved editor without holding any state: used by the
  * list's ⌘E and the New site dialog's Done screen. Resolves the same chain as
  * the inspector (site override, global preference, best detected editor, the
- * system default) and toasts on failure.
+ * system default) and toasts on failure. Resolves to whether it opened.
  */
-export async function openSiteInEditor(siteName: string): Promise<void> {
+export async function openSiteInEditor(siteName: string): Promise<boolean> {
   const toast = useToast();
   const { installedIdes } = useIdes();
   try {
@@ -155,7 +155,9 @@ export async function openSiteInEditor(siteName: string): Promise<void> {
     const choice = resolveIde(overrides[siteName] ?? null, global, installedIdes.value);
     if (choice.kind === "system") await openInSystemDefault(siteName);
     else await openInIde(siteName, choice.id);
+    return true;
   } catch (error) {
     toast.error(t("sites.editor.openFailed"), (error as IpcError).message);
+    return false;
   }
 }

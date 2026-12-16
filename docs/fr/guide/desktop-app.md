@@ -249,6 +249,8 @@ La palette de commandes liste aussi vos sites en bas (regroupés par domaine) : 
 Il n'y a pas de raccourci pour quitter : fermer la fenêtre (`⌘W` / `Ctrl+W`) la masque dans la barre d'état et laisse toujours le démon tourner. Quittez depuis le menu de la barre d'état, ou sur macOS avec le `⌘Q` habituel. Quitter laisse aussi le démon tourner, sauf si **Arrêter le démon en quittant l'app Yerd** est activé dans Réglages › Démarrage ; il arrête alors aussi le démon, vos sites locaux et la plupart des commandes de la CLI `yerd` jusqu'à ce qu'il soit redémarré.
 :::
 
+Sur macOS, un clic gauche sur l'icône de la barre des menus ouvre un panneau rapide où vous pouvez filtrer vos sites et en ouvrir un dans le navigateur, un éditeur ou un terminal ; un clic droit ouvre le menu de la barre d'état. Sur Linux, l'élément **Aller à un site…** du menu de la barre d'état ouvre l'application avec la palette de commandes prête.
+
 ## Voir aussi {#related}
 
 - [Premiers pas](./getting-started) - installer Yerd et suivre le parcours d'accueil du premier lancement

@@ -14,6 +14,7 @@ desktop-tray-default-php = 默认 PHP：
 desktop-tray-new-laravel-site = 新建 Laravel 站点…
 desktop-tray-link-site = 关联站点
 desktop-tray-park-directory = 托管目录
+desktop-tray-jump-to-site = 跳转到站点…
 desktop-tray-mail = 邮件
 desktop-tray-mail-unread = 邮件（{ $count }）
 desktop-tray-mail-unread-many = 邮件（99+）

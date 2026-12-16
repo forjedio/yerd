@@ -21,6 +21,7 @@ mod mail_window;
 #[cfg(target_os = "macos")]
 mod smappservice;
 mod tray;
+mod tray_panel;
 mod window_fit;
 
 #[cfg(target_os = "macos")]
@@ -279,6 +280,8 @@ fn main() {
             commands::save_mail_attachment,
             show_dumps_window,
             toggle_window_zoom,
+            tray_panel::hide_tray_panel,
+            tray_panel::open_main_from_panel,
             daemon::daemon_installed,
             daemon::daemon_diagnostics,
             daemon::start_daemon,
@@ -335,15 +338,20 @@ fn main() {
                 }
             }
         })
-        // Close-to-tray: hide instead of quitting; the tray's Quit item exits.
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        // Close-to-tray: hide instead of quitting; the tray's Quit item exits. The
+        // tray panel also hides when it loses focus.
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 let _ = window.hide();
                 if window.label() == "main" {
                     set_dock_visible(window.app_handle(), false);
                 }
                 api.prevent_close();
             }
+            WindowEvent::Focused(false) if window.label() == tray_panel::PANEL_LABEL => {
+                tray_panel::hide_on_blur(window);
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .unwrap_or_else(|e| {
@@ -661,6 +669,7 @@ fn focused_webview_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow
 /// Reveal and focus the main window (from the tray or a window-control handler),
 /// restoring the dock icon. On macOS it first moves to the active Space.
 pub(crate) fn show_main(app: &tauri::AppHandle) {
+    unhide_app(app);
     set_dock_visible(app, true);
     if let Some(win) = app.get_webview_window("main") {
         // Must run before show()/set_focus() so the window lands on the active
@@ -699,6 +708,20 @@ fn move_window_to_active_space(win: &tauri::WebviewWindow) {
     ns_window.setCollectionBehavior(behavior);
 }
 
+/// Unhide the app (`NSApp unhide`) before revealing a window. The tray panel
+/// hides the whole app when it closes with nothing else open (see
+/// `tray_panel::dismiss`), and tao's `set_focus` only activates a window that
+/// is already visible, which a window of a hidden app is not. A no-op when the
+/// app isn't hidden, and on other platforms.
+pub(crate) fn unhide_app(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.show();
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
 /// Reveal an auxiliary window (mails/dumps): if it's already open just focus it,
 /// otherwise center it on the monitor under the cursor (the user's active screen)
 /// before showing. `cfg_w`/`cfg_h` are the window's configured *logical* size - a
@@ -708,6 +731,7 @@ fn move_window_to_active_space(win: &tauri::WebviewWindow) {
 /// Must run on the main thread (it calls `move_window_to_active_space`, which does
 /// AppKit mutation): only call from synchronous commands / menu-event handlers.
 pub(crate) fn reveal_aux_window(win: &tauri::WebviewWindow, cfg_w: f64, cfg_h: f64) {
+    unhide_app(win.app_handle());
     if win.is_visible().unwrap_or(false) {
         let _ = win.set_focus();
         return;

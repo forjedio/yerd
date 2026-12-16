@@ -14,6 +14,7 @@ desktop-tray-default-php = PHP predeterminado:
 desktop-tray-new-laravel-site = Nuevo sitio Laravel…
 desktop-tray-link-site = Enlazar sitio
 desktop-tray-park-directory = Estacionar directorio
+desktop-tray-jump-to-site = Ir a un sitio…
 desktop-tray-mail = Correo
 desktop-tray-mail-unread = Correo ({ $count })
 desktop-tray-mail-unread-many = Correo (99+)

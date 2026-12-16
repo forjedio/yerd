@@ -249,6 +249,8 @@ La paleta de comandos también muestra tus sitios al final (agrupados por domini
 No hay atajo para salir: cerrar la ventana (`⌘W` / `Ctrl+W`) la oculta en la bandeja y siempre deja el demonio en marcha. Sal desde el menú de la bandeja o, en macOS, con el habitual `⌘Q`. Salir también deja el demonio en marcha, salvo que **Detener el demonio al salir de la app de Yerd** esté activado en Ajustes › Inicio; entonces también detiene el demonio, tus sitios locales y la mayoría de los comandos de la CLI `yerd` hasta que lo vuelvas a iniciar.
 :::
 
+En macOS, un clic izquierdo en el icono de la barra de menús abre un panel rápido donde puedes filtrar tus sitios y abrir uno en el navegador, un editor o una terminal; el clic derecho abre el menú de la bandeja. En Linux, el elemento **Ir a un sitio…** del menú de la bandeja abre la app con la paleta de comandos lista.
+
 ## Relacionado {#related}
 
 - [Primeros pasos](./getting-started): instala Yerd y completa el recorrido de bienvenida del primer inicio

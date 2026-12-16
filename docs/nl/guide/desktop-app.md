@@ -249,6 +249,8 @@ Het opdrachtpalet toont onderaan ook je sites (gegroepeerd per domein): **Openen
 Er is geen sneltoets om af te sluiten: het venster sluiten (`⌘W` / `Ctrl+W`) verbergt het naar de tray en laat de daemon altijd draaien. Sluit af via het traymenu, of op macOS met de standaard `⌘Q`. Afsluiten laat de daemon ook draaien, tenzij **Daemon stoppen wanneer je de Yerd-app afsluit** aan staat in Instellingen › Opstarten; dan stopt het ook de daemon, je lokale sites en de meeste `yerd`-CLI-commando's tot hij opnieuw is gestart.
 :::
 
+Op macOS opent een linkerklik op het menubalkicoon een snel paneel waarin je je sites filtert en er een opent in de browser, een editor of een terminal; een rechterklik opent het traymenu. Op Linux opent het item **Naar site springen…** in het traymenu de app met het opdrachtpalet klaar.
+
 ## Gerelateerd {#related}
 
 - [Aan de slag](./getting-started) - Yerd installeren en de onboarding bij de eerste start doorlopen

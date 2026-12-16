@@ -1576,6 +1576,16 @@ export async function showMailsWindow(): Promise<void> {
   await call<void>("show_mails_window");
 }
 
+/** Hide the tray quick panel. Host command, not daemon IPC. */
+export async function hideTrayPanel(): Promise<void> {
+  await call<void>("hide_tray_panel");
+}
+
+/** Hide the tray quick panel and show the main window, on `route` if given. Host command, not daemon IPC. */
+export async function openMainFromPanel(route?: string): Promise<void> {
+  await call<void>("open_main_from_panel", { route: route ?? null });
+}
+
 // ── status / doctor ────────────────────────────────────────────────────────
 
 export async function status(): Promise<StatusReport> {

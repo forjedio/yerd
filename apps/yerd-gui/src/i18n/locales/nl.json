@@ -281,6 +281,30 @@
     "siteUpdated": "{name} bijgewerkt",
     "siteUpdateFailed": "Kan site niet bijwerken"
   },
+  "trayPanel": {
+    "filterPlaceholder": "Sites filteren…",
+    "groups": {
+      "favourites": "Favorieten",
+      "recent": "Recent",
+      "sites": "Sites"
+    },
+    "actions": {
+      "open": "Openen in browser",
+      "editor": "Openen in editor",
+      "terminal": "Terminal openen",
+      "reveal": "Map tonen",
+      "favourite": "Toevoegen aan favorieten",
+      "unfavourite": "Verwijderen uit favorieten"
+    },
+    "empty": "Geen overeenkomende sites",
+    "noSites": "Nog geen sites",
+    "loadFailed": "Kan je sites niet laden",
+    "openDashboard": "Dashboard openen",
+    "health": {
+      "allGood": "Alles werkt",
+      "daemonDown": "Yerd draait niet"
+    }
+  },
   "shortcuts": {
     "groups": {
       "goTo": "Ga naar",
