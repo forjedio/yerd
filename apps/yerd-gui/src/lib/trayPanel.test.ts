@@ -116,8 +116,8 @@ describe("recent sites", () => {
   });
 
   it("persists what it remembers", () => {
-    rememberRecent("a");
-    expect(rememberRecent("b")).toEqual(["b", "a"]);
+    const first = rememberRecent([], "a");
+    expect(rememberRecent(first, "b")).toEqual(["b", "a"]);
     expect(loadRecent()).toEqual(["b", "a"]);
   });
 
@@ -125,7 +125,15 @@ describe("recent sites", () => {
     storageStub.setItem = () => {
       throw new Error("quota");
     };
-    expect(rememberRecent("a")).toEqual(["a"]);
+    expect(rememberRecent([], "a")).toEqual(["a"]);
+  });
+
+  it("keeps in-session history across consecutive failed saves", () => {
+    storageStub.setItem = () => {
+      throw new Error("quota");
+    };
+    const first = rememberRecent([], "a");
+    expect(rememberRecent(first, "b")).toEqual(["b", "a"]);
   });
 });
 

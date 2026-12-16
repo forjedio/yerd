@@ -342,9 +342,13 @@ fn main() {
         // tray panel also hides when it loses focus.
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
-                let _ = window.hide();
-                if window.label() == "main" {
-                    set_dock_visible(window.app_handle(), false);
+                if window.label() == tray_panel::PANEL_LABEL {
+                    tray_panel::dismiss(window.app_handle());
+                } else {
+                    let _ = window.hide();
+                    if window.label() == "main" {
+                        set_dock_visible(window.app_handle(), false);
+                    }
                 }
                 api.prevent_close();
             }

@@ -198,6 +198,31 @@ describe("TrayPanelView", () => {
     expect(calls("hide_tray_panel")).toHaveLength(1);
   });
 
+  it("hides on Escape while an action button has focus", async () => {
+    const w = await mountView();
+    const button = row(w, "alpha").get('[data-action="terminal"]');
+    (button.element as HTMLElement).focus();
+    await button.trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(calls("hide_tray_panel")).toHaveLength(1);
+  });
+
+  it("scrolls the highlighted row into view on ArrowDown", async () => {
+    const scrolled: string[] = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset.site ?? "");
+    };
+    try {
+      const w = await mountView();
+      await key(w, "ArrowDown");
+      expect(scrolled).toEqual(["beta"]);
+      expect(document.activeElement).toBe(w.get('[data-testid="tray-filter"]').element);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it("stars a site with the toggled flag", async () => {
     const w = await mountView();
     await row(w, "alpha").get('[data-action="favourite"]').trigger("click");

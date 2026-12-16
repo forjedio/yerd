@@ -213,7 +213,7 @@ pub(crate) fn hide_on_blur(window: &tauri::Window) {
 /// app; every reveal path unhides it first (see `crate::unhide_app`), since
 /// tao's `set_focus` skips activation for a window of a hidden app. Blur-hides
 /// skip this, since another app already took focus.
-fn dismiss(app: &AppHandle) {
+pub(crate) fn dismiss(app: &AppHandle) {
     hide(app);
     #[cfg(target_os = "macos")]
     {

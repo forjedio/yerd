@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Code, ExternalLink, FolderOpen, SquareTerminal, Star } from "lucide-vue-next";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
@@ -47,6 +47,7 @@ const query = ref("");
 const selected = ref(0);
 const recent = ref<string[]>(loadRecent());
 const input = ref<HTMLInputElement | null>(null);
+const list = ref<HTMLElement | null>(null);
 
 const daemonDown = computed(() => error.value?.unreachable === true);
 const loading = computed(() => data.value === null && error.value === null);
@@ -97,12 +98,12 @@ async function openSite(site: SiteEntry): Promise<void> {
     openInBrowser(siteUrl(site, report.value)),
   );
   if (!ok) return;
-  recent.value = rememberRecent(site.name);
+  recent.value = rememberRecent(recent.value, site.name);
   await hide();
 }
 
 async function openEditor(site: SiteEntry): Promise<void> {
-  if (await openSiteInEditor(site.name)) recent.value = rememberRecent(site.name);
+  if (await openSiteInEditor(site.name)) recent.value = rememberRecent(recent.value, site.name);
 }
 
 async function openTerminal(site: SiteEntry): Promise<void> {
@@ -110,7 +111,7 @@ async function openTerminal(site: SiteEntry): Promise<void> {
     openInTerminal(site.document_root),
   );
   if (!ok) return;
-  recent.value = rememberRecent(site.name);
+  recent.value = rememberRecent(recent.value, site.name);
   await hide();
 }
 
@@ -125,17 +126,22 @@ async function toggleFavourite(site: SiteEntry): Promise<void> {
   if (ok) await refresh();
 }
 
+/** Scroll the highlighted row into view within the list (a no-op where the
+ *  DOM lacks `scrollIntoView`, as in jsdom). */
+function revealSelected(): void {
+  const row = list.value?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (typeof row?.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
+}
+
 function move(step: number): void {
   const length = flat.value.length;
   if (length === 0) return;
   selected.value = (selected.value + step + length) % length;
+  void nextTick(revealSelected);
 }
 
 function onKey(e: KeyboardEvent): void {
-  if (e.key === "Escape") {
-    e.preventDefault();
-    void hide();
-  } else if (e.key === "ArrowDown") {
+  if (e.key === "ArrowDown") {
     e.preventDefault();
     move(1);
   } else if (e.key === "ArrowUp") {
@@ -167,7 +173,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col overflow-hidden rounded-[10px] border bg-background">
+  <div
+    class="flex h-full w-full flex-col overflow-hidden rounded-[10px] border bg-background"
+    @keydown.esc.prevent="hide()"
+  >
     <input
       ref="input"
       v-model="query"
@@ -177,7 +186,7 @@ onUnmounted(() => {
       class="w-full shrink-0 border-b bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted-foreground"
       @keydown="onKey"
     />
-    <div class="min-h-0 flex-1 overflow-auto p-1">
+    <div ref="list" class="min-h-0 flex-1 overflow-auto p-1">
       <template v-for="group in groups" :key="group.key">
         <p
           class="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70"

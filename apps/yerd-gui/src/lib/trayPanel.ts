@@ -34,12 +34,13 @@ export function loadRecent(): string[] {
 }
 
 /**
- * Record `name` as the most recently opened site; returns the new list. Saving
- * is best-effort: if storage refuses it, the returned list still applies for
- * this session.
+ * Record `name` at the front of the caller's current `list` and save it;
+ * returns the new list. Saving is best-effort: if storage refuses it, the
+ * returned list still applies for this session, so the caller keeps passing it
+ * back in.
  */
-export function rememberRecent(name: string): string[] {
-  const next = withRecent(loadRecent(), name);
+export function rememberRecent(list: readonly string[], name: string): string[] {
+  const next = withRecent(list, name);
   try {
     localStorage.setItem(RECENT_KEY, JSON.stringify(next));
   } catch {
