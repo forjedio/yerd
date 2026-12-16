@@ -249,6 +249,10 @@ The command palette also lists your sites at the bottom (grouped by domain): **O
 There's no Quit shortcut: closing the window (`⌘W` / `Ctrl+W`) hides it to the tray and always leaves the daemon running. Quit from the tray menu, or on macOS with the standard `⌘Q`. Quitting leaves the daemon running too, unless **Stop the daemon when the Yerd app quits** is on in Settings › Startup; then it also stops the daemon, your local sites, and most `yerd` CLI commands until it's started again.
 :::
 
+On macOS, a left-click on the menu-bar icon opens a quick panel where you can filter your sites and open one in the browser, an editor or a terminal; right-click opens the tray menu. On Linux, the tray menu's **Jump to site…** item opens the app with the command palette ready.
+
+<ThemedImage light="/images/tray-panel-light.webp" dark="/images/tray-panel-dark.webp" alt="The macOS quick panel: a filter box, then Favourites, Recent and Sites with open, editor, terminal, folder and star actions, and a health line with Open dashboard" width="360" />
+
 ## Related
 
 - [Getting Started](./getting-started) - install Yerd and walk through the first-run onboarding journey

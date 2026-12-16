@@ -281,6 +281,30 @@
     "siteUpdated": "已更新 {name}",
     "siteUpdateFailed": "无法更新站点"
   },
+  "trayPanel": {
+    "filterPlaceholder": "筛选站点…",
+    "groups": {
+      "favourites": "收藏",
+      "recent": "最近",
+      "sites": "站点"
+    },
+    "actions": {
+      "open": "在浏览器中打开",
+      "editor": "在编辑器中打开",
+      "terminal": "打开终端",
+      "reveal": "显示文件夹",
+      "favourite": "加入收藏",
+      "unfavourite": "取消收藏"
+    },
+    "empty": "没有匹配的站点",
+    "noSites": "暂无站点",
+    "loadFailed": "无法加载站点",
+    "openDashboard": "打开控制面板",
+    "health": {
+      "allGood": "一切正常",
+      "daemonDown": "Yerd 未运行"
+    }
+  },
   "shortcuts": {
     "groups": {
       "goTo": "页面导航",

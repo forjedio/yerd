@@ -27,6 +27,8 @@ use std::time::Duration;
 
 use tauri::menu::{IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
+#[cfg(target_os = "macos")]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Wry};
 
 use yerd_core::{Language, PhpVersion};
@@ -217,18 +219,22 @@ pub(crate) fn set_cached_variant(variant: TrayIconVariant) {
 
 /// Build the tray and register it; called once from `setup_app`.
 ///
-/// The dynamic menu is the primary surface, so it opens on a plain left-click
-/// (the native macOS/Linux menu-bar convention) as well as right-click; the
-/// "Open Yerd" item opens the main window. (Windows convention is left-click =
-/// open the app; revisit if/when Windows support lands.)
+/// On macOS a left-click toggles the quick panel (see `tray_panel`) and a
+/// right-click opens the dynamic menu. Linux AppIndicator delivers no click
+/// events, so there both clicks open the menu. (Windows convention is left-click
+/// = open the app; revisit if/when Windows support lands.)
 pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let dark = dark_menu_bar();
     let menu = build_menu(app, &TrayState::stopped(), dark)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Yerd")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        .show_menu_on_left_click(cfg!(not(target_os = "macos")))
         .on_menu_event(on_menu_event);
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.on_tray_icon_event(on_tray_icon_event);
+    }
 
     let variant = crate::autostart::tray_icon_variant();
     set_cached_variant(variant);
@@ -810,6 +816,16 @@ fn push_running_items(
         items,
         action(
             app,
+            "jump-to-site",
+            tr!(lang, "desktop-tray-jump-to-site"),
+            icons::SITES,
+            dark,
+        )?,
+    );
+    push(
+        items,
+        action(
+            app,
             "new-site",
             tr!(lang, "desktop-tray-new-laravel-site"),
             icons::NEW_SITE,
@@ -1036,6 +1052,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         "mail" => {
             let _ = crate::mail_window::show_mails(app);
         }
+        "jump-to-site" => jump_to_site(app),
         "new-site" => {
             crate::show_main(app);
             let _ = app.emit("sites-intent", "create");
@@ -1073,6 +1090,37 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             }
         }
     }
+}
+
+/// A left-button release on the tray icon toggles the quick panel under it.
+/// Everything else is ignored, so right-click keeps opening the menu natively.
+#[cfg(target_os = "macos")]
+fn on_tray_icon_event(tray: &TrayIcon<Wry>, event: TrayIconEvent) {
+    if let TrayIconEvent::Click {
+        button: MouseButton::Left,
+        button_state: MouseButtonState::Up,
+        rect,
+        ..
+    } = event
+    {
+        let _ = crate::tray_panel::toggle(tray.app_handle(), Some(rect));
+    }
+}
+
+/// "Jump to site…": the quick panel under the tray icon on macOS.
+#[cfg(target_os = "macos")]
+fn jump_to_site(app: &AppHandle) {
+    let anchor = app
+        .tray_by_id(TRAY_ID)
+        .and_then(|t| t.rect().ok().flatten());
+    let _ = crate::tray_panel::show(app, anchor);
+}
+
+/// "Jump to site…": the main window's command palette where there is no panel.
+#[cfg(not(target_os = "macos"))]
+fn jump_to_site(app: &AppHandle) {
+    crate::show_main(app);
+    let _ = app.emit("open-palette", ());
 }
 
 #[derive(Clone, Copy)]

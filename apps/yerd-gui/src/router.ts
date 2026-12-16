@@ -100,6 +100,13 @@ export const router = createRouter({
       component: () => import("@/views/MailsViewerView.vue"),
     },
     {
+      // The tray quick panel window loads this route (no app shell).
+      path: "/tray-panel",
+      name: "tray-panel",
+      meta: { standalone: true },
+      component: () => import("@/views/TrayPanelView.vue"),
+    },
+    {
       path: "/doctor",
       name: "doctor",
       meta: { title: "nav.doctor" },

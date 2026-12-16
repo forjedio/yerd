@@ -14,6 +14,7 @@ desktop-tray-default-php = Standaard-PHP:
 desktop-tray-new-laravel-site = Nieuwe Laravel-site…
 desktop-tray-link-site = Site koppelen
 desktop-tray-park-directory = Map parkeren
+desktop-tray-jump-to-site = Naar site springen…
 desktop-tray-mail = Mail
 desktop-tray-mail-unread = Mail ({ $count })
 desktop-tray-mail-unread-many = Mail (99+)

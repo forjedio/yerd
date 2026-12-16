@@ -281,6 +281,30 @@
     "siteUpdated": "Updated {name}",
     "siteUpdateFailed": "Couldn't update site"
   },
+  "trayPanel": {
+    "filterPlaceholder": "Filter sites…",
+    "groups": {
+      "favourites": "Favourites",
+      "recent": "Recent",
+      "sites": "Sites"
+    },
+    "actions": {
+      "open": "Open in browser",
+      "editor": "Open in editor",
+      "terminal": "Open terminal",
+      "reveal": "Reveal folder",
+      "favourite": "Add to favourites",
+      "unfavourite": "Remove from favourites"
+    },
+    "empty": "No matching sites",
+    "noSites": "No sites yet",
+    "loadFailed": "Couldn't load your sites",
+    "openDashboard": "Open dashboard",
+    "health": {
+      "allGood": "Everything is working",
+      "daemonDown": "Yerd isn't running"
+    }
+  },
   "shortcuts": {
     "groups": {
       "goTo": "Go to",

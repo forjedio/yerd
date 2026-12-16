@@ -281,6 +281,30 @@
     "siteUpdated": "{name} mis à jour",
     "siteUpdateFailed": "Impossible de mettre à jour le site"
   },
+  "trayPanel": {
+    "filterPlaceholder": "Filtrer les sites…",
+    "groups": {
+      "favourites": "Favoris",
+      "recent": "Récents",
+      "sites": "Sites"
+    },
+    "actions": {
+      "open": "Ouvrir dans le navigateur",
+      "editor": "Ouvrir dans l'éditeur",
+      "terminal": "Ouvrir un terminal",
+      "reveal": "Afficher le dossier",
+      "favourite": "Ajouter aux favoris",
+      "unfavourite": "Retirer des favoris"
+    },
+    "empty": "Aucun site correspondant",
+    "noSites": "Aucun site pour l'instant",
+    "loadFailed": "Impossible de charger vos sites",
+    "openDashboard": "Ouvrir le tableau de bord",
+    "health": {
+      "allGood": "Tout fonctionne",
+      "daemonDown": "Yerd n'est pas lancé"
+    }
+  },
   "shortcuts": {
     "groups": {
       "goTo": "Aller à",
