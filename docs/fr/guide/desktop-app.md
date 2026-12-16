@@ -251,6 +251,8 @@ Il n'y a pas de raccourci pour quitter : fermer la fenêtre (`⌘W` / `Ctrl+W`) 
 
 Sur macOS, un clic gauche sur l'icône de la barre des menus ouvre un panneau rapide où vous pouvez filtrer vos sites et en ouvrir un dans le navigateur, un éditeur ou un terminal ; un clic droit ouvre le menu de la barre d'état. Sur Linux, l'élément **Aller à un site…** du menu de la barre d'état ouvre l'application avec la palette de commandes prête.
 
+<ThemedImage light="/images/tray-panel-light.webp" dark="/images/tray-panel-dark.webp" alt="Le panneau rapide macOS : un champ de filtre, puis Favoris, Récents et Sites avec les actions ouvrir, éditeur, terminal, dossier et étoile, et une ligne d'état avec Ouvrir le tableau de bord" width="360" />
+
 ## Voir aussi {#related}
 
 - [Premiers pas](./getting-started) - installer Yerd et suivre le parcours d'accueil du premier lancement

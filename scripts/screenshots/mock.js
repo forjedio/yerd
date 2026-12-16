@@ -851,6 +851,9 @@
     localStorage.setItem("yerd.insights.site", insightsSite);
     localStorage.setItem("yerd.insights.range", "1h");
     localStorage.setItem("yerd.insights.paused", JSON.stringify(recording ? ["invoicing"] : []));
+    if (shot.trayRecent) {
+      localStorage.setItem("yerd.trayPanel.recent", JSON.stringify(shot.trayRecent));
+    }
     if (shot.tinkerHistory) {
       localStorage.setItem("yerd.tinker.acme-shop", JSON.stringify([
         "Order::query()\n    ->where('created_at', '>=', now()->subDay())\n    ->selectRaw('status, count(*) as total')\n    ->groupBy('status')\n    ->pluck('total', 'status')",

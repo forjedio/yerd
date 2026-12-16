@@ -251,6 +251,8 @@ Es gibt kein Kürzel zum Beenden: Das Schließen des Fensters (`⌘W` / `Ctrl+W`
 
 Auf macOS öffnet ein Linksklick auf das Menüleistensymbol ein Schnellpanel, in dem du deine Sites filtern und eine im Browser, in einem Editor oder in einem Terminal öffnen kannst; ein Rechtsklick öffnet das Tray-Menü. Unter Linux öffnet der Eintrag **Zu Site springen…** im Tray-Menü die App mit geöffneter Befehlspalette.
 
+<ThemedImage light="/images/tray-panel-light.webp" dark="/images/tray-panel-dark.webp" alt="Das Schnellpanel unter macOS: ein Filterfeld, darunter Favoriten, Zuletzt und Sites mit Aktionen für Öffnen, Editor, Terminal, Ordner und Stern, sowie eine Statuszeile mit Dashboard öffnen" width="360" />
+
 ## Siehe auch {#related}
 
 - [Erste Schritte](./getting-started) – Yerd installieren und das Onboarding beim ersten Start durchlaufen

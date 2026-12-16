@@ -251,6 +251,8 @@ Er is geen sneltoets om af te sluiten: het venster sluiten (`⌘W` / `Ctrl+W`) v
 
 Op macOS opent een linkerklik op het menubalkicoon een snel paneel waarin je je sites filtert en er een opent in de browser, een editor of een terminal; een rechterklik opent het traymenu. Op Linux opent het item **Naar site springen…** in het traymenu de app met het opdrachtpalet klaar.
 
+<ThemedImage light="/images/tray-panel-light.webp" dark="/images/tray-panel-dark.webp" alt="Het snelle paneel op macOS: een filterveld, dan Favorieten, Recent en Sites met acties voor openen, editor, terminal, map en ster, en een statusregel met Dashboard openen" width="360" />
+
 ## Gerelateerd {#related}
 
 - [Aan de slag](./getting-started) - Yerd installeren en de onboarding bij de eerste start doorlopen

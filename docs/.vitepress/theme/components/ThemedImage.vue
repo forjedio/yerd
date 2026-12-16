@@ -7,7 +7,9 @@ import { localizedImage, useThemeStrings } from '../i18n'
 // one via the `.dark` class VitePress sets on <html> before paint, so there's
 // no flash on load or on theme switch. Clicking opens it in the global lightbox.
 // Localised pages show the locale's variant when one exists (see i18n.ts).
-const props = defineProps<{ light: string; dark: string; alt?: string }>();
+// `width` caps the displayed width in CSS pixels, for narrow shots such as the
+// tray panel that would otherwise stretch to the full column.
+const props = defineProps<{ light: string; dark: string; alt?: string; width?: number | string }>();
 const { localeIndex } = useData()
 const s = useThemeStrings()
 
@@ -20,6 +22,7 @@ function open(): void {
   <button
     type="button"
     class="themed-img-button"
+    :style="width ? { maxWidth: `${width}px` } : undefined"
     :aria-label="alt ? s.enlarge(alt) : s.enlargeScreenshot"
     @click="open"
   >

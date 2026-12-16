@@ -706,6 +706,15 @@ export const shots: Shot[] = [
   },
 
   {
+    id: "tray-panel",
+    route: "/tray-panel",
+    mock: { gui: true, window: "tray-panel", trayRecent: ["acme-shop", "portal"] },
+    viewport: { width: 360, height: 480 },
+    dsf: 2,
+    steps: [{ wait: 800 }],
+  },
+
+  {
     id: "proxies",
     route: "/proxies",
     mock: { gui: true },
