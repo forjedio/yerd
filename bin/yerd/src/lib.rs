@@ -878,7 +878,7 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
         }
     }
 
-    let (current, latest_stable, available, target, ahead_of_stable) =
+    let (current, latest_stable, available, target, ahead_of_stable, source) =
         match transport::exchange(&Request::CheckUpdate {
             channel: channel_override,
         })
@@ -890,12 +890,27 @@ async fn run_self_update_apply(json: bool, edge: bool, stable: bool, force: bool
                 available,
                 target,
                 ahead_of_stable,
+                source,
                 ..
-            }) => (current, latest_stable, available, target, ahead_of_stable),
+            }) => (
+                current,
+                latest_stable,
+                available,
+                target,
+                ahead_of_stable,
+                source,
+            ),
             other => {
                 return reply_failure(other, &crate::t!("cli-lib-unexpected-checking-updates"))
             }
         };
+
+    // Staging re-verifies the same manifest, so neither "up to date" nor a
+    // download would be true here: report the failed check instead.
+    if source == yerd_ipc::UpdateSource::Unverified {
+        eprintln!("yerd: {}", crate::t!("cli-lib-update-unverified"));
+        return ExitCode::from(69);
+    }
 
     if !available {
         print_no_update(&current, latest_stable.as_deref(), ahead_of_stable, force);

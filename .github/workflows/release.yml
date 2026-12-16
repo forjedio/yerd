@@ -495,8 +495,10 @@ jobs:
       # 5b. A purge can miss an edge and leave an old manifest beside a new
       # signature, which fails every update check there. Re-fetch from the public
       # URL, purge again until it matches the upload, and fail the step if not.
+      # Runs after a failed purge too: that is when a re-purge helps most.
       - name: Verify manifests on CDN
         id: verify
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' }}
         run: |
           set -euo pipefail
           bash .github/scripts/cdn-verify-manifests.sh "https://${PULLZONE}" cdn \

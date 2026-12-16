@@ -73,6 +73,7 @@ cli-lib-update-stable-unknown = unbekannt
 cli-lib-update-prerelease-force = du nutzt die Vorabversion { $current } (neuer als die stabile { $stable }); ein automatisches Downgrade wird noch nicht unterstützt - installiere die stabile Version manuell neu
 cli-lib-update-prerelease = Vorabversion { $current }, neuer als die stabile { $stable } - keine Änderung (nutze --force, um ein Downgrade zu erzwingen, sobald das unterstützt wird)
 cli-lib-update-up-to-date = bereits aktuell ({ $current })
+cli-lib-update-unverified = Update-Informationen konnten nicht überprüft werden: Die Daten des Update-Servers passten nicht zu ihrer Signatur. Versuche es in ein paar Minuten erneut.
 cli-lib-update-the-update = das Update
 cli-lib-update-downloading = { $target } wird heruntergeladen und geprüft…
 cli-lib-update-applier-failed = Installationsaufgabe fehlgeschlagen: { $cause }

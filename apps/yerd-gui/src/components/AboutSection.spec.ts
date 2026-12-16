@@ -149,6 +149,19 @@ describe("AboutSection", () => {
     expect(appRouter.push).toHaveBeenCalledWith("/about");
   });
 
+  it.each([
+    ["unverified, even with a cached update", upd({ source: "unverified", available: true, target: "2.1.0" }), "Couldn't verify the update information"],
+    ["cached", upd({ source: "cached" }), "Couldn't reach the update server"],
+  ])("Check now toasts the %s source", async (_name, result, title) => {
+    mocks.checkUpdates.mockResolvedValue(result);
+    const w = await mountAbout("column");
+    await button(w, "Check now")?.trigger("click");
+    await flushPromises();
+
+    const toasts = useToast().toasts.value;
+    expect(toasts[toasts.length - 1]?.title).toBe(title);
+  });
+
   it("keeps Update disabled when it remounts mid-apply", async () => {
     let fail: (e: Error) => void = () => {};
     mocks.cachedUpdateStatus.mockResolvedValue(upd({ available: true, target: "2.1.0" }));

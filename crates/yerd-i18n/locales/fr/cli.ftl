@@ -73,6 +73,7 @@ cli-lib-update-stable-unknown = inconnue
 cli-lib-update-prerelease-force = vous utilisez la préversion { $current } (en avance sur la stable { $stable }) ; la rétrogradation automatique n'est pas encore prise en charge - réinstallez la version stable manuellement
 cli-lib-update-prerelease = préversion { $current }, en avance sur la stable { $stable } - aucun changement (utilisez --force pour forcer une rétrogradation dès que ce sera pris en charge)
 cli-lib-update-up-to-date = déjà à jour ({ $current })
+cli-lib-update-unverified = impossible de vérifier les informations de mise à jour : les données du serveur de mise à jour ne correspondaient pas à leur signature. Réessayez dans quelques minutes.
 cli-lib-update-the-update = la mise à jour
 cli-lib-update-downloading = téléchargement et vérification de { $target }…
 cli-lib-update-applier-failed = la tâche d'application a échoué : { $cause }

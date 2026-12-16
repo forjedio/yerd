@@ -195,6 +195,7 @@ jobs:
             "https://${PULLZONE}/releases.json" \
             "https://${PULLZONE}/releases.json.minisig" \
             "https://${PULLZONE}/latest.json" \
-            "https://${PULLZONE}/latest.json.minisig"
+            "https://${PULLZONE}/latest.json.minisig" \
+            || echo "::warning::manifest purge failed; the CDN check below re-purges and decides"
           bash .github/scripts/cdn-verify-manifests.sh "https://${PULLZONE}" cdn \
             releases.json latest.json

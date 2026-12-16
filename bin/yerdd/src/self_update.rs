@@ -27,7 +27,7 @@ use yerd_platform::PlatformDirs;
 use yerd_release_manifest::LatestManifest;
 use yerd_update::{
     select_asset, select_target, verify_minisign, verify_sha256, ArtifactKind, Asset, Channel,
-    PkgFormat, Platform, ReleaseMeta,
+    PkgFormat, Platform, ReleaseMeta, VerifyError,
 };
 
 use crate::ipc_server::internal;
@@ -82,7 +82,12 @@ async fn fetch_releases(
     let sig = String::from_utf8_lossy(&sig);
     if let Err(e) = verify_minisign(public_key, &sig, &body) {
         tracing::warn!(error = %e, "yerd self-update: manifest signature verification failed");
-        return Err(UpdateSource::Unverified);
+        // Only a real mismatch is the stale-edge case; a body that is not a
+        // signature at all (captive portal, proxy) is an unreachable server.
+        return Err(match e {
+            VerifyError::SignatureMismatch => UpdateSource::Unverified,
+            _ => UpdateSource::Cached,
+        });
     }
     let manifest: LatestManifest = match serde_json::from_slice(&body) {
         Ok(m) => m,

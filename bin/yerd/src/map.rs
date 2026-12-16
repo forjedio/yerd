@@ -5249,6 +5249,26 @@ mod tests {
     }
 
     #[test]
+    fn renders_update_status_unverified_source() {
+        let resp = Response::UpdateStatus {
+            current: "2.0.0".into(),
+            latest_stable: Some("2.0.5".into()),
+            latest_edge: None,
+            channel: Channel::Stable,
+            available: true,
+            target: Some("2.0.5".into()),
+            ahead_of_stable: false,
+            source: UpdateSource::Unverified,
+            checked_at_epoch: None,
+        };
+        let out = render(&resp, false).stdout;
+        assert!(
+            out.contains("Source:        cached (the update manifest failed its signature check"),
+            "{out}"
+        );
+    }
+
+    #[test]
     #[allow(clippy::too_many_lines)]
     fn renders_human_responses_and_exit_codes() {
         assert_eq!(render(&Response::Pong, false).stdout, "pong");

@@ -8833,6 +8833,24 @@ Subject: Captured\r\n\r\nhi\r\n";
     }
 
     #[tokio::test]
+    async fn check_update_treats_a_non_signature_body_as_unreachable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        // A captive portal answers the .minisig URL with HTML: that is not a
+        // signature mismatch, so it must not be reported as unverified.
+        let mut signed = crate::test_support::sign_manifest(LATEST_MANIFEST);
+        signed.minisig = "<html>Sign in to the network</html>".to_owned();
+        let dl = ManifestDl(signed);
+        let resp = crate::self_update::check_update(None, &state, &dl, dl.key()).await;
+        match resp {
+            Response::UpdateStatus { source, .. } => {
+                assert_eq!(source, yerd_ipc::UpdateSource::Cached);
+            }
+            other => panic!("expected UpdateStatus, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
     async fn check_update_falls_back_to_cache_when_offline() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());

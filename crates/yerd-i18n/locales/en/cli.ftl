@@ -73,6 +73,7 @@ cli-lib-update-stable-unknown = unknown
 cli-lib-update-prerelease-force = you're on pre-release { $current } (ahead of stable { $stable }); automated downgrade isn't supported yet - reinstall the stable build manually
 cli-lib-update-prerelease = on pre-release { $current }, ahead of stable { $stable } - staying put (use --force to force a downgrade once supported)
 cli-lib-update-up-to-date = already up to date ({ $current })
+cli-lib-update-unverified = couldn't verify the update information: the update server's data didn't match its signature. Try again in a few minutes.
 cli-lib-update-the-update = the update
 cli-lib-update-downloading = downloading and verifying { $target }…
 cli-lib-update-applier-failed = applier task failed: { $cause }

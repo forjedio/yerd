@@ -73,6 +73,7 @@ cli-lib-update-stable-unknown = desconocida
 cli-lib-update-prerelease-force = estás en la versión preliminar { $current } (por delante de la estable { $stable }); la vuelta automática a una versión anterior aún no es compatible - reinstala la versión estable manualmente
 cli-lib-update-prerelease = en la versión preliminar { $current }, por delante de la estable { $stable } - sin cambios (usa --force para forzar la vuelta a una versión anterior cuando sea compatible)
 cli-lib-update-up-to-date = ya está actualizado ({ $current })
+cli-lib-update-unverified = no se pudo verificar la información de actualización: los datos del servidor de actualizaciones no coincidían con su firma. Vuelve a intentarlo en unos minutos.
 cli-lib-update-the-update = la actualización
 cli-lib-update-downloading = descargando y verificando { $target }…
 cli-lib-update-applier-failed = falló la tarea de aplicación: { $cause }

@@ -73,6 +73,7 @@ cli-lib-update-stable-unknown = onbekend
 cli-lib-update-prerelease-force = je gebruikt pre-release { $current } (nieuwer dan stable { $stable }); automatisch downgraden wordt nog niet ondersteund - installeer de stable build handmatig opnieuw
 cli-lib-update-prerelease = op pre-release { $current }, nieuwer dan stable { $stable } - er verandert niets (gebruik --force om te downgraden zodra dat wordt ondersteund)
 cli-lib-update-up-to-date = al up-to-date ({ $current })
+cli-lib-update-unverified = kon de update-informatie niet controleren: de gegevens van de updateserver kwamen niet overeen met de handtekening. Probeer het over een paar minuten opnieuw.
 cli-lib-update-the-update = de update
 cli-lib-update-downloading = { $target } downloaden en verifiëren…
 cli-lib-update-applier-failed = taak voor het toepassen is mislukt: { $cause }

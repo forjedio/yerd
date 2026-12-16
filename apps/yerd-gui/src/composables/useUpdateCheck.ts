@@ -108,7 +108,10 @@ export function useUpdateCheck(): UpdateCheck {
    *  toast doesn't claim "latest version". An available update's toast links
    *  to Settings ▸ About. */
   function notifyResult(s: UpdateStatusResponse): void {
-    if (s.available && s.target) {
+    // Checked first: a cached "available" or prerelease result would hide it.
+    if (s.source === "unverified") {
+      toast.info(t("updates.toastUnverifiedTitle"), t("updates.toastUnverifiedDetail"));
+    } else if (s.available && s.target) {
       toast.success(
         t("updates.toastAvailable"),
         t("updates.toastAvailableDetail", { version: s.target }),
@@ -119,8 +122,6 @@ export function useUpdateCheck(): UpdateCheck {
       toast.info(t("updates.upToDate"), t("updates.toastPrerelease"));
     } else if (s.source === "cached") {
       toast.info(t("updates.toastOfflineTitle"), t("updates.toastOfflineDetail"));
-    } else if (s.source === "unverified") {
-      toast.info(t("updates.toastUnverifiedTitle"), t("updates.toastUnverifiedDetail"));
     } else {
       toast.success(t("updates.upToDate"), t("updates.toastLatest"));
     }

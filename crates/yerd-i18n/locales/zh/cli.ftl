@@ -72,6 +72,7 @@ cli-lib-update-stable-unknown = 未知
 cli-lib-update-prerelease-force = 当前使用的预发布版 { $current } 高于稳定版 { $stable }，暂不支持自动降级。请手动重新安装稳定版
 cli-lib-update-prerelease = 当前使用的预发布版 { $current } 高于稳定版 { $stable }，将保留当前版本（待支持降级后可使用 --force 强制降级）
 cli-lib-update-up-to-date = 已是最新版本（{ $current }）
+cli-lib-update-unverified = 无法验证更新信息：更新服务器的数据与其签名不匹配。请几分钟后重试。
 cli-lib-update-the-update = 更新包
 cli-lib-update-downloading = 正在下载并验证 { $target }…
 cli-lib-update-applier-failed = 应用更新的任务失败：{ $cause }
