@@ -9,9 +9,11 @@
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+use crate::PlatformError;
 
 /// How long a freshly spawned launcher is watched before it is treated as
 /// running in the background. Long enough to catch "exec succeeded but the
@@ -21,6 +23,49 @@ pub(crate) const DEFAULT_STARTUP_WINDOW: Duration = Duration::from_millis(500);
 
 /// Poll interval inside the startup window.
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+/// Resolve `host` through the system resolver (`getaddrinfo`). `None` when
+/// the lookup fails.
+pub(crate) fn lookup_host(host: &str) -> Option<Vec<std::net::IpAddr>> {
+    use std::net::ToSocketAddrs;
+    let addrs = (host, 0).to_socket_addrs().ok()?;
+    Some(addrs.map(|a| a.ip()).collect())
+}
+
+/// File names in `dir`; names that aren't UTF-8 are skipped. A missing
+/// directory is empty, but one that exists and can't be listed is an error, so
+/// a resolver scan never mistakes "unreadable" for "nothing installed".
+pub(crate) fn file_names_in(dir: &Path) -> Result<Vec<String>, PlatformError> {
+    let io_err = |source: std::io::Error| PlatformError::Io {
+        path: dir.to_path_buf(),
+        source,
+    };
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(io_err(e)),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        if let Ok(name) = entry.map_err(io_err)?.file_name().into_string() {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
+/// The text of `path`, or `None` when it doesn't exist. Any other read error
+/// is returned.
+pub(crate) fn read_optional(path: &Path) -> Result<Option<String>, PlatformError> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(PlatformError::Io {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
+}
 
 /// First executable file named `name` in `directories`, or `None`.
 pub(crate) fn executable_in_directories<I>(name: &str, directories: I) -> Option<PathBuf>
@@ -266,5 +311,35 @@ mod tests {
             executable_in_directories("phpstorm", vec![directory.path().to_path_buf()]),
             None
         );
+    }
+
+    #[test]
+    fn file_names_in_cases() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("yerd-test.conf"), "x").unwrap();
+        let mut names = file_names_in(dir.path()).unwrap();
+        names.sort();
+        assert_eq!(names, vec!["yerd-test.conf".to_owned()]);
+        assert_eq!(
+            file_names_in(&dir.path().join("missing")).unwrap(),
+            Vec::<String>::new()
+        );
+        assert!(matches!(
+            file_names_in(&dir.path().join("yerd-test.conf")),
+            Err(PlatformError::Io { .. })
+        ));
+    }
+
+    #[test]
+    fn read_optional_cases() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("yerd-test.conf");
+        fs::write(&file, "body").unwrap();
+        assert_eq!(read_optional(&file).unwrap().as_deref(), Some("body"));
+        assert_eq!(read_optional(&dir.path().join("missing")).unwrap(), None);
+        assert!(matches!(
+            read_optional(dir.path()),
+            Err(PlatformError::Io { .. })
+        ));
     }
 }

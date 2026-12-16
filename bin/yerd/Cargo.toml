@@ -38,8 +38,9 @@ qrcode         = { workspace = true }
 # `user` resolves the invoking user (home/shell) under sudo for the full
 # uninstall (the daemon is reaped via `pkill`, so no `signal` feature is needed
 # here — the workspace already enables it for other crates anyway). `term`
-# turns echo off while a token is read from a terminal.
-nix            = { workspace = true, features = ["user", "term"] }
+# turns echo off while a token is read from a terminal. `fs` (dup2) points
+# stdout/stderr at /dev/null when the terminal hangs up mid TLD change.
+nix            = { workspace = true, features = ["user", "term", "fs"] }
 
 [dev-dependencies]
 yerdd          = { path = "../yerdd" }

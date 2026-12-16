@@ -58,7 +58,7 @@ Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de 
 | [Idioma](./language) | `language` (muestra o cambia el idioma de la interfaz) |
 | [Túnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
 | [Diagnóstico](./diagnostics) | `ping`, `status`, `doctor`, `doctor fix` |
-| [Elevación](./elevation) | `elevate`, `unelevate` |
+| [Elevación](./elevation) | `elevate`, `unelevate`, `tld set`, `tld reset` |
 | [Control del demonio](./daemon) | `restart daemon`, `daemon install`, `daemon start`, `daemon stop` |
 | [Autoactualización](./update) | `update` (comprueba/aplica una autoactualización de Yerd) |
 | [Desinstalar](./uninstall) | `uninstall` (autodesinstalación completa), `uninstall php`, `uninstall tool` |
@@ -75,7 +75,7 @@ Las excepciones son los dos comandos de paso directo. Todo lo que va detrás de 
 | `69` | No se pudo contactar con el demonio (en comandos que no son `doctor`). |
 | `74` | Otro fallo de transporte o de E/S. |
 
-En la ruta de `elevate`/`unelevate` pueden aparecer códigos adicionales: `77` si no se ejecuta como root, `69` si no se pueden obtener los datos del demonio, `74` si no se encuentran los binarios hermanos del helper/demonio, y `1` si falló algún paso con privilegios.
+En la ruta de `elevate`/`unelevate` pueden aparecer códigos adicionales: `77` si no se ejecuta como root, `69` si no se pueden obtener los datos del demonio, `74` si no se encuentran los binarios hermanos del helper/demonio, y `1` si falló algún paso con privilegios. `yerd tld` usa los mismos códigos, además de `2` para un TLD no válido y `74` cuando hay que revisar el resultado del cambio; consulta [Cambiar el TLD](./elevation#changing-the-tld).
 
 ```sh
 # Use the exit code in a script

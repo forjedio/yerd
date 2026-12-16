@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button.vue";
 import QrCode from "@/components/ui/QrCode.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import { CARD } from "@/components/ui/styles";
+import { useTld } from "@/composables/useTld";
 import type { LanSite } from "@/ipc/types";
 import { lanSiteState, warningText } from "@/lib/lan";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 }>();
 
 const state = computed(() => lanSiteState(props.site));
+const tld = useTld();
 
 const TOOL = "h-8 gap-1.5 px-3 text-[13px] font-semibold";
 </script>
@@ -85,7 +87,7 @@ const TOOL = "h-8 gap-1.5 px-3 text-[13px] font-semibold";
           class="flex items-start gap-2 text-xs leading-relaxed text-warning"
         >
           <TriangleAlert class="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          <span>{{ warningText(w) }}</span>
+          <span>{{ warningText(w, tld) }}</span>
         </li>
       </ul>
     </div>

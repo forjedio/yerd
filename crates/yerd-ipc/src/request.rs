@@ -1479,6 +1479,35 @@ pub enum Request {
     /// List the sites opened on the LAN. Replies
     /// [`crate::Response::LanSites`].
     ListLanSites,
+    /// One stage of changing the TLD Yerd serves. The elevated `yerd tld set`
+    /// drives the stages around its resolver installs; the GUI sends only
+    /// [`TldChangeStage::Check`]. Replies [`crate::Response::Ok`], or an error
+    /// with [`crate::ErrorCode::InvalidSetting`],
+    /// [`crate::ErrorCode::TldElevationRequired`], or
+    /// [`crate::ErrorCode::Internal`] when `Commit` can't save the config or
+    /// the daemon's platform can't change the TLD.
+    SetTld {
+        /// The requested TLD, a single label such as `yerd`.
+        tld: String,
+        /// Which stage of the change this request runs.
+        stage: TldChangeStage,
+    },
+}
+
+/// The stages of a [`Request::SetTld`] change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum TldChangeStage {
+    /// Validate the change with no side effects.
+    Check,
+    /// Validate, then make the DNS responder also answer the new TLD.
+    Prepare,
+    /// Persist the new TLD and restart the daemon onto it. Refused unless the
+    /// new TLD's resolver is installed and the old one is gone.
+    Commit,
+    /// Stop answering the new TLD after a failed change.
+    Abort,
 }
 
 #[cfg(test)]
@@ -1695,6 +1724,7 @@ mod variant_name_pinning {
             Request::SetWebToolDomain { .. } => {}
             Request::SetSiteLan { .. } => {}
             Request::ListLanSites => {}
+            Request::SetTld { .. } => {}
         }
     }
 
@@ -2264,6 +2294,10 @@ mod variant_name_pinning {
             open: true,
         });
         pin(Request::ListLanSites);
+        pin(Request::SetTld {
+            tld: "yerd".into(),
+            stage: TldChangeStage::Check,
+        });
     }
 
     fn laravel_options_fixture() -> crate::LaravelOptions {

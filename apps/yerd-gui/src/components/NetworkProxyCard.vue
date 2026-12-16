@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Spinner from "@/components/ui/Spinner.vue";
+import { useTld } from "@/composables/useTld";
 import { getNetworkSettings, IpcError, setNetworkSettings, testNetwork } from "@/ipc/client";
 import type {
   NetworkSettings,
@@ -17,6 +18,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 const { t } = useI18n();
+const tld = useTld();
 
 const modeOptions = computed(
   () =>
@@ -205,7 +207,7 @@ onMounted(load);
           data-testid="network-bypass"
         />
         <span class="block text-[11.5px] text-faint">
-          {{ $t("networkProxy.bypassHint") }}
+          {{ $t("networkProxy.bypassHint", { tld }) }}
         </span>
       </label>
 

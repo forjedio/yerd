@@ -200,7 +200,7 @@ cli-map-remote-setup-how =
     How it works: it downloads Yerd's self-contained installer over HTTP, checks
     its SHA-256 matches the one ON THIS SCREEN (the trust anchor), then runs it -
     installing the embedded CA (system store plus Firefox/Chromium/Brave on Linux)
-    and pointing .test at this host. If the hash does not match, the '&&' chain
+    and pointing Yerd's site domains at this host. If the hash does not match, the '&&' chain
     stops before sudo runs. The code expires in { $minutes } minutes and is single-use.
     The hash is what makes this safe - do not skip it. To undo on the device
     later:  sudo bash yerd-setup.sh uninstall

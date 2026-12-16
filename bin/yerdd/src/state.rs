@@ -203,6 +203,16 @@ pub struct DaemonState {
     pub ffi_cache: Arc<FfiCache>,
     /// Host probe for libvips, reported next to the GUI's FFI toggle.
     pub libvips_probe: Arc<dyn yerd_platform::LibvipsProbe + Send + Sync>,
+    /// Read-only access to the OS resolver config: whether the TLD's resolver
+    /// is installed, where it points, and the system lookup the doctor probes.
+    pub resolver: Arc<dyn yerd_platform::ResolverInstaller + Send + Sync>,
+    /// A second TLD the DNS responder also answers while a TLD change is in
+    /// flight. Shared with the responder; armed and cleared by `SetTld`.
+    pub dns_pending_tld: yerd_dns::PendingTld,
+    /// Set while the doctor's probe-name lookup runs on the blocking pool. A
+    /// timed-out `getaddrinfo` keeps running, so this keeps repeated
+    /// diagnoses from stacking stuck lookups: at most one is in flight.
+    pub tld_lookup_in_flight: Arc<AtomicBool>,
     /// Outbound proxy state behind the client factory (`crate::network`).
     pub network: crate::network::NetworkRuntime,
     /// Pinged after a config mutation commits so the filesystem watcher

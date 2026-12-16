@@ -47,6 +47,13 @@ pub struct StatusReport {
     /// Whether the OS resolver routes `*.<tld>` to Yerd. `None` = the probe
     /// could not determine it (treat as "unknown", **not** as `false`).
     pub resolver_installed: Option<bool>,
+    /// The address the configured TLD's resolver file points at, set only when
+    /// that differs from [`Self::dns_addr`] (a stale or foreign resolver).
+    /// `None`/absent when the file points at Yerd, is missing, or is
+    /// unreadable. `#[serde(default, skip_serializing_if)]` keeps the wire
+    /// additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolver_points_to: Option<String>,
     /// Whether a privileged-port redirect is active so 80/443 reach the
     /// daemon's rootless ports (the macOS launchd port forwarder). `Some(true)` lets the doctor
     /// treat a port *fallback* as satisfied; `None` = not applicable (Linux,
@@ -813,6 +820,15 @@ pub enum DiagnosisCode {
     /// Yerd cannot evaluate PAC, so it connects directly. Remedy: set a manual
     /// proxy, or run a local PAC-aware proxy such as px.
     OutboundProxyPacUnsupported,
+    /// The configured TLD's resolver file sends queries somewhere other than
+    /// Yerd's DNS responder. See [`StatusReport::resolver_points_to`].
+    ResolverPointsElsewhere,
+    /// A Yerd resolver for a TLD other than the configured one is still
+    /// installed, left over from an earlier TLD.
+    StaleResolver,
+    /// The resolver is installed and points at Yerd, but a probe name under the
+    /// TLD does not resolve to Yerd.
+    TldNotResolving,
     /// Everything checks out.
     AllGood,
 }

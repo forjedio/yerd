@@ -19,6 +19,7 @@ import { useDaemon } from "@/composables/useDaemon";
 import { usePoll } from "@/composables/usePoll";
 import { useResource } from "@/composables/useResource";
 import { useS3Storage } from "@/composables/useS3Storage";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { useWideLayout } from "@/composables/useWideLayout";
 import {
@@ -71,7 +72,7 @@ const { data: sitesData } = useResource("sites", sitesAndParked);
 
 const services = computed<ServiceStatus[]>(() => data.value ?? []);
 const sites = computed<SiteEntry[]>(() => sitesData.value?.sites ?? []);
-const tld = computed(() => report.value?.tld ?? "test");
+const tld = useTld();
 const sections = computed(() => serviceSections(services.value));
 const items = computed(() => sections.value.flatMap((s) => s.items));
 

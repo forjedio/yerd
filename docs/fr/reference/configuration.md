@@ -81,6 +81,8 @@ La version du schéma. Cette clé est **obligatoire** : une `version` absente es
 
 Le domaine de premier niveau auquel répond le résolveur de Yerd, sans point initial. La valeur par défaut est `test`, ce qui donne `myapp.test`. La valeur est validée par `yerd-core` : les espaces sont rejetés, et un point final est retiré en silence (`"test."` devient `"test"`). Voir [DNS et domaines .test](../guide/dns).
 
+Pour le changer, utilisez `sudo yerd tld set <name>` (ou les Réglages de l'application de bureau) plutôt que de modifier le fichier : la commande bascule aussi le résolveur du système et réécrit les noms que Yerd enregistre. Un nouveau TLD doit être un seul label qui n'est ni un TLD public, ni `local`, ni `localhost`, ni `onion`, ni `invalid`, ni un nombre (`123`, `0x1f`), ni un label `xn--`. Voir [Changer de TLD](../guide/dns#changing-the-tld).
+
 ### `dns_port` {#dns-port}
 
 Le port UDP/TCP loopback sur lequel écoute le répondeur DNS `.test` intégré. La valeur par défaut est `1053`. Un port fixe (non éphémère) garde valide la configuration du résolveur installée par `yerd elevate resolver` d'un redémarrage du démon à l'autre. La valeur `0` signifie « éphémère » et n'est destinée qu'au développement et aux tests : elle ne survit pas aux redémarrages.

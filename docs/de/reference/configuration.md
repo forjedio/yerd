@@ -81,6 +81,8 @@ Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` i
 
 Die Top-Level-Domain, für die Yerds Resolver antwortet, ohne führenden Punkt. Standard ist `test`, damit bekommst du `myapp.test`. Der Wert wird von `yerd-core` geprüft: Leerzeichen werden abgelehnt, und ein abschließender Punkt wird stillschweigend entfernt (`"test."` wird zu `"test"`). Siehe [DNS und .test-Domains](../guide/dns).
 
+Um sie zu ändern, nutze `sudo yerd tld set <name>` (oder die Einstellungen der Desktop-App), statt die Datei zu bearbeiten: Der Befehl zieht auch den Resolver des Betriebssystems um und schreibt die von Yerd gespeicherten Namen neu. Eine neue TLD muss ein einzelnes Label sein und darf weder eine öffentliche TLD noch `local`, `localhost`, `onion`, `invalid`, eine Zahl (`123`, `0x1f`) oder ein `xn--`-Label sein. Siehe [Die TLD ändern](../guide/dns#changing-the-tld).
+
 ### `dns_port` {#dns-port}
 
 Der Loopback-UDP/TCP-Port, an den sich der eingebettete `.test`-DNS-Responder bindet. Standard ist `1053`. Ein fester (nicht ephemerer) Port hält die von `yerd elevate resolver` installierte Resolver-Konfiguration über Neustarts des Daemons hinweg gültig. Der Wert `0` bedeutet „ephemer“ und ist nur für Entwicklung und Tests gedacht; er bleibt über Neustarts nicht stabil.

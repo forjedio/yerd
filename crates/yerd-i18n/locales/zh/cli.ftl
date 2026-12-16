@@ -56,7 +56,7 @@ cli-lan-closed = 已停止在局域网中提供 { $site }。
 cli-lan-status-sites = {"  "}已开放站点：
 cli-lan-status-sites-none = {"  "}已开放站点：    无（可用 `yerd lan open <site>` 开放站点）
 cli-lan-status-site-idle = {"    "}{ $site }  端口 { $port }（当前未提供服务）
-cli-lan-warning-env-url = 警告：.env 中的 { $key } 指向 .test 主机，因此基于它生成的链接或资源无法在该设备上加载。
+cli-lan-warning-env-url = 警告：.env 中的 { $key } 指向 .{ $tld } 主机，因此基于它生成的链接或资源无法在该设备上加载。
 cli-lan-warning-vite = 提示：此站点使用 Vite，其开发服务器只在本机运行，因此实时重载无法到达该设备。请停止开发服务器（`npm run dev`），然后运行 `npm run build` 以提供构建后的资源。
 
 cli-lib-update-json-unsupported = 执行 `update --yes` 应用更新时不支持 --json。请在仅检查更新的 `yerd update` 命令中使用此选项

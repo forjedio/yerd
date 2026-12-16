@@ -58,7 +58,7 @@ De uitzonderingen zijn de twee doorgeefcommando's. Alles na [`coverage`](./cover
 | [Taal](./language) | `language` (de interfacetaal tonen of instellen) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
 | [Diagnose](./diagnostics) | `ping`, `status`, `doctor`, `doctor fix` |
-| [Verhoging](./elevation) | `elevate`, `unelevate` |
+| [Verhoging](./elevation) | `elevate`, `unelevate`, `tld set`, `tld reset` |
 | [Daemonbeheer](./daemon) | `restart daemon`, `daemon install`, `daemon start`, `daemon stop` |
 | [Automatisch bijwerken](./update) | `update` (een update van Yerd zelf controleren of toepassen) |
 | [Verwijderen](./uninstall) | `uninstall` (Yerd volledig verwijderen), `uninstall php`, `uninstall tool` |
@@ -75,7 +75,7 @@ De uitzonderingen zijn de twee doorgeefcommando's. Alles na [`coverage`](./cover
 | `69` | De daemon was onbereikbaar (bij andere commando's dan `doctor`). |
 | `74` | Een andere transport- of I/O-fout. |
 
-Voor `elevate`/`unelevate` kunnen er extra codes voorkomen: `77` als het niet als root draait, `69` als de gegevens van de daemon niet opgehaald kunnen worden, `74` als de helper- of daemonbinaries ernaast niet gevonden worden, en `1` als een stap met verhoogde rechten mislukt.
+Voor `elevate`/`unelevate` kunnen er extra codes voorkomen: `77` als het niet als root draait, `69` als de gegevens van de daemon niet opgehaald kunnen worden, `74` als de helper- of daemonbinaries ernaast niet gevonden worden, en `1` als een stap met verhoogde rechten mislukt. `yerd tld` gebruikt dezelfde codes, plus `2` voor een ongeldige TLD en `74` als de uitkomst van de wijziging moet worden gecontroleerd; zie [De TLD wijzigen](./elevation#changing-the-tld).
 
 ```sh
 # Use the exit code in a script

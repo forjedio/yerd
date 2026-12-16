@@ -403,14 +403,19 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         },
         Request::Diagnose => {
             let outbound = crate::network::doctor_probe(state).await;
-            Response::Diagnoses {
-                items: yerd_doctor::diagnose(
-                    &build_status_report(state).await,
-                    path_needs_setup(state).await,
-                    &crate::services::local_override_files(&state.dirs),
-                    Some(&outbound),
-                ),
-            }
+            let report = build_status_report(state).await;
+            let tld_probe = crate::tld_change::doctor_probe(state, &report).await;
+            let mut items = yerd_doctor::diagnose(
+                &report,
+                path_needs_setup(state).await,
+                &crate::services::local_override_files(&state.dirs),
+                Some(&outbound),
+            );
+            crate::tld_change::merge_doctor_findings(
+                &mut items,
+                yerd_doctor::tld_findings(&report, &tld_probe),
+            );
+            Response::Diagnoses { items }
         }
         Request::DoctorFix => run_doctor_fix(state).await,
         #[cfg(unix)]
@@ -651,6 +656,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::SetLanEnabled { enabled } => set_lan_enabled(enabled, state).await,
         Request::SetSiteLan { .. } => crate::lan_sites::set_site_lan(req, state).await,
         Request::ListLanSites => crate::lan_sites::list(state).await,
+        Request::SetTld { tld, stage } => crate::tld_change::set_tld(&tld, stage, state).await,
         Request::MintRemoteSetupCode => mint_remote_setup_code(state).await,
         Request::TrustBrowsers { uninstall } => trust_browsers(uninstall, state).await,
         Request::ListTools => Response::Tools {
@@ -1008,7 +1014,7 @@ fn domain_shadows(
 /// `domain_shadows` sees a consistent (config, router) pair rather than one from
 /// either side of a concurrent mutation.
 #[allow(clippy::too_many_lines)]
-async fn build_status_report(state: &DaemonState) -> yerd_ipc::StatusReport {
+pub(crate) async fn build_status_report(state: &DaemonState) -> yerd_ipc::StatusReport {
     use yerd_platform::SystemMetrics;
 
     let (
@@ -1136,15 +1142,19 @@ async fn build_status_report(state: &DaemonState) -> yerd_ipc::StatusReport {
 
     let tld_probe = tld.clone();
     let dns_addr = state.dns_addr;
-    let resolver_installed = tokio::task::spawn_blocking(move || {
-        use yerd_platform::ResolverInstaller;
-        yerd_platform::ActiveResolverInstaller::new()
-            .is_installed(&tld_probe, dns_addr)
+    let resolver = Arc::clone(&state.resolver);
+    let (resolver_installed, resolver_points_to) = tokio::task::spawn_blocking(move || {
+        let installed = resolver.is_installed(&tld_probe, dns_addr).ok();
+        let points_to = resolver
+            .resolver_target(&tld_probe)
             .ok()
+            .flatten()
+            .filter(|target| *target != dns_addr)
+            .map(|target| target.to_string());
+        (installed, points_to)
     })
     .await
-    .ok()
-    .flatten();
+    .unwrap_or((None, None));
 
     let (
         port_redirect,
@@ -1195,6 +1205,7 @@ async fn build_status_report(state: &DaemonState) -> yerd_ipc::StatusReport {
             browser_trust,
         },
         resolver_installed,
+        resolver_points_to,
         port_redirect,
         foreign_web_listener,
         port_redirect_targets,
@@ -1343,20 +1354,26 @@ async fn run_doctor_fix(state: &DaemonState) -> Response {
 
     let after = build_status_report(state).await;
     let outbound = crate::network::doctor_probe(state).await;
-    let manual = yerd_doctor::diagnose(
+    let tld_probe = crate::tld_change::doctor_probe(state, &after).await;
+    let mut manual = yerd_doctor::diagnose(
         &after,
         path_needs_setup(state).await,
         &crate::services::local_override_files(&state.dirs),
         Some(&outbound),
-    )
-    .into_iter()
-    .filter(|d| {
-        matches!(
-            d.severity,
-            yerd_ipc::Severity::Warn | yerd_ipc::Severity::Fail
-        )
-    })
-    .collect();
+    );
+    crate::tld_change::merge_doctor_findings(
+        &mut manual,
+        yerd_doctor::tld_findings(&after, &tld_probe),
+    );
+    let manual = manual
+        .into_iter()
+        .filter(|d| {
+            matches!(
+                d.severity,
+                yerd_ipc::Severity::Warn | yerd_ipc::Severity::Fail
+            )
+        })
+        .collect();
 
     Response::DoctorFix {
         report: yerd_ipc::FixReport { performed, manual },
@@ -6760,6 +6777,39 @@ Subject: Captured\r\n\r\nhi\r\n";
     }
 
     #[tokio::test]
+    async fn dispatch_status_reads_resolver_through_the_injected_probe() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = state_in(tmp.path());
+        let report = match dispatch(Request::Status, &state).await {
+            Response::Status { report } => report,
+            other => panic!("expected Status, got {other:?}"),
+        };
+        assert_eq!(report.resolver_installed, Some(true));
+        assert_eq!(report.resolver_points_to, None);
+
+        state.resolver = Arc::new(yerd_platform::FakeResolverInstaller {
+            target: Some("127.0.0.1:53".parse().unwrap()),
+            ..yerd_platform::FakeResolverInstaller::default()
+        });
+        let report = match dispatch(Request::Status, &state).await {
+            Response::Status { report } => report,
+            other => panic!("expected Status, got {other:?}"),
+        };
+        assert_eq!(report.resolver_installed, Some(false));
+        assert_eq!(report.resolver_points_to.as_deref(), Some("127.0.0.1:53"));
+
+        state.resolver = Arc::new(yerd_platform::FakeResolverInstaller {
+            target: Some(state.dns_addr),
+            ..yerd_platform::FakeResolverInstaller::default()
+        });
+        let report = match dispatch(Request::Status, &state).await {
+            Response::Status { report } => report,
+            other => panic!("expected Status, got {other:?}"),
+        };
+        assert_eq!(report.resolver_points_to, None);
+    }
+
+    #[tokio::test]
     async fn dispatch_diagnose_flags_missing_php() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
@@ -6791,6 +6841,73 @@ Subject: Captured\r\n\r\nhi\r\n";
                     .expect("override finding present");
                 assert!(finding.detail.contains("bind-address"), "{finding:?}");
                 assert!(finding.detail.contains("50-local.cnf"), "{finding:?}");
+            }
+            other => panic!("expected Diagnoses, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn diagnose_and_doctor_fix_report_a_stale_resolver() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = state_in(tmp.path());
+        state.resolver = Arc::new(yerd_platform::FakeResolverInstaller {
+            installed: std::collections::BTreeSet::from(["test".to_owned()]),
+            lookup: Some(vec![std::net::IpAddr::from([127, 0, 0, 1])]),
+            resolvers: vec![
+                yerd_platform::InstalledResolver {
+                    tld: "test".to_owned(),
+                    path: "/etc/resolver/test".into(),
+                },
+                yerd_platform::InstalledResolver {
+                    tld: "old".to_owned(),
+                    path: "/etc/resolver/old".into(),
+                },
+            ],
+            ..yerd_platform::FakeResolverInstaller::default()
+        });
+        let stale_remedies = |items: &[yerd_ipc::Diagnosis]| {
+            items
+                .iter()
+                .filter(|d| d.code == yerd_ipc::DiagnosisCode::StaleResolver)
+                .map(|d| d.remedy.clone().unwrap_or_default())
+                .collect::<Vec<_>>()
+        };
+        match dispatch(Request::Diagnose, &state).await {
+            Response::Diagnoses { items } => {
+                assert_eq!(stale_remedies(&items), vec!["sudo rm /etc/resolver/old"]);
+                assert!(!items
+                    .iter()
+                    .any(|d| d.code == yerd_ipc::DiagnosisCode::AllGood));
+                assert!(!items
+                    .iter()
+                    .any(|d| d.code == yerd_ipc::DiagnosisCode::TldNotResolving));
+            }
+            other => panic!("expected Diagnoses, got {other:?}"),
+        }
+        match dispatch(Request::DoctorFix, &state).await {
+            Response::DoctorFix { report } => {
+                assert_eq!(
+                    stale_remedies(&report.manual),
+                    vec!["sudo rm /etc/resolver/old"]
+                );
+            }
+            other => panic!("expected DoctorFix, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn diagnose_flags_a_probe_name_that_does_not_resolve() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = state_in(tmp.path());
+        state.resolver = Arc::new(yerd_platform::FakeResolverInstaller {
+            installed: std::collections::BTreeSet::from(["test".to_owned()]),
+            ..yerd_platform::FakeResolverInstaller::default()
+        });
+        match dispatch(Request::Diagnose, &state).await {
+            Response::Diagnoses { items } => {
+                assert!(items
+                    .iter()
+                    .any(|d| d.code == yerd_ipc::DiagnosisCode::TldNotResolving));
             }
             other => panic!("expected Diagnoses, got {other:?}"),
         }

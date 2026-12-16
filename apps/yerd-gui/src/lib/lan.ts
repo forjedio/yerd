@@ -17,8 +17,8 @@ export function lanSiteState(site: LanSite): LanSiteState {
 }
 
 /** The user-facing sentence for one warning. */
-export function warningText(w: LanWarning): string {
-  return w.kind === "local_env_url" ? t("lan.warnEnvUrl", { key: w.key }) : t("lan.warnVite");
+export function warningText(w: LanWarning, tld: string): string {
+  return w.kind === "local_env_url" ? t("lan.warnEnvUrl", { key: w.key, tld }) : t("lan.warnVite");
 }
 
 /** The command that provisions another computer from a remote-setup code. It

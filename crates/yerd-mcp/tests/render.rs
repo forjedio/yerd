@@ -83,6 +83,7 @@ fn sample_report() -> yerd_ipc::StatusReport {
             browser_trust: None,
         },
         resolver_installed: Some(true),
+        resolver_points_to: None,
         port_redirect: None,
         foreign_web_listener: None,
         resolver_backup: None,

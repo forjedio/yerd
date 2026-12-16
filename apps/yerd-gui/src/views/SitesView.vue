@@ -43,6 +43,7 @@ import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { usePoll } from "@/composables/usePoll";
 import { useResource } from "@/composables/useResource";
 import { openSiteInEditor } from "@/composables/useSiteEditor";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { useWideLayout } from "@/composables/useWideLayout";
 import {
@@ -100,7 +101,7 @@ const parked = computed(() => data.value?.parked ?? []);
 const error = computed(() => (data.value ? null : (resourceError.value?.message ?? null)));
 const rowBusy = ref<string | null>(null);
 
-const tld = computed(() => report.value?.tld ?? "test");
+const tld = useTld();
 const phpVersionList = computed(() => (report.value?.php ?? []).map((p) => p.version));
 const defaultPhp = computed(() => report.value?.default_php ?? "");
 const warnings = computed(() => siteWarnings(report.value));

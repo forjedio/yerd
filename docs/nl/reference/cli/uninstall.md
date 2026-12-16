@@ -23,7 +23,7 @@ yerd uninstall --yes         # skip the prompt (non-interactive)
 
 Het verwijdert, in deze volgorde:
 
-1. **Systeemwijzigingen van [`elevate`](./elevation)**: de CA in de systeemtrust store, de vermelding van de DNS-resolver en (macOS) de launchd-poortforwarders, plus een eventuele oude `pf`-omleiding van een oudere Yerd. **Alleen als root**; zie [Voer het uit met `sudo`](#run-it-with-sudo).
+1. **Systeemwijzigingen van [`elevate`](./elevation)**: de CA in de systeemtrust store, elke DNS-resolververmelding van Yerd (die van de ingestelde TLD, plus eventuele achtergebleven vermeldingen voor een eerdere TLD) en (macOS) de launchd-poortforwarders, plus een eventuele oude `pf`-omleiding van een oudere Yerd. **Alleen als root**; zie [Voer het uit met `sudo`](#run-it-with-sudo).
 2. **De daemon**: stopt en deactiveert de service per gebruiker (systemd `--user` / launchd) en ruimt de draaiende `yerdd` op (die op zijn beurt de PHP-FPM-pools en alle beheerde services stopt).
 3. **De PATH-vermelding**: haalt het yerd-blok uit de opstartbestanden van je shell (hetzelfde blok dat [`yerd path`](./tooling) beheert).
 4. **Config, data en cache**: de config `yerd.toml`, geïnstalleerde PHP-versies, dev-tools, downloads, de lokale CA en de map met de runtime-socket.

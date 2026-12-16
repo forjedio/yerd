@@ -29,8 +29,11 @@ fn networkmanager_path() -> PathBuf {
 }
 
 #[cfg(target_os = "linux")]
+const DNSMASQ_DIR: &str = "/etc/NetworkManager/dnsmasq.d";
+
+#[cfg(target_os = "linux")]
 fn dnsmasq_path(tld: &str) -> PathBuf {
-    PathBuf::from(format!("/etc/NetworkManager/dnsmasq.d/yerd-{tld}.conf"))
+    PathBuf::from(format!("{DNSMASQ_DIR}/yerd-{tld}.conf"))
 }
 
 #[cfg(target_os = "macos")]
@@ -184,13 +187,16 @@ fn restore_file(path: &std::path::Path, previous: Option<&[u8]>) {
     }
 }
 
+/// Write Yerd's `/etc/resolver/<tld>`. A foreign file it replaces is backed
+/// up first; an older Yerd file (one with the marker) is just overwritten, so
+/// uninstalling never restores a stale Yerd route.
 #[cfg(target_os = "macos")]
 pub fn install_resolver(tld: &str, addr: SocketAddr) -> Result<(), HelperError> {
     let tld_obj = validate::require_valid_tld(tld)?;
     let dest = resolver_file_path(tld_obj.as_str());
     let body = resolver_file::compose(addr);
     if let Ok(existing) = std::fs::read_to_string(&dest) {
-        if !resolver_file::matches(&existing, addr) {
+        if !resolver_file::matches(&existing, addr) && !resolver_file::has_marker(&existing) {
             macos_back_up_existing(tld_obj.as_str(), &dest, existing.as_bytes());
         }
     }
@@ -243,9 +249,13 @@ fn macos_back_up_existing(tld: &str, dest: &std::path::Path, content: &[u8]) {
 #[cfg(target_os = "linux")]
 pub fn uninstall_resolver(tld: &str) -> Result<(), HelperError> {
     let tld_obj = validate::require_valid_tld(tld)?;
+    let names = dnsmasq_file_names()?;
     let resolved_removed = remove_if_present(&drop_in_path(tld_obj.as_str()))?;
-    let nm_removed = remove_if_present(&networkmanager_path())?
-        | remove_if_present(&dnsmasq_path(tld_obj.as_str()))?;
+    let dnsmasq_removed = remove_if_present(&dnsmasq_path(tld_obj.as_str()))?;
+    let shared_needed =
+        networkmanager_dnsmasq::shared_config_needed(names.as_slice(), tld_obj.as_str());
+    let shared_removed = !shared_needed && remove_if_present(&networkmanager_path())?;
+    let nm_removed = dnsmasq_removed | shared_removed;
     if resolved_removed {
         let _ = run_command(
             "systemctl",
@@ -257,6 +267,31 @@ pub fn uninstall_resolver(tld: &str) -> Result<(), HelperError> {
         let _ = reload_networkmanager();
     }
     Ok(())
+}
+
+/// File names in `dnsmasq.d`, so uninstall keeps the shared dnsmasq switch
+/// while another Yerd TLD still routes through it. Read before anything is
+/// removed: a missing directory is empty, but any other read error fails the
+/// uninstall with the config left as it was, rather than guessing "no other
+/// TLD" and deleting the shared switch.
+#[cfg(target_os = "linux")]
+fn dnsmasq_file_names() -> Result<Vec<String>, HelperError> {
+    let io_err = |source: std::io::Error| HelperError::Io {
+        path: PathBuf::from(DNSMASQ_DIR),
+        source,
+    };
+    let entries = match std::fs::read_dir(DNSMASQ_DIR) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(io_err(source)),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        if let Ok(name) = entry.map_err(io_err)?.file_name().into_string() {
+            names.push(name);
+        }
+    }
+    Ok(names)
 }
 
 #[cfg(target_os = "linux")]

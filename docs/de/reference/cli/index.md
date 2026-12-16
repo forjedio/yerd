@@ -58,7 +58,7 @@ Die Ausnahmen sind die beiden Durchreich-Befehle. Alles nach [`coverage`](./cove
 | [Sprache](./language) | `language` (die Oberflächensprache anzeigen oder festlegen) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
 | [Diagnose](./diagnostics) | `ping`, `status`, `doctor`, `doctor fix` |
-| [Rechteerhöhung](./elevation) | `elevate`, `unelevate` |
+| [Rechteerhöhung](./elevation) | `elevate`, `unelevate`, `tld set`, `tld reset` |
 | [Daemon-Steuerung](./daemon) | `restart daemon`, `daemon install`, `daemon start`, `daemon stop` |
 | [Selbstaktualisierung](./update) | `update` (eine Selbstaktualisierung von Yerd prüfen/anwenden) |
 | [Deinstallation](./uninstall) | `uninstall` (vollständige Selbstdeinstallation), `uninstall php`, `uninstall tool` |
@@ -75,7 +75,7 @@ Die Ausnahmen sind die beiden Durchreich-Befehle. Alles nach [`coverage`](./cove
 | `69` | Der Daemon war nicht erreichbar (bei Befehlen außer `doctor`). |
 | `74` | Anderer Transport- oder I/O-Fehler. |
 
-Bei `elevate`/`unelevate` können weitere Codes auftreten: `77`, wenn nicht als root ausgeführt, `69`, wenn die Daten des Daemons nicht abgerufen werden können, `74`, wenn die benachbarten Binärdateien von Helper/Daemon nicht gefunden werden, und `1`, wenn ein privilegierter Schritt fehlgeschlagen ist.
+Bei `elevate`/`unelevate` können weitere Codes auftreten: `77`, wenn nicht als root ausgeführt, `69`, wenn die Daten des Daemons nicht abgerufen werden können, `74`, wenn die benachbarten Binärdateien von Helper/Daemon nicht gefunden werden, und `1`, wenn ein privilegierter Schritt fehlgeschlagen ist. `yerd tld` verwendet dieselben Codes, dazu `2` für eine ungültige TLD und `74`, wenn das Ergebnis der Änderung geprüft werden muss; siehe [Die TLD ändern](./elevation#changing-the-tld).
 
 ```sh
 # Use the exit code in a script

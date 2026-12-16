@@ -76,3 +76,18 @@ daemon-network-config-invalid = outbound proxy configuration is invalid: { $erro
 
 daemon-about-release-notes-failed = couldn't load release notes: { $error }
 daemon-about-contributors-failed = couldn't load contributors: { $error }
+
+daemon-tld-invalid = “{ $tld }” isn't a valid TLD: use a single label of letters, digits and hyphens
+daemon-tld-public = .{ $tld } is a public top-level domain; pick a private name such as yerd
+daemon-tld-reserved = .{ $tld } is a special-use name that browsers and resolvers don't treat as a normal TLD; pick another name
+daemon-tld-numeric = .{ $tld } looks like a number, so browsers would read site names under it as IP addresses; pick a name with letters
+daemon-tld-punycode = .{ $tld } is an IDNA (xn--) name, which Yerd doesn't support; pick a plain name such as yerd
+daemon-tld-unchanged = Yerd already serves .{ $tld }
+daemon-tld-config-conflict = the config can't move to the new TLD: { $error }
+daemon-tld-not-elevated = the .{ $tld } resolver isn't installed yet; run `sudo yerd elevate resolver` first
+daemon-tld-resolver-missing = the .{ $tld } resolver isn't installed; change the TLD with `sudo yerd tld set <name>`
+daemon-tld-old-resolver-present = the old .{ $tld } resolver is still installed; change the TLD with `sudo yerd tld set <name>`
+daemon-tld-dns-port-pending = Yerd's DNS port is set to { $saved } but the responder still listens on { $running }; restart Yerd first, then change the TLD
+daemon-tld-dns-unbound = Yerd isn't serving DNS because it couldn't bind port { $port }; free that port or change dns_port, then restart Yerd before changing the TLD
+daemon-tld-not-prepared = no change to .{ $tld } is in progress; change the TLD with `sudo yerd tld set <name>`
+daemon-tld-unsupported = changing the TLD is not supported on this platform

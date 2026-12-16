@@ -15,9 +15,14 @@ use yerd_ipc::{Request, Response};
 /// client (tracked as a Phase-2 follow-up).
 #[cfg(unix)]
 pub async fn exchange(req: &Request) -> Result<Response, ClientError> {
+    exchange_at(&socket_path()?, req).await
+}
+
+/// The current user's daemon socket, `<runtime>/yerd.sock`. Unix only.
+#[cfg(unix)]
+pub fn socket_path() -> Result<std::path::PathBuf, ClientError> {
     use yerd_platform::{ActivePaths, Paths};
-    let dirs = ActivePaths::new().resolve()?;
-    exchange_at(&dirs.runtime.join("yerd.sock"), req).await
+    Ok(ActivePaths::new().resolve()?.runtime.join("yerd.sock"))
 }
 
 /// Connect to the daemon at an explicit socket path and exchange one

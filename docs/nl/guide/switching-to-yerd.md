@@ -142,7 +142,7 @@ Terugschakelen is het omgekeerde: geef de drie hooks terug aan de andere tool.
    sudo yerd unelevate        # revert all three
    ```
    - Op **macOS** **zet** `unelevate resolver` **de back-up van de resolver terug** die in Stap 3 is gemaakt (zodat DNS terug is in de staat van vóór Yerd), en verwijdert `unelevate ports` de poortforwarder. Heb je [LAN-toegang](../reference/cli/lan) gebruikt, draai dan ook `sudo yerd unelevate lan`, anders houdt de LAN-forwarder 80/443 vast en kan de andere tool ze niet binden.
-   - Op **Linux** verwijdert hij alle resolversnippets van Yerd voor systemd-resolved en NetworkManager. `setcap` heeft geen nette omkering, dus `unelevate ports` toont alleen de handmatige opdracht (`sudo setcap -r <path-to-yerdd>`) - laten staan kan geen kwaad, maar draai hem als je het weg wilt hebben.
+   - Op **Linux** verwijdert hij de resolversnippets van de TLD voor systemd-resolved en NetworkManager, en houdt hij de gedeelde NetworkManager-schakelaar zolang een andere Yerd-TLD die nog gebruikt. `setcap` heeft geen nette omkering, dus `unelevate ports` toont alleen de handmatige opdracht (`sudo setcap -r <path-to-yerdd>`) - laten staan kan geen kwaad, maar draai hem als je het weg wilt hebben.
 
 2. **Stop de daemon van Yerd**, zodat hij geen poorten vasthoudt als de andere tool start:
    ```sh

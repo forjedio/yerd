@@ -209,7 +209,7 @@ cli-map-remote-setup-how =
     Zo werkt het: het downloadt het zelfstandige installatieprogramma van Yerd via HTTP,
     controleert of de SHA-256 overeenkomt met die OP DIT SCHERM (het vertrouwensanker),
     en voert het dan uit - dat installeert de ingebouwde CA (systeemstore plus
-    Firefox/Chromium/Brave op Linux) en laat .test naar deze host wijzen. Als de hash
+    Firefox/Chromium/Brave op Linux) en laat de domeinen van Yerd-sites naar deze host wijzen. Als de hash
     niet overeenkomt, stopt de '&&'-keten voordat sudo draait. De code verloopt over { $minutes } { $minutes ->
         [one] minuut
        *[other] minuten

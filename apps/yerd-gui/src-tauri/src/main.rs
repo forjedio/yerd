@@ -217,6 +217,8 @@ fn main() {
             commands::elevate_all,
             commands::elevate_resolver_ports,
             commands::unelevate,
+            commands::check_tld,
+            commands::change_tld,
             commands::trust_ca,
             commands::untrust_ca,
             commands::list_dumps,

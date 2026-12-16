@@ -767,6 +767,73 @@ impl Config {
     pub fn save(&self, path: &std::path::Path) -> Result<(), crate::ConfigError> {
         crate::io::save(self, path)
     }
+
+    /// A copy of this config retargeted to the TLD `new`.
+    ///
+    /// Legacy `<host>.<old>` keys in `[tunnel.sites]` and `[tunnel.passwords]`
+    /// are rewritten to `<host>.<new>`. Keys are matched after the router's host
+    /// normalisation (case, trailing dot, port), since older builds stored them
+    /// as typed. A rewritten key replaces a stale `<host>.<new>` entry, which
+    /// never resolved under `old`; among legacy spellings of one host, the
+    /// already-normal key wins. The result is validated, so a
+    /// proxy target that would loop under `new` is refused, and every stored
+    /// domain delta and the Adminer domain must still form a valid FQDN.
+    pub fn with_tld(&self, new: &Tld) -> Result<Self, crate::ConfigError> {
+        let mut next = self.clone();
+        next.tld = new.clone();
+        let old_suffix = format!(".{}", self.tld.as_str());
+        next.tunnel.sites = retarget_keys(&self.tunnel.sites, &old_suffix, new);
+        next.tunnel.passwords = retarget_keys(&self.tunnel.passwords, &old_suffix, new);
+        next.validate()?;
+        let deltas = next
+            .domains
+            .linked
+            .values()
+            .chain(next.domains.parked.values())
+            .chain(next.domains.proxy.values());
+        let domains = deltas
+            .flat_map(|d| d.added.iter().chain(&d.suppressed).chain(&d.primary))
+            .chain(&next.web_tools.adminer.domain);
+        for domain in domains {
+            Domain::parse(&domain.to_fqdn(new.as_str()), new.as_str())?;
+        }
+        Ok(next)
+    }
+}
+
+fn retarget_keys(
+    map: &BTreeMap<String, String>,
+    old_suffix: &str,
+    new: &Tld,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut moved: BTreeMap<String, (bool, &String)> = BTreeMap::new();
+    for (key, value) in map {
+        let normal = yerd_core::normalise_host(key);
+        let host = normal
+            .as_deref()
+            .and_then(|n| n.strip_suffix(old_suffix))
+            .filter(|h| !h.is_empty());
+        let Some(host) = host else {
+            out.insert(key.clone(), value.clone());
+            continue;
+        };
+        let exact = normal.as_deref() == Some(key.as_str());
+        let slot = moved.entry(format!("{host}.{}", new.as_str()));
+        match slot {
+            std::collections::btree_map::Entry::Vacant(v) => {
+                v.insert((exact, value));
+            }
+            std::collections::btree_map::Entry::Occupied(mut o) if exact && !o.get().0 => {
+                o.insert((exact, value));
+            }
+            std::collections::btree_map::Entry::Occupied(_) => {}
+        }
+    }
+    for (key, (_, value)) in moved {
+        out.insert(key, value.clone());
+    }
+    out
 }
 
 /// Default loopback port for the embedded DNS responder (see [`Config::dns_port`]).
@@ -1202,6 +1269,145 @@ mod tests {
                 front_controller: None,
             }
         );
+    }
+
+    fn tld(s: &str) -> Tld {
+        Tld::new(s).unwrap()
+    }
+
+    #[test]
+    fn with_tld_rewrites_legacy_tunnel_keys() {
+        let mut c = Config::default();
+        c.tunnel.sites = BTreeMap::from([
+            ("blog.test".to_owned(), "blog.example.com".to_owned()),
+            ("shop".to_owned(), "shop.example.com".to_owned()),
+        ]);
+        c.tunnel.passwords = BTreeMap::from([
+            ("blog.test".to_owned(), "secret-one".to_owned()),
+            ("blog".to_owned(), "secret-two".to_owned()),
+        ]);
+        let next = c.with_tld(&tld("yerd")).unwrap();
+        assert_eq!(next.tld.as_str(), "yerd");
+        assert_eq!(
+            next.tunnel.sites,
+            BTreeMap::from([
+                ("blog.yerd".to_owned(), "blog.example.com".to_owned()),
+                ("shop".to_owned(), "shop.example.com".to_owned()),
+            ])
+        );
+        assert_eq!(
+            next.tunnel.passwords,
+            BTreeMap::from([
+                ("blog".to_owned(), "secret-two".to_owned()),
+                ("blog.yerd".to_owned(), "secret-one".to_owned()),
+            ])
+        );
+        assert_eq!(c.tld.as_str(), "test");
+    }
+
+    #[test]
+    fn with_tld_retargets_keys_by_normalised_host() {
+        type Pairs = &'static [(&'static str, &'static str)];
+        let cases: &[(Pairs, Pairs)] = &[
+            (
+                &[("blog.test", "legacy-pass"), ("blog.yerd", "stale-pass")],
+                &[("blog.yerd", "legacy-pass")],
+            ),
+            (&[("Blog.test", "upper")], &[("blog.yerd", "upper")]),
+            (&[("blog.test.", "dotted")], &[("blog.yerd", "dotted")]),
+            (&[("blog.TEST:8443", "ported")], &[("blog.yerd", "ported")]),
+            (
+                &[("Blog.test", "upper"), ("blog.test", "normal")],
+                &[("blog.yerd", "normal")],
+            ),
+            (
+                &[("blog", "bare"), ("api.lan", "other")],
+                &[("api.lan", "other"), ("blog", "bare")],
+            ),
+            (&[(".test", "empty-host")], &[(".test", "empty-host")]),
+        ];
+        for (input, want) in cases {
+            let mut c = Config::default();
+            c.tunnel.passwords = input
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            let next = c.with_tld(&tld("yerd")).unwrap();
+            let want: BTreeMap<String, String> = want
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            assert_eq!(next.tunnel.passwords, want, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn with_tld_refuses_proxy_target_that_would_loop() {
+        let mut c = Config::default();
+        c.proxies.push(
+            ProxySite::new(
+                "api",
+                yerd_core::UpstreamTarget::from_url_str("http://api.yerd:8080").unwrap(),
+            )
+            .unwrap(),
+        );
+        assert!(c.with_tld(&tld("lan")).is_ok());
+        match c.with_tld(&tld("yerd")) {
+            Err(crate::ConfigError::Validate {
+                reason: crate::ValidateErrorReason::ProxyTargetLoop,
+            }) => {}
+            other => panic!("expected ProxyTargetLoop, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn with_tld_refuses_over_long_fqdn_in_every_delta_slot() {
+        let sub = format!(
+            "{}.{}.{}.{}",
+            "a".repeat(63),
+            "b".repeat(63),
+            "c".repeat(63),
+            "d".repeat(55)
+        );
+        let long = Domain::parse_subpart(&sub).unwrap();
+        assert!(Domain::parse(&long.to_fqdn("test"), "test").is_ok());
+        let longer_tld = tld("internal");
+        let slots: [fn(&mut DomainDelta, Domain); 3] = [
+            |d, x| d.added.push(x),
+            |d, x| d.suppressed.push(x),
+            |d, x| d.primary = Some(x),
+        ];
+        for (i, put) in slots.iter().enumerate() {
+            let mut c = Config::default();
+            let mut delta = DomainDelta::default();
+            put(&mut delta, long.clone());
+            c.domains.linked.insert("blog".to_owned(), delta);
+            assert!(c.with_tld(&tld("lan")).is_ok(), "slot {i}");
+            assert!(
+                matches!(
+                    c.with_tld(&longer_tld),
+                    Err(crate::ConfigError::Core(
+                        yerd_core::CoreError::InvalidDomain { .. }
+                    ))
+                ),
+                "slot {i}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_tld_refuses_over_long_adminer_domain() {
+        let sub = format!(
+            "{}.{}.{}.{}",
+            "a".repeat(63),
+            "b".repeat(63),
+            "c".repeat(63),
+            "d".repeat(55)
+        );
+        let mut c = Config::default();
+        c.web_tools.adminer.domain = Some(Domain::parse_subpart(&sub).unwrap());
+        assert!(c.with_tld(&tld("test")).is_ok());
+        assert!(c.with_tld(&tld("internal")).is_err());
     }
 
     #[test]

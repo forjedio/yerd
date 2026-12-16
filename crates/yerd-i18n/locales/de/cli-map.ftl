@@ -200,7 +200,7 @@ cli-map-remote-setup-how =
     So funktioniert es: Yerds eigenständiger Installer wird über HTTP heruntergeladen,
     dann wird geprüft, ob sein SHA-256 mit dem AUF DIESEM BILDSCHIRM übereinstimmt (der
     Vertrauensanker), und erst dann wird er ausgeführt - er installiert die eingebettete CA
-    (Systemspeicher plus Firefox/Chromium/Brave unter Linux) und leitet .test auf diesen
+    (Systemspeicher plus Firefox/Chromium/Brave unter Linux) und leitet die Domains der Yerd-Sites auf diesen
     Host. Stimmt der Hash nicht, bricht die '&&'-Kette ab, bevor sudo läuft. Der Code läuft
     in { $minutes } Minuten ab und ist nur einmal gültig. Der Hash macht das Ganze sicher -
     überspringe ihn nicht. Zum späteren Rückgängigmachen auf dem Gerät:

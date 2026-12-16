@@ -12,8 +12,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::Manager;
-use yerd_core::{PhpVersion, XdebugMode, XdebugStart};
-use yerd_ipc::{ErrorCode, Request, Response, SiteEntry};
+use yerd_core::{PhpVersion, Tld, XdebugMode, XdebugStart};
+use yerd_ipc::{ErrorCode, Request, Response, SiteEntry, TldChangeStage};
 use yerd_platform::{
     DetectedIde, IdeErrorReason, IdeLauncher, PlatformError, SystemOpener, TerminalLauncher,
 };
@@ -1349,6 +1349,32 @@ pub async fn unelevate(target: String) -> Result<(), GuiError> {
     crate::elevate::run("unelevate", &target).await
 }
 
+/// Check a TLD change with the daemon. Side-effect free; the reply is `Ok` or
+/// the daemon's typed reason the change would be refused.
+#[tauri::command]
+pub async fn check_tld(tld: String) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::SetTld {
+            tld,
+            stage: TldChangeStage::Check,
+        })
+        .await?,
+    )
+}
+
+/// Change the TLD by running `yerd tld set <tld>` under OS elevation. The
+/// elevated CLI drives the change and waits for the daemon to restart onto it.
+#[tauri::command]
+pub async fn change_tld(tld: String) -> Result<(), GuiError> {
+    let tld = selectable_tld(&tld)?;
+    crate::elevate::run_tld(&tld).await
+}
+
+/// Validate a user-chosen TLD before it reaches the elevation argv.
+fn selectable_tld(raw: &str) -> Result<Tld, GuiError> {
+    Tld::new_selectable(raw).map_err(|e| GuiError::daemon("invalid_setting", e.to_string()))
+}
+
 /// Trust the local CA for the current user, in-process (macOS only). Unlike
 /// `elevate("trust")` this needs no root and prompts as "Yerd"; see `mac_trust`.
 ///
@@ -2281,6 +2307,29 @@ mod tests {
         assert_eq!(
             err.message,
             "project path is not a directory: /path/that/does/not/exist"
+        );
+    }
+
+    #[test]
+    fn selectable_tld_rejects_unsafe_and_public_labels() {
+        for raw in [
+            "com", "a;b", "a\"b", "a b", "local", "dev.test", "", "123", "0x1f",
+        ] {
+            let err = selectable_tld(raw).expect_err(raw);
+            assert_eq!(err.code, "invalid_setting", "{raw}");
+        }
+    }
+
+    #[test]
+    fn selectable_tld_lowercases_a_private_label() {
+        assert_eq!(selectable_tld("Yerd").unwrap().as_str(), "yerd");
+    }
+
+    #[test]
+    fn code_str_renders_tld_elevation_required() {
+        assert_eq!(
+            code_str(&ErrorCode::TldElevationRequired),
+            "tld_elevation_required"
         );
     }
 

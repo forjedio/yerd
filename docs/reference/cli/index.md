@@ -58,7 +58,7 @@ The exceptions are the two passthrough commands. Anything after [`coverage`](./c
 | [Language](./language) | `language` (show or set the interface language) |
 | [Tunnel](./tunnel) | `tunnel share`, `tunnel stop`, `tunnel status`, `tunnel login`, `tunnel create`, `tunnel delete`, `tunnel list`, `tunnel route`, `tunnel set-host`, `tunnel password`, `tunnel publish`, `tunnel unpublish` |
 | [Diagnostics](./diagnostics) | `ping`, `status`, `doctor`, `doctor fix` |
-| [Elevation](./elevation) | `elevate`, `unelevate` |
+| [Elevation](./elevation) | `elevate`, `unelevate`, `tld set`, `tld reset` |
 | [Daemon control](./daemon) | `restart daemon`, `daemon install`, `daemon start`, `daemon stop` |
 | [Self-Update](./update) | `update` (check/apply a Yerd self-update) |
 | [Uninstall](./uninstall) | `uninstall` (full self-uninstall), `uninstall php`, `uninstall tool` |
@@ -75,7 +75,7 @@ The exceptions are the two passthrough commands. Anything after [`coverage`](./c
 | `69` | The daemon was unreachable (for non-`doctor` commands). |
 | `74` | Other transport / I/O failure. |
 
-For the `elevate`/`unelevate` path, additional codes can surface: `77` if not run as root, `69` if the daemon's facts can't be fetched, `74` if the helper/daemon sibling binaries can't be located, and `1` if any privileged step failed.
+For the `elevate`/`unelevate` path, additional codes can surface: `77` if not run as root, `69` if the daemon's facts can't be fetched, `74` if the helper/daemon sibling binaries can't be located, and `1` if any privileged step failed. `yerd tld` uses the same codes, plus `2` for an invalid TLD and `74` when the change's result needs checking; see [Changing the TLD](./elevation#changing-the-tld).
 
 ```sh
 # Use the exit code in a script

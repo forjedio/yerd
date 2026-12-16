@@ -23,7 +23,7 @@ yerd uninstall --yes         # skip the prompt (non-interactive)
 
 It removes, in order:
 
-1. **System changes from [`elevate`](./elevation)** - the CA in the system trust store, the DNS resolver entry, and (macOS) the launchd port forwarders, plus any legacy `pf` redirect left by an older Yerd. **Root only** - see [Run it with `sudo`](#run-it-with-sudo).
+1. **System changes from [`elevate`](./elevation)** - the CA in the system trust store, every Yerd DNS resolver entry (the configured TLD's, plus any left for an earlier TLD), and (macOS) the launchd port forwarders, plus any legacy `pf` redirect left by an older Yerd. **Root only** - see [Run it with `sudo`](#run-it-with-sudo).
 2. **The daemon** - stops and disables the per-user service (systemd `--user` / launchd) and reaps the running `yerdd` (which in turn stops its PHP-FPM pools and any managed services).
 3. **The PATH entry** - removes the yerd block from your shell startup files (the same block [`yerd path`](./tooling) manages).
 4. **Config, data, and cache** - the `yerd.toml` config, installed PHP versions, dev tools, downloads, the local CA, and the runtime socket directory.

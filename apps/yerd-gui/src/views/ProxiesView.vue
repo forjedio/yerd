@@ -21,6 +21,7 @@ import FilterChips from "@/components/ui/FilterChips.vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { usePoll } from "@/composables/usePoll";
 import { useResource } from "@/composables/useResource";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { useWideLayout } from "@/composables/useWideLayout";
 import {
@@ -80,7 +81,7 @@ const error = computed(() =>
 );
 const isEmpty = computed(() => proxies.value.length === 0 && rules.value.length === 0);
 
-const tld = computed(() => report.value?.tld ?? "test");
+const tld = useTld();
 const hasSecureProxy = computed(() => proxies.value.some((p) => p.secure));
 
 const caWarning = computed<SiteWarning | null>(() => {

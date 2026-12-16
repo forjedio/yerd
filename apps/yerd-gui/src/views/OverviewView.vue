@@ -34,6 +34,7 @@ import { useDaemon } from "@/composables/useDaemon";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { usePoll } from "@/composables/usePoll";
 import { useResource } from "@/composables/useResource";
+import { useTld } from "@/composables/useTld";
 import { useUpdateCheck } from "@/composables/useUpdateCheck";
 import {
   daemonVersionConflict,
@@ -136,7 +137,7 @@ async function retryStatus(): Promise<void> {
     retrying.value = false;
   }
 }
-const tld = computed(() => report.value?.tld ?? "test");
+const tld = useTld();
 
 // ── live site list (favourites and the site count) ──
 // Shared "sites" cache (same key + fetcher as the Sites view and the command

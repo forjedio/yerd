@@ -81,6 +81,7 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
         Command::Unelevate { target } => {
             elevate::run_elevate(target.map(crate::cli::ElevateTarget::from), true).await
         }
+        Command::Tld { action } => elevate::run_tld_change(action).await,
         Command::Path { action } => path_cmd::run(*action),
         Command::Daemon { action } => daemon_cmd::run(*action),
         Command::Mcp => mcp_cmd::run().await,
@@ -656,7 +657,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
         #[cfg(target_os = "macos")]
         println!("{}", crate::t!("cli-lib-lan-status-residual-note"));
         if let Some(sites) = sites.as_deref().filter(|s| !s.is_empty()) {
-            print!("{}", lan_cmd::format_status_sites(sites));
+            print!("{}", lan_cmd::format_status_sites(sites, &report.tld));
         }
         return ExitCode::SUCCESS;
     }
@@ -682,7 +683,7 @@ async fn run_lan_status(json: bool) -> ExitCode {
         println!("{}", crate::t!("cli-lib-lan-status-linux-firewall"));
     }
     if let Some(sites) = &sites {
-        print!("{}", lan_cmd::format_status_sites(sites));
+        print!("{}", lan_cmd::format_status_sites(sites, &report.tld));
     }
     ExitCode::SUCCESS
 }
@@ -703,25 +704,49 @@ pub(crate) async fn fetch_boot_id() -> Result<Option<u64>, ClientError> {
 /// Send `RestartDaemon`, then poll `Status` (tolerating the transient
 /// connection failure while the daemon re-execs) until `boot_id` differs from
 /// `before` or a bounded timeout elapses.
+#[cfg(unix)]
 pub(crate) async fn restart_and_await_boot_change(before: Option<u64>) -> Result<(), ClientError> {
     use yerd_ipc::Request;
     // The daemon writes `Ok` and flushes *before* it re-execs, so this returns
     // normally; a transient error is tolerated too (the socket may already be
     // tearing down).
     let _ = transport::exchange(&Request::RestartDaemon).await;
+    await_boot_change_at(&transport::socket_path()?, before).await
+}
 
-    let deadline = std::time::Duration::from_secs(15);
+/// Restarting the daemon needs the Unix socket client.
+#[cfg(not(unix))]
+pub(crate) async fn restart_and_await_boot_change(_before: Option<u64>) -> Result<(), ClientError> {
+    transport::exchange(&yerd_ipc::Request::RestartDaemon)
+        .await
+        .map(|_| ())
+}
+
+/// Poll `Status` on the daemon socket at `sock` (tolerating the transient
+/// connection failure while the daemon re-execs) until `boot_id` differs from
+/// `before` or an absolute 15 s deadline passes; each `Status` exchange is
+/// bounded by the time left, so a hung socket cannot stretch the wait. Takes
+/// the socket explicitly so the elevated `yerd tld set` can watch the
+/// invoking user's daemon, not root's.
+#[cfg(unix)]
+pub(crate) async fn await_boot_change_at(
+    sock: &std::path::Path,
+    before: Option<u64>,
+) -> Result<(), ClientError> {
+    use tokio::time::{sleep_until, timeout_at, Instant};
+    use yerd_ipc::{Request, Response};
+    let deadline = Instant::now() + std::time::Duration::from_secs(15);
     let step = std::time::Duration::from_millis(200);
-    let mut waited = std::time::Duration::ZERO;
     loop {
-        tokio::time::sleep(step).await;
-        waited += step;
-        if let Ok(now) = fetch_boot_id().await {
-            if now != before && now.is_some() {
+        sleep_until(std::cmp::min(Instant::now() + step, deadline)).await;
+        if let Ok(Ok(Response::Status { report })) =
+            timeout_at(deadline, transport::exchange_at(sock, &Request::Status)).await
+        {
+            if report.boot_id != before && report.boot_id.is_some() {
                 return Ok(());
             }
         }
-        if waited >= deadline {
+        if Instant::now() >= deadline {
             return Err(ClientError::Usage(crate::t!("cli-lib-restart-timeout")));
         }
     }

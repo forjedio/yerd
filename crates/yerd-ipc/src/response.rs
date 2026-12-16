@@ -982,9 +982,9 @@ pub enum ErrorCode {
     XdebugUnavailable,
     /// A setting value was rejected by validation (for example an empty
     /// Xdebug mode list). Distinct from [`Self::InvalidPath`], which is about
-    /// filesystem paths. Returned only for `SetXdebug`, `SetDbSnapshotKeep` and
-    /// the site-process mutations (definitions, per-site settings and global
-    /// defaults), so older clients never receive it.
+    /// filesystem paths. Returned only for `SetXdebug`, `SetDbSnapshotKeep`,
+    /// `SetTld` and the site-process mutations (definitions, per-site settings
+    /// and global defaults), so older clients never receive it.
     InvalidSetting,
     /// A `.yerd.toml` (or wizard contents) failed to parse or validate; the
     /// message carries the parser's explanation. Returned only for the
@@ -1000,6 +1000,12 @@ pub enum ErrorCode {
     /// or a site whose processes are all `manual`. Returned only for those
     /// requests, so older clients never receive it.
     ProcessRefused,
+    /// A TLD change needs elevation that has not happened: the resolver for the
+    /// current `.test` TLD is not installed yet, or at commit no matching
+    /// `Prepare` is armed (it never ran, or an `Abort` cleared it), the new
+    /// TLD's resolver is missing or the old one is still present. Returned
+    /// only for [`crate::Request::SetTld`], so older clients never receive it.
+    TldElevationRequired,
     /// Catch-all for daemon-side failures that don't fit a typed code.
     /// Expand this enum rather than overloading `Internal`.
     Internal,
@@ -1112,6 +1118,7 @@ mod variant_name_pinning {
             ErrorCode::ProjectFileInvalid => {}
             ErrorCode::ProcessStartFailed => {}
             ErrorCode::ProcessRefused => {}
+            ErrorCode::TldElevationRequired => {}
             ErrorCode::Internal => {}
         }
     }
@@ -1201,6 +1208,7 @@ mod variant_name_pinning {
                     browser_trust: None,
                 },
                 resolver_installed: None,
+                resolver_points_to: None,
                 port_redirect: None,
                 foreign_web_listener: None,
                 resolver_backup: None,
@@ -1643,6 +1651,7 @@ mod variant_name_pinning {
             ErrorCode::ProjectFileInvalid,
             ErrorCode::ProcessStartFailed,
             ErrorCode::ProcessRefused,
+            ErrorCode::TldElevationRequired,
             ErrorCode::Internal,
         ] {
             pin_code(c);

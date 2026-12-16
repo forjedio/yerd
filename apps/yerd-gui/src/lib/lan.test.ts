@@ -19,8 +19,9 @@ describe("lan helpers", () => {
   });
 
   it("warningText names the .env key and explains Vite", () => {
-    expect(warningText({ kind: "local_env_url", key: "ASSET_URL" })).toContain("ASSET_URL");
-    expect(warningText({ kind: "vite" })).toContain("Vite");
+    expect(warningText({ kind: "local_env_url", key: "ASSET_URL" }, "test")).toContain("ASSET_URL");
+    expect(warningText({ kind: "local_env_url", key: "APP_URL" }, "yerd")).toContain("a .yerd host");
+    expect(warningText({ kind: "vite" }, "test")).toContain("Vite");
   });
 
   it("remoteSetupCommand verifies the hash before running the script", () => {

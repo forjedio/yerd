@@ -61,18 +61,27 @@ mod unix_impl {
     /// manual steps to revert) the system changes made by `yerd elevate`.
     struct CapturedFacts {
         tld: Option<String>,
+        /// Where Yerd's DNS responder listens, from the saved `dns_port`
+        /// (the default port when the config can't be read).
+        dns_addr: std::net::SocketAddr,
         ca_fp: Option<CaFingerprint>,
     }
 
     impl CapturedFacts {
         fn capture(dirs: &PlatformDirs) -> Self {
-            let tld = yerd_config::Config::load(&dirs.config.join("yerd.toml"))
-                .ok()
-                .map(|c| c.tld.as_str().to_owned());
+            let config = yerd_config::Config::load(&dirs.config.join("yerd.toml")).ok();
+            let tld = config.as_ref().map(|c| c.tld.as_str().to_owned());
+            let dns_port = config
+                .as_ref()
+                .map_or(yerd_config::DEFAULT_DNS_PORT, |c| c.dns_port);
             let ca_fp = std::fs::read_to_string(dirs.data.join("ca.cert.pem"))
                 .ok()
                 .and_then(|pem| CaFingerprint::from_pem(&pem));
-            Self { tld, ca_fp }
+            Self {
+                tld,
+                dns_addr: std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, dns_port)),
+                ca_fp,
+            }
         }
     }
 
@@ -229,11 +238,25 @@ mod unix_impl {
             )),
         }
 
-        if let Some(tld) = &facts.tld {
+        let found = {
+            use yerd_platform::ResolverInstaller as _;
+            yerd_platform::ActiveResolverInstaller::new().yerd_resolvers(facts.dns_addr)
+        };
+        let found = match found {
+            Ok(found) => found.into_iter().map(|r| r.tld).collect(),
+            Err(e) => {
+                residue.push(crate::t!(
+                    "cli-system-uninstall-resolver-scan-failed",
+                    error = e.to_string()
+                ));
+                Vec::new()
+            }
+        };
+        for tld in resolver_tlds(facts.tld.as_deref(), found) {
             run_helper(
                 &helper,
                 &HelperInvocation::UninstallResolver { tld: tld.clone() },
-                &crate::t!("cli-system-uninstall-step-remove-resolver"),
+                &crate::t!("cli-system-uninstall-step-remove-resolver", tld = tld),
                 residue,
             );
         }
@@ -253,6 +276,21 @@ mod unix_impl {
             &crate::t!("cli-system-uninstall-step-remove-lan-forwarder"),
             residue,
         );
+    }
+
+    /// Pure: the TLDs whose resolvers the uninstall removes: the configured
+    /// one first, then every other Yerd-owned resolver found on disk, each
+    /// once.
+    fn resolver_tlds(configured: Option<&str>, found: Vec<String>) -> Vec<String> {
+        let mut out: Vec<String> = configured.map(str::to_owned).into_iter().collect();
+        let mut rest = found;
+        rest.sort();
+        rest.dedup();
+        out.extend(
+            rest.into_iter()
+                .filter(|tld| Some(tld.as_str()) != configured),
+        );
+        out
     }
 
     /// Remove a headless install's system launchd daemon (macOS, root). Runs
@@ -947,6 +985,25 @@ mod unix_impl {
     #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn resolver_tlds_table() {
+            let owned = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+            let cases: [(Option<&str>, Vec<String>, Vec<String>); 5] = [
+                (Some("test"), owned(&[]), owned(&["test"])),
+                (None, owned(&[]), owned(&[])),
+                (
+                    Some("yerd"),
+                    owned(&["test", "yerd", "test", "dev"]),
+                    owned(&["yerd", "dev", "test"]),
+                ),
+                (None, owned(&["yerd", "test"]), owned(&["test", "yerd"])),
+                (Some("test"), owned(&["test"]), owned(&["test"])),
+            ];
+            for (configured, found, expected) in cases {
+                assert_eq!(resolver_tlds(configured, found), expected, "{configured:?}");
+            }
+        }
 
         #[test]
         fn installed_files_include_the_receipt_and_end_with_yerd() {

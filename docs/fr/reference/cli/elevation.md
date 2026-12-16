@@ -39,4 +39,29 @@ Sur un hôte où une cible n'est pas prise en charge (par exemple `resolver` san
 
 `sudo yerd uninstall` annule ces trois cibles (il exécute le même `unelevate`) dans le cadre de la suppression complète de yerd : voir [Désinstallation](./uninstall). Lors du retrait d'une autorité de certification du magasin de confiance, `yerd-helper` vérifie d'abord que le certificat trouvé est bien celui de Yerd (Subject CN `Yerd Local CA`) et refuse sinon, afin qu'une empreinte erronée ne puisse pas supprimer une racine de confiance sans rapport.
 
+## Changer de TLD {#changing-the-tld}
+
+`yerd tld` change le TLD sur lequel Yerd sert les sites. Comme `elevate`, il doit être lancé avec `sudo` : il installe le résolveur du nouveau TLD et retire l'ancien via `yerd-helper`, puis demande au démon d'enregistrer le nouveau TLD et de redémarrer dessus.
+
+| Commande | Description |
+| --- | --- |
+| `sudo yerd tld set <NAME>` | Servir les sites sur `*.<NAME>` au lieu du TLD actuel. |
+| `sudo yerd tld reset` | Revenir au TLD `.test` par défaut. |
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+`<NAME>` doit être un seul label, et ni un TLD public (tout TLD de l'ICANN comme `com` ou `dev`), ni `local`, ni `localhost`, ni `onion`, ni `invalid`, ni un nombre comme `123` ou `0x1f` (les navigateurs liraient les noms comme des adresses IP), ni un label `xn--` (Punycode). Si une étape échoue, Yerd annule les précédentes pour garder l'ancien TLD. Si cette annulation, ou le redémarrage final, ne peut pas être confirmé, la commande se termine avec le code `74` : lancez `yerd doctor` pour voir ce qu'il faut corriger. Un seul changement s'exécute à la fois, et Ctrl-C ou la fermeture du terminal ne l'interrompt pas à mi-chemin. Les URL des projets et les autres appareils ne sont pas mis à jour ; voir [Changer de TLD](../../guide/dns#changing-the-tld).
+
+| Code de sortie | Signification |
+| --- | --- |
+| `0` | Le TLD a changé et le démon a redémarré dessus, y compris quand une étape a échoué alors qu'une autre exécution avait déjà basculé le démon sur ce TLD. |
+| `1` | Le changement a été refusé (y compris pendant qu'un autre changement de TLD est en cours), ou il a échoué et rien n'a changé ou il a été annulé. |
+| `2` | Le nom n'est pas un TLD valide. |
+| `69` | Le démon est injoignable, ou l'état de son DNS n'a pas pu être lu. Rien n'a été modifié. |
+| `74` | Le binaire `yerd-helper` est introuvable ou le verrou de changement de TLD n'a pas pu être pris (rien n'a été modifié), ou le résultat doit être vérifié : le changement est enregistré mais le redémarrage n'a pas pu être confirmé, le résultat est inconnu, ou l'annulation n'a pas abouti entièrement. Lancez `yerd doctor`. |
+| `77` | Non lancé en root. |
+
 Le [guide Élévation et privilèges](../../guide/elevation) explique en détail le modèle de sécurité et la frontière que constitue `yerd-helper`.

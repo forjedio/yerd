@@ -39,4 +39,29 @@ On a host where a target isn't supported (for example `resolver` without systemd
 
 `sudo yerd uninstall` reverts all three of these (it runs the same `unelevate`) as part of removing yerd entirely - see [Uninstall](./uninstall). When removing a CA from the trust store, `yerd-helper` first confirms the matched certificate is Yerd's own (Subject CN `Yerd Local CA`) and refuses otherwise, so a mistaken fingerprint can't delete an unrelated trusted root.
 
+## Changing the TLD
+
+`yerd tld` changes the TLD Yerd serves sites on. Like `elevate`, it must be run with `sudo`: it installs the resolver for the new TLD and removes the old one through `yerd-helper`, then has the daemon save the new TLD and restart onto it.
+
+| Command | Description |
+| --- | --- |
+| `sudo yerd tld set <NAME>` | Serve sites on `*.<NAME>` instead of the current TLD. |
+| `sudo yerd tld reset` | Go back to the default `.test` TLD. |
+
+```sh
+sudo yerd tld set yerd    # serve sites on *.yerd
+sudo yerd tld reset       # back to *.test
+```
+
+`<NAME>` must be a single label, and not a public TLD (any ICANN TLD such as `com` or `dev`), `local`, `localhost`, `onion`, `invalid`, a number such as `123` or `0x1f` (browsers would read the names as IP addresses), or an `xn--` (Punycode) label. If a step fails, Yerd rolls the earlier ones back so the old TLD stays in place. If that rollback, or the final restart, can't be confirmed, the command exits with `74`: run `yerd doctor` to see what needs fixing. Only one change runs at a time, and Ctrl-C or a closed terminal doesn't interrupt one half-way. Project URLs and other devices are not updated; see [Changing the TLD](../../guide/dns#changing-the-tld).
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | The TLD changed and the daemon restarted onto it, including when a step failed after another run had already switched the daemon to that TLD. |
+| `1` | The change was refused (including while another TLD change is running), or it failed and nothing changed or it was rolled back. |
+| `2` | The name is not a valid TLD. |
+| `69` | The daemon couldn't be reached, or its DNS health couldn't be read. Nothing was changed. |
+| `74` | The `yerd-helper` binary couldn't be found or the TLD change lock couldn't be taken (nothing was changed), or the result needs checking: the change was saved but the restart couldn't be confirmed, the outcome is unknown, or the rollback didn't complete. Run `yerd doctor`. |
+| `77` | Not run as root. |
+
 The [Elevation & Privileges guide](../../guide/elevation) explains the security model and the `yerd-helper` boundary in detail.

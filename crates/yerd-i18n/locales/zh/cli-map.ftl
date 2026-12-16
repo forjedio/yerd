@@ -200,7 +200,7 @@ cli-map-remote-setup-how =
     此命令通过 HTTP 下载 Yerd 的独立安装脚本，
     验证它的 SHA-256 是否与本屏显示的值一致（该值用于建立信任），再运行脚本。
     脚本会安装内置 CA（写入系统信任存储，Linux 下还包括 Firefox/Chromium/Brave），
-    并将 .test 指向本机。如果哈希值不一致，'&&' 命令链会在运行 sudo 之前中止。
+    并将 Yerd 站点域名指向本机。如果哈希值不一致，'&&' 命令链会在运行 sudo 之前中止。
     此代码在 { $minutes } 分钟后失效，且只能使用一次。
     哈希校验是安全保证，务必执行。以后可在该设备上运行以下命令撤销：
     sudo bash yerd-setup.sh uninstall

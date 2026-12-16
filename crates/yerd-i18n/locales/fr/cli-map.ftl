@@ -209,7 +209,7 @@ cli-map-remote-setup-how =
     Fonctionnement : la commande télécharge l'installateur autonome de Yerd via HTTP,
     vérifie que son SHA-256 correspond à celui affiché SUR CET ÉCRAN (l'ancre de
     confiance), puis l'exécute - ce qui installe l'AC intégrée (magasin système, plus
-    Firefox/Chromium/Brave sous Linux) et dirige .test vers cet hôte. Si l'empreinte ne
+    Firefox/Chromium/Brave sous Linux) et dirige les domaines des sites Yerd vers cet hôte. Si l'empreinte ne
     correspond pas, la chaîne '&&' s'arrête avant sudo. Le code expire dans { $minutes } { $minutes ->
         [one] minute
        *[other] minutes

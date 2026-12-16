@@ -65,7 +65,7 @@ pub use paths::{Paths, PlatformDirs};
 pub use port_binder::{BoundPort, PortBinder, PortPair};
 pub use port_redirect::PortRedirector;
 pub use process_table::{FakeProcessTable, ProcessTable, RecordedSignal};
-pub use resolver::ResolverInstaller;
+pub use resolver::{FakeResolverInstaller, InstalledResolver, ResolverInstaller};
 pub use system_proxy::{FakeSystemProxySource, SystemProxySource};
 pub use terminal::TerminalLauncher;
 pub use tool_root::{single_top_level_dir, RootDirError};

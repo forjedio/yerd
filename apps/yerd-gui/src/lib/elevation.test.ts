@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { StatusReport } from "@/ipc/types";
-import { needsElevation, portsElevated, privilegedFallback, privilegeItems, privilegeStatus } from "./elevation";
+import {
+  isAuthorizationDismissed,
+  needsElevation,
+  portsElevated,
+  privilegedFallback,
+  privilegeItems,
+  privilegeStatus,
+} from "./elevation";
 
 // Only the fields the predicates read matter; the rest of StatusReport is filled
 // with inert defaults so the tests stay focused on privilege state. `in` checks
@@ -15,8 +22,10 @@ function mk(over: {
   trusted?: boolean | null;
   resolver?: boolean | null;
   webUnbound?: { http: number; https: number } | null;
+  tld?: string;
 }): StatusReport {
   return {
+    tld: over.tld ?? "test",
     http: { requested: over.httpReq ?? 80, bound: 80, fell_back: over.httpFell ?? false },
     https: { requested: over.httpsReq ?? 443, bound: 443, fell_back: over.httpsFell ?? false },
     port_redirect: over.portRedirect,
@@ -81,6 +90,10 @@ describe("privilegeItems", () => {
     ]);
   });
 
+  it("names the configured TLD in the resolver label", () => {
+    expect(privilegeItems(mk({ tld: "yerd" }), false, false)[1]?.label).toBe(".yerd resolver installed");
+  });
+
   it.each([
     ["web unbound on Linux", mk(unbound), false, { value: false, fixable: true, no: "not serving - elevate to bind 80/443", note: undefined }],
     [
@@ -131,5 +144,16 @@ describe("privilegeStatus", () => {
   ])("%s", (_label, r, expected) => {
     const trust = privilegeItems(r, false, false).find((i) => i.key === "trust");
     expect(trust && privilegeStatus(trust)).toBe(expected);
+  });
+});
+
+describe("isAuthorizationDismissed", () => {
+  it.each<[string, unknown, boolean]>([
+    ["osascript cancel", new Error("authorization was dismissed"), true],
+    ["pkexec cancel or deny", new Error("authorization was dismissed or denied"), true],
+    ["CLI failure", new Error("yerd tld exited with status 74"), false],
+    ["non-error value", "authorization was dismissed", false],
+  ])("%s", (_label, e, expected) => {
+    expect(isAuthorizationDismissed(e)).toBe(expected);
   });
 });

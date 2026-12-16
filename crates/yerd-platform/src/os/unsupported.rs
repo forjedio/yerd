@@ -4,7 +4,7 @@
 //! This lets `cargo check --workspace` stay green on every host while the
 //! macOS + Linux impls are the only ones with behaviour.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 
 use crate::error::ops;
@@ -18,7 +18,7 @@ use crate::port_binder::{BoundPort, PortBinder, PortPair};
 use crate::port_redirect::PortRedirector;
 use crate::process_table::ProcessTable;
 use crate::pure::locale::locale_from_env;
-use crate::resolver::ResolverInstaller;
+use crate::resolver::{InstalledResolver, ResolverInstaller};
 use crate::system_proxy::SystemProxySource;
 use crate::terminal::TerminalLauncher;
 use crate::trust_store::{CaFingerprint, NssOutcome, TrustStore};
@@ -181,6 +181,25 @@ impl ResolverInstaller for UnsupportedResolverInstaller {
         Err(PlatformError::Unsupported {
             operation: ops::IS_INSTALLED_RESOLVER,
         })
+    }
+
+    fn resolver_target(&self, _: &str) -> Result<Option<SocketAddr>, PlatformError> {
+        Err(PlatformError::Unsupported {
+            operation: ops::RESOLVER_TARGET,
+        })
+    }
+
+    fn yerd_resolvers(&self, _: SocketAddr) -> Result<Vec<InstalledResolver>, PlatformError> {
+        Err(PlatformError::Unsupported {
+            operation: ops::YERD_RESOLVERS,
+        })
+    }
+
+    /// No system lookup here, so always `None`. The doctor never acts on it:
+    /// `is_installed` is unsupported, so the resolver never counts as
+    /// installed and the not-resolving check is skipped.
+    fn lookup(&self, _: &str) -> Option<Vec<IpAddr>> {
+        None
     }
 }
 

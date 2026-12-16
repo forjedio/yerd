@@ -165,6 +165,21 @@ mod tests {
     }
 
     #[test]
+    fn issues_and_caches_hosts_under_a_custom_tld() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let tmp = tempfile::tempdir().unwrap();
+        let store = DaemonCertStore::new(ca(), tmp.path().to_path_buf());
+        let old = store.certified_key("blog.test").expect("issued for .test");
+        let new = store.certified_key("blog.yerd").expect("issued for .yerd");
+        let again = store.certified_key("BLOG.YERD.").expect("cached");
+        assert!(Arc::ptr_eq(&new, &again));
+        assert!(!Arc::ptr_eq(&old, &new));
+        assert_ne!(old.cert, new.cert);
+        assert!(tmp.path().join("blog.yerd.cert.pem").exists());
+        assert!(tmp.path().join("blog.yerd.key.pem").exists());
+    }
+
+    #[test]
     fn case_insensitive_sni_lookup() {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let tmp = tempfile::tempdir().unwrap();

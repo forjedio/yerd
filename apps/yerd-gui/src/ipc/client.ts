@@ -1726,6 +1726,26 @@ export async function elevateResolverPorts(): Promise<void> {
 }
 
 /**
+ * Ask the daemon whether the TLD could change to `tld`, with no side effects.
+ * Rejects with the daemon's reason (`invalid_setting`, `tld_elevation_required`,
+ * or `internal` where the daemon's platform can't change the TLD).
+ */
+export async function checkTld(tld: string): Promise<void> {
+  ensureOk(await call<Response>("check_tld", { tld }));
+}
+
+/**
+ * Change the TLD by running `yerd tld set <tld>` under OS elevation. Resolves
+ * once the elevated CLI exits; the daemon has restarted onto the new TLD by then.
+ * Rejects with `invalid_setting` for a name that can't be selected, and with
+ * `internal` when the elevated CLI fails, including a daemon that couldn't
+ * save the new TLD.
+ */
+export async function changeTld(tld: string): Promise<void> {
+  await call<void>("change_tld", { tld });
+}
+
+/**
  * Revert `elevate` for `target` under the same OS elevation (`yerd unelevate
  * <target>`). On macOS, unelevating the resolver restores the pre-Yerd resolver
  * from its backup (or removes Yerd's file if none). `ports` is reversible on

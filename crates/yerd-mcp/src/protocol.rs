@@ -199,10 +199,11 @@ fn initialize_result(server: &Server, params: &Value) -> Value {
 fn instructions(availability: Availability) -> &'static str {
     match availability {
         Availability::Enabled => {
-            "Yerd runs local PHP sites on .test domains, plus databases, mail capture and dump \
-             telemetry. Tools that start background work (create_site, install_php) return a \
-             job_id immediately: poll job_status with the job_id and the returned next_cursor \
-             until state is succeeded, failed, or cancelled."
+            "Yerd runs local PHP sites on local domains (.test by default; the status tool \
+             reports the tld in use), plus databases, mail capture and dump telemetry. Tools \
+             that start background work (create_site, install_php) return a job_id \
+             immediately: poll job_status with the job_id and the returned next_cursor until \
+             state is succeeded, failed, or cancelled."
         }
         Availability::Disabled => {
             "Yerd's MCP tools are currently disabled. The user can enable them in Yerd under \

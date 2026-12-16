@@ -1,7 +1,7 @@
 //! Host normalisation for the resolver.
 //!
-//! This is a private, `pub(crate)` module. Only [`SiteRouter::resolve`]
-//! consumes it.
+//! [`SiteRouter::resolve`] consumes [`normalise`]; [`normalise_host`] exposes
+//! the same rules to other crates that must match hosts the way the router does.
 //!
 //! [`SiteRouter::resolve`]: crate::SiteRouter::resolve
 
@@ -53,6 +53,19 @@ pub(crate) fn normalise(raw: &str) -> HostKind<'_> {
         HostKind::Hostname(Cow::Owned(host.to_ascii_lowercase()))
     } else {
         HostKind::Hostname(Cow::Borrowed(host))
+    }
+}
+
+/// Normalises a host the way [`SiteRouter::resolve`] does: ASCII lowercase,
+/// with any `:port` and one trailing dot removed. `None` when the host is not
+/// routable (empty, non-ASCII, an IPv6 literal, a malformed port).
+///
+/// [`SiteRouter::resolve`]: crate::SiteRouter::resolve
+#[must_use]
+pub fn normalise_host(raw: &str) -> Option<String> {
+    match normalise(raw) {
+        HostKind::Hostname(host) => Some(host.into_owned()),
+        HostKind::Unroutable => None,
     }
 }
 
@@ -144,5 +157,20 @@ mod tests {
     #[test]
     fn normalise_rejects_empty() {
         assert_unroutable("");
+    }
+
+    #[test]
+    fn normalise_host_cases() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("Blog.Test", Some("blog.test")),
+            ("blog.test.", Some("blog.test")),
+            ("blog.test:8443", Some("blog.test")),
+            ("blog", Some("blog")),
+            ("", None),
+            ("[::1]", None),
+        ];
+        for (raw, want) in cases {
+            assert_eq!(normalise_host(raw).as_deref(), *want, "{raw:?}");
+        }
     }
 }

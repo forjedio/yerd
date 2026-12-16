@@ -9,7 +9,7 @@ mod server;
 
 pub use answer::Answer;
 pub use error::{BindProto, DnsError};
-pub use responder::Responder;
+pub use responder::{PendingTld, Responder};
 pub use server::{AnswerAddrs, Bound};
 
 /// TTL on every A/AAAA record we hand out.

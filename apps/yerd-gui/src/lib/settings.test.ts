@@ -34,7 +34,7 @@ function autostart(over: Partial<AutostartState> = {}): AutostartState {
 }
 
 function report(over: Partial<StatusReport> = {}): StatusReport {
-  return { web_unbound: null, dns_unbound: null, ...over } as unknown as StatusReport;
+  return { tld: "test", web_unbound: null, dns_unbound: null, ...over } as unknown as StatusReport;
 }
 
 const TOOLTIP = "Current 2.1.0-rc.1 · stable 2.0.4 · edge 2.1.0";
@@ -156,6 +156,11 @@ describe("settingsBanners", () => {
       body: "Ports 8080/8443 are in use by another process. Pick free HTTP and HTTPS ports and save.",
     });
     expect(banners[3]?.body).toContain("Port 1053 is in use");
+  });
+
+  it("names the configured TLD in the DNS banner", () => {
+    const banners = settingsBanners(null, report({ tld: "yerd", dns_unbound: 1053 }));
+    expect(banners[0]?.title).toBe("Yerd can't resolve .yerd domains");
   });
 
   it("shows only the approval banner without a report", () => {

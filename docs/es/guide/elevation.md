@@ -65,7 +65,7 @@ sudo yerd unelevate resolver  # restore the prior resolver (macOS) / remove the 
 ```
 
 ::: tip Unelevate restaura tu resolvedor anterior
-En macOS, si `elevate resolver` sustituyó un `/etc/resolver/<tld>` existente (un resto de Valet/Herd), guardó una copia de seguridad. `unelevate resolver` **restaura esa copia**, devolviendo el DNS a su estado previo a Yerd, y luego borra las copias guardadas; sin copia, simplemente elimina el archivo de Yerd. En Linux elimina todos los fragmentos de systemd-resolved y NetworkManager propiedad de Yerd. `unelevate ports` solo es reversible en macOS (consulta [Puertos](#ports)).
+En macOS, si `elevate resolver` sustituyó un `/etc/resolver/<tld>` existente (un resto de Valet/Herd), guardó una copia de seguridad. `unelevate resolver` **restaura esa copia**, devolviendo el DNS a su estado previo a Yerd, y luego borra las copias guardadas; sin copia, simplemente elimina el archivo de Yerd. En Linux elimina los fragmentos de systemd-resolved y NetworkManager del TLD, y mantiene el interruptor compartido de NetworkManager mientras otro TLD de Yerd lo siga usando. `unelevate ports` solo es reversible en macOS (consulta [Puertos](#ports)).
 :::
 
 ::: tip Eliminar Yerd por completo

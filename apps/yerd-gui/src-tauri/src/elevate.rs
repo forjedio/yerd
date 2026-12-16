@@ -15,6 +15,8 @@
 
 use std::path::PathBuf;
 
+use yerd_core::Tld;
+
 use crate::error::GuiError;
 
 const TARGETS: [&str; 3] = ["trust", "resolver", "ports"];
@@ -35,13 +37,30 @@ pub async fn run(verb: &str, target: &str) -> Result<(), GuiError> {
             "unknown elevate target: {target}"
         )));
     }
+    let mut args = vec![verb.to_owned()];
+    if !target.is_empty() {
+        args.push(target.to_owned());
+    }
+    run_args(args).await
+}
+
+/// Run `yerd tld set <tld>` under OS elevation, returning when it exits. The
+/// TLD is already validated, so its charset is `[a-z0-9-]` and safe to place in
+/// the macOS AppleScript and the pkexec argv.
+pub async fn run_tld(tld: &Tld) -> Result<(), GuiError> {
+    run_args(vec![
+        "tld".to_owned(),
+        "set".to_owned(),
+        tld.as_str().to_owned(),
+    ])
+    .await
+}
+
+async fn run_args(args: Vec<String>) -> Result<(), GuiError> {
     let yerd = trusted_yerd()?;
-    let verb = verb.to_owned();
-    let target = target.to_owned();
-    let result = tokio::task::spawn_blocking(move || spawn_elevated(&yerd, &verb, &target))
+    tokio::task::spawn_blocking(move || spawn_elevated(&yerd, &args))
         .await
-        .map_err(|e| GuiError::internal(format!("join error: {e}")))?;
-    result
+        .map_err(|e| GuiError::internal(format!("join error: {e}")))?
 }
 
 /// Apply **multiple** targets under a single OS elevation prompt (macOS), so
@@ -92,17 +111,17 @@ fn trusted_yerd() -> Result<PathBuf, GuiError> {
     }
 }
 
+/// Run `yerd <args…>` elevated. Every argument is either from an allowlist or
+/// a validated TLD, checked by the callers in this module.
 #[cfg(target_os = "linux")]
-fn spawn_elevated(yerd: &std::path::Path, verb: &str, target: &str) -> Result<(), GuiError> {
+fn spawn_elevated(yerd: &std::path::Path, args: &[String]) -> Result<(), GuiError> {
     let uid = current_uid();
+    let command = args.join(" ");
     let mut cmd = std::process::Command::new("pkexec");
     cmd.arg("/usr/bin/env")
         .arg(format!("SUDO_UID={uid}"))
         .arg(yerd)
-        .arg(verb);
-    if !target.is_empty() {
-        cmd.arg(target);
-    }
+        .args(args);
     let status = cmd
         .status()
         .map_err(|e| GuiError::internal(format!("failed to launch pkexec: {e}")))?;
@@ -114,23 +133,25 @@ fn spawn_elevated(yerd: &std::path::Path, verb: &str, target: &str) -> Result<()
         Some(126) => Err(GuiError::internal("authorization was dismissed or denied")),
         Some(127) => Err(GuiError::internal("authentication could not be started")),
         Some(c) => Err(GuiError::internal(format!(
-            "yerd {verb} exited with status {c}"
+            "yerd {command} exited with status {c}"
         ))),
         None => Err(GuiError::internal(format!(
-            "yerd {verb} was terminated by a signal"
+            "yerd {command} was terminated by a signal"
         ))),
     }
 }
 
+/// Run `yerd <args…>` elevated. Every argument is either from an allowlist or
+/// a validated TLD, checked by the callers in this module.
 #[cfg(target_os = "macos")]
-fn spawn_elevated(yerd: &std::path::Path, verb: &str, target: &str) -> Result<(), GuiError> {
+fn spawn_elevated(yerd: &std::path::Path, args: &[String]) -> Result<(), GuiError> {
     let uid = current_uid();
     let path = applescript_escape(&yerd.to_string_lossy());
     let script = format!(
         "do shell script {} with administrator privileges",
-        shell_chunk(uid, &path, verb, target),
+        shell_chunk(uid, &path, args),
     );
-    run_osascript(&script, verb)
+    run_osascript(&script, &args.join(" "))
 }
 
 /// Apply **several** targets in ONE `with administrator privileges` prompt by
@@ -147,7 +168,7 @@ fn spawn_elevated_many(
     let path = applescript_escape(&yerd.to_string_lossy());
     let joined = targets
         .iter()
-        .map(|t| shell_chunk(uid, &path, verb, t))
+        .map(|t| shell_chunk(uid, &path, &[verb.to_owned(), t.clone()]))
         .collect::<Vec<_>>()
         .join(" & \" && \" & ");
     let script = format!("do shell script {joined} with administrator privileges");
@@ -155,19 +176,15 @@ fn spawn_elevated_many(
 }
 
 /// One AppleScript string expression that yields the shell command
-/// `env SUDO_UID=N <yerd> <verb> [<target>]`. The `yerd` path goes through
-/// `quoted form of` (shell-safe regardless of spaces/specials); `verb`/`target`
-/// are from fixed allowlists validated by callers, so they're injection-safe.
+/// `env SUDO_UID=N <yerd> <args…>`. The `yerd` path goes through
+/// `quoted form of` (shell-safe regardless of spaces/specials); `args` come
+/// from fixed allowlists or are a validated TLD, so they're injection-safe.
 /// `SUDO_UID` MUST be embedded - `osascript … with administrator privileges` runs
 /// as root with a clean env and does NOT set `SUDO_UID` (a `sudo`-ism), yet
 /// `yerd elevate` relies on it for socket lookup and the CA owner-check.
 #[cfg(target_os = "macos")]
-fn shell_chunk(uid: u32, escaped_path: &str, verb: &str, target: &str) -> String {
-    let tail = if target.is_empty() {
-        format!(" {verb}")
-    } else {
-        format!(" {verb} {target}")
-    };
+fn shell_chunk(uid: u32, escaped_path: &str, args: &[String]) -> String {
+    let tail: String = args.iter().map(|a| format!(" {a}")).collect();
     format!("\"env SUDO_UID={uid} \" & quoted form of \"{escaped_path}\" & \"{tail}\"")
 }
 
@@ -198,13 +215,21 @@ fn run_osascript(script: &str, verb: &str) -> Result<(), GuiError> {
         return Ok(());
     }
     let stderr = String::from_utf8_lossy(&out.stderr);
-    if stderr.contains("User canceled") || stderr.contains("-128") {
+    if is_user_cancel(&stderr) {
         return Err(GuiError::internal("authorization was dismissed"));
     }
     Err(GuiError::internal(format!(
         "yerd {verb} failed: {}",
         stderr.trim()
     )))
+}
+
+/// Whether osascript's stderr is its own "User canceled" error, which always
+/// ends in `(-128)`. Only the tail counts: the elevated command's output, which
+/// can carry a user-chosen TLD such as `dev-128`, comes earlier in the text.
+#[cfg(target_os = "macos")]
+fn is_user_cancel(stderr: &str) -> bool {
+    stderr.trim_end().ends_with("(-128)")
 }
 
 /// Escape a string for embedding inside an AppleScript double-quoted string
@@ -215,7 +240,7 @@ fn applescript_escape(s: &str) -> String {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn spawn_elevated(_yerd: &std::path::Path, _verb: &str, _target: &str) -> Result<(), GuiError> {
+fn spawn_elevated(_yerd: &std::path::Path, _args: &[String]) -> Result<(), GuiError> {
     Err(GuiError::internal(
         "in-app elevation is not supported on this platform; run `yerd elevate` in a terminal",
     ))
@@ -231,7 +256,7 @@ fn spawn_elevated_many(
     targets: &[String],
 ) -> Result<(), GuiError> {
     for t in targets {
-        spawn_elevated(yerd, verb, t)?;
+        spawn_elevated(yerd, &[verb.to_owned(), t.clone()])?;
     }
     Ok(())
 }
@@ -242,4 +267,47 @@ pub(crate) fn current_uid() -> u32 {
     // SAFETY: `geteuid` is an always-succeeding syscall with no preconditions
     // and no memory effects; it cannot fail or invoke UB.
     unsafe { libc::geteuid() }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_cancel_is_only_osascripts_own_error() {
+        let cases = [
+            ("0:42: execution error: User canceled. (-128)\n", true),
+            ("execution error: User canceled. (-128)", true),
+            (
+                "execution error: yerd: nothing changed: Yerd still serves .dev-128 (1)",
+                false,
+            ),
+            ("yerd: rolled back to .dev-128", false),
+            ("", false),
+        ];
+        for (stderr, want) in cases {
+            assert_eq!(is_user_cancel(stderr), want, "{stderr}");
+        }
+    }
+
+    #[test]
+    fn shell_chunk_for_tld_set() {
+        let args = ["tld".to_owned(), "set".to_owned(), "yerd".to_owned()];
+        assert_eq!(
+            shell_chunk(501, "/Applications/Yerd.app/Contents/MacOS/yerd", &args),
+            "\"env SUDO_UID=501 \" & quoted form of \"/Applications/Yerd.app/Contents/MacOS/yerd\" & \" tld set yerd\""
+        );
+    }
+
+    #[test]
+    fn shell_chunk_for_elevate_with_and_without_target() {
+        assert_eq!(
+            shell_chunk(501, "/y", &["elevate".to_owned(), "resolver".to_owned()]),
+            "\"env SUDO_UID=501 \" & quoted form of \"/y\" & \" elevate resolver\""
+        );
+        assert_eq!(
+            shell_chunk(501, "/y", &["elevate".to_owned()]),
+            "\"env SUDO_UID=501 \" & quoted form of \"/y\" & \" elevate\""
+        );
+    }
 }

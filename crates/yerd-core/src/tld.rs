@@ -22,6 +22,17 @@ impl Tld {
         validate(s).map(Self)
     }
 
+    /// Validates a TLD a user may select: [`Tld::new`] plus a single label,
+    /// not `local` / `localhost`, not numeric, not a public ICANN TLD and not
+    /// an `xn--` label.
+    ///
+    /// The public check asks the compiled-in suffix list about a child name,
+    /// so wildcard-only rules such as `*.ck` are caught too.
+    pub fn new_selectable(raw: &str) -> Result<Self, CoreError> {
+        let tld = Self::new(raw)?;
+        selectable_reason(tld.as_str()).map_or(Ok(tld), |reason| Err(err(raw, reason)))
+    }
+
     /// Returns the validated TLD as a string slice.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -75,6 +86,37 @@ fn err(input: &str, reason: TldErrorReason) -> CoreError {
     CoreError::InvalidTld {
         input: input.to_owned(),
         reason,
+    }
+}
+
+fn selectable_reason(label: &str) -> Option<TldErrorReason> {
+    if label.contains('.') {
+        return Some(TldErrorReason::MultiLabel);
+    }
+    if matches!(label, "local" | "localhost" | "onion" | "invalid") {
+        return Some(TldErrorReason::Reserved);
+    }
+    if looks_numeric(label) {
+        return Some(TldErrorReason::Numeric);
+    }
+    let probe = format!("yerd-probe.{label}");
+    if psl::suffix(probe.as_bytes()).is_some_and(|s| s.is_known()) {
+        return Some(TldErrorReason::PublicSuffix);
+    }
+    label
+        .starts_with("xn--")
+        .then_some(TldErrorReason::Punycode)
+}
+
+/// WHATWG URL parsing treats a host whose last label is a number (decimal, or
+/// `0x` hex) as IPv4, so such a TLD would make every site unreachable.
+fn looks_numeric(label: &str) -> bool {
+    let hex = label
+        .strip_prefix("0x")
+        .or_else(|| label.strip_prefix("0X"));
+    match hex {
+        Some(digits) => digits.bytes().all(|b| b.is_ascii_hexdigit()),
+        None => !label.is_empty() && label.bytes().all(|b| b.is_ascii_digit()),
     }
 }
 
@@ -161,6 +203,9 @@ mod tests {
             ("localhost", "localhost"),
             ("dev.local", "dev.local"),
             ("TEST", "test"),
+            ("a1", "a1"),
+            ("1a", "1a"),
+            ("0xg", "0xg"),
         ] {
             let t = Tld::new(input).unwrap();
             assert_eq!(t.as_str(), expected, "input {input:?}");
@@ -215,6 +260,63 @@ mod tests {
                 reason: TooLong, ..
             }) => {}
             other => panic!("TooLong expected, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn new_selectable_accepts_private_labels() {
+        for (input, expected) in [
+            ("test", "test"),
+            ("yerd", "yerd"),
+            ("lan", "lan"),
+            ("internal-dev", "internal-dev"),
+            ("TEST", "test"),
+            ("xn", "xn"),
+            ("ab--cd", "ab--cd"),
+        ] {
+            let t = Tld::new_selectable(input).unwrap();
+            assert_eq!(t.as_str(), expected, "input {input:?}");
+        }
+    }
+
+    #[test]
+    fn new_selectable_rejects_each_reason() {
+        use TldErrorReason::*;
+        let cases: &[(&str, TldErrorReason)] = &[
+            ("com", PublicSuffix),
+            ("dev", PublicSuffix),
+            ("app", PublicSuffix),
+            ("io", PublicSuffix),
+            ("uk", PublicSuffix),
+            ("ck", PublicSuffix),
+            ("COM", PublicSuffix),
+            ("local", Reserved),
+            ("localhost", Reserved),
+            ("onion", Reserved),
+            ("invalid", Reserved),
+            ("dev.test", MultiLabel),
+            ("123", Numeric),
+            ("0x1f", Numeric),
+            ("0X1F", Numeric),
+            ("0x", Numeric),
+            ("xn--zz", Punycode),
+            ("xn--yerd-abc", Punycode),
+            ("XN--ZZ", Punycode),
+            ("xn--p1ai", PublicSuffix),
+            ("", Empty),
+            (".test", LeadingOrTrailingDot),
+            ("te st", ContainsWhitespace),
+            ("tëst", NonAscii),
+            ("te_st", InvalidCharacter),
+            ("-foo", LeadingOrTrailingHyphen),
+        ];
+        for (input, expected) in cases {
+            match Tld::new_selectable(input) {
+                Err(CoreError::InvalidTld { reason, .. }) => {
+                    assert_eq!(reason, *expected, "input {input:?}");
+                }
+                other => panic!("input {input:?}: expected {expected:?}, got {other:?}"),
+            }
         }
     }
 

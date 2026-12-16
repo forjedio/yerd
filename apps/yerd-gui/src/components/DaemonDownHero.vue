@@ -7,8 +7,8 @@ import DaemonDiagnosticsPanel from "@/components/DaemonDiagnosticsPanel.vue";
 import Button from "@/components/ui/Button.vue";
 import Card from "@/components/ui/Card.vue";
 import Spinner from "@/components/ui/Spinner.vue";
-import { useDaemon } from "@/composables/useDaemon";
 import { useDaemonStart } from "@/composables/useDaemonStart";
+import { useTld } from "@/composables/useTld";
 import { openLoginItems } from "@/ipc/client";
 import logoUrl from "@/assets/logo.svg";
 
@@ -20,9 +20,8 @@ import logoUrl from "@/assets/logo.svg";
 // affordance rather than a "failure". An optional default slot renders a quiet
 // note at the bottom of the card (the Overview's footer line).
 const { t } = useI18n();
-const { report } = useDaemon();
 const { starting, activeLabel, pendingApproval, diagnostics, start } = useDaemonStart();
-const tld = computed(() => report.value?.tld ?? "test");
+const tld = useTld();
 const startLabel = computed(
   () => activeLabel.value ?? (pendingApproval.value ? t("daemon.hero.waitingApproval") : t("daemon.hero.start")),
 );

@@ -142,7 +142,7 @@ Der Rückwechsel ist der umgekehrte Weg: Gib die drei Hooks an das andere Tool z
    sudo yerd unelevate        # revert all three
    ```
    - Unter **macOS** **stellt** `unelevate resolver` **das in Schritt 3 angelegte Resolver-Backup wieder her** (und versetzt DNS in den Zustand vor Yerd zurück), und `unelevate ports` entfernt den Port-Forwarder. Wenn du den [LAN-Zugriff](../reference/cli/lan) genutzt hast, führe auch `sudo yerd unelevate lan` aus, sonst hält der LAN-Forwarder 80/443 weiter belegt und das andere Tool kann sie nicht binden.
-   - Unter **Linux** entfernt es alle Resolver-Snippets von Yerd für systemd-resolved und NetworkManager. `setcap` lässt sich nicht sauber umkehren, daher gibt `unelevate ports` nur den manuellen Befehl aus (`sudo setcap -r <path-to-yerdd>`) – es schadet nicht, das stehen zu lassen, aber führe ihn aus, wenn du es loswerden willst.
+   - Unter **Linux** entfernt es die Resolver-Snippets der TLD für systemd-resolved und NetworkManager und behält den gemeinsamen NetworkManager-Schalter, solange eine andere Yerd-TLD ihn noch nutzt. `setcap` lässt sich nicht sauber umkehren, daher gibt `unelevate ports` nur den manuellen Befehl aus (`sudo setcap -r <path-to-yerdd>`) – es schadet nicht, das stehen zu lassen, aber führe ihn aus, wenn du es loswerden willst.
 
 2. **Stoppe den Daemon von Yerd**, damit er keine Ports belegt, wenn das andere Tool startet:
    ```sh

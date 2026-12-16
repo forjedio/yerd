@@ -26,6 +26,7 @@ import { useDaemonStart } from "@/composables/useDaemonStart";
 import { MIN_PORT, MAX_PORT, useFallbackPorts } from "@/composables/useFallbackPorts";
 import { useOnboarding } from "@/composables/useOnboarding";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { LANGUAGE_OPTIONS, parseLanguage, setLocale } from "@/i18n";
 import {
@@ -52,6 +53,7 @@ const router = useRouter();
 const toast = useToast();
 const { t, locale } = useI18n();
 const { connected, report, refresh } = useDaemon();
+const tld = useTld();
 const { finish } = useOnboarding();
 
 const STEPS = [
@@ -440,7 +442,7 @@ function onBack(): void {
             <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.daemon.title") }}</h2>
             <i18n-t scope="global" keypath="welcome.daemon.body" tag="p" class="text-sm text-muted-foreground">
               <template #daemon><code>yerdd</code></template>
-              <template #tld><code>.test</code></template>
+              <template #tld><code>.{{ tld }}</code></template>
             </i18n-t>
 
             <div
@@ -480,7 +482,7 @@ function onBack(): void {
                   class="mt-1 text-muted-foreground"
                 >
                   <template #port>{{ dnsUnbound }}</template>
-                  <template #tld><strong class="text-foreground">.test</strong></template>
+                  <template #tld><strong class="text-foreground">.{{ tld }}</strong></template>
                 </i18n-t>
               </div>
               <div class="flex flex-wrap items-end gap-3">
@@ -657,7 +659,7 @@ function onBack(): void {
           <section v-else-if="step === 3" class="space-y-4">
             <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.park.title") }}</h2>
             <i18n-t scope="global" keypath="welcome.park.body" tag="p" class="text-sm text-muted-foreground">
-              <template #domain><code>&lt;name&gt;.test</code></template>
+              <template #domain><code>&lt;name&gt;.{{ tld }}</code></template>
             </i18n-t>
 
             <div
@@ -680,7 +682,7 @@ function onBack(): void {
           <section v-else-if="step === 4" class="space-y-4">
             <h2 class="font-display text-base font-normal tracking-wide">{{ $t("welcome.trust.title") }}</h2>
             <i18n-t scope="global" keypath="welcome.trust.body" tag="p" class="text-sm text-muted-foreground">
-              <template #tld><code>.test</code></template>
+              <template #tld><code>.{{ tld }}</code></template>
             </i18n-t>
             <EnvironmentCard />
           </section>

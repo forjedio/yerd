@@ -1,9 +1,10 @@
 //! Compose and parse macOS `/etc/resolver/<tld>` files.
 //!
-//! The file format is documented by `resolver(5)`. Yerd uses the two
-//! directives it actually relies on:
+//! The file format is documented by `resolver(5)`. Yerd writes a marker
+//! comment and the two directives it actually relies on:
 //!
 //! ```text
+//! # Managed by Yerd.
 //! nameserver <ip>
 //! port <number>
 //! ```
@@ -35,12 +36,30 @@ impl ResolverFile {
     }
 }
 
-/// Compose the file content Yerd writes for `/etc/resolver/<tld>`.
+/// The comment line that marks an `/etc/resolver/<tld>` file as Yerd's.
+pub const MARKER: &str = "# Managed by Yerd.";
+
+/// Compose the file content Yerd writes for `/etc/resolver/<tld>`: the
+/// [`MARKER`] line, then `nameserver` and `port`.
 ///
 /// The result ends in a trailing newline.
 #[must_use]
 pub fn compose(addr: SocketAddr) -> String {
-    format!("nameserver {}\nport {}\n", addr.ip(), addr.port())
+    format!("{MARKER}\nnameserver {}\nport {}\n", addr.ip(), addr.port())
+}
+
+/// Whether `text` carries Yerd's [`MARKER`] line.
+#[must_use]
+pub fn has_marker(text: &str) -> bool {
+    text.lines().any(|line| line.trim() == MARKER)
+}
+
+/// Whether an `/etc/resolver/<tld>` file is Yerd's: it carries the
+/// [`MARKER`], whatever address it points at, or it points at Yerd's DNS
+/// responder at `addr` (files written before the marker existed).
+#[must_use]
+pub fn is_yerd_owned(text: &str, addr: SocketAddr) -> bool {
+    has_marker(text) || matches(text, addr)
 }
 
 /// Parse a `/etc/resolver/<tld>` file, returning the structural fields.
@@ -77,6 +96,13 @@ pub fn parse(text: &str) -> Option<ResolverFile> {
         nameserver: nameserver?,
         port: port.unwrap_or(53),
     })
+}
+
+/// The address a `/etc/resolver/<tld>` file sends queries to, with a missing
+/// `port` line read as 53 per `resolver(5)`. `None` when it does not parse.
+#[must_use]
+pub fn target(text: &str) -> Option<SocketAddr> {
+    parse(text).map(|f| SocketAddr::new(f.nameserver, f.port))
 }
 
 /// True iff `text` parses to a `ResolverFile` equal to `expected`. Used by
@@ -161,9 +187,33 @@ mod tests {
     }
 
     #[test]
-    fn compose_emits_two_lines_with_trailing_newline() {
+    fn is_yerd_owned_table() {
+        let here = loopback(1053);
+        let cases = [
+            (compose(here), true),
+            (compose(loopback(2053)), true),
+            ("nameserver 127.0.0.1\nport 1053\n".to_owned(), true),
+            ("nameserver 127.0.0.1\n".to_owned(), false),
+            ("nameserver 127.0.0.1\nport 2053\n".to_owned(), false),
+            (
+                "# Managed by Valet\nnameserver 127.0.0.1\n".to_owned(),
+                false,
+            ),
+            (
+                "  # Managed by Yerd.  \nnameserver 10.0.0.1\n".to_owned(),
+                true,
+            ),
+            (String::new(), false),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(is_yerd_owned(&text, here), expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn compose_emits_marker_and_two_lines_with_trailing_newline() {
         let s = compose(loopback(53));
-        assert_eq!(s, "nameserver 127.0.0.1\nport 53\n");
+        assert_eq!(s, "# Managed by Yerd.\nnameserver 127.0.0.1\nport 53\n");
     }
 
     #[test]
@@ -265,5 +315,20 @@ mod tests {
     fn latest_backup_empty_or_no_match_is_none() {
         assert_eq!(latest_backup(&[], "test"), None);
         assert_eq!(latest_backup(&["other-1.conf".to_owned()], "test"), None);
+    }
+
+    #[test]
+    fn target_table() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("nameserver 127.0.0.1\nport 1053\n", Some("127.0.0.1:1053")),
+            ("nameserver 127.0.0.1\n", Some("127.0.0.1:53")),
+            ("# note\nnameserver ::1\nport 5353\n", Some("[::1]:5353")),
+            ("port 1053\n", None),
+            ("", None),
+        ];
+        for (text, want) in cases {
+            let want = want.map(|w| w.parse::<SocketAddr>().unwrap());
+            assert_eq!(target(text), want, "{text:?}");
+        }
     }
 }

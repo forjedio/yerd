@@ -2,6 +2,7 @@ import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
 
 import { useDaemon } from "@/composables/useDaemon";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { t } from "@/i18n";
 import {
@@ -29,18 +30,18 @@ export interface UnelevateCopy {
   note?: string;
 }
 
-function unelevateCopyFor(target: ElevateTarget): UnelevateCopy {
+function unelevateCopyFor(target: ElevateTarget, tld: string): UnelevateCopy {
   switch (target) {
     case "trust":
       return {
         title: t("elevation.untrustTitle"),
-        body: t("elevation.untrustBody"),
+        body: t("elevation.untrustBody", { tld }),
         note: t("elevation.untrustNote"),
       };
     case "resolver":
       return {
-        title: t("elevation.removeResolverTitle"),
-        body: t("elevation.removeResolverBody"),
+        title: t("elevation.removeResolverTitle", { tld }),
+        body: t("elevation.removeResolverBody", { tld }),
       };
     case "ports":
       return {
@@ -71,6 +72,7 @@ export interface Elevation {
 /** `onSettled` runs after every elevation or revert, success or failure. */
 export function useElevation(opts: { onSettled?: () => void } = {}): Elevation {
   const { report, refresh: refreshStatus } = useDaemon();
+  const tld = useTld();
   const toast = useToast();
   const { platform, isMac } = usePlatform();
   void loadPlatform();
@@ -187,7 +189,7 @@ export function useElevation(opts: { onSettled?: () => void } = {}): Elevation {
   const unelevateOpen = ref(false);
   const pendingUnelevate = ref<ElevateTarget | null>(null);
   const unelevateCopy = computed(() =>
-    pendingUnelevate.value ? unelevateCopyFor(pendingUnelevate.value) : null,
+    pendingUnelevate.value ? unelevateCopyFor(pendingUnelevate.value, tld.value) : null,
   );
 
   function openUnelevate(target: ElevateTarget): void {

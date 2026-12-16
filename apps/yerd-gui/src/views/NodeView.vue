@@ -31,6 +31,7 @@ import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { useDaemon } from "@/composables/useDaemon";
 import { useOperations } from "@/composables/useOperations";
 import { useResource } from "@/composables/useResource";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import {
   availableNode,
@@ -54,7 +55,7 @@ import {
 
 const { t } = useI18n();
 const toast = useToast();
-const { report, refresh: refreshDaemon } = useDaemon();
+const { refresh: refreshDaemon } = useDaemon();
 const operations = useOperations();
 
 const { data, loading, error, refresh: reloadNode, mutate } = useResource("node", listNode);
@@ -72,7 +73,7 @@ const {
 } = useResource("node-available", availableNode, { immediate: false });
 
 const installed = computed<NodeRelease[]>(() => data.value ?? []);
-const tld = computed(() => report.value?.tld ?? "test");
+const tld = useTld();
 const defaultRelease = computed(() => installed.value.find((r) => r.default));
 const usedBy = computed(() => usedByCounts(sitesData.value));
 const offDefault = computed(() =>

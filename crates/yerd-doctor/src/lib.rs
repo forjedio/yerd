@@ -15,6 +15,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::net::IpAddr;
+
 use yerd_core::service_directives;
 use yerd_core::{Language, PhpVersion};
 use yerd_i18n::tr;
@@ -149,7 +151,184 @@ fn outbound_proxy_findings(lang: Language, probe: &OutboundProxyProbe) -> Vec<Di
     out
 }
 
+/// The daemon's TLD-resolution probe results for [`tld_findings`].
+/// Doctor-local: it is never sent over IPC.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TldResolutionProbe {
+    /// The scan for Yerd-owned resolver files on disk.
+    pub resolvers: ResolverScan,
+    /// What the probe name under the configured TLD resolved to through the
+    /// system resolver.
+    pub lookup: ProbeLookup,
+    /// Addresses that count as "this machine" for the probe name.
+    pub expected: Vec<IpAddr>,
+}
+
+/// The outcome of the scan for Yerd-owned resolver files.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ResolverScan {
+    /// `(tld, path)` for every Yerd-owned resolver file on disk, whatever
+    /// address it points at.
+    Listed(Vec<(String, String)>),
+    /// The scan failed, even partly, so nothing is known about stale files
+    /// and no stale-resolver finding is raised.
+    #[default]
+    Failed,
+}
+
+/// The outcome of the system lookup of the probe name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ProbeLookup {
+    /// The name resolved to these addresses.
+    Resolved(Vec<IpAddr>),
+    /// The lookup completed without an address.
+    Failed,
+    /// No answer is known: the lookup was skipped, timed out, or an earlier
+    /// one is still stuck. No finding is raised.
+    #[default]
+    Unknown,
+}
+
+/// Whether the probe-name lookup can change [`tld_findings`]: only while the
+/// configured TLD's resolver is installed, points at Yerd and the DNS
+/// responder is bound. The daemon skips the lookup otherwise.
+#[must_use]
+pub fn tld_lookup_needed(report: &StatusReport) -> bool {
+    report.resolver_installed == Some(true)
+        && report.resolver_points_to.is_none()
+        && report.dns_unbound.is_none()
+}
+
+/// TLD-resolution findings the daemon appends to [`diagnose`]'s output: one
+/// [`DiagnosisCode::StaleResolver`] per Yerd resolver left for another TLD
+/// (none when the scan failed), and [`DiagnosisCode::TldNotResolving`] when
+/// the configured TLD's resolver looks right but the probe name still does not
+/// reach this machine.
+#[must_use]
+pub fn tld_findings(report: &StatusReport, probe: &TldResolutionProbe) -> Vec<Diagnosis> {
+    let mut out = match &probe.resolvers {
+        ResolverScan::Listed(resolvers) => stale_resolver_findings(report, resolvers),
+        ResolverScan::Failed => Vec::new(),
+    };
+    let reaches_yerd = match &probe.lookup {
+        ProbeLookup::Resolved(ips) => Some(ips.iter().any(|ip| probe.expected.contains(ip))),
+        ProbeLookup::Failed => Some(false),
+        ProbeLookup::Unknown => None,
+    };
+    if tld_lookup_needed(report) && reaches_yerd == Some(false) {
+        let lang = report.lang();
+        let host = format!("{}.{}", PROBE_LABEL, report.tld.as_str());
+        out.push(warn(
+            DiagnosisCode::TldNotResolving,
+            tr!(lang, "doctor-tld-not-resolving-title"),
+            tld_not_resolving_detail(lang, &host, report.tld.as_str()),
+            tld_not_resolving_remedy(),
+        ));
+    }
+    out
+}
+
+/// One [`DiagnosisCode::StaleResolver`] per listed resolver for a TLD other
+/// than the configured one.
+fn stale_resolver_findings(
+    report: &StatusReport,
+    resolvers: &[(String, String)],
+) -> Vec<Diagnosis> {
+    let lang = report.lang();
+    let keep_nm_switch = resolvers
+        .iter()
+        .any(|(tld, path)| tld.as_str() == report.tld.as_str() && path.starts_with(NM_DNSMASQ_DIR));
+    resolvers
+        .iter()
+        .filter(|(tld, _)| tld.as_str() != report.tld.as_str())
+        .map(|(tld, path)| {
+            warn(
+                DiagnosisCode::StaleResolver,
+                tr!(lang, "doctor-stale-resolver-title", tld = tld.as_str()),
+                tr!(
+                    lang,
+                    "doctor-stale-resolver-detail",
+                    tld = tld.as_str(),
+                    path = path.as_str(),
+                    current = report.tld.as_str()
+                ),
+                stale_resolver_remedy(path, keep_nm_switch),
+            )
+        })
+        .collect()
+}
+
+/// Probe label queried under the configured TLD; matches the label the
+/// resolver install postcondition uses.
+const PROBE_LABEL: &str = "yerd-resolver-probe";
+
+/// systemd-resolved drop-in directory; files here need a resolved reload.
+const RESOLVED_DROP_IN_DIR: &str = "/etc/systemd/resolved.conf.d/";
+
+/// `NetworkManager` dnsmasq directory; files here need an NM DNS reload.
+const NM_DNSMASQ_DIR: &str = "/etc/NetworkManager/dnsmasq.d/";
+
+/// The shared `NetworkManager` switch that turns on its dnsmasq plugin for
+/// every Yerd TLD file in [`NM_DNSMASQ_DIR`].
+const NM_SWITCH_PATH: &str = "/etc/NetworkManager/conf.d/yerd-dnsmasq.conf";
+
+/// Manual removal command for a stale resolver, chosen from where the file
+/// lives so the matching service reloads (an `/etc/resolver` file needs none).
+///
+/// The helper keeps the shared `NetworkManager` switch while any Yerd TLD file
+/// remains in `dnsmasq.d`, so a stale file would otherwise hold it forever.
+/// Unless the configured TLD still routes through that directory
+/// (`keep_nm_switch`), the remedy removes the switch too; `rm -f` keeps it
+/// idempotent across several stale files.
+fn stale_resolver_remedy(path: &str, keep_nm_switch: bool) -> String {
+    if path.starts_with(RESOLVED_DROP_IN_DIR) {
+        format!("sudo rm {path} && sudo systemctl reload-or-restart systemd-resolved")
+    } else if path.starts_with(NM_DNSMASQ_DIR) && keep_nm_switch {
+        format!("sudo rm {path} && sudo nmcli general reload conf,dns-full")
+    } else if path.starts_with(NM_DNSMASQ_DIR) {
+        format!("sudo rm -f {path} {NM_SWITCH_PATH} && sudo nmcli general reload conf,dns-full")
+    } else {
+        format!("sudo rm {path}")
+    }
+}
+
+/// Detail for the TLD-not-resolving warning. The resolver file already points
+/// at Yerd, so reinstalling it changes nothing: on macOS the usual causes are a
+/// cached negative answer or a VPN/DNS profile, elsewhere a system resolver
+/// that bypasses systemd-resolved or `NetworkManager`'s dnsmasq.
+fn tld_not_resolving_detail(lang: Language, host: &str, tld: &str) -> String {
+    if cfg!(target_os = "macos") {
+        tr!(
+            lang,
+            "doctor-tld-not-resolving-detail-macos",
+            host = host,
+            tld = tld
+        )
+    } else {
+        tr!(
+            lang,
+            "doctor-tld-not-resolving-detail-other",
+            host = host,
+            tld = tld
+        )
+    }
+}
+
+/// Remedy for the TLD-not-resolving warning: flush the macOS DNS cache, or
+/// show which nameserver the system resolver uses elsewhere.
+fn tld_not_resolving_remedy() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
+    } else {
+        "cat /etc/resolv.conf"
+    }
+}
+
 /// CA-trust and resolver findings (each skipped when its probe is `None`).
+/// A resolver aimed somewhere other than Yerd is reported instead of the plain
+/// missing-resolver finding: a foreign file (Valet, Herd) or one left by an
+/// older Yerd can route the TLD to another address, which reads as not
+/// installed but needs a different fix.
 fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
     let lang = report.lang();
     let mut out = Vec::new();
@@ -165,7 +344,7 @@ fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
         Some(BrowserTrust::Untrusted) => out.push(warn(
             DiagnosisCode::CaNotTrustedByBrowsers,
             tr!(lang, "doctor-browser-untrusted-title"),
-            browser_untrusted_detail(lang),
+            browser_untrusted_detail(lang, report.tld.as_str()),
             "yerd elevate trust",
         )),
         Some(BrowserTrust::ToolMissing) => out.push(warn(
@@ -180,11 +359,24 @@ fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
         out.push(warn(
             DiagnosisCode::PhpCaNotTrusted,
             tr!(lang, "doctor-php-ca-title"),
-            tr!(lang, "doctor-php-ca-detail"),
+            tr!(lang, "doctor-php-ca-detail", tld = report.tld.as_str()),
             "yerd doctor fix",
         ));
     }
-    if report.resolver_installed == Some(false) {
+    if let Some(actual) = &report.resolver_points_to {
+        out.push(warn(
+            DiagnosisCode::ResolverPointsElsewhere,
+            tr!(lang, "doctor-resolver-elsewhere-title"),
+            tr!(
+                lang,
+                "doctor-resolver-elsewhere-detail",
+                tld = report.tld.as_str(),
+                actual = actual.as_str(),
+                addr = report.dns_addr.to_string()
+            ),
+            "sudo yerd elevate resolver",
+        ));
+    } else if report.resolver_installed == Some(false) {
         out.push(warn(
             DiagnosisCode::ResolverNotInstalled,
             tr!(lang, "doctor-resolver-missing-title"),
@@ -204,11 +396,11 @@ fn trust_findings(report: &StatusReport) -> Vec<Diagnosis> {
 /// keeps its own NSS store; Chromium-family browsers there read the system
 /// keychain, so naming them would send users looking for a problem they do not
 /// have. Elsewhere all three keep separate stores.
-fn browser_untrusted_detail(lang: Language) -> String {
+fn browser_untrusted_detail(lang: Language, tld: &str) -> String {
     if cfg!(target_os = "macos") {
-        tr!(lang, "doctor-browser-untrusted-detail-macos")
+        tr!(lang, "doctor-browser-untrusted-detail-macos", tld = tld)
     } else {
-        tr!(lang, "doctor-browser-untrusted-detail-other")
+        tr!(lang, "doctor-browser-untrusted-detail-other", tld = tld)
     }
 }
 
@@ -452,7 +644,12 @@ fn port_findings(report: &StatusReport) -> Vec<Diagnosis> {
         out.push(warn(
             DiagnosisCode::DnsPortUnbound,
             tr!(lang, "doctor-dns-busy-title"),
-            tr!(lang, "doctor-dns-busy-detail", port = dns_port.to_string()),
+            tr!(
+                lang,
+                "doctor-dns-busy-detail",
+                port = dns_port.to_string(),
+                tld = report.tld.as_str()
+            ),
             tr!(lang, "doctor-dns-busy-remedy"),
         ));
     }
@@ -468,7 +665,11 @@ fn port_findings(report: &StatusReport) -> Vec<Diagnosis> {
         out.push(warn(
             DiagnosisCode::ForeignWebListener,
             tr!(lang, "doctor-foreign-listener-title"),
-            tr!(lang, "doctor-foreign-listener-detail"),
+            tr!(
+                lang,
+                "doctor-foreign-listener-detail",
+                tld = report.tld.as_str()
+            ),
             tr!(lang, "doctor-foreign-listener-remedy"),
         ));
     }
@@ -480,7 +681,8 @@ fn port_findings(report: &StatusReport) -> Vec<Diagnosis> {
                 lang,
                 "doctor-web-unbound-detail",
                 http = unbound.http.to_string(),
-                https = unbound.https.to_string()
+                https = unbound.https.to_string(),
+                tld = report.tld.as_str()
             ),
             Some(tr!(lang, "doctor-web-unbound-remedy")),
         ));
@@ -715,6 +917,7 @@ mod tests {
                 browser_trust: Some(BrowserTrust::Trusted),
             },
             resolver_installed: Some(true),
+            resolver_points_to: None,
             port_redirect: None,
             foreign_web_listener: None,
             resolver_backup: None,
@@ -1152,6 +1355,33 @@ mod tests {
     }
 
     #[test]
+    fn port_and_trust_details_name_the_configured_tld() {
+        let mut r = healthy();
+        r.tld = "yerd".into();
+        r.dns_unbound = Some(1053);
+        r.web_unbound = Some(yerd_ipc::UnboundWeb {
+            http: 8080,
+            https: 8443,
+        });
+        r.ca.php_trusts_ca = Some(false);
+        r.ca.browser_trust = Some(BrowserTrust::Untrusted);
+        let ds = diagnose(&r, None, &[], None);
+        for code in [
+            DiagnosisCode::DnsPortUnbound,
+            DiagnosisCode::WebPortsUnbound,
+            DiagnosisCode::PhpCaNotTrusted,
+            DiagnosisCode::CaNotTrustedByBrowsers,
+        ] {
+            let d = ds
+                .iter()
+                .find(|d| d.code == code)
+                .unwrap_or_else(|| panic!("{code:?} present"));
+            assert!(d.detail.contains(".yerd"), "{code:?}: {}", d.detail);
+            assert!(!d.detail.contains(".test"), "{code:?}: {}", d.detail);
+        }
+    }
+
+    #[test]
     fn dns_unbound_surfaces_even_when_web_unbound() {
         let mut r = healthy();
         r.dns_unbound = Some(1053);
@@ -1323,6 +1553,239 @@ mod tests {
     }
 
     #[test]
+    fn missing_vs_points_elsewhere_table() {
+        let cases: [(Option<&str>, Option<bool>, &[DiagnosisCode]); 4] = [
+            (None, Some(false), &[DiagnosisCode::ResolverNotInstalled]),
+            (
+                Some("127.0.0.1:53"),
+                Some(false),
+                &[DiagnosisCode::ResolverPointsElsewhere],
+            ),
+            (
+                Some("127.0.0.1:53"),
+                Some(true),
+                &[DiagnosisCode::ResolverPointsElsewhere],
+            ),
+            (None, Some(true), &[DiagnosisCode::AllGood]),
+        ];
+        for (points_to, installed, expected) in cases {
+            let mut r = healthy();
+            r.resolver_points_to = points_to.map(str::to_owned);
+            r.resolver_installed = installed;
+            assert_eq!(
+                codes(&diagnose(&r, None, &[], None)),
+                expected,
+                "{points_to:?} {installed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn points_elsewhere_names_the_configured_tld_and_both_addresses() {
+        let mut r = healthy();
+        r.tld = "yerd".into();
+        r.resolver_points_to = Some("127.0.0.1:53".to_owned());
+        let ds = diagnose(&r, None, &[], None);
+        let finding = ds.first().unwrap();
+        assert_eq!(finding.code, DiagnosisCode::ResolverPointsElsewhere);
+        assert!(finding.detail.contains("*.yerd"), "{}", finding.detail);
+        assert!(
+            finding.detail.contains("127.0.0.1:53"),
+            "{}",
+            finding.detail
+        );
+        assert!(
+            finding.detail.contains("127.0.0.1:1053"),
+            "{}",
+            finding.detail
+        );
+        assert_eq!(
+            finding.remedy.as_deref(),
+            Some("sudo yerd elevate resolver")
+        );
+    }
+
+    fn loopback() -> Vec<IpAddr> {
+        vec![
+            IpAddr::from([127, 0, 0, 1]),
+            IpAddr::from([0, 0, 0, 0, 0, 0, 0, 1]),
+        ]
+    }
+
+    fn resolving_probe() -> TldResolutionProbe {
+        TldResolutionProbe {
+            resolvers: ResolverScan::Listed(vec![]),
+            lookup: ProbeLookup::Resolved(vec![IpAddr::from([127, 0, 0, 1])]),
+            expected: loopback(),
+        }
+    }
+
+    #[test]
+    fn stale_resolver_remedy_follows_the_path_kind() {
+        let nm_stale = "/etc/NetworkManager/dnsmasq.d/yerd-test.conf";
+        let nm_active = "/etc/NetworkManager/dnsmasq.d/yerd-yerd.conf";
+        let cases: [(&str, Option<&str>, &str); 5] = [
+            ("/etc/resolver/test", Some("/etc/resolver/yerd"), "sudo rm /etc/resolver/test"),
+            (
+                "/etc/systemd/resolved.conf.d/yerd-test.conf",
+                Some("/etc/systemd/resolved.conf.d/yerd-yerd.conf"),
+                "sudo rm /etc/systemd/resolved.conf.d/yerd-test.conf && sudo systemctl reload-or-restart systemd-resolved",
+            ),
+            (
+                nm_stale,
+                Some(nm_active),
+                "sudo rm /etc/NetworkManager/dnsmasq.d/yerd-test.conf && sudo nmcli general reload conf,dns-full",
+            ),
+            (
+                nm_stale,
+                None,
+                "sudo rm -f /etc/NetworkManager/dnsmasq.d/yerd-test.conf /etc/NetworkManager/conf.d/yerd-dnsmasq.conf && sudo nmcli general reload conf,dns-full",
+            ),
+            (
+                nm_stale,
+                Some("/etc/systemd/resolved.conf.d/yerd-yerd.conf"),
+                "sudo rm -f /etc/NetworkManager/dnsmasq.d/yerd-test.conf /etc/NetworkManager/conf.d/yerd-dnsmasq.conf && sudo nmcli general reload conf,dns-full",
+            ),
+        ];
+        for (path, active, remedy) in cases {
+            let mut r = healthy();
+            r.tld = "yerd".into();
+            let mut resolvers = vec![("test".to_owned(), path.to_owned())];
+            resolvers.extend(active.map(|a| ("yerd".to_owned(), a.to_owned())));
+            let probe = TldResolutionProbe {
+                resolvers: ResolverScan::Listed(resolvers),
+                ..resolving_probe()
+            };
+            let ds = tld_findings(&r, &probe);
+            assert_eq!(codes(&ds), vec![DiagnosisCode::StaleResolver], "{path}");
+            let finding = ds.first().unwrap();
+            assert_eq!(finding.remedy.as_deref(), Some(remedy), "{path} {active:?}");
+            assert!(finding.detail.contains(path), "{}", finding.detail);
+            assert!(finding.title.contains(".test"), "{}", finding.title);
+        }
+    }
+
+    #[test]
+    fn tld_findings_table() {
+        let unresolved = TldResolutionProbe {
+            lookup: ProbeLookup::Failed,
+            ..resolving_probe()
+        };
+        let outside = TldResolutionProbe {
+            lookup: ProbeLookup::Resolved(vec![IpAddr::from([10, 0, 0, 5])]),
+            ..resolving_probe()
+        };
+        let lan_ip = IpAddr::from([192, 168, 1, 20]);
+        let lan = TldResolutionProbe {
+            lookup: ProbeLookup::Resolved(vec![lan_ip]),
+            expected: [loopback(), vec![lan_ip]].concat(),
+            ..resolving_probe()
+        };
+        let own_resolver = TldResolutionProbe {
+            resolvers: ResolverScan::Listed(vec![(
+                "test".to_owned(),
+                "/etc/resolver/test".to_owned(),
+            )]),
+            ..resolving_probe()
+        };
+        let stale = TldResolutionProbe {
+            resolvers: ResolverScan::Listed(vec![(
+                "dev".to_owned(),
+                "/etc/resolver/dev".to_owned(),
+            )]),
+            ..resolving_probe()
+        };
+        let scan_failed = TldResolutionProbe {
+            resolvers: ResolverScan::Failed,
+            ..resolving_probe()
+        };
+        let scan_failed_unresolved = TldResolutionProbe {
+            resolvers: ResolverScan::Failed,
+            lookup: ProbeLookup::Failed,
+            ..resolving_probe()
+        };
+        let unknown = TldResolutionProbe {
+            lookup: ProbeLookup::Unknown,
+            ..resolving_probe()
+        };
+        let installed = healthy();
+        let mut elsewhere = healthy();
+        elsewhere.resolver_points_to = Some("127.0.0.1:53".to_owned());
+        let mut missing = healthy();
+        missing.resolver_installed = Some(false);
+        let mut unbound = healthy();
+        unbound.dns_unbound = Some(1053);
+        let cases: [(&StatusReport, &TldResolutionProbe, &[DiagnosisCode]); 12] = [
+            (&installed, &resolving_probe(), &[]),
+            (&installed, &own_resolver, &[]),
+            (&installed, &stale, &[DiagnosisCode::StaleResolver]),
+            (&installed, &scan_failed, &[]),
+            (
+                &installed,
+                &scan_failed_unresolved,
+                &[DiagnosisCode::TldNotResolving],
+            ),
+            (&installed, &unresolved, &[DiagnosisCode::TldNotResolving]),
+            (&elsewhere, &unresolved, &[]),
+            (&missing, &unresolved, &[]),
+            (&unbound, &unresolved, &[]),
+            (&installed, &outside, &[DiagnosisCode::TldNotResolving]),
+            (&installed, &lan, &[]),
+            (&installed, &unknown, &[]),
+        ];
+        for (i, (report, probe, expected)) in cases.into_iter().enumerate() {
+            assert_eq!(codes(&tld_findings(report, probe)), expected, "case {i}");
+        }
+    }
+
+    #[test]
+    fn tld_lookup_needed_table() {
+        let mut elsewhere = healthy();
+        elsewhere.resolver_points_to = Some("127.0.0.1:53".to_owned());
+        let mut missing = healthy();
+        missing.resolver_installed = Some(false);
+        let mut unknown = healthy();
+        unknown.resolver_installed = None;
+        let mut unbound = healthy();
+        unbound.dns_unbound = Some(1053);
+        let cases = [
+            (healthy(), true),
+            (elsewhere, false),
+            (missing, false),
+            (unknown, false),
+            (unbound, false),
+        ];
+        for (i, (report, expected)) in cases.into_iter().enumerate() {
+            assert_eq!(tld_lookup_needed(&report), expected, "case {i}");
+        }
+    }
+
+    #[test]
+    fn tld_not_resolving_names_the_probe_host() {
+        let mut r = healthy();
+        r.tld = "yerd".into();
+        let probe = TldResolutionProbe {
+            lookup: ProbeLookup::Failed,
+            ..resolving_probe()
+        };
+        let ds = tld_findings(&r, &probe);
+        let finding = ds.first().unwrap();
+        assert!(
+            finding.detail.contains("yerd-resolver-probe.yerd"),
+            "{}",
+            finding.detail
+        );
+        let remedy = finding.remedy.as_deref().unwrap();
+        if cfg!(target_os = "macos") {
+            assert!(remedy.contains("dscacheutil -flushcache"), "{remedy}");
+            assert!(finding.detail.contains("VPN"), "{}", finding.detail);
+        } else {
+            assert_eq!(remedy, "cat /etc/resolv.conf");
+            assert!(finding.detail.contains("127.0.0.53"), "{}", finding.detail);
+        }
+    }
+
+    #[test]
     fn browser_untrusted_warns() {
         let mut r = healthy();
         r.ca.browser_trust = Some(BrowserTrust::Untrusted);
@@ -1347,7 +1810,7 @@ mod tests {
 
     #[test]
     fn browser_trust_details_are_platform_aware() {
-        let untrusted = browser_untrusted_detail(Language::En);
+        let untrusted = browser_untrusted_detail(Language::En, "test");
         let missing = certutil_missing_detail(Language::En);
         assert!(untrusted.contains("Firefox"));
         #[cfg(target_os = "macos")]

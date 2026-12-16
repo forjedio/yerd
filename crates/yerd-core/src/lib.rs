@@ -64,6 +64,7 @@ pub use error::{
     ProxyRuleErrorReason, ProxyUrlErrorReason, ResponseHeaderErrorReason, RouteRuleErrorReason,
     SiteNameErrorReason, SiteProcessErrorReason, TldErrorReason, UpstreamTargetErrorReason,
 };
+pub use host::normalise_host;
 pub use language::Language;
 pub use net::is_lan_source;
 pub use php::{PhpVersion, FIRST_SUPPORTED_MINOR};

@@ -24,6 +24,7 @@ import GuiLogsDialog from "@/components/settings/GuiLogsDialog.vue";
 import MadeByForjed from "@/components/settings/MadeByForjed.vue";
 import SettingRow from "@/components/settings/SettingRow.vue";
 import SettingsGroup from "@/components/settings/SettingsGroup.vue";
+import TldCard from "@/components/settings/TldCard.vue";
 import Button from "@/components/ui/Button.vue";
 import DialogFrame from "@/components/ui/DialogFrame.vue";
 import Input from "@/components/ui/Input.vue";
@@ -35,6 +36,7 @@ import { useDaemon } from "@/composables/useDaemon";
 import { MIN_PORT, MAX_PORT, useFallbackPorts } from "@/composables/useFallbackPorts";
 import { loadIdes, rescanIdes, useIdes } from "@/composables/useIdes";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
+import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { useAboutRequests, useUpdateCheck } from "@/composables/useUpdateCheck";
 import { useWideLayout } from "@/composables/useWideLayout";
@@ -73,6 +75,7 @@ import { useTitleBarStyle } from "@/lib/titleBarStyle";
 import { toastOnError } from "@/lib/toastActions";
 
 const { connected, report, refresh: refreshStatus } = useDaemon();
+const tld = useTld();
 const toast = useToast();
 const { t, locale } = useI18n();
 const updates = useUpdateCheck();
@@ -668,8 +671,8 @@ async function toggleGuiMinimized(on: boolean): Promise<void> {
               {{ autostart?.daemonSupported === false
                 ? $t("settings.general.startup.daemonUnsupported")
                 : isMac
-                  ? $t("settings.general.startup.daemonMac")
-                  : $t("settings.general.startup.daemonLinux") }}
+                  ? $t("settings.general.startup.daemonMac", { tld })
+                  : $t("settings.general.startup.daemonLinux", { tld }) }}
             </template>
             <template #control>
               <Switch
@@ -856,6 +859,8 @@ async function toggleGuiMinimized(on: boolean): Promise<void> {
           </div>
         </SettingsGroup>
 
+        <TldCard v-if="running" />
+
         <SettingsGroup :label="$t('settings.general.integrations')">
           <SettingRow :label="$t('settings.general.mcp.label')" description-id="mcp-enabled-desc">
             <template #description>
@@ -954,7 +959,7 @@ async function toggleGuiMinimized(on: boolean): Promise<void> {
     >
       <p class="text-[13px] text-muted-foreground">
         <i18n-t scope="global" keypath="settings.general.ports.confirmBody" tag="span">
-          <template #tld><strong class="text-foreground">.test</strong></template>
+          <template #tld><strong class="text-foreground">.{{ tld }}</strong></template>
         </i18n-t>
       </p>
       <template #footer>
