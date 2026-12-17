@@ -721,6 +721,119 @@ mod tests {
     }
 
     /// Open a fresh connection, send one request, read one response.
+    /// The settings import over the real socket: a `herd.yml` previews as a
+    /// `.yerd.toml`, applying it links the folder, and a second preview sees
+    /// the written file. The daemon reads tool registries under an empty temp
+    /// home, so the machine's own Herd, Lerd or Flock files are never read.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn migration_preview_then_apply_links_the_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let cfg_path = dirs.config.join("yerd.toml");
+        let home = tmp.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let project = tmp.path().join("acme-project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(
+            project.join("herd.yml"),
+            "name: acme\nphp: '8.3'\nsecured: false\n",
+        )
+        .unwrap();
+        let project = std::fs::canonicalize(&project).unwrap();
+
+        let import_fs: Arc<dyn yerd_platform::ImportFs> =
+            Arc::new(yerd_platform::FsImportFs::with_home(home));
+        let daemon = yerdd::startup::bring_up_with_import_fs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path,
+            None,
+            import_fs,
+        )
+        .await
+        .expect("bring_up_with_import_fs");
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let ipc_sock = dirs.runtime.join("yerd.sock");
+
+        let preview = Request::MigrationPreview {
+            path: project.clone(),
+            tool: None,
+        };
+        let Response::MigrationPreview {
+            tool,
+            translation,
+            project_file_exists,
+            ..
+        } = round_trip(&ipc_sock, &preview).await
+        else {
+            panic!("expected MigrationPreview");
+        };
+        assert_eq!(tool, Some(yerd_ipc::MigrationTool::Herd));
+        assert!(!project_file_exists);
+        let contents = translation.contents.expect("preview contents");
+        assert!(contents.contains("php = \"8.3\""), "{contents}");
+
+        let mut without_php = contents
+            .lines()
+            .filter(|l| !l.starts_with("php"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        without_php.push('\n');
+        let apply = Request::ApplyProjectConfig {
+            path: project.clone(),
+            contents: Some(without_php),
+            trust_processes: None,
+        };
+        let Response::JobStarted { job_id } = round_trip(&ipc_sock, &apply).await else {
+            panic!("expected JobStarted");
+        };
+        let mut finished = None;
+        for _ in 0..500 {
+            let status = Request::JobStatus {
+                job_id: job_id.clone(),
+                cursor: 0,
+            };
+            match round_trip(&ipc_sock, &status).await {
+                Response::JobProgress {
+                    state: yerd_ipc::JobState::Running,
+                    ..
+                } => tokio::time::sleep(Duration::from_millis(20)).await,
+                Response::JobProgress { state, log, .. } => {
+                    finished = Some((state, log));
+                    break;
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        let (state, log) = finished.expect("job finished");
+        assert_eq!(state, yerd_ipc::JobState::Succeeded, "{log:?}");
+
+        let Response::Sites { sites } = round_trip(&ipc_sock, &Request::ListSites).await else {
+            panic!("expected Sites");
+        };
+        let acme = sites
+            .iter()
+            .find(|s| s.site.name() == "acme")
+            .expect("acme linked");
+        assert_eq!(acme.site.kind(), yerd_core::SiteKind::Linked);
+
+        let Response::MigrationPreview {
+            project_file_exists,
+            translation,
+            ..
+        } = round_trip(&ipc_sock, &preview).await
+        else {
+            panic!("expected MigrationPreview");
+        };
+        assert!(project_file_exists);
+        assert_eq!(translation.contents, None);
+
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+    }
+
     async fn round_trip(sock: &std::path::Path, req: &Request) -> Response {
         let name = sock.to_fs_name::<GenericFilePath>().unwrap();
         let stream = IpcStream::connect(name).await.expect("connect");

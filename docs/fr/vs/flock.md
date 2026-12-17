@@ -67,6 +67,8 @@ table:
           cells: ['yes: 7.4 à 8.5', 'partial: 8.1 à 8.5 sur macOS et Linux']
         - feature: Version de Node par site
           cells: [yes, yes]
+        - feature: Importe vos sites et réglages Flock
+          cells: ['yes: Un projet ou tous à la fois', 'Sans objet']
         - feature: Processus de file d'attente, Horizon et Vite par site
           cells: ['yes: Démarrés à la demande, arrêtés quand inactifs', no]
         - feature: Proxys inverses avec règles de chemin
@@ -156,7 +158,7 @@ fits:
 switching:
   eyebrow: VENIR DE FLOCK
   heading: MÊMES DOSSIERS, MÊMES NOMS .TEST.
-  text: Arrêtez Flock pour qu'il libère les ports 80 et 443, installez Yerd et parquez le dossier où se trouvent vos projets. Les sites reviennent sur les mêmes domaines .test. Pour essayer d'abord, sautez l'élévation et utilisez les ports 8080 et 8443.
+  text: Arrêtez Flock pour qu'il libère les ports 80 et 443, installez Yerd et lancez yerd migrate flock pour parquer les mêmes dossiers, lier les mêmes sites et recréer vos proxys, avec le PHP, le Node et le HTTPS de chaque site. Les fichiers de Flock sont seulement lus. Pour essayer d'abord, sautez l'élévation et utilisez les ports 8080 et 8443.
   link:
     text: Lire le guide de migration
     href: /fr/guide/switching-to-yerd

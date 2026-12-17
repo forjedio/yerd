@@ -109,6 +109,15 @@ describe("SitesList", () => {
     expect(w.emitted("open")).toEqual([["shop"]]);
   });
 
+  it.each(["list", "table"] as const)("tags a site another tool has settings for (%s)", async (layout) => {
+    const w = mountList(layout);
+    expect(w.find('[data-testid="row-import"]').exists()).toBe(false);
+    await w.setProps({ importable: { shop: ["herd", "lerd"] } });
+    const tag = w.get('[data-site="shop"] [data-testid="row-import"]');
+    expect(tag.attributes("title")).toContain("Herd, Lerd");
+    expect(w.get('[data-site="gopher"]').find('[data-testid="row-import"]').exists()).toBe(false);
+  });
+
   it.each(["list", "table"] as const)("shows no PHP badge for a Laravel Go site (%s)", (layout) => {
     const w = mountList(layout);
     expect(w.get('[data-site="gopher"]').find('[data-testid="row-php"]').exists()).toBe(false);

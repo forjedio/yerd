@@ -80,6 +80,8 @@ table:
           cells: [yes, yes]
         - feature: Archivo de proyecto versionado
           cells: ['yes: .yerd.toml', 'yes: .lerd.yaml']
+        - feature: Importa tus sitios y ajustes de Lerd
+          cells: ['yes: Un proyecto o todos a la vez', 'No aplica']
         - feature: Procesos de colas, Horizon y Vite por sitio
           cells: ['yes: Se inician bajo demanda y se detienen en reposo', yes]
         - feature: Apps de Laravel Rust y Laravel Go
@@ -157,7 +159,7 @@ fits:
 switching:
   eyebrow: SI VIENES DE LERD
   heading: DETÉN LOS CONTENEDORES, ESTACIONA LA CARPETA.
-  text: Ejecuta lerd stop para que sus contenedores liberen los puertos 80 y 443, instala Yerd y estaciona la misma carpeta de proyectos. Tus sitios vuelven con los mismos nombres .test, servidos de forma nativa. Puedes dejar Lerd instalado mientras decides.
+  text: Ejecuta lerd stop para que sus contenedores liberen los puertos 80 y 443, instala Yerd y ejecuta yerd migrate lerd. Estaciona las mismas carpetas, enlaza los mismos sitios y convierte cada .lerd.yaml en un .yerd.toml, así que tus sitios vuelven con los mismos nombres .test, servidos de forma nativa. Los archivos de Lerd solo se leen, así que puedes dejarlo instalado mientras decides.
   link:
     text: Lee la guía para cambiarte
     href: /es/guide/switching-to-yerd

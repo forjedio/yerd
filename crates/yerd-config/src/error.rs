@@ -135,6 +135,45 @@ pub enum ProjectError {
     },
 }
 
+/// Why another tool's settings file could not be read by the importer
+/// (`crate::import`). A failing file never aborts a preview; callers turn it
+/// into an `Unreadable` note.
+#[cfg(feature = "import")]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum ImportError {
+    /// The file is larger than the cap for its kind.
+    #[error("{file} is larger than {limit} bytes")]
+    TooLarge {
+        /// The file's name.
+        file: String,
+        /// The cap, in bytes.
+        limit: u64,
+    },
+    /// The file is not UTF-8 text.
+    #[error("{file} is not UTF-8 text")]
+    NotUtf8 {
+        /// The file's name.
+        file: String,
+    },
+    /// The YAML did not parse, or exceeded the parser's budget.
+    #[error("could not parse {file}: {message}")]
+    Yaml {
+        /// The file's name.
+        file: String,
+        /// The parser's message.
+        message: String,
+    },
+    /// The JSON did not parse.
+    #[error("could not parse {file}: {message}")]
+    Json {
+        /// The file's name.
+        file: String,
+        /// The parser's message.
+        message: String,
+    },
+}
+
 /// Specific failure modes for [`crate::Config::validate`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]

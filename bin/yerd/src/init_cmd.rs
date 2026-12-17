@@ -18,7 +18,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use yerd_config::{ProjectFile, ANY_SERVICE_VERSION, PROJECT_FILE_NAME};
 use yerd_core::{Domain, PhpVersion};
-use yerd_ipc::{JobState, Request, Response, SiteProcessSpec};
+use yerd_ipc::{JobState, MigrationNote, MigrationTool, Request, Response, SiteProcessSpec};
 
 use crate::transport;
 
@@ -155,6 +155,9 @@ pub async fn run(json: bool) -> ExitCode {
         )
         .await;
     }
+    if let Some(code) = offer_detected_import(&cwd, json).await {
+        return code;
+    }
     let contents = info.contents;
     if json || !io::stdin().is_terminal() {
         return fail(
@@ -187,6 +190,208 @@ pub async fn run(json: bool) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// When another tool has settings for `cwd`, offer to import them: `Some`
+/// with the exit code when the import ran or cannot be offered (no terminal or
+/// `--json`), `None` to continue with the wizard.
+async fn offer_detected_import(cwd: &Path, json: bool) -> Option<ExitCode> {
+    let found = preview_reply(
+        transport::exchange(&Request::MigrationPreview {
+            path: cwd.to_path_buf(),
+            tool: None,
+        })
+        .await,
+    )
+    .filter(|preview| !preview.detected.is_empty())?;
+    if json || !io::stdin().is_terminal() {
+        let message = crate::t!(
+            "cli-commands-init-no-file-detected",
+            file = PROJECT_FILE_NAME,
+            tools = crate::migrate_cmd::tools_list(&found.detected)
+        );
+        return Some(fail(json, &[], &message, 2));
+    }
+    import_flow(cwd, found).await
+}
+
+/// The parts of a `MigrationPreview` reply `yerd init` acts on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportPreview {
+    /// The `.yerd.toml` path.
+    pub file: PathBuf,
+    /// Every tool with settings for the folder.
+    pub detected: Vec<MigrationTool>,
+    /// The tool translated, when one was chosen.
+    pub tool: Option<MigrationTool>,
+    /// The `.yerd.toml` text the settings translate to.
+    pub contents: Option<String>,
+    /// Settings that are not imported.
+    pub unmapped: Vec<MigrationNote>,
+    /// The translated processes, their digest and whether the site trusts them.
+    pub processes: yerd_ipc::ProjectProcesses,
+}
+
+/// The preview in a `MigrationPreview` reply; `None` for any other reply or a
+/// failed request (an older daemon without the request, say), so `yerd init`
+/// falls back to its usual flow.
+#[must_use]
+pub fn preview_reply(reply: Result<Response, crate::ClientError>) -> Option<ImportPreview> {
+    let Ok(Response::MigrationPreview {
+        file,
+        project_file_exists: false,
+        detected,
+        tool,
+        translation,
+        ..
+    }) = reply
+    else {
+        return None;
+    };
+    let yerd_ipc::MigrationTranslation {
+        contents,
+        unmapped,
+        project_processes,
+    } = *translation;
+    Some(ImportPreview {
+        file,
+        detected,
+        tool,
+        contents,
+        unmapped,
+        processes: project_processes,
+    })
+}
+
+/// Ask which detected tool to import from, by number.
+///
+/// # Errors
+/// The prompter's I/O error, including `UnexpectedEof` when input ends.
+pub fn pick_tool(p: &mut dyn Prompter, detected: &[MigrationTool]) -> io::Result<MigrationTool> {
+    p.say(&crate::t!(
+        "cli-commands-init-import-found",
+        tools = crate::migrate_cmd::tools_list(detected)
+    ))?;
+    for (n, tool) in detected.iter().enumerate() {
+        p.say(&format!(
+            "  {}) {}",
+            n + 1,
+            crate::migrate_cmd::tool_name(*tool)
+        ))?;
+    }
+    loop {
+        let answer = p.ask(&crate::t!("cli-commands-init-import-pick"), "1")?;
+        let answer = if answer.is_empty() { "1" } else { &answer };
+        let chosen = answer
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|n| detected.get(n));
+        if let Some(tool) = chosen {
+            return Ok(*tool);
+        }
+        p.say(&format!(
+            "  {}",
+            crate::t!(
+                "cli-commands-init-import-pick-invalid",
+                count = detected.len()
+            )
+        ))?;
+    }
+}
+
+/// Show the translated `.yerd.toml` and what is not imported, and ask
+/// whether to import it. `Ok(None)` when there is nothing to import or the
+/// user declines (the wizard runs instead); otherwise the contents and the
+/// process digest the user confirmed.
+///
+/// # Errors
+/// The prompter's I/O error, including `UnexpectedEof` when input ends.
+pub fn offer_import(
+    p: &mut dyn Prompter,
+    preview: &ImportPreview,
+) -> io::Result<Option<(String, Option<String>)>> {
+    let Some(tool) = preview.tool else {
+        return Ok(None);
+    };
+    if preview.contents.is_none() && preview.unmapped.is_empty() {
+        return Ok(None);
+    }
+    p.say(&crate::t!(
+        "cli-commands-init-import-found",
+        tools = crate::migrate_cmd::tool_name(tool)
+    ))?;
+    if let Some(contents) = &preview.contents {
+        p.say("")?;
+        p.say(&crate::t!(
+            "cli-commands-init-import-preview",
+            file = PROJECT_FILE_NAME
+        ))?;
+        p.say(contents.trim_end())?;
+    }
+    if !preview.unmapped.is_empty() {
+        p.say("")?;
+        p.say(&crate::t!("cli-commands-migrate-notes-heading"))?;
+        for note in &preview.unmapped {
+            p.say(&format!("  {}", crate::migrate_cmd::note_line(note)))?;
+        }
+    }
+    p.say("")?;
+    let Some(contents) = &preview.contents else {
+        return Ok(None);
+    };
+    if !p.confirm(&crate::t!("cli-commands-init-import-confirm"), true)? {
+        return Ok(None);
+    }
+    let info = DraftInfo {
+        file: preview.file.clone(),
+        exists: false,
+        contents: contents.clone(),
+        processes: preview.processes.processes.clone(),
+        processes_digest: preview.processes.processes_digest.clone(),
+        processes_trusted: preview.processes.processes_trusted,
+    };
+    let trust = confirm_processes(p, &info, true)?;
+    Ok(Some((contents.clone(), trust)))
+}
+
+/// The interactive import: pick a tool when several match, show the preview
+/// and apply it. `None` falls through to the wizard.
+async fn import_flow(cwd: &Path, found: ImportPreview) -> Option<ExitCode> {
+    let mut p = StdPrompter;
+    let preview = if found.tool.is_none() {
+        let tool = match pick_tool(&mut p, &found.detected) {
+            Ok(tool) => tool,
+            Err(e) => return Some(aborted(&e)),
+        };
+        let req = Request::MigrationPreview {
+            path: cwd.to_path_buf(),
+            tool: Some(tool),
+        };
+        preview_reply(transport::exchange(&req).await)?
+    } else {
+        found
+    };
+    match offer_import(&mut p, &preview) {
+        Ok(Some((contents, trust_processes))) => {
+            let req = Request::ApplyProjectConfig {
+                path: cwd.to_path_buf(),
+                contents: Some(contents),
+                trust_processes,
+            };
+            Some(follow(req, false, "apply").await)
+        }
+        Ok(None) => None,
+        Err(e) => Some(aborted(&e)),
+    }
+}
+
+fn aborted(e: &io::Error) -> ExitCode {
+    eprintln!(
+        "\nyerd: {}",
+        crate::t!("cli-commands-init-aborted", error = e.to_string())
+    );
+    ExitCode::from(1)
 }
 
 /// The parts of a `ProjectConfigDraft` reply `yerd init` acts on.
@@ -525,7 +730,7 @@ fn parse_services(answer: &str) -> Result<BTreeMap<String, String>, String> {
     Ok(services)
 }
 
-fn transport_code(e: &crate::ClientError) -> u8 {
+pub(crate) fn transport_code(e: &crate::ClientError) -> u8 {
     if e.is_daemon_down() {
         69
     } else {
@@ -1276,5 +1481,119 @@ mod tests {
             assert_eq!(value["state"], "failed");
             assert_eq!(value["error"], message.as_str());
         }
+    }
+
+    fn import_preview(
+        tool: Option<MigrationTool>,
+        processes: Vec<SiteProcessSpec>,
+    ) -> ImportPreview {
+        let digest = (!processes.is_empty()).then(|| "sha256:aa".to_owned());
+        ImportPreview {
+            file: PathBuf::from("/p/acme/.yerd.toml"),
+            detected: vec![MigrationTool::Herd, MigrationTool::Lerd],
+            tool,
+            contents: Some("php = \"8.3\"\n".into()),
+            unmapped: vec![MigrationNote {
+                setting: "integrations".into(),
+                value: String::new(),
+                reason: "no key".into(),
+            }],
+            processes: yerd_ipc::ProjectProcesses {
+                processes,
+                processes_digest: digest,
+                processes_trusted: false,
+            },
+        }
+    }
+
+    #[test]
+    fn one_tool_accepted_imports_its_contents() {
+        let mut p = Scripted::new(&[""]);
+        let preview = import_preview(Some(MigrationTool::Herd), vec![]);
+        let chosen = offer_import(&mut p, &preview).unwrap();
+        assert_eq!(chosen, Some(("php = \"8.3\"\n".to_owned(), None)));
+        assert!(
+            p.said.iter().any(|l| l.contains("php = \"8.3\"")),
+            "{:?}",
+            p.said
+        );
+        assert!(p.said.iter().any(|l| l.contains("integrations: no key")));
+    }
+
+    #[test]
+    fn two_tools_pick_the_second() {
+        let mut p = Scripted::new(&["9", "2"]);
+        let tool = pick_tool(&mut p, &[MigrationTool::Herd, MigrationTool::Lerd]).unwrap();
+        assert_eq!(tool, MigrationTool::Lerd);
+        assert_eq!(p.asked.len(), 2);
+        assert!(p.said.iter().any(|l| l.contains("2) Lerd")), "{:?}", p.said);
+        let mut p = Scripted::new(&[""]);
+        let tool = pick_tool(&mut p, &[MigrationTool::Herd, MigrationTool::Lerd]).unwrap();
+        assert_eq!(tool, MigrationTool::Herd);
+    }
+
+    #[test]
+    fn declining_the_import_falls_through_to_the_wizard() {
+        let mut p = Scripted::new(&["n"]);
+        let preview = import_preview(Some(MigrationTool::Herd), vec![spec("vite", "npm run dev")]);
+        assert_eq!(offer_import(&mut p, &preview).unwrap(), None);
+        assert!(
+            !p.said.iter().any(|l| l.contains("npm run dev")),
+            "{:?}",
+            p.said
+        );
+        let mut p = Scripted::new(&[]);
+        assert_eq!(
+            offer_import(&mut p, &import_preview(None, vec![])).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn notes_without_contents_offer_no_write() {
+        let mut preview = import_preview(Some(MigrationTool::Herd), vec![]);
+        preview.contents = None;
+        let mut p = Scripted::new(&[]);
+        assert_eq!(offer_import(&mut p, &preview).unwrap(), None);
+        assert!(
+            p.said.iter().any(|l| l.contains("integrations: no key")),
+            "{:?}",
+            p.said
+        );
+        assert!(!p.said.iter().any(|l| l.contains("php =")), "{:?}", p.said);
+    }
+
+    #[test]
+    fn processes_are_shown_and_confirmed_only_on_yes() {
+        let preview = import_preview(Some(MigrationTool::Herd), vec![spec("vite", "npm run dev")]);
+        let mut p = Scripted::new(&["", "y"]);
+        let chosen = offer_import(&mut p, &preview).unwrap().unwrap();
+        assert_eq!(chosen.1.as_deref(), Some("sha256:aa"));
+        assert!(
+            p.said.iter().any(|l| l.contains("npm run dev")),
+            "{:?}",
+            p.said
+        );
+        let mut p = Scripted::new(&["", ""]);
+        let chosen = offer_import(&mut p, &preview).unwrap().unwrap();
+        assert_eq!(chosen.1, None);
+    }
+
+    #[test]
+    fn preview_reply_ignores_errors_and_existing_files() {
+        let error = Ok(Response::Error {
+            code: yerd_ipc::ErrorCode::Internal,
+            message: "unknown request".into(),
+        });
+        assert_eq!(preview_reply(error), None);
+        let exists = Ok(Response::MigrationPreview {
+            file: PathBuf::from("/p/.yerd.toml"),
+            project_file_exists: true,
+            site: None,
+            detected: vec![MigrationTool::Herd],
+            tool: None,
+            translation: Box::default(),
+        });
+        assert_eq!(preview_reply(exists), None);
     }
 }

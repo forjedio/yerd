@@ -78,6 +78,22 @@ Después, el asistente imprime el archivo y pregunta `¿Escribir .yerd.toml y ap
 Responder que sí escribe el archivo y lo aplica como se describe arriba. Responder que no imprime
 `No se escribió nada.` y sale con `1`.
 
+### Importar los ajustes de otra herramienta {#importing-another-tool-s-settings}
+
+Cuando la carpeta no tiene `.yerd.toml` pero Herd, Valet, Lerd, Flock o EnvKit tienen ajustes para ella,
+`yerd init` ofrece importarlos antes del asistente. Si coincide más de una herramienta, primero
+pregunta cuál usar. Después imprime el `.yerd.toml` al que se traducen los ajustes y los ajustes
+que no se importan, y pregunta `¿Importar estos ajustes? (no inicia el asistente)`. Responder que sí
+escribe el archivo y lo aplica como se describe arriba, después de preguntar por los procesos que
+declare; responder que no ejecuta el asistente. Consulta
+[Importar desde otras herramientas](../../guide/importing-from-other-tools).
+
+Sin una terminal, o con `--json`, imprime
+``yerd: no hay ningún .yerd.toml aquí, pero esta carpeta tiene ajustes de <tools> - ejecuta `yerd init` en una terminal para importarlos, o `yerd migrate <herramienta>` para importar todos los sitios que conoce una herramienta``
+y sale con `2`.
+
+### Sin terminal {#without-a-terminal}
+
 El asistente necesita una terminal interactiva. Si stdin no es una terminal, o con
 `--json`, `yerd init` en una carpeta sin `.yerd.toml` imprime
 ``yerd: no hay ningún .yerd.toml aquí - ejecuta `yerd init` en una terminal para crear uno`` en
@@ -121,7 +137,7 @@ aplicación. El mismo motivo también se imprime en stderr como `yerd: <reason>`
 | --- | --- |
 | `0` | Se aplicó el archivo (con advertencias incluidas). |
 | `1` | Falló un elemento, se canceló el trabajo, el demonio rechazó el archivo (incluido un `.yerd.toml` no válido), o se rechazó o canceló el asistente. |
-| `2` | No hay `.yerd.toml` ni terminal para ejecutar el asistente (o se usó `--json`). |
+| `2` | No hay `.yerd.toml` ni terminal para ejecutar el asistente o la importación (o se usó `--json`). |
 | `69` | El demonio no está en ejecución. |
 | `74` | Otro fallo de transporte o de E/S. |
 

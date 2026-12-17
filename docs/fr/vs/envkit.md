@@ -77,6 +77,8 @@ table:
           cells: [yes, yes]
         - feature: Fichier de projet versionné
           cells: ['yes: .yerd.toml', 'yes: envkit.json']
+        - feature: Importe vos réglages envkit.json
+          cells: ['yes: Un projet à la fois', 'Sans objet']
     - name: Services et débogage
       rows:
         - feature: MySQL, MariaDB, PostgreSQL, Redis
@@ -151,12 +153,12 @@ fits:
     - title: Vous voulez des interfaces d'administration intégrées
       text: phpMyAdmin, pgAdmin et mongo-express sont à un clic dans EnvKit. Avec Yerd, vous utilisez votre propre client de base de données.
     - title: Vous quittez Laragon ou XAMPP
-      text: EnvKit peut importer vos sites depuis Laragon, XAMPP, WampServer et Herd. Yerd n'a pas d'outil d'import.
+      text: EnvKit peut importer vos sites depuis Laragon, XAMPP, WampServer et Herd. Yerd importe uniquement depuis Herd, Valet, Lerd, Flock et EnvKit.
 
 switching:
   eyebrow: VENIR D'ENVKIT
   heading: LES MÊMES PROJETS, DÉSORMAIS EN OPEN SOURCE.
-  text: Arrêtez EnvKit pour qu'il libère les ports 80 et 443, installez Yerd et parquez le dossier où se trouvent vos projets. Chaque projet revient sur son propre domaine .test. Vous pouvez d'abord essayer Yerd sur les ports 8080 et 8443 sans élévation.
+  text: Arrêtez EnvKit pour qu'il libère les ports 80 et 443, installez Yerd et parquez le dossier où se trouvent vos projets. Chaque projet revient sur son propre domaine .test, et Yerd propose de transformer chaque envkit.json en .yerd.toml. Vous pouvez d'abord essayer Yerd sur les ports 8080 et 8443 sans élévation.
   link:
     text: Lire le guide de migration
     href: /fr/guide/switching-to-yerd

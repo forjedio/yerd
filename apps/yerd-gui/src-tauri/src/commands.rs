@@ -5,6 +5,7 @@
 //! ever sees a success variant or a typed failure. There is no business logic
 //! here - that lives in the daemon and its crates (the thin-client rule).
 
+use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::Manager;
 use yerd_core::{PhpVersion, Tld, XdebugMode, XdebugStart};
-use yerd_ipc::{ErrorCode, Request, Response, SiteEntry, TldChangeStage};
+use yerd_ipc::{ErrorCode, MigrationTool, Request, Response, SiteEntry, TldChangeStage};
 use yerd_platform::{
     DetectedIde, IdeErrorReason, IdeLauncher, PlatformError, SystemOpener, TerminalLauncher,
 };
@@ -282,15 +283,75 @@ pub async fn project_config_draft(path: String) -> Result<Response, GuiError> {
 /// the draft's `processes_digest` the user confirmed. `None` gives no new
 /// confirmation: the daemon still imports processes the site already trusts
 /// (an approved digest, or definitions it already runs) and skips the rest.
+/// With `contents` (an imported `.yerd.toml`), the daemon writes the file
+/// first and refuses when one already exists.
 #[tauri::command]
 pub async fn apply_project_config(
     path: String,
     trust_processes: Option<String>,
+    contents: Option<String>,
 ) -> Result<Response, GuiError> {
     finish(
         exchange(&Request::ApplyProjectConfig {
             path: PathBuf::from(path),
-            contents: None,
+            contents,
+            trust_processes,
+        })
+        .await?,
+    )
+}
+
+// ── settings import from other tools ───────────────────────────────────────
+
+/// Detect another tool's settings in `path` and preview the `.yerd.toml` they
+/// translate to; `tool` picks one when several match.
+#[tauri::command]
+pub async fn migration_preview(
+    path: String,
+    tool: Option<MigrationTool>,
+) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::MigrationPreview {
+            path: PathBuf::from(path),
+            tool,
+        })
+        .await?,
+    )
+}
+
+/// The sites (all, or under `root`) whose settings another tool can import,
+/// and the tools a bulk import is offered for.
+#[tauri::command]
+pub async fn migration_candidates(root: Option<String>) -> Result<Response, GuiError> {
+    finish(
+        exchange(&Request::MigrationCandidates {
+            root: root.map(PathBuf::from),
+        })
+        .await?,
+    )
+}
+
+/// A dry run of importing every site `tool` knows.
+#[tauri::command]
+pub async fn migration_plan(tool: MigrationTool) -> Result<Response, GuiError> {
+    finish(exchange(&Request::MigrationPlan { tool }).await?)
+}
+
+/// Start the bulk import of every site `tool` knows; replies `JobStarted`.
+/// `trust_processes` maps each folder to the process digest the user allowed.
+#[tauri::command]
+pub async fn apply_migration(
+    tool: MigrationTool,
+    trust_processes: Option<BTreeMap<String, String>>,
+) -> Result<Response, GuiError> {
+    let trust_processes = trust_processes
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(path, digest)| (PathBuf::from(path), digest))
+        .collect();
+    finish(
+        exchange(&Request::ApplyMigration {
+            tool,
             trust_processes,
         })
         .await?,

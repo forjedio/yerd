@@ -28,7 +28,7 @@ vi.mock("@/composables/useToast", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
 
-import type { SiteEntry } from "@/ipc/types";
+import type { MigrationTool, SiteEntry } from "@/ipc/types";
 import SiteActionsMenu from "./SiteActionsMenu.vue";
 
 const SITE: SiteEntry = {
@@ -45,7 +45,9 @@ const layer = ref(false);
 const shown = ref(true);
 const mounted: VueWrapper[] = [];
 
-function mountMenu(site: SiteEntry = SITE) {
+const imported = vi.fn();
+
+function mountMenu(site: SiteEntry = SITE, importTools: MigrationTool[] = []) {
   const Host = defineComponent({
     setup() {
       return () =>
@@ -61,6 +63,8 @@ function mountMenu(site: SiteEntry = SITE) {
               editorAvailable: false,
               ideOptions: [],
               selectedIde: "",
+              importTools,
+              onImportSettings: imported,
               layerOpen: layer.value,
               "onUpdate:layerOpen": (v: boolean) => {
                 layer.value = v;
@@ -102,6 +106,7 @@ async function openMenu(): Promise<void> {
 }
 
 beforeEach(() => {
+  imported.mockReset();
   layer.value = false;
   shown.value = true;
 });
@@ -173,6 +178,22 @@ describe("SiteActionsMenu with real reka components", () => {
     mountMenu({ ...SITE, framework: "laravel_rust" } as SiteEntry);
     await openMenu();
     expect(document.querySelector('[data-testid="php-log-item"]')).toBeNull();
+  });
+
+  it("offers Import settings only when another tool knows the site", async () => {
+    mountMenu();
+    await openMenu();
+    expect(document.querySelector('[data-testid="import-settings-item"]')).toBeNull();
+  });
+
+  it("emits importSettings from the Import settings item", async () => {
+    mountMenu(SITE, ["herd"]);
+    await openMenu();
+    const item = el('[data-testid="import-settings-item"]');
+    expect(item.textContent).toContain("Import settings from Herd");
+    item.click();
+    await settle(10);
+    expect(imported).toHaveBeenCalledWith(SITE);
   });
 
   it("offers Tinker only for a Laravel site", async () => {

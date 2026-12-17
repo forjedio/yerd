@@ -26,6 +26,10 @@ import {
   listBuckets,
   s3Credentials,
   applyProjectConfig,
+  applyMigration,
+  migrationCandidates,
+  migrationPlan,
+  migrationPreview,
   getSiteProcessDefaults,
   laravelRustStatus,
   setLaravelRustServer,
@@ -575,6 +579,72 @@ describe("project file commands", () => {
     invokeMock.mockResolvedValue({ type: "job_started", job_id: "j9" });
     await expect(applyProjectConfig("/code/acme")).resolves.toBe("j9");
     expect(invokeMock.mock.calls[0]).toEqual(["apply_project_config", { path: "/code/acme" }]);
+  });
+
+  it("applyProjectConfig passes imported contents", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j9" });
+    await applyProjectConfig("/code/acme", undefined, 'php = "8.3"\n');
+    expect(invokeMock).toHaveBeenCalledWith("apply_project_config", {
+      path: "/code/acme",
+      contents: 'php = "8.3"\n',
+    });
+  });
+
+  it("migrationPreview sends the path and tool and fills the process keys", async () => {
+    invokeMock.mockResolvedValue({
+      type: "migration_preview",
+      file: "/code/acme/.yerd.toml",
+      project_file_exists: false,
+      site: null,
+      detected: ["herd", "lerd"],
+      tool: "lerd",
+      contents: 'php = "8.2"\n',
+      unmapped: [],
+    });
+    await expect(migrationPreview("/code/acme", "lerd")).resolves.toMatchObject({
+      tool: "lerd",
+      contents: 'php = "8.2"\n',
+      processes: [],
+      processes_digest: null,
+      processes_trusted: false,
+    });
+    expect(invokeMock).toHaveBeenCalledWith("migration_preview", {
+      path: "/code/acme",
+      tool: "lerd",
+    });
+    await migrationPreview("/code/acme");
+    expect(invokeMock).toHaveBeenLastCalledWith("migration_preview", { path: "/code/acme" });
+  });
+
+  it("migrationCandidates sends the root only when given", async () => {
+    invokeMock.mockResolvedValue({
+      type: "migration_candidates",
+      candidates: [{ site: "acme", path: "/code/acme", tools: ["herd"] }],
+      bulk_available: ["herd"],
+    });
+    await expect(migrationCandidates()).resolves.toEqual({
+      candidates: [{ site: "acme", path: "/code/acme", tools: ["herd"] }],
+      bulk_available: ["herd"],
+    });
+    expect(invokeMock).toHaveBeenLastCalledWith("migration_candidates", {});
+    await migrationCandidates("/code");
+    expect(invokeMock).toHaveBeenLastCalledWith("migration_candidates", { root: "/code" });
+  });
+
+  it("migrationPlan unwraps the plan", async () => {
+    const plan = { tool: "flock", source_found: true, parked: [], sites: [], proxies: [] };
+    invokeMock.mockResolvedValue({ type: "migration_plan", plan });
+    await expect(migrationPlan("flock")).resolves.toEqual(plan);
+    expect(invokeMock).toHaveBeenCalledWith("migration_plan", { tool: "flock" });
+  });
+
+  it("applyMigration sends the trust map and returns the job id", async () => {
+    invokeMock.mockResolvedValue({ type: "job_started", job_id: "j3" });
+    await expect(applyMigration("lerd", { "/code/acme": "sha256:aa" })).resolves.toBe("j3");
+    expect(invokeMock).toHaveBeenCalledWith("apply_migration", {
+      tool: "lerd",
+      trustProcesses: { "/code/acme": "sha256:aa" },
+    });
   });
 
   it("exportProjectConfig sends the site name", async () => {

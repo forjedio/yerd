@@ -80,6 +80,8 @@ table:
           cells: [yes, yes]
         - feature: Projectbestand in versiebeheer
           cells: ['yes: .yerd.toml', 'yes: .lerd.yaml']
+        - feature: Importeert je Lerd-sites en -instellingen
+          cells: ['yes: Eén project of alles tegelijk', 'Niet van toepassing']
         - feature: Queue-, Horizon- en Vite-processen per site
           cells: ['yes: Starten op verzoek, stoppen bij inactiviteit', yes]
         - feature: Laravel Rust- en Laravel Go-apps
@@ -157,7 +159,7 @@ fits:
 switching:
   eyebrow: OVERSTAPPEN VAN LERD
   heading: STOP DE CONTAINERS, PARKEER DE MAP.
-  text: Voer lerd stop uit zodat de containers poort 80 en 443 vrijgeven, installeer Yerd en parkeer dezelfde projectmap. Je sites komen terug op dezelfde .test-namen, native geserveerd. Lerd kan geïnstalleerd blijven terwijl je beslist.
+  text: Voer lerd stop uit zodat de containers poort 80 en 443 vrijgeven, installeer Yerd en voer yerd migrate lerd uit. Dat parkeert dezelfde mappen, koppelt dezelfde sites en zet elke .lerd.yaml om in een .yerd.toml, zodat je sites terugkomen op dezelfde .test-namen, native geserveerd. De bestanden van Lerd worden alleen gelezen, dus Lerd kan geïnstalleerd blijven terwijl je beslist.
   link:
     text: Lees de overstapgids
     href: /nl/guide/switching-to-yerd

@@ -208,6 +208,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         detect_cache: Arc::new(crate::detect_cache::DetectCache::new()),
         ffi_cache: Arc::new(crate::ffi_cache::FfiCache::new(Arc::new(NoFfiRunner))),
         libvips_probe: Arc::new(yerd_platform::FakeLibvipsProbe { found: None }),
+        import_fs: Arc::new(yerd_platform::FakeImportFs::default()),
         resolver: Arc::new(yerd_platform::FakeResolverInstaller {
             installed: std::collections::BTreeSet::from(["test".to_owned()]),
             lookup: Some(vec![std::net::IpAddr::from([127, 0, 0, 1])]),

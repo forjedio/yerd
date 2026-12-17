@@ -50,7 +50,8 @@ export function useToast() {
     success: (title: string, detail?: string, ttlMs?: number, action?: ToastAction) =>
       push("success", title, detail, ttlMs, action),
     error: (title: string, detail?: string, ttlMs?: number) => push("error", title, detail, ttlMs),
-    info: (title: string, detail?: string, ttlMs?: number) => push("info", title, detail, ttlMs),
+    info: (title: string, detail?: string, ttlMs?: number, action?: ToastAction) =>
+      push("info", title, detail, ttlMs, action),
     dismiss,
   };
 }

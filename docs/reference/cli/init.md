@@ -78,6 +78,21 @@ The wizard then prints the file and asks `Write .yerd.toml and apply it? [Y/n]`.
 Answering yes writes the file and applies it as above. Answering no prints
 `Nothing written.` and exits `1`.
 
+### Importing another tool's settings
+
+When the folder has no `.yerd.toml` but Herd, Valet, Lerd, Flock or EnvKit has settings for it,
+`yerd init` offers to import them before the wizard. When more than one tool matches, it asks
+which one first. It then prints the `.yerd.toml` the settings translate to and the settings that
+are not imported, and asks `Import these settings? (no starts the wizard)`. Yes writes the file
+and applies it as above, after asking about any processes it declares; no runs the wizard. See
+[Importing from Other Tools](../../guide/importing-from-other-tools).
+
+Without a terminal, or with `--json`, it prints
+``yerd: no .yerd.toml here, but this folder has settings from <tools> - run `yerd init` in a terminal to import them, or `yerd migrate <tool>` to import every site a tool knows``
+and exits `2`.
+
+### Without a terminal
+
 The wizard needs an interactive terminal. With stdin not a terminal, or with
 `--json`, `yerd init` in a folder without a `.yerd.toml` prints
 ``yerd: no .yerd.toml here - run `yerd init` in a terminal to create one`` to
@@ -121,7 +136,7 @@ apply. The same reason is also printed to stderr as `yerd: <reason>`.
 | --- | --- |
 | `0` | The file was applied (warnings included). |
 | `1` | An item failed, the job was cancelled, the daemon refused the file (including an invalid `.yerd.toml`), or the wizard was declined or aborted. |
-| `2` | No `.yerd.toml` and no terminal to run the wizard (or `--json`). |
+| `2` | No `.yerd.toml` and no terminal to run the wizard or the import (or `--json`). |
 | `69` | The daemon isn't running. |
 | `74` | Another transport or I/O failure. |
 

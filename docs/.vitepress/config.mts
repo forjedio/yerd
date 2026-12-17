@@ -345,6 +345,7 @@ export default withMermaid({
             { text: 'Headless (Servers)', link: '/guide/headless' },
             { text: 'Guides', link: '/guide/guides' },
             { text: 'Switching to Yerd', link: '/guide/switching-to-yerd' },
+            { text: 'Importing from Other Tools', link: '/guide/importing-from-other-tools' },
             { text: 'Upgrade Guide', link: '/guide/upgrading-from-v1' },
             { text: 'Features', link: '/guide/desktop-app' },
           ],

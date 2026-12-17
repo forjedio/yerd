@@ -84,6 +84,12 @@ unic-langid        = { version = "0.9", default-features = false }
 # the desktop app. Default features pull in `image`; only `svg` is needed, and
 # with it the crate has no dependencies.
 qrcode             = { version = "0.14", default-features = false, features = ["svg"] }
+# Read-only YAML for importing Herd and Lerd settings (yerd-config's optional
+# `import` feature, enabled only by yerdd). Exact pin: the crate ships breaking
+# majors often. `include`/`include_fs` must stay off so a parsed file can never
+# pull in another file. MSRV 1.89 / edition 2024, acceptable because only the
+# daemon binary (built with the pinned toolchain) turns the feature on.
+serde-saphyr       = { version = "=3.1.0", default-features = false, features = ["deserialize"] }
 
 [workspace.lints.rust]
 unsafe_code  = "forbid"

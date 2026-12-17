@@ -83,6 +83,22 @@ L'assistant affiche ensuite le fichier et demande
 l'applique comme ci-dessus. Répondre non affiche `Rien n'a été écrit.` et se
 termine avec `1`.
 
+### Importer les réglages d'un autre outil {#importing-another-tool-s-settings}
+
+Quand le dossier n'a pas de `.yerd.toml` mais que Herd, Valet, Lerd, Flock ou EnvKit a des réglages pour
+lui, `yerd init` propose de les importer avant l'assistant. Quand plusieurs outils correspondent,
+il demande d'abord lequel utiliser. Il affiche ensuite le `.yerd.toml` auquel correspondent ces
+réglages et les réglages non importés, puis demande
+`Importer ces réglages ? (non lance l'assistant)`. Oui écrit le fichier et l'applique comme
+ci-dessus, après avoir posé la question pour les processus qu'il déclare ; non lance l'assistant.
+Voir [Importer depuis d'autres outils](../../guide/importing-from-other-tools).
+
+Sans terminal, ou avec `--json`, il affiche
+``yerd: aucun .yerd.toml ici, mais ce dossier contient des réglages de <tools> - exécutez `yerd init` dans un terminal pour les importer, ou `yerd migrate <outil>` pour importer tous les sites que connaît un outil``
+et se termine avec `2`.
+
+### Sans terminal {#without-a-terminal}
+
 L'assistant a besoin d'un terminal interactif. Quand stdin n'est pas un terminal,
 ou avec `--json`, `yerd init` dans un dossier sans `.yerd.toml` affiche
 ``yerd: aucun .yerd.toml ici - exécutez `yerd init` dans un terminal pour en créer un``
@@ -127,7 +143,7 @@ stderr sous la forme `yerd: <reason>`.
 | --- | --- |
 | `0` | Le fichier a été appliqué (avertissements compris). |
 | `1` | Un élément a échoué, la tâche a été annulée, le démon a refusé le fichier (y compris un `.yerd.toml` invalide), ou l'assistant a été refusé ou interrompu. |
-| `2` | Pas de `.yerd.toml` et pas de terminal pour lancer l'assistant (ou `--json`). |
+| `2` | Pas de `.yerd.toml` et pas de terminal pour lancer l'assistant ou l'import (ou `--json`). |
 | `69` | Le démon ne tourne pas. |
 | `74` | Autre échec de transport ou d'E/S. |
 

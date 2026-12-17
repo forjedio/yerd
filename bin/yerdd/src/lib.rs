@@ -33,6 +33,7 @@ pub mod lan_sites;
 pub mod laravel_app;
 pub mod laravel_detect;
 pub mod mail_site;
+pub mod migration;
 pub mod mongodb_install;
 pub mod mutate;
 pub mod network;

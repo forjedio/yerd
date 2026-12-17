@@ -118,24 +118,38 @@ fn project_config_reply(
     file: &ProjectFile,
     trust: &SiteTrust,
 ) -> Response {
-    let digest = processes_digest(file);
-    let processes_trusted = trust.trusts(file, digest.as_deref());
     Response::ProjectConfig {
         file: file_path,
         exists,
         site,
         name: file.name.clone(),
         contents: file.to_toml(),
-        project_processes: Box::new(yerd_ipc::ProjectProcesses {
-            processes: file
-                .processes
-                .iter()
-                .map(crate::site_processes::spec_of)
-                .collect(),
-            processes_digest: digest,
-            processes_trusted,
-        }),
+        project_processes: Box::new(project_processes(file, trust)),
     }
+}
+
+fn project_processes(file: &ProjectFile, trust: &SiteTrust) -> yerd_ipc::ProjectProcesses {
+    let digest = processes_digest(file);
+    let processes_trusted = trust.trusts(file, digest.as_deref());
+    yerd_ipc::ProjectProcesses {
+        processes: file
+            .processes
+            .iter()
+            .map(crate::site_processes::spec_of)
+            .collect(),
+        processes_digest: digest,
+        processes_trusted,
+    }
+}
+
+/// `file`'s processes, their digest and whether the site at `site` already
+/// accepts them, as a `ProjectConfig` reply reports them.
+pub(crate) async fn processes_for(
+    state: &DaemonState,
+    site: Option<&Site>,
+    file: &ProjectFile,
+) -> yerd_ipc::ProjectProcesses {
+    project_processes(file, &SiteTrust::of(state, site).await)
 }
 
 /// A write-back change derived from one request. Domain requests carry the raw
@@ -397,7 +411,7 @@ pub async fn start_apply(
 
 /// A validated project file and the site name its apply reserves; the job
 /// applies exactly this, never a re-read of the file.
-struct Prepared {
+pub(crate) struct Prepared {
     dir: PathBuf,
     file: ProjectFile,
     name: String,
@@ -434,10 +448,23 @@ impl ProcessTrust {
     }
 }
 
-async fn prepare(
+pub(crate) async fn prepare(
     path: &Path,
     contents: Option<String>,
     trust_processes: Option<String>,
+    state: &DaemonState,
+) -> Result<Prepared, Response> {
+    prepare_named(path, contents, trust_processes, None, state).await
+}
+
+/// [`prepare`], with `fallback_name` used instead of the folder's slug when
+/// the file declares no `name` and no site serves the folder yet. The bulk
+/// import passes the other tool's name, which is what its plan shows.
+pub(crate) async fn prepare_named(
+    path: &Path,
+    contents: Option<String>,
+    trust_processes: Option<String>,
+    fallback_name: Option<String>,
     state: &DaemonState,
 ) -> Result<Prepared, Response> {
     let dir = resolve_dir(path, state.lang()).await?;
@@ -494,15 +521,19 @@ async fn prepare(
     let name = match (file.name.clone(), owner.clone()) {
         (Some(name), _) => name,
         (None, Some(site)) => site,
-        (None, None) => folder_slug(&dir).ok_or_else(|| Response::Error {
-            code: ErrorCode::InvalidPath,
-            message: tr!(
-                state.lang(),
-                "daemon-project-no-name",
-                path = dir.display().to_string(),
-                file = PROJECT_FILE_NAME
-            ),
-        })?,
+        (None, None) => {
+            fallback_name
+                .or_else(|| folder_slug(&dir))
+                .ok_or_else(|| Response::Error {
+                    code: ErrorCode::InvalidPath,
+                    message: tr!(
+                        state.lang(),
+                        "daemon-project-no-name",
+                        path = dir.display().to_string(),
+                        file = PROJECT_FILE_NAME
+                    ),
+                })?
+        }
     };
     Ok(Prepared {
         dir,
@@ -526,9 +557,17 @@ async fn spawn_apply(
     Response::JobStarted { job_id }
 }
 
-enum Outcome {
-    Done { failed: usize },
+/// How one apply ended. The bulk import maps each site's outcome to log
+/// lines instead of finishing the job.
+pub(crate) enum Outcome {
+    /// Every step ran; `failed` items failed.
+    Done {
+        /// How many items failed.
+        failed: usize,
+    },
+    /// The job was cancelled.
     Cancelled,
+    /// The apply could not start or link the site.
     Fatal(String),
 }
 
@@ -539,39 +578,7 @@ async fn run_job(
     dl: Arc<dyn Downloader>,
     cancel_rx: watch::Receiver<bool>,
 ) {
-    let Prepared {
-        dir,
-        file,
-        name,
-        owner,
-        trust,
-    } = prepared;
-    let reserved: Vec<String> = std::iter::once(name.clone())
-        .chain(owner.filter(|o| *o != name))
-        .collect();
-    if !reserve_all(&state, &reserved).await {
-        state
-            .jobs
-            .finish(
-                &id,
-                JobState::Failed,
-                Some(tr!(
-                    state.lang(),
-                    "daemon-project-name-busy",
-                    name = name.as_str()
-                )),
-            )
-            .await;
-        return;
-    }
-    let target = ApplyTarget {
-        dir: &dir,
-        file: &file,
-        name: &name,
-        trust: &trust,
-    };
-    let outcome = run_apply(&id, target, &state, dl.as_ref(), &cancel_rx).await;
-    release_all(&state, &reserved).await;
+    let outcome = apply_in_job(&id, prepared, &state, dl.as_ref(), &cancel_rx, None).await;
     match outcome {
         Outcome::Done { failed: 0 } => {
             state.jobs.set_phase(&id, "Done").await;
@@ -601,6 +608,46 @@ async fn run_job(
     }
 }
 
+/// Applies one prepared file inside an existing job without finishing it.
+/// With `site_label`, every line names the site after its status prefix
+/// (`warning: acme: ...`), so the `warning:`/`failed:` prefixes stay first.
+/// A name another apply holds is [`Outcome::Fatal`].
+pub(crate) async fn apply_in_job(
+    id: &str,
+    prepared: Prepared,
+    state: &Arc<DaemonState>,
+    dl: &dyn Downloader,
+    cancel_rx: &watch::Receiver<bool>,
+    site_label: Option<&str>,
+) -> Outcome {
+    let Prepared {
+        dir,
+        file,
+        name,
+        owner,
+        trust,
+    } = prepared;
+    let reserved: Vec<String> = std::iter::once(name.clone())
+        .chain(owner.filter(|o| *o != name))
+        .collect();
+    if !reserve_all(state, &reserved).await {
+        return Outcome::Fatal(tr!(
+            state.lang(),
+            "daemon-project-name-busy",
+            name = name.as_str()
+        ));
+    }
+    let target = ApplyTarget {
+        dir: &dir,
+        file: &file,
+        name: &name,
+        trust: &trust,
+    };
+    let outcome = run_apply(id, target, state, dl, cancel_rx, site_label).await;
+    release_all(state, &reserved).await;
+    outcome
+}
+
 fn is_cancelled(cancel_rx: &watch::Receiver<bool>) -> bool {
     *cancel_rx.borrow()
 }
@@ -619,6 +666,7 @@ async fn run_apply(
     state: &Arc<DaemonState>,
     dl: &dyn Downloader,
     cancel_rx: &watch::Receiver<bool>,
+    site_label: Option<&str>,
 ) -> Outcome {
     let ApplyTarget {
         dir,
@@ -637,6 +685,7 @@ async fn run_apply(
         processes_allowed: trust.allows_processes(),
         processes_skipped: 0,
         processes_failed: false,
+        label: site_label,
     };
     state.jobs.set_phase(id, "Linking").await;
     let site = match ap.resolve_site(file, dir, name).await {
@@ -667,20 +716,15 @@ async fn run_apply(
         return Outcome::Cancelled;
     }
     let c = &ap.counts;
-    state
-        .jobs
-        .push_log(
-            id,
-            tr!(
-                state.lang(),
-                "daemon-project-done",
-                applied = c.applied,
-                unchanged = c.unchanged,
-                warnings = c.warnings,
-                failed = c.failed
-            ),
-        )
-        .await;
+    let summary = tr!(
+        state.lang(),
+        "daemon-project-done",
+        applied = c.applied,
+        unchanged = c.unchanged,
+        warnings = c.warnings,
+        failed = c.failed
+    );
+    ap.line(labelled(site_label, "", &summary)).await;
     Outcome::Done { failed: c.failed }
 }
 
@@ -707,6 +751,21 @@ struct Applier<'a> {
     processes_allowed: bool,
     processes_skipped: usize,
     processes_failed: bool,
+    label: Option<&'a str>,
+}
+
+/// A job line: the status `prefix` (empty for progress) first, then the
+/// site label when the bulk import set one, then the text.
+pub(crate) fn labelled(label: Option<&str>, prefix: &str, text: &str) -> String {
+    let lead = if prefix.is_empty() {
+        String::new()
+    } else {
+        format!("{prefix} ")
+    };
+    match label {
+        Some(site) => format!("{lead}{site}: {text}"),
+        None => format!("{lead}{text}"),
+    }
 }
 
 impl Applier<'_> {
@@ -726,23 +785,27 @@ impl Applier<'_> {
             Verb::Installed => tr!(lang, "daemon-project-verb-installed"),
             Verb::Started => tr!(lang, "daemon-project-verb-started"),
         };
-        self.line(format!("{verb}: {what}")).await;
+        self.line(labelled(self.label, "", &format!("{verb}: {what}")))
+            .await;
     }
 
     async fn unchanged(&mut self, what: impl std::fmt::Display) {
         self.counts.unchanged += 1;
         let verb = tr!(self.lang(), "daemon-project-verb-unchanged");
-        self.line(format!("{verb}: {what}")).await;
+        self.line(labelled(self.label, "", &format!("{verb}: {what}")))
+            .await;
     }
 
     async fn warn(&mut self, what: impl std::fmt::Display) {
         self.counts.warnings += 1;
-        self.line(format!("{WARNING_PREFIX} {what}")).await;
+        self.line(labelled(self.label, WARNING_PREFIX, &what.to_string()))
+            .await;
     }
 
     async fn fail(&mut self, what: impl std::fmt::Display) {
         self.counts.failed += 1;
-        self.line(format!("{FAILED_PREFIX} {what}")).await;
+        self.line(labelled(self.label, FAILED_PREFIX, &what.to_string()))
+            .await;
     }
 
     async fn report(&mut self, label: String, resp: Response) -> bool {
@@ -1312,7 +1375,8 @@ impl Applier<'_> {
             .get(engine)
             .and_then(|d| d.license_notice_id())
         {
-            self.line(yerd_i18n::tr(self.state.lang(), id, &[])).await;
+            let notice = yerd_i18n::tr(self.state.lang(), id, &[]);
+            self.line(labelled(self.label, "", &notice)).await;
         }
         let resp = crate::services::add_service(
             engine,
@@ -1487,7 +1551,7 @@ fn unexpected(lang: Language, what: &str, reply: &Response) -> String {
     )
 }
 
-async fn link(state: &DaemonState, name: &str, dir: &Path) -> Result<(), String> {
+pub(crate) async fn link(state: &DaemonState, name: &str, dir: &Path) -> Result<(), String> {
     let resp = handle_mutation(
         Request::Link {
             name: name.to_owned(),
@@ -1529,7 +1593,7 @@ async fn release_all(state: &DaemonState, names: &[String]) {
     }
 }
 
-async fn find_site_for_dir(state: &DaemonState, dir: &Path) -> Option<Site> {
+pub(crate) async fn find_site_for_dir(state: &DaemonState, dir: &Path) -> Option<Site> {
     let sites: Vec<Site> = state.router.read().await.iter().cloned().collect();
     let dir = dir.to_path_buf();
     blocking(move || {
@@ -1545,14 +1609,17 @@ async fn find_site_for_dir(state: &DaemonState, dir: &Path) -> Option<Site> {
     .flatten()
 }
 
-async fn resolve_dir(path: &Path, lang: yerd_core::Language) -> Result<PathBuf, Response> {
+pub(crate) async fn resolve_dir(
+    path: &Path,
+    lang: yerd_core::Language,
+) -> Result<PathBuf, Response> {
     let path = path.to_path_buf();
     blocking(move || canonicalize_dir(lang, &path)).await?
 }
 
 /// Runs blocking filesystem work off the async runtime; a panicked or
 /// cancelled task becomes an internal error reply.
-async fn blocking<T, F>(f: F) -> Result<T, Response>
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T, Response>
 where
     T: Send + 'static,
     F: FnOnce() -> T + Send + 'static,
@@ -1688,7 +1755,7 @@ async fn default_file(dir: &Path, state: &DaemonState) -> ProjectFile {
     }
 }
 
-fn folder_slug(dir: &Path) -> Option<String> {
+pub(crate) fn folder_slug(dir: &Path) -> Option<String> {
     dir.file_name()
         .and_then(|n| n.to_str())
         .and_then(yerd_core::folder_site_name)
@@ -2688,6 +2755,7 @@ mod tests {
             processes_allowed: false,
             processes_skipped: 0,
             processes_failed: false,
+            label: None,
         };
         let services: BTreeMap<String, String> = [("mysql".to_owned(), "8.4".to_owned())].into();
         assert!(!ap.services(&services, &cancel_rx).await);
@@ -2777,7 +2845,7 @@ mod tests {
             name: &prepared.name,
             trust: &prepared.trust,
         };
-        let outcome = run_apply(&job_id, target, &state, &dl, &cancel_rx).await;
+        let outcome = run_apply(&job_id, target, &state, &dl, &cancel_rx, None).await;
         assert!(matches!(outcome, Outcome::Cancelled));
         assert!(state.router.read().await.get("acme").is_none());
     }
@@ -2839,6 +2907,7 @@ mod tests {
                 processes_allowed: false,
                 processes_skipped: 0,
                 processes_failed: false,
+                label: None,
             };
             ap.install_service(engine, "7").await;
             let Response::JobProgress { log, .. } = state.jobs.poll(&job_id, 0).await else {
@@ -2878,6 +2947,7 @@ mod tests {
             processes_allowed: false,
             processes_skipped: 0,
             processes_failed: false,
+            label: None,
         };
         let services: BTreeMap<String, String> = [("mysql".to_owned(), "8.4".to_owned())].into();
         assert!(!ap.services(&services, &cancel_rx).await);
@@ -2920,6 +2990,7 @@ mod tests {
             processes_allowed: false,
             processes_skipped: 0,
             processes_failed: false,
+            label: None,
         };
         assert!(
             !ap.extensions("acme", &["core".to_owned()], &cancel_rx)
@@ -3584,5 +3655,34 @@ mod tests {
             .unwrap();
         assert_eq!(written.idle_timeout, Some(30));
         assert_eq!(written.processes.len(), 1);
+    }
+
+    #[test]
+    fn labelled_lines_keep_the_status_prefix_first() {
+        let warning = labelled(Some("acme"), WARNING_PREFIX, "text");
+        assert_eq!(warning, "warning: acme: text");
+        assert!(warning.starts_with(WARNING_PREFIX));
+        let failed = labelled(Some("acme"), FAILED_PREFIX, "text");
+        assert!(failed.starts_with(FAILED_PREFIX));
+        assert_eq!(labelled(Some("acme"), "", "Applied: x"), "acme: Applied: x");
+        assert_eq!(labelled(None, WARNING_PREFIX, "text"), "warning: text");
+        assert_eq!(labelled(None, "", "text"), "text");
+    }
+
+    #[tokio::test]
+    async fn a_busy_name_is_fatal_without_finishing_the_job() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        let dir = project(tmp.path(), "acme", Some("name = \"acme\"\n"));
+        let prepared = prepare(&dir, None, None, &state).await.ok().unwrap();
+        assert!(reserve_all(&state, &["acme".to_owned()]).await);
+        let (job_id, cancel_rx) = state.jobs.create().await;
+        let dl = UrlDl::default();
+        let outcome = apply_in_job(&job_id, prepared, &state, &dl, &cancel_rx, Some("acme")).await;
+        assert!(matches!(outcome, Outcome::Fatal(_)));
+        let Response::JobProgress { state: job, .. } = state.jobs.poll(&job_id, 0).await else {
+            panic!("expected JobProgress");
+        };
+        assert_eq!(job, JobState::Running);
     }
 }

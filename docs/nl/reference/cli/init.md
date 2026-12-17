@@ -78,6 +78,22 @@ De wizard toont daarna het bestand en vraagt `.yerd.toml schrijven en toepassen?
 Antwoord je ja, dan wordt het bestand geschreven en toegepast zoals hierboven.
 Antwoord je nee, dan verschijnt `Niets geschreven.` en stopt het commando met `1`.
 
+### Instellingen van een andere tool importeren {#importing-another-tool-s-settings}
+
+Heeft de map geen `.yerd.toml`, maar wel instellingen van Herd, Valet, Lerd, Flock of EnvKit, dan biedt
+`yerd init` aan om die vóór de wizard te importeren. Passen er meerdere tools, dan vraagt het eerst
+welke. Daarna toont het de `.yerd.toml` waarin de instellingen worden vertaald en de instellingen
+die niet worden geïmporteerd, en vraagt `Deze instellingen importeren? (nee start de wizard)`. Bij
+ja wordt het bestand geschreven en toegepast zoals hierboven, nadat eerst is gevraagd naar de
+processen die het declareert; bij nee start de wizard. Zie
+[Importeren uit andere tools](../../guide/importing-from-other-tools).
+
+Zonder terminal, of met `--json`, toont het
+``yerd: geen .yerd.toml hier, maar deze map heeft instellingen van <tools> - voer `yerd init` uit in een terminal om ze te importeren, of `yerd migrate <tool>` om elke site te importeren die een tool kent``
+en stopt het met `2`.
+
+### Zonder terminal {#without-a-terminal}
+
 De wizard heeft een interactieve terminal nodig. Is stdin geen terminal, of
 gebruik je `--json`, dan toont `yerd init` in een map zonder `.yerd.toml`
 ``yerd: geen .yerd.toml hier - voer `yerd init` uit in een terminal om er een te maken``
@@ -122,7 +138,7 @@ toepassen te starten of te volgen. Dezelfde reden verschijnt ook op stderr als
 | --- | --- |
 | `0` | Het bestand is toegepast (waarschuwingen meegerekend). |
 | `1` | Een item is mislukt, de job is geannuleerd, de daemon heeft het bestand geweigerd (ook bij een ongeldige `.yerd.toml`), of de wizard is afgewezen of afgebroken. |
-| `2` | Geen `.yerd.toml` en geen terminal om de wizard te draaien (of `--json`). |
+| `2` | Geen `.yerd.toml` en geen terminal om de wizard of de import te draaien (of `--json`). |
 | `69` | De daemon draait niet. |
 | `74` | Een andere transport- of I/O-fout. |
 

@@ -14,6 +14,7 @@ Une arborescence de répertoires est servie de deux façons : **parquez** un ré
 | `yerd unlink <NAME>` | Supprime un site lié par son nom. | `yerd unlink blog` |
 | `yerd root <NAME> <PATH>` | Définit le répertoire servi (racine web) d'un site, relatif à son dossier. | `yerd root blog public` |
 | `yerd root <NAME> --auto` | Rétablit la détection automatique de la racine web pour un site. | `yerd root blog --auto` |
+| `yerd migrate <TOOL>` | Importe tous les sites que Herd, Valet, Lerd ou Flock connaît sur cette machine. | `yerd migrate lerd` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -31,6 +32,12 @@ yerd sites
 
 `yerd sites` affiche un tableau avec les colonnes `NAME`, `KIND` (`parked` ou `linked`), `PHP`, `SECURE`, `SERVED` et `DOCROOT`. `SERVED` est la racine web relative à la racine de document (`/` signifie que la racine du projet elle-même est servie). Quand il n'y a aucun site, la commande affiche `aucun site`. Une colonne `DOMAIN` n'apparaît que lorsqu'au moins un site a un domaine principal personnalisé ou un apex masqué ; chaque cellule contient le FQDN principal du site, ou `apex masqué par <site>` quand un autre site revendique son apex, ou `-`. Utilisez [`yerd domain list`](./domains) pour voir l'ensemble complet des domaines de chaque site (sous-domaines et domaines génériques compris).
 
+Quand le dossier que vous liez, ou un projet du dossier que vous parquez, contient des réglages de
+Herd, Valet, Lerd, Flock ou EnvKit, `link` et `park` affichent une indication après leur réussite. `link`
+renvoie vers [`yerd init`](./init#importing-another-tool-s-settings) dans ce dossier ; `park`
+compte les projets et cite aussi `yerd migrate <tool>` quand la configuration de cet outil a été
+trouvée sur cette machine. L'indication n'est jamais affichée avec `--json`.
+
 ::: details Validation des noms de sites
 `link`, `unlink`, `secure`, `unsecure` et `root` valident le nom côté client avant de se connecter : un nom doit être un seul libellé DNS valide. Un nom incorrect (par exemple `bad name` ou `bad/name`) échoue immédiatement avec une erreur d'utilisation et le code de sortie `2`, avant qu'aucune requête n'atteigne le démon.
 
@@ -44,3 +51,43 @@ Yerd détecte automatiquement le répertoire depuis lequel chaque site est servi
 ::: warning À propos de `unpark`
 Le démon enregistre les racines parquées par leur chemin canonique et compare `unpark` à cette chaîne enregistrée **exactement**. `yerd` canonicalise au mieux le chemin que vous saisissez (en résolvant les liens symboliques et les chemins relatifs) pour qu'il corresponde. Si le répertoire a été supprimé du disque, il ne peut pas être canonicalisé : passez alors le chemin enregistré exact. Lancez `yerd list parked` pour voir les chemins canoniques que détient le démon, y compris les racines vides qui ne produisent aucun site et n'apparaissent donc pas dans `yerd sites`.
 :::
+
+## `yerd migrate` {#yerd-migrate}
+
+```sh
+yerd migrate herd          # macOS only
+yerd migrate valet         # macOS only
+yerd migrate lerd
+yerd migrate flock --yes   # import without asking
+```
+
+Importe tous les sites que l'outil connaît sur cette machine : parque ses dossiers parqués, lie ses
+sites liés, écrit les réglages de chaque projet dans un nouveau `.yerd.toml` et l'applique, et
+recrée ses proxys sur hôte entier (avec HTTPS quand l'outil les servait en HTTPS). Les fichiers de
+l'autre outil sont seulement lus. Voir [Importer depuis d'autres outils](../../guide/importing-from-other-tools)
+pour ce que lit l'import de chaque outil.
+
+Il affiche d'abord le plan : les dossiers parqués, chaque site avec ce qui lui arrive (lié, déjà un
+site Yerd, ou servi depuis son dossier parqué ; et si un `.yerd.toml` est écrit ou si celui déjà
+présent dans le dossier est appliqué), les proxys, tout conflit qui fait ignorer un élément, et les réglages non importés.
+Il demande ensuite `Importer N site(s), N dossier(s) parqué(s) et N proxy(s) ?`. Quand des sites
+déclarent des processus, il liste leurs commandes et demande
+`Autoriser l'exécution de ces commandes ?` (non par défaut) ; refuser importe quand même le reste,
+sans eux.
+
+| Option | Description |
+| --- | --- |
+| `--yes` | Importe sans confirmation. Les processus ne sont jamais autorisés de cette façon. |
+
+Sans terminal et sans `--yes`, il affiche le plan et se termine par
+``Simulation : rien n'a été modifié.``. Avec `--json`, le plan est affiché sous la forme d'un objet
+JSON unique, ou, avec `--yes`, le résultat de la tâche comme pour [`yerd init`](./init#json-output).
+Pendant l'import, chaque ligne est affichée au fur et à mesure, avec `warning:` pour un élément
+ignoré, comme un nom déjà utilisé par un autre site.
+
+| Code | Signification |
+| --- | --- |
+| `0` | Importé (avertissements compris), ou simulation. |
+| `1` | Un élément a échoué, le plan a été refusé, ou le démon a refusé l'import. |
+| `69` | Le démon ne tourne pas. |
+| `74` | Autre échec de transport ou d'E/S. |

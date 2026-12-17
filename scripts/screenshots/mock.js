@@ -664,6 +664,70 @@
       contents: `name = "${slug}"\n`, processes: [], processes_digest: null, processes_trusted: false,
     };
   };
+  const migration = shot.migration ?? null;
+  const migrationCandidates = (args) => {
+    if (!migration) return { type: "migration_candidates", candidates: [], bulk_available: [] };
+    const candidates = [
+      { site: "portal", path: "/Users/dev/Sites/portal", tools: ["lerd"] },
+      { site: "docs", path: "/Users/dev/Sites/docs", tools: ["lerd"] },
+    ].filter((c) => !args?.root || c.path.startsWith(args.root));
+    return { type: "migration_candidates", candidates, bulk_available: ["lerd"] };
+  };
+  const migrationPreview = (args) => {
+    const folder = String(args?.path ?? "").replace(/\/+$/, "");
+    const slug = folder.split("/").pop() || "";
+    const r = migration?.reasons ?? {};
+    const base = { type: "migration_preview", file: `${folder}/.yerd.toml`, project_file_exists: false };
+    if (slug === "storefront") {
+      return {
+        ...base, site: null, detected: ["herd"], tool: "herd",
+        contents: 'name = "storefront"\nphp = "8.3"\nsecure = true\ndomains = ["admin.storefront"]\n\n[services]\nmysql = "8.4"\nredis = "*"\n',
+        unmapped: [
+          { setting: "integrations", value: "forge", reason: r.notInFile },
+          { setting: "app_server", value: "octane", reason: r.runtime },
+        ],
+      };
+    }
+    if (slug === "portal" || slug === "docs") {
+      return {
+        ...base, site: slug, detected: ["lerd"], tool: "lerd",
+        contents: `php = "8.3"\nnode = "22"\nsecure = true\ndomains = ["api.${slug}"]\n\n[services]\npostgres = "17"\nredis = "*"\n`,
+        unmapped: [
+          { setting: "db", value: "postgres", reason: r.database },
+          { setting: "workers", value: "reverb", reason: r.runtime },
+        ],
+      };
+    }
+    return { ...base, site: null, detected: [], tool: null, contents: null, unmapped: [] };
+  };
+  const migrationPlan = (args) => {
+    const r = migration?.reasons ?? {};
+    const site = (name, path, action, extra = {}) => ({ name, path, action, project_file_exists: false, ...extra });
+    return {
+      type: "migration_plan",
+      plan: {
+        tool: args?.tool ?? "lerd",
+        source_found: true,
+        parked: [{ path: "/Users/dev/Lerd", already_parked: false }, { path: "/Users/dev/Sites", already_parked: true }],
+        sites: [
+          site("billing", "/Users/dev/Lerd/billing", "skip", {
+            contents: 'php = "8.4"\nsecure = true\n\n[services]\nmysql = "8.4"\n\n[processes.queue]\nkind = "daemon"\ncommand = "php artisan queue:work --queue=default --tries=3 --timeout=60"\n',
+            unmapped: [{ setting: "db", value: "mysql", reason: r.database }],
+            processes: [{ name: "queue", kind: "daemon", command: "php artisan queue:work --queue=default --tries=3 --timeout=60", mode: "on_request", stop_signal: "term" }],
+            processes_digest: "sha256:4c1f",
+          }),
+          site("helpdesk", "/Users/dev/Lerd/helpdesk", "skip", { contents: 'php = "8.3"\nnode = "20"\n' }),
+          site("docs", "/Users/dev/Sites/docs", "already_site", {
+            contents: 'php = "8.3"\nnode = "22"\nsecure = true\n',
+            unmapped: [{ setting: "workers", value: "reverb", reason: r.runtime }],
+          }),
+          site("shop-api", "/Users/dev/Code/shop-api", "link", { project_file_exists: true }),
+          site("crm", "/Users/dev/Code/crm-v2", "skip", { conflict: r.nameTaken }),
+        ],
+        proxies: [{ name: "minio", url: "http://127.0.0.1:9000", secure: true }],
+      },
+    };
+  };
   const platform = () => "macos";
   const lanSites = shot.lan ? [
     { site: "acme-shop", port: 7400, url: "http://192.168.1.42:7400", listening: true },
@@ -823,6 +887,9 @@
       http_port: 80, https_port: 443, fallback_http: 8080, fallback_https: 8443, dns_port: 5353,
     }),
     project_config_draft: projectConfigDraft,
+    migration_candidates: migrationCandidates,
+    migration_preview: migrationPreview,
+    migration_plan: migrationPlan,
     mark_mails_read: () => ({ type: "ok" }),
     set_autostart_daemon: noReply,
     set_autostart_gui: noReply,

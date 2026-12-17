@@ -67,6 +67,8 @@ table:
           cells: ['yes: 7.4 t/m 8.5', 'partial: 8.1 t/m 8.5 op macOS en Linux']
         - feature: Node-versie per site
           cells: [yes, yes]
+        - feature: Importeert je Flock-sites en -instellingen
+          cells: ['yes: Eén project of alles tegelijk', 'Niet van toepassing']
         - feature: Queue-, Horizon- en Vite-processen per site
           cells: ['yes: Starten op verzoek, stoppen bij inactiviteit', no]
         - feature: Reverse proxy's met padregels
@@ -156,7 +158,7 @@ fits:
 switching:
   eyebrow: OVERSTAPPEN VAN FLOCK
   heading: DEZELFDE MAPPEN, DEZELFDE .TEST-NAMEN.
-  text: Stop Flock zodat het poort 80 en 443 vrijgeeft, installeer Yerd en parkeer de map waarin je projecten staan. Sites komen terug op dezelfde .test-domeinen. Wil je eerst proberen, sla de verhoging dan over en gebruik poort 8080 en 8443.
+  text: Stop Flock zodat het poort 80 en 443 vrijgeeft, installeer Yerd en voer yerd migrate flock uit om dezelfde mappen te parkeren, dezelfde sites te koppelen en je proxy's opnieuw aan te maken, met per site PHP, Node en HTTPS. De bestanden van Flock worden alleen gelezen. Wil je eerst proberen, sla de verhoging dan over en gebruik poort 8080 en 8443.
   link:
     text: Lees de overstapgids
     href: /nl/guide/switching-to-yerd

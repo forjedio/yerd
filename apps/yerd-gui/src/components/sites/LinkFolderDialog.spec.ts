@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const pickDirectory = vi.fn();
+const migrationPreview = vi.fn();
 const projectConfigDraft = vi.fn();
 const suggestSiteName = vi.fn();
 vi.mock("@/ipc/client", () => {
@@ -14,6 +15,7 @@ vi.mock("@/ipc/client", () => {
   }
   return {
     IpcError,
+    migrationPreview: (...args: unknown[]) => migrationPreview(...args),
     pickDirectory: (...args: unknown[]) => pickDirectory(...args),
     projectConfigDraft: (...args: unknown[]) => projectConfigDraft(...args),
     suggestSiteName: (...args: unknown[]) => suggestSiteName(...args),
@@ -21,7 +23,7 @@ vi.mock("@/ipc/client", () => {
 });
 
 import { IpcError } from "@/ipc/client";
-import type { ProjectConfig } from "@/ipc/types";
+import type { MigrationPreview, ProjectConfig } from "@/ipc/types";
 import { slugifySiteName } from "@/lib/siteName";
 
 import LinkFolderDialog from "./LinkFolderDialog.vue";
@@ -70,6 +72,26 @@ function draft(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
   };
 }
 
+function preview(overrides: Partial<MigrationPreview> = {}): MigrationPreview {
+  return {
+    file: "/srv/app/.yerd.toml",
+    project_file_exists: false,
+    site: null,
+    detected: ["herd"],
+    tool: "herd",
+    contents: 'name = "shop"\nphp = "8.3"\n',
+    unmapped: [],
+    processes: [],
+    processes_digest: null,
+    processes_trusted: false,
+    ...overrides,
+  };
+}
+
+function nothingDetected(): MigrationPreview {
+  return preview({ detected: [], tool: null, contents: null });
+}
+
 function deferredDraft(): { resolve: (value: ProjectConfig) => void } {
   const out = { resolve: (_value: ProjectConfig) => undefined as void };
   projectConfigDraft.mockReturnValue(
@@ -82,6 +104,7 @@ function deferredDraft(): { resolve: (value: ProjectConfig) => void } {
 
 beforeEach(() => {
   pickDirectory.mockReset();
+  migrationPreview.mockReset().mockResolvedValue(nothingDetected());
   projectConfigDraft.mockReset().mockResolvedValue(draft());
   suggestSiteName.mockReset().mockImplementation((folder: string) => Promise.resolve(slugifySiteName(folder)));
 });
@@ -200,7 +223,16 @@ describe("LinkFolderDialog", () => {
     expect(w.text()).toContain("On");
     await button(w, "Link site").trigger("click");
     expect(w.emitted("link")).toEqual([
-      [{ name: "my-app", path: "/srv/app", php: "8.4", secure: true, applyProjectFile: false }],
+      [
+        {
+          name: "my-app",
+          path: "/srv/app",
+          php: "8.4",
+          secure: true,
+          applyProjectFile: false,
+          migration: null,
+        },
+      ],
     ]);
     expect(w.emitted("update:open")).toEqual([[false]]);
   });
@@ -280,7 +312,7 @@ describe("LinkFolderDialog", () => {
     pending.resolve(draft());
     await flushPromises();
     expect(w.emitted("link")).toEqual([
-      [{ name: "typed", path: "/srv/app", php: "8.3", secure: false, applyProjectFile: false }],
+      [{ name: "typed", path: "/srv/app", php: "8.3", secure: false, applyProjectFile: false, migration: null }],
     ]);
     expect(w.emitted("update:open")).toEqual([[false]]);
   });
@@ -299,7 +331,7 @@ describe("LinkFolderDialog", () => {
     expect(w.find('[data-testid="project-file-banner"]').exists()).toBe(true);
     await button(w, "Link site").trigger("click");
     expect(w.emitted("link")).toEqual([
-      [{ name: "acme", path: "/srv/app", php: "8.3", secure: false, applyProjectFile: true }],
+      [{ name: "acme", path: "/srv/app", php: "8.3", secure: false, applyProjectFile: true, migration: null }],
     ]);
     expect(w.emitted("update:open")).toEqual([[false]]);
   });
@@ -331,7 +363,7 @@ describe("LinkFolderDialog", () => {
     await flushPromises();
     expect(projectConfigDraft).toHaveBeenCalledTimes(1);
     expect(w.emitted("link")).toEqual([
-      [{ name: "typed", path: "/srv/app", php: "8.3", secure: false, applyProjectFile: false }],
+      [{ name: "typed", path: "/srv/app", php: "8.3", secure: false, applyProjectFile: false, migration: null }],
     ]);
   });
 
@@ -409,6 +441,7 @@ describe("LinkFolderDialog", () => {
       php: null,
       secure: null,
       applyProjectFile: false,
+      migration: null,
     });
   });
 
@@ -439,5 +472,102 @@ describe("LinkFolderDialog", () => {
     await pathInput(w).setValue("/nope");
     await flushPromises();
     expect(w.find('[data-testid="project-file-error"]').exists()).toBe(false);
+  });
+
+  it("offers another tool's settings and emits their contents with the preview", async () => {
+    pickDirectory.mockResolvedValue("/srv/app");
+    const found = preview();
+    migrationPreview.mockResolvedValue(found);
+    const w = mountDialog();
+    await button(w, "Choose folder").trigger("click");
+    await flushPromises();
+    expect(migrationPreview).toHaveBeenCalledWith("/srv/app");
+    expect(w.get('[data-testid="migration-banner"]').text()).toContain("settings from Herd");
+    expect(w.get('[data-testid="project-file-name"]').text()).toBe("shop.test");
+    expect(w.find('[aria-label="Serve over HTTPS"]').exists()).toBe(false);
+    await w.get('[data-testid="migration-details-toggle"]').trigger("click");
+    expect(w.get('[data-testid="migration-contents"]').text()).toContain('php = "8.3"');
+    await button(w, "Link site").trigger("click");
+    expect(w.emitted("link")?.[0]?.[0]).toEqual({
+      name: "shop",
+      path: "/srv/app",
+      php: null,
+      secure: null,
+      applyProjectFile: false,
+      migration: { contents: found.contents, preview: found },
+    });
+  });
+
+  it("links the plain way with PHP and HTTPS when the import switch is off", async () => {
+    pickDirectory.mockResolvedValue("/srv/app");
+    migrationPreview.mockResolvedValue(preview());
+    const w = mountDialog();
+    await button(w, "Choose folder").trigger("click");
+    await flushPromises();
+    await w.get('[data-testid="migration-switch"]').trigger("click");
+    expect(w.find('[aria-label="Serve over HTTPS"]').exists()).toBe(true);
+    await button(w, "Link site").trigger("click");
+    expect(w.emitted("link")?.[0]?.[0]).toMatchObject({
+      name: "app",
+      php: "8.3",
+      secure: false,
+      migration: null,
+    });
+  });
+
+  it("waits for a tool to be picked when two tools know the folder", async () => {
+    pickDirectory.mockResolvedValue("/srv/app");
+    migrationPreview
+      .mockResolvedValueOnce(preview({ detected: ["herd", "lerd"], tool: null, contents: null }))
+      .mockResolvedValueOnce(preview({ detected: ["herd", "lerd"], tool: "lerd" }));
+    const w = mountDialog();
+    await button(w, "Choose folder").trigger("click");
+    await flushPromises();
+    expect(button(w, "Link site").attributes("disabled")).toBeDefined();
+    const lerd = w.findAll('[role="radio"]').find((r) => r.text() === "Lerd");
+    await lerd?.trigger("click");
+    await flushPromises();
+    expect(migrationPreview).toHaveBeenLastCalledWith("/srv/app", "lerd");
+    expect(button(w, "Link site").attributes("disabled")).toBeUndefined();
+  });
+
+  it("shows the notes and links the plain way when nothing maps to .yerd.toml", async () => {
+    pickDirectory.mockResolvedValue("/srv/app");
+    migrationPreview.mockResolvedValue(
+      preview({
+        contents: null,
+        unmapped: [{ setting: "integrations", value: "", reason: "no key" }],
+      }),
+    );
+    const w = mountDialog();
+    await button(w, "Choose folder").trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="migration-nothing-to-write"]').exists()).toBe(true);
+    expect(w.find('[data-testid="migration-switch"]').exists()).toBe(false);
+    expect(w.get('[data-testid="migration-unmapped"]').text()).toContain("integrations");
+    expect(w.find('[aria-label="Serve over HTTPS"]').exists()).toBe(true);
+    await button(w, "Link site").trigger("click");
+    expect(w.emitted("link")?.[0]?.[0]).toMatchObject({ name: "app", php: "8.3", migration: null });
+  });
+
+  it("does not look for other tools when the folder has a .yerd.toml", async () => {
+    pickDirectory.mockResolvedValue("/srv/app");
+    projectConfigDraft.mockResolvedValue(draft({ exists: true, name: "acme" }));
+    migrationPreview.mockResolvedValue(preview());
+    const w = mountDialog();
+    await button(w, "Choose folder").trigger("click");
+    await flushPromises();
+    expect(migrationPreview).not.toHaveBeenCalled();
+    expect(w.find('[data-testid="migration-banner"]').exists()).toBe(false);
+  });
+
+  it("stops at the banner when the awaited lookup finds another tool's settings", async () => {
+    migrationPreview.mockResolvedValue(preview());
+    const w = mountDialog();
+    await pathInput(w).setValue("/srv/app");
+    await button(w, "Link site").trigger("click");
+    await flushPromises();
+    expect(w.emitted("link")).toBeUndefined();
+    expect(w.find('[data-testid="migration-banner"]').exists()).toBe(true);
   });
 });

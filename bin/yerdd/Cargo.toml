@@ -27,7 +27,7 @@ path = "src/lib.rs"
 
 [dependencies]
 yerd-core      = { path = "../../crates/yerd-core" }
-yerd-config    = { path = "../../crates/yerd-config" }
+yerd-config    = { path = "../../crates/yerd-config", features = ["import"] }
 yerd-ipc       = { path = "../../crates/yerd-ipc", features = ["transport"] }
 yerd-tls       = { path = "../../crates/yerd-tls" }
 yerd-platform  = { path = "../../crates/yerd-platform" }

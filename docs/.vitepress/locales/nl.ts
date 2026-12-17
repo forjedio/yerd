@@ -44,6 +44,7 @@ export const nl: Locale = {
             { text: 'Zonder interface (servers)', link: '/nl/guide/headless' },
             { text: 'Gidsen', link: '/nl/guide/guides' },
             { text: 'Overstappen naar Yerd', link: '/nl/guide/switching-to-yerd' },
+            { text: 'Importeren uit andere tools', link: '/nl/guide/importing-from-other-tools' },
             { text: 'Upgradegids', link: '/nl/guide/upgrading-from-v1' },
             { text: 'Functies', link: '/nl/guide/desktop-app' },
           ],

@@ -67,6 +67,8 @@ table:
           cells: ['yes: 7.4 to 8.5', 'partial: 8.1 to 8.5 on macOS and Linux']
         - feature: Node version per site
           cells: [yes, yes]
+        - feature: Imports your Flock sites and settings
+          cells: ['yes: One project or all at once', 'Not applicable']
         - feature: Queue, Horizon and Vite processes per site
           cells: ['yes: Start on request, stop when idle', no]
         - feature: Reverse proxies with path rules
@@ -156,7 +158,7 @@ fits:
 switching:
   eyebrow: MOVING FROM FLOCK
   heading: SAME FOLDERS, SAME .TEST NAMES.
-  text: Stop Flock so it releases ports 80 and 443, install Yerd, and park the folder your projects live in. Sites come back on the same .test domains. To try first, skip elevation and use ports 8080 and 8443.
+  text: Stop Flock so it releases ports 80 and 443, install Yerd, and run yerd migrate flock to park the same folders, link the same sites and recreate your proxies, with each site's PHP, Node and HTTPS. Flock's files are only read. To try first, skip elevation and use ports 8080 and 8443.
   link:
     text: Read the switching guide
     href: /guide/switching-to-yerd

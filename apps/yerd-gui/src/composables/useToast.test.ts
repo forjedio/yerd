@@ -58,6 +58,16 @@ describe("useToast action", () => {
     expect(action.run).toHaveBeenCalledOnce();
   });
 
+  it("keeps an action on an info toast", () => {
+    const toast = useToast();
+    const action = { label: "Import…", run: vi.fn() };
+    toast.info("found", "detail", 10000, action);
+
+    expect(toast.toasts.value[0]?.kind).toBe("info");
+    toast.toasts.value[0]?.action?.run();
+    expect(action.run).toHaveBeenCalledOnce();
+  });
+
   it("leaves action undefined when none is given", () => {
     const toast = useToast();
     toast.success("hello");

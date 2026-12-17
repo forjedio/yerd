@@ -16,6 +16,8 @@
 #![forbid(unsafe_code)]
 
 mod error;
+#[cfg(feature = "import")]
+pub mod import;
 mod io;
 mod migrate;
 mod parse;
@@ -23,6 +25,8 @@ mod project;
 mod schema;
 mod serialize;
 
+#[cfg(feature = "import")]
+pub use error::ImportError;
 pub use error::{ConfigError, MigrationErrorReason, ProjectError, ValidateErrorReason};
 pub use project::{
     ends_with_tld, extension_satisfied, newest_matching, normalise_module, plan, service_action,
