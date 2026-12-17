@@ -834,6 +834,112 @@ mod tests {
         let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
     }
 
+    /// The bulk import over the real socket: a Lerd registry under a temp
+    /// home is offered for bulk import, its dry run plans a link, and the
+    /// import job links the site with its extra domain.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn bulk_migration_plans_then_links_over_ipc() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = make_dirs(tmp.path());
+        let cfg_path = dirs.config.join("yerd.toml");
+        let home = tmp.path().join("home");
+        let project = tmp.path().join("beta");
+        std::fs::create_dir_all(&project).unwrap();
+        let project = std::fs::canonicalize(&project).unwrap();
+        let lerd_config = home.join(".config/lerd");
+        let lerd_data = home.join(".local/share/lerd");
+        std::fs::create_dir_all(&lerd_config).unwrap();
+        std::fs::create_dir_all(&lerd_data).unwrap();
+        std::fs::write(lerd_config.join("config.yaml"), "parked_directories: []\n").unwrap();
+        std::fs::write(
+            lerd_data.join("sites.yaml"),
+            format!(
+                "sites:\n  - name: beta\n    path: {}\n    domains: [beta.test, beta-api.test]\n",
+                project.display()
+            ),
+        )
+        .unwrap();
+
+        let import_fs: Arc<dyn yerd_platform::ImportFs> =
+            Arc::new(yerd_platform::FsImportFs::with_home(home));
+        let daemon = yerdd::startup::bring_up_with_import_fs(
+            dirs.clone(),
+            valid_config(),
+            cfg_path,
+            None,
+            import_fs,
+        )
+        .await
+        .expect("bring_up_with_import_fs");
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let daemon_task = tokio::spawn(async move { drive_subsystems(daemon, shutdown_rx).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let ipc_sock = dirs.runtime.join("yerd.sock");
+        let lerd = yerd_ipc::MigrationTool::Lerd;
+
+        let Response::MigrationCandidates { bulk_available, .. } =
+            round_trip(&ipc_sock, &Request::MigrationCandidates { root: None }).await
+        else {
+            panic!("expected MigrationCandidates");
+        };
+        assert!(bulk_available.contains(&lerd), "{bulk_available:?}");
+
+        let Response::MigrationPlan { plan } =
+            round_trip(&ipc_sock, &Request::MigrationPlan { tool: lerd }).await
+        else {
+            panic!("expected MigrationPlan");
+        };
+        assert!(plan.source_found);
+        let beta = plan
+            .sites
+            .iter()
+            .find(|s| s.name == "beta")
+            .expect("beta planned");
+        assert_eq!(beta.action, yerd_ipc::MigrationSiteAction::Link);
+
+        let apply = Request::ApplyMigration {
+            tool: lerd,
+            trust_processes: std::collections::BTreeMap::new(),
+        };
+        let Response::JobStarted { job_id } = round_trip(&ipc_sock, &apply).await else {
+            panic!("expected JobStarted");
+        };
+        let mut finished = None;
+        for _ in 0..500 {
+            let status = Request::JobStatus {
+                job_id: job_id.clone(),
+                cursor: 0,
+            };
+            match round_trip(&ipc_sock, &status).await {
+                Response::JobProgress {
+                    state: yerd_ipc::JobState::Running,
+                    ..
+                } => tokio::time::sleep(Duration::from_millis(20)).await,
+                Response::JobProgress { state, log, .. } => {
+                    finished = Some((state, log));
+                    break;
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        let (state, log) = finished.expect("job finished");
+        assert_eq!(state, yerd_ipc::JobState::Succeeded, "{log:?}");
+
+        let Response::Sites { sites } = round_trip(&ipc_sock, &Request::ListSites).await else {
+            panic!("expected Sites");
+        };
+        let beta = sites
+            .iter()
+            .find(|s| s.site.name() == "beta")
+            .expect("beta linked");
+        assert_eq!(beta.site.kind(), yerd_core::SiteKind::Linked);
+        let written = std::fs::read_to_string(project.join(".yerd.toml")).unwrap();
+        assert!(written.contains("beta-api"), "{written}");
+
+        shutdown_tx.send_replace(true);
+        let _ = tokio::time::timeout(Duration::from_secs(10), daemon_task).await;
+    }
+
     async fn round_trip(sock: &std::path::Path, req: &Request) -> Response {
         let name = sock.to_fs_name::<GenericFilePath>().unwrap();
         let stream = IpcStream::connect(name).await.expect("connect");

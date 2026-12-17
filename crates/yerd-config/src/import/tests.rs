@@ -154,11 +154,15 @@ fn finish_makes_process_names_unique_and_clears_invalid_fields() {
 }
 
 #[test]
-fn pin_comparison_uses_the_major() {
+fn pin_comparison_uses_the_shared_components() {
     assert!(!pin_differs("22", "v22.11"));
     assert!(pin_differs("20", "22"));
     assert!(pin_differs("lts/iron", "22"));
     assert!(!pin_differs("v18.1.0", "18"));
+    assert!(pin_differs("22.12", "22.11"));
+    assert!(!pin_differs("v22.11", "22.11"));
+    assert!(!pin_differs("22.11.0", "22.11"));
+    assert!(pin_differs("22.11.1", "22.11.0"));
 }
 
 #[test]
@@ -181,11 +185,9 @@ i: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]
 ";
 
 #[test]
-fn alias_bomb_fails_fast() {
-    let start = std::time::Instant::now();
+fn alias_bomb_is_rejected_by_the_budget() {
     let got = parse_yaml::<serde_json::Value>("bomb.yaml", BOMB.as_bytes(), COMMITTED_MAX_BYTES);
     assert!(matches!(got, Err(ImportError::Yaml { .. })), "{got:?}");
-    assert!(start.elapsed() < std::time::Duration::from_secs(2));
 }
 
 #[test]

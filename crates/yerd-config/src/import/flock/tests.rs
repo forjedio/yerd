@@ -124,3 +124,13 @@ fn parked_child_takes_its_lowercase_entry_name() {
     assert_eq!(t.file.name, None);
     assert_eq!(t.file.php.map(|v| v.to_string()).as_deref(), Some("8.4"));
 }
+
+#[test]
+fn null_lists_read_as_empty() {
+    let reg =
+        Registry::parse(br#"{"tld":"test","parked":null,"sites":null,"proxies":null}"#).unwrap();
+    assert_eq!(reg.tld, "test");
+    assert!(reg.parked.is_empty());
+    assert!(reg.sites.is_empty());
+    assert!(reg.proxies.is_empty());
+}

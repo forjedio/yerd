@@ -88,8 +88,62 @@ fn spec_manifest_translates() {
         .unmapped
         .iter()
         .any(|u| u.setting == "integrations" && u.reason == UnmappedReason::NotInProjectFile));
+    for field in ["services.mysql.port", "services.redis.port"] {
+        assert!(
+            t.unmapped
+                .iter()
+                .any(|u| u.setting == field && u.reason == UnmappedReason::NotInProjectFile),
+            "{field}"
+        );
+    }
+    assert!(!t.unmapped.iter().any(|u| u.setting.ends_with(".version")));
     t.file.validate().unwrap();
     t.file.validate_for_tld("test").unwrap();
+}
+
+#[test]
+fn services_mapping_to_one_engine_keep_the_first() {
+    let c = ctx("app", &no_claims);
+    let cases: [(&str, &str, bool); 3] = [
+        ("services:\n  redis:\n    version: 7.2\n", "7.2", false),
+        (
+            "services:\n  redis:\n    version: 7.2\n  valkey:\n    version: 8.0\n",
+            "7.2",
+            true,
+        ),
+        (
+            "services:\n  redis:\n    version: 7.2\n  valkey:\n    version: 7.2\n",
+            "7.2",
+            false,
+        ),
+    ];
+    for (manifest, want, conflict) in cases {
+        let t = translate(
+            Path::new("/p/app"),
+            &inputs(&[(HERD_YML, manifest)]),
+            None,
+            None,
+            &c,
+        );
+        assert_eq!(
+            t.file.services.get("redis").map(String::as_str),
+            Some(want),
+            "{manifest}"
+        );
+        assert_eq!(
+            t.unmapped
+                .iter()
+                .any(|u| u.value == "valkey 8.0" && u.reason == UnmappedReason::Conflicting),
+            conflict,
+            "{manifest}"
+        );
+        assert!(
+            !t.unmapped
+                .iter()
+                .any(|u| u.setting.starts_with("services.")),
+            "{manifest}"
+        );
+    }
 }
 
 #[test]

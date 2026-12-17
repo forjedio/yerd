@@ -12,8 +12,8 @@ use serde::Deserialize;
 
 use super::valet::{identity, shared, Registry, Shared};
 use super::{
-    add_domain, add_service, finish, read_yaml, report_keys, unknown_yaml_keys, Ctx, FolderInputs,
-    ParkedListing, Scalar, Translation, HERD_YML,
+    add_domain, add_service, finish, parse_yaml, read_yaml, report_keys, unknown_yaml_keys, Ctx,
+    FolderInputs, ParkedListing, Scalar, Translation, COMMITTED_MAX_BYTES, HERD_YML,
 };
 
 #[derive(Debug, Default, Deserialize)]
@@ -32,6 +32,35 @@ const MANIFEST_KEYS: [&str; 5] = ["name", "php", "secured", "aliases", "services
 #[derive(Debug, Default, Deserialize)]
 struct ServiceWire {
     version: Option<Scalar>,
+}
+
+/// `services.<name>` as plain values, to find the fields besides `version`.
+/// `ServiceWire` holds a [`Scalar`], so it cannot collect them with `flatten`.
+#[derive(Debug, Default, Deserialize)]
+struct ServiceFieldsWire {
+    #[serde(default)]
+    services: BTreeMap<String, Option<BTreeMap<String, serde_json::Value>>>,
+}
+
+/// `services.<name>.<field>` for every service field other than `version`.
+fn extra_service_fields(inputs: &FolderInputs) -> Vec<String> {
+    let Some(Ok(bytes)) = inputs.get(HERD_YML) else {
+        return Vec::new();
+    };
+    parse_yaml::<Option<ServiceFieldsWire>>(HERD_YML, bytes, COMMITTED_MAX_BYTES)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .services
+        .into_iter()
+        .flat_map(|(name, fields)| {
+            fields
+                .unwrap_or_default()
+                .into_keys()
+                .filter(|field| field != "version")
+                .map(move |field| format!("services.{name}.{field}"))
+        })
+        .collect()
 }
 
 /// Whether Herd knows `dir`: its registry names it, or it has a `herd.yml`.
@@ -99,7 +128,8 @@ pub fn translate(
             version.as_deref(),
         );
     }
-    let rest = unknown_yaml_keys(inputs, HERD_YML, &MANIFEST_KEYS);
+    let mut rest = extra_service_fields(inputs);
+    rest.extend(unknown_yaml_keys(inputs, HERD_YML, &MANIFEST_KEYS));
     report_keys(rest.iter(), &mut unmapped);
     finish(file, unmapped, ctx)
 }

@@ -94,7 +94,7 @@ impl FsImportFs {
         }
     }
 
-    fn contained(root: &Path, path: &Path) -> Result<PathBuf, ReadOutcome> {
+    fn contained(root: &Path, path: &Path) -> Result<(PathBuf, std::fs::Metadata), ReadOutcome> {
         let root = match std::fs::canonicalize(root) {
             Ok(r) => r,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(ReadOutcome::Missing),
@@ -115,14 +115,14 @@ impl FsImportFs {
             return Err(ReadOutcome::Refused);
         }
         match std::fs::metadata(&canonical) {
-            Ok(m) if m.is_file() => Ok(canonical),
+            Ok(m) if m.is_file() => Ok((canonical, m)),
             Ok(_) => Err(ReadOutcome::Refused),
             Err(e) => Err(ReadOutcome::Error(e.to_string())),
         }
     }
 
     fn read(root: &Path, path: &Path, max: u64, head: bool) -> ReadOutcome {
-        let canonical = match Self::contained(root, path) {
+        let (canonical, checked) = match Self::contained(root, path) {
             Ok(c) => c,
             Err(outcome) => return outcome,
         };
@@ -130,6 +130,11 @@ impl FsImportFs {
             Ok(f) => f,
             Err(e) => return ReadOutcome::Error(e.to_string()),
         };
+        match file.metadata() {
+            Ok(opened) if opened.is_file() && same_file(&opened, &checked) => {}
+            Ok(_) => return ReadOutcome::Refused,
+            Err(e) => return ReadOutcome::Error(e.to_string()),
+        }
         let mut bytes = Vec::new();
         if let Err(e) = file.take(max.saturating_add(1)).read_to_end(&mut bytes) {
             return ReadOutcome::Error(e.to_string());
@@ -142,6 +147,19 @@ impl FsImportFs {
         }
         ReadOutcome::Bytes(bytes)
     }
+}
+
+/// Whether the opened handle is the file that passed the containment check,
+/// so a path swapped for a symlink between the check and the open is refused.
+#[cfg(unix)]
+fn same_file(opened: &std::fs::Metadata, checked: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    opened.dev() == checked.dev() && opened.ino() == checked.ino()
+}
+
+#[cfg(not(unix))]
+fn same_file(_opened: &std::fs::Metadata, _checked: &std::fs::Metadata) -> bool {
+    true
 }
 
 impl ImportFs for FsImportFs {

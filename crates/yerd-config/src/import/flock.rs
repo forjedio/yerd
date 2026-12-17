@@ -18,12 +18,21 @@ const DEFAULT_TLD: &str = "test";
 #[derive(Debug, Default, Deserialize)]
 struct ConfigWire {
     tld: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_empty")]
     parked: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_empty")]
     sites: Vec<SiteWire>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_empty")]
     proxies: Vec<ProxyWire>,
+}
+
+/// Reads a JSON `null` list as empty: Flock writes a nil Go slice as `null`.
+fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 #[derive(Debug, Default, Deserialize)]

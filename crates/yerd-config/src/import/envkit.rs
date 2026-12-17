@@ -2,6 +2,11 @@
 //!
 //! `EnvKit`'s machine registry is out of scope, so its hostnames are read
 //! under `EnvKit`'s default TLD, `test`.
+//!
+//! `EnvKit`'s `node` only checks the running Node version; the project's
+//! `.nvmrc` is what selects one. It is never written as `node`: `.yerd.toml`
+//! has no version check, so it is reported `NotInProjectFile`, or
+//! `PinFileWins` when it disagrees with the pin.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

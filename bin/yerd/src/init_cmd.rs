@@ -355,6 +355,22 @@ pub fn offer_import(
     Ok(Some((contents.clone(), trust)))
 }
 
+/// The preview for a tool the user picked. Unlike the first, optional
+/// discovery request, a failure is reported: the message and exit code, `1`
+/// for a daemon error reply, else the transport's code.
+///
+/// # Errors
+/// The message and exit code to report.
+pub fn picked_preview_reply(
+    reply: Result<Response, crate::ClientError>,
+) -> Result<Option<ImportPreview>, (String, u8)> {
+    match reply {
+        Ok(Response::Error { message, .. }) => Err((message, 1)),
+        Err(e) => Err((e.user_message(), transport_code(&e))),
+        ok => Ok(preview_reply(ok)),
+    }
+}
+
 /// The interactive import: pick a tool when several match, show the preview
 /// and apply it. `None` falls through to the wizard.
 async fn import_flow(cwd: &Path, found: ImportPreview) -> Option<ExitCode> {
@@ -368,7 +384,10 @@ async fn import_flow(cwd: &Path, found: ImportPreview) -> Option<ExitCode> {
             path: cwd.to_path_buf(),
             tool: Some(tool),
         };
-        preview_reply(transport::exchange(&req).await)?
+        match picked_preview_reply(transport::exchange(&req).await) {
+            Ok(preview) => preview?,
+            Err((message, code)) => return Some(fail(false, &[], &message, code)),
+        }
     } else {
         found
     };
@@ -1577,6 +1596,28 @@ mod tests {
         let mut p = Scripted::new(&["", ""]);
         let chosen = offer_import(&mut p, &preview).unwrap().unwrap();
         assert_eq!(chosen.1, None);
+    }
+
+    #[test]
+    fn picked_preview_reply_reports_failures() {
+        let error = Ok(Response::Error {
+            code: yerd_ipc::ErrorCode::Internal,
+            message: "refused".into(),
+        });
+        assert_eq!(picked_preview_reply(error), Err(("refused".to_owned(), 1)));
+        let down = Err(crate::ClientError::DaemonUnreachable("refused".into()));
+        let (_, code) = picked_preview_reply(down).unwrap_err();
+        assert_eq!(code, 69);
+        let found = Ok(Response::MigrationPreview {
+            file: PathBuf::from("/p/.yerd.toml"),
+            project_file_exists: false,
+            site: None,
+            detected: vec![MigrationTool::Herd],
+            tool: Some(MigrationTool::Herd),
+            translation: Box::default(),
+        });
+        let preview = picked_preview_reply(found).unwrap().unwrap();
+        assert_eq!(preview.tool, Some(MigrationTool::Herd));
     }
 
     #[test]

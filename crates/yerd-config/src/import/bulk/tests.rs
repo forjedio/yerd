@@ -577,5 +577,54 @@ fn a_symlinked_parked_child_records_the_root_it_was_listed_under() {
             Some(PathBuf::from("/u/Herd")),
             "{tool:?}"
         );
+        assert_eq!(site(&plan, "app").action, SiteAction::Link, "{tool:?}");
     }
+}
+
+#[test]
+fn a_symlinked_lerd_parked_entry_is_linked() {
+    let mut regs = lerd_registries(
+        "sites:\n  - name: app\n    path: /home/u/Lerd/app\n  - name: real\n    path: /home/u/Lerd/real\n",
+        &["/home/u/Lerd"],
+    );
+    if let Some(reg) = regs.lerd.as_mut() {
+        reg.sites[0].canonical_path = Some("/elsewhere/app".into());
+    }
+    let plan = plan_bulk(
+        Tool::Lerd,
+        &regs,
+        &no_files,
+        &ExistingYerd::default(),
+        "test",
+    );
+    assert_eq!(site(&plan, "app").kind, SiteKind::Parked);
+    assert_eq!(site(&plan, "app").action, SiteAction::Link);
+    assert!(plan.sites.iter().all(|s| s.name != "real"));
+}
+
+#[test]
+fn a_second_link_under_a_planned_name_conflicts() {
+    let regs = lerd_registries(
+        "sites:\n  - name: My_App\n    path: /p/one\n  - name: my-app\n    path: /p/two\n  - name: other\n    path: /p/three\n",
+        &[],
+    );
+    let plan = plan_bulk(
+        Tool::Lerd,
+        &regs,
+        &no_files,
+        &ExistingYerd::default(),
+        "test",
+    );
+    let by_dir = |dir: &str| plan.sites.iter().find(|s| s.dir == Path::new(dir)).unwrap();
+    assert_eq!(by_dir("/p/one").name, "my-app");
+    assert_eq!(by_dir("/p/one").action, SiteAction::Link);
+    assert_eq!(by_dir("/p/one").conflict, None);
+    assert_eq!(by_dir("/p/two").action, SiteAction::Skip);
+    assert_eq!(
+        by_dir("/p/two").conflict,
+        Some(Conflict::NameTaken {
+            by: "my-app".to_owned()
+        })
+    );
+    assert_eq!(by_dir("/p/three").action, SiteAction::Link);
 }

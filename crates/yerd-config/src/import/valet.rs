@@ -13,8 +13,8 @@ use serde::Deserialize;
 
 use super::{
     add_domain, finish, normalise_php, parse_json, read_text, Ctx, FolderInputs, ParkedListing,
-    Translation, Unmapped, UnmappedReason, LOCAL_VALET_DRIVER, REGISTRY_MAX_BYTES, VALETPHPRC,
-    VALETRC,
+    Translation, Unmapped, UnmappedReason, LOCAL_VALET_DRIVER, NGINX_HEAD_BYTES,
+    REGISTRY_MAX_BYTES, VALETPHPRC, VALETRC,
 };
 use crate::error::ImportError;
 use crate::ProjectFile;
@@ -42,7 +42,9 @@ pub struct RegistryInput {
     pub links: Vec<(String, PathBuf)>,
     /// File names in `Certificates`.
     pub certificates: Vec<String>,
-    /// Each `Nginx/<file>` name with the first bytes of the file.
+    /// Each `Nginx/<file>` name with up to [`NGINX_HEAD_BYTES`] + 1 bytes of
+    /// the file. A longer head marks a file that was cut short: its isolation
+    /// marker is read, but it is never taken for a proxy.
     pub nginx: Vec<(String, Vec<u8>)>,
 }
 
@@ -114,7 +116,8 @@ impl Registry {
                 continue;
             }
             let linked = input.links.iter().any(|(name, _)| name == site);
-            if linked {
+            let truncated = head.len() > usize::try_from(NGINX_HEAD_BYTES).unwrap_or(usize::MAX);
+            if linked || truncated {
                 continue;
             }
             let stub = PROXY_STUBS.contains(&first);
@@ -160,7 +163,6 @@ impl Registry {
     }
 }
 
-/// The upstream of the first `proxy_pass http(s)://...;` directive.
 /// Whether the config has an active `fastcgi_pass` directive, ignoring `#`
 /// comments and longer names such as `fastcgi_pass_header`.
 fn has_fastcgi_pass(conf: &str) -> bool {
@@ -171,22 +173,19 @@ fn has_fastcgi_pass(conf: &str) -> bool {
     })
 }
 
+/// The upstream of the first active `proxy_pass http(s)://...;` directive,
+/// ignoring `#` comments and longer names, as [`has_fastcgi_pass`] does.
 fn proxy_pass(conf: &str) -> Option<String> {
-    let mut rest = conf;
-    while let Some(at) = rest.find("proxy_pass") {
-        let after = rest.get(at + "proxy_pass".len()..)?;
-        rest = after;
-        if !after.starts_with(char::is_whitespace) {
-            continue;
-        }
-        let value = after.trim_start();
-        let end = value.find([';', '\n', ' ', '\t']).unwrap_or(value.len());
-        let url = value.get(..end)?.trim();
-        if url.starts_with("http://") || url.starts_with("https://") {
-            return Some(url.trim_end_matches('/').to_owned());
-        }
-    }
-    None
+    conf.lines().find_map(|line| {
+        let code = line.split('#').next().unwrap_or_default();
+        let mut tokens = code
+            .split(|c: char| c.is_whitespace() || c == '{' || c == ';')
+            .filter(|token| !token.is_empty());
+        tokens.find(|token| *token == "proxy_pass")?;
+        let url = tokens.next()?;
+        (url.starts_with("http://") || url.starts_with("https://"))
+            .then(|| url.trim_end_matches('/').to_owned())
+    })
 }
 
 /// The `php=` value of a `.valetrc`.
@@ -302,15 +301,19 @@ pub(crate) fn shared(
     }
     if let Some(registry) = registry {
         for alias in names.iter().skip(1) {
-            if let Some(raw) = registry.isolation.get(alias) {
-                if normalise_php(raw) != file.php {
-                    unmapped.push(Unmapped::new(
-                        "isolation",
-                        format!("{alias}: {raw}"),
-                        UnmappedReason::Conflicting,
-                    ));
-                }
-            }
+            let Some(raw) = registry.isolation.get(alias) else {
+                continue;
+            };
+            let reason = match normalise_php(raw) {
+                None => UnmappedReason::InvalidValue,
+                Some(v) if Some(v) != file.php => UnmappedReason::Conflicting,
+                Some(_) => continue,
+            };
+            unmapped.push(Unmapped::new(
+                "isolation",
+                format!("{alias}: {raw}"),
+                reason,
+            ));
         }
     }
     let certified = names

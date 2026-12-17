@@ -340,6 +340,13 @@ fn served_name(candidate: &Candidate) -> Option<String> {
     }
 }
 
+/// Whether a parked site's folder lies outside the root it was listed under:
+/// a symlinked child, which Yerd's parked scan does not serve, so the import
+/// links it instead.
+fn outside_root(dir: &Path, root: Option<&Path>) -> bool {
+    root.is_some_and(|root| !dir.starts_with(root))
+}
+
 fn plan_site(
     tool: Tool,
     candidate: Candidate,
@@ -362,7 +369,8 @@ fn plan_site(
         name
     };
     let yerd_name = existing.site_at(&dir).map(str::to_owned);
-    if conflict.is_none() && kind == SiteKind::Linked && yerd_name.is_none() {
+    let links = kind == SiteKind::Linked || outside_root(&dir, parked_root.as_deref());
+    if conflict.is_none() && links && yerd_name.is_none() {
         if let Some(by) = existing.claim(&name, &dir) {
             conflict = Some(Conflict::NameTaken { by });
         }
@@ -379,12 +387,12 @@ fn plan_site(
         };
         derive(&folder).unwrap_or_default()
     });
-    let action = match (&conflict, &yerd_name, kind) {
-        (None, Some(y), _) => SiteAction::AlreadySite {
+    let action = match (&conflict, &yerd_name) {
+        (None, Some(y)) => SiteAction::AlreadySite {
             yerd_name: y.clone(),
         },
-        (None, None, SiteKind::Linked) => SiteAction::Link,
-        (Some(_), _, _) | (None, None, SiteKind::Parked) => SiteAction::Skip,
+        (None, None) if links => SiteAction::Link,
+        _ => SiteAction::Skip,
     };
     if conflict.is_some() {
         return Some(BulkSite {
@@ -418,10 +426,7 @@ fn plan_site(
         claims: &claims,
     };
     let translation = translate_with(tool, &dir, &inputs, registries, &ctx, true);
-    if kind == SiteKind::Parked
-        && !super::has_settings(&translation.file)
-        && translation.unmapped.is_empty()
-    {
+    if !links && !super::has_settings(&translation.file) && translation.unmapped.is_empty() {
         return None;
     }
     Some(BulkSite {
@@ -511,6 +516,29 @@ fn proxies(
     }
 }
 
+/// Marks every site the plan would link under a name an earlier site in the
+/// plan already links under as `NameTaken`, so the dry run shows the clash
+/// instead of the job failing on it. The first site in plan order keeps the
+/// name.
+fn skip_repeated_links(sites: &mut [BulkSite]) {
+    let mut linked: Vec<String> = Vec::new();
+    for site in sites
+        .iter_mut()
+        .filter(|s| s.action == SiteAction::Link && s.conflict.is_none())
+    {
+        if linked.contains(&site.name) {
+            site.conflict = Some(Conflict::NameTaken {
+                by: site.name.clone(),
+            });
+            site.action = SiteAction::Skip;
+            site.project_file_exists = false;
+            site.translation = None;
+        } else {
+            linked.push(site.name.clone());
+        }
+    }
+}
+
 /// Plans a bulk import of every site `tool` knows. `folder_inputs` returns
 /// the committed files of a folder; `existing` is Yerd's current state with
 /// canonical paths on both sides.
@@ -552,6 +580,7 @@ pub fn plan_bulk(
         .into_iter()
         .filter_map(|c| plan_site(tool, c, registries, folder_inputs, existing, yerd_tld))
         .collect();
+    skip_repeated_links(&mut plan.sites);
     for site in plan.sites.iter().filter(|s| s.conflict.is_none()) {
         if let Some(t) = &site.translation {
             planned.extend(t.file.name.iter().cloned());

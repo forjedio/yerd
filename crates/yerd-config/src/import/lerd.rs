@@ -720,9 +720,9 @@ pub fn translate(
         node,
         inputs.node_pin.as_deref(),
     );
-    if project.secured == Some(true) || entry.is_some_and(|e| e.secured) {
-        file.secure = Some(true);
-    }
+    file.secure = project
+        .secured
+        .or_else(|| entry.is_some_and(|e| e.secured).then_some(true));
     if let Some(entry) = entry {
         apply_entry(entry, &global.tld, &mut file, &mut unmapped);
     }

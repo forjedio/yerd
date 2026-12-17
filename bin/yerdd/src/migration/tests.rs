@@ -439,6 +439,32 @@ async fn processes_need_a_matching_digest() {
 }
 
 #[tokio::test]
+async fn processes_need_the_digest_of_the_same_command() {
+    let f = lerd_fixture();
+    let state = state_with(&f.tmp, f.fs.clone());
+    let other = yerd_config::ProjectFile::from_toml(
+        "[[processes]]\nname = \"vite\"\ncommand = \"npm run build\"\n",
+    )
+    .unwrap();
+    let wrong = crate::project_file::processes_digest(&other).unwrap();
+    assert_ne!(wrong, gamma_digest(&state, &f.gamma).await);
+    let trust = BTreeMap::from([(f.gamma.clone(), wrong)]);
+    let (job, log) = run_bulk(&state, MigrationTool::Lerd, trust).await;
+    assert_eq!(job, JobState::Succeeded, "{log:?}");
+    assert!(
+        log.iter().any(|l| l.starts_with("warning: gamma: ")),
+        "{log:?}"
+    );
+    assert!(state.router.read().await.get("gamma").is_some());
+    let cfg = state.config.lock().await;
+    assert!(cfg
+        .site_processes
+        .linked
+        .get("gamma")
+        .is_none_or(|e| e.set.get("vite").is_none()));
+}
+
+#[tokio::test]
 async fn processes_import_with_the_confirmed_digest() {
     let f = lerd_fixture();
     let state = state_with(&f.tmp, f.fs.clone());
@@ -627,4 +653,14 @@ async fn a_valetrc_only_folder_previews_as_valet() {
     assert_eq!(p.tool, Some(MigrationTool::Valet));
     let contents = p.contents.unwrap();
     assert!(contents.contains("php = \"8.3\""), "{contents}");
+}
+
+#[tokio::test]
+async fn a_bulk_import_fails_when_the_source_is_gone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = base(&tmp).join("home");
+    let state = state_with(&tmp, FakeImportFs::with_home(&home));
+    let (job, log) = run_bulk(&state, MigrationTool::Lerd, BTreeMap::new()).await;
+    assert_eq!(job, JobState::Failed, "{log:?}");
+    assert!(log.iter().any(|l| l.starts_with("error: ")), "{log:?}");
 }

@@ -151,25 +151,17 @@ pub(crate) async fn preview(
         Ok(found) => found,
         Err(resp) => return resp,
     };
-    let fs = state.import_fs.clone();
-    let gather_dir = dir.clone();
-    let gathered = blocking(move || {
-        (
-            gather::folder_inputs(fs.as_ref(), &gather_dir, lang),
-            gather::registries(fs.as_ref(), lang),
-        )
-    })
-    .await;
-    let (inputs, registries) = match gathered {
-        Ok(gathered) => gathered,
-        Err(resp) => return resp,
-    };
     let derived = site
         .as_ref()
         .map(|s| s.name().to_owned())
         .or_else(|| folder_slug(&dir))
         .unwrap_or_default();
-    let (detected, translation) = {
+    let fs = state.import_fs.clone();
+    let work_dir = dir.clone();
+    let worked = blocking(move || {
+        let dir = work_dir;
+        let inputs = gather::folder_inputs(fs.as_ref(), &dir, lang);
+        let registries = gather::registries(fs.as_ref(), lang);
         let claims = |label: &str| existing.claim(label, &dir);
         let ctx = Ctx {
             yerd_tld: &tld,
@@ -183,9 +175,21 @@ pub(crate) async fn preview(
             (None, _) => None,
         };
         let translation = chosen.filter(|_| !inputs.has_project_file).and_then(|t| {
-            import::translate(t, &dir, &inputs, &registries, &ctx).map(|found| (t, found))
+            import::translate(t, &dir, &inputs, &registries, &ctx).map(|mut found| {
+                if detected.contains(&t) {
+                    if let Some(extra) = registries.unreadable.get(&t) {
+                        found.unmapped.extend(extra.iter().cloned());
+                    }
+                }
+                (t, found)
+            })
         });
-        (detected, translation)
+        (inputs.has_project_file, detected, translation)
+    })
+    .await;
+    let (has_project_file, detected, translation) = match worked {
+        Ok(worked) => worked,
+        Err(resp) => return resp,
     };
     let file = dir.join(PROJECT_FILE_NAME);
     let site_name = site.as_ref().map(|s| s.name().to_owned());
@@ -193,19 +197,14 @@ pub(crate) async fn preview(
     let Some((chosen, translation)) = translation else {
         return Response::MigrationPreview {
             file,
-            project_file_exists: inputs.has_project_file,
+            project_file_exists: has_project_file,
             site: site_name,
             detected: detected_wire,
             tool: None,
             translation: Box::default(),
         };
     };
-    let mut unmapped = translation.unmapped;
-    if detected.contains(&chosen) {
-        if let Some(extra) = registries.unreadable.get(&chosen) {
-            unmapped.extend(extra.iter().cloned());
-        }
-    }
+    let unmapped = translation.unmapped;
     let processes = processes_for(state, site.as_ref(), &translation.file).await;
     Response::MigrationPreview {
         file,
@@ -595,6 +594,8 @@ impl Job<'_> {
         true
     }
 
+    /// Recreates one proxy. When HTTPS cannot be turned on, the proxy just
+    /// added is removed again, so a retry does not find it as a conflict.
     async fn proxy(&mut self, proxy: BulkProxy) {
         let name = proxy.name.as_str();
         if let Some(conflict) = &proxy.conflict {
@@ -620,6 +621,10 @@ impl Job<'_> {
                 secure: true,
             };
             if !self.mutation(name, secure).await {
+                let undo = Request::RemoveProxy {
+                    name: name.to_owned(),
+                };
+                let _ = handle_mutation(undo, self.state).await;
                 return;
             }
         }
@@ -650,13 +655,19 @@ async fn run_job(
     cancel_rx: &watch::Receiver<bool>,
 ) {
     state.jobs.set_phase(id, "Planning").await;
-    let plan = match bulk_plan(tool, state).await {
-        Ok((plan, _)) => plan,
-        Err(resp) => {
-            let message = match resp {
-                Response::Error { message, .. } => message,
-                other => format!("{other:?}"),
-            };
+    let planned = match bulk_plan(tool, state).await {
+        Ok((plan, true)) => Ok(plan),
+        Ok((_, false)) => Err(tr!(
+            state.lang(),
+            "daemon-migrate-source-missing",
+            tool = tool_label(tool)
+        )),
+        Err(Response::Error { message, .. }) => Err(message),
+        Err(other) => Err(format!("{other:?}")),
+    };
+    let plan = match planned {
+        Ok(plan) => plan,
+        Err(message) => {
             state.jobs.push_log(id, format!("error: {message}")).await;
             state.jobs.finish(id, JobState::Failed, Some(message)).await;
             return;

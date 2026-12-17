@@ -66,7 +66,9 @@ impl Tool {
 pub const COMMITTED_MAX_BYTES: u64 = PROJECT_FILE_MAX_BYTES;
 /// Cap on a machine registry file (`sites.yaml`, `config.json`, `config.yaml`).
 pub const REGISTRY_MAX_BYTES: u64 = 1024 * 1024;
-/// How much of each Herd or Valet `Nginx/*` file is read: only the first line matters.
+/// How much of each Herd or Valet `Nginx/*` file is classified. The gatherer
+/// reads one byte more, so a longer file is known to be cut short and is
+/// never taken for a proxy (its `fastcgi_pass` could lie past the cut).
 pub const NGINX_HEAD_BYTES: u64 = 8 * 1024;
 /// Cap on the entries read from one directory listing.
 pub const MAX_DIR_ENTRIES: usize = 5000;
@@ -335,7 +337,8 @@ pub enum UnmappedReason {
     /// The project's `.nvmrc`/`.node-version` names another Node major, and
     /// Yerd follows the pin file.
     PinFileWins,
-    /// Contradicts another setting (a Herd alias isolated to another PHP).
+    /// Contradicts another setting (a Herd alias isolated to another PHP, or
+    /// a second service that maps to an engine already declared).
     Conflicting,
     /// The file could not be read or parsed.
     Unreadable {
@@ -586,17 +589,15 @@ pub fn process_slug(raw: &str) -> String {
     }
 }
 
-/// Whether a Node pin file's major differs from a tool's Node value. A value
-/// with no numeric major (`lts/iron`) on either side counts as differing.
+/// Whether a Node pin file and a tool's Node value disagree on a component
+/// both of them specify (`22` and `v22.11` agree, `22.11` and `22.12` do
+/// not). A value that is not numeric (`lts/iron`) on either side counts as
+/// differing.
 #[must_use]
 pub fn pin_differs(pin: &str, value: &str) -> bool {
-    let major = |s: &str| {
-        yerd_core::node::numeric_selector(s.trim())
-            .ok()
-            .and_then(|parts| parts.first().copied())
-    };
-    match (major(pin), major(value)) {
-        (Some(a), Some(b)) => a != b,
+    let parts = |s: &str| yerd_core::node::numeric_selector(s.trim()).ok();
+    match (parts(pin), parts(value)) {
+        (Some(a), Some(b)) => a.iter().zip(&b).any(|(x, y)| x != y),
         _ => true,
     }
 }
@@ -865,6 +866,8 @@ fn add_domain(
     }
 }
 
+/// Maps one service. The first service that maps to an engine wins; a later
+/// one asking that engine for another version is reported `Conflicting`.
 fn add_service(
     file: &mut ProjectFile,
     unmapped: &mut Vec<Unmapped>,
@@ -872,14 +875,18 @@ fn add_service(
     name: &str,
     version: Option<&str>,
 ) {
+    let value = || version.map_or_else(|| name.to_owned(), |v| format!("{name} {v}"));
     match map_service(name, version) {
-        Ok((engine, prefix)) => {
-            file.services.insert(engine, prefix);
-        }
-        Err(reason) => {
-            let value = version.map_or_else(|| name.to_owned(), |v| format!("{name} {v}"));
-            unmapped.push(Unmapped::new(setting, value, reason));
-        }
+        Ok((engine, prefix)) => match file.services.get(&engine) {
+            Some(kept) if *kept != prefix => {
+                unmapped.push(Unmapped::new(setting, value(), UnmappedReason::Conflicting));
+            }
+            Some(_) => {}
+            None => {
+                file.services.insert(engine, prefix);
+            }
+        },
+        Err(reason) => unmapped.push(Unmapped::new(setting, value(), reason)),
     }
 }
 

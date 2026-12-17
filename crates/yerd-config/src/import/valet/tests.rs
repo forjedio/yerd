@@ -122,6 +122,42 @@ fn isolated_alias_that_differs_is_conflicting() {
 }
 
 #[test]
+fn alias_isolation_notes() {
+    let cases: [(Option<&str>, &str, Option<UnmappedReason>); 5] = [
+        (None, "latest", Some(UnmappedReason::InvalidValue)),
+        (
+            Some("php@8.3"),
+            "latest",
+            Some(UnmappedReason::InvalidValue),
+        ),
+        (None, "php@8.1", Some(UnmappedReason::Conflicting)),
+        (
+            Some("php@8.3"),
+            "php@8.1",
+            Some(UnmappedReason::Conflicting),
+        ),
+        (Some("php@8.3"), "8.3", None),
+    ];
+    for (primary, alias, want) in cases {
+        let primary_head = primary.map(|v| format!("# ISOLATED_PHP_VERSION={v}\n"));
+        let alias_head = format!("# ISOLATED_PHP_VERSION={alias}\n");
+        let mut nginx = vec![("alias.test", alias_head.as_str())];
+        if let Some(head) = &primary_head {
+            nginx.push(("app.test", head.as_str()));
+        }
+        let reg = registry(&nginx, &[], &[("app", "/p/app"), ("alias", "/p/app")]);
+        let t = run("/p/app", &[], Some(&reg), None, "app");
+        let got: Vec<&UnmappedReason> = t
+            .unmapped
+            .iter()
+            .filter(|u| u.setting == "isolation")
+            .map(|u| &u.reason)
+            .collect();
+        assert_eq!(got, want.iter().collect::<Vec<_>>(), "{primary:?} {alias}");
+    }
+}
+
+#[test]
 fn certificate_only_https() {
     let reg = registry(&[], &["app.test.crt", "app.test.key"], &[("app", "/p/app")]);
     let t = run("/p/app", &[], Some(&reg), None, "app");
@@ -281,4 +317,46 @@ fn only_an_active_fastcgi_pass_directive_marks_a_php_site() {
         let reg = registry(&[("api.test", &conf)], &[], &[]);
         assert_eq!(reg.proxies.len(), proxies, "{extra}");
     }
+}
+
+#[test]
+fn only_an_active_proxy_pass_directive_sets_the_upstream() {
+    let cases = [
+        (
+            "# proxy_pass http://127.0.0.1:3000;\n        proxy_pass http://127.0.0.1:4000;",
+            Some("http://127.0.0.1:4000"),
+        ),
+        (
+            "proxy_pass http://127.0.0.1:4000; # proxy_pass http://127.0.0.1:3000;",
+            Some("http://127.0.0.1:4000"),
+        ),
+        ("proxy_pass_header X-Up;", None),
+        ("# proxy_pass http://127.0.0.1:3000;", None),
+        ("proxy_pass $upstream;", None),
+    ];
+    for (directive, want) in cases {
+        let conf = format!("server {{\n    location / {{\n        {directive}\n    }}\n}}\n");
+        let reg = registry(&[("api.test", &conf)], &[], &[]);
+        let got: Vec<&str> = reg.proxies.iter().map(|p| p.url.as_str()).collect();
+        assert_eq!(got, want.into_iter().collect::<Vec<_>>(), "{directive}");
+    }
+}
+
+#[test]
+fn a_cut_short_nginx_file_is_never_a_proxy() {
+    let limit = usize::try_from(crate::import::NGINX_HEAD_BYTES).unwrap();
+    let head = "server {\n    location / {\n        proxy_pass http://127.0.0.1:3000;\n    }\n";
+    let full = format!("{head}{}}}\n", " ".repeat(limit - head.len() - 2));
+    assert_eq!(full.len(), limit);
+    let reg = registry(&[("api.test", &full)], &[], &[]);
+    assert_eq!(reg.proxies.len(), 1);
+    let cut = format!("{full} ");
+    let reg = registry(&[("api.test", &cut)], &[], &[]);
+    assert!(reg.proxies.is_empty());
+    let marker = format!("# ISOLATED_PHP_VERSION=php@8.2\n{cut}");
+    let reg = registry(&[("app.test", &marker)], &[], &[]);
+    assert_eq!(
+        reg.isolation.get("app").map(String::as_str),
+        Some("php@8.2")
+    );
 }

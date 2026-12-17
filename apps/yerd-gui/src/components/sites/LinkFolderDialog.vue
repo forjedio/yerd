@@ -94,6 +94,9 @@ const importSettings = ref(true);
 const showDetails = ref(false);
 /** Bumped per tool pick so a slow re-preview for an older pick is dropped. */
 let pickSeq = 0;
+/** False while the picked tool's preview is in flight or has failed, so Link
+ *  never emits an earlier tool's settings. */
+const pickReady = ref(true);
 /** The folder the current draft (or its absence) was looked up for. */
 const lookedUp = ref<string | null>(null);
 /** The lookup in flight, so submit can wait for the one already running. */
@@ -133,7 +136,7 @@ const phpSelectOptions = computed(() => versions.value.map((v) => ({ value: v, l
 const valid = computed(() => {
   if (path.value === "") return false;
   if (usingMigration.value) {
-    return migration.value?.contents != null && migrationName.value !== null;
+    return pickReady.value && migration.value?.contents != null && migrationName.value !== null;
   }
   return usingFile.value ? fileName.value !== null : slugifySiteName(name.value) !== null;
 });
@@ -180,6 +183,7 @@ function resetDraft(): void {
   draftError.value = null;
   applyFile.value = true;
   migration.value = null;
+  pickReady.value = true;
   importSettings.value = true;
   showDetails.value = false;
   looking.value = false;
@@ -254,9 +258,13 @@ async function pickTool(tool: MigrationTool): Promise<void> {
   const seq = draftSeq;
   pickSeq += 1;
   const pick = pickSeq;
+  pickReady.value = false;
   try {
     const preview = await migrationPreview(dir, tool);
-    if (seq === draftSeq && pick === pickSeq) migration.value = preview;
+    if (seq === draftSeq && pick === pickSeq) {
+      migration.value = preview;
+      pickReady.value = true;
+    }
   } catch {
     return;
   }

@@ -235,6 +235,7 @@ daemon-migrate-conflict-invalid-name = the name is not a valid Yerd name
 daemon-migrate-conflict-invalid-upstream = the upstream is not an http(s)://host[:port] address
 daemon-migrate-conflict-linked-elsewhere = a link with this name points at another folder
 daemon-migrate-no-registry = { $tool } has no site list to import from; import its settings one project at a time instead
+daemon-migrate-source-missing = No { $tool } setup was found on this machine, or it could not be read
 daemon-migrate-parked = parked { $path }
 daemon-migrate-linked = linked
 daemon-migrate-skipped-conflict = skipped: { $reason }

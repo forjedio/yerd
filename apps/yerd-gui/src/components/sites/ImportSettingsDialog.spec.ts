@@ -72,6 +72,22 @@ describe("ImportSettingsDialog", () => {
     expect(w.get('[data-testid="import-accept"]').attributes("disabled")).toBeUndefined();
   });
 
+  it("blocks the import when a re-pick fails", async () => {
+    migrationPreview
+      .mockResolvedValueOnce(preview({ detected: ["herd", "lerd"], tool: "lerd" }))
+      .mockRejectedValueOnce(new Error("refused"));
+    const w = mountDialog();
+    await flushPromises();
+    expect(w.get('[data-testid="import-accept"]').attributes("disabled")).toBeUndefined();
+    const herd = w.findAll('[role="radio"]').find((r) => r.text() === "Herd");
+    await herd?.trigger("click");
+    await flushPromises();
+    expect(w.get('[data-testid="import-error"]').text()).toContain("refused");
+    expect(w.get('[data-testid="import-accept"]').attributes("disabled")).toBeDefined();
+    await w.get('[data-testid="import-accept"]').trigger("click");
+    expect(w.emitted("import")).toBeUndefined();
+  });
+
   it("refuses to import over an existing .yerd.toml", async () => {
     migrationPreview.mockResolvedValue(preview({ project_file_exists: true, contents: null }));
     const w = mountDialog();

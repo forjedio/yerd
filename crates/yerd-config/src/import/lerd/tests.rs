@@ -118,6 +118,27 @@ fn local_overlay_merges_per_key() {
 }
 
 #[test]
+fn project_secured_beats_the_registry() {
+    let secured = "sites:\n  - name: app\n    path: /p/app\n    secured: true\n";
+    let plain = "sites:\n  - name: app\n    path: /p/app\n    secured: false\n";
+    let cases: [(Option<&str>, Option<&str>, Option<bool>); 6] = [
+        (None, Some(secured), Some(true)),
+        (None, Some(plain), None),
+        (Some("secured: false\n"), Some(secured), Some(false)),
+        (Some("secured: false\n"), None, Some(false)),
+        (Some("secured: true\n"), Some(plain), Some(true)),
+        (Some("framework: laravel\n"), Some(secured), Some(true)),
+    ];
+    let c = ctx("app", &no_claims);
+    for (project, sites, want) in cases {
+        let reg = sites.map(|s| registry(s, None));
+        let files: Vec<(&str, &str)> = project.map(|p| (LERD_YAML, p)).into_iter().collect();
+        let t = translate(Path::new("/p/app"), &inputs(&files), reg.as_ref(), &c);
+        assert_eq!(t.file.secure, want, "{project:?} {sites:?}");
+    }
+}
+
+#[test]
 fn legacy_domain_and_ignored_sites() {
     let reg = registry(
         "sites:\n  - name: old\n    domain: old.test\n    path: /p/old\n    php_version: '8.1'\n  - name: gone\n    path: /p/gone\n    ignored: true\n    php_version: '8.1'\n",

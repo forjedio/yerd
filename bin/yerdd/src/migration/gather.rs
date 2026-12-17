@@ -222,7 +222,8 @@ fn valet_family_registry(
         .into_iter()
         .filter(|e| e.kind == EntryKind::File)
         .filter_map(|e| {
-            match fs.read_head(&nginx_dir, &nginx_dir.join(&e.name), NGINX_HEAD_BYTES) {
+            let max = NGINX_HEAD_BYTES.saturating_add(1);
+            match fs.read_head(root, &nginx_dir.join(&e.name), max) {
                 ReadOutcome::Bytes(bytes) => Some((e.name, bytes)),
                 _ => None,
             }

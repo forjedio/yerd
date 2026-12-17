@@ -235,6 +235,7 @@ daemon-migrate-conflict-invalid-name = 该名称不是有效的 Yerd 名称
 daemon-migrate-conflict-invalid-upstream = 上游不是 http(s)://主机[:端口] 地址
 daemon-migrate-conflict-linked-elsewhere = 同名链接指向了另一个文件夹
 daemon-migrate-no-registry = { $tool } 没有可导入的站点列表；请逐个项目导入其设置
+daemon-migrate-source-missing = 本机上未找到 { $tool } 的安装，或无法读取
 daemon-migrate-parked = 已停放 { $path }
 daemon-migrate-linked = 已链接
 daemon-migrate-skipped-conflict = 已跳过：{ $reason }

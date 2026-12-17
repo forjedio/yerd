@@ -531,6 +531,32 @@ describe("LinkFolderDialog", () => {
     expect(button(w, "Link site").attributes("disabled")).toBeUndefined();
   });
 
+  it("blocks Link while a re-pick is pending or after it fails", async () => {
+    pickDirectory.mockResolvedValue("/srv/app");
+    let fail = (_e: Error) => undefined as void;
+    migrationPreview
+      .mockResolvedValueOnce(preview({ detected: ["herd", "lerd"], tool: "herd" }))
+      .mockReturnValueOnce(
+        new Promise<MigrationPreview>((_resolve, reject) => {
+          fail = reject;
+        }),
+      );
+    const w = mountDialog();
+    await button(w, "Choose folder").trigger("click");
+    await flushPromises();
+    expect(button(w, "Link site").attributes("disabled")).toBeUndefined();
+    await w.get('[data-testid="migration-details-toggle"]').trigger("click");
+    const lerd = w.findAll('[role="radio"]').find((r) => r.text() === "Lerd");
+    await lerd?.trigger("click");
+    expect(migrationPreview).toHaveBeenLastCalledWith("/srv/app", "lerd");
+    expect(button(w, "Link site").attributes("disabled")).toBeDefined();
+    fail(new Error("refused"));
+    await flushPromises();
+    expect(button(w, "Link site").attributes("disabled")).toBeDefined();
+    await button(w, "Link site").trigger("click");
+    expect(w.emitted("link")).toBeUndefined();
+  });
+
   it("shows the notes and links the plain way when nothing maps to .yerd.toml", async () => {
     pickDirectory.mockResolvedValue("/srv/app");
     migrationPreview.mockResolvedValue(

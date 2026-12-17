@@ -36,7 +36,11 @@ const contents = computed(() => preview.value?.contents ?? null);
 /** A tool was chosen but nothing it sets maps to `.yerd.toml`. */
 const notesOnly = computed(() => preview.value?.tool != null && contents.value === null);
 const canImport = computed(
-  () => preview.value !== null && !preview.value.project_file_exists && contents.value !== null,
+  () =>
+    error.value === null &&
+    preview.value !== null &&
+    !preview.value.project_file_exists &&
+    contents.value !== null,
 );
 
 async function load(tool?: MigrationTool): Promise<void> {
