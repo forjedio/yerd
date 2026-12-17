@@ -37,22 +37,50 @@ pub const APP_BUNDLE_ID: &str = "dev.yerd.gui";
 pub const LAUNCH_DAEMONS_DIR: &str = "/Library/LaunchDaemons";
 
 /// Loopback HTTP job label.
-pub const PORTS_HTTP_LABEL: &str = "dev.yerd.ports.http";
+pub const FORWARD_HTTP_LABEL: &str = "dev.yerd.forward.http";
 /// Loopback HTTPS job label.
-pub const PORTS_HTTPS_LABEL: &str = "dev.yerd.ports.https";
+pub const FORWARD_HTTPS_LABEL: &str = "dev.yerd.forward.https";
 /// LAN HTTP job label.
-pub const LAN_PORTS_HTTP_LABEL: &str = "dev.yerd.lan.ports.http";
+pub const LAN_FORWARD_HTTP_LABEL: &str = "dev.yerd.lan.forward.http";
 /// LAN HTTPS job label.
-pub const LAN_PORTS_HTTPS_LABEL: &str = "dev.yerd.lan.ports.https";
+pub const LAN_FORWARD_HTTPS_LABEL: &str = "dev.yerd.lan.forward.https";
 
 /// Loopback HTTP job plist path.
-pub const PORTS_HTTP_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.ports.http.plist";
+pub const FORWARD_HTTP_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.forward.http.plist";
 /// Loopback HTTPS job plist path.
-pub const PORTS_HTTPS_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.ports.https.plist";
+pub const FORWARD_HTTPS_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.forward.https.plist";
 /// LAN HTTP job plist path.
-pub const LAN_PORTS_HTTP_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.lan.ports.http.plist";
+pub const LAN_FORWARD_HTTP_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.lan.forward.http.plist";
 /// LAN HTTPS job plist path.
-pub const LAN_PORTS_HTTPS_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.lan.ports.https.plist";
+pub const LAN_FORWARD_HTTPS_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.lan.forward.https.plist";
+
+/// Pre-#387 loopback HTTP label, kept so elevate and uninstall can remove it
+/// and readers can fall back to it.
+pub const LEGACY_PORTS_HTTP_LABEL: &str = "dev.yerd.ports.http";
+/// Pre-#387 loopback HTTPS label, kept so elevate and uninstall can remove it
+/// and readers can fall back to it.
+pub const LEGACY_PORTS_HTTPS_LABEL: &str = "dev.yerd.ports.https";
+/// Pre-#387 LAN HTTP label, kept so elevate and uninstall can remove it and
+/// readers can fall back to it.
+pub const LEGACY_LAN_PORTS_HTTP_LABEL: &str = "dev.yerd.lan.ports.http";
+/// Pre-#387 LAN HTTPS label, kept so elevate and uninstall can remove it and
+/// readers can fall back to it.
+pub const LEGACY_LAN_PORTS_HTTPS_LABEL: &str = "dev.yerd.lan.ports.https";
+
+/// Pre-#387 loopback HTTP plist path, kept so elevate and uninstall can remove
+/// it and readers can fall back to it.
+pub const LEGACY_PORTS_HTTP_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.ports.http.plist";
+/// Pre-#387 loopback HTTPS plist path, kept so elevate and uninstall can
+/// remove it and readers can fall back to it.
+pub const LEGACY_PORTS_HTTPS_PLIST: &str = "/Library/LaunchDaemons/dev.yerd.ports.https.plist";
+/// Pre-#387 LAN HTTP plist path, kept so elevate and uninstall can remove it
+/// and readers can fall back to it.
+pub const LEGACY_LAN_PORTS_HTTP_PLIST: &str =
+    "/Library/LaunchDaemons/dev.yerd.lan.ports.http.plist";
+/// Pre-#387 LAN HTTPS plist path, kept so elevate and uninstall can remove it
+/// and readers can fall back to it.
+pub const LEGACY_LAN_PORTS_HTTPS_PLIST: &str =
+    "/Library/LaunchDaemons/dev.yerd.lan.ports.https.plist";
 
 /// Which listener set a job belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,31 +131,68 @@ impl Scope {
         }
     }
 
-    /// The scope's two jobs, HTTP first.
+    /// The scope's two current jobs, HTTP first. Elevate installs these.
     #[must_use]
     pub const fn jobs(self) -> [Job; 2] {
         match self {
             Self::Loopback => [
                 Job {
-                    label: PORTS_HTTP_LABEL,
-                    plist: PORTS_HTTP_PLIST,
+                    label: FORWARD_HTTP_LABEL,
+                    plist: FORWARD_HTTP_PLIST,
                     role: Role::Http,
                 },
                 Job {
-                    label: PORTS_HTTPS_LABEL,
-                    plist: PORTS_HTTPS_PLIST,
+                    label: FORWARD_HTTPS_LABEL,
+                    plist: FORWARD_HTTPS_PLIST,
                     role: Role::Https,
                 },
             ],
             Self::Lan => [
                 Job {
-                    label: LAN_PORTS_HTTP_LABEL,
-                    plist: LAN_PORTS_HTTP_PLIST,
+                    label: LAN_FORWARD_HTTP_LABEL,
+                    plist: LAN_FORWARD_HTTP_PLIST,
                     role: Role::Http,
                 },
                 Job {
-                    label: LAN_PORTS_HTTPS_LABEL,
-                    plist: LAN_PORTS_HTTPS_PLIST,
+                    label: LAN_FORWARD_HTTPS_LABEL,
+                    plist: LAN_FORWARD_HTTPS_PLIST,
+                    role: Role::Https,
+                },
+            ],
+        }
+    }
+
+    /// The scope's two pre-#387 jobs, HTTP first. Background Task Management
+    /// keeps a Login Items record's parent for the life of a launchd label, so
+    /// jobs first registered without `AssociatedBundleIdentifiers` stay listed
+    /// under the certificate holder's name however their plist is rewritten
+    /// (#387). Elevate therefore moves to new labels, and these old ones are
+    /// kept only so elevate and uninstall can remove them and readers can fall
+    /// back to them on an install that hasn't re-elevated.
+    #[must_use]
+    pub const fn legacy_jobs(self) -> [Job; 2] {
+        match self {
+            Self::Loopback => [
+                Job {
+                    label: LEGACY_PORTS_HTTP_LABEL,
+                    plist: LEGACY_PORTS_HTTP_PLIST,
+                    role: Role::Http,
+                },
+                Job {
+                    label: LEGACY_PORTS_HTTPS_LABEL,
+                    plist: LEGACY_PORTS_HTTPS_PLIST,
+                    role: Role::Https,
+                },
+            ],
+            Self::Lan => [
+                Job {
+                    label: LEGACY_LAN_PORTS_HTTP_LABEL,
+                    plist: LEGACY_LAN_PORTS_HTTP_PLIST,
+                    role: Role::Http,
+                },
+                Job {
+                    label: LEGACY_LAN_PORTS_HTTPS_LABEL,
+                    plist: LEGACY_LAN_PORTS_HTTPS_PLIST,
                     role: Role::Https,
                 },
             ],
@@ -288,7 +353,7 @@ mod tests {
     fn loopback_plist_shape() {
         let p = compose(Scope::Loopback, 8080);
         for needle in [
-            "<string>dev.yerd.ports.http</string>",
+            "<string>dev.yerd.forward.http</string>",
             "<key>AssociatedBundleIdentifiers</key>\n\t<array>\n\t\t<string>dev.yerd.gui</string>\n\t</array>",
             "<key>UserName</key>\n\t<string>coding</string>",
             "<key>ProcessType</key>\n\t<string>Interactive</string>",
@@ -313,14 +378,14 @@ mod tests {
         let p = compose(Scope::Lan, 8080);
         assert!(p.contains("<string>0.0.0.0</string>"));
         assert!(p.contains("<string>--scope</string>\n\t\t<string>lan</string>"));
-        assert!(p.contains("<string>dev.yerd.lan.ports.http</string>"));
+        assert!(p.contains("<string>dev.yerd.lan.forward.http</string>"));
     }
 
     #[test]
     fn interpolated_values_are_escaped() {
         let p = compose_forwarder_plist(
             Scope::Loopback,
-            PORTS_HTTP_LABEL,
+            FORWARD_HTTP_LABEL,
             Path::new("/tmp/a&b<c>/yerd-forward"),
             "o'neil\"x",
             80,
@@ -357,22 +422,42 @@ mod tests {
 
     #[test]
     fn jobs_have_distinct_labels_and_matching_paths() {
-        let all: Vec<Job> = [Scope::Loopback, Scope::Lan]
-            .iter()
-            .flat_map(|s| s.jobs())
-            .collect();
-        for job in &all {
-            assert_eq!(
-                job.plist,
-                format!("{LAUNCH_DAEMONS_DIR}/{}.plist", job.label)
-            );
+        let lists = [
+            Scope::Loopback.jobs(),
+            Scope::Lan.jobs(),
+            Scope::Loopback.legacy_jobs(),
+            Scope::Lan.legacy_jobs(),
+        ];
+        for list in &lists {
+            assert_eq!(list.map(|j| j.role), [Role::Http, Role::Https]);
+            for job in list {
+                assert_eq!(
+                    job.plist,
+                    format!("{LAUNCH_DAEMONS_DIR}/{}.plist", job.label)
+                );
+            }
         }
-        let mut labels: Vec<&str> = all.iter().map(|j| j.label).collect();
+        let mut labels: Vec<&str> = lists.iter().flatten().map(|j| j.label).collect();
         labels.sort_unstable();
         labels.dedup();
-        assert_eq!(labels.len(), 4);
-        assert_eq!(Scope::Loopback.jobs()[0].role, Role::Http);
-        assert_eq!(Scope::Lan.jobs()[1].role, Role::Https);
+        assert_eq!(labels.len(), 8);
+    }
+
+    #[test]
+    fn legacy_jobs_are_the_pre_387_labels() {
+        let cases = [
+            (
+                Scope::Loopback,
+                ["dev.yerd.ports.http", "dev.yerd.ports.https"],
+            ),
+            (
+                Scope::Lan,
+                ["dev.yerd.lan.ports.http", "dev.yerd.lan.ports.https"],
+            ),
+        ];
+        for (scope, want) in cases {
+            assert_eq!(scope.legacy_jobs().map(|j| j.label), want, "{scope:?}");
+        }
     }
 
     #[test]

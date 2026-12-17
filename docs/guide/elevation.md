@@ -140,13 +140,13 @@ The platforms diverge most here.
   The capability lives on the binary file, so replacing that file (a package upgrade) clears it. The Linux packages re-apply it on every upgrade (the `.deb`'s post-install and the Arch package's `.install` scriptlet); other install methods need `sudo yerd elevate ports` again after upgrading. That includes a [headless install](./headless): `yerd update --yes` swaps in a new `yerdd` without root, so the daemon drops back to `8080`/`8443` until you re-run `sudo ~/.yerd/bin/yerd elevate ports` (the updater prints the command). If `/home` is mounted `nosuid`, the kernel ignores the capability altogether; see the headless page. There's no clean reverse, so `sudo yerd unelevate ports` only prints the manual command (`sudo setcap -r <path-to-yerdd>`).
   :::
 
-- **macOS:** no `setcap`. The helper installs two root-owned LaunchDaemons in `/Library/LaunchDaemons`, `dev.yerd.ports.http` and `dev.yerd.ports.https`, whose sockets make **launchd** listen on `127.0.0.1:80` and `127.0.0.1:443`. On the first connection launchd starts `yerd-forward` (a tiny forwarder shipped in `Yerd.app/Contents/MacOS/` next to `yerd-helper`) **as your user, never root**, and hands it the listening socket. The forwarder relays each connection to the rootless ports the daemon already bound (`8080`/`8443` by default). The daemon keeps its high ports; the forwarder carries the privileged ones. launchd loads the jobs at boot, so the setup survives a reboot. It's live immediately (no restart) and fully reversible via `sudo yerd unelevate ports`. The daemon also polls for the redirect every few seconds, so a secure site's `http://` → `https://` redirect drops the `:8443`-style port from the URL shortly after you elevate (and brings it back if you `unelevate`) - no restart needed for that either.
+- **macOS:** no `setcap`. The helper installs two root-owned LaunchDaemons in `/Library/LaunchDaemons`, `dev.yerd.forward.http` and `dev.yerd.forward.https`, whose sockets make **launchd** listen on `127.0.0.1:80` and `127.0.0.1:443`. On the first connection launchd starts `yerd-forward` (a tiny forwarder shipped in `Yerd.app/Contents/MacOS/` next to `yerd-helper`) **as your user, never root**, and hands it the listening socket. The forwarder relays each connection to the rootless ports the daemon already bound (`8080`/`8443` by default). The daemon keeps its high ports; the forwarder carries the privileged ones. launchd loads the jobs at boot, so the setup survives a reboot. It's live immediately (no restart) and fully reversible via `sudo yerd unelevate ports`. The daemon also polls for the redirect every few seconds, so a secure site's `http://` → `https://` redirect drops the `:8443`-style port from the URL shortly after you elevate (and brings it back if you `unelevate`) - no restart needed for that either.
 
   After installing, `elevate ports` checks that port 80 actually reaches Yerd. If it doesn't, it prints `installed, but port 80 isn't reaching Yerd yet`: another web server (Apache, nginx, Valet) is probably holding 80/443. Stop it, re-run `sudo yerd elevate ports`, and see `yerd doctor`.
 
   ::: warning Things that stop the macOS forwarder
   - Run `sudo yerd elevate ports` with `sudo` from your own account, not a root login: the forwarder runs as the user who invoked `sudo`.
-  - The forwarder jobs are listed as "Yerd" in System Settings ▸ General ▸ Login Items ▸ Allow in the Background. If you turn that off, the jobs may not load. (Forwarders installed by Yerd 2.1.0 or earlier may show under a developer name until you re-run `sudo yerd elevate ports`.)
+  - The forwarder jobs are listed as "Yerd" in System Settings ▸ General ▸ Login Items ▸ Allow in the Background. If you turn that off, the jobs may not load. (Forwarders installed by Yerd 2.1.1 or earlier may show under a developer name until you re-run `sudo yerd elevate ports`, and `sudo yerd elevate lan` if you use LAN access.)
   - If you move or delete `Yerd.app`, the jobs point at a missing forwarder: requests to 80/443 hang instead of failing, and `yerd doctor` reports that the redirect is installed but not reaching Yerd. Re-run `sudo yerd elevate ports` from the app's new location.
   :::
 
@@ -161,6 +161,12 @@ The platforms diverge most here.
   To remove the forwarder by hand (for example before downgrading to a pf-based Yerd):
 
   ```sh
+  sudo launchctl bootout system/dev.yerd.forward.http
+  sudo launchctl bootout system/dev.yerd.forward.https
+  sudo launchctl bootout system/dev.yerd.lan.forward.http
+  sudo launchctl bootout system/dev.yerd.lan.forward.https
+  sudo rm -f /Library/LaunchDaemons/dev.yerd.forward.http.plist /Library/LaunchDaemons/dev.yerd.forward.https.plist \
+    /Library/LaunchDaemons/dev.yerd.lan.forward.http.plist /Library/LaunchDaemons/dev.yerd.lan.forward.https.plist
   sudo launchctl bootout system/dev.yerd.ports.http
   sudo launchctl bootout system/dev.yerd.ports.https
   sudo launchctl bootout system/dev.yerd.lan.ports.http

@@ -900,10 +900,14 @@ mod unix_impl {
         {
             eprintln!("    • resolver: sudo rm /etc/resolver/{tld}");
             for label in [
-                yerd_platform::pure::launchd_ports::PORTS_HTTP_LABEL,
-                yerd_platform::pure::launchd_ports::PORTS_HTTPS_LABEL,
-                yerd_platform::pure::launchd_ports::LAN_PORTS_HTTP_LABEL,
-                yerd_platform::pure::launchd_ports::LAN_PORTS_HTTPS_LABEL,
+                yerd_platform::pure::launchd_ports::FORWARD_HTTP_LABEL,
+                yerd_platform::pure::launchd_ports::FORWARD_HTTPS_LABEL,
+                yerd_platform::pure::launchd_ports::LAN_FORWARD_HTTP_LABEL,
+                yerd_platform::pure::launchd_ports::LAN_FORWARD_HTTPS_LABEL,
+                yerd_platform::pure::launchd_ports::LEGACY_PORTS_HTTP_LABEL,
+                yerd_platform::pure::launchd_ports::LEGACY_PORTS_HTTPS_LABEL,
+                yerd_platform::pure::launchd_ports::LEGACY_LAN_PORTS_HTTP_LABEL,
+                yerd_platform::pure::launchd_ports::LEGACY_LAN_PORTS_HTTPS_LABEL,
             ] {
                 eprintln!(
                     "    • ports:    sudo launchctl bootout system/{label} 2>/dev/null; \

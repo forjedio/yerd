@@ -143,13 +143,13 @@ C'est ici que les plateformes divergent le plus.
   La capacité est attachée au fichier binaire ; remplacer ce fichier (lors d'une mise à jour de paquet) l'efface donc. Les paquets Linux la réappliquent à chaque mise à jour (le post-install du `.deb` et le scriptlet `.install` du paquet Arch) ; les autres méthodes d'installation nécessitent de relancer `sudo yerd elevate ports` après la mise à jour. Cela inclut une [installation sans interface](./headless) : `yerd update --yes` met en place un nouveau `yerdd` sans root, si bien que le démon revient à `8080`/`8443` jusqu'à ce que vous relanciez `sudo ~/.yerd/bin/yerd elevate ports` (l'outil de mise à jour affiche la commande). Si `/home` est monté avec `nosuid`, le noyau ignore complètement la capacité ; consultez la page sur l'installation sans interface. Il n'existe pas d'annulation propre : `sudo yerd unelevate ports` se contente donc d'afficher la commande manuelle (`sudo setcap -r <path-to-yerdd>`).
   :::
 
-- **macOS :** pas de `setcap`. L'assistant installe deux LaunchDaemons appartenant à root dans `/Library/LaunchDaemons`, `dev.yerd.ports.http` et `dev.yerd.ports.https`, dont les sockets font écouter **launchd** sur `127.0.0.1:80` et `127.0.0.1:443`. À la première connexion, launchd démarre `yerd-forward` (un minuscule relais livré dans `Yerd.app/Contents/MacOS/` à côté de `yerd-helper`) **sous votre utilisateur, jamais en root**, et lui transmet le socket d'écoute. Le relais transmet chaque connexion aux ports sans root sur lesquels le démon écoute déjà (`8080`/`8443` par défaut). Le démon garde ses ports hauts ; le relais prend en charge les ports privilégiés. launchd charge les tâches au démarrage, la configuration survit donc à un redémarrage. Elle est active immédiatement (sans redémarrage) et entièrement réversible via `sudo yerd unelevate ports`. Le démon vérifie aussi la redirection toutes les quelques secondes : la redirection `http://` → `https://` d'un site sécurisé abandonne donc le port de type `:8443` dans l'URL peu après l'élévation (et le rétablit si vous lancez `unelevate`), là encore sans redémarrage.
+- **macOS :** pas de `setcap`. L'assistant installe deux LaunchDaemons appartenant à root dans `/Library/LaunchDaemons`, `dev.yerd.forward.http` et `dev.yerd.forward.https`, dont les sockets font écouter **launchd** sur `127.0.0.1:80` et `127.0.0.1:443`. À la première connexion, launchd démarre `yerd-forward` (un minuscule relais livré dans `Yerd.app/Contents/MacOS/` à côté de `yerd-helper`) **sous votre utilisateur, jamais en root**, et lui transmet le socket d'écoute. Le relais transmet chaque connexion aux ports sans root sur lesquels le démon écoute déjà (`8080`/`8443` par défaut). Le démon garde ses ports hauts ; le relais prend en charge les ports privilégiés. launchd charge les tâches au démarrage, la configuration survit donc à un redémarrage. Elle est active immédiatement (sans redémarrage) et entièrement réversible via `sudo yerd unelevate ports`. Le démon vérifie aussi la redirection toutes les quelques secondes : la redirection `http://` → `https://` d'un site sécurisé abandonne donc le port de type `:8443` dans l'URL peu après l'élévation (et le rétablit si vous lancez `unelevate`), là encore sans redémarrage.
 
   Après l'installation, `elevate ports` vérifie que le port 80 atteint bien Yerd. Si ce n'est pas le cas, il affiche `installed, but port 80 isn't reaching Yerd yet` : un autre serveur web (Apache, nginx, Valet) occupe probablement 80/443. Arrêtez-le, relancez `sudo yerd elevate ports` et consultez `yerd doctor`.
 
   ::: warning Ce qui empêche le relais macOS de fonctionner
   - Lancez `sudo yerd elevate ports` avec `sudo` depuis votre propre compte, et non depuis une session root : le relais s'exécute sous l'utilisateur qui a invoqué `sudo`.
-  - Les tâches du redirecteur apparaissent sous « Yerd » dans Réglages Système ▸ Général ▸ Ouverture ▸ Autoriser en arrière-plan. Si vous le désactivez, les tâches risquent de ne pas se charger. (Les redirecteurs installés par Yerd 2.1.0 ou antérieur peuvent apparaître sous le nom d'un développeur jusqu'à ce que vous relanciez `sudo yerd elevate ports`.)
+  - Les tâches du redirecteur apparaissent sous « Yerd » dans Réglages Système ▸ Général ▸ Ouverture ▸ Autoriser en arrière-plan. Si vous le désactivez, les tâches risquent de ne pas se charger. (Les redirecteurs installés par Yerd 2.1.1 ou antérieur peuvent apparaître sous le nom d'un développeur jusqu'à ce que vous relanciez `sudo yerd elevate ports`, ainsi que `sudo yerd elevate lan` si vous utilisez l'accès réseau local.)
   - Si vous déplacez ou supprimez `Yerd.app`, les tâches pointent vers un relais absent : les requêtes vers 80/443 restent bloquées au lieu d'échouer, et `yerd doctor` signale que la redirection est installée mais n'atteint pas Yerd. Relancez `sudo yerd elevate ports` depuis le nouvel emplacement de l'application.
   :::
 
@@ -164,6 +164,12 @@ C'est ici que les plateformes divergent le plus.
   Pour supprimer le relais à la main (par exemple avant de revenir à un Yerd basé sur pf) :
 
   ```sh
+  sudo launchctl bootout system/dev.yerd.forward.http
+  sudo launchctl bootout system/dev.yerd.forward.https
+  sudo launchctl bootout system/dev.yerd.lan.forward.http
+  sudo launchctl bootout system/dev.yerd.lan.forward.https
+  sudo rm -f /Library/LaunchDaemons/dev.yerd.forward.http.plist /Library/LaunchDaemons/dev.yerd.forward.https.plist \
+    /Library/LaunchDaemons/dev.yerd.lan.forward.http.plist /Library/LaunchDaemons/dev.yerd.lan.forward.https.plist
   sudo launchctl bootout system/dev.yerd.ports.http
   sudo launchctl bootout system/dev.yerd.ports.https
   sudo launchctl bootout system/dev.yerd.lan.ports.http

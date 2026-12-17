@@ -863,9 +863,10 @@ impl MacosPortRedirector {
 /// also hold the port. The HTTPS half only needs reachability, since confirming
 /// it would need a TLS handshake.
 ///
-/// The target readers prefer the forwarder plists and fall back to a legacy pf
-/// anchor file, so stale-redirect findings keep working on machines elevated by
-/// an older Yerd that haven't re-run `elevate` yet.
+/// The target readers prefer the current forwarder plists, then the pre-#387
+/// old-label forwarder plists, then a legacy pf anchor file, so stale-redirect
+/// findings keep working on machines elevated by an older Yerd that haven't
+/// re-run `elevate` yet.
 impl PortRedirector for MacosPortRedirector {
     fn is_active(&self) -> Option<bool> {
         Some(loopback_redirect_reaches_proxy(80) && loopback_port_reachable(443))
@@ -873,16 +874,28 @@ impl PortRedirector for MacosPortRedirector {
 
     fn redirect_targets(&self) -> Option<(u16, u16)> {
         targets_with_legacy_fallback(
-            Path::new(launchd_ports::PORTS_HTTP_PLIST),
-            Path::new(launchd_ports::PORTS_HTTPS_PLIST),
+            (
+                Path::new(launchd_ports::FORWARD_HTTP_PLIST),
+                Path::new(launchd_ports::FORWARD_HTTPS_PLIST),
+            ),
+            (
+                Path::new(launchd_ports::LEGACY_PORTS_HTTP_PLIST),
+                Path::new(launchd_ports::LEGACY_PORTS_HTTPS_PLIST),
+            ),
             Path::new(pf_anchor::ANCHOR_PATH),
         )
     }
 
     fn lan_redirect_targets(&self) -> Option<(u16, u16)> {
         targets_with_legacy_fallback(
-            Path::new(launchd_ports::LAN_PORTS_HTTP_PLIST),
-            Path::new(launchd_ports::LAN_PORTS_HTTPS_PLIST),
+            (
+                Path::new(launchd_ports::LAN_FORWARD_HTTP_PLIST),
+                Path::new(launchd_ports::LAN_FORWARD_HTTPS_PLIST),
+            ),
+            (
+                Path::new(launchd_ports::LEGACY_LAN_PORTS_HTTP_PLIST),
+                Path::new(launchd_ports::LEGACY_LAN_PORTS_HTTPS_PLIST),
+            ),
             Path::new(pf_anchor::LAN_ANCHOR_PATH),
         )
     }
@@ -901,13 +914,20 @@ fn any_path_exists(paths: &[&Path]) -> bool {
     paths.iter().any(|path| path.exists())
 }
 
-/// Forwarder targets when either forwarder plist exists, otherwise the legacy
-/// pf anchor's targets.
-fn targets_with_legacy_fallback(http: &Path, https: &Path, legacy: &Path) -> Option<(u16, u16)> {
-    if http.exists() || https.exists() {
-        forwarder_targets_at(http, https)
+/// Targets from the first set that has any file on disk: the current
+/// forwarder plists, then the pre-#387 old-label plists, then the legacy pf
+/// anchor. A chosen plist pair must parse in full, with no fall-through.
+fn targets_with_legacy_fallback(
+    current: (&Path, &Path),
+    old: (&Path, &Path),
+    legacy_anchor: &Path,
+) -> Option<(u16, u16)> {
+    if current.0.exists() || current.1.exists() {
+        forwarder_targets_at(current.0, current.1)
+    } else if old.0.exists() || old.1.exists() {
+        forwarder_targets_at(old.0, old.1)
     } else {
-        anchor_targets_at(legacy)
+        anchor_targets_at(legacy_anchor)
     }
 }
 
@@ -1414,35 +1434,71 @@ rdr pass on lo0 inet proto tcp from any to any port 443 -> 127.0.0.1 port 8443\n
         assert_eq!(anchor_targets_at(&path), Some((8080, 8443)));
     }
 
+    #[derive(Clone, Copy)]
+    enum File {
+        Absent,
+        Plist(u16, u16),
+        Garbage,
+    }
+
     #[test]
     fn forwarder_targets_need_both_plists() {
-        let dir = tempfile::tempdir().unwrap();
-        let http = dir.path().join("http.plist");
-        let https = dir.path().join("https.plist");
-        let legacy = dir.path().join("dev.yerd");
-        std::fs::write(&legacy, LEGACY_ANCHOR).unwrap();
-
-        assert_eq!(
-            targets_with_legacy_fallback(&http, &https, &legacy),
-            Some((8080, 8443)),
-            "no forwarder plists: legacy anchor is read"
-        );
-
-        std::fs::write(&http, forwarder_plist(80, 9080)).unwrap();
-        assert_eq!(
-            targets_with_legacy_fallback(&http, &https, &legacy),
-            None,
-            "one forwarder plist: no legacy fallback, and no targets"
-        );
-
-        std::fs::write(&https, forwarder_plist(443, 9443)).unwrap();
-        assert_eq!(
-            targets_with_legacy_fallback(&http, &https, &legacy),
-            Some((9080, 9443))
-        );
-
-        std::fs::write(&https, "garbage").unwrap();
-        assert_eq!(forwarder_targets_at(&http, &https), None);
+        use File::{Absent, Garbage, Plist};
+        let cases = [
+            (
+                "no plists: legacy anchor is read",
+                [Absent, Absent, Absent, Absent],
+                Some((8080, 8443)),
+            ),
+            (
+                "old pair only",
+                [Absent, Absent, Plist(80, 7080), Plist(443, 7443)],
+                Some((7080, 7443)),
+            ),
+            (
+                "new pair wins over old pair",
+                [
+                    Plist(80, 9080),
+                    Plist(443, 9443),
+                    Plist(80, 7080),
+                    Plist(443, 7443),
+                ],
+                Some((9080, 9443)),
+            ),
+            (
+                "one new plist: no fallback, and no targets",
+                [Plist(80, 9080), Absent, Plist(80, 7080), Plist(443, 7443)],
+                None,
+            ),
+            (
+                "new pair with a garbage file",
+                [Plist(80, 9080), Garbage, Absent, Absent],
+                None,
+            ),
+        ];
+        for (name, files, want) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            let paths = ["new-http", "new-https", "old-http", "old-https"]
+                .map(|n| dir.path().join(format!("{n}.plist")));
+            let anchor = dir.path().join("dev.yerd");
+            std::fs::write(&anchor, LEGACY_ANCHOR).unwrap();
+            for (path, file) in paths.iter().zip(files) {
+                match file {
+                    Absent => {}
+                    Plist(from, to) => std::fs::write(path, forwarder_plist(from, to)).unwrap(),
+                    Garbage => std::fs::write(path, "garbage").unwrap(),
+                }
+            }
+            assert_eq!(
+                targets_with_legacy_fallback(
+                    (&paths[0], &paths[1]),
+                    (&paths[2], &paths[3]),
+                    &anchor,
+                ),
+                want,
+                "{name}"
+            );
+        }
     }
 
     #[test]
