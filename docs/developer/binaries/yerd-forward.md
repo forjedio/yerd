@@ -20,8 +20,8 @@ flowchart LR
 
 | Scope | launchd jobs | Bind | Installed by |
 |---|---|---|---|
-| `loopback` | `dev.yerd.ports.http`, `dev.yerd.ports.https` | `127.0.0.1:80` / `:443` | `sudo yerd elevate ports` |
-| `lan` | `dev.yerd.lan.ports.http`, `dev.yerd.lan.ports.https` | `0.0.0.0:80` / `:443` | `sudo yerd elevate lan` |
+| `loopback` | `dev.yerd.forward.http`, `dev.yerd.forward.https` | `127.0.0.1:80` / `:443` | `sudo yerd elevate ports` |
+| `lan` | `dev.yerd.lan.forward.http`, `dev.yerd.lan.forward.https` | `0.0.0.0:80` / `:443` | `sudo yerd elevate lan` |
 
 The plists live in `/Library/LaunchDaemons` and are composed by `yerd_platform::pure::launchd_ports` (see [yerd-platform](../crates/yerd-platform#launchd-ports)). launchd loads them at every boot, so the forwarder persists without any boot script. No pf is involved, so other pf clients (OrbStack, Docker, Internet Sharing) can't break it and iCloud Private Relay keeps working.
 

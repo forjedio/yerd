@@ -175,13 +175,16 @@ pub fn remove_if_present(path: &str) -> Result<(), HelperError> {
 /// Atomicity: writes to a `.tmp` sibling in the same directory, fsyncs
 /// it, then `rename(2)`s into place. Mode is set at creation time via
 /// `OpenOptionsExt::mode` - no race window between create and chmod.
+/// The temp name carries the process id and a timestamp, so a temp file
+/// left by a crashed run never blocks a later write and two concurrent
+/// runs never share one. A temp file this call created is removed if a
+/// later step fails.
 #[cfg(unix)]
 pub fn atomic_write(
     path: &std::path::Path,
     data: &[u8],
     mode_public: bool,
 ) -> Result<(), HelperError> {
-    use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
 
     let parent = path.parent().ok_or_else(|| HelperError::Io {
@@ -193,11 +196,15 @@ pub fn atomic_write(
         source,
     })?;
     let mode = if mode_public { 0o644 } else { 0o600 };
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
     let tmp = parent.join(format!(
-        ".{}.yerd-tmp",
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
+        ".{}.yerd-tmp.{}.{nanos}",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
+        std::process::id()
     ));
-    let mut f = std::fs::OpenOptions::new()
+    let f = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(mode)
@@ -206,20 +213,35 @@ pub fn atomic_write(
             path: tmp.clone(),
             source,
         })?;
+    let result = write_and_rename(f, &tmp, path, data);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+#[cfg(unix)]
+fn write_and_rename(
+    mut f: std::fs::File,
+    tmp: &std::path::Path,
+    path: &std::path::Path,
+    data: &[u8],
+) -> Result<(), HelperError> {
+    use std::io::Write;
+
     f.write_all(data).map_err(|source| HelperError::Io {
-        path: tmp.clone(),
+        path: tmp.to_path_buf(),
         source,
     })?;
     f.sync_all().map_err(|source| HelperError::Io {
-        path: tmp.clone(),
+        path: tmp.to_path_buf(),
         source,
     })?;
     drop(f);
-    std::fs::rename(&tmp, path).map_err(|source| HelperError::Io {
+    std::fs::rename(tmp, path).map_err(|source| HelperError::Io {
         path: path.to_path_buf(),
         source,
-    })?;
-    Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -321,5 +343,40 @@ mod tests {
         std::fs::write(&p, b"old").unwrap();
         atomic_write(&p, b"new", true).unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"new");
+    }
+
+    fn leftover_tmps(dir: &std::path::Path) -> Vec<std::ffi::OsString> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n.to_string_lossy().contains(".yerd-tmp"))
+            .collect()
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn atomic_write_is_not_blocked_by_a_leftover_tmp() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("file");
+        let stale = dir.path().join(".file.yerd-tmp");
+        std::fs::write(&stale, b"stale").unwrap();
+        atomic_write(&p, b"new", true).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"new");
+        assert_eq!(std::fs::read(&stale).unwrap(), b"stale");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn atomic_write_removes_tmp_when_rename_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("file");
+        std::fs::create_dir(&p).unwrap();
+        std::fs::write(p.join("child"), b"x").unwrap();
+        assert!(atomic_write(&p, b"new", true).is_err());
+        assert!(leftover_tmps(dir.path()).is_empty());
+        std::fs::remove_dir_all(&p).unwrap();
+        atomic_write(&p, b"new", true).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"new");
+        assert!(leftover_tmps(dir.path()).is_empty());
     }
 }

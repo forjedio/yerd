@@ -89,6 +89,7 @@ pub enum HelperError {
     #[error(
         "internal wire-contract drift: clap parsed {clap:?} but from_argv parsed {from_argv:?}"
     )]
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     WireDrift {
         /// Argv operation tag clap produced.
         clap: &'static str,

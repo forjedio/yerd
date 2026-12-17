@@ -14,6 +14,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use clap::Parser;
+#[cfg(debug_assertions)]
 use yerd_platform::error::ops;
 use yerd_platform::{CaFingerprint, HelperInvocation};
 
@@ -261,6 +262,7 @@ fn parse_fingerprint_str(s: &str) -> Result<CaFingerprint, HelperError> {
     Ok(CaFingerprint::new(arr))
 }
 
+#[cfg(debug_assertions)]
 fn invocation_tag(inv: &HelperInvocation) -> &'static str {
     match inv {
         HelperInvocation::InstallCa { .. } => ops::INSTALL_CA,

@@ -7,6 +7,11 @@
 //! argument. Both install and uninstall also remove any legacy pf redirect
 //! (see [`super::legacy_pf`]); install does so only once the new jobs have
 //! loaded, so a failed install never leaves the user with no redirect at all.
+//!
+//! The jobs moved to new labels in #387 (see [`Scope::legacy_jobs`]).
+//! Install migrates a scope by booting out the old-label jobs, loading the
+//! new ones, and only then deleting the old plists, so a failed install can
+//! put the old jobs back. Uninstall removes both label sets.
 
 #![allow(clippy::similar_names)]
 
@@ -32,12 +37,17 @@ struct Plan {
     https_to: u16,
 }
 
-/// Install the scope's two forwarder jobs, replacing any existing ones.
+/// Install the scope's two forwarder jobs, replacing any existing ones and
+/// migrating off the scope's pre-#387 labels.
 ///
-/// Validates everything before touching the system. If any job can't be
-/// written or loaded, both of the scope's jobs are removed again so no
-/// half-installed scope is left, and any legacy pf redirect stays in place.
-/// Legacy pf state is removed only after both jobs have loaded.
+/// Validates everything before touching the system, then boots out the
+/// old-label jobs so the new ones can bind the same ports, and installs the
+/// new jobs. If any new job can't be written or loaded, both new jobs are
+/// removed again and the old-label jobs are reloaded from their plists, which
+/// are still on disk. Only once both new jobs have loaded are the old plists
+/// deleted; if a delete fails, the error is returned and the new jobs stay in
+/// place, since they already serve the ports. Legacy pf state is removed only
+/// after all of that succeeds, so it is untouched on any failure.
 pub fn install(
     scope: Scope,
     http_from: u16,
@@ -51,6 +61,10 @@ pub fn install(
     let forwarder = locate_forwarder()?;
 
     let jobs = scope.jobs();
+    let legacy = scope.legacy_jobs();
+    for job in &legacy {
+        bootout_system(job.label);
+    }
     let result = jobs
         .iter()
         .try_for_each(|job| install_job(scope, job, &forwarder, &user, &plan));
@@ -58,15 +72,19 @@ pub fn install(
         for job in &jobs {
             remove_job(job);
         }
+        restore_legacy(&legacy);
         return result;
     }
+    legacy
+        .iter()
+        .try_for_each(|job| remove_if_present(job.plist))?;
     legacy_pf::remove_all_legacy()
 }
 
-/// Remove the scope's forwarder jobs (absent is fine), then any legacy pf
-/// redirect.
+/// Remove the scope's forwarder jobs under both the current and the pre-#387
+/// labels (absent is fine), then any legacy pf redirect.
 pub fn uninstall(scope: Scope) -> Result<(), HelperError> {
-    for job in &scope.jobs() {
+    for job in scope.jobs().iter().chain(scope.legacy_jobs().iter()) {
         bootout_system(job.label);
         remove_if_present(job.plist)?;
     }
@@ -163,6 +181,22 @@ fn install_job(
 fn remove_job(job: &Job) {
     bootout_system(job.label);
     let _ = remove_if_present(job.plist);
+}
+
+/// Best-effort reload of the old-label jobs after a failed migration. A job
+/// that will not reload is reported, since its port then stays unbound.
+fn restore_legacy(legacy: &[Job]) {
+    for job in legacy {
+        if Path::new(job.plist).exists() {
+            if let Err(e) = bootstrap_system(job.plist) {
+                eprintln!(
+                    "    warning: could not reload {} after the failed install, \
+                     so its port stays unbound until elevate succeeds: {e}",
+                    job.label
+                );
+            }
+        }
+    }
 }
 
 #[cfg(test)]

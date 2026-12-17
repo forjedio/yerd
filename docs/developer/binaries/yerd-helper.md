@@ -261,18 +261,20 @@ macOS has no `setcap`, so the rootless daemon cannot bind 80/443 directly. Inste
 
 | Op | Jobs | Bind |
 |---|---|---|
-| `install-port-redirect` | `dev.yerd.ports.http`, `dev.yerd.ports.https` | `127.0.0.1:80` / `:443` |
-| `install-lan-port-redirect` | `dev.yerd.lan.ports.http`, `dev.yerd.lan.ports.https` | `0.0.0.0:80` / `:443` |
+| `install-port-redirect` | `dev.yerd.forward.http`, `dev.yerd.forward.https` | `127.0.0.1:80` / `:443` |
+| `install-lan-port-redirect` | `dev.yerd.lan.forward.http`, `dev.yerd.lan.forward.https` | `0.0.0.0:80` / `:443` |
 
 Both take `--http-from`, `--http-to`, `--https-from`, `--https-to`, and `--uid <n>` (the user who invoked `sudo`). The LAN op takes no LAN IP: the wildcard bind loads at boot before DHCP and survives IP changes, and the forwarder filters LAN traffic itself. Install is ordered so nothing half-done survives and a failed first install never costs the user a working legacy pf redirect:
 
 1. Validate before any I/O: no zero port (`ValidationReason::PortInvalid`); both privileged ports `< 1024` and distinct (`ForwardSourceInvalid`); each rootless target `>= 1024`, distinct from both privileged ports and from the other target (`ForwardTargetInvalid`).
 2. Resolve the account name **from the uid**, never from a string: uid `0`, an unknown uid, or a name that resolves to root is `ValidationReason::UidInvalid`.
 3. Locate `yerd-forward` next to the helper's own canonicalised `current_exe`. It must be a regular file with no group/world write bit, and not under `AppTranslocation` or `/Volumes` (an app run from its disk image) (`ValidationReason::ForwarderInvalid`).
-4. For each job: atomically write the plist (XML-escaped values), `chown root:wheel` (mode `0644`), `launchctl bootout` for idempotency, then `launchctl bootstrap system` (retried briefly while launchd finishes the bootout). If either job fails, both of the scope's jobs are booted out and deleted again, and any legacy pf redirect is left working. On a reinstall this also removes the scope's previously working jobs, so the scope has no forwarder until `elevate` succeeds. Jobs are unloaded by service target (`system/<label>`) rather than plist path, so a job whose plist is already gone can still be unloaded.
-5. Only once both jobs have loaded, remove all legacy pf state (below).
+4. Boot out the scope's pre-#387 jobs (`dev.yerd.ports.*` / `dev.yerd.lan.ports.*`, best effort) so the new jobs can bind the same ports. Their plists stay on disk for now. The jobs moved to new labels because Background Task Management keeps a Login Items record's parent for the life of a label, so jobs first registered without `AssociatedBundleIdentifiers` stayed listed under the certificate holder's name however their plist was rewritten (#387).
+5. For each new job: atomically write the plist (XML-escaped values), `chown root:wheel` (mode `0644`), `launchctl bootout` for idempotency, then `launchctl bootstrap system` (retried briefly while launchd finishes the bootout). If either job fails, both of the scope's new jobs are booted out and deleted again, the old-label jobs are reloaded from their plists (best effort), and any legacy pf redirect is left working. Jobs are unloaded by service target (`system/<label>`) rather than plist path, so a job whose plist is already gone can still be unloaded.
+6. Only once both new jobs have loaded, delete the old-label plists. A failed delete is reported as an error but not rolled back: the new jobs stay loaded, since they already serve the ports, and re-running `elevate` finishes the cleanup.
+7. Then remove all legacy pf state (below).
 
-Uninstall boots out and deletes the scope's two plists (absent is fine), then runs the same legacy pf removal.
+Uninstall boots out and deletes the scope's plists under both the current and the pre-#387 labels (absent is fine), then runs the same legacy pf removal.
 
 #### Legacy pf removal (`ops/legacy_pf.rs`)
 

@@ -255,7 +255,7 @@ Yerd does not yet expose a general cross-platform autostart abstraction - an `Au
 | Aspect | Linux | macOS | Windows (stub) |
 | --- | --- | --- | --- |
 | Generic daemon autostart trait | not implemented (roadmap) | not implemented (roadmap) | not implemented |
-| Port-forwarder boot persistence | n/a (binds 80/443 directly via `setcap`) | `LaunchDaemon` plists `dev.yerd.ports.http` / `dev.yerd.ports.https` (and `dev.yerd.lan.ports.*` for LAN) in `/Library/LaunchDaemons` | n/a |
+| Port-forwarder boot persistence | n/a (binds 80/443 directly via `setcap`) | `LaunchDaemon` plists `dev.yerd.forward.http` / `dev.yerd.forward.https` (and `dev.yerd.lan.forward.*` for LAN) in `/Library/LaunchDaemons`; the pre-#387 legacy labels `dev.yerd.ports.*` / `dev.yerd.lan.ports.*` are still removed and read as a fallback | n/a |
 | Active at boot by | n/a | launchd loads the plists and binds their `Sockets`; `yerd-forward` is spawned on the first connection (`inetdCompatibility` `Wait`, no `RunAtLoad` / `KeepAlive`) | n/a |
 | Installed by | n/a | `yerd-helper` via `launchctl bootstrap system` | n/a |
 
