@@ -183,11 +183,18 @@ fn remove_job(job: &Job) {
     let _ = remove_if_present(job.plist);
 }
 
-/// Best-effort reload of the old-label jobs after a failed migration.
+/// Best-effort reload of the old-label jobs after a failed migration. A job
+/// that will not reload is reported, since its port then stays unbound.
 fn restore_legacy(legacy: &[Job]) {
     for job in legacy {
         if Path::new(job.plist).exists() {
-            let _ = bootstrap_system(job.plist);
+            if let Err(e) = bootstrap_system(job.plist) {
+                eprintln!(
+                    "    warning: could not reload {} after the failed install, \
+                     so its port stays unbound until elevate succeeds: {e}",
+                    job.label
+                );
+            }
         }
     }
 }
