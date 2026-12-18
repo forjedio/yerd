@@ -162,6 +162,12 @@
   #app {
     height: 100%;
   }
+  /* Stop the root rubber-banding when a scroll chains up to it, which slides the
+     whole rounded #app inside the transparent window (#392). Only takes effect
+     from Safari/WebKit 16.4 (macOS 13.3). */
+  html {
+    overscroll-behavior: none;
+  }
   /* The opaque, rounded surface - its overflow clip gives every child (the
      titlebar, sidebar) native macOS-style rounded corners. */
   #app {
