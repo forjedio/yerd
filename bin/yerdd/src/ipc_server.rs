@@ -1824,7 +1824,8 @@ pub(crate) async fn install_php_streamed(
 /// Best-effort (the install already succeeded) and does NOT reconcile shims -
 /// the caller's `refresh_pcov_and_shims` reconciles against the updated default.
 /// A web tool runs on the default PHP version, so once the config lock is
-/// released the web tool route is refreshed to carry the adopted version.
+/// released the web tool route is refreshed to carry the adopted version, and
+/// the site watcher is woken to rebuild the router so unpinned sites follow it.
 async fn adopt_default_if_unset(version: yerd_core::PhpVersion, state: &DaemonState) {
     if version.is_legacy() {
         return;
@@ -1849,6 +1850,7 @@ async fn adopt_default_if_unset(version: yerd_core::PhpVersion, state: &DaemonSt
     *cfg_guard = new;
     drop(cfg_guard);
     crate::web_tools::refresh(state).await;
+    state.watch_dirty.notify_one();
     tracing::info!(version = %version, "adopted first installed PHP as the default");
 }
 
@@ -9915,6 +9917,15 @@ Subject: Captured\r\n\r\nhi\r\n";
         adopt_default_if_unset(PhpVersion::new(8, 3), &state).await;
         assert_eq!(state.config.lock().await.php.default, PhpVersion::new(8, 3));
         assert_eq!(routed_php(&state), Some(PhpVersion::new(8, 3)));
+        let notified = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            state.watch_dirty.notified(),
+        )
+        .await;
+        assert!(
+            notified.is_ok(),
+            "adopting a default must wake the router rebuild"
+        );
     }
 
     // ---------- pure helpers ----------

@@ -30,6 +30,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   changePhp: [site: SiteEntry, version: string];
+  clearPhp: [site: SiteEntry];
   toggleSecure: [site: SiteEntry];
   changeWpAutoLogin: [site: SiteEntry, enabled: boolean, user: string | null];
   nodeChanged: [];
@@ -38,16 +39,22 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const toast = useToast();
 
-/** Above this many versions the segmented control would overflow the row. */
+/** Above this many options the segmented control would overflow the row. */
 const SEGMENTED_MAX = 6;
 
-const phpOptions = computed(() =>
-  sitePhpChoices(props.site.php, props.phpVersions).map((version) => ({ value: version, label: version })),
-);
+/** The PHP control's value for a site that follows the global default. */
+const FOLLOW_DEFAULT = "default";
+
+const phpOptions = computed(() => [
+  { value: FOLLOW_DEFAULT, label: t("sites.environment.phpDefaultOption") },
+  ...sitePhpChoices(props.site.php, props.phpVersions).map((version) => ({ value: version, label: version })),
+]);
 
 const phpSelectOptions = computed(() =>
-  phpOptions.value.map((o) => ({ value: o.value, label: `PHP ${o.value}` })),
+  phpOptions.value.map((o) => (o.value === FOLLOW_DEFAULT ? o : { value: o.value, label: `PHP ${o.value}` })),
 );
+
+const phpValue = computed(() => (props.site.php_pinned ? props.site.php : FOLLOW_DEFAULT));
 
 const phpSubtitle = computed(() => {
   if (!props.defaultPhp) return "";
@@ -59,8 +66,14 @@ const phpSubtitle = computed(() => {
 
 const httpsSubtitle = computed(() => httpsDetail(props.site.secure, props.report?.ca.trusted_system));
 
+/** Picking "Default" clears the pin; picking a version pins it, even the one
+ *  an unpinned site already runs. */
 function changePhp(version: string): void {
-  if (version !== props.site.php) emit("changePhp", props.site, version);
+  if (version === FOLLOW_DEFAULT) {
+    if (props.site.php_pinned) emit("clearPhp", props.site);
+    return;
+  }
+  if (!props.site.php_pinned || version !== props.site.php) emit("changePhp", props.site, version);
 }
 
 type WpAdminUsersStatus = "idle" | "loading" | "ready" | "error";
@@ -175,7 +188,7 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
         </div>
         <SegmentedControl
           v-if="phpOptions.length <= SEGMENTED_MAX"
-          :model-value="site.php"
+          :model-value="phpValue"
           :options="phpOptions"
           :aria-label="$t('sites.environment.phpLabel')"
           manual-activation
@@ -184,7 +197,7 @@ const ROW = "flex min-h-14 items-center justify-between gap-4 px-4 py-2.5";
         />
         <Select
           v-else
-          :model-value="site.php"
+          :model-value="phpValue"
           :options="phpSelectOptions"
           :aria-label="$t('sites.environment.phpLabel')"
           :disabled="busy"

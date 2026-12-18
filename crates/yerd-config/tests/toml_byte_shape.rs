@@ -265,6 +265,28 @@ fn populated_config_uses_double_bracket_linked_form() {
 }
 
 #[test]
+fn linked_block_writes_php_only_when_pinned() {
+    let cases: &[(bool, &str)] = &[
+        (
+            true,
+            "[[linked]]\nname = \"api\"\ndocument_root = \"docroot\"\nphp = \"8.3\"\nsecure = false\nkind = \"linked\"\n",
+        ),
+        (
+            false,
+            "[[linked]]\nname = \"api\"\ndocument_root = \"docroot\"\nsecure = false\nkind = \"linked\"\n",
+        ),
+    ];
+    for (pinned, want) in cases {
+        let mut c = Config::default();
+        let mut site = Site::linked("api", "docroot", PhpVersion::new(8, 3)).unwrap();
+        site.set_php_pinned(*pinned);
+        c.linked.push(site);
+        let s = c.to_toml().unwrap();
+        assert!(s.contains(want), "pinned={pinned}: {s}");
+    }
+}
+
+#[test]
 fn populated_config_uses_double_bracket_override_form() {
     let s = populated().to_toml().unwrap();
     assert!(

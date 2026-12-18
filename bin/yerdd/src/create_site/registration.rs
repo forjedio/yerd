@@ -2,7 +2,8 @@
 //!
 //! Framework-agnostic: parks or links the project directory, then applies
 //! `SetPhp`/`SetSecure` if the spec asked for something other than the
-//! config's defaults. Shared by every framework's create-site job - it's
+//! config's defaults. A linked site always gets `SetPhp`, so it stays on the
+//! version it was scaffolded for instead of following the global default. Shared by every framework's create-site job - it's
 //! just a client of the ordinary mutation API (`handle_mutation`), the same
 //! one `Request::Park`/`Link`/`SetPhp`/`SetSecure` go through directly.
 
@@ -16,7 +17,8 @@ use yerd_ipc::{CreateSiteSpec, Request, Response};
 use crate::state::DaemonState;
 
 /// Park-or-link `project_dir` under `name`, then apply `SetPhp`/`SetSecure` if
-/// the spec differs from the config's current defaults.
+/// the spec differs from the config's current defaults. A linked site is
+/// always pinned to the spec's PHP version.
 pub(super) async fn register(
     name: &str,
     parent_dir: &Path,
@@ -62,7 +64,7 @@ pub(super) async fn register(
         )?;
     }
 
-    if spec.php != default_php {
+    if !is_parked || spec.php != default_php {
         mutate_ok(
             lang,
             crate::ipc_server::handle_mutation(

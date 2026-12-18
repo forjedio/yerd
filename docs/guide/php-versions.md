@@ -369,6 +369,8 @@ Now `my-app.test` runs on 8.3 while every other site follows the global default.
 
 Clearing a pin (`yerd use <site> --default`) reverts the site to whatever the global default is at the time. Parked and linked sites behave the same: `yerd link` doesn't pin.
 
+In the desktop app, the **PHP version** row of a site's inspector does the same: pick a version to pin it, or **Default** to clear the pin.
+
 Check what each site resolves to with `yerd sites`, which lists every site with its kind, PHP version, HTTPS state, and document root. See [Sites](./sites) for parking and linking.
 
 ::: warning Pin a version you've installed
@@ -405,7 +407,7 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` is `site` when the version came from a site and `default` otherwise (with `site` then `null`), so scripts can tell the two apart.
+`source` is `site` when the version came from a site and `default` otherwise (with `site` then `null`), so scripts can tell the two apart. A site that follows the global default still reports `site`, with the default's version.
 
 How resolution falls out:
 

@@ -48,6 +48,7 @@ import { useToast } from "@/composables/useToast";
 import { useWideLayout } from "@/composables/useWideLayout";
 import {
   applyProjectConfig,
+  clearPhp,
   createGroup,
   deleteGroup,
   exportProjectConfig,
@@ -306,11 +307,24 @@ async function toggleSecure(site: Site): Promise<void> {
 }
 
 async function changeSitePhp(site: SiteEntry, version: string): Promise<void> {
-  if (version === site.php) return;
+  if (version === site.php && site.php_pinned) return;
   rowBusy.value = `edit:${site.name}`;
   try {
     await setPhp(site.name, version);
     toast.success(t("sites.view.phpSelected", { version, site: site.name }));
+    await reload();
+  } catch (e) {
+    toast.error(t("sites.view.phpFailed"), (e as IpcError).message);
+  } finally {
+    rowBusy.value = null;
+  }
+}
+
+async function clearSitePhp(site: SiteEntry): Promise<void> {
+  rowBusy.value = `edit:${site.name}`;
+  try {
+    await clearPhp(site.name);
+    toast.success(t("sites.view.phpFollowsDefault", { site: site.name }));
     await reload();
   } catch (e) {
     toast.error(t("sites.view.phpFailed"), (e as IpcError).message);
@@ -1058,6 +1072,7 @@ const inspectorProps = computed(() => {
               mode="panel"
               v-bind="inspectorProps"
               @change-php="changeSitePhp"
+              @clear-php="clearSitePhp"
               @change-web-root="changeSiteWebRoot"
               @toggle-secure="toggleSecure"
               @toggle-front-controller="toggleFrontController"
@@ -1088,6 +1103,7 @@ const inspectorProps = computed(() => {
       v-bind="inspectorProps"
       @close="drawerOpen = false"
       @change-php="changeSitePhp"
+      @clear-php="clearSitePhp"
       @change-web-root="changeSiteWebRoot"
       @toggle-secure="toggleSecure"
       @toggle-front-controller="toggleFrontController"

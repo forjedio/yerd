@@ -3,6 +3,7 @@
 ## Usage errors
 
 cli-map-php-legacy-not-default = PHP { $version } est une ancienne version qui n'est plus prise en charge et ne peut pas devenir la version globale par défaut (`yerd use`). Elle peut toujours servir des sites individuels (`yerd use <site> { $version }`) et s'exécuter via `php{ $version }`.
+cli-map-use-default-needs-site = `--default` clears one site's PHP pin: `yerd use <site> --default`. To set the global default to PHP { $version }, run `yerd use { $version }`.
 cli-map-php-legacy-needs-flag = PHP { $version } est une ancienne version qui n'est plus prise en charge. Elle peut contenir des failles de sécurité non corrigées, n'a ni couverture de code (phpcover) ni yerd-dumps, et ne peut pas être définie par défaut. Relancez avec `--legacy` pour l'installer quand même : `yerd install php { $version } --legacy`.
 cli-map-tool-version-node-only = seul Node accepte un sélecteur de version d'outil
 cli-map-node-exact-version = une version exacte de Node installée était attendue (par ex. 22.12.0), valeur reçue : { $version }

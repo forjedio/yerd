@@ -3,6 +3,7 @@
 ## Usage errors
 
 cli-map-php-legacy-not-default = PHP { $version } 是已停止支持的旧版本，无法通过 `yerd use` 设为全局默认版本。仍可用于单个站点（`yerd use <site> { $version }`），也可直接运行 `php{ $version }`。
+cli-map-use-default-needs-site = `--default` clears one site's PHP pin: `yerd use <site> --default`. To set the global default to PHP { $version }, run `yerd use { $version }`.
 cli-map-php-legacy-needs-flag = PHP { $version } 是已停止支持的旧版本，可能包含尚未修复的安全漏洞，缺少代码覆盖率（phpcover）和 yerd-dumps 支持，也无法设为默认版本。如需安装，请加上 `--legacy` 重新运行：`yerd install php { $version } --legacy`。
 cli-map-tool-version-node-only = 目前只有 Node 支持指定工具版本。
 cli-map-node-exact-version = 需要已安装的完整 Node 版本号，例如 22.12.0，实际收到 { $version }。

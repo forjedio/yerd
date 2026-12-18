@@ -348,12 +348,27 @@ describe("SiteInspector environment", () => {
   it("writes no PHP change while arrow keys move through the versions", async () => {
     const w = mountInspector();
     const radios = w.get('[aria-label="Site PHP version"]').findAll('[role="radio"]');
-    await radios[0]?.trigger("keydown", { key: "ArrowRight" });
-    await radios[1]?.trigger("click");
+    await radios[1]?.trigger("keydown", { key: "ArrowRight" });
+    await radios[2]?.trigger("click");
     expect(w.emitted("changePhp")).toBeUndefined();
-    await radios[1]?.trigger("keyup", { key: "ArrowRight" });
-    await radios[1]?.trigger("click");
+    await radios[2]?.trigger("keyup", { key: "ArrowRight" });
+    await radios[2]?.trigger("click");
     expect(w.emitted("changePhp")).toEqual([[site(), "8.4"]]);
+  });
+
+  it.each([
+    [site(), "Default", [[site()]], undefined],
+    [site({ php: "8.4", php_pinned: undefined }), "8.4", undefined, [[site({ php: "8.4", php_pinned: undefined }), "8.4"]]],
+    [site({ php: "8.4", php_pinned: undefined }), "Default", undefined, undefined],
+  ])("pins and unpins the PHP version (%#)", async (s, label, cleared, changed) => {
+    const w = mountInspector(s);
+    const radio = w
+      .get('[aria-label="Site PHP version"]')
+      .findAll('[role="radio"]')
+      .find((r) => r.text() === label);
+    await radio?.trigger("click");
+    expect(w.emitted("clearPhp")).toEqual(cleared);
+    expect(w.emitted("changePhp")).toEqual(changed);
   });
 
   it("toggles HTTPS and words the certificate by trust", async () => {

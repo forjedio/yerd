@@ -1002,6 +1002,7 @@
       "httpsDisabled": "HTTPS uitgeschakeld voor {domain}",
       "httpsFailed": "Kan HTTPS niet wijzigen",
       "phpSelected": "PHP {version} gekozen voor {site}",
+      "phpFollowsDefault": "{site} now follows the global default PHP version",
       "phpFailed": "Kan PHP-versie niet wijzigen",
       "webRootReset": "Webroot hersteld voor {site}",
       "webRootChanged": "Webroot gewijzigd voor {site}",
@@ -1278,6 +1279,7 @@
     "environment": {
       "phpSameAsDefault": "Gelijk aan de globale standaard ({version})",
       "phpFollowsDefault": "Volgt de globale standaard ({version})",
+      "phpDefaultOption": "Default",
       "phpGlobalDefault": "Globale standaard is {version}",
       "earliestAdmin": "Eerste beheerder (standaard)",
       "adminUsersFallback": "kan beheerders niet laden",

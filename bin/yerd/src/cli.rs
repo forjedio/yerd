@@ -51,9 +51,11 @@ pub enum Command {
     },
     /// Set the PHP version. One argument (`yerd use 8.5`) sets the **global**
     /// default - the terminal `php` shim and the site fallback. Two arguments
-    /// (`yerd use <site> 8.5`) set a single site's version.
+    /// (`yerd use <site> 8.5`) pin a single site's version, and
+    /// `yerd use <site> --default` clears that pin so the site follows the
+    /// global default.
     Use {
-        /// A PHP version (global) or a site name (when `version` is given).
+        /// A PHP version (global) or a site name (with `version` or `--default`).
         first: String,
         /// PHP version for the named site; omit to set the global default.
         version: Option<String>,

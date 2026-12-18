@@ -39,15 +39,9 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
         },
         Command::Use {
             first,
-            version: None,
-            default: true,
-        } => {
-            validate_name(first)?;
-            Request::ClearPhp {
-                name: first.clone(),
-            }
-        }
-        Command::Use { first, version, .. } => use_request(first, version.as_deref())?,
+            version,
+            default,
+        } => use_request(first, version.as_deref(), *default)?,
         Command::Set {
             target:
                 crate::cli::SetTarget::Php {
@@ -268,7 +262,19 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
 
 /// `yerd use <version>` sets the default PHP (never a legacy one); `yerd use
 /// <site> <version>` pins a site's PHP.
-fn use_request(first: &str, version: Option<&str>) -> Result<Request, ClientError> {
+fn use_request(first: &str, version: Option<&str>, default: bool) -> Result<Request, ClientError> {
+    if default {
+        if first.parse::<PhpVersion>().is_ok() {
+            return Err(ClientError::Usage(crate::t!(
+                "cli-map-use-default-needs-site",
+                version = first
+            )));
+        }
+        validate_name(first)?;
+        return Ok(Request::ClearPhp {
+            name: first.to_owned(),
+        });
+    }
     let Some(version) = version else {
         let version = parse_php(first)?;
         if version.is_legacy() {
@@ -2586,7 +2592,7 @@ fn write_site_row(out: &mut String, entry: &SiteEntry, show_domain: bool, show_w
     let php = match app {
         Some(framework) => framework.server_process_name().to_owned(),
         None if entry.php_pinned => s.php().to_string(),
-        None => format!("{} (default)", s.php()),
+        None => en!("cli-map-default-suffix", value = s.php().to_string()),
     };
     let _ = write!(
         out,
@@ -5815,6 +5821,53 @@ mod tests {
         assert!(r.stdout.contains("Legacy (out of support"));
         assert!(r.stdout.contains("7.4"));
         assert!(r.stdout.contains("8.1 (installed)"));
+    }
+
+    #[test]
+    fn use_default_with_a_version_points_to_both_forms() {
+        match to_request(&Command::Use {
+            default: true,
+            first: "8.5".into(),
+            version: None,
+        }) {
+            Err(ClientError::Usage(msg)) => {
+                assert!(msg.contains("yerd use <site> --default"), "{msg}");
+                assert!(msg.contains("yerd use 8.5"), "{msg}");
+            }
+            other => panic!("expected Usage error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sites_php_cell_marks_an_unpinned_site_as_default() {
+        let cases: &[(bool, &str)] = &[
+            (true, "\nfoo\tlinked\t8.3\tfalse\t"),
+            (false, "\nfoo\tlinked\t8.3 (default)\tfalse\t"),
+        ];
+        for (pinned, want) in cases {
+            let mut site = Site::linked("foo", "/srv/foo", PhpVersion::new(8, 3)).unwrap();
+            site.set_php_pinned(*pinned);
+            let listed = render(
+                &Response::Sites {
+                    sites: vec![SiteEntry {
+                        php_pinned: *pinned,
+                        site,
+                        is_wordpress: false,
+                        primary_domain: None,
+                        domains: vec![],
+                        apex_shadowed_by: None,
+                        uses_front_controller: true,
+                        is_laravel: false,
+                        favourite: false,
+                        framework: None,
+                        added_at: None,
+                        lan_port: None,
+                    }],
+                },
+                false,
+            );
+            assert!(listed.stdout.contains(want), "{pinned}: {}", listed.stdout);
+        }
     }
 
     #[test]

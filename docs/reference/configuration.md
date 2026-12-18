@@ -33,7 +33,7 @@ Every field below maps one-to-one to a field in `schema.rs`. The on-disk shape a
 
 | Key         | TOML type            | Meaning                                                            | Default        |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | On-disk schema version. **Mandatory**; written as `42` by this release. | `n/a (required)` |
+| `version`   | integer              | On-disk schema version. **Mandatory**; written as `43` by this release. | `n/a (required)` |
 | `tld`       | string               | TLD served by Yerd's resolver.                                    | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback port for the embedded `.test` DNS responder.             | `1053`         |
 | `update_channel` | string          | Self-update channel: `"stable"` or `"edge"`.                      | `"stable"`     |
@@ -75,7 +75,7 @@ The free-form maps are the exception, because their keys *are* the data. `[servi
 
 ### `version`
 
-The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `42`, and Yerd always writes `version = 42`. Older `version = 1` through `version = 41` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
+The schema version. This key is **required** - a missing `version` is a hard error (`MissingVersion`), and a non-integer or negative value is rejected (`NonIntegerVersion`). The current schema version is `43`, and Yerd always writes `version = 43`. Older `version = 1` through `version = 42` files are migrated forward automatically on load. See [Schema versioning](#schema-versioning-and-migration) below.
 
 ### `tld`
 
@@ -322,11 +322,11 @@ Explicitly registered sites, each as its own array-of-tables entry. Order is pre
 | `name`          | string    | Site name (the subdomain under your TLD).          |
 | `document_root` | string    | Path to the site's project directory.              |
 | `web_subpath`   | string    | Served web root, relative to `document_root`. Optional. |
-| `php`           | string    | PHP version for this site (e.g. `"8.3"`).          |
+| `php`           | string    | Pinned PHP version for this site (e.g. `"8.3"`). Optional: absent means the site follows `[php] default`. |
 | `secure`        | boolean   | Whether HTTPS is enabled for this site.            |
 | `kind`          | string    | `"linked"` or `"parked"`.                          |
 
-`name`, `document_root`, `php`, `secure`, and `kind` are required per entry. `name`, `php`, and `kind` are validated by `yerd-core`; for example an invalid site name like `"FOO.BAR"` is rejected. Linked site names must be unique - a duplicate produces `DuplicateLinkedSite`.
+`name`, `document_root`, `secure`, and `kind` are required per entry. `php` is written only for a pinned site (`yerd use <site> <version>`); `yerd link` leaves it out, and `yerd use <site> --default` removes it. `name`, `php`, and `kind` are validated by `yerd-core`; for example an invalid site name like `"FOO.BAR"` is rejected. Linked site names must be unique - a duplicate produces `DuplicateLinkedSite`.
 
 `web_subpath` is the directory actually served, relative to `document_root` (e.g. `"public"` for Laravel; empty/absent means "serve the document root itself"). It is **optional and omitted from the file when empty**, so a site served from its project root has no `web_subpath` line. It must be a plain relative path - an absolute path or one containing `..` is rejected (`WebRootEscapes`) so a hand-edited value can never escape the project. Yerd normally sets this for you via framework detection; see [Web root](../guide/sites#web-root-the-served-directory).
 
@@ -977,14 +977,14 @@ the desktop app's Settings.
 
 ## Schema versioning and migration
 
-Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `42`.
+Every config file **must** carry a top-level `version = N` key - it is the single trigger for forward migration. The current schema version is `43`.
 
 When the daemon loads a file, it routes on the version it finds:
 
 ```text
-found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (42)   →  parse directly
-found  < CURRENT (42)   →  walk forward migration steps, then parse
+found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (43)   →  parse directly
+found  < CURRENT (43)   →  walk forward migration steps, then parse
 ```
 
 A file written by a *newer* Yerd than you are running is refused rather than misread. Older files are migrated forward in place, one version at a time, before the normal wire-deserialisation and validation run:
@@ -1030,6 +1030,7 @@ A file written by a *newer* Yerd than you are running is refused rather than mis
 - **`v39 → v40`** is a bare version bump: v40 **added** the optional top-level `db_snapshot_keep` scalar (the keep-count for unnamed database snapshots), which means 10 when absent.
 - **`v40 → v41`** is a bare version bump: v41 **added** the optional `[web_tools]` table (the domain Adminer is served on), which defaults to empty when absent.
 - **`v41 → v42`** is a bare version bump: v42 **added** the optional `[lan_ports]` table (the own LAN port of each site open on the LAN), which defaults to empty when absent.
+- **`v42 → v43`** is a bare version bump: v43 made `php` **optional** on a `[[linked]]` entry, so a site without it follows `[php] default`. Existing entries keep their `php` and stay pinned.
 
 The on-disk schema version is deliberately decoupled from the IPC protocol version; the two evolve independently.
 

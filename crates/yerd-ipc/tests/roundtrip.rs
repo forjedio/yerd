@@ -282,6 +282,30 @@ fn encode_then_decode_response_roundtrip() {
             lan_port: None,
         }],
     });
+    let mut pinned_parked = Site::parked("bar", "/srv/bar", PhpVersion::new(8, 4)).unwrap();
+    pinned_parked.set_php_pinned(true);
+    let mut unpinned_linked = Site::linked("app", "/srv/app", PhpVersion::new(8, 3)).unwrap();
+    unpinned_linked.set_php_pinned(false);
+    for site in [pinned_parked, unpinned_linked] {
+        let entry = yerd_ipc::SiteEntry {
+            php_pinned: site.php_pinned(),
+            site,
+            is_wordpress: false,
+            primary_domain: None,
+            domains: vec![],
+            apex_shadowed_by: None,
+            uses_front_controller: false,
+            is_laravel: false,
+            favourite: false,
+            framework: None,
+            added_at: None,
+            lan_port: None,
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        let back: yerd_ipc::SiteEntry = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.site.php_pinned(), entry.php_pinned, "{json}");
+        assert_response_roundtrips(Response::Sites { sites: vec![entry] });
+    }
     for code in [
         ErrorCode::NotFound,
         ErrorCode::AlreadyExists,

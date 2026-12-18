@@ -4520,6 +4520,107 @@ mod tests {
     }
 
     #[test]
+    fn link_is_unpinned_and_setphp_pins_it() {
+        let mut cfg = Config::default();
+        let r = empty_router();
+        apply(
+            &mut cfg,
+            &r,
+            &Request::Link {
+                name: "app".into(),
+                path: PathBuf::from("/ignored"),
+            },
+            Some(PathBuf::from("/srv/app")),
+            v(8, 3),
+        )
+        .unwrap();
+        assert_eq!(cfg.linked[0].php(), v(8, 3));
+        assert!(!cfg.linked[0].php_pinned());
+        apply(
+            &mut cfg,
+            &r,
+            &Request::SetPhp {
+                name: "app".into(),
+                version: v(8, 3),
+            },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(cfg.linked[0].php_pinned());
+    }
+
+    #[test]
+    fn clear_php_unpins_or_drops_the_override() {
+        let other = yerd_config::SiteOverride {
+            secure: Some(true),
+            ..yerd_config::SiteOverride::default()
+        };
+        let php_only = yerd_config::SiteOverride {
+            php: Some(v(8, 4)),
+            ..yerd_config::SiteOverride::default()
+        };
+        let php_and_other = yerd_config::SiteOverride {
+            php: Some(v(8, 4)),
+            ..other.clone()
+        };
+        let cases: &[(
+            Option<yerd_config::SiteOverride>,
+            Option<yerd_config::SiteOverride>,
+        )] = &[
+            (Some(php_only), None),
+            (Some(php_and_other), Some(other.clone())),
+            (Some(other.clone()), Some(other)),
+            (None, None),
+        ];
+        for (before, after) in cases {
+            let mut cfg = Config::default();
+            if let Some(ov) = before {
+                cfg.overrides.insert("/srv/blog".into(), ov.clone());
+            }
+            let r = router_with_parked("blog", "/srv/blog");
+            apply(
+                &mut cfg,
+                &r,
+                &Request::ClearPhp {
+                    name: "Blog".into(),
+                },
+                None,
+                v(8, 3),
+            )
+            .unwrap();
+            assert_eq!(cfg.overrides.get("/srv/blog"), after.as_ref(), "{before:?}");
+        }
+
+        let mut cfg = Config::default();
+        cfg.linked
+            .push(Site::linked("foo", "/srv/foo", v(8, 4)).unwrap());
+        apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::ClearPhp { name: "foo".into() },
+            None,
+            v(8, 3),
+        )
+        .unwrap();
+        assert!(!cfg.linked[0].php_pinned());
+
+        let missing = apply(
+            &mut cfg,
+            &empty_router(),
+            &Request::ClearPhp {
+                name: "nope".into(),
+            },
+            None,
+            v(8, 3),
+        );
+        assert!(
+            matches!(missing, Err(MutateError::NotFound(_))),
+            "{missing:?}"
+        );
+    }
+
+    #[test]
     fn setphp_records_override_keeping_parked() {
         let mut cfg = Config::default();
         let r = router_with_parked("blog", "/srv/blog");
