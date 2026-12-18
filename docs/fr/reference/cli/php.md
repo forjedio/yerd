@@ -10,6 +10,7 @@ Le comportement de la commande `use` dépend du nombre d'arguments :
 | --- | --- | --- |
 | `yerd use <VERSION>` | Définir la version par défaut **globale** : le shim `php` du terminal et la version de repli des sites. | `yerd use 8.5` |
 | `yerd use <SITE> <VERSION>` | Définir la version de PHP d'un seul site, désigné par son nom. | `yerd use blog 8.3` |
+| `yerd use <SITE> --default` | Retirer l'épinglage d'un site, pour qu'il suive la version globale par défaut. | `yerd use blog --default` |
 
 ```sh
 yerd use 8.5          # global default for the `php` shim and new sites

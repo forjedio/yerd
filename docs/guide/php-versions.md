@@ -367,7 +367,9 @@ Now `my-app.test` runs on 8.3 while every other site follows the global default.
 | Pinned (`yerd use <site> 8.3`) | `8.3` |
 | Not pinned | the global default |
 
-Clearing a pin reverts the site to whatever the global default is at the time.
+Clearing a pin (`yerd use <site> --default`) reverts the site to whatever the global default is at the time. Parked and linked sites behave the same: `yerd link` doesn't pin.
+
+In the desktop app, the **PHP version** row of a site's inspector does the same: pick a version to pin it, or **Default** to clear the pin.
 
 Check what each site resolves to with `yerd sites`, which lists every site with its kind, PHP version, HTTPS state, and document root. See [Sites](./sites) for parking and linking.
 
@@ -405,7 +407,7 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` is `site` when the version came from a site and `default` otherwise (with `site` then `null`), so scripts can tell the two apart.
+`source` is `site` when the version came from a site and `default` otherwise (with `site` then `null`), so scripts can tell the two apart. A site that follows the global default still reports `site`, with the default's version.
 
 How resolution falls out:
 
@@ -414,24 +416,6 @@ How resolution falls out:
 | Inside a registered site | that site's stored version |
 | Outside every site | the global default |
 | With `--site <name>` | that site's stored version, from anywhere |
-
-::: warning A linked site's version doesn't follow the default
-Every registered site resolves to a concrete version, so `source` is `site` even for one you never ran `yerd use <site> <version>` against - there is no "unpinned" state to report.
-
-The two site kinds get that version differently, which matters when you change the global default:
-
-- **Linked** sites **snapshot** the default at link time. Changing the default later does not move them.
-- **Parked** sites follow the current default, unless you've pinned one explicitly.
-
-```sh
-yerd link my-app      # default is 8.4 → my-app stores 8.4
-yerd use 8.5          # global default moves to 8.5
-php -v                # 8.5 - the bare shim follows the default
-yerd exec php -v      # 8.4 - my-app is still *served* on 8.4
-```
-
-`yerd exec` is right here: it matches how the site actually runs. But it is deliberately not the same as "inherits the default". To move a linked site too, pin it explicitly with `yerd use my-app 8.5`. `yerd sites` shows what each site currently resolves to.
-:::
 
 Two deliberate failure rules:
 

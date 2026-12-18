@@ -67,6 +67,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   changePhp: [site: SiteEntry, version: string];
+  clearPhp: [site: SiteEntry];
   changeWebRoot: [site: SiteEntry, path: string];
   toggleSecure: [site: SiteEntry];
   toggleFrontController: [site: SiteEntry, enabled: boolean];
@@ -292,6 +293,7 @@ onMounted(() => {
             :parent-dir="parentDir"
             :busy="busy"
             @change-php="(s, v) => emit('changePhp', s, v)"
+            @clear-php="(s) => emit('clearPhp', s)"
             @toggle-secure="(s) => emit('toggleSecure', s)"
             @change-wp-auto-login="(s, on, user) => emit('changeWpAutoLogin', s, on, user)"
             @node-changed="emit('nodeChanged')"

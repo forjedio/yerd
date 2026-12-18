@@ -64,10 +64,10 @@ racine du projet du site, pas sur sa racine servie : un site Laravel servi depui
 `composer.json`.
 
 Chaque site enregistré se résout vers une version concrète : `source` vaut donc `site` même
-pour un site que vous n'avez jamais épinglé explicitement, car il n'existe pas d'état « non épinglé ». Un site
-**lié** enregistre la version globale par défaut au moment où il est lié et **ne** change **pas**
-si vous modifiez ensuite la version par défaut ; un site **parqué** suit la version par défaut actuelle
-sauf s'il est épinglé. Voir
+pour un site que vous n'avez jamais épinglé. Un site non épinglé, lié ou parqué, se résout vers
+la version globale par défaut actuelle et change quand vous la modifiez. Un site épinglé avec
+`yerd use <site> <version>` garde sa version jusqu'à ce que vous retiriez l'épinglage avec
+`yerd use <site> --default`. Voir
 [CLI tenant compte du site](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which)
 pour savoir pourquoi, et comment changer délibérément la version d'un site.
 

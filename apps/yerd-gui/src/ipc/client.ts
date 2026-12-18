@@ -243,6 +243,11 @@ export async function setPhp(name: string, version: PhpVersion): Promise<void> {
   ensureOk(await call<Response>("set_php", { name, version }));
 }
 
+/** Clears a site's PHP pin so it follows the global default again. */
+export async function clearPhp(name: string): Promise<void> {
+  ensureOk(await call<Response>("clear_php", { name }));
+}
+
 export async function setSecure(name: string, secure: boolean): Promise<void> {
   ensureOk(await call<Response>("set_secure", { name, secure }));
 }

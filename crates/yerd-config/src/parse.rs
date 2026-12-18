@@ -767,7 +767,9 @@ struct SiteWire {
     // Optional; absent in v1 `[[linked]]` tables → empty (serve document root).
     #[serde(default)]
     web_subpath: PathBuf,
-    php: String,
+    // Optional since v43; absent = the site follows `[php] default`.
+    #[serde(default)]
+    php: Option<String>,
     secure: bool,
     kind: yerd_core::SiteKind,
     // Optional; absent in configs written before this field existed.
@@ -921,7 +923,7 @@ impl TryFrom<Wire> for Config {
                 })
                 .collect(),
         };
-        let linked = convert_linked(w.linked)?;
+        let linked = convert_linked(w.linked, php.default)?;
         let mail = MailSection {
             enabled: w.mail.enabled,
             port: w.mail.port,
@@ -1223,11 +1225,18 @@ fn parse_domain_list(subs: Vec<String>) -> Result<Vec<yerd_core::Domain>, Config
 }
 
 /// Rebuild the `linked` site list from its wire mirror, surfacing a bad
-/// `PhpVersion` or `Site` name as [`ConfigError::Core`].
-fn convert_linked(wire: Vec<SiteWire>) -> Result<Vec<yerd_core::Site>, ConfigError> {
+/// `PhpVersion` or `Site` name as [`ConfigError::Core`]. An entry without
+/// `php` is unpinned and gets `default_php`.
+fn convert_linked(
+    wire: Vec<SiteWire>,
+    default_php: yerd_core::PhpVersion,
+) -> Result<Vec<yerd_core::Site>, ConfigError> {
     let mut linked = Vec::with_capacity(wire.len());
     for sw in wire {
-        let php_v = yerd_core::PhpVersion::from_str(&sw.php)?;
+        let php_v = match &sw.php {
+            Some(raw) => yerd_core::PhpVersion::from_str(raw)?,
+            None => default_php,
+        };
         let mut s = match sw.kind {
             yerd_core::SiteKind::Linked => {
                 yerd_core::Site::linked(&sw.name, sw.document_root, php_v)?
@@ -1241,6 +1250,7 @@ fn convert_linked(wire: Vec<SiteWire>) -> Result<Vec<yerd_core::Site>, ConfigErr
         s.set_wp_auto_login(sw.wp_auto_login);
         s.set_wp_auto_login_user(sw.wp_auto_login_user);
         s.set_front_controller(sw.front_controller);
+        s.set_php_pinned(sw.php.is_some());
         linked.push(s);
     }
     Ok(linked)
@@ -2148,7 +2158,7 @@ mod tests {
         match Config::from_toml("version = 99\n") {
             Err(ConfigError::UnsupportedVersion {
                 found: 99,
-                current: 42,
+                current: 43,
             }) => {}
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }

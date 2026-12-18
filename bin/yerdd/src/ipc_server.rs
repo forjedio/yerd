@@ -202,6 +202,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
                     let is_laravel = laravel_sites.get(name).copied().unwrap_or(false);
                     yerd_ipc::SiteEntry {
                         site: site.clone(),
+                        php_pinned: site.php_pinned(),
                         is_wordpress,
                         primary_domain,
                         domains,
@@ -252,6 +253,7 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         | Request::Unlink { .. }
         | Request::Unpark { .. }
         | Request::SetPhp { .. }
+        | Request::ClearPhp { .. }
         | Request::SetSecure { .. }
         | Request::SetWebRoot { .. }
         | Request::SetWordpressAutoLogin { .. }
@@ -1833,7 +1835,8 @@ pub(crate) async fn install_php_streamed(
 /// Best-effort (the install already succeeded) and does NOT reconcile shims -
 /// the caller's `refresh_pcov_and_shims` reconciles against the updated default.
 /// A web tool runs on the default PHP version, so once the config lock is
-/// released the web tool route is refreshed to carry the adopted version.
+/// released the web tool route is refreshed to carry the adopted version, and
+/// the site watcher is woken to rebuild the router so unpinned sites follow it.
 async fn adopt_default_if_unset(version: yerd_core::PhpVersion, state: &DaemonState) {
     if version.is_legacy() {
         return;
@@ -1858,6 +1861,7 @@ async fn adopt_default_if_unset(version: yerd_core::PhpVersion, state: &DaemonSt
     *cfg_guard = new;
     drop(cfg_guard);
     crate::web_tools::refresh(state).await;
+    state.watch_dirty.notify_one();
     tracing::info!(version = %version, "adopted first installed PHP as the default");
 }
 
@@ -7666,9 +7670,9 @@ Subject: Captured\r\n\r\nhi\r\n";
         }
     }
 
-    /// Regression for #350: `SetDefaultPhp` re-resolves sites registered before
-    /// the switch, in `ListSites` and in the live router the proxy serves from,
-    /// while pinned parked and linked sites keep their version.
+    /// Regression for #350 and #365: `SetDefaultPhp` re-resolves unpinned parked
+    /// and linked sites, in `ListSites` and in the live router the proxy serves
+    /// from, while a pinned site keeps its version until `ClearPhp`.
     #[tokio::test]
     async fn set_default_php_re_resolves_existing_unpinned_sites() {
         let tmp = tempfile::tempdir().unwrap();
@@ -7722,7 +7726,7 @@ Subject: Captured\r\n\r\nhi\r\n";
         };
         let unpinned_parked = ("alpha", v85);
         let pinned_parked = ("beta", v84);
-        let linked = ("app", v84);
+        let linked = ("app", v85);
         for (name, expected) in [unpinned_parked, pinned_parked, linked] {
             let listed = sites.iter().find(|s| s.site.name() == name).unwrap();
             assert_eq!(listed.site.php(), expected, "ListSites {name}");
@@ -7734,6 +7738,22 @@ Subject: Captured\r\n\r\nhi\r\n";
                 .map(yerd_core::Site::php);
             assert_eq!(served, Some(expected), "router {name}");
         }
+
+        let resp = dispatch(
+            Request::ClearPhp {
+                name: "beta".into(),
+            },
+            &state,
+        )
+        .await;
+        assert!(matches!(resp, Response::Ok), "got {resp:?}");
+        let beta = state
+            .router
+            .read()
+            .await
+            .get("beta")
+            .map(yerd_core::Site::php);
+        assert_eq!(beta, Some(v85));
     }
 
     #[tokio::test]
@@ -9973,6 +9993,15 @@ Subject: Captured\r\n\r\nhi\r\n";
         adopt_default_if_unset(PhpVersion::new(8, 3), &state).await;
         assert_eq!(state.config.lock().await.php.default, PhpVersion::new(8, 3));
         assert_eq!(routed_php(&state), Some(PhpVersion::new(8, 3)));
+        let notified = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            state.watch_dirty.notified(),
+        )
+        .await;
+        assert!(
+            notified.is_ok(),
+            "adopting a default must wake the router rebuild"
+        );
     }
 
     // ---------- pure helpers ----------

@@ -64,10 +64,10 @@ projectroot van de site, niet op de geserveerde root. Een Laravel-site die vanui
 `composer.json` staan.
 
 Elke geregistreerde site resolveert naar een concrete versie, dus `source` is `site`, ook
-voor een site die je nooit expliciet hebt vastgezet: een "niet-vastgezette" toestand bestaat niet. Een
-**gekoppelde** site legt de globale standaard vast op het moment van koppelen en verandert **niet**
-mee als je de standaard daarna wijzigt; een **geparkeerde** site volgt de huidige
-standaard, tenzij die is vastgezet. Zie
+voor een site die je nooit hebt vastgezet: een niet-vastgezette site, gekoppeld of geparkeerd,
+resolveert naar de huidige globale standaard en verandert mee als je die wijzigt. Een site die
+is vastgezet met `yerd use <site> <version>` houdt zijn versie tot je de pin weghaalt met
+`yerd use <site> --default`. Zie
 [Site-bewuste CLI](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which)
 voor het waarom, en hoe je de versie van een site bewust wijzigt.
 

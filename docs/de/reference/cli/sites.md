@@ -30,7 +30,7 @@ cd ~/code/blog && yerd link
 yerd sites
 ```
 
-`yerd sites` gibt eine Tabelle mit den Spalten `NAME`, `KIND` (`parked` oder `linked`), `PHP`, `SECURE`, `SERVED` und `DOCROOT` aus. `SERVED` ist der Web-Root relativ zum Document-Root (`/` bedeutet, dass das Projektverzeichnis selbst ausgeliefert wird). Gibt es keine Sites, gibt der Befehl `keine Sites` aus. Eine Spalte `DOMAIN` erscheint nur, wenn mindestens eine Site eine angepasste primäre Domain oder eine verdeckte Apex-Domain hat. Jede Zelle enthält den primären FQDN der Site, oder `Apex verdeckt durch <site>`, wenn eine andere Site ihre Apex-Domain beansprucht, oder `-`. Mit [`yerd domain list`](./domains) siehst du alle Domains einer Site (einschließlich Subdomains und Wildcards).
+`yerd sites` gibt eine Tabelle mit den Spalten `NAME`, `KIND` (`parked` oder `linked`), `PHP` (die Version, gefolgt von ` (default)`, wenn die Site dem globalen Standard statt einer festgelegten Version folgt), `SECURE`, `SERVED` und `DOCROOT` aus. `SERVED` ist der Web-Root relativ zum Document-Root (`/` bedeutet, dass das Projektverzeichnis selbst ausgeliefert wird). Gibt es keine Sites, gibt der Befehl `keine Sites` aus. Eine Spalte `DOMAIN` erscheint nur, wenn mindestens eine Site eine angepasste primäre Domain oder eine verdeckte Apex-Domain hat. Jede Zelle enthält den primären FQDN der Site, oder `Apex verdeckt durch <site>`, wenn eine andere Site ihre Apex-Domain beansprucht, oder `-`. Mit [`yerd domain list`](./domains) siehst du alle Domains einer Site (einschließlich Subdomains und Wildcards).
 
 Hat der Ordner, den du verknüpfst, oder ein Projekt im Ordner, den du parkst, Einstellungen von
 Herd, Valet, Lerd, Flock oder EnvKit, geben `link` und `park` nach erfolgreichem Abschluss einen Hinweis

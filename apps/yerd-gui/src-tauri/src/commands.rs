@@ -122,6 +122,12 @@ pub async fn set_php(name: String, version: PhpVersion) -> Result<Response, GuiE
     finish(exchange(&Request::SetPhp { name, version }).await?)
 }
 
+/// Clears a site's PHP pin so it follows the global default.
+#[tauri::command]
+pub async fn clear_php(name: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::ClearPhp { name }).await?)
+}
+
 #[tauri::command]
 pub async fn set_secure(name: String, secure: bool) -> Result<Response, GuiError> {
     finish(exchange(&Request::SetSecure { name, secure }).await?)
@@ -2226,6 +2232,7 @@ mod tests {
 
     fn site_entry(name: &str, root: &str) -> SiteEntry {
         SiteEntry {
+            php_pinned: false,
             site: yerd_core::Site::linked(name, PathBuf::from(root), PhpVersion::new(8, 3))
                 .expect("valid site"),
             is_wordpress: false,

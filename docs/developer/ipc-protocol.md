@@ -157,7 +157,8 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `ListSites` | `{"type":"list_sites"}` |
 | `Park { path }` | `{"type":"park","path":"/srv/foo"}` |
 | `Link { name, path }` | `{"type":"link","name":"foo","path":"/srv/foo"}` |
-| `SetPhp { name, version }` | `{"type":"set_php","name":"foo","version":"8.3"}` |
+| `SetPhp { name, version }` | `{"type":"set_php","name":"foo","version":"8.3"}` (pins the site's version) |
+| `ClearPhp { name }` | `{"type":"clear_php","name":"foo"}` (clears the pin so the site follows the global default: unpins a linked site, or drops `php` from a parked site's override; also removes `php` from the site's `.yerd.toml`) |
 | `SetSecure { name, secure }` | `{"type":"set_secure","name":"foo","secure":true}` |
 | `SetWebRoot { name, path: Option }` | `{"type":"set_web_root","name":"foo","path":"public"}` or `…,"path":null` (reset to auto-detect) |
 | `AddDomain { name, domain }` | `{"type":"add_domain","name":"foo","domain":"api.foo.test"}` (exact host or single-label wildcard `*.foo.test`) |
@@ -392,6 +393,8 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 
 ::: info Sites open on the LAN
 `SetSiteLan` and `ListLanSites` serve [`yerd lan open`](../reference/cli/lan#opening-a-site-on-its-own-port). Both reply with `LanSite { site, port, url: Option, listening, warnings }`: `url` (`http://<lan-ip>:<port>`) is skipped while LAN mode is off or the LAN address is unknown, `listening` says whether the daemon holds the port right now, and `warnings` (skipped when empty) is a list of `LanWarning` values tagged on `"kind"`: `{"kind":"local_env_url","key":"APP_URL"}` when that `.env` key points at a host under the configured TLD, and `{"kind":"vite"}` when the site has a `vite.config.*`. `SiteEntry` gained `lan_port: Option<u16>` (last field, skipped when `None`) so site lists can mark open sites. All of it is additive, with no `PROTOCOL_VERSION` bump; byte shapes are pinned in `tests/wire_stability.rs`.
+
+`ClearPhp` serves `yerd use <site> --default`. `SiteEntry` gained `php_pinned: bool` (skipped when `false`): `true` when the site's PHP version was chosen for it, `false` when it follows the global default. `Site`'s own serde shape has no pin, so decoding a `SiteEntry` copies `php_pinned` into the embedded `Site`. Both are additive, with no `PROTOCOL_VERSION` bump.
 :::
 
 ::: info Favourites on `SiteEntry`

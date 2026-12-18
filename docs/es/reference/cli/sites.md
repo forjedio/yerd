@@ -30,7 +30,7 @@ cd ~/code/blog && yerd link
 yerd sites
 ```
 
-`yerd sites` imprime una tabla con las columnas `NAME`, `KIND` (`parked` o `linked`), `PHP`, `SECURE`, `SERVED` y `DOCROOT`. `SERVED` es la raíz web relativa a la raíz de documentos (`/` significa que se sirve la propia raíz del proyecto). Cuando no hay sitios imprime `no hay sitios`. Una columna `DOMAIN` aparece solo cuando al menos un sitio tiene un dominio principal personalizado o un ápex ocultado; cada celda contiene el FQDN principal del sitio, o `ápex ocultado por <site>` cuando otro sitio reclama su ápex, o `-`. Usa [`yerd domain list`](./domains) para ver el conjunto completo de dominios de cada sitio (incluidos subdominios y comodines).
+`yerd sites` imprime una tabla con las columnas `NAME`, `KIND` (`parked` o `linked`), `PHP` (la versión, seguida de ` (default)` cuando el sitio sigue la predeterminada global en lugar de una versión fijada), `SECURE`, `SERVED` y `DOCROOT`. `SERVED` es la raíz web relativa a la raíz de documentos (`/` significa que se sirve la propia raíz del proyecto). Cuando no hay sitios imprime `no hay sitios`. Una columna `DOMAIN` aparece solo cuando al menos un sitio tiene un dominio principal personalizado o un ápex ocultado; cada celda contiene el FQDN principal del sitio, o `ápex ocultado por <site>` cuando otro sitio reclama su ápex, o `-`. Usa [`yerd domain list`](./domains) para ver el conjunto completo de dominios de cada sitio (incluidos subdominios y comodines).
 
 Cuando la carpeta que enlazas, o un proyecto de la carpeta que estacionas, tiene ajustes de Herd,
 Valet, Lerd, Flock o EnvKit, `link` y `park` imprimen una pista cuando terminan con éxito. `link` remite a

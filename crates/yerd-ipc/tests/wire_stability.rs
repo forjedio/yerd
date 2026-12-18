@@ -241,6 +241,29 @@ fn request_set_php_byte_shape() {
 }
 
 #[test]
+fn request_clear_php_byte_shape() {
+    let r = Request::ClearPhp { name: "foo".into() };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"clear_php","name":"foo"}"#);
+    let back: Request = serde_json::from_str(&s).unwrap();
+    assert_eq!(back, r);
+}
+
+#[test]
+fn response_sites_php_pinned_byte_shape() {
+    let app = Site::linked("app", "/srv/app", PhpVersion::new(8, 3)).unwrap();
+    let mut entry = plain(app);
+    entry.php_pinned = true;
+    entry.site.set_php_pinned(true);
+    let r = Response::Sites { sites: vec![entry] };
+    let s = serde_json::to_string(&r).unwrap();
+    let expected = r#"{"type":"sites","sites":[{"name":"app","document_root":"/srv/app","php":"8.3","secure":false,"kind":"linked","php_pinned":true,"uses_front_controller":false}]}"#;
+    assert_eq!(s, expected);
+    let back: Response = serde_json::from_str(&s).unwrap();
+    assert_eq!(back, r);
+}
+
+#[test]
 fn request_set_secure_byte_shape() {
     let r = Request::SetSecure {
         name: "foo".into(),
@@ -572,8 +595,10 @@ fn response_sites_zero_byte_shape() {
 
 /// A non-WordPress `SiteEntry` - `is_wordpress` is omitted from the wire
 /// (`skip_serializing_if`), so this is what most sites look like.
-fn plain(site: Site) -> yerd_ipc::SiteEntry {
+fn plain(mut site: Site) -> yerd_ipc::SiteEntry {
+    site.set_php_pinned(false);
     yerd_ipc::SiteEntry {
+        php_pinned: false,
         site,
         is_wordpress: false,
         primary_domain: None,
@@ -635,6 +660,7 @@ fn response_sites_wordpress_byte_shape() {
     let blog = Site::parked("blog", "/srv/blog", PhpVersion::new(8, 3)).unwrap();
     let r = Response::Sites {
         sites: vec![yerd_ipc::SiteEntry {
+            php_pinned: false,
             site: blog,
             is_wordpress: true,
             primary_domain: None,
@@ -660,6 +686,7 @@ fn response_sites_customized_domains_byte_shape() {
     let blog = Site::parked("blog", "/srv/blog", PhpVersion::new(8, 3)).unwrap();
     let r = Response::Sites {
         sites: vec![yerd_ipc::SiteEntry {
+            php_pinned: false,
             site: blog,
             is_wordpress: false,
             primary_domain: Some("corp.test".into()),
@@ -687,6 +714,7 @@ fn response_sites_wp_auto_login_byte_shape() {
     blog.set_wp_auto_login_user(Some("admin".into()));
     let r = Response::Sites {
         sites: vec![yerd_ipc::SiteEntry {
+            php_pinned: false,
             site: blog,
             is_wordpress: true,
             primary_domain: None,

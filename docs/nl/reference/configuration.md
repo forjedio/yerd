@@ -33,7 +33,7 @@ Elk veld hieronder komt één-op-één overeen met een veld in `schema.rs`. Het 
 
 | Sleutel     | TOML-type            | Betekenis                                                          | Standaard      |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `42`. | `n/a (required)` |
+| `version`   | integer              | Schemaversie op schijf. **Verplicht**; deze release schrijft `43`. | `n/a (required)` |
 | `tld`       | string               | TLD die Yerds resolver bedient.                                   | `"test"`       |
 | `dns_port`  | integer (u16)        | Loopback-poort voor de ingebouwde `.test`-DNS-responder.          | `1053`         |
 | `update_channel` | string          | Kanaal voor zelfupdates: `"stable"` of `"edge"`.                  | `"stable"`     |
@@ -75,7 +75,7 @@ De vrije maps zijn de uitzondering, omdat hun sleutels *zelf* de data zijn. `[se
 
 ### `version` {#version}
 
-De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `42`, en Yerd schrijft altijd `version = 42`. Oudere bestanden met `version = 1` tot en met `version = 41` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
+De schemaversie. Deze sleutel is **verplicht** - een ontbrekende `version` is een harde fout (`MissingVersion`), en een waarde die geen integer is of negatief is, wordt geweigerd (`NonIntegerVersion`). De huidige schemaversie is `43`, en Yerd schrijft altijd `version = 43`. Oudere bestanden met `version = 1` tot en met `version = 42` worden bij het laden automatisch gemigreerd. Zie [Schemaversies](#schema-versioning-and-migration) hieronder.
 
 ### `tld` {#tld}
 
@@ -285,11 +285,11 @@ Expliciet geregistreerde sites, elk als eigen item in een array of tables. De vo
 | `name`          | string    | Sitenaam (het subdomein onder je TLD).             |
 | `document_root` | string    | Pad naar de projectmap van de site.                |
 | `web_subpath`   | string    | Geserveerde webroot, relatief aan `document_root`. Optioneel. |
-| `php`           | string    | PHP-versie voor deze site (bijv. `"8.3"`).         |
+| `php`           | string    | Vastgezette PHP-versie voor deze site (bijv. `"8.3"`). Optioneel: zonder volgt de site `[php] default`. |
 | `secure`        | boolean   | Of HTTPS voor deze site aan staat.                 |
 | `kind`          | string    | `"linked"` of `"parked"`.                          |
 
-`name`, `document_root`, `php`, `secure` en `kind` zijn per item verplicht. `name`, `php` en `kind` worden gevalideerd door `yerd-core`; zo wordt een ongeldige sitenaam als `"FOO.BAR"` geweigerd. Namen van gekoppelde sites moeten uniek zijn - een dubbele naam geeft `DuplicateLinkedSite`.
+`name`, `document_root`, `secure` en `kind` zijn per item verplicht. `php` wordt alleen geschreven voor een vastgezette site (`yerd use <site> <version>`); `yerd link` laat het weg en `yerd use <site> --default` haalt het weg. `name`, `php` en `kind` worden gevalideerd door `yerd-core`; zo wordt een ongeldige sitenaam als `"FOO.BAR"` geweigerd. Namen van gekoppelde sites moeten uniek zijn - een dubbele naam geeft `DuplicateLinkedSite`.
 
 `web_subpath` is de map die daadwerkelijk wordt geserveerd, relatief aan `document_root` (bijv. `"public"` voor Laravel; leeg/afwezig betekent "serveer de document root zelf"). Het is **optioneel en ontbreekt in het bestand als het leeg is**, dus een site die vanuit de projectroot wordt geserveerd, heeft geen regel `web_subpath`. Het moet een gewoon relatief pad zijn - een absoluut pad of een pad met `..` wordt geweigerd (`WebRootEscapes`), zodat een met de hand bewerkte waarde nooit buiten het project kan komen. Yerd zet dit normaal voor je via frameworkdetectie; zie [Webroot](../guide/sites#web-root-the-served-directory).
 
@@ -828,14 +828,14 @@ URL's moeten `http://` of `https://` zijn, zonder pad; een foute URL is een hard
 
 ## Schemaversies en migratie {#schema-versioning-and-migration}
 
-Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `42`.
+Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau hebben - die is de enige trigger voor migratie naar een nieuwere versie. De huidige schemaversie is `43`.
 
 Bij het laden van een bestand kiest de daemon de route op basis van de versie die hij aantreft:
 
 ```text
-found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (42)   →  parse directly
-found  < CURRENT (42)   →  walk forward migration steps, then parse
+found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (43)   →  parse directly
+found  < CURRENT (43)   →  walk forward migration steps, then parse
 ```
 
 Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait, wordt geweigerd in plaats van verkeerd gelezen. Oudere bestanden worden ter plekke gemigreerd, één versie tegelijk, voordat de normale wire-deserialisatie en validatie draaien:
@@ -880,7 +880,8 @@ Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait
 - **`v38 → v39`** voegt `language = "en"` toe als de sleutel ontbreekt: v39 heeft de optionele scalaire `language` op het hoogste niveau **toegevoegd**, die een nieuwe installatie bij de eerste start van de daemon afleidt van de OS-locale, terwijl een geüpgradede installatie in het Engels blijft.
 - **`v39 → v40`** is een kale versieverhoging: v40 heeft de optionele scalaire `db_snapshot_keep` op het hoogste niveau **toegevoegd** (het aantal naamloze databasesnapshots dat bewaard blijft), die 10 betekent als hij ontbreekt.
 - **`v40 → v41`** is een kale versieverhoging: v41 heeft de optionele tabel `[web_tools]` **toegevoegd** (het domein waarop Adminer wordt geserveerd), die leeg is als hij ontbreekt.
-- **`v42 → v42`** is een kale versieverhoging: v42 heeft de optionele tabel `[lan_ports]` (de eigen LAN-poort van elke site die op het LAN open is) **toegevoegd**, die standaard leeg is als hij ontbreekt.
+- **`v41 → v42`** is een kale versieverhoging: v42 heeft de optionele tabel `[lan_ports]` (de eigen LAN-poort van elke site die op het LAN open is) **toegevoegd**, die standaard leeg is als hij ontbreekt.
+- **`v42 → v43`** is een kale versieverhoging: v43 heeft `php` in een `[[linked]]`-item **optioneel** gemaakt, zodat een site zonder die sleutel `[php] default` volgt. Bestaande items houden hun `php` en blijven vastgezet.
 
 De schemaversie op schijf staat bewust los van de versie van het IPC-protocol; die twee ontwikkelen zich onafhankelijk.
 

@@ -10,6 +10,7 @@ Der Befehl `use` verhält sich je nach Anzahl der Argumente unterschiedlich:
 | --- | --- | --- |
 | `yerd use <VERSION>` | Den **globalen** Standard setzen: den `php`-Shim im Terminal und die Ausweichversion der Sites. | `yerd use 8.5` |
 | `yerd use <SITE> <VERSION>` | Die PHP-Version einer einzelnen benannten Site setzen. | `yerd use blog 8.3` |
+| `yerd use <SITE> --default` | Die Festlegung einer Site aufheben, damit sie dem globalen Standard folgt. | `yerd use blog --default` |
 
 ```sh
 yerd use 8.5          # global default for the `php` shim and new sites

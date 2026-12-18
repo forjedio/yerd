@@ -64,10 +64,10 @@ site's project root, not its served root - so a Laravel site served from
 `composer.json` live.
 
 Every registered site resolves to a concrete version, so `source` is `site` even
-for a site you never explicitly pinned - there is no "unpinned" state. A
-**linked** site snapshots the global default at link time and does **not** move
-when you change the default afterwards; a **parked** site follows the current
-default unless pinned. See
+for a site you never pinned: an unpinned site, linked or parked, resolves to the
+current global default and moves when you change it. A site pinned with
+`yerd use <site> <version>` keeps its version until you clear the pin with
+`yerd use <site> --default`. See
 [Site-aware CLI](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which)
 for why, and how to move a site's version deliberately.
 

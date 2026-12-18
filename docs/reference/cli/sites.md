@@ -30,7 +30,7 @@ cd ~/code/blog && yerd link
 yerd sites
 ```
 
-`yerd sites` prints a table with the columns `NAME`, `KIND` (`parked` or `linked`), `PHP`, `SECURE`, `SERVED`, and `DOCROOT`. `SERVED` is the web root relative to the document root (`/` means the project root itself is served). When there are no sites it prints `no sites`. A `DOMAIN` column appears only when at least one site has a customised primary domain or a shadowed apex; each cell holds the site's primary FQDN, or `apex shadowed by <site>` when another site claims its apex, or `-`. Use [`yerd domain list`](./domains) to see the full per-site domain set (including subdomains and wildcards).
+`yerd sites` prints a table with the columns `NAME`, `KIND` (`parked` or `linked`), `PHP` (the version, followed by ` (default)` when the site follows the global default instead of a pinned version), `SECURE`, `SERVED`, and `DOCROOT`. `SERVED` is the web root relative to the document root (`/` means the project root itself is served). When there are no sites it prints `no sites`. A `DOMAIN` column appears only when at least one site has a customised primary domain or a shadowed apex; each cell holds the site's primary FQDN, or `apex shadowed by <site>` when another site claims its apex, or `-`. Use [`yerd domain list`](./domains) to see the full per-site domain set (including subdomains and wildcards).
 
 When the folder you link, or a project in the folder you park, has settings from Herd, Valet,
 Lerd, Flock or EnvKit, `link` and `park` print a hint after succeeding. `link` points to

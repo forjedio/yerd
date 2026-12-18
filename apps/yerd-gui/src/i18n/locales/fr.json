@@ -1036,6 +1036,7 @@
       "httpsDisabled": "HTTPS désactivé pour {domain}",
       "httpsFailed": "Impossible de modifier HTTPS",
       "phpSelected": "PHP {version} sélectionné pour {site}",
+      "phpFollowsDefault": "{site} suit désormais la version PHP globale par défaut",
       "phpFailed": "Impossible de changer la version de PHP",
       "webRootReset": "Racine web réinitialisée pour {site}",
       "webRootChanged": "Racine web modifiée pour {site}",
@@ -1311,6 +1312,8 @@
     },
     "environment": {
       "phpSameAsDefault": "Identique à la valeur globale ({version})",
+      "phpFollowsDefault": "Suit la valeur globale ({version})",
+      "phpDefaultOption": "Par défaut",
       "phpGlobalDefault": "Valeur globale : {version}",
       "earliestAdmin": "Premier administrateur (par défaut)",
       "adminUsersFallback": "impossible de charger les administrateurs",

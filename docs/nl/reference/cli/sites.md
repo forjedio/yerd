@@ -30,7 +30,7 @@ cd ~/code/blog && yerd link
 yerd sites
 ```
 
-`yerd sites` toont een tabel met de kolommen `NAME`, `KIND` (`parked` of `linked`), `PHP`, `SECURE`, `SERVED` en `DOCROOT`. `SERVED` is de webroot relatief aan de document root (`/` betekent dat de projectroot zelf wordt geserveerd). Zijn er geen sites, dan toont het `geen sites`. Een kolom `DOMAIN` verschijnt alleen als minstens één site een aangepast primair domein of een overschaduwd apex-domein heeft; elke cel bevat de primaire FQDN van de site, `apex overschaduwd door <site>` als een andere site het apex-domein claimt, of `-`. Gebruik [`yerd domain list`](./domains) om alle domeinen per site te zien (inclusief subdomeinen en wildcards).
+`yerd sites` toont een tabel met de kolommen `NAME`, `KIND` (`parked` of `linked`), `PHP` (de versie, gevolgd door ` (default)` als de site de globale standaard volgt in plaats van een vastgezette versie), `SECURE`, `SERVED` en `DOCROOT`. `SERVED` is de webroot relatief aan de document root (`/` betekent dat de projectroot zelf wordt geserveerd). Zijn er geen sites, dan toont het `geen sites`. Een kolom `DOMAIN` verschijnt alleen als minstens één site een aangepast primair domein of een overschaduwd apex-domein heeft; elke cel bevat de primaire FQDN van de site, `apex overschaduwd door <site>` als een andere site het apex-domein claimt, of `-`. Gebruik [`yerd domain list`](./domains) om alle domeinen per site te zien (inclusief subdomeinen en wildcards).
 
 Heeft de map die je koppelt, of een project in de map die je parkeert, instellingen van Herd, Valet,
 Lerd, Flock of EnvKit, dan tonen `link` en `park` na afloop een hint. `link` verwijst naar

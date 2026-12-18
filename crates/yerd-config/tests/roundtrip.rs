@@ -320,7 +320,7 @@ fn v35_config_migrates_to_v36_unchanged_otherwise() {
         migrated.site_process_defaults,
         yerd_core::site_process::SiteProcessDefaults::default()
     );
-    assert!(migrated.to_toml().unwrap().starts_with("version = 42\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 43\n"));
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn v36_config_migrates_to_v37_unchanged_otherwise() {
     let migrated = Config::from_toml(v36).unwrap();
     assert_eq!(migrated, Config::from_toml(&v37).unwrap());
     assert!(migrated.laravel_rust.is_empty());
-    assert!(migrated.to_toml().unwrap().starts_with("version = 42\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 43\n"));
 }
 
 #[test]
@@ -341,7 +341,7 @@ fn v37_config_migrates_to_v38_unchanged_otherwise() {
     assert_eq!(migrated, Config::from_toml(&v38).unwrap());
     assert!(migrated.laravel_go.is_empty());
     assert_eq!(migrated.laravel_rust.parked["/srv/blog"], 8100);
-    assert!(migrated.to_toml().unwrap().starts_with("version = 42\n"));
+    assert!(migrated.to_toml().unwrap().starts_with("version = 43\n"));
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn v38_config_migrates_to_v39_pinned_to_english() {
     assert_eq!(migrated, Config::from_toml(&v39).unwrap());
     assert_eq!(migrated.language, Some(yerd_core::Language::En));
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 42\n"));
+    assert!(s.starts_with("version = 43\n"));
     assert!(s.contains("language = \"en\"\n"), "got: {s}");
 }
 
@@ -364,7 +364,7 @@ fn v39_config_migrates_to_v40_with_no_keep() {
     assert_eq!(migrated, Config::from_toml(&v40).unwrap());
     assert_eq!(migrated.db_snapshot_keep, None);
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 42\n"));
+    assert!(s.starts_with("version = 43\n"));
     assert!(!s.contains("db_snapshot_keep"), "got: {s}");
 }
 
@@ -376,7 +376,7 @@ fn v40_config_migrates_to_v41_with_no_web_tools() {
     assert_eq!(migrated, Config::from_toml(&v41).unwrap());
     assert!(migrated.web_tools.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 42\n"));
+    assert!(s.starts_with("version = 43\n"));
     assert!(!s.contains("web_tools"), "got: {s}");
 }
 
@@ -434,8 +434,31 @@ fn v41_config_migrates_to_v42_with_no_lan_ports() {
     assert_eq!(migrated, Config::from_toml(&v42).unwrap());
     assert!(migrated.lan_ports.is_empty());
     let s = migrated.to_toml().unwrap();
-    assert!(s.starts_with("version = 42\n"));
+    assert!(s.starts_with("version = 43\n"));
     assert!(!s.contains("lan_ports"), "got: {s}");
+}
+
+#[test]
+fn linked_php_is_written_only_when_pinned() {
+    let entry = "\n[[linked]]\nname = \"demo\"\ndocument_root = \"/srv/demo\"\nsecure = false\nkind = \"linked\"\n";
+    let follows = Config::from_toml(&format!(
+        "version = 43\n\n[php]\ndefault = \"8.5\"\n{entry}"
+    ))
+    .unwrap();
+    assert!(!follows.linked[0].php_pinned());
+    assert_eq!(follows.linked[0].php(), yerd_core::PhpVersion::new(8, 5));
+    assert!(!follows.to_toml().unwrap().contains("php = \"8.5\"\nsecure"));
+
+    let v42 = format!(
+        "version = 42\n{}",
+        entry.replace("secure", "php = \"8.3\"\nsecure")
+    );
+    let pinned = Config::from_toml(&v42).unwrap();
+    assert!(pinned.linked[0].php_pinned());
+    assert_eq!(
+        Config::from_toml(&pinned.to_toml().unwrap()).unwrap(),
+        pinned
+    );
 }
 
 fn linked_site(name: &str) -> yerd_core::Site {

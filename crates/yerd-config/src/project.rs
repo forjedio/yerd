@@ -406,6 +406,7 @@ impl ProjectFile {
         let before = self.clone();
         match delta {
             SyncDelta::Php(v) => self.php = Some(v),
+            SyncDelta::ClearPhp => self.php = None,
             SyncDelta::Secure(b) => self.secure = Some(b),
             SyncDelta::Node(selector) => self.node = selector,
             SyncDelta::AddDomain(d) => self.domains.push(d),
@@ -590,6 +591,9 @@ pub struct SiteSnapshot {
     pub name: String,
     /// The site's effective PHP version.
     pub php: PhpVersion,
+    /// Whether `php` was chosen for the site rather than following the global
+    /// default.
+    pub php_pinned: bool,
     /// Whether the site is served over HTTPS.
     pub secure: bool,
     /// The domains the site's delta adds (TLD-less sub-parts).
@@ -614,6 +618,8 @@ pub struct SiteSnapshot {
 pub enum SyncDelta {
     /// Set `php`.
     Php(PhpVersion),
+    /// Remove `php`.
+    ClearPhp,
     /// Set `secure`.
     Secure(bool),
     /// Set `node` to the given selector, or remove it.
@@ -702,7 +708,7 @@ pub fn plan(
     if let Some(v) = file.php {
         steps.push(step(
             PlannedAction::Php(v),
-            snapshot.map_or(true, |s| s.php != v),
+            snapshot.map_or(true, |s| !s.php_pinned || s.php != v),
         ));
     }
     if let Some(b) = file.secure {
@@ -952,6 +958,7 @@ mod tests {
         SiteSnapshot {
             name: "acme".to_owned(),
             php: php("8.4"),
+            php_pinned: true,
             secure: true,
             domains_added: vec![dom("admin.acme")],
             apex_suppressed: false,
@@ -1224,6 +1231,31 @@ mod tests {
     }
 
     #[test]
+    fn plan_php_pins_an_unpinned_site_even_at_the_same_version() {
+        let cases: &[(&str, bool, bool)] = &[
+            ("8.4", true, false),
+            ("8.4", false, true),
+            ("8.3", true, true),
+            ("8.3", false, true),
+        ];
+        for (declared, pinned, want) in cases {
+            let file = ProjectFile {
+                php: Some(php(declared)),
+                ..ProjectFile::default()
+            };
+            let snap = SiteSnapshot {
+                php_pinned: *pinned,
+                ..snapshot()
+            };
+            let needed = plan(&file, Some(&snap), false)
+                .into_iter()
+                .find(|s| s.action == PlannedAction::Php(php(declared)))
+                .map(|s| s.needed);
+            assert_eq!(needed, Some(*want), "{declared} pinned={pinned}");
+        }
+    }
+
+    #[test]
     fn plan_omits_undeclared_scalars() {
         let file = ProjectFile::default();
         let steps = plan(&file, Some(&snapshot()), false);
@@ -1487,6 +1519,7 @@ mod tests {
                 Box::new(|f| f.php == Some(php("8.3"))),
             ),
             (SyncDelta::Php(php("8.4")), false, Box::new(|_| true)),
+            (SyncDelta::ClearPhp, true, Box::new(|f| f.php.is_none())),
             (
                 SyncDelta::Secure(false),
                 true,
@@ -1568,6 +1601,12 @@ mod tests {
                 assert_eq!(file, base, "{label}");
             }
         }
+        let mut unpinned = ProjectFile {
+            php: None,
+            ..base.clone()
+        };
+        assert!(!unpinned.apply_delta(SyncDelta::ClearPhp));
+        assert_eq!(unpinned.php, None);
     }
 
     #[test]

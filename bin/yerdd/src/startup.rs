@@ -1015,7 +1015,13 @@ pub(crate) fn scan_sites(
         }
     }
 
-    parked.extend(cfg.linked.iter().cloned());
+    parked.extend(cfg.linked.iter().map(|site| {
+        let mut site = site.clone();
+        if !site.php_pinned() {
+            site.set_php(default_php);
+        }
+        site
+    }));
     Ok((parked, watch_roots))
 }
 
@@ -1753,6 +1759,7 @@ fn build_parked_site(
 fn apply_parked_override(site: &mut Site, ov: &yerd_config::SiteOverride) {
     if let Some(php) = ov.php {
         site.set_php(php);
+        site.set_php_pinned(true);
     }
     if let Some(secure) = ov.secure {
         site.set_secure(secure);

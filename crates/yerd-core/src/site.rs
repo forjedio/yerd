@@ -52,6 +52,10 @@ pub struct Site {
     document_root: PathBuf,
     web_subpath: PathBuf,
     php: PhpVersion,
+    /// `false` when `php` is the global default filled in at load time rather
+    /// than a version chosen for the site. Config state, not part of the serde
+    /// shape: `yerd-config` stores it as the presence of `php`.
+    php_pinned: bool,
     secure: bool,
     kind: SiteKind,
     wp_auto_login: bool,
@@ -73,6 +77,7 @@ impl Site {
             document_root: document_root.into(),
             web_subpath: PathBuf::new(),
             php,
+            php_pinned: false,
             secure: false,
             kind: SiteKind::Parked,
             wp_auto_login: false,
@@ -94,6 +99,7 @@ impl Site {
             document_root: document_root.into(),
             web_subpath: PathBuf::new(),
             php,
+            php_pinned: true,
             secure: false,
             kind: SiteKind::Linked,
             wp_auto_login: false,
@@ -146,6 +152,13 @@ impl Site {
     #[must_use]
     pub fn php(&self) -> PhpVersion {
         self.php
+    }
+
+    /// Whether [`Self::php`] was chosen for this site. `false` means it follows
+    /// the global default. Linked sites start pinned, parked sites unpinned.
+    #[must_use]
+    pub fn php_pinned(&self) -> bool {
+        self.php_pinned
     }
 
     /// Whether the site is served over HTTPS.
@@ -212,6 +225,11 @@ impl Site {
     /// Replaces the PHP version.
     pub fn set_php(&mut self, v: PhpVersion) {
         self.php = v;
+    }
+
+    /// Sets whether the PHP version is pinned. See [`Self::php_pinned`].
+    pub fn set_php_pinned(&mut self, pinned: bool) {
+        self.php_pinned = pinned;
     }
 
     /// Toggles the HTTPS flag.
@@ -462,6 +480,7 @@ impl<'de> serde::Deserialize<'de> for Site {
             document_root: w.document_root,
             web_subpath: w.web_subpath,
             php: w.php,
+            php_pinned: w.kind == SiteKind::Linked,
             secure: w.secure,
             kind: w.kind,
             wp_auto_login: w.wp_auto_login,

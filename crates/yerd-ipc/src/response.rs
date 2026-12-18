@@ -774,13 +774,21 @@ pub struct PhpExtInfo {
 /// detected fresh on every request - `ListSites` is polled every few seconds,
 /// and re-statting every site's marker files on each poll doesn't scale with
 /// site count.
+///
+/// `php_pinned` is carried beside `site` because `Site`'s serde shape has no
+/// pin; decoding copies it back into `site`, so `site.php_pinned()` matches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "SiteEntryWire")]
 #[allow(clippy::struct_excessive_bools)]
 pub struct SiteEntry {
     /// The site itself - unchanged shape, still exactly what `Site`'s own
     /// serde impl produces.
     #[serde(flatten)]
     pub site: Site,
+    /// Whether the site's PHP version is pinned. Omitted when it follows the
+    /// global default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub php_pinned: bool,
     /// Whether a `WordPress` marker (`wp-config.php`/`wp-load.php`) was found
     /// at the site's served root.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -832,6 +840,56 @@ pub struct SiteEntry {
     /// Omitted when it isn't.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lan_port: Option<u16>,
+}
+
+#[derive(Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+struct SiteEntryWire {
+    #[serde(flatten)]
+    site: Site,
+    #[serde(default)]
+    php_pinned: bool,
+    #[serde(default)]
+    is_wordpress: bool,
+    #[serde(default)]
+    primary_domain: Option<String>,
+    #[serde(default)]
+    domains: Vec<String>,
+    #[serde(default)]
+    apex_shadowed_by: Option<String>,
+    #[serde(default)]
+    uses_front_controller: bool,
+    #[serde(default)]
+    is_laravel: bool,
+    #[serde(default)]
+    favourite: bool,
+    #[serde(default)]
+    framework: Option<SiteFramework>,
+    #[serde(default)]
+    added_at: Option<u64>,
+    #[serde(default)]
+    lan_port: Option<u16>,
+}
+
+impl From<SiteEntryWire> for SiteEntry {
+    fn from(w: SiteEntryWire) -> Self {
+        let mut site = w.site;
+        site.set_php_pinned(w.php_pinned);
+        Self {
+            site,
+            php_pinned: w.php_pinned,
+            is_wordpress: w.is_wordpress,
+            primary_domain: w.primary_domain,
+            domains: w.domains,
+            apex_shadowed_by: w.apex_shadowed_by,
+            uses_front_controller: w.uses_front_controller,
+            is_laravel: w.is_laravel,
+            favourite: w.favourite,
+            framework: w.framework,
+            added_at: w.added_at,
+            lan_port: w.lan_port,
+        }
+    }
 }
 
 /// One whole-host reverse proxy (reply element of [`Response::Proxies`]).

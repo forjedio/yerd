@@ -367,7 +367,11 @@ fn print_success_notes(command: &Command, previous_version: Option<&str>) {
                 crate::t!("cli-lib-db-snapshot-keep-saved", count = *count)
             );
         }
-        Command::Use { version: None, .. } => print_php_path_hint(),
+        Command::Use {
+            version: None,
+            default: false,
+            ..
+        } => print_php_path_hint(),
         Command::Update {
             target: None,
             yes: false,

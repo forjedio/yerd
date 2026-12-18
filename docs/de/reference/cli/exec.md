@@ -66,11 +66,11 @@ Eine Laravel-Site, die aus `public/` ausgeliefert wird, löst also weiterhin vom
 Projektstamm aus auf, wo `artisan` und `composer.json` liegen.
 
 Jede registrierte Site löst zu einer konkreten Version auf, daher ist `source`
-auch bei einer Site `site`, die du nie ausdrücklich festgelegt hast: Einen
-Zustand „nicht festgelegt“ gibt es nicht. Eine **verknüpfte** Site übernimmt
-beim Verknüpfen eine Momentaufnahme der globalen Standardversion und ändert sich
-**nicht**, wenn du den Standard später änderst; eine **geparkte** Site folgt dem
-aktuellen Standard, sofern sie nicht festgelegt ist. Unter
+auch bei einer Site `site`, die du nie festgelegt hast: Eine nicht festgelegte
+Site, ob verknüpft oder geparkt, löst zur aktuellen globalen Standardversion auf
+und ändert sich mit, wenn du den Standard änderst. Eine mit
+`yerd use <site> <version>` festgelegte Site behält ihre Version, bis du die
+Festlegung mit `yerd use <site> --default` aufhebst. Unter
 [Site-bezogene CLI](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which)
 steht, warum, und wie du die Version einer Site gezielt änderst.
 

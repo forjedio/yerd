@@ -367,7 +367,9 @@ Ahora `my-app.test` se ejecuta con 8.3 mientras los demás sitios siguen la pred
 | Fijada (`yerd use <site> 8.3`) | `8.3` |
 | Sin fijar | la predeterminada global |
 
-Quitar una versión fijada devuelve el sitio a la predeterminada global que haya en ese momento.
+Quitar una versión fijada (`yerd use <site> --default`) devuelve el sitio a la predeterminada global que haya en ese momento. Los sitios estacionados y enlazados funcionan igual: `yerd link` no fija ninguna versión.
+
+En la app de escritorio, la fila **Versión de PHP** del inspector de un sitio hace lo mismo: elige una versión para fijarla, o **Predeterminada** para quitar la versión fijada.
 
 Comprueba a qué resuelve cada sitio con `yerd sites`, que lista todos los sitios con su tipo, versión de PHP, estado de HTTPS y raíz de documentos. Consulta [Sitios](./sites) para estacionar y enlazar.
 
@@ -405,7 +407,7 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` es `site` cuando la versión viene de un sitio y `default` en otro caso (y entonces `site` es `null`), para que los scripts puedan distinguirlos.
+`source` es `site` cuando la versión viene de un sitio y `default` en otro caso (y entonces `site` es `null`), para que los scripts puedan distinguirlos. Un sitio que sigue la predeterminada global sigue indicando `site`, con la versión de la predeterminada.
 
 Cómo se resuelve:
 
@@ -414,24 +416,6 @@ Cómo se resuelve:
 | Dentro de un sitio registrado | la versión guardada de ese sitio |
 | Fuera de todos los sitios | la predeterminada global |
 | Con `--site <name>` | la versión guardada de ese sitio, desde cualquier lugar |
-
-::: warning La versión de un sitio enlazado no sigue a la predeterminada
-Todo sitio registrado se resuelve a una versión concreta, así que `source` es `site` incluso en uno contra el que nunca ejecutaste `yerd use <site> <version>`: no existe un estado "sin fijar" que informar.
-
-Los dos tipos de sitio obtienen esa versión de forma distinta, lo que importa cuando cambias la predeterminada global:
-
-- Los sitios **enlazados** toman una **instantánea** de la predeterminada al enlazarlos. Cambiar la predeterminada más tarde no los mueve.
-- Los sitios **estacionados** siguen la predeterminada actual, salvo que hayas fijado uno explícitamente.
-
-```sh
-yerd link my-app      # default is 8.4 → my-app stores 8.4
-yerd use 8.5          # global default moves to 8.5
-php -v                # 8.5 - the bare shim follows the default
-yerd exec php -v      # 8.4 - my-app is still *served* on 8.4
-```
-
-`yerd exec` acierta aquí: coincide con cómo se ejecuta realmente el sitio. Pero a propósito no equivale a "hereda la predeterminada". Para mover también un sitio enlazado, fíjalo explícitamente con `yerd use my-app 8.5`. `yerd sites` muestra a qué resuelve cada sitio en ese momento.
-:::
 
 Dos reglas de fallo deliberadas:
 

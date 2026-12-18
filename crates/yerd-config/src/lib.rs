@@ -183,6 +183,10 @@ pub use schema::{
 /// port of each site opened on the LAN. It defaults to empty when absent, so
 /// v41→v42 is a bare bump.
 ///
+/// v43 made `php` optional on a `[[linked]]` entry: without it the site
+/// follows `[php] default`. Existing entries keep theirs, so v42→v43 is a bare
+/// bump.
+///
 /// The per-version detail, including how to hand-edit a file back down for an
 /// older binary, lives in `docs/developer/config-schema-history.md`.
-pub const CURRENT_VERSION: u32 = 42;
+pub const CURRENT_VERSION: u32 = 43;

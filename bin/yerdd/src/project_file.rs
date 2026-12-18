@@ -170,6 +170,7 @@ pub enum SyncChange {
 pub fn sync_target(req: &Request) -> Option<(String, SyncChange)> {
     let (site, change) = match req {
         Request::SetPhp { name, version } => (name, SyncChange::Delta(SyncDelta::Php(*version))),
+        Request::ClearPhp { name } => (name, SyncChange::Delta(SyncDelta::ClearPhp)),
         Request::SetSecure { name, secure } => {
             (name, SyncChange::Delta(SyncDelta::Secure(*secure)))
         }
@@ -919,7 +920,10 @@ impl Applier<'_> {
         let Some(linked) = self.state.router.read().await.get(name).cloned() else {
             return;
         };
-        if file.php.is_none() && linked.php() != parked.php() {
+        if file.php.is_none()
+            && parked.php_pinned()
+            && (!linked.php_pinned() || linked.php() != parked.php())
+        {
             let resp = handle_mutation(
                 Request::SetPhp {
                     name: name.to_owned(),
@@ -1685,6 +1689,7 @@ async fn snapshot(state: &DaemonState, site: &Site) -> SiteSnapshot {
         idle_timeout_override: process_entry.and_then(|e| e.set.idle_timeout_minutes()),
         name: name.to_owned(),
         php: site.php(),
+        php_pinned: site.php_pinned(),
         secure: site.secure(),
         domains_added,
         apex_suppressed,
@@ -2530,6 +2535,12 @@ mod tests {
                 Some(("acme", SyncChange::Delta(SyncDelta::Node(None)))),
             ),
             (
+                Request::ClearPhp {
+                    name: "acme".into(),
+                },
+                Some(("acme", SyncChange::Delta(SyncDelta::ClearPhp))),
+            ),
+            (
                 Request::Link {
                     name: "acme".into(),
                     path: PathBuf::from("/p"),
@@ -2848,6 +2859,48 @@ mod tests {
         let outcome = run_apply(&job_id, target, &state, &dl, &cancel_rx, None).await;
         assert!(matches!(outcome, Outcome::Cancelled));
         assert!(state.router.read().await.get("acme").is_none());
+    }
+
+    #[tokio::test]
+    async fn apply_keeps_a_parked_pin_that_equals_the_default() {
+        for pin_parked in [true, false] {
+            let tmp = tempfile::tempdir().unwrap();
+            let state = Arc::new(state_in(tmp.path()));
+            php_cli(&state, "8.3");
+            let parent = tmp.path().join("Sites");
+            let dir = project(&parent, "foo", Some("name = \"acme\"\n"));
+            ok(handle_mutation(Request::Park { path: parent }, &state).await);
+            if pin_parked {
+                ok(handle_mutation(
+                    Request::SetPhp {
+                        name: "foo".into(),
+                        version: "8.3".parse().unwrap(),
+                    },
+                    &state,
+                )
+                .await);
+            }
+            let (job, log, _) = apply(&state, &dir).await;
+            assert_eq!(job, JobState::Succeeded, "{log:?}");
+            let site = site_of(&state, "acme").await;
+            assert_eq!(site.php(), "8.3".parse().unwrap());
+            assert_eq!(site.php_pinned(), pin_parked, "{log:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn apply_pins_an_unpinned_linked_site_at_the_default_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = Arc::new(state_in(tmp.path()));
+        php_cli(&state, "8.3");
+        let dir = project(tmp.path(), "acme", None);
+        link_site(&state, "acme", &dir).await;
+        assert!(!site_of(&state, "acme").await.php_pinned());
+        std::fs::write(dir.join(PROJECT_FILE_NAME), "php = \"8.3\"\n").unwrap();
+
+        let (job, log, _) = apply(&state, &dir).await;
+        assert_eq!(job, JobState::Succeeded, "{log:?}");
+        assert!(site_of(&state, "acme").await.php_pinned(), "{log:?}");
     }
 
     #[tokio::test]

@@ -30,7 +30,7 @@ cd ~/code/blog && yerd link
 yerd sites
 ```
 
-`yerd sites` affiche un tableau avec les colonnes `NAME`, `KIND` (`parked` ou `linked`), `PHP`, `SECURE`, `SERVED` et `DOCROOT`. `SERVED` est la racine web relative à la racine de document (`/` signifie que la racine du projet elle-même est servie). Quand il n'y a aucun site, la commande affiche `aucun site`. Une colonne `DOMAIN` n'apparaît que lorsqu'au moins un site a un domaine principal personnalisé ou un apex masqué ; chaque cellule contient le FQDN principal du site, ou `apex masqué par <site>` quand un autre site revendique son apex, ou `-`. Utilisez [`yerd domain list`](./domains) pour voir l'ensemble complet des domaines de chaque site (sous-domaines et domaines génériques compris).
+`yerd sites` affiche un tableau avec les colonnes `NAME`, `KIND` (`parked` ou `linked`), `PHP` (la version, suivie de ` (default)` quand le site suit la version globale par défaut au lieu d'une version épinglée), `SECURE`, `SERVED` et `DOCROOT`. `SERVED` est la racine web relative à la racine de document (`/` signifie que la racine du projet elle-même est servie). Quand il n'y a aucun site, la commande affiche `aucun site`. Une colonne `DOMAIN` n'apparaît que lorsqu'au moins un site a un domaine principal personnalisé ou un apex masqué ; chaque cellule contient le FQDN principal du site, ou `apex masqué par <site>` quand un autre site revendique son apex, ou `-`. Utilisez [`yerd domain list`](./domains) pour voir l'ensemble complet des domaines de chaque site (sous-domaines et domaines génériques compris).
 
 Quand le dossier que vous liez, ou un projet du dossier que vous parquez, contient des réglages de
 Herd, Valet, Lerd, Flock ou EnvKit, `link` et `park` affichent une indication après leur réussite. `link`

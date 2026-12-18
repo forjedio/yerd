@@ -77,6 +77,7 @@ fn main() {
             commands::list_parked,
             commands::unpark,
             commands::set_php,
+            commands::clear_php,
             commands::set_secure,
             commands::set_web_root,
             commands::add_domain,

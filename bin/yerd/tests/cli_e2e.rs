@@ -243,6 +243,7 @@ mod tests {
             send(
                 &sock,
                 &Command::Use {
+                    default: false,
                     first: "blog".into(),
                     version: Some("8.4".into())
                 }

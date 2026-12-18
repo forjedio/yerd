@@ -33,7 +33,7 @@ Cada campo de abajo corresponde uno a uno con un campo de `schema.rs`. En disco,
 
 | Clave       | Tipo TOML            | Significado                                                        | Por defecto    |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | entero               | Versión del esquema en disco. **Obligatoria**; esta versión escribe `42`. | `n/a (required)` |
+| `version`   | entero               | Versión del esquema en disco. **Obligatoria**; esta versión escribe `43`. | `n/a (required)` |
 | `tld`       | cadena               | TLD que sirve el resolvedor de Yerd.                              | `"test"`       |
 | `dns_port`  | entero (u16)         | Puerto de loopback del responder DNS `.test` integrado.           | `1053`         |
 | `update_channel` | cadena          | Canal de autoactualización: `"stable"` o `"edge"`.                | `"stable"`     |
@@ -75,7 +75,7 @@ Los mapas libres son la excepción, porque sus claves *son* los datos. `[service
 
 ### `version` {#version}
 
-La versión del esquema. Esta clave es **obligatoria**: si falta `version` es un error grave (`MissingVersion`), y un valor no entero o negativo se rechaza (`NonIntegerVersion`). La versión actual del esquema es `42`, y Yerd siempre escribe `version = 42`. Los archivos antiguos, de `version = 1` a `version = 41`, se migran automáticamente al cargarse. Consulta [Versionado del esquema](#schema-versioning-and-migration) más abajo.
+La versión del esquema. Esta clave es **obligatoria**: si falta `version` es un error grave (`MissingVersion`), y un valor no entero o negativo se rechaza (`NonIntegerVersion`). La versión actual del esquema es `43`, y Yerd siempre escribe `version = 43`. Los archivos antiguos, de `version = 1` a `version = 42`, se migran automáticamente al cargarse. Consulta [Versionado del esquema](#schema-versioning-and-migration) más abajo.
 
 ### `tld` {#tld}
 
@@ -324,11 +324,11 @@ Sitios registrados explícitamente, cada uno como su propia entrada de array de 
 | `name`          | cadena    | Nombre del sitio (el subdominio bajo tu TLD).      |
 | `document_root` | cadena    | Ruta al directorio del proyecto del sitio.         |
 | `web_subpath`   | cadena    | Raíz web servida, relativa a `document_root`. Opcional. |
-| `php`           | cadena    | Versión de PHP de este sitio (p. ej. `"8.3"`).     |
+| `php`           | cadena    | Versión de PHP fijada para este sitio (p. ej. `"8.3"`). Opcional: sin ella, el sitio sigue `[php] default`. |
 | `secure`        | booleano  | Si HTTPS está activado para este sitio.            |
 | `kind`          | cadena    | `"linked"` o `"parked"`.                           |
 
-`name`, `document_root`, `php`, `secure` y `kind` son obligatorios en cada entrada. `name`, `php` y `kind` los valida `yerd-core`; por ejemplo, un nombre de sitio no válido como `"FOO.BAR"` se rechaza. Los nombres de los sitios enlazados deben ser únicos: un duplicado produce `DuplicateLinkedSite`.
+`name`, `document_root`, `secure` y `kind` son obligatorios en cada entrada. `php` solo se escribe para un sitio con versión fijada (`yerd use <site> <version>`); `yerd link` lo omite y `yerd use <site> --default` lo elimina. `name`, `php` y `kind` los valida `yerd-core`; por ejemplo, un nombre de sitio no válido como `"FOO.BAR"` se rechaza. Los nombres de los sitios enlazados deben ser únicos: un duplicado produce `DuplicateLinkedSite`.
 
 `web_subpath` es el directorio que realmente se sirve, relativo a `document_root` (p. ej. `"public"` en Laravel; vacío o ausente significa "servir la propia raíz de documentos"). Es **opcional y se omite del archivo cuando está vacío**, así que un sitio servido desde la raíz de su proyecto no tiene línea `web_subpath`. Debe ser una ruta relativa simple: una ruta absoluta o que contenga `..` se rechaza (`WebRootEscapes`), de modo que un valor editado a mano nunca pueda salirse del proyecto. Normalmente Yerd lo fija por ti mediante la detección del framework; consulta [Raíz web](../guide/sites#web-root-the-served-directory).
 
@@ -981,14 +981,14 @@ los ajustes de la app de escritorio.
 
 ## Versionado y migración del esquema {#schema-versioning-and-migration}
 
-Todo archivo de configuración **debe** llevar una clave `version = N` de nivel superior: es el único disparador de la migración hacia delante. La versión actual del esquema es `42`.
+Todo archivo de configuración **debe** llevar una clave `version = N` de nivel superior: es el único disparador de la migración hacia delante. La versión actual del esquema es `43`.
 
 Cuando el demonio carga un archivo, actúa según la versión que encuentra:
 
 ```text
-found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (42)   →  parse directly
-found  < CURRENT (42)   →  walk forward migration steps, then parse
+found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (43)   →  parse directly
+found  < CURRENT (43)   →  walk forward migration steps, then parse
 ```
 
 Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se rechaza en lugar de leerse mal. Los archivos antiguos se migran hacia delante en el sitio, de versión en versión, antes de la deserialización y la validación normales:
@@ -1033,7 +1033,8 @@ Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se r
 - **`v38 → v39`** añade `language = "en"` si no existe: la v39 **añadió** el escalar opcional de nivel superior `language`, que una instalación nueva rellena a partir del locale del SO en el primer arranque del demonio, mientras que una instalación actualizada sigue en inglés.
 - **`v39 → v40`** es un simple cambio de versión: la v40 **añadió** el escalar opcional de nivel superior `db_snapshot_keep` (el número de instantáneas sin nombre de base de datos que se conservan), que vale 10 si no existe.
 - **`v40 → v41`** es un simple cambio de versión: la v41 **añadió** la tabla opcional `[web_tools]` (el dominio en el que se sirve Adminer), que queda vacía si no existe.
-- **`v42 → v42`** es un simple cambio de versión: la v42 **añadió** la tabla opcional `[lan_ports]` (el puerto de LAN propio de cada sitio abierto en la LAN), vacía por defecto cuando falta.
+- **`v41 → v42`** es un simple cambio de versión: la v42 **añadió** la tabla opcional `[lan_ports]` (el puerto de LAN propio de cada sitio abierto en la LAN), vacía por defecto cuando falta.
+- **`v42 → v43`** es un simple cambio de versión: la v43 hizo **opcional** `php` en una entrada `[[linked]]`, de modo que un sitio sin él sigue `[php] default`. Las entradas existentes conservan su `php` y siguen fijadas.
 
 La versión del esquema en disco está desacoplada a propósito de la versión del protocolo IPC; ambas evolucionan de forma independiente.
 

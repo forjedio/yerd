@@ -28,7 +28,15 @@ Each entry below states what changed, whether the daemon's own migration is a ba
 
 ## Version-by-version
 
-### v42 (current)
+### v43 (current)
+
+**Changed:** `php` is optional on a `[[linked]]` entry. Without it the site follows `[php] default`, like an unpinned parked site. `yerd link` no longer writes it; `yerd use <site> <version>` adds it and `yerd use <site> --default` removes it.
+
+**Migration from v42:** bare version bump. Existing entries keep their `php` and stay pinned.
+
+**To downgrade to v42:** stop the daemon, add `php = "<version>"` to every `[[linked]]` entry without one, and change `version = 43` to `version = 42`.
+
+### v42
 
 **Added:** the optional `[lan_ports]` table: the saved port of each site [open on the LAN](../reference/cli/lan#opening-a-site-on-its-own-port). Linked sites are keyed by name under `[lan_ports.linked]` and parked sites by document root under `[lan_ports.parked]`, the same split `[laravel_rust]` uses. The table is omitted while no site is open. Ports come from `7400-7599`; validation rejects a port below 1024, a port used twice, a port another setting claims (web, fallback, DNS, `lan_setup_port`, `mail.port`, `dumps.port`, a service's explicit `port`, Laravel Rust or Laravel Go) and a linked name with no `[[linked]]` entry.
 

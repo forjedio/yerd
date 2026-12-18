@@ -54,8 +54,8 @@ fn populated() -> Config {
 fn default_config_starts_with_version_line() {
     let s = Config::default().to_toml().unwrap();
     assert!(
-        s.starts_with("version = 42\n"),
-        "expected first line `version = 42`; got: {s}"
+        s.starts_with("version = 43\n"),
+        "expected first line `version = 43`; got: {s}"
     );
 }
 
@@ -262,6 +262,28 @@ fn populated_config_uses_double_bracket_linked_form() {
         s.contains("\n[[linked]]\n"),
         "missing `[[linked]]` header in: {s}"
     );
+}
+
+#[test]
+fn linked_block_writes_php_only_when_pinned() {
+    let cases: &[(bool, &str)] = &[
+        (
+            true,
+            "[[linked]]\nname = \"api\"\ndocument_root = \"docroot\"\nphp = \"8.3\"\nsecure = false\nkind = \"linked\"\n",
+        ),
+        (
+            false,
+            "[[linked]]\nname = \"api\"\ndocument_root = \"docroot\"\nsecure = false\nkind = \"linked\"\n",
+        ),
+    ];
+    for (pinned, want) in cases {
+        let mut c = Config::default();
+        let mut site = Site::linked("api", "docroot", PhpVersion::new(8, 3)).unwrap();
+        site.set_php_pinned(*pinned);
+        c.linked.push(site);
+        let s = c.to_toml().unwrap();
+        assert!(s.contains(want), "pinned={pinned}: {s}");
+    }
 }
 
 #[test]

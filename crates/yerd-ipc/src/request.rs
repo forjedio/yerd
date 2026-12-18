@@ -66,6 +66,11 @@ pub enum Request {
         /// The new PHP version.
         version: PhpVersion,
     },
+    /// Clear a site's PHP pin so it follows the global default again.
+    ClearPhp {
+        /// The site name.
+        name: String,
+    },
     /// Toggle whether a site is served over HTTPS.
     SetSecure {
         /// The site name.
@@ -1569,6 +1574,7 @@ mod variant_name_pinning {
             Request::ListParked => {}
             Request::Unpark { .. } => {}
             Request::SetPhp { .. } => {}
+            Request::ClearPhp { .. } => {}
             Request::SetSecure { .. } => {}
             Request::SetWebRoot { .. } => {}
             Request::AddDomain { .. } => {}
@@ -1785,6 +1791,7 @@ mod variant_name_pinning {
             name: "x".into(),
             version: PhpVersion::new(8, 3),
         });
+        pin(Request::ClearPhp { name: "x".into() });
         pin(Request::SetSecure {
             name: "x".into(),
             secure: true,
