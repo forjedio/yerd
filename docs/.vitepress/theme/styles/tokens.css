@@ -84,6 +84,14 @@
   --y-glow-doc: rgba(58, 99, 238, 0.34);
 }
 
+/* VitePress's zh stack puts 'Punctuation SC' (local PingFang, Noto CJK or
+ * YaHei, CJK punctuation only) first, and the --vp-font-family-base override
+ * below drops it, so zh pages add it back here. No new font files. */
+:root:where(:lang(zh)) {
+  --y-sans: 'Punctuation SC', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --y-prose: 'Punctuation SC', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
 /* ---- VitePress theme variables ---- */
 
 :root {
