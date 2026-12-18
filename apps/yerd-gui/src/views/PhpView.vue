@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Download, RefreshCw, Trash2, Undo2 } from "lucide-vue-next";
 
@@ -34,6 +34,7 @@ import {
 import type { PhpPoolStatus, PhpUpdate, PhpVersion, PhpVersionsResponse } from "@/ipc/types";
 import { listVersions } from "@/lib/php";
 import { comparePhpVersions } from "@/lib/phpVersion";
+import { phpSelectIntent } from "@/lib/shortcuts/phpIntent";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { joinWithAnd } from "@/lib/utils";
 
@@ -121,6 +122,26 @@ watch(
     if (selected.value === "shared" ? seeded : vs.includes(selected.value)) return;
     seeded = true;
     selected.value = def && vs.includes(def) ? def : (vs[0] ?? "shared");
+  },
+  { immediate: true },
+);
+
+/** Set once the mount's revalidation settles, so a warm but stale cache can't drop an intent. */
+const listFresh = ref(false);
+onMounted(() => {
+  void reloadPhp().then(() => (listFresh.value = true));
+});
+
+/** Opens on the version the Overview asked for. A version missing from the list
+ *  is dropped only once the mount's fetch has settled. */
+watch(
+  [phpSelectIntent, versions, data, listFresh],
+  ([v, vs, loaded, fresh]) => {
+    if (!v || !loaded) return;
+    const found = vs.includes(v);
+    if (!found && !fresh) return;
+    phpSelectIntent.value = null;
+    if (found) select(v);
   },
   { immediate: true },
 );

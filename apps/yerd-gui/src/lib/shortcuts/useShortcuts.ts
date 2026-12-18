@@ -28,6 +28,8 @@ import {
   type ShortcutCtx,
   type WindowScope,
 } from "./registry";
+import { phpSelectIntent } from "./phpIntent";
+import { servicesSelectIntent } from "./servicesIntent";
 import { sitesIntent, sitesSelectIntent } from "./sitesIntent";
 import { getViewActions } from "./useViewActions";
 
@@ -106,6 +108,8 @@ export function useShortcuts(scope: WindowScope): UseShortcuts {
         sitesIntent.value = null;
         sitesSelectIntent.value = null;
       }
+      if (router.currentRoute.value.path !== "/php") phpSelectIntent.value = null;
+      if (router.currentRoute.value.path !== "/services") servicesSelectIntent.value = null;
     },
   );
 

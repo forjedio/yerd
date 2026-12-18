@@ -8,6 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import PhpView from "./PhpView.vue";
 import { useDaemon } from "@/composables/useDaemon";
+import { phpSelectIntent } from "@/lib/shortcuts/phpIntent";
 import { useOperations } from "@/composables/useOperations";
 import { resetResourceCache, useResource } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
@@ -561,6 +562,45 @@ describe("PhpView install", () => {
     const streamed = invokeMock.mock.calls.find((c) => c[0] === "install_php_streamed");
     expect(streamed?.[1]).toMatchObject({ version: "8.0", confirmLegacy: true });
     await vi.waitFor(() => expect(toastTitles()).toContain("Installed PHP 8.0"), { timeout: 2000 });
+  });
+});
+
+describe("PhpView select intent", () => {
+  it("selects the version a select intent names once the list loads, and clears it", async () => {
+    stubIpc();
+    phpSelectIntent.value = "8.1";
+    const w = await mountView();
+    expect(row(w, "8.1").attributes("aria-current")).toBe("true");
+    expect(inspector(w).get('[data-testid="version-header"]').text()).toContain("PHP 8.1");
+    expect(phpSelectIntent.value).toBeNull();
+  });
+
+  it("opens the drawer for a select intent in the compact table", async () => {
+    setWide(null);
+    stubIpc();
+    phpSelectIntent.value = "8.1";
+    const w = await mountView();
+    expect(inspector(w).attributes("role")).toBe("dialog");
+    expect(inspector(w).get('[data-testid="version-header"]').text()).toContain("PHP 8.1");
+    expect(phpSelectIntent.value).toBeNull();
+  });
+
+  it("waits for the mount's refetch when the cached list lacks the version", async () => {
+    stubIpc({ installed: ["8.4"] });
+    await useResource("php", listPhp, { immediate: false }).refresh();
+    stubIpc();
+    phpSelectIntent.value = "8.1";
+    const w = await mountView();
+    expect(row(w, "8.1").attributes("aria-current")).toBe("true");
+    expect(phpSelectIntent.value).toBeNull();
+  });
+
+  it("drops a select intent naming a version that is not installed", async () => {
+    stubIpc();
+    phpSelectIntent.value = "7.4";
+    const w = await mountView();
+    expect(row(w, "8.4").attributes("aria-current")).toBe("true");
+    expect(phpSelectIntent.value).toBeNull();
   });
 });
 

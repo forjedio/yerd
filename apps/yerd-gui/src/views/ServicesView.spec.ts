@@ -15,7 +15,7 @@ import { resetResourceCache, useResource } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
 import { listServices } from "@/ipc/client";
 import type { AddableServiceType, ServiceStatus, StatusReport } from "@/ipc/types";
-import { servicesIntent } from "@/lib/shortcuts/servicesIntent";
+import { servicesIntent, servicesSelectIntent } from "@/lib/shortcuts/servicesIntent";
 import { getViewActions } from "@/lib/shortcuts/useViewActions";
 
 function svc(overrides: Partial<ServiceStatus> = {}): ServiceStatus {
@@ -368,6 +368,42 @@ describe("ServicesView layouts", () => {
     expect(inspector(w).text()).toContain("MySQL");
     await select(w, "redis");
     expect(inspector(w).get('[data-testid="service-header"]').text()).toContain("Redis (Valkey)");
+  });
+
+  it("selects the service a select intent names once the list loads, and clears it", async () => {
+    stubIpc();
+    servicesSelectIntent.value = "redis";
+    const w = await mountView();
+    expect(row(w, "redis").attributes("aria-current")).toBe("true");
+    expect(servicesSelectIntent.value).toBeNull();
+  });
+
+  it("opens the drawer for a select intent in the compact table", async () => {
+    setWide(false);
+    stubIpc();
+    servicesSelectIntent.value = "postgres";
+    const w = await mountView();
+    expect(inspector(w).attributes("role")).toBe("dialog");
+    expect(inspector(w).text()).toContain("PostgreSQL");
+    expect(servicesSelectIntent.value).toBeNull();
+  });
+
+  it("waits for the mount's refetch when the cached list lacks the service", async () => {
+    stubIpc({ services: [MYSQL] });
+    await useResource("services", listServices, { immediate: false }).refresh();
+    stubIpc();
+    servicesSelectIntent.value = "redis";
+    const w = await mountView();
+    expect(row(w, "redis").attributes("aria-current")).toBe("true");
+    expect(servicesSelectIntent.value).toBeNull();
+  });
+
+  it("drops a select intent naming a service that is not listed", async () => {
+    stubIpc();
+    servicesSelectIntent.value = "mongodb";
+    const w = await mountView();
+    expect(row(w, "mysql").attributes("aria-current")).toBe("true");
+    expect(servicesSelectIntent.value).toBeNull();
   });
 
   it("opens the drawer from the compact table and closes it", async () => {

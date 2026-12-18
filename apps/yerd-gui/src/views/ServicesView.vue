@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Database, Plus, Trash2 } from "lucide-vue-next";
 
@@ -55,7 +55,7 @@ import {
   versionChoices,
   type VersionChoice,
 } from "@/lib/services";
-import { servicesIntent } from "@/lib/shortcuts/servicesIntent";
+import { servicesIntent, servicesSelectIntent } from "@/lib/shortcuts/servicesIntent";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { siteUrl } from "@/lib/siteUrl";
 import { toastOnError } from "@/lib/toastActions";
@@ -240,6 +240,26 @@ function select(id: string): void {
   const failed = !!dbLists.value[id]?.error;
   if (isRunningSql(id) && (changed || failed || !wide.value)) void loadDatabases(id);
 }
+
+/** Set once the mount's revalidation settles, so a warm but stale cache can't drop an intent. */
+const listFresh = ref(false);
+onMounted(() => {
+  void load().then(() => (listFresh.value = true));
+});
+
+/** Opens on the service the Overview asked for. A service missing from the list
+ *  is dropped only once the mount's fetch has settled. */
+watch(
+  [servicesSelectIntent, items, data, listFresh],
+  ([id, list, loaded, fresh]) => {
+    if (!id || !loaded) return;
+    const found = list.some((s) => s.service === id);
+    if (!found && !fresh) return;
+    servicesSelectIntent.value = null;
+    if (found) select(id);
+  },
+  { immediate: true },
+);
 
 // ── service actions ──
 async function runAction(
