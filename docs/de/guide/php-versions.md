@@ -368,6 +368,8 @@ Jetzt läuft `my-app.test` mit 8.3, während alle anderen Sites dem globalen Sta
 
 Hebst du eine Festlegung auf (`yerd use <site> --default`), nutzt die Site wieder den jeweils aktuellen globalen Standard. Geparkte und verknüpfte Sites verhalten sich gleich: `yerd link` legt keine Version fest.
 
+In der Desktop-App macht die Zeile **PHP-Version** im Inspektor einer Site dasselbe: Wähle eine Version, um sie festzulegen, oder **Standard**, um die Festlegung aufzuheben.
+
 Was jede Site verwendet, prüfst du mit `yerd sites`; es listet jede Site mit ihrer Art, PHP-Version, ihrem HTTPS-Status und Dokument-Root. Zum Parken und Verknüpfen siehe [Sites](./sites).
 
 ::: warning Lege nur eine installierte Version fest
@@ -404,7 +406,7 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` ist `site`, wenn die Version von einer Site stammt, und sonst `default` (dann mit `site` gleich `null`), sodass Skripte beides unterscheiden können.
+`source` ist `site`, wenn die Version von einer Site stammt, und sonst `default` (dann mit `site` gleich `null`), sodass Skripte beides unterscheiden können. Eine Site, die dem globalen Standard folgt, meldet trotzdem `site`, mit der Version des Standards.
 
 So fällt die Auflösung aus:
 

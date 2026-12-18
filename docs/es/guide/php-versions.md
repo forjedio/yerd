@@ -369,6 +369,8 @@ Ahora `my-app.test` se ejecuta con 8.3 mientras los demás sitios siguen la pred
 
 Quitar una versión fijada (`yerd use <site> --default`) devuelve el sitio a la predeterminada global que haya en ese momento. Los sitios estacionados y enlazados funcionan igual: `yerd link` no fija ninguna versión.
 
+En la app de escritorio, la fila **Versión de PHP** del inspector de un sitio hace lo mismo: elige una versión para fijarla, o **Predeterminada** para quitar la versión fijada.
+
 Comprueba a qué resuelve cada sitio con `yerd sites`, que lista todos los sitios con su tipo, versión de PHP, estado de HTTPS y raíz de documentos. Consulta [Sitios](./sites) para estacionar y enlazar.
 
 ::: warning Fija una versión que tengas instalada
@@ -405,7 +407,7 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` es `site` cuando la versión viene de un sitio y `default` en otro caso (y entonces `site` es `null`), para que los scripts puedan distinguirlos.
+`source` es `site` cuando la versión viene de un sitio y `default` en otro caso (y entonces `site` es `null`), para que los scripts puedan distinguirlos. Un sitio que sigue la predeterminada global sigue indicando `site`, con la versión de la predeterminada.
 
 Cómo se resuelve:
 

@@ -368,6 +368,8 @@ Nu draait `my-app.test` op 8.3, terwijl elke andere site de globale standaard vo
 
 Haal je een pin weg (`yerd use <site> --default`), dan valt de site terug op wat op dat moment de globale standaard is. Geparkeerde en gekoppelde sites werken hetzelfde: `yerd link` pint niets vast.
 
+In de desktopapp doet de rij **PHP-versie** in de inspector van een site hetzelfde: kies een versie om die vast te pinnen, of **Standaard** om de pin weg te halen.
+
 Bekijk met `yerd sites` welke versie elke site gebruikt; die opdracht toont elke site met zijn type, PHP-versie, HTTPS-status en document root. Zie [Sites](./sites) voor parkeren en koppelen.
 
 ::: warning Pin een versie die je hebt geïnstalleerd
@@ -404,7 +406,7 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` is `site` als de versie van een site kwam en anders `default` (met `site` dan `null`), zodat scripts de twee kunnen onderscheiden.
+`source` is `site` als de versie van een site kwam en anders `default` (met `site` dan `null`), zodat scripts de twee kunnen onderscheiden. Een site die de globale standaard volgt, meldt toch `site`, met de versie van de standaard.
 
 Zo pakt de bepaling uit:
 

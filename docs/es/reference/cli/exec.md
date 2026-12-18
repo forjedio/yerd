@@ -67,11 +67,11 @@ así, un sitio Laravel servido desde `public/` sigue resolviéndose desde la ra�
 del proyecto, donde están `artisan` y `composer.json`.
 
 Cada sitio registrado se resuelve a una versión concreta, así que `source` es
-`site` incluso para un sitio que nunca fijaste explícitamente: no existe un
-estado "sin fijar". Un sitio **enlazado** toma una instantánea de la
-predeterminada global al enlazarse y **no** cambia cuando cambias la
-predeterminada después; un sitio **estacionado** sigue la predeterminada actual
-salvo que esté fijado. Consulta
+`site` incluso para un sitio que nunca fijaste: un sitio sin versión fijada,
+enlazado o estacionado, se resuelve a la predeterminada global actual y cambia
+cuando la cambias. Un sitio fijado con `yerd use <site> <version>` conserva su
+versión hasta que quitas la versión fijada con `yerd use <site> --default`.
+Consulta
 [CLI consciente del sitio](../../guide/php-versions#site-aware-cli-yerd-exec-and-yerd-which)
 para saber por qué y cómo cambiar la versión de un sitio de forma deliberada.
 

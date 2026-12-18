@@ -388,6 +388,8 @@ Désormais, `my-app.test` tourne sur 8.3 tandis que tous les autres sites suiven
 
 Retirer un épinglage (`yerd use <site> --default`) ramène le site à la version par défaut globale du moment. Les sites parqués et liés fonctionnent de la même façon : `yerd link` n'épingle rien.
 
+Dans l'application de bureau, la ligne **Version de PHP** de l'inspecteur d'un site fait de même : choisissez une version pour l'épingler, ou **Par défaut** pour retirer l'épinglage.
+
 Vérifiez ce que chaque site résout avec `yerd sites`, qui liste chaque site avec son type, sa version de PHP, son état HTTPS et sa racine de documents. Voir [Sites](./sites) pour le parcage et la liaison.
 
 ::: warning Épinglez une version installée
@@ -424,7 +426,7 @@ $ yerd --json which php
 {"path":"…/php-8.3/bin/php","version":"8.3","site":"my-app","source":"site"}
 ```
 
-`source` vaut `site` quand la version vient d'un site et `default` sinon (avec alors `site` à `null`), pour que les scripts puissent distinguer les deux cas.
+`source` vaut `site` quand la version vient d'un site et `default` sinon (avec alors `site` à `null`), pour que les scripts puissent distinguer les deux cas. Un site qui suit la version globale par défaut indique quand même `site`, avec la version par défaut.
 
 Comment la résolution se fait :
 

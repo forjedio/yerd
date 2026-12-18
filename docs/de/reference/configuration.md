@@ -33,7 +33,7 @@ Jedes Feld unten entspricht genau einem Feld in `schema.rs`. Auf der Festplatte 
 
 | Schlüssel   | TOML-Typ             | Bedeutung                                                         | Standard       |
 | ----------- | -------------------- | ----------------------------------------------------------------- | -------------- |
-| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `42`. | `n/a (required)` |
+| `version`   | Integer              | Schema-Version auf der Festplatte. **Pflicht**; dieses Release schreibt `43`. | `n/a (required)` |
 | `tld`       | String               | TLD, die Yerds Resolver bedient.                                  | `"test"`       |
 | `dns_port`  | Integer (u16)        | Loopback-Port für den eingebetteten `.test`-DNS-Responder.        | `1053`         |
 | `update_channel` | String          | Kanal für die Selbstaktualisierung: `"stable"` oder `"edge"`.     | `"stable"`     |
@@ -75,7 +75,7 @@ Die Ausnahme sind die freien Maps, denn dort *sind* die Schlüssel die Daten. `[
 
 ### `version` {#version}
 
-Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `42`, und Yerd schreibt immer `version = 42`. Ältere Dateien von `version = 1` bis `version = 41` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
+Die Schema-Version. Dieser Schlüssel ist **Pflicht**: Ein fehlendes `version` ist ein harter Fehler (`MissingVersion`), und ein nicht ganzzahliger oder negativer Wert wird abgelehnt (`NonIntegerVersion`). Die aktuelle Schema-Version ist `43`, und Yerd schreibt immer `version = 43`. Ältere Dateien von `version = 1` bis `version = 42` werden beim Laden automatisch vorwärts migriert. Siehe [Schema-Versionierung](#schema-versioning-and-migration) weiter unten.
 
 ### `tld` {#tld}
 
@@ -326,11 +326,11 @@ Explizit registrierte Sites, jede als eigener Eintrag eines Arrays von Tabellen.
 | `name`          | String    | Site-Name (die Subdomain unter deiner TLD).        |
 | `document_root` | String    | Pfad zum Projektverzeichnis der Site.              |
 | `web_subpath`   | String    | Ausgelieferter Web-Root, relativ zu `document_root`. Optional. |
-| `php`           | String    | PHP-Version für diese Site (z. B. `"8.3"`).        |
+| `php`           | String    | Festgelegte PHP-Version für diese Site (z. B. `"8.3"`). Optional: ohne Angabe folgt die Site `[php] default`. |
 | `secure`        | Boolean   | Ob HTTPS für diese Site aktiviert ist.             |
 | `kind`          | String    | `"linked"` oder `"parked"`.                        |
 
-`name`, `document_root`, `php`, `secure` und `kind` sind pro Eintrag Pflicht. `name`, `php` und `kind` prüft `yerd-core`; ein ungültiger Site-Name wie `"FOO.BAR"` wird zum Beispiel abgelehnt. Namen verknüpfter Sites müssen eindeutig sein, ein Duplikat ergibt `DuplicateLinkedSite`.
+`name`, `document_root`, `secure` und `kind` sind pro Eintrag Pflicht. `php` wird nur für eine festgelegte Site geschrieben (`yerd use <site> <version>`); `yerd link` lässt es weg, und `yerd use <site> --default` entfernt es. `name`, `php` und `kind` prüft `yerd-core`; ein ungültiger Site-Name wie `"FOO.BAR"` wird zum Beispiel abgelehnt. Namen verknüpfter Sites müssen eindeutig sein, ein Duplikat ergibt `DuplicateLinkedSite`.
 
 `web_subpath` ist das tatsächlich ausgelieferte Verzeichnis, relativ zu `document_root` (z. B. `"public"` bei Laravel; leer oder fehlend heißt „den Document-Root selbst ausliefern“). Er ist **optional und fehlt in der Datei, wenn er leer ist**, eine Site, die aus ihrem Projekt-Root ausgeliefert wird, hat also keine Zeile `web_subpath`. Er muss ein einfacher relativer Pfad sein: Ein absoluter Pfad oder einer mit `..` wird abgelehnt (`WebRootEscapes`), damit ein von Hand bearbeiteter Wert nie aus dem Projekt ausbrechen kann. Normalerweise setzt Yerd ihn per Framework-Erkennung für dich; siehe [Web-Root](../guide/sites#web-root-the-served-directory).
 
@@ -1000,7 +1000,7 @@ Einstellungen der Desktop-App.
 
 ## Schema-Versionierung und Migration {#schema-versioning-and-migration}
 
-Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `42`.
+Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Ebene haben: Er ist der einzige Auslöser für die Vorwärtsmigration. Die aktuelle Schema-Version ist `43`.
 
 Beim Laden einer Datei entscheidet der Daemon anhand der gefundenen Version:
 
@@ -1052,7 +1052,8 @@ Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausfü
 - **`v38 → v39`** fügt `language = "en"` hinzu, wenn der Schlüssel fehlt: v39 hat den optionalen Skalar `language` auf oberster Ebene **hinzugefügt**, den eine neue Installation beim ersten Start des Daemons aus der Locale des OS übernimmt, während eine aktualisierte Installation auf Englisch bleibt.
 - **`v39 → v40`** ist ein reiner Versionssprung: v40 hat den optionalen Skalar `db_snapshot_keep` auf oberster Ebene **hinzugefügt** (die Anzahl unbenannter Datenbank-Snapshots, die behalten werden), der ohne Wert 10 bedeutet.
 - **`v40 → v41`** ist ein reiner Versionssprung: v41 hat die optionale Tabelle `[web_tools]` **hinzugefügt** (die Domain, unter der Adminer ausgeliefert wird), die ohne Wert leer ist.
-- **`v42 → v42`** ist eine reine Versionserhöhung: v42 hat die optionale Tabelle `[lan_ports]` (der eigene LAN-Port jeder im LAN geöffneten Site) **hinzugefügt**, die ohne Angabe leer ist.
+- **`v41 → v42`** ist eine reine Versionserhöhung: v42 hat die optionale Tabelle `[lan_ports]` (der eigene LAN-Port jeder im LAN geöffneten Site) **hinzugefügt**, die ohne Angabe leer ist.
+- **`v42 → v43`** ist eine reine Versionserhöhung: v43 hat `php` in einem `[[linked]]`-Eintrag **optional** gemacht, sodass eine Site ohne diesen Schlüssel `[php] default` folgt. Bestehende Einträge behalten ihr `php` und bleiben festgelegt.
 
 Die Schema-Version auf der Festplatte ist bewusst von der Version des IPC-Protokolls entkoppelt; beide entwickeln sich unabhängig voneinander.
 

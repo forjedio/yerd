@@ -1002,7 +1002,7 @@
       "httpsDisabled": "已为 {domain} 停用 HTTPS",
       "httpsFailed": "无法更改 HTTPS 设置",
       "phpSelected": "已为 {site} 选择 PHP {version}",
-      "phpFollowsDefault": "{site} now follows the global default PHP version",
+      "phpFollowsDefault": "{site} 现在跟随全局默认 PHP 版本",
       "phpFailed": "无法更改 PHP 版本",
       "webRootReset": "已重置 {site} 的 Web 根目录",
       "webRootChanged": "已更改 {site} 的 Web 根目录",
@@ -1279,7 +1279,7 @@
     "environment": {
       "phpSameAsDefault": "使用全局默认版本（{version}）",
       "phpFollowsDefault": "跟随全局默认版本（{version}）",
-      "phpDefaultOption": "Default",
+      "phpDefaultOption": "默认",
       "phpGlobalDefault": "全局默认版本为 {version}",
       "earliestAdmin": "最早创建的管理员（默认）",
       "adminUsersFallback": "无法加载管理员列表",
