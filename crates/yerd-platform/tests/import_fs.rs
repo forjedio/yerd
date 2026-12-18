@@ -102,3 +102,59 @@ fn links_listing_and_home() {
     assert_eq!(fs.env("HOME"), None);
     assert_eq!(fs.env("PATH"), None);
 }
+
+#[test]
+fn a_fifo_in_the_root_is_refused_without_blocking() {
+    let (_tmp, root, _outside) = setup();
+    nix::unistd::mkfifo(&root.join("pipe"), nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let fs = FsImportFs::with_home(root.clone());
+    assert_eq!(
+        fs.read_capped(&root, &root.join("pipe"), 1024),
+        ReadOutcome::Refused
+    );
+    assert_eq!(
+        fs.read_head(&root, &root.join("pipe"), 1024),
+        ReadOutcome::Refused
+    );
+}
+
+#[test]
+fn a_symlinked_ancestor_leaving_the_root_is_refused() {
+    let (_tmp, root, outside) = setup();
+    std::fs::write(outside.join("herd.yml"), b"php: 8.1").unwrap();
+    std::fs::create_dir(root.join("inner")).unwrap();
+    std::fs::write(root.join("inner/herd.yml"), b"php: 8.3").unwrap();
+    symlink(&outside, root.join("project")).unwrap();
+    symlink(root.join("inner"), root.join("alias")).unwrap();
+    let fs = FsImportFs::with_home(root.clone());
+    assert_eq!(
+        fs.read_capped(&root, &root.join("project/herd.yml"), 1024),
+        ReadOutcome::Refused
+    );
+    assert_eq!(
+        fs.read_capped(&root, &root.join("alias/herd.yml"), 1024),
+        ReadOutcome::Bytes(b"php: 8.3".to_vec())
+    );
+    assert_eq!(
+        fs.read_capped(&root, &root.join("inner/herd.yml"), 1024),
+        ReadOutcome::Bytes(b"php: 8.3".to_vec())
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_file_hard_linked_from_outside_is_still_read() {
+    let (_tmp, root, outside) = setup();
+    std::fs::write(outside.join("herd.yml"), b"php: 8.3").unwrap();
+    let held = std::fs::File::open(outside.join("herd.yml")).unwrap();
+    std::fs::hard_link(outside.join("herd.yml"), root.join("herd.yml")).unwrap();
+    let fs = FsImportFs::with_home(root.clone());
+    for _ in 0..5 {
+        std::fs::metadata(outside.join("herd.yml")).unwrap();
+        assert_eq!(
+            fs.read_capped(&root, &root.join("herd.yml"), 1024),
+            ReadOutcome::Bytes(b"php: 8.3".to_vec())
+        );
+    }
+    drop(held);
+}

@@ -83,9 +83,50 @@ describe("ImportSettingsDialog", () => {
     await herd?.trigger("click");
     await flushPromises();
     expect(w.get('[data-testid="import-error"]').text()).toContain("refused");
+    expect(w.findAll('[role="radio"]').map((r) => r.text())).toEqual(["Herd", "Lerd"]);
     expect(w.get('[data-testid="import-accept"]').attributes("disabled")).toBeDefined();
     await w.get('[data-testid="import-accept"]').trigger("click");
     expect(w.emitted("import")).toBeUndefined();
+  });
+
+  it("gets back to the earlier tool after a failed pick", async () => {
+    const lerd = preview({ detected: ["herd", "lerd"], tool: "lerd" });
+    migrationPreview
+      .mockResolvedValueOnce(lerd)
+      .mockRejectedValueOnce(new Error("refused"))
+      .mockResolvedValueOnce(lerd);
+    const w = mountDialog();
+    await flushPromises();
+    await w.findAll('[role="radio"]').find((r) => r.text() === "Herd")?.trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="migration-contents"]').exists()).toBe(false);
+    await w.findAll('[role="radio"]').find((r) => r.text() === "Lerd")?.trigger("click");
+    await flushPromises();
+    expect(migrationPreview).toHaveBeenLastCalledWith("/srv/acme", "lerd");
+    expect(w.find('[data-testid="import-error"]').exists()).toBe(false);
+    expect(w.get('[data-testid="import-accept"]').attributes("disabled")).toBeUndefined();
+    await w.get('[data-testid="import-accept"]').trigger("click");
+    expect(w.emitted("import")?.[0]).toEqual([site, { contents: lerd.contents, preview: lerd }]);
+  });
+
+  it("retries the last request from the error banner", async () => {
+    const herd = preview({ detected: ["herd", "lerd"], tool: "herd" });
+    migrationPreview
+      .mockResolvedValueOnce(preview({ detected: ["herd", "lerd"], tool: "lerd" }))
+      .mockRejectedValueOnce(new Error("refused"))
+      .mockResolvedValueOnce(herd);
+    const w = mountDialog();
+    await flushPromises();
+    const pick = w.findAll('[role="radio"]').find((r) => r.text() === "Herd");
+    await pick?.trigger("click");
+    await flushPromises();
+    await w.get('[data-testid="import-retry"]').trigger("click");
+    await flushPromises();
+    expect(migrationPreview).toHaveBeenLastCalledWith("/srv/acme", "herd");
+    expect(w.find('[data-testid="import-error"]').exists()).toBe(false);
+    expect(w.get('[data-testid="import-accept"]').attributes("disabled")).toBeUndefined();
+    await w.get('[data-testid="import-accept"]').trigger("click");
+    expect(w.emitted("import")?.[0]).toEqual([site, { contents: herd.contents, preview: herd }]);
   });
 
   it("refuses to import over an existing .yerd.toml", async () => {
@@ -112,5 +153,10 @@ describe("ImportSettingsDialog", () => {
     const w = mountDialog();
     await flushPromises();
     expect(w.get('[data-testid="import-error"]').text()).toContain("refused");
+    migrationPreview.mockResolvedValue(preview());
+    await w.get('[data-testid="import-retry"]').trigger("click");
+    await flushPromises();
+    expect(migrationPreview).toHaveBeenLastCalledWith("/srv/acme", undefined);
+    expect(w.find('[data-testid="import-error"]').exists()).toBe(false);
   });
 });

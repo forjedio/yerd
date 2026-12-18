@@ -22,6 +22,7 @@ fn registry() -> Registry {
     let mut reg = Registry::parse(CONFIG.as_bytes()).unwrap();
     for site in &mut reg.sites {
         site.canonical_path = Some(site.path.clone());
+        site.canonical_parent = site.path.parent().map(Path::to_path_buf);
     }
     reg
 }

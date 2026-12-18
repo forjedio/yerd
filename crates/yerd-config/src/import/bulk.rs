@@ -14,8 +14,8 @@ use yerd_core::{
 };
 
 use super::{
-    flock, lerd, translate_with, valet, Ctx, FolderInputs, ParkedListing, Registries, Tool,
-    Translation, Unmapped, UnmappedReason,
+    flock, lerd, served_by_parked_scan, translate_with, valet, Ctx, FolderInputs, ParkedListing,
+    Registries, Tool, Translation, Unmapped, UnmappedReason,
 };
 
 /// A Yerd site or proxy as the planner sees it.
@@ -127,8 +127,8 @@ pub struct BulkSite {
     pub dir: PathBuf,
     /// Linked or parked in the tool.
     pub kind: SiteKind,
-    /// For a parked site, the parked root it was found under (which a
-    /// symlinked child's resolved `dir` is not inside).
+    /// For a parked site, the parked root it was found under (which is not
+    /// the parent of a symlinked child's resolved `dir`).
     pub parked_root: Option<PathBuf>,
     /// What the import does.
     pub action: SiteAction,
@@ -136,6 +136,9 @@ pub struct BulkSite {
     pub conflict: Option<Conflict>,
     /// Whether the folder already has a `.yerd.toml` (never overwritten).
     pub project_file_exists: bool,
+    /// The `name` that existing `.yerd.toml` declares, which the site is
+    /// linked under instead of [`Self::name`].
+    pub project_name: Option<String>,
     /// The settings to write; `None` when a `.yerd.toml` exists or the site
     /// conflicts.
     pub translation: Option<Translation>,
@@ -202,15 +205,83 @@ fn parked_candidate(
     }
 }
 
-fn herd_candidates(reg: &valet::Registry, parked: Option<&ParkedListing>, out: &mut Candidates) {
+/// Notes for parked entries that are aliases of a folder Yerd's parked scan
+/// serves: the folder is served once, under its own name, so the alias name
+/// is not recreated.
+fn parked_aliases(tool: Tool, registries: &Registries) -> Vec<Unmapped> {
+    let Some(listing) = registries.parked.get(&tool) else {
+        return Vec::new();
+    };
+    let mut aliases: Vec<(String, PathBuf)> = listing
+        .children
+        .iter()
+        .enumerate()
+        .filter(|(i, (_, dir))| listing.is_alias_child(*i, dir))
+        .map(|(_, child)| child.clone())
+        .collect();
+    if tool == Tool::Lerd {
+        aliases.extend(
+            registries
+                .lerd
+                .iter()
+                .flat_map(|r| r.sites.iter())
+                .filter_map(|e| {
+                    let dir = e.canonical_path.clone()?;
+                    e.is_alias(Some(listing), &dir)
+                        .then(|| Some((e.raw_name()?, dir)))
+                        .flatten()
+                }),
+        );
+    }
+    let mut notes: Vec<Unmapped> = Vec::new();
+    for (name, dir) in aliases {
+        let Some(folder) = dir.file_name().map(|f| f.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        let note = Unmapped::new(name, String::new(), UnmappedReason::ParkedAlias { folder });
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
+    notes
+}
+
+/// One listed child per folder, minus aliases of a served folder. Where
+/// several entries reach one folder, the conflict-free one wins, then a
+/// real entry before a symlink, then the folder's own name, then the
+/// smallest name.
+fn parked_children(
+    parked: Option<&ParkedListing>,
+    conflicted: impl Fn(&str, &Path) -> bool,
+) -> BTreeMap<&PathBuf, (bool, &str)> {
     let children = parked.map(|p| p.children.as_slice()).unwrap_or_default();
-    for (name, dir) in children {
-        let conflict = reg
-            .link_elsewhere(name, dir)
-            .then_some(Conflict::LinkedElsewhere);
+    let mut best: BTreeMap<&PathBuf, (bool, bool, &str)> = BTreeMap::new();
+    for (i, (name, dir)) in children.iter().enumerate() {
+        if parked.is_some_and(|p| p.is_alias_child(i, dir)) {
+            continue;
+        }
+        let link = parked.is_some_and(|p| p.is_link_child(i));
+        let rank =
+            |(c, l, n): (bool, bool, &str)| (c, l, !super::is_folder_name(dir, n), n.to_owned());
+        let entry = (conflicted(name, dir), link, name.as_str());
+        match best.get(dir) {
+            Some(&kept) if rank(kept) <= rank(entry) => {}
+            _ => {
+                best.insert(dir, entry);
+            }
+        }
+    }
+    best.into_iter()
+        .map(|(dir, (c, _, name))| (dir, (c, name)))
+        .collect()
+}
+
+fn herd_candidates(reg: &valet::Registry, parked: Option<&ParkedListing>, out: &mut Candidates) {
+    for (dir, (conflicted, name)) in parked_children(parked, |n, d| reg.link_elsewhere(n, d)) {
+        let conflict = conflicted.then_some(Conflict::LinkedElsewhere);
         out.insert(
             dir.clone(),
-            parked_candidate(name.clone(), dir, conflict, parked),
+            parked_candidate(name.to_owned(), dir, conflict, parked),
         );
     }
     for dir in reg.linked_dirs().into_keys() {
@@ -255,8 +326,14 @@ fn lerd_candidates(reg: &lerd::Registry, parked: Option<&ParkedListing>, out: &m
         let root = (kind == SiteKind::Parked)
             .then(|| entry.canonical_parent.clone())
             .flatten();
+        let alias = entry.is_alias(parked, &dir);
+        let name = if alias {
+            folder_name(&dir)
+        } else {
+            entry.name.clone()
+        };
         let candidate = out.entry(dir.clone()).or_insert(Candidate {
-            name: entry.name.clone(),
+            name,
             dir,
             kind,
             conflict,
@@ -266,12 +343,23 @@ fn lerd_candidates(reg: &lerd::Registry, parked: Option<&ParkedListing>, out: &m
             candidate.kind = SiteKind::Parked;
             candidate.root = root;
         }
+        if reg
+            .entry_for(&candidate.dir, parked)
+            .is_some_and(|e| std::ptr::eq(e, entry))
+        {
+            candidate.name.clone_from(&entry.name);
+        }
     }
 }
 
+fn folder_name(dir: &Path) -> String {
+    dir.file_name()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 fn flock_candidates(reg: &flock::Registry, parked: Option<&ParkedListing>, out: &mut Candidates) {
-    let children = parked.map(|p| p.children.as_slice()).unwrap_or_default();
-    for (name, dir) in children {
+    for (dir, (_, name)) in parked_children(parked, |_, _| false) {
         out.insert(
             dir.clone(),
             parked_candidate(name.to_ascii_lowercase(), dir, None, parked),
@@ -280,7 +368,19 @@ fn flock_candidates(reg: &flock::Registry, parked: Option<&ParkedListing>, out: 
     for entry in &reg.sites {
         let (dir, conflict) = entry_dir(entry.canonical_path.as_ref(), &entry.path);
         if let Some(c) = out.get_mut(&dir) {
-            c.name.clone_from(&entry.name);
+            if reg
+                .entry_for(&dir, parked)
+                .is_some_and(|e| std::ptr::eq(e, entry))
+            {
+                c.name.clone_from(&entry.name);
+            }
+            continue;
+        }
+        if entry.is_alias(parked, &dir) {
+            out.insert(
+                dir.clone(),
+                parked_candidate(folder_name(&dir).to_ascii_lowercase(), &dir, None, parked),
+            );
             continue;
         }
         out.insert(
@@ -340,13 +440,6 @@ fn served_name(candidate: &Candidate) -> Option<String> {
     }
 }
 
-/// Whether a parked site's folder lies outside the root it was listed under:
-/// a symlinked child, which Yerd's parked scan does not serve, so the import
-/// links it instead.
-fn outside_root(dir: &Path, root: Option<&Path>) -> bool {
-    root.is_some_and(|root| !dir.starts_with(root))
-}
-
 fn plan_site(
     tool: Tool,
     candidate: Candidate,
@@ -369,9 +462,15 @@ fn plan_site(
         name
     };
     let yerd_name = existing.site_at(&dir).map(str::to_owned);
-    let links = kind == SiteKind::Linked || outside_root(&dir, parked_root.as_deref());
+    let links = kind == SiteKind::Linked || !served_by_parked_scan(&dir, parked_root.as_deref());
+    let inputs = conflict.is_none().then(|| folder_inputs(&dir));
+    let project_name = inputs
+        .as_ref()
+        .filter(|i| i.has_project_file)
+        .and_then(|i| i.project_name.clone());
     if conflict.is_none() && links && yerd_name.is_none() {
-        if let Some(by) = existing.claim(&name, &dir) {
+        let link_name = project_name.as_deref().unwrap_or(&name);
+        if let Some(by) = existing.claim(link_name, &dir) {
             conflict = Some(Conflict::NameTaken { by });
         }
     }
@@ -403,10 +502,11 @@ fn plan_site(
             action,
             conflict,
             project_file_exists: false,
+            project_name: None,
             translation: None,
         });
     }
-    let inputs = folder_inputs(&dir);
+    let inputs = inputs.unwrap_or_else(|| folder_inputs(&dir));
     if inputs.has_project_file {
         return Some(BulkSite {
             name,
@@ -416,6 +516,7 @@ fn plan_site(
             action,
             conflict,
             project_file_exists: true,
+            project_name,
             translation: None,
         });
     }
@@ -437,6 +538,7 @@ fn plan_site(
         action,
         conflict,
         project_file_exists: false,
+        project_name: None,
         translation: Some(translation),
     })
 }
@@ -516,6 +618,20 @@ fn proxies(
     }
 }
 
+/// The name the job links `site` under: an existing `.yerd.toml`'s `name`,
+/// else the `name` of the file the import writes, else the plan's name.
+fn link_name(site: &BulkSite) -> &str {
+    let written = site
+        .translation
+        .as_ref()
+        .filter(|t| super::has_settings(&t.file))
+        .and_then(|t| t.file.name.as_deref());
+    site.project_name
+        .as_deref()
+        .or(written)
+        .unwrap_or(&site.name)
+}
+
 /// Marks every site the plan would link under a name an earlier site in the
 /// plan already links under as `NameTaken`, so the dry run shows the clash
 /// instead of the job failing on it. The first site in plan order keeps the
@@ -526,15 +642,15 @@ fn skip_repeated_links(sites: &mut [BulkSite]) {
         .iter_mut()
         .filter(|s| s.action == SiteAction::Link && s.conflict.is_none())
     {
-        if linked.contains(&site.name) {
-            site.conflict = Some(Conflict::NameTaken {
-                by: site.name.clone(),
-            });
+        let name = link_name(site).to_owned();
+        if linked.contains(&name) {
+            site.conflict = Some(Conflict::NameTaken { by: name });
             site.action = SiteAction::Skip;
             site.project_file_exists = false;
+            site.project_name = None;
             site.translation = None;
         } else {
-            linked.push(site.name.clone());
+            linked.push(name);
         }
     }
 }
@@ -574,19 +690,33 @@ pub fn plan_bulk(
     if let Some(notes) = registries.unreadable.get(&tool) {
         plan.unmapped.extend(notes.iter().cloned());
     }
+
     let candidates = candidates(tool, registries);
-    let mut planned: Vec<String> = candidates.iter().filter_map(served_name).collect();
+    plan.unmapped.extend(parked_aliases(tool, registries));
+    let mut served: BTreeMap<PathBuf, String> = candidates
+        .iter()
+        .filter_map(|c| served_name(c).map(|name| (c.dir.clone(), name)))
+        .collect();
     plan.sites = candidates
         .into_iter()
         .filter_map(|c| plan_site(tool, c, registries, folder_inputs, existing, yerd_tld))
         .collect();
     skip_repeated_links(&mut plan.sites);
-    for site in plan.sites.iter().filter(|s| s.conflict.is_none()) {
+    let mut planned: Vec<String> = Vec::new();
+    for site in &plan.sites {
+        if site.conflict.is_some() {
+            served.remove(&site.dir);
+            continue;
+        }
+        if site.action == SiteAction::Link {
+            served.insert(site.dir.clone(), link_name(site).to_owned());
+        }
         if let Some(t) = &site.translation {
             planned.extend(t.file.name.iter().cloned());
             planned.extend(t.file.domains.iter().map(|d| d.as_str().to_owned()));
         }
     }
+    planned.extend(served.into_values());
     plan.proxies = proxies(tool, registries, existing, &planned);
     plan
 }

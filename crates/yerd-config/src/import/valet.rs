@@ -218,8 +218,11 @@ pub fn identity(
     links.sort();
     links.dedup();
     let parked_name = parked
-        .and_then(|p| p.parked_name(dir))
-        .filter(|name| !registry.is_some_and(|r| r.link_elsewhere(name, dir)))
+        .and_then(|p| {
+            p.parked_name(dir, |name| {
+                !registry.is_some_and(|r| r.link_elsewhere(name, dir))
+            })
+        })
         .map(str::to_owned);
     let folder = dir.file_name().map(|f| f.to_string_lossy().into_owned());
     let primary = links

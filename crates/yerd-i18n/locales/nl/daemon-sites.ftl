@@ -232,6 +232,7 @@ daemon-migrate-reason-invalid-value = de waarde is niet geldig in Yerd
 daemon-migrate-reason-claimed = al in gebruik door "{ $by }"
 daemon-migrate-reason-pin-file-wins = het Node-versiebestand van het project noemt een andere versie, en Yerd volgt dat bestand
 daemon-migrate-reason-conflicting = botst met een andere instelling
+daemon-migrate-reason-parked-alias = een link naar de geparkeerde map "{ $folder }", die Yerd alleen onder zijn eigen naam serveert, dus deze naam wordt niet opnieuw aangemaakt
 daemon-migrate-reason-unreadable = kon niet worden gelezen: { $message }
 daemon-migrate-read-too-large = het bestand is te groot
 daemon-migrate-read-refused = het bestand staat buiten zijn map of is geen gewoon bestand

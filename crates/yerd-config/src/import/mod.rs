@@ -16,7 +16,7 @@ pub mod herd;
 pub mod lerd;
 pub mod valet;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -340,6 +340,13 @@ pub enum UnmappedReason {
     /// Contradicts another setting (a Herd alias isolated to another PHP, or
     /// a second service that maps to an engine already declared).
     Conflicting,
+    /// A parked entry that is a symlink to another folder in the same parked
+    /// root: Yerd's parked scan serves that folder only under its own name,
+    /// so this alias is not recreated.
+    ParkedAlias {
+        /// The folder name Yerd serves it under.
+        folder: String,
+    },
     /// The file could not be read or parsed.
     Unreadable {
         /// Why, for the log.
@@ -635,6 +642,8 @@ pub struct FolderInputs {
     pub node_pin: Option<String>,
     /// Whether the folder already has a `.yerd.toml`.
     pub has_project_file: bool,
+    /// The `name` that `.yerd.toml` declares, when it parses and sets one.
+    pub project_name: Option<String>,
 }
 
 impl FolderInputs {
@@ -656,17 +665,86 @@ pub struct ParkedListing {
     /// The root each child was listed under, keyed by its canonical dir, so
     /// a symlinked child still maps to the root it sits in.
     pub child_roots: BTreeMap<PathBuf, PathBuf>,
+    /// Indexes into `children` of the entries that are symlinks in their
+    /// root. Per entry, as one folder can be listed both as a real child of
+    /// one root and through a link in another.
+    pub linked_children: BTreeSet<usize>,
 }
 
 impl ParkedListing {
-    /// The parked entry name of `dir`, when it is one of the children.
+    /// Whether Yerd's parked scan would serve `dir` under its own name: a
+    /// real, non-dot folder directly in one of the roots.
     #[must_use]
-    pub fn parked_name(&self, dir: &Path) -> Option<&str> {
+    pub fn serves(&self, dir: &Path) -> bool {
+        dir.parent().is_some_and(|p| {
+            self.roots.iter().any(|r| r == p) && served_by_parked_scan(dir, Some(p))
+        })
+    }
+
+    /// Whether the child at `index` in `children` is a symlink in its root.
+    #[must_use]
+    pub fn is_link_child(&self, index: usize) -> bool {
+        self.linked_children.contains(&index)
+    }
+
+    /// Whether an entry sitting directly in a parked root is an alias of
+    /// `dir`: the entry is a symlink and `dir` is a folder the scan serves
+    /// under its own name. An alias never names or configures the folder.
+    #[must_use]
+    pub fn is_alias(&self, is_link: bool, dir: &Path) -> bool {
+        is_link && self.serves(dir)
+    }
+
+    /// Whether the child at `index` in `children` is an alias of `dir`.
+    #[must_use]
+    pub fn is_alias_child(&self, index: usize, dir: &Path) -> bool {
+        self.is_alias(self.is_link_child(index), dir)
+    }
+
+    /// The parked entry name of `dir` among the children `usable` accepts.
+    /// A folder the scan serves never takes an alias's name. Otherwise the
+    /// order is [`entry_rank`], never listing order.
+    #[must_use]
+    pub fn parked_name(&self, dir: &Path, usable: impl Fn(&str) -> bool) -> Option<&str> {
         self.children
             .iter()
-            .find(|(_, d)| d == dir)
-            .map(|(name, _)| name.as_str())
+            .enumerate()
+            .filter(|(i, (name, d))| d == dir && !self.is_alias_child(*i, dir) && usable(name))
+            .map(|(i, (name, _))| (name.as_str(), self.is_link_child(i)))
+            .min_by_key(|&(name, link)| entry_rank(dir, name, link))
+            .map(|(name, _)| name)
     }
+}
+
+/// Whether Yerd's parked scan serves `dir` from `root`.
+///
+/// The scan serves only real directories directly in the root (no symlinks,
+/// no dot names), so a symlinked child whose target is anywhere else, even
+/// deeper inside the root, is not served and the import links it instead.
+/// A parked site whose root is unknown is taken as served.
+pub(crate) fn served_by_parked_scan(dir: &Path, root: Option<&Path>) -> bool {
+    let Some(root) = root else {
+        return true;
+    };
+    let visible = dir
+        .file_name()
+        .is_some_and(|name| !name.to_string_lossy().starts_with('.'));
+    dir.parent() == Some(root) && visible
+}
+
+/// Whether `name` is `dir`'s own folder name, ASCII case ignored. Only a
+/// preference among entries, so a name cased differently on a
+/// case-insensitive filesystem still counts.
+pub(crate) fn is_folder_name(dir: &Path, name: &str) -> bool {
+    dir.file_name()
+        .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name))
+}
+
+/// Sort key among several entries for one folder, so the pick never depends
+/// on listing order: a real entry before a symlink, then the folder's own
+/// name, then the smallest name.
+pub(crate) fn entry_rank<'a>(dir: &Path, name: &'a str, is_link: bool) -> (bool, bool, &'a str) {
+    (is_link, !is_folder_name(dir, name), name)
 }
 
 /// The machine registries of every tool, as found.
@@ -768,7 +846,13 @@ pub fn translate_with(
             ),
             ctx,
         ),
-        Tool::Lerd => lerd::translate(dir, inputs, registries.lerd.as_ref(), ctx),
+        Tool::Lerd => lerd::translate(
+            dir,
+            inputs,
+            registries.lerd.as_ref(),
+            registries.parked(Tool::Lerd),
+            ctx,
+        ),
         Tool::Flock => flock::translate(
             dir,
             inputs,

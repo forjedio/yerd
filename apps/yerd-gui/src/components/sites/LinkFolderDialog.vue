@@ -97,6 +97,12 @@ let pickSeq = 0;
 /** False while the picked tool's preview is in flight or has failed, so Link
  *  never emits an earlier tool's settings. */
 const pickReady = ref(true);
+/** Why the picked tool's preview failed, shown under the banner. */
+const pickError = ref<string | null>(null);
+/** The tool last picked, so the picker shows it while its preview is pending
+ *  or failed (clicking the earlier tool then loads that tool again) and Retry
+ *  repeats it. */
+const tried = ref<MigrationTool | null>(null);
 /** The folder the current draft (or its absence) was looked up for. */
 const lookedUp = ref<string | null>(null);
 /** The lookup in flight, so submit can wait for the one already running. */
@@ -110,6 +116,21 @@ const ignoringFile = computed(() => hasFile.value && !applyFile.value);
  *  notes are shown and nothing is written. */
 const notesOnly = computed(
   () => migration.value !== null && migration.value.tool !== null && migration.value.contents === null,
+);
+/** The preview as shown: while a pick is pending the picker shows the tried
+ *  tool, and after a failed pick only the picker is left. */
+const shownMigration = computed<Preview | null>(() => {
+  const current = migration.value;
+  if (current === null || pickReady.value) return current;
+  const tool = tried.value ?? current.tool;
+  return pickError.value === null
+    ? { ...current, tool }
+    : { ...current, tool, contents: null, unmapped: [] };
+});
+/** Import is on but the picked tool's preview is pending or failed, so Link
+ *  waits whether or not the earlier preview had anything to write. */
+const pickBlocked = computed(
+  () => !hasFile.value && migration.value !== null && importSettings.value && !pickReady.value,
 );
 const usingMigration = computed(
   () => !hasFile.value && migration.value !== null && !notesOnly.value && importSettings.value,
@@ -134,9 +155,9 @@ const phpSelectOptions = computed(() => versions.value.map((v) => ({ value: v, l
 /** A folder-derived or typed name is converted to a valid slug on submit, so
  *  validity is "does it slugify to something", not the raw `[a-z0-9-]` shape. */
 const valid = computed(() => {
-  if (path.value === "") return false;
+  if (path.value === "" || pickBlocked.value) return false;
   if (usingMigration.value) {
-    return pickReady.value && migration.value?.contents != null && migrationName.value !== null;
+    return migration.value?.contents != null && migrationName.value !== null;
   }
   return usingFile.value ? fileName.value !== null : slugifySiteName(name.value) !== null;
 });
@@ -184,6 +205,8 @@ function resetDraft(): void {
   applyFile.value = true;
   migration.value = null;
   pickReady.value = true;
+  pickError.value = null;
+  tried.value = null;
   importSettings.value = true;
   showDetails.value = false;
   looking.value = false;
@@ -259,15 +282,21 @@ async function pickTool(tool: MigrationTool): Promise<void> {
   pickSeq += 1;
   const pick = pickSeq;
   pickReady.value = false;
+  pickError.value = null;
+  tried.value = tool;
   try {
     const preview = await migrationPreview(dir, tool);
     if (seq === draftSeq && pick === pickSeq) {
       migration.value = preview;
       pickReady.value = true;
     }
-  } catch {
-    return;
+  } catch (e) {
+    if (seq === draftSeq && pick === pickSeq) pickError.value = e instanceof Error ? e.message : String(e);
   }
+}
+
+function retryPick(): void {
+  if (tried.value) void pickTool(tried.value);
 }
 
 function folderChosen(dir: string): Promise<void> {
@@ -389,7 +418,7 @@ function finishSubmit(): void {
     <InfoBanner v-else-if="migration" class="mt-3" data-testid="migration-banner">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <span>{{ $t("sites.migration.bannerFound", { tools: toolsLabel(migration.detected) }) }}</span>
-        <span v-if="!notesOnly" class="flex items-center gap-2 text-foreground">
+        <span v-if="!notesOnly || !pickReady" class="flex items-center gap-2 text-foreground">
           {{ $t("sites.migration.importSwitch") }}
           <Switch
             v-model="importSettings"
@@ -397,6 +426,13 @@ function finishSubmit(): void {
             data-testid="migration-switch"
           />
         </span>
+      </div>
+      <div v-if="pickError" class="mt-1.5 text-destructive" data-testid="migration-pick-error">
+        <p class="font-medium">{{ $t("sites.migration.loadFailed") }}</p>
+        <p class="break-all">{{ pickError }}</p>
+        <Button size="sm" variant="outline" class="mt-1.5" data-testid="migration-pick-retry" @click="retryPick">
+          {{ $t("common.retry") }}
+        </Button>
       </div>
       <i18n-t
         v-if="notesOnly"
@@ -420,9 +456,12 @@ function finishSubmit(): void {
         {{ showDetails ? $t("sites.migration.hideDetails") : $t("sites.migration.showDetails") }}
       </button>
       <MigrationPreview
-        v-if="notesOnly || (importSettings && (showDetails || migration.contents === null))"
+        v-if="
+          shownMigration &&
+          (notesOnly || (importSettings && (pickError !== null || showDetails || migration.contents === null)))
+        "
         class="mt-2.5"
-        :preview="migration"
+        :preview="shownMigration"
         @pick="pickTool"
       />
     </InfoBanner>

@@ -159,11 +159,50 @@ pub struct SiteEntry {
     pub runtime: Vec<(String, String)>,
     /// `path` canonicalised by the gatherer; `None` when the folder is gone.
     pub canonical_path: Option<PathBuf>,
+    /// Whether `path`'s own last component is a symlink, as the gatherer
+    /// found it.
+    pub raw_is_link: bool,
     /// `path`'s parent canonicalised by the gatherer.
     pub canonical_parent: Option<PathBuf>,
 }
 
 impl SiteEntry {
+    /// Whether the entry's own path is named like `dir`'s folder.
+    #[must_use]
+    pub fn named_like(&self, dir: &Path) -> bool {
+        self.path
+            .file_name()
+            .is_some_and(|f| super::is_folder_name(dir, &f.to_string_lossy()))
+    }
+
+    /// The last component of the entry's own path, as written.
+    #[must_use]
+    pub fn raw_name(&self) -> Option<String> {
+        self.path
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+    }
+
+    /// Whether the entry is an alias of `dir`: its own path is a symlink
+    /// directly in a parked root, to a folder the parked scan serves under
+    /// its own name.
+    #[must_use]
+    pub fn is_alias(&self, parked: Option<&ParkedListing>, dir: &Path) -> bool {
+        self.is_parked(parked) && parked.is_some_and(|p| p.is_alias(self.raw_is_link, dir))
+    }
+
+    /// Sort key among several entries for one folder: a real path before a
+    /// symlink, then an entry named like the folder, then one whose path is,
+    /// then the smallest name.
+    fn rank(&self, dir: &Path) -> (bool, bool, bool, &str) {
+        (
+            self.raw_is_link,
+            !super::is_folder_name(dir, &self.name),
+            !self.named_like(dir),
+            self.name.as_str(),
+        )
+    }
+
     /// Whether the entry is for `dir`: by canonical path, else by the raw path.
     #[must_use]
     pub fn is_for(&self, dir: &Path) -> bool {
@@ -243,16 +282,22 @@ impl Registry {
                     runtime,
                     canonical_path: None,
                     canonical_parent: None,
+                    raw_is_link: false,
                 }
             })
             .collect();
         Ok(Self { global, sites })
     }
 
-    /// The entry for `dir`.
+    /// The entry for `dir`. Aliases of a folder the parked scan serves are
+    /// skipped; among the rest the order is fixed (see `SiteEntry::rank`),
+    /// never registry order.
     #[must_use]
-    pub fn entry_for(&self, dir: &Path) -> Option<&SiteEntry> {
-        self.sites.iter().find(|s| s.is_for(dir))
+    pub fn entry_for(&self, dir: &Path, parked: Option<&ParkedListing>) -> Option<&SiteEntry> {
+        self.sites
+            .iter()
+            .filter(|s| s.is_for(dir) && !s.is_alias(parked, dir))
+            .min_by(|a, b| a.rank(dir).cmp(&b.rank(dir)))
     }
 }
 
@@ -674,12 +719,13 @@ pub fn translate(
     dir: &Path,
     inputs: &FolderInputs,
     registry: Option<&Registry>,
+    parked: Option<&ParkedListing>,
     ctx: &Ctx<'_>,
 ) -> Translation {
     let mut file = ProjectFile::default();
     let mut unmapped = Vec::new();
     let global = registry.map(|r| r.global.clone()).unwrap_or_default();
-    let entry = registry.and_then(|r| r.entry_for(dir));
+    let entry = registry.and_then(|r| r.entry_for(dir, parked));
     let project = project(inputs, &mut unmapped);
     if entry.is_none() && project.is_none() {
         return finish(file, unmapped, ctx);

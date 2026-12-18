@@ -53,6 +53,7 @@ fn spec_example() {
         Path::new("/p/shop"),
         &inputs(&[(LERD_YAML, SPEC_LERD_YAML)]),
         None,
+        None,
         &c,
     );
     assert_eq!(php(&t).as_deref(), Some("8.3"));
@@ -104,6 +105,7 @@ fn local_overlay_merges_per_key() {
             (LERD_LOCAL_YAML, "domains: [c]\n"),
         ]),
         None,
+        None,
         &c,
     );
     assert_eq!(php(&t).as_deref(), Some("8.2"));
@@ -133,7 +135,7 @@ fn project_secured_beats_the_registry() {
     for (project, sites, want) in cases {
         let reg = sites.map(|s| registry(s, None));
         let files: Vec<(&str, &str)> = project.map(|p| (LERD_YAML, p)).into_iter().collect();
-        let t = translate(Path::new("/p/app"), &inputs(&files), reg.as_ref(), &c);
+        let t = translate(Path::new("/p/app"), &inputs(&files), reg.as_ref(), None, &c);
         assert_eq!(t.file.secure, want, "{project:?} {sites:?}");
     }
 }
@@ -147,7 +149,7 @@ fn legacy_domain_and_ignored_sites() {
     assert_eq!(reg.sites.len(), 1);
     assert_eq!(reg.sites[0].domains, vec!["old.test".to_owned()]);
     let c = ctx("old", &no_claims);
-    let t = translate(Path::new("/p/old"), &inputs(&[]), Some(&reg), &c);
+    let t = translate(Path::new("/p/old"), &inputs(&[]), Some(&reg), None, &c);
     assert_eq!(php(&t).as_deref(), Some("8.1"));
 }
 
@@ -157,6 +159,7 @@ fn non_laravel_workers_are_reported() {
     let t = translate(
         Path::new("/p/app"),
         &inputs(&[(LERD_YAML, "framework: symfony\nworkers: [queue]\n")]),
+        None,
         None,
         &c,
     );
@@ -172,6 +175,7 @@ fn php_version_file_falls_back() {
         Path::new("/p/app"),
         &inputs(&[(PHP_VERSION_FILE, "8.5\n")]),
         Some(&reg),
+        None,
         &c,
     );
     assert_eq!(php(&t).as_deref(), Some("8.5"));
@@ -181,6 +185,7 @@ fn php_version_file_falls_back() {
             (LERD_YAML, "framework: laravel\n"),
             (PHP_VERSION_FILE, "8.2\n"),
         ]),
+        None,
         None,
         &c,
     );
@@ -209,11 +214,11 @@ fn node_pin_rules() {
     let mut same = inputs(&[(".nvmrc", "20")]);
     same.node_pin = Some("20".to_owned());
     assert!(detect(Path::new("/p/app"), &same, &regs, &c).is_empty());
-    let t = translate(Path::new("/p/app"), &same, regs.lerd.as_ref(), &c);
+    let t = translate(Path::new("/p/app"), &same, regs.lerd.as_ref(), None, &c);
     assert_eq!(t.file.node, None);
     let mut other = inputs(&[(".nvmrc", "18")]);
     other.node_pin = Some("18".to_owned());
-    let t = translate(Path::new("/p/app"), &other, regs.lerd.as_ref(), &c);
+    let t = translate(Path::new("/p/app"), &other, regs.lerd.as_ref(), None, &c);
     assert_eq!(t.file.node, None);
     assert_eq!(t.unmapped[0].reason, UnmappedReason::PinFileWins);
     assert_eq!(
@@ -251,7 +256,7 @@ fn registry_primary_that_is_not_the_name_is_kept_as_a_domain() {
         None,
     );
     let c = ctx("app", &no_claims);
-    let t = translate(Path::new("/p/app"), &inputs(&[]), Some(&reg), &c);
+    let t = translate(Path::new("/p/app"), &inputs(&[]), Some(&reg), None, &c);
     let mut domains: Vec<&str> = t.file.domains.iter().map(|d| d.as_str()).collect();
     domains.sort_unstable();
     assert_eq!(domains, vec!["api.shop", "shop"]);
@@ -270,6 +275,7 @@ fn unquoted_versions_keep_their_digits() {
         Path::new("/p/shop"),
         &inputs(&[(LERD_YAML, yaml), (LERD_LOCAL_YAML, local)]),
         None,
+        None,
         &c,
     );
     assert_eq!(php(&t).as_deref(), Some("8.0"));
@@ -286,4 +292,37 @@ fn unquoted_versions_keep_their_digits() {
         .unmapped
         .iter()
         .any(|u| u.setting == "extra_key" && u.reason == UnmappedReason::NotInProjectFile));
+}
+
+#[test]
+fn a_sibling_alias_entry_never_translates_the_folder() {
+    let app =
+        "  - name: app\n    path: /home/u/Lerd/app\n    php_version: '8.1'\n    secured: true\n";
+    let other = "  - name: other\n    path: /home/u/Lerd/other\n    php_version: '8.2'\n";
+    let parked = ParkedListing {
+        roots: vec!["/home/u/Lerd".into()],
+        ..ParkedListing::default()
+    };
+    for (sites, want_php) in [
+        (format!("sites:\n{app}{other}"), Some("8.2")),
+        (format!("sites:\n{other}{app}"), Some("8.2")),
+        (format!("sites:\n{app}"), None),
+    ] {
+        let mut reg = registry(&sites, None);
+        for site in &mut reg.sites {
+            site.raw_is_link = site.path != Path::new("/home/u/Lerd/other");
+            site.canonical_path = Some("/home/u/Lerd/other".into());
+        }
+        let c = ctx("other", &no_claims);
+        let t = translate(
+            Path::new("/home/u/Lerd/other"),
+            &inputs(&[]),
+            Some(&reg),
+            Some(&parked),
+            &c,
+        );
+        assert_eq!(t.file.name, None, "{sites}");
+        assert_eq!(php(&t).as_deref(), want_php, "{sites}");
+        assert_eq!(t.file.secure, None, "{sites}");
+    }
 }

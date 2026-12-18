@@ -31,6 +31,13 @@ pub(crate) fn reason_text(lang: Language, reason: &UnmappedReason) -> String {
         }
         UnmappedReason::PinFileWins => tr!(lang, "daemon-migrate-reason-pin-file-wins"),
         UnmappedReason::Conflicting => tr!(lang, "daemon-migrate-reason-conflicting"),
+        UnmappedReason::ParkedAlias { folder } => {
+            tr!(
+                lang,
+                "daemon-migrate-reason-parked-alias",
+                folder = folder.as_str()
+            )
+        }
         UnmappedReason::Unreadable { message } => {
             tr!(
                 lang,
@@ -92,6 +99,9 @@ mod tests {
             UnmappedReason::Claimed { by: "shop".into() },
             UnmappedReason::PinFileWins,
             UnmappedReason::Conflicting,
+            UnmappedReason::ParkedAlias {
+                folder: "shop".into(),
+            },
             UnmappedReason::Unreadable {
                 message: "boom".into(),
             },

@@ -83,14 +83,19 @@ pub(crate) fn folder_inputs(fs: &dyn ImportFs, dir: &Path, lang: Language) -> Fo
             _ => None,
         })
         .and_then(|text| yerd_core::node::parse_project_selector(&text).ok());
-    inputs.has_project_file = !matches!(
-        fs.read_capped(
-            dir,
-            &dir.join(PROJECT_FILE_NAME),
-            yerd_config::PROJECT_FILE_MAX_BYTES
-        ),
-        ReadOutcome::Missing
+    let project_file = fs.read_capped(
+        dir,
+        &dir.join(PROJECT_FILE_NAME),
+        yerd_config::PROJECT_FILE_MAX_BYTES,
     );
+    inputs.has_project_file = !matches!(project_file, ReadOutcome::Missing);
+    inputs.project_name = match project_file {
+        ReadOutcome::Bytes(bytes) => String::from_utf8(bytes)
+            .ok()
+            .and_then(|text| yerd_config::ProjectFile::from_toml(&text).ok())
+            .and_then(|file| file.name),
+        _ => None,
+    };
     inputs
 }
 
@@ -171,9 +176,14 @@ fn listing(
                     EntryKind::File => None,
                 };
                 if let Some(dir) = dir {
-                    out.child_roots
-                        .entry(dir.clone())
-                        .or_insert_with(|| root.clone());
+                    if entry.kind == EntryKind::Symlink {
+                        out.linked_children.insert(out.children.len());
+                        out.child_roots
+                            .entry(dir.clone())
+                            .or_insert_with(|| root.clone());
+                    } else {
+                        out.child_roots.insert(dir.clone(), root.clone());
+                    }
                     out.children.push((entry.name, dir));
                 }
             }
@@ -299,6 +309,7 @@ fn lerd_registry(
             for site in &mut reg.sites {
                 site.canonical_path = fs.canonicalize(&site.path);
                 site.canonical_parent = site.path.parent().and_then(|p| fs.canonicalize(p));
+                site.raw_is_link = fs.resolve_dir_link(&site.path).is_some();
             }
             let (dirs, defaulted) = reg.global.parked_roots(home);
             out.parked
@@ -329,6 +340,8 @@ fn flock_registry(
         Ok(mut reg) => {
             for site in &mut reg.sites {
                 site.canonical_path = fs.canonicalize(&site.path);
+                site.canonical_parent = site.path.parent().and_then(|p| fs.canonicalize(p));
+                site.raw_is_link = fs.resolve_dir_link(&site.path).is_some();
             }
             let dirs = reg.parked.iter().map(|p| expand_home(p, home)).collect();
             out.parked

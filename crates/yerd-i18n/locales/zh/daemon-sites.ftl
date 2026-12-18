@@ -226,6 +226,7 @@ daemon-migrate-reason-invalid-value = 该值在 Yerd 中无效
 daemon-migrate-reason-claimed = 已被“{ $by }”使用
 daemon-migrate-reason-pin-file-wins = 项目的 Node 版本文件指定了其他版本，Yerd 以该文件为准
 daemon-migrate-reason-conflicting = 与另一项设置冲突
+daemon-migrate-reason-parked-alias = 指向已停放文件夹“{ $folder }”的链接，Yerd 只以该文件夹自己的名称提供服务，因此不会重建此名称
 daemon-migrate-reason-unreadable = 无法读取：{ $message }
 daemon-migrate-read-too-large = 文件过大
 daemon-migrate-read-refused = 文件位于其文件夹之外，或不是普通文件

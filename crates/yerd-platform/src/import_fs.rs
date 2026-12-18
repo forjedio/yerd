@@ -3,8 +3,17 @@
 //!
 //! Every read is capped and contained: [`ImportFs::read_capped`] refuses a
 //! path whose canonical form leaves the canonical root, so a symlink in a
-//! project folder or registry cannot make Yerd read an arbitrary file. Nothing
-//! here writes, executes or spawns anything.
+//! project folder or registry cannot make Yerd read an arbitrary file. On Unix
+//! the check is repeated on the handle actually opened, so a path changed
+//! between the check and the open is refused too: the file is opened with
+//! `O_NOFOLLOW | O_NONBLOCK` (a swapped-in symlink fails, a FIFO never
+//! blocks), must be the regular file that was checked (same device and
+//! inode), and the kernel's path for the open descriptor (`/proc/self/fd` on
+//! Linux, `F_GETPATH` on macOS) must lie inside the root. On macOS a file
+//! with several hard links may report another link's path; it is then
+//! accepted only when walking the path from the root finds real directories
+//! all the way down to that same file. Nothing here writes, executes or
+//! spawns anything.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -94,7 +103,10 @@ impl FsImportFs {
         }
     }
 
-    fn contained(root: &Path, path: &Path) -> Result<(PathBuf, std::fs::Metadata), ReadOutcome> {
+    fn contained(
+        root: &Path,
+        path: &Path,
+    ) -> Result<(PathBuf, PathBuf, std::fs::Metadata), ReadOutcome> {
         let root = match std::fs::canonicalize(root) {
             Ok(r) => r,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(ReadOutcome::Missing),
@@ -115,25 +127,34 @@ impl FsImportFs {
             return Err(ReadOutcome::Refused);
         }
         match std::fs::metadata(&canonical) {
-            Ok(m) if m.is_file() => Ok((canonical, m)),
+            Ok(m) if m.is_file() => Ok((root, canonical, m)),
             Ok(_) => Err(ReadOutcome::Refused),
             Err(e) => Err(ReadOutcome::Error(e.to_string())),
         }
     }
 
     fn read(root: &Path, path: &Path, max: u64, head: bool) -> ReadOutcome {
-        let (canonical, checked) = match Self::contained(root, path) {
+        let (root, canonical, checked) = match Self::contained(root, path) {
             Ok(c) => c,
             Err(outcome) => return outcome,
         };
-        let file = match std::fs::File::open(&canonical) {
+        let file = match open_contained(&canonical) {
             Ok(f) => f,
-            Err(e) => return ReadOutcome::Error(e.to_string()),
+            Err(outcome) => return outcome,
         };
-        match file.metadata() {
-            Ok(opened) if opened.is_file() && same_file(&opened, &checked) => {}
+        let opened = match file.metadata() {
+            Ok(opened) if opened.is_file() && same_file(&opened, &checked) => opened,
             Ok(_) => return ReadOutcome::Refused,
             Err(e) => return ReadOutcome::Error(e.to_string()),
+        };
+        match opened_path(&file) {
+            Ok(Some(real))
+                if !real.starts_with(&root) && !hard_link_inside(&root, &canonical, &opened) =>
+            {
+                return ReadOutcome::Refused
+            }
+            Ok(_) => {}
+            Err(e) => return ReadOutcome::Error(e),
         }
         let mut bytes = Vec::new();
         if let Err(e) = file.take(max.saturating_add(1)).read_to_end(&mut bytes) {
@@ -147,6 +168,100 @@ impl FsImportFs {
         }
         ReadOutcome::Bytes(bytes)
     }
+}
+
+/// Opens `path` read-only without following a final symlink and without
+/// blocking on a FIFO; a symlink found there is [`ReadOutcome::Refused`].
+#[cfg(unix)]
+fn open_contained(path: &Path) -> Result<std::fs::File, ReadOutcome> {
+    use nix::fcntl::OFlag;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let flags = OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flags.bits())
+        .open(path)
+        .map_err(|e| {
+            if e.raw_os_error() == Some(nix::errno::Errno::ELOOP as i32) {
+                ReadOutcome::Refused
+            } else {
+                ReadOutcome::Error(e.to_string())
+            }
+        })
+}
+
+#[cfg(not(unix))]
+fn open_contained(path: &Path) -> Result<std::fs::File, ReadOutcome> {
+    std::fs::File::open(path).map_err(|e| ReadOutcome::Error(e.to_string()))
+}
+
+/// The kernel's path for the open descriptor, so containment is checked on
+/// the object actually opened rather than on a pathname.
+#[cfg(target_os = "linux")]
+fn opened_path(file: &std::fs::File) -> Result<Option<PathBuf>, String> {
+    use std::os::fd::AsRawFd as _;
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
+/// The kernel's path for the open descriptor, so containment is checked on
+/// the object actually opened rather than on a pathname.
+#[cfg(target_os = "macos")]
+fn opened_path(file: &std::fs::File) -> Result<Option<PathBuf>, String> {
+    use std::os::fd::AsRawFd as _;
+    let mut path = PathBuf::new();
+    nix::fcntl::fcntl(file.as_raw_fd(), nix::fcntl::FcntlArg::F_GETPATH(&mut path))
+        .map(|_| Some(path))
+        .map_err(|e| e.to_string())
+}
+
+/// Whether the opened file is a hard link that `canonical` also names inside
+/// `root`. macOS `F_GETPATH` reports whichever link the name cache last saw,
+/// so a file in the root that is hard-linked from outside can report the
+/// outside path. Then every component from `root` down to `canonical` must
+/// be a real (non-symlink) directory, and the leaf the opened file itself.
+#[cfg(target_os = "macos")]
+fn hard_link_inside(root: &Path, canonical: &Path, opened: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    if opened.nlink() < 2 {
+        return false;
+    }
+    let Ok(rest) = canonical.strip_prefix(root) else {
+        return false;
+    };
+    let parts: Vec<_> = rest.components().collect();
+    let mut current = root.to_path_buf();
+    for (i, part) in parts.iter().enumerate() {
+        let std::path::Component::Normal(name) = part else {
+            return false;
+        };
+        current.push(name);
+        let Ok(meta) = std::fs::symlink_metadata(&current) else {
+            return false;
+        };
+        let leaf = i + 1 == parts.len();
+        let fits = if leaf {
+            meta.is_file() && same_file(&meta, opened)
+        } else {
+            meta.is_dir()
+        };
+        if meta.file_type().is_symlink() || !fits {
+            return false;
+        }
+    }
+    !parts.is_empty()
+}
+
+/// Linux reports the opened dentry itself, so no fallback is needed.
+#[cfg(not(target_os = "macos"))]
+fn hard_link_inside(_root: &Path, _canonical: &Path, _opened: &std::fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn opened_path(_file: &std::fs::File) -> Result<Option<PathBuf>, String> {
+    Ok(None)
 }
 
 /// Whether the opened handle is the file that passed the containment check,
@@ -377,5 +492,72 @@ impl ImportFs for FakeImportFs {
         self.links.get(link)?;
         let target = self.resolve(link);
         self.dirs.contains(&target).then_some(target)
+    }
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_opened_path_is_the_real_object_not_the_pathname() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = std::fs::canonicalize(tmp.path()).unwrap();
+        let root = base.join("root");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("herd.yml"), b"php: 8.1").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("swapped")).unwrap();
+        let file = open_contained(&root.join("swapped/herd.yml")).unwrap();
+        let real = opened_path(&file).unwrap().unwrap();
+        assert!(real.starts_with(&outside), "{}", real.display());
+        assert!(!real.starts_with(&root), "{}", real.display());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_hard_link_inside_the_root_is_found_by_walking_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = std::fs::canonicalize(tmp.path()).unwrap();
+        let root = base.join("root");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("herd.yml"), b"php: 8.3").unwrap();
+        std::fs::hard_link(outside.join("herd.yml"), root.join("sub/herd.yml")).unwrap();
+        std::fs::write(root.join("single.yml"), b"x").unwrap();
+        std::fs::write(root.join("other.yml"), b"y").unwrap();
+        std::os::unix::fs::symlink(root.join("sub"), root.join("via")).unwrap();
+        let linked = std::fs::metadata(outside.join("herd.yml")).unwrap();
+        let single = std::fs::metadata(root.join("single.yml")).unwrap();
+        let cases: [(&str, &std::fs::Metadata, bool); 5] = [
+            ("sub/herd.yml", &linked, true),
+            ("via/herd.yml", &linked, false),
+            ("other.yml", &linked, false),
+            ("single.yml", &single, false),
+            ("", &linked, false),
+        ];
+        for (rel, opened, want) in cases {
+            assert_eq!(
+                hard_link_inside(&root, &root.join(rel), opened),
+                want,
+                "{rel}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_final_symlink_is_not_opened() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = std::fs::canonicalize(tmp.path()).unwrap();
+        std::fs::write(base.join("real"), b"x").unwrap();
+        std::os::unix::fs::symlink(base.join("real"), base.join("link")).unwrap();
+        assert!(matches!(
+            open_contained(&base.join("link")),
+            Err(ReadOutcome::Refused)
+        ));
+        assert!(open_contained(&base.join("real")).is_ok());
     }
 }

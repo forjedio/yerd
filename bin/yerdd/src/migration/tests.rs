@@ -664,3 +664,102 @@ async fn a_bulk_import_fails_when_the_source_is_gone() {
     assert_eq!(job, JobState::Failed, "{log:?}");
     assert!(log.iter().any(|l| l.starts_with("error: ")), "{log:?}");
 }
+
+#[tokio::test]
+async fn the_dry_run_reads_the_name_an_existing_project_file_declares() {
+    let f = lerd_fixture();
+    let own = "name = \"beta\"\n";
+    std::fs::write(f.alpha.join(PROJECT_FILE_NAME), own).unwrap();
+    let fs = f.fs.clone().file(f.alpha.join(PROJECT_FILE_NAME), own);
+    let state = state_with(&f.tmp, fs);
+    let Response::MigrationPlan { plan: found } = plan(MigrationTool::Lerd, &state).await else {
+        panic!("expected MigrationPlan");
+    };
+    let alpha = found.sites.iter().find(|s| s.path == f.alpha).unwrap();
+    assert!(alpha.conflict.is_none(), "{alpha:?}");
+    let beta = found.sites.iter().find(|s| s.path == f.beta).unwrap();
+    assert!(beta.conflict.is_some(), "{beta:?}");
+}
+
+#[test]
+fn the_gatherer_records_which_entries_are_symlinks() {
+    let home = PathBuf::from("/h");
+    let flock_root = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/Flock")
+    } else {
+        home.join(".local/share/flock")
+    };
+    let fs = FakeImportFs::with_home(&home)
+        .file(lerd_config(&home), "parked_directories:\n  - /h/Sites\n")
+        .file(
+            lerd_sites(&home),
+            "sites:\n  - name: other\n    path: /h/Sites/other\n  - name: app\n    path: /h/Sites/app\n",
+        )
+        .file(
+            flock_root.join("config.json"),
+            r#"{"parked":["/h/Sites"],"sites":[{"name":"app","path":"/h/Sites/app"}]}"#,
+        )
+        .dir("/h/Sites/other")
+        .link("/h/Sites/app", "/h/Sites/other");
+    let regs = gather::registries(&fs, Language::En);
+    let lerd: Vec<(&str, bool)> = regs
+        .lerd
+        .as_ref()
+        .unwrap()
+        .sites
+        .iter()
+        .map(|s| (s.name.as_str(), s.raw_is_link))
+        .collect();
+    assert_eq!(lerd, vec![("other", false), ("app", true)]);
+    assert!(regs.flock.as_ref().unwrap().sites[0].raw_is_link);
+    let listing = &regs.parked[&Tool::Flock];
+    let link = |name: &str| {
+        listing
+            .children
+            .iter()
+            .position(|(n, _)| n == name)
+            .is_some_and(|i| listing.is_link_child(i))
+    };
+    assert!(link("app"));
+    assert!(!link("other"));
+}
+
+#[test]
+fn a_folder_real_in_one_root_and_linked_from_another_keeps_its_root() {
+    let home = PathBuf::from("/h");
+    let flock_root = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/Flock")
+    } else {
+        home.join(".local/share/flock")
+    };
+    for parked in [r#"["/h/A","/h/B"]"#, r#"["/h/B","/h/A"]"#] {
+        let fs = FakeImportFs::with_home(&home)
+            .file(
+                flock_root.join("config.json"),
+                format!(r#"{{"parked":{parked}}}"#),
+            )
+            .dir("/h/A/app")
+            .link("/h/B/app", "/h/A/app");
+        let regs = gather::registries(&fs, Language::En);
+        let listing = &regs.parked[&Tool::Flock];
+        assert_eq!(
+            listing.child_roots.get(Path::new("/h/A/app")),
+            Some(&PathBuf::from("/h/A")),
+            "{parked}"
+        );
+        assert_eq!(listing.children.len(), 2, "{parked}");
+        assert_eq!(listing.linked_children.len(), 1, "{parked}");
+        let real = listing
+            .children
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !listing.is_link_child(*i))
+            .count();
+        assert_eq!(real, 1, "{parked}");
+        assert_eq!(
+            listing.parked_name(Path::new("/h/A/app"), |_| true),
+            Some("app"),
+            "{parked}"
+        );
+    }
+}

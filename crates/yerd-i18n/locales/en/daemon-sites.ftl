@@ -226,6 +226,7 @@ daemon-migrate-reason-invalid-value = the value is not valid in Yerd
 daemon-migrate-reason-claimed = already used by "{ $by }"
 daemon-migrate-reason-pin-file-wins = the project's Node pin file names another version, and Yerd follows the pin file
 daemon-migrate-reason-conflicting = conflicts with another setting
+daemon-migrate-reason-parked-alias = a link to the parked folder "{ $folder }", which Yerd serves only under its own name, so this name is not recreated
 daemon-migrate-reason-unreadable = could not be read: { $message }
 daemon-migrate-read-too-large = the file is too large
 daemon-migrate-read-refused = the file is outside its folder or not a regular file
