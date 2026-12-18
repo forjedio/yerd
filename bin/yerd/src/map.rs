@@ -1866,6 +1866,7 @@ fn format_update_status(
     };
     let src = match source {
         UpdateSource::Cached => crate::t!("cli-map-update-source-cached"),
+        UpdateSource::Unverified => crate::t!("cli-map-update-source-unverified"),
         _ => crate::t!("cli-map-update-source-live"),
     };
     aligned_rows(
@@ -5255,6 +5256,26 @@ mod tests {
         let out = render(&resp, false).stdout;
         assert!(out.contains("ahead of stable"), "{out}");
         assert!(out.contains("Source:        cached"), "{out}");
+    }
+
+    #[test]
+    fn renders_update_status_unverified_source() {
+        let resp = Response::UpdateStatus {
+            current: "2.0.0".into(),
+            latest_stable: Some("2.0.5".into()),
+            latest_edge: None,
+            channel: Channel::Stable,
+            available: true,
+            target: Some("2.0.5".into()),
+            ahead_of_stable: false,
+            source: UpdateSource::Unverified,
+            checked_at_epoch: None,
+        };
+        let out = render(&resp, false).stdout;
+        assert!(
+            out.contains("Source:        cached (the update manifest failed its signature check"),
+            "{out}"
+        );
     }
 
     #[test]

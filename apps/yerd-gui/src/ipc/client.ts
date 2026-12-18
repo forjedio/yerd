@@ -680,7 +680,8 @@ export async function updatePhp(version: PhpVersion | null): Promise<void> {
 /**
  * Check for a Yerd self-update. `channel` overrides the saved preference for
  * this check only; omit (undefined) to use the saved default. Tolerant of
- * network failure - the daemon serves its cache (`source: "cached"`).
+ * network failure - the daemon serves its cache (`source: "cached"`), or
+ * `source: "unverified"` when the manifest failed its signature check.
  */
 export async function checkUpdates(channel?: UpdateChannel): Promise<UpdateStatusResponse> {
   return ensureOk(

@@ -413,6 +413,8 @@
     "toastPrerelease": "Vous utilisez une version préliminaire en avance sur la stable.",
     "toastOfflineTitle": "Serveur de mise à jour injoignable",
     "toastOfflineDetail": "Dernier résultat en cache affiché - vous êtes peut-être hors ligne.",
+    "toastUnverifiedTitle": "Impossible de vérifier les informations de mise à jour",
+    "toastUnverifiedDetail": "Le serveur de mise à jour a renvoyé des données qui ne correspondent pas à leur signature : dernier résultat en cache affiché. Réessayez dans quelques minutes.",
     "toastLatest": "Vous utilisez la dernière version.",
     "checkFailed": "Impossible de rechercher des mises à jour",
     "applyFailed": "Impossible d'appliquer la mise à jour",

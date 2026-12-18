@@ -9,6 +9,7 @@ import {
   Globe,
   Scale,
   Stethoscope,
+  TriangleAlert,
 } from "lucide-vue-next";
 import { computed, onMounted, ref, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
@@ -52,6 +53,10 @@ const {
   apply: onUpdateNow,
   changeChannel: onUpdateChannelChange,
 } = props.updates;
+
+/** An unverified check offers Check now, not Update: staging re-verifies the
+ *  same manifest and would fail. Matches the headline's `unverified` tone. */
+const canUpdate = computed(() => headline.value.tone === "available");
 
 const appVersion = ref("");
 const protocol = ref<number | null>(null);
@@ -128,6 +133,10 @@ watch(running, (up) => {
       >
         <CircleCheck v-if="headline.tone === 'ok'" class="size-4 shrink-0 text-success" />
         <Download v-else-if="headline.tone === 'available'" class="size-4 shrink-0 text-brand" />
+        <TriangleAlert
+          v-else-if="headline.tone === 'unverified'"
+          class="size-4 shrink-0 text-warning"
+        />
         <span :class="headline.tone === 'none' && 'text-[12.5px] font-normal text-muted-foreground'">
           {{ headline.title }}
         </span>
@@ -139,7 +148,7 @@ watch(running, (up) => {
         class="mt-3 flex-wrap"
         :channel="updateChannel"
         :running="running"
-        :available="updateStatus?.available === true"
+        :available="canUpdate"
         :applying="applyingUpdate"
         :checking="checkingUpdates"
         @channel="onUpdateChannelChange"
@@ -216,6 +225,10 @@ watch(running, (up) => {
         >
           <CircleCheck v-if="headline.tone === 'ok'" class="size-3.5 shrink-0 text-success" />
           <Download v-else-if="headline.tone === 'available'" class="size-3.5 shrink-0 text-brand" />
+          <TriangleAlert
+            v-else-if="headline.tone === 'unverified'"
+            class="size-3.5 shrink-0 text-warning"
+          />
           <span :class="headline.tone === 'none' && 'font-normal text-muted-foreground'">
             {{ headline.title }}
           </span>
@@ -223,7 +236,10 @@ watch(running, (up) => {
             · {{ $t("about.checkedAgo", { ago: checkedAgo }) }}
           </span>
         </p>
-        <p v-if="headline.tone === 'available'" class="text-[12px] text-muted-foreground">
+        <p
+          v-if="headline.tone === 'available' || headline.tone === 'unverified'"
+          class="text-[12px] text-muted-foreground"
+        >
           {{ headline.detail }}
         </p>
         <p
@@ -236,7 +252,7 @@ watch(running, (up) => {
         <UpdateActions
           :channel="updateChannel"
           :running="running"
-          :available="updateStatus?.available === true"
+          :available="canUpdate"
           :applying="applyingUpdate"
           :checking="checkingUpdates"
           @channel="onUpdateChannelChange"

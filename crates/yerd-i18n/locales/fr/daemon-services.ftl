@@ -105,6 +105,7 @@ daemon-php-install-finalising = Finalisation de l'installation…
 
 daemon-update-install-mode-unknown = impossible de déterminer le mode d'installation : { $error }
 daemon-update-fetch-failed = impossible de récupérer les versions (hors ligne ou limite de requêtes atteinte)
+daemon-update-unverified = impossible de vérifier les informations de mise à jour : les données du serveur de mise à jour ne correspondaient pas à leur signature. Réessayez dans quelques minutes.
 daemon-update-up-to-date = déjà à jour — rien à préparer
 daemon-update-target-vanished = erreur interne : la version cible résolue a disparu
 daemon-update-no-artifact = aucun artefact installable : { $error }

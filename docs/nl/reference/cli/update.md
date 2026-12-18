@@ -46,6 +46,10 @@ downgrade nog niet geïmplementeerd: het commando meldt dat nu alleen.
 2. Vraagt de daemon het kanaal te controleren (`yerd_ipc::Request::CheckUpdate`).
    Is er niets beschikbaar, dan meldt het dat en sluit af met `0`; er wordt niets
    gedownload.
+   Komen de gegevens van de updateserver niet overeen met de handtekening
+   (bijvoorbeeld een CDN-node die een release nog niet heeft), dan meldt het dat
+   de update-informatie niet gecontroleerd kon worden en sluit af met `1` zonder
+   iets te downloaden. Probeer het over een paar minuten opnieuw.
 3. Anders vraagt het de daemon het artefact van de doelrelease te downloaden en te
    verifiëren (`Request::StageUpdate`): de daemon haalt het platformspecifieke
    asset op (macOS `.app.tar.gz`, Linux `.deb`/`.pkg.tar.zst`/`.rpm`, of de

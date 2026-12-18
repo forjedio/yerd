@@ -134,6 +134,18 @@ describe("AboutSection", () => {
     await flushPromises();
   });
 
+  it.each(LAYOUTS)("%s: an unverified cached update offers Check now, not Update", async (layout) => {
+    mocks.cachedUpdateStatus.mockResolvedValue(
+      upd({ source: "unverified", available: true, target: "2.1.0" }),
+    );
+    const w = await mountAbout(layout);
+    expect(w.find('[data-testid="update-headline"]').text()).toContain(
+      "Couldn't verify the update information",
+    );
+    expect(button(w, "Update")).toBeUndefined();
+    expect(button(w, "Check now")).toBeDefined();
+  });
+
   it("Check now toasts a View update action that opens About", async () => {
     mocks.checkUpdates.mockResolvedValue(upd({ available: true, target: "2.1.0" }));
     const w = await mountAbout("column");
@@ -147,6 +159,19 @@ describe("AboutSection", () => {
     toast?.action?.run();
     expect(appRouter.push).toHaveBeenCalledOnce();
     expect(appRouter.push).toHaveBeenCalledWith("/about");
+  });
+
+  it.each([
+    ["unverified, even with a cached update", upd({ source: "unverified", available: true, target: "2.1.0" }), "Couldn't verify the update information"],
+    ["cached", upd({ source: "cached" }), "Couldn't reach the update server"],
+  ])("Check now toasts the %s source", async (_name, result, title) => {
+    mocks.checkUpdates.mockResolvedValue(result);
+    const w = await mountAbout("column");
+    await button(w, "Check now")?.trigger("click");
+    await flushPromises();
+
+    const toasts = useToast().toasts.value;
+    expect(toasts[toasts.length - 1]?.title).toBe(title);
   });
 
   it("keeps Update disabled when it remounts mid-apply", async () => {

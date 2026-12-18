@@ -23,7 +23,7 @@ export function portFromAddr(addr: string | undefined): number {
 
 /** The update status line in the About section. */
 export interface UpdateHeadline {
-  tone: "ok" | "available" | "none";
+  tone: "ok" | "available" | "unverified" | "none";
   title: string;
   detail: string;
   /** The current / latest stable / latest edge figures, shown on hover. */
@@ -38,7 +38,10 @@ export function prereleaseNote(): string {
 /**
  * The About section's update headline. A status that was never checked (no
  * timestamp and no figures) reads as "Not checked yet", or asks for the daemon
- * when it is down. `now` (epoch seconds) pins the "Last checked" age in tests.
+ * when it is down. An unverified check comes before an available update: the
+ * cached figures may still say one is available, but staging would fail the
+ * same signature check. `now` (epoch seconds) pins the "Last checked" age in
+ * tests.
  */
 export function updateHeadline(
   s: UpdateStatusResponse | null,
@@ -56,6 +59,14 @@ export function updateHeadline(
     stable: s.latest_stable ?? "-",
     edge: s.latest_edge ?? "-",
   });
+  if (s.source === "unverified") {
+    return {
+      tone: "unverified",
+      title: t("updates.toastUnverifiedTitle"),
+      detail: t("updates.toastUnverifiedDetail"),
+      tooltip,
+    };
+  }
   if (!s.checked_at_epoch && !s.latest_stable && !s.latest_edge) return { ...none, tooltip };
   if (s.available && s.target) {
     return {

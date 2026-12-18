@@ -413,6 +413,8 @@
     "toastPrerelease": "Je gebruikt een pre-release die voorloopt op stable.",
     "toastOfflineTitle": "Kan de updateserver niet bereiken",
     "toastOfflineDetail": "Het laatst opgeslagen resultaat wordt getoond - mogelijk ben je offline.",
+    "toastUnverifiedTitle": "Kan de update-informatie niet verifiëren",
+    "toastUnverifiedDetail": "De updateserver gaf gegevens terug die niet bij hun handtekening passen. Het laatst opgeslagen resultaat wordt getoond - probeer het over een paar minuten opnieuw.",
     "toastLatest": "Je gebruikt de nieuwste versie.",
     "checkFailed": "Kan niet op updates controleren",
     "applyFailed": "Kan de update niet toepassen",

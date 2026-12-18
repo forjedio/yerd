@@ -105,6 +105,7 @@ daemon-php-install-finalising = Finalising install…
 
 daemon-update-install-mode-unknown = cannot determine the install mode: { $error }
 daemon-update-fetch-failed = could not fetch releases (offline or rate-limited)
+daemon-update-unverified = couldn't verify the update information: the update server's data didn't match its signature. Try again in a few minutes.
 daemon-update-up-to-date = already up to date — nothing to stage
 daemon-update-target-vanished = internal: resolved target release vanished
 daemon-update-no-artifact = no installable artifact: { $error }

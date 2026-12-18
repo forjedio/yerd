@@ -46,6 +46,10 @@ indica.
 1. Guarda la sustitución de canal, si se indicó `--edge`/`--stable`.
 2. Pide al demonio que compruebe el canal (`yerd_ipc::Request::CheckUpdate`). Si
    no hay nada disponible, lo informa y sale con `0`: no se descarga nada.
+   Si los datos del servidor de actualizaciones no coinciden con su firma (por
+   ejemplo, un nodo de la CDN que aún no tiene una versión), indica que no pudo
+   verificar la información de actualización y sale con `1` sin descargar nada.
+   Vuelve a intentarlo en unos minutos.
 3. Si no, pide al demonio que descargue y verifique el artefacto de la versión
    de destino (`Request::StageUpdate`): el demonio descarga el recurso
    específico de la plataforma (`.app.tar.gz` en macOS,

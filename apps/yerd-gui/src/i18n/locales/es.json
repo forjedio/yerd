@@ -413,6 +413,8 @@
     "toastPrerelease": "Tienes una versión preliminar por delante de la estable.",
     "toastOfflineTitle": "No se pudo contactar con el servidor de actualizaciones",
     "toastOfflineDetail": "Se muestra el último resultado en caché; quizá no tengas conexión.",
+    "toastUnverifiedTitle": "No se pudo verificar la información de actualización",
+    "toastUnverifiedDetail": "El servidor de actualizaciones devolvió datos que no coinciden con su firma, así que se muestra el último resultado en caché. Vuelve a intentarlo en unos minutos.",
     "toastLatest": "Tienes la última versión.",
     "checkFailed": "No se pudieron buscar actualizaciones",
     "applyFailed": "No se pudo aplicar la actualización",

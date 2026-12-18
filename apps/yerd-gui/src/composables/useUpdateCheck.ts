@@ -103,11 +103,15 @@ export function useUpdateCheck(): UpdateCheck {
     channel.value = s.channel;
   }
 
-  /** A `cached` source means the daemon couldn't reach the update server, so
-   *  the toast doesn't claim "latest version". An available update's toast
-   *  links to Settings ▸ About. */
+  /** A `cached` source means the daemon couldn't reach the update server, and
+   *  `unverified` that it got a manifest failing its signature check, so the
+   *  toast doesn't claim "latest version". `unverified` is checked first, since
+   *  a cached "available" or prerelease result would hide it. An available
+   *  update's toast links to Settings ▸ About. */
   function notifyResult(s: UpdateStatusResponse): void {
-    if (s.available && s.target) {
+    if (s.source === "unverified") {
+      toast.info(t("updates.toastUnverifiedTitle"), t("updates.toastUnverifiedDetail"));
+    } else if (s.available && s.target) {
       toast.success(
         t("updates.toastAvailable"),
         t("updates.toastAvailableDetail", { version: s.target }),

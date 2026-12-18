@@ -191,8 +191,13 @@ jobs:
           bash "$put" cdn/releases.json.minisig releases.json.minisig
           bash "$put" cdn/latest.json latest.json
           bash "$put" cdn/latest.json.minisig latest.json.minisig
+          purge_ok=1
           bash .github/scripts/bunny-purge.sh \
             "https://${PULLZONE}/releases.json" \
             "https://${PULLZONE}/releases.json.minisig" \
             "https://${PULLZONE}/latest.json" \
-            "https://${PULLZONE}/latest.json.minisig"
+            "https://${PULLZONE}/latest.json.minisig" \
+            || { purge_ok=0; echo "::warning::manifest purge failed; the CDN check below re-purges first"; }
+          bash .github/scripts/cdn-verify-manifests.sh "https://${PULLZONE}" cdn \
+            releases.json latest.json
+          [ "$purge_ok" = 1 ] || { echo "::error::manifest purge failed; other CDN edges may still be stale"; exit 1; }

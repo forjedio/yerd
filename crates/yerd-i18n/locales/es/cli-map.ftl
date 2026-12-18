@@ -125,6 +125,7 @@ cli-map-update-up-to-date-prerelease = actualizado (en una versión preliminar p
 cli-map-update-up-to-date = actualizado
 cli-map-update-source-cached = en caché (sin conexión - últimos valores conocidos)
 cli-map-update-source-live = en directo
+cli-map-update-source-unverified = en caché (el manifiesto de actualización no superó la verificación de firma - últimos valores conocidos)
 
 ## Node
 

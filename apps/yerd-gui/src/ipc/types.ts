@@ -1316,7 +1316,7 @@ export type Response =
       /** Running a pre-release ahead of stable (stable would be a downgrade). */
       ahead_of_stable: boolean;
       /** Whether these figures are from a live fetch or a cached fallback. */
-      source: "live" | "cached";
+      source: "live" | "cached" | "unverified";
       /** Unix epoch (seconds) when this result was obtained, for a "last
        *  checked …" display. Absent/undefined when never checked. */
       checked_at_epoch?: number;

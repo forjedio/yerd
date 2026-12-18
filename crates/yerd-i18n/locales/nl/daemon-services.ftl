@@ -105,6 +105,7 @@ daemon-php-install-finalising = Installatie afronden…
 
 daemon-update-install-mode-unknown = kan de installatiemodus niet bepalen: { $error }
 daemon-update-fetch-failed = kan releases niet ophalen (offline of rate-limited)
+daemon-update-unverified = kon de update-informatie niet controleren: de gegevens van de updateserver kwamen niet overeen met de handtekening. Probeer het over een paar minuten opnieuw.
 daemon-update-up-to-date = al up-to-date — niets klaar te zetten
 daemon-update-target-vanished = intern: de gevonden doelrelease is verdwenen
 daemon-update-no-artifact = geen installeerbaar artefact: { $error }

@@ -125,6 +125,7 @@ cli-map-update-up-to-date-prerelease = up-to-date (op een pre-release die voorlo
 cli-map-update-up-to-date = up-to-date
 cli-map-update-source-cached = gecachet (offline - laatst bekende waarden)
 cli-map-update-source-live = live
+cli-map-update-source-unverified = gecachet (updatemanifest kwam niet door de handtekeningcontrole - laatst bekende waarden)
 
 ## Node
 

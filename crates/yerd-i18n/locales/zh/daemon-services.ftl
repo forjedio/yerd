@@ -105,6 +105,7 @@ daemon-php-install-finalising = 正在完成安装…
 
 daemon-update-install-mode-unknown = 无法确定安装方式：{ $error }
 daemon-update-fetch-failed = 无法获取发布版本（网络离线或请求受限）
+daemon-update-unverified = 无法验证更新信息：更新服务器的数据与其签名不匹配。请几分钟后重试。
 daemon-update-up-to-date = 已是最新版本
 daemon-update-target-vanished = 内部错误：已解析的目标版本已不存在
 daemon-update-no-artifact = 没有可安装的构建产物：{ $error }

@@ -125,6 +125,7 @@ cli-map-update-up-to-date-prerelease = up to date (on a pre-release ahead of sta
 cli-map-update-up-to-date = up to date
 cli-map-update-source-cached = cached (offline - last known values)
 cli-map-update-source-live = live
+cli-map-update-source-unverified = cached (the update manifest failed its signature check - last known values)
 
 ## Node
 

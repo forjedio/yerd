@@ -125,6 +125,7 @@ cli-map-update-up-to-date-prerelease = 已是最新版本（当前预发布版�
 cli-map-update-up-to-date = 已是最新版本
 cli-map-update-source-cached = 缓存（离线，显示上次获取的信息）
 cli-map-update-source-live = 实时
+cli-map-update-source-unverified = 缓存（更新清单未通过签名校验，显示上次获取的信息）
 
 ## Node
 
