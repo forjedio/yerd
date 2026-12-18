@@ -38,7 +38,7 @@ Abajo del todo, **Novedades** muestra un resumen de una línea de la versión qu
 
 <ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="El Resumen desplazado hacia abajo con Novedades desplegado: nuevas funciones y correcciones a la izquierda, versiones recientes a la derecha" />
 
-Las notas de la versión y los colaboradores llegan a través del demonio (y necesitan conexión a la red la primera vez); mientras el demonio está detenido muestran lo que ya estuviera cargado. Cuando el demonio está detenido, un bloque destacado **Iniciar Yerd** sustituye a la franja de estado, la tarjeta de sitios y Entornos y servicios. Mientras el demonio está en marcha, esta página lo consulta cada 5 segundos, así que un cambio hecho desde la CLI u otra ventana aparece sin actualizar a mano.
+Las notas de la versión y los colaboradores llegan a través del demonio (y necesitan conexión a la red la primera vez); mientras el demonio está detenido muestran lo que ya estuviera cargado. Cuando el demonio está detenido, un bloque destacado **Iniciar Yerd** sustituye a la franja de estado, la tarjeta de sitios y Entornos y servicios. Mientras el demonio está en marcha, esta página lo consulta cada 5 segundos, así que un cambio hecho desde la CLI u otra ventana aparece sin actualizar a mano. Las filas de Node, Bun, Go y Rust son la excepción: se recargan al abrir la página, cuando el demonio se vuelve a conectar o al actualizar.
 
 <ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="El Resumen con el demonio detenido: el bloque destacado Iniciar Yerd" />
 

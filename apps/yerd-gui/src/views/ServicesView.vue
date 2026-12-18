@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Database, Plus, Trash2 } from "lucide-vue-next";
 
@@ -241,14 +241,13 @@ function select(id: string): void {
   if (isRunningSql(id) && (changed || failed || !wide.value)) void loadDatabases(id);
 }
 
-/** Set once the mount's revalidation settles, so a warm but stale cache can't drop an intent. */
+/** Set by the first successful fetch after mount (a failed one leaves the
+ *  cached list untouched), so a warm but stale cache can't drop an intent. */
 const listFresh = ref(false);
-onMounted(() => {
-  void load().then(() => (listFresh.value = true));
-});
+watch(data, () => (listFresh.value = true));
 
 /** Opens on the service the Overview asked for. A service missing from the list
- *  is dropped only once the mount's fetch has settled. */
+ *  is dropped only once a fetch since mount has succeeded. */
 watch(
   [servicesSelectIntent, items, data, listFresh],
   ([id, list, loaded, fresh]) => {

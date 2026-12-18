@@ -398,6 +398,22 @@ describe("ServicesView layouts", () => {
     expect(servicesSelectIntent.value).toBeNull();
   });
 
+  it("keeps the intent through a failed refetch and selects once a fetch lists it", async () => {
+    stubIpc({ services: [MYSQL] });
+    await useResource("services", listServices, { immediate: false }).refresh();
+    stubIpc({ listServices: () => Promise.reject(new Error("daemon busy")) });
+    servicesSelectIntent.value = "redis";
+    const w = await mountView();
+    expect(servicesSelectIntent.value).toBe("redis");
+    expect(row(w, "mysql").attributes("aria-current")).toBe("true");
+
+    stubIpc();
+    await useResource("services", listServices, { immediate: false }).refresh({ force: true });
+    await flushPromises();
+    expect(row(w, "redis").attributes("aria-current")).toBe("true");
+    expect(servicesSelectIntent.value).toBeNull();
+  });
+
   it("drops a select intent naming a service that is not listed", async () => {
     stubIpc();
     servicesSelectIntent.value = "mongodb";

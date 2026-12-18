@@ -38,7 +38,7 @@ Ganz unten zeigt **Neuigkeiten** eine einzeilige Zusammenfassung der Version, di
 
 <ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="Die Übersicht nach unten gescrollt mit aufgeklappten Neuigkeiten: neue Funktionen und Korrekturen links, letzte Releases rechts" />
 
-Versionshinweise und Mitwirkende kommen über den Daemon (und brauchen beim ersten Mal eine Netzwerkverbindung); solange der Daemon nicht läuft, zeigen sie, was bereits geladen war. Läuft der Daemon nicht, ersetzt ein großer **Yerd starten**-Bereich die Statusleiste, die Sites-Karte und Laufzeiten & Dienste. Solange der Daemon läuft, fragt diese Seite ihn alle 5 Sekunden ab, sodass eine Änderung über die CLI oder ein anderes Fenster ohne manuelles Aktualisieren erscheint.
+Versionshinweise und Mitwirkende kommen über den Daemon (und brauchen beim ersten Mal eine Netzwerkverbindung); solange der Daemon nicht läuft, zeigen sie, was bereits geladen war. Läuft der Daemon nicht, ersetzt ein großer **Yerd starten**-Bereich die Statusleiste, die Sites-Karte und Laufzeiten & Dienste. Solange der Daemon läuft, fragt diese Seite ihn alle 5 Sekunden ab, sodass eine Änderung über die CLI oder ein anderes Fenster ohne manuelles Aktualisieren erscheint. Ausgenommen sind die Zeilen für Node, Bun, Go und Rust: Sie werden neu geladen, wenn du die Seite öffnest, der Daemon sich wieder verbindet oder du aktualisierst.
 
 <ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="Die Übersicht, während der Daemon nicht läuft: der Yerd-starten-Bereich" />
 

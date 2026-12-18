@@ -38,7 +38,7 @@ En bas, **Nouveautés** affiche un résumé d'une ligne de la version que vous u
 
 <ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="L'Aperçu défilé vers le bas avec Nouveautés déplié : nouvelles fonctionnalités et correctifs à gauche, versions récentes à droite" />
 
-Les notes de version et les contributeurs passent par le démon (et nécessitent une connexion réseau la première fois) ; lorsque le démon est arrêté, ils affichent ce qui avait déjà été chargé. Quand le démon est arrêté, un encart **Démarrer Yerd** remplace le bandeau d'état, la carte des sites et Environnements et services. Tant que le démon tourne, cette page l'interroge toutes les 5 secondes, si bien qu'un changement fait depuis la CLI ou une autre fenêtre apparaît sans actualisation manuelle.
+Les notes de version et les contributeurs passent par le démon (et nécessitent une connexion réseau la première fois) ; lorsque le démon est arrêté, ils affichent ce qui avait déjà été chargé. Quand le démon est arrêté, un encart **Démarrer Yerd** remplace le bandeau d'état, la carte des sites et Environnements et services. Tant que le démon tourne, cette page l'interroge toutes les 5 secondes, si bien qu'un changement fait depuis la CLI ou une autre fenêtre apparaît sans actualisation manuelle. Les lignes Node, Bun, Go et Rust font exception : elles se rechargent à l'ouverture de la page, quand le démon se reconnecte ou quand vous actualisez.
 
 <ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="L'Aperçu lorsque le démon est arrêté : l'encart Démarrer Yerd" />
 

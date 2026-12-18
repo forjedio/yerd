@@ -760,7 +760,7 @@ describe("OverviewView runtimes card", () => {
     expect(card.find('a[href="/services"]').exists()).toBe(false);
   });
 
-  it("restarts and starts a service, then refreshes", async () => {
+  it("restarts and starts a service, then refreshes, and opens a stopped one", async () => {
     const w = await mountView();
 
     expect(w.find('[aria-label="Stop MySQL"]').exists()).toBe(false);
@@ -771,7 +771,10 @@ describe("OverviewView runtimes card", () => {
     await flushPromises();
     expect(mocks.startService).toHaveBeenCalledWith("s3");
     expect(mocks.refresh).toHaveBeenCalledTimes(2);
-    expect(w.find('[aria-label="Open S3 storage"]').exists()).toBe(false);
+    await w.get('[aria-label="Open S3 storage"]').trigger("click");
+    await flushPromises();
+    expect(servicesSelectIntent.value).toBe("s3");
+    expect(router.currentRoute.value.path).toBe("/services");
   });
 
   it("names each per-site instance by its site's domain", async () => {

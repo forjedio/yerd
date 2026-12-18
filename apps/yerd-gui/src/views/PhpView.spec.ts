@@ -595,6 +595,25 @@ describe("PhpView select intent", () => {
     expect(phpSelectIntent.value).toBeNull();
   });
 
+  it("keeps the intent through a failed refetch and selects once a fetch lists it", async () => {
+    stubIpc({ installed: ["8.4"] });
+    await useResource("php", listPhp, { immediate: false }).refresh();
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation((cmd: string, ...rest: unknown[]) =>
+      cmd === "list_php" ? Promise.reject(new Error("daemon busy")) : base(cmd, ...rest),
+    );
+    phpSelectIntent.value = "8.1";
+    const w = await mountView();
+    expect(phpSelectIntent.value).toBe("8.1");
+    expect(row(w, "8.4").attributes("aria-current")).toBe("true");
+
+    stubIpc();
+    await useResource("php", listPhp, { immediate: false }).refresh({ force: true });
+    await flushPromises();
+    expect(row(w, "8.1").attributes("aria-current")).toBe("true");
+    expect(phpSelectIntent.value).toBeNull();
+  });
+
   it("drops a select intent naming a version that is not installed", async () => {
     stubIpc();
     phpSelectIntent.value = "7.4";

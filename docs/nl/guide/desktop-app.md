@@ -38,7 +38,7 @@ Onderaan toont **Wat is er nieuw** een samenvatting van één regel van de versi
 
 <ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="Het Overzicht naar beneden gescrold met Wat is er nieuw uitgeklapt: nieuwe functies en fixes links, recente releases rechts" />
 
-Release notes en bijdragers komen via de daemon binnen (en hebben de eerste keer een netwerkverbinding nodig); zolang de daemon niet draait, tonen ze wat er al geladen was. Draait de daemon niet, dan vervangt een hero **Yerd starten** de statusstrook, de sitekaart en Runtimes & services. Zolang de daemon draait, pollt deze pagina hem elke 5 seconden, zodat een wijziging vanuit de CLI of een ander venster verschijnt zonder handmatig te verversen.
+Release notes en bijdragers komen via de daemon binnen (en hebben de eerste keer een netwerkverbinding nodig); zolang de daemon niet draait, tonen ze wat er al geladen was. Draait de daemon niet, dan vervangt een hero **Yerd starten** de statusstrook, de sitekaart en Runtimes & services. Zolang de daemon draait, pollt deze pagina hem elke 5 seconden, zodat een wijziging vanuit de CLI of een ander venster verschijnt zonder handmatig te verversen. De rijen voor Node, Bun, Go en Rust zijn de uitzondering: die laden opnieuw als je de pagina opent, als de daemon opnieuw verbinding maakt of als je ververst.
 
 <ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="Het Overzicht terwijl de daemon niet draait: de hero Yerd starten" />
 

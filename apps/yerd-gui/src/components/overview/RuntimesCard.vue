@@ -254,7 +254,6 @@ const CHEVRON = cn(buttonVariants({ variant: "ghost", size: "sm" }), "size-6 px-
               <Play v-else class="!size-3 fill-current text-success" /> {{ $t("common.start") }}
             </Button>
             <Button
-              v-if="!canStart(s) || canStop(s)"
               variant="ghost"
               size="sm"
               :class="CHEVRON"

@@ -38,7 +38,7 @@ At the bottom, **What's new** shows a one-line summary of the version you're run
 
 <ThemedImage light="/images/overview-whats-new-light.webp" dark="/images/overview-whats-new-dark.webp" alt="The Overview scrolled down with What's new expanded: new features and fixes on the left, recent releases on the right" />
 
-Release notes and contributors come through the daemon (and need a network connection the first time); while the daemon is down they show whatever was already loaded. When the daemon is down, a **Start Yerd** hero replaces the status strip, the sites card and Runtimes & services. While the daemon is running, this page polls it every 5 seconds, so a change made from the CLI or another window shows up without a manual refresh.
+Release notes and contributors come through the daemon (and need a network connection the first time); while the daemon is down they show whatever was already loaded. When the daemon is down, a **Start Yerd** hero replaces the status strip, the sites card and Runtimes & services. While the daemon is running, this page polls it every 5 seconds, so a change made from the CLI or another window shows up without a manual refresh. The Node, Bun, Go and Rust rows are the exception: they reload when you open the page, when the daemon reconnects, or when you refresh.
 
 <ThemedImage light="/images/overview-daemon-down-light.webp" dark="/images/overview-daemon-down-dark.webp" alt="The Overview while the daemon is down: the Start Yerd hero" />
 
