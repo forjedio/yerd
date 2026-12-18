@@ -51,8 +51,10 @@ fn current_version() -> semver::Version {
 
 /// Fetch, verify, and parse the signed release manifest from the CDN. On failure
 /// returns the [`UpdateSource`] the caller reports with its cached fallback:
-/// [`UpdateSource::Unverified`] for a signature mismatch, otherwise
-/// [`UpdateSource::Cached`].
+/// [`UpdateSource::Unverified`] for a signature mismatch (a stale CDN edge
+/// serving a new body beside an old signature), otherwise
+/// [`UpdateSource::Cached`]. A signature body that does not parse at all, such as
+/// a captive portal or proxy page, counts as an unreachable server.
 ///
 /// The detached minisign signature is verified against `public_key` (production
 /// passes [`yerd_update::UPDATE_PUBLIC_KEY`]) **before** the body is parsed,
@@ -82,8 +84,6 @@ async fn fetch_releases(
     let sig = String::from_utf8_lossy(&sig);
     if let Err(e) = verify_minisign(public_key, &sig, &body) {
         tracing::warn!(error = %e, "yerd self-update: manifest signature verification failed");
-        // Only a real mismatch is the stale-edge case; a body that is not a
-        // signature at all (captive portal, proxy) is an unreachable server.
         return Err(match e {
             VerifyError::SignatureMismatch => UpdateSource::Unverified,
             _ => UpdateSource::Cached,
@@ -388,7 +388,9 @@ pub async fn check_update(
 ///
 /// `install_mode` (production passes [`yerd_platform::install_mode::detect`]) picks the headless tarball
 /// over the compiled package format; it is injected so tests don't depend on the
-/// test binary's directory. An `Err` refuses before anything is fetched.
+/// test binary's directory. An `Err` refuses before anything is fetched. A
+/// manifest failing its signature check is reported apart from an unreachable
+/// server, so the GUI's Update button doesn't claim the user is offline.
 #[allow(clippy::too_many_lines)]
 pub async fn stage_update(
     channel_override: Option<yerd_ipc::Channel>,
@@ -414,8 +416,10 @@ pub async fn stage_update(
         None => configured_channel(state).await,
     };
 
-    let Ok(releases) = fetch_releases(dl, public_key).await else {
-        return internal(tr!(lang, "daemon-update-fetch-failed"));
+    let releases = match fetch_releases(dl, public_key).await {
+        Ok(r) => r,
+        Err(UpdateSource::Unverified) => return internal(tr!(lang, "daemon-update-unverified")),
+        Err(_) => return internal(tr!(lang, "daemon-update-fetch-failed")),
     };
     let decision = select_target(&releases, channel, &current);
     let Some(target_ver) = decision.target.clone() else {

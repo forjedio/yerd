@@ -134,6 +134,18 @@ describe("AboutSection", () => {
     await flushPromises();
   });
 
+  it.each(LAYOUTS)("%s: an unverified cached update offers Check now, not Update", async (layout) => {
+    mocks.cachedUpdateStatus.mockResolvedValue(
+      upd({ source: "unverified", available: true, target: "2.1.0" }),
+    );
+    const w = await mountAbout(layout);
+    expect(w.find('[data-testid="update-headline"]').text()).toContain(
+      "Couldn't verify the update information",
+    );
+    expect(button(w, "Update")).toBeUndefined();
+    expect(button(w, "Check now")).toBeDefined();
+  });
+
   it("Check now toasts a View update action that opens About", async () => {
     mocks.checkUpdates.mockResolvedValue(upd({ available: true, target: "2.1.0" }));
     const w = await mountAbout("column");

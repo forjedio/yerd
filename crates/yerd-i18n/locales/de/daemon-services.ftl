@@ -105,6 +105,7 @@ daemon-php-install-finalising = Installation wird abgeschlossen…
 
 daemon-update-install-mode-unknown = Installationsart kann nicht ermittelt werden: { $error }
 daemon-update-fetch-failed = Releases konnten nicht abgerufen werden (offline oder Rate-Limit erreicht)
+daemon-update-unverified = Update-Informationen konnten nicht überprüft werden: Die Daten des Update-Servers passten nicht zu ihrer Signatur. Versuche es in ein paar Minuten erneut.
 daemon-update-up-to-date = bereits auf dem neuesten Stand — nichts bereitzustellen
 daemon-update-target-vanished = intern: ermitteltes Ziel-Release ist verschwunden
 daemon-update-no-artifact = kein installierbares Artefakt: { $error }

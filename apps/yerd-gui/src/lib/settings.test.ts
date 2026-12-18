@@ -118,6 +118,18 @@ describe("updateHeadline", () => {
       },
     ],
     [
+      "unverified, even with a cached update",
+      upd({ source: "unverified", available: true, target: "2.1.0" }),
+      { running: true, applying: false, now: NOW },
+      {
+        tone: "unverified",
+        title: "Couldn't verify the update information",
+        detail:
+          "The update server returned data that didn't match its signature, so the last cached result is shown. Try again in a few minutes.",
+        tooltip: TOOLTIP,
+      },
+    ],
+    [
       "applying",
       upd({ available: true, target: "2.1.0" }),
       { running: true, applying: true, now: NOW },

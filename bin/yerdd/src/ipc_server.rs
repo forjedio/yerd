@@ -8832,12 +8832,12 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert!(state.yerd_update.read().await.is_empty());
     }
 
+    /// A captive portal answering the `.minisig` URL with HTML is not a signature
+    /// mismatch, so it must not be reported as unverified.
     #[tokio::test]
     async fn check_update_treats_a_non_signature_body_as_unreachable() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
-        // A captive portal answers the .minisig URL with HTML: that is not a
-        // signature mismatch, so it must not be reported as unverified.
         let mut signed = crate::test_support::sign_manifest(LATEST_MANIFEST);
         signed.minisig = "<html>Sign in to the network</html>".to_owned();
         let dl = ManifestDl(signed);
@@ -9146,6 +9146,53 @@ Subject: Captured\r\n\r\nhi\r\n";
                 );
             }
             other => panic!("expected Staged from legacy .sig layout, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn stage_update_reports_an_unverified_manifest_apart_from_offline() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = ManifestDl::new(LATEST_MANIFEST);
+        let other = crate::test_support::sign_manifest(LATEST_MANIFEST);
+        let resp = crate::self_update::stage_update(
+            None,
+            &state,
+            &dl,
+            &other.public_key,
+            Ok(InstallMode::Package),
+        )
+        .await;
+        match resp {
+            Response::Error { message, .. } => {
+                assert!(message.contains("couldn't verify"), "got: {message}");
+            }
+            other => panic!("expected Error, got {other:?}"),
+        }
+        assert!(!state.dirs.cache.join("update").exists());
+    }
+
+    #[tokio::test]
+    async fn stage_update_reports_an_unreachable_server_as_offline() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dl = ManifestDl::new(LATEST_MANIFEST);
+        let resp = crate::self_update::stage_update(
+            None,
+            &state,
+            &FailingDl,
+            dl.key(),
+            Ok(InstallMode::Package),
+        )
+        .await;
+        match resp {
+            Response::Error { message, .. } => {
+                assert!(
+                    message.contains("could not fetch releases"),
+                    "got: {message}"
+                );
+            }
+            other => panic!("expected Error, got {other:?}"),
         }
     }
 
