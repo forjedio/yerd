@@ -986,9 +986,9 @@ Todo archivo de configuración **debe** llevar una clave `version = N` de nivel 
 Cuando el demonio carga un archivo, actúa según la versión que encuentra:
 
 ```text
-found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (42)   →  parse directly
-found  < CURRENT (42)   →  walk forward migration steps, then parse
+found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (43)   →  parse directly
+found  < CURRENT (43)   →  walk forward migration steps, then parse
 ```
 
 Un archivo escrito por un Yerd *más reciente* que el que estás ejecutando se rechaza en lugar de leerse mal. Los archivos antiguos se migran hacia delante en el sitio, de versión en versión, antes de la deserialización y la validación normales:

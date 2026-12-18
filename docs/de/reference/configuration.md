@@ -1005,9 +1005,9 @@ Jede Konfigurationsdatei **muss** einen Schlüssel `version = N` auf oberster Eb
 Beim Laden einer Datei entscheidet der Daemon anhand der gefundenen Version:
 
 ```text
-found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (42)   →  parse directly
-found  < CURRENT (42)   →  walk forward migration steps, then parse
+found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (43)   →  parse directly
+found  < CURRENT (43)   →  walk forward migration steps, then parse
 ```
 
 Eine Datei, die ein *neueres* Yerd geschrieben hat als das, das du gerade ausführst, wird abgelehnt statt falsch gelesen. Ältere Dateien werden Version für Version an Ort und Stelle vorwärts migriert, bevor die normale Wire-Deserialisierung und Prüfung laufen:

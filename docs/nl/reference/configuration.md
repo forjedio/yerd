@@ -833,9 +833,9 @@ Elk configuratiebestand **moet** een sleutel `version = N` op het hoogste niveau
 Bij het laden van een bestand kiest de daemon de route op basis van de versie die hij aantreft:
 
 ```text
-found  > CURRENT (42)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
-found == CURRENT (42)   →  parse directly
-found  < CURRENT (42)   →  walk forward migration steps, then parse
+found  > CURRENT (43)   →  error (UnsupportedVersion) - a newer Yerd wrote this file
+found == CURRENT (43)   →  parse directly
+found  < CURRENT (43)   →  walk forward migration steps, then parse
 ```
 
 Een bestand dat een *nieuwere* Yerd heeft geschreven dan de versie die je draait, wordt geweigerd in plaats van verkeerd gelezen. Oudere bestanden worden ter plekke gemigreerd, één versie tegelijk, voordat de normale wire-deserialisatie en validatie draaien:
