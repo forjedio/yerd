@@ -49,7 +49,6 @@ export function updateHeadline(
     stable: s.latest_stable ?? "-",
     edge: s.latest_edge ?? "-",
   });
-  if (!s.checked_at_epoch && !s.latest_stable && !s.latest_edge) return { ...none, tooltip };
   if (s.source === "unverified") {
     return {
       tone: "unverified",
@@ -58,6 +57,7 @@ export function updateHeadline(
       tooltip,
     };
   }
+  if (!s.checked_at_epoch && !s.latest_stable && !s.latest_edge) return { ...none, tooltip };
   if (s.available && s.target) {
     return {
       tone: "available",

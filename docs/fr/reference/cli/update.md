@@ -48,6 +48,10 @@ actuellement, la commande se contente de le dire.
 2. Demande au démon de vérifier le canal (`yerd_ipc::Request::CheckUpdate`).
    Si rien n'est disponible, il le signale et sort avec `0` : aucun
    téléchargement n'a lieu.
+   Si les données du serveur de mise à jour ne correspondent pas à leur
+   signature (par exemple un nœud du CDN qui n'a pas encore reçu une version),
+   il indique qu'il n'a pas pu vérifier les informations de mise à jour et sort
+   avec `1` sans rien télécharger. Réessayez dans quelques minutes.
 3. Sinon, demande au démon de télécharger et de vérifier l'artefact de la
    version cible (`Request::StageUpdate`) : le démon récupère le fichier propre
    à la plateforme (`.app.tar.gz` sous macOS, `.deb`/`.pkg.tar.zst`/`.rpm` sous

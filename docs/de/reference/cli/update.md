@@ -47,6 +47,10 @@ ist aber noch nicht umgesetzt; derzeit meldet der Befehl nur genau das.
 2. Bittet den Daemon, den Kanal zu prüfen (`yerd_ipc::Request::CheckUpdate`).
    Ist nichts verfügbar, meldet er das und endet mit `0`; es wird nichts
    heruntergeladen.
+   Passen die Daten des Update-Servers nicht zu ihrer Signatur (etwa weil ein
+   CDN-Knoten ein Release noch nicht hat), meldet er, dass die
+   Update-Informationen nicht überprüft werden konnten, und endet mit `1`, ohne
+   etwas herunterzuladen. Versuche es in ein paar Minuten erneut.
 3. Andernfalls bittet er den Daemon, das Artefakt des Ziel-Releases
    herunterzuladen und zu prüfen (`Request::StageUpdate`): Der Daemon holt das
    plattformspezifische Asset (macOS `.app.tar.gz`, Linux

@@ -44,6 +44,10 @@ automated downgrade isn't implemented yet - it currently just says so.
 1. Persists the channel override, if `--edge`/`--stable` was given.
 2. Asks the daemon to check the channel (`yerd_ipc::Request::CheckUpdate`). If
    nothing is available, it reports and exits `0` - no download happens.
+   If the update server's data doesn't match its signature (for example a CDN
+   edge that hasn't caught up with a release yet), it reports that it couldn't
+   verify the update information and exits `1` without downloading anything.
+   Try again in a few minutes.
 3. Otherwise asks the daemon to download and verify the target release's
    artifact (`Request::StageUpdate`): the daemon fetches the platform-specific
    asset (macOS `.app.tar.gz`, Linux `.deb`/`.pkg.tar.zst`/`.rpm`, or the

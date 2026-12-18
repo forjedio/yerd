@@ -52,7 +52,7 @@ fn current_version() -> semver::Version {
 /// Fetch, verify, and parse the signed release manifest from the CDN. On failure
 /// returns the [`UpdateSource`] the caller reports with its cached fallback:
 /// [`UpdateSource::Unverified`] for a signature mismatch (a stale CDN edge
-/// serving a new body beside an old signature), otherwise
+/// serving a manifest and signature from different uploads), otherwise
 /// [`UpdateSource::Cached`]. A signature body that does not parse at all, such as
 /// a captive portal or proxy page, counts as an unreachable server.
 ///
