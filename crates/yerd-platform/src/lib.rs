@@ -28,6 +28,7 @@ pub mod detect;
 pub mod error;
 pub mod helper;
 pub mod ide;
+pub mod import_fs;
 pub mod install_mode;
 pub mod lan_ip;
 pub mod libvips;
@@ -56,6 +57,7 @@ pub use error::{
 };
 pub use helper::{ArgvParseError, HelperInvocation};
 pub use ide::{DetectedIde, FakeIdeLauncher, IdeLauncher, LaunchTarget};
+pub use import_fs::{DirEntryInfo, EntryKind, FakeImportFs, FsImportFs, ImportFs, ReadOutcome};
 pub use lan_ip::{ActiveLanIpProvider, FakeLanIpProvider, LanIpProvider};
 pub use libvips::{FakeLibvipsProbe, LibvipsProbe};
 pub use locale::{FakeLocaleSource, LocaleSource};

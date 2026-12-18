@@ -42,6 +42,10 @@ import type {
   MailDetail,
   MailSummary,
   MajorLine,
+  MigrationCandidates,
+  MigrationPlan,
+  MigrationPreview,
+  MigrationTool,
   NetworkSettings,
   NetworkTestResult,
   NodeRelease,
@@ -396,10 +400,68 @@ export async function projectConfigDraft(path: string): Promise<ProjectConfig> {
  *  poll. A folder without one throws `not_found`. `trustProcesses` is the
  *  draft's `processes_digest` once the user confirmed its commands; without
  *  it the file's processes are skipped unless the site already trusts them. */
-export async function applyProjectConfig(path: string, trustProcesses?: string): Promise<string> {
-  const args = trustProcesses === undefined ? { path } : { path, trustProcesses };
+export async function applyProjectConfig(
+  path: string,
+  trustProcesses?: string,
+  contents?: string,
+): Promise<string> {
+  const args: { path: string; trustProcesses?: string; contents?: string } = { path };
+  if (trustProcesses !== undefined) args.trustProcesses = trustProcesses;
+  if (contents !== undefined) args.contents = contents;
   const r = ensureOk(await call<Response>("apply_project_config", args));
   if (r.type !== "job_started") throw new IpcError("unexpected response to apply_project_config");
+  return r.job_id;
+}
+
+// ── settings import from other tools ─────────────────────────────────────────
+
+/** Another tool's settings for the folder at `path`, translated to a
+ *  `.yerd.toml`; `tool` picks one when several match. Accepting it is
+ *  {@link applyProjectConfig} with the preview's `contents`. */
+export async function migrationPreview(path: string, tool?: MigrationTool): Promise<MigrationPreview> {
+  const args = tool === undefined ? { path } : { path, tool };
+  const r = ensureOk(await call<Response>("migration_preview", args));
+  if (r.type !== "migration_preview") throw new IpcError("unexpected response to migration_preview");
+  return {
+    file: r.file,
+    project_file_exists: r.project_file_exists,
+    site: r.site,
+    detected: r.detected,
+    tool: r.tool,
+    contents: r.contents,
+    unmapped: r.unmapped,
+    processes: r.processes ?? [],
+    processes_digest: r.processes_digest ?? null,
+    processes_trusted: r.processes_trusted ?? false,
+  };
+}
+
+/** The sites (all, or only those under `root`) whose settings another tool
+ *  can import, and the tools a bulk import is offered for. */
+export async function migrationCandidates(root?: string): Promise<MigrationCandidates> {
+  const args = root === undefined ? {} : { root };
+  const r = ensureOk(await call<Response>("migration_candidates", args));
+  if (r.type !== "migration_candidates") {
+    throw new IpcError("unexpected response to migration_candidates");
+  }
+  return { candidates: r.candidates, bulk_available: r.bulk_available };
+}
+
+/** A dry run of importing every site `tool` knows on this machine. */
+export async function migrationPlan(tool: MigrationTool): Promise<MigrationPlan> {
+  const r = ensureOk(await call<Response>("migration_plan", { tool }));
+  if (r.type !== "migration_plan") throw new IpcError("unexpected response to migration_plan");
+  return r.plan;
+}
+
+/** Start the bulk import for `tool`; returns the job id to poll.
+ *  `trustProcesses` maps each folder to the process digest the user allowed. */
+export async function applyMigration(
+  tool: MigrationTool,
+  trustProcesses: Record<string, string> = {},
+): Promise<string> {
+  const r = ensureOk(await call<Response>("apply_migration", { tool, trustProcesses }));
+  if (r.type !== "job_started") throw new IpcError("unexpected response to apply_migration");
   return r.job_id;
 }
 

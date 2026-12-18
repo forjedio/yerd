@@ -1492,6 +1492,40 @@ pub enum Request {
         /// Which stage of the change this request runs.
         stage: TldChangeStage,
     },
+    /// Detect another tool's settings for a project folder and preview the
+    /// `.yerd.toml` they translate to. Replies
+    /// [`crate::Response::MigrationPreview`]. Accepting it is
+    /// [`Self::ApplyProjectConfig`] with the preview's `contents`.
+    MigrationPreview {
+        /// The project directory (canonicalised by the daemon).
+        path: PathBuf,
+        /// The tool to translate; `None` picks the only detected one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<crate::MigrationTool>,
+    },
+    /// List sites without a `.yerd.toml` whose settings another tool can
+    /// import. Replies [`crate::Response::MigrationCandidates`].
+    MigrationCandidates {
+        /// Only sites under this folder; `None` for every site.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        root: Option<PathBuf>,
+    },
+    /// Dry run of a bulk import of every site a tool knows. Replies
+    /// [`crate::Response::MigrationPlan`].
+    MigrationPlan {
+        /// The tool to import from.
+        tool: crate::MigrationTool,
+    },
+    /// Run a bulk import as a background job. Replies
+    /// [`crate::Response::JobStarted`].
+    ApplyMigration {
+        /// The tool to import from.
+        tool: crate::MigrationTool,
+        /// Per folder, the `[[processes]]` digest the user confirmed. A site's
+        /// processes are imported only when its digest matches.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        trust_processes: BTreeMap<PathBuf, String>,
+    },
 }
 
 /// The stages of a [`Request::SetTld`] change.
@@ -1725,6 +1759,10 @@ mod variant_name_pinning {
             Request::SetSiteLan { .. } => {}
             Request::ListLanSites => {}
             Request::SetTld { .. } => {}
+            Request::MigrationPreview { .. } => {}
+            Request::MigrationCandidates { .. } => {}
+            Request::MigrationPlan { .. } => {}
+            Request::ApplyMigration { .. } => {}
         }
     }
 
@@ -2297,6 +2335,18 @@ mod variant_name_pinning {
         pin(Request::SetTld {
             tld: "yerd".into(),
             stage: TldChangeStage::Check,
+        });
+        pin(Request::MigrationPreview {
+            path: PathBuf::from("/p/acme"),
+            tool: Some(crate::MigrationTool::Herd),
+        });
+        pin(Request::MigrationCandidates { root: None });
+        pin(Request::MigrationPlan {
+            tool: crate::MigrationTool::Lerd,
+        });
+        pin(Request::ApplyMigration {
+            tool: crate::MigrationTool::Flock,
+            trust_processes: std::collections::BTreeMap::new(),
         });
     }
 

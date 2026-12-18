@@ -44,6 +44,7 @@ export const de: Locale = {
             { text: 'Ohne Oberfläche (Server)', link: '/de/guide/headless' },
             { text: 'Anleitungen', link: '/de/guide/guides' },
             { text: 'Umstieg auf Yerd', link: '/de/guide/switching-to-yerd' },
+            { text: 'Aus anderen Tools importieren', link: '/de/guide/importing-from-other-tools' },
             { text: 'Upgrade-Anleitung', link: '/de/guide/upgrading-from-v1' },
             { text: 'Funktionen', link: '/de/guide/desktop-app' },
           ],

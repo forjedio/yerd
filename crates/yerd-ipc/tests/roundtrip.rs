@@ -765,3 +765,81 @@ fn create_site_laravel_rust_roundtrips() {
         });
     }
 }
+
+fn migration_plan_fixture() -> yerd_ipc::MigrationPlan {
+    yerd_ipc::MigrationPlan {
+        tool: yerd_ipc::MigrationTool::Herd,
+        source_found: true,
+        parked: vec![yerd_ipc::MigrationParkedDir {
+            path: PathBuf::from("/u/Herd"),
+            already_parked: false,
+        }],
+        sites: vec![yerd_ipc::MigrationPlanSite {
+            name: "shop".into(),
+            path: PathBuf::from("/u/Herd/shop"),
+            action: yerd_ipc::MigrationSiteAction::Skip,
+            conflict: None,
+            project_file_exists: false,
+            contents: Some("php = \"8.3\"\n".into()),
+            unmapped: vec![yerd_ipc::MigrationNote {
+                setting: "integrations".into(),
+                value: String::new(),
+                reason: "not in .yerd.toml".into(),
+            }],
+            processes: vec![],
+            processes_digest: None,
+        }],
+        proxies: vec![yerd_ipc::MigrationPlanProxy {
+            name: "vite".into(),
+            url: "http://127.0.0.1:5173".into(),
+            secure: false,
+            conflict: Some("taken".into()),
+            unmapped: vec![],
+        }],
+        unmapped: vec![],
+    }
+}
+
+#[test]
+fn migration_requests_and_responses_roundtrip() {
+    for tool in yerd_ipc::MigrationTool::ALL {
+        assert_request_roundtrips(Request::MigrationPreview {
+            path: PathBuf::from("/p/acme"),
+            tool: Some(tool),
+        });
+        assert_request_roundtrips(Request::MigrationPlan { tool });
+    }
+    assert_request_roundtrips(Request::MigrationPreview {
+        path: PathBuf::from("/p/acme"),
+        tool: None,
+    });
+    assert_request_roundtrips(Request::MigrationCandidates { root: None });
+    assert_request_roundtrips(Request::MigrationCandidates {
+        root: Some(PathBuf::from("/u/Sites")),
+    });
+    let mut trust = BTreeMap::new();
+    trust.insert(PathBuf::from("/p/acme"), "sha256:00".to_owned());
+    assert_request_roundtrips(Request::ApplyMigration {
+        tool: yerd_ipc::MigrationTool::Lerd,
+        trust_processes: trust,
+    });
+    assert_response_roundtrips(Response::MigrationPreview {
+        file: PathBuf::from("/p/acme/.yerd.toml"),
+        project_file_exists: false,
+        site: Some("acme".into()),
+        detected: vec![yerd_ipc::MigrationTool::Herd, yerd_ipc::MigrationTool::Lerd],
+        tool: None,
+        translation: Box::default(),
+    });
+    assert_response_roundtrips(Response::MigrationCandidates {
+        candidates: vec![yerd_ipc::MigrationCandidate {
+            site: "acme".into(),
+            path: PathBuf::from("/p/acme"),
+            tools: vec![yerd_ipc::MigrationTool::Envkit],
+        }],
+        bulk_available: vec![yerd_ipc::MigrationTool::Flock],
+    });
+    assert_response_roundtrips(Response::MigrationPlan {
+        plan: Box::new(migration_plan_fixture()),
+    });
+}

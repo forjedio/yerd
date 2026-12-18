@@ -124,6 +124,22 @@ const openProcesses: Step[] = [
   { wait: 400 },
 ];
 
+/** The GUI profile with another tool's settings for some folders, its reasons localised like the daemon's. */
+function migrationMock({ ftl }: MockContext): MockOptions {
+  const sites = ftl("daemon-sites");
+  return {
+    gui: true,
+    migration: {
+      reasons: {
+        notInFile: sites("daemon-migrate-reason-not-in-project-file"),
+        runtime: sites("daemon-migrate-reason-runtime-unsupported"),
+        database: sites("daemon-migrate-reason-database-not-created"),
+        nameTaken: sites("daemon-migrate-conflict-name-taken", { by: "crm" }),
+      },
+    },
+  };
+}
+
 function selectSite(name: string): Step[] {
   return [{ click: `[data-site="${name}"]` }, { wait: 900 }];
 }
@@ -373,6 +389,48 @@ export const shots: Shot[] = [
       { fill: '[data-testid="link-path"]', value: "~/Code/storefront" },
       { press: "Tab", on: '[data-testid="link-path"]' },
       { wait: 800 },
+    ],
+  },
+  {
+    id: "site-link-import",
+    route: "/overview",
+    mock: migrationMock,
+    steps: [
+      { click: { css: "button", text: "overview.actions.linkFolder" } },
+      { wait: 1200 },
+      { fill: '[data-testid="link-path"]', value: "~/Code/storefront" },
+      { press: "Tab", on: '[data-testid="link-path"]' },
+      { wait: 800 },
+      { click: '[data-testid="migration-details-toggle"]' },
+      { wait: 500 },
+    ],
+  },
+  {
+    id: "site-import-settings",
+    route: "/sites",
+    mock: migrationMock,
+    steps: [
+      ...selectSite("portal"),
+      ...siteMenu("portal"),
+      { click: { css: '[role="menuitem"]', text: { key: "sites.migration.menuItem", params: { tool: "Lerd" } }, nth: 0 } },
+      { wait: 600 },
+      { waitFor: '[data-testid="migration-contents"]' },
+      { wait: 400 },
+    ],
+  },
+  {
+    id: "sites-bulk-import",
+    route: "/sites",
+    mock: migrationMock,
+    viewport: { width: 1312, height: 1000 },
+    steps: [
+      { click: '[data-testid="bulk-import-open"]' },
+      { waitFor: '[data-testid="bulk-sites"]' },
+      { click: { css: '[role="radio"]', text: { raw: "Lerd" } } },
+      { waitFor: '[data-testid="bulk-sites"]' },
+      { wait: 400 },
+      { click: { css: '[data-testid="bulk-site-toggle"]', nth: 0 } },
+      { wait: 500 },
     ],
   },
   {

@@ -14,6 +14,7 @@ Een mappenstructuur wordt op een van twee manieren geserveerd: **parkeer** een b
 | `yerd unlink <NAME>` | Een gekoppelde site op naam verwijderen. | `yerd unlink blog` |
 | `yerd root <NAME> <PATH>` | De geserveerde map (webroot) van een site instellen, relatief aan de projectmap. | `yerd root blog public` |
 | `yerd root <NAME> --auto` | Een site terugzetten op automatische webrootdetectie. | `yerd root blog --auto` |
+| `yerd migrate <TOOL>` | Elke site importeren die Herd, Valet, Lerd of Flock op deze machine kent. | `yerd migrate lerd` |
 
 ```sh
 # Park a folder of projects: every subdirectory is reachable at <name>.test
@@ -31,6 +32,12 @@ yerd sites
 
 `yerd sites` toont een tabel met de kolommen `NAME`, `KIND` (`parked` of `linked`), `PHP`, `SECURE`, `SERVED` en `DOCROOT`. `SERVED` is de webroot relatief aan de document root (`/` betekent dat de projectroot zelf wordt geserveerd). Zijn er geen sites, dan toont het `geen sites`. Een kolom `DOMAIN` verschijnt alleen als minstens één site een aangepast primair domein of een overschaduwd apex-domein heeft; elke cel bevat de primaire FQDN van de site, `apex overschaduwd door <site>` als een andere site het apex-domein claimt, of `-`. Gebruik [`yerd domain list`](./domains) om alle domeinen per site te zien (inclusief subdomeinen en wildcards).
 
+Heeft de map die je koppelt, of een project in de map die je parkeert, instellingen van Herd, Valet,
+Lerd, Flock of EnvKit, dan tonen `link` en `park` na afloop een hint. `link` verwijst naar
+[`yerd init`](./init#importing-another-tool-s-settings) in die map; `park` telt de projecten en
+noemt ook `yerd migrate <tool>` als de installatie van die tool op deze machine is gevonden. Met
+`--json` wordt de hint nooit getoond.
+
 ::: details Hoe sitenamen worden gevalideerd
 `link`, `unlink`, `secure`, `unsecure` en `root` valideren de naam aan de clientkant voordat ze verbinding maken: een naam moet één geldig DNS-label zijn. Een ongeldige naam (bijvoorbeeld `bad name` of `bad/name`) faalt direct met een gebruiksfout en exitcode `2`, voordat er een verzoek bij de daemon aankomt.
 
@@ -44,3 +51,44 @@ Yerd detecteert automatisch vanuit welke map elke site wordt geserveerd (bijvoor
 ::: warning Over `unpark`
 De daemon slaat geparkeerde roots op onder hun canonieke pad en vergelijkt `unpark` **exact** met die opgeslagen string. `yerd` probeert het pad dat je typt zo goed mogelijk te canonicaliseren (symlinks en relatieve paden worden opgelost), zodat het overeenkomt. Als de map van de schijf is verwijderd, kan het pad niet worden gecanonicaliseerd; geef dan het exacte opgeslagen pad op. Voer `yerd list parked` uit om de canonieke paden te zien die de daemon bewaart, inclusief lege roots die geen sites opleveren en daarom niet in `yerd sites` verschijnen.
 :::
+
+## `yerd migrate` {#yerd-migrate}
+
+```sh
+yerd migrate herd          # macOS only
+yerd migrate valet         # macOS only
+yerd migrate lerd
+yerd migrate flock --yes   # import without asking
+```
+
+Importeert elke site die de tool op deze machine kent: parkeert de geparkeerde mappen, koppelt de
+gekoppelde sites, schrijft de instellingen van elk project naar een nieuwe `.yerd.toml` en past die
+toe, en maakt de proxy's voor hele hosts opnieuw aan (met HTTPS als de tool ze beveiligd
+serveerde). De bestanden van de andere tool worden alleen gelezen. Zie
+[Importeren uit andere tools](../../guide/importing-from-other-tools) voor wat de import per tool
+leest.
+
+Eerst toont het het plan: de geparkeerde mappen, elke site met wat ermee gebeurt (gekoppeld, al een
+Yerd-site of geserveerd vanuit de geparkeerde map; en of er een `.yerd.toml` wordt geschreven of de
+`.yerd.toml` die al in de map staat wordt toegepast), de proxy's, elk conflict waardoor een item wordt overgeslagen, en
+de instellingen die niet worden geïmporteerd. Daarna vraagt het
+`N site(s), N geparkeerde map(pen) en N proxy('s) importeren?`. Declareren sites processen, dan
+toont het de opdrachten en vraagt `Deze opdrachten laten uitvoeren?` (standaard nee); weiger je,
+dan wordt de rest toch geïmporteerd, zonder die processen.
+
+| Optie | Beschrijving |
+| --- | --- |
+| `--yes` | Importeren zonder te vragen. Processen worden op deze manier nooit toegestaan. |
+
+Zonder terminal en zonder `--yes` toont het het plan en eindigt met
+``Proefrun: er is niets gewijzigd.``. Met `--json` wordt het plan als één JSON-object getoond, of
+met `--yes` het resultaat van de job zoals bij [`yerd init`](./init#json-output). Tijdens de import
+wordt elke regel getoond zodra die gebeurt, met `warning:` voor een overgeslagen item, zoals een
+naam die een andere site al gebruikt.
+
+| Code | Betekenis |
+| --- | --- |
+| `0` | Geïmporteerd (waarschuwingen meegerekend), of een proefrun. |
+| `1` | Een item is mislukt, het plan is afgewezen, of de daemon heeft de import geweigerd. |
+| `69` | De daemon draait niet. |
+| `74` | Een andere transport- of I/O-fout. |

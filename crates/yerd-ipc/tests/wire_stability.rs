@@ -6146,3 +6146,179 @@ fn site_framework_laravel_rust_byte_shape() {
         r#""laravel_rust""#
     );
 }
+
+#[test]
+fn request_migration_preview_byte_shape() {
+    let r = Request::MigrationPreview {
+        path: PathBuf::from("/p/acme"),
+        tool: None,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"migration_preview","path":"/p/acme"}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+    let r = Request::MigrationPreview {
+        path: PathBuf::from("/p/acme"),
+        tool: Some(yerd_ipc::MigrationTool::Envkit),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"migration_preview","path":"/p/acme","tool":"envkit"}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_migration_candidates_byte_shape() {
+    let r = Request::MigrationCandidates { root: None };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"migration_candidates"}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+    let r = Request::MigrationCandidates {
+        root: Some(PathBuf::from("/u/Sites")),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"migration_candidates","root":"/u/Sites"}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_migration_plan_byte_shape() {
+    for (tool, wire) in [
+        (yerd_ipc::MigrationTool::Herd, "herd"),
+        (yerd_ipc::MigrationTool::Valet, "valet"),
+        (yerd_ipc::MigrationTool::Lerd, "lerd"),
+        (yerd_ipc::MigrationTool::Flock, "flock"),
+        (yerd_ipc::MigrationTool::Envkit, "envkit"),
+    ] {
+        let r = Request::MigrationPlan { tool };
+        let s = serde_json::to_string(&r).unwrap();
+        assert_eq!(s, format!(r#"{{"type":"migration_plan","tool":"{wire}"}}"#));
+        assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+        assert_eq!(tool.as_str(), wire);
+    }
+}
+
+#[test]
+fn request_apply_migration_byte_shape() {
+    let r = Request::ApplyMigration {
+        tool: yerd_ipc::MigrationTool::Herd,
+        trust_processes: BTreeMap::new(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"apply_migration","tool":"herd"}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+    let mut trust = BTreeMap::new();
+    trust.insert(PathBuf::from("/p/acme"), "sha256:ab".to_owned());
+    let r = Request::ApplyMigration {
+        tool: yerd_ipc::MigrationTool::Lerd,
+        trust_processes: trust,
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"apply_migration","tool":"lerd","trust_processes":{"/p/acme":"sha256:ab"}}"#
+    );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_migration_preview_byte_shape() {
+    let r = Response::MigrationPreview {
+        file: PathBuf::from("/p/acme/.yerd.toml"),
+        project_file_exists: false,
+        site: None,
+        detected: vec![yerd_ipc::MigrationTool::Herd],
+        tool: Some(yerd_ipc::MigrationTool::Herd),
+        translation: Box::new(yerd_ipc::MigrationTranslation {
+            contents: Some("php = \"8.3\"\n".into()),
+            unmapped: vec![yerd_ipc::MigrationNote {
+                setting: "integrations".into(),
+                value: String::new(),
+                reason: "no key".into(),
+            }],
+            project_processes: yerd_ipc::ProjectProcesses {
+                processes: vec![],
+                processes_digest: Some("sha256:00".into()),
+                processes_trusted: false,
+            },
+        }),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"migration_preview","file":"/p/acme/.yerd.toml","project_file_exists":false,"site":null,"detected":["herd"],"tool":"herd","contents":"php = \"8.3\"\n","unmapped":[{"setting":"integrations","value":"","reason":"no key"}],"processes_digest":"sha256:00"}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+    let r = Response::MigrationPreview {
+        file: PathBuf::from("/p/acme/.yerd.toml"),
+        project_file_exists: true,
+        site: Some("acme".into()),
+        detected: vec![],
+        tool: None,
+        translation: Box::default(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"migration_preview","file":"/p/acme/.yerd.toml","project_file_exists":true,"site":"acme","detected":[],"tool":null,"contents":null,"unmapped":[]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_migration_candidates_byte_shape() {
+    let r = Response::MigrationCandidates {
+        candidates: vec![yerd_ipc::MigrationCandidate {
+            site: "acme".into(),
+            path: PathBuf::from("/p/acme"),
+            tools: vec![yerd_ipc::MigrationTool::Lerd],
+        }],
+        bulk_available: vec![yerd_ipc::MigrationTool::Lerd],
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"migration_candidates","candidates":[{"site":"acme","path":"/p/acme","tools":["lerd"]}],"bulk_available":["lerd"]}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}
+
+#[test]
+fn response_migration_plan_byte_shape() {
+    let r = Response::MigrationPlan {
+        plan: Box::new(yerd_ipc::MigrationPlan {
+            tool: yerd_ipc::MigrationTool::Flock,
+            source_found: true,
+            parked: vec![yerd_ipc::MigrationParkedDir {
+                path: PathBuf::from("/u/Sites"),
+                already_parked: true,
+            }],
+            sites: vec![yerd_ipc::MigrationPlanSite {
+                name: "shop".into(),
+                path: PathBuf::from("/p/shop"),
+                action: yerd_ipc::MigrationSiteAction::Link,
+                conflict: None,
+                project_file_exists: false,
+                contents: None,
+                unmapped: vec![],
+                processes: vec![],
+                processes_digest: None,
+            }],
+            proxies: vec![yerd_ipc::MigrationPlanProxy {
+                name: "minio".into(),
+                url: "http://127.0.0.1:9000".into(),
+                secure: true,
+                conflict: Some("taken".into()),
+                unmapped: vec![],
+            }],
+            unmapped: vec![],
+        }),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(
+        s,
+        r#"{"type":"migration_plan","plan":{"tool":"flock","source_found":true,"parked":[{"path":"/u/Sites","already_parked":true}],"sites":[{"name":"shop","path":"/p/shop","action":"link","project_file_exists":false}],"proxies":[{"name":"minio","url":"http://127.0.0.1:9000","secure":true,"conflict":"taken"}]}}"#
+    );
+    assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+}

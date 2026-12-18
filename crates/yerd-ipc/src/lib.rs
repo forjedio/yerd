@@ -28,6 +28,7 @@ mod frame;
 mod insights;
 mod lan;
 mod message;
+mod migration;
 mod network;
 mod node;
 mod request;
@@ -60,6 +61,10 @@ pub use insights::{
 };
 pub use lan::{LanSite, LanWarning};
 pub use message::{decode_message, encode_message};
+pub use migration::{
+    MigrationCandidate, MigrationNote, MigrationParkedDir, MigrationPlan, MigrationPlanProxy,
+    MigrationPlanSite, MigrationSiteAction, MigrationTool, MigrationTranslation,
+};
 pub use network::{EffectiveProxy, NetworkSettings, NetworkTestResult};
 pub use node::{NodePreferenceRef, NodeProjectFile, NodeRelease, NodeSiteEntry};
 pub use request::{Request, TldChangeStage};

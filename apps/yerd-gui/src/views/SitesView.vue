@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { FolderMinus, FolderPlus, Layers, Plus, SearchX, Trash2 } from "lucide-vue-next";
+import { FileInput, FolderMinus, FolderPlus, Layers, Plus, SearchX, Trash2 } from "lucide-vue-next";
 
 import NewSiteDialog from "@/components/site-create/NewSiteDialog.vue";
+import BulkImportDialog from "@/components/sites/BulkImportDialog.vue";
+import ImportSettingsDialog from "@/components/sites/ImportSettingsDialog.vue";
 import LinkFolderDialog, { type LinkRequest } from "@/components/sites/LinkFolderDialog.vue";
 import ProcessTrustDialog, { type ProcessTrustChoice } from "@/components/sites/ProcessTrustDialog.vue";
 import SiteFilterChips from "@/components/sites/SiteFilterChips.vue";
@@ -19,6 +21,7 @@ import Input from "@/components/ui/Input.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { sitesIntent, sitesSelectIntent } from "@/lib/shortcuts/sitesIntent";
+import { asProjectConfig, type MigrationChoice, toolLabel, toolsLabel } from "@/lib/migration";
 import { matchesSiteFilter } from "@/lib/siteFilter";
 import { slugifySiteName } from "@/lib/siteName";
 import {
@@ -47,12 +50,14 @@ import { useTld } from "@/composables/useTld";
 import { useToast } from "@/composables/useToast";
 import { useWideLayout } from "@/composables/useWideLayout";
 import {
+  applyMigration,
   applyProjectConfig,
   createGroup,
   deleteGroup,
   exportProjectConfig,
   IpcError,
   link,
+  migrationCandidates,
   nodeSites,
   openInBrowser,
   openInTerminal,
@@ -78,7 +83,14 @@ import {
   unlink,
   unpark,
 } from "@/ipc/client";
-import type { GroupsState, ProjectConfig, Site, SiteEntry } from "@/ipc/types";
+import type {
+  GroupsState,
+  MigrationCandidate,
+  MigrationTool,
+  ProjectConfig,
+  Site,
+  SiteEntry,
+} from "@/ipc/types";
 import { checkProviderStart, cleanupFailedMessage, cleanupUnknownMessage, siteShare, unsupportedProviderMessage } from "@/lib/share";
 
 const { t } = useI18n();
@@ -137,6 +149,25 @@ function refreshNodeColumn(): void {
 async function reload(): Promise<void> {
   await load({ force: true });
   refreshNodeColumn();
+}
+
+// ── other tools' settings (Herd, Valet, Lerd, Flock, EnvKit) ──
+/** The tools with settings for each site that has no `.yerd.toml`, by site
+ *  name. Refreshed on mount and after a write that can change it, never from
+ *  the 5 s poll: each refresh reads the other tools' files. */
+const importable = ref<Record<string, MigrationTool[]>>({});
+
+function byName(candidates: MigrationCandidate[]): Record<string, MigrationTool[]> {
+  return Object.fromEntries(candidates.map((c) => [c.site, c.tools]));
+}
+
+/** An older daemon, or one that can't read the other tools, yields nothing. */
+async function refreshCandidates(): Promise<void> {
+  try {
+    importable.value = byName((await migrationCandidates()).candidates);
+  } catch {
+    importable.value = {};
+  }
 }
 
 /** Whether a site-scoped mutation is in flight for `name`. Matches the exact
@@ -554,11 +585,42 @@ async function onPark(): Promise<void> {
     await park(dir);
     toast.success(t("sites.view.parked"), dir);
     await reload();
+    void refreshCandidates();
+    void offerParkImport(dir);
   } catch (e) {
     toast.error(t("sites.view.parkFailed"), (e as IpcError).message);
   } finally {
     rowBusy.value = null;
   }
+}
+
+/** After a park, say which of the folder's projects other tools know. The
+ *  toast offers the bulk import only for a tool whose setup was found here,
+ *  since that imports every site the tool knows, not just this folder. */
+async function offerParkImport(dir: string): Promise<void> {
+  let found;
+  try {
+    found = await migrationCandidates(dir);
+  } catch {
+    return;
+  }
+  if (!found.candidates.length) return;
+  const tools = [...new Set(found.candidates.flatMap((c) => c.tools))];
+  const title = t(
+    "sites.migration.parkFound",
+    { count: found.candidates.length, tools: toolsLabel(tools) },
+    found.candidates.length,
+  );
+  const available = found.bulk_available;
+  const bulkTool = tools.find((tool) => available.includes(tool));
+  if (!bulkTool) {
+    toast.info(title, t("sites.migration.parkEachDetail"), 10000);
+    return;
+  }
+  toast.info(title, t("sites.migration.parkBulkDetail", { tool: toolLabel(bulkTool) }), 15000, {
+    label: t("sites.migration.importAction"),
+    run: () => openBulkImport(bulkTool),
+  });
 }
 
 const unparkOpen = ref(false);
@@ -624,8 +686,8 @@ async function onLink(request: LinkRequest): Promise<void> {
   const { name, path, php, secure } = request;
   rowBusy.value = "link";
   try {
-    if (request.applyProjectFile) {
-      await applyProjectFile(path, name);
+    if (request.applyProjectFile || request.migration) {
+      await applyProjectFile(path, name, request.migration);
       const linked = siteAtPath(sites.value, path);
       if (linked) selectedName.value = linked.name;
       return;
@@ -638,6 +700,7 @@ async function onLink(request: LinkRequest): Promise<void> {
     }
     toast.success(t("sites.view.linked", { site: name }));
     await reload();
+    void refreshCandidates();
     selectedName.value = name;
     const site = siteByName(name);
     if (!site) return;
@@ -701,21 +764,27 @@ function onTrustDecide(choice: ProcessTrustChoice): void {
  *  job's error with its failed items. A file with processes the site does not
  *  trust yet asks first: Allow sends the draft's digest so they are imported,
  *  Skip applies the rest without them (the job warns), Cancel applies nothing.
+ *  With `migration`, another tool's translated settings are written as the
+ *  folder's new `.yerd.toml` first; their preview stands in for the draft.
  *  Resolves true when the job succeeded. */
-async function applyProjectFile(path: string, label: string): Promise<boolean> {
+async function applyProjectFile(
+  path: string,
+  label: string,
+  migration: MigrationChoice | null = null,
+): Promise<boolean> {
   const opId = `project-apply:${path}`;
   operations.begin({ id: opId, kind: "project-apply", label: t("sites.view.applying", { site: label }) });
   const warnings: string[] = [];
   const failures: string[] = [];
   try {
-    const draft = await projectConfigDraft(path);
+    const draft = migration ? asProjectConfig(migration.preview) : await projectConfigDraft(path);
     let trust: string | undefined;
     if (draft.processes.length > 0 && !draft.processes_trusted) {
       const choice = await askProcessTrust(draft);
       if (choice === "cancel") return false;
       if (choice === "trust") trust = draft.processes_digest ?? undefined;
     }
-    const jobId = await applyProjectConfig(path, trust);
+    const jobId = await applyProjectConfig(path, trust, migration?.contents);
     const final = await pollJobToEnd(
       jobId,
       (lines) => {
@@ -751,6 +820,7 @@ async function applyProjectFile(path: string, label: string): Promise<boolean> {
   } finally {
     operations.end(opId);
     await reload();
+    void refreshCandidates();
   }
 }
 
@@ -760,6 +830,77 @@ async function applySiteProjectFile(site: SiteEntry): Promise<void> {
     await applyProjectFile(site.document_root, site.name);
   } finally {
     rowBusy.value = null;
+  }
+}
+
+const importSettingsOpen = ref(false);
+const importSettingsSite = ref<SiteEntry | null>(null);
+
+function openImportSettings(site: SiteEntry): void {
+  importSettingsSite.value = site;
+  importSettingsOpen.value = true;
+}
+
+async function importSiteSettings(site: SiteEntry, choice: MigrationChoice): Promise<void> {
+  rowBusy.value = `edit:${site.name}`;
+  try {
+    await applyProjectFile(site.document_root, site.name, choice);
+  } finally {
+    rowBusy.value = null;
+  }
+}
+
+const bulkImportOpen = ref(false);
+const bulkImportTool = ref<MigrationTool | null>(null);
+
+function openBulkImport(tool: MigrationTool | null = null): void {
+  bulkImportTool.value = tool;
+  bulkImportOpen.value = true;
+}
+
+/** Run a bulk import as a daemon job, tracked and reported like an apply. */
+async function runBulkImport(tool: MigrationTool, trustProcesses: Record<string, string>): Promise<void> {
+  const label = toolLabel(tool);
+  const opId = `migration:${tool}`;
+  operations.begin({ id: opId, kind: "project-apply", label: t("sites.migration.bulk.importing", { tool: label }) });
+  const warnings: string[] = [];
+  const failures: string[] = [];
+  try {
+    const jobId = await applyMigration(tool, trustProcesses);
+    const final = await pollJobToEnd(
+      jobId,
+      (lines) => {
+        for (const line of lines) {
+          if (line.startsWith(WARNING_PREFIX)) warnings.push(stripPrefix(line, WARNING_PREFIX));
+          if (line.startsWith(FAILED_PREFIX)) failures.push(stripPrefix(line, FAILED_PREFIX));
+        }
+        const latest = lines[lines.length - 1];
+        if (latest) operations.update(opId, { detail: latest });
+      },
+      undefined,
+      500,
+      5,
+    );
+    if (final.state !== "succeeded") {
+      const reason = final.error || t("sites.view.applyState", { state: final.state });
+      toast.error(t("sites.migration.bulk.failed", { tool: label }), [reason, ...failures].join(". "));
+      return;
+    }
+    if (warnings.length) {
+      toast.info(
+        t("sites.migration.bulk.doneWarnings", { tool: label, count: warnings.length }, warnings.length),
+        warnings.join(". "),
+        10000,
+      );
+    } else {
+      toast.success(t("sites.migration.bulk.done", { tool: label }));
+    }
+  } catch (e) {
+    toast.error(t("sites.migration.bulk.failed", { tool: label }), (e as IpcError).message);
+  } finally {
+    operations.end(opId);
+    await reload();
+    void refreshCandidates();
   }
 }
 
@@ -842,6 +983,7 @@ function consumeIntent(): void {
 onMounted(() => {
   void loadPlatform();
   consumeIntent();
+  void refreshCandidates();
 });
 watch(sitesIntent, consumeIntent);
 
@@ -941,6 +1083,7 @@ const inspectorProps = computed(() => {
     busy: site ? siteBusy(site.name) : false,
     sharing: site ? sharing.value === site.name : false,
     parentDir: site ? parentDirOf(site) : null,
+    importTools: site ? (importable.value[site.name] ?? []) : [],
   };
 });
 </script>
@@ -951,6 +1094,18 @@ const inspectorProps = computed(() => {
       <template #actions>
         <Button variant="outline" size="sm" :disabled="rowBusy === 'park'" @click="onPark">
           <FolderPlus /> {{ $t("sites.view.parkFolder") }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid="bulk-import-open"
+          :class="wide ? undefined : 'w-8 px-0'"
+          :title="wide ? undefined : $t('sites.migration.toolbar')"
+          :aria-label="wide ? undefined : $t('sites.migration.toolbar')"
+          @click="openBulkImport()"
+        >
+          <FileInput />
+          <span v-if="wide">{{ $t("sites.migration.toolbar") }}</span>
         </Button>
         <Button
           variant="outline"
@@ -1037,6 +1192,7 @@ const inspectorProps = computed(() => {
               :busy="siteBusy"
               :group-busy="rowBusy"
               :group-order="groups.order"
+              :importable="importable"
               @select="selectSite"
               @activate="activateSite"
               @open="openSite"
@@ -1067,6 +1223,7 @@ const inspectorProps = computed(() => {
               @unlink="openUnlink"
               @apply-project-file="applySiteProjectFile"
               @export-project-file="exportSiteProjectFile"
+              @import-settings="openImportSettings"
               @domains-changed="reload"
               @toggle-favourite="toggleFavourite"
               @create-group-and-move="createGroupAndMove"
@@ -1097,6 +1254,7 @@ const inspectorProps = computed(() => {
       @unlink="openUnlink"
       @apply-project-file="applySiteProjectFile"
       @export-project-file="exportSiteProjectFile"
+      @import-settings="openImportSettings"
       @domains-changed="reload"
       @toggle-favourite="toggleFavourite"
       @create-group-and-move="createGroupAndMove"
@@ -1123,6 +1281,19 @@ const inspectorProps = computed(() => {
       :file="trustDraft?.file ?? ''"
       :processes="trustDraft?.processes ?? []"
       @decide="onTrustDecide"
+    />
+
+    <ImportSettingsDialog
+      v-model:open="importSettingsOpen"
+      :site="importSettingsSite"
+      @import="importSiteSettings"
+    />
+
+    <BulkImportDialog
+      v-model:open="bulkImportOpen"
+      :home="home"
+      :initial-tool="bulkImportTool"
+      @import="runBulkImport"
     />
 
     <LinkFolderDialog

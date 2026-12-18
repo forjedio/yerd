@@ -83,6 +83,22 @@ Der Assistent gibt dann die Datei aus und fragt
 und wie oben angewendet. Bei Nein wird `Nichts geschrieben.` ausgegeben und der
 Befehl endet mit `1`.
 
+### Einstellungen eines anderen Tools importieren {#importing-another-tool-s-settings}
+
+Hat der Ordner keine `.yerd.toml`, aber Herd, Valet, Lerd, Flock oder EnvKit hat Einstellungen dafür,
+bietet `yerd init` vor dem Assistenten an, sie zu importieren. Passen mehrere Tools, fragt es
+zuerst, welches. Dann gibt es die `.yerd.toml` aus, in die sich die Einstellungen übersetzen, sowie
+die Einstellungen, die nicht importiert werden, und fragt
+`Diese Einstellungen importieren? (Nein startet den Assistenten)`. Bei Ja wird die Datei
+geschrieben und wie oben angewendet, nachdem nach den deklarierten Prozessen gefragt wurde; bei Nein
+startet der Assistent. Siehe [Aus anderen Tools importieren](../../guide/importing-from-other-tools).
+
+Ohne Terminal oder mit `--json` gibt es
+``yerd: hier gibt es keine .yerd.toml, aber dieser Ordner hat Einstellungen von <tools> - führe `yerd init` in einem Terminal aus, um sie zu importieren, oder `yerd migrate <tool>`, um jede Site zu importieren, die ein Tool kennt``
+aus und endet mit `2`.
+
+### Ohne Terminal {#without-a-terminal}
+
 Der Assistent braucht ein interaktives Terminal. Ist stdin kein Terminal oder
 wird `--json` verwendet, gibt `yerd init` in einem Ordner ohne `.yerd.toml`
 ``yerd: hier gibt es keine .yerd.toml - führe `yerd init` in einem Terminal aus, um eine zu erstellen``
@@ -127,7 +143,7 @@ Derselbe Grund wird außerdem als `yerd: <reason>` auf stderr ausgegeben.
 | --- | --- |
 | `0` | Die Datei wurde angewendet (Warnungen eingeschlossen). |
 | `1` | Ein Element ist fehlgeschlagen, der Job wurde abgebrochen, der Daemon hat die Datei abgelehnt (einschließlich einer ungültigen `.yerd.toml`), oder der Assistent wurde abgelehnt oder abgebrochen. |
-| `2` | Keine `.yerd.toml` und kein Terminal für den Assistenten (oder `--json`). |
+| `2` | Keine `.yerd.toml` und kein Terminal für den Assistenten oder den Import (oder `--json`). |
 | `69` | Der Daemon läuft nicht. |
 | `74` | Ein anderer Transport- oder I/O-Fehler. |
 

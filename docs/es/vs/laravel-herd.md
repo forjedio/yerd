@@ -75,6 +75,8 @@ table:
           cells: ['yes: Host completo y reglas de ruta', 'yes: Host completo']
         - feature: Archivo de proyecto versionado
           cells: ['yes: .yerd.toml', 'yes: herd.yml']
+        - feature: Importa tus sitios y ajustes de Herd
+          cells: ['yes: Un proyecto o todos a la vez', 'No aplica']
         - feature: Apps de Laravel Rust y Laravel Go
           cells: [yes, 'partial: Solo macOS']
         - feature: Procesos de colas, Horizon y Vite por sitio
@@ -166,7 +168,7 @@ fits:
 switching:
   eyebrow: SI VIENES DE HERD
   heading: CÁMBIATE EN UNA TARDE, O SIMPLEMENTE PRUÉBALO.
-  text: Tus proyectos se quedan donde están. Detén Herd para que libere los puertos 80 y 443, instala Yerd, estaciona la misma carpeta y cada sitio responderá en el mismo dominio .test. También puedes ejecutar Yerd junto a Herd en los puertos 8080 y 8443 sin cambiar nada.
+  text: Tus proyectos se quedan donde están. Detén Herd para que libere los puertos 80 y 443, instala Yerd y ejecuta yerd migrate herd para estacionar las mismas carpetas, enlazar los mismos sitios y traer la versión de PHP, el HTTPS y los ajustes de herd.yml de cada sitio. Los archivos de Herd solo se leen. También puedes ejecutar Yerd junto a Herd en los puertos 8080 y 8443 sin cambiar nada.
   link:
     text: Lee la guía para cambiarte
     href: /es/guide/switching-to-yerd

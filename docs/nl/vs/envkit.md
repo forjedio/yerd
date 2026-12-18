@@ -77,6 +77,8 @@ table:
           cells: [yes, yes]
         - feature: Projectbestand in versiebeheer
           cells: ['yes: .yerd.toml', 'yes: envkit.json']
+        - feature: Importeert je envkit.json-instellingen
+          cells: ['yes: Eén project tegelijk', 'Niet van toepassing']
     - name: Services en debuggen
       rows:
         - feature: MySQL, MariaDB, PostgreSQL, Redis
@@ -151,12 +153,12 @@ fits:
     - title: Je wilt ingebouwde beheer-UI's
       text: phpMyAdmin, pgAdmin en mongo-express zijn in EnvKit één klik verwijderd. Bij Yerd gebruik je je eigen databaseclient.
     - title: Je stapt over van Laragon of XAMPP
-      text: EnvKit kan je sites importeren uit Laragon, XAMPP, WampServer en Herd. Yerd heeft geen importfunctie.
+      text: EnvKit kan je sites importeren uit Laragon, XAMPP, WampServer en Herd. Yerd importeert alleen uit Herd, Valet, Lerd, Flock en EnvKit.
 
 switching:
   eyebrow: OVERSTAPPEN VAN ENVKIT
   heading: DEZELFDE PROJECTEN, NU OP OPEN SOURCE.
-  text: Stop EnvKit zodat het poort 80 en 443 vrijgeeft, installeer Yerd en parkeer de map waarin je projecten staan. Elk project komt terug op een eigen .test-domein. Je kunt Yerd eerst zonder verhoging uitproberen op poort 8080 en 8443.
+  text: Stop EnvKit zodat het poort 80 en 443 vrijgeeft, installeer Yerd en parkeer de map waarin je projecten staan. Elk project komt terug op een eigen .test-domein, en Yerd biedt aan om elke envkit.json om te zetten in een .yerd.toml. Je kunt Yerd eerst zonder verhoging uitproberen op poort 8080 en 8443.
   link:
     text: Lees de overstapgids
     href: /nl/guide/switching-to-yerd

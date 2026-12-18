@@ -75,6 +75,8 @@ table:
           cells: ['yes: Ganzer Host und Pfadregeln', 'yes: Ganzer Host']
         - feature: Eingecheckte Projektdatei
           cells: ['yes: .yerd.toml', 'yes: herd.yml']
+        - feature: Importiert deine Herd-Sites und -Einstellungen
+          cells: ['yes: Ein Projekt oder alle auf einmal', 'Entfällt']
         - feature: Laravel-Rust- und Laravel-Go-Apps
           cells: [yes, 'partial: Nur macOS']
         - feature: Queue-, Horizon- und Vite-Prozesse pro Site
@@ -166,7 +168,7 @@ fits:
 switching:
   eyebrow: UMSTIEG VON HERD
   heading: AN EINEM NACHMITTAG UMSTEIGEN, ODER EINFACH AUSPROBIEREN.
-  text: Deine Projekte bleiben, wo sie sind. Stoppe Herd, damit es die Ports 80 und 443 freigibt, installiere Yerd und parke denselben Ordner, und jede Site antwortet unter derselben .test-Domain. Du kannst Yerd auch neben Herd auf den Ports 8080 und 8443 betreiben, ohne etwas zu ändern.
+  text: Deine Projekte bleiben, wo sie sind. Stoppe Herd, damit es die Ports 80 und 443 freigibt, installiere Yerd und führe yerd migrate herd aus, um dieselben Ordner zu parken, dieselben Sites zu verknüpfen und die PHP-Version, HTTPS und herd.yml-Einstellungen jeder Site zu übernehmen. Die Dateien von Herd werden nur gelesen. Du kannst Yerd auch neben Herd auf den Ports 8080 und 8443 betreiben, ohne etwas zu ändern.
   link:
     text: Zur Umstiegsanleitung
     href: /de/guide/switching-to-yerd

@@ -6,6 +6,7 @@ import {
   Ellipsis,
   FileCog,
   FileDown,
+  FileInput,
   FolderMinus,
   FolderTree,
   Gauge,
@@ -47,7 +48,8 @@ import { rememberInsightsSite } from "@/composables/useInsights";
 import { useToast } from "@/composables/useToast";
 import { t } from "@/i18n";
 import { closeSiteOnLan, openInBrowser, openSiteOnLan, phpLogs } from "@/ipc/client";
-import type { GroupsState, LanSite, SiteEntry, StatusReport } from "@/ipc/types";
+import type { GroupsState, LanSite, MigrationTool, SiteEntry, StatusReport } from "@/ipc/types";
+import { toolsLabel } from "@/lib/migration";
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
 import { groupNameAvailable, isAppSite, tildify } from "@/lib/sites";
@@ -60,7 +62,8 @@ import { openWpAdmin } from "@/lib/wpAdmin";
  * Share publicly, Change web root, Move to group with its New group popover,
  * Routing rules, Unpark or Remove) plus those the old details sidebar had and
  * the draft does not (the Editor override, WP Admin or Insights), and Open on
- * LAN, whose dialog shows the site's LAN URL and QR code.
+ * LAN, whose dialog shows the site's LAN URL and QR code. Import settings
+ * shows only when another tool has settings for the site.
  * Dialogs opened from here open on the next tick so the menu's focus restore
  * doesn't fight them.
  *
@@ -85,6 +88,8 @@ const props = defineProps<{
   editorAvailable: boolean;
   ideOptions: { value: string; label: string }[];
   selectedIde: string;
+  /** The tools with settings for this site, when it has no `.yerd.toml`. */
+  importTools?: MigrationTool[];
 }>();
 
 const emit = defineEmits<{
@@ -97,6 +102,7 @@ const emit = defineEmits<{
   unlink: [site: SiteEntry];
   applyProjectFile: [site: SiteEntry];
   exportProjectFile: [site: SiteEntry];
+  importSettings: [site: SiteEntry];
   changeIde: [value: string];
 }>();
 
@@ -283,6 +289,14 @@ async function closeLan(name: string): Promise<void> {
           </DropdownMenuItem>
           <DropdownMenuItem @select="emit('exportProjectFile', site)">
             <FileDown class="size-4" /> {{ $t("sites.actions.exportProject") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="importTools?.length"
+            data-testid="import-settings-item"
+            @select="later(() => emit('importSettings', site))"
+          >
+            <FileInput class="size-4" />
+            {{ $t("sites.migration.menuItem", { tool: toolsLabel(importTools) }) }}
           </DropdownMenuItem>
           <DropdownMenuSub v-if="editorAvailable">
             <DropdownMenuSubTrigger>

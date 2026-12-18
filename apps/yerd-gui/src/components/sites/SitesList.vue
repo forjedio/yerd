@@ -16,7 +16,8 @@ import { useI18n } from "vue-i18n";
 import PhpVersionMenu from "@/components/sites/PhpVersionMenu.vue";
 import Button from "@/components/ui/Button.vue";
 import Spinner from "@/components/ui/Spinner.vue";
-import type { SiteEntry } from "@/ipc/types";
+import type { MigrationTool, SiteEntry } from "@/ipc/types";
+import { toolsLabel } from "@/lib/migration";
 import { formatChord } from "@/lib/shortcuts/format";
 import { isMac } from "@/lib/shortcuts/platform";
 import {
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils";
  * see: a site hidden by a filter, a collapsed section or the overflow is ignored.
  * A visible selection that an update pushes behind its section's overflow, such
  * as a star toggle re-sorting it, expands that section so it stays visible.
+ * A site another tool has settings for shows a small Import tag.
  */
 const props = defineProps<{
   sections: SiteSection[];
@@ -60,6 +62,8 @@ const props = defineProps<{
   /** The busy token of an in-flight group operation (`group:<name>`), if any. */
   groupBusy: string | null;
   groupOrder: string[];
+  /** The tools with settings for each site that has no `.yerd.toml`, by site name. */
+  importable?: Record<string, MigrationTool[]>;
 }>();
 
 const emit = defineEmits<{
@@ -78,6 +82,11 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+function importTools(name: string): MigrationTool[] {
+  return props.importable?.[name] ?? [];
+}
+
 const { isCollapsed, toggle } = useSitesGroupState();
 const expandedOverflow = ref<Set<string>>(new Set());
 const root = ref<HTMLElement | null>(null);
@@ -397,6 +406,14 @@ function groupIndex(name: string): number {
                   {{ pathLine(s) }}
                 </p>
               </div>
+<span
+                v-if="importTools(s.name).length"
+                class="shrink-0 rounded border border-brand/40 px-1.5 text-[10px] font-medium leading-4 text-brand"
+                :title="$t('sites.migration.indicatorTitle', { tools: toolsLabel(importTools(s.name)) })"
+                data-testid="row-import"
+              >
+                {{ $t("sites.migration.indicator") }}
+              </span>
               <span v-if="aliasCount(s) > 0" class="shrink-0 font-mono text-[11px] text-faint">
                 {{ aliasLabel(s) }}
               </span>
@@ -460,6 +477,14 @@ function groupIndex(name: string): number {
                     {{ tildify(s.document_root, home) }}<template v-if="aliasCount(s) > 0"> · {{ aliasLabel(s) }}</template>
                   </p>
                 </div>
+  <span
+                  v-if="importTools(s.name).length"
+                  class="shrink-0 rounded border border-brand/40 px-1.5 text-[10px] font-medium leading-4 text-brand"
+                  :title="$t('sites.migration.indicatorTitle', { tools: toolsLabel(importTools(s.name)) })"
+                  data-testid="row-import"
+                >
+                  {{ $t("sites.migration.indicator") }}
+                </span>
               </div>
               <span class="flex items-center gap-1.5">
                 <PhpVersionMenu

@@ -900,6 +900,100 @@ export type ProjectConfigWire = Omit<
   processes_trusted?: boolean;
 };
 
+/** A tool whose per-site settings Yerd can import. */
+export type MigrationTool = "herd" | "valet" | "lerd" | "flock" | "envkit";
+
+/** A setting that was not imported, with the daemon's localised reason. */
+export interface MigrationNote {
+  setting: string;
+  value: string;
+  reason: string;
+}
+
+/** Another tool's settings for a project folder, translated to a
+ *  `.yerd.toml`. Reply to `migration_preview`. `tool` and `contents` are null
+ *  when nothing was detected, several tools match and none was named, or the
+ *  folder already has a `.yerd.toml`. */
+export interface MigrationPreview {
+  file: string;
+  project_file_exists: boolean;
+  site: string | null;
+  detected: MigrationTool[];
+  tool: MigrationTool | null;
+  contents: string | null;
+  unmapped: MigrationNote[];
+  processes: SiteProcessSpec[];
+  processes_digest: string | null;
+  processes_trusted: boolean;
+}
+
+/** The `migration_preview` reply as sent: the process keys are omitted when
+ *  empty. */
+export type MigrationPreviewWire = Omit<
+  MigrationPreview,
+  "processes" | "processes_digest" | "processes_trusted"
+> & {
+  processes?: SiteProcessSpec[];
+  processes_digest?: string;
+  processes_trusted?: boolean;
+};
+
+/** A site whose settings another tool can import. */
+export interface MigrationCandidate {
+  site: string;
+  path: string;
+  tools: MigrationTool[];
+}
+
+/** Reply to `migration_candidates`. `bulk_available` lists the tools whose
+ *  registry was found on this machine, so a bulk import is offered. */
+export interface MigrationCandidates {
+  candidates: MigrationCandidate[];
+  bulk_available: MigrationTool[];
+}
+
+/** A parked folder in a bulk import plan. */
+export interface MigrationParkedDir {
+  path: string;
+  already_parked: boolean;
+}
+
+/** What a bulk import does for one site. */
+export type MigrationSiteAction = "link" | "already_site" | "skip";
+
+/** One site in a bulk import plan. Optional keys are omitted on the wire when
+ *  empty. */
+export interface MigrationPlanSite {
+  name: string;
+  path: string;
+  action: MigrationSiteAction;
+  conflict?: string;
+  project_file_exists: boolean;
+  contents?: string;
+  unmapped?: MigrationNote[];
+  processes?: SiteProcessSpec[];
+  processes_digest?: string;
+}
+
+/** One whole-host proxy in a bulk import plan. */
+export interface MigrationPlanProxy {
+  name: string;
+  url: string;
+  secure: boolean;
+  conflict?: string;
+  unmapped?: MigrationNote[];
+}
+
+/** A bulk import dry run. Reply to `migration_plan`. */
+export interface MigrationPlan {
+  tool: MigrationTool;
+  source_found: boolean;
+  parked: MigrationParkedDir[];
+  sites: MigrationPlanSite[];
+  proxies: MigrationPlanProxy[];
+  unmapped?: MigrationNote[];
+}
+
 /** Whether a site process is a one-shot step or a long-running daemon. */
 export type ProcessKind = "run" | "daemon";
 
@@ -1037,6 +1131,9 @@ export type Response =
   | { type: "routes"; rules: RouteRuleEntry[] }
   | { type: "response_headers"; headers: ResponseHeaderEntry[] }
   | ({ type: "project_config" } & ProjectConfigWire)
+  | ({ type: "migration_preview" } & MigrationPreviewWire)
+  | ({ type: "migration_candidates" } & MigrationCandidates)
+  | { type: "migration_plan"; plan: MigrationPlan }
   | { type: "site_processes"; sites: SiteProcessesEntry[] }
   | { type: "site_process_logs"; lines: string[] }
   | ({ type: "site_process_defaults" } & SiteProcessDefaultsState)

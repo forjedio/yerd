@@ -132,6 +132,10 @@ pub(crate) async fn respond(req: Request, state: &Arc<DaemonState>) -> Response 
             contents,
             trust_processes,
         } => crate::project_file::start_apply(path, contents, trust_processes, state.clone()).await,
+        Request::ApplyMigration {
+            tool,
+            trust_processes,
+        } => crate::migration::start_apply(tool, trust_processes, state.clone()).await,
         Request::CreateDbSnapshot {
             service,
             name,
@@ -728,6 +732,13 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             crate::tunnel::providers::set_default(state, provider).await
         }
         Request::ProjectConfigDraft { path } => crate::project_file::draft(&path, state).await,
+        Request::MigrationPreview { path, tool } => {
+            crate::migration::preview(&path, tool, state).await
+        }
+        Request::MigrationCandidates { root } => {
+            crate::migration::candidates(root.as_deref(), state).await
+        }
+        Request::MigrationPlan { tool } => crate::migration::plan(tool, state).await,
         Request::ExportProjectConfig { site } => crate::project_file::export(&site, state).await,
         _ => Response::Error {
             code: ErrorCode::Internal,

@@ -75,6 +75,8 @@ table:
           cells: ['yes: Hele host en padregels', 'yes: Hele host']
         - feature: Projectbestand in versiebeheer
           cells: ['yes: .yerd.toml', 'yes: herd.yml']
+        - feature: Importeert je Herd-sites en -instellingen
+          cells: ['yes: Eén project of alles tegelijk', 'Niet van toepassing']
         - feature: Laravel Rust- en Laravel Go-apps
           cells: [yes, 'partial: Alleen macOS']
         - feature: Queue-, Horizon- en Vite-processen per site
@@ -166,7 +168,7 @@ fits:
 switching:
   eyebrow: OVERSTAPPEN VAN HERD
   heading: STAP IN EEN MIDDAG OVER, OF PROBEER HET GEWOON.
-  text: Je projecten blijven waar ze zijn. Stop Herd zodat het poort 80 en 443 vrijgeeft, installeer Yerd, parkeer dezelfde map, en elke site reageert op hetzelfde .test-domein. Je kunt Yerd ook naast Herd draaien op poort 8080 en 8443 zonder iets te veranderen.
+  text: Je projecten blijven waar ze zijn. Stop Herd zodat het poort 80 en 443 vrijgeeft, installeer Yerd en voer yerd migrate herd uit om dezelfde mappen te parkeren, dezelfde sites te koppelen en per site de PHP-versie, HTTPS en herd.yml-instellingen over te nemen. De bestanden van Herd worden alleen gelezen. Je kunt Yerd ook naast Herd draaien op poort 8080 en 8443 zonder iets te veranderen.
   link:
     text: Lees de overstapgids
     href: /nl/guide/switching-to-yerd

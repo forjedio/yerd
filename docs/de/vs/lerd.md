@@ -80,6 +80,8 @@ table:
           cells: [yes, yes]
         - feature: Eingecheckte Projektdatei
           cells: ['yes: .yerd.toml', 'yes: .lerd.yaml']
+        - feature: Importiert deine Lerd-Sites und -Einstellungen
+          cells: ['yes: Ein Projekt oder alle auf einmal', 'Entfällt']
         - feature: Queue-, Horizon- und Vite-Prozesse pro Site
           cells: ['yes: Start bei Anfrage, Stopp im Leerlauf', yes]
         - feature: Laravel-Rust- und Laravel-Go-Apps
@@ -157,7 +159,7 @@ fits:
 switching:
   eyebrow: UMSTIEG VON LERD
   heading: CONTAINER STOPPEN, ORDNER PARKEN.
-  text: Führe lerd stop aus, damit die Container die Ports 80 und 443 freigeben, installiere Yerd und parke denselben Projektordner. Deine Sites sind unter denselben .test-Namen wieder da, nativ bereitgestellt. Lerd kann installiert bleiben, während du dich entscheidest.
+  text: Führe lerd stop aus, damit die Container die Ports 80 und 443 freigeben, installiere Yerd und führe yerd migrate lerd aus. Es parkt dieselben Ordner, verknüpft dieselben Sites und macht aus jeder .lerd.yaml eine .yerd.toml, sodass deine Sites unter denselben .test-Namen wieder da sind, nativ bereitgestellt. Die Dateien von Lerd werden nur gelesen, also kann Lerd installiert bleiben, während du dich entscheidest.
   link:
     text: Zur Umstiegsanleitung
     href: /de/guide/switching-to-yerd

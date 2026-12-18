@@ -14,6 +14,13 @@ serde     = { workspace = true }
 toml      = { workspace = true }
 thiserror = { workspace = true }
 tempfile  = { workspace = true }
+serde-saphyr = { workspace = true, optional = true }
+serde_json   = { workspace = true, optional = true }
+
+[features]
+default = []
+# Pure readers for other tools' settings (Herd, Lerd, Flock, EnvKit).
+import = ["dep:serde-saphyr", "dep:serde_json"]
 
 [lints]
 workspace = true

@@ -28,7 +28,7 @@ import { DANGER_TOOL, INSPECTOR_TOOL } from "@/components/ui/styles";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useSiteEditor } from "@/composables/useSiteEditor";
 import { openInBrowser, openInTerminal, openPath } from "@/ipc/client";
-import type { GroupsState, SiteEntry, StatusReport } from "@/ipc/types";
+import type { GroupsState, MigrationTool, SiteEntry, StatusReport } from "@/ipc/types";
 import { servedPath, servingState, tildify, urlParts } from "@/lib/sites";
 import { siteHost, siteUrl } from "@/lib/siteUrl";
 import { copyUrlWithToast, toastOnError } from "@/lib/toastActions";
@@ -60,6 +60,8 @@ const props = defineProps<{
   sharing?: boolean;
   /** The parked root serving this site, or null for a linked/unmatched one. */
   parentDir: string | null;
+  /** The tools with settings for this site, when it has no `.yerd.toml`. */
+  importTools?: MigrationTool[];
 }>();
 
 const emit = defineEmits<{
@@ -74,6 +76,7 @@ const emit = defineEmits<{
   unlink: [site: SiteEntry];
   applyProjectFile: [site: SiteEntry];
   exportProjectFile: [site: SiteEntry];
+  importSettings: [site: SiteEntry];
   domainsChanged: [];
   toggleFavourite: [site: SiteEntry];
   createGroupAndMove: [site: SiteEntry, name: string];
@@ -244,6 +247,7 @@ onMounted(() => {
             :editor-available="supportsPathInstall"
             :ide-options="editor.ideOptions.value"
             :selected-ide="editor.selectedIde.value"
+            :import-tools="importTools"
             @share="(s) => emit('share', s)"
             @change-web-root="(s, path) => emit('changeWebRoot', s, path)"
             @toggle-front-controller="(s, on) => emit('toggleFrontController', s, on)"
@@ -253,6 +257,7 @@ onMounted(() => {
             @unlink="(s) => emit('unlink', s)"
             @apply-project-file="(s) => emit('applyProjectFile', s)"
             @export-project-file="(s) => emit('exportProjectFile', s)"
+            @import-settings="(s) => emit('importSettings', s)"
             @change-ide="changeIde"
           />
         </div>

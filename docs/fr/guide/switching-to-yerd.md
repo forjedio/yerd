@@ -25,6 +25,7 @@ Ce guide concerne le changement d'outil sur des *machines que vous utilisez déj
 - **Le code de vos projets ne risque rien.** Aucun de ces outils ne possède vos sources - ils servent simplement des dossiers. Changer d'outil modifie *ce qui sert* `*.test`, pas vos fichiers. Vous n'avez besoin de déplacer ni de copier aucun projet.
 - **Les versions de PHP ne sont pas reprises.** Yerd installe ses propres [builds PHP précompilés](./php-versions) ; il ne réutilise pas le PHP de Herd, de Valet ou de Homebrew. [Premiers pas](./getting-started) explique comment installer la ou les versions dont vous avez besoin.
 - **Vous pouvez garder l'ancien outil installé.** Inutile de désinstaller Herd, Valet ou Lerd pour essayer Yerd - vous ne pouvez simplement pas avoir les deux qui *servent* en même temps. Le garder installé rend le retour en arrière trivial.
+- **Vos réglages par site peuvent vous suivre.** Yerd [importe](./importing-from-other-tools) la version de PHP, le HTTPS, les domaines et les services de chaque projet depuis Herd, Valet, Lerd, Flock et EnvKit dans un `.yerd.toml`. Il se contente de lire les fichiers de l'autre outil : lancez donc l'import avant de désinstaller cet outil.
 
 ::: warning Les sous-domaines se limitent à l'apex par défaut
 Si vous comptiez sur Valet ou Herd pour résoudre implicitement *n'importe quel* sous-domaine d'un site (`api.my-app.test`, `admin.my-app.test`, ...), notez que dans Yerd, un site ne répond par défaut qu'à son apex exact `my-app.test`. Enregistrez explicitement ceux dont vous avez besoin, ou rétablissez l'ancien comportement attrape-tout avec `yerd domain add my-app '*.my-app.test'`. Consultez la [référence des domaines](../reference/cli/domains).
@@ -58,7 +59,9 @@ Pour aller plus loin et faire aussi supprimer par Valet ses propres points d'acc
 valet uninstall    # removes Valet's nginx/dnsmasq config (keeps your sites list)
 ```
 
-`valet stop` suffit pour changer d'outil ; `valet uninstall` est destiné à un départ définitif.
+`valet stop` suffit pour changer d'outil ; `valet uninstall` est destiné à un départ définitif. Lancez
+`yerd migrate valet` avant `valet uninstall --force`, qui supprime `~/.config/valet` et, avec lui,
+la liste des sites que Yerd importe.
 
 ### Depuis Lerd {#from-lerd}
 
@@ -83,6 +86,8 @@ sudo lsof -nP -iTCP:443 -sTCP:LISTEN
 ## Étape 2 - Installer Yerd {#step-2-install-yerd}
 
 Une fois l'autre outil arrêté, suivez **[Premiers pas](./getting-started)** pour installer Yerd et parcourir son accueil du premier lancement - il installe et démarre le démon, installe une version de PHP et parque un dossier de projets, le tout depuis l'application.
+
+Ramenez ensuite vos sites : **Importer depuis…** sur la page **Sites**, ou `yerd migrate herd` (ou `valet`, `lerd`, `flock`), parque les mêmes dossiers, lie les mêmes sites et écrit les réglages de chaque projet. Consultez [Importer depuis d'autres outils](./importing-from-other-tools).
 
 Vous pouvez faire tout cela **avant** l'élévation : sans élévation, Yerd sert sur les [ports de repli sans root](./elevation#the-rootless-fallback) `8080`/`8443`, ce qui vous permet de vérifier que tout fonctionne (`http://my-app.test:8080`) pendant que l'ancien outil est arrêté.
 
@@ -175,6 +180,7 @@ Exécutez-la **avec `sudo`** - les modifications de confiance, de résolveur et 
 ## Voir aussi {#see-also}
 
 - [Premiers pas](./getting-started) - installation et premier site
+- [Importer depuis d'autres outils](./importing-from-other-tools) - reprendre les réglages de chaque site
 - [Élévation et privilèges](./elevation) - exactement ce que modifient `elevate`/`unelevate`
 - [DNS et domaines .test](./dns) - comment fonctionne la résolution de `*.test`
 - [HTTPS et certificats](./https) - l'autorité de certification locale et les certificats par site

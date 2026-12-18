@@ -206,6 +206,8 @@ pub struct DaemonState {
     /// Read-only access to the OS resolver config: whether the TLD's resolver
     /// is installed, where it points, and the system lookup the doctor probes.
     pub resolver: Arc<dyn yerd_platform::ResolverInstaller + Send + Sync>,
+    /// Read-only, capped access to other tools' files for the settings import.
+    pub import_fs: Arc<dyn yerd_platform::ImportFs>,
     /// A second TLD the DNS responder also answers while a TLD change is in
     /// flight. Shared with the responder; armed and cleared by `SetTld`.
     pub dns_pending_tld: yerd_dns::PendingTld,

@@ -220,6 +220,11 @@ pub fn to_request(cmd: &Command) -> Result<Request, ClientError> {
                 "init is handled locally, not over IPC".to_owned(),
             ));
         }
+        Command::Migrate { .. } => {
+            return Err(ClientError::Usage(
+                "migrate is handled locally, not over IPC".to_owned(),
+            ));
+        }
         Command::Link { .. } => {
             return Err(ClientError::Usage(
                 "link is handled locally, not over IPC".to_owned(),
@@ -8171,6 +8176,14 @@ mod tests {
             },
             Command::Mcp,
             Command::Init,
+            Command::Migrate {
+                tool: crate::cli::MigrateTool::Lerd,
+                yes: false,
+            },
+            Command::Migrate {
+                tool: crate::cli::MigrateTool::Valet,
+                yes: false,
+            },
             Command::Link {
                 name_or_path: None,
                 path: None,
@@ -8644,6 +8657,23 @@ mod tests {
         )
         .stdout
         .contains("(empty message)"));
+    }
+
+    #[test]
+    fn migrate_parses_every_bulk_tool() {
+        use clap::Parser as _;
+        for (arg, tool) in [
+            ("herd", crate::cli::MigrateTool::Herd),
+            ("valet", crate::cli::MigrateTool::Valet),
+            ("lerd", crate::cli::MigrateTool::Lerd),
+            ("flock", crate::cli::MigrateTool::Flock),
+        ] {
+            let cli = crate::cli::Cli::try_parse_from(["yerd", "migrate", arg]).unwrap();
+            assert!(
+                matches!(cli.command, Command::Migrate { tool: t, yes: false } if t == tool),
+                "{arg}"
+            );
+        }
     }
 
     fn node_request(args: &[&str]) -> Result<Request, ClientError> {

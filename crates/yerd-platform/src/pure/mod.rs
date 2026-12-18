@@ -9,6 +9,7 @@ pub mod dns_probe;
 pub mod exe_path;
 pub mod firefox;
 pub mod ide_spec;
+pub mod import_roots;
 pub mod install_receipt;
 pub mod launchd_daemon;
 pub mod launchd_ports;

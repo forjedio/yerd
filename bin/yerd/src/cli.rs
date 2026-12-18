@@ -375,6 +375,18 @@ pub enum Command {
     /// headers, proxy rules, Node and services). Without one, runs a short
     /// wizard prefilled from the current site, writes the file, then applies it.
     Init,
+    /// Import every site another tool knows on this machine into Yerd: parks
+    /// its parked folders, links its sites, writes each project's settings to
+    /// a new `.yerd.toml` and recreates its proxies. Shows the plan first and
+    /// asks before changing anything; the other tool's files are only read.
+    Migrate {
+        /// The tool to import from.
+        tool: MigrateTool,
+        /// Import without asking. Processes are not trusted, so they are
+        /// skipped with a warning.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Expose your `.test` sites to other devices on the LAN, or check/disable
     /// that exposure. See `yerd remote-setup` to provision a device.
     Lan {
@@ -504,6 +516,32 @@ pub enum LaravelRustAction {
         #[arg(long)]
         secure: bool,
     },
+}
+
+/// A tool `yerd migrate` imports from.
+#[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MigrateTool {
+    /// Laravel Herd (macOS).
+    Herd,
+    /// Laravel Valet (macOS).
+    Valet,
+    /// Lerd.
+    Lerd,
+    /// Flock.
+    Flock,
+}
+
+impl MigrateTool {
+    /// The wire tool.
+    #[must_use]
+    pub fn wire(self) -> yerd_ipc::MigrationTool {
+        match self {
+            Self::Herd => yerd_ipc::MigrationTool::Herd,
+            Self::Valet => yerd_ipc::MigrationTool::Valet,
+            Self::Lerd => yerd_ipc::MigrationTool::Lerd,
+            Self::Flock => yerd_ipc::MigrationTool::Flock,
+        }
+    }
 }
 
 /// A database for `yerd laravel-rust new` and `yerd laravel-go new`

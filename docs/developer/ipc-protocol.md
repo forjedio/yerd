@@ -260,6 +260,10 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `ProjectConfigDraft { path }` | `{"type":"project_config_draft","path":"/p/acme"}` (replies `ProjectConfig`; the existing `.yerd.toml`, else a draft from the site at that folder, else defaults) |
 | `ApplyProjectConfig { path, contents: Option }` | `{"type":"apply_project_config","path":"/p/acme"}` or `…,"contents":"php = \"8.4\"\n"}` (`contents` skipped when `None`; replies `JobStarted`; poll `JobStatus`) |
 | `ExportProjectConfig { site }` | `{"type":"export_project_config","site":"acme"}` (writes the site's settings to its `.yerd.toml`; replies `ProjectConfig`) |
+| `MigrationPreview { path, tool: Option }` | `{"type":"migration_preview","path":"/p/acme"}` or `…,"tool":"envkit"}` (another tool's settings for the folder as a `.yerd.toml`; replies `MigrationPreview`) |
+| `MigrationCandidates { root: Option }` | `{"type":"migration_candidates"}` or `{"type":"migration_candidates","root":"/u/Sites"}` (sites another tool has settings for; replies `MigrationCandidates`) |
+| `MigrationPlan { tool }` | `{"type":"migration_plan","tool":"lerd"}` (the bulk import dry run; replies `MigrationPlan`) |
+| `ApplyMigration { tool, trust_processes }` | `{"type":"apply_migration","tool":"herd"}` or `{"type":"apply_migration","tool":"lerd","trust_processes":{"/p/acme":"sha256:ab"}}` (`trust_processes` skipped when empty; replies `JobStarted`; poll `JobStatus`) |
 | `RunTinker { site, code }` | `{"type":"run_tinker","site":"app","code":"User::count()"}` (runs the code once through `php artisan tinker` in a Laravel site; the code goes to the child on stdin; replies `JobStarted` for a **private** job; poll `JobStatus`) |
 | `AgentJobStatus { job_id, cursor }` | `{"type":"agent_job_status","job_id":"job-3","cursor":0}` (`JobStatus` for `yerd mcp`: a private job such as a Tinker run answers `NotFound`, exactly like an unknown id) |
 
@@ -519,6 +523,55 @@ log lines start with `applied:`, `installed:`, `started:`, `unchanged:`,
 `warning:` or `failed:`, followed by a `done: …` summary; any `failed:` line
 ends the job `Failed` with "N item(s) could not be applied". All additive, no
 `PROTOCOL_VERSION` bump.
+:::
+
+::: info Importing from other tools: four `Migration*` requests
+These back [Importing from Other Tools](../guide/importing-from-other-tools).
+`MigrationTool` is `"herd"`, `"valet"`, `"lerd"`, `"flock"` or `"envkit"`. The daemon reads
+the other tool's files through the `ImportFs` trait and never writes them.
+
+`MigrationPreview { path, tool }` replies `Response::MigrationPreview { file,
+project_file_exists, site, detected, tool, contents, unmapped }` plus the same
+skip-when-empty `processes`, `processes_digest` and `processes_trusted` as
+`ProjectConfig`. `detected` lists every tool with settings for the folder;
+`tool` and `contents` are `null` when none was detected, when several were and
+the request named none, or when the folder already has a `.yerd.toml`
+(`project_file_exists`). `unmapped` lists `{setting, value, reason}` with the
+reason localised. Accepting a preview is `ApplyProjectConfig` with its
+`contents`, so the import reuses that job and its trust digest.
+
+```json
+{"type":"migration_preview","file":"/p/acme/.yerd.toml","project_file_exists":false,"site":null,"detected":["herd"],"tool":"herd","contents":"php = \"8.3\"\n","unmapped":[{"setting":"integrations","value":"","reason":"no key"}],"processes_digest":"sha256:00"}
+```
+
+`MigrationCandidates { root }` replies `Response::MigrationCandidates {
+candidates, bulk_available }`: one `{site, path, tools}` per Yerd site (only those
+under `root` when given) that has no `.yerd.toml` but another tool's settings,
+and the tools whose machine registry was found, for which a bulk import is
+offered.
+
+`MigrationPlan { tool }` replies `Response::MigrationPlan { plan }` with `tool`,
+`source_found`, `parked` (`{path, already_parked}`), `sites` (`{name, path,
+action, conflict?, project_file_exists, contents?, unmapped?, processes?,
+processes_digest?}`, `action` being `link`, `already_site` or `skip`),
+`proxies` (`{name, url, secure, conflict?, unmapped?}`) and the registry-level
+`unmapped?`; optional keys are skipped when empty. EnvKit has no machine
+registry, so `MigrationPlan` and `ApplyMigration` with `envkit` are
+`InvalidSetting`.
+
+```json
+{"type":"migration_plan","plan":{"tool":"flock","source_found":true,"parked":[{"path":"/u/Sites","already_parked":true}],"sites":[{"name":"shop","path":"/p/shop","action":"link","project_file_exists":false}],"proxies":[{"name":"minio","url":"http://127.0.0.1:9000","secure":true,"conflict":"taken"}]}}
+```
+
+`ApplyMigration { tool, trust_processes }` recomputes the plan and runs it as a
+job: park, then each site (link, write and apply its `.yerd.toml`), then
+`AddProxy` and `SetSecure` per proxy. `trust_processes` maps a folder to the
+digest the user allowed; a site without an entry is imported without its
+processes. A conflict skips its item with a `warning: <site>: …` line, and
+lines from a site's apply carry the site after their status prefix
+(`warning: acme: …`), so the `warning:`/`failed:` parsing clients already do
+for `ApplyProjectConfig` works unchanged. All additive, no `PROTOCOL_VERSION`
+bump.
 :::
 
 ::: info Outbound proxy settings

@@ -25,6 +25,7 @@ This guide is for switching *machines you already use* for PHP dev. On a clean m
 - **Your project code is safe.** None of these tools own your source - they just serve folders. Switching changes *what's serving* `*.test`, not your files. You don't need to move or copy any project.
 - **PHP versions don't carry over.** Yerd installs its own [prebuilt PHP builds](./php-versions); it doesn't reuse Herd/Valet/Homebrew PHP. [Getting Started](./getting-started) walks through installing the version(s) you need.
 - **You can keep the old tool installed.** You don't have to uninstall Herd/Valet/Lerd to try Yerd - you just can't have both *serving* at the same time. Keeping it installed makes switching back trivial.
+- **Your per-site settings can come with you.** Yerd [imports](./importing-from-other-tools) each project's PHP version, HTTPS, domains and services from Herd, Valet, Lerd, Flock and EnvKit into a `.yerd.toml`. It only reads the other tool's files, so run the import before you uninstall that tool.
 
 ::: warning Subdomains are apex-only by default
 If you relied on Valet/Herd resolving *any* subdomain of a site (`api.my-app.test`, `admin.my-app.test`, ...) implicitly, note that in Yerd a site answers only its exact apex `my-app.test` by default. Register the ones you need explicitly, or re-add the old catch-all behaviour with `yerd domain add my-app '*.my-app.test'`. See the [domains reference](../reference/cli/domains).
@@ -58,7 +59,9 @@ To go further and have Valet remove its own DNS/loopback hooks too:
 valet uninstall    # removes Valet's nginx/dnsmasq config (keeps your sites list)
 ```
 
-`valet stop` is enough to switch; `valet uninstall` is for a permanent move.
+`valet stop` is enough to switch; `valet uninstall` is for a permanent move. Run
+`yerd migrate valet` before `valet uninstall --force`, which deletes `~/.config/valet` and with it
+the site list Yerd imports from.
 
 ### From Lerd
 
@@ -83,6 +86,8 @@ sudo lsof -nP -iTCP:443 -sTCP:LISTEN
 ## Step 2 - Install Yerd
 
 With the other tool stopped, follow **[Getting Started](./getting-started)** to install Yerd and go through its first-run onboarding journey - it installs and starts the daemon, installs a PHP version, and parks a projects folder, all from the app.
+
+Then bring your sites over: **Import from…** on the Sites page, or `yerd migrate herd` (or `valet`, `lerd`, `flock`), parks the same folders, links the same sites and writes each project's settings. See [Importing from Other Tools](./importing-from-other-tools).
 
 You can do all of this **before** elevating: without elevation Yerd serves on the [rootless fallback ports](./elevation#the-rootless-fallback) `8080`/`8443`, so you can sanity-check it (`http://my-app.test:8080`) while the old tool is stopped.
 
@@ -175,6 +180,7 @@ Run it **with `sudo`** - the trust/resolver/port changes can't be undone once th
 ## See also
 
 - [Getting Started](./getting-started) - install and first site
+- [Importing from Other Tools](./importing-from-other-tools) - bring each site's settings across
 - [Elevation & Privileges](./elevation) - exactly what `elevate`/`unelevate` change
 - [DNS & .test Domains](./dns) - how `*.test` resolution works
 - [HTTPS & Certificates](./https) - the local CA and per-site certs

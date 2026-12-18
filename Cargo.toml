@@ -45,7 +45,7 @@ hickory-proto      = "=0.24.4"
 hickory-server     = { version = "=0.24.4", default-features = false }
 hickory-client     = "=0.24.4"
 async-trait        = "0.1"
-nix                = { version = "0.29", default-features = false, features = ["process", "signal"] }
+nix                = { version = "0.29", default-features = false, features = ["fs", "process", "signal"] }
 # Keep Mozilla roots and also trust locally installed CAs (for example corporate
 # HTTPS proxies). Certificate and hostname verification remain enabled.
 reqwest            = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots"] }
@@ -84,6 +84,12 @@ unic-langid        = { version = "0.9", default-features = false }
 # the desktop app. Default features pull in `image`; only `svg` is needed, and
 # with it the crate has no dependencies.
 qrcode             = { version = "0.14", default-features = false, features = ["svg"] }
+# Read-only YAML for importing Herd and Lerd settings (yerd-config's optional
+# `import` feature, enabled only by yerdd). Exact pin: the crate ships breaking
+# majors often. `include`/`include_fs` must stay off so a parsed file can never
+# pull in another file. MSRV 1.89 / edition 2024, acceptable because only the
+# daemon binary (built with the pinned toolchain) turns the feature on.
+serde-saphyr       = { version = "=3.1.0", default-features = false, features = ["deserialize"] }
 
 [workspace.lints.rust]
 unsafe_code  = "forbid"

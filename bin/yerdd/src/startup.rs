@@ -192,12 +192,26 @@ async fn os_locale_for_seed(
 /// no `yerd.toml` on disk always saves one, so a later start can tell a fresh
 /// install from such an old one.
 #[doc(hidden)]
-#[allow(clippy::too_many_lines)]
 pub async fn bring_up_with_dirs(
+    dirs: PlatformDirs,
+    config: yerd_config::Config,
+    config_path: PathBuf,
+    locale: Option<Arc<dyn yerd_platform::LocaleSource + Send + Sync>>,
+) -> Result<Daemon, DaemonError> {
+    let import_fs: Arc<dyn yerd_platform::ImportFs> = Arc::new(yerd_platform::FsImportFs::new());
+    bring_up_with_import_fs(dirs, config, config_path, locale, import_fs).await
+}
+
+/// [`bring_up_with_dirs`] with an injected [`yerd_platform::ImportFs`], so a
+/// test daemon never reads the machine's real Herd, Lerd or Flock files.
+#[doc(hidden)]
+#[allow(clippy::too_many_lines)]
+pub async fn bring_up_with_import_fs(
     dirs: PlatformDirs,
     mut config: yerd_config::Config,
     config_path: PathBuf,
     locale: Option<Arc<dyn yerd_platform::LocaleSource + Send + Sync>>,
+    import_fs: Arc<dyn yerd_platform::ImportFs>,
 ) -> Result<Daemon, DaemonError> {
     let lock = InstanceLock::acquire(&dirs)?;
     let config_was_absent = !config_path.exists();
@@ -464,6 +478,7 @@ pub async fn bring_up_with_dirs(
         detect_cache,
         ffi_cache,
         libvips_probe: Arc::new(yerd_platform::ActiveLibvipsProbe::new()),
+        import_fs,
         resolver: Arc::new(yerd_platform::ActiveResolverInstaller::new()),
         dns_pending_tld: yerd_dns::PendingTld::default(),
         tld_lookup_in_flight: Arc::new(std::sync::atomic::AtomicBool::new(false)),

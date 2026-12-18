@@ -75,6 +75,8 @@ table:
           cells: ['yes: Whole host and path rules', 'yes: Whole host']
         - feature: Committed project file
           cells: ['yes: .yerd.toml', 'yes: herd.yml']
+        - feature: Imports your Herd sites and settings
+          cells: ['yes: One project or all at once', 'Not applicable']
         - feature: Laravel Rust and Laravel Go apps
           cells: [yes, 'partial: macOS only']
         - feature: Queue, Horizon and Vite processes per site
@@ -166,7 +168,7 @@ fits:
 switching:
   eyebrow: MOVING FROM HERD
   heading: SWITCH IN AN AFTERNOON, OR JUST TRY IT.
-  text: Your projects stay where they are. Stop Herd so it releases ports 80 and 443, install Yerd, park the same folder, and every site answers on the same .test domain. You can also run Yerd beside Herd on ports 8080 and 8443 without changing anything.
+  text: Your projects stay where they are. Stop Herd so it releases ports 80 and 443, install Yerd, and run yerd migrate herd to park the same folders, link the same sites and carry over each site's PHP version, HTTPS and herd.yml settings. Herd's files are only read. You can also run Yerd beside Herd on ports 8080 and 8443 without changing anything.
   link:
     text: Read the switching guide
     href: /guide/switching-to-yerd

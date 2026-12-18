@@ -671,6 +671,37 @@ pub enum Response {
         /// The sites opened on the LAN, by name.
         sites: Vec<crate::LanSite>,
     },
+    /// Reply to [`crate::Request::MigrationPreview`].
+    MigrationPreview {
+        /// The `.yerd.toml` path.
+        file: PathBuf,
+        /// Whether a `.yerd.toml` already exists; it always wins, so no
+        /// `contents` are offered.
+        project_file_exists: bool,
+        /// The site at the project directory, if it is one.
+        site: Option<String>,
+        /// Every tool that has settings for the folder.
+        detected: Vec<crate::MigrationTool>,
+        /// The tool translated; `None` when nothing or several were detected
+        /// and none was named, or when `.yerd.toml` exists.
+        tool: Option<crate::MigrationTool>,
+        /// The `.yerd.toml` text, the notes and the processes, flattened
+        /// into this reply (boxed to keep `Response` small).
+        #[serde(flatten, default)]
+        translation: Box<crate::MigrationTranslation>,
+    },
+    /// Reply to [`crate::Request::MigrationCandidates`].
+    MigrationCandidates {
+        /// Sites with importable settings.
+        candidates: Vec<crate::MigrationCandidate>,
+        /// Tools whose registry was found here, so a bulk import is offered.
+        bulk_available: Vec<crate::MigrationTool>,
+    },
+    /// Reply to [`crate::Request::MigrationPlan`].
+    MigrationPlan {
+        /// The dry run.
+        plan: Box<crate::MigrationPlan>,
+    },
 }
 
 /// A Laravel Rust site's serving state (see [`Response::LaravelRustStatus`]).
@@ -1095,6 +1126,9 @@ mod variant_name_pinning {
             Response::AdminerUrl { .. } => {}
             Response::LanSite { .. } => {}
             Response::LanSites { .. } => {}
+            Response::MigrationPreview { .. } => {}
+            Response::MigrationCandidates { .. } => {}
+            Response::MigrationPlan { .. } => {}
         }
     }
 
@@ -1632,6 +1666,28 @@ mod variant_name_pinning {
             active: false,
             running: false,
             sites: vec![],
+        });
+        pin_response(Response::MigrationPreview {
+            file: PathBuf::from("/p/acme/.yerd.toml"),
+            project_file_exists: false,
+            site: None,
+            detected: vec![crate::MigrationTool::Herd],
+            tool: Some(crate::MigrationTool::Herd),
+            translation: Box::default(),
+        });
+        pin_response(Response::MigrationCandidates {
+            candidates: vec![],
+            bulk_available: vec![],
+        });
+        pin_response(Response::MigrationPlan {
+            plan: Box::new(crate::MigrationPlan {
+                tool: crate::MigrationTool::Lerd,
+                source_found: false,
+                parked: vec![],
+                sites: vec![],
+                proxies: vec![],
+                unmapped: vec![],
+            }),
         });
         for c in [
             ErrorCode::NotFound,

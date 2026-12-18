@@ -31,6 +31,7 @@ mod lan_cmd;
 pub mod laravel_shim;
 pub mod map;
 pub mod mcp_cmd;
+pub mod migrate_cmd;
 #[cfg(unix)]
 pub mod node_cmd;
 pub mod path_cmd;
@@ -86,6 +87,7 @@ async fn run_local_or_streamed(cli: &Cli) -> Option<ExitCode> {
         Command::Daemon { action } => daemon_cmd::run(*action),
         Command::Mcp => mcp_cmd::run().await,
         Command::Init => init_cmd::run(cli.json).await,
+        Command::Migrate { tool, yes } => migrate_cmd::run(*tool, *yes, cli.json).await,
         Command::Tinker { site, execute } => {
             tinker_cmd::run(site.as_deref(), execute, cli.json).await
         }
@@ -255,7 +257,13 @@ async fn run_single_exchange(cli: &Cli) -> ExitCode {
     }
     let previous_version = previous_service_version(cli).await;
     match transport::exchange(&req).await {
-        Ok(resp) => render_reply(cli, &resp, previous_version.as_deref()),
+        Ok(resp) => {
+            let code = render_reply(cli, &resp, previous_version.as_deref());
+            if !cli.json && resp == yerd_ipc::Response::Ok {
+                print_import_hint(&req).await;
+            }
+            code
+        }
         Err(e) if e.is_daemon_down() && matches!(cli.command, Command::Doctor { .. }) => {
             let r = map::render(&daemon_down_response(), cli.json);
             if !r.stdout.is_empty() {
@@ -264,6 +272,16 @@ async fn run_single_exchange(cli: &Cli) -> ExitCode {
             ExitCode::from(r.code)
         }
         Err(e) => transport_failure(&e),
+    }
+}
+
+/// After a successful link or park, point at settings another tool left in
+/// the folder.
+async fn print_import_hint(req: &yerd_ipc::Request) {
+    match req {
+        yerd_ipc::Request::Link { path, .. } => migrate_cmd::print_link_hint(path).await,
+        yerd_ipc::Request::Park { path } => migrate_cmd::print_park_hint(path).await,
+        _ => {}
     }
 }
 
