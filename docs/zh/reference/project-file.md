@@ -1,0 +1,140 @@
+# 项目文件参考（.yerd.toml） {#project-file-reference-yerd-toml}
+
+`.yerd.toml` 是可提交的按项目文件，由 [`yerd init`](./cli/init) 和桌面应用读取。它位于项目的根目录中（即你关联的文件夹，而不是其 `public/` Web 根目录）。本页列出每个键和规则；[项目文件指南](../guide/project-file)解释了工作流程。
+
+::: tip 与 `yerd.toml` 不同
+[`yerd.toml`](./configuration) 是 Yerd 自己的按用户状态，由守护进程拥有。`.yerd.toml` 是一个你提交到代码库的小型项目文件。应用它会写入 `yerd.toml` 中该站点的状态；请求始终根据 `yerd.toml` 提供，绝不会根据项目文件提供。
+:::
+
+## 示例 {#example}
+
+```toml
+# Yerd project file. Commit it, then teammates run `yerd init`.
+# Reference: https://yerd.app/reference/project-file
+
+name = "acme"
+php = "8.4"
+secure = true
+node = "22"
+domains = ["*.acme", "admin.acme"]
+extensions = ["imagick", "redis"]
+
+[headers]
+Access-Control-Allow-Origin = "*"
+
+[proxy_rules]
+"/app" = "http://127.0.0.1:3000"
+
+[services]
+mysql = "8.4"
+redis = "*"
+
+[[processes]]
+name = "vite"
+command = "npm run dev"
+ready = { file = "public/hot" }
+```
+
+## 字段 {#fields}
+
+每个键都是可选的。空文件也是有效的，会以文件夹名称关联该文件夹。
+
+| 键 | 类型 | 校验 | 应用时 | 由谁回写 |
+| --- | --- | --- | --- | --- |
+| `name` | 字符串 | 一个[站点名称](../guide/sites#site-name-rules)。它会像托管文件夹的名称一样被规范化（转为小写，其他字符变为连字符），规范化后不剩任何有效字符的名称会被拒绝。 | 以该名称关联新文件夹；缺省时使用文件夹名称。名称不同的托管文件夹会以该名称关联。已经以其他名称关联的文件夹保持不变，并给出警告。 | 回写绝不会更改它。导出只在它缺省时填写。 |
+| `php` | 字符串 | PHP 版本，格式为 `"major.minor"`（例如 `"8.3"`）。 | 如果缺少该版本则安装它（旧版本除外），然后为站点设置该版本。缺省时不改动站点的 PHP。 | `yerd use` |
+| `secure` | 布尔值 | | 开启或关闭 HTTPS。缺省时保持原样。 | `yerd secure` / `yerd unsecure` |
+| `node` | 字符串 | Node 选择器：主版本（`"22"`）、次版本或完整版本（`"22.12.0"`）、`"node"`（最新）、`"lts/*"` 或 `"lts/<codename>"`。 | 如果没有已安装的匹配版本，则安装一个，然后将其保存为站点的 Node 偏好。缺省表示 Yerd 不为该项目管理 Node。 | `yerd node use <v> --site` 设置它；`yerd node unset --site` 移除它。 |
+| `domains` | 字符串数组 | **不带 TLD** 的域名：`"admin.acme"`、`"*.acme"`、`"acme-api"`。重复项会被丢弃。以你的 TLD 结尾的域名（`"admin.acme.test"`）会在应用任何内容之前被拒绝。 | 每个域名都会追加你的 TLD 后添加到站点。另一个站点正在提供的域名会产生警告。 | `yerd domain add` / `remove` / `reset`；`yerd domain primary` 会添加新域名（不存储哪个是主域名） |
+| `extensions` | 字符串数组 | 由小写字母、数字和 `_` 组成的 PHP 模块名称。重复项会被丢弃。 | 只针对站点的 PHP 版本进行检查。缺少的扩展会产生警告。 | 不回写。 |
+| `[headers]` | 表，名称 = 值 | 每一项都必须是有效的[响应头](./cli/headers#validation)；仅大小写不同的两个名称会被拒绝。 | 每一项都会设置到站点上，替换同名的响应头。 | `yerd header set` / `remove` |
+| `[proxy_rules]` | 表，路径前缀 = URL | 以 `/` 开头的路径前缀和 `http://` 或 `https://` 上游，与 [`yerd proxy add`](./cli/proxies) 相同。两条规则不能共用一个前缀。 | 每一条都会被添加；站点已有、但上游不同的前缀会被改为指向新上游。 | 对路径规则执行 `yerd proxy add` / `edit` / `remove` |
+| `[services]` | 表，引擎 = 版本 | 引擎为 `mysql`、`mariadb`、`postgres`、`mongodb`、`redis`、`meilisearch` 之一。版本为 `"*"` 或带点的前缀，例如 `"8.4"`。 | 参见[服务版本](#service-versions)。 | 不回写。 |
+| `idle_timeout` | 整数 | 分钟数，至少为 1。 | 设置站点[进程](../guide/site-processes)的空闲超时。缺省时不改动。 | 不回写。导出时包含它。 |
+| `[[processes]]` | 表数组 | 参见[进程](#processes)。 | 在你确认命令后添加或更新每个进程，然后按文件中的顺序排列它们，因为 `run` 进程按该顺序运行。站点有而文件中没有的进程保持不变，排在它们之后。 | 不回写。导出时包含它们。 |
+
+其他任何键都会报错并指出该键，因此像 `phpp` 这样的拼写错误会明确失败，而不会被忽略。没有表示 schema 版本的键。
+
+### 服务版本 {#service-versions}
+
+版本会与确切的已发布标签（`8.4.9`、`17.10`）**逐段**匹配：
+
+| 值 | 匹配 | 不匹配 |
+| --- | --- | --- |
+| `"8.4"` | `8.4.0`、`8.4.9` | `8.40.1`、`8.3.2` |
+| `"8"` | `8.0.2`、`8.4.9` | `9.0.0` |
+| `"*"` | 任何版本 | |
+
+应用时，对每个服务：
+
+- 已安装匹配的版本：如果它没有运行，则启动它；
+- 未安装任何版本：安装并启动与该值匹配的最新可用版本；
+- 只安装了不匹配的版本：给出包含 `yerd service change-version <engine> <version>` 命令的警告，不做任何更改；
+- 服务被设置为运行一个不匹配的版本：给出同样的警告，即使磁盘上也有匹配的版本（只有它正在运行的版本才算数）；
+- 未安装任何版本，且没有匹配的可用版本：该项失败。
+
+MongoDB 的可用版本只有每个发布系列的当前补丁版本（参见 [MongoDB](../guide/services#mongodb)），因此请固定主版本或次版本（`"8"`、`"8.0"`），它会解析为最新的匹配版本，而不要固定完整的补丁版本，因为一旦 MongoDB 发布了下一个补丁版本，就无法再新安装它。已安装的匹配版本仍然满足固定要求，因为会先检查已安装的版本，再检查版本源。安装 MongoDB 时，应用输出中会加入其 SSPL 许可证声明。
+
+### 进程 {#processes}
+
+每个 `[[processes]]` 表就是一个[站点进程](../guide/site-processes)，字段与 [`yerd processes add`](./cli/processes#add-and-edit) 相同：
+
+| 键 | 类型 | 必需 | 含义 |
+| --- | --- | --- | --- |
+| `name` | 字符串 | 是 | `[a-z0-9][a-z0-9_-]*`，最多 32 个字符，在文件中唯一。 |
+| `command` | 字符串 | 是 | 命令行，通过用户的登录 shell 运行。 |
+| `cwd` | 字符串 | | 相对于项目根目录的工作目录。必须位于项目根目录之内。 |
+| `kind` | 字符串 | | `"daemon"`（默认）或 `"run"`。 |
+| `mode` | 字符串 | | `"on_request"`（默认）、`"always"` 或 `"manual"`。 |
+| `ready` | 内联表 | | `{ tcp = 5173 }`、`{ file = "public/hot" }` 或 `{ delay = 5 }`。缺省表示在全局存活检查之后仍在运行即可。 |
+| `stop_signal` | 字符串 | | `"term"`（默认）、`"int"` 或 `"quit"`。 |
+| `stop_grace` | 整数 | | 从发送停止信号到强制终止之间的秒数。缺省时使用全局默认值。 |
+
+```toml
+idle_timeout = 30
+
+[[processes]]
+name = "migrate"
+command = "php artisan migrate --force"
+kind = "run"
+
+[[processes]]
+name = "horizon"
+command = "php artisan horizon"
+stop_grace = 70
+```
+
+进程表中的其他任何键都会报错。
+
+**确认**。项目文件中的进程是会在应用它的人的机器上运行的命令，因此绝不会被悄悄导入。`yerd init` 会完整打印每个进程（名称、类型、模式、工作目录和完整命令）并先询问；桌面应用显示同样的列表。Yerd 会存储你批准的这组进程的摘要，因此之后应用相同的进程时不会再次询问，而对它们的任何更改（命令、选项、顺序）都会再次询问。拒绝，或在没有终端的情况下运行 `yerd init`，会应用文件的其余部分，并跳过这些进程，同时给出警告。
+
+### 扩展 {#extensions}
+
+比较模块名称时不区分大小写，空格视为 `_`，并去掉开头的 `zend_`，因此 `opcache` 能匹配 PHP 的 `Zend OPcache`。满足以下条件之一的扩展视为可用：编译进了站点的 PHP 构建；是为该版本注册的[自定义扩展](./cli/php)；是 `xdebug` 且该版本已开启 Xdebug；或是 `pcov` 且该版本存在 Yerd 捆绑的 pcov。pcov 仅限 CLI：它通过 `phpcover` / `php<version>cover` 命令加载，不会在 `php` 或 PHP-FPM 中加载，应用时会对此给出说明。以其他方式加载的扩展（你自己添加到 `php.ini` 中的 `extension=` 行）不会被检测到，因为检查时运行的 PHP 不加载 ini 文件。否则，应用时会给出包含修复方法的警告：对于 `xdebug` 是 `yerd xdebug on <version>`，其他扩展是 `yerd php ext add <version> <path-to.so>`。
+
+## Yerd 如何写入该文件 {#how-yerd-writes-the-file}
+
+当 `yerd init` 向导完成、你从桌面应用导出站点，或者对站点的更改被回写时，Yerd 会写入 `.yerd.toml`。每次写入都以相同的方式渲染整个文件：
+
+- 两行的头部注释；
+- `name`、`php`、`secure`、`node`、`domains`、`extensions`、`idle_timeout`，按此顺序；
+- 然后是 `[headers]`、`[proxy_rules]` 和 `[services]` 表，最后是按声明顺序排列的 `[[processes]]` 表；
+- 数组和表的键会排序，空的键和表会被省略。
+
+你自己添加的注释和格式不会被保留。只有当文件已经存在且其解析后的内容发生变化时才会回写，并且只有发生变化的键会不同。文件以原子方式写入（先在同一文件夹中写入临时文件，再重命名），权限模式为 `0644`。
+
+## 被拒绝的文件 {#refused-files}
+
+Yerd 既不会读取也不会写入以下 `.yerd.toml`：
+
+- 是符号链接或不是普通文件；
+- 大于 64 KiB；
+- 无法解析或校验失败（回写也不会改动它）。
+
+`yerd init` 和桌面应用会把这样的文件报告为无效，并给出原因。
+
+## 另请参阅 {#see-also}
+
+- [项目文件指南](../guide/project-file)：工作流程、同步和限制。
+- [`yerd init`](./cli/init)：该命令。
+- [配置参考](./configuration)：Yerd 自己的 `yerd.toml`。

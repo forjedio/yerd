@@ -191,7 +191,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Fails on fr/es/nl/de drift (pages, code blocks, images, links, anchors).
+      # Fails on fr/es/nl/de/zh drift (pages, code blocks, images, links, anchors).
       # Maintainers add the translations to the PR before merge, which clears it.
       - name: Check translations
         run: npm run check:i18n

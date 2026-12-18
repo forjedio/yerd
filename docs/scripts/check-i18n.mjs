@@ -1,11 +1,12 @@
 /**
- * Checks the French, Spanish, Dutch and German docs against the English source.
+ * Checks the French, Spanish, Dutch, German and Simplified Chinese docs against
+ * the English source.
  * Run it after `npm run build`, from `docs/`:
  *
  *   npm run check:i18n            fail (exit 1) on any problem
  *   npm run check:i18n -- --warn  print problems as warnings, always exit 0
  *
- * Source checks, on the Markdown under fr/, es/, nl/ and de/:
+ * Source checks, on the Markdown under fr/, es/, nl/, de/ and zh/:
  *   S1  the same pages exist as the in-scope English set (index, guide,
  *       reference, vs, releases), with no extras on either side
  *   S2  fenced code blocks (mermaid aside) match English byte for byte, in order,
@@ -16,7 +17,7 @@
  *       locale prefix
  *
  * Built check, on .vitepress/dist (missing dist always fails, even with --warn):
- *   B1  heading ids of each fr/es/nl/de page equal the English ones, in order
+ *   B1  heading ids of each fr/es/nl/de/zh page equal the English ones, in order
  *
  * It also prints how many localised pages still carry the seed marker; that
  * notice never fails the run.
@@ -28,7 +29,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, '.vitepress', 'dist')
 const PUBLIC = join(ROOT, 'public')
-const LOCALES = ['fr', 'es', 'nl', 'de']
+const LOCALES = ['fr', 'es', 'nl', 'de', 'zh']
 const SECTIONS = ['guide', 'reference', 'vs', 'releases']
 const SEED_MARKER = '<!-- i18n:seed -->'
 const FENCE_OPEN = /^\s*(`{3,}|~{3,})(.*)$/

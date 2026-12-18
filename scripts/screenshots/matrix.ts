@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { ROOT } from "./i18n";
 
 /** Docs languages, in the order the contact sheet shows them. */
-export const LANGS = ["en", "fr", "es", "de", "nl"] as const;
+export const LANGS = ["en", "fr", "es", "de", "nl", "zh"] as const;
 
 /** Colour themes, dark first. */
 export const THEMES = ["dark", "light"] as const;

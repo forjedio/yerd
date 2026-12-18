@@ -3,17 +3,19 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useData, useRoute, withBase } from 'vitepress'
 import { STRINGS } from '../i18n'
 
-// Offers French, Spanish, Dutch or German readers the page they are on in their
-// language, keyed on the browser's first language. It never redirects, renders
+// Offers French, Spanish, Dutch, German or Simplified Chinese readers the page
+// they are on in their language, keyed on the browser's first language. Chinese
+// follows the app's rule: only a bare `zh` or a Simplified script or region tag. It never redirects, renders
 // nothing on the server, and stays away once the reader picks a language or
 // dismisses it (the choice is kept in localStorage).
 const STORAGE_KEY = 'yerd.docs.lang-banner'
 
 const { frontmatter, localeIndex, page } = useData()
 const route = useRoute()
-const target = ref<'fr' | 'es' | 'nl' | 'de' | null>(null)
+const target = ref<'fr' | 'es' | 'nl' | 'de' | 'zh' | null>(null)
 const hash = ref('')
 
+const langTag = computed(() => (target.value === 'zh' ? 'zh-Hans' : target.value ?? undefined))
 const strings = computed(() => (target.value ? STRINGS[target.value].banner : null))
 const href = computed(() => {
   const path = page.value.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
@@ -44,9 +46,19 @@ function evaluate(): void {
   target.value = null
   syncHash()
   if (localeIndex.value !== 'root' || stored() !== null) return
-  const lang = (navigator.languages?.[0] ?? navigator.language ?? '').toLowerCase().split('-')[0]
+  const tag = (navigator.languages?.[0] ?? navigator.language ?? '').toLowerCase()
+  const [primary, second] = tag.split(/[-_]/)
+  const lang =
+    primary === 'zh'
+      ? second === undefined || ['hans', 'cn', 'sg', 'my'].includes(second)
+        ? 'zh'
+        : null
+      : primary
   const alternates: string[] = frontmatter.value.alternates ?? []
-  if ((lang === 'fr' || lang === 'es' || lang === 'nl' || lang === 'de') && alternates.includes(lang)) {
+  if (
+    (lang === 'fr' || lang === 'es' || lang === 'nl' || lang === 'de' || lang === 'zh') &&
+    alternates.includes(lang)
+  ) {
     target.value = lang
   }
 }
@@ -72,13 +84,13 @@ watch(() => route.path, evaluate)
   <aside
     v-if="target && strings"
     class="y-lang-banner"
-    :lang="target"
+    :lang="langTag"
     role="region"
     :aria-label="strings.regionLabel"
   >
     <p class="y-lang-banner__text">{{ strings.text }}</p>
     <div class="y-lang-banner__actions">
-      <a class="y-lang-banner__action" :href="href" :hreflang="target" @click="choose">{{
+      <a class="y-lang-banner__action" :href="href" :hreflang="langTag" @click="choose">{{
         strings.action
       }}</a>
       <button type="button" class="y-lang-banner__dismiss" @click="dismiss">
