@@ -3,7 +3,7 @@ import { useData } from 'vitepress'
 import { data as variants } from './images.data'
 
 /** The site's locale keys, as VitePress reports them in `localeIndex`. */
-export type LocaleKey = 'root' | 'fr' | 'es' | 'nl' | 'de'
+export type LocaleKey = 'root' | 'fr' | 'es' | 'nl' | 'de' | 'zh'
 
 /** Text the theme's own components render, outside any page's frontmatter. */
 export interface ThemeStrings {
@@ -38,7 +38,10 @@ export interface ReleaseStrings {
   compareLabel: (before: string, after: string) => string
 }
 
-/** Theme strings per locale. French uses "vous", Spanish "tú", Dutch "je", German "du". */
+/**
+ * Theme strings per locale. French uses "vous", Spanish "tú", Dutch "je", German
+ * "du", Simplified Chinese follows the app's catalog style.
+ */
 export const STRINGS: Record<LocaleKey, ThemeStrings> = {
   root: {
     enlarge: (alt) => `Enlarge: ${alt}`,
@@ -210,11 +213,48 @@ export const STRINGS: Record<LocaleKey, ThemeStrings> = {
       compareLabel: (before, after) => `Ziehen, um ${before} mit ${after} zu vergleichen`,
     },
   },
+  zh: {
+    enlarge: (alt) => `放大：${alt}`,
+    enlargeScreenshot: '放大截图',
+    close: '关闭',
+    playVideo: (title) => `播放视频：${title}`,
+    markYes: '是',
+    markNo: '否',
+    markPartly: '部分',
+    feature: '功能',
+    shortVersion: '简而言之',
+    sourcesNote: '价格和功能会有变化，请以链接页面为准。发现内容过时了？',
+    tellUs: '告诉我们',
+    allAlternatives: '所有替代方案一览',
+    allAlternativesBlurb: 'Yerd、Herd、Lerd、Flock 和 EnvKit 汇总在一张表中。',
+    banner: {
+      text: '本页面提供简体中文版本。',
+      action: '阅读简体中文版',
+      dismiss: '不用了，谢谢',
+      regionLabel: '语言建议',
+    },
+    release: {
+      sectionsLabel: '版本内容',
+      contributors: '贡献者',
+      fixes: '问题修复',
+      upgrade: '升级',
+      fixTag: 'FIX',
+      readGuide: '阅读指南 →',
+      creditWith: '与',
+      firstContribution: '首次贡献',
+      avatarAlt: (name) => `${name} 的 GitHub 头像`,
+      compareLabel: (before, after) => `拖动以对比${before}与${after}`,
+    },
+  },
 }
 
 /** Narrows VitePress's `localeIndex` to a known locale, defaulting to English. */
 export function toLocaleKey(localeIndex: string): LocaleKey {
-  return localeIndex === 'fr' || localeIndex === 'es' || localeIndex === 'nl' || localeIndex === 'de'
+  return localeIndex === 'fr' ||
+    localeIndex === 'es' ||
+    localeIndex === 'nl' ||
+    localeIndex === 'de' ||
+    localeIndex === 'zh'
     ? localeIndex
     : 'root'
 }

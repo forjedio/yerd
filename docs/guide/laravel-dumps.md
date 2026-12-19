@@ -307,6 +307,9 @@ and any issues, and adds the request to per-minute summaries for the charts.
 For sites that aren't recording, the proxy sends no trace id and the extension
 does nothing for the request: no file read, no socket, no events.
 
+Requests to Laravel Boost's own routes (anything under `/_boost/`) are never
+recorded, so its browser log reporting doesn't clutter your requests.
+
 The extension sends its events over a small TCP server the daemon runs on
 **loopback only** (`127.0.0.1`, default port **2304**). Everything stays on your
 machine: nothing is sent anywhere else, and if the port is already in use the

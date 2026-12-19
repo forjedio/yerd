@@ -55,7 +55,7 @@ import {
   versionChoices,
   type VersionChoice,
 } from "@/lib/services";
-import { servicesIntent } from "@/lib/shortcuts/servicesIntent";
+import { servicesIntent, servicesSelectIntent } from "@/lib/shortcuts/servicesIntent";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
 import { siteUrl } from "@/lib/siteUrl";
 import { toastOnError } from "@/lib/toastActions";
@@ -240,6 +240,25 @@ function select(id: string): void {
   const failed = !!dbLists.value[id]?.error;
   if (isRunningSql(id) && (changed || failed || !wide.value)) void loadDatabases(id);
 }
+
+/** Set by the first successful fetch after mount (a failed one leaves the
+ *  cached list untouched), so a warm but stale cache can't drop an intent. */
+const listFresh = ref(false);
+watch(data, () => (listFresh.value = true));
+
+/** Opens on the service the Overview asked for. A service missing from the list
+ *  is dropped only once a fetch since mount has succeeded. */
+watch(
+  [servicesSelectIntent, items, data, listFresh],
+  ([id, list, loaded, fresh]) => {
+    if (!id || !loaded) return;
+    const found = list.some((s) => s.service === id);
+    if (!found && !fresh) return;
+    servicesSelectIntent.value = null;
+    if (found) select(id);
+  },
+  { immediate: true },
+);
 
 // ── service actions ──
 async function runAction(

@@ -794,14 +794,28 @@
     },
     "services": {
       "startFailed": "Couldn't start {name}",
-      "stopFailed": "Couldn't stop {name}",
       "restartFailed": "Couldn't restart {name}",
-      "summary": "{running} of {total} running",
-      "manage": "Manage",
-      "empty": "No services yet.",
       "restartNamed": "Restart {name}",
-      "stopNamed": "Stop {name}",
       "startNamed": "Start {name}"
+    },
+    "runtimes": {
+      "title": "Runtimes & services",
+      "summary": "{running} running",
+      "summaryStopped": "{running} running · {stopped} stopped",
+      "groupRuntimes": "Runtimes",
+      "groupServices": "Services",
+      "default": "default",
+      "sites": "no sites | {count} site | {count} sites",
+      "update": "update",
+      "more": "{count} more",
+      "managed": "managed",
+      "external": "external",
+      "rustup": "rustup",
+      "mail": "Mail capture",
+      "unread": "{count} unread",
+      "portBusy": "port busy",
+      "empty": "Nothing installed yet.",
+      "openNamed": "Open {name}"
     }
   },
   "doctor": {

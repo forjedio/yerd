@@ -22,7 +22,7 @@ import ContributorsCard from "@/components/overview/ContributorsCard.vue";
 import FavouritesCard from "@/components/overview/FavouritesCard.vue";
 import OverviewStatusCard from "@/components/overview/OverviewStatusCard.vue";
 import ReleaseNotesCard from "@/components/overview/ReleaseNotesCard.vue";
-import ServicesCard from "@/components/overview/ServicesCard.vue";
+import RuntimesCard from "@/components/overview/RuntimesCard.vue";
 import SetupChecklist from "@/components/overview/SetupChecklist.vue";
 import Button from "@/components/ui/Button.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -39,6 +39,8 @@ import { useUpdateCheck } from "@/composables/useUpdateCheck";
 import {
   daemonVersionConflict,
   IpcError,
+  listNode,
+  listTools,
   openInBrowser,
   restartDaemon,
   sitesAndParked,
@@ -52,7 +54,8 @@ import { sharedSiteNames } from "@/lib/share";
 // The home/dashboard. It reads the shared daemon report (no poller of its own)
 // and shows the shared daemon-down hero, so it stays useful when the socket is
 // gone - the same surface that shows "N sites" becomes the start button.
-// Contributors and What's new load independently of the rest.
+// Contributors and What's new load independently of the rest. The tool and
+// Node lists behind the runtimes card load on mount, reconnect and refresh only.
 const { t } = useI18n();
 const { report, connected, lastError, refresh } = useDaemon();
 const toast = useToast();
@@ -177,6 +180,16 @@ watch(
   { immediate: true },
 );
 
+// Shared "tools" and "node" caches (as the Tooling and Node pages). list_tools
+// can spawn the user's login shell and probe rustup, so it stays off the 5 s poll.
+const { data: toolsData, refresh: reloadTools } = useResource("tools", listTools, { immediate: false });
+const { data: nodeData, refresh: reloadNode } = useResource("node", listNode, { immediate: false });
+function reloadRuntimes(): void {
+  if (!running.value) return;
+  void reloadTools();
+  void reloadNode();
+}
+
 // macOS: set when this (older) GUI refused to reconfigure a NEWER registered
 // daemon. A GUI-vs-registered-daemon condition (independent of reachability), so
 // it shows above every branch below.
@@ -185,6 +198,7 @@ const versionConflict = ref<string | null>(null);
 onMounted(() => {
   void loadPlatform();
   if (running.value) void reloadSites();
+  reloadRuntimes();
   daemonVersionConflict()
     .then((v) => (versionConflict.value = v))
     .catch(() => {});
@@ -194,6 +208,7 @@ onMounted(() => {
 // hurt the Sites view / palette that share the entry.
 watch(running, (up) => {
   if (up) void reloadSites();
+  reloadRuntimes();
 });
 usePoll(
   () => (running.value ? Promise.all([reloadSites(), reloadSharing()]).then(() => {}) : Promise.resolve()),
@@ -204,6 +219,7 @@ onUnmounted(
   registerViewActions({
     refresh: () => {
       if (running.value) void reloadSites();
+      reloadRuntimes();
     },
   }),
 );
@@ -222,7 +238,7 @@ const showSetup = computed(
   () => !!report.value && setupPending(setupSteps(report.value, sitesData.value?.parked.length ?? 0)),
 );
 
-/** The Pinned/Services grid replaces the hero only while the daemon is up (or still connecting). */
+/** The Pinned/Runtimes grid replaces the hero only while the daemon is up (or still connecting). */
 const showGrid = computed(
   () => connecting.value || (running.value && !!report.value && statusError.value === null),
 );
@@ -403,7 +419,15 @@ const stopBody = computed(() =>
           </section>
 
           <div class="flex min-w-0 flex-col gap-4">
-            <ServicesCard v-if="report" :services="report.services ?? []" :tld="tld" :sites="sites" />
+            <RuntimesCard
+              v-if="report"
+              :report="report"
+              :sites="sites"
+              :sites-loaded="sitesLoaded"
+              :tld="tld"
+              :tools="toolsData"
+              :node="nodeData"
+            />
             <ContributorsCard :running="connected" />
           </div>
         </div>

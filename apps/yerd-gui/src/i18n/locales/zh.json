@@ -794,14 +794,28 @@
     },
     "services": {
       "startFailed": "无法启动 {name}",
-      "stopFailed": "无法停止 {name}",
       "restartFailed": "无法重启 {name}",
-      "summary": "{running}/{total} 项正在运行",
-      "manage": "管理",
-      "empty": "暂无服务。",
       "restartNamed": "重启 {name}",
-      "stopNamed": "停止 {name}",
       "startNamed": "启动 {name}"
+    },
+    "runtimes": {
+      "title": "运行环境与服务",
+      "summary": "{running} 项运行中",
+      "summaryStopped": "{running} 项运行中 · {stopped} 项已停止",
+      "groupRuntimes": "运行环境",
+      "groupServices": "服务",
+      "default": "默认",
+      "sites": "无站点 | {count} 个站点 | {count} 个站点",
+      "update": "可更新",
+      "more": "另有 {count} 个",
+      "managed": "托管",
+      "external": "外部安装",
+      "rustup": "rustup",
+      "mail": "邮件捕获",
+      "unread": "{count} 封未读",
+      "portBusy": "端口已被占用",
+      "empty": "尚未安装任何内容。",
+      "openNamed": "打开 {name}"
     }
   },
   "doctor": {

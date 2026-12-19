@@ -794,14 +794,28 @@
     },
     "services": {
       "startFailed": "No se pudo iniciar {name}",
-      "stopFailed": "No se pudo detener {name}",
       "restartFailed": "No se pudo reiniciar {name}",
-      "summary": "{running} de {total} en ejecución",
-      "manage": "Gestionar",
-      "empty": "Aún no hay servicios.",
       "restartNamed": "Reiniciar {name}",
-      "stopNamed": "Detener {name}",
       "startNamed": "Iniciar {name}"
+    },
+    "runtimes": {
+      "title": "Entornos y servicios",
+      "summary": "{running} en ejecución",
+      "summaryStopped": "{running} en ejecución · {stopped} detenidos",
+      "groupRuntimes": "Entornos de ejecución",
+      "groupServices": "Servicios",
+      "default": "predeterminada",
+      "sites": "sin sitios | {count} sitio | {count} sitios",
+      "update": "actualización",
+      "more": "{count} más",
+      "managed": "gestionado",
+      "external": "externo",
+      "rustup": "rustup",
+      "mail": "Captura de correo",
+      "unread": "{count} sin leer",
+      "portBusy": "puerto en uso",
+      "empty": "Aún no hay nada instalado.",
+      "openNamed": "Abrir {name}"
     }
   },
   "doctor": {

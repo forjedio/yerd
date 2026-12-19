@@ -1,14 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import type { Contributor, ReleaseNotesEntry, ServiceStatus, SiteEntry, StatusReport } from "@/ipc/types";
+import type {
+  Contributor,
+  MailStatus,
+  NodeRelease,
+  PhpPoolStatus,
+  ReleaseNotesEntry,
+  ServiceStatus,
+  SiteEntry,
+  StatusReport,
+  ToolStatus,
+} from "@/ipc/types";
 
 import {
   cappedList,
   contributorTiles,
   formatReleaseDate,
   healthRows,
+  mailRow,
   metaSegments,
   nextStep,
+  panelSummary,
+  phpRows,
   pinnedView,
   portsReady,
   recentlyAdded,
@@ -20,6 +33,7 @@ import {
   setupSteps,
   siteHeadline,
   statusKind,
+  toolRows,
 } from "./overview";
 
 function report(overrides: Partial<StatusReport> = {}): StatusReport {
@@ -270,6 +284,201 @@ describe("serviceSummary", () => {
     const out = serviceSummary(services as unknown as ServiceStatus[]);
     expect(out.rows).toHaveLength(rows);
     expect(out.running).toBe(running);
+  });
+});
+
+function pool(version: string, overrides: Partial<PhpPoolStatus> = {}): PhpPoolStatus {
+  return {
+    version,
+    installed_patch: `${version}.1`,
+    state: "running",
+    pid: null,
+    listen: null,
+    rss_bytes: null,
+    update_available: null,
+    ...overrides,
+  };
+}
+
+function tool(id: string, overrides: Partial<ToolStatus> = {}): ToolStatus {
+  return { id, display_name: id, installed: false, version: null, binaries: [], ...overrides } as ToolStatus;
+}
+
+function nodeRelease(version: string, isDefault = false): NodeRelease {
+  return { version, lts: true, default: isDefault, uninstall_blocked: false } as NodeRelease;
+}
+
+describe("phpRows", () => {
+  const sites = [site({ php: "8.4" }), site({ php: "8.4" }), site({ php: "8.3" })];
+
+  it("orders versions newest first", () => {
+    const rows = phpRows(report({ php: [pool("8.3"), pool("8.5"), pool("8.4")] }), []);
+    expect(rows.map((r) => r.name)).toEqual(["PHP 8.5", "PHP 8.4", "PHP 8.3"]);
+    expect(rows.map((r) => r.version)).toEqual(["8.5.1", "8.4.1", "8.3.1"]);
+    expect(rows.map((r) => r.php)).toEqual(["8.5", "8.4", "8.3"]);
+  });
+
+  it.each([
+    ["default with many sites", pool("8.4"), "8.4", sites, "default · 2 sites", "normal"],
+    ["one site", pool("8.3"), "8.4", sites, "1 site", "normal"],
+    ["no sites", pool("8.5"), "8.4", sites, "no sites", "normal"],
+    ["site list not loaded", pool("8.4"), "8.4", null, "default", "normal"],
+    ["failed pool", pool("8.3", { state: "failed" }), "8.4", sites, "1 site · failed", "normal"],
+    ["update available", pool("8.4", { update_available: "8.4.9" }), "8.4", sites, "default · 2 sites · update", "warn"],
+    ["idle with nothing to say", pool("8.2", { state: "stopped" }), "8.4", null, "", "normal"],
+  ] as const)("%s", (_name, p, defaultPhp, list, state, tone) => {
+    const [row] = phpRows(report({ php: [p], default_php: defaultPhp }), list);
+    expect(row?.state).toBe(state);
+    expect(row?.tone).toBe(tone);
+  });
+
+  it.each([
+    ["running", "running", true, "bg-success"],
+    ["failed", "failed", true, "bg-destructive"],
+    ["idle", "stopped", false, "bg-faint"],
+  ] as const)("restart gate for a %s pool", (_name, state, restartable, dot) => {
+    const [row] = phpRows(report({ php: [pool("8.4", { state })] }), []);
+    expect(row?.restartable).toBe(restartable);
+    expect(row?.dot).toBe(dot);
+    expect(row?.to).toBe("/php");
+  });
+
+  it("shows an empty version when the patch is unknown", () => {
+    const [row] = phpRows(report({ php: [pool("8.4", { installed_patch: null })] }), []);
+    expect(row?.version).toBe("");
+  });
+});
+
+describe("toolRows", () => {
+  it.each([
+    ["nothing installed", [tool("node"), tool("bun"), tool("go"), tool("rustup")], [], []],
+    [
+      "managed Node with a default and two more",
+      [tool("node")],
+      [nodeRelease("24.1.0"), nodeRelease("22.12.0", true), nodeRelease("20.9.0")],
+      [["node", "Node", "22.12.0", "default · 2 more", "/node"]],
+    ],
+    [
+      "managed Node without a flagged default shows the newest",
+      [tool("node")],
+      [nodeRelease("24.1.0"), nodeRelease("22.12.0")],
+      [["node", "Node", "24.1.0", "1 more", "/node"]],
+    ],
+    [
+      "external-only Node",
+      [tool("node", { external: true, external_path: "/opt/homebrew/bin/node" })],
+      [],
+      [["node", "Node", "", "external", "/node"]],
+    ],
+    ["managed Bun", [tool("bun", { installed: true, version: "1.2.3" })], [], [["bun", "Bun", "1.2.3", "managed", "/tooling"]]],
+    ["external Bun", [tool("bun", { external: true })], [], [["bun", "Bun", "", "external", "/tooling"]]],
+    [
+      "too-old Go is not shown",
+      [tool("go", { external_path: "/usr/local/go/bin/go", external_version: "1.26.1" })],
+      [],
+      [],
+    ],
+    [
+      "external Go with its version",
+      [tool("go", { external: true, external_version: "1.27.2" })],
+      [],
+      [["go", "Go", "1.27.2", "external", "/tooling"]],
+    ],
+    [
+      "Rust with a rustc component",
+      [tool("rustup", { installed: true, version: "1.28.2", components: [{ name: "rustc", version: "1.96.0" }] })],
+      [],
+      [["rustup", "Rust", "1.96.0", "rustup", "/tooling"]],
+    ],
+    [
+      "Rust without a rustc component",
+      [tool("rustup", { installed: true, version: "1.28.2" })],
+      [],
+      [["rustup", "Rust", "", "rustup", "/tooling"]],
+    ],
+    [
+      "pnpm and composer never produce rows",
+      [tool("pnpm", { installed: true, version: "10.0.0" }), tool("composer", { installed: true, version: "2.8.0" })],
+      [],
+      [],
+    ],
+    [
+      "fixed order whatever the list order",
+      [
+        tool("rustup", { installed: true }),
+        tool("go", { installed: true, version: "1.27.0" }),
+        tool("bun", { installed: true, version: "1.2.3" }),
+      ],
+      [nodeRelease("22.12.0", true)],
+      [
+        ["node", "Node", "22.12.0", "default", "/node"],
+        ["bun", "Bun", "1.2.3", "managed", "/tooling"],
+        ["go", "Go", "1.27.0", "managed", "/tooling"],
+        ["rustup", "Rust", "", "rustup", "/tooling"],
+      ],
+    ],
+  ] as const)("%s", (_name, tools, node, expected) => {
+    const rows = toolRows(tools as unknown as ToolStatus[], node as unknown as NodeRelease[]);
+    expect(rows.map((r) => [r.key, r.name, r.version, r.state, r.to])).toEqual(expected);
+    expect(rows.every((r) => !r.restartable && r.dot === "bg-brand")).toBe(true);
+  });
+
+  it.each([
+    ["both caches null", null, null],
+    ["tools null hides tool rows", null, []],
+    ["node null and Node not on PATH", [tool("node")], null],
+  ] as const)("%s", (_name, tools, node) => {
+    expect(toolRows(tools as unknown as ToolStatus[] | null, node as unknown as NodeRelease[] | null)).toEqual([]);
+  });
+
+  it("still lists managed Node while the tool list is not loaded", () => {
+    const rows = toolRows(null, [nodeRelease("22.12.0", true)]);
+    expect(rows.map((r) => r.key)).toEqual(["node"]);
+  });
+});
+
+describe("mailRow", () => {
+  it.each([
+    ["absent", undefined, null],
+    ["disabled", { enabled: false, port: 2525, listening: false, count: 0 }, null],
+    [
+      "listening without unread",
+      { enabled: true, port: 2525, listening: true, count: 3, unread: 0 },
+      { version: "SMTP", state: ":2525", dot: "bg-success", listening: true },
+    ],
+    [
+      "listening with unread",
+      { enabled: true, port: 2525, listening: true, count: 3, unread: 2 },
+      { version: "SMTP", state: ":2525 · 2 unread", dot: "bg-success", listening: true },
+    ],
+    [
+      "enabled but not listening",
+      { enabled: true, port: 2525, listening: false, count: 0 },
+      { version: "SMTP", state: "port busy", dot: "bg-destructive", listening: false },
+    ],
+  ] as const)("%s", (_name, mail, expected) => {
+    expect(mailRow(mail as MailStatus | undefined)).toEqual(expected);
+  });
+});
+
+describe("panelSummary", () => {
+  const mail = (listening: boolean, enabled = true) => ({ enabled, port: 2525, listening, count: 0 });
+
+  it.each([
+    ["idle PHP is not counted", { php: [pool("8.4", { state: "stopped" })] }, 0, 0],
+    ["running PHP counts as running", { php: [pool("8.4"), pool("8.3")] }, 2, 0],
+    ["failed PHP counts as stopped", { php: [pool("8.4", { state: "failed" })] }, 0, 1],
+    [
+      "services split by state, uninstalled engines skipped",
+      { php: [], services: [service("running"), service("stopped"), service("stopped", false)] },
+      1,
+      1,
+    ],
+    ["listening mail counts as running", { php: [], mail: mail(true) }, 1, 0],
+    ["busy mail counts as stopped", { php: [], mail: mail(false) }, 0, 1],
+    ["disabled mail is not counted", { php: [], mail: mail(false, false) }, 0, 0],
+  ] as const)("%s", (_name, overrides, running, stopped) => {
+    expect(panelSummary(report(overrides as unknown as Partial<StatusReport>))).toEqual({ running, stopped });
   });
 });
 

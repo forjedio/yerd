@@ -8,7 +8,7 @@ const GUI = join(ROOT, "apps/yerd-gui");
 const BASE_URL = "http://localhost:1430/";
 const MAC_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36";
-const LOCALE: Record<Lang, string> = { en: "en-US", fr: "fr-FR", es: "es-ES", de: "de-DE", nl: "nl-NL" };
+const LOCALE: Record<Lang, string> = { en: "en-US", fr: "fr-FR", es: "es-ES", de: "de-DE", nl: "nl-NL", zh: "zh-CN" };
 
 if (!existsSync(join(GUI, "node_modules"))) {
   console.error("Run `npm ci` in apps/yerd-gui first: the screenshots use its Vite dev server.");

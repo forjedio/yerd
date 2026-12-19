@@ -794,14 +794,28 @@
     },
     "services": {
       "startFailed": "Kan {name} niet starten",
-      "stopFailed": "Kan {name} niet stoppen",
       "restartFailed": "Kan {name} niet herstarten",
-      "summary": "{running} van {total} actief",
-      "manage": "Beheren",
-      "empty": "Nog geen services.",
       "restartNamed": "{name} herstarten",
-      "stopNamed": "{name} stoppen",
       "startNamed": "{name} starten"
+    },
+    "runtimes": {
+      "title": "Runtimes & services",
+      "summary": "{running} actief",
+      "summaryStopped": "{running} actief · {stopped} gestopt",
+      "groupRuntimes": "Runtimes",
+      "groupServices": "Services",
+      "default": "standaard",
+      "sites": "geen sites | {count} site | {count} sites",
+      "update": "update",
+      "more": "nog {count}",
+      "managed": "beheerd",
+      "external": "extern",
+      "rustup": "rustup",
+      "mail": "Mail opvangen",
+      "unread": "{count} ongelezen",
+      "portBusy": "poort in gebruik",
+      "empty": "Nog niets geïnstalleerd.",
+      "openNamed": "{name} openen"
     }
   },
   "doctor": {

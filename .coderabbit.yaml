@@ -15,6 +15,7 @@ reviews:
     - "!docs/es/**"
     - "!docs/fr/**"
     - "!docs/nl/**"
+    - "!docs/zh/**"
     - "!docs/.vitepress/locales/**"
     # Rust (Fluent) translations; `locales/en` stays reviewed.
     - "!crates/yerd-i18n/locales/de/**"

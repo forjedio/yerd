@@ -28,7 +28,8 @@
 [Français](https://yerd.app/fr/) ·
 [Español](https://yerd.app/es/) ·
 [Nederlands](https://yerd.app/nl/) ·
-[Deutsch](https://yerd.app/de/)
+[Deutsch](https://yerd.app/de/) ·
+[简体中文](https://yerd.app/zh/)
 
 </div>
 
@@ -159,8 +160,8 @@ databases, mail, insights and processes.
 <td valign="top">
 
 **🌐 Speaks your language**<br />
-The app, CLI and docs support English, French, Spanish, Dutch and German.
-The app and CLI also support Simplified Chinese.
+The app, CLI and docs support English, French, Spanish, Dutch, German and
+Simplified Chinese.
 
 </td>
 <td valign="top">
