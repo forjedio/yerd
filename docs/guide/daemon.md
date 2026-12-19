@@ -105,6 +105,12 @@ loginctl enable-linger "$USER"
 On a Linux package install (the `.deb`'s post-install, or the Arch package's `.install` scriptlet), the step grants `yerdd` the `cap_net_bind_service` capability so the unprivileged daemon can bind 80/443, and re-applies it on every upgrade (the package manager replaces the binary, wiping file capabilities). Without the capability, the daemon falls back to `8080`/`8443` and `yerd doctor` tells you. See [Elevation & Privileges](./elevation).
 :::
 
+#### A unit from the system configuration
+
+If `/etc/systemd/user/yerd.service` exists (an administrator or a declarative system such as NixOS provides it), Yerd uses that unit. The app doesn't write its own, because a unit in `~/.config/systemd/user` would shadow it.
+
+When each version of Yerd is installed in a new directory, also set `YERD_CLI` in the unit to a path that doesn't change, such as `/run/current-system/sw/bin/yerd`. The managed `php`, `node` and `composer` commands then link to that path, so they keep working after an old version is removed. It must be an absolute path.
+
 ### macOS
 
 The app **bundles the daemon** and registers it as a background **`SMAppService`** agent, so it shows up as **Yerd** in System Settings → General → Login Items → Allow in the Background (attributed to the app, with its icon - not to the signing team). Manage it from **Settings → "Run the Yerd daemon at login"** in the app; the tray menu's Start/Stop/Restart control the running process for the current session.

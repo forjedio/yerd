@@ -948,6 +948,12 @@ mod unix_impl {
             require_user_owned(&facts.ca_path, invoking_uid())?;
         }
 
+        if !undo && provided_by_system(target, facts) {
+            println!("==> {}", describe(target, undo, facts));
+            println!("    {}", crate::t!("cli-system-elevate-provided"));
+            return Ok(());
+        }
+
         let inv = plan_invocation(target, facts, yerdd, undo)?;
         println!("==> {}", describe(target, undo, facts));
 
@@ -978,6 +984,25 @@ mod unix_impl {
             None => Err(ClientError::Usage(crate::t!(
                 "cli-system-elevate-helper-signal"
             ))),
+        }
+    }
+
+    /// Whether the system configuration already grants `target`. The helper then
+    /// has nothing to write, and on a declarative system it couldn't.
+    fn provided_by_system(target: ElevateTarget, facts: &Facts) -> bool {
+        use yerd_platform::{
+            ActivePortRedirector, ActiveResolverInstaller, ActiveTrustStore, PortRedirector,
+            ResolverInstaller, TrustStore,
+        };
+        match target {
+            ElevateTarget::Trust => CaFingerprint::from_hex(&facts.ca_fingerprint)
+                .is_ok_and(|fp| ActiveTrustStore::new().provided_by_system(&fp)),
+            ElevateTarget::Resolver => {
+                ActiveResolverInstaller::new().provided_by_system(&facts.tld, facts.dns_addr)
+            }
+            ElevateTarget::Ports | ElevateTarget::Lan => {
+                ActivePortRedirector::new().provided_by_system()
+            }
         }
     }
 

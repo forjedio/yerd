@@ -390,7 +390,7 @@ fn service_registered() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        unit_path().map(|p| p.exists()).unwrap_or(false)
+        system_unit_exists() || unit_path().map(|p| p.exists()).unwrap_or(false)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
@@ -616,6 +616,14 @@ pub(crate) fn manager_available() -> bool {
 
 // ── Linux: systemd --user unit ───────────────────────────────────────────────
 
+/// Whether an administrator or a declarative system (such as NixOS) provides
+/// `yerd.service` for every user. A unit in the user's config dir would shadow
+/// it, so the app then never writes one.
+#[cfg(target_os = "linux")]
+fn system_unit_exists() -> bool {
+    std::path::Path::new("/etc/systemd/user/yerd.service").is_file()
+}
+
 #[cfg(target_os = "linux")]
 fn unit_path() -> Result<PathBuf, GuiError> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -642,8 +650,12 @@ fn render_unit() -> Result<String, GuiError> {
 /// Whether the on-disk unit already matches what we'd write (same `ExecStart`
 /// etc.). Drives only the install-vs-start *label* - `write_unit` still runs
 /// unconditionally. Best-effort: any error → `false` (treat as needs-install).
+/// A unit from the system configuration is always current.
 #[cfg(target_os = "linux")]
 fn unit_is_current() -> bool {
+    if system_unit_exists() {
+        return true;
+    }
     match (render_unit(), unit_path()) {
         (Ok(rendered), Ok(path)) => std::fs::read_to_string(&path)
             .map(|c| c == rendered)
@@ -654,6 +666,9 @@ fn unit_is_current() -> bool {
 
 #[cfg(target_os = "linux")]
 fn write_unit() -> Result<(), GuiError> {
+    if system_unit_exists() {
+        return Ok(());
+    }
     let unit = render_unit()?;
     let path = unit_path()?;
     if let Some(parent) = path.parent() {

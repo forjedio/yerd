@@ -12,6 +12,10 @@
 //! Yerd's compose function emits exactly that shape. The parser is
 //! tolerant of comments, blank lines, and extra unrelated keys so the
 //! Linux `is_installed` probe is robust against operator additions.
+//!
+//! The same two keys appear in a `systemd.dns-delegate(5)` file, under a
+//! `[Delegate]` section. Yerd never writes one, but it accepts one that the
+//! system configuration provides (see [`parse_delegate`]).
 
 use std::net::SocketAddr;
 
@@ -35,9 +39,19 @@ pub fn compose(tld: &str, addr: SocketAddr) -> String {
 /// Returns `None` if either `DNS=` or `Domains=` is missing or malformed.
 #[must_use]
 pub fn parse(text: &str) -> Option<DropIn> {
+    parse_section(text, "Resolve")
+}
+
+/// Parse a `systemd.dns-delegate(5)` body. Same rules as [`parse`].
+#[must_use]
+pub fn parse_delegate(text: &str) -> Option<DropIn> {
+    parse_section(text, "Delegate")
+}
+
+fn parse_section(text: &str, wanted: &str) -> Option<DropIn> {
     let mut dns: Option<SocketAddr> = None;
     let mut domain: Option<String> = None;
-    let mut in_resolve_section = false;
+    let mut in_section = false;
 
     for raw in text.lines() {
         let line = raw.trim();
@@ -45,10 +59,10 @@ pub fn parse(text: &str) -> Option<DropIn> {
             continue;
         }
         if let Some(section) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            in_resolve_section = section == "Resolve";
+            in_section = section == wanted;
             continue;
         }
-        if !in_resolve_section {
+        if !in_section {
             continue;
         }
         let Some((key, value)) = line.split_once('=') else {
@@ -142,6 +156,24 @@ Domains=~test
         let parsed = parse(text).unwrap();
         assert_eq!(parsed.dns, addr(53));
         assert_eq!(parsed.domain, "test");
+    }
+
+    #[test]
+    fn each_parser_reads_only_its_own_section() {
+        let expected = DropIn {
+            dns: addr(1053),
+            domain: "test".to_owned(),
+        };
+        let cases = [
+            ("Resolve", Some(expected.clone()), None),
+            ("Delegate", None, Some(expected)),
+            ("Other", None, None),
+        ];
+        for (section, drop_in, delegate) in cases {
+            let text = format!("[{section}]\nDNS=127.0.0.1:1053\nDomains=~test\n");
+            assert_eq!(parse(&text), drop_in, "{section}");
+            assert_eq!(parse_delegate(&text), delegate, "{section}");
+        }
     }
 
     #[test]

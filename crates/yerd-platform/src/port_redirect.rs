@@ -36,6 +36,12 @@ pub trait PortRedirector {
     /// undeterminable.
     fn is_active(&self) -> Option<bool>;
 
+    /// Whether the system configuration lets an unprivileged daemon bind 80/443,
+    /// so there is no capability or forwarder to install.
+    fn provided_by_system(&self) -> bool {
+        false
+    }
+
     /// Whether a privileged web port (80/443) is currently held by a listener
     /// that is **not** this daemon's proxy - a foreign process (or a Yerd
     /// forwarder that can't deliver) squatting the port Yerd wants. Cross-platform, unlike

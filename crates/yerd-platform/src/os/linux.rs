@@ -604,7 +604,21 @@ impl TrustStore for LinuxTrustStore {
         // On Linux, presence in an anchor directory *is* system trust (unlike
         // macOS, where presence and trust are distinct), so an effective-trust
         // probe is the same as the presence probe. `ca_path` is unused here.
+        if self.provided_by_system(fp) {
+            return Ok(true);
+        }
         self.is_present_system(fp)
+    }
+
+    /// Only a system without an anchor directory counts, so on every other
+    /// distro the helper still writes and repairs Yerd's own anchor.
+    fn provided_by_system(&self, fp: &CaFingerprint) -> bool {
+        !ANCHOR_DIRS.iter().any(|dir| Path::new(dir).is_dir())
+            && self
+                .system_root_bundle()
+                .ok()
+                .flatten()
+                .is_some_and(|bundle| pem_match::bundle_contains(&bundle, fp.as_bytes()))
     }
 
     fn install_firefox_nss(&self, ca_path: &Path) -> Result<NssOutcome, PlatformError> {
@@ -675,10 +689,16 @@ impl ResolverInstaller for LinuxResolverInstaller {
         Ok(networkmanager_dnsmasq::active_installed(
             targets.backend,
             targets.nm_active,
-            targets.drop_in,
+            targets.resolved(),
             targets.dnsmasq,
             addr,
         ))
+    }
+
+    fn provided_by_system(&self, tld: &str, addr: SocketAddr) -> bool {
+        let targets = backend_targets(tld);
+        targets.backend == resolv_conf::LinuxResolverBackend::SystemdResolved
+            && targets.delegate == Some(addr)
     }
 
     /// The target of the backend the helper installs into, so a stale file of
@@ -693,7 +713,7 @@ impl ResolverInstaller for LinuxResolverInstaller {
         Ok(networkmanager_dnsmasq::active_target(
             targets.backend,
             targets.nm_active,
-            targets.drop_in,
+            targets.resolved(),
             targets.dnsmasq,
         ))
     }
@@ -745,12 +765,21 @@ impl ResolverInstaller for LinuxResolverInstaller {
 
 /// What the Linux resolver probes need for one TLD: the backend the helper
 /// would install into, whether Yerd's `NetworkManager` switch is on, and where
-/// the systemd-resolved drop-in and the dnsmasq file route the TLD.
+/// the systemd-resolved drop-in, a DNS delegate from the system configuration
+/// and the dnsmasq file route the TLD.
 struct BackendTargets {
     backend: resolv_conf::LinuxResolverBackend,
     nm_active: bool,
     drop_in: Option<SocketAddr>,
+    delegate: Option<SocketAddr>,
     dnsmasq: Option<SocketAddr>,
+}
+
+impl BackendTargets {
+    /// Where systemd-resolved sends the TLD. Yerd's own drop-in comes first.
+    fn resolved(&self) -> Option<SocketAddr> {
+        self.drop_in.or(self.delegate)
+    }
 }
 
 /// Reads the same evidence as the helper's `install_resolver`
@@ -765,6 +794,11 @@ fn backend_targets(tld: &str) -> BackendTargets {
         drop_in: fs::read_to_string(drop_in_path(tld))
             .ok()
             .and_then(|text| drop_in_target(&text, tld)),
+        delegate: fs::read_to_string(delegate_path(tld))
+            .ok()
+            .and_then(|text| resolved_drop_in::parse_delegate(&text))
+            .filter(|parsed| parsed.domain == tld)
+            .map(|parsed| parsed.dns),
         dnsmasq: fs::read_to_string(dnsmasq_path(tld))
             .ok()
             .and_then(|text| networkmanager_dnsmasq::parse_target(&text, tld)),
@@ -784,6 +818,12 @@ const DNSMASQ_DIR: &str = "/etc/NetworkManager/dnsmasq.d";
 
 fn drop_in_path(tld: &str) -> PathBuf {
     PathBuf::from(format!("{DROP_IN_DIR}/yerd-{tld}.conf"))
+}
+
+fn delegate_path(tld: &str) -> PathBuf {
+    PathBuf::from(format!(
+        "/etc/systemd/dns-delegate.d/yerd-{tld}.dns-delegate"
+    ))
 }
 
 fn networkmanager_path() -> PathBuf {
@@ -1008,6 +1048,11 @@ impl LinuxPortRedirector {
 impl PortRedirector for LinuxPortRedirector {
     fn is_active(&self) -> Option<bool> {
         None
+    }
+
+    fn provided_by_system(&self) -> bool {
+        fs::read_to_string("/proc/sys/net/ipv4/ip_unprivileged_port_start")
+            .is_ok_and(|text| port_plan::web_ports_unprivileged(&text))
     }
 }
 

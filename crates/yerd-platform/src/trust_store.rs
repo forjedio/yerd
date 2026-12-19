@@ -157,7 +157,8 @@ pub trait TrustStore {
     /// evaluates the user, admin, and system trust domains (presence
     /// without a trust setting reads as *not* trusted). Linux: presence in
     /// an anchor directory *is* system trust, so this delegates to
-    /// [`Self::is_present_system`].
+    /// [`Self::is_present_system`], or to [`Self::provided_by_system`] when
+    /// there is no anchor directory.
     ///
     /// This method has a default `Unsupported` body so non-macOS/Linux
     /// impls (and test fakes) need not override it. [`Self::browser_ca_trust`]
@@ -167,6 +168,14 @@ pub trait TrustStore {
         Err(PlatformError::Unsupported {
             operation: crate::error::ops::IS_TRUSTED,
         })
+    }
+
+    /// Whether the system configuration itself trusts the CA, on a system whose
+    /// store `yerd-helper` can't write (a declarative Linux such as `NixOS`).
+    /// Read-only, unprivileged.
+    fn provided_by_system(&self, fp: &CaFingerprint) -> bool {
+        let _ = fp;
+        false
     }
 
     /// Install the CA (PEM file at `ca_path`) into every discovered per-user

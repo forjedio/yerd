@@ -175,6 +175,33 @@ The platforms diverge most here.
     /Library/LaunchDaemons/dev.yerd.lan.ports.http.plist /Library/LaunchDaemons/dev.yerd.lan.ports.https.plist
   ```
 
+## Declarative systems (NixOS)
+
+Some Linux systems generate `/etc` from a configuration and keep programs in a read-only store, so `yerd-helper` has nowhere to write. On such a system, let the configuration provide the same three things:
+
+| Target | What the system provides |
+|---|---|
+| `trust` | Yerd's CA certificate (`ca.cert.pem` in the [data directory](./daemon#where-the-daemon-keeps-its-files)) in the system root bundle. Only counts when none of the [anchor directories](#trust) exists. |
+| `resolver` | A [`systemd.dns-delegate`](https://www.freedesktop.org/software/systemd/man/latest/systemd.dns-delegate.html) file, `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate`, that sends `~<tld>` to Yerd's DNS address. |
+| `ports` | The sysctl `net.ipv4.ip_unprivileged_port_start` set to `80` or lower. |
+
+Yerd detects each one. `yerd status` and `yerd doctor` then report it as set up, and `sudo yerd elevate` prints `already provided by the system configuration` for it instead of running the helper. `elevate trust` still updates your browsers.
+
+On NixOS, the three options are:
+
+```nix
+{
+  security.pki.certificateFiles = [ ./yerd-ca.cert.pem ];
+  services.resolved.dnsDelegates.yerd-test.Delegate = {
+    DNS = "127.0.0.1:1053";
+    Domains = [ "~test" ];
+  };
+  boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
+}
+```
+
+`unelevate` can't undo settings that come from the system configuration. Remove them there. See [The Daemon](./daemon#a-unit-from-the-system-configuration) for the matching systemd unit.
+
 ## The rootless fallback
 
 If you never run `elevate ports` (or it can't apply), the daemon falls back to high ports. When binding the desired pair fails with a recoverable error (`PermissionDenied`, `AddrInUse`, or `AddrNotAvailable`), it drops any partial listener and retries on the fallback:
@@ -254,6 +281,7 @@ See [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main/bin/y
 Outcomes:
 
 - **`ok`** - succeeded (operations are idempotent, so re-running is safe).
+- **`already provided by the system configuration`** - there was nothing to install (see [Declarative systems](#declarative-systems-nixos)).
 - **`skipped (unsupported on this host)`** - the target doesn't apply here (e.g. `resolver` on Linux without a positively detected supported manager). The run continues.
 - **`failed: ...`** - a real error; that target's exit status is reported and the command exits non-zero, but the other targets still run.
 
