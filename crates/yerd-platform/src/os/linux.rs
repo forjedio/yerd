@@ -803,9 +803,7 @@ fn backend_targets(tld: &str) -> BackendTargets {
             .and_then(|text| drop_in_target(&text, tld)),
         delegate: fs::read_to_string(delegate_path(tld))
             .ok()
-            .and_then(|text| resolved_drop_in::parse_delegate(&text))
-            .filter(|parsed| parsed.domain == tld)
-            .map(|parsed| parsed.dns),
+            .and_then(|text| resolved_drop_in::delegate_target(&text, tld)),
         dnsmasq: fs::read_to_string(dnsmasq_path(tld))
             .ok()
             .and_then(|text| networkmanager_dnsmasq::parse_target(&text, tld)),

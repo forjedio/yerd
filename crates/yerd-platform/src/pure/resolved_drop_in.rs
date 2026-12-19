@@ -15,7 +15,7 @@
 //!
 //! The same two keys appear in a `systemd.dns-delegate(5)` file, under a
 //! `[Delegate]` section. Yerd never writes one, but it accepts one that the
-//! system configuration provides (see [`parse_delegate`]).
+//! system configuration provides (see [`delegate_target`]).
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -39,48 +39,12 @@ pub fn compose(tld: &str, addr: SocketAddr) -> String {
 /// Returns `None` if either `DNS=` or `Domains=` is missing or malformed.
 #[must_use]
 pub fn parse(text: &str) -> Option<DropIn> {
-    parse_section(text, "Resolve", |value| value.parse().ok())
-}
-
-/// Parse a `systemd.dns-delegate(5)` body. Same rules as [`parse`], but `DNS=`
-/// may leave out the port, which then is 53.
-#[must_use]
-pub fn parse_delegate(text: &str) -> Option<DropIn> {
-    parse_section(text, "Delegate", |value| {
-        let portless = || Some(SocketAddr::new(value.parse::<IpAddr>().ok()?, 53));
-        value.parse().ok().or_else(portless)
-    })
-}
-
-fn parse_section(
-    text: &str,
-    wanted: &str,
-    parse_dns: impl Fn(&str) -> Option<SocketAddr>,
-) -> Option<DropIn> {
     let mut dns: Option<SocketAddr> = None;
     let mut domain: Option<String> = None;
-    let mut in_section = false;
-
-    for raw in text.lines() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
-            continue;
-        }
-        if let Some(section) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            in_section = section == wanted;
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        let key = key.trim();
-        let value = value.trim();
+    for (key, value) in section_entries(text, "Resolve") {
         match key {
             "DNS" => {
-                if let Some(addr) = parse_dns(value) {
+                if let Ok(addr) = value.parse::<SocketAddr>() {
                     dns = Some(addr);
                 }
             }
@@ -94,6 +58,62 @@ fn parse_section(
     Some(DropIn {
         dns: dns?,
         domain: domain?,
+    })
+}
+
+/// Where a `systemd.dns-delegate(5)` body routes `tld`.
+///
+/// Follows systemd: both keys take a space-separated list, repeated lines add to
+/// it, an empty value clears it, and a server without a port uses 53. `None`
+/// unless the delegate names `tld` and has exactly one server, because with more
+/// than one systemd may ask a server that isn't Yerd.
+#[must_use]
+pub fn delegate_target(text: &str, tld: &str) -> Option<SocketAddr> {
+    let mut servers: Vec<&str> = Vec::new();
+    let mut domains: Vec<&str> = Vec::new();
+    for (key, value) in section_entries(text, "Delegate") {
+        let list = match key {
+            "DNS" => &mut servers,
+            "Domains" => &mut domains,
+            _ => continue,
+        };
+        if value.is_empty() {
+            list.clear();
+        }
+        list.extend(value.split_whitespace());
+    }
+    let [server] = servers.as_slice() else {
+        return None;
+    };
+    domains
+        .iter()
+        .any(|domain| domain.strip_prefix('~').unwrap_or(domain) == tld)
+        .then(|| parse_server(server))
+        .flatten()
+}
+
+fn parse_server(server: &str) -> Option<SocketAddr> {
+    let portless = || Some(SocketAddr::new(server.parse::<IpAddr>().ok()?, 53));
+    server.parse().ok().or_else(portless)
+}
+
+/// The trimmed `key=value` pairs of one section, without comments.
+fn section_entries<'a>(
+    text: &'a str,
+    wanted: &'a str,
+) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
+    let mut in_section = false;
+    text.lines().filter_map(move |raw| {
+        let line = raw.trim();
+        if line.starts_with('#') || line.starts_with(';') {
+            return None;
+        }
+        if let Some(section) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            in_section = section == wanted;
+            return None;
+        }
+        let (key, value) = line.split_once('=').filter(|_| in_section)?;
+        Some((key.trim(), value.trim()))
     })
 }
 
@@ -167,36 +187,64 @@ Domains=~test
     }
 
     #[test]
-    fn each_parser_reads_only_its_own_section() {
-        let expected = DropIn {
-            dns: addr(1053),
-            domain: "test".to_owned(),
-        };
+    fn each_reader_uses_only_its_own_section() {
         let cases = [
-            ("Resolve", Some(expected.clone()), None),
-            ("Delegate", None, Some(expected)),
-            ("Other", None, None),
+            ("Resolve", true, false),
+            ("Delegate", false, true),
+            ("Other", false, false),
         ];
         for (section, drop_in, delegate) in cases {
             let text = format!("[{section}]\nDNS=127.0.0.1:1053\nDomains=~test\n");
-            assert_eq!(parse(&text), drop_in, "{section}");
-            assert_eq!(parse_delegate(&text), delegate, "{section}");
+            assert_eq!(parse(&text).is_some(), drop_in, "{section}");
+            assert_eq!(
+                delegate_target(&text, "test").is_some(),
+                delegate,
+                "{section}"
+            );
         }
     }
 
     #[test]
-    fn only_a_delegate_may_omit_the_port() {
+    fn delegate_target_table() {
         let cases = [
-            ("127.0.0.1", Some("127.0.0.1:53")),
-            ("::1", Some("[::1]:53")),
-            ("127.0.0.1:1053", Some("127.0.0.1:1053")),
-            ("localhost", None),
+            ("DNS=127.0.0.1:1053\nDomains=~test", Some("127.0.0.1:1053")),
+            (
+                "# note\nDNS = 127.0.0.1:1053\nDomains = test",
+                Some("127.0.0.1:1053"),
+            ),
+            ("DNS=127.0.0.1\nDomains=~test", Some("127.0.0.1:53")),
+            ("DNS=::1\nDomains=~test", Some("[::1]:53")),
+            (
+                "DNS=127.0.0.1:1053\nDomains=~dev ~test",
+                Some("127.0.0.1:1053"),
+            ),
+            (
+                "DNS=127.0.0.1:1053\nDomains=~dev\nDomains=~test",
+                Some("127.0.0.1:1053"),
+            ),
+            (
+                "DNS=127.0.0.1:1053\nDomains=~test\nDomains=\nDomains=~dev",
+                None,
+            ),
+            ("DNS=127.0.0.1:1053\nDNS=\nDomains=~test", None),
+            (
+                "DNS=127.0.0.1:53\nDNS=\nDNS=127.0.0.1:1053\nDomains=~test",
+                Some("127.0.0.1:1053"),
+            ),
+            ("DNS=127.0.0.1:1053 1.1.1.1\nDomains=~test", None),
+            ("DNS=localhost\nDomains=~test", None),
+            ("DNS=127.0.0.1:1053\nDomains=~mytest ~test.dev", None),
+            ("DNS=127.0.0.1:1053", None),
+            ("Domains=~test", None),
         ];
-        for (dns, want) in cases {
-            let body = format!("DNS={dns}\nDomains=~test\n");
-            let got = parse_delegate(&format!("[Delegate]\n{body}")).map(|d| d.dns);
-            assert_eq!(got, want.map(|w| w.parse().unwrap()), "{dns}");
+        for (body, want) in cases {
+            let got = delegate_target(&format!("[Delegate]\n{body}\n"), "test");
+            assert_eq!(got, want.map(|w| w.parse().unwrap()), "{body}");
         }
+    }
+
+    #[test]
+    fn a_drop_in_needs_a_port() {
         assert!(parse("[Resolve]\nDNS=127.0.0.1\nDomains=~test\n").is_none());
     }
 
