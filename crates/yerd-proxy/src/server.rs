@@ -46,6 +46,7 @@ use crate::forward::{
 };
 use crate::insights::{RequestClock, RequestInfo, RequestTap, Ticket};
 use crate::pure::cgi_params;
+use crate::pure::insights_ignore::is_insights_ignored;
 use crate::pure::query;
 use crate::pure::redirect::{build_redirect_uri, directory_redirect_location};
 use crate::pure::response_headers;
@@ -1162,6 +1163,8 @@ fn finish_site_response(
 ///
 /// A request path with a hidden (dot-prefixed) segment is refused with `403`
 /// first, before backend resolution, on every listener, and records nothing.
+/// A path Insights ignores ([`is_insights_ignored`]) is served normally but
+/// records nothing.
 async fn serve_site<R: BackendResolver>(
     req: Request<Incoming>,
     site: &Site,
@@ -1174,7 +1177,7 @@ async fn serve_site<R: BackendResolver>(
     let tap = ctx
         .resolver
         .request_tap()
-        .filter(|tap| tap.is_enabled(site.name()))
+        .filter(|tap| tap.is_enabled(site.name()) && !is_insights_ignored(req.uri().path()))
         .map(|tap| TapCtx {
             tap,
             clock: RequestClock::start(),

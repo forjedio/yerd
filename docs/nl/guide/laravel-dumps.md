@@ -306,6 +306,9 @@ en eventuele problemen, en voegt de request toe aan samenvattingen per minuut vo
 Voor sites die niet worden opgenomen, stuurt de proxy geen trace-id en doet de extensie
 niets voor de request: geen bestand lezen, geen socket, geen events.
 
+Requests naar de eigen routes van Laravel Boost (alles onder `/_boost/`) worden nooit
+opgenomen, zodat het doorsturen van browserlogs je requests niet vervuilt.
+
 De extensie stuurt haar events via een kleine TCP-server die de daemon draait op
 **alleen loopback** (`127.0.0.1`, standaardpoort **2304**). Alles blijft op je
 machine: er wordt nergens anders iets heen gestuurd, en als de poort al in gebruik is, logt de

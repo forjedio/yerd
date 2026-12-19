@@ -307,6 +307,9 @@ et les éventuels problèmes, et ajoute la requête aux résumés par minute des
 Pour les sites qui ne sont pas enregistrés, le proxy n'envoie pas d'identifiant de trace et l'extension
 ne fait rien pour la requête : aucune lecture de fichier, aucun socket, aucun événement.
 
+Les requêtes vers les routes propres à Laravel Boost (tout ce qui se trouve sous `/_boost/`) ne sont jamais
+enregistrées, afin que ses remontées de logs du navigateur n'encombrent pas vos requêtes.
+
 L'extension envoie ses événements à un petit serveur TCP que le démon fait tourner **uniquement sur
 loopback** (`127.0.0.1`, port **2304** par défaut). Tout reste sur votre
 machine : rien n'est envoyé ailleurs, et si le port est déjà utilisé, le

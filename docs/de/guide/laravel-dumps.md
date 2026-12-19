@@ -347,6 +347,10 @@ Anfrage den Zusammenfassungen pro Minute für die Diagramme hinzu.
 Bei Sites ohne Aufzeichnung sendet der Proxy keine Trace-ID, und die Erweiterung
 tut bei der Anfrage nichts: kein Dateizugriff, kein Socket, keine Ereignisse.
 
+Anfragen an die eigenen Routen von Laravel Boost (alles unter `/_boost/`) werden
+nie aufgezeichnet, damit seine Browser-Log-Meldungen deine Anfragen nicht
+zumüllen.
+
 Die Erweiterung sendet ihre Ereignisse über einen kleinen TCP-Server, den der
 Daemon **nur auf Loopback** betreibt (`127.0.0.1`, Standardport **2304**). Alles
 bleibt auf deinem Rechner: Nichts wird anderswohin gesendet, und ist der Port
