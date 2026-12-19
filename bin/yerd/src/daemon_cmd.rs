@@ -181,6 +181,16 @@ fn enable_needs_write(is_enabled: &str) -> bool {
     )
 }
 
+/// Pure: the error detail when Linux `install` can't register the unit after
+/// it stopped the daemon, with the result of the attempt to start it again.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn register_failure_detail(error: &str, restart: Result<(), String>) -> String {
+    match restart {
+        Ok(()) => error.to_owned(),
+        Err(restart) => format!("{error}; the daemon could not be started again: {restart}"),
+    }
+}
+
 /// Linux `install`, checked before the running daemon is stopped so a failure
 /// leaves it up: a systemd user manager must be reachable and the unit
 /// directory writable (`unit_writable` carries the probe's error).
@@ -524,11 +534,13 @@ mod unix_impl {
             ));
         }
         let linger = yerd_service_ctl::install_linux_unit(&yerdd).map_err(|e| {
-            // The old daemon is stopped: start it again (best effort), so a
-            // failed registration doesn't leave the user without one.
-            let _ = yerd_service_ctl::ServiceCtl::new(&yerdd).start();
+            // The old daemon is stopped: start it again, so a failed
+            // registration doesn't leave the user without one.
+            let restart = yerd_service_ctl::ServiceCtl::new(&yerdd).start();
+            let error =
+                super::register_failure_detail(&e.to_string(), restart.map_err(|e| e.to_string()));
             Refusal::new(
-                crate::t!("cli-commands-daemon-register-failed", error = e.to_string()),
+                crate::t!("cli-commands-daemon-register-failed", error = error),
                 1,
             )
         })?;
@@ -911,6 +923,17 @@ mod tests {
                 "system_unit={system_unit} existing={existing:?}"
             );
         }
+    }
+
+    #[test]
+    fn register_failure_detail_reports_a_failed_restart() {
+        assert_eq!(
+            register_failure_detail("cannot remove x", Ok(())),
+            "cannot remove x"
+        );
+        let detail = register_failure_detail("cannot remove x", Err("no manager".to_owned()));
+        assert!(detail.starts_with("cannot remove x; "), "{detail}");
+        assert!(detail.ends_with(": no manager"), "{detail}");
     }
 
     #[test]
