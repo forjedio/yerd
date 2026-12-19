@@ -105,7 +105,10 @@ pub trait TrustStore {
     fn is_trusted(&self, ca_path: &Path, fp: &CaFingerprint) -> Result<bool, PlatformError>;
     // Whether the system configuration itself trusts the CA, on a system whose
     // store `yerd-helper` can't write (a declarative Linux such as NixOS).
-    // Defaulted to `false`; Linux overrides.
+    // Defaulted to `false`. Linux reads the system root bundle only when none
+    // of the anchor directories that it recognizes (`ANCHOR_DIRS`) exists; with
+    // one, it returns `false` (even if the bundle has the CA), so `is_trusted`
+    // uses `is_present_system` on that anchor directory.
     fn provided_by_system(&self, fp: &CaFingerprint) -> bool;
     fn install_firefox_nss(&self, ca_path: &Path) -> Result<NssOutcome, PlatformError>;
     fn uninstall_firefox_nss(&self) -> Result<NssOutcome, PlatformError>;
@@ -357,7 +360,7 @@ pub fn is_retry_kind(kind: ErrorKind) -> bool; // PermissionDenied | AddrInUse |
 
 The precedence is pinned by tests: a hard (non-retry) kind always beats a retry kind, and on the desired pair, `http` is inspected before `https`.
 
-`web_ports_unprivileged(port_start)` reads the text of `/proc/sys/net/ipv4/ip_unprivileged_port_start` and answers whether an unprivileged process may bind 80 and 443; malformed text means no. Linux `PortRedirector::provided_by_system` uses it.
+`web_ports_unprivileged(port_start)` parses the text that it receives, the contents of `/proc/sys/net/ipv4/ip_unprivileged_port_start`, and answers whether an unprivileged process may bind 80 and 443; malformed text means no. It does no I/O: Linux `PortRedirector::provided_by_system` reads the file and passes the text to it.
 
 ### resolv_conf, networkmanager_dnsmasq, dns_probe, resolved_drop_in, resolver_file (DNS)
 

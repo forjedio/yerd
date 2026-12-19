@@ -140,6 +140,35 @@ fn linux_install_check(
     }
 }
 
+/// What Linux `install` does with the `yerd.service` user unit. This matches
+/// what `yerd_service_ctl::install_linux_unit` does.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinuxUnitPlan {
+    /// No unit from the system configuration: write the user unit.
+    Write,
+    /// A system unit exists, and the user unit is one that Yerd wrote: remove
+    /// it, because it shadows the system unit.
+    RemoveGenerated,
+    /// A system unit exists, but the user changed the user unit: keep it. It
+    /// still shadows the system unit.
+    KeepUser,
+    /// A system unit exists and no user unit: systemd runs the system unit.
+    UseSystem,
+}
+
+/// Pure: the [`LinuxUnitPlan`] for a system unit that exists or not
+/// (`system_unit`) and the current user unit (`existing`).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_unit_plan(system_unit: bool, existing: Option<&str>) -> LinuxUnitPlan {
+    match existing {
+        _ if !system_unit => LinuxUnitPlan::Write,
+        Some(unit) if yerd_service_ctl::is_generated_unit(unit) => LinuxUnitPlan::RemoveGenerated,
+        Some(_) => LinuxUnitPlan::KeepUser,
+        None => LinuxUnitPlan::UseSystem,
+    }
+}
+
 /// Linux `install`, checked before the running daemon is stopped so a failure
 /// leaves it up: a systemd user manager must be reachable and the unit
 /// directory writable (`unit_writable` carries the probe's error).
@@ -423,10 +452,19 @@ mod unix_impl {
         };
         let desktop_yerdd = std::path::Path::new(super::LINUX_DESKTOP_YERDD);
         let desktop_app = desktop_yerdd.exists() && yerdd != desktop_yerdd;
+        let plan = super::linux_unit_plan(
+            std::path::Path::new(yerd_service_ctl::SYSTEM_UNIT_PATH).is_file(),
+            existing.as_deref(),
+        );
+        // A generated unit that the system unit replaces is removed, not
+        // overwritten, so it is not another install's registration to protect.
+        let protected = existing
+            .as_deref()
+            .filter(|_| plan != super::LinuxUnitPlan::RemoveGenerated);
         super::linux_install_check(
             elevate::is_root(),
             desktop_app,
-            existing.as_deref(),
+            protected,
             &unit_path,
             &yerdd,
         )?;
@@ -439,9 +477,16 @@ mod unix_impl {
                 EX_CONFIG,
             ));
         }
+        // Probe only the file operation that the plan needs. To remove a file,
+        // its directory must be writable, so that is probed as for a new unit.
+        let unit_writable = match plan {
+            super::LinuxUnitPlan::Write => os::probe_unit_writable(&unit_path, existing.is_some()),
+            super::LinuxUnitPlan::RemoveGenerated => os::probe_unit_writable(&unit_path, false),
+            super::LinuxUnitPlan::KeepUser | super::LinuxUnitPlan::UseSystem => Ok(()),
+        };
         super::linux_register_preconditions(
             yerd_service_ctl::systemd_user_manager_reachable(),
-            os::probe_unit_writable(&unit_path, existing.is_some()),
+            unit_writable,
         )?;
         yerd_service_ctl::ServiceCtl::new(&yerdd).stop();
         if !yerd_service_ctl::wait_for_exit() {
@@ -456,15 +501,20 @@ mod unix_impl {
                 1,
             )
         })?;
-        // A unit from the system configuration is the one systemd now runs.
-        let system_unit = std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH).ok();
-        let (shown_unit, shown_yerdd) = match &system_unit {
-            Some(unit) => (
+        // Show the unit that systemd now runs. A user unit that is kept still
+        // shadows the system unit, and its `ExecStart` is `yerdd` (checked above).
+        let (shown_unit, shown_yerdd) = match plan {
+            super::LinuxUnitPlan::Write | super::LinuxUnitPlan::KeepUser => {
+                (unit_path.display().to_string(), yerdd.display().to_string())
+            }
+            super::LinuxUnitPlan::RemoveGenerated | super::LinuxUnitPlan::UseSystem => (
                 yerd_service_ctl::SYSTEM_UNIT_PATH.to_owned(),
-                yerd_service_ctl::unit_exec_start(unit)
+                std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH)
+                    .ok()
+                    .as_deref()
+                    .and_then(yerd_service_ctl::unit_exec_start)
                     .map_or_else(|| yerdd.display().to_string(), str::to_owned),
             ),
-            None => (unit_path.display().to_string(), yerdd.display().to_string()),
         };
         println!(
             "yerd: {}",
@@ -794,6 +844,28 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(msg.contains("/usr/bin/yerdd"), "{msg}");
+    }
+
+    #[test]
+    fn linux_unit_plan_table() {
+        let old = yerd_service_ctl::render_systemd_unit(Path::new("/nix/store/old/bin/yerdd"));
+        let edited = format!("{old}# mine\n");
+        let cases = [
+            (false, None, LinuxUnitPlan::Write),
+            (false, Some(old.as_str()), LinuxUnitPlan::Write),
+            (false, Some(edited.as_str()), LinuxUnitPlan::Write),
+            (true, None, LinuxUnitPlan::UseSystem),
+            (true, Some(old.as_str()), LinuxUnitPlan::RemoveGenerated),
+            (true, Some(edited.as_str()), LinuxUnitPlan::KeepUser),
+            (true, Some(""), LinuxUnitPlan::KeepUser),
+        ];
+        for (system_unit, existing, want) in cases {
+            assert_eq!(
+                linux_unit_plan(system_unit, existing),
+                want,
+                "system_unit={system_unit} existing={existing:?}"
+            );
+        }
     }
 
     #[test]

@@ -687,7 +687,7 @@ fn unit_is_current() -> bool {
 }
 
 /// Write the user unit, or with a unit from the system configuration, remove the
-/// one the app wrote earlier. A unit the user changed is kept.
+/// one the app wrote earlier and reload systemd. A unit the user changed is kept.
 #[cfg(target_os = "linux")]
 fn write_unit() -> Result<(), GuiError> {
     if system_unit_exists() {
@@ -695,9 +695,10 @@ fn write_unit() -> Result<(), GuiError> {
             std::fs::remove_file(&path).map_err(|e| {
                 GuiError::internal(format!("cannot remove {}: {e}", path.display()))
             })?;
-            let _ = run_ok("systemctl", &["--user", "daemon-reload"]);
         }
-        return Ok(());
+        // Always reload: if the reload after a removal failed, systemd still
+        // runs the removed unit, and the next start must repair that.
+        return run_ok("systemctl", &["--user", "daemon-reload"]);
     }
     let unit = render_unit()?;
     let path = unit_path()?;
