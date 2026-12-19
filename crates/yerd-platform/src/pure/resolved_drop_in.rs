@@ -42,14 +42,14 @@ pub fn parse(text: &str) -> Option<DropIn> {
     let mut dns: Option<SocketAddr> = None;
     let mut domain: Option<String> = None;
     for (key, value) in section_entries(text, "Resolve") {
-        match key {
+        match key.as_str() {
             "DNS" => {
                 if let Ok(addr) = value.parse::<SocketAddr>() {
                     dns = Some(addr);
                 }
             }
             "Domains" => {
-                let stripped = value.strip_prefix('~').unwrap_or(value);
+                let stripped = value.strip_prefix('~').unwrap_or(&value);
                 domain = Some(stripped.to_owned());
             }
             _ => {}
@@ -64,15 +64,17 @@ pub fn parse(text: &str) -> Option<DropIn> {
 /// Where a `systemd.dns-delegate(5)` body routes `tld`.
 ///
 /// Follows systemd: both keys take a space-separated list, repeated lines add to
-/// it, an empty value clears it, and a server without a port uses 53. `None`
-/// unless the delegate names `tld` and has exactly one server, because with more
-/// than one systemd may ask a server that isn't Yerd.
+/// it, an empty value clears it, a server without a port uses 53, and a server
+/// that is listed again counts once. `None` unless the delegate names `tld` and
+/// has exactly one server, because with more than one systemd may ask a server
+/// that isn't Yerd.
 #[must_use]
 pub fn delegate_target(text: &str, tld: &str) -> Option<SocketAddr> {
+    let entries = section_entries(text, "Delegate");
     let mut servers: Vec<&str> = Vec::new();
     let mut domains: Vec<&str> = Vec::new();
-    for (key, value) in section_entries(text, "Delegate") {
-        let list = match key {
+    for (key, value) in &entries {
+        let list = match key.as_str() {
             "DNS" => &mut servers,
             "Domains" => &mut domains,
             _ => continue,
@@ -82,14 +84,19 @@ pub fn delegate_target(text: &str, tld: &str) -> Option<SocketAddr> {
         }
         list.extend(value.split_whitespace());
     }
-    let [server] = servers.as_slice() else {
+    let mut endpoints = servers
+        .iter()
+        .map(|server| parse_server(server))
+        .collect::<Option<Vec<SocketAddr>>>()?;
+    endpoints.sort_unstable();
+    endpoints.dedup();
+    let [endpoint] = endpoints.as_slice() else {
         return None;
     };
     domains
         .iter()
         .any(|domain| domain.strip_prefix('~').unwrap_or(domain) == tld)
-        .then(|| parse_server(server))
-        .flatten()
+        .then_some(*endpoint)
 }
 
 fn parse_server(server: &str) -> Option<SocketAddr> {
@@ -98,23 +105,45 @@ fn parse_server(server: &str) -> Option<SocketAddr> {
 }
 
 /// The trimmed `key=value` pairs of one section, without comments.
-fn section_entries<'a>(
-    text: &'a str,
-    wanted: &'a str,
-) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
+fn section_entries(text: &str, wanted: &str) -> Vec<(String, String)> {
     let mut in_section = false;
-    text.lines().filter_map(move |raw| {
-        let line = raw.trim();
-        if line.starts_with('#') || line.starts_with(';') {
-            return None;
+    logical_lines(text)
+        .iter()
+        .filter_map(|line| {
+            let line = line.trim();
+            if let Some(section) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                in_section = section == wanted;
+                return None;
+            }
+            let (key, value) = line.split_once('=').filter(|_| in_section)?;
+            Some((key.trim().to_owned(), value.trim().to_owned()))
+        })
+        .collect()
+}
+
+/// The lines of `text` as `systemd.syntax(7)` reads them. A comment line is
+/// skipped, also inside a continuation. A line that ends in an unescaped
+/// backslash continues on the next line, and the backslash becomes a space.
+fn logical_lines(text: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut pending: Option<String> = None;
+    for raw in text.lines() {
+        let start = raw.trim_start();
+        if start.starts_with('#') || start.starts_with(';') {
+            continue;
         }
-        if let Some(section) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            in_section = section == wanted;
-            return None;
+        let mut line = pending.take().unwrap_or_default();
+        line.push_str(raw);
+        if line.chars().rev().take_while(|&c| c == '\\').count() % 2 == 1 {
+            line.pop();
+            line.push(' ');
+            pending = Some(line);
+        } else {
+            lines.push(line);
         }
-        let (key, value) = line.split_once('=').filter(|_| in_section)?;
-        Some((key.trim(), value.trim()))
-    })
+    }
+    lines.extend(pending);
+    lines
 }
 
 /// True iff `text` parses to a `DropIn` equal to `(tld, addr)`.
@@ -232,6 +261,25 @@ Domains=~test
                 Some("127.0.0.1:1053"),
             ),
             ("DNS=127.0.0.1:1053 1.1.1.1\nDomains=~test", None),
+            (
+                "DNS=127.0.0.1:1053 127.0.0.1:1053\nDomains=~test",
+                Some("127.0.0.1:1053"),
+            ),
+            (
+                "DNS=127.0.0.1\nDNS=127.0.0.1:53\nDomains=~test",
+                Some("127.0.0.1:53"),
+            ),
+            ("DNS=127.0.0.1:1053 localhost\nDomains=~test", None),
+            (
+                "DNS=127.0.0.1:1053\nDomains=~dev \\\n~test",
+                Some("127.0.0.1:1053"),
+            ),
+            (
+                "DNS=127.0.0.1:1053\nDomains=~dev \\\n# note\n  ~test",
+                Some("127.0.0.1:1053"),
+            ),
+            ("DNS=127.0.0.1:1053 \\\n1.1.1.1\nDomains=~test", None),
+            ("DNS=127.0.0.1:1053\nDomains=~dev\\\\\n~test", None),
             ("DNS=localhost\nDomains=~test", None),
             ("DNS=127.0.0.1:1053\nDomains=~mytest ~test.dev", None),
             ("DNS=127.0.0.1:1053", None),
