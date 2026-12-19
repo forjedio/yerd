@@ -169,6 +169,18 @@ fn linux_unit_plan(system_unit: bool, existing: Option<&str>) -> LinuxUnitPlan {
     }
 }
 
+/// Pure: whether `systemctl --user enable yerd` may write links to the user's
+/// unit directory, from the output of `systemctl --user is-enabled yerd`. Only
+/// a unit that is already enabled, or that `enable` doesn't link, needs no
+/// write. Any other or unknown state does.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn enable_needs_write(is_enabled: &str) -> bool {
+    !matches!(
+        is_enabled.trim(),
+        "enabled" | "static" | "generated" | "transient" | "alias"
+    )
+}
+
 /// Linux `install`, checked before the running daemon is stopped so a failure
 /// leaves it up: a systemd user manager must be reachable and the unit
 /// directory writable (`unit_writable` carries the probe's error).
@@ -428,6 +440,29 @@ mod unix_impl {
         }
     }
 
+    /// Probe only the file operations that `plan` needs, without changes. To
+    /// remove a file, its directory must be writable, so that is probed as for
+    /// a new unit. `enable` writes its links to the same directory, unless the
+    /// unit is already enabled or can't be enabled.
+    #[cfg(target_os = "linux")]
+    fn probe_for_plan(
+        plan: super::LinuxUnitPlan,
+        unit_path: &std::path::Path,
+        exists: bool,
+    ) -> Result<(), String> {
+        match plan {
+            super::LinuxUnitPlan::Write => os::probe_unit_writable(unit_path, exists),
+            super::LinuxUnitPlan::RemoveGenerated => os::probe_unit_writable(unit_path, false),
+            super::LinuxUnitPlan::KeepUser | super::LinuxUnitPlan::UseSystem => {
+                if super::enable_needs_write(&os::unit_enable_state()) {
+                    os::probe_unit_writable(unit_path, false)
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+
     #[cfg(target_os = "linux")]
     fn install() -> Result<(), Refusal> {
         use yerd_service_ctl::LingerOutcome;
@@ -477,16 +512,9 @@ mod unix_impl {
                 EX_CONFIG,
             ));
         }
-        // Probe only the file operation that the plan needs. To remove a file,
-        // its directory must be writable, so that is probed as for a new unit.
-        let unit_writable = match plan {
-            super::LinuxUnitPlan::Write => os::probe_unit_writable(&unit_path, existing.is_some()),
-            super::LinuxUnitPlan::RemoveGenerated => os::probe_unit_writable(&unit_path, false),
-            super::LinuxUnitPlan::KeepUser | super::LinuxUnitPlan::UseSystem => Ok(()),
-        };
         super::linux_register_preconditions(
             yerd_service_ctl::systemd_user_manager_reachable(),
-            unit_writable,
+            probe_for_plan(plan, &unit_path, existing.is_some()),
         )?;
         yerd_service_ctl::ServiceCtl::new(&yerdd).stop();
         if !yerd_service_ctl::wait_for_exit() {
@@ -501,21 +529,18 @@ mod unix_impl {
                 1,
             )
         })?;
-        // Show the unit that systemd now runs. A user unit that is kept still
-        // shadows the system unit, and its `ExecStart` is `yerdd` (checked above).
-        let (shown_unit, shown_yerdd) = match plan {
-            super::LinuxUnitPlan::Write | super::LinuxUnitPlan::KeepUser => {
-                (unit_path.display().to_string(), yerdd.display().to_string())
-            }
-            super::LinuxUnitPlan::RemoveGenerated | super::LinuxUnitPlan::UseSystem => (
-                yerd_service_ctl::SYSTEM_UNIT_PATH.to_owned(),
-                std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH)
-                    .ok()
-                    .as_deref()
-                    .and_then(yerd_service_ctl::unit_exec_start)
-                    .map_or_else(|| yerdd.display().to_string(), str::to_owned),
-            ),
+        // Show the unit that systemd now runs, from the files after the install
+        // (not from `plan`): a user unit shadows the system unit.
+        let shown_unit = if unit_path.is_file() {
+            unit_path.display().to_string()
+        } else {
+            yerd_service_ctl::SYSTEM_UNIT_PATH.to_owned()
         };
+        let shown_yerdd = std::fs::read_to_string(&shown_unit)
+            .ok()
+            .as_deref()
+            .and_then(yerd_service_ctl::unit_exec_start)
+            .map_or_else(|| yerdd.display().to_string(), str::to_owned);
         println!(
             "yerd: {}",
             crate::t!(
@@ -664,6 +689,16 @@ mod unix_impl {
 
         pub fn wait_for_exit() -> bool {
             yerd_service_ctl::wait_for_exit()
+        }
+
+        /// The output of `systemctl --user is-enabled yerd` (it exits non-zero
+        /// for a disabled unit, so only stdout counts). Empty if it can't run.
+        pub fn unit_enable_state() -> String {
+            std::process::Command::new("systemctl")
+                .args(["--user", "is-enabled", "yerd"])
+                .output()
+                .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+                .unwrap_or_default()
         }
 
         /// Whether the unit can be written, without changing it: create the
@@ -872,6 +907,26 @@ mod tests {
                 want,
                 "system_unit={system_unit} existing={existing:?}"
             );
+        }
+    }
+
+    #[test]
+    fn enable_needs_write_table() {
+        let cases = [
+            ("enabled\n", false),
+            ("static\n", false),
+            ("generated", false),
+            ("transient", false),
+            ("alias", false),
+            ("disabled\n", true),
+            ("enabled-runtime", true),
+            ("indirect", true),
+            ("linked", true),
+            ("masked", true),
+            ("", true),
+        ];
+        for (state, want) in cases {
+            assert_eq!(enable_needs_write(state), want, "{state:?}");
         }
     }
 
