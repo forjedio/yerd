@@ -1473,6 +1473,13 @@ fn daemon_set_login(on: bool, nudge: bool) -> Result<(), GuiError> {
     #[cfg(target_os = "linux")]
     {
         let _ = nudge;
+        // NixOS-style units have no `[Install]` section, so `systemctl --user
+        // enable|disable` only prints a notice: the system configuration decides.
+        if system_unit_exists() {
+            return Err(GuiError::internal(
+                "the system configuration provides yerd.service and decides whether it starts at login",
+            ));
+        }
         if !systemd_user_available() {
             return Err(GuiError::internal(
                 "systemd --user is unavailable; cannot manage daemon autostart",
@@ -1551,6 +1558,10 @@ pub struct AutostartState {
     pub daemon: bool,
     /// Whether daemon autostart is even possible (a service manager exists).
     pub daemon_supported: bool,
+    /// Linux only: the system configuration provides `yerd.service`, so it, not
+    /// this toggle, decides whether the daemon starts at login. `daemon_supported`
+    /// is then false.
+    pub daemon_system_managed: bool,
     /// GUI-at-login: SMAppService.mainApp registration on the bundled macOS path,
     /// else the autostart plugin's state.
     pub gui: bool,
@@ -1579,6 +1590,19 @@ fn daemon_enabled(settings: &GuiSettings, supported: bool) -> bool {
         return smapp_registered() || legacy;
     }
     supported && settings.daemon_autostart
+}
+
+/// Whether the system configuration provides the daemon's unit (Linux only), so
+/// the daemon-at-login toggle can't change anything.
+fn daemon_system_managed() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        system_unit_exists()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
 }
 
 /// macOS SMAppService `requiresApproval` - registered but pending the user's
@@ -1611,11 +1635,13 @@ fn gui_login_enabled(app: &tauri::AppHandle) -> Result<bool, GuiError> {
 #[tauri::command]
 pub fn get_autostart(app: tauri::AppHandle) -> Result<AutostartState, GuiError> {
     let settings = load_settings();
-    let supported = manager_available();
+    let system_managed = daemon_system_managed();
+    let supported = manager_available() && !system_managed;
     let gui = gui_login_enabled(&app)?;
     Ok(AutostartState {
         daemon: daemon_enabled(&settings, supported),
         daemon_supported: supported,
+        daemon_system_managed: system_managed,
         gui,
         gui_minimized: settings.gui_minimized,
         daemon_pending_approval: daemon_pending_approval(),

@@ -112,6 +112,7 @@
         "group": "Opstarten",
         "daemon": "Yerd-daemon starten bij inloggen",
         "daemonUnsupported": "Niet beschikbaar - geen servicemanager per gebruiker op dit systeem.",
+        "daemonSystem": "Ingesteld door je systeemconfiguratie, die bepaalt of de daemon start bij het inloggen.",
         "daemonMac": "Serveert je .{tld}-sites vanaf het inloggen. Staat als “Yerd” in Inlogonderdelen.",
         "daemonLinux": "Blijft je .{tld}-sites serveren nadat je inlogt.",
         "daemonAria": "Yerd-daemon op de achtergrond uitvoeren",

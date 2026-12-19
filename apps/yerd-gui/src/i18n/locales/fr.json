@@ -112,6 +112,7 @@
         "group": "Démarrage",
         "daemon": "Lancer le démon Yerd à la connexion",
         "daemonUnsupported": "Indisponible - aucun gestionnaire de services par utilisateur sur ce système.",
+        "daemonSystem": "Défini par la configuration de votre système, qui décide si le daemon démarre à la connexion.",
         "daemonMac": "Sert vos sites .{tld} dès la connexion. Affiché comme « Yerd » dans Ouverture.",
         "daemonLinux": "Continue de servir vos sites .{tld} après votre connexion.",
         "daemonAria": "Exécuter le démon Yerd en arrière-plan",

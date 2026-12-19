@@ -307,8 +307,19 @@ fn unit_installed(user_unit: Option<&Path>, exists: impl Fn(&Path) -> bool) -> b
     user_unit.is_some_and(&exists) || exists(Path::new(SYSTEM_UNIT_PATH))
 }
 
+/// Pure: whether `unit` is exactly what [`render_systemd_unit`] writes, for any
+/// `yerdd` path. A unit the user changed in any other way is not.
+#[must_use]
+pub fn is_generated_unit(unit: &str) -> bool {
+    unit_exec_start(unit).is_some_and(|yerdd| unit == render_systemd_unit(Path::new(yerdd)))
+}
+
 /// Write the `yerd.service` user unit for `yerdd`, enable and start it, then
 /// ask for linger so it starts at boot without a login.
+///
+/// When the system configuration provides the unit ([`SYSTEM_UNIT_PATH`]), no
+/// user unit is written, since it would shadow that one. A user unit written
+/// here earlier is removed for the same reason; one the user changed is kept.
 ///
 /// Linger is requested as the user (polkit-mediated); a refusal is not an
 /// error, it is reported as [`LingerOutcome::NotEnabled`] after re-checking
@@ -325,6 +336,20 @@ pub fn install_linux_unit(yerdd: &Path) -> Result<LingerOutcome, ServiceError> {
             tool: "systemctl",
             message: "no systemd --user manager is reachable for this user".to_owned(),
         });
+    }
+    if Path::new(SYSTEM_UNIT_PATH).is_file() {
+        if let Some(path) = systemd_unit_path()
+            .filter(|path| std::fs::read_to_string(path).is_ok_and(|unit| is_generated_unit(&unit)))
+        {
+            std::fs::remove_file(&path).map_err(|e| ServiceError::Tool {
+                tool: "systemctl",
+                message: format!("cannot remove {}: {e}", path.display()),
+            })?;
+        }
+        run_ok("systemctl", &["--user", "daemon-reload"])?;
+        run_ok("systemctl", &["--user", "enable", "--now", SYSTEMD_UNIT])?;
+        let _ = run_ok("loginctl", &["enable-linger"]);
+        return Ok(query_linger());
     }
     let path = systemd_unit_path().ok_or_else(|| ServiceError::Tool {
         tool: "systemctl",
@@ -494,6 +519,19 @@ mod tests {
             let got = unit_installed(user_unit, |p| present.contains(&p));
             assert_eq!(got, want, "{user_unit:?} {present:?}");
         }
+    }
+
+    #[test]
+    fn is_generated_unit_accepts_only_an_unchanged_rendered_unit() {
+        let rendered = render_systemd_unit(Path::new("/nix/store/abc-yerd/bin/yerdd"));
+        assert!(is_generated_unit(&rendered));
+        assert!(!is_generated_unit(
+            &rendered.replace("Restart=on-failure", "Restart=always")
+        ));
+        assert!(!is_generated_unit(&format!(
+            "{rendered}Environment=YERD_CLI=/sw/bin/yerd\n"
+        )));
+        assert!(!is_generated_unit("[Unit]\nDescription=other\n"));
     }
 
     #[test]

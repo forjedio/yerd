@@ -456,12 +456,22 @@ mod unix_impl {
                 1,
             )
         })?;
+        // A unit from the system configuration is the one systemd now runs.
+        let system_unit = std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH).ok();
+        let (shown_unit, shown_yerdd) = match &system_unit {
+            Some(unit) => (
+                yerd_service_ctl::SYSTEM_UNIT_PATH.to_owned(),
+                yerd_service_ctl::unit_exec_start(unit)
+                    .map_or_else(|| yerdd.display().to_string(), str::to_owned),
+            ),
+            None => (unit_path.display().to_string(), yerdd.display().to_string()),
+        };
         println!(
             "yerd: {}",
             crate::t!(
                 "cli-commands-daemon-registered-systemd",
-                unit = unit_path.display().to_string(),
-                yerdd = yerdd.display().to_string()
+                unit = shown_unit,
+                yerdd = shown_yerdd
             )
         );
         println!("yerd: {}", crate::t!("cli-commands-daemon-running"));

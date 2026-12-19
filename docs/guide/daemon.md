@@ -107,9 +107,9 @@ On a Linux package install (the `.deb`'s post-install, or the Arch package's `.i
 
 #### A unit from the system configuration
 
-If `/etc/systemd/user/yerd.service` exists (an administrator or a declarative system such as NixOS provides it), Yerd uses that unit. The app doesn't write its own, because a unit in `~/.config/systemd/user` would shadow it. When you start the daemon from the app, it also removes a unit that it wrote there earlier, but keeps one that you changed.
+If `/etc/systemd/user/yerd.service` exists (an administrator or a declarative system such as NixOS provides it), Yerd uses that unit. The app doesn't write its own, because a unit in `~/.config/systemd/user` would shadow it. When you start the daemon from the app or run `yerd daemon install`, Yerd also removes a unit that it wrote there earlier, but keeps one that you changed. The system configuration then decides whether the daemon starts at login (on NixOS, through `wantedBy`), so the app's **Run the Yerd daemon at login** setting is read-only.
 
-When each version of Yerd is installed in a new directory, also set `YERD_CLI` in the unit to a path that doesn't change, such as `/run/current-system/sw/bin/yerd`. The managed `php`, `node` and `composer` commands then link to that path, so they keep working after an old version is removed. It must be an absolute path to a file named `yerd`.
+When each version of Yerd is installed in a new directory, also set `YERD_CLI` in the unit to a path that doesn't change, such as `/run/current-system/sw/bin/yerd`. The managed `php`, `node` and `composer` commands then link to that path, so they keep working after an old version is removed. It must be an absolute path to an existing file named `yerd`. Otherwise the daemon logs a warning and links them to the `yerd` beside `yerdd`.
 
 ### macOS
 

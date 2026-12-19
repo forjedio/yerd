@@ -145,6 +145,7 @@ function makeAutostart(overrides: Partial<AutostartState> = {}): AutostartState 
   return {
     daemon: true,
     daemonSupported: true,
+    daemonSystemManaged: false,
     gui: true,
     guiMinimized: false,
     daemonPendingApproval: false,

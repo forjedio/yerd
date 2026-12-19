@@ -1719,6 +1719,12 @@ export type ElevateTarget = "trust" | "resolver" | "ports";
 export interface AutostartState {
   daemon: boolean;
   daemonSupported: boolean;
+  /**
+   * Linux only: the system configuration (for example NixOS) provides the
+   * `yerd.service` unit and decides whether it starts at login, so the toggle
+   * is read-only. `daemonSupported` is then false.
+   */
+  daemonSystemManaged: boolean;
   gui: boolean;
   guiMinimized: boolean;
   /** macOS only: registered but awaiting approval in System Settings → Login Items. */
