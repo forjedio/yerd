@@ -708,8 +708,15 @@ mod unix_impl {
                         error = e.to_string()
                     )
                 })?;
-            let _ = std::fs::remove_file(&probe);
-            Ok(())
+            // Removing the generated unit needs the same permission, which an
+            // append-only directory refuses, so a failed removal fails the probe.
+            std::fs::remove_file(&probe).map_err(|e| {
+                crate::t!(
+                    "cli-commands-daemon-cannot-write-to",
+                    path = parent.display().to_string(),
+                    error = e.to_string()
+                )
+            })
         }
     }
 
