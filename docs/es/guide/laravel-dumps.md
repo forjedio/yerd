@@ -307,6 +307,9 @@ y cualquier problema, y añade la petición a los resúmenes por minuto de los g
 En los sitios que no se graban, el proxy no envía ningún trace id y la extensión
 no hace nada en la petición: ni lectura de archivos, ni socket, ni eventos.
 
+Las peticiones a las rutas propias de Laravel Boost (todo lo que esté bajo `/_boost/`) nunca
+se graban, para que los logs del navegador que envía no saturen tu lista de peticiones.
+
 La extensión envía sus eventos a un pequeño servidor TCP que el demonio ejecuta **solo en
 loopback** (`127.0.0.1`, puerto **2304** por defecto). Todo se queda en tu
 máquina: no se envía nada a ningún otro sitio, y si el puerto ya está en uso, el

@@ -28,6 +28,7 @@ crates/yerd-proxy/src/
 │   ├── cgi_params.rs   # build the CGI/1.1 param list for FastCGI (+ PrependParams)
 │   ├── cgi_head.rs     # incremental CGI response-head parsing (streaming)
 │   ├── fcgi_codec.rs   # FastCGI record framing (encode/decode)
+│   ├── insights_ignore.rs # paths Insights never records (Laravel Boost /_boost)
 │   ├── query.rs        # login-token query-string helpers (one-click WP admin)
 │   ├── response_headers.rs # apply a site's custom response headers (replace semantics)
 │   ├── route_rules.rs  # longest-prefix match of a site's routing rules

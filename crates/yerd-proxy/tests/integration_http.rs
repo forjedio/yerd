@@ -4266,6 +4266,35 @@ async fn insights_not_enabled_sends_no_params_and_no_sample() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn insights_ignores_boost_paths() {
+    let setup = TapSetup {
+        enabled: true,
+        capture: true,
+    };
+    let (status, body, params, mut rx) =
+        tapped_request(&setup, "POST", "/_boost/browser-logs?x=1").await;
+    assert_eq!(status, 200);
+    assert_eq!(body, b"hello");
+    assert!(params.contains_key("REQUEST_METHOD"));
+    assert!(trace_params_seen(&params).is_empty());
+    assert_no_message(&mut rx).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn insights_records_boost_look_alike() {
+    let setup = TapSetup {
+        enabled: true,
+        capture: true,
+    };
+    let (status, _body, params, mut rx) = tapped_request(&setup, "GET", "/_boosted").await;
+    assert_eq!(status, 200);
+    assert!(!trace_params_seen(&params).is_empty());
+    let sample = next_sample(&mut rx).await;
+    assert_eq!(sample.path, "/_boosted");
+    assert!(sample.traced);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn insights_enabled_sends_trace_params_and_one_sample() {
     let setup = TapSetup {
         enabled: true,
