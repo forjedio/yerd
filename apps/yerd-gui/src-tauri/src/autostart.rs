@@ -390,7 +390,7 @@ fn service_registered() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        unit_path().map(|p| p.exists()).unwrap_or(false)
+        system_unit_exists() || unit_path().map(|p| p.exists()).unwrap_or(false)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
@@ -616,6 +616,14 @@ pub(crate) fn manager_available() -> bool {
 
 // ── Linux: systemd --user unit ───────────────────────────────────────────────
 
+/// Whether an administrator or a declarative system (such as NixOS) provides
+/// `yerd.service` for every user. A unit in the user's config dir would shadow
+/// it, so the app then never writes one.
+#[cfg(target_os = "linux")]
+fn system_unit_exists() -> bool {
+    std::path::Path::new("/etc/systemd/user/yerd.service").is_file()
+}
+
 #[cfg(target_os = "linux")]
 fn unit_path() -> Result<PathBuf, GuiError> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -633,17 +641,43 @@ fn unit_path() -> Result<PathBuf, GuiError> {
 fn render_unit() -> Result<String, GuiError> {
     let yerdd = crate::daemon::resolve_yerdd()
         .ok_or_else(|| GuiError::internal("yerdd is not installed"))?;
-    Ok(format!(
-        "[Unit]\nDescription=Yerd local PHP development daemon\n\n[Service]\nType=simple\nExecStart={} serve\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
-        yerdd.display()
-    ))
+    Ok(unit_text(&yerdd.display().to_string()))
+}
+
+#[cfg(target_os = "linux")]
+fn unit_text(yerdd: &str) -> String {
+    format!(
+        "[Unit]\nDescription=Yerd local PHP development daemon\n\n[Service]\nType=simple\nExecStart={yerdd} serve\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"
+    )
+}
+
+/// Pure: whether `text` is a unit the app wrote, for any `yerdd` path. A unit the
+/// user changed in any other way is not.
+#[cfg(target_os = "linux")]
+fn is_generated_unit(text: &str) -> bool {
+    text.lines()
+        .find_map(|line| line.strip_prefix("ExecStart=")?.strip_suffix(" serve"))
+        .is_some_and(|yerdd| text == unit_text(yerdd))
+}
+
+/// The user unit, when the app wrote it.
+#[cfg(target_os = "linux")]
+fn generated_user_unit() -> Option<PathBuf> {
+    let path = unit_path().ok()?;
+    let text = std::fs::read_to_string(&path).ok()?;
+    is_generated_unit(&text).then_some(path)
 }
 
 /// Whether the on-disk unit already matches what we'd write (same `ExecStart`
 /// etc.). Drives only the install-vs-start *label* - `write_unit` still runs
 /// unconditionally. Best-effort: any error → `false` (treat as needs-install).
+/// A unit from the system configuration is current unless one that the app wrote
+/// earlier still shadows it.
 #[cfg(target_os = "linux")]
 fn unit_is_current() -> bool {
+    if system_unit_exists() {
+        return generated_user_unit().is_none();
+    }
     match (render_unit(), unit_path()) {
         (Ok(rendered), Ok(path)) => std::fs::read_to_string(&path)
             .map(|c| c == rendered)
@@ -652,8 +686,19 @@ fn unit_is_current() -> bool {
     }
 }
 
+/// Write the user unit, or with a unit from the system configuration, remove the
+/// one the app wrote earlier. A unit the user changed is kept.
 #[cfg(target_os = "linux")]
 fn write_unit() -> Result<(), GuiError> {
+    if system_unit_exists() {
+        if let Some(path) = generated_user_unit() {
+            std::fs::remove_file(&path).map_err(|e| {
+                GuiError::internal(format!("cannot remove {}: {e}", path.display()))
+            })?;
+            let _ = run_ok("systemctl", &["--user", "daemon-reload"]);
+        }
+        return Ok(());
+    }
     let unit = render_unit()?;
     let path = unit_path()?;
     if let Some(parent) = path.parent() {
@@ -2152,6 +2197,27 @@ mod tests {
         ];
         for (decision, phantom, expected) in cases {
             assert_eq!(reg_action(decision, phantom), expected);
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod system_unit_tests {
+    use super::*;
+
+    #[test]
+    fn only_an_unchanged_unit_counts_as_generated() {
+        let ours = unit_text("/opt/old yerd/yerdd");
+        let cases = [
+            (ours.clone(), true),
+            (unit_text("/usr/bin/yerdd"), true),
+            (ours.replace("on-failure", "always"), false),
+            (format!("{ours}# mine\n"), false),
+            (ours.replace(" serve", ""), false),
+            (String::new(), false),
+        ];
+        for (text, want) in cases {
+            assert_eq!(is_generated_unit(&text), want, "{text}");
         }
     }
 }

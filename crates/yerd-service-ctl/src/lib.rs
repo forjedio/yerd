@@ -296,6 +296,17 @@ pub fn systemd_unit_path() -> Option<PathBuf> {
     )
 }
 
+/// The `yerd.service` user unit that an administrator or a declarative system
+/// (such as `NixOS`) provides for every user. Yerd never writes it.
+pub const SYSTEM_UNIT_PATH: &str = "/etc/systemd/user/yerd.service";
+
+/// Whether a `yerd.service` unit exists in the user's config dir (`user_unit`)
+/// or in the system configuration. Pure over `exists`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn unit_installed(user_unit: Option<&Path>, exists: impl Fn(&Path) -> bool) -> bool {
+    user_unit.is_some_and(&exists) || exists(Path::new(SYSTEM_UNIT_PATH))
+}
+
 /// Write the `yerd.service` user unit for `yerdd`, enable and start it, then
 /// ask for linger so it starts at boot without a login.
 ///
@@ -362,7 +373,7 @@ fn query_linger() -> LingerOutcome {
 /// reachable and the `yerd.service` unit file exists.
 #[cfg(target_os = "linux")]
 fn systemd_unit_usable() -> bool {
-    systemd_unit_path().is_some_and(|p| p.is_file()) && systemd_user_available()
+    unit_installed(systemd_unit_path().as_deref(), Path::is_file) && systemd_user_available()
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -466,6 +477,23 @@ mod tests {
         assert_eq!(parse_pids("  789  \n"), vec![789]);
         assert_eq!(parse_pids(""), Vec::<i32>::new());
         assert_eq!(parse_pids("not-a-pid\n42\n"), vec![42]);
+    }
+
+    #[test]
+    fn unit_installed_accepts_the_user_or_the_system_unit() {
+        let user = Path::new("/home/u/.config/systemd/user/yerd.service");
+        let system = Path::new(SYSTEM_UNIT_PATH);
+        let cases: [(Option<&Path>, &[&Path], bool); 5] = [
+            (Some(user), &[user], true),
+            (Some(user), &[system], true),
+            (None, &[system], true),
+            (Some(user), &[], false),
+            (None, &[user], false),
+        ];
+        for (user_unit, present, want) in cases {
+            let got = unit_installed(user_unit, |p| present.contains(&p));
+            assert_eq!(got, want, "{user_unit:?} {present:?}");
+        }
     }
 
     #[test]

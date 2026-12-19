@@ -107,6 +107,17 @@ pub fn cert_der_for_fingerprint(
     None
 }
 
+/// Whether any `CERTIFICATE` block in a PEM root bundle hashes to
+/// `fingerprint`. A bundle that fails to parse contains nothing.
+#[must_use]
+pub fn bundle_contains(bundle: &str, fingerprint: &[u8; 32]) -> bool {
+    pem::parse_many(bundle).is_ok_and(|blocks| {
+        blocks
+            .iter()
+            .any(|b| b.tag() == "CERTIFICATE" && sha256(b.contents()) == *fingerprint)
+    })
+}
+
 /// DER body of the first `CERTIFICATE` block in `pem_bytes`, or `None`.
 /// Used by the macOS trust-settings probe to build a `SecCertificate`.
 #[must_use]
@@ -141,6 +152,23 @@ mod tests {
         let m = find_by_fingerprint(&blobs, &fp).unwrap().unwrap();
         assert_eq!(m.path, PathBuf::from("/etc/anchor.crt"));
         assert_eq!(m.block_index, 0);
+    }
+
+    #[test]
+    fn bundle_contains_table() {
+        let bundle = format!("{}{}", fake_cert_pem(b"first"), fake_cert_pem(b"second"));
+        let key = pem::encode(&pem::Pem::new("PRIVATE KEY", b"second".to_vec()));
+        let cases = [
+            (bundle.as_str(), b"first".as_slice(), true),
+            (bundle.as_str(), b"second", true),
+            (bundle.as_str(), b"third", false),
+            (key.as_str(), b"second", false),
+            ("", b"first", false),
+            ("not a pem bundle", b"first", false),
+        ];
+        for (text, der, want) in cases {
+            assert_eq!(bundle_contains(text, &sha256(der)), want, "{der:?}");
+        }
     }
 
     #[test]

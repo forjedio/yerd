@@ -114,6 +114,17 @@ fn is_privileged(port: u16) -> bool {
     port != 0 && port < PRIVILEGED_PORT_CEILING
 }
 
+/// Whether an unprivileged process may bind the web ports, from the text of
+/// `/proc/sys/net/ipv4/ip_unprivileged_port_start` (the first port that needs no
+/// privilege). Malformed text means no.
+#[must_use]
+pub fn web_ports_unprivileged(port_start: &str) -> bool {
+    port_start
+        .trim()
+        .parse::<u16>()
+        .is_ok_and(|first| first <= 80)
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -123,6 +134,22 @@ fn is_privileged(port: u16) -> bool {
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_ports_unprivileged_table() {
+        let cases = [
+            ("1024\n", false),
+            ("443\n", false),
+            ("81", false),
+            ("80\n", true),
+            ("0\n", true),
+            ("", false),
+            ("many", false),
+        ];
+        for (text, want) in cases {
+            assert_eq!(web_ports_unprivileged(text), want, "{text:?}");
+        }
+    }
 
     #[test]
     fn both_ok_keeps_desired() {

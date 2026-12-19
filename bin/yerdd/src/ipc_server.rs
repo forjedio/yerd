@@ -1892,9 +1892,26 @@ async fn refresh_php_binaries(state: &DaemonState) {
 /// Absolute path to the `yerd` CLI binary, assumed a sibling of the running
 /// `yerdd` (mirrors `yerd`'s own `elevate::sibling_binaries`). This is the target
 /// the cover shims (`phpcover`/`php<ver>cover`) symlink to.
+///
+/// `YERD_CLI` overrides it for a package manager that installs each version in a
+/// new directory, where a link to the sibling breaks when that version goes.
 fn yerd_sibling() -> Option<std::path::PathBuf> {
-    let exe = yerd_platform::install_mode::current_exe().ok()?;
-    Some(exe.parent()?.join("yerd"))
+    cli_path(
+        std::env::var_os("YERD_CLI"),
+        yerd_platform::install_mode::current_exe().ok().as_deref(),
+    )
+}
+
+/// Pure: an absolute `override_path` named `yerd`, else the `yerd` beside
+/// `daemon_exe`. The name is required because it marks a shim as Yerd's own.
+fn cli_path(
+    override_path: Option<std::ffi::OsString>,
+    daemon_exe: Option<&std::path::Path>,
+) -> Option<std::path::PathBuf> {
+    override_path
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute() && path.file_name().is_some_and(|name| name == "yerd"))
+        .or_else(|| Some(daemon_exe?.parent()?.join("yerd")))
 }
 
 /// Reconcile the managed PHP shims (`php`/`php<ver>`/`phpcover`/`php<ver>cover`),
@@ -5218,6 +5235,31 @@ mod tests {
     use yerd_platform::PlatformDirs;
 
     use crate::test_support::state_in;
+
+    #[test]
+    fn cli_path_prefers_an_absolute_override() {
+        let exe = std::path::Path::new("/opt/yerd-2/bin/yerdd");
+        let cases = [
+            (None, Some(exe), Some("/opt/yerd-2/bin/yerd")),
+            (Some("/sw/bin/yerd"), Some(exe), Some("/sw/bin/yerd")),
+            (Some("/sw/bin/yerd"), None, Some("/sw/bin/yerd")),
+            (Some("bin/yerd"), Some(exe), Some("/opt/yerd-2/bin/yerd")),
+            (Some(""), Some(exe), Some("/opt/yerd-2/bin/yerd")),
+            (
+                Some("/sw/bin/yerd-stable"),
+                Some(exe),
+                Some("/opt/yerd-2/bin/yerd"),
+            ),
+            (None, None, None),
+        ];
+        for (override_path, daemon_exe, want) in cases {
+            assert_eq!(
+                cli_path(override_path.map(Into::into), daemon_exe),
+                want.map(std::path::PathBuf::from),
+                "{override_path:?} {daemon_exe:?}"
+            );
+        }
+    }
 
     #[test]
     fn self_forward_matches_only_loopback_on_bound_ports() {

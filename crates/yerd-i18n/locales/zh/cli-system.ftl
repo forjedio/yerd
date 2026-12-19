@@ -104,6 +104,7 @@ cli-system-elevate-redirects-drop-port = 已启用 HTTPS 的站点会在几秒�
 cli-system-elevate-forwarder-not-reaching = 端口转发器已安装，80/443 的流量尚未到达 Yerd。如果 Apache、nginx 或 Valet 等其他 Web 服务器占用了 80/443，请停止该服务器，再运行 `sudo yerd elevate ports`。详见 `yerd doctor`。
 cli-system-elevate-lan-forwarder-live = 局域网端口转发器已生效。其他设备可访问 { $ip } 的 80/443 端口。
 cli-system-elevate-your-lan-ip = 本机局域网 IP
+cli-system-elevate-provided = already provided by the system configuration
 cli-system-elevate-skipped-unsupported = 已跳过（此主机不支持）
 cli-system-elevate-linux-resolver-needs = 在 Linux 上配置解析器需要 systemd-resolved，或者安装了 dnsmasq 和 nmcli 的 NetworkManager。
 cli-system-elevate-helper-exited = yerd-helper 已退出，退出状态为 { $code }

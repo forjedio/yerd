@@ -81,11 +81,9 @@ mod unix_impl {
         ca_path: PathBuf,
         ca_fingerprint: String,
         /// Rootless ports the daemon bound; the macOS port forwarder maps
-        /// 80 → `http_port` and 443 → `https_port`. Unused on Linux (setcap
-        /// binds the privileged ports directly).
-        #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+        /// 80 → `http_port` and 443 → `https_port`. Elsewhere they only tell
+        /// whether the daemon must restart to get 80/443.
         http_port: u16,
-        #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
         https_port: u16,
         /// The host's LAN IPv4 when LAN mode is on. The macOS `elevate lan`
         /// arm requires it as proof LAN mode is on; unused on Linux (setcap
@@ -951,6 +949,14 @@ mod unix_impl {
         let inv = plan_invocation(target, facts, yerdd, undo)?;
         println!("==> {}", describe(target, undo, facts));
 
+        if !undo && provided_by_system(target, facts) {
+            println!("    {}", crate::t!("cli-system-elevate-provided"));
+            if forwards_ports(target) && (facts.http_port, facts.https_port) != (80, 443) {
+                println!("    {}", crate::t!("cli-system-elevate-restart-for-ports"));
+            }
+            return Ok(());
+        }
+
         #[cfg(target_os = "macos")]
         let notices = legacy_removal_notices(target, legacy_redirects_present());
 
@@ -978,6 +984,25 @@ mod unix_impl {
             None => Err(ClientError::Usage(crate::t!(
                 "cli-system-elevate-helper-signal"
             ))),
+        }
+    }
+
+    /// Whether the system configuration already grants `target`. The helper then
+    /// has nothing to write, and on a declarative system it couldn't.
+    fn provided_by_system(target: ElevateTarget, facts: &Facts) -> bool {
+        use yerd_platform::{
+            ActivePortRedirector, ActiveResolverInstaller, ActiveTrustStore, PortRedirector,
+            ResolverInstaller, TrustStore,
+        };
+        match target {
+            ElevateTarget::Trust => CaFingerprint::from_hex(&facts.ca_fingerprint)
+                .is_ok_and(|fp| ActiveTrustStore::new().provided_by_system(&fp)),
+            ElevateTarget::Resolver => {
+                ActiveResolverInstaller::new().provided_by_system(&facts.tld, facts.dns_addr)
+            }
+            ElevateTarget::Ports | ElevateTarget::Lan => {
+                ActivePortRedirector::new().provided_by_system()
+            }
         }
     }
 
