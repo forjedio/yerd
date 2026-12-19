@@ -524,6 +524,9 @@ mod unix_impl {
             ));
         }
         let linger = yerd_service_ctl::install_linux_unit(&yerdd).map_err(|e| {
+            // The old daemon is stopped: start it again (best effort), so a
+            // failed registration doesn't leave the user without one.
+            let _ = yerd_service_ctl::ServiceCtl::new(&yerdd).start();
             Refusal::new(
                 crate::t!("cli-commands-daemon-register-failed", error = e.to_string()),
                 1,

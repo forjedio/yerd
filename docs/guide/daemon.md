@@ -116,7 +116,7 @@ systemctl --user daemon-reload
 systemctl --user restart yerd
 ```
 
-The system configuration decides whether the daemon starts at login (on NixOS, through `wantedBy`), so the app's **Run the Yerd daemon at login** setting is read-only. `yerd daemon install` is different: it runs `systemctl --user enable --now yerd`. If the unit's `[Install]` section has a `WantedBy=` line for a login target (such as `default.target`), this makes the daemon start at login for your user. Otherwise (NixOS units have no `[Install]` section), the command only starts the daemon.
+The system configuration decides whether the daemon starts at login (on NixOS, through `wantedBy`), so the app's **Run the Yerd daemon at login** setting is read-only. `yerd daemon install` is different: it runs `systemctl --user enable --now yerd`. If the unit's `[Install]` section links it to a login target (for example `WantedBy=default.target`, or `RequiredBy=` with such a target), this makes the daemon start at login for your user. If the unit has no such line (NixOS units have no `[Install]` section), the command only starts the daemon.
 
 When each version of Yerd is installed in a new directory, also set `YERD_CLI` in the unit to a path that doesn't change, such as `/run/current-system/sw/bin/yerd`. The managed `php`, `node` and `composer` commands then link to that path, so they keep working after an old version is removed. It must be an absolute path to an existing file named `yerd`. Otherwise the daemon logs a warning and links them to the `yerd` beside `yerdd`.
 
