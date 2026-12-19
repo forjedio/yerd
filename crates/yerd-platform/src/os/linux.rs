@@ -697,8 +697,7 @@ impl ResolverInstaller for LinuxResolverInstaller {
 
     fn provided_by_system(&self, tld: &str, addr: SocketAddr) -> bool {
         let targets = backend_targets(tld);
-        targets.backend == resolv_conf::LinuxResolverBackend::SystemdResolved
-            && targets.delegate == Some(addr)
+        targets.provided_by_system(addr)
     }
 
     /// The target of the backend the helper installs into, so a stale file of
@@ -779,6 +778,14 @@ impl BackendTargets {
     /// Where systemd-resolved sends the TLD. Yerd's own drop-in comes first.
     fn resolved(&self) -> Option<SocketAddr> {
         self.drop_in.or(self.delegate)
+    }
+
+    /// Whether the delegate is what routes the TLD to `addr`. A drop-in aimed
+    /// elsewhere wins over it, so the helper must still repair that one.
+    fn provided_by_system(&self, addr: SocketAddr) -> bool {
+        self.backend == resolv_conf::LinuxResolverBackend::SystemdResolved
+            && self.delegate == Some(addr)
+            && self.resolved() == Some(addr)
     }
 }
 
@@ -1147,6 +1154,35 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+
+    #[test]
+    fn provided_by_system_table() {
+        use resolv_conf::LinuxResolverBackend::{NetworkManager, SystemdResolved};
+        let ours: SocketAddr = "127.0.0.1:1053".parse().unwrap();
+        let other: SocketAddr = "127.0.0.1:53".parse().unwrap();
+        let cases = [
+            (SystemdResolved, None, Some(ours), true),
+            (SystemdResolved, Some(ours), Some(ours), true),
+            (SystemdResolved, Some(other), Some(ours), false),
+            (SystemdResolved, Some(ours), None, false),
+            (SystemdResolved, None, Some(other), false),
+            (NetworkManager, None, Some(ours), false),
+        ];
+        for (backend, drop_in, delegate, want) in cases {
+            let targets = BackendTargets {
+                backend,
+                nm_active: false,
+                drop_in,
+                delegate,
+                dnsmasq: None,
+            };
+            assert_eq!(
+                targets.provided_by_system(ours),
+                want,
+                "{drop_in:?} {delegate:?}"
+            );
+        }
+    }
 
     #[test]
     fn drop_in_path_shape() {

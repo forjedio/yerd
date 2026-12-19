@@ -1902,14 +1902,15 @@ fn yerd_sibling() -> Option<std::path::PathBuf> {
     )
 }
 
-/// Pure: an absolute `override_path`, else the `yerd` beside `daemon_exe`.
+/// Pure: an absolute `override_path` named `yerd`, else the `yerd` beside
+/// `daemon_exe`. The name is required because it marks a shim as Yerd's own.
 fn cli_path(
     override_path: Option<std::ffi::OsString>,
     daemon_exe: Option<&std::path::Path>,
 ) -> Option<std::path::PathBuf> {
     override_path
         .map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute())
+        .filter(|path| path.is_absolute() && path.file_name().is_some_and(|name| name == "yerd"))
         .or_else(|| Some(daemon_exe?.parent()?.join("yerd")))
 }
 
@@ -5244,6 +5245,11 @@ mod tests {
             (Some("/sw/bin/yerd"), None, Some("/sw/bin/yerd")),
             (Some("bin/yerd"), Some(exe), Some("/opt/yerd-2/bin/yerd")),
             (Some(""), Some(exe), Some("/opt/yerd-2/bin/yerd")),
+            (
+                Some("/sw/bin/yerd-stable"),
+                Some(exe),
+                Some("/opt/yerd-2/bin/yerd"),
+            ),
             (None, None, None),
         ];
         for (override_path, daemon_exe, want) in cases {

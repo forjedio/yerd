@@ -187,14 +187,17 @@ Some Linux systems generate `/etc` from a configuration and keep programs in a r
 
 Yerd detects each one. `yerd status` and `yerd doctor` then report it as set up, and `sudo yerd elevate` prints `already provided by the system configuration` for it instead of running the helper. `elevate trust` still updates your browsers.
 
-On NixOS, the three options are:
+On NixOS, the settings are:
 
 ```nix
 {
   security.pki.certificateFiles = [ ./yerd-ca.cert.pem ];
-  services.resolved.dnsDelegates.yerd-test.Delegate = {
-    DNS = "127.0.0.1:1053";
-    Domains = [ "~test" ];
+  services.resolved = {
+    enable = true;
+    dnsDelegates.yerd-test.Delegate = {
+      DNS = "127.0.0.1:1053";
+      Domains = [ "~test" ];
+    };
   };
   boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
 }

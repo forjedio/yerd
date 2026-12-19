@@ -17,7 +17,7 @@
 //! `[Delegate]` section. Yerd never writes one, but it accepts one that the
 //! system configuration provides (see [`parse_delegate`]).
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 /// The two fields Yerd writes into the drop-in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,16 +39,24 @@ pub fn compose(tld: &str, addr: SocketAddr) -> String {
 /// Returns `None` if either `DNS=` or `Domains=` is missing or malformed.
 #[must_use]
 pub fn parse(text: &str) -> Option<DropIn> {
-    parse_section(text, "Resolve")
+    parse_section(text, "Resolve", |value| value.parse().ok())
 }
 
-/// Parse a `systemd.dns-delegate(5)` body. Same rules as [`parse`].
+/// Parse a `systemd.dns-delegate(5)` body. Same rules as [`parse`], but `DNS=`
+/// may leave out the port, which then is 53.
 #[must_use]
 pub fn parse_delegate(text: &str) -> Option<DropIn> {
-    parse_section(text, "Delegate")
+    parse_section(text, "Delegate", |value| {
+        let portless = || Some(SocketAddr::new(value.parse::<IpAddr>().ok()?, 53));
+        value.parse().ok().or_else(portless)
+    })
 }
 
-fn parse_section(text: &str, wanted: &str) -> Option<DropIn> {
+fn parse_section(
+    text: &str,
+    wanted: &str,
+    parse_dns: impl Fn(&str) -> Option<SocketAddr>,
+) -> Option<DropIn> {
     let mut dns: Option<SocketAddr> = None;
     let mut domain: Option<String> = None;
     let mut in_section = false;
@@ -72,7 +80,7 @@ fn parse_section(text: &str, wanted: &str) -> Option<DropIn> {
         let value = value.trim();
         match key {
             "DNS" => {
-                if let Ok(addr) = value.parse::<SocketAddr>() {
+                if let Some(addr) = parse_dns(value) {
                     dns = Some(addr);
                 }
             }
@@ -174,6 +182,22 @@ Domains=~test
             assert_eq!(parse(&text), drop_in, "{section}");
             assert_eq!(parse_delegate(&text), delegate, "{section}");
         }
+    }
+
+    #[test]
+    fn only_a_delegate_may_omit_the_port() {
+        let cases = [
+            ("127.0.0.1", Some("127.0.0.1:53")),
+            ("::1", Some("[::1]:53")),
+            ("127.0.0.1:1053", Some("127.0.0.1:1053")),
+            ("localhost", None),
+        ];
+        for (dns, want) in cases {
+            let body = format!("DNS={dns}\nDomains=~test\n");
+            let got = parse_delegate(&format!("[Delegate]\n{body}")).map(|d| d.dns);
+            assert_eq!(got, want.map(|w| w.parse().unwrap()), "{dns}");
+        }
+        assert!(parse("[Resolve]\nDNS=127.0.0.1\nDomains=~test\n").is_none());
     }
 
     #[test]
