@@ -64,10 +64,15 @@ pub fn parse(text: &str) -> Option<DropIn> {
 /// Where a `systemd.dns-delegate(5)` body routes `tld`.
 ///
 /// Follows systemd: both keys take a space-separated list, repeated lines add to
-/// it, an empty value clears it, a server without a port uses 53, and a server
-/// that is listed again counts once. `None` unless the delegate names `tld` and
-/// has exactly one server, because with more than one systemd may ask a server
-/// that isn't Yerd.
+/// it, an empty value clears it, a server without a port uses 53, and domain
+/// names compare without case. `None` unless the delegate names `tld` and has
+/// exactly one server, because with more than one systemd may ask a server that
+/// isn't Yerd.
+///
+/// A server that is listed again counts once. systemd v258 and v259 also stop
+/// reading a `DNS=` value at the first repeat, and later versions skip only the
+/// repeat. All tokens count here, so the result is the same for each version: a
+/// value such as `A A B` gives two servers, and `None`.
 #[must_use]
 pub fn delegate_target(text: &str, tld: &str) -> Option<SocketAddr> {
     let entries = section_entries(text, "Delegate");
@@ -95,13 +100,21 @@ pub fn delegate_target(text: &str, tld: &str) -> Option<SocketAddr> {
     };
     domains
         .iter()
-        .any(|domain| domain.strip_prefix('~').unwrap_or(domain) == tld)
+        .any(|domain| {
+            let name = domain.strip_prefix('~').unwrap_or(domain);
+            let name = name.strip_suffix('.').unwrap_or(name);
+            name.eq_ignore_ascii_case(tld)
+        })
         .then_some(*endpoint)
 }
 
+/// The endpoint of one delegate server. `None` for a server that Yerd cannot
+/// read, and for port 853: systemd reads 853 as the default port, so the
+/// endpoint then depends on the `DNSOverTLS=` setting.
 fn parse_server(server: &str) -> Option<SocketAddr> {
     let portless = || Some(SocketAddr::new(server.parse::<IpAddr>().ok()?, 53));
-    server.parse().ok().or_else(portless)
+    let addr: SocketAddr = server.parse().ok().or_else(portless)?;
+    (addr.port() != 853).then_some(addr)
 }
 
 /// The trimmed `key=value` pairs of one section, without comments.
@@ -270,6 +283,14 @@ Domains=~test
                 Some("127.0.0.1:53"),
             ),
             ("DNS=127.0.0.1:1053 localhost\nDomains=~test", None),
+            (
+                "DNS=127.0.0.1:1053 127.0.0.1:1053 1.1.1.1\nDomains=~test",
+                None,
+            ),
+            ("DNS=127.0.0.1:853\nDomains=~test", None),
+            ("DNS=127.0.0.1:853 127.0.0.1:853\nDomains=~test", None),
+            ("DNS=127.0.0.1:1053\nDomains=~Test", Some("127.0.0.1:1053")),
+            ("DNS=127.0.0.1:1053\nDomains=~TEST.", Some("127.0.0.1:1053")),
             (
                 "DNS=127.0.0.1:1053\nDomains=~dev \\\n~test",
                 Some("127.0.0.1:1053"),
