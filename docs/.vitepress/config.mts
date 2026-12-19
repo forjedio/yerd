@@ -4,6 +4,7 @@ import { de, deSearch } from './locales/de'
 import { es, esSearch } from './locales/es'
 import { fr, frSearch } from './locales/fr'
 import { nl, nlSearch } from './locales/nl'
+import { zh, zhSearch } from './locales/zh'
 
 // Shared SEO strings (reused for the meta description, social cards, and the
 // per-page tags injected by `transformPageData`).
@@ -13,18 +14,19 @@ const SITE_DESCRIPTION =
 // The query string busts social-platform caches; bump it whenever the card changes.
 const OG_IMAGE = 'https://yerd.app/images/social-card.png?v=2'
 
-// The site's languages: English at the root, French, Spanish, Dutch and German
-// under a prefix that mirrors the English path (`/fr/guide/sites` for `/guide/sites`).
+// The site's languages: English at the root, French, Spanish, Dutch, German and
+// Simplified Chinese under a prefix that mirrors the English path (`/fr/guide/sites` for `/guide/sites`).
 const LOCALES = [
   { key: 'root', prefix: '', hreflang: 'en' },
   { key: 'fr', prefix: 'fr/', hreflang: 'fr' },
   { key: 'es', prefix: 'es/', hreflang: 'es' },
   { key: 'nl', prefix: 'nl/', hreflang: 'nl' },
   { key: 'de', prefix: 'de/', hreflang: 'de' },
+  { key: 'zh', prefix: 'zh/', hreflang: 'zh-Hans' },
 ]
 
 // Sitemap hreflang codes, keyed by each locale's `lang`.
-const HREFLANG: Record<string, string> = { 'en-US': 'en', fr: 'fr', es: 'es', nl: 'nl', de: 'de' }
+const HREFLANG: Record<string, string> = { 'en-US': 'en', fr: 'fr', es: 'es', nl: 'nl', de: 'de', 'zh-Hans': 'zh-Hans' }
 
 // Name of the "Compare" breadcrumb on the /vs/ pages, per locale.
 const COMPARE_CRUMB: Record<string, string> = {
@@ -33,6 +35,7 @@ const COMPARE_CRUMB: Record<string, string> = {
   es: 'Comparar',
   nl: 'Vergelijken',
   de: 'Vergleich',
+  zh: '对比',
 }
 
 // Code-copy button title for the non-English locales (VitePress has one
@@ -42,6 +45,7 @@ const COPY_CODE_TITLE: Record<string, string> = {
   es: 'Copiar código',
   nl: 'Code kopiëren',
   de: 'Code kopieren',
+  zh: '复制代码',
 }
 
 // Splits a source path into its locale key and the path below the prefix.
@@ -108,14 +112,15 @@ export default withMermaid({
   description: SITE_DESCRIPTION,
   lang: 'en-US',
 
-  // English stays at the root; fr/es/nl/de pages live under docs/fr, docs/es,
-  // docs/nl and docs/de.
+  // English stays at the root; fr/es/nl/de/zh pages live under docs/fr,
+  // docs/es, docs/nl, docs/de and docs/zh.
   locales: {
     root: { label: 'English', lang: 'en-US' },
     fr,
     es,
     nl,
     de,
+    zh,
   },
 
   // Canonical host for the generated sitemap and absolute URLs. VitePress
@@ -272,7 +277,7 @@ export default withMermaid({
     }
   },
 
-  // VitePress has one global code-copy title, so fr/es/nl/de fences swap it here.
+  // VitePress has one global code-copy title, so fr/es/nl/de/zh fences swap it here.
   // This is the render behind both the static HTML and the page's client
   // chunk, so the title survives client-side navigation. withMermaid chains
   // this after its own plugin.
@@ -303,8 +308,8 @@ export default withMermaid({
         domain: 'https://yerd.app',
         title: SITE_TITLE,
         description: SITE_DESCRIPTION,
-        // The fr/es/nl/de pages would multiply llms-full.txt with duplicate content.
-        ignoreFiles: ['fr/**', 'es/**', 'nl/**', 'de/**'],
+        // The fr/es/nl/de/zh pages would multiply llms-full.txt with duplicate content.
+        ignoreFiles: ['fr/**', 'es/**', 'nl/**', 'de/**', 'zh/**'],
       }),
     ],
   },
@@ -511,14 +516,31 @@ export default withMermaid({
       text: 'Edit this page on GitHub',
     },
 
+    // MiniSearch splits only on spaces and punctuation, and Chinese has neither
+    // between words, so runs of Han characters become overlapping bigrams. The
+    // function is serialised to the client, so it must not reference anything
+    // outside itself.
     search: {
       provider: 'local',
       options: {
+        miniSearch: {
+          options: {
+            tokenize: (text: string) =>
+              text.split(/[\n\r\p{Z}\p{P}]+/u).flatMap((word) =>
+                word.split(/(\p{Script=Han}+)/u).filter(Boolean).flatMap((part) => {
+                  const chars = [...part]
+                  if (chars.length < 2 || !/^\p{Script=Han}+$/u.test(part)) return [part]
+                  return chars.slice(1).map((char, i) => chars[i] + char)
+                }),
+              ),
+          },
+        },
         locales: {
           fr: { translations: frSearch },
           es: { translations: esSearch },
           nl: { translations: nlSearch },
           de: { translations: deSearch },
+          zh: { translations: zhSearch },
         },
       },
     },

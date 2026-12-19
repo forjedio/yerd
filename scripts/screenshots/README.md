@@ -3,7 +3,7 @@
 Takes the GUI screenshots used on [yerd.app](https://yerd.app). It runs the real GUI
 (`apps/yerd-gui`) on a Vite dev server in a plain Chromium, with the Tauri IPC
 mocked by `mock.js`, so no daemon and no Tauri build is needed. Every shot is
-captured in dark and light for each docs language (en, fr, es, de, nl).
+captured in dark and light for each docs language (en, fr, es, de, nl, zh).
 
 This is opt-in: nothing here is installed by the root project, the GUI or the
 Cargo workspace.
