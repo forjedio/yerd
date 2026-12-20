@@ -181,14 +181,44 @@ fn enable_needs_write(is_enabled: &str) -> bool {
     )
 }
 
-/// Pure: the error detail when Linux `install` can't register the unit after
-/// it stopped the daemon, with the result of the attempt to start it again.
+/// The refusal message when Linux `install` can't register the unit after it
+/// stopped the daemon, with the result of the attempt to start it again.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn register_failure_detail(error: &str, restart: Result<(), String>) -> String {
+fn register_failure_message(error: String, restart: Result<(), String>) -> String {
     match restart {
-        Ok(()) => error.to_owned(),
-        Err(restart) => format!("{error}; the daemon could not be started again: {restart}"),
+        Ok(()) => crate::t!("cli-commands-daemon-register-failed", error = error),
+        Err(restart) => crate::t!(
+            "cli-commands-daemon-register-failed-not-restarted",
+            error = error,
+            restart = restart
+        ),
     }
+}
+
+/// Pure: the `yerdd` that the system unit runs (`system_unit` is its text), when
+/// `plan` leaves systemd running that unit and `is_own` says it isn't this
+/// install's `yerdd`. `None` for any other plan, and when the `ExecStart=`
+/// value is missing or not a plain absolute path (a `%h` specifier, a `-` or
+/// `@` prefix, quotes or extra arguments), since it can't be compared without
+/// systemd's own expansion. `is_own` lets the caller resolve symlinks.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn foreign_system_yerdd(
+    plan: LinuxUnitPlan,
+    system_unit: Option<&str>,
+    is_own: impl Fn(&Path) -> bool,
+) -> Option<&str> {
+    if !matches!(
+        plan,
+        LinuxUnitPlan::UseSystem | LinuxUnitPlan::RemoveGenerated
+    ) {
+        return None;
+    }
+    yerd_service_ctl::unit_exec_start(system_unit?)
+        .filter(|exec| {
+            exec.starts_with('/')
+                && !exec.contains(|c: char| c.is_whitespace() || "%\"'".contains(c))
+        })
+        .filter(|exec| !is_own(Path::new(exec)))
 }
 
 /// Linux `install`, checked before the running daemon is stopped so a failure
@@ -473,6 +503,31 @@ mod unix_impl {
         }
     }
 
+    /// Whether `exec` names the same binary as `yerdd`, directly or through a
+    /// symlink.
+    #[cfg(target_os = "linux")]
+    fn same_binary(exec: &std::path::Path, yerdd: &std::path::Path) -> bool {
+        exec == yerdd
+            || std::fs::canonicalize(exec)
+                .is_ok_and(|exec| std::fs::canonicalize(yerdd).is_ok_and(|own| exec == own))
+    }
+
+    /// The unit that systemd runs after the install, read from the files rather
+    /// than from the plan: a user unit shadows the system unit.
+    #[cfg(target_os = "linux")]
+    fn running_unit(unit_path: &std::path::Path) -> String {
+        if unit_path.is_file() {
+            unit_path.display().to_string()
+        } else {
+            yerd_service_ctl::SYSTEM_UNIT_PATH.to_owned()
+        }
+    }
+
+    /// Linux `install`. A generated user unit that the system unit replaces is
+    /// removed rather than overwritten, so it isn't another install's
+    /// registration to protect. When the system unit runs another `yerdd`, a
+    /// warning says so. If registering fails after the old daemon stopped, the
+    /// daemon is started again so the user isn't left without one.
     #[cfg(target_os = "linux")]
     fn install() -> Result<(), Refusal> {
         use yerd_service_ctl::LingerOutcome;
@@ -501,8 +556,6 @@ mod unix_impl {
             std::path::Path::new(yerd_service_ctl::SYSTEM_UNIT_PATH).is_file(),
             existing.as_deref(),
         );
-        // A generated unit that the system unit replaces is removed, not
-        // overwritten, so it is not another install's registration to protect.
         let protected = existing
             .as_deref()
             .filter(|_| plan != super::LinuxUnitPlan::RemoveGenerated);
@@ -526,6 +579,20 @@ mod unix_impl {
             yerd_service_ctl::systemd_user_manager_reachable(),
             probe_for_plan(plan, &unit_path, existing.is_some()),
         )?;
+        let system_unit = std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH).ok();
+        if let Some(exec) = super::foreign_system_yerdd(plan, system_unit.as_deref(), |exec| {
+            same_binary(exec, &yerdd)
+        }) {
+            eprintln!(
+                "yerd: warning: {}",
+                crate::t!(
+                    "cli-commands-daemon-system-unit-other-yerdd",
+                    unit = yerd_service_ctl::SYSTEM_UNIT_PATH,
+                    exec = exec,
+                    yerdd = yerdd.display().to_string()
+                )
+            );
+        }
         yerd_service_ctl::ServiceCtl::new(&yerdd).stop();
         if !yerd_service_ctl::wait_for_exit() {
             return Err(Refusal::new(
@@ -534,23 +601,13 @@ mod unix_impl {
             ));
         }
         let linger = yerd_service_ctl::install_linux_unit(&yerdd).map_err(|e| {
-            // The old daemon is stopped: start it again, so a failed
-            // registration doesn't leave the user without one.
             let restart = yerd_service_ctl::ServiceCtl::new(&yerdd).start();
-            let error =
-                super::register_failure_detail(&e.to_string(), restart.map_err(|e| e.to_string()));
             Refusal::new(
-                crate::t!("cli-commands-daemon-register-failed", error = error),
+                super::register_failure_message(e.to_string(), restart.map_err(|e| e.to_string())),
                 1,
             )
         })?;
-        // Show the unit that systemd now runs, from the files after the install
-        // (not from `plan`): a user unit shadows the system unit.
-        let shown_unit = if unit_path.is_file() {
-            unit_path.display().to_string()
-        } else {
-            yerd_service_ctl::SYSTEM_UNIT_PATH.to_owned()
-        };
+        let shown_unit = running_unit(&unit_path);
         let shown_yerdd = std::fs::read_to_string(&shown_unit)
             .ok()
             .as_deref()
@@ -718,7 +775,9 @@ mod unix_impl {
 
         /// Whether the unit can be written, without changing it: create the
         /// unit dir, then open an existing unit for append or create and remove
-        /// a probe file beside a missing one.
+        /// a probe file beside a missing one. Removing the generated unit needs
+        /// the same permission, which an append-only directory refuses, so a
+        /// failed removal of the probe fails it.
         pub fn probe_unit_writable(unit_path: &Path, exists: bool) -> Result<(), String> {
             let parent = unit_path.parent().ok_or_else(|| {
                 crate::t!(
@@ -758,8 +817,6 @@ mod unix_impl {
                         error = e.to_string()
                     )
                 })?;
-            // Removing the generated unit needs the same permission, which an
-            // append-only directory refuses, so a failed removal fails the probe.
             std::fs::remove_file(&probe).map_err(|e| {
                 crate::t!(
                     "cli-commands-daemon-cannot-write-to",
@@ -926,14 +983,66 @@ mod tests {
     }
 
     #[test]
-    fn register_failure_detail_reports_a_failed_restart() {
-        assert_eq!(
-            register_failure_detail("cannot remove x", Ok(())),
-            "cannot remove x"
-        );
-        let detail = register_failure_detail("cannot remove x", Err("no manager".to_owned()));
-        assert!(detail.starts_with("cannot remove x; "), "{detail}");
-        assert!(detail.ends_with(": no manager"), "{detail}");
+    fn register_failure_message_reports_a_failed_restart() {
+        let restarted = register_failure_message("cannot remove x".to_owned(), Ok(()));
+        assert!(restarted.contains("cannot remove x"), "{restarted}");
+        let stopped =
+            register_failure_message("cannot remove x".to_owned(), Err("no manager".to_owned()));
+        assert!(stopped.contains("cannot remove x"), "{stopped}");
+        assert!(stopped.contains("no manager"), "{stopped}");
+        assert_ne!(restarted, stopped);
+    }
+
+    #[test]
+    fn foreign_system_yerdd_table() {
+        let unit = |exec: &str| format!("[Service]\nExecStart={exec} serve\n");
+        let own = unit("/home/u/.yerd/bin/yerdd");
+        let other = unit("/usr/local/bin/yerdd");
+        let is_own = |p: &Path| p == Path::new("/home/u/.yerd/bin/yerdd");
+        let cases = [
+            (
+                LinuxUnitPlan::UseSystem,
+                Some(other.as_str()),
+                Some("/usr/local/bin/yerdd"),
+            ),
+            (
+                LinuxUnitPlan::RemoveGenerated,
+                Some(other.as_str()),
+                Some("/usr/local/bin/yerdd"),
+            ),
+            (LinuxUnitPlan::UseSystem, Some(own.as_str()), None),
+            (LinuxUnitPlan::KeepUser, Some(other.as_str()), None),
+            (LinuxUnitPlan::Write, Some(other.as_str()), None),
+            (LinuxUnitPlan::UseSystem, None, None),
+            (LinuxUnitPlan::UseSystem, Some("[Service]\n"), None),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=%h/.yerd/bin/yerdd serve\n"),
+                None,
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=-/usr/local/bin/yerdd serve\n"),
+                None,
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=/usr/local/bin/yerdd serve --verbose\n"),
+                None,
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=\"/opt/my yerd/yerdd\" serve\n"),
+                None,
+            ),
+        ];
+        for (plan, system_unit, want) in cases {
+            assert_eq!(
+                foreign_system_yerdd(plan, system_unit, is_own),
+                want,
+                "plan={plan:?} system_unit={system_unit:?}"
+            );
+        }
     }
 
     #[test]

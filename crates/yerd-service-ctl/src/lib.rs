@@ -319,7 +319,8 @@ pub fn is_generated_unit(unit: &str) -> bool {
 ///
 /// When the system configuration provides the unit ([`SYSTEM_UNIT_PATH`]), no
 /// user unit is written, since it would shadow that one. A user unit written
-/// here earlier is removed for the same reason; one the user changed is kept.
+/// here earlier is removed for the same reason, then disabled by name to drop its
+/// `default.target.wants` link; one the user changed is kept.
 ///
 /// Linger is requested as the user (polkit-mediated); a refusal is not an
 /// error, it is reported as [`LingerOutcome::NotEnabled`] after re-checking
@@ -345,6 +346,7 @@ pub fn install_linux_unit(yerdd: &Path) -> Result<LingerOutcome, ServiceError> {
                 tool: "systemctl",
                 message: format!("cannot remove {}: {e}", path.display()),
             })?;
+            let _ = run_ok("systemctl", &["--user", "disable", SYSTEMD_UNIT]);
         }
         run_ok("systemctl", &["--user", "daemon-reload"])?;
         run_ok("systemctl", &["--user", "enable", "--now", SYSTEMD_UNIT])?;

@@ -686,19 +686,34 @@ fn unit_is_current() -> bool {
     }
 }
 
-/// Write the user unit, or with a unit from the system configuration, remove the
-/// one the app wrote earlier and reload systemd. A unit the user changed is kept.
+/// Write the user unit, or with a unit from the system configuration, disable
+/// and remove the one the app wrote earlier and reload systemd. A unit the user
+/// changed is kept.
+///
+/// The unit is removed first, so a failed removal leaves it enabled. Disabling
+/// by name then drops the app's `default.target.wants` link, which would keep
+/// starting the system unit at login while the app shows that setting as
+/// decided by the system configuration. When the removed unit was enabled, the
+/// system unit is enabled in its place: with an `[Install]` section that keeps
+/// the daemon starting at login, without one `enable` only prints a notice. The
+/// reload runs even with nothing to remove: if the reload after an earlier
+/// removal failed, systemd still runs the removed unit, and the next start must
+/// repair that.
 #[cfg(target_os = "linux")]
 fn write_unit() -> Result<(), GuiError> {
     if system_unit_exists() {
-        if let Some(path) = generated_user_unit() {
-            std::fs::remove_file(&path).map_err(|e| {
-                GuiError::internal(format!("cannot remove {}: {e}", path.display()))
-            })?;
+        let Some(path) = generated_user_unit() else {
+            return run_ok("systemctl", &["--user", "daemon-reload"]);
+        };
+        let was_enabled = run_ok("systemctl", &["--user", "is-enabled", "yerd"]).is_ok();
+        std::fs::remove_file(&path)
+            .map_err(|e| GuiError::internal(format!("cannot remove {}: {e}", path.display())))?;
+        let _ = run_ok("systemctl", &["--user", "disable", "yerd"]);
+        run_ok("systemctl", &["--user", "daemon-reload"])?;
+        if was_enabled {
+            let _ = run_ok("systemctl", &["--user", "enable", "yerd"]);
         }
-        // Always reload: if the reload after a removal failed, systemd still
-        // runs the removed unit, and the next start must repair that.
-        return run_ok("systemctl", &["--user", "daemon-reload"]);
+        return Ok(());
     }
     let unit = render_unit()?;
     let path = unit_path()?;
@@ -1470,12 +1485,14 @@ pub(crate) fn daemon_stop() {
 
 /// Enable/disable launch at login. `nudge` (macOS) gates the auto-open of Login
 /// Items on `requiresApproval` so onboarding can open it just once.
+///
+/// On Linux a unit from the system configuration is refused: NixOS-style units
+/// have no `[Install]` section, so `systemctl --user enable|disable` only prints
+/// a notice, and the system configuration decides.
 fn daemon_set_login(on: bool, nudge: bool) -> Result<(), GuiError> {
     #[cfg(target_os = "linux")]
     {
         let _ = nudge;
-        // NixOS-style units have no `[Install]` section, so `systemctl --user
-        // enable|disable` only prints a notice: the system configuration decides.
         if system_unit_exists() {
             return Err(GuiError::internal(
                 "the system configuration provides yerd.service and decides whether it starts at login",
