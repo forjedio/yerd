@@ -161,6 +161,36 @@ Aquí es donde más difieren las plataformas.
     /Library/LaunchDaemons/dev.yerd.lan.ports.http.plist /Library/LaunchDaemons/dev.yerd.lan.ports.https.plist
   ```
 
+## Sistemas declarativos (NixOS) {#declarative-systems-nixos}
+
+Algunos sistemas Linux generan `/etc` a partir de una configuración y guardan los programas en un almacén de solo lectura, así que `yerd-helper` no tiene dónde escribir. En un sistema así, deja que la configuración proporcione esas mismas tres cosas:
+
+| Destino | Qué proporciona el sistema |
+|---|---|
+| `trust` | El certificado de la CA de Yerd (`ca.cert.pem` en el [directorio de datos](./daemon#where-the-daemon-keeps-its-files)) en el almacén de certificados raíz del sistema. Solo cuenta cuando no existe ninguno de los [directorios de anclas](#trust). |
+| `resolver` | Un archivo [`systemd.dns-delegate`](https://www.freedesktop.org/software/systemd/man/latest/systemd.dns-delegate.html), `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate`, que envía `~<tld>` a la dirección DNS de Yerd. |
+| `ports` | El sysctl `net.ipv4.ip_unprivileged_port_start` con un valor de `80` o inferior. |
+
+Yerd detecta cada uno. `yerd status` y `yerd doctor` lo muestran entonces como configurado, y `sudo yerd elevate` muestra `ya lo proporciona la configuración del sistema` para ese destino en lugar de ejecutar el helper. `elevate trust` sigue actualizando tus navegadores.
+
+En NixOS, los ajustes son:
+
+```nix
+{
+  security.pki.certificateFiles = [ ./yerd-ca.cert.pem ];
+  services.resolved = {
+    enable = true;
+    dnsDelegates.yerd-test.Delegate = {
+      DNS = "127.0.0.1:1053";
+      Domains = [ "~test" ];
+    };
+  };
+  boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
+}
+```
+
+`unelevate` no puede deshacer ajustes que vienen de la configuración del sistema. Quítalos allí. Consulta [El demonio](./daemon#a-unit-from-the-system-configuration) para la unidad de systemd correspondiente.
+
 ## La alternativa sin root {#the-rootless-fallback}
 
 Si nunca ejecutas `elevate ports` (o no se puede aplicar), el demonio recurre a puertos altos. Cuando vincular el par deseado falla con un error recuperable (`PermissionDenied`, `AddrInUse` o `AddrNotAvailable`), descarta cualquier escucha parcial y vuelve a intentarlo con la alternativa:
@@ -240,6 +270,7 @@ Consulta [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main/
 Resultados:
 
 - **`ok`**: correcto (las operaciones son idempotentes, así que volver a ejecutarlas es seguro).
+- **`ya lo proporciona la configuración del sistema`**: no había nada que instalar (consulta [Sistemas declarativos](#declarative-systems-nixos)).
 - **`skipped (unsupported on this host)`**: el destino no aplica aquí (p. ej. `resolver` en Linux sin un gestor compatible detectado con certeza). La ejecución continúa.
 - **`failed: ...`**: un error real; se informa del estado de salida de ese destino y el comando termina con un código distinto de cero, pero los demás destinos se siguen ejecutando.
 

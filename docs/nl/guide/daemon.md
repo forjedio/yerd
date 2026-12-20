@@ -105,6 +105,21 @@ loginctl enable-linger "$USER"
 Bij een installatie via een Linux-pakket (de post-install van de `.deb` of het `.install`-scriptlet van het Arch-pakket) geeft die stap `yerdd` de capability `cap_net_bind_service`, zodat de onbevoegde daemon 80/443 kan binden. Bij elke upgrade wordt die opnieuw toegepast (de pakketbeheerder vervangt de binary en wist daarmee de bestandscapabilities). Zonder de capability valt de daemon terug op `8080`/`8443` en laat `yerd doctor` je dat weten. Zie [Verhoging en rechten](./elevation).
 :::
 
+#### Een unit uit de systeemconfiguratie {#a-unit-from-the-system-configuration}
+
+Als `/etc/systemd/user/yerd.service` bestaat (geleverd door een beheerder of door een declaratief systeem zoals NixOS), gebruikt Yerd die unit. De app schrijft dan geen eigen unit, want een unit in `~/.config/systemd/user` zou hem overschaduwen. Als je de daemon vanuit de app start of `yerd daemon install` uitvoert, verwijdert Yerd ook een unit die het daar eerder heeft geschreven, maar houdt het een unit die je zelf hebt aangepast.
+
+Een unit die je hebt aangepast, overschaduwt de systeemunit nog steeds, dus systemd voert `/etc/systemd/user/yerd.service` niet uit. Wil je de systeemunit gebruiken, verwijder of verplaats dan `~/.config/systemd/user/yerd.service`, laad systemd opnieuw en herstart de daemon:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user restart yerd
+```
+
+De systeemconfiguratie bepaalt of de daemon bij het inloggen start (op NixOS via `wantedBy`), dus de app-instelling **Yerd-daemon starten bij inloggen** is alleen-lezen. `yerd daemon install` werkt anders: het voert `systemctl --user enable --now yerd` uit. Als de `[Install]`-sectie van de unit hem aan een login-target koppelt (bijvoorbeeld `WantedBy=default.target`, of `RequiredBy=` met zo'n target), start de daemon daardoor bij het inloggen van je gebruiker. Heeft de unit zo'n regel niet (NixOS-units hebben geen `[Install]`-sectie), dan start het commando alleen de daemon.
+
+Als elke versie van Yerd in een nieuwe map wordt geïnstalleerd, stel dan in de unit ook `YERD_CLI` in op een pad dat niet verandert, zoals `/run/current-system/sw/bin/yerd`. De beheerde commando's `php`, `node` en `composer` linken dan naar dat pad, zodat ze blijven werken nadat een oude versie is verwijderd. Het moet een absoluut pad zijn naar een bestaand bestand met de naam `yerd`. Anders logt de daemon een waarschuwing en linkt hij ze naar de `yerd` naast `yerdd`.
+
 ### macOS {#macos}
 
 De app **bevat de daemon** en registreert hem als **`SMAppService`**-achtergrondagent. Hij verschijnt dus als **Yerd** in Systeeminstellingen → Algemeen → Inlogonderdelen → Sta toe op de achtergrond (toegeschreven aan de app, met zijn icoon, niet aan het ondertekeningsteam). Beheer hem via **Instellingen → "Yerd-daemon starten bij inloggen"** in de app; Starten/Stoppen/Herstarten in het traymenu bedienen het draaiende proces voor de huidige sessie.

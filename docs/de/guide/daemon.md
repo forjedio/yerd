@@ -105,6 +105,21 @@ loginctl enable-linger "$USER"
 Bei einer Installation über ein Linux-Paket (das Post-Install-Skript des `.deb` oder das `.install`-Scriptlet des Arch-Pakets) gewährt dieser Schritt `yerdd` die Capability `cap_net_bind_service`, sodass der nicht privilegierte Daemon 80/443 binden kann, und setzt sie bei jedem Upgrade erneut (der Paketmanager ersetzt das Programm und löscht damit die Datei-Capabilities). Ohne die Capability weicht der Daemon auf `8080`/`8443` aus, und `yerd doctor` sagt dir Bescheid. Siehe [Rechteerhöhung und Berechtigungen](./elevation).
 :::
 
+#### Eine Unit aus der Systemkonfiguration {#a-unit-from-the-system-configuration}
+
+Wenn `/etc/systemd/user/yerd.service` existiert (von einem Administrator oder einem deklarativen System wie NixOS bereitgestellt), nutzt Yerd diese Unit. Die App schreibt keine eigene, weil eine Unit in `~/.config/systemd/user` sie überdecken würde. Wenn du den Daemon aus der App startest oder `yerd daemon install` ausführst, entfernt Yerd außerdem eine Unit, die es früher dort geschrieben hat, behält aber eine, die du geändert hast.
+
+Eine Unit, die du geändert hast, überdeckt die System-Unit weiterhin, sodass systemd `/etc/systemd/user/yerd.service` nicht ausführt. Um die System-Unit zu nutzen, entferne oder verschiebe `~/.config/systemd/user/yerd.service`, lade dann systemd neu und starte den Daemon neu:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user restart yerd
+```
+
+Ob der Daemon bei der Anmeldung startet, entscheidet die Systemkonfiguration (unter NixOS über `wantedBy`), daher ist die App-Einstellung **Yerd-Daemon bei der Anmeldung starten** schreibgeschützt. `yerd daemon install` verhält sich anders: Es führt `systemctl --user enable --now yerd` aus. Verknüpft der `[Install]`-Abschnitt der Unit sie mit einem Anmelde-Target (zum Beispiel `WantedBy=default.target` oder `RequiredBy=` mit einem solchen Target), startet der Daemon dadurch bei der Anmeldung deines Benutzers. Hat die Unit keine solche Zeile (NixOS-Units haben keinen `[Install]`-Abschnitt), startet der Befehl den Daemon nur.
+
+Wird jede Yerd-Version in ein neues Verzeichnis installiert, setze in der Unit außerdem `YERD_CLI` auf einen Pfad, der sich nicht ändert, etwa `/run/current-system/sw/bin/yerd`. Die verwalteten Befehle `php`, `node` und `composer` verweisen dann auf diesen Pfad und funktionieren deshalb weiter, nachdem eine alte Version entfernt wurde. Es muss ein absoluter Pfad zu einer vorhandenen Datei namens `yerd` sein. Andernfalls protokolliert der Daemon eine Warnung und lässt sie auf das `yerd` neben `yerdd` verweisen.
+
 ### macOS {#macos}
 
 Die App **bringt den Daemon mit** und registriert ihn als Hintergrund-Agent über **`SMAppService`**, sodass er unter Systemeinstellungen → Allgemein → Anmeldeobjekte → Im Hintergrund erlauben als **Yerd** erscheint (der App zugeordnet, mit ihrem Symbol, nicht dem signierenden Team). Verwalte ihn in der App unter **Einstellungen → „Yerd-Daemon bei der Anmeldung starten“**; die Einträge Starten/Stoppen/Neu starten im Tray-Menü steuern den laufenden Prozess für die aktuelle Sitzung.

@@ -134,7 +134,7 @@ systemctl reload-or-restart systemd-resolved
 
 Die Erkennung ist zurückhaltend. Yerd betrachtet systemd-resolved nur dann als zuständig, wenn `/run/systemd/resolve` existiert oder `/etc/resolv.conf` in den ersten Zeilen die Markierung `systemd-resolved` enthält.
 
-Eine Route gilt nur dann als installiert, wenn das aktive Backend die TLD an Yerds DNS-Adresse und -Port schickt. Solange Yerds NetworkManager-Schalter aktiv ist, entscheidet dessen dnsmasq-Regel; sonst entscheidet das Drop-in für systemd-resolved, sodass eine übrig gebliebene Datei des inaktiven Backends nie zählt.
+Eine Route gilt nur dann als installiert, wenn das aktive Backend die TLD an Yerds DNS-Adresse und -Port schickt. Solange Yerds NetworkManager-Schalter aktiv ist, entscheidet dessen dnsmasq-Regel; sonst entscheidet das Drop-in für systemd-resolved, sodass eine übrig gebliebene Datei des inaktiven Backends nie zählt. Ohne Drop-in akzeptiert Yerd auch eine Datei `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate`, die die Systemkonfiguration bereitstellt (siehe [Deklarative Systeme](./elevation#declarative-systems-nixos)). Yerd schreibt oder entfernt diese Datei nie.
 
 #### Linux: NetworkManager mit dnsmasq {#linux-networkmanager-with-dnsmasq}
 

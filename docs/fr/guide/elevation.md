@@ -178,6 +178,36 @@ C'est ici que les plateformes divergent le plus.
     /Library/LaunchDaemons/dev.yerd.lan.ports.http.plist /Library/LaunchDaemons/dev.yerd.lan.ports.https.plist
   ```
 
+## Systèmes déclaratifs (NixOS) {#declarative-systems-nixos}
+
+Certains systèmes Linux génèrent `/etc` à partir d'une configuration et placent les programmes dans un store en lecture seule : `yerd-helper` n'a alors nulle part où écrire. Sur un tel système, laissez la configuration fournir les trois mêmes éléments :
+
+| Cible | Ce que fournit le système |
+|---|---|
+| `trust` | Le certificat de l'AC de Yerd (`ca.cert.pem` dans le [répertoire de données](./daemon#where-the-daemon-keeps-its-files)) dans le magasin de certificats racine du système. Ne compte que si aucun des [répertoires d'ancres](#trust) n'existe. |
+| `resolver` | Un fichier [`systemd.dns-delegate`](https://www.freedesktop.org/software/systemd/man/latest/systemd.dns-delegate.html), `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate`, qui envoie `~<tld>` vers l'adresse DNS de Yerd. |
+| `ports` | Le sysctl `net.ipv4.ip_unprivileged_port_start` réglé sur `80` ou moins. |
+
+Yerd détecte chacun d'eux. `yerd status` et `yerd doctor` le signalent alors comme configuré, et `sudo yerd elevate` affiche `déjà fourni par la configuration du système` pour cette cible au lieu de lancer le helper. `elevate trust` met tout de même à jour vos navigateurs.
+
+Sur NixOS, les réglages sont les suivants :
+
+```nix
+{
+  security.pki.certificateFiles = [ ./yerd-ca.cert.pem ];
+  services.resolved = {
+    enable = true;
+    dnsDelegates.yerd-test.Delegate = {
+      DNS = "127.0.0.1:1053";
+      Domains = [ "~test" ];
+    };
+  };
+  boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
+}
+```
+
+`unelevate` ne peut pas annuler des réglages issus de la configuration du système. Retirez-les de celle-ci. Consultez [Le démon](./daemon#a-unit-from-the-system-configuration) pour l'unité systemd correspondante.
+
 ## Le repli sans root {#the-rootless-fallback}
 
 Si vous ne lancez jamais `elevate ports` (ou s'il ne peut pas s'appliquer), le démon se replie sur des ports hauts. Lorsque l'attachement à la paire souhaitée échoue avec une erreur récupérable (`PermissionDenied`, `AddrInUse` ou `AddrNotAvailable`), il abandonne tout écouteur partiel et réessaie sur les ports de repli :
@@ -257,6 +287,7 @@ Consultez [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main
 Résultats possibles :
 
 - **`ok`** : réussi (les opérations sont idempotentes, les relancer est donc sans risque).
+- **`déjà fourni par la configuration du système`** : il n'y avait rien à installer (voir [Systèmes déclaratifs](#declarative-systems-nixos)).
 - **`skipped (unsupported on this host)`** : la cible ne s'applique pas ici (par ex. `resolver` sur Linux sans gestionnaire pris en charge détecté avec certitude). L'exécution continue.
 - **`failed: ...`** : une véritable erreur ; le statut de sortie de cette cible est signalé et la commande se termine avec un code non nul, mais les autres cibles s'exécutent quand même.
 

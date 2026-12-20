@@ -175,6 +175,36 @@ Hier lopen de platforms het verst uiteen.
     /Library/LaunchDaemons/dev.yerd.lan.ports.http.plist /Library/LaunchDaemons/dev.yerd.lan.ports.https.plist
   ```
 
+## Declaratieve systemen (NixOS) {#declarative-systems-nixos}
+
+Sommige Linux-systemen genereren `/etc` uit een configuratie en bewaren programma's in een alleen-lezen store, dus `yerd-helper` kan nergens naartoe schrijven. Laat op zo'n systeem de configuratie dezelfde drie dingen leveren:
+
+| Doel | Wat het systeem levert |
+|---|---|
+| `trust` | Het CA-certificaat van Yerd (`ca.cert.pem` in de [datamap](./daemon#where-the-daemon-keeps-its-files)) in de root-certificaatopslag van het systeem. Telt alleen mee als geen van de [anchor-mappen](#trust) bestaat. |
+| `resolver` | Een [`systemd.dns-delegate`](https://www.freedesktop.org/software/systemd/man/latest/systemd.dns-delegate.html)-bestand, `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate`, dat `~<tld>` naar het DNS-adres van Yerd stuurt. |
+| `ports` | De sysctl `net.ipv4.ip_unprivileged_port_start`, ingesteld op `80` of lager. |
+
+Yerd detecteert elk ervan. `yerd status` en `yerd doctor` melden het dan als ingesteld, en `sudo yerd elevate` toont er `al geleverd door de systeemconfiguratie` voor in plaats van de helper uit te voeren. `elevate trust` werkt je browsers nog steeds bij.
+
+Op NixOS zijn de instellingen:
+
+```nix
+{
+  security.pki.certificateFiles = [ ./yerd-ca.cert.pem ];
+  services.resolved = {
+    enable = true;
+    dnsDelegates.yerd-test.Delegate = {
+      DNS = "127.0.0.1:1053";
+      Domains = [ "~test" ];
+    };
+  };
+  boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
+}
+```
+
+`unelevate` kan instellingen uit de systeemconfiguratie niet ongedaan maken. Verwijder ze daar. Zie [De daemon](./daemon#a-unit-from-the-system-configuration) voor de bijbehorende systemd-unit.
+
 ## De rootless terugval {#the-rootless-fallback}
 
 Als je `elevate ports` nooit uitvoert (of het niet kan worden toegepast), valt de daemon terug op hoge poorten. Als het binden van het gewenste paar mislukt met een herstelbare fout (`PermissionDenied`, `AddrInUse` of `AddrNotAvailable`), laat hij eventuele gedeeltelijke listeners los en probeert hij het opnieuw op de terugval:
@@ -254,6 +284,7 @@ Zie [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main/bin/y
 Uitkomsten:
 
 - **`ok`** - geslaagd (bewerkingen zijn idempotent, dus opnieuw uitvoeren is veilig).
+- **`al geleverd door de systeemconfiguratie`** - er viel niets te installeren (zie [Declaratieve systemen](#declarative-systems-nixos)).
 - **`skipped (unsupported on this host)`** - het doel is hier niet van toepassing (bijv. `resolver` op Linux zonder een duidelijk gedetecteerde ondersteunde beheerder). De run gaat door.
 - **`failed: ...`** - een echte fout; de exitstatus van dat doel wordt gemeld en de opdracht stopt met een exitcode die niet nul is, maar de andere doelen draaien nog steeds.
 

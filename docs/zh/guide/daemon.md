@@ -105,6 +105,21 @@ loginctl enable-linger "$USER"
 通过 Linux 软件包安装时（`.deb` 的安装后脚本，或 Arch 软件包的 `.install` 脚本），这一步会为 `yerdd` 授予 `cap_net_bind_service` 能力，让非特权守护进程可以绑定 80/443，并在每次升级时重新授予（包管理器替换二进制文件时会清除文件能力）。没有该能力时，守护进程会回退到 `8080`/`8443`，`yerd doctor` 会提示你。请参阅[提权与权限](./elevation)。
 :::
 
+#### 来自系统配置的单元 {#a-unit-from-the-system-configuration}
+
+如果 `/etc/systemd/user/yerd.service` 存在（由管理员或 NixOS 等声明式系统提供），Yerd 会使用该单元。应用不会写入自己的单元，因为 `~/.config/systemd/user` 中的单元会遮盖它。当你从应用启动守护进程或运行 `yerd daemon install` 时，Yerd 还会删除它之前在那里写入的单元，但会保留你修改过的单元。
+
+你修改过的单元仍会遮盖系统单元，因此 systemd 不会运行 `/etc/systemd/user/yerd.service`。要使用系统单元，请删除或移走 `~/.config/systemd/user/yerd.service`，然后重新加载 systemd 并重启守护进程：
+
+```sh
+systemctl --user daemon-reload
+systemctl --user restart yerd
+```
+
+守护进程是否在登录时启动由系统配置决定（在 NixOS 上通过 `wantedBy`），因此应用中的**登录时运行 Yerd 守护进程**设置为只读。`yerd daemon install` 则不同：它会运行 `systemctl --user enable --now yerd`。如果单元的 `[Install]` 部分把它关联到登录目标（例如 `WantedBy=default.target`，或带有此类目标的 `RequiredBy=`），守护进程就会在你的用户登录时启动。如果单元没有这样的行（NixOS 单元没有 `[Install]` 部分），该命令只会启动守护进程。
+
+如果每个 Yerd 版本都安装在新的目录中，还要在单元中把 `YERD_CLI` 设为一个不会改变的路径，例如 `/run/current-system/sw/bin/yerd`。这样，受管理的 `php`、`node` 和 `composer` 命令会链接到该路径，删除旧版本后仍能正常使用。它必须是指向名为 `yerd` 的现有文件的绝对路径。否则，守护进程会记录一条警告，并把它们链接到 `yerdd` 旁边的 `yerd`。
+
 ### macOS {#macos}
 
 应用**内置了守护进程**，并将其注册为后台 **`SMAppService`** 代理，因此它会以 **Yerd** 的名称出现在“系统设置 › 通用 › 登录项 › 允许在后台”中（归属于应用并显示其图标，而不是签名团队）。请在应用的**设置 › 登录时运行 Yerd 守护进程**中管理它；托盘菜单中的启动、停止、重启用于控制当前会话中正在运行的进程。

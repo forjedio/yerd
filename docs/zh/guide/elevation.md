@@ -161,6 +161,36 @@ CA 和叶证书的生成方式，请参阅 [HTTPS 与证书](./https)。
     /Library/LaunchDaemons/dev.yerd.lan.ports.http.plist /Library/LaunchDaemons/dev.yerd.lan.ports.https.plist
   ```
 
+## 声明式系统（NixOS） {#declarative-systems-nixos}
+
+有些 Linux 系统根据配置生成 `/etc`，并把程序放在只读存储中，因此 `yerd-helper` 无处可写。在这样的系统上，请让系统配置提供同样的三项内容：
+
+| 目标 | 系统提供的内容 |
+|---|---|
+| `trust` | 系统根证书包中的 Yerd CA 证书（[数据目录](./daemon#where-the-daemon-keeps-its-files)中的 `ca.cert.pem`）。仅当所有[锚点目录](#trust)都不存在时才计入。 |
+| `resolver` | 一个 [`systemd.dns-delegate`](https://www.freedesktop.org/software/systemd/man/latest/systemd.dns-delegate.html) 文件 `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate`，把 `~<tld>` 发送到 Yerd 的 DNS 地址。 |
+| `ports` | 设为 `80` 或更低的 sysctl `net.ipv4.ip_unprivileged_port_start`。 |
+
+Yerd 会逐项检测。随后，`yerd status` 和 `yerd doctor` 会将该项报告为已设置，`sudo yerd elevate` 会为该项打印 `已由系统配置提供`，而不是运行 helper。`elevate trust` 仍会更新你的浏览器。
+
+在 NixOS 上，相应设置如下：
+
+```nix
+{
+  security.pki.certificateFiles = [ ./yerd-ca.cert.pem ];
+  services.resolved = {
+    enable = true;
+    dnsDelegates.yerd-test.Delegate = {
+      DNS = "127.0.0.1:1053";
+      Domains = [ "~test" ];
+    };
+  };
+  boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
+}
+```
+
+`unelevate` 无法撤销来自系统配置的设置，请在系统配置中移除它们。对应的 systemd 单元请参阅[守护进程](./daemon#a-unit-from-the-system-configuration)。
+
 ## 无需 root 的回退方案 {#the-rootless-fallback}
 
 如果你从未运行 `elevate ports`（或者它无法生效），守护进程会回退到高位端口。当绑定期望的端口对时遇到可恢复的错误（`PermissionDenied`、`AddrInUse` 或 `AddrNotAvailable`），它会丢弃所有部分建立的监听器，并改用回退端口重试：
@@ -240,6 +270,7 @@ flowchart LR
 结果：
 
 - **`ok`**：成功（操作是幂等的，因此可以放心重新运行）。
+- **`已由系统配置提供`**：没有需要安装的内容（见[声明式系统](#declarative-systems-nixos)）。
 - **`已跳过（此主机不支持）`**：该目标在此处不适用（例如 Linux 上没有明确检测到受支持的管理器时的 `resolver`）。运行会继续。
 - **`失败：...`**：真正的错误；会报告该目标的退出状态，命令以非零状态退出，但其他目标仍会运行。
 

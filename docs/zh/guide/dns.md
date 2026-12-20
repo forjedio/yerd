@@ -134,7 +134,7 @@ systemctl reload-or-restart systemd-resolved
 
 检测是保守的。只有当 `/run/systemd/resolve` 存在，或 `/etc/resolv.conf` 的前几行带有 `systemd-resolved` 标记时，Yerd 才认为由 systemd-resolved 负责解析。
 
-只有当活动后端把该 TLD 发送到 Yerd 的 DNS 地址和端口时，路由才算已安装。Yerd 的 NetworkManager 开关打开时，由其 dnsmasq 规则决定；否则由 systemd-resolved 的 drop-in 配置决定，因此非活动后端遗留的文件永远不会被计入。
+只有当活动后端把该 TLD 发送到 Yerd 的 DNS 地址和端口时，路由才算已安装。Yerd 的 NetworkManager 开关打开时，由其 dnsmasq 规则决定；否则由 systemd-resolved 的 drop-in 配置决定，因此非活动后端遗留的文件永远不会被计入。没有 drop-in 配置时，Yerd 也接受由系统配置提供的 `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate` 文件（见[声明式系统](./elevation#declarative-systems-nixos)）。Yerd 从不写入或删除该文件。
 
 #### Linux：NetworkManager 与 dnsmasq {#linux-networkmanager-with-dnsmasq}
 

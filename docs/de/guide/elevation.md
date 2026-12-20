@@ -180,6 +180,36 @@ Hier gehen die Plattformen am weitesten auseinander.
     /Library/LaunchDaemons/dev.yerd.lan.ports.http.plist /Library/LaunchDaemons/dev.yerd.lan.ports.https.plist
   ```
 
+## Deklarative Systeme (NixOS) {#declarative-systems-nixos}
+
+Manche Linux-Systeme erzeugen `/etc` aus einer Konfiguration und halten Programme in einem schreibgeschützten Store, sodass `yerd-helper` nirgends schreiben kann. Lass auf einem solchen System die Konfiguration dieselben drei Dinge bereitstellen:
+
+| Ziel | Was das System bereitstellt |
+|---|---|
+| `trust` | Yerds CA-Zertifikat (`ca.cert.pem` im [Datenverzeichnis](./daemon#where-the-daemon-keeps-its-files)) im Root-Zertifikatsspeicher des Systems. Zählt nur, wenn keines der [Anchor-Verzeichnisse](#trust) existiert. |
+| `resolver` | Eine [`systemd.dns-delegate`](https://www.freedesktop.org/software/systemd/man/latest/systemd.dns-delegate.html)-Datei, `/etc/systemd/dns-delegate.d/yerd-<tld>.dns-delegate`, die `~<tld>` an Yerds DNS-Adresse schickt. |
+| `ports` | Der sysctl `net.ipv4.ip_unprivileged_port_start`, gesetzt auf `80` oder niedriger. |
+
+Yerd erkennt jedes davon. `yerd status` und `yerd doctor` melden es dann als eingerichtet, und `sudo yerd elevate` gibt dafür `bereits durch die Systemkonfiguration bereitgestellt` aus, statt den Helper auszuführen. `elevate trust` aktualisiert trotzdem deine Browser.
+
+Unter NixOS lauten die Einstellungen:
+
+```nix
+{
+  security.pki.certificateFiles = [ ./yerd-ca.cert.pem ];
+  services.resolved = {
+    enable = true;
+    dnsDelegates.yerd-test.Delegate = {
+      DNS = "127.0.0.1:1053";
+      Domains = [ "~test" ];
+    };
+  };
+  boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
+}
+```
+
+`unelevate` kann Einstellungen aus der Systemkonfiguration nicht rückgängig machen. Entferne sie dort. Die passende systemd-Unit findest du unter [Der Daemon](./daemon#a-unit-from-the-system-configuration).
+
 ## Der Ausweichmodus ohne Root-Rechte {#the-rootless-fallback}
 
 Führst du `elevate ports` nie aus (oder lässt es sich nicht anwenden), weicht der Daemon auf hohe Ports aus. Scheitert das Binden des gewünschten Paars mit einem behebbaren Fehler (`PermissionDenied`, `AddrInUse` oder `AddrNotAvailable`), verwirft er jeden teilweise eingerichteten Listener und versucht es mit dem Ausweichpaar:
@@ -259,6 +289,7 @@ Siehe [`bin/yerd/src/elevate.rs`](https://github.com/forjedio/yerd/blob/main/bin
 Ergebnisse:
 
 - **`ok`**: erfolgreich (die Operationen sind idempotent, ein erneuter Lauf ist also sicher).
+- **`bereits durch die Systemkonfiguration bereitgestellt`**: Es gab nichts zu installieren (siehe [Deklarative Systeme](#declarative-systems-nixos)).
 - **`übersprungen (auf diesem Host nicht unterstützt)`**: Das Ziel gilt hier nicht (z. B. `resolver` unter Linux ohne eindeutig erkannten, unterstützten Manager). Der Lauf geht weiter.
 - **`failed: ...`**: ein echter Fehler; der Exit-Status dieses Ziels wird gemeldet und der Befehl endet mit einem Code ungleich null, die anderen Ziele laufen aber trotzdem.
 

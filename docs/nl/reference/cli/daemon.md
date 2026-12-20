@@ -37,7 +37,7 @@ sudo ~/.yerd/bin/yerd daemon start
 
 | Werkwoord | Linux | macOS |
 | --- | --- | --- |
-| `install` | Schrijft de systemd-gebruikersunit `yerd.service` (onder `$XDG_CONFIG_HOME/systemd/user`, of `~/.config/systemd/user`), voert `systemctl --user enable --now yerd` uit en schakelt lingering in, zodat hij bij het opstarten start zonder dat iemand ingelogd is. Stopt eerst een met de hand gestarte `yerdd`. Weigert onder `sudo`. | Uitvoeren met `sudo`. Laat `yerd-helper` `/Library/LaunchDaemons/dev.yerd.daemon.plist` schrijven (eigendom van root, `UserName` = jij) en laden, zodat hij nu en bij het opstarten als jouw gebruiker start. Weigert zolang er een met de hand gestarte `yerdd` draait. |
+| `install` | Schrijft de systemd-gebruikersunit `yerd.service` (onder `$XDG_CONFIG_HOME/systemd/user`, of `~/.config/systemd/user`), voert `systemctl --user enable --now yerd` uit en schakelt lingering in, zodat hij bij het opstarten start zonder dat iemand ingelogd is. Stopt eerst een met de hand gestarte `yerdd`, en start die opnieuw als het registreren van de unit mislukt. Weigert onder `sudo`. Als de systeemconfiguratie `/etc/systemd/user/yerd.service` levert, schrijft het geen gebruikersunit: het verwijdert een unit die Yerd eerder schreef, houdt een unit die je hebt aangepast en schakelt de systeemunit in (zie [Een unit uit de systeemconfiguratie](../../guide/daemon#a-unit-from-the-system-configuration)). | Uitvoeren met `sudo`. Laat `yerd-helper` `/Library/LaunchDaemons/dev.yerd.daemon.plist` schrijven (eigendom van root, `UserName` = jij) en laden, zodat hij nu en bij het opstarten als jouw gebruiker start. Weigert zolang er een met de hand gestarte `yerdd` draait. |
 | `start` | Start de `yerd`-gebruikersservice. | Uitvoeren met `sudo`: laadt de LaunchDaemon opnieuw, wat hem start. Weigert als de geregistreerde job een andere `yerdd` of een ander account draait, in plaats van die over te nemen. Zonder `sudo` en vóór `install` weigert het en verwijst het je naar `sudo <path>/yerd daemon install`. |
 | `stop` | Stopt de daemon. Hij blijft uit tot hij gestart wordt of tot de volgende keer opstarten. | Hetzelfde. Uitvoeren zonder `sudo`. |
 
@@ -48,7 +48,7 @@ Gebruik met `sudo` het absolute pad: de `secure_path` daarvan bevat `~/.yerd/bin
 - de `yerd` die je uitvoerde bij de desktop-app hoort, die de daemon zelf beheert;
 - de desktop-app (in `/Applications` of `~/Applications`) of de daemonregistratie ervan (een geladen launchd-agent of de plist ervan) aanwezig is;
 - op macOS de LaunchDaemon al voor een ander account geregistreerd is;
-- op Linux `yerd.service` al bestaat en een andere `yerdd` draait, of niet door Yerd is geschreven;
+- op Linux `yerd.service` al in je unitmap bestaat en een andere `yerdd` draait, of niet door Yerd is geschreven (een unit die Yerd schreef, wordt in plaats daarvan verwijderd als de systeemconfiguratie de unit levert);
 - op Linux het installatiepad witruimte, `%`, `$`, aanhalingstekens of backslashes bevat (systemd's `ExecStart=` zou het herschrijven); installeer dan opnieuw met `YERD_INSTALL_DIR` ingesteld op een eenvoudig pad;
 - op Linux geen systemd-gebruikersmanager bereikbaar is of de unitmap niet beschrijfbaar is. Dit wordt gecontroleerd voordat een draaiende daemon wordt gestopt, dus die blijft draaien.
 
