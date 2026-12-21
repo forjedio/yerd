@@ -716,6 +716,7 @@ async function toggleStopOnQuit(on: boolean): Promise<void> {
             </template>
             <template #control>
               <Switch
+                v-if="!autostart?.daemonSystemManaged"
                 :model-value="autostart?.daemon ?? false"
                 :disabled="busy === 'login:daemon' || autostart?.daemonSupported === false"
                 :aria-label="$t('settings.general.startup.daemonAria')"

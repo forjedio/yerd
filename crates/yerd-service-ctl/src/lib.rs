@@ -268,6 +268,14 @@ pub fn unit_exec_start(unit: &str) -> Option<&str> {
         })
 }
 
+/// Pure: whether an `ExecStart=` program (from [`unit_exec_start`]) is a plain
+/// absolute path that can be compared with a file on disk. A `%h` specifier, a
+/// `-` or `@` prefix, quotes or extra arguments need systemd's own expansion.
+#[must_use]
+pub fn is_plain_exec_path(exec: &str) -> bool {
+    exec.starts_with('/') && !exec.contains(|c: char| c.is_whitespace() || "%\"'".contains(c))
+}
+
 /// True when `loginctl show-user --property=Linger` output says linger is on.
 #[must_use]
 pub fn linger_enabled(show_user_out: &str) -> bool {
@@ -567,6 +575,24 @@ mod tests {
         assert!(unit.contains("WantedBy=default.target\n"), "{unit}");
         assert!(unit.contains("Restart=on-failure\n"), "{unit}");
         assert_eq!(unit_exec_start(&unit), Some("/home/u/.yerd/bin/yerdd"));
+    }
+
+    #[test]
+    fn is_plain_exec_path_table() {
+        let cases = [
+            ("/opt/yerd/yerdd", true),
+            ("/home/u/.yerd/bin/yerdd", true),
+            ("%h/.yerd/bin/yerdd", false),
+            ("-/opt/yerd/yerdd", false),
+            ("@/opt/yerd/yerdd", false),
+            ("\"/opt/yerd/yerdd\"", false),
+            ("/opt/yerd/yerdd --verbose", false),
+            ("yerdd", false),
+            ("", false),
+        ];
+        for (exec, want) in cases {
+            assert_eq!(is_plain_exec_path(exec), want, "{exec:?}");
+        }
     }
 
     #[test]

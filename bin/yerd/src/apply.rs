@@ -1284,12 +1284,34 @@ fn check_registered_dir(registered: Option<&Path>, dir: &Path) -> Result<(), Str
     }
 }
 
-/// The `yerdd` the registered daemon service runs: the systemd user unit's
+/// The `yerdd` the registered daemon service runs: the systemd unit's
 /// `ExecStart=` on Linux, the program of the system launchd daemon on macOS.
 #[cfg(target_os = "linux")]
 fn registered_service_yerdd() -> Option<PathBuf> {
-    let unit = std::fs::read_to_string(yerd_service_ctl::systemd_unit_path()?).ok()?;
-    yerd_service_ctl::unit_exec_start(&unit).map(PathBuf::from)
+    let user_unit = yerd_service_ctl::systemd_unit_path()
+        .filter(|path| path.exists())
+        .map(|path| std::fs::read_to_string(path).unwrap_or_default());
+    let system_unit = || std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH).ok();
+    effective_unit_yerdd(user_unit, system_unit)
+}
+
+/// Pure: the `yerdd` that systemd runs for `yerd.service`. A user unit
+/// (`user_unit`, present even when unreadable) shadows the system
+/// configuration's unit, which is read only when there is no user unit. The
+/// system unit counts only with a plain absolute `ExecStart=` path, since a
+/// value that systemd expands can't be compared with the install dir.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn effective_unit_yerdd(
+    user_unit: Option<String>,
+    system_unit: impl FnOnce() -> Option<String>,
+) -> Option<PathBuf> {
+    if let Some(unit) = user_unit {
+        return yerd_service_ctl::unit_exec_start(&unit).map(PathBuf::from);
+    }
+    let unit = system_unit()?;
+    yerd_service_ctl::unit_exec_start(&unit)
+        .filter(|exec| yerd_service_ctl::is_plain_exec_path(exec))
+        .map(PathBuf::from)
 }
 
 #[cfg(target_os = "macos")]
@@ -1792,6 +1814,39 @@ mod tests {
         let err = check_daemon_dir(Some("/opt/yerd"), Some(own)).unwrap_err();
         assert!(err.contains("/opt/yerd"), "{err}");
         assert!(err.contains("Nothing was changed"), "{err}");
+    }
+
+    #[test]
+    fn effective_unit_yerdd_table() {
+        let user = "[Service]\nExecStart=/home/u/.yerd/bin/yerdd serve\n";
+        let system = "[Service]\nExecStart=/opt/yerd/yerdd serve\n";
+        let cases = [
+            (None, None, None),
+            (Some(user), None, Some("/home/u/.yerd/bin/yerdd")),
+            (Some(user), Some(system), Some("/home/u/.yerd/bin/yerdd")),
+            (None, Some(system), Some("/opt/yerd/yerdd")),
+            (Some(""), Some(system), None),
+            (
+                None,
+                Some("[Service]\nExecStart=%h/.yerd/bin/yerdd serve\n"),
+                None,
+            ),
+            (
+                None,
+                Some("[Service]\nExecStart=-/opt/yerd/yerdd serve\n"),
+                None,
+            ),
+        ];
+        for (user_unit, system_unit, want) in cases {
+            let got = effective_unit_yerdd(user_unit.map(str::to_owned), || {
+                system_unit.map(str::to_owned)
+            });
+            assert_eq!(
+                got.as_deref(),
+                want.map(Path::new),
+                "{user_unit:?} {system_unit:?}"
+            );
+        }
     }
 
     #[test]

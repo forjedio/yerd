@@ -214,10 +214,7 @@ fn foreign_system_yerdd(
         return None;
     }
     yerd_service_ctl::unit_exec_start(system_unit?)
-        .filter(|exec| {
-            exec.starts_with('/')
-                && !exec.contains(|c: char| c.is_whitespace() || "%\"'".contains(c))
-        })
+        .filter(|exec| yerd_service_ctl::is_plain_exec_path(exec))
         .filter(|exec| !is_own(Path::new(exec)))
 }
 

@@ -740,7 +740,10 @@ fn unit_is_current() -> bool {
 /// the daemon starting at login, without one `enable` only prints a notice.
 /// That step is recorded (`system_unit_enable_pending`) before the removal and
 /// cleared only after `enable` succeeds, so a failed reload or enable is
-/// retried on the next start, although the user unit is already gone. The
+/// retried on the next start, although the user unit is already gone. A failed
+/// `enable` is only logged, so it can't stop the daemon from starting. Once the
+/// generated unit is gone, a user unit that still exists is one the user
+/// manages, so the pending enable is dropped instead of acting on it. The
 /// reload runs even with nothing to remove: if the reload after an earlier
 /// removal failed, systemd still runs the removed unit, and the next start must
 /// repair that.
@@ -757,13 +760,16 @@ fn write_unit() -> Result<(), GuiError> {
             let _ = run_ok("systemctl", &["--user", "disable", "yerd"]);
         }
         run_ok("systemctl", &["--user", "daemon-reload"])?;
-        // A generated unit is gone by now, so a user unit that still exists is
-        // one the user manages, and `enable` would act on it.
-        let user_unit = unit_path().is_ok_and(|path| path.exists());
-        if let Some(enable) = pending_enable(load_settings().system_unit_enable_pending, user_unit)
-        {
+        let managed_user_unit = unit_path().is_ok_and(|path| path.exists());
+        let pending = load_settings().system_unit_enable_pending;
+        if let Some(enable) = pending_enable(pending, managed_user_unit) {
             if enable {
-                run_ok("systemctl", &["--user", "enable", "yerd"])?;
+                if let Err(e) = run_ok("systemctl", &["--user", "enable", "yerd"]) {
+                    tracing::warn!(
+                        "enabling the system unit failed, retrying on the next start: {e}"
+                    );
+                    return Ok(());
+                }
             }
             update_settings(|s| s.system_unit_enable_pending = false)?;
         }
