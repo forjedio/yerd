@@ -109,14 +109,14 @@ Lors d'une installation par paquet Linux (le post-install du `.deb` ou le script
 
 Si `/etc/systemd/user/yerd.service` existe (fourni par un administrateur ou par un système déclaratif comme NixOS), Yerd utilise cette unité. L'application n'écrit pas la sienne, car une unité dans `~/.config/systemd/user` la masquerait. Quand vous démarrez le démon depuis l'application ou lancez `yerd daemon install`, Yerd supprime aussi une unité qu'il y avait écrite auparavant, mais conserve celle que vous avez modifiée.
 
-Une unité que vous avez modifiée masque toujours l'unité système : systemd n'exécute donc pas `/etc/systemd/user/yerd.service`. Pour utiliser l'unité système, supprimez ou déplacez `~/.config/systemd/user/yerd.service`, puis rechargez systemd et redémarrez le démon :
+Une unité que vous avez modifiée masque toujours l'unité système : systemd n'exécute donc pas `/etc/systemd/user/yerd.service`. L'application ne gère pas votre unité : son réglage **Lancer le démon Yerd à la connexion** reste en lecture seule, et vous activez ou désactivez l'unité avec `systemctl --user`. Pour utiliser l'unité système, supprimez ou déplacez `~/.config/systemd/user/yerd.service`, puis rechargez systemd et redémarrez le démon :
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user restart yerd
 ```
 
-C'est la configuration du système qui décide si le démon démarre à la connexion (sur NixOS, via `wantedBy`) ; le réglage **Lancer le démon Yerd à la connexion** de l'application est donc en lecture seule. `yerd daemon install` se comporte différemment : il exécute `systemctl --user enable --now yerd`. Si la section `[Install]` de l'unité la rattache à une cible de connexion (par exemple `WantedBy=default.target`, ou `RequiredBy=` avec une telle cible), le démon démarre alors à la connexion de votre utilisateur. Si l'unité n'a pas de telle ligne (les unités NixOS n'ont pas de section `[Install]`), la commande se contente de démarrer le démon.
+Tant que systemd exécute l'unité système, c'est la configuration du système qui décide si le démon démarre à la connexion (sur NixOS, via `wantedBy`) ; le réglage **Lancer le démon Yerd à la connexion** de l'application est donc en lecture seule. `yerd daemon install` se comporte différemment : il exécute `systemctl --user enable --now yerd`. Si la section `[Install]` de l'unité la rattache à une cible de connexion (par exemple `WantedBy=default.target`, ou `RequiredBy=` avec une telle cible), le démon démarre alors à la connexion de votre utilisateur. Si l'unité n'a pas de telle ligne (les unités NixOS n'ont pas de section `[Install]`), la commande se contente de démarrer le démon.
 
 Quand chaque version de Yerd est installée dans un nouveau répertoire, définissez aussi dans l'unité `YERD_CLI` sur un chemin qui ne change pas, comme `/run/current-system/sw/bin/yerd`. Les commandes gérées `php`, `node` et `composer` pointent alors vers ce chemin et continuent de fonctionner après la suppression d'une ancienne version. Il doit s'agir d'un chemin absolu vers un fichier existant nommé `yerd`. Sinon, le démon consigne un avertissement et les fait pointer vers le `yerd` situé à côté de `yerdd`.
 

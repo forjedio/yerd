@@ -109,14 +109,14 @@ Bei einer Installation über ein Linux-Paket (das Post-Install-Skript des `.deb`
 
 Wenn `/etc/systemd/user/yerd.service` existiert (von einem Administrator oder einem deklarativen System wie NixOS bereitgestellt), nutzt Yerd diese Unit. Die App schreibt keine eigene, weil eine Unit in `~/.config/systemd/user` sie überdecken würde. Wenn du den Daemon aus der App startest oder `yerd daemon install` ausführst, entfernt Yerd außerdem eine Unit, die es früher dort geschrieben hat, behält aber eine, die du geändert hast.
 
-Eine Unit, die du geändert hast, überdeckt die System-Unit weiterhin, sodass systemd `/etc/systemd/user/yerd.service` nicht ausführt. Um die System-Unit zu nutzen, entferne oder verschiebe `~/.config/systemd/user/yerd.service`, lade dann systemd neu und starte den Daemon neu:
+Eine Unit, die du geändert hast, überdeckt die System-Unit weiterhin, sodass systemd `/etc/systemd/user/yerd.service` nicht ausführt. Die App verwaltet deine Unit nicht: Ihre Einstellung **Yerd-Daemon bei der Anmeldung starten** bleibt schreibgeschützt, und du aktivierst oder deaktivierst die Unit mit `systemctl --user`. Um die System-Unit zu nutzen, entferne oder verschiebe `~/.config/systemd/user/yerd.service`, lade dann systemd neu und starte den Daemon neu:
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user restart yerd
 ```
 
-Ob der Daemon bei der Anmeldung startet, entscheidet die Systemkonfiguration (unter NixOS über `wantedBy`), daher ist die App-Einstellung **Yerd-Daemon bei der Anmeldung starten** schreibgeschützt. `yerd daemon install` verhält sich anders: Es führt `systemctl --user enable --now yerd` aus. Verknüpft der `[Install]`-Abschnitt der Unit sie mit einem Anmelde-Target (zum Beispiel `WantedBy=default.target` oder `RequiredBy=` mit einem solchen Target), startet der Daemon dadurch bei der Anmeldung deines Benutzers. Hat die Unit keine solche Zeile (NixOS-Units haben keinen `[Install]`-Abschnitt), startet der Befehl den Daemon nur.
+Solange systemd die System-Unit ausführt, entscheidet die Systemkonfiguration, ob der Daemon bei der Anmeldung startet (unter NixOS über `wantedBy`), daher ist die App-Einstellung **Yerd-Daemon bei der Anmeldung starten** schreibgeschützt. `yerd daemon install` verhält sich anders: Es führt `systemctl --user enable --now yerd` aus. Verknüpft der `[Install]`-Abschnitt der Unit sie mit einem Anmelde-Target (zum Beispiel `WantedBy=default.target` oder `RequiredBy=` mit einem solchen Target), startet der Daemon dadurch bei der Anmeldung deines Benutzers. Hat die Unit keine solche Zeile (NixOS-Units haben keinen `[Install]`-Abschnitt), startet der Befehl den Daemon nur.
 
 Wird jede Yerd-Version in ein neues Verzeichnis installiert, setze in der Unit außerdem `YERD_CLI` auf einen Pfad, der sich nicht ändert, etwa `/run/current-system/sw/bin/yerd`. Die verwalteten Befehle `php`, `node` und `composer` verweisen dann auf diesen Pfad und funktionieren deshalb weiter, nachdem eine alte Version entfernt wurde. Es muss ein absoluter Pfad zu einer vorhandenen Datei namens `yerd` sein. Andernfalls protokolliert der Daemon eine Warnung und lässt sie auf das `yerd` neben `yerdd` verweisen.
 

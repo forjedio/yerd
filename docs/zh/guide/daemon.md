@@ -109,14 +109,14 @@ loginctl enable-linger "$USER"
 
 如果 `/etc/systemd/user/yerd.service` 存在（由管理员或 NixOS 等声明式系统提供），Yerd 会使用该单元。应用不会写入自己的单元，因为 `~/.config/systemd/user` 中的单元会遮盖它。当你从应用启动守护进程或运行 `yerd daemon install` 时，Yerd 还会删除它之前在那里写入的单元，但会保留你修改过的单元。
 
-你修改过的单元仍会遮盖系统单元，因此 systemd 不会运行 `/etc/systemd/user/yerd.service`。要使用系统单元，请删除或移走 `~/.config/systemd/user/yerd.service`，然后重新加载 systemd 并重启守护进程：
+你修改过的单元仍会遮盖系统单元，因此 systemd 不会运行 `/etc/systemd/user/yerd.service`。应用不会管理你的单元：其**登录时运行 Yerd 守护进程**设置保持只读，你需要用 `systemctl --user` 启用或禁用该单元。要使用系统单元，请删除或移走 `~/.config/systemd/user/yerd.service`，然后重新加载 systemd 并重启守护进程：
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user restart yerd
 ```
 
-守护进程是否在登录时启动由系统配置决定（在 NixOS 上通过 `wantedBy`），因此应用中的**登录时运行 Yerd 守护进程**设置为只读。`yerd daemon install` 则不同：它会运行 `systemctl --user enable --now yerd`。如果单元的 `[Install]` 部分把它关联到登录目标（例如 `WantedBy=default.target`，或带有此类目标的 `RequiredBy=`），守护进程就会在你的用户登录时启动。如果单元没有这样的行（NixOS 单元没有 `[Install]` 部分），该命令只会启动守护进程。
+当 systemd 运行系统单元时，守护进程是否在登录时启动由系统配置决定（在 NixOS 上通过 `wantedBy`），因此应用中的**登录时运行 Yerd 守护进程**设置为只读。`yerd daemon install` 则不同：它会运行 `systemctl --user enable --now yerd`。如果单元的 `[Install]` 部分把它关联到登录目标（例如 `WantedBy=default.target`，或带有此类目标的 `RequiredBy=`），守护进程就会在你的用户登录时启动。如果单元没有这样的行（NixOS 单元没有 `[Install]` 部分），该命令只会启动守护进程。
 
 如果每个 Yerd 版本都安装在新的目录中，还要在单元中把 `YERD_CLI` 设为一个不会改变的路径，例如 `/run/current-system/sw/bin/yerd`。这样，受管理的 `php`、`node` 和 `composer` 命令会链接到该路径，删除旧版本后仍能正常使用。它必须是指向名为 `yerd` 的现有文件的绝对路径。否则，守护进程会记录一条警告，并把它们链接到 `yerdd` 旁边的 `yerd`。
 

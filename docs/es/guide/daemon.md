@@ -109,14 +109,14 @@ En una instalación por paquete en Linux (el post-install del `.deb` o el script
 
 Si existe `/etc/systemd/user/yerd.service` (lo proporciona un administrador o un sistema declarativo como NixOS), Yerd usa esa unidad. La app no escribe la suya, porque una unidad en `~/.config/systemd/user` la ocultaría. Cuando inicias el demonio desde la app o ejecutas `yerd daemon install`, Yerd también elimina una unidad que escribió allí antes, pero conserva una que hayas modificado.
 
-Una unidad que hayas modificado sigue ocultando la unidad del sistema, así que systemd no ejecuta `/etc/systemd/user/yerd.service`. Para usar la unidad del sistema, elimina o mueve `~/.config/systemd/user/yerd.service` y luego recarga systemd y reinicia el demonio:
+Una unidad que hayas modificado sigue ocultando la unidad del sistema, así que systemd no ejecuta `/etc/systemd/user/yerd.service`. La app no gestiona tu unidad: su ajuste **Ejecutar el demonio de Yerd al iniciar sesión** sigue siendo de solo lectura, y activas o desactivas la unidad con `systemctl --user`. Para usar la unidad del sistema, elimina o mueve `~/.config/systemd/user/yerd.service` y luego recarga systemd y reinicia el demonio:
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user restart yerd
 ```
 
-La configuración del sistema decide si el demonio se inicia al iniciar sesión (en NixOS, mediante `wantedBy`), así que el ajuste **Ejecutar el demonio de Yerd al iniciar sesión** de la app es de solo lectura. `yerd daemon install` es distinto: ejecuta `systemctl --user enable --now yerd`. Si la sección `[Install]` de la unidad la vincula a un target de inicio de sesión (por ejemplo `WantedBy=default.target`, o `RequiredBy=` con un target así), esto hace que el demonio se inicie al iniciar sesión con tu usuario. Si la unidad no tiene una línea así (las unidades de NixOS no tienen sección `[Install]`), el comando solo inicia el demonio.
+Mientras systemd ejecuta la unidad del sistema, la configuración del sistema decide si el demonio se inicia al iniciar sesión (en NixOS, mediante `wantedBy`), así que el ajuste **Ejecutar el demonio de Yerd al iniciar sesión** de la app es de solo lectura. `yerd daemon install` es distinto: ejecuta `systemctl --user enable --now yerd`. Si la sección `[Install]` de la unidad la vincula a un target de inicio de sesión (por ejemplo `WantedBy=default.target`, o `RequiredBy=` con un target así), esto hace que el demonio se inicie al iniciar sesión con tu usuario. Si la unidad no tiene una línea así (las unidades de NixOS no tienen sección `[Install]`), el comando solo inicia el demonio.
 
 Cuando cada versión de Yerd se instala en un directorio nuevo, define también en la unidad `YERD_CLI` con una ruta que no cambie, como `/run/current-system/sw/bin/yerd`. Los comandos gestionados `php`, `node` y `composer` enlazan entonces a esa ruta, así que siguen funcionando después de eliminar una versión antigua. Debe ser una ruta absoluta a un archivo existente llamado `yerd`. Si no, el demonio registra una advertencia y los enlaza al `yerd` que está junto a `yerdd`.
 

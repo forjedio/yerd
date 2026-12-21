@@ -109,14 +109,14 @@ Bij een installatie via een Linux-pakket (de post-install van de `.deb` of het `
 
 Als `/etc/systemd/user/yerd.service` bestaat (geleverd door een beheerder of door een declaratief systeem zoals NixOS), gebruikt Yerd die unit. De app schrijft dan geen eigen unit, want een unit in `~/.config/systemd/user` zou hem overschaduwen. Als je de daemon vanuit de app start of `yerd daemon install` uitvoert, verwijdert Yerd ook een unit die het daar eerder heeft geschreven, maar houdt het een unit die je zelf hebt aangepast.
 
-Een unit die je hebt aangepast, overschaduwt de systeemunit nog steeds, dus systemd voert `/etc/systemd/user/yerd.service` niet uit. Wil je de systeemunit gebruiken, verwijder of verplaats dan `~/.config/systemd/user/yerd.service`, laad systemd opnieuw en herstart de daemon:
+Een unit die je hebt aangepast, overschaduwt de systeemunit nog steeds, dus systemd voert `/etc/systemd/user/yerd.service` niet uit. De app beheert je unit niet: de instelling **Yerd-daemon starten bij inloggen** blijft alleen-lezen, en je schakelt de unit in of uit met `systemctl --user`. Wil je de systeemunit gebruiken, verwijder of verplaats dan `~/.config/systemd/user/yerd.service`, laad systemd opnieuw en herstart de daemon:
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user restart yerd
 ```
 
-De systeemconfiguratie bepaalt of de daemon bij het inloggen start (op NixOS via `wantedBy`), dus de app-instelling **Yerd-daemon starten bij inloggen** is alleen-lezen. `yerd daemon install` werkt anders: het voert `systemctl --user enable --now yerd` uit. Als de `[Install]`-sectie van de unit hem aan een login-target koppelt (bijvoorbeeld `WantedBy=default.target`, of `RequiredBy=` met zo'n target), start de daemon daardoor bij het inloggen van je gebruiker. Heeft de unit zo'n regel niet (NixOS-units hebben geen `[Install]`-sectie), dan start het commando alleen de daemon.
+Zolang systemd de systeemunit uitvoert, bepaalt de systeemconfiguratie of de daemon bij het inloggen start (op NixOS via `wantedBy`), dus de app-instelling **Yerd-daemon starten bij inloggen** is alleen-lezen. `yerd daemon install` werkt anders: het voert `systemctl --user enable --now yerd` uit. Als de `[Install]`-sectie van de unit hem aan een login-target koppelt (bijvoorbeeld `WantedBy=default.target`, of `RequiredBy=` met zo'n target), start de daemon daardoor bij het inloggen van je gebruiker. Heeft de unit zo'n regel niet (NixOS-units hebben geen `[Install]`-sectie), dan start het commando alleen de daemon.
 
 Als elke versie van Yerd in een nieuwe map wordt geïnstalleerd, stel dan in de unit ook `YERD_CLI` in op een pad dat niet verandert, zoals `/run/current-system/sw/bin/yerd`. De beheerde commando's `php`, `node` en `composer` linken dan naar dat pad, zodat ze blijven werken nadat een oude versie is verwijderd. Het moet een absoluut pad zijn naar een bestaand bestand met de naam `yerd`. Anders logt de daemon een waarschuwing en linkt hij ze naar de `yerd` naast `yerdd`.
 
