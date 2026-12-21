@@ -268,12 +268,18 @@ pub fn unit_exec_start(unit: &str) -> Option<&str> {
         })
 }
 
-/// Pure: whether an `ExecStart=` program (from [`unit_exec_start`]) is a plain
-/// absolute path that can be compared with a file on disk. A `%h` specifier, a
-/// `-` or `@` prefix, quotes or extra arguments need systemd's own expansion.
+/// Pure: the program of an `ExecStart=` value (from [`unit_exec_start`]) as a
+/// plain absolute path that can be compared with a file on disk, or `None`.
+/// The `-`, `+`, `!` and `:` prefixes don't change the program, so they are
+/// dropped. A `%` specifier, a `$` variable, a `\` escape, quotes, an `@` prefix
+/// or extra arguments need systemd's own expansion, so they give `None`.
 #[must_use]
-pub fn is_plain_exec_path(exec: &str) -> bool {
-    exec.starts_with('/') && !exec.contains(|c: char| c.is_whitespace() || "%\"'".contains(c))
+pub fn plain_exec_path(exec: &str) -> Option<&str> {
+    let path = exec.trim_start_matches(['-', '+', '!', ':']);
+    (path.starts_with('/')
+        && !path
+            .contains(|c: char| c.is_whitespace() || matches!(c, '%' | '$' | '\\' | '"' | '\'')))
+    .then_some(path)
 }
 
 /// True when `loginctl show-user --property=Linger` output says linger is on.
@@ -578,20 +584,26 @@ mod tests {
     }
 
     #[test]
-    fn is_plain_exec_path_table() {
+    fn plain_exec_path_table() {
         let cases = [
-            ("/opt/yerd/yerdd", true),
-            ("/home/u/.yerd/bin/yerdd", true),
-            ("%h/.yerd/bin/yerdd", false),
-            ("-/opt/yerd/yerdd", false),
-            ("@/opt/yerd/yerdd", false),
-            ("\"/opt/yerd/yerdd\"", false),
-            ("/opt/yerd/yerdd --verbose", false),
-            ("yerdd", false),
-            ("", false),
+            ("/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("/home/u/.yerd/bin/yerdd", Some("/home/u/.yerd/bin/yerdd")),
+            ("-/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("+/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("-!/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            (":/opt/yerd/yerdd", Some("/opt/yerd/yerdd")),
+            ("%h/.yerd/bin/yerdd", None),
+            ("/opt/${YERD}/yerdd", None),
+            ("$HOME/.yerd/bin/yerdd", None),
+            ("/opt/yerd\\x2d1/yerdd", None),
+            ("@/opt/yerd/yerdd", None),
+            ("\"/opt/yerd/yerdd\"", None),
+            ("/opt/yerd/yerdd --verbose", None),
+            ("yerdd", None),
+            ("", None),
         ];
         for (exec, want) in cases {
-            assert_eq!(is_plain_exec_path(exec), want, "{exec:?}");
+            assert_eq!(plain_exec_path(exec), want, "{exec:?}");
         }
     }
 

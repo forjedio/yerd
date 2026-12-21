@@ -198,8 +198,8 @@ fn register_failure_message(error: String, restart: Result<(), String>) -> Strin
 /// Pure: the `yerdd` that the system unit runs (`system_unit` is its text), when
 /// `plan` leaves systemd running that unit and `is_own` says it isn't this
 /// install's `yerdd`. `None` for any other plan, and when the `ExecStart=`
-/// value is missing or not a plain absolute path (a `%h` specifier, a `-` or
-/// `@` prefix, quotes or extra arguments), since it can't be compared without
+/// value is missing or not a plain absolute path (see
+/// [`yerd_service_ctl::plain_exec_path`]), since it can't be compared without
 /// systemd's own expansion. `is_own` lets the caller resolve symlinks.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn foreign_system_yerdd(
@@ -214,7 +214,7 @@ fn foreign_system_yerdd(
         return None;
     }
     yerd_service_ctl::unit_exec_start(system_unit?)
-        .filter(|exec| yerd_service_ctl::is_plain_exec_path(exec))
+        .and_then(yerd_service_ctl::plain_exec_path)
         .filter(|exec| !is_own(Path::new(exec)))
 }
 
@@ -527,26 +527,11 @@ mod unix_impl {
     /// daemon is started again so the user isn't left without one.
     #[cfg(target_os = "linux")]
     fn install() -> Result<(), Refusal> {
-        use yerd_service_ctl::LingerOutcome;
-
         super::check_receipt(install_mode::detect())?;
         let yerdd = own_dir()?.join("yerdd");
         let unit_path = yerd_service_ctl::systemd_unit_path()
             .ok_or_else(|| Refusal::new(crate::t!("cli-commands-daemon-no-unit-dir"), EX_CONFIG))?;
-        let existing = match std::fs::read_to_string(&unit_path) {
-            Ok(content) => Some(content),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => {
-                return Err(Refusal::new(
-                    crate::t!(
-                        "cli-commands-daemon-cannot-read",
-                        path = unit_path.display().to_string(),
-                        error = e.to_string()
-                    ),
-                    EX_CONFIG,
-                ));
-            }
-        };
+        let existing = read_existing_unit(&unit_path)?;
         let desktop_yerdd = std::path::Path::new(super::LINUX_DESKTOP_YERDD);
         let desktop_app = desktop_yerdd.exists() && yerdd != desktop_yerdd;
         let plan = super::linux_unit_plan(
@@ -604,7 +589,39 @@ mod unix_impl {
                 1,
             )
         })?;
-        let shown_unit = running_unit(&unit_path);
+        report_registered(&unit_path, &yerdd, linger);
+        Ok(())
+    }
+
+    /// The user unit's text, `None` when there is none. Any other read error
+    /// refuses, so an unreadable unit is never treated as absent.
+    #[cfg(target_os = "linux")]
+    fn read_existing_unit(unit_path: &std::path::Path) -> Result<Option<String>, Refusal> {
+        match std::fs::read_to_string(unit_path) {
+            Ok(content) => Ok(Some(content)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(Refusal::new(
+                crate::t!(
+                    "cli-commands-daemon-cannot-read",
+                    path = unit_path.display().to_string(),
+                    error = e.to_string()
+                ),
+                EX_CONFIG,
+            )),
+        }
+    }
+
+    /// Print the unit that systemd now runs, with the `yerdd` from its files,
+    /// and whether lingering is on.
+    #[cfg(target_os = "linux")]
+    fn report_registered(
+        unit_path: &std::path::Path,
+        yerdd: &std::path::Path,
+        linger: yerd_service_ctl::LingerOutcome,
+    ) {
+        use yerd_service_ctl::LingerOutcome;
+
+        let shown_unit = running_unit(unit_path);
         let shown_yerdd = std::fs::read_to_string(&shown_unit)
             .ok()
             .as_deref()
@@ -630,7 +647,6 @@ mod unix_impl {
                 );
             }
         }
-        Ok(())
     }
 
     #[cfg(target_os = "linux")]
@@ -1020,6 +1036,11 @@ mod tests {
             (
                 LinuxUnitPlan::UseSystem,
                 Some("ExecStart=-/usr/local/bin/yerdd serve\n"),
+                Some("/usr/local/bin/yerdd"),
+            ),
+            (
+                LinuxUnitPlan::UseSystem,
+                Some("ExecStart=$HOME/.yerd/bin/yerdd serve\n"),
                 None,
             ),
             (

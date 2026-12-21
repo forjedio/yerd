@@ -127,8 +127,9 @@ struct GuiSettings {
     /// Linux: the app removed its own `yerd.service` user unit, which was
     /// enabled, and must still enable the unit from the system configuration in
     /// its place. Kept until that `enable` succeeds, so a failed reload or
-    /// enable is retried on the next start (see `write_unit`), or until a later
-    /// login choice is applied, which supersedes it.
+    /// enable is retried on the next start (see `write_unit`). Dropped without
+    /// enabling when a user unit exists, since that unit replaces the system
+    /// unit and the user manages it, or when a later login choice is applied.
     /// `#[serde(default)]` is mandatory - an existing gui-settings.json without
     /// this field must still deserialize.
     #[serde(default)]

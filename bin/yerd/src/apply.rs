@@ -1265,14 +1265,16 @@ pub(crate) fn check_daemon_dir(
 #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 /// Refuse when the registered daemon service runs a `yerdd` from another
 /// directory: swapping this install's files would leave that daemon on its
-/// old version. No registration (a hand-started daemon) passes.
+/// old version. No registration (a hand-started daemon) passes, and so does a
+/// registered path that is a symlink to this install's `yerdd`.
 fn check_registered_dir(registered: Option<&Path>, dir: &Path) -> Result<(), String> {
     let Some(yerdd) = registered else {
         return Ok(());
     };
     let registered_dir = yerdd.parent().unwrap_or(yerdd);
     let same = registered_dir == dir
-        || std::fs::canonicalize(registered_dir).is_ok_and(|canon| canon == dir);
+        || std::fs::canonicalize(registered_dir).is_ok_and(|canon| canon == dir)
+        || std::fs::canonicalize(yerdd).is_ok_and(|canon| canon.parent() == Some(dir));
     if same {
         Ok(())
     } else {
@@ -1310,7 +1312,7 @@ fn effective_unit_yerdd(
     }
     let unit = system_unit()?;
     yerd_service_ctl::unit_exec_start(&unit)
-        .filter(|exec| yerd_service_ctl::is_plain_exec_path(exec))
+        .and_then(yerd_service_ctl::plain_exec_path)
         .map(PathBuf::from)
 }
 
@@ -1834,6 +1836,11 @@ mod tests {
             (
                 None,
                 Some("[Service]\nExecStart=-/opt/yerd/yerdd serve\n"),
+                Some("/opt/yerd/yerdd"),
+            ),
+            (
+                None,
+                Some("[Service]\nExecStart=$HOME/.yerd/bin/yerdd serve\n"),
                 None,
             ),
         ];
@@ -1847,6 +1854,24 @@ mod tests {
                 "{user_unit:?} {system_unit:?}"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_registered_dir_follows_a_symlink_to_this_installs_yerdd() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap().join("bin");
+        let links = tmp.path().join("links");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&links).unwrap();
+        std::fs::write(dir.join("yerdd"), b"").unwrap();
+        std::fs::write(links.join("other-yerdd"), b"").unwrap();
+        std::os::unix::fs::symlink(dir.join("yerdd"), links.join("yerdd")).unwrap();
+        assert_eq!(
+            check_registered_dir(Some(&links.join("yerdd")), &dir),
+            Ok(())
+        );
+        assert!(check_registered_dir(Some(&links.join("other-yerdd")), &dir).is_err());
     }
 
     #[test]
