@@ -445,6 +445,24 @@ describe("ToolingView", () => {
     expect(wrapper.get('[data-testid="tooling-checked-at"]').text()).toBe("· just now");
     expect(button.attributes("disabled")).toBeUndefined();
     expect(callsOf("list_tools").length).toBe(listsBefore);
+    expect(toasts()).toEqual([]);
+  });
+
+  it("says the servers were unreachable when the check time doesn't move", async () => {
+    const checkedAt = Math.floor(Date.now() / 1000) - 7200;
+    stubIpc({
+      tools: [installed("composer", "2.8.4")],
+      checked: [installed("composer", "2.8.4")],
+      report: () => ({ tools_checked_at: checkedAt }),
+    });
+    useDaemon().report.value = statusReport({ tools_checked_at: checkedAt });
+    const wrapper = await mountView();
+    await wrapper.get('[data-testid="tooling-check-updates"]').trigger("click");
+    await flushPromises();
+    expect(callsOf("check_tool_updates")).toHaveLength(1);
+    expect(toasts()).toEqual([
+      { title: "Couldn't reach the update servers. Try again later.", detail: undefined },
+    ]);
   });
 
   it("toasts when the update check fails", async () => {

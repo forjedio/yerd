@@ -180,6 +180,7 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         tool_updates: RwLock::new(std::collections::BTreeMap::new()),
         tool_update_ids: RwLock::new(std::collections::BTreeSet::new()),
         tools_checked_at: std::sync::atomic::AtomicU64::new(0),
+        tool_generation: std::sync::atomic::AtomicU64::new(0),
         release_notes_cache: RwLock::new(None),
         contributors_cache: RwLock::new(None),
         yerd_update: RwLock::new(Vec::new()),

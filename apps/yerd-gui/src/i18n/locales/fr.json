@@ -2921,6 +2921,7 @@
       "removesFromData": "Supprime {name} du dossier de données de Yerd. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment.",
       "checkUpdates": "Rechercher des mises à jour",
       "checkFailed": "Impossible de rechercher des mises à jour",
+      "checkOffline": "Impossible de joindre les serveurs de mise à jour. Réessayez plus tard.",
       "installTooling": "Installer des outils",
       "upToDateTitle": "Tout est à jour",
       "updatesInterval": "Yerd vérifie toutes les 12 heures si vos outils installés ont de nouvelles versions.",

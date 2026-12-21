@@ -2921,6 +2921,7 @@
       "removesFromData": "Verwijdert de {name} uit de datamap van Yerd. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren.",
       "checkUpdates": "Controleren op updates",
       "checkFailed": "Kan niet op updates controleren",
+      "checkOffline": "Kan de updateservers niet bereiken. Probeer het later opnieuw.",
       "installTooling": "Tools installeren",
       "upToDateTitle": "Alles is up-to-date",
       "updatesInterval": "Yerd controleert je geïnstalleerde tools elke 12 uur op nieuwe versies.",

@@ -86,14 +86,17 @@ function showAvailable(): void {
 const checkedAt = computed(() => report.value?.tools_checked_at ?? null);
 const checking = ref(false);
 
-/** Poll every installed tool's upstream now; the reply replaces the shared list. */
+/** Poll every installed tool's upstream now; the reply replaces the shared list.
+ *  An unmoved check time means no upstream was reached, so say so. */
 async function checkUpdates(): Promise<void> {
   if (checking.value) return;
   checking.value = true;
+  const before = checkedAt.value;
   try {
     const tools = await checkToolUpdates();
     mutate(tools);
     await refreshDaemon();
+    if (checkedAt.value === before) toast.info(t("tooling.view.checkOffline"));
   } catch (e) {
     toast.error(t("tooling.view.checkFailed"), e instanceof Error ? e.message : String(e));
   } finally {

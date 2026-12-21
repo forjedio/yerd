@@ -2114,6 +2114,7 @@ pub(crate) async fn reconcile_client_shims_now(state: &DaemonState) {
 /// it is detected. Adminer's row also carries its web tool domain and any site
 /// or proxy shadowing it, installed or not.
 async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStatus> {
+    let generation = crate::tool_updates::generation(state);
     let node_default = state.config.lock().await.node.default.clone();
     let mut tools = crate::tools::list_status(&state.dirs, node_default.as_deref());
     let taggable = |t: &yerd_ipc::ToolStatus| {
@@ -2170,7 +2171,7 @@ async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStat
     {
         t.web_tool = Some(crate::web_tools::adminer_status(state).await);
     }
-    crate::tool_updates::publish(state, &tools).await;
+    crate::tool_updates::publish_if_current(state, &tools, generation).await;
     tools
 }
 
@@ -7217,11 +7218,13 @@ Subject: Captured\r\n\r\nhi\r\n";
             .write()
             .await
             .insert("composer".to_owned());
+        let before = crate::tool_updates::generation(&state);
         assert!(matches!(
             uninstall_tool("composer", &state).await,
             Response::Ok
         ));
         assert!(state.tool_update_ids.read().await.is_empty());
+        assert!(crate::tool_updates::generation(&state) > before);
         assert_eq!(build_status_report(&state).await.tool_updates, 0);
     }
 

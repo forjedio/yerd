@@ -2921,6 +2921,7 @@
       "removesFromData": "Entfernt {name} aus Yerds Datenordner. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren.",
       "checkUpdates": "Nach Updates suchen",
       "checkFailed": "Suche nach Updates fehlgeschlagen",
+      "checkOffline": "Update-Server nicht erreichbar. Versuch es später noch einmal.",
       "installTooling": "Werkzeuge installieren",
       "upToDateTitle": "Alles ist aktuell",
       "updatesInterval": "Yerd prüft deine installierten Werkzeuge alle 12 Stunden auf neue Versionen.",

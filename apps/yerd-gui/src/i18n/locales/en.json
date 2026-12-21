@@ -2921,6 +2921,7 @@
       "removesFromData": "Removes the {name} from Yerd's data folder. Your projects aren't touched, and you can reinstall it any time.",
       "checkUpdates": "Check for updates",
       "checkFailed": "Couldn't check for updates",
+      "checkOffline": "Couldn't reach the update servers. Try again later.",
       "installTooling": "Install tooling",
       "upToDateTitle": "Everything's up to date",
       "updatesInterval": "Yerd checks your installed tools for new versions every 12 hours.",

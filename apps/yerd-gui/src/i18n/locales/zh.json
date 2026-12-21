@@ -2921,6 +2921,7 @@
       "removesFromData": "将从 Yerd 的数据目录中移除 {name}。项目文件会保留，可随时重新安装。",
       "checkUpdates": "检查更新",
       "checkFailed": "无法检查更新",
+      "checkOffline": "无法连接更新服务器，请稍后重试。",
       "installTooling": "安装工具",
       "upToDateTitle": "全部已是最新版本",
       "updatesInterval": "Yerd 每 12 小时检查一次已安装工具是否有新版本。",

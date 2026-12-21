@@ -81,6 +81,7 @@ pub async fn poll_and_recount(state: &DaemonState, dl: &dyn Downloader) {
 /// external-tool tagging. The user `PATH` lookup is normally a cache hit,
 /// since [`crate::tools::rustup::present`] resolved it earlier in the tick.
 pub async fn recount(state: &DaemonState) {
+    let generation = generation(state);
     let data_bin = crate::tools::bin_dir(&state.dirs);
     let home = crate::tools::rustup::user_home();
     let in_home = crate::tools::rustup::locate(home.as_deref(), None, &data_bin, &state.dirs.data);
@@ -93,19 +94,20 @@ pub async fn recount(state: &DaemonState) {
     match rustup {
         Some(path) => {
             let versions = crate::tools::rustup::probe(&path, home.as_deref()).await;
-            recount_with(state, Some(&versions)).await;
+            recount_with(state, generation, Some(&versions)).await;
         }
         None => {
-            recount_with(state, None).await;
+            recount_with(state, generation, None).await;
         }
     }
 }
 
 /// Injectable core of [`recount`]: list managed tools, apply a probed rustup
-/// when given, fill `update_available` from the cache, publish the set and
-/// return the listing.
+/// when given, fill `update_available` from the cache, publish the set unless
+/// a tool changed since `generation`, and return the listing.
 async fn recount_with(
     state: &DaemonState,
+    generation: u64,
     rustup: Option<&crate::tools::rustup::RustupVersions>,
 ) -> Vec<yerd_ipc::ToolStatus> {
     let mut tools = crate::tools::list_status(&state.dirs, None);
@@ -114,7 +116,7 @@ async fn recount_with(
     }
     fill_update_available(state, &mut tools).await;
     drop_pinned_rustup_update(&mut tools, rustup);
-    publish(state, &tools).await;
+    publish_if_current(state, &tools, generation).await;
     tools
 }
 
@@ -143,15 +145,34 @@ pub(crate) fn pending_ids(tools: &[yerd_ipc::ToolStatus]) -> BTreeSet<String> {
         .collect()
 }
 
-/// Overwrite the pending-update set from a fresh listing.
-pub async fn publish(state: &DaemonState, tools: &[yerd_ipc::ToolStatus]) {
-    *state.tool_update_ids.write().await = pending_ids(tools);
+/// The current tool-mutation generation. Read it before taking a tool
+/// snapshot and hand it to [`publish_if_current`].
+pub fn generation(state: &DaemonState) -> u64 {
+    state.tool_generation.load(Ordering::SeqCst)
+}
+
+/// Overwrite the pending-update set from a listing whose snapshot was taken
+/// at `generation`. Skipped (returning `false`) when a tool was installed or
+/// uninstalled since, so a stale snapshot can't restore a forgotten id.
+pub async fn publish_if_current(
+    state: &DaemonState,
+    tools: &[yerd_ipc::ToolStatus],
+    generation: u64,
+) -> bool {
+    let mut ids = state.tool_update_ids.write().await;
+    if state.tool_generation.load(Ordering::SeqCst) != generation {
+        return false;
+    }
+    *ids = pending_ids(tools);
+    true
 }
 
 /// Drop one tool from the pending-update set after it was installed or
-/// uninstalled.
+/// uninstalled, and bump the generation so in-flight listings don't publish.
 pub async fn forget(state: &DaemonState, id: &str) {
-    state.tool_update_ids.write().await.remove(id);
+    let mut ids = state.tool_update_ids.write().await;
+    state.tool_generation.fetch_add(1, Ordering::SeqCst);
+    ids.remove(id);
 }
 
 async fn store(state: &DaemonState, key: &str, latest: String) {
@@ -553,7 +574,7 @@ mod tests {
         let state = state_in(tmp.path());
         mark_installed(&state, Tool::Composer, "2.8.1");
         poll_with(&state, &online(), false).await;
-        publish(&state, &listed(&state).await).await;
+        publish_if_current(&state, &listed(&state).await, generation(&state)).await;
         let report = crate::ipc_server::build_status_report(&state).await;
         assert_eq!(report.tool_updates, 1);
         assert!(report.tools_checked_at.is_some());
@@ -564,12 +585,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn publish_skips_a_snapshot_taken_before_a_tool_changed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        mark_installed(&state, Tool::Composer, "2.8.1");
+        poll_with(&state, &online(), false).await;
+
+        let old_generation = generation(&state);
+        let snapshot = listed(&state).await;
+        forget(&state, "composer").await;
+        assert!(!publish_if_current(&state, &snapshot, old_generation).await);
+        assert!(state.tool_update_ids.read().await.is_empty());
+
+        assert!(publish_if_current(&state, &snapshot, generation(&state)).await);
+        assert_eq!(
+            state.tool_update_ids.read().await.clone(),
+            BTreeSet::from(["composer".to_owned()])
+        );
+    }
+
+    #[tokio::test]
+    async fn recount_with_skips_publish_after_a_tool_changed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        mark_installed(&state, Tool::Composer, "2.8.1");
+        poll_with(&state, &online(), false).await;
+        let old_generation = generation(&state);
+        forget(&state, "composer").await;
+        let tools = recount_with(&state, old_generation, None).await;
+        assert!(state.tool_update_ids.read().await.is_empty());
+        assert!(by_id(&tools, "composer").update_available.is_some());
+    }
+
+    #[tokio::test]
     async fn recount_with_publishes_installed_updates() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state_in(tmp.path());
         mark_installed(&state, Tool::Composer, "2.8.1");
         poll_with(&state, &online(), false).await;
-        recount_with(&state, None).await;
+        recount_with(&state, generation(&state), None).await;
         assert_eq!(
             state.tool_update_ids.read().await.clone(),
             BTreeSet::from(["composer".to_owned()])
@@ -588,7 +642,7 @@ mod tests {
                 rustc: Some(rustc.to_owned()),
                 default_toolchain: None,
             };
-            recount_with(&state, Some(&fake)).await;
+            recount_with(&state, generation(&state), Some(&fake)).await;
             assert_eq!(
                 state.tool_update_ids.read().await.contains("rustup"),
                 want,
@@ -615,7 +669,7 @@ mod tests {
                 rustc: Some("1.85.0".to_owned()),
                 default_toolchain: default.map(str::to_owned),
             };
-            let tools = recount_with(&state, Some(&fake)).await;
+            let tools = recount_with(&state, generation(&state), Some(&fake)).await;
             assert_eq!(
                 state.tool_update_ids.read().await.contains("rustup"),
                 want,

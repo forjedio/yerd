@@ -2921,6 +2921,7 @@
       "removesFromData": "Elimina {name} de la carpeta de datos de Yerd. Tus proyectos no se tocan y puedes reinstalarla cuando quieras.",
       "checkUpdates": "Buscar actualizaciones",
       "checkFailed": "No se pudieron buscar actualizaciones",
+      "checkOffline": "No se pudo conectar con los servidores de actualizaciones. Inténtalo de nuevo más tarde.",
       "installTooling": "Instalar herramientas",
       "upToDateTitle": "Todo está al día",
       "updatesInterval": "Yerd comprueba cada 12 horas si tus herramientas instaladas tienen versiones nuevas.",

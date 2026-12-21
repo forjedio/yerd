@@ -96,6 +96,10 @@ pub struct DaemonState {
     /// Unix seconds of the last tool update poll that reached upstream or had
     /// nothing to poll; 0 = never.
     pub tools_checked_at: AtomicU64,
+    /// Bumped (under the `tool_update_ids` write lock) each time a tool is
+    /// installed or uninstalled, so a listing that started before the change
+    /// doesn't publish its stale snapshot over it.
+    pub tool_generation: AtomicU64,
     /// Release-notes cache: when it was filled and the reply payload. Served
     /// while fresh, and as a stale fallback when a refresh fails.
     pub release_notes_cache: RwLock<Option<(Instant, crate::about::ReleaseNotesPayload)>>,
