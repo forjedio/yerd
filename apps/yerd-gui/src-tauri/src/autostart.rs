@@ -124,6 +124,14 @@ struct GuiSettings {
     /// this field must still deserialize.
     #[serde(default)]
     daemon_stop_on_quit: bool,
+    /// Linux: the app removed its own `yerd.service` user unit, which was
+    /// enabled, and must still enable the unit from the system configuration in
+    /// its place. Kept until that `enable` succeeds, so a failed reload or
+    /// enable is retried on the next start (see `write_unit`).
+    /// `#[serde(default)]` is mandatory - an existing gui-settings.json without
+    /// this field must still deserialize.
+    #[serde(default)]
+    system_unit_enable_pending: bool,
 }
 
 /// Outcome of comparing the running GUI/daemon version against the version that
@@ -695,23 +703,29 @@ fn unit_is_current() -> bool {
 /// starting the system unit at login while the app shows that setting as
 /// decided by the system configuration. When the removed unit was enabled, the
 /// system unit is enabled in its place: with an `[Install]` section that keeps
-/// the daemon starting at login, without one `enable` only prints a notice. The
+/// the daemon starting at login, without one `enable` only prints a notice.
+/// That step is recorded (`system_unit_enable_pending`) before the removal and
+/// cleared only after `enable` succeeds, so a failed reload or enable is
+/// retried on the next start, although the user unit is already gone. The
 /// reload runs even with nothing to remove: if the reload after an earlier
 /// removal failed, systemd still runs the removed unit, and the next start must
 /// repair that.
 #[cfg(target_os = "linux")]
 fn write_unit() -> Result<(), GuiError> {
     if system_unit_exists() {
-        let Some(path) = generated_user_unit() else {
-            return run_ok("systemctl", &["--user", "daemon-reload"]);
-        };
-        let was_enabled = run_ok("systemctl", &["--user", "is-enabled", "yerd"]).is_ok();
-        std::fs::remove_file(&path)
-            .map_err(|e| GuiError::internal(format!("cannot remove {}: {e}", path.display())))?;
-        let _ = run_ok("systemctl", &["--user", "disable", "yerd"]);
+        if let Some(path) = generated_user_unit() {
+            if run_ok("systemctl", &["--user", "is-enabled", "yerd"]).is_ok() {
+                update_settings(|s| s.system_unit_enable_pending = true)?;
+            }
+            std::fs::remove_file(&path).map_err(|e| {
+                GuiError::internal(format!("cannot remove {}: {e}", path.display()))
+            })?;
+            let _ = run_ok("systemctl", &["--user", "disable", "yerd"]);
+        }
         run_ok("systemctl", &["--user", "daemon-reload"])?;
-        if was_enabled {
-            let _ = run_ok("systemctl", &["--user", "enable", "yerd"]);
+        if load_settings().system_unit_enable_pending {
+            run_ok("systemctl", &["--user", "enable", "yerd"])?;
+            update_settings(|s| s.system_unit_enable_pending = false)?;
         }
         return Ok(());
     }
@@ -1889,6 +1903,19 @@ mod tests {
         let s: GuiSettings = serde_json::from_str("{}").expect("empty object deserializes");
         assert_eq!(s.preferred_ide, None);
         assert!(s.site_ide_overrides.is_empty());
+    }
+
+    #[test]
+    fn gui_settings_keep_a_pending_system_unit_enable() {
+        let s: GuiSettings = serde_json::from_str("{}").expect("empty object deserializes");
+        assert!(!s.system_unit_enable_pending);
+        let pending = GuiSettings {
+            system_unit_enable_pending: true,
+            ..GuiSettings::default()
+        };
+        let json = serde_json::to_string(&pending).unwrap();
+        let back: GuiSettings = serde_json::from_str(&json).unwrap();
+        assert!(back.system_unit_enable_pending);
     }
 
     #[test]
