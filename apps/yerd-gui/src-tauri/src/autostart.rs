@@ -127,7 +127,8 @@ struct GuiSettings {
     /// Linux: the app removed its own `yerd.service` user unit, which was
     /// enabled, and must still enable the unit from the system configuration in
     /// its place. Kept until that `enable` succeeds, so a failed reload or
-    /// enable is retried on the next start (see `write_unit`).
+    /// enable is retried on the next start (see `write_unit`), or until a later
+    /// login choice is applied, which supersedes it.
     /// `#[serde(default)]` is mandatory - an existing gui-settings.json without
     /// this field must still deserialize.
     #[serde(default)]
@@ -676,6 +677,30 @@ fn generated_user_unit() -> Option<PathBuf> {
     is_generated_unit(&text).then_some(path)
 }
 
+/// Whether `systemctl --user is-enabled yerd` reports the unit as enabled. An
+/// error when the query itself fails, so a failure is never read as disabled.
+#[cfg(target_os = "linux")]
+fn unit_enabled() -> Result<bool, GuiError> {
+    let out = Command::new("systemctl")
+        .args(["--user", "is-enabled", "yerd"])
+        .output()
+        .map_err(|e| GuiError::internal(format!("`systemctl` failed to launch: {e}")))?;
+    enablement_from(out.status.success(), &String::from_utf8_lossy(&out.stdout)).ok_or_else(|| {
+        GuiError::internal(format!(
+            "`systemctl --user is-enabled yerd` failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    })
+}
+
+/// Pure: the answer of `systemctl is-enabled` from its exit status and stdout.
+/// It prints a state (`enabled`, `disabled`, ...) and exits 0 when the unit is
+/// enabled. With no state on stdout the query failed, so `None`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn enablement_from(success: bool, stdout: &str) -> Option<bool> {
+    (!stdout.trim().is_empty()).then_some(success)
+}
+
 /// Whether the on-disk unit already matches what we'd write (same `ExecStart`
 /// etc.). Drives only the install-vs-start *label* - `write_unit` still runs
 /// unconditionally. Best-effort: any error → `false` (treat as needs-install).
@@ -714,7 +739,7 @@ fn unit_is_current() -> bool {
 fn write_unit() -> Result<(), GuiError> {
     if system_unit_exists() {
         if let Some(path) = generated_user_unit() {
-            if run_ok("systemctl", &["--user", "is-enabled", "yerd"]).is_ok() {
+            if unit_enabled()? {
                 update_settings(|s| s.system_unit_enable_pending = true)?;
             }
             std::fs::remove_file(&path).map_err(|e| {
@@ -1684,7 +1709,14 @@ pub fn get_autostart(app: tauri::AppHandle) -> Result<AutostartState, GuiError> 
 #[tauri::command]
 pub fn set_autostart_daemon(on: bool, nudge: bool) -> Result<(), GuiError> {
     daemon_set_login(on, nudge)?;
-    update_settings(|s| s.daemon_autostart = on)
+    update_settings(|s| apply_login_choice(s, on))
+}
+
+/// Pure: record a login choice that was applied. It supersedes an enable that
+/// `write_unit` still had pending from an earlier migration.
+fn apply_login_choice(s: &mut GuiSettings, on: bool) {
+    s.daemon_autostart = on;
+    s.system_unit_enable_pending = false;
 }
 
 #[tauri::command]
@@ -1848,10 +1880,10 @@ pub(crate) fn prune_site_ide_overrides(known: &[String]) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{
-        app_lifecycle, daemon_self_repair_busy, decide, prune_site_overrides, read_settings_at,
-        reg_action, reg_plan, temp_settings_path, update_settings_if_at, write_settings_atomic,
-        AppLifecycle, Decision, GuiSettings, RegAction, StartPhase, TitleBarStyle,
-        DAEMON_SELF_REPAIR_BUSY,
+        app_lifecycle, apply_login_choice, daemon_self_repair_busy, decide, enablement_from,
+        prune_site_overrides, read_settings_at, reg_action, reg_plan, temp_settings_path,
+        update_settings_if_at, write_settings_atomic, AppLifecycle, Decision, GuiSettings,
+        RegAction, StartPhase, TitleBarStyle, DAEMON_SELF_REPAIR_BUSY,
     };
     use crate::tray::TrayIconVariant;
     use semver::Version;
@@ -1916,6 +1948,40 @@ mod tests {
         let json = serde_json::to_string(&pending).unwrap();
         let back: GuiSettings = serde_json::from_str(&json).unwrap();
         assert!(back.system_unit_enable_pending);
+    }
+
+    #[test]
+    fn a_login_choice_supersedes_a_pending_system_unit_enable() {
+        for on in [true, false] {
+            let mut s = GuiSettings {
+                daemon_autostart: !on,
+                system_unit_enable_pending: true,
+                ..GuiSettings::default()
+            };
+            apply_login_choice(&mut s, on);
+            assert_eq!(s.daemon_autostart, on);
+            assert!(!s.system_unit_enable_pending);
+        }
+    }
+
+    #[test]
+    fn enablement_from_table() {
+        let cases = [
+            (true, "enabled\n", Some(true)),
+            (true, "static\n", Some(true)),
+            (false, "disabled\n", Some(false)),
+            (false, "masked\n", Some(false)),
+            (false, "", None),
+            (false, "  \n", None),
+            (true, "", None),
+        ];
+        for (success, stdout, want) in cases {
+            assert_eq!(
+                enablement_from(success, stdout),
+                want,
+                "{success} {stdout:?}"
+            );
+        }
     }
 
     #[test]
