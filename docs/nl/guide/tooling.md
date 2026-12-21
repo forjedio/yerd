@@ -42,40 +42,57 @@ je systeem, en verwijdert ze netjes bij het verwijderen van Yerd.
 
 ## In de desktop-app {#in-the-desktop-app}
 
-Open de pagina **Tools** vanuit de zijbalk. Die
-toont de ontwikkeltools die Yerd beheert in twee groepen:
+Open de pagina **Tools** vanuit de zijbalk. Boven de tools staat een werkbalk, en de tools zelf zijn in secties gegroepeerd:
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De pagina Tools: Composer (met een update naar 2.9.1), de Laravel-installer, WP-CLI, cloudflared, ngrok, zrok en Adminer (op adminer.test) geïnstalleerd, en Bun (extern gevonden in /opt/homebrew/bin) en pnpm beschikbaar" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="De pagina Tools op het tabblad Geïnstalleerd: Composer (met een update naar 2.9.1), de Laravel-installer en WP-CLI onder PHP, cloudflared, ngrok en zrok onder Deeltunnels, en Adminer (op adminer.test) onder Algemene tools, met een 1 bij het item Tools in de zijbalk" />
 
-- **Geïnstalleerd** toont elke geïnstalleerde tool (**Composer**, **Bun**, **pnpm**, de
-  **Laravel-installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**, **Adminer**) met de versie en de commando's die de tool
-  levert. De rij van Adminer toont in plaats daarvan het domein, met **Wijzigen**
-  om het te verplaatsen (zie [Adminer](#adminer)). Weet Yerd dat er een nieuwere versie is, dan toont een oranje
-  **↑**-label die naast de versie en installeert **Bijwerken** hem; anders is
-  **Bijwerken** uitgeschakeld. Yerd zoekt elke 12 uur naar toolupdates, en
-  `yerd install tool <id>` haalt altijd de nieuwste release op. De prullenbakknop
-  verwijdert de tool na een bevestiging; `cloudflared` kan niet worden
-  verwijderd zolang er een tunnel draait.
-- **rustup** staat in `~/.cargo`, dus de rij toont de versies van `cargo` en
-  `rustc` en heeft geen prullenbakknop. **Bijwerken** is beschikbaar zodra
-  rustup is geïnstalleerd en voert `rustup update stable --no-self-update` uit;
-  het **↑**-label toont de nieuwste stabiele Rust uit de 12-uurscontrole als je
-  standaard-`rustc` ouder is. Yerd werkt rustup zelf nooit bij en verwijdert het
+- De tabbladen **Geïnstalleerd**, **Updates**, **Beschikbaar** en **Alle**
+  tonen elk hoeveel tools ze bevatten, het aantal bij **Updates** in oranje.
+  De pagina opent altijd op **Geïnstalleerd**. **Tools filteren** beperkt de
+  tegels op naam.
+- De tools staan in vijf secties, in deze volgorde: **PHP** (Composer, de
+  Laravel-installer, de Laravel CLI, WP-CLI), **JavaScript** (pnpm, Bun),
+  **Talen** (Rust, Go), **Deeltunnels** (cloudflared, ngrok, zrok) en
+  **Algemene tools** (Adminer). Een sectie die op het huidige tabblad niets te
+  tonen heeft, wordt verborgen.
+- Een geïnstalleerde tegel toont de versie van de tool en de commando's die de
+  tool levert. Weet Yerd dat er een nieuwere versie is, dan krijgt de tegel een
+  oranje rand, staat de nieuwe versie in oranje naast de huidige en installeert
+  de knop **Bijwerken** hem. Anders staat **Bijwerken** uitgeschakeld in het
+  menu **…** van de tegel, met de reden eronder (bijvoorbeeld *Up-to-date*). In
+  het menu **…** staat ook **Verwijderen**, dat de tool na een bevestiging
+  verwijdert; `cloudflared` kan niet worden verwijderd zolang er een tunnel
+  draait. `yerd install tool <id>` haalt altijd de nieuwste release op.
+- **Rust** is rustup, dat in `~/.cargo` staat. De tegel toont de versie van je
+  standaard-`rustc` en een knop **Bijwerken** die altijd beschikbaar is en
+  `rustup update stable --no-self-update` uitvoert; de oranje versie toont de
+  nieuwste stabiele Rust uit de updatecontrole als je standaard-`rustc` ouder
+  is. Er is geen menu **…**: Yerd werkt rustup zelf nooit bij en verwijdert het
   nooit.
-- **Beschikbaar** toont een kaart voor elke tool die je nog niet hebt
-  geïnstalleerd, met een knop **Installeren** die de nieuwste release ophaalt.
-- Een tool die je zelf hebt geïnstalleerd, toont een label **Extern**, waar hij
-  op je `PATH` is gevonden (met een knop om hem te tonen), en **Kopie van Yerd
-  installeren**: zie [Externe tools](#external-tools) hieronder.
+- De tegel van **Adminer** toont het domein als link die het in je browser
+  opent, met **Wijzigen** om het te verplaatsen (zie [Adminer](#adminer)).
+- **Tools installeren** schakelt naar het tabblad **Beschikbaar**, waar elke
+  tool die je nog niet hebt geïnstalleerd een knop **Installeren** heeft die de
+  nieuwste release ophaalt.
+- Een tool die je zelf hebt geïnstalleerd, toont de vermelding **Extern**, waar
+  hij op je `PATH` is gevonden (met een knop om hem te tonen), en **Kopie van
+  Yerd installeren**: zie [Externe tools](#external-tools) hieronder.
 - De Laravel-installer en WP-CLI worden gebouwd met Composer, dus zolang de eigen
-  Composer van Yerd niet is geïnstalleerd, staat op hun kaart *Vereist Composer —
+  Composer van Yerd niet is geïnstalleerd, staat op hun tegel *Vereist Composer —
   installeer het eerst* (wat Composer installeert) en blijft **Installeren**
   uitgeschakeld.
-- Tijdens de installatie toont de kaart de voortgang en **Log tonen**; mislukt
-  de installatie, dan toont de kaart de fout met **Log tonen** en **Opnieuw
+- Tijdens de installatie toont de tegel de voortgang en **Log tonen**; mislukt
+  de installatie, dan toont de tegel de fout met **Log tonen** en **Opnieuw
   proberen**. Het log sluiten stopt de installatie niet.
 
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="De logdialoog Composer bijwerken, die de stappen voor downloaden, checksum en installeren live toont, met Gaat door als je dit sluit" />
+
+- Yerd controleert je geïnstalleerde tools elke 12 uur op nieuwe versies.
+  **Controleren op updates** controleert meteen, en de tijd ernaast toont
+  wanneer er voor het laatst is gecontroleerd. Is er niets bij te werken, dan
+  meldt het tabblad **Updates** dat en biedt het dezelfde knop.
+- Het item **Tools** in de zijbalk toont hoeveel geïnstalleerde tools een update
+  hebben, en niets als ze allemaal up-to-date zijn.
 
 - Elke tool behalve de Laravel CLI wordt naast PHP op je `PATH` gezet en volledig
   door Yerd beheerd, dus hij botst niet met een systeeminstallatie. De Laravel

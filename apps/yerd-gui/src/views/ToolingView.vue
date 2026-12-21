@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { CheckCircle2, Folder, RefreshCw, Trash2, Wrench } from "lucide-vue-next";
+import { CheckCircle2, Download, Folder, RefreshCw, Search, Trash2, Wrench, X } from "lucide-vue-next";
 
 import PageHeader from "@/components/PageHeader.vue";
 import AvailableToolCard from "@/components/tooling/AvailableToolCard.vue";
+import InstalledToolTile from "@/components/tooling/InstalledToolTile.vue";
 import ToolInstallLogDialog from "@/components/tooling/ToolInstallLogDialog.vue";
-import WebToolDomain from "@/components/tooling/WebToolDomain.vue";
 import Button from "@/components/ui/Button.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import { SECTION_LABEL } from "@/components/ui/styles";
 import { registerViewActions } from "@/lib/shortcuts/useViewActions";
@@ -18,6 +19,7 @@ import { useOperations } from "@/composables/useOperations";
 import { invalidate, useResource } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
 import {
+  checkToolUpdates,
   installToolStreamed,
   IpcError,
   listTools,
@@ -28,31 +30,82 @@ import {
 import type { ToolStatus } from "@/ipc/types";
 import { toastOnError } from "@/lib/toastActions";
 import {
+  categoryLabel,
   commandList,
-  componentLabel,
   installedNote,
   isSelfManaged,
+  isToolTab,
   needsComposer,
+  pinnedDefault,
   updatedVersion,
-  splitTools,
   statusText,
-  toolDescription,
+  tabCounts,
+  toolSections,
+  type ToolTab,
 } from "@/lib/tooling";
-import { CHIP_TONE } from "@/lib/utils";
+import { humaniseAgo } from "@/lib/utils";
 
 const { t } = useI18n();
 const toast = useToast();
-const { refresh: refreshDaemon } = useDaemon();
+const { report, refresh: refreshDaemon } = useDaemon();
 const operations = useOperations();
 
-const { data, loading, error, refresh: reload } = useResource("tools", listTools);
+const { data, loading, error, refresh: reload, mutate } = useResource("tools", listTools);
 
 watch(error, (e) => {
   if (e && !data.value) toast.error(t("tooling.view.loadFailed"), e.message);
 });
 
 const all = computed<ToolStatus[]>(() => data.value ?? []);
-const split = computed(() => splitTools(all.value));
+
+/** Not persisted: every visit opens on Installed. */
+const tab = ref<ToolTab>("installed");
+const query = ref("");
+const counts = computed(() => tabCounts(all.value));
+const sections = computed(() => toolSections(all.value, tab.value, query.value));
+const tabOptions = computed(() => [
+  { value: "installed", label: t("tooling.tabs.installed"), count: counts.value.installed },
+  {
+    value: "updates",
+    label: t("tooling.tabs.updates"),
+    count: counts.value.updates,
+    countTone: "warning" as const,
+  },
+  { value: "available", label: t("tooling.tabs.available"), count: counts.value.available },
+  { value: "all", label: t("tooling.tabs.all"), count: counts.value.all },
+]);
+
+function onTab(v: string): void {
+  if (isToolTab(v)) tab.value = v;
+}
+
+function showAvailable(): void {
+  tab.value = "available";
+}
+
+const checkedAt = computed(() => report.value?.tools_checked_at ?? null);
+const checking = ref(false);
+
+/** Poll every installed tool's upstream now; the reply replaces the shared list. */
+async function checkUpdates(): Promise<void> {
+  if (checking.value) return;
+  checking.value = true;
+  try {
+    const tools = await checkToolUpdates();
+    mutate(tools);
+    await refreshDaemon();
+  } catch (e) {
+    toast.error(t("tooling.view.checkFailed"), e instanceof Error ? e.message : String(e));
+  } finally {
+    checking.value = false;
+  }
+}
+
+/** The 12-hour tick (or another client) moved the check time: re-list so the
+ *  tiles match the sidebar badge. A manual check already wrote the fresh list. */
+watch(checkedAt, () => {
+  if (!checking.value) void reload({ force: true });
+});
 
 const OP_PREFIX = "tool-install:";
 
@@ -111,12 +164,6 @@ function cardState(id: string): "idle" | "installing" | "failed" {
   return "idle";
 }
 
-function updateTitle(tool: ToolStatus): string {
-  if (needsComposer(tool, all.value)) return t("tooling.view.composerRequired");
-  if (tool.update_available) return t("tooling.view.updateTo", { version: tool.update_available });
-  return isSelfManaged(tool) ? t("tooling.view.updateRust") : t("tooling.view.upToDate");
-}
-
 /**
  * Install (or, for an installed tool with a known update, update) `t` as a
  * streamed job tracked in the global operations registry. The poll runs to the
@@ -128,6 +175,7 @@ async function install(tool: ToolStatus, update: boolean): Promise<void> {
   const id = tool.id;
   const opId = OP_PREFIX + id;
   const rustUpdate = update && isSelfManaged(tool);
+  const rustBefore = rustUpdate ? updatedVersion(tool) : undefined;
   const label = rustUpdate
     ? t("tooling.view.updatingRust")
     : update
@@ -164,10 +212,12 @@ async function install(tool: ToolStatus, update: boolean): Promise<void> {
     const fresh = all.value.find((x) => x.id === id);
     if (rustUpdate) {
       const rust = fresh ? updatedVersion(fresh) : undefined;
-      if (rust && fresh?.update_available) {
+      if (fresh && rust && (pinnedDefault(fresh) || (rust === rustBefore && fresh.update_available))) {
         toast.success(t("tooling.view.updatedRustStable"), t("tooling.view.rustStillDefault", { version: rust }));
+      } else if (rust && rust !== rustBefore) {
+        toast.success(t("tooling.view.updatedRustTo", { version: rust }));
       } else {
-        toast.success(rust ? t("tooling.view.updatedRustTo", { version: rust }) : t("tooling.view.updatedRust"));
+        toast.success(t("tooling.view.updatedRustStable"));
       }
     } else {
       const version = fresh?.version;
@@ -241,12 +291,6 @@ async function confirmUninstall(): Promise<void> {
   }
 }
 
-const CHIP = "inline-flex h-5 shrink-0 items-center gap-1.5 rounded px-1.5 font-mono text-[11px] font-medium";
-const UPDATE_CHIP =
-  "inline-flex h-5 shrink-0 items-center rounded border border-warning/40 bg-warning/15 px-1.5 font-mono text-[11px] font-medium text-warning";
-const CMD =
-  "inline-flex h-[18px] items-center rounded bg-background px-1.5 font-mono text-[11px] text-muted-foreground";
-
 onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) }));
 </script>
 
@@ -255,135 +299,161 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
     <PageHeader :title="$t('nav.tooling')" docs="/guide/tooling" />
 
     <div class="flex-1 overflow-y-auto p-6">
+      <div class="mb-5 flex flex-wrap items-center gap-2" data-testid="tooling-toolbar">
+        <SegmentedControl
+          :model-value="tab"
+          :options="tabOptions"
+          variant="plain"
+          size="md"
+          :aria-label="$t('tooling.tabs.label')"
+          @update:model-value="onTab"
+        />
+        <div
+          class="flex h-8 w-48 shrink-0 items-center gap-1.5 rounded-md border bg-background px-2.5 focus-within:border-brand/60"
+          data-testid="tooling-filter"
+        >
+          <Search class="size-3.5 shrink-0 text-faint" aria-hidden="true" />
+          <input
+            v-model="query"
+            type="text"
+            :placeholder="$t('tooling.filter.placeholder')"
+            :aria-label="$t('tooling.filter.label')"
+            spellcheck="false"
+            class="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
+            @keydown.esc="query = ''"
+          />
+          <button
+            v-if="query"
+            type="button"
+            class="shrink-0 text-faint hover:text-foreground"
+            :aria-label="$t('tooling.filter.clear')"
+            @click="query = ''"
+          >
+            <X class="size-3.5" />
+          </button>
+        </div>
+        <div class="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="checking"
+            data-testid="tooling-check-updates"
+            @click="checkUpdates"
+          >
+            <Spinner v-if="checking" class="size-3.5" />
+            <RefreshCw v-else class="!size-3.5" />
+            {{ $t("tooling.view.checkUpdates") }}
+          </Button>
+          <span v-if="checkedAt" class="text-xs text-faint" data-testid="tooling-checked-at">
+            · {{ humaniseAgo(checkedAt) }}
+          </span>
+          <Button size="sm" data-testid="tooling-install-open" @click="showAvailable">
+            <Download class="!size-3.5" /> {{ $t("tooling.view.installTooling") }}
+          </Button>
+        </div>
+      </div>
+
       <div v-if="loading" class="flex justify-center py-12">
         <Spinner class="size-6" />
       </div>
 
-      <div
-        v-else
-        class="grid gap-7 xl:grid-cols-[minmax(0,1fr)_286px] xl:items-start xl:gap-5"
-      >
-        <section data-testid="tooling-installed">
-          <h2 :class="[SECTION_LABEL, 'mb-3 flex gap-2']">
-            <span>{{ $t("tooling.view.installedHeading") }}</span>
-            <span data-testid="tooling-installed-count">{{ split.installed.length }}</span>
-          </h2>
-
-          <div
-            v-if="split.installed.length"
-            class="divide-y overflow-hidden rounded-[10px] border bg-card"
-          >
-            <div
-              v-for="t in split.installed"
-              :key="t.id"
-              class="flex min-h-[88px] items-center gap-5 px-5 py-3"
-              :data-testid="`tool-row-${t.id}`"
+      <template v-else-if="counts[tab] === 0">
+        <EmptyState
+          v-if="tab === 'updates'"
+          :icon="CheckCircle2"
+          :title="$t('tooling.view.upToDateTitle')"
+          :description="$t('tooling.view.updatesInterval')"
+          data-testid="tooling-empty-updates"
+        >
+          <div class="flex flex-col items-center gap-3">
+            <p
+              v-if="checkedAt"
+              class="-mt-2 text-sm text-muted-foreground"
+              data-testid="tooling-updates-last-checked"
             >
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm font-semibold">{{ t.display_name }}</span>
-                  <span :class="[CHIP, CHIP_TONE.success]">
-                    <span class="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                    {{ t.version ?? $t("tooling.view.installedChip") }}
-                  </span>
-                  <span
-                    v-if="t.update_available"
-                    :class="UPDATE_CHIP"
-                    :title="$t('tooling.view.versionAvailable', { version: t.update_available })"
-                    :data-testid="`tool-update-${t.id}`"
-                  >
-                    ↑ {{ t.update_available }}
-                  </span>
-                  <span
-                    v-for="c in t.components ?? []"
-                    :key="c.name"
-                    :class="[CHIP, CHIP_TONE.neutral]"
-                    :data-testid="`tool-component-${t.id}-${c.name}`"
-                  >
-                    {{ componentLabel(c) }}
-                  </span>
-                </div>
-                <p class="mt-1.5 text-xs text-muted-foreground">{{ toolDescription(t.id) }}</p>
-                <div v-if="t.binaries.length" class="mt-1.5 flex flex-wrap gap-1.5">
-                  <code v-for="b in t.binaries" :key="b" :class="CMD">{{ b }}</code>
-                </div>
-                <WebToolDomain v-if="t.web_tool" :tool="t" :locked="locked" @changed="reload({ force: true })" />
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  :disabled="locked || needsComposer(t, all) || (!t.update_available && !isSelfManaged(t))"
-                  :title="updateTitle(t)"
-                  @click="install(t, true)"
-                >
-                  <Spinner v-if="installingIds.includes(t.id)" class="size-4" />
-                  <RefreshCw v-else /> {{ $t("common.update") }}
-                </Button>
-                <Button
-                  v-if="!isSelfManaged(t)"
-                  variant="outline"
-                  size="icon"
-                  class="size-8"
-                  :disabled="locked"
-                  :aria-label="$t('tooling.view.uninstallName', { name: t.display_name })"
-                  :title="$t('common.uninstall')"
-                  @click="openUninstall(t)"
-                >
-                  <Spinner v-if="busy === `uninstall:${t.id}`" class="size-4" />
-                  <Trash2 v-else class="!size-3.5" />
-                </Button>
-              </div>
-            </div>
+              {{ $t("updates.lastChecked", { ago: humaniseAgo(checkedAt) }) }}
+            </p>
+            <Button variant="outline" size="sm" :disabled="checking" @click="checkUpdates">
+              <Spinner v-if="checking" class="size-3.5" />
+              <RefreshCw v-else class="!size-3.5" />
+              {{ $t("tooling.view.checkUpdates") }}
+            </Button>
           </div>
+        </EmptyState>
+        <EmptyState
+          v-else-if="tab === 'available'"
+          :icon="CheckCircle2"
+          :title="$t('tooling.view.allInstalledTitle')"
+          :description="$t('tooling.view.allInstalledDescription')"
+          data-testid="tooling-empty-available"
+        />
+        <EmptyState
+          v-else
+          :icon="Wrench"
+          :title="$t('tooling.view.emptyTitle')"
+          :description="$t('tooling.view.emptyDescription')"
+          data-testid="tooling-empty-installed"
+        >
+          <Button size="sm" @click="showAvailable">
+            <Download class="!size-3.5" /> {{ $t("tooling.view.installTooling") }}
+          </Button>
+        </EmptyState>
+      </template>
 
-          <EmptyState
-            v-else
-            :icon="Wrench"
-            :title="$t('tooling.view.emptyTitle')"
-            :description="$t('tooling.view.emptyDescription')"
-          />
+      <EmptyState
+        v-else-if="!sections.length"
+        :icon="Search"
+        :title="$t('tooling.view.noMatch', { query: query.trim() })"
+        data-testid="tooling-no-match"
+      >
+        <Button variant="ghost" size="sm" @click="query = ''">{{ $t("tooling.filter.clear") }}</Button>
+      </EmptyState>
 
-          <p class="mt-3 flex items-center gap-2 text-xs text-faint">
-            <Folder class="size-3.5 shrink-0" aria-hidden="true" />
-            {{ $t("tooling.view.footnote") }}
-          </p>
-        </section>
-
-        <section data-testid="tooling-available">
-          <h2 :class="[SECTION_LABEL, 'mb-3 flex gap-2']">
-            <span>{{ $t("tooling.view.available") }}</span>
-            <span data-testid="tooling-available-count">{{ split.available.length }}</span>
+      <div v-else class="flex flex-col gap-6">
+        <section
+          v-for="s in sections"
+          :key="s.category"
+          :data-testid="`tooling-section-${s.category}`"
+        >
+          <h2 :class="[SECTION_LABEL, 'mb-2.5 flex gap-2']">
+            <span>{{ categoryLabel(s.category) }}</span>
+            <span class="text-faint" :data-testid="`tooling-section-count-${s.category}`">{{ s.tools.length }}</span>
           </h2>
-
-          <div
-            v-if="split.available.length"
-            class="grid gap-3 md:grid-cols-2 md:items-start xl:grid-cols-1"
-          >
-            <AvailableToolCard
-              v-for="t in split.available"
-              :key="t.id"
-              :tool="t"
-              :state="cardState(t.id)"
-              :blocked="needsComposer(t, all)"
-              :locked="locked"
-              :detail="detailFor(t.id)"
-              :error="failures[t.id]"
-              @install="install(t, false)"
-              @install-composer="installComposer"
-              @show-log="showLog(t.id)"
-              @reveal="reveal"
-            />
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] items-start gap-3">
+            <template v-for="t in s.tools" :key="t.id">
+              <InstalledToolTile
+                v-if="t.installed"
+                :tool="t"
+                :locked="locked"
+                :blocked="needsComposer(t, all)"
+                :updating="installingIds.includes(t.id)"
+                :uninstalling="busy === `uninstall:${t.id}`"
+                @update="install(t, true)"
+                @uninstall="openUninstall(t)"
+                @changed="reload({ force: true })"
+              />
+              <AvailableToolCard
+                v-else
+                :tool="t"
+                :state="cardState(t.id)"
+                :blocked="needsComposer(t, all)"
+                :locked="locked"
+                :detail="detailFor(t.id)"
+                :error="failures[t.id]"
+                @install="install(t, false)"
+                @install-composer="installComposer"
+                @show-log="showLog(t.id)"
+                @reveal="reveal"
+              />
+            </template>
           </div>
-
-          <EmptyState
-            v-else
-            :icon="CheckCircle2"
-            :title="$t('tooling.view.allInstalledTitle')"
-            :description="$t('tooling.view.allInstalledDescription')"
-          />
         </section>
       </div>
+
+      <p v-if="!loading" class="mt-6 flex items-center gap-2 text-xs text-faint">
+        <Folder class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ $t("tooling.view.footnote") }}
+      </p>
     </div>
 
     <ToolInstallLogDialog

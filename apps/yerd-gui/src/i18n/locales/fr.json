@@ -2901,7 +2901,6 @@
       "updatedRust": "Rust mis à jour",
       "updated": "{name} mis à jour",
       "installed": "{name} installé",
-      "installedHeading": "Installés",
       "updateRustFailed": "Impossible de mettre à jour Rust",
       "installFailed": "Échec de l'installation de {name}",
       "revealFailed": "Impossible d'afficher {path}",
@@ -2911,24 +2910,47 @@
       "uninstallFailed": "Échec de la désinstallation de {name}",
       "installedChip": "installé",
       "versionAvailable": "La version {version} est disponible",
-      "uninstallName": "Désinstaller {name}",
       "emptyTitle": "Aucun outil installé",
       "emptyDescription": "Choisissez-en un dans Disponibles et il rejoint votre PATH à côté de PHP.",
       "footnote": "La plupart des outils s'installent dans le dossier de données de Yerd et rejoignent votre PATH à côté de PHP ; rustup s'installe dans ~/.cargo. Node.js se gère depuis la page Node.",
-      "available": "Disponibles",
       "allInstalledTitle": "Tout est installé",
       "allInstalledDescription": "Les nouveaux outils apparaîtront ici quand Yerd les ajoutera.",
       "uninstallTitle": "Désinstaller {name} ?",
       "tool": "outil",
       "leavesPath": "{commands} quitte votre PATH. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment. | {commands} quittent votre PATH. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment.",
-      "removesFromData": "Supprime {name} du dossier de données de Yerd. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment."
+      "removesFromData": "Supprime {name} du dossier de données de Yerd. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment.",
+      "checkUpdates": "Rechercher des mises à jour",
+      "checkFailed": "Impossible de rechercher des mises à jour",
+      "installTooling": "Installer des outils",
+      "upToDateTitle": "Tout est à jour",
+      "updatesInterval": "Yerd vérifie toutes les 12 heures si vos outils installés ont de nouvelles versions.",
+      "noMatch": "Aucun outil ne correspond à « {query} »",
+      "moreActions": "Plus d'actions pour {name}"
     },
     "webTool": {
-      "domain": "Domaine",
       "change": "Modifier",
       "domainLabel": "Domaine de {name}",
       "inUse": "{domain} est utilisé par {owner}, qui s'ouvre donc à la place. Choisissez un autre domaine.",
       "saveFailed": "Impossible de modifier le domaine"
+    },
+    "categories": {
+      "php": "PHP",
+      "javascript": "JavaScript",
+      "languages": "Langages",
+      "tunnels": "Tunnels de partage",
+      "general": "Outils généraux"
+    },
+    "tabs": {
+      "label": "Afficher les outils",
+      "installed": "Installés",
+      "updates": "Mises à jour",
+      "available": "Disponibles",
+      "all": "Tous"
+    },
+    "filter": {
+      "label": "Filtrer les outils",
+      "placeholder": "Filtrer les outils…",
+      "clear": "Effacer le filtre"
     }
   },
   "node": {

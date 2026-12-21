@@ -41,38 +41,53 @@ removes them cleanly on uninstall.
 
 ## In the desktop app
 
-Open the **Tooling** page from the sidebar. It lists the developer tools Yerd manages in two groups:
+Open the **Tooling** page from the sidebar. A toolbar sits above the tools, which are grouped into sections:
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="The Tooling page: Composer (with an update to 2.9.1), the Laravel installer, WP-CLI, cloudflared, ngrok, zrok and Adminer (on adminer.test) installed, and Bun (found externally in /opt/homebrew/bin) and pnpm available" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="The Tooling page on the Installed tab: Composer (with an update to 2.9.1), the Laravel installer and WP-CLI under PHP, cloudflared, ngrok and zrok under Sharing Tunnels, and Adminer (on adminer.test) under General Tooling, with a 1 on the Tooling item in the sidebar" />
 
-- **Installed** lists each installed tool (**Composer**, **Bun**, **pnpm**, the
-  **Laravel installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**, **Adminer**) with its version and the commands it
-  provides. Adminer's row shows its domain instead, with **Change** to move it
-  (see [Adminer](#adminer)). When Yerd knows a newer version exists, an amber **↑** chip shows it
-  beside the version and **Update** installs it; otherwise **Update** is
-  disabled. Yerd checks for tool updates every 12 hours, and
-  `yerd install tool <id>` always fetches the latest release. The trash button
-  uninstalls the tool after a confirmation; `cloudflared` can't be uninstalled
-  while a tunnel is running.
-- **rustup** lives in `~/.cargo`, so its row shows the `cargo` and `rustc`
-  versions and has no trash button. Its **Update** is available whenever
-  rustup is installed and runs `rustup update stable --no-self-update`; the
-  **↑** chip shows the latest stable Rust from the 12-hour check when your
-  default `rustc` is older. Yerd never updates rustup itself and never
-  uninstalls it.
-- **Available** shows a card for each tool you haven't installed, with an
-  **Install** button that fetches the latest release.
-- A tool you've installed yourself shows an **External** chip, where it was
+- The tabs **Installed**, **Updates**, **Available** and **All** each show how
+  many tools they hold, with the **Updates** count in amber. The page always
+  opens on **Installed**. **Filter tools** narrows the tiles by name.
+- Tools sit in five sections, in this order: **PHP** (Composer, the Laravel
+  installer, the Laravel CLI, WP-CLI), **JavaScript** (pnpm, Bun),
+  **Languages** (Rust, Go), **Sharing Tunnels** (cloudflared, ngrok, zrok) and
+  **General Tooling** (Adminer). A section with nothing to show on the current
+  tab is hidden.
+- An installed tile shows the tool's version and the commands it provides.
+  When Yerd knows a newer version exists, the tile gets an amber border, the
+  new version appears beside the current one in amber, and its **Update**
+  button installs it. Otherwise **Update** waits in the tile's **…** menu,
+  disabled, with the reason underneath (for example *Up to date*). The **…**
+  menu also holds **Uninstall**, which removes the tool after a confirmation;
+  `cloudflared` can't be uninstalled while a tunnel is running.
+  `yerd install tool <id>` always fetches the latest release.
+- **Rust** is rustup, which lives in `~/.cargo`. Its tile shows your default
+  `rustc` version and an **Update** button that is always available and runs
+  `rustup update stable --no-self-update`; the amber version shows the latest
+  stable Rust from the update check when your default `rustc` is older. It has
+  no **…** menu: Yerd never updates rustup itself and never uninstalls it.
+- **Adminer**'s tile shows its domain as a link that opens it in your browser,
+  with **Change** to move it (see [Adminer](#adminer)).
+- **Install tooling** switches to the **Available** tab, where each tool you
+  haven't installed has an **Install** button that fetches the latest release.
+- A tool you've installed yourself shows an **External** label, where it was
   found on your `PATH` (with a button to reveal it), and **Install Yerd's
   copy** - see [External tools](#external-tools) below.
 - The Laravel installer and WP-CLI are built with Composer, so until Yerd's own
-  Composer is installed their card reads *Needs Composer - install it first*
+  Composer is installed their tile reads *Needs Composer - install it first*
   (which installs Composer) and **Install** stays disabled.
-- While a tool installs its card shows progress and **Show log**; if the install
-  fails the card shows the error with **Show log** and **Try again**. Closing
+- While a tool installs its tile shows progress and **Show log**; if the install
+  fails the tile shows the error with **Show log** and **Try again**. Closing
   the log doesn't stop the install.
 
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="The Updating Composer log dialog streaming the download, checksum and install steps, with Keeps going if you close this" />
+
+- Yerd checks your installed tools for new versions every 12 hours. **Check
+  for updates** checks now, and the time beside it shows when tools were last
+  checked. With nothing to update, the **Updates** tab says so and offers the
+  same button.
+- The **Tooling** item in the sidebar shows how many installed tools have an
+  update waiting, and nothing when they are all up to date.
 
 - Each tool except the Laravel CLI is placed on your `PATH` alongside PHP and
   managed entirely by Yerd, so it won't collide with a system install. The

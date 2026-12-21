@@ -713,14 +713,14 @@ export const shots: Shot[] = [
   },
   { id: "node-site-selectversion", route: "/sites", mock: { gui: true }, steps: selectSite("api") },
 
-  { id: "tooling", route: "/tooling", mock: { gui: true } },
+  { id: "tooling", route: "/tooling", mock: { gui: true, toolUpdates: true } },
   {
     id: "tooling-install-log",
     route: "/tooling",
-    mock: { gui: true },
+    mock: { gui: true, toolUpdates: true },
     dsf: 2,
     crop: "dialog",
-    steps: [{ click: { css: '[data-testid="tool-row-composer"] button', text: "common.update" } }, { wait: 1500 }],
+    steps: [{ click: { css: '[data-testid="tool-tile-composer"] button', text: "common.update" } }, { wait: 1500 }],
   },
 
   {

@@ -2901,7 +2901,6 @@
       "updatedRust": "已更新 Rust",
       "updated": "已更新 {name}",
       "installed": "已安装 {name}",
-      "installedHeading": "已安装",
       "updateRustFailed": "更新 Rust 失败",
       "installFailed": "安装 {name} 失败",
       "revealFailed": "显示 {path} 失败",
@@ -2911,24 +2910,47 @@
       "uninstallFailed": "卸载 {name} 失败",
       "installedChip": "已安装",
       "versionAvailable": "可更新至 {version}",
-      "uninstallName": "卸载 {name}",
       "emptyTitle": "尚未安装任何开发工具",
       "emptyDescription": "从“可安装”中选择工具，安装后将与 PHP 一同加入 PATH。",
       "footnote": "大多数工具会安装到 Yerd 的数据目录并与 PHP 一同加入 PATH。rustup 安装到 ~/.cargo。Node.js 由“Node”页面管理。",
-      "available": "可安装",
       "allInstalledTitle": "已安装全部工具",
       "allInstalledDescription": "Yerd 新增的工具会显示在这里。",
       "uninstallTitle": "卸载 {name}？",
       "tool": "工具",
       "leavesPath": "{commands} 将从 PATH 中移除。项目文件会保留，可随时重新安装。 | {commands} 将从 PATH 中移除。项目文件会保留，可随时重新安装。",
-      "removesFromData": "将从 Yerd 的数据目录中移除 {name}。项目文件会保留，可随时重新安装。"
+      "removesFromData": "将从 Yerd 的数据目录中移除 {name}。项目文件会保留，可随时重新安装。",
+      "checkUpdates": "检查更新",
+      "checkFailed": "无法检查更新",
+      "installTooling": "安装工具",
+      "upToDateTitle": "全部已是最新版本",
+      "updatesInterval": "Yerd 每 12 小时检查一次已安装工具是否有新版本。",
+      "noMatch": "没有与“{query}”匹配的工具",
+      "moreActions": "{name} 的更多操作"
     },
     "webTool": {
-      "domain": "域名",
       "change": "更改",
       "domainLabel": "{name} 域名",
       "inUse": "{domain} 已被 {owner} 使用，访问时会打开后者。请选择其他域名。",
       "saveFailed": "更改域名失败"
+    },
+    "categories": {
+      "php": "PHP",
+      "javascript": "JavaScript",
+      "languages": "编程语言",
+      "tunnels": "共享隧道",
+      "general": "通用工具"
+    },
+    "tabs": {
+      "label": "显示工具",
+      "installed": "已安装",
+      "updates": "可更新",
+      "available": "可安装",
+      "all": "全部"
+    },
+    "filter": {
+      "label": "筛选工具",
+      "placeholder": "筛选工具…",
+      "clear": "清除筛选"
     }
   },
   "node": {

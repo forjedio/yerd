@@ -2901,7 +2901,6 @@
       "updatedRust": "Updated Rust",
       "updated": "Updated {name}",
       "installed": "Installed {name}",
-      "installedHeading": "Installed",
       "updateRustFailed": "Couldn't update Rust",
       "installFailed": "Install of {name} failed",
       "revealFailed": "Couldn't reveal {path}",
@@ -2911,24 +2910,47 @@
       "uninstallFailed": "Uninstall of {name} failed",
       "installedChip": "installed",
       "versionAvailable": "Version {version} is available",
-      "uninstallName": "Uninstall {name}",
       "emptyTitle": "No tools installed yet",
       "emptyDescription": "Pick one from Available and it goes on your PATH beside PHP.",
       "footnote": "Most tools install into Yerd's data folder and go on your PATH beside PHP; rustup installs into ~/.cargo. Node.js is managed from the Node page.",
-      "available": "Available",
       "allInstalledTitle": "Everything's installed",
       "allInstalledDescription": "New tools show up here when Yerd adds them.",
       "uninstallTitle": "Uninstall {name}?",
       "tool": "tool",
       "leavesPath": "{commands} leaves your PATH. Your projects aren't touched, and you can reinstall it any time. | {commands} leave your PATH. Your projects aren't touched, and you can reinstall it any time.",
-      "removesFromData": "Removes the {name} from Yerd's data folder. Your projects aren't touched, and you can reinstall it any time."
+      "removesFromData": "Removes the {name} from Yerd's data folder. Your projects aren't touched, and you can reinstall it any time.",
+      "checkUpdates": "Check for updates",
+      "checkFailed": "Couldn't check for updates",
+      "installTooling": "Install tooling",
+      "upToDateTitle": "Everything's up to date",
+      "updatesInterval": "Yerd checks your installed tools for new versions every 12 hours.",
+      "noMatch": "No tools match \"{query}\"",
+      "moreActions": "More actions for {name}"
     },
     "webTool": {
-      "domain": "Domain",
       "change": "Change",
       "domainLabel": "{name} domain",
       "inUse": "{domain} is used by {owner}, so it opens that instead. Choose another domain.",
       "saveFailed": "Couldn't change the domain"
+    },
+    "categories": {
+      "php": "PHP",
+      "javascript": "JavaScript",
+      "languages": "Languages",
+      "tunnels": "Sharing Tunnels",
+      "general": "General Tooling"
+    },
+    "tabs": {
+      "label": "Show tools",
+      "installed": "Installed",
+      "updates": "Updates",
+      "available": "Available",
+      "all": "All"
+    },
+    "filter": {
+      "label": "Filter tools",
+      "placeholder": "Filter tools…",
+      "clear": "Clear filter"
     }
   },
   "node": {

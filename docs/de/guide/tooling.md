@@ -43,44 +43,60 @@ sauber.
 
 ## In der Desktop-App {#in-the-desktop-app}
 
-Öffne die Seite **Werkzeuge** in der Seitenleiste. Sie listet die Entwicklerwerkzeuge, die Yerd verwaltet, in zwei
-Gruppen:
+Öffne die Seite **Werkzeuge** in der Seitenleiste. Über den Werkzeugen liegt eine Werkzeugleiste, die Werkzeuge selbst sind in Abschnitte gruppiert:
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="Die Werkzeuge-Seite: Composer (mit einem Update auf 2.9.1), der Laravel-Installer, WP-CLI, cloudflared, ngrok, zrok und Adminer (unter adminer.test) installiert, dazu Bun (extern gefunden in /opt/homebrew/bin) und pnpm verfügbar" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="Die Werkzeuge-Seite im Tab Installiert: Composer (mit einem Update auf 2.9.1), der Laravel-Installer und WP-CLI unter PHP, cloudflared, ngrok und zrok unter Freigabe-Tunnel und Adminer (unter adminer.test) unter Allgemeine Werkzeuge, dazu eine 1 am Eintrag Werkzeuge in der Seitenleiste" />
 
-- **Installiert** listet jedes installierte Werkzeug (**Composer**, **Bun**, **pnpm**, den
-  **Laravel-Installer**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **Laravel CLI**, **Adminer**) mit seiner Version und den Befehlen, die es
-  bereitstellt. Die Zeile von Adminer zeigt stattdessen seine Domain, mit
-  **Ändern** zum Verlegen (siehe [Adminer](#adminer)). Weiß Yerd von einer neueren Version, zeigt ein bernsteinfarbener
-  **↑**-Chip sie neben der Version an, und **Aktualisieren** installiert sie;
-  sonst ist **Aktualisieren** deaktiviert. Yerd prüft alle 12 Stunden auf
-  Werkzeug-Updates, und `yerd install tool <id>` holt immer das neueste
-  Release. Der Papierkorb-Button deinstalliert das Werkzeug nach einer
-  Bestätigung; `cloudflared` lässt sich nicht deinstallieren, solange ein
-  Tunnel läuft.
-- **rustup** liegt in `~/.cargo`, daher zeigt seine Zeile die Versionen von
-  `cargo` und `rustc` und hat keinen Papierkorb-Button. Sein **Aktualisieren**
-  ist verfügbar, sobald rustup installiert ist, und führt
-  `rustup update stable --no-self-update` aus; der **↑**-Chip zeigt das neueste
-  stabile Rust aus der 12-Stunden-Prüfung, wenn dein Standard-`rustc` älter
-  ist. Yerd aktualisiert rustup selbst nie und deinstalliert es nie.
-- **Verfügbar** zeigt eine Karte für jedes Werkzeug, das du noch nicht
-  installiert hast, mit einem Button **Installieren**, der das neueste Release
-  holt.
-- Ein Werkzeug, das du selbst installiert hast, zeigt einen Chip **Extern**, wo
+- Die Tabs **Installiert**, **Updates**, **Verfügbar** und **Alle** zeigen
+  jeweils, wie viele Werkzeuge sie enthalten, die Zahl bei **Updates** in
+  Bernstein. Die Seite öffnet immer mit **Installiert**. **Werkzeuge filtern**
+  grenzt die Kacheln nach Namen ein.
+- Die Werkzeuge stehen in fünf Abschnitten, in dieser Reihenfolge: **PHP**
+  (Composer, der Laravel-Installer, die Laravel CLI, WP-CLI), **JavaScript**
+  (pnpm, Bun), **Sprachen** (Rust, Go), **Freigabe-Tunnel** (cloudflared,
+  ngrok, zrok) und **Allgemeine Werkzeuge** (Adminer). Ein Abschnitt, der im
+  aktuellen Tab nichts zu zeigen hat, wird ausgeblendet.
+- Eine installierte Kachel zeigt die Version des Werkzeugs und die Befehle, die
+  es bereitstellt. Weiß Yerd von einer neueren Version, bekommt die Kachel einen
+  bernsteinfarbenen Rand, die neue Version erscheint in Bernstein neben der
+  aktuellen, und ihr Button **Aktualisieren** installiert sie. Sonst liegt
+  **Aktualisieren** deaktiviert im Menü **…** der Kachel, mit dem Grund
+  darunter (zum Beispiel *Aktuell*). Im Menü **…** steht auch
+  **Deinstallieren**, das das Werkzeug nach einer Bestätigung entfernt;
+  `cloudflared` lässt sich nicht deinstallieren, solange ein Tunnel läuft.
+  `yerd install tool <id>` holt immer das neueste Release.
+- **Rust** ist rustup, das in `~/.cargo` liegt. Seine Kachel zeigt die Version
+  deines Standard-`rustc` und einen Button **Aktualisieren**, der immer
+  verfügbar ist und `rustup update stable --no-self-update` ausführt; die
+  bernsteinfarbene Version zeigt das neueste stabile Rust aus der
+  Update-Prüfung, wenn dein Standard-`rustc` älter ist. Es gibt kein Menü
+  **…**: Yerd aktualisiert rustup selbst nie und deinstalliert es nie.
+- Die Kachel von **Adminer** zeigt seine Domain als Link, der sie in deinem
+  Browser öffnet, mit **Ändern** zum Verlegen (siehe [Adminer](#adminer)).
+- **Werkzeuge installieren** wechselt zum Tab **Verfügbar**, wo jedes
+  Werkzeug, das du noch nicht installiert hast, einen Button **Installieren**
+  hat, der das neueste Release holt.
+- Ein Werkzeug, das du selbst installiert hast, zeigt den Hinweis **Extern**, wo
   es in deinem `PATH` gefunden wurde (mit einem Button zum Anzeigen), und
   **Yerds Kopie installieren** – siehe [Externe Werkzeuge](#external-tools)
   unten.
 - Laravel-Installer und WP-CLI werden mit Composer gebaut, daher steht auf
-  ihrer Karte, solange Yerds eigener Composer nicht installiert ist, *Braucht
+  ihrer Kachel, solange Yerds eigener Composer nicht installiert ist, *Braucht
   Composer – installiere es zuerst* (was Composer installiert), und
   **Installieren** bleibt deaktiviert.
-- Während ein Werkzeug installiert wird, zeigt seine Karte den Fortschritt und
-  **Protokoll anzeigen**; schlägt die Installation fehl, zeigt die Karte den
+- Während ein Werkzeug installiert wird, zeigt seine Kachel den Fortschritt und
+  **Protokoll anzeigen**; schlägt die Installation fehl, zeigt die Kachel den
   Fehler mit **Protokoll anzeigen** und **Erneut versuchen**. Das Protokoll zu
   schließen stoppt die Installation nicht.
 
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="Der Protokolldialog Composer wird aktualisiert, der die Schritte Download, Prüfsumme und Installation streamt, mit dem Hinweis Läuft weiter, wenn du das schließt" />
+
+- Yerd prüft deine installierten Werkzeuge alle 12 Stunden auf neue Versionen.
+  **Nach Updates suchen** prüft sofort, und die Zeit daneben zeigt, wann
+  zuletzt geprüft wurde. Gibt es nichts zu aktualisieren, sagt der Tab
+  **Updates** das und bietet denselben Button an.
+- Der Eintrag **Werkzeuge** in der Seitenleiste zeigt, wie viele installierte
+  Werkzeuge ein Update haben, und nichts, wenn alle aktuell sind.
 
 - Jedes Werkzeug außer der Laravel CLI landet neben PHP in deinem `PATH` und
   wird vollständig von Yerd verwaltet, kommt sich also nicht mit einer

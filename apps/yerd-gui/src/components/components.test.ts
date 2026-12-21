@@ -66,6 +66,32 @@ describe("SegmentedControl", () => {
     expect(sm.find('[role="radio"]').classes()).toContain("font-mono");
   });
 
+  it("renders an optional count with a warning tone when non-zero", () => {
+    const w = mount(SegmentedControl, {
+      props: {
+        modelValue: "a",
+        ariaLabel: "Tabs",
+        options: [
+          { value: "a", label: "A", count: 3 },
+          { value: "b", label: "B", count: 2, countTone: "warning" as const },
+          { value: "c", label: "C", count: 0, countTone: "warning" as const },
+        ],
+      },
+    });
+    const counts = w.findAll('[data-testid="segment-count"]');
+    expect(counts.map((c) => c.text())).toEqual(["3", "2", "0"]);
+    expect(counts[0]?.classes()).toContain("text-faint");
+    expect(counts[1]?.classes()).toContain("text-warning");
+    expect(counts[2]?.classes()).toContain("text-faint");
+  });
+
+  it("renders no count when the option has none", () => {
+    const w = mount(SegmentedControl, {
+      props: { modelValue: "8.4", options, ariaLabel: "PHP version" },
+    });
+    expect(w.find('[data-testid="segment-count"]').exists()).toBe(false);
+  });
+
   it("emits nothing while disabled", async () => {
     const w = mount(SegmentedControl, {
       props: { modelValue: "8.4", options, ariaLabel: "PHP version", disabled: true },

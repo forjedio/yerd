@@ -930,6 +930,14 @@ export async function listTools(): Promise<ToolStatus[]> {
   return r.tools;
 }
 
+/** Ask the daemon to check every installed tool for a newer release now, and
+ *  return the refreshed tool list. */
+export async function checkToolUpdates(): Promise<ToolStatus[]> {
+  const r = ensureOk(await call<Response>("check_tool_updates"));
+  if (r.type !== "tools") throw new IpcError("unexpected response", "internal");
+  return r.tools;
+}
+
 /** Install (or update to latest) a dev tool by id. Slow - downloads + verifies. */
 export async function installTool(tool: string): Promise<void> {
   ensureOk(await call<Response>("install_tool", { tool }));

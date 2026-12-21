@@ -147,6 +147,8 @@ fn sample_report() -> yerd_ipc::StatusReport {
         }),
         legacy_pf_redirect: Some(true),
         node_updates: 0,
+        tool_updates: 0,
+        tools_checked_at: None,
         language: Some(yerd_core::Language::En),
     }
 }

@@ -65,6 +65,7 @@
   const MIN = 60_000;
   const BASE = new Date(2026, 10, 27, 10, 5).getTime();
   const NOW = BASE + 58 * MIN + 20_000;
+  if (shot.toolUpdates) Object.assign(report, { tool_updates: 1, tools_checked_at: Math.floor(NOW / 1000) - 7200 });
 
   const dumpEvents = (() => {
     const out = [];
@@ -855,6 +856,7 @@
     get_platform: platform,
     platform,
     list_tools: () => ({ type: "tools", tools: gui ? guiTools : cliTools }),
+    check_tool_updates: () => ({ type: "tools", tools: gui ? guiTools : cliTools }),
     list_services: () => ({ type: "services", services }),
     addable_service_types: () => ({ type: "addable_services", types: addableTypes }),
     available_services: () => ({

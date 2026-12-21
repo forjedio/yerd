@@ -787,6 +787,9 @@ pub enum Request {
     },
     /// List the installable dev tools (Composer, Node, Bun, pnpm) with install status.
     ListTools,
+    /// Poll every installed tool for a newer release now (the same poll as the
+    /// 12-hour tick), then reply `Response::Tools`. Additive.
+    CheckToolUpdates,
     /// Install a Node release selector alongside existing releases.
     InstallNode {
         /// Major, minor, exact numeric selector, `node`, `lts/*`, or
@@ -1668,6 +1671,7 @@ mod variant_name_pinning {
             Request::SetDnsPort { .. } => {}
             Request::SetMailEnabled { .. } => {}
             Request::ListTools => {}
+            Request::CheckToolUpdates => {}
             Request::InstallNode { .. } => {}
             Request::SetNodeVersion { .. } => {}
             Request::ListNode => {}
@@ -2028,6 +2032,7 @@ mod variant_name_pinning {
         });
         pin(Request::SetMailEnabled { enabled: true });
         pin(Request::ListTools);
+        pin(Request::CheckToolUpdates);
         pin(Request::InstallNode {
             version: "22".into(),
         });

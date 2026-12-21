@@ -369,6 +369,12 @@ export interface StatusReport {
   legacy_pf_redirect?: boolean | null;
   /** Installed Node releases with a newer patch (cached check). Absent when 0. */
   node_updates?: number;
+  /** Installed tools (Node excluded) with a newer release (cached check).
+   *  Absent when 0. */
+  tool_updates?: number;
+  /** Unix seconds of the last tool update check; absent if never checked since
+   *  the daemon started. */
+  tools_checked_at?: number | null;
   /** The interface language the daemon renders in. Omitted by a daemon
    *  predating the field, in which case the GUI keeps its own language. */
   language?: Language;
@@ -1395,6 +1401,10 @@ export interface ToolStatus {
    * the site or proxy shadowing it. Absent for every other tool.
    */
   web_tool?: WebToolStatus;
+  /** The default toolchain a detected rustup reports (`rustup default`), set
+   *  only when it isn't a stable channel (e.g. `1.85.0-aarch64-apple-darwin`),
+   *  so `rustup update stable` won't move it. Only on `rustup`. */
+  default_toolchain?: string | null;
 }
 
 /** crates/yerd-ipc/src/status.rs - WebToolStatus. */

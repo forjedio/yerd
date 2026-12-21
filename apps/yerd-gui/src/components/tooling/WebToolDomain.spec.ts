@@ -3,7 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const client = vi.hoisted(() => ({
   setWebToolDomain: vi.fn(),
+  openInBrowser: vi.fn(),
 }));
+
+const daemon = vi.hoisted(() => ({ resolverInstalled: true }));
+
+vi.mock("@/composables/useDaemon", async () => {
+  const { ref } = await import("vue");
+  const report = () =>
+    ref({
+      tld: "test",
+      resolver_installed: daemon.resolverInstalled,
+      http: { requested: 80, bound: 80, fell_back: false },
+      https: { requested: 443, bound: 443, fell_back: false },
+    });
+  return { useDaemon: () => ({ report: report() }) };
+});
 
 vi.mock("@/ipc/client", () => ({ IpcError: class IpcError extends Error {}, ...client }));
 
@@ -53,6 +68,8 @@ function toasts() {
 
 beforeEach(() => {
   client.setWebToolDomain.mockReset().mockResolvedValue(undefined);
+  client.openInBrowser.mockReset().mockResolvedValue(undefined);
+  daemon.resolverInstalled = true;
   for (const t of [...useToast().toasts.value]) useToast().dismiss(t.id);
 });
 
@@ -67,6 +84,32 @@ describe("WebToolDomain", () => {
     const w = await mountDomain();
     expect(w.get('[data-testid="web-tool-fqdn"]').text()).toBe("adminer.test");
     expect(w.find('[data-testid="web-tool-conflict"]').exists()).toBe(false);
+  });
+
+  it("opens the domain over http when clicked", async () => {
+    const w = await mountDomain();
+    await w.get('[data-testid="web-tool-fqdn"]').trigger("click");
+    expect(client.openInBrowser).toHaveBeenCalledWith("http://adminer.test");
+  });
+
+  it("shows the domain as plain text while .test names don't resolve", async () => {
+    daemon.resolverInstalled = false;
+    const w = await mountDomain();
+    const fqdn = w.get('[data-testid="web-tool-fqdn"]');
+    expect(fqdn.element.tagName).toBe("SPAN");
+    expect(fqdn.text()).toBe("adminer.test");
+    expect(fqdn.find("svg").exists()).toBe(false);
+    await fqdn.trigger("click");
+    expect(client.openInBrowser).not.toHaveBeenCalled();
+    expect(button(w, "Change").exists()).toBe(true);
+  });
+
+    it("swaps in the input when Change is clicked", async () => {
+    const w = await mountDomain();
+    await button(w, "Change").trigger("click");
+    await flushPromises();
+    expect(w.find('[aria-label="Adminer domain"]').exists()).toBe(true);
+    expect(w.find('[data-testid="web-tool-fqdn"]').exists()).toBe(false);
   });
 
   it("warns when a site claims the domain", async () => {

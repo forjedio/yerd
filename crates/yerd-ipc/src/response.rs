@@ -397,7 +397,7 @@ pub enum Response {
         /// The decoded email.
         mail: Box<MailDetail>,
     },
-    /// Reply to [`crate::Request::ListTools`] - the installable dev tools.
+    /// Reply to [`crate::Request::ListTools`] / `CheckToolUpdates` - the installable dev tools.
     Tools {
         /// One entry per tool, with install status.
         tools: Vec<ToolStatus>,
@@ -1325,6 +1325,8 @@ mod variant_name_pinning {
                 lan_redirect_targets: None,
                 legacy_pf_redirect: None,
                 node_updates: 0,
+                tool_updates: 0,
+                tools_checked_at: None,
                 language: Some(yerd_core::Language::En),
             }),
         });
@@ -1499,6 +1501,7 @@ mod variant_name_pinning {
                 components: Vec::new(),
                 external_version: None,
                 web_tool: None,
+                default_toolchain: None,
             }],
         });
         pin_response(Response::NodeVersions {

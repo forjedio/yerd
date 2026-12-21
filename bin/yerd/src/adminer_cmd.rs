@@ -183,6 +183,7 @@ mod tests {
             components: Vec::new(),
             external_version: None,
             web_tool,
+            default_toolchain: None,
         }
     }
 

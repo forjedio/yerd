@@ -89,6 +89,13 @@ pub struct DaemonState {
     /// version at the last `tool_updates` poll. Served (no network) on
     /// `ListTools` and `TunnelStatus`.
     pub tool_updates: RwLock<std::collections::BTreeMap<String, String>>,
+    /// Installed tools (Node excluded) whose `update_available` was set at the
+    /// last listing or tick recount, minus any since installed or uninstalled.
+    /// Its length is `Status.tool_updates`.
+    pub tool_update_ids: RwLock<std::collections::BTreeSet<String>>,
+    /// Unix seconds of the last tool update poll that reached upstream or had
+    /// nothing to poll; 0 = never.
+    pub tools_checked_at: AtomicU64,
     /// Release-notes cache: when it was filled and the reply payload. Served
     /// while fresh, and as a stale fallback when a refresh fails.
     pub release_notes_cache: RwLock<Option<(Instant, crate::about::ReleaseNotesPayload)>>,

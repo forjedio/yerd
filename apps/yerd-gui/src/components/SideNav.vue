@@ -34,8 +34,8 @@ import logoUrl from "@/assets/logo.svg";
 // in its slot. Then one flat list of views with no section headings, and
 // Doctor + Settings pinned at the bottom. Icons are monochrome - see NavLink.
 //
-// Badges: Sites shows the parked + linked count; PHP and Node their update
-// counts; Mail its unread count (clicking the pill opens the viewer); Share the
+// Badges: Sites shows the parked + linked count; PHP, Node and Tooling their
+// update counts; Mail its unread count (clicking the pill opens the viewer); Share the
 // shared-site count; LAN an "on" pill while LAN mode is on; Insights its
 // open-issue count; Doctor an amber dot when an OS
 // privilege is unelevated; Settings a 1 when a Yerd update is available.
@@ -60,6 +60,7 @@ const siteCount = computed(() =>
 const unread = computed(() => report.value?.mail?.unread ?? 0);
 const sharedSites = computed(() => report.value?.shared_sites ?? 0);
 const nodeUpdates = computed(() => report.value?.node_updates ?? 0);
+const toolUpdates = computed(() => report.value?.tool_updates ?? 0);
 const daemonVersion = computed(() => report.value?.daemon_version ?? "");
 // The daemon reports `lan_ip` only while LAN mode is saved on and a LAN address
 // was found at startup, so the badge means "reachable on the LAN". It can differ
@@ -109,7 +110,7 @@ const items = computed<Item[]>(() => [
   { to: "/proxies", label: t("nav.proxies"), icon: ArrowLeftRight },
   { to: "/php", label: t("nav.php"), icon: CodeXml, badge: phpUpdates.value },
   { to: "/node", label: t("nav.node"), icon: Hexagon, badge: nodeUpdates.value },
-  { to: "/tooling", label: t("nav.tooling"), icon: Wrench },
+  { to: "/tooling", label: t("nav.tooling"), icon: Wrench, badge: toolUpdates.value },
   { to: "/services", label: t("nav.services"), icon: Database },
   {
     to: "/mail",

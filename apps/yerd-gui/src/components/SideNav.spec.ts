@@ -235,6 +235,16 @@ describe("SideNav", () => {
     expect(row(w, "Node").get('[data-testid="nav-badge"]').text()).toBe("3");
   });
 
+  it("badges Tooling with the tool update count and hides it at zero", async () => {
+    const quiet = await mountNav();
+    expect(row(quiet, "Tooling").find('[data-testid="nav-badge"]').exists()).toBe(false);
+    quiet.unmount();
+
+    daemon.report.value = makeReport({ tool_updates: 2 });
+    const w = await mountNav();
+    expect(row(w, "Tooling").get('[data-testid="nav-badge"]').text()).toBe("2");
+  });
+
   it("badges Settings when a Yerd update is available", async () => {
     mocks.cachedUpdateStatus.mockResolvedValue({ available: true });
     const w = await mountNav();

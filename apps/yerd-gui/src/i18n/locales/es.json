@@ -2901,7 +2901,6 @@
       "updatedRust": "Rust actualizado",
       "updated": "{name} actualizado",
       "installed": "{name} instalado",
-      "installedHeading": "Instalados",
       "updateRustFailed": "No se pudo actualizar Rust",
       "installFailed": "Falló la instalación de {name}",
       "revealFailed": "No se pudo mostrar {path}",
@@ -2911,24 +2910,47 @@
       "uninstallFailed": "Falló la desinstalación de {name}",
       "installedChip": "instalado",
       "versionAvailable": "La versión {version} está disponible",
-      "uninstallName": "Desinstalar {name}",
       "emptyTitle": "Aún no hay herramientas instaladas",
       "emptyDescription": "Elige una de Disponibles y se añade a tu PATH junto a PHP.",
       "footnote": "La mayoría de las herramientas se instalan en la carpeta de datos de Yerd y se añaden a tu PATH junto a PHP; rustup se instala en ~/.cargo. Node.js se gestiona desde la página Node.",
-      "available": "Disponibles",
       "allInstalledTitle": "Todo está instalado",
       "allInstalledDescription": "Las nuevas herramientas aparecerán aquí cuando Yerd las añada.",
       "uninstallTitle": "¿Desinstalar {name}?",
       "tool": "herramienta",
       "leavesPath": "{commands} sale de tu PATH. Tus proyectos no se tocan y puedes reinstalarla cuando quieras. | {commands} salen de tu PATH. Tus proyectos no se tocan y puedes reinstalarla cuando quieras.",
-      "removesFromData": "Elimina {name} de la carpeta de datos de Yerd. Tus proyectos no se tocan y puedes reinstalarla cuando quieras."
+      "removesFromData": "Elimina {name} de la carpeta de datos de Yerd. Tus proyectos no se tocan y puedes reinstalarla cuando quieras.",
+      "checkUpdates": "Buscar actualizaciones",
+      "checkFailed": "No se pudieron buscar actualizaciones",
+      "installTooling": "Instalar herramientas",
+      "upToDateTitle": "Todo está al día",
+      "updatesInterval": "Yerd comprueba cada 12 horas si tus herramientas instaladas tienen versiones nuevas.",
+      "noMatch": "Ninguna herramienta coincide con «{query}»",
+      "moreActions": "Más acciones para {name}"
     },
     "webTool": {
-      "domain": "Dominio",
       "change": "Cambiar",
       "domainLabel": "Dominio de {name}",
       "inUse": "{domain} lo usa {owner}, así que se abre eso en su lugar. Elige otro dominio.",
       "saveFailed": "No se pudo cambiar el dominio"
+    },
+    "categories": {
+      "php": "PHP",
+      "javascript": "JavaScript",
+      "languages": "Lenguajes",
+      "tunnels": "Túneles para compartir",
+      "general": "Herramientas generales"
+    },
+    "tabs": {
+      "label": "Mostrar herramientas",
+      "installed": "Instaladas",
+      "updates": "Actualizaciones",
+      "available": "Disponibles",
+      "all": "Todas"
+    },
+    "filter": {
+      "label": "Filtrar herramientas",
+      "placeholder": "Filtrar herramientas…",
+      "clear": "Borrar filtro"
     }
   },
   "node": {
