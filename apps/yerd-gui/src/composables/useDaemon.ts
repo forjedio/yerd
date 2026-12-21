@@ -15,6 +15,7 @@ const report = ref<StatusReport | null>(null);
 const lastError = ref<IpcError | null>(null);
 const connected = ref<boolean | null>(null); // null = not yet probed
 const polling = ref(false);
+const restarting = ref(false);
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inFlight = false;
@@ -40,7 +41,7 @@ async function tick(): Promise<void> {
     // When the socket is truly gone, drop the last report so no view keeps
     // rendering stale "running" rows (pid/uptime/memory) under a "Stopped"
     // header after the daemon dies mid-session.
-    if (err.unreachable) report.value = null;
+    if (err.unreachable && !restarting.value) report.value = null;
   } finally {
     inFlight = false;
     schedule();
@@ -66,6 +67,10 @@ function stop(): void {
   timer = null;
 }
 
+function setRestarting(on: boolean): void {
+  restarting.value = on;
+}
+
 async function refresh(): Promise<void> {
   if (timer) clearTimeout(timer);
   await tick();
@@ -79,10 +84,14 @@ export function useDaemon() {
     report,
     lastError: readonly(lastError),
     connected: readonly(connected),
-    /** True only when we've probed and the socket was unreachable. */
-    unreachable: computed(() => connected.value === false),
+    /** True while a restart this GUI asked for is in flight (see `restartAndAwait`). */
+    restarting: readonly(restarting),
+    /** True only when we've probed and the socket was unreachable, outside a
+     *  deliberate restart (whose brief socket gap is not "daemon down"). */
+    unreachable: computed(() => connected.value === false && !restarting.value),
     start,
     stop,
     refresh,
+    setRestarting,
   };
 }

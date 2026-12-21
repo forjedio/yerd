@@ -20,7 +20,11 @@ function handle(bootIds: (number | null)[]) {
     i = Math.min(i + 1, bootIds.length - 1);
     report.value = { boot_id: bootIds[i], uptime_secs: 50 } as StatusReport;
   });
-  return { report, connected, refresh };
+  const restarting: boolean[] = [];
+  const setRestarting = vi.fn((on: boolean) => {
+    restarting.push(on);
+  });
+  return { report, connected, refresh, setRestarting, restarting };
 }
 
 beforeEach(() => {
@@ -53,6 +57,17 @@ describe("restartAndAwait", () => {
     const h = handle([1, 2]);
     await expect(run(h)).resolves.toEqual({ ok: false, message: "busy installing PHP" });
     expect(h.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a completed restart", null, [1, 2]],
+    ["a refused restart", new IpcError("busy installing PHP", "conflict"), [1, 2]],
+    ["a timed-out restart", null, [1]],
+  ] as const)("marks the store restarting for the whole wait of %s", async (_, refusal, bootIds) => {
+    if (refusal) restartDaemonMock.mockRejectedValue(refusal);
+    const h = handle([...bootIds]);
+    await run(h);
+    expect(h.restarting).toEqual([true, false]);
   });
 
   it("gives up with no message when the daemon never comes back", async () => {
