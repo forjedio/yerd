@@ -677,6 +677,15 @@ fn generated_user_unit() -> Option<PathBuf> {
     is_generated_unit(&text).then_some(path)
 }
 
+/// Pure: what `write_unit` does with an enable of the system unit that is still
+/// pending (`pending`). `None` with nothing pending, `Some(true)` to enable the
+/// system unit, and `Some(false)` to drop the pending enable, because a user
+/// unit (`user_unit`) now replaces the system unit and the user manages it.
+#[cfg(target_os = "linux")]
+fn pending_enable(pending: bool, user_unit: bool) -> Option<bool> {
+    pending.then_some(!user_unit)
+}
+
 /// Whether `systemctl --user is-enabled yerd` reports the unit as enabled. An
 /// error when the query itself fails, so a failure is never read as disabled.
 #[cfg(target_os = "linux")]
@@ -748,8 +757,14 @@ fn write_unit() -> Result<(), GuiError> {
             let _ = run_ok("systemctl", &["--user", "disable", "yerd"]);
         }
         run_ok("systemctl", &["--user", "daemon-reload"])?;
-        if load_settings().system_unit_enable_pending {
-            run_ok("systemctl", &["--user", "enable", "yerd"])?;
+        // A generated unit is gone by now, so a user unit that still exists is
+        // one the user manages, and `enable` would act on it.
+        let user_unit = unit_path().is_ok_and(|path| path.exists());
+        if let Some(enable) = pending_enable(load_settings().system_unit_enable_pending, user_unit)
+        {
+            if enable {
+                run_ok("systemctl", &["--user", "enable", "yerd"])?;
+            }
             update_settings(|s| s.system_unit_enable_pending = false)?;
         }
         return Ok(());
@@ -2359,6 +2374,23 @@ mod system_unit_tests {
         ];
         for (text, want) in cases {
             assert_eq!(is_generated_unit(&text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_user_unit_drops_a_pending_system_unit_enable() {
+        let cases = [
+            (false, false, None),
+            (false, true, None),
+            (true, false, Some(true)),
+            (true, true, Some(false)),
+        ];
+        for (pending, user_unit, want) in cases {
+            assert_eq!(
+                pending_enable(pending, user_unit),
+                want,
+                "pending={pending} user_unit={user_unit}"
+            );
         }
     }
 }
