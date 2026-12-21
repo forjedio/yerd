@@ -633,25 +633,6 @@ fn system_unit_exists() -> bool {
     std::path::Path::new("/etc/systemd/user/yerd.service").is_file()
 }
 
-/// Whether systemd runs the unit from the system configuration, so that it, not
-/// the app, decides whether the daemon starts at login. A user unit that the
-/// user changed is kept and shadows it; one that the app wrote doesn't count,
-/// because `write_unit` removes it.
-#[cfg(target_os = "linux")]
-fn system_unit_in_control() -> bool {
-    let user_unit = unit_path()
-        .ok()
-        .and_then(|path| std::fs::read_to_string(path).ok());
-    system_unit_controls(system_unit_exists(), user_unit.as_deref())
-}
-
-/// Pure: [`system_unit_in_control`] for a system unit that exists or not and
-/// the text of the user unit, if there is one.
-#[cfg(target_os = "linux")]
-fn system_unit_controls(system_unit: bool, user_unit: Option<&str>) -> bool {
-    system_unit && user_unit.is_none_or(is_generated_unit)
-}
-
 #[cfg(target_os = "linux")]
 fn unit_path() -> Result<PathBuf, GuiError> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -1546,13 +1527,16 @@ pub(crate) fn daemon_stop() {
 ///
 /// On Linux a unit from the system configuration is refused: NixOS-style units
 /// have no `[Install]` section, so `systemctl --user enable|disable` only prints
-/// a notice, and the system configuration decides. A user unit that the user
-/// changed shadows it, and is enabled or disabled like any user unit.
+/// a notice, and the system configuration decides. This is also so when a user
+/// unit that the user changed shadows it: the system configuration's global
+/// links can still start the daemon at login after a user-scoped `disable`, and
+/// an edited unit without `[Install]` can't be enabled, so a toggle here could
+/// show a state that isn't true. The user manages that unit with `systemctl`.
 fn daemon_set_login(on: bool, nudge: bool) -> Result<(), GuiError> {
     #[cfg(target_os = "linux")]
     {
         let _ = nudge;
-        if system_unit_in_control() {
+        if system_unit_exists() {
             return Err(GuiError::internal(
                 "the system configuration provides yerd.service and decides whether it starts at login",
             ));
@@ -1669,13 +1653,12 @@ fn daemon_enabled(settings: &GuiSettings, supported: bool) -> bool {
     supported && settings.daemon_autostart
 }
 
-/// Whether the system configuration provides the unit that systemd runs (Linux
-/// only), so the daemon-at-login toggle can't change anything. Not while a user
-/// unit that the user changed shadows it.
+/// Whether the system configuration provides the daemon's unit (Linux only), so
+/// the daemon-at-login toggle can't change anything.
 fn daemon_system_managed() -> bool {
     #[cfg(target_os = "linux")]
     {
-        system_unit_in_control()
+        system_unit_exists()
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -2376,27 +2359,6 @@ mod system_unit_tests {
         ];
         for (text, want) in cases {
             assert_eq!(is_generated_unit(&text), want, "{text}");
-        }
-    }
-
-    #[test]
-    fn an_edited_user_unit_takes_control_from_the_system_unit() {
-        let ours = unit_text("/opt/old/yerdd");
-        let edited = format!("{ours}# mine\n");
-        let cases = [
-            (true, None, true),
-            (true, Some(ours.as_str()), true),
-            (true, Some(edited.as_str()), false),
-            (false, None, false),
-            (false, Some(ours.as_str()), false),
-            (false, Some(edited.as_str()), false),
-        ];
-        for (system_unit, user_unit, want) in cases {
-            assert_eq!(
-                system_unit_controls(system_unit, user_unit),
-                want,
-                "system_unit={system_unit} user_unit={user_unit:?}"
-            );
         }
     }
 }
