@@ -112,7 +112,7 @@
         "group": "启动",
         "daemon": "登录时运行 Yerd 守护进程",
         "daemonUnsupported": "此系统缺少用户级服务管理器，此选项不可用。",
-        "daemonSystem": "由系统配置决定守护进程是否在登录时启动。",
+        "daemonSystem": "在 Yerd 之外设置：系统配置提供 yerd.service，并决定守护进程是否在登录时启动。如果你修改过的单元替代了它，请使用 systemctl --user 管理该单元。",
         "daemonMac": "登录后即可访问 .{tld} 站点。在“登录项”中显示为“Yerd”。",
         "daemonLinux": "登录后保持 .{tld} 站点可访问。",
         "daemonAria": "在后台运行 Yerd 守护进程",
