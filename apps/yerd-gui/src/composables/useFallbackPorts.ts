@@ -39,7 +39,7 @@ export interface PortChanges {
 }
 
 export function useFallbackPorts() {
-  const { report, connected, refresh } = useDaemon();
+  const { report, connected, refresh, setRestarting } = useDaemon();
 
   /**
    * Validate a candidate fallback pair. Returns an error string to show the
@@ -106,7 +106,7 @@ export function useFallbackPorts() {
     }
 
     // 3. Restart and wait for the new process.
-    const restart = await restartAndAwait({ report, connected, refresh });
+    const restart = await restartAndAwait({ report, connected, refresh, setRestarting });
     if (!restart.ok) {
       return { ok: false, message: restart.message ?? t("fallbackPorts.restartTimeout") };
     }

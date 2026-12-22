@@ -52,7 +52,7 @@ type Item = {
 };
 
 const { t } = useI18n();
-const { connected, report } = useDaemon();
+const { connected, unreachable, report } = useDaemon();
 const { isMac } = usePlatform();
 const siteCount = computed(() =>
   report.value ? report.value.sites.parked + report.value.sites.linked : 0,
@@ -160,7 +160,7 @@ const pinned = computed<Item[]>(() => [
           </div>
           <p
             class="flex min-w-0 items-center gap-1.5 text-xs leading-none"
-            :class="connected === false ? 'text-destructive' : 'text-muted-foreground'"
+            :class="unreachable ? 'text-destructive' : 'text-muted-foreground'"
             data-testid="daemon-status"
           >
             <span
@@ -168,14 +168,14 @@ const pinned = computed<Item[]>(() => [
               :class="
                 connected === true
                   ? 'bg-success'
-                  : connected === false
+                  : unreachable
                     ? 'bg-destructive'
                     : 'bg-muted-foreground'
               "
               aria-hidden="true"
             />
             <span v-if="connected === true" class="truncate">{{ $t("common.running") }}</span>
-            <span v-else-if="connected === false" class="truncate">{{ $t("sideNav.unreachable") }}</span>
+            <span v-else-if="unreachable" class="truncate">{{ $t("sideNav.unreachable") }}</span>
             <span v-else class="truncate">{{ $t("sideNav.connecting") }}</span>
           </p>
         </div>

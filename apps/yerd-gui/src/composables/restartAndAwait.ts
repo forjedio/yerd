@@ -8,6 +8,7 @@ export interface DaemonHandle {
   report: Ref<StatusReport | null>;
   connected: Readonly<Ref<boolean | null>>;
   refresh: () => Promise<void>;
+  setRestarting: (on: boolean) => void;
 }
 
 /** The outcome of {@link restartAndAwait}. */
@@ -28,9 +29,20 @@ function sleep(ms: number): Promise<void> {
  * has one-second granularity), with `uptime_secs` only for an older daemon
  * that omits it. A dropped connection from the restart itself is expected; any
  * other refusal is returned with its message. `message: null` means the
- * daemon did not come back within the ceiling.
+ * daemon did not come back within the ceiling. The store is marked as
+ * restarting for the whole wait, so the socket gap doesn't swap the current
+ * view for the daemon-down screen.
  */
 export async function restartAndAwait(daemon: DaemonHandle): Promise<RestartResult> {
+  daemon.setRestarting(true);
+  try {
+    return await awaitRestart(daemon);
+  } finally {
+    daemon.setRestarting(false);
+  }
+}
+
+async function awaitRestart(daemon: DaemonHandle): Promise<RestartResult> {
   const { report, connected, refresh } = daemon;
   const baselineBootId = report.value?.boot_id ?? null;
   const baselineUptime = report.value?.uptime_secs ?? Number.MAX_SAFE_INTEGER;

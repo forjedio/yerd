@@ -13,9 +13,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/composables/useDaemon", async () => {
-  const { ref } = await import("vue");
+  const { computed, ref } = await import("vue");
+  const connected = ref<boolean | null>(null);
+  const restarting = ref(false);
   const state = {
-    connected: ref<boolean | null>(null),
+    connected,
+    restarting,
+    unreachable: computed(() => connected.value === false && !restarting.value),
     report: ref<StatusReport | null>(null),
   };
   return { useDaemon: () => state, daemonState: state };
@@ -61,6 +65,7 @@ const daemon = (
   daemonModule as unknown as {
     daemonState: {
       connected: { value: boolean | null };
+      restarting: { value: boolean };
       report: { value: StatusReport | null };
     };
   }
@@ -127,6 +132,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetResourceCache();
   daemon.connected.value = true;
+  daemon.restarting.value = false;
   daemon.report.value = makeReport();
   mocks.cachedUpdateStatus.mockResolvedValue({ available: false });
   mocks.listPhp.mockResolvedValue({ updates: [] });
@@ -262,6 +268,14 @@ describe("SideNav", () => {
 
     expect(w.get('[data-testid="daemon-status"]').text()).toBe(text);
     expect(w.find('[data-testid="daemon-version"]').exists()).toBe(connected === true);
+  });
+
+  it("reads Connecting, not Unreachable, while a deliberate restart drops the socket", async () => {
+    daemon.connected.value = false;
+    daemon.restarting.value = true;
+    const w = await mountNav();
+
+    expect(w.get('[data-testid="daemon-status"]').text()).toBe("Connecting…");
   });
 
   it("renders the window controls inside the sidebar", async () => {
