@@ -814,7 +814,8 @@
       "unread": "{count} sin leer",
       "portBusy": "puerto en uso",
       "empty": "Aún no hay nada instalado.",
-      "openNamed": "Abrir {name}"
+      "openNamed": "Abrir {name}",
+      "siteHint": "Se ejecuta para {domain}"
     }
   },
   "doctor": {

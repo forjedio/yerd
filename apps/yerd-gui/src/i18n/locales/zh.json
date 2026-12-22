@@ -814,7 +814,8 @@
       "unread": "{count} 封未读",
       "portBusy": "端口已被占用",
       "empty": "尚未安装任何内容。",
-      "openNamed": "打开 {name}"
+      "openNamed": "打开 {name}",
+      "siteHint": "用于 {domain}"
     }
   },
   "doctor": {
