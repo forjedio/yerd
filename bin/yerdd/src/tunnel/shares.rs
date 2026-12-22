@@ -324,8 +324,7 @@ async fn start_zrok(
     };
     match launched {
         Ok(launched) => {
-            let label = super::share_label(lang, TunnelKind::Zrok);
-            super::settle_launched(state, &key, &name, &label, launched).await
+            super::settle_launched(state, &key, &name, TunnelKind::Zrok, launched).await
         }
         Err(e) => super::launch_error(lang, TunnelKind::Zrok, &name, &e),
     }
