@@ -311,4 +311,36 @@ describe("LanView poll", () => {
 
     expect(w.find('[data-lan-site="shop"]').exists()).toBe(false);
   });
+
+  it("does not let a poll older than a full reload replace its list", async () => {
+    vi.useFakeTimers();
+    lanEnabled = true;
+    lanSites = [SERVING];
+    const w = await mountView();
+
+    let resolvePoll: (value: unknown) => void = () => {};
+    let held = false;
+    const base = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd !== "list_lan_sites" || held) return base?.(cmd, args);
+      held = true;
+      return new Promise((resolve) => {
+        resolvePoll = resolve;
+      });
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(calls("list_lan_sites")).toHaveLength(2);
+
+    lanSites = [];
+    bootId += 1;
+    await useDaemon().refresh();
+    await flushPromises();
+    expect(calls("list_lan_sites")).toHaveLength(3);
+    expect(w.find('[data-lan-site="shop"]').exists()).toBe(false);
+
+    resolvePoll({ type: "lan_sites", active: true, running: true, sites: [SERVING] });
+    await flushPromises();
+
+    expect(w.find('[data-lan-site="shop"]').exists()).toBe(false);
+  });
 });

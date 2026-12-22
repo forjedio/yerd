@@ -82,6 +82,7 @@ const command = computed(() =>
 );
 
 async function loadSites(): Promise<void> {
+  actionSeq += 1;
   try {
     const listed = await listLanSites();
     lanSites.value = listed.sites;
@@ -95,8 +96,9 @@ async function loadSites(): Promise<void> {
 
 /** Background re-read for sites opened or closed by another client (the
  *  CLI). Failures go to usePoll, which keeps the last list without a toast.
- *  A result that a page action started during is dropped, so it can't
- *  bring back a site the user just closed. */
+ *  A result is dropped when a page action or a full reload started while it
+ *  was in flight, so it can't bring back a site the user just closed or
+ *  replace a newer list. */
 async function pollSites(): Promise<void> {
   if (!loaded.value || !online.value || busy.value !== null || switching.value) return;
   const seq = actionSeq;
