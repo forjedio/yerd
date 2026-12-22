@@ -2926,6 +2926,7 @@
       "leavesPath": "{commands} 将从 PATH 中移除。项目文件会保留，可随时重新安装。 | {commands} 将从 PATH 中移除。项目文件会保留，可随时重新安装。",
       "removesFromData": "将从 Yerd 的数据目录中移除 {name}。项目文件会保留，可随时重新安装。",
       "checkUpdates": "检查更新",
+      "updateAll": "全部更新",
       "checkFailed": "无法检查更新",
       "checkOffline": "无法连接更新服务器，请稍后重试。",
       "installTooling": "安装工具",

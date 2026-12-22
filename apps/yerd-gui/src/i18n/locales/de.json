@@ -2926,6 +2926,7 @@
       "leavesPath": "{commands} verschwindet aus deinem PATH. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren. | {commands} verschwinden aus deinem PATH. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren.",
       "removesFromData": "Entfernt {name} aus Yerds Datenordner. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren.",
       "checkUpdates": "Nach Updates suchen",
+      "updateAll": "Alle aktualisieren",
       "checkFailed": "Suche nach Updates fehlgeschlagen",
       "checkOffline": "Update-Server nicht erreichbar. Versuch es später noch einmal.",
       "installTooling": "Werkzeuge installieren",

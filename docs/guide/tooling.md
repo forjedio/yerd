@@ -83,8 +83,9 @@ Open the **Tooling** page from the sidebar. A toolbar sits above the tools, whic
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="The Updating Composer log dialog streaming the download, checksum and install steps, with Keeps going if you close this" />
 
 - Yerd checks your installed tools for new versions every 12 hours. **Check
-  for updates** checks now, and the time beside it shows when tools were last
-  checked. With nothing to update, the **Updates** tab says so and offers the
+  for updates** checks now, and **Update all** (shown when something has an
+  update) updates each of those tools in turn. With nothing to update, the
+  **Updates** tab says so, shows when tools were last checked and offers the
   same button.
 - The **Tooling** item in the sidebar shows how many installed tools have an
   update waiting, and nothing when they are all up to date.

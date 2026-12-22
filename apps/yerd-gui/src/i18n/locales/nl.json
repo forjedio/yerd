@@ -2926,6 +2926,7 @@
       "leavesPath": "{commands} verdwijnt van je PATH. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren. | {commands} verdwijnen van je PATH. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren.",
       "removesFromData": "Verwijdert de {name} uit de datamap van Yerd. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren.",
       "checkUpdates": "Controleren op updates",
+      "updateAll": "Alles bijwerken",
       "checkFailed": "Kan niet op updates controleren",
       "checkOffline": "Kan de updateservers niet bereiken. Probeer het later opnieuw.",
       "installTooling": "Tools installeren",

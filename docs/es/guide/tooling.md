@@ -86,9 +86,10 @@ Abre la página **Herramientas** desde la barra lateral. Encima de las herramien
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="El diálogo de registro Actualizando Composer, que muestra en directo los pasos de descarga, suma de comprobación e instalación, con Sigue aunque cierres esto" />
 
 - Yerd comprueba cada 12 horas si tus herramientas instaladas tienen versiones
-  nuevas. **Buscar actualizaciones** lo comprueba ahora, y la hora a su lado
-  muestra cuándo se comprobaron por última vez. Si no hay nada que actualizar,
-  la pestaña **Actualizaciones** lo indica y ofrece el mismo botón.
+  nuevas. **Buscar actualizaciones** lo comprueba ahora, y **Actualizar todo**
+  (visible cuando hay alguna actualización) actualiza esas herramientas una
+  tras otra. Si no hay nada que actualizar, la pestaña **Actualizaciones** lo
+  indica, muestra cuándo se comprobaron por última vez y ofrece el mismo botón.
 - El elemento **Herramientas** de la barra lateral muestra cuántas herramientas
   instaladas tienen una actualización pendiente, y nada cuando todas están al
   día.

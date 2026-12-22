@@ -92,9 +92,10 @@ sauber.
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="Der Protokolldialog Composer wird aktualisiert, der die Schritte Download, Prüfsumme und Installation streamt, mit dem Hinweis Läuft weiter, wenn du das schließt" />
 
 - Yerd prüft deine installierten Werkzeuge alle 12 Stunden auf neue Versionen.
-  **Nach Updates suchen** prüft sofort, und die Zeit daneben zeigt, wann
-  zuletzt geprüft wurde. Gibt es nichts zu aktualisieren, sagt der Tab
-  **Updates** das und bietet denselben Button an.
+  **Nach Updates suchen** prüft sofort, und **Alle aktualisieren** (sichtbar,
+  sobald es ein Update gibt) aktualisiert diese Werkzeuge nacheinander. Gibt es
+  nichts zu aktualisieren, sagt der Tab **Updates** das, zeigt, wann zuletzt
+  geprüft wurde, und bietet denselben Button an.
 - Der Eintrag **Werkzeuge** in der Seitenleiste zeigt, wie viele installierte
   Werkzeuge ein Update haben, und nichts, wenn alle aktuell sind.
 

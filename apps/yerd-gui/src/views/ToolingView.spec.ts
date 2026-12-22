@@ -99,10 +99,12 @@ function stubIpc(opts: {
   checked?: ToolStatus[];
   checkError?: string;
   report?: () => Partial<StatusReport>;
+  finals?: Record<string, Job["final"]>;
 }) {
   let current = opts.tools;
+  let activeTool: string | undefined;
   job = { lines: [], final: null };
-  invokeMock.mockImplementation((cmd: string) => {
+  invokeMock.mockImplementation((cmd: string, args?: { tool?: string }) => {
     switch (cmd) {
       case "list_tools":
         return Promise.resolve({ type: "tools", tools: current });
@@ -113,6 +115,7 @@ function stubIpc(opts: {
       case "status":
         return Promise.resolve({ type: "status", report: statusReport(opts.report?.()) });
       case "install_tool_streamed":
+        activeTool = args?.tool;
         current = opts.after ?? current;
         return Promise.resolve({ type: "job_started", job_id: "j1" });
       case "uninstall_tool":
@@ -121,13 +124,14 @@ function stubIpc(opts: {
       case "job_status": {
         const log = job.lines;
         job.lines = [];
+        const final = (activeTool !== undefined ? opts.finals?.[activeTool] : undefined) ?? job.final;
         return Promise.resolve({
           type: "job_progress",
-          state: job.final?.state ?? "running",
+          state: final?.state ?? "running",
           phase: "",
           log,
           next_cursor: 1,
-          error: job.final?.error ?? null,
+          error: final?.error ?? null,
         });
       }
       default:
@@ -395,6 +399,10 @@ describe("ToolingView", () => {
   it("switches to Available from Install tooling", async () => {
     stubIpc({ tools: [installed("composer", "2.8.4"), tool("bun")] });
     const wrapper = await mountView();
+    expect(wrapper.find('header [data-testid="tooling-install-open"]').exists()).toBe(true);
+    expect(
+      wrapper.get('[data-testid="tooling-toolbar"]').find('[data-testid="tooling-install-open"]').exists(),
+    ).toBe(false);
     await wrapper.get('[data-testid="tooling-install-open"]').trigger("click");
     await flushPromises();
     expect(tabRadio(wrapper, "available").attributes("aria-checked")).toBe("true");
@@ -440,7 +448,7 @@ describe("ToolingView", () => {
     );
   });
 
-  it("checks for updates, replaces the tiles and shows the last check", async () => {
+  it("checks for updates and replaces the tiles", async () => {
     let checkedAt: number | undefined;
     stubIpc({
       tools: [installed("composer", "2.8.4")],
@@ -448,7 +456,6 @@ describe("ToolingView", () => {
       report: () => ({ tools_checked_at: checkedAt }),
     });
     const wrapper = await mountView();
-    expect(wrapper.find('[data-testid="tooling-checked-at"]').exists()).toBe(false);
     const listsBefore = callsOf("list_tools").length;
     checkedAt = Math.floor(Date.now() / 1000);
     const button = wrapper.get('[data-testid="tooling-check-updates"]');
@@ -458,7 +465,7 @@ describe("ToolingView", () => {
     expect(callsOf("check_tool_updates")).toHaveLength(1);
     expect(callsOf("status").length).toBeGreaterThan(0);
     expect(wrapper.get('[data-testid="tool-update-composer"]').text()).toBe("→ 2.8.5");
-    expect(wrapper.get('[data-testid="tooling-checked-at"]').text()).toBe("· just now");
+    expect(wrapper.find('[data-testid="tooling-checked-at"]').exists()).toBe(false);
     expect(button.attributes("disabled")).toBeUndefined();
     expect(callsOf("list_tools").length).toBe(listsBefore);
     expect(toasts()).toEqual([]);
@@ -550,6 +557,139 @@ describe("ToolingView", () => {
       title: "Updated Composer 2.0.0",
       detail: "composer is on your PATH",
     });
+  });
+
+  it("shows Update all only when an installed tool has an update", async () => {
+    stubIpc({ tools: [installed("composer", "2.8.4"), tool("bun")] });
+    let wrapper = await mountView();
+    expect(wrapper.find('[data-testid="tooling-update-all"]').exists()).toBe(false);
+    resetResourceCache();
+    stubIpc({ tools: [installed("composer", "2.8.4", { update_available: "2.8.5" })] });
+    wrapper = await mountView();
+    const button = wrapper.get('[data-testid="tooling-update-all"]');
+    expect(button.text()).toBe("Update all");
+    expect(button.attributes("disabled")).toBeUndefined();
+    resetResourceCache();
+    stubIpc({ tools: [installed("laravel", "5.10.0", { update_available: "5.11.0" })] });
+    wrapper = await mountView();
+    expect(wrapper.find('[data-testid="tooling-update-all"]').exists()).toBe(false);
+  });
+
+  it("updates every tool in tile order and carries on past a failure", async () => {
+    stubIpc({
+      tools: [
+        installed("bun", "1.3.1", { update_available: "1.3.2" }),
+        installed("composer", "2.8.4", { update_available: "2.8.5" }),
+        installed("pnpm", "10.0.0", { update_available: "10.1.0" }),
+      ],
+      finals: {
+        composer: { state: "succeeded" },
+        pnpm: { state: "failed", error: "network down" },
+        bun: { state: "succeeded" },
+      },
+    });
+    const wrapper = await mountView();
+    const button = wrapper.get('[data-testid="tooling-update-all"]');
+    await button.trigger("click");
+    expect(button.attributes("disabled")).toBeDefined();
+    expect(buttonIn(wrapper, "tool-tile-bun", "Update").attributes("disabled")).toBeDefined();
+    await vi.waitFor(
+      () =>
+        expect(callsOf("install_tool_streamed").map((c) => c[1])).toEqual([
+          { tool: "composer" },
+          { tool: "pnpm" },
+          { tool: "bun" },
+        ]),
+      { timeout: 2000 },
+    );
+    await vi.waitFor(
+      () => expect(toasts().some((t) => t.title.startsWith("Updated Bun"))).toBe(true),
+      { timeout: 2000 },
+    );
+    await flushPromises();
+    const titles = toasts().map((t) => t.title);
+    expect(titles).toContain("Install of pnpm failed");
+    expect(titles.some((t) => t.startsWith("Updated Composer"))).toBe(true);
+    expect(titles.some((t) => t.startsWith("Updated Bun"))).toBe(true);
+    expect(wrapper.get('[data-testid="tooling-update-all"]').attributes("disabled")).toBeUndefined();
+  });
+
+  it("opens the log once for the run", async () => {
+    stubIpc({
+      tools: [
+        installed("composer", "2.8.4", { update_available: "2.8.5" }),
+        installed("bun", "1.3.1", { update_available: "1.3.2" }),
+      ],
+    });
+    job.lines = ["Installing Composer…"];
+    const wrapper = await mountView();
+    await wrapper.get('[data-testid="tooling-update-all"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+    await dialogClose(wrapper).trigger("click");
+    await flushPromises();
+    job.final = { state: "succeeded" };
+    await vi.waitFor(() => expect(callsOf("install_tool_streamed")).toHaveLength(2), {
+      timeout: 2000,
+    });
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    await vi.waitFor(
+      () => expect(toasts().some((t) => t.title.startsWith("Updated Bun"))).toBe(true),
+      { timeout: 2000 },
+    );
+    await flushPromises();
+  });
+
+  it("keeps Update all running and the tiles locked after a remount", async () => {
+    stubIpc({
+      tools: [
+        installed("composer", "2.8.4", { update_available: "2.8.5" }),
+        installed("bun", "1.3.1", { update_available: "1.3.2" }),
+      ],
+    });
+    const first = await mountView();
+    await first.get('[data-testid="tooling-update-all"]').trigger("click");
+    await flushPromises();
+    expect(callsOf("install_tool_streamed")).toHaveLength(1);
+    first.unmount();
+    mounted.splice(mounted.indexOf(first), 1);
+    const wrapper = await mountView();
+    const button = wrapper.get('[data-testid="tooling-update-all"]');
+    expect(button.attributes("disabled")).toBeDefined();
+    expect(button.find(".animate-spin").exists()).toBe(true);
+    expect(buttonIn(wrapper, "tool-tile-composer", "Update").attributes("disabled")).toBeDefined();
+    expect(buttonIn(wrapper, "tool-tile-bun", "Update").attributes("disabled")).toBeDefined();
+    job.final = { state: "succeeded" };
+    await vi.waitFor(
+      () => expect(toasts().some((t) => t.title.startsWith("Updated Bun"))).toBe(true),
+      { timeout: 2000 },
+    );
+    await flushPromises();
+    expect(callsOf("install_tool_streamed").map((c) => c[1])).toEqual([
+      { tool: "composer" },
+      { tool: "bun" },
+    ]);
+    expect(button.attributes("disabled")).toBeUndefined();
+    expect(button.find(".animate-spin").exists()).toBe(false);
+    expect(buttonIn(wrapper, "tool-tile-composer", "Update").attributes("disabled")).toBeUndefined();
+  });
+
+  it("skips a tool whose update is gone by its turn", async () => {
+    stubIpc({
+      tools: [
+        installed("composer", "2.8.4", { update_available: "2.8.5" }),
+        installed("bun", "1.3.1", { update_available: "1.3.2" }),
+      ],
+      after: [installed("composer", "2.8.5"), installed("bun", "1.3.2")],
+      finals: { composer: { state: "succeeded" } },
+    });
+    const wrapper = await mountView();
+    await wrapper.get('[data-testid="tooling-update-all"]').trigger("click");
+    await vi.waitFor(() => expect(toasts().map((t) => t.title)).toContain("Updated Composer 2.8.5"), {
+      timeout: 2000,
+    });
+    await flushPromises();
+    expect(callsOf("install_tool_streamed").map((c) => c[1])).toEqual([{ tool: "composer" }]);
   });
 
   it("installs from a card without opening the log, then moves it to Installed", async () => {

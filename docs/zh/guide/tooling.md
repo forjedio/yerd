@@ -43,7 +43,7 @@ rustup 提供 [Laravel Rust](./laravel-rust) 站点构建所用的 `cargo`。[La
 
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="“正在更新 Composer”日志对话框，实时显示下载、校验和安装步骤，并提示“关闭窗口后仍会继续”" />
 
-- Yerd 每 12 小时检查一次已安装工具是否有新版本。**检查更新**会立即检查，旁边的时间显示上次检查的时间。没有可更新的工具时，**可更新**标签页会说明这一点，并提供同一个按钮。
+- Yerd 每 12 小时检查一次已安装工具是否有新版本。**检查更新**会立即检查，**全部更新**（有可用更新时显示）会依次更新这些工具。没有可更新的工具时，**可更新**标签页会说明这一点，显示上次检查的时间，并提供同一个按钮。
 - 侧边栏的**开发工具**项会显示有多少已安装工具有可用更新，全部为最新版本时则不显示。
 
 - 除 Laravel CLI 外，每个工具都与 PHP 一同放进你的 `PATH`，完全由 Yerd 管理，因此不会与系统安装冲突。Laravel CLI 没有 `PATH` 命令转发程序（shim）：终端中的 `laravel` 是 Laravel 安装器，而不是这个 CLI（参见 [Laravel CLI](#laravel-cli)）。

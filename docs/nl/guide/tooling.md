@@ -88,9 +88,10 @@ Open de pagina **Tools** vanuit de zijbalk. Boven de tools staat een werkbalk, e
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="De logdialoog Composer bijwerken, die de stappen voor downloaden, checksum en installeren live toont, met Gaat door als je dit sluit" />
 
 - Yerd controleert je geïnstalleerde tools elke 12 uur op nieuwe versies.
-  **Controleren op updates** controleert meteen, en de tijd ernaast toont
-  wanneer er voor het laatst is gecontroleerd. Is er niets bij te werken, dan
-  meldt het tabblad **Updates** dat en biedt het dezelfde knop.
+  **Controleren op updates** controleert meteen, en **Alles bijwerken** (zichtbaar
+  zodra er een update is) werkt die tools een voor een bij. Is er niets bij te
+  werken, dan meldt het tabblad **Updates** dat, toont het wanneer er voor het
+  laatst is gecontroleerd en biedt het dezelfde knop.
 - Het item **Tools** in de zijbalk toont hoeveel geïnstalleerde tools een update
   hebben, en niets als ze allemaal up-to-date zijn.
 
