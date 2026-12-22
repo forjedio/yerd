@@ -327,7 +327,7 @@ pub(super) async fn launch_and_settle(
 ) -> Response {
     let lang = state.lang();
     match supervise::launch(state, key, spec, kind).await {
-        Ok(launched) => settle_launched(state, key, name, &share_label(lang, kind), launched).await,
+        Ok(launched) => settle_launched(state, key, name, kind, launched).await,
         Err(e) => launch_error(lang, kind, name, &e),
     }
 }
@@ -360,14 +360,14 @@ pub(super) fn launch_error(
 
 /// Wait for a launched (or already running, when `launched` is `None`)
 /// instance under `key` to settle. A fresh start that never comes up is
-/// stopped (its own generation only) and reported as an error naming
-/// `program`, so a share reported as failed never goes live later. An
+/// stopped (its own generation only), logged, and reported as an error naming
+/// `kind`'s label, so a share reported as failed never goes live later. An
 /// existing instance is reported as-is.
 pub(super) async fn settle_launched(
     state: &DaemonState,
     key: &str,
     name: &str,
-    program: &str,
+    kind: TunnelKind,
     launched: Option<Launched>,
 ) -> Response {
     let generation = match &launched {
@@ -382,6 +382,14 @@ pub(super) async fn settle_launched(
         Settled::Running | Settled::Gone => tunnels_response(state).await,
         Settled::NotRunning { .. } if launched.is_none() => tunnels_response(state).await,
         Settled::NotRunning { last_error } => {
+            tracing::warn!(
+                site = %name,
+                key = %key,
+                kind = ?kind,
+                log = %logfile(&state.dirs, key).display(),
+                error = last_error.as_deref().unwrap_or("not online before the settle timeout"),
+                "share failed to start"
+            );
             let stopped = state
                 .tunnel_manager
                 .lock()
@@ -393,6 +401,7 @@ pub(super) async fn settle_launched(
                 tracing::warn!(site = %name, error = %e, "could not stop a failed share");
             }
             let lang = state.lang();
+            let program = share_label(lang, kind);
             let reason =
                 last_error.unwrap_or_else(|| tr!(lang, "daemon-tunnel-not-online-in-time"));
             Response::Error {

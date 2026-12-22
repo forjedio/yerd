@@ -5,7 +5,8 @@
 //! for the rest of the instance's life, with the lock released between ticks
 //! and around every sleep and `/ready` probe. The task is fenced by the
 //! generation `begin` returned, so it exits as soon as its instance is stopped
-//! or replaced, and it exits when the daemon's shutdown signal trips.
+//! or replaced, and it exits when the daemon's shutdown signal trips. Each
+//! failed attempt is logged once, with its reason and the instance's log path.
 //!
 //! IPC handlers that need an answer (a quick share's URL, a named start) wait
 //! on [`wait_settled`], which polls snapshots for that same generation only.
@@ -99,12 +100,21 @@ async fn drive(state: Arc<DaemonState>, key: String, generation: u64) {
         if *shutdown.borrow() {
             return;
         }
-        let step = if let Some(step) = queued.take() {
-            Ok(step)
+        let (step, failure) = if let Some(step) = queued.take() {
+            (Ok(step), None)
         } else {
             let mut mgr = state.tunnel_manager.lock().await;
-            mgr.advance(&key, generation).await
+            let step = mgr.advance(&key, generation).await;
+            (step, mgr.take_failure(&key, generation))
         };
+        if let Some(reason) = failure {
+            tracing::warn!(
+                key = %key,
+                log = %super::logfile(&state.dirs, &key).display(),
+                error = %reason,
+                "tunnel attempt failed"
+            );
+        }
         match step {
             Ok(Step::Continue) => {}
             Ok(Step::Sleep(wait)) => {
@@ -238,7 +248,7 @@ pub(super) mod tests {
     const SILENT_STUB: &[u8] = b"#!/bin/sh\nexec sleep 60\n";
 
     const FAILING_STUB: &[u8] =
-        b"#!/bin/sh\necho '2026-01-01T00:00:00Z ERR failed to request quick Tunnel' >&2\nexit 1\n";
+        b"#!/bin/sh\necho '2026-01-01T00:00:00Z INF Requesting new quick Tunnel on trycloudflare.com...' >&2\necho 'failed to request quick Tunnel: Post \"http://127.0.0.1:1/tunnel\": dial tcp 127.0.0.1:1: connect: connection refused' >&2\nexit 1\n";
 
     const FLAKY_STUB: &[u8] = b"#!/bin/sh\nif [ ! -f \"$HOME/ran\" ]; then touch \"$HOME/ran\"; echo '2026-01-01T00:00:00Z ERR transient' >&2; exit 1; fi\necho 'INF |  https://stub-tunnel.trycloudflare.com  |' >&2\nexec sleep 60\n";
 

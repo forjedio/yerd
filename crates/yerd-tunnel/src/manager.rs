@@ -20,7 +20,9 @@
 //! the metrics address, the driver probes with the lock released, and then feeds
 //! the result back through [`record_probe`](TunnelManager::record_probe). A crash
 //! goes through the FSM's backoff and is respawned without limit (see
-//! `SupervisorPolicy::tunnel`).
+//! `SupervisorPolicy::tunnel`). Each failed attempt's reason is also handed out
+//! once through [`take_failure`](TunnelManager::take_failure), so the driver can
+//! log every failure exactly once.
 //!
 //! Each fresh [`begin`](TunnelManager::begin) draws a new, manager-wide
 //! **generation**. `advance` and `record_probe` take the generation their driver
@@ -204,6 +206,9 @@ struct Instance<Ch: ChildHandle> {
     /// The last `/ready` outcome for the current spawn.
     edge_up: bool,
     last_error: Option<String>,
+    /// The reason of the last failed attempt not yet taken by
+    /// [`TunnelManager::take_failure`].
+    unreported_failure: Option<String>,
     /// The metrics address handed to the current spawn.
     metrics: Option<SocketAddr>,
 }
@@ -313,6 +318,7 @@ where
                 ever_ready: false,
                 edge_up: false,
                 last_error: None,
+                unreported_failure: None,
                 metrics: None,
             },
         );
@@ -487,6 +493,7 @@ where
                 inst.metrics = None;
                 inst.child = None;
                 inst.last_error = Some(message);
+                inst.unreported_failure = inst.last_error.clone();
                 inst.pending = Event::Crashed {
                     reason: ExitReason::Unknown,
                 };
@@ -574,6 +581,7 @@ where
                 format!("no public URL from {} within {window}s", i.kind.program())
             };
             i.last_error = Some(with_log_error(base, i.kind, &i.logfile, &i.env));
+            i.unreported_failure = i.last_error.clone();
             redact_instance_log(i);
             i.child = None;
             i.edge_up = false;
@@ -663,6 +671,17 @@ where
         first_err.map_or(Ok(()), Err)
     }
 
+    /// The reason of `site`'s last failed attempt (an exit, a readiness timeout
+    /// or a spawn failure), returned once and then cleared, so a caller can log
+    /// each failure exactly once. `None` for a missing instance or another
+    /// generation.
+    pub fn take_failure(&mut self, site: &str, generation: u64) -> Option<String> {
+        self.instances
+            .get_mut(site)
+            .filter(|i| i.generation == generation)
+            .and_then(|i| i.unreported_failure.take())
+    }
+
     /// Report a live snapshot of every supervised tunnel.
     pub fn snapshots(&mut self) -> Vec<TunnelSnapshot> {
         let mut out = Vec::with_capacity(self.instances.len());
@@ -722,8 +741,8 @@ fn child_exit<Ch: ChildHandle>(child: Option<&mut Ch>) -> Option<ExitReason> {
     }
 }
 
-/// Record an observed exit: drop the child, note the reason plus the log's last
-/// error line, redact an ngrok token from the logfile, and feed `Crashed` to
+/// Record an observed exit: drop the child, note the reason plus the failure
+/// reason the log reports, redact an ngrok token from the logfile, and feed `Crashed` to
 /// the FSM.
 fn record_crash<Ch: ChildHandle>(inst: &mut Instance<Ch>, reason: ExitReason) {
     inst.child = None;
@@ -734,6 +753,7 @@ fn record_crash<Ch: ChildHandle>(inst: &mut Instance<Ch>, reason: ExitReason) {
         &inst.logfile,
         &inst.env,
     ));
+    inst.unreported_failure = inst.last_error.clone();
     redact_instance_log(inst);
     inst.pending = Event::Crashed { reason };
 }
@@ -748,9 +768,9 @@ fn capture_url(kind: TunnelKind, args: &[OsString], log: &str) -> Option<String>
     }
 }
 
-/// `base`, followed by the last error line of `logfile` when there is one, in
-/// the format `kind`'s program logs, with an ngrok token in `env` redacted.
-/// Only the log's last [`ERROR_TAIL_BYTES`] are read, since a long-running
+/// `base`, followed by the failure reason `kind`'s log reports when there is
+/// one (see [`last_error_line`] for `cloudflared`), with an ngrok token in
+/// `env` redacted. Only the log's last [`ERROR_TAIL_BYTES`] are read, since a long-running
 /// tunnel's log can be large and this runs under the manager lock.
 fn with_log_error(
     base: String,
@@ -1413,6 +1433,12 @@ mod tests {
             mgr.advance("app", generation).await.unwrap(),
             Step::Continue
         );
+        assert_eq!(mgr.take_failure("app", generation + 1), None);
+        assert_eq!(
+            mgr.take_failure("app", generation).as_deref(),
+            Some("cloudflared exited (exit 1): lost the edge")
+        );
+        assert_eq!(mgr.take_failure("app", generation), None);
         assert_eq!(
             mgr.advance("app", generation).await.unwrap(),
             Step::Sleep(Duration::from_secs(1))
@@ -1435,6 +1461,7 @@ mod tests {
         assert_eq!(respawned.generation, generation);
 
         assert_eq!(drive(&mut mgr, "app", generation, true).await, Step::Ready);
+        assert_eq!(mgr.take_failure("app", generation), None);
         let back = only(&mut mgr);
         assert_eq!(back.state, TunnelState::Running);
         assert_eq!(back.last_error, None);
@@ -1666,6 +1693,14 @@ mod tests {
             "{:?}",
             snap.last_error
         );
+        let failure = mgr.take_failure("app", generation);
+        assert!(
+            failure
+                .as_deref()
+                .is_some_and(|e| e.contains("no such binary")),
+            "{failure:?}"
+        );
+        assert_eq!(mgr.take_failure("app", generation), None);
 
         spawner.fail.store(false, Ordering::SeqCst);
         assert_eq!(drive(&mut mgr, "app", generation, true).await, Step::Ready);
@@ -1858,6 +1893,12 @@ mod tests {
         assert_eq!(
             snap.last_error.as_deref(),
             Some("ngrok exited (exit 1): authentication failed: token *** is invalid")
+        );
+        let failure = mgr.take_failure("app@ngrok", generation);
+        assert_eq!(failure, snap.last_error);
+        assert!(
+            failure.is_some_and(|f| !f.contains(NGROK_TOKEN)),
+            "token leaked"
         );
         let log = ngrok_log(tmp.path());
         assert!(!log.contains(NGROK_TOKEN), "{log}");
