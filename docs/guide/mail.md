@@ -149,8 +149,8 @@ bodies).
 The reader on the [desktop app](./desktop-app)'s **Mail** page and in the
 standalone **Mails** window (opened with the Mail page's pop-out button, the
 sidebar unread badge, the tray's **Mail** item or ⇧⌘M) decodes each message for
-you: a rendered **HTML** body on the **Preview** tab, the plain-text body on
-**Text** and every header on **Headers**. From the GUI you can read, delete individual
+you: a rendered **HTML** body on the **Preview** tab, the raw HTML source as
+text on **HTML**, the plain-text body on **Text** and every header on **Headers**. From the GUI you can read, delete individual
 messages, clear everything, open **file attachments**, and follow **http(s) /
 mailto / tel** links in both HTML and plain-text bodies (they open in your OS
 browser / handler).
@@ -172,6 +172,12 @@ load: anything on your Yerd TLD (a logo at `https://shop.test/logo.png`),
 tabs says what was blocked (for example "1 remote image blocked"); use **Load**
 when you want it, and **Hide** to block it again. The **Headers** tab lists those
 URLs under **Remote content**.
+
+While **Preview** is open, an **Auto / Light / Dark** control beside the tabs
+changes how the message itself is shown, never the app's theme, and is
+remembered. **Auto** follows your system; **Light** and **Dark** apply the
+message's own light or dark styles. A message without dark styles looks the
+same in every mode.
 
 <ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="The Headers tab of a captured email, listing every header and the blocked tracking image under Remote content" />
 

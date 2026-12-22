@@ -149,8 +149,8 @@ corps).
 Le lecteur de la page **E-mails** de l'[application de bureau](./desktop-app) et de la fenêtre
 autonome **E-mails** (ouverte avec le bouton de détachement de la page E-mails, le badge de non-lus
 de la barre latérale, l'élément **E-mails** de la barre système ou ⇧⌘M) décode chaque message pour
-vous : un corps **HTML** rendu dans l'onglet **Aperçu**, le corps texte brut dans
-**Texte** et tous les en-têtes dans **En-têtes**. Depuis l'interface graphique, vous pouvez lire et supprimer des
+vous : un corps **HTML** rendu dans l'onglet **Aperçu**, la source HTML brute sous forme de texte dans
+**HTML**, le corps texte brut dans **Texte** et tous les en-têtes dans **En-têtes**. Depuis l'interface graphique, vous pouvez lire et supprimer des
 messages individuels, tout effacer, ouvrir les **pièces jointes** et suivre les liens **http(s) /
 mailto / tel** dans les corps HTML comme texte brut (ils s'ouvrent dans le navigateur
 ou le gestionnaire de votre OS).
@@ -172,6 +172,11 @@ chargent toujours : tout ce qui se trouve sur votre TLD Yerd (un logo à `https:
 onglets indique ce qui a été bloqué (par exemple « 1 image distante bloquée ») ; utilisez **Charger**
 quand vous voulez l'afficher, et **Masquer** pour le bloquer à nouveau. L'onglet **En-têtes** liste ces
 URL sous **Contenu distant**.
+
+Quand l'onglet **Aperçu** est ouvert, un sélecteur **Auto / Clair / Sombre** à côté des onglets
+change l'affichage du message lui-même, jamais le thème de l'app, et votre choix est
+mémorisé. **Auto** suit votre système ; **Clair** et **Sombre** appliquent les styles clairs
+ou sombres du message lui-même. Un message sans styles sombres s'affiche de la même façon dans tous les modes.
 
 <ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="L'onglet En-têtes d'un e-mail capturé, listant chaque en-tête et l'image de suivi bloquée sous Contenu distant" />
 

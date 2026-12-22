@@ -7,10 +7,12 @@ import {
   attachmentsLabel,
   captureStatus,
   filterByApp,
+  isDarkColor,
   laravelEnv,
   listTime,
   mailApp,
   mimeLabel,
+  parseMailPreviewScheme,
   readerTime,
   remoteKindLabel,
   remoteSummary,
@@ -179,5 +181,61 @@ describe("remote content and attachments", () => {
     expect(mimeLabel("binary")).toBe("BINARY");
     expect(attachmentsLabel(1)).toBe("1 attachment");
     expect(attachmentsLabel(2)).toBe("2 attachments");
+  });
+});
+
+describe("parseMailPreviewScheme", () => {
+  it.each([
+    ["light", "light"],
+    ["dark", "dark"],
+    ["auto", "auto"],
+    [null, "auto"],
+    ["", "auto"],
+    ["Dark", "auto"],
+    ["system", "auto"],
+  ])("parses %j as %s", (raw, expected) => {
+    expect(parseMailPreviewScheme(raw)).toBe(expected);
+  });
+});
+
+describe("isDarkColor", () => {
+  it.each([
+    ["rgb(18, 18, 18)", true],
+    ["rgb(14, 21, 34)", true],
+    ["rgb(0, 0, 0)", true],
+    ["rgba(28, 28, 30, 1)", true],
+    ["rgb(255, 255, 255)", false],
+    ["rgb(246, 247, 249)", false],
+    ["rgb(255, 200, 0)", false],
+    ["rgb(0 0 0 / 0.5)", true],
+    ["rgb(100% 100% 100%)", false],
+    ["rgb(7% 7% 7%)", true],
+    ["oklch(20% 0 0)", true],
+    ["oklch(0.95 0.01 250)", false],
+    ["oklch(none 0 0)", true],
+    ["oklab(0.3 0 0 / 0.8)", true],
+    ["oklab(90% 0 0)", false],
+    ["lab(10 0 0)", true],
+    ["lab(96.5% 0 0)", false],
+    ["lch(80 20 120)", false],
+    ["lch(25% 30 250)", true],
+    ["color(srgb 0.07 0.07 0.07)", true],
+    ["color(srgb 1 1 1)", false],
+    ["color(srgb 100% 100% none)", false],
+    ["color(srgb-linear 0.01 0.01 0.01)", true],
+    ["color(display-p3 0.96 0.97 0.98 / 0.5)", false],
+    ["color(xyz 0.95 1 1.09)", false],
+    ["color(xyz 0.05 0.05 0.06)", true],
+    ["color(xyz-d65 0.9 0.95 1)", false],
+    ["color(xyz-d50 0.1 0.1 0.08)", true],
+    ["color(a98-rgb 0.95 0.95 0.95)", false],
+    ["color(prophoto-rgb 0.1 0.1 0.1)", true],
+    ["color(rec2020 0.9 0.92 0.95)", false],
+    ["color(foo-space 0.1 0.1 0.1)", null],
+    ["hwb(0 0% 100%)", null],
+    ["transparent", null],
+    ["", null],
+  ])("reads %s as dark %s", (color, expected) => {
+    expect(isDarkColor(color)).toBe(expected);
   });
 });

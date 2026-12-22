@@ -149,8 +149,8 @@ bodies).
 De lezer op de pagina **Mail** van de [desktop-app](./desktop-app) en in het
 losse venster **Mails** (te openen met de pop-outknop van de pagina Mail, de
 badge voor ongelezen berichten in de zijbalk, het item **Mail** in de tray of ⇧⌘M) decodeert elk bericht voor
-je: een weergegeven **HTML**-body op het tabblad **Voorbeeld**, de platte-tekstbody op
-**Tekst** en alle headers op **Headers**. Vanuit de GUI kun je berichten lezen en afzonderlijk
+je: een weergegeven **HTML**-body op het tabblad **Voorbeeld**, de ruwe HTML-bron als tekst op
+**HTML**, de platte-tekstbody op **Tekst** en alle headers op **Headers**. Vanuit de GUI kun je berichten lezen en afzonderlijk
 verwijderen, alles leegmaken, **bijlagen** openen, en **http(s)- /
 mailto- / tel**-links volgen in zowel HTML- als platte-tekstbodies (ze openen in de browser /
 handler van je besturingssysteem).
@@ -172,6 +172,11 @@ alles op je Yerd-TLD (een logo op `https://shop.test/logo.png`),
 tabbladen toont wat er is geblokkeerd (bijvoorbeeld "1 externe afbeelding geblokkeerd"); gebruik **Laden**
 als je het wilt zien, en **Verbergen** om het weer te blokkeren. Het tabblad **Headers** toont die
 URL's onder **Externe inhoud**.
+
+Zolang **Voorbeeld** open is, verandert een keuze **Auto / Licht / Donker** naast de tabbladen
+alleen hoe het bericht zelf wordt weergegeven, nooit het thema van de app, en je keuze wordt
+onthouden. **Auto** volgt je systeem; **Licht** en **Donker** passen de eigen lichte of donkere
+stijlen van het bericht toe. Een bericht zonder donkere stijlen ziet er in elke modus hetzelfde uit.
 
 <ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="Het tabblad Headers van een opgevangen e-mail, met alle headers en de geblokkeerde trackingafbeelding onder Externe inhoud" />
 

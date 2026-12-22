@@ -1,28 +1,33 @@
 <script setup lang="ts">
 import { ArrowRight, FileDown, ImageOff, Paperclip, Trash2, X } from "lucide-vue-next";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import Button from "@/components/ui/Button.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import { useToast } from "@/composables/useToast";
 import { IpcError, openInBrowser, openInEditor, saveMailAttachment } from "@/ipc/client";
 import type { MailAttachment, MailDetail } from "@/ipc/types";
 import {
   attachmentsLabel,
+  isDarkColor,
   mimeLabel,
+  parseMailPreviewScheme,
   readerTime,
   remoteKindLabel,
   remoteSummary,
   senderParts,
+  type MailPreviewScheme,
 } from "@/lib/mail";
 import {
   buildMailFrameDocument,
   findFragmentTarget,
   linkifyText,
   listRemoteContentUrls,
+  MAIL_BODY_CLASS,
   resolveExternalHref,
   resolveFrameLink,
 } from "@/lib/mailLinks";
@@ -30,8 +35,13 @@ import { humaniseBytes } from "@/lib/utils";
 
 /**
  * One captured message: subject, sender and recipients, Delete, the
- * attachments band and Preview / Text / Headers tabs. Shared by the Mail
- * screen (panel or drawer) and the Mails window.
+ * attachments band and Preview / HTML / Text / Headers tabs. Shared by the Mail
+ * screen (panel or drawer) and the Mails window. The HTML tab shows the raw,
+ * unsanitized source as escaped text.
+ *
+ * Beside Preview, an Auto / Light / Dark control forces the message's own
+ * colour-scheme CSS (never the app theme). The choice is kept in localStorage
+ * and read when a reader mounts; windows do not broadcast changes to each other.
  *
  * HTML mail is sanitized with DOMPurify, then rendered in a host Shadow DOM so
  * link clicks are handled in-process (WKWebView does not reliably deliver
@@ -63,7 +73,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{ delete: [id: string]; close: [] }>();
 
-type ReaderTab = "preview" | "text" | "headers";
+type ReaderTab = "preview" | "html" | "text" | "headers";
+
+const PREVIEW_SCHEME_KEY = "yerd.mail.previewScheme";
+const DARK_CANVAS = "#1c1c1e";
 
 const { t } = useI18n();
 const toast = useToast();
@@ -74,6 +87,43 @@ const tab = ref<ReaderTab>("preview");
 const loadRemote = ref(false);
 const confirmOpen = ref(false);
 const pendingDelete = ref<{ id: string; subject: string } | null>(null);
+
+function readPreviewScheme(): MailPreviewScheme {
+  try {
+    return parseMailPreviewScheme(localStorage.getItem(PREVIEW_SCHEME_KEY));
+  } catch {
+    return "auto";
+  }
+}
+
+const previewScheme = ref<MailPreviewScheme>(readPreviewScheme());
+
+watch(previewScheme, (scheme) => {
+  try {
+    localStorage.setItem(PREVIEW_SCHEME_KEY, scheme);
+  } catch {
+    return;
+  }
+});
+
+const forced = computed(() => (previewScheme.value === "auto" ? undefined : previewScheme.value));
+
+const schemeOptions = computed(() => [
+  { value: "auto", label: t("mail.reader.schemeAuto") },
+  { value: "light", label: t("mail.reader.schemeLight") },
+  { value: "dark", label: t("mail.reader.schemeDark") },
+]);
+
+/** Whether the host (OS / webview) prefers dark; the mail's media queries evaluate against it. */
+const hostDarkQuery = globalThis.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+const hostDark = ref(hostDarkQuery?.matches ?? false);
+function onHostSchemeChange(event: MediaQueryListEvent): void {
+  hostDark.value = event.matches;
+}
+hostDarkQuery?.addEventListener?.("change", onHostSchemeChange);
+onUnmounted(() => hostDarkQuery?.removeEventListener?.("change", onHostSchemeChange));
+
+let mailDeclaresDark = false;
 
 watch(
   () => props.detail,
@@ -168,10 +218,13 @@ function onHtmlLinkClick(ev: Event): void {
 function renderHtmlBody(html: string): void {
   const host = htmlHost.value;
   if (!host) return;
-  const { head, body, bodyStyle } = buildMailFrameDocument(html, {
+  const { head, body, bodyStyle, bodyClass, declaresDark } = buildMailFrameDocument(html, {
     loadRemoteContent: loadRemote.value,
     localTld: props.tld,
+    previewScheme: forced.value,
+    hostDark: forced.value ? hostDark.value : undefined,
   });
+  mailDeclaresDark = declaresDark;
   let root = host.shadowRoot;
   if (!root) {
     root = host.attachShadow({ mode: "open" });
@@ -194,36 +247,91 @@ function renderHtmlBody(html: string): void {
 }
 .yerd-mail-body img, .yerd-mail-body table { max-width: 100%; }
 .yerd-mail-body a { cursor: pointer; }
-</style>${head}<div class="yerd-mail-body">${body}</div>`;
-  const wrapper = root.querySelector<HTMLElement>(".yerd-mail-body");
-  if (wrapper && bodyStyle) wrapper.setAttribute("style", bodyStyle);
-  propagateMailBackground(wrapper);
+.yerd-mail-body:where([data-scheme="light"]) { color-scheme: light; }
+.yerd-mail-body:where([data-scheme="dark"]) { color-scheme: dark; }
+.yerd-mail-body:where([data-canvas="dark"]) { color: #e5e5e7; }
+</style>${head}<div class="${MAIL_BODY_CLASS}">${body}</div>`;
+  const wrapper = root.querySelector<HTMLElement>(`.${MAIL_BODY_CLASS}`);
+  if (wrapper) {
+    wrapper.classList.add(...bodyClass);
+    if (bodyStyle) wrapper.setAttribute("style", bodyStyle);
+    if (!declaresDark) wrapper.dataset.scheme = "light";
+    else if (forced.value) wrapper.dataset.scheme = forced.value;
+  }
+  applyCanvas(wrapper);
+}
+
+/** The wrapper's background when the mail paints one, else `null`. */
+function paintedBackground(wrapper: HTMLElement): string | null {
+  const background = getComputedStyle(wrapper).backgroundColor;
+  if (!background || background === "transparent") return null;
+  if (/^rgba\(.*,\s*0\)$/.test(background)) return null;
+  return background;
 }
 
 /**
- * Mirror CSS background propagation: a document's `<body>` background paints
- * the whole canvas, so the mail's background must reach the scroll container
- * rather than stopping at the end of its content.
+ * Keep the frame's own background equal to the mail's canvas. This mirrors CSS
+ * background propagation (a document's `<body>` background paints the whole
+ * canvas), and it hides the compositing seam: `FRAME_CONTAINMENT` puts the
+ * content in its own layer, so at a fractional offset or a rounded corner the
+ * frame's background shows a pixel past the content's clip. Whatever the frame
+ * paints is what leaks, so it must be the colour the mail paints.
+ *
+ * The canvas is the mail's painted page background, else a dark canvas when the
+ * mail declares dark styles and the preview is dark, else the template's white.
+ * When the mail declares dark styles and the preview is dark, the wrapper also
+ * gets light default text (`data-canvas="dark"`) unless the mail paints a page
+ * colour {@link isDarkColor} reads as light (an unrecognised format counts as
+ * dark). The frame's `color-scheme` (its scrollbar gutter) follows the scheme the
+ * mail is rendered in. A mail without dark styles is pinned to `light` on the
+ * wrapper and the frame, so it renders the same in every mode and app theme.
+ *
+ * The reader's variant rules keep the base rule's specificity with `:where()`
+ * and come before the mail's styles, so the mail's own mapped `body { color }`
+ * or `color-scheme: only light` still wins, while plain type selectors such as
+ * `div { color }` do not reach the wrapper's defaults.
  */
-function propagateMailBackground(wrapper: HTMLElement | null): void {
+function applyCanvas(wrapper: HTMLElement | null): void {
   const frame = htmlFrame.value;
   if (!frame) return;
   frame.style.removeProperty("background-color");
+  frame.style.removeProperty("color-scheme");
   if (!wrapper) return;
-  const background = getComputedStyle(wrapper).backgroundColor;
-  if (!background || background === "transparent") return;
-  if (/^rgba\(.*,\s*0\)$/.test(background)) return;
-  frame.style.backgroundColor = background;
+  delete wrapper.dataset.canvas;
+  const painted = paintedBackground(wrapper);
+  if (painted) frame.style.backgroundColor = painted;
+  if (!mailDeclaresDark) {
+    frame.style.setProperty("color-scheme", "light");
+    return;
+  }
+  const scheme = forced.value ?? (hostDark.value ? "dark" : "light");
+  if (scheme === "dark" && (!painted || isDarkColor(painted) !== false)) wrapper.dataset.canvas = "dark";
+  if (!painted && scheme === "dark") frame.style.backgroundColor = DARK_CANVAS;
+  if (forced.value || scheme === "dark") frame.style.setProperty("color-scheme", scheme);
 }
 
 function clearHtmlBody(): void {
   htmlFrame.value?.style.removeProperty("background-color");
+  htmlFrame.value?.style.removeProperty("color-scheme");
   const root = htmlHost.value?.shadowRoot;
   if (root) root.innerHTML = "";
 }
 
+watch(hostDark, () => {
+  if (forced.value) return;
+  applyCanvas(htmlHost.value?.shadowRoot?.querySelector<HTMLElement>(`.${MAIL_BODY_CLASS}`) ?? null);
+});
+
 watch(
-  [() => props.detail?.html_body, () => props.loading, htmlHost, loadRemote, () => props.tld],
+  [
+    () => props.detail?.html_body,
+    () => props.loading,
+    htmlHost,
+    loadRemote,
+    () => props.tld,
+    forced,
+    () => (forced.value ? hostDark.value : null),
+  ],
   ([html, loading]) => {
     if (loading) return;
     if (!html) {
@@ -333,26 +441,33 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
             class="flex items-center gap-0.5 rounded-[7px] border bg-muted p-0.5"
           >
             <TabsTrigger value="preview" :class="TRIGGER" :disabled="!detail.html_body">{{ $t("mail.reader.preview") }}</TabsTrigger>
+            <TabsTrigger value="html" :class="TRIGGER" :disabled="!detail.html_body">{{ $t("mail.reader.html") }}</TabsTrigger>
             <TabsTrigger value="text" :class="TRIGGER">{{ $t("mail.reader.text") }}</TabsTrigger>
             <TabsTrigger value="headers" :class="TRIGGER">{{ $t("mail.reader.headers") }}</TabsTrigger>
           </TabsList>
-          <p
-            v-if="tab === 'preview' && remoteLabel"
-            class="ml-auto flex items-center gap-2 text-xs text-muted-foreground"
-            data-testid="remote-bar"
-          >
-            <ImageOff class="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{{ remoteLabel }}</span>
-            <button
-              type="button"
-              class="font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              :aria-pressed="loadRemote"
-              :title="loadRemote ? $t('mail.reader.blockRemote') : $t('mail.reader.loadRemote')"
-              @click="loadRemote = !loadRemote"
-            >
-              {{ loadRemote ? $t("mail.reader.hide") : $t("mail.reader.load") }}
-            </button>
-          </p>
+          <div v-if="tab === 'preview'" class="ml-auto flex flex-wrap items-center gap-3">
+            <p v-if="remoteLabel" class="flex items-center gap-2 text-xs text-muted-foreground" data-testid="remote-bar">
+              <ImageOff class="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{{ remoteLabel }}</span>
+              <button
+                type="button"
+                class="font-semibold text-brand hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                :aria-pressed="loadRemote"
+                :title="loadRemote ? $t('mail.reader.blockRemote') : $t('mail.reader.loadRemote')"
+                @click="loadRemote = !loadRemote"
+              >
+                {{ loadRemote ? $t("mail.reader.hide") : $t("mail.reader.load") }}
+              </button>
+            </p>
+            <SegmentedControl
+              :model-value="previewScheme"
+              :options="schemeOptions"
+              variant="plain"
+              :aria-label="$t('mail.reader.appearance')"
+              data-testid="preview-scheme"
+              @update:model-value="previewScheme = parseMailPreviewScheme($event)"
+            />
+          </div>
         </div>
 
         <div class="mt-4 min-h-0 flex-1">
@@ -360,6 +475,12 @@ const PANEL = "h-full overflow-auto rounded-[10px] border focus-visible:outline-
             <div ref="htmlFrame" :class="[PANEL, 'bg-white']" :style="FRAME_CONTAINMENT" data-testid="reader-frame">
               <div ref="htmlHost" data-testid="reader-html" />
             </div>
+          </TabsContent>
+          <TabsContent value="html" class="h-full">
+            <pre
+              :class="[PANEL, 'whitespace-pre-wrap break-all bg-card p-4 font-mono text-xs leading-5']"
+              data-testid="reader-html-source"
+            >{{ detail.html_body }}</pre>
           </TabsContent>
           <TabsContent value="text" class="h-full">
             <!-- eslint-disable-next-line vue/no-v-html -->
