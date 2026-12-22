@@ -15,7 +15,8 @@ const report = ref<StatusReport | null>(null);
 const lastError = ref<IpcError | null>(null);
 const connected = ref<boolean | null>(null); // null = not yet probed
 const polling = ref(false);
-const restarting = ref(false);
+const restartCount = ref(0);
+const restarting = computed(() => restartCount.value > 0);
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inFlight = false;
@@ -67,8 +68,9 @@ function stop(): void {
   timer = null;
 }
 
+/** Counted, so overlapping restarts keep the flag set until the last one ends. */
 function setRestarting(on: boolean): void {
-  restarting.value = on;
+  restartCount.value = on ? restartCount.value + 1 : Math.max(0, restartCount.value - 1);
 }
 
 async function refresh(): Promise<void> {
@@ -85,7 +87,7 @@ export function useDaemon() {
     lastError: readonly(lastError),
     connected: readonly(connected),
     /** True while a restart this GUI asked for is in flight (see `restartAndAwait`). */
-    restarting: readonly(restarting),
+    restarting,
     /** True only when we've probed and the socket was unreachable, outside a
      *  deliberate restart (whose brief socket gap is not "daemon down"). */
     unreachable: computed(() => connected.value === false && !restarting.value),

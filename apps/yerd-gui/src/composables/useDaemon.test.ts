@@ -15,7 +15,7 @@ const REPORT = { boot_id: 1, uptime_secs: 10 } as StatusReport;
 
 beforeEach(async () => {
   const d = useDaemon();
-  d.setRestarting(false);
+  while (d.restarting.value) d.setRestarting(false);
   statusMock.mockReset().mockResolvedValue(REPORT);
   await d.refresh();
   d.stop();
@@ -38,5 +38,24 @@ describe("useDaemon", () => {
     expect(d.connected.value).toBe(false);
     expect(d.unreachable.value).toBe(unreachable);
     expect(d.report.value).toEqual(report);
+  });
+
+  it("stays restarting until the last of overlapping restarts ends", () => {
+    const d = useDaemon();
+    d.setRestarting(true);
+    d.setRestarting(true);
+    d.setRestarting(false);
+    expect(d.restarting.value).toBe(true);
+    d.setRestarting(false);
+    expect(d.restarting.value).toBe(false);
+  });
+
+  it("ignores an unmatched end so a later restart still counts", () => {
+    const d = useDaemon();
+    d.setRestarting(false);
+    d.setRestarting(true);
+    expect(d.restarting.value).toBe(true);
+    d.setRestarting(false);
+    expect(d.restarting.value).toBe(false);
   });
 });
