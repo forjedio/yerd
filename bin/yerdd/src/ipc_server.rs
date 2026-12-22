@@ -668,6 +668,13 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
         Request::ListTools => Response::Tools {
             tools: list_tools_with_external(state).await,
         },
+        Request::CheckToolUpdates => {
+            let dl = crate::network::downloader(state).await;
+            crate::tool_updates::poll_and_refresh(state, &dl).await;
+            Response::Tools {
+                tools: list_tools_with_external(state).await,
+            }
+        }
         Request::InstallTool { tool } => install_tool(&tool, state).await,
         Request::InstallNode { version } => install_node(&version, state).await,
         Request::SetNodeVersion { version, site } => {
@@ -1227,6 +1234,13 @@ pub(crate) async fn build_status_report(state: &DaemonState) -> yerd_ipc::Status
         node_updates: state
             .node_update_count
             .load(std::sync::atomic::Ordering::Relaxed),
+        tool_updates: u32::try_from(state.tool_update_ids.read().await.len()).unwrap_or(u32::MAX),
+        tools_checked_at: Some(
+            state
+                .tools_checked_at
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
+        .filter(|v| *v > 0),
         resolver_backup,
         default_php,
         php,
@@ -2100,6 +2114,7 @@ pub(crate) async fn reconcile_client_shims_now(state: &DaemonState) {
 /// it is detected. Adminer's row also carries its web tool domain and any site
 /// or proxy shadowing it, installed or not.
 async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStatus> {
+    let generation = crate::tool_updates::generation(state);
     let node_default = state.config.lock().await.node.default.clone();
     let mut tools = crate::tools::list_status(&state.dirs, node_default.as_deref());
     let taggable = |t: &yerd_ipc::ToolStatus| {
@@ -2119,11 +2134,13 @@ async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStat
     } else {
         None
     };
+    let mut rustup_versions = None;
     if let Some(rustup) = rustup_in_home
         .or_else(|| crate::tools::rustup::locate(None, dirs.as_deref(), &data_bin, data_root))
     {
         let versions = crate::tools::rustup::probe(&rustup, home.as_deref()).await;
         crate::tools::rustup::apply_detection(&mut tools, Some(&versions));
+        rustup_versions = Some(versions);
     }
     for t in &mut tools {
         if !taggable(t) {
@@ -2147,12 +2164,14 @@ async fn list_tools_with_external(state: &DaemonState) -> Vec<yerd_ipc::ToolStat
         t.external_path = found.map(|p| p.display().to_string());
     }
     crate::tool_updates::fill_update_available(state, &mut tools).await;
+    crate::tool_updates::drop_pinned_rustup_update(&mut tools, rustup_versions.as_ref());
     if let Some(t) = tools
         .iter_mut()
         .find(|t| t.id == crate::tools::Tool::Adminer.id())
     {
         t.web_tool = Some(crate::web_tools::adminer_status(state).await);
     }
+    crate::tool_updates::publish_if_current(state, &tools, generation).await;
     tools
 }
 
@@ -2215,6 +2234,7 @@ async fn finish_tool_install(
     dl: &dyn yerd_php::Downloader,
     previous: Option<String>,
 ) -> Response {
+    crate::tool_updates::forget(state, t.id()).await;
     if t == crate::tools::Tool::Node {
         crate::node_updates::poll_and_refresh(state, dl).await;
         let configured = state.config.lock().await.node.default.is_some();
@@ -2396,6 +2416,7 @@ pub(crate) async fn uninstall_tool(tool: &str, state: &DaemonState) -> Response 
                 }
                 *guard = new;
             }
+            crate::tool_updates::forget(state, t.id()).await;
             reconcile_tool_shims_now(state).await;
             Response::Ok
         }
@@ -7183,6 +7204,28 @@ Subject: Captured\r\n\r\nhi\r\n";
         assert!(
             std::fs::symlink_metadata(crate::tools::bin_dir(&state.dirs).join("laravel")).is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn uninstall_forgets_pending_update() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        let dir = state.dirs.data.join("tools").join("composer");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".version"), "2.8.1").unwrap();
+        state
+            .tool_update_ids
+            .write()
+            .await
+            .insert("composer".to_owned());
+        let before = crate::tool_updates::generation(&state);
+        assert!(matches!(
+            uninstall_tool("composer", &state).await,
+            Response::Ok
+        ));
+        assert!(state.tool_update_ids.read().await.is_empty());
+        assert!(crate::tool_updates::generation(&state) > before);
+        assert_eq!(build_status_report(&state).await.tool_updates, 0);
     }
 
     #[tokio::test]

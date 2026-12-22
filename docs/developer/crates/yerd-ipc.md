@@ -157,7 +157,7 @@ The variants, grouped by area:
 | Dumps (extension telemetry) | `ListDumps`, `ClearDumps`, `DeleteDump`, `SetDumpsEnabled`, `SetDumpsPort`, `SetDumpFeature`, `SetDumpsPersist`, `DumpsStatus` |
 | Insights | `InsightsStatus`, `SetInsightsEnabled`, `SetInsightsThresholds`, `InsightsOverview`, `ListInsightsRequests`, `GetInsightsRequest`, `DismissInsightsIssue`, `ClearInsights` (wire shapes in [IPC Protocol](../ipc-protocol)) |
 | Mail | `ListMails`, `GetMail`, `ClearMails`, `DeleteMails`, `MarkMailsRead`, `SetMailPort`, `SetMailEnabled` |
-| Tools | `ListTools`, `InstallTool`, `UninstallTool`, `InstallToolStreamed` |
+| Tools | `ListTools`, `CheckToolUpdates`, `InstallTool`, `UninstallTool`, `InstallToolStreamed` |
 | Site creation / jobs | `CreateSite`, `RunTinker`, `JobStatus`, `AgentJobStatus`, `JobCancel` |
 
 A few details that the source pins down and are worth knowing as a contributor:
@@ -198,7 +198,7 @@ Same shape - internally tagged, `snake_case`, `#[non_exhaustive]`:
 | `InsightsRequest` | `GetInsightsRequest` | `request: Box<InsightsRequestDetail>` |
 | `Mails` | `ListMails` | `mails: Vec<MailSummary>` |
 | `Mail` | `GetMail` | `Box<MailDetail>` |
-| `Tools` | `ListTools` | `tools: Vec<ToolStatus>` |
+| `Tools` | `ListTools` / `CheckToolUpdates` | `tools: Vec<ToolStatus>` |
 | `JobStarted` | `CreateSite` / `InstallToolStreamed` / `InstallPhpStreamed` | `job_id: JobId` (poll with `JobStatus`) |
 | `JobProgress` | streamed job updates | `state: JobState`, phase label, … |
 

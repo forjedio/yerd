@@ -5334,6 +5334,7 @@ mod tests {
                         components: Vec::new(),
                         external_version: None,
                         web_tool: None,
+                        default_toolchain: None,
                     },
                     ToolStatus {
                         id: "bun".into(),
@@ -5347,6 +5348,7 @@ mod tests {
                         components: Vec::new(),
                         external_version: None,
                         web_tool: None,
+                        default_toolchain: None,
                     },
                     ToolStatus {
                         id: "rustup".into(),
@@ -5369,6 +5371,7 @@ mod tests {
                         ],
                         external_version: None,
                         web_tool: None,
+                        default_toolchain: None,
                     },
                     ToolStatus {
                         id: "go".into(),
@@ -5382,6 +5385,7 @@ mod tests {
                         components: Vec::new(),
                         external_version: Some("1.27.4".into()),
                         web_tool: None,
+                        default_toolchain: None,
                     },
                     ToolStatus {
                         id: "go".into(),
@@ -5395,6 +5399,7 @@ mod tests {
                         components: Vec::new(),
                         external_version: Some("1.26.1".into()),
                         web_tool: None,
+                        default_toolchain: None,
                     },
                     ToolStatus {
                         id: "go".into(),
@@ -5408,6 +5413,7 @@ mod tests {
                         components: Vec::new(),
                         external_version: None,
                         web_tool: None,
+                        default_toolchain: None,
                     },
                     ToolStatus {
                         id: "laravel-cli".into(),
@@ -5421,6 +5427,7 @@ mod tests {
                         components: Vec::new(),
                         external_version: None,
                         web_tool: None,
+                        default_toolchain: None,
                     },
                 ],
             },
@@ -6012,6 +6019,8 @@ mod tests {
             lan_redirect_targets: None,
             legacy_pf_redirect: None,
             node_updates: 0,
+            tool_updates: 0,
+            tools_checked_at: None,
             language: Some(yerd_core::Language::En),
         }
     }

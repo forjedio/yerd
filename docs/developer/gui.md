@@ -65,7 +65,7 @@ apps/yerd-gui/
     │                       php/ (PhpVersionsList, PhpInspector, PhpSharedDefaults, PhpSettingsGrid,
     │                       InstallPhpDialog, InstallProgressDialog),
     │                       node/ (NodeInstallDialog, NodeInstallLogDialog, NodePickOrderCard, NodeOffDefaultCard),
-    │                       tooling/ (AvailableToolCard, ToolInstallLogDialog),
+    │                       tooling/ (InstalledToolTile, AvailableToolCard, ToolInstallLogDialog, WebToolDomain),
     │                       site-create/ (NewSiteDialog + ProjectStep, StarterPicker, LaravelOptionsStep,
     │                       WordPressOptionsStep, MissingToolsPanel, CreateProgress),
     │                       services/ (ServicesList, ServiceInspector, ServiceDatabasesCard, ServiceConnectCard,
@@ -108,7 +108,7 @@ apps/yerd-gui/
                             settings (Settings banners, the update headline, socket-address ports),
                             php (PHP list order, status and update labels, banner, install choices
                             and the install-progress line),
-                            tooling (Tooling split, descriptions, Composer gate, PATH copy),
+                            tooling (Tooling categories, tabs, filter, descriptions, Composer gate, PATH copy),
                             createSite (the New site command preview and durations),
                             siteFilter (match a query against a site's domains and path),
                             ideChoice (resolve "auto"/"system"/an id to a label), wpAdmin,
@@ -180,6 +180,7 @@ The main command groups registered via `main.rs`'s `tauri::generate_handler!` (t
 | `set_web_root` | `SetWebRoot { name, path }` | `path: Option<String>`; `null` = reset to auto-detect |
 | `list_php` | `ListPhp` | |
 | `check_php_updates` | `CheckPhpUpdates` | |
+| `check_tool_updates` | `CheckToolUpdates` | replies `Tools` after an immediate tool update poll |
 | `available_php` | `AvailablePhp` | |
 | `install_php` | `InstallPhp { version }` | |
 | `set_default_php` | `SetDefaultPhp { version }` | |

@@ -67,7 +67,7 @@ Add an entry to `shots` in `shots.ts`; its `id` is the output file name.
 | --- | --- |
 | `id` | Output base name: `<id>-<theme>.webp`. |
 | `route` | GUI route, loaded as `/#<route>`, e.g. `/sites`. |
-| `mock` | `window.__SHOT` options for `mock.js` (`gui`, `daemon`, `onboarding`, `settings`, `shares`, `diagnoses`, ...), or a function of `{ lang, L, ftl }` for language-dependent data (see the doctor shots). Most GUI shots want `gui: true`. |
+| `mock` | `window.__SHOT` options for `mock.js` (`gui`, `daemon`, `onboarding`, `settings`, `shares`, `diagnoses`, `toolUpdates`, ...), or a function of `{ lang, L, ftl }` for language-dependent data (see the doctor shots). Most GUI shots want `gui: true`. |
 | `viewport` | CSS size, default 1312x860. |
 | `dsf` | Device scale factor, default 1.25 (1640px wide). Dialog crops use 2. |
 | `steps` | Actions, run in order after the page settles. |

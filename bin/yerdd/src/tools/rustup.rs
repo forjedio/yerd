@@ -111,6 +111,9 @@ pub(crate) struct RustupVersions {
     pub cargo: Option<String>,
     /// `rustc --version`.
     pub rustc: Option<String>,
+    /// The default toolchain name from `rustup default`, such as
+    /// `stable-aarch64-apple-darwin` or `1.85.0-x86_64-unknown-linux-gnu`.
+    pub default_toolchain: Option<String>,
 }
 
 impl RustupVersions {
@@ -120,6 +123,34 @@ impl RustupVersions {
     pub(crate) fn is_usable(&self) -> bool {
         self.cargo.is_some()
     }
+
+    /// Whether the default toolchain is known and is not a stable channel
+    /// (see [`pinned_toolchain`]). `rustup update stable` never moves such a
+    /// default, so its update can't be cleared by updating.
+    pub(crate) fn pins_non_stable(&self) -> bool {
+        self.default_toolchain
+            .as_deref()
+            .is_some_and(pinned_toolchain)
+    }
+}
+
+/// Whether `toolchain` is a default that `rustup update stable` won't move:
+/// anything that isn't a stable channel (`1.85.0-...`, `nightly-...`). Any
+/// `stable-<host>` counts as stable, because rustup resolves `stable` against
+/// its own default host, which may differ from the daemon's architecture.
+pub(crate) fn pinned_toolchain(toolchain: &str) -> bool {
+    !toolchain.starts_with("stable")
+}
+
+/// The toolchain name from `rustup default` output: the first token of the
+/// first line marked `(default)` (`stable-aarch64-apple-darwin (default)`
+/// gives `stable-aarch64-apple-darwin`).
+pub(crate) fn parse_default_toolchain(output: &str) -> Option<String> {
+    output.lines().find_map(|line| {
+        let mut tokens = line.split_whitespace();
+        let name = tokens.next()?;
+        (tokens.next()? == "(default)").then(|| name.to_owned())
+    })
 }
 
 /// Mark the `rustup` entry of `tools` installed with its versions when `found`
@@ -145,6 +176,10 @@ pub(crate) fn apply_detection(tools: &mut [ToolStatus], found: Option<&RustupVer
                 version: found.rustc.clone(),
             },
         ];
+        t.default_toolchain = found
+            .pins_non_stable()
+            .then(|| found.default_toolchain.clone())
+            .flatten();
     }
 }
 
@@ -189,15 +224,17 @@ pub(crate) async fn probe(rustup: &Path, home: Option<&Path>) -> RustupVersions 
             .map(|dir| dir.join(name))
             .filter(|p| p.is_file())
     };
-    let (rustup, cargo, rustc) = tokio::join!(
+    let (version, cargo, rustc, default) = tokio::join!(
         probe_one(Some(rustup.to_path_buf()), "rustup", standard),
         probe_one(sibling("cargo"), "cargo", standard),
         probe_one(sibling("rustc"), "rustc", standard),
+        run_probe(Some(rustup.to_path_buf()), "default", standard),
     );
     RustupVersions {
-        rustup,
+        rustup: version,
         cargo,
         rustc,
+        default_toolchain: default.as_deref().and_then(parse_default_toolchain),
     }
 }
 
@@ -209,14 +246,20 @@ fn in_standard_location(rustup: &Path, home: Option<&Path>) -> bool {
     home.is_some_and(|h| rustup.parent() == Some(cargo_bin_dir(h).as_path()))
 }
 
-/// Runs `<bin> --version` from `/`, where no `rust-toolchain.toml` can
-/// override the default toolchain.
+/// Runs `<bin> --version` from `/` and parses its version.
 async fn probe_one(bin: Option<PathBuf>, program: &str, standard: bool) -> Option<String> {
+    let out = run_probe(bin, "--version", standard).await?;
+    parse_version(&out, program)
+}
+
+/// Runs `<bin> <arg>` from `/`, where no `rust-toolchain.toml` can override
+/// the default toolchain, and returns its stdout on success.
+async fn run_probe(bin: Option<PathBuf>, arg: &str, standard: bool) -> Option<String> {
     let mut cmd = tokio::process::Command::new(bin?);
     if standard {
         cmd.env_remove("CARGO_HOME").env_remove("RUSTUP_HOME");
     }
-    cmd.arg("--version")
+    cmd.arg(arg)
         .current_dir("/")
         .env("RUSTUP_AUTO_INSTALL", "0")
         .stdin(Stdio::null())
@@ -230,7 +273,7 @@ async fn probe_one(bin: Option<PathBuf>, program: &str, standard: bool) -> Optio
     if !out.status.success() {
         return None;
     }
-    parse_version(&String::from_utf8_lossy(&out.stdout), program)
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// What installing rustup does on this machine.
@@ -555,6 +598,69 @@ mod tests {
     }
 
     #[test]
+    fn parse_default_toolchain_cases() {
+        let cases = [
+            (
+                "stable-aarch64-apple-darwin (default)\n",
+                Some("stable-aarch64-apple-darwin"),
+            ),
+            (
+                "1.85.0-x86_64-unknown-linux-gnu (default)\n",
+                Some("1.85.0-x86_64-unknown-linux-gnu"),
+            ),
+            (
+                "info: syncing channel updates\nnightly-aarch64-apple-darwin (default)\n",
+                Some("nightly-aarch64-apple-darwin"),
+            ),
+            ("rustup 1.29.0 (28d1352db 2026-03-05)\n", None),
+            ("no default toolchain is configured\n", None),
+            ("", None),
+        ];
+        for (output, want) in cases {
+            assert_eq!(
+                parse_default_toolchain(output).as_deref(),
+                want,
+                "{output:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pinned_toolchain_cases() {
+        let cases = [
+            ("stable", false),
+            ("stable-aarch64-apple-darwin", false),
+            ("stable-x86_64-apple-darwin", false),
+            ("stable-x86_64-unknown-linux-gnu", false),
+            ("1.85.0-aarch64-apple-darwin", true),
+            ("nightly-x86_64-unknown-linux-gnu", true),
+            ("beta", true),
+        ];
+        for (toolchain, want) in cases {
+            assert_eq!(pinned_toolchain(toolchain), want, "{toolchain}");
+        }
+    }
+
+    #[test]
+    fn pins_non_stable_cases() {
+        let cases = [
+            (Some("stable-aarch64-apple-darwin"), false),
+            (Some("stable-x86_64-apple-darwin"), false),
+            (Some("stable"), false),
+            (Some("1.85.0-aarch64-apple-darwin"), true),
+            (Some("nightly-aarch64-apple-darwin"), true),
+            (None, false),
+        ];
+        for (default, want) in cases {
+            let v = RustupVersions {
+                default_toolchain: default.map(str::to_owned),
+                ..RustupVersions::default()
+            };
+            assert_eq!(v.pins_non_stable(), want, "{default:?}");
+        }
+    }
+
+    #[test]
     fn parse_version_cases() {
         let cases: &[(&str, &str, Option<&str>)] = &[
             (
@@ -604,6 +710,7 @@ mod tests {
             components: Vec::new(),
             external_version: None,
             web_tool: None,
+            default_toolchain: None,
         }
     }
 
@@ -633,17 +740,20 @@ mod tests {
             rustup: Some("1.29.0".into()),
             cargo: Some("1.96.0".into()),
             rustc: Some("1.96.0".into()),
+            default_toolchain: Some("1.85.0-aarch64-apple-darwin".into()),
         };
         let none = RustupVersions::default();
         let cargo_only = RustupVersions {
             rustup: None,
             cargo: Some("1.96.0".into()),
             rustc: None,
+            default_toolchain: None,
         };
         let no_toolchain = RustupVersions {
             rustup: Some("1.29.0".into()),
             cargo: None,
             rustc: None,
+            default_toolchain: None,
         };
         let cases: &[DetectionCase] = &[
             (
@@ -672,6 +782,23 @@ mod tests {
             assert_eq!(tools[1].installed, *installed, "{found:?}");
             assert_eq!(tools[1].version.as_deref(), *version, "{found:?}");
             assert_eq!(&tools[1].components, components, "{found:?}");
+        }
+        let host_stable = RustupVersions {
+            default_toolchain: Some(format!("stable-{}-apple-darwin", std::env::consts::ARCH)),
+            ..all.clone()
+        };
+        let defaults: [(Option<&RustupVersions>, Option<&str>); 5] = [
+            (Some(&all), Some("1.85.0-aarch64-apple-darwin")),
+            (Some(&host_stable), None),
+            (Some(&cargo_only), None),
+            (Some(&no_toolchain), None),
+            (None, None),
+        ];
+        for (found, want) in defaults {
+            let mut tools = vec![entry("composer"), entry("rustup")];
+            apply_detection(&mut tools, found);
+            assert_eq!(tools[1].default_toolchain.as_deref(), want, "{found:?}");
+            assert_eq!(tools[0].default_toolchain, None, "{found:?}");
         }
     }
 
@@ -795,6 +922,7 @@ mod tests {
                 rustup: Some("1.29.0".into()),
                 cargo: Some("1.96.0".into()),
                 rustc: Some("1.96.0".into()),
+                default_toolchain: None,
             }
         );
 
@@ -809,6 +937,7 @@ mod tests {
                 rustup: Some("1.29.0".into()),
                 cargo: None,
                 rustc: None,
+                default_toolchain: None,
             }
         );
     }
@@ -960,6 +1089,7 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
             rustup: Some("1.29.0".into()),
             cargo: cargo.map(str::to_owned),
             rustc: rustc.map(str::to_owned),
+            default_toolchain: None,
         };
         let cases = [
             (None, RustupAction::Init),
@@ -1022,7 +1152,7 @@ printf '#!/bin/sh\n' > "$HOME/.cargo/bin/rustup"
     fn recording_rustup(log: &Path, exit: u8) -> String {
         let log = log.display();
         format!(
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'rustup 1.29.0 (28d1352db 2026-03-05)'; exit 0; fi\necho \"$@\" >> '{log}/args'\necho \"${{https_proxy-unset}}\" > '{log}/proxy'\necho \"${{CARGO_HOME-unset}}\" > '{log}/cargo_home'\npwd > '{log}/pwd'\necho 'info: syncing channel updates for stable'\necho 'update note' >&2\nexit {exit}\n"
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'rustup 1.29.0 (28d1352db 2026-03-05)'; exit 0; fi\nif [ \"$1\" = \"default\" ]; then echo 'stable-x86_64-unknown-linux-gnu (default)'; exit 0; fi\necho \"$@\" >> '{log}/args'\necho \"${{https_proxy-unset}}\" > '{log}/proxy'\necho \"${{CARGO_HOME-unset}}\" > '{log}/cargo_home'\npwd > '{log}/pwd'\necho 'info: syncing channel updates for stable'\necho 'update note' >&2\nexit {exit}\n"
         )
     }
 

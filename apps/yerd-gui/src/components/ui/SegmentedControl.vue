@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
  * `brand` fills the selected option blue (PHP, Node); `plain` lifts it onto the
  * card surface (Authentication, Testing, Frontend dependencies). `size="md"`
  * renders taller sans-serif options (Settings: theme, update channel, log source).
+ * An option may carry a `count`, shown after its label in small mono text;
+ * `countTone: "warning"` paints a non-zero count amber (Tooling's Updates tab).
  *
  * Picking the option already selected emits nothing. With `manualActivation`,
  * arrow keys only move focus and Space selects, for a control whose every
@@ -17,7 +19,7 @@ import { cn } from "@/lib/utils";
 const props = withDefaults(
   defineProps<{
     modelValue: string;
-    options: readonly { value: string; label: string }[];
+    options: readonly { value: string; label: string; count?: number; countTone?: "warning" }[];
     disabled?: boolean;
     ariaLabel?: string;
     variant?: "brand" | "plain";
@@ -81,6 +83,15 @@ function onUpdate(value: unknown): void {
       "
     >
       {{ o.label }}
+      <span
+        v-if="o.count !== undefined"
+        :class="[
+          'ml-1 font-mono text-[11px]',
+          o.countTone === 'warning' && o.count > 0 ? 'text-warning' : 'text-faint',
+        ]"
+        data-testid="segment-count"
+        >{{ o.count }}</span
+      >
     </RadioGroupItem>
   </RadioGroupRoot>
 </template>

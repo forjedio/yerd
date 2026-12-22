@@ -1256,6 +1256,8 @@ fn response_status_byte_shape() {
             lan_redirect_targets: None,
             legacy_pf_redirect: None,
             node_updates: 0,
+            tool_updates: 0,
+            tools_checked_at: None,
             language: Some(yerd_core::Language::En),
         }),
     };
@@ -1366,6 +1368,21 @@ fn status_node_updates_appears_only_when_nonzero() {
     assert!(s.ends_with(r#","node_updates":2,"language":"en"}"#), "{s}");
 }
 
+#[test]
+fn status_tool_fields_appear_only_when_set() {
+    let mut report = sample_status_report();
+    let s = serde_json::to_string(&report).unwrap();
+    assert!(!s.contains("tool_updates"), "{s}");
+    assert!(!s.contains("tools_checked_at"), "{s}");
+    report.tool_updates = 2;
+    report.tools_checked_at = Some(1_719_445_200);
+    let s = serde_json::to_string(&report).unwrap();
+    assert!(
+        s.ends_with(r#","tool_updates":2,"tools_checked_at":1719445200,"language":"en"}"#),
+        "{s}"
+    );
+}
+
 /// A minimal healthy report for field-presence assertions.
 fn sample_status_report() -> StatusReport {
     StatusReport {
@@ -1417,6 +1434,8 @@ fn sample_status_report() -> StatusReport {
         lan_redirect_targets: None,
         legacy_pf_redirect: None,
         node_updates: 0,
+        tool_updates: 0,
+        tools_checked_at: None,
         language: Some(yerd_core::Language::En),
     }
 }
@@ -3626,6 +3645,14 @@ fn request_list_tools_byte_shape() {
 }
 
 #[test]
+fn request_check_tool_updates_byte_shape() {
+    let r = Request::CheckToolUpdates;
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"check_tool_updates"}"#);
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
 fn request_install_tool_byte_shape() {
     let r = Request::InstallTool {
         tool: "node".into(),
@@ -3658,6 +3685,7 @@ fn response_tools_byte_shape() {
             components: Vec::new(),
             external_version: None,
             web_tool: None,
+            default_toolchain: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3681,6 +3709,7 @@ fn response_tools_external_byte_shape() {
             components: Vec::new(),
             external_version: None,
             web_tool: None,
+            default_toolchain: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3704,6 +3733,7 @@ fn response_tools_update_available_byte_shape() {
             components: Vec::new(),
             external_version: None,
             web_tool: None,
+            default_toolchain: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3736,6 +3766,7 @@ fn response_tools_components_byte_shape() {
             ],
             external_version: None,
             web_tool: None,
+            default_toolchain: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3765,6 +3796,7 @@ fn response_tools_external_version_byte_shape() {
             components: Vec::new(),
             external_version: Some("1.27.4".into()),
             web_tool: None,
+            default_toolchain: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -3777,6 +3809,42 @@ fn response_tools_external_version_byte_shape() {
         panic!("expected tools");
     };
     assert_eq!(tools[0].external_version, None);
+}
+
+#[test]
+fn response_tools_default_toolchain_appears_only_when_set() {
+    let tool = |default: Option<&str>| ToolStatus {
+        id: "rustup".into(),
+        display_name: "rustup".into(),
+        installed: true,
+        version: Some("1.29.0".into()),
+        binaries: vec!["rustup".into()],
+        external: false,
+        external_path: None,
+        update_available: None,
+        components: Vec::new(),
+        external_version: None,
+        web_tool: None,
+        default_toolchain: default.map(str::to_owned),
+    };
+    let cases = [
+        (
+            None,
+            r#"{"type":"tools","tools":[{"id":"rustup","display_name":"rustup","installed":true,"version":"1.29.0","binaries":["rustup"]}]}"#,
+        ),
+        (
+            Some("1.85.0-aarch64-apple-darwin"),
+            r#"{"type":"tools","tools":[{"id":"rustup","display_name":"rustup","installed":true,"version":"1.29.0","binaries":["rustup"],"default_toolchain":"1.85.0-aarch64-apple-darwin"}]}"#,
+        ),
+    ];
+    for (default, expected) in cases {
+        let r = Response::Tools {
+            tools: vec![tool(default)],
+        };
+        let s = serde_json::to_string(&r).unwrap();
+        assert_eq!(s, expected);
+        assert_eq!(serde_json::from_str::<Response>(&s).unwrap(), r);
+    }
 }
 
 #[test]
@@ -3796,6 +3864,7 @@ fn response_tools_web_tool_byte_shape() {
             domain: "adminer.test".into(),
             conflict: conflict.map(str::to_owned),
         }),
+        default_toolchain: None,
     };
     let cases = [
         (

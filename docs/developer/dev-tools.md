@@ -316,16 +316,27 @@ lock held, then call `reconcile_tool_shims_now`; the daemon also reconciles tool
 shims once at startup (self-healing the `composer` link if the `yerd` binary
 moved between runs).
 
+**Update poll.** `tool_updates.rs` polls every installed tool's upstream on the
+shared 12-hour tick (notify-only) and caches the newest version per tool, which
+`ListTools` compares with what is installed. `CheckToolUpdates` runs the same
+poll on demand and replies with a fresh `Tools` listing. The daemon also keeps
+the set of tools with a pending update (`DaemonState::tool_update_ids`), served
+on `Status` as `tool_updates` for the sidebar badge, together with
+`tools_checked_at`, the time of the last poll that reached upstream. Every
+listing republishes the set, the tick refreshes it with a narrow recount (no
+external-tool tagging), and a successful install or uninstall drops that id.
+
 ## GUI & CLI wiring
 
 - **Tauri** (`apps/yerd-gui/src-tauri/src/commands.rs`): `list_tools`,
-  `install_tool(tool)`, `uninstall_tool(tool)` - each `finish(exchange(&Request::…))`,
+  `check_tool_updates`, `install_tool(tool)`, `uninstall_tool(tool)` - each `finish(exchange(&Request::…))`,
   registered in `main.rs`'s `generate_handler!`. No capabilities edit (our
   `#[tauri::command]`s are permitted by registration).
 - **Frontend**: `ipc/types.ts` (`ToolStatus` + the `tools` response), `ipc/client.ts`
-  (`listTools`/`installTool`/`uninstallTool`), `views/ToolingView.vue` (a table
-  copied from the PHP view's pattern - install/update/uninstall with a busy
-  spinner and toasts), plus the `SideNav.vue` + `router.ts` entries that place
+  (`listTools`/`checkToolUpdates`/`installTool`/`uninstallTool`),
+  `views/ToolingView.vue` (Installed / Updates / Available / All tabs, a filter,
+  Check for updates, and tiles grouped into category sections by
+  `lib/tooling.ts`; install/update/uninstall with a busy spinner and toasts), plus the `SideNav.vue` + `router.ts` entries that place
   **Tooling** between Sites and Services. The view filters Node out of the
   `ListTools` reply: Node has its own page, `/node` (`NodeView.vue`), which drives
   the [Node requests](./ipc-protocol) instead of `InstallTool` / `UninstallTool`.

@@ -42,44 +42,60 @@ proprement à la désinstallation.
 
 ## Dans l'application de bureau {#in-the-desktop-app}
 
-Ouvrez la page **Outils** depuis la barre latérale. Elle liste les outils de développement gérés par Yerd en deux
-groupes :
+Ouvrez la page **Outils** depuis la barre latérale. Une barre d'outils surmonte les outils, regroupés en sections :
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La page Outils : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel, WP-CLI, cloudflared, ngrok, zrok et Adminer (sur adminer.test) installés, et Bun (trouvé en externe dans /opt/homebrew/bin) et pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La page Outils sur l'onglet Installés : Composer (avec une mise à jour vers 2.9.1), l'installateur Laravel et WP-CLI sous PHP, cloudflared, ngrok et zrok sous Tunnels de partage, et Adminer (sur adminer.test) sous Outils généraux, avec un 1 sur l'élément Outils de la barre latérale" />
 
-- **Installés** liste chaque outil installé (**Composer**, **Bun**, **pnpm**,
-  l'**installateur Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**,
-  **Go**, **CLI Laravel**, **Adminer**) avec sa version et les commandes qu'il fournit
-  (la ligne d'Adminer affiche à la place son domaine, avec **Modifier** pour le
-  changer ; voir [Adminer](#adminer)). Quand
-  Yerd sait qu'une version plus récente existe, une pastille ambre **↑**
-  l'affiche à côté de la version et **Mettre à jour** l'installe ; sinon,
-  **Mettre à jour** est désactivé. Yerd vérifie les mises à jour des outils
-  toutes les 12 heures, et `yerd install tool <id>` récupère toujours la
-  dernière version. Le bouton corbeille désinstalle l'outil après confirmation ;
-  `cloudflared` ne peut pas être désinstallé tant qu'un tunnel est actif.
-- **rustup** se trouve dans `~/.cargo` : sa ligne affiche donc les versions de
-  `cargo` et `rustc` et n'a pas de bouton corbeille. Son bouton **Mettre à
-  jour** est disponible dès que rustup est installé et exécute
-  `rustup update stable --no-self-update` ; la pastille **↑** affiche la
-  dernière version stable de Rust issue de la vérification toutes les 12 heures
-  quand votre `rustc` par défaut est plus ancien. Yerd ne met jamais à jour
-  rustup lui-même et ne le désinstalle jamais.
-- **Disponibles** affiche une carte pour chaque outil que vous n'avez pas
-  installé, avec un bouton **Installer** qui récupère la dernière version.
-- Un outil que vous avez installé vous-même affiche une pastille **Externe**,
+- Les onglets **Installés**, **Mises à jour**, **Disponibles** et **Tous**
+  indiquent chacun combien d'outils ils contiennent, le nombre de **Mises à
+  jour** étant en ambre. La page s'ouvre toujours sur **Installés**.
+  **Filtrer les outils** restreint les tuiles par nom.
+- Les outils sont répartis en cinq sections, dans cet ordre : **PHP**
+  (Composer, l'installateur Laravel, la CLI Laravel, WP-CLI), **JavaScript**
+  (pnpm, Bun), **Langages** (Rust, Go), **Tunnels de partage** (cloudflared,
+  ngrok, zrok) et **Outils généraux** (Adminer). Une section sans rien à
+  afficher dans l'onglet actuel est masquée.
+- Une tuile installée affiche la version de l'outil et les commandes qu'il
+  fournit. Quand Yerd sait qu'une version plus récente existe, la tuile prend
+  une bordure ambre, la nouvelle version s'affiche en ambre à côté de
+  l'actuelle et son bouton **Mettre à jour** l'installe. Sinon, **Mettre à
+  jour** attend, désactivé, dans le menu **…** de la tuile, avec la raison en
+  dessous (par exemple *À jour*). Le menu **…** contient aussi
+  **Désinstaller**, qui retire l'outil après confirmation ; `cloudflared` ne
+  peut pas être désinstallé tant qu'un tunnel est actif.
+  `yerd install tool <id>` récupère toujours la dernière version.
+- **Rust** correspond à rustup, qui se trouve dans `~/.cargo`. Sa tuile affiche
+  la version de votre `rustc` par défaut et un bouton **Mettre à jour**
+  toujours disponible, qui exécute `rustup update stable --no-self-update` ; la
+  version en ambre indique la dernière version stable de Rust issue de la
+  vérification des mises à jour quand votre `rustc` par défaut est plus ancien.
+  Il n'a pas de menu **…** : Yerd ne met jamais à jour rustup lui-même et ne le
+  désinstalle jamais.
+- La tuile d'**Adminer** affiche son domaine sous forme de lien qui l'ouvre dans
+  votre navigateur, avec **Modifier** pour le changer (voir [Adminer](#adminer)).
+- **Installer des outils** passe à l'onglet **Disponibles**, où chaque outil
+  que vous n'avez pas installé dispose d'un bouton **Installer** qui récupère
+  la dernière version.
+- Un outil que vous avez installé vous-même affiche la mention **Externe**,
   l'emplacement où il a été trouvé dans votre `PATH` (avec un bouton pour
   l'afficher), et **Installer la copie de Yerd** - voir
   [Outils externes](#external-tools) ci-dessous.
 - L'installateur Laravel et WP-CLI sont construits avec Composer : tant que le
-  Composer de Yerd n'est pas installé, leur carte indique *Nécessite Composer -
+  Composer de Yerd n'est pas installé, leur tuile indique *Nécessite Composer -
   installez-le d'abord* (ce qui installe Composer) et **Installer** reste
   désactivé.
-- Pendant l'installation d'un outil, sa carte affiche la progression et **Voir
-  le journal** ; si l'installation échoue, la carte affiche l'erreur avec **Voir
+- Pendant l'installation d'un outil, sa tuile affiche la progression et **Voir
+  le journal** ; si l'installation échoue, la tuile affiche l'erreur avec **Voir
   le journal** et **Réessayer**. Fermer le journal n'arrête pas l'installation.
 
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="La boîte de dialogue du journal Mise à jour de Composer, qui affiche en continu les étapes de téléchargement, de somme de contrôle et d'installation, avec Continue si vous fermez ceci" />
+
+- Yerd vérifie toutes les 12 heures si vos outils installés ont de nouvelles
+  versions. **Rechercher des mises à jour** vérifie immédiatement, et l'heure
+  affichée à côté indique la dernière vérification. S'il n'y a rien à mettre à
+  jour, l'onglet **Mises à jour** l'indique et propose le même bouton.
+- L'élément **Outils** de la barre latérale indique combien d'outils installés
+  ont une mise à jour en attente, et rien quand ils sont tous à jour.
 
 - Chaque outil, sauf la CLI Laravel, est placé dans votre `PATH` à côté de PHP
   et entièrement géré par Yerd, pour ne pas entrer en conflit avec une

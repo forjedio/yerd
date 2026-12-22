@@ -244,6 +244,7 @@ fn main() {
             commands::dismiss_insights_issue,
             commands::clear_insights,
             commands::list_tools,
+            commands::check_tool_updates,
             commands::install_tool,
             commands::uninstall_tool,
             commands::install_tool_streamed,

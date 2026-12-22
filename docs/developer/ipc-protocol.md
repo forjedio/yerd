@@ -239,6 +239,7 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `DismissInsightsIssue { site, key, dismissed }` | `{"type":"dismiss_insights_issue","site":"blog","key":"00000000000000ff","dismissed":true}` (`key` is the 16-char hex issue key; replies `Ok`) |
 | `ClearInsights { site }` | `{"type":"clear_insights","site":"blog"}` (deletes the site's recorded data in memory and on disk; replies `Ok`) |
 | `ListTools` | `{"type":"list_tools"}` |
+| `CheckToolUpdates` | `{"type":"check_tool_updates"}` (polls every installed tool for a newer release now, the same poll as the 12-hour tick; replies `Tools`) |
 | `InstallTool { tool }` | `{"type":"install_tool","tool":"node"}` |
 | `UninstallTool { tool }` | `{"type":"uninstall_tool","tool":"bun"}` |
 | `InstallNode { version }` | `{"type":"install_node","version":"24"}` (blocking; major, minor, exact, `node`, `lts/*`, or `lts/<codename>`; the CLI sends it only with `--json`) |
@@ -413,8 +414,16 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 `ToolStatus` (in `Response::Tools`) gained `update_available: Option<String>` (last field, skipped when `None`): the newer published version of a Yerd-managed, installed tool, matching `PhpPoolStatus::update_available`. Separately, the `cloudflared` status carried by `Response::Tunnels` (`CloudflaredStatus`) gained the same `update_available` field, set only for the Yerd-managed binary; a `cloudflared` found on `PATH` always omits it. Both are served from a daemon cache that a notify-only poll refreshes every 12 hours, so `ListTools` and `TunnelStatus` never touch the network. Same additive, no-bump pattern as `external_path`.
 :::
 
+::: info Tool update count and last check on `StatusReport`
+`StatusReport` gained `tool_updates: u32` (skipped when `0`) and `tools_checked_at: Option<u64>` (skipped when `None`), after `node_updates`. `tool_updates` counts the installed, Yerd-managed tools (Node excluded) with a newer release, from the daemon's cached check with no network, for the sidebar's Tooling badge. `tools_checked_at` is the Unix time of the last tool update poll that reached upstream (or had nothing to poll), `None` until the first since the daemon started. `CheckToolUpdates` runs that poll on demand. Same additive, no-bump pattern as `node_updates`.
+:::
+
 ::: info Bundled command versions on `ToolStatus`
 `ToolStatus` gained `components: Vec<ToolComponent>` (last field, skipped when empty): the versions of the other commands a tool bundles, each a `ToolComponent { name, version }` with `version` `null` when it could not be read. Only `rustup` sets it today, listing `cargo` and `rustc`. Same additive, no-bump pattern as `update_available`; no `PROTOCOL_VERSION` bump.
+:::
+
+::: info Default toolchain on `ToolStatus`
+`ToolStatus` gained `default_toolchain: Option<String>` (last field, skipped when `None`): the toolchain a detected rustup reports from `rustup default`, set only when it isn't a stable channel, such as `1.85.0-aarch64-apple-darwin` or `nightly-...`. Only `rustup` sets it. `rustup update stable` can't move such a default, so the daemon leaves rustup's `update_available` unset and the GUI says the old Rust is still the default. Same additive pattern; no `PROTOCOL_VERSION` bump.
 :::
 
 ::: info External version on `ToolStatus`
@@ -496,7 +505,7 @@ Alongside `InstallNode { version }` and `SetNodeVersion { version, site }`, six 
 - `InstallNodeStreamed`'s `update` flag (skipped when `false`) makes the install replace the older installed patches of the new patch's major, when the new patch is the newest installed patch of that major (otherwise nothing is removed): the global default and site preferences that would resolve only to a removed patch (an exact `22.9.0` or a minor `22.9`) are repointed to the new patch, selectors that still resolve (`22`, `lts/*`) are left as written, then the old patches are uninstalled. A plain install never removes or repoints anything. Separately, the first daemon start after upgrading keeps only the newest installed patch of each major, removing any older side-by-side install (not only ones left by Updates) and repointing affected pins to the kept patch the same way.
 - `UninstallNode` is refused with `ErrorCode::InvalidPath` (the same code `uninstall_php` uses for the default) when other releases remain but the default selector would no longer resolve to any of them - for example an exact default pinned to the release being removed; a partial default such as `22` that still matches another 22.x is fine. An unknown or malformed version is `NotFound`.
 
-Fields marked `skip_serializing_if` are omitted when empty: `NodeRelease.codename`, `.clears_preferences` and `.update`, `NodePreferenceRef.site`, the `MajorLine` options (`codename`, `eol`, `installed_latest`), every `NodeSite` field, `InstallNodeStreamed.update` (when `false`), `LaravelOptions.node`, and `StatusReport.node_updates` (when `0`). Others always serialise: `NodeVersions.installed` is `[]` when nothing is installed, and `SetNodeVersion.site` is `null` for the global default. No `PROTOCOL_VERSION` bump.
+Fields marked `skip_serializing_if` are omitted when empty: `NodeRelease.codename`, `.clears_preferences` and `.update`, `NodePreferenceRef.site`, the `MajorLine` options (`codename`, `eol`, `installed_latest`), every `NodeSite` field, `InstallNodeStreamed.update` (when `false`), `LaravelOptions.node`, `StatusReport.node_updates` and `.tool_updates` (when `0`), and `StatusReport.tools_checked_at` (when `None`). Others always serialise: `NodeVersions.installed` is `[]` when nothing is installed, and `SetNodeVersion.site` is `null` for the global default. No `PROTOCOL_VERSION` bump.
 :::
 
 ::: info Response headers mirror routing rules

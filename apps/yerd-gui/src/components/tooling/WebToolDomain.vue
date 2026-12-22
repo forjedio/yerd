@@ -1,23 +1,27 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { TriangleAlert } from "lucide-vue-next";
+import { ExternalLink, TriangleAlert } from "lucide-vue-next";
 
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Spinner from "@/components/ui/Spinner.vue";
+import { useDaemon } from "@/composables/useDaemon";
 import { useToast } from "@/composables/useToast";
-import { IpcError, setWebToolDomain } from "@/ipc/client";
+import { IpcError, openInBrowser, setWebToolDomain } from "@/ipc/client";
 import type { ToolStatus } from "@/ipc/types";
+import { isUnbound, siteUrl } from "@/lib/siteUrl";
 
 /**
- * The domain an installed web tool (Adminer) answers on, on its Tooling row: the
- * full domain, a warning when a site or proxy claims it (that claim wins), and
- * a Change button that swaps in an input. Saving moves the tool through the
- * daemon and emits `changed` so the view re-lists; a refusal toasts the
- * daemon's reason and keeps the input open. While the view is `locked` (an
- * install or uninstall runs) Save, including Enter in the input, does nothing
- * and the draft stays open.
+ * The domain an installed web tool (Adminer) answers on, on its Tooling tile: the
+ * full domain as a link that opens it over http, a warning when a site or proxy
+ * claims it (that claim wins), and a Change button that swaps in an input.
+ * While `.test` names don't resolve the domain is plain text, since the
+ * `localhost/~` fallback only serves sites and never reaches a web tool.
+ * Saving moves the tool through the daemon and emits `changed` so the view
+ * re-lists; a refusal toasts the daemon's reason and keeps the input open.
+ * While the view is `locked` (an install or uninstall runs) Save, including
+ * Enter in the input, does nothing and the draft stays open.
  */
 const props = defineProps<{
   tool: ToolStatus;
@@ -28,6 +32,8 @@ const emit = defineEmits<{ changed: [] }>();
 
 const { t } = useI18n();
 const toast = useToast();
+const { report } = useDaemon();
+const linkable = computed(() => !isUnbound(report.value));
 
 const editing = ref(false);
 const draft = ref("");
@@ -43,6 +49,12 @@ async function edit(): Promise<void> {
 
 function cancel(): void {
   editing.value = false;
+}
+
+function open(): void {
+  const domain = props.tool.web_tool?.domain;
+  if (!domain) return;
+  void openInBrowser(siteUrl({ name: props.tool.id, secure: false, primary_domain: domain }, report.value));
 }
 
 async function save(): Promise<void> {
@@ -79,8 +91,19 @@ async function save(): Promise<void> {
       <Button variant="ghost" size="sm" :disabled="saving" @click="cancel">{{ $t("common.cancel") }}</Button>
     </div>
     <div v-else class="flex items-center gap-2">
-      <span class="text-muted-foreground">{{ $t("tooling.webTool.domain") }}</span>
-      <code class="font-mono" data-testid="web-tool-fqdn">{{ tool.web_tool.domain }}</code>
+      <button
+        v-if="linkable"
+        type="button"
+        class="inline-flex min-w-0 items-center gap-1 font-mono text-[11px] text-brand hover:underline"
+        data-testid="web-tool-fqdn"
+        @click="open"
+      >
+        <span class="truncate">{{ tool.web_tool.domain }}</span>
+        <ExternalLink class="size-3 shrink-0" aria-hidden="true" />
+      </button>
+      <span v-else class="truncate font-mono text-[11px]" data-testid="web-tool-fqdn">
+        {{ tool.web_tool.domain }}
+      </span>
       <Button variant="ghost" size="sm" class="h-6 px-2 text-xs" :disabled="locked" @click="edit">
         {{ $t("tooling.webTool.change") }}
       </Button>

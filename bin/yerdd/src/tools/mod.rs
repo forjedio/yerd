@@ -347,6 +347,7 @@ pub fn status(dirs: &PlatformDirs, tool: Tool, node_default: Option<&str>) -> To
         components: Vec::new(),
         external_version: None,
         web_tool: None,
+        default_toolchain: None,
     }
 }
 

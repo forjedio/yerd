@@ -1622,6 +1622,11 @@ pub async fn list_tools() -> Result<Response, GuiError> {
 }
 
 #[tauri::command]
+pub async fn check_tool_updates() -> Result<Response, GuiError> {
+    finish(exchange(&Request::CheckToolUpdates).await?)
+}
+
+#[tauri::command]
 pub async fn install_tool(tool: String) -> Result<Response, GuiError> {
     finish(exchange(&Request::InstallTool { tool }).await?)
 }

@@ -123,6 +123,7 @@ fn encode_then_decode_request_roundtrip() {
     });
     assert_request_roundtrips(Request::UpdatePhp { version: None });
     assert_request_roundtrips(Request::CheckPhpUpdates);
+    assert_request_roundtrips(Request::CheckToolUpdates);
     assert_request_roundtrips(Request::Status);
     assert_request_roundtrips(Request::Diagnose);
     assert_request_roundtrips(Request::DoctorFix);
@@ -193,6 +194,22 @@ fn encode_then_decode_request_roundtrip() {
 fn encode_then_decode_response_roundtrip() {
     assert_response_roundtrips(Response::Pong);
     assert_response_roundtrips(Response::Ok);
+    assert_response_roundtrips(Response::Tools {
+        tools: vec![yerd_ipc::ToolStatus {
+            id: "rustup".into(),
+            display_name: "rustup".into(),
+            installed: true,
+            version: Some("1.29.0".into()),
+            binaries: vec!["rustup".into(), "cargo".into(), "rustc".into()],
+            external: false,
+            external_path: None,
+            update_available: None,
+            components: Vec::new(),
+            external_version: None,
+            web_tool: None,
+            default_toolchain: Some("1.85.0-aarch64-apple-darwin".into()),
+        }],
+    });
     assert_response_roundtrips(Response::Info {
         dns_addr: "127.0.0.1:1053".parse().unwrap(),
         tld: "test".into(),
@@ -385,6 +402,8 @@ fn encode_then_decode_response_roundtrip() {
             lan_redirect_targets: None,
             legacy_pf_redirect: None,
             node_updates: 0,
+            tool_updates: 0,
+            tools_checked_at: None,
             language: Some(yerd_core::Language::En),
         }),
     });

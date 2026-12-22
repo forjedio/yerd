@@ -2901,7 +2901,6 @@
       "updatedRust": "Rust bijgewerkt",
       "updated": "{name} bijgewerkt",
       "installed": "{name} geïnstalleerd",
-      "installedHeading": "Geïnstalleerd",
       "updateRustFailed": "Kan Rust niet bijwerken",
       "installFailed": "Installatie van {name} is mislukt",
       "revealFailed": "Kan {path} niet tonen",
@@ -2911,24 +2910,48 @@
       "uninstallFailed": "Verwijderen van {name} is mislukt",
       "installedChip": "geïnstalleerd",
       "versionAvailable": "Versie {version} is beschikbaar",
-      "uninstallName": "{name} verwijderen",
       "emptyTitle": "Nog geen tools geïnstalleerd",
       "emptyDescription": "Kies er een uit Beschikbaar en die komt naast PHP op je PATH.",
       "footnote": "De meeste tools worden in de datamap van Yerd geïnstalleerd en komen naast PHP op je PATH; rustup installeert in ~/.cargo. Node.js beheer je op de Node-pagina.",
-      "available": "Beschikbaar",
       "allInstalledTitle": "Alles is geïnstalleerd",
       "allInstalledDescription": "Nieuwe tools verschijnen hier zodra Yerd ze toevoegt.",
       "uninstallTitle": "{name} verwijderen?",
       "tool": "tool",
       "leavesPath": "{commands} verdwijnt van je PATH. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren. | {commands} verdwijnen van je PATH. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren.",
-      "removesFromData": "Verwijdert de {name} uit de datamap van Yerd. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren."
+      "removesFromData": "Verwijdert de {name} uit de datamap van Yerd. Je projecten blijven onaangeroerd en je kunt het altijd opnieuw installeren.",
+      "checkUpdates": "Controleren op updates",
+      "checkFailed": "Kan niet op updates controleren",
+      "checkOffline": "Kan de updateservers niet bereiken. Probeer het later opnieuw.",
+      "installTooling": "Tools installeren",
+      "upToDateTitle": "Alles is up-to-date",
+      "updatesInterval": "Yerd controleert je geïnstalleerde tools elke 12 uur op nieuwe versies.",
+      "noMatch": "Geen tools die overeenkomen met \"{query}\"",
+      "moreActions": "Meer acties voor {name}"
     },
     "webTool": {
-      "domain": "Domein",
       "change": "Wijzigen",
       "domainLabel": "Domein van {name}",
       "inUse": "{domain} wordt gebruikt door {owner}, dus dat wordt in plaats daarvan geopend. Kies een ander domein.",
       "saveFailed": "Kan het domein niet wijzigen"
+    },
+    "categories": {
+      "php": "PHP",
+      "javascript": "JavaScript",
+      "languages": "Talen",
+      "tunnels": "Deeltunnels",
+      "general": "Algemene tools"
+    },
+    "tabs": {
+      "label": "Tools tonen",
+      "installed": "Geïnstalleerd",
+      "updates": "Updates",
+      "available": "Beschikbaar",
+      "all": "Alle"
+    },
+    "filter": {
+      "label": "Tools filteren",
+      "placeholder": "Tools filteren…",
+      "clear": "Filter wissen"
     }
   },
   "node": {

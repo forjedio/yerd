@@ -1,20 +1,31 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  categoryLabel,
+  categoryOf,
   commandList,
   componentLabel,
   foundButUnusable,
   foundNote,
+  inTab,
   installLabel,
   installedNote,
   isSelfManaged,
+  isToolTab,
+  matchesFilter,
+  monogram,
   needsComposer,
   NODE_TOOL,
   onPathNote,
-  splitTools,
+  pinnedDefault,
   statusText,
+  tabCounts,
+  tileName,
+  TOOL_CATEGORIES,
   toolDescription,
+  toolSections,
   updatedVersion,
+  updateReason,
 } from "./tooling";
 import type { ToolStatus } from "@/ipc/types";
 
@@ -30,40 +41,6 @@ function tool(id: string, extra: Partial<ToolStatus> = {}): ToolStatus {
 }
 
 const ids = (list: ToolStatus[]) => list.map((t) => t.id);
-
-describe("splitTools", () => {
-  it.each([
-    {
-      name: "node installed is dropped",
-      tools: [tool(NODE_TOOL, { installed: true }), tool("composer", { installed: true })],
-      installed: ["composer"],
-      available: [],
-    },
-    {
-      name: "node not installed is dropped",
-      tools: [tool(NODE_TOOL), tool("bun")],
-      installed: [],
-      available: ["bun"],
-    },
-    {
-      name: "daemon order is kept",
-      tools: [
-        tool("composer", { installed: true }),
-        tool("bun"),
-        tool("pnpm", { installed: true }),
-        tool("laravel"),
-        tool("wp-cli", { external: true }),
-      ],
-      installed: ["composer", "pnpm"],
-      available: ["bun", "laravel", "wp-cli"],
-    },
-    { name: "empty", tools: [], installed: [], available: [] },
-  ])("$name", ({ tools, installed, available }) => {
-    const split = splitTools(tools);
-    expect(ids(split.installed)).toEqual(installed);
-    expect(ids(split.available)).toEqual(available);
-  });
-});
 
 describe("needsComposer", () => {
   it.each([
@@ -109,6 +86,20 @@ describe("isSelfManaged", () => {
     ["cloudflared", false],
   ])("%s is %s", (id, expected) => {
     expect(isSelfManaged(tool(id, { installed: true }))).toBe(expected);
+  });
+});
+
+describe("pinnedDefault", () => {
+  it.each([
+    { id: "rustup", def: "1.85.0-aarch64-apple-darwin", want: true },
+    { id: "rustup", def: "nightly-aarch64-apple-darwin", want: true },
+    { id: "rustup", def: "nightly-x86_64-apple-darwin", want: true },
+    { id: "rustup", def: "", want: false },
+    { id: "rustup", def: null, want: false },
+    { id: "rustup", def: undefined, want: false },
+    { id: "composer", def: "1.85.0-aarch64-apple-darwin", want: false },
+  ])("$id with $def is $want", ({ id, def, want }) => {
+    expect(pinnedDefault(tool(id, { installed: true, default_toolchain: def }))).toBe(want);
   });
 });
 
@@ -241,5 +232,178 @@ describe("statusText", () => {
     ["[====]", null],
   ])("%j becomes %j", (line, expected) => {
     expect(statusText(line)).toBe(expected);
+  });
+});
+
+/** Mirrors `Tool::ALL` in `bin/yerdd/src/tools/mod.rs`; keep the two in step. */
+const KNOWN_TOOL_IDS = [
+  "composer",
+  "node",
+  "bun",
+  "pnpm",
+  "laravel",
+  "wp-cli",
+  "cloudflared",
+  "ngrok",
+  "zrok",
+  "rustup",
+  "go",
+  "laravel-cli",
+  "adminer",
+];
+
+describe("categoryOf", () => {
+  const expected: Record<string, string> = {
+    composer: "php",
+    laravel: "php",
+    "laravel-cli": "php",
+    "wp-cli": "php",
+    pnpm: "javascript",
+    bun: "javascript",
+    rustup: "languages",
+    go: "languages",
+    cloudflared: "tunnels",
+    ngrok: "tunnels",
+    zrok: "tunnels",
+    adminer: "general",
+  };
+
+  it.each(KNOWN_TOOL_IDS.filter((id) => id !== NODE_TOOL))("maps %s to its section", (id) => {
+    expect(categoryOf(id)).toBe(expected[id]);
+  });
+
+  it("puts an unknown id in General Tooling", () => {
+    expect(categoryOf("something-new")).toBe("general");
+  });
+
+  it("has exactly the five sections in order, each labelled", () => {
+    expect([...TOOL_CATEGORIES]).toEqual(["php", "javascript", "languages", "tunnels", "general"]);
+    for (const c of TOOL_CATEGORIES) expect(categoryLabel(c)).not.toMatch(/^$|^tooling\./);
+  });
+});
+
+describe("toolSections", () => {
+  const tools = [
+    tool("adminer", { installed: true }),
+    tool("zrok"),
+    tool(NODE_TOOL, { installed: true }),
+    tool("future-tool", { display_name: "Future" }),
+    tool("bun", { installed: true }),
+    tool("wp-cli"),
+    tool("composer", { installed: true }),
+    tool("rustup", { installed: true, display_name: "rustup" }),
+  ];
+  const shape = (tab: Parameters<typeof toolSections>[1], query = "") =>
+    toolSections(tools, tab, query).map((s) => [s.category, ids(s.tools)]);
+
+  it.each([
+    {
+      tab: "all" as const,
+      query: "",
+      want: [
+        ["php", ["composer", "wp-cli"]],
+        ["javascript", ["bun"]],
+        ["languages", ["rustup"]],
+        ["tunnels", ["zrok"]],
+        ["general", ["adminer", "future-tool"]],
+      ],
+    },
+    {
+      tab: "installed" as const,
+      query: "",
+      want: [
+        ["php", ["composer"]],
+        ["javascript", ["bun"]],
+        ["languages", ["rustup"]],
+        ["general", ["adminer"]],
+      ],
+    },
+    {
+      tab: "available" as const,
+      query: "",
+      want: [
+        ["php", ["wp-cli"]],
+        ["tunnels", ["zrok"]],
+        ["general", ["future-tool"]],
+      ],
+    },
+    { tab: "all" as const, query: "  RUST ", want: [["languages", ["rustup"]]] },
+    { tab: "all" as const, query: "nothing", want: [] },
+  ])("$tab with '$query'", ({ tab, query, want }) => {
+    expect(shape(tab, query)).toEqual(want);
+  });
+});
+
+describe("tabs", () => {
+  const tools = [
+    tool("composer", { installed: true, update_available: "2.9.0" }),
+    tool("rustup", { installed: true, update_available: "1.100.1" }),
+    tool("bun", { installed: true }),
+    tool("pnpm"),
+    tool(NODE_TOOL, { installed: true, update_available: "v24.2.0" }),
+  ];
+
+  it.each([
+    { tab: "installed" as const, want: ["composer", "rustup", "bun"] },
+    { tab: "updates" as const, want: ["composer", "rustup"] },
+    { tab: "available" as const, want: ["pnpm"] },
+    { tab: "all" as const, want: ["composer", "rustup", "bun", "pnpm"] },
+  ])("inTab $tab", ({ tab, want }) => {
+    expect(ids(tools.filter((x) => x.id !== NODE_TOOL && inTab(x, tab)))).toEqual(want);
+  });
+
+  it("counts every tab without Node", () => {
+    expect(tabCounts(tools)).toEqual({ installed: 3, updates: 2, available: 1, all: 4 });
+  });
+
+  it.each([
+    ["installed", true],
+    ["updates", true],
+    ["available", true],
+    ["all", true],
+    ["other", false],
+    ["", false],
+  ])("isToolTab(%s) is %s", (v, want) => {
+    expect(isToolTab(v)).toBe(want);
+  });
+});
+
+describe("matchesFilter", () => {
+  it.each([
+    { name: "Composer", query: "", want: true },
+    { name: "Composer", query: "comp", want: true },
+    { name: "Composer", query: "  COMP  ", want: true },
+    { name: "Composer", query: "bun", want: false },
+  ])("'$query' against $name is $want", ({ name, query, want }) => {
+    expect(matchesFilter(tool("composer", { display_name: name }), query)).toBe(want);
+  });
+
+  it("matches rustup by its tile name", () => {
+    expect(matchesFilter(tool("rustup", { display_name: "rustup" }), "rust")).toBe(true);
+    expect(matchesFilter(tool("rustup", { display_name: "rustup" }), "Rust ")).toBe(true);
+  });
+});
+
+describe("tile names and monograms", () => {
+  it.each([
+    { id: "rustup", display: "rustup", name: "Rust", mark: "Rs" },
+    { id: "laravel", display: "Laravel installer", name: "Laravel installer", mark: "La" },
+    { id: "laravel-cli", display: "Laravel CLI", name: "Laravel CLI", mark: "LC" },
+    { id: "future-tool", display: "Xylophone", name: "Xylophone", mark: "Xy" },
+  ])("$id", ({ id, display, name, mark }) => {
+    const x = tool(id, { display_name: display });
+    expect(tileName(x)).toBe(name);
+    expect(monogram(x)).toBe(mark);
+  });
+});
+
+describe("updateReason", () => {
+  it.each([
+    { name: "needs Composer", t: tool("laravel", { installed: true }), blocked: true, want: "Yerd's own Composer is required" },
+    { name: "known update", t: tool("composer", { installed: true, update_available: "2.9.0" }), blocked: false, want: "Update to 2.9.0" },
+    { name: "rustup", t: tool("rustup", { installed: true }), blocked: false, want: "Update the stable Rust toolchain" },
+    { name: "up to date", t: tool("bun", { installed: true }), blocked: false, want: "Up to date" },
+  ])("$name", ({ t, blocked, want }) => {
+    expect(updateReason(t, blocked)).toContain(want);
   });
 });

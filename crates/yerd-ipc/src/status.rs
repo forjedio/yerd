@@ -198,6 +198,14 @@ pub struct StatusReport {
     /// wire additive.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub node_updates: u32,
+    /// Installed, Yerd-managed tools (Node excluded) with a newer release, from
+    /// the daemon's cached check (no network). Omitted when 0.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub tool_updates: u32,
+    /// Unix seconds of the last tool update check; `None` if never checked
+    /// since the daemon started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools_checked_at: Option<u64>,
     /// The user-interface language the daemon renders in, which clients
     /// follow. The daemon always sends it; `None` only comes from an older
     /// daemon that lacks the key, and clients then keep their own language.
@@ -685,6 +693,13 @@ pub struct ToolStatus {
     /// when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_tool: Option<WebToolStatus>,
+    /// The default toolchain a detected rustup reports (`rustup default`),
+    /// set only when it isn't a stable channel (such as
+    /// `1.85.0-aarch64-apple-darwin` or `nightly-...`), so
+    /// `rustup update stable` won't move it. Only on `rustup`, and skipped on
+    /// the wire when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_toolchain: Option<String>,
 }
 
 /// A web tool's domain and any claim that shadows it, for

@@ -27,18 +27,24 @@ rustup 提供 [Laravel Rust](./laravel-rust) 站点构建所用的 `cargo`。[La
 
 ## 在桌面应用中 {#in-the-desktop-app}
 
-从侧边栏打开**开发工具**页面。它把 Yerd 管理的开发者工具分成两组列出：
+从侧边栏打开**开发工具**页面。工具上方是一行工具栏，工具本身按分区分组显示：
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="开发工具页面：已安装 Composer（有更新至 2.9.1 的版本）、Laravel 安装器、WP-CLI、cloudflared、ngrok、zrok 和 Adminer（位于 adminer.test），Bun（在 /opt/homebrew/bin 中发现的外部安装）和 pnpm 可安装" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="开发工具页面的“已安装”标签页：PHP 分区下有 Composer（有更新至 2.9.1 的版本）、Laravel 安装器和 WP-CLI，共享隧道分区下有 cloudflared、ngrok 和 zrok，通用工具分区下有 Adminer（位于 adminer.test），侧边栏的“开发工具”项上显示 1" />
 
-- **已安装**列出每个已安装的工具（**Composer**、**Bun**、**pnpm**、**Laravel 安装器**、**WP-CLI**、**cloudflared**、**ngrok**、**zrok**、**Go**、**Laravel CLI**、**Adminer**），以及其版本和提供的命令。Adminer 这一行改为显示它的域名，并提供**更改**用于更换域名（参见 [Adminer](#adminer)）。当 Yerd 知道有更新的版本时，版本旁会显示一个琥珀色的 **↑** 标签，**更新**会安装新版本；否则**更新**不可用。Yerd 每 12 小时检查一次工具更新，`yerd install tool <id>` 则始终获取最新版本。垃圾桶按钮会在确认后卸载该工具；隧道运行期间无法卸载 `cloudflared`。
-- **rustup** 位于 `~/.cargo` 中，所以它这一行显示 `cargo` 和 `rustc` 的版本，并且没有垃圾桶按钮。只要安装了 rustup，它的**更新**就始终可用，会运行 `rustup update stable --no-self-update`；当你的默认 `rustc` 较旧时，**↑** 标签会显示 12 小时检查得到的最新 stable Rust 版本。Yerd 从不更新 rustup 本身，也从不卸载它。
-- **可安装**为每个尚未安装的工具显示一张卡片，带有一个**安装**按钮，用于获取最新版本。
-- 你自己安装的工具会显示**外部安装**标签、它在 `PATH` 中被发现的位置（带有一个显示该位置的按钮），以及**安装 Yerd 提供的版本**，参见下文的[外部工具](#external-tools)。
+- **已安装**、**可更新**、**可安装**和**全部**这几个标签页都会显示其中工具的数量，**可更新**的数量以琥珀色显示。页面始终从**已安装**打开。**筛选工具**可按名称筛选卡片。
+- 工具分为五个分区，顺序为：**PHP**（Composer、Laravel 安装器、Laravel CLI、WP-CLI）、**JavaScript**（pnpm、Bun）、**编程语言**（Rust、Go）、**共享隧道**（cloudflared、ngrok、zrok）和**通用工具**（Adminer）。在当前标签页中没有内容的分区会被隐藏。
+- 已安装工具的卡片显示工具的版本和它提供的命令。当 Yerd 知道有更新的版本时，卡片会加上琥珀色边框，新版本以琥珀色显示在当前版本旁边，卡片上的**更新**按钮会安装新版本。否则，**更新**会以不可用状态放在卡片的 **…** 菜单中，并在下方注明原因（例如“已是最新版本”）。**…** 菜单中还有**卸载**，会在确认后移除该工具；隧道运行期间无法卸载 `cloudflared`。`yerd install tool <id>` 则始终获取最新版本。
+- **Rust** 即 rustup，位于 `~/.cargo` 中。它的卡片显示你默认 `rustc` 的版本，并提供一个始终可用的**更新**按钮，会运行 `rustup update stable --no-self-update`；当你的默认 `rustc` 较旧时，琥珀色版本会显示更新检查得到的最新 stable Rust 版本。它没有 **…** 菜单：Yerd 从不更新 rustup 本身，也从不卸载它。
+- **Adminer** 的卡片把它的域名显示为链接，点击会在浏览器中打开，并提供**更改**用于更换域名（参见 [Adminer](#adminer)）。
+- **安装工具**会切换到**可安装**标签页，每个尚未安装的工具都有一个**安装**按钮，用于获取最新版本。
+- 你自己安装的工具会显示**外部安装**提示、它在 `PATH` 中被发现的位置（带有一个显示该位置的按钮），以及**安装 Yerd 提供的版本**，参见下文的[外部工具](#external-tools)。
 - Laravel 安装器和 WP-CLI 由 Composer 构建，因此在安装 Yerd 自己的 Composer 之前，它们的卡片会显示“需要 Composer · 先安装 Composer”（点击会安装 Composer），**安装**保持不可用。
 - 工具安装期间，它的卡片会显示进度和**查看日志**；如果安装失败，卡片会显示错误以及**查看日志**和**重试**。关闭日志不会停止安装。
 
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="“正在更新 Composer”日志对话框，实时显示下载、校验和安装步骤，并提示“关闭窗口后仍会继续”" />
+
+- Yerd 每 12 小时检查一次已安装工具是否有新版本。**检查更新**会立即检查，旁边的时间显示上次检查的时间。没有可更新的工具时，**可更新**标签页会说明这一点，并提供同一个按钮。
+- 侧边栏的**开发工具**项会显示有多少已安装工具有可用更新，全部为最新版本时则不显示。
 
 - 除 Laravel CLI 外，每个工具都与 PHP 一同放进你的 `PATH`，完全由 Yerd 管理，因此不会与系统安装冲突。Laravel CLI 没有 `PATH` 命令转发程序（shim）：终端中的 `laravel` 是 Laravel 安装器，而不是这个 CLI（参见 [Laravel CLI](#laravel-cli)）。
 

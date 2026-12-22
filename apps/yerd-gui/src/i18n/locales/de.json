@@ -2901,7 +2901,6 @@
       "updatedRust": "Rust aktualisiert",
       "updated": "{name} aktualisiert",
       "installed": "{name} installiert",
-      "installedHeading": "Installiert",
       "updateRustFailed": "Rust konnte nicht aktualisiert werden",
       "installFailed": "Installation von {name} fehlgeschlagen",
       "revealFailed": "{path} konnte nicht angezeigt werden",
@@ -2911,24 +2910,48 @@
       "uninstallFailed": "Deinstallation von {name} fehlgeschlagen",
       "installedChip": "installiert",
       "versionAvailable": "Version {version} ist verfügbar",
-      "uninstallName": "{name} deinstallieren",
       "emptyTitle": "Noch keine Werkzeuge installiert",
       "emptyDescription": "Wähle eines unter „Verfügbar“, und es landet neben PHP in deinem PATH.",
       "footnote": "Die meisten Werkzeuge werden in Yerds Datenordner installiert und landen neben PHP in deinem PATH; rustup installiert nach ~/.cargo. Node.js wird auf der Node-Seite verwaltet.",
-      "available": "Verfügbar",
       "allInstalledTitle": "Alles installiert",
       "allInstalledDescription": "Neue Werkzeuge erscheinen hier, sobald Yerd sie hinzufügt.",
       "uninstallTitle": "{name} deinstallieren?",
       "tool": "Werkzeug",
       "leavesPath": "{commands} verschwindet aus deinem PATH. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren. | {commands} verschwinden aus deinem PATH. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren.",
-      "removesFromData": "Entfernt {name} aus Yerds Datenordner. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren."
+      "removesFromData": "Entfernt {name} aus Yerds Datenordner. Deine Projekte bleiben unberührt, und du kannst es jederzeit neu installieren.",
+      "checkUpdates": "Nach Updates suchen",
+      "checkFailed": "Suche nach Updates fehlgeschlagen",
+      "checkOffline": "Update-Server nicht erreichbar. Versuch es später noch einmal.",
+      "installTooling": "Werkzeuge installieren",
+      "upToDateTitle": "Alles ist aktuell",
+      "updatesInterval": "Yerd prüft deine installierten Werkzeuge alle 12 Stunden auf neue Versionen.",
+      "noMatch": "Keine Werkzeuge passen zu „{query}“",
+      "moreActions": "Weitere Aktionen für {name}"
     },
     "webTool": {
-      "domain": "Domain",
       "change": "Ändern",
       "domainLabel": "Domain von {name}",
       "inUse": "{domain} wird von {owner} verwendet, deshalb öffnet sich stattdessen das. Wähle eine andere Domain.",
       "saveFailed": "Domain konnte nicht geändert werden"
+    },
+    "categories": {
+      "php": "PHP",
+      "javascript": "JavaScript",
+      "languages": "Sprachen",
+      "tunnels": "Freigabe-Tunnel",
+      "general": "Allgemeine Werkzeuge"
+    },
+    "tabs": {
+      "label": "Werkzeuge anzeigen",
+      "installed": "Installiert",
+      "updates": "Updates",
+      "available": "Verfügbar",
+      "all": "Alle"
+    },
+    "filter": {
+      "label": "Werkzeuge filtern",
+      "placeholder": "Werkzeuge filtern…",
+      "clear": "Filter löschen"
     }
   },
   "node": {

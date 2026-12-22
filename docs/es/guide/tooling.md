@@ -41,39 +41,57 @@ las elimina limpiamente al desinstalar.
 
 ## En la app de escritorio {#in-the-desktop-app}
 
-Abre la página **Herramientas** desde la barra lateral.
-Lista las herramientas de desarrollo que gestiona Yerd en dos grupos:
+Abre la página **Herramientas** desde la barra lateral. Encima de las herramientas hay una barra de herramientas, y las herramientas se agrupan en secciones:
 
-<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas: Composer (con una actualización a 2.9.1), el instalador de Laravel, WP-CLI, cloudflared, ngrok, zrok y Adminer (en adminer.test) instalados, y Bun (encontrado externamente en /opt/homebrew/bin) y pnpm disponibles" />
+<ThemedImage light="/images/tooling-light.webp" dark="/images/tooling-dark.webp" alt="La página Herramientas en la pestaña Instaladas: Composer (con una actualización a 2.9.1), el instalador de Laravel y WP-CLI en PHP, cloudflared, ngrok y zrok en Túneles para compartir, y Adminer (en adminer.test) en Herramientas generales, con un 1 en el elemento Herramientas de la barra lateral" />
 
-- **Instalados** lista cada herramienta instalada (**Composer**, **Bun**, **pnpm**, el
-  **instalador de Laravel**, **WP-CLI**, **cloudflared**, **ngrok**, **zrok**, **Go**, **CLI de Laravel**, **Adminer**) con su versión y los comandos que
-  proporciona. La fila de Adminer muestra en su lugar su dominio, con **Cambiar**
-  para moverlo (consulta [Adminer](#adminer)). Cuando Yerd sabe que existe una versión más nueva, una etiqueta ámbar **↑** la muestra
-  junto a la versión y **Actualizar** la instala; si no, **Actualizar** está
-  desactivado. Yerd busca actualizaciones de herramientas cada 12 horas, y
-  `yerd install tool <id>` siempre descarga la última versión. El botón de papelera
-  desinstala la herramienta tras una confirmación; `cloudflared` no se puede desinstalar
-  mientras haya un túnel en ejecución.
-- **rustup** vive en `~/.cargo`, así que su fila muestra las versiones de `cargo` y `rustc`
-  y no tiene botón de papelera. Su **Actualizar** está disponible siempre que
-  rustup esté instalado y ejecuta `rustup update stable --no-self-update`; la
-  etiqueta **↑** muestra el último Rust estable de la comprobación de 12 horas cuando tu
-  `rustc` predeterminado es más antiguo. Yerd nunca actualiza rustup en sí y nunca
-  lo desinstala.
-- **Disponibles** muestra una tarjeta por cada herramienta que no has instalado, con un
-  botón **Instalar** que descarga la última versión.
-- Una herramienta que has instalado tú mismo muestra una etiqueta **Externo**, dónde se
-  encontró en tu `PATH` (con un botón para mostrarla) e **Instalar la copia de
-  Yerd**; consulta [Herramientas externas](#external-tools) más abajo.
+- Las pestañas **Instaladas**, **Actualizaciones**, **Disponibles** y **Todas**
+  muestran cuántas herramientas contiene cada una, con el número de
+  **Actualizaciones** en ámbar. La página siempre se abre en **Instaladas**.
+  **Filtrar herramientas** reduce los mosaicos por nombre.
+- Las herramientas se reparten en cinco secciones, en este orden: **PHP**
+  (Composer, el instalador de Laravel, la CLI de Laravel, WP-CLI),
+  **JavaScript** (pnpm, Bun), **Lenguajes** (Rust, Go), **Túneles para
+  compartir** (cloudflared, ngrok, zrok) y **Herramientas generales**
+  (Adminer). Una sección sin nada que mostrar en la pestaña actual se oculta.
+- Un mosaico instalado muestra la versión de la herramienta y los comandos que
+  proporciona. Cuando Yerd sabe que existe una versión más nueva, el mosaico
+  recibe un borde ámbar, la nueva versión aparece en ámbar junto a la actual y
+  su botón **Actualizar** la instala. Si no, **Actualizar** espera desactivado
+  en el menú **…** del mosaico, con el motivo debajo (por ejemplo *Al día*). El
+  menú **…** también incluye **Desinstalar**, que quita la herramienta tras una
+  confirmación; `cloudflared` no se puede desinstalar mientras haya un túnel en
+  ejecución. `yerd install tool <id>` siempre descarga la última versión.
+- **Rust** es rustup, que vive en `~/.cargo`. Su mosaico muestra la versión de
+  tu `rustc` predeterminado y un botón **Actualizar** que siempre está
+  disponible y ejecuta `rustup update stable --no-self-update`; la versión en
+  ámbar muestra el último Rust estable de la comprobación de actualizaciones
+  cuando tu `rustc` predeterminado es más antiguo. No tiene menú **…**: Yerd
+  nunca actualiza rustup en sí y nunca lo desinstala.
+- El mosaico de **Adminer** muestra su dominio como un enlace que lo abre en tu
+  navegador, con **Cambiar** para moverlo (consulta [Adminer](#adminer)).
+- **Instalar herramientas** cambia a la pestaña **Disponibles**, donde cada
+  herramienta que no has instalado tiene un botón **Instalar** que descarga la
+  última versión.
+- Una herramienta que has instalado tú mismo muestra la indicación **Externo**,
+  dónde se encontró en tu `PATH` (con un botón para mostrarla) e **Instalar la
+  copia de Yerd**; consulta [Herramientas externas](#external-tools) más abajo.
 - El instalador de Laravel y WP-CLI se compilan con Composer, así que hasta que esté instalado el
-  Composer propio de Yerd su tarjeta dice *Necesita Composer — instálalo primero*
+  Composer propio de Yerd su mosaico dice *Necesita Composer — instálalo primero*
   (lo que instala Composer) e **Instalar** sigue desactivado.
-- Mientras una herramienta se instala, su tarjeta muestra el progreso y **Ver registro**; si la instalación
-  falla, la tarjeta muestra el error con **Ver registro** y **Reintentar**. Cerrar
-  el registro no detiene la instalación.
+- Mientras una herramienta se instala, su mosaico muestra el progreso y **Ver
+  registro**; si la instalación falla, el mosaico muestra el error con **Ver
+  registro** y **Reintentar**. Cerrar el registro no detiene la instalación.
 
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="El diálogo de registro Actualizando Composer, que muestra en directo los pasos de descarga, suma de comprobación e instalación, con Sigue aunque cierres esto" />
+
+- Yerd comprueba cada 12 horas si tus herramientas instaladas tienen versiones
+  nuevas. **Buscar actualizaciones** lo comprueba ahora, y la hora a su lado
+  muestra cuándo se comprobaron por última vez. Si no hay nada que actualizar,
+  la pestaña **Actualizaciones** lo indica y ofrece el mismo botón.
+- El elemento **Herramientas** de la barra lateral muestra cuántas herramientas
+  instaladas tienen una actualización pendiente, y nada cuando todas están al
+  día.
 
 - Cada herramienta salvo la CLI de Laravel se coloca en tu `PATH` junto a PHP y
   la gestiona por completo Yerd, así que no choca con una instalación del sistema. La
