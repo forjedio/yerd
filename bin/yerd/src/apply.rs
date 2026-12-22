@@ -1274,7 +1274,7 @@ fn check_registered_dir(registered: Option<&Path>, dir: &Path) -> Result<(), Str
     let registered_dir = yerdd.parent().unwrap_or(yerdd);
     let same = registered_dir == dir
         || std::fs::canonicalize(registered_dir).is_ok_and(|canon| canon == dir)
-        || std::fs::canonicalize(yerdd).is_ok_and(|canon| canon.parent() == Some(dir));
+        || std::fs::canonicalize(yerdd).is_ok_and(|canon| canon == dir.join("yerdd"));
     if same {
         Ok(())
     } else {
@@ -1866,12 +1866,15 @@ mod tests {
         std::fs::create_dir_all(&links).unwrap();
         std::fs::write(dir.join("yerdd"), b"").unwrap();
         std::fs::write(links.join("other-yerdd"), b"").unwrap();
+        std::fs::write(dir.join("yerdd.previous"), b"").unwrap();
         std::os::unix::fs::symlink(dir.join("yerdd"), links.join("yerdd")).unwrap();
+        std::os::unix::fs::symlink(dir.join("yerdd.previous"), links.join("old-yerdd")).unwrap();
         assert_eq!(
             check_registered_dir(Some(&links.join("yerdd")), &dir),
             Ok(())
         );
         assert!(check_registered_dir(Some(&links.join("other-yerdd")), &dir).is_err());
+        assert!(check_registered_dir(Some(&links.join("old-yerdd")), &dir).is_err());
     }
 
     #[test]
