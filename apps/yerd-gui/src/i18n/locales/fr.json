@@ -2925,6 +2925,7 @@
       "leavesPath": "{commands} quitte votre PATH. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment. | {commands} quittent votre PATH. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment.",
       "removesFromData": "Supprime {name} du dossier de données de Yerd. Vos projets ne sont pas touchés et vous pouvez le réinstaller à tout moment.",
       "checkUpdates": "Rechercher des mises à jour",
+      "updateAll": "Tout mettre à jour",
       "checkFailed": "Impossible de rechercher des mises à jour",
       "checkOffline": "Impossible de joindre les serveurs de mise à jour. Réessayez plus tard.",
       "installTooling": "Installer des outils",

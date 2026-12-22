@@ -1,7 +1,14 @@
+<script lang="ts">
+import { ref } from "vue";
+
+/** Module scope so a remounted view still sees a running Update all and keeps tiles locked. */
+const updatingAll = ref(false);
+</script>
+
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { CheckCircle2, Download, Folder, RefreshCw, Search, Trash2, Wrench, X } from "lucide-vue-next";
+import { ArrowUpCircle, CheckCircle2, Download, Folder, RefreshCw, Search, Trash2, Wrench, X } from "lucide-vue-next";
 
 import PageHeader from "@/components/PageHeader.vue";
 import AvailableToolCard from "@/components/tooling/AvailableToolCard.vue";
@@ -32,6 +39,7 @@ import { toastOnError } from "@/lib/toastActions";
 import {
   categoryLabel,
   commandList,
+  inTab,
   installedNote,
   isSelfManaged,
   isToolTab,
@@ -171,10 +179,12 @@ function cardState(id: string): "idle" | "installing" | "failed" {
  * Install (or, for an installed tool with a known update, update) `t` as a
  * streamed job tracked in the global operations registry. The poll runs to the
  * job's end even after the log closes or the view unmounts, so the toast and
- * the shared list refresh still happen.
+ * the shared list refresh still happen. `openLog` opens the log dialog, which
+ * an update does by default. Resolves false when another action holds the
+ * lock and nothing started.
  */
-async function install(tool: ToolStatus, update: boolean): Promise<void> {
-  if (locked.value) return;
+async function install(tool: ToolStatus, update: boolean, openLog = update): Promise<boolean> {
+  if (locked.value) return false;
   const id = tool.id;
   const opId = OP_PREFIX + id;
   const rustUpdate = update && isSelfManaged(tool);
@@ -191,7 +201,7 @@ async function install(tool: ToolStatus, update: boolean): Promise<void> {
   logs.value = { ...logs.value, [id]: [] };
   titles.value = { ...titles.value, [id]: label };
   logToolId.value = id;
-  if (update) logOpen.value = true;
+  if (openLog) logOpen.value = true;
   try {
     const jobId = await installToolStreamed(id);
     const final = await pollJobToEnd(
@@ -240,6 +250,36 @@ async function install(tool: ToolStatus, update: boolean): Promise<void> {
   } finally {
     operations.end(opId);
     await Promise.all([reload({ force: true }), refreshDaemon(), refreshShare(id)]);
+  }
+  return true;
+}
+
+/** Tools Update all acts on, in tile order: an available update whose tile is not blocked on Composer. */
+const updatable = computed(() =>
+  toolSections(all.value, "updates", "")
+    .flatMap((s) => s.tools)
+    .filter((tool) => !needsComposer(tool, all.value)),
+);
+
+/**
+ * Update every tool in `updatable` one at a time through `install`, which
+ * refuses to start while another install runs. The list is taken at the click,
+ * so a tool whose update is gone (or is now blocked) by its turn is skipped.
+ * Only the first tool started opens the log.
+ */
+async function updateAll(): Promise<void> {
+  if (locked.value || updatingAll.value) return;
+  updatingAll.value = true;
+  const ids = updatable.value.map((tool) => tool.id);
+  let first = true;
+  try {
+    for (const id of ids) {
+      const fresh = all.value.find((tool) => tool.id === id);
+      if (!fresh || !inTab(fresh, "updates") || needsComposer(fresh, all.value)) continue;
+      if (await install(fresh, true, first)) first = false;
+    }
+  } finally {
+    updatingAll.value = false;
   }
 }
 
@@ -299,7 +339,13 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
 
 <template>
   <div class="flex h-full flex-col">
-    <PageHeader :title="$t('nav.tooling')" docs="/guide/tooling" />
+    <PageHeader :title="$t('nav.tooling')" docs="/guide/tooling">
+      <template #actions>
+        <Button size="sm" data-testid="tooling-install-open" @click="showAvailable">
+          <Download class="!size-3.5" /> {{ $t("tooling.view.installTooling") }}
+        </Button>
+      </template>
+    </PageHeader>
 
     <div class="flex-1 overflow-y-auto p-6">
       <div class="mb-5 flex flex-wrap items-center gap-2" data-testid="tooling-toolbar">
@@ -347,11 +393,18 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
             <RefreshCw v-else class="!size-3.5" />
             {{ $t("tooling.view.checkUpdates") }}
           </Button>
-          <span v-if="checkedAt" class="text-xs text-faint" data-testid="tooling-checked-at">
-            · {{ humaniseAgo(checkedAt) }}
-          </span>
-          <Button size="sm" data-testid="tooling-install-open" @click="showAvailable">
-            <Download class="!size-3.5" /> {{ $t("tooling.view.installTooling") }}
+          <Button
+            v-if="updatable.length"
+            variant="outline"
+            size="sm"
+            class="border-warning/50 text-warning hover:text-warning"
+            :disabled="locked || updatingAll"
+            data-testid="tooling-update-all"
+            @click="updateAll"
+          >
+            <Spinner v-if="updatingAll" class="size-3.5" />
+            <ArrowUpCircle v-else class="!size-3.5" />
+            {{ $t("tooling.view.updateAll") }}
           </Button>
         </div>
       </div>
@@ -427,7 +480,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
               <InstalledToolTile
                 v-if="t.installed"
                 :tool="t"
-                :locked="locked"
+                :locked="locked || updatingAll"
                 :blocked="needsComposer(t, all)"
                 :updating="installingIds.includes(t.id)"
                 :uninstalling="busy === `uninstall:${t.id}`"
@@ -440,7 +493,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
                 :tool="t"
                 :state="cardState(t.id)"
                 :blocked="needsComposer(t, all)"
-                :locked="locked"
+                :locked="locked || updatingAll"
                 :detail="detailFor(t.id)"
                 :error="failures[t.id]"
                 @install="install(t, false)"

@@ -91,9 +91,11 @@ Ouvrez la page **Outils** depuis la barre latérale. Une barre d'outils surmonte
   <ThemedImage light="/images/tooling-install-log-light.webp" dark="/images/tooling-install-log-dark.webp" alt="La boîte de dialogue du journal Mise à jour de Composer, qui affiche en continu les étapes de téléchargement, de somme de contrôle et d'installation, avec Continue si vous fermez ceci" />
 
 - Yerd vérifie toutes les 12 heures si vos outils installés ont de nouvelles
-  versions. **Rechercher des mises à jour** vérifie immédiatement, et l'heure
-  affichée à côté indique la dernière vérification. S'il n'y a rien à mettre à
-  jour, l'onglet **Mises à jour** l'indique et propose le même bouton.
+  versions. **Rechercher des mises à jour** vérifie immédiatement, et **Tout
+  mettre à jour** (affiché quand une mise à jour est disponible) met à jour
+  chacun de ces outils l'un après l'autre. S'il n'y a rien à mettre à jour,
+  l'onglet **Mises à jour** l'indique, affiche la dernière vérification et
+  propose le même bouton.
 - L'élément **Outils** de la barre latérale indique combien d'outils installés
   ont une mise à jour en attente, et rien quand ils sont tous à jour.
 
