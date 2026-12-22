@@ -358,6 +358,22 @@ describe("ToolingView", () => {
     expect(heading("tunnels")).toEqual(["Sharing Tunnels", "1"]);
   });
 
+  it("stretches every tile to its row's height", async () => {
+    stubIpc({
+      tools: [installed("composer", "2.8.4"), tool("laravel"), installed("bun", "1.3.2"), tool("pnpm")],
+    });
+    const wrapper = await mountView();
+    await openTab(wrapper, "all");
+    const tiles = wrapper.findAll('[data-testid^="tool-tile-"], [data-testid^="tool-card-"][data-state]');
+    expect(tiles).toHaveLength(4);
+    for (const t of tiles) {
+      const grid = t.element.parentElement!.classList;
+      expect(grid.contains("grid")).toBe(true);
+      expect(grid.contains("items-stretch")).toBe(true);
+      expect(grid.contains("items-start")).toBe(false);
+    }
+  });
+
   it("filters tiles by name, shows a no-match state and clears on Esc", async () => {
     stubIpc({
       tools: [installed("composer", "2.8.4"), installed("rustup", "1.29.0"), installed("bun", "1.3.2")],
