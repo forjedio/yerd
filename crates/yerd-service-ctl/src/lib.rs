@@ -268,6 +268,19 @@ pub fn unit_exec_start(unit: &str) -> Option<&str> {
         })
 }
 
+/// Pure: the command line in the output of `systemctl show --property=ExecStart`
+/// (`ExecStart={ path=... ; argv[]=... ; ignore_errors=... }`), without the
+/// `serve` argument like [`unit_exec_start`]. `None` when the unit has none.
+#[must_use]
+pub fn shown_exec_start(show_out: &str) -> Option<&str> {
+    let (_, command) = show_out
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart={"))?
+        .split_once(" ; argv[]=")?;
+    let (argv, _) = command.split_once(" ; ignore_errors=")?;
+    Some(argv.strip_suffix(" serve").unwrap_or(argv))
+}
+
 /// Pure: the program of an `ExecStart=` value (from [`unit_exec_start`]) as a
 /// plain absolute path that can be compared with a file on disk, or `None`.
 /// The `-`, `+`, `!` and `:` prefixes don't change the program, so they are
@@ -604,6 +617,26 @@ mod tests {
         ];
         for (exec, want) in cases {
             assert_eq!(plain_exec_path(exec), want, "{exec:?}");
+        }
+    }
+
+    #[test]
+    fn shown_exec_start_table() {
+        let tail = "ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
+        let cases = [
+            (
+                format!("ExecStart={{ path=/opt/yerd/yerdd ; argv[]=/opt/yerd/yerdd serve ; {tail}\n"),
+                Some("/opt/yerd/yerdd"),
+            ),
+            (
+                format!("ExecStart={{ path=/usr/bin/env ; argv[]=/usr/bin/env A=1 /opt/yerd/yerdd serve ; {tail}\n"),
+                Some("/usr/bin/env A=1 /opt/yerd/yerdd"),
+            ),
+            ("ExecStart=\n".to_owned(), None),
+            (String::new(), None),
+        ];
+        for (out, want) in cases {
+            assert_eq!(shown_exec_start(&out), want, "{out:?}");
         }
     }
 
