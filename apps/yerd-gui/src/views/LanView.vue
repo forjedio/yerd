@@ -14,6 +14,7 @@ import { CARD, SECTION_LABEL } from "@/components/ui/styles";
 import Switch from "@/components/ui/Switch.vue";
 import { restartAndAwait } from "@/composables/restartAndAwait";
 import { useDaemon } from "@/composables/useDaemon";
+import { usePoll } from "@/composables/usePoll";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useResource } from "@/composables/useResource";
 import { useTld } from "@/composables/useTld";
@@ -59,6 +60,7 @@ const setupDeadline = ref(0);
 const now = ref(Date.now());
 const minting = ref(false);
 let ticker: ReturnType<typeof setInterval> | undefined;
+let actionSeq = 0;
 
 /** LAN mode as saved in config. */
 const saved = computed(() => report.value?.lan_enabled === true);
@@ -91,6 +93,18 @@ async function loadSites(): Promise<void> {
   }
 }
 
+/** Background re-read for sites opened or closed by another client (the
+ *  CLI). Failures go to usePoll, which keeps the last list without a toast.
+ *  A result that a page action started during is dropped, so it can't
+ *  bring back a site the user just closed. */
+async function pollSites(): Promise<void> {
+  if (!loaded.value || !online.value || busy.value !== null || switching.value) return;
+  const seq = actionSeq;
+  const listed = await listLanSites();
+  if (seq !== actionSeq || busy.value !== null || switching.value) return;
+  lanSites.value = listed.sites;
+}
+
 async function reload(): Promise<void> {
   await Promise.all([loadSites(), daemon.refresh(), refreshSites({ force: true })]);
 }
@@ -104,6 +118,7 @@ function clearSetup(): void {
 }
 
 async function toggleMode(on: boolean): Promise<void> {
+  actionSeq += 1;
   switching.value = true;
   clearSetup();
   try {
@@ -147,6 +162,7 @@ async function mint(): Promise<void> {
 async function openPicked(): Promise<void> {
   const site = picked.value;
   if (!site) return;
+  actionSeq += 1;
   busy.value = `open:${site}`;
   try {
     const opened = await openSiteOnLan(site);
@@ -162,6 +178,7 @@ async function openPicked(): Promise<void> {
 }
 
 async function close(site: string): Promise<void> {
+  actionSeq += 1;
   busy.value = `close:${site}`;
   try {
     await closeSiteOnLan(site);
@@ -173,6 +190,8 @@ async function close(site: string): Promise<void> {
     busy.value = null;
   }
 }
+
+usePoll(pollSites, 5000);
 
 onMounted(() => {
   void loadPlatform();

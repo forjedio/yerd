@@ -22,6 +22,7 @@ vi.mock("@/composables/usePlatform", () => ({
 import LanView from "./LanView.vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { resetResourceCache } from "@/composables/useResource";
+import { useToast } from "@/composables/useToast";
 import type { LanSite, StatusReport } from "@/ipc/types";
 
 const SERVING: LanSite = { site: "shop", port: 7400, url: "http://10.0.0.2:7400", listening: true };
@@ -116,11 +117,13 @@ beforeEach(() => {
   bootId = 1;
   lanSites = [];
   hostPlatform.value = "macos";
+  for (const t of [...useToast().toasts.value]) useToast().dismiss(t.id);
   stubIpc();
 });
 
 afterEach(() => {
   while (mounted.length) mounted.pop()?.unmount();
+  vi.useRealTimers();
 });
 
 describe("LanView", () => {
@@ -228,5 +231,84 @@ describe("LanView", () => {
     await w.get('[role="switch"]').trigger("click");
     await vi.waitFor(() => expect(calls("restart_daemon")).toHaveLength(1), { timeout: 3000 });
     expect(calls("set_lan_enabled")).toEqual([["set_lan_enabled", { enabled: false }]]);
+  });
+});
+
+describe("LanView poll", () => {
+  it("shows a site opened elsewhere without regenerating unchanged QR codes", async () => {
+    vi.useFakeTimers();
+    lanEnabled = true;
+    lanSites = [SERVING];
+    const w = await mountView();
+
+    lanSites = [SERVING, { site: "blog", port: 7401, url: "http://10.0.0.2:7401", listening: true }];
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(w.get('[data-lan-site="blog"] [data-testid="lan-url"]').text()).toBe("http://10.0.0.2:7401");
+    expect(calls("qr_svg").filter((c) => c[1]?.text === SERVING.url)).toHaveLength(1);
+  });
+
+  it("drops a site closed elsewhere", async () => {
+    vi.useFakeTimers();
+    lanEnabled = true;
+    lanSites = [SERVING];
+    const w = await mountView();
+
+    lanSites = [];
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(w.find('[data-lan-site="shop"]').exists()).toBe(false);
+    expect(w.find('[data-testid="qr-code"]').exists()).toBe(false);
+    expect(w.get('[data-testid="lan-sites"]').text()).toContain("No site is open on the LAN yet");
+  });
+
+  it("reads the site list once on mount", async () => {
+    vi.useFakeTimers();
+    lanEnabled = true;
+    await mountView();
+
+    expect(calls("list_lan_sites")).toHaveLength(1);
+  });
+
+  it("keeps the list and shows no toast when a poll fails", async () => {
+    vi.useFakeTimers();
+    lanEnabled = true;
+    lanSites = [SERVING];
+    const w = await mountView();
+
+    const base = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "list_lan_sites" ? Promise.reject(new Error("daemon gone")) : base?.(cmd, args),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(w.find('[data-lan-site="shop"]').exists()).toBe(true);
+    expect(useToast().toasts.value).toEqual([]);
+  });
+
+  it("does not bring back a site closed while a poll was in flight", async () => {
+    vi.useFakeTimers();
+    lanEnabled = true;
+    lanSites = [SERVING];
+    const w = await mountView();
+
+    let resolvePoll: (value: unknown) => void = () => {};
+    const base = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "list_lan_sites"
+        ? new Promise((resolve) => {
+            resolvePoll = resolve;
+          })
+        : base?.(cmd, args),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(calls("list_lan_sites")).toHaveLength(2);
+
+    await w.get('[data-lan-site="shop"] [data-action="close"]').trigger("click");
+    await flushPromises();
+    resolvePoll({ type: "lan_sites", active: true, running: true, sites: [SERVING] });
+    await flushPromises();
+
+    expect(w.find('[data-lan-site="shop"]').exists()).toBe(false);
   });
 });
