@@ -14,6 +14,7 @@ import {
   resolveExternalHref,
   resolveFrameLink,
   swapColorSchemeQueries,
+  swapColorSchemeRules,
 } from "./mailLinks";
 
 describe("resolveExternalHref", () => {
@@ -632,6 +633,21 @@ describe("swapColorSchemeQueries", () => {
   });
 });
 
+describe("swapColorSchemeRules", () => {
+  it.each([
+    ["@media (prefers-color-scheme: dark){p{color:#fff}}", "@media (prefers-color-scheme: light){p{color:#fff}}"],
+    ['@import url(dark.css) (prefers-color-scheme: dark); p{}', '@import url(dark.css) (prefers-color-scheme: light); p{}'],
+    [
+      "@supports (color: red){@media (prefers-color-scheme: light){p{}}}",
+      "@supports (color: red){@media (prefers-color-scheme: dark){p{}}}",
+    ],
+    ['p::before{content:"prefers-color-scheme: dark"}', 'p::before{content:"prefers-color-scheme: dark"}'],
+    ["p{--x: prefers-color-scheme: dark}", "p{--x: prefers-color-scheme: dark}"],
+  ])("rewrites %s", (css, expected) => {
+    expect(swapColorSchemeRules(css)).toBe(expected);
+  });
+});
+
 describe("forceColorSchemeDeclarations", () => {
   it.each([
     [":root{color-scheme: light dark;}", "dark", ":root{color-scheme: dark;}"],
@@ -669,6 +685,8 @@ describe("declaresDarkScheme", () => {
     [".color-scheme:dark{a:b}", false],
     ["/* @media (prefers-color-scheme: dark){a{color:#fff}} */ a{color:red}", false],
     ["/* :root{color-scheme: light dark} */ a{color:red}", false],
+    ["@media not (prefers-color-scheme: light){body{background:#111}}", true],
+    ["@media (prefers-color-scheme: light){p{display:none}}", false],
   ])("reads %s as %s", (css, expected) => {
     expect(declaresDarkScheme(css)).toBe(expected);
   });
@@ -722,6 +740,20 @@ describe("buildMailFrameDocument colour scheme", () => {
     ["<style>p{color:red}</style><p>Hi</p>", false],
   ])("reports declaresDark for %s", (html, expected) => {
     expect(buildMailFrameDocument(html).declaresDark).toBe(expected);
+  });
+
+  it.each([
+    ["dark", false],
+    ["light", true],
+  ] as const)("leaves a light-only mail's queries as authored when forcing %s with host dark %s", (previewScheme, hostDark) => {
+    const { head } = buildMailFrameDocument(
+      '<html><head><style>@media(prefers-color-scheme:light){p{display:none}}</style><style media="(prefers-color-scheme: light)">p{}</style></head><body></body></html>',
+      { previewScheme, hostDark },
+    );
+    expect(head).toContain("@media(prefers-color-scheme:light)");
+    expect(head).toContain('media="(prefers-color-scheme: light)"');
+    expect(head).not.toContain("prefers-color-scheme: dark");
+    expect(head).not.toContain("prefers-color-scheme:dark");
   });
 
   it.each([true, false])("ignores a commented-out dark block with loadRemoteContent %s", (loadRemoteContent) => {

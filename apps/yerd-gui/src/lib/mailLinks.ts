@@ -465,6 +465,17 @@ export function swapColorSchemeQueries(text: string): string {
 }
 
 /**
+ * {@link swapColorSchemeQueries} over a stylesheet, limited to `@media` and
+ * `@import` preludes so strings and declarations (`content: "…"`) keep the
+ * text as authored. Comments are stripped.
+ */
+export function swapColorSchemeRules(css: string): string {
+  return rewriteCssSegments(css, (segment) =>
+    /^\s*@(?:media|import)\b/i.test(segment) ? swapColorSchemeQueries(segment) : segment,
+  );
+}
+
+/**
  * Rewrite `color-scheme` declarations inside declaration blocks to `scheme`,
  * keeping `!important`. Values using `only` (`only light`) are the author
  * pinning a scheme and stay as written. Selectors and at-rule preludes
@@ -485,11 +496,14 @@ export function forceColorSchemeDeclarations(css: string, scheme: MailColorSchem
 }
 
 /**
- * Whether CSS declares dark styles: a `prefers-color-scheme: dark` feature or a
- * `color-scheme` declaration whose value includes `dark`. Comments are ignored.
+ * Whether CSS declares dark styles: a `prefers-color-scheme: dark` or
+ * `not (prefers-color-scheme: light)` query, or a `color-scheme` declaration
+ * whose value includes `dark`. Comments are ignored.
  */
 export function declaresDarkScheme(css: string): boolean {
-  if (/prefers-color-scheme\s*:\s*dark\b/i.test(stripCssComments(css))) return true;
+  const text = stripCssComments(css);
+  if (/prefers-color-scheme\s*:\s*dark\b/i.test(text)) return true;
+  if (/\bnot\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)/i.test(text)) return true;
   let found = false;
   rewriteCssSegments(css, (segment, kind) => {
     const value = kind === "declaration" ? COLOR_SCHEME_DECL_PATTERN.exec(segment)?.[2] : undefined;
@@ -728,16 +742,16 @@ function documentDeclaresDark(doc: Document): boolean {
  * Map root selectors onto the wrapper, then force the preview scheme. The
  * `prefers-color-scheme` swap only runs when the forced scheme differs from the
  * host's, since the shadow root's media queries evaluate against the host.
- * `color-scheme` declarations are only rewritten for a mail that declares dark
- * styles: a light-only mail keeps its own scheme in every mode.
+ * Both the swap and the `color-scheme` rewrite only run for a mail that
+ * declares dark styles: a light-only mail keeps its own scheme in every mode.
  */
 function applyColorScheme(doc: Document, options: BuildMailFrameOptions, declaresDark: boolean): void {
   const scheme = options.previewScheme;
-  const swap = scheme !== undefined && (scheme === "dark") !== (options.hostDark ?? false);
+  const swap = declaresDark && scheme !== undefined && (scheme === "dark") !== (options.hostDark ?? false);
   for (const styleEl of doc.querySelectorAll("style")) {
     let css = mapRootSelectors(styleEl.textContent ?? "");
     if (scheme && declaresDark) css = forceColorSchemeDeclarations(css, scheme);
-    if (swap) css = swapColorSchemeQueries(css);
+    if (swap) css = swapColorSchemeRules(css);
     styleEl.textContent = css;
   }
   if (!swap) return;

@@ -427,6 +427,24 @@ describe("MailReader", () => {
     expect(mailWrapper(w).dataset.canvas).toBe(expected);
   });
 
+  it("keeps dark default text off a page the mail paints with a gradient when forced Dark", async () => {
+    const original = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el instanceof HTMLElement && el.classList.contains("yerd-mail-body")
+        ? ({ backgroundColor: "rgba(0, 0, 0, 0)", backgroundImage: "linear-gradient(white, white)" } as CSSStyleDeclaration)
+        : original(el, pseudo),
+    );
+    const w = await mountReader({
+      detail: detail({
+        html_body:
+          '<html><head><style>:root{color-scheme:light dark}</style></head><body style="background:linear-gradient(white,white)"><p>Hello</p></body></html>',
+      }),
+    });
+    await pickScheme(w, "Dark");
+    expect(mailWrapper(w).dataset.canvas).toBeUndefined();
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("dark");
+  });
+
   it("keeps the wrapper's default text out of reach of plain type selectors", async () => {
     const w = await mountReader({ detail: detail({ html_body: "<style>div{color:#ffffff}</style><p>x</p>" }) });
     const css = shadowHtml(w);

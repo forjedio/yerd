@@ -261,6 +261,12 @@ function renderHtmlBody(html: string): void {
   applyCanvas(wrapper);
 }
 
+/** Whether the mail paints a gradient or image on its page, whose colour the reader cannot know. */
+function hasBackgroundImage(wrapper: HTMLElement): boolean {
+  const image = getComputedStyle(wrapper).backgroundImage;
+  return !!image && image !== "none";
+}
+
 /** The wrapper's background when the mail paints one, else `null`. */
 function paintedBackground(wrapper: HTMLElement): string | null {
   const background = getComputedStyle(wrapper).backgroundColor;
@@ -282,8 +288,9 @@ function paintedBackground(wrapper: HTMLElement): string | null {
  * When the mail declares dark styles and the preview is dark, the wrapper also
  * gets light default text (`data-canvas="dark"`) unless the mail paints a page
  * colour {@link isDarkColor} reads as light (an unrecognised format counts as
- * dark). The frame's `color-scheme` (its scrollbar gutter) follows the scheme the
- * mail is rendered in. A mail without dark styles is pinned to `light` on the
+ * dark), or paints only a gradient or image, whose colour is unknown. The
+ * frame's `color-scheme` (its scrollbar gutter) follows the scheme the mail is
+ * rendered in. A mail without dark styles is pinned to `light` on the
  * wrapper and the frame, so it renders the same in every mode and app theme.
  *
  * The reader's variant rules keep the base rule's specificity with `:where()`
@@ -305,7 +312,8 @@ function applyCanvas(wrapper: HTMLElement | null): void {
     return;
   }
   const scheme = forced.value ?? (hostDark.value ? "dark" : "light");
-  if (scheme === "dark" && (!painted || isDarkColor(painted) !== false)) wrapper.dataset.canvas = "dark";
+  const knownBackground = painted ? isDarkColor(painted) !== false : !hasBackgroundImage(wrapper);
+  if (scheme === "dark" && knownBackground) wrapper.dataset.canvas = "dark";
   if (!painted && scheme === "dark") frame.style.backgroundColor = DARK_CANVAS;
   if (forced.value || scheme === "dark") frame.style.setProperty("color-scheme", scheme);
 }
