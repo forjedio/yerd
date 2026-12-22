@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildMailFrameDocument,
+  declaresDarkScheme,
   eventTargetElement,
   findFragmentTarget,
+  forceColorSchemeDeclarations,
   isLocalUrl,
   linkifyText,
   listRemoteContentUrls,
+  mapRootSelectors,
   prepareHtmlBody,
   resolveExternalHref,
   resolveFrameLink,
+  swapColorSchemeQueries,
+  swapColorSchemeRules,
 } from "./mailLinks";
 
 describe("resolveExternalHref", () => {
@@ -194,7 +199,7 @@ describe("buildMailFrameDocument", () => {
   it.each([
     [":host { position: fixed !important; }", ":not(*) { position: fixed !important; }"],
     [":host(.x) p { color: red; }", ":not(*)(.x) p { color: red; }"],
-    [":host-context(body) { inset: 0; }", ":not(*)(body) { inset: 0; }"],
+    [":host-context(body) { inset: 0; }", ":not(*)(.yerd-mail-body) { inset: 0; }"],
   ])("disables %s", (css, expected) => {
     const { head } = buildMailFrameDocument(`<html><head><style>${css}</style></head><body></body></html>`);
     expect(head).toContain(expected);
@@ -567,5 +572,219 @@ describe("linkifyText", () => {
     const anchor = doc.body.querySelector("a");
     expect(anchor?.getAttributeNames().sort()).toEqual(["class", "data-yerd-url", "href"]);
     expect(anchor?.getAttribute("href")).toBe("#");
+  });
+});
+
+describe("mapRootSelectors", () => {
+  it.each([
+    ["body{margin:0}", ".yerd-mail-body{margin:0}"],
+    ["html{background:#000}", ".yerd-mail-body{background:#000}"],
+    [":root{color-scheme:light dark}", ".yerd-mail-body{color-scheme:light dark}"],
+    ["html body .x{}", ".yerd-mail-body .x{}"],
+    [":root > body{}", ".yerd-mail-body{}"],
+    ["html, body{}", ".yerd-mail-body, .yerd-mail-body{}"],
+    ["body.dark-mode{}", ".yerd-mail-body.dark-mode{}"],
+    [
+      "@media (prefers-color-scheme: dark){ body{background:#111} }",
+      "@media (prefers-color-scheme: dark){ .yerd-mail-body{background:#111} }",
+    ],
+    ["@import url(x.css); body{}", "@import url(x.css); .yerd-mail-body{}"],
+    ["html .x{}", ".yerd-mail-body .x{}"],
+    ["/* body */ BODY{}", " .yerd-mail-body{}"],
+  ])("maps %s", (css, expected) => {
+    expect(mapRootSelectors(css)).toBe(expected);
+  });
+
+  it.each([
+    "tbody td{}",
+    ".body{}",
+    "#body{}",
+    "[body]{}",
+    '[class="body"]{}',
+    "[data-x='html']{}",
+    ".body-foo{}",
+    "x-body{}",
+    'a{content:"body"}',
+    "a{background:url(body.png)}",
+    ":root-ish{}",
+    "td[class=body]{}",
+    "a[href$=html]{}",
+    '[title="a]b body"]{}',
+  ])("leaves %s unchanged", (css) => {
+    expect(mapRootSelectors(css)).toBe(css);
+  });
+});
+
+describe("swapColorSchemeQueries", () => {
+  it.each([
+    ["(prefers-color-scheme: dark)", "(prefers-color-scheme: light)"],
+    ["(prefers-color-scheme: light)", "(prefers-color-scheme: dark)"],
+    ["screen and (prefers-color-scheme:dark)", "screen and (prefers-color-scheme:light)"],
+    ["not (prefers-color-scheme: dark)", "not (prefers-color-scheme: light)"],
+    [
+      "(prefers-color-scheme: dark), (prefers-color-scheme: light)",
+      "(prefers-color-scheme: light), (prefers-color-scheme: dark)",
+    ],
+    ["(Prefers-Color-Scheme: DARK)", "(Prefers-Color-Scheme: light)"],
+    ["(prefers-color-scheme)", "(prefers-color-scheme)"],
+    ["screen and (max-width: 600px)", "screen and (max-width: 600px)"],
+  ])("rewrites %s", (text, expected) => {
+    expect(swapColorSchemeQueries(text)).toBe(expected);
+  });
+});
+
+describe("swapColorSchemeRules", () => {
+  it.each([
+    ["@media (prefers-color-scheme: dark){p{color:#fff}}", "@media (prefers-color-scheme: light){p{color:#fff}}"],
+    ['@import url(dark.css) (prefers-color-scheme: dark); p{}', '@import url(dark.css) (prefers-color-scheme: light); p{}'],
+    [
+      "@supports (color: red){@media (prefers-color-scheme: light){p{}}}",
+      "@supports (color: red){@media (prefers-color-scheme: dark){p{}}}",
+    ],
+    ['p::before{content:"prefers-color-scheme: dark"}', 'p::before{content:"prefers-color-scheme: dark"}'],
+    ["p{--x: prefers-color-scheme: dark}", "p{--x: prefers-color-scheme: dark}"],
+  ])("rewrites %s", (css, expected) => {
+    expect(swapColorSchemeRules(css)).toBe(expected);
+  });
+});
+
+describe("forceColorSchemeDeclarations", () => {
+  it.each([
+    [":root{color-scheme: light dark;}", "dark", ":root{color-scheme: dark;}"],
+    [":root{color-scheme: light dark}", "light", ":root{color-scheme: light}"],
+    [":root{color-scheme: light dark !important;}", "dark", ":root{color-scheme: dark !important;}"],
+    [":root{color-scheme: only light;}", "dark", ":root{color-scheme: only light;}"],
+    [
+      "@media (prefers-color-scheme: dark){a{color:red}}",
+      "light",
+      "@media (prefers-color-scheme: dark){a{color:red}}",
+    ],
+    ["@supports (color-scheme: dark){a{b:c}} p{color:red}", "dark", "@supports (color-scheme: dark){a{b:c}} p{color:red}"],
+    [".color-scheme:hover{a:b}", "dark", ".color-scheme:hover{a:b}"],
+    ["@media print{:root{color-scheme: light dark}}", "dark", "@media print{:root{color-scheme: dark}}"],
+  ] as const)("rewrites %s to %s", (css, scheme, expected) => {
+    expect(forceColorSchemeDeclarations(css, scheme)).toBe(expected);
+  });
+
+  it("rewrites a value padded with a long run of whitespace", () => {
+    const padding = " ".repeat(80_000);
+    expect(forceColorSchemeDeclarations(`a{color-scheme: light${padding}x}`, "dark")).toBe(`a{color-scheme: dark}`);
+    expect(forceColorSchemeDeclarations(`a{color-scheme: light dark${padding}}`, "dark")).toBe(
+      `a{color-scheme: dark${padding}}`,
+    );
+  });
+});
+
+describe("declaresDarkScheme", () => {
+  it.each([
+    ["@media (prefers-color-scheme: dark){a{color:#fff}}", true],
+    [":root{color-scheme: light dark}", true],
+    [":root{color-scheme: light}", false],
+    ["a{color:red}", false],
+    ["@supports (color-scheme: dark){a{b:c}}", false],
+    [".color-scheme:dark{a:b}", false],
+    ["/* @media (prefers-color-scheme: dark){a{color:#fff}} */ a{color:red}", false],
+    ["/* :root{color-scheme: light dark} */ a{color:red}", false],
+    ["@media not (prefers-color-scheme: light){body{background:#111}}", true],
+    ["@media (prefers-color-scheme: light){p{display:none}}", false],
+  ])("reads %s as %s", (css, expected) => {
+    expect(declaresDarkScheme(css)).toBe(expected);
+  });
+});
+
+describe("buildMailFrameDocument colour scheme", () => {
+  const DARK_RULE = "<style>@media (prefers-color-scheme: dark){body{background:#111}}</style><p>Hi</p>";
+
+  it("leaves the media query as authored in Auto but still maps body", () => {
+    const { head } = buildMailFrameDocument(DARK_RULE);
+    expect(head).toContain("prefers-color-scheme: dark");
+    expect(head).toContain(".yerd-mail-body{background:#111}");
+  });
+
+  it.each([
+    ["dark", false, "light"],
+    ["dark", true, "dark"],
+    ["light", true, "light"],
+    ["light", false, "dark"],
+  ] as const)("forces %s on a host where dark is %s", (previewScheme, hostDark, expected) => {
+    const { head } = buildMailFrameDocument(DARK_RULE, { previewScheme, hostDark });
+    expect(head).toContain(`prefers-color-scheme: ${expected}`);
+  });
+
+  it.each([
+    ["dark", false, "light"],
+    ["dark", true, "dark"],
+    ["light", true, "light"],
+    ["light", false, "dark"],
+  ] as const)("swaps a style media attribute when forcing %s with host dark %s", (previewScheme, hostDark, expected) => {
+    const { head } = buildMailFrameDocument(
+      '<html><head><style media="(prefers-color-scheme: dark)">p{color:#fff}</style></head><body></body></html>',
+      { previewScheme, hostDark },
+    );
+    expect(head).toContain(`media="(prefers-color-scheme: ${expected})"`);
+  });
+
+  it("rewrites color-scheme in style blocks but not inline styles", () => {
+    const { head, body } = buildMailFrameDocument(
+      '<html><head><style>:root{color-scheme: light dark}</style></head><body><div style="color-scheme: light dark">x</div></body></html>',
+      { previewScheme: "dark", hostDark: false },
+    );
+    expect(head).toContain(".yerd-mail-body{color-scheme: dark}");
+    expect(body).toContain('style="color-scheme: light dark"');
+  });
+
+  it.each([
+    [DARK_RULE, true],
+    ["<style>:root{color-scheme: light dark}</style><p>Hi</p>", true],
+    ['<html><head><style media="(prefers-color-scheme: dark)">p{}</style></head><body></body></html>', true],
+    ["<style>p{color:red}</style><p>Hi</p>", false],
+  ])("reports declaresDark for %s", (html, expected) => {
+    expect(buildMailFrameDocument(html).declaresDark).toBe(expected);
+  });
+
+  it.each([
+    ["dark", false],
+    ["light", true],
+  ] as const)("leaves a light-only mail's queries as authored when forcing %s with host dark %s", (previewScheme, hostDark) => {
+    const { head } = buildMailFrameDocument(
+      '<html><head><style>@media(prefers-color-scheme:light){p{display:none}}</style><style media="(prefers-color-scheme: light)">p{}</style></head><body></body></html>',
+      { previewScheme, hostDark },
+    );
+    expect(head).toContain("@media(prefers-color-scheme:light)");
+    expect(head).toContain('media="(prefers-color-scheme: light)"');
+    expect(head).not.toContain("prefers-color-scheme: dark");
+    expect(head).not.toContain("prefers-color-scheme:dark");
+  });
+
+  it.each([true, false])("ignores a commented-out dark block with loadRemoteContent %s", (loadRemoteContent) => {
+    const html = "<style>/* @media (prefers-color-scheme: dark){body{background:#111}} */ p{color:red}</style><p>Hi</p>";
+    expect(buildMailFrameDocument(html, { loadRemoteContent }).declaresDark).toBe(false);
+  });
+
+  it.each([
+    ["dark", false],
+    ["light", true],
+  ] as const)("keeps color-scheme as authored when forcing %s on a mail without dark styles", (previewScheme, hostDark) => {
+    const { head } = buildMailFrameDocument(
+      "<html><head><style>:root{color-scheme: light}</style></head><body></body></html>",
+      { previewScheme, hostDark },
+    );
+    expect(head).toContain(".yerd-mail-body{color-scheme: light}");
+  });
+
+  it.each([
+    ['<body class="bg-page" style="background-color:#F6F7F9"><p>Hi</p></body>', ["bg-page"]],
+    ["<body><p>Hi</p></body>", []],
+    ['<body class="dark:bg-gray-900 bg-white sm:p-0 w-1/2"><p>Hi</p></body>', ["dark:bg-gray-900", "bg-white", "sm:p-0", "w-1/2"]],
+  ])("collects the body classes of %s", (html, expected) => {
+    expect(buildMailFrameDocument(html).bodyClass).toEqual(expected);
+  });
+
+  it("still escapes < after the rewrite", () => {
+    const { head } = buildMailFrameDocument(
+      '<html><head><style>body::after{content:"<"}</style></head><body></body></html>',
+      { previewScheme: "dark", hostDark: false },
+    );
+    expect(head).toContain('.yerd-mail-body::after{content:"\\3c "}');
   });
 });

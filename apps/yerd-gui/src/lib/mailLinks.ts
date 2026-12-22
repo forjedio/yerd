@@ -239,6 +239,42 @@ export type BuildMailFrameOptions = {
    * content is blocked.
    */
   localTld?: string;
+  /**
+   * Force the message's own light or dark styles; absent means Auto (the
+   * message follows the host). `prefers-color-scheme` features in `<style>` text
+   * and `media` attributes are swapped when the forced scheme differs from
+   * {@link hostDark}, and `color-scheme` declarations in `<style>` blocks are
+   * rewritten to it. Rules inside external `<link>` / `@import` sheets cannot be
+   * rewritten or mapped; only a `<link media>` attribute is swapped.
+   */
+  previewScheme?: MailColorScheme;
+  /** Whether the host currently matches `(prefers-color-scheme: dark)`. Only
+   *  consulted when {@link previewScheme} is set. */
+  hostDark?: boolean;
+};
+
+/** The class of the reader's wrapper that stands in for the mail's `<body>`. */
+export const MAIL_BODY_CLASS = "yerd-mail-body";
+
+/** A colour scheme the reader can force on a message preview. */
+export type MailColorScheme = "light" | "dark";
+
+/** What {@link buildMailFrameDocument} hands the reader. */
+export type MailFrameDocument = {
+  /** Sanitized `<head>` markup (styles and stylesheet links). */
+  head: string;
+  /** Sanitized `<body>` markup. */
+  body: string;
+  /** Presentation-only declarations carried over from `<body>`. */
+  bodyStyle: string;
+  /**
+   * The sanitized `<body>` class tokens. A shadow root has no `<body>`, so
+   * class-based page rules (`.bg-page`) must land on the wrapper that stands in
+   * for it, or the mail's page background never reaches the canvas.
+   */
+  bodyClass: string[];
+  /** Whether the message's own CSS declares dark styles (see {@link declaresDarkScheme}). */
+  declaresDark: boolean;
 };
 
 export type RemoteContentKind = "stylesheet" | "image" | "css-url";
@@ -323,6 +359,158 @@ const CSS_IMPORT_PATTERN =
  */
 function stripCssComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+const ROOT_SELECTOR = String.raw`(?:(?<![\w\\.#[:\u00A0-\uFFFF-])(?:html|body)|(?<![\w\\:\u00A0-\uFFFF-]):root)(?![\w\u00A0-\uFFFF-])`;
+const ROOT_SELECTOR_PATTERN = new RegExp(ROOT_SELECTOR, "gi");
+/** `html body`, `:root > body`: the outer token collapses into `body`. */
+const ROOT_CHAIN_PATTERN = new RegExp(
+  String.raw`(?:(?<![\w\\.#[:\u00A0-\uFFFF-])html|(?<![\w\\:\u00A0-\uFFFF-]):root)(?:\s*>\s*|\s+)(?=body(?![\w\u00A0-\uFFFF-]))`,
+  "gi",
+);
+/** Quoted strings and `[...]` attribute selectors, which selector mapping copies verbatim. */
+const PRELUDE_SKIP_PATTERN =
+  /("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|\[(?:[^\]"']|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)*\]?)/;
+
+function mapPrelude(prelude: string): string {
+  if (prelude.trimStart().startsWith("@")) return prelude;
+  return prelude
+    .split(PRELUDE_SKIP_PATTERN)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(ROOT_CHAIN_PATTERN, "").replace(ROOT_SELECTOR_PATTERN, `.${MAIL_BODY_CLASS}`),
+    )
+    .join("");
+}
+
+/**
+ * What a CSS segment is: a rule or at-rule `prelude` (ended by `{`), a
+ * `declaration` inside a block, or `other` top-level text (an `@import`
+ * statement, trailing whitespace).
+ */
+type CssSegmentKind = "prelude" | "declaration" | "other";
+
+/**
+ * Split comment-free CSS at `{`, `}` and `;` (outside quoted strings) and pass
+ * each segment to `visit`, rebuilding the text from what it returns. A segment
+ * is the text after the last `{`, `}` or `;`, so `@import url(x.css); body{}`
+ * still yields `body` as a prelude. A `{` or `}` inside an unquoted declaration
+ * value desyncs the scan; that only mis-maps rare mails.
+ */
+function rewriteCssSegments(css: string, visit: (segment: string, kind: CssSegmentKind) => string): string {
+  const text = stripCssComments(css);
+  let out = "";
+  let start = 0;
+  let index = 0;
+  let depth = 0;
+  while (index < text.length) {
+    const ch = text.charAt(index);
+    if (ch === '"' || ch === "'") {
+      index = closingQuote(text, index);
+      continue;
+    }
+    if (ch === "{" || ch === "}" || ch === ";") {
+      const kind: CssSegmentKind = ch === "{" ? "prelude" : depth > 0 ? "declaration" : "other";
+      out += visit(text.slice(start, index), kind) + ch;
+      depth = ch === "{" ? depth + 1 : ch === "}" ? Math.max(0, depth - 1) : depth;
+      start = index + 1;
+    }
+    index += 1;
+  }
+  return out + visit(text.slice(start), depth > 0 ? "declaration" : "other");
+}
+
+/**
+ * Map the `html`, `body` and `:root` type selectors in rule preludes onto the
+ * reader's wrapper, which stands in for the document in a shadow root where
+ * those elements do not exist. At-rule preludes, declaration blocks, quoted
+ * strings and `[...]` attribute selectors are copied verbatim. Tokens that
+ * merely contain the word (`tbody`, `.body`, `#body`, `x-body`) are left
+ * alone. Comments are stripped first.
+ */
+export function mapRootSelectors(css: string): string {
+  return rewriteCssSegments(css, (segment, kind) => (kind === "prelude" ? mapPrelude(segment) : segment));
+}
+
+/** The index just past the string literal opening at `open` (or the end of `text`). */
+function closingQuote(text: string, open: number): number {
+  const quote = text.charAt(open);
+  let index = open + 1;
+  while (index < text.length) {
+    const ch = text.charAt(index);
+    if (ch === "\\") {
+      index += 2;
+      continue;
+    }
+    if (ch === quote) return index + 1;
+    index += 1;
+  }
+  return text.length;
+}
+
+const COLOR_SCHEME_QUERY_PATTERN = /(prefers-color-scheme\s*:\s*)(dark|light)\b/gi;
+const COLOR_SCHEME_DECL_PATTERN = /^(\s*color-scheme\s*:\s*)([\s\S]*)$/i;
+
+/**
+ * Swap `dark` and `light` in every `prefers-color-scheme` media feature, so a
+ * host that matches one answer evaluates the message as if it matched the
+ * other. Exact under `not`, compound queries and comma lists; the boolean form
+ * `(prefers-color-scheme)` is untouched.
+ */
+export function swapColorSchemeQueries(text: string): string {
+  return text.replace(COLOR_SCHEME_QUERY_PATTERN, (_full, prefix: string, value: string) =>
+    `${prefix}${value.toLowerCase() === "dark" ? "light" : "dark"}`,
+  );
+}
+
+/**
+ * {@link swapColorSchemeQueries} over a stylesheet, limited to `@media` and
+ * `@import` preludes so strings and declarations (`content: "…"`) keep the
+ * text as authored. Comments are stripped.
+ */
+export function swapColorSchemeRules(css: string): string {
+  return rewriteCssSegments(css, (segment) =>
+    /^\s*@(?:media|import)\b/i.test(segment) ? swapColorSchemeQueries(segment) : segment,
+  );
+}
+
+/**
+ * Rewrite `color-scheme` declarations inside declaration blocks to `scheme`,
+ * keeping `!important`. Values using `only` (`only light`) are the author
+ * pinning a scheme and stay as written. Selectors and at-rule preludes
+ * (`@supports (color-scheme: dark)`) are never touched. Comments are stripped.
+ */
+export function forceColorSchemeDeclarations(css: string, scheme: MailColorScheme): string {
+  return rewriteCssSegments(css, (segment, kind) => {
+    if (kind !== "declaration") return segment;
+    const match = COLOR_SCHEME_DECL_PATTERN.exec(segment);
+    if (!match) return segment;
+    const prefix = match[1] ?? "";
+    const value = match[2] ?? "";
+    if (/\bonly\b/i.test(value)) return segment;
+    const important = /!\s*important/i.test(value) ? " !important" : "";
+    const trailing = value.slice(value.trimEnd().length);
+    return `${prefix}${scheme}${important}${trailing}`;
+  });
+}
+
+/**
+ * Whether CSS declares dark styles: a `prefers-color-scheme: dark` or
+ * `not (prefers-color-scheme: light)` query, or a `color-scheme` declaration
+ * whose value includes `dark`. Comments are ignored.
+ */
+export function declaresDarkScheme(css: string): boolean {
+  const text = stripCssComments(css);
+  if (/prefers-color-scheme\s*:\s*dark\b/i.test(text)) return true;
+  if (/\bnot\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)/i.test(text)) return true;
+  let found = false;
+  rewriteCssSegments(css, (segment, kind) => {
+    const value = kind === "declaration" ? COLOR_SCHEME_DECL_PATTERN.exec(segment)?.[2] : undefined;
+    if (value && /\bdark\b/i.test(value)) found = true;
+    return segment;
+  });
+  return found;
 }
 
 function imageSetStrings(inner: string): string[] {
@@ -524,18 +712,56 @@ function bodyPresentationStyle(doc: Document): string {
 export function buildMailFrameDocument(
   html: string,
   options: BuildMailFrameOptions = {},
-): { head: string; body: string; bodyStyle: string } {
+): MailFrameDocument {
   const cleaned = DOMPurify.sanitize(html, MAIL_PURIFY_CONFIG);
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   filterHeadHazards(doc);
   if (!options.loadRemoteContent) stripRemoteResources(doc, blockedUrl(options.localTld));
+  const declaresDark = documentDeclaresDark(doc);
+  applyColorScheme(doc, options, declaresDark);
   sealStyles(doc);
   stampOpenableAnchors(doc);
   return {
     head: doc.head?.innerHTML ?? "",
     body: doc.body?.innerHTML ?? "",
     bodyStyle: bodyPresentationStyle(doc),
+    bodyClass: bodyClassTokens(doc),
+    declaresDark,
   };
+}
+
+function documentDeclaresDark(doc: Document): boolean {
+  const styles = [...doc.querySelectorAll("style")].some((el) => declaresDarkScheme(el.textContent ?? ""));
+  const media = [...doc.querySelectorAll("style[media], link[media]")].some((el) =>
+    declaresDarkScheme(el.getAttribute("media") ?? ""),
+  );
+  return styles || media;
+}
+
+/**
+ * Map root selectors onto the wrapper, then force the preview scheme. The
+ * `prefers-color-scheme` swap only runs when the forced scheme differs from the
+ * host's, since the shadow root's media queries evaluate against the host.
+ * Both the swap and the `color-scheme` rewrite only run for a mail that
+ * declares dark styles: a light-only mail keeps its own scheme in every mode.
+ */
+function applyColorScheme(doc: Document, options: BuildMailFrameOptions, declaresDark: boolean): void {
+  const scheme = options.previewScheme;
+  const swap = declaresDark && scheme !== undefined && (scheme === "dark") !== (options.hostDark ?? false);
+  for (const styleEl of doc.querySelectorAll("style")) {
+    let css = mapRootSelectors(styleEl.textContent ?? "");
+    if (scheme && declaresDark) css = forceColorSchemeDeclarations(css, scheme);
+    if (swap) css = swapColorSchemeRules(css);
+    styleEl.textContent = css;
+  }
+  if (!swap) return;
+  for (const el of doc.querySelectorAll("style[media], link[media]")) {
+    el.setAttribute("media", swapColorSchemeQueries(el.getAttribute("media") ?? ""));
+  }
+}
+
+function bodyClassTokens(doc: Document): string[] {
+  return [...(doc.body?.classList ?? [])].filter((token) => token.length > 0);
 }
 
 /**

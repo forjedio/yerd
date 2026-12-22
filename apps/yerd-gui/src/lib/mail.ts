@@ -234,3 +234,82 @@ export function mimeLabel(contentType: string): string {
 export function attachmentsLabel(n: number): string {
   return t("mail.attachments", { count: n }, n);
 }
+
+/** How the reader renders a message preview: following the host, or forced light or dark. */
+export type MailPreviewScheme = "auto" | "light" | "dark";
+
+/** A stored preview mode, falling back to `auto` for anything unrecognised. */
+export function parseMailPreviewScheme(raw: string | null): MailPreviewScheme {
+  return raw === "light" || raw === "dark" || raw === "auto" ? raw : "auto";
+}
+
+/** WCAG relative luminance below which a colour counts as dark: white and black text contrast equally there. */
+const DARK_LUMINANCE = 0.179;
+/** CIE L* at {@link DARK_LUMINANCE}: 116 * cbrt(0.179) - 16. */
+const DARK_CIE_LIGHTNESS = 49.4;
+/** OKLab L at {@link DARK_LUMINANCE} for a neutral colour: cbrt(0.179). */
+const DARK_OK_LIGHTNESS = 0.564;
+
+/** `color()` RGB spaces read with the sRGB transfer curve; close enough for a light or dark call. */
+const RGB_SPACES = new Set(["srgb", "display-p3", "a98-rgb", "prophoto-rgb", "rec2020"]);
+/** `color()` XYZ spaces, whose second channel is the luminance Y. */
+const XYZ_SPACES = new Set(["xyz", "xyz-d50", "xyz-d65"]);
+
+/** A colour component: `none` is 0, a percentage scales to `percentOf`. */
+function colorComponent(raw: string | undefined, percentOf: number): number | null {
+  if (raw === undefined) return null;
+  if (raw.toLowerCase() === "none") return 0;
+  const value = Number.parseFloat(raw);
+  if (Number.isNaN(value)) return null;
+  return raw.endsWith("%") ? (value / 100) * percentOf : value;
+}
+
+function linearize(channel: number): number {
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Whether a computed colour is dark, or `null` when its format is not
+ * recognised. WebKit reports a background in the syntax it was written in, so
+ * this reads `rgb()` / `rgba()` and the `color()` RGB spaces by WCAG relative
+ * luminance (below 0.179, where white and black text contrast equally), the
+ * `color()` XYZ spaces by their Y channel at the same cut, and `oklab()` /
+ * `oklch()` and `lab()` / `lch()` by lightness at the same cut (OK L below
+ * 0.564, CIE L* below 49.4). Wide-gamut RGB channels (`display-p3`, `a98-rgb`,
+ * `prophoto-rgb`, `rec2020`) are read as sRGB, which is close enough for a
+ * light or dark call.
+ */
+export function isDarkColor(color: string): boolean | null {
+  const match = /^([a-z-]+)\(\s*([^)]*)\)$/i.exec(color.trim());
+  if (!match) return null;
+  const fn = (match[1] ?? "").toLowerCase();
+  const parts = (match[2] ?? "").split(/[\s,/]+/).filter((part) => part.length > 0);
+  if (fn === "rgb" || fn === "rgba") {
+    const channels = parts.slice(0, 3).map((part) => colorComponent(part, 255));
+    if (channels.length < 3 || channels.some((c) => c === null)) return null;
+    const [r, g, b] = channels.map((c) => linearize((c ?? 0) / 255));
+    return relativeLuminance(r ?? 0, g ?? 0, b ?? 0) < DARK_LUMINANCE;
+  }
+  if (fn === "color") {
+    const space = parts[0]?.toLowerCase() ?? "";
+    const channels = parts.slice(1, 4).map((part) => colorComponent(part, 1));
+    if (channels.length < 3 || channels.some((c) => c === null)) return null;
+    if (XYZ_SPACES.has(space)) return (channels[1] ?? 0) < DARK_LUMINANCE;
+    if (space !== "srgb-linear" && !RGB_SPACES.has(space)) return null;
+    const [r, g, b] = channels.map((c) => (space === "srgb-linear" ? (c ?? 0) : linearize(c ?? 0)));
+    return relativeLuminance(r ?? 0, g ?? 0, b ?? 0) < DARK_LUMINANCE;
+  }
+  if (fn === "oklab" || fn === "oklch") {
+    const lightness = colorComponent(parts[0], 1);
+    return lightness === null ? null : lightness < DARK_OK_LIGHTNESS;
+  }
+  if (fn === "lab" || fn === "lch") {
+    const lightness = colorComponent(parts[0], 100);
+    return lightness === null ? null : lightness < DARK_CIE_LIGHTNESS;
+  }
+  return null;
+}

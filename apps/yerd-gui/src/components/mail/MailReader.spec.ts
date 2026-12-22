@@ -37,6 +37,11 @@ function detail(overrides: Partial<MailDetail> = {}): MailDetail {
 }
 
 const TEXT_ONLY = detail({ id: "m2", html_body: null, subject: "Plain" });
+const DARK_CSS = detail({
+  html_body: "<style>@media (prefers-color-scheme: dark){body{background:#111}p{color:#fff}}</style><p>Hi</p>",
+});
+const BILLET =
+  '<style>@media (prefers-color-scheme: dark){.bg-page{background-color:#0E1522!important}}</style><body class="bg-page" style="margin:0;padding:0;background-color:#F6F7F9"><table class="bg-page"><tr><td>Hi</td></tr></table></body>';
 
 const Pass = { template: "<div><slot /></div>" };
 const mounted: VueWrapper[] = [];
@@ -69,6 +74,40 @@ async function openTab(w: Reader, name: string): Promise<void> {
   await flushPromises();
 }
 
+function frame(w: Reader): HTMLElement {
+  return w.get('[data-testid="reader-frame"]').element as HTMLElement;
+}
+
+function mailWrapper(w: Reader): HTMLElement {
+  const el = (w.get('[data-testid="reader-html"]').element as HTMLElement).shadowRoot?.querySelector<HTMLElement>(
+    ".yerd-mail-body",
+  );
+  if (!el) throw new Error("no mail wrapper");
+  return el;
+}
+
+function schemeOption(w: Reader, label: string) {
+  const option = w.findAll('[data-testid="preview-scheme"] [role="radio"]').find((r) => r.text() === label);
+  if (!option) throw new Error(`no scheme option ${label}`);
+  return option;
+}
+
+async function pickScheme(w: Reader, label: string): Promise<void> {
+  await schemeOption(w, label).trigger("click");
+  await flushPromises();
+}
+
+function stubHostDark(): void {
+  globalThis.matchMedia = vi.fn(() => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof globalThis.matchMedia;
+}
+
+const originalMatchMedia = globalThis.matchMedia;
+let storage = new Map<string, string>();
+
 function button(text: string): HTMLButtonElement {
   const btn = Array.from(document.body.querySelectorAll("button")).find((b) => b.textContent?.trim() === text);
   if (!btn) throw new Error(`no button "${text}"`);
@@ -76,6 +115,13 @@ function button(text: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => void storage.set(k, v),
+    removeItem: (k: string) => void storage.delete(k),
+    clear: () => storage.clear(),
+  });
   invokeMock.mockReset();
   openUrl.mockReset().mockResolvedValue(undefined);
   openPath.mockReset().mockResolvedValue(undefined);
@@ -86,6 +132,10 @@ afterEach(() => {
   mounted.forEach((w) => w.unmount());
   mounted.length = 0;
   document.body.innerHTML = "";
+  globalThis.matchMedia = originalMatchMedia;
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.documentElement.classList.remove("dark");
 });
 
 describe("MailReader", () => {
@@ -236,5 +286,210 @@ describe("MailReader", () => {
     await w.get('[aria-label="Close message"]').trigger("click");
     expect(w.emitted("close")).toHaveLength(1);
     expect(w.findAll("button").find((b) => b.text() === "Delete")?.attributes("disabled")).toBeDefined();
+  });
+
+  it("shows the raw HTML source as text and disables the tab without an HTML part", async () => {
+    const w = await mountReader({
+      detail: detail({ html_body: '<p>Hi</p><script>x()</script><img src="https://codestash.test/img/logo.png">' }),
+    });
+    await openTab(w, "HTML");
+    const source = w.get('[data-testid="reader-html-source"]');
+    expect(source.text()).toContain("https://codestash.test/img/logo.png");
+    expect(source.text()).toContain("<script>x()</script>");
+    expect(source.element.children).toHaveLength(0);
+    const textOnly = await mountReader({ detail: TEXT_ONLY });
+    expect(tab(textOnly, "HTML").attributes("disabled")).toBeDefined();
+  });
+
+  it("shows the appearance control on Preview only, defaulting to Auto", async () => {
+    const w = await mountReader();
+    expect(schemeOption(w, "Auto").attributes("data-state")).toBe("checked");
+    await openTab(w, "Text");
+    expect(w.find('[data-testid="preview-scheme"]').exists()).toBe(false);
+    await openTab(w, "HTML");
+    expect(w.find('[data-testid="preview-scheme"]').exists()).toBe(false);
+  });
+
+  it("keeps the mail's media queries as authored in Auto and maps body onto the wrapper", async () => {
+    const w = await mountReader({ detail: DARK_CSS });
+    expect(shadowHtml(w)).toContain("prefers-color-scheme: dark");
+    expect(shadowHtml(w)).toContain(".yerd-mail-body{background:#111}");
+  });
+
+  it("forces the mail dark without touching the app theme, and remembers it", async () => {
+    const w = await mountReader({ detail: DARK_CSS });
+    await pickScheme(w, "Dark");
+    expect(shadowHtml(w)).toContain("prefers-color-scheme: light");
+    expect(mailWrapper(w).dataset.scheme).toBe("dark");
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("dark");
+    expect(storage.get("yerd.mail.previewScheme")).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    await w.setProps({ detail: { ...DARK_CSS, id: "m9" } });
+    await flushPromises();
+    expect(schemeOption(w, "Dark").attributes("data-state")).toBe("checked");
+    expect(mailWrapper(w).dataset.scheme).toBe("dark");
+  });
+
+  it("mounts with a stored Light mode", async () => {
+    storage.set("yerd.mail.previewScheme", "light");
+    const w = await mountReader({ detail: DARK_CSS });
+    expect(schemeOption(w, "Light").attributes("data-state")).toBe("checked");
+    expect(mailWrapper(w).dataset.scheme).toBe("light");
+  });
+
+  it.each([
+    ["Light", "prefers-color-scheme: light"],
+    ["Dark", "prefers-color-scheme: dark"],
+  ])("on a dark host, %s renders %s", async (label, expected) => {
+    stubHostDark();
+    const w = await mountReader({ detail: DARK_CSS });
+    await pickScheme(w, label);
+    expect(shadowHtml(w)).toContain(expected);
+  });
+
+  it("carries the body classes onto the wrapper", async () => {
+    const w = await mountReader({ detail: detail({ html_body: BILLET }) });
+    expect(mailWrapper(w).classList.contains("yerd-mail-body")).toBe(true);
+    expect(mailWrapper(w).classList.contains("bg-page")).toBe(true);
+  });
+
+  it("paints a dark canvas in Auto on a dark host for a mail with dark styles", async () => {
+    stubHostDark();
+    const w = await mountReader({ detail: DARK_CSS });
+    expect(frame(w).style.backgroundColor).toBe("rgb(28, 28, 30)");
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("dark");
+    expect(mailWrapper(w).dataset.canvas).toBe("dark");
+  });
+
+  it("keeps the white canvas in Auto on a dark host for a mail without dark styles", async () => {
+    stubHostDark();
+    const w = await mountReader();
+    expect(frame(w).style.backgroundColor).toBe("");
+    expect(mailWrapper(w).dataset.canvas).toBeUndefined();
+  });
+
+  it("paints the mail's own page background in Auto", async () => {
+    const w = await mountReader({ detail: detail({ html_body: '<body bgcolor="#000"><p>Hi</p></body>' }) });
+    expect(frame(w).style.backgroundColor).toBe("rgb(0, 0, 0)");
+  });
+
+  it("keeps a mail's light page background and text when forced Dark", async () => {
+    const w = await mountReader({ detail: detail({ html_body: '<body bgcolor="#fff"><p>Hi</p></body>' }) });
+    await pickScheme(w, "Dark");
+    expect(frame(w).style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(mailWrapper(w).dataset.canvas).toBeUndefined();
+  });
+
+  it("renders a mail without dark styles unchanged when forced Dark", async () => {
+    const w = await mountReader({ detail: detail({ html_body: '<p>Hi <a href="https://codestash.test">link</a></p>' }) });
+    await pickScheme(w, "Dark");
+    expect(frame(w).style.backgroundColor).toBe("");
+    expect(mailWrapper(w).dataset.canvas).toBeUndefined();
+    expect(mailWrapper(w).dataset.scheme).toBe("light");
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("light");
+  });
+
+  it.each(["Auto", "Light"])("pins a mail without dark styles to light in %s under a dark app theme", async (label) => {
+    document.documentElement.classList.add("dark");
+    const w = await mountReader({ detail: detail({ html_body: '<p>Hi <a href="https://codestash.test">link</a></p>' }) });
+    await pickScheme(w, label);
+    expect(mailWrapper(w).dataset.scheme).toBe("light");
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("light");
+  });
+
+  it("keeps dark default text off a light page the mail paints itself when forced Dark", async () => {
+    const w = await mountReader({
+      detail: detail({
+        html_body:
+          '<html><head><style>@media (prefers-color-scheme: dark){.logo-dark{display:block}}</style></head><body bgcolor="#ffffff"><p>Hello</p></body></html>',
+      }),
+    });
+    await pickScheme(w, "Dark");
+    expect(frame(w).style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(mailWrapper(w).dataset.canvas).toBeUndefined();
+  });
+
+  it.each([
+    ["an unrecognised", "hwb(0 0% 95%)", "dark"],
+    ["a dark oklch", "oklch(20% 0 0)", "dark"],
+    ["a light oklch", "oklch(0.97 0 0)", undefined],
+  ])("reads %s page colour when choosing the default text in forced Dark", async (_, painted, expected) => {
+    const original = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el instanceof HTMLElement && el.classList.contains("yerd-mail-body")
+        ? ({ backgroundColor: painted } as CSSStyleDeclaration)
+        : original(el, pseudo),
+    );
+    const w = await mountReader({
+      detail: detail({ html_body: "<style>:root{color-scheme:light dark}</style><p>Hello</p>" }),
+    });
+    await pickScheme(w, "Dark");
+    expect(mailWrapper(w).dataset.canvas).toBe(expected);
+  });
+
+  it("keeps dark default text off a page the mail paints with a gradient when forced Dark", async () => {
+    const original = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el instanceof HTMLElement && el.classList.contains("yerd-mail-body")
+        ? ({ backgroundColor: "rgba(0, 0, 0, 0)", backgroundImage: "linear-gradient(white, white)" } as CSSStyleDeclaration)
+        : original(el, pseudo),
+    );
+    const w = await mountReader({
+      detail: detail({
+        html_body:
+          '<html><head><style>:root{color-scheme:light dark}</style></head><body style="background:linear-gradient(white,white)"><p>Hello</p></body></html>',
+      }),
+    });
+    await pickScheme(w, "Dark");
+    expect(mailWrapper(w).dataset.canvas).toBeUndefined();
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("dark");
+  });
+
+  it("keeps the wrapper's default text out of reach of plain type selectors", async () => {
+    const w = await mountReader({ detail: detail({ html_body: "<style>div{color:#ffffff}</style><p>x</p>" }) });
+    const css = shadowHtml(w);
+    expect(css).toMatch(/\.yerd-mail-body \{[^}]*color: #111;/);
+    expect(css).toContain('.yerd-mail-body:where([data-canvas="dark"]) { color: #e5e5e7; }');
+    expect(css).toContain('.yerd-mail-body:where([data-scheme="dark"]) { color-scheme: dark; }');
+    expect(css).toContain('.yerd-mail-body:where([data-scheme="light"]) { color-scheme: light; }');
+    expect(css).not.toContain(":where(.yerd-mail-body");
+    expect(css.indexOf("color: #e5e5e7")).toBeLessThan(css.indexOf("div{color:#ffffff}"));
+  });
+
+  it("keeps light default text over a dark page the mail paints itself when forced Dark", async () => {
+    const w = await mountReader({
+      detail: detail({
+        html_body: '<html><head><style>:root{color-scheme:light dark}</style></head><body bgcolor="#121212"><p>Hello</p></body></html>',
+      }),
+    });
+    await pickScheme(w, "Dark");
+    expect(frame(w).style.backgroundColor).toBe("rgb(18, 18, 18)");
+    expect(mailWrapper(w).dataset.canvas).toBe("dark");
+  });
+
+  it("gives a mail that paints its own dark page light default text when forced Dark", async () => {
+    const w = await mountReader({
+      detail: detail({
+        html_body:
+          "<style>:root{color-scheme:light dark}@media (prefers-color-scheme: dark){body{background:#121212}}</style><p>Hello</p>",
+      }),
+    });
+    await pickScheme(w, "Dark");
+    expect(mailWrapper(w).dataset.canvas).toBe("dark");
+    expect(mailWrapper(w).dataset.scheme).toBe("dark");
+    expect(shadowHtml(w)).toContain('.yerd-mail-body:where([data-canvas="dark"]) { color: #e5e5e7; }');
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("dark");
+  });
+
+  it("darkens the scrollbar in Auto on a dark host even over a mail's white page", async () => {
+    stubHostDark();
+    const w = await mountReader({
+      detail: detail({
+        html_body:
+          '<html><head><style>@media (prefers-color-scheme: dark){p{color:#fff}}</style></head><body bgcolor="#fff"><p>Hi</p></body></html>',
+      }),
+    });
+    expect(frame(w).style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(frame(w).style.getPropertyValue("color-scheme")).toBe("dark");
   });
 });

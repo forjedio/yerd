@@ -149,8 +149,8 @@ cuerpos).
 El lector de la página **Correo** de la [app de escritorio](./desktop-app) y de la
 ventana independiente **Correos** (que se abre con el botón para separar de la página Correo, la
 insignia de no leídos de la barra lateral, el elemento **Correo** de la bandeja o ⇧⌘M) decodifica cada mensaje por
-ti: un cuerpo **HTML** renderizado en la pestaña **Vista previa**, el cuerpo de texto plano en
-**Texto** y todos los encabezados en **Encabezados**. Desde la interfaz gráfica puedes leer, eliminar mensajes
+ti: un cuerpo **HTML** renderizado en la pestaña **Vista previa**, el código HTML original como texto en
+**HTML**, el cuerpo de texto plano en **Texto** y todos los encabezados en **Encabezados**. Desde la interfaz gráfica puedes leer, eliminar mensajes
 individuales, borrarlo todo, abrir **archivos adjuntos** y seguir enlaces **http(s) /
 mailto / tel** tanto en cuerpos HTML como de texto plano (se abren en el navegador /
 gestor de tu sistema operativo).
@@ -172,6 +172,11 @@ se cargan: cualquier cosa en tu TLD de Yerd (un logo en `https://shop.test/logo.
 pestañas indica qué se ha bloqueado (por ejemplo, "1 imagen remota bloqueada"); usa **Cargar**
 cuando lo quieras ver y **Ocultar** para volver a bloquearlo. La pestaña **Encabezados** lista esas
 URL bajo **Contenido remoto**.
+
+Con la **Vista previa** abierta, un selector **Auto / Claro / Oscuro** junto a las pestañas
+cambia cómo se muestra el propio mensaje, nunca el tema de la app, y se
+recuerda. **Auto** sigue a tu sistema; **Claro** y **Oscuro** aplican los estilos claros u
+oscuros del propio mensaje. Un mensaje sin estilos oscuros se ve igual en todos los modos.
 
 <ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="La pestaña Encabezados de un correo capturado, con todos los encabezados y la imagen de seguimiento bloqueada bajo Contenido remoto" />
 

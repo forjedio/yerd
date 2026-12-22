@@ -162,8 +162,8 @@ Der Reader auf der Seite **E-Mails** der [Desktop-App](./desktop-app) und im
 eigenständigen Fenster **E-Mails** (geöffnet über den Abdocken-Button der Seite
 E-Mails, das Ungelesen-Badge in der Seitenleiste, den Tray-Eintrag **E-Mails**
 oder ⇧⌘M) dekodiert jede Nachricht für dich: den gerenderten **HTML**-Inhalt im
-Tab **Vorschau**, den Klartextinhalt unter **Text** und alle Header unter
-**Header**. In der GUI kannst du Nachrichten lesen, einzeln löschen, alles
+Tab **Vorschau**, den rohen HTML-Quelltext als Text unter **HTML**, den
+Klartextinhalt unter **Text** und alle Header unter **Header**. In der GUI kannst du Nachrichten lesen, einzeln löschen, alles
 leeren, **Dateianhänge** öffnen und **http(s)-, mailto- und tel-Links** in
 HTML- und Klartextinhalten folgen (sie öffnen sich im Browser bzw. Handler
 deines Betriebssystems).
@@ -188,6 +188,12 @@ dein eigener Rechner aus. Eine Leiste neben den Tabs sagt, was blockiert wurde
 (zum Beispiel „1 externes Bild blockiert“); mit **Laden** holst du es, wenn du
 es willst, und mit **Ausblenden** blockierst du es wieder. Der Tab **Header**
 listet diese URLs unter **Externe Inhalte** auf.
+
+Solange die **Vorschau** offen ist, ändert ein Umschalter **Auto / Hell / Dunkel**
+neben den Tabs nur die Darstellung der Nachricht selbst, nie das Design der App,
+und merkt sich deine Wahl. **Auto** folgt deinem System; **Hell** und **Dunkel**
+wenden die eigenen hellen bzw. dunklen Styles der Nachricht an. Eine Nachricht
+ohne dunkle Styles sieht in jedem Modus gleich aus.
 
 <ThemedImage light="/images/mail-headers-light.webp" dark="/images/mail-headers-dark.webp" alt="Der Tab Header einer abgefangenen E-Mail mit allen Headern und dem blockierten Tracking-Bild unter Externe Inhalte" />
 
