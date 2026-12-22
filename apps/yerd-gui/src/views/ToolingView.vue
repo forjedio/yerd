@@ -422,7 +422,7 @@ onUnmounted(registerViewActions({ refresh: () => void reload({ force: true }) })
             <span>{{ categoryLabel(s.category) }}</span>
             <span class="text-faint" :data-testid="`tooling-section-count-${s.category}`">{{ s.tools.length }}</span>
           </h2>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] items-start gap-3">
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] items-stretch gap-3">
             <template v-for="t in s.tools" :key="t.id">
               <InstalledToolTile
                 v-if="t.installed"
