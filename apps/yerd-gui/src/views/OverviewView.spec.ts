@@ -777,17 +777,20 @@ describe("OverviewView runtimes card", () => {
     expect(router.currentRoute.value.path).toBe("/services");
   });
 
-  it("names each per-site instance by its site's domain", async () => {
+  it("puts each per-site instance's domain behind a help tooltip", async () => {
     daemon.report.value = makeReport({
       services: [
+        service("mysql", "MySQL", "running", 3306),
         { ...service("reverb:blog", "Reverb", "running", 8080), site: "blog" },
         { ...service("reverb:shop", "Reverb", "running", 8081), site: "shop" },
       ],
     });
     const w = await mountView();
 
-    const sites = w.findAll('[data-testid="service-site"]').map((s) => s.text());
-    expect(sites).toEqual(["blog.test", "shop.test"]);
+    const hints = w.findAll('[data-testid="service-site-help"]').map((b) => b.attributes("aria-label"));
+    expect(hints).toEqual(["Runs for blog.test", "Runs for shop.test"]);
+    expect(w.find('[data-testid="service-site"]').exists()).toBe(false);
+    expect(w.get('[data-service="mysql"]').find('[data-testid="service-site-help"]').exists()).toBe(false);
     await w.get('[aria-label="Restart Reverb shop.test"]').trigger("click");
     await flushPromises();
     expect(mocks.restartService).toHaveBeenCalledWith("reverb:shop");

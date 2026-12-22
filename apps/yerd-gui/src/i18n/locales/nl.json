@@ -814,7 +814,8 @@
       "unread": "{count} ongelezen",
       "portBusy": "poort in gebruik",
       "empty": "Nog niets geïnstalleerd.",
-      "openNamed": "{name} openen"
+      "openNamed": "{name} openen",
+      "siteHint": "Draait voor {domain}"
     }
   },
   "doctor": {

@@ -814,7 +814,8 @@
       "unread": "{count} ungelesen",
       "portBusy": "Port belegt",
       "empty": "Noch nichts installiert.",
-      "openNamed": "{name} öffnen"
+      "openNamed": "{name} öffnen",
+      "siteHint": "Läuft für {domain}"
     }
   },
   "doctor": {
