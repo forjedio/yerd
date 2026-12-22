@@ -271,14 +271,26 @@ pub fn unit_exec_start(unit: &str) -> Option<&str> {
 /// Pure: the command line in the output of `systemctl show --property=ExecStart`
 /// (`ExecStart={ path=... ; argv[]=... ; ignore_errors=... }`), without the
 /// `serve` argument like [`unit_exec_start`]. `None` when the unit has none.
+///
+/// The program is `path=`, the file systemd executes, followed by the
+/// arguments after `argv[0]`. With an `@` prefix `argv[0]` is only the name the
+/// process sees, so it can't stand for the program.
 #[must_use]
-pub fn shown_exec_start(show_out: &str) -> Option<&str> {
-    let (_, command) = show_out
+pub fn shown_exec_start(show_out: &str) -> Option<String> {
+    let (path, command) = show_out
         .lines()
         .find_map(|line| line.strip_prefix("ExecStart={"))?
         .split_once(" ; argv[]=")?;
+    let path = path.trim().strip_prefix("path=")?;
     let (argv, _) = command.split_once(" ; ignore_errors=")?;
-    Some(argv.strip_suffix(" serve").unwrap_or(argv))
+    let mut line = match argv.split_once(' ') {
+        Some((_, rest)) => format!("{path} {rest}"),
+        None => path.to_owned(),
+    };
+    if line.ends_with(" serve") {
+        line.truncate(line.len() - " serve".len());
+    }
+    Some(line)
 }
 
 /// Pure: the program of an `ExecStart=` value (from [`unit_exec_start`]) as a
@@ -632,11 +644,19 @@ mod tests {
                 format!("ExecStart={{ path=/usr/bin/env ; argv[]=/usr/bin/env A=1 /opt/yerd/yerdd serve ; {tail}\n"),
                 Some("/usr/bin/env A=1 /opt/yerd/yerdd"),
             ),
+            (
+                format!("ExecStart={{ path=/opt/other/yerdd ; argv[]=yerdd serve ; {tail}\n"),
+                Some("/opt/other/yerdd"),
+            ),
+            (
+                format!("ExecStart={{ path=/opt/yerd/yerdd ; argv[]=/opt/yerd/yerdd ; {tail}\n"),
+                Some("/opt/yerd/yerdd"),
+            ),
             ("ExecStart=\n".to_owned(), None),
             (String::new(), None),
         ];
         for (out, want) in cases {
-            assert_eq!(shown_exec_start(&out), want, "{out:?}");
+            assert_eq!(shown_exec_start(&out).as_deref(), want, "{out:?}");
         }
     }
 

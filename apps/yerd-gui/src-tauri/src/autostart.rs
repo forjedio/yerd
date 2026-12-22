@@ -748,6 +748,12 @@ fn unit_is_current() -> bool {
 /// reload runs even with nothing to remove: if the reload after an earlier
 /// removal failed, systemd still runs the removed unit, and the next start must
 /// repair that.
+///
+/// Without a system unit, a user unit that is written where none existed is
+/// enabled when the login setting is on. That covers a system unit that went
+/// away after the migration above, which left the setting on but nothing
+/// enabled, so the switch would otherwise show a login start that never
+/// happens. A failed `enable` is only logged.
 #[cfg(target_os = "linux")]
 fn write_unit() -> Result<(), GuiError> {
     if system_unit_exists() {
@@ -778,6 +784,7 @@ fn write_unit() -> Result<(), GuiError> {
     }
     let unit = render_unit()?;
     let path = unit_path()?;
+    let created = !path.exists();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| GuiError::internal(format!("cannot create {}: {e}", parent.display())))?;
@@ -785,6 +792,11 @@ fn write_unit() -> Result<(), GuiError> {
     std::fs::write(&path, unit)
         .map_err(|e| GuiError::internal(format!("cannot write {}: {e}", path.display())))?;
     let _ = run_ok("systemctl", &["--user", "daemon-reload"]);
+    if created && load_settings().daemon_autostart {
+        if let Err(e) = run_ok("systemctl", &["--user", "enable", "yerd"]) {
+            tracing::warn!("enabling the rewritten user unit for login start failed: {e}");
+        }
+    }
     Ok(())
 }
 

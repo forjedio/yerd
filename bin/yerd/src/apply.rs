@@ -1311,7 +1311,7 @@ fn loaded_exec_start() -> Option<String> {
         .output()
         .ok()
         .filter(|out| out.status.success())?;
-    yerd_service_ctl::shown_exec_start(&String::from_utf8_lossy(&out.stdout)).map(str::to_owned)
+    yerd_service_ctl::shown_exec_start(&String::from_utf8_lossy(&out.stdout))
 }
 
 /// Pure: the `yerdd` that systemd runs for `yerd.service`. A user unit
