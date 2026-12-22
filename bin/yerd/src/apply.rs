@@ -1293,8 +1293,13 @@ fn registered_service_yerdd() -> Option<PathBuf> {
     let user_unit = yerd_service_ctl::systemd_unit_path()
         .filter(|path| path.exists())
         .map(|path| std::fs::read_to_string(path).unwrap_or_default());
-    let system_unit = || std::fs::read_to_string(yerd_service_ctl::SYSTEM_UNIT_PATH).ok();
-    effective_unit_yerdd(user_unit, system_unit, loaded_exec_start)
+    let system_exec = || {
+        Path::new(yerd_service_ctl::SYSTEM_UNIT_PATH)
+            .is_file()
+            .then(loaded_exec_start)
+            .flatten()
+    };
+    effective_unit_yerdd(user_unit, system_exec)
 }
 
 /// The `ExecStart=` that systemd has loaded for `yerd.service`, with drop-ins
@@ -1311,24 +1316,21 @@ fn loaded_exec_start() -> Option<String> {
 
 /// Pure: the `yerdd` that systemd runs for `yerd.service`. A user unit
 /// (`user_unit`, present even when unreadable) shadows the system
-/// configuration's unit, which is read only when there is no user unit. For
-/// the system unit, the value systemd has loaded (`loaded_exec`) comes before the
-/// file's own, since a drop-in can replace it. It counts only with a plain
-/// absolute `ExecStart=` path, since a value that systemd expands can't be
-/// compared with the install dir.
+/// configuration's unit. The system unit counts only through the command that
+/// systemd has loaded (`system_exec`), never through its file, since a drop-in
+/// can replace the file's `ExecStart=`. Without a loaded command it passes as
+/// unregistered: when no user manager answers, the restart after an update
+/// starts this install's `yerdd` directly. The command must be a plain absolute
+/// path, since a wrapper can't be compared with the install dir.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn effective_unit_yerdd(
     user_unit: Option<String>,
-    system_unit: impl FnOnce() -> Option<String>,
-    loaded_exec: impl FnOnce() -> Option<String>,
+    system_exec: impl FnOnce() -> Option<String>,
 ) -> Option<PathBuf> {
     if let Some(unit) = user_unit {
         return yerd_service_ctl::unit_exec_start(&unit).map(PathBuf::from);
     }
-    let unit = system_unit()?;
-    let exec =
-        loaded_exec().or_else(|| yerd_service_ctl::unit_exec_start(&unit).map(str::to_owned))?;
-    yerd_service_ctl::plain_exec_path(&exec).map(PathBuf::from)
+    yerd_service_ctl::plain_exec_path(&system_exec()?).map(PathBuf::from)
 }
 
 #[cfg(target_os = "macos")]
@@ -1836,73 +1838,23 @@ mod tests {
     #[test]
     fn effective_unit_yerdd_table() {
         let user = "[Service]\nExecStart=/home/u/.yerd/bin/yerdd serve\n";
-        let system = "[Service]\nExecStart=/opt/yerd/yerdd serve\n";
+        let system = "/opt/yerd/yerdd";
         let cases = [
             (None, None, None),
             (Some(user), None, Some("/home/u/.yerd/bin/yerdd")),
             (Some(user), Some(system), Some("/home/u/.yerd/bin/yerdd")),
             (None, Some(system), Some("/opt/yerd/yerdd")),
             (Some(""), Some(system), None),
-            (
-                None,
-                Some("[Service]\nExecStart=%h/.yerd/bin/yerdd serve\n"),
-                None,
-            ),
-            (
-                None,
-                Some("[Service]\nExecStart=-/opt/yerd/yerdd serve\n"),
-                Some("/opt/yerd/yerdd"),
-            ),
-            (
-                None,
-                Some("[Service]\nExecStart=$HOME/.yerd/bin/yerdd serve\n"),
-                None,
-            ),
+            (None, Some("/usr/bin/env A=1 /opt/yerd/yerdd"), None),
         ];
-        for (user_unit, system_unit, want) in cases {
-            let got = effective_unit_yerdd(
-                user_unit.map(str::to_owned),
-                || system_unit.map(str::to_owned),
-                || None,
-            );
+        for (user_unit, system_exec, want) in cases {
+            let got = effective_unit_yerdd(user_unit.map(str::to_owned), || {
+                system_exec.map(str::to_owned)
+            });
             assert_eq!(
                 got.as_deref(),
                 want.map(Path::new),
-                "{user_unit:?} {system_unit:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn effective_unit_yerdd_prefers_the_loaded_exec_of_a_system_unit() {
-        let user = "[Service]\nExecStart=/home/u/.yerd/bin/yerdd serve\n";
-        let system = "[Service]\nExecStart=/opt/yerd/yerdd serve\n";
-        let cases = [
-            (
-                None,
-                Some(system),
-                "/srv/yerd/yerdd",
-                Some("/srv/yerd/yerdd"),
-            ),
-            (None, Some(system), "/usr/bin/env A=1 /srv/yerd/yerdd", None),
-            (
-                Some(user),
-                Some(system),
-                "/srv/yerd/yerdd",
-                Some("/home/u/.yerd/bin/yerdd"),
-            ),
-            (None, None, "/srv/yerd/yerdd", None),
-        ];
-        for (user_unit, system_unit, loaded, want) in cases {
-            let got = effective_unit_yerdd(
-                user_unit.map(str::to_owned),
-                || system_unit.map(str::to_owned),
-                || Some(loaded.to_owned()),
-            );
-            assert_eq!(
-                got.as_deref(),
-                want.map(Path::new),
-                "{user_unit:?} {system_unit:?} {loaded}"
+                "{user_unit:?} {system_exec:?}"
             );
         }
     }
