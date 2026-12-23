@@ -522,6 +522,9 @@ pub async fn change_service_version(
 /// source and must share the current version's datadir, which is kept. The
 /// newer label is installed beside the current one, so a failed download
 /// changes nothing; the engine restarts onto it only if it was running.
+///
+/// Updates are serialised by `DaemonState::service_update_lock`, held from
+/// reading the config entry through the restart and cleanup.
 pub async fn update_service(
     service_id: &str,
     state: &DaemonState,
@@ -542,6 +545,7 @@ pub async fn update_service(
             ),
         );
     }
+    let _updating = state.service_update_lock.lock().await;
     let seen = entry_version(&*state.config.lock().await, def.id());
     let configured = match &seen {
         EntryVersion::Present(v) => v.clone(),
@@ -3657,6 +3661,53 @@ mod tests {
         assert_eq!(
             redis_entry(&state).await.unwrap().version.as_deref(),
             Some("9.1.0")
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn overlapping_updates_run_one_after_the_other() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.0");
+        set_redis_entry(
+            &state,
+            ServiceInstance {
+                version: Some("9.1.0".to_owned()),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let dl = redis_update_dl(Some((b"server", 0o755)));
+
+        let (first, second) = tokio::join!(
+            update_service("redis", &state, &dl),
+            update_service("redis", &state, &dl)
+        );
+
+        let outcomes = [first, second];
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|r| matches!(r, Response::Ok))
+                .count(),
+            1,
+            "{outcomes:?}"
+        );
+        assert!(
+            outcomes.iter().any(|r| matches!(
+                r,
+                Response::Error {
+                    code: ErrorCode::NotFound,
+                    ..
+                }
+            )),
+            "{outcomes:?}"
+        );
+        assert!(redis_installed(&state, "9.1.1"));
+        assert!(!redis_installed(&state, "9.1.0"));
+        assert_eq!(
+            redis_entry(&state).await.unwrap().version.as_deref(),
+            Some("9.1.1")
         );
     }
 
