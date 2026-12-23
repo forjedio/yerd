@@ -53,6 +53,10 @@ function statusClass(state: ServiceRunState): string {
   return "text-faint";
 }
 
+/** The brand-tinted pill marking a newer patch, as the sidebar's update badge. */
+const UPDATE_PILL =
+  "flex h-4 shrink-0 items-center rounded-lg bg-brand/15 px-1.5 text-[10px] font-semibold text-brand";
+
 const TABLE_COLS =
   "grid grid-cols-[minmax(0,1fr)_100px_90px_130px_170px_20px] items-center gap-x-2";
 </script>
@@ -119,6 +123,14 @@ const TABLE_COLS =
                     {{ s.display_name }}
                   </span>
                   <span v-if="hasVersion(s)" class="shrink-0 font-mono text-xs text-faint">{{ versionLabel(s) }}</span>
+                  <span
+                    v-if="s.update_available"
+                    :class="UPDATE_PILL"
+                    :title="$t('services.update.available', { version: s.update_available })"
+                    data-testid="service-update"
+                  >
+                    {{ $t("services.update.badge") }}
+                  </span>
                   <span v-else-if="s.site" class="truncate font-mono text-xs text-faint">{{ siteDomain(s, tld, sites ?? []) }}</span>
                 </span>
                 <span class="mt-1 flex items-center gap-1.5 text-xs" data-testid="row-status">
@@ -156,8 +168,18 @@ const TABLE_COLS =
               </span>
               <Spinner v-if="rowBusy(s)" class="size-3.5 shrink-0" />
             </span>
-            <span class="truncate font-mono text-xs text-muted-foreground" data-testid="cell-version">
-              {{ hasVersion(s) ? versionLabel(s) : "—" }}
+            <span class="flex min-w-0 items-center gap-1.5" data-testid="cell-version">
+              <span class="truncate font-mono text-xs text-muted-foreground">
+                {{ hasVersion(s) ? versionLabel(s) : "—" }}
+              </span>
+              <span
+                v-if="s.update_available"
+                :class="UPDATE_PILL"
+                :title="$t('services.update.available', { version: s.update_available })"
+                data-testid="service-update"
+              >
+                {{ $t("services.update.badge") }}
+              </span>
             </span>
             <span class="truncate font-mono text-xs text-muted-foreground">:{{ s.port }}</span>
             <span class="flex items-center gap-1.5 text-xs" data-testid="cell-status">

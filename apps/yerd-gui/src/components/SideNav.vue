@@ -62,6 +62,7 @@ const unread = computed(() => report.value?.mail?.unread ?? 0);
 const sharedSites = computed(() => report.value?.shared_sites ?? 0);
 const nodeUpdates = computed(() => report.value?.node_updates ?? 0);
 const toolUpdates = computed(() => report.value?.tool_updates ?? 0);
+const serviceUpdates = computed(() => report.value?.service_updates ?? 0);
 const phpUpdates = computed(
   () => report.value?.php?.filter((p) => p.update_available).length ?? 0,
 );
@@ -122,7 +123,13 @@ const items = computed<Item[]>(() => [
     badge: toolUpdates.value,
     updateBadge: true,
   },
-  { to: "/services", label: t("nav.services"), icon: Database },
+  {
+    to: "/services",
+    label: t("nav.services"),
+    icon: Database,
+    badge: serviceUpdates.value,
+    updateBadge: true,
+  },
   {
     to: "/mail",
     label: t("nav.mail"),

@@ -17,7 +17,7 @@ Hij wordt getoond als `Redis (Valkey)` en je clients merken er niets van.
 
 | Commando | Beschrijving |
 | --- | --- |
-| `yerd services` | Toon elke bekende service: geïnstalleerde versie, status (running / stopped / failed), poort en of de service databases host. |
+| `yerd services` | Toon elke bekende service: geïnstalleerde versie, status (running / stopped / failed), poort en of de service databases host. De kolom `UPDATE` noemt een nieuwere patch van de geïnstalleerde releaselijn als die is gepubliceerd, anders `-`. |
 | `yerd service available` | Toon de versies die je voor jouw platform kunt installeren uit de gehoste distributie van Yerd (die van MongoDB komen uit de eigen downloadfeed van MongoDB), met een markering bij versies die al geïnstalleerd zijn. |
 
 ```sh
@@ -31,11 +31,13 @@ yerd service available    # what you could install
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Download en installeer een servicebuild, en start en activeer hem daarna. | `yerd service install redis 8` |
 | `yerd service change-version <SVC> <VERSION>` | Zet een geïnstalleerde service over op een andere versie. De datamap blijft behouden, behalve tussen PostgreSQL-majors en MongoDB-releaselijnen: elke PostgreSQL-major en elke MongoDB-releaselijn (`8.0`, `8.2`) heeft een eigen map, dus een nieuwe begint leeg en de oude blijft op schijf staan om terug te kunnen schakelen (de CLI toont een melding als een MongoDB-wissel over releaselijnen heen gaat). Engines kunnen geen data openen die door een nieuwere versie is geschreven, dus downgrade MySQL, MariaDB of PostgreSQL niet. | `yerd service change-version postgres 16.2` |
+| `yerd service update <SVC>` | Zet een geïnstalleerde service over naar de nieuwste patch van zijn releaselijn, met behoud van de data. Hij herstart alleen als hij draaide, en start de nieuwe patch niet, dan wordt de vorige versie hersteld. Het wisselt nooit van releaselijn, en Meilisearch wordt nooit zo bijgewerkt. Updates worden elke 12 uur gecontroleerd en nooit automatisch geïnstalleerd. Zie [Een service bijwerken](../../guide/services#updating-a-service). | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | Verwijder een geïnstalleerde versie. Voeg `--purge` toe om ook de opgeslagen data van de engine te wissen (destructief); de purge wordt geweigerd, zonder dat er iets verandert, zolang een andere geïnstalleerde versie dezelfde datamap gebruikt. | `yerd service uninstall mysql 8.4 --purge` |
 
 ```sh
 yerd service install redis 8           # install + start + enable
 yerd service change-version redis 8.1  # upgrade in place, keep data
+yerd service update redis              # newest patch of the same line, keep data
 yerd service uninstall redis 8         # remove binaries, keep data
 yerd service uninstall redis 8 --purge # remove binaries AND data
 ```
@@ -54,7 +56,7 @@ de logs en configuratiebestanden.
 
 ::: info MongoDB komt van MongoDB, onder de SSPL
 `mongodb` installeert MongoDB Community Server rechtstreeks van de servers van MongoDB;
-Yerd host er zelf niets voor. `install`, `change-version` en `add --type mongodb`
+Yerd host er zelf niets voor. `install`, `change-version`, `update` en `add --type mongodb`
 tonen vóór de download een licentiemelding van één regel over de SSPL op stderr (stderr, zodat
 `--json`-uitvoer schoon blijft). Alleen de huidige patch van elke releaselijn
 bestaat, en `install`, `change-version` en `add` verwachten een exacte versie uit

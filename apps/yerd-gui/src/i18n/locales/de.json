@@ -3132,6 +3132,13 @@
       "default": "Installiert die gewählte Version, startet den Dienst damit neu und entfernt die aktuelle Version. Deine gespeicherten Daten bleiben erhalten.",
       "versionAria": "Version"
     },
+    "update": {
+      "button": "Auf {version} aktualisieren",
+      "badge": "Update",
+      "available": "Update verfügbar: {version}",
+      "done": "{name} auf {version} aktualisiert",
+      "failed": "{name} konnte nicht aktualisiert werden"
+    },
     "port": {
       "title": "Port von {name} bearbeiten",
       "label": "Port",

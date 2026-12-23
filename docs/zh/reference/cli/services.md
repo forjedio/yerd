@@ -10,7 +10,7 @@ Yerd 以原生的按用户进程安装和监管本地数据库、缓存、搜索
 
 | 命令 | 说明 |
 | --- | --- |
-| `yerd services` | 列出所有已知服务：已安装的版本、运行状态（运行中 / 已停止 / 失败）、端口，以及是否承载数据库。 |
+| `yerd services` | 列出所有已知服务：已安装的版本、运行状态（运行中 / 已停止 / 失败）、端口，以及是否承载数据库。 当已安装的发行系列发布了更新的补丁时，`UPDATE` 列会显示该版本，否则显示 `-`。 |
 | `yerd service available` | 列出可从 Yerd 托管的发行源为你的平台安装的版本（MongoDB 的版本来自 MongoDB 自己的下载源），并标记已安装的版本。 |
 
 ```sh
@@ -24,11 +24,13 @@ yerd service available    # what you could install
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | 下载并安装服务构建，然后启动并启用它。 | `yerd service install redis 8` |
 | `yerd service change-version <SVC> <VERSION>` | 将已安装的服务切换到另一个版本。数据目录会保留，但跨 PostgreSQL 主版本和 MongoDB 发布线时除外：每个 PostgreSQL 主版本和每条 MongoDB 发布线（`8.0`、`8.2`）都有自己的数据目录，因此新版本从空数据开始，旧数据目录保留在磁盘上，方便切换回去（MongoDB 切换跨越发布线时，CLI 会输出提示）。引擎无法打开由更新版本写入的数据，因此不要降级 MySQL、MariaDB 或 PostgreSQL。 | `yerd service change-version postgres 16.2` |
+| `yerd service update <SVC>` | 把已安装的服务切换到其发行系列的最新补丁，并保留数据。只有原本正在运行时才会重启；如果新补丁无法启动，会恢复之前的版本。它绝不会跨越发行系列，Meilisearch 也不会以这种方式更新。每 12 小时检查一次更新，且从不自动安装。参见[更新服务](../../guide/services#updating-a-service)。 | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | 删除一个已安装的版本。加上 `--purge` 还会删除引擎存储的数据（破坏性操作）；如果另一个已安装版本仍在使用同一数据目录，清除会被拒绝，且不做任何更改。 | `yerd service uninstall mysql 8.4 --purge` |
 
 ```sh
 yerd service install redis 8           # install + start + enable
 yerd service change-version redis 8.1  # upgrade in place, keep data
+yerd service update redis              # newest patch of the same line, keep data
 yerd service uninstall redis 8         # remove binaries, keep data
 yerd service uninstall redis 8 --purge # remove binaries AND data
 ```
@@ -38,7 +40,7 @@ yerd service uninstall redis 8 --purge # remove binaries AND data
 :::
 
 ::: info MongoDB 来自 MongoDB 官方，采用 SSPL
-`mongodb` 直接从 MongoDB 的服务器安装 MongoDB Community Server；Yerd 不为它托管任何内容。`install`、`change-version` 和 `add --type mongodb` 会在下载前向 stderr 输出一行 SSPL 许可证声明（输出到 stderr，使 `--json` 输出保持干净）。每条发布线只有当前的补丁版本，并且 `install`、`change-version` 和 `add` 需要使用 `yerd service available` 中的确切版本（CLI 不会解析 `8` 这样的前缀）。要在项目中固定某条发布线，请在 `.yerd.toml` 的 `[services]` 表中写入 `mongodb = "8"`，它会解析为匹配的最新版本。安装还会把 `mongosh` 放到你的 PATH 中。Linux 上的构建选择及所需的系统库，请参阅 [MongoDB](../../guide/services#mongodb)。
+`mongodb` 直接从 MongoDB 的服务器安装 MongoDB Community Server；Yerd 不为它托管任何内容。`install`、`change-version`、`update` 和 `add --type mongodb` 会在下载前向 stderr 输出一行 SSPL 许可证声明（输出到 stderr，使 `--json` 输出保持干净）。每条发布线只有当前的补丁版本，并且 `install`、`change-version` 和 `add` 需要使用 `yerd service available` 中的确切版本（CLI 不会解析 `8` 这样的前缀）。要在项目中固定某条发布线，请在 `.yerd.toml` 的 `[services]` 表中写入 `mongodb = "8"`，它会解析为匹配的最新版本。安装还会把 `mongosh` 放到你的 PATH 中。Linux 上的构建选择及所需的系统库，请参阅 [MongoDB](../../guide/services#mongodb)。
 :::
 
 ::: info PostgreSQL 提供 `full`（PostGIS）变体

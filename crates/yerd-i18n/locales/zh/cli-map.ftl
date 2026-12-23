@@ -38,6 +38,7 @@ cli-map-prompt-zrok-token = 请粘贴 zrok 账号令牌：{ " " }
 
 cli-map-meilisearch-note = 切换 Meilisearch 版本时，请使用 Laravel Scout 重建索引（scout:sync-index-settings 和 scout:import）。旧版本的数据会保留，直到执行 uninstall --purge。
 cli-map-release-line-note = { $name } { $new } 使用独立的数据目录，首次运行 { $new } 时该目录为空。{ $old } 的数据保留在 data-{ $old }，切回 { $old } 后即可继续使用。
+cli-map-service-updated = 已将 { $service } 更新到其发行系列的最新补丁版本
 
 ## Shared words
 
@@ -75,6 +76,7 @@ cli-map-col-port = 端口
 cli-map-col-version = 版本
 cli-map-col-enabled = 已启用
 cli-map-col-installed = 已安装
+cli-map-col-update = 更新
 cli-map-col-available = 可安装
 cli-map-col-tool = 工具
 cli-map-col-status = 状态

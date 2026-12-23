@@ -438,6 +438,7 @@ pub async fn bring_up_with_import_fs(
         node_update_count: std::sync::atomic::AtomicU32::new(0),
         tool_updates: tokio::sync::RwLock::new(std::collections::BTreeMap::new()),
         tool_update_ids: tokio::sync::RwLock::new(std::collections::BTreeSet::new()),
+        service_releases: tokio::sync::RwLock::new(std::collections::BTreeMap::new()),
         tools_checked_at: std::sync::atomic::AtomicU64::new(0),
         tool_generation: std::sync::atomic::AtomicU64::new(0),
         release_notes_cache: tokio::sync::RwLock::new(None),

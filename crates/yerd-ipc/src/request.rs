@@ -636,6 +636,13 @@ pub enum Request {
         /// The version to switch to.
         version: String,
     },
+    /// Move an installed engine to the newest patch label on its release line.
+    /// Patch-only: never crosses a release line, keeps the datadir, and
+    /// restarts the engine only if it was running. Replies [`crate::Response::Ok`].
+    UpdateService {
+        /// Service id.
+        service: String,
+    },
     /// Page the buffered dump-telemetry events newer than `since_id` (0 = all),
     /// plus the ids removed since then and the current per-category counts.
     ListDumps {
@@ -1645,6 +1652,7 @@ mod variant_name_pinning {
             Request::BucketStats { .. } => {}
             Request::S3Credentials { .. } => {}
             Request::ChangeServiceVersion { .. } => {}
+            Request::UpdateService { .. } => {}
             Request::ListDumps { .. } => {}
             Request::ClearDumps => {}
             Request::DeleteDump { .. } => {}
@@ -1970,6 +1978,9 @@ mod variant_name_pinning {
         pin(Request::ChangeServiceVersion {
             service: "redis".into(),
             version: "9.1.0".into(),
+        });
+        pin(Request::UpdateService {
+            service: "redis".into(),
         });
         pin(Request::ListDumps { since_id: 0 });
         pin(Request::ClearDumps);

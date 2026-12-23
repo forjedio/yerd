@@ -3132,6 +3132,13 @@
       "default": "Installs the selected version, restarts the service onto it, and removes the current version. Your stored data is kept.",
       "versionAria": "version"
     },
+    "update": {
+      "button": "Update to {version}",
+      "badge": "Update",
+      "available": "Update available: {version}",
+      "done": "{name} updated to {version}",
+      "failed": "Couldn't update {name}"
+    },
     "port": {
       "title": "Edit {name} port",
       "label": "Port",

@@ -955,6 +955,7 @@ mod tests {
             legacy_pf_redirect: None,
             node_updates: 0,
             tool_updates: 0,
+            service_updates: 0,
             tools_checked_at: None,
             language: Some(yerd_core::Language::En),
         }

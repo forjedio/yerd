@@ -30,6 +30,7 @@ pub mod release;
 pub mod s3;
 pub mod service;
 pub mod snapshot;
+pub mod update;
 pub mod version;
 
 pub use client::{ClientDefaults, ClientTools, ConnectionPlan, ShimPlan};
@@ -51,6 +52,7 @@ pub use service::{
     ServiceRegistry, SqlEngine, VersityGw, S3_REGION, VERSITYGW_HEALTH_PATH,
 };
 pub use snapshot::SnapshotError;
+pub use update::{newer_patch, patch_line};
 pub use version::{discover_installed, ServiceVersion};
 
 // Compile-time `Send + 'static` guard for the production instantiation.

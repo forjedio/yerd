@@ -273,6 +273,7 @@ describe("SideNav", () => {
     ["PHP", { php: [phpRow("8.4", "8.4.9")] }],
     ["Node", { node_updates: 1 }],
     ["Tooling", { tool_updates: 1 }],
+    ["Services", { service_updates: 1 }],
   ] as const)("styles and labels the %s badge as an update", async (label, overrides) => {
     daemon.report.value = makeReport(overrides as Partial<StatusReport>);
     const w = await mountNav();
@@ -309,6 +310,16 @@ describe("SideNav", () => {
     daemon.report.value = makeReport({ tool_updates: 2 });
     const w = await mountNav();
     expect(row(w, "Tooling").get('[data-testid="nav-badge-count"]').text()).toBe("2");
+  });
+
+  it("badges Services with the service update count and hides it at zero", async () => {
+    const quiet = await mountNav();
+    expect(row(quiet, "Services").find('[data-testid="nav-badge"]').exists()).toBe(false);
+    quiet.unmount();
+
+    daemon.report.value = makeReport({ service_updates: 1 });
+    const w = await mountNav();
+    expect(row(w, "Services").get('[data-testid="nav-badge-count"]').text()).toBe("1");
   });
 
   it("badges Settings when a Yerd update is available", async () => {

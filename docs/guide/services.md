@@ -99,6 +99,12 @@ buckets. Selecting one opens its inspector:
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="The Change MySQL version dialog, preselecting a newer version" />
 
+- When a newer patch of the version you run is published, the row shows an
+  **Update** pill beside the version, the sidebar's **Services** row counts the
+  engines with one, and the facts strip adds **Update to *version*** before
+  **Change**. It moves the engine to that patch the way
+  [`yerd service update`](#updating-a-service) does, keeping its data.
+
 - **Databases** (SQL engines): **New database**, **Import**, a filter, and
   **Hide test copies**, which folds Laravel's parallel-testing copies
   (`app_test_1`, …) under the database they came from. Each row's `···` menu
@@ -162,6 +168,31 @@ yerd service uninstall redis 8 --purge  # remove binaries AND data
 ```
 
 See the [Services CLI reference](../reference/cli/services) for every flag.
+
+### Updating a service
+
+```sh
+yerd services               # the UPDATE column names a newer patch, or -
+yerd service update redis   # move to the newest patch of its release line
+```
+
+`yerd service update` moves an installed engine to the newest published patch
+of its own release line, for example Redis `9.1.0` to `9.1.5` or PostgreSQL
+`17.10` to `17.12`. It never crosses a release line (MySQL 8.4 stays on 8.4,
+PostgreSQL 17 on 17; use `change-version` for that), and a PostgreSQL `full`
+build stays a `full` build.
+
+- The data is kept: the new patch uses the same data directory.
+- The engine restarts on the new patch only if it was running. A stopped engine
+  stays stopped.
+- If the new patch fails to start, Yerd restarts the previous version, removes
+  the new one and shows why it failed.
+
+Yerd checks for new patches every 12 hours, alongside its PHP, Node and tool
+checks, and never installs them on its own. MongoDB patches come from MongoDB's
+own downloads feed. Meilisearch is never offered an update, because each
+Meilisearch version keeps its own data directory: use `change-version` and
+rebuild the indexes.
 
 ### Managing databases
 

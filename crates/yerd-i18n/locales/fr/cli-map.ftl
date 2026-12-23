@@ -38,6 +38,7 @@ cli-map-prompt-zrok-token = Collez le jeton de votre compte zrok :{ " " }
 
 cli-map-meilisearch-note = les index Meilisearch ne sont pas transférés d'une version à l'autre ; reconstruisez-les avec Laravel Scout (scout:sync-index-settings et scout:import). Les données de la version précédente sont conservées jusqu'à uninstall --purge.
 cli-map-release-line-note = { $name } { $new } utilise son propre répertoire de données (vide sauf si vous avez déjà exécuté { $new }) ; vos données { $old } restent dans data-{ $old } et reviennent si vous repassez à { $old }.
+cli-map-service-updated = { $service } a été mis à jour vers le dernier correctif de sa branche de version
 
 ## Shared words
 
@@ -75,6 +76,7 @@ cli-map-col-port = PORT
 cli-map-col-version = VERSION
 cli-map-col-enabled = ACTIVÉ
 cli-map-col-installed = INSTALLÉ
+cli-map-col-update = MISE À JOUR
 cli-map-col-available = DISPONIBLE
 cli-map-col-tool = OUTIL
 cli-map-col-status = STATUT

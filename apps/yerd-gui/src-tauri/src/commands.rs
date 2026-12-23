@@ -958,6 +958,11 @@ pub async fn change_service_version(
 }
 
 #[tauri::command]
+pub async fn update_service(service: String) -> Result<Response, GuiError> {
+    finish(exchange(&Request::UpdateService { service }).await?)
+}
+
+#[tauri::command]
 pub async fn uninstall_service(
     service: String,
     version: String,

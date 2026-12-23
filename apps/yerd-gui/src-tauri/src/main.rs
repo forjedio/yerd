@@ -164,6 +164,7 @@ fn main() {
             commands::wordpress_admin_users,
             commands::install_service,
             commands::change_service_version,
+            commands::update_service,
             commands::uninstall_service,
             commands::start_service,
             commands::stop_service,

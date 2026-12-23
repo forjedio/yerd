@@ -3132,6 +3132,13 @@
       "default": "Installe la version choisie, y redémarre le service et supprime la version actuelle. Vos données sont conservées.",
       "versionAria": "version"
     },
+    "update": {
+      "button": "Mettre à jour vers {version}",
+      "badge": "Mise à jour",
+      "available": "Mise à jour disponible : {version}",
+      "done": "{name} mis à jour vers {version}",
+      "failed": "Impossible de mettre à jour {name}"
+    },
     "port": {
       "title": "Modifier le port de {name}",
       "label": "Port",

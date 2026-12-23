@@ -3132,6 +3132,13 @@
       "default": "将安装所选版本，用它重启服务，并移除当前版本。已存储的数据会保留。",
       "versionAria": "版本"
     },
+    "update": {
+      "button": "更新到 {version}",
+      "badge": "更新",
+      "available": "有可用更新：{version}",
+      "done": "{name} 已更新到 {version}",
+      "failed": "无法更新 {name}"
+    },
     "port": {
       "title": "编辑 {name} 的端口",
       "label": "端口",

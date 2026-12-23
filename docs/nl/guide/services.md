@@ -99,6 +99,13 @@ buckets. Selecteer er een om de inspector te openen:
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="De dialoog om de MySQL-versie te wijzigen, met een nieuwere versie vooraf geselecteerd" />
 
+- Als er een nieuwere patch van de versie die je draait is gepubliceerd, toont
+  de rij een **Update**-label naast de versie, telt de rij **Services** in de
+  zijbalk de engines waarvoor dat geldt, en voegt de feitenstrook **Bijwerken
+  naar *versie*** toe vóór **Wijzigen**. Daarmee gaat de engine naar die patch,
+  net als met [`yerd service update`](#updating-a-service), en blijft de data
+  behouden.
+
 - **Databases** (SQL-engines): **Nieuwe database**, **Importeren**, een filter en **Testkopieën
   verbergen**, dat de kopieën voor parallel testen van Laravel (`app_test_1`, …)
   inklapt onder de database waar ze van afkomstig zijn. Het `···`-menu van elke rij biedt **Back-up naar
@@ -164,6 +171,31 @@ yerd service uninstall redis 8 --purge  # remove binaries AND data
 ```
 
 Zie de [CLI-referentie voor services](../reference/cli/services) voor alle flags.
+
+### Een service bijwerken {#updating-a-service}
+
+```sh
+yerd services               # the UPDATE column names a newer patch, or -
+yerd service update redis   # move to the newest patch of its release line
+```
+
+`yerd service update` zet een geïnstalleerde engine over naar de nieuwste
+gepubliceerde patch van zijn eigen releaselijn, bijvoorbeeld Redis `9.1.0` naar
+`9.1.5` of PostgreSQL `17.10` naar `17.12`. Het wisselt nooit van releaselijn
+(MySQL 8.4 blijft op 8.4, PostgreSQL 17 op 17; gebruik daarvoor
+`change-version`), en een PostgreSQL-`full`-build blijft een `full`-build.
+
+- De data blijft behouden: de nieuwe patch gebruikt dezelfde datamap.
+- De engine herstart alleen op de nieuwe patch als hij draaide. Een gestopte
+  engine blijft gestopt.
+- Start de nieuwe patch niet, dan herstart Yerd de vorige versie, verwijdert de
+  nieuwe en laat zien waarom het misging.
+
+Yerd zoekt elke 12 uur naar nieuwe patches, samen met de controles voor PHP,
+Node en tools, en installeert ze nooit uit zichzelf. MongoDB-patches komen uit
+de downloadfeed van MongoDB. Voor Meilisearch wordt nooit een update
+aangeboden, omdat elke Meilisearch-versie een eigen datamap heeft: gebruik
+`change-version` en bouw de indexen opnieuw op.
 
 ### Databases beheren {#managing-databases}
 

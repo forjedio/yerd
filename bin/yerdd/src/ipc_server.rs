@@ -558,6 +558,12 @@ async fn dispatch(req: Request, state: &DaemonState) -> Response {
             reconcile_client_shims_now(state).await;
             response
         }
+        Request::UpdateService { service } => {
+            let dl = crate::network::downloader(state).await;
+            let response = crate::services::update_service(&service, state, &dl).await;
+            reconcile_client_shims_now(state).await;
+            response
+        }
         Request::ListDumps { since_id } => crate::dump_server::list(state, since_id).await,
         Request::ClearDumps => crate::dump_server::clear(state).await,
         Request::DeleteDump { id } => crate::dump_server::delete(state, id).await,
@@ -1208,6 +1214,11 @@ pub(crate) async fn build_status_report(state: &DaemonState) -> yerd_ipc::Status
 
     let (mail_count, mail_unread) = state.mail_store.counts().await;
     let shared_sites = crate::tunnel::shared_site_count(state).await;
+    let services = crate::services::service_statuses(state).await;
+    let service_updates = services
+        .iter()
+        .filter(|s| s.update_available.is_some())
+        .count();
 
     yerd_ipc::StatusReport {
         daemon_pid: std::process::id(),
@@ -1235,6 +1246,7 @@ pub(crate) async fn build_status_report(state: &DaemonState) -> yerd_ipc::Status
             .node_update_count
             .load(std::sync::atomic::Ordering::Relaxed),
         tool_updates: u32::try_from(state.tool_update_ids.read().await.len()).unwrap_or(u32::MAX),
+        service_updates: u32::try_from(service_updates).unwrap_or(u32::MAX),
         tools_checked_at: Some(
             state
                 .tools_checked_at
@@ -1247,7 +1259,7 @@ pub(crate) async fn build_status_report(state: &DaemonState) -> yerd_ipc::Status
         sites,
         load_avg,
         daemon_version: env!("CARGO_PKG_VERSION").to_string(),
-        services: crate::services::service_statuses(state).await,
+        services,
         mail: Some(yerd_ipc::MailStatus {
             enabled: mail_enabled,
             port: mail_port,
