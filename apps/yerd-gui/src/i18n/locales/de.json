@@ -3206,6 +3206,7 @@
       "backup": "In Datei sichern…",
       "restoreFrom": "Aus Datei wiederherstellen…",
       "useInConnect": "Zum Verbinden nutzen",
+      "useInConnectFor": "{name} zum Verbinden nutzen",
       "openInAdminer": "In Adminer öffnen",
       "adminerFailed": "Adminer konnte nicht geöffnet werden",
       "delete": "Datenbank löschen",

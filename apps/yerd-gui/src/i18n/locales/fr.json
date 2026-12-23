@@ -3206,6 +3206,7 @@
       "backup": "Sauvegarder dans un fichier…",
       "restoreFrom": "Restaurer depuis un fichier…",
       "useInConnect": "Utiliser pour la connexion",
+      "useInConnectFor": "Utiliser {name} pour la connexion",
       "openInAdminer": "Ouvrir dans Adminer",
       "adminerFailed": "Impossible d'ouvrir Adminer",
       "delete": "Supprimer la base de données",
