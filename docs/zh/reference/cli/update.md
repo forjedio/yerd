@@ -53,6 +53,8 @@ stable 渠道永远不会安装**降级**版本：如果你正在运行的预发
 
 如果守护进程属于与你所运行的 `yerd` 不同的另一个无界面安装，CLI 也会在做任何更改之前拒绝执行：要么正在运行的守护进程在暂存更新时报告了不同的目录，要么已注册的守护进程服务（systemd 单元的 `ExecStart=`，或 macOS LaunchDaemon 的程序）运行的是另一个目录中的 `yerdd`。更新本安装的文件会让那个守护进程停留在旧版本上。
 
+在 Linux 上，`~/.config/systemd/user` 中的单元是已注册的服务，因为它会覆盖系统配置提供的单元。没有该单元时，检查会通过 systemd 已加载的命令（`systemctl --user show yerd`）使用 `/etc/systemd/user/yerd.service`，因此替换 `ExecStart=` 的 drop-in 也会被计入。指向本安装 `yerdd` 的符号链接注册路径可以通过检查。当没有 systemd 用户管理器响应，或其命令不是指向 `yerdd` 的普通路径（例如 `env` 这样的包装器）时，不会检查系统单元，因为没有可比较的内容。
+
 CLI 会拒绝应用属于另一种安装类型的更新：与无界面守护进程通信的桌面应用 `yerd` 会被告知运行无界面安装的 `yerd update --yes`，而与桌面应用守护进程通信的无界面 `yerd` 会被告知使用应用的更新程序。在 Linux 上，除非 `yerd` 本身位于软件包放置它的位置，即 `/usr/bin/yerd` 或 Debian 软件包的 `/usr/lib/<dir>/yerd` 后备位置，否则软件包路径（`dpkg`/`pacman`/`rpm`）也会拒绝运行。tar 包安装永远不会拉取桌面软件包。Yerd 无法读取或无法识别的安装凭据会被视为错误，而不会回退处理：请使用[安装脚本](../../guide/headless#install)重新安装。
 
 ## 平台支持 {#platform-support}

@@ -130,6 +130,16 @@ systemd, ou le programme du LaunchDaemon macOS) exécute un `yerdd` depuis un
 autre répertoire. Mettre à jour les fichiers de cette installation laisserait
 ce démon sur son ancienne version.
 
+Sous Linux, une unité dans `~/.config/systemd/user` est le service enregistré,
+puisqu'elle masque celle que fournit la configuration du système. Sans elle, la
+vérification utilise `/etc/systemd/user/yerd.service` à travers la commande que
+systemd a chargée (`systemctl --user show yerd`), si bien qu'un fichier drop-in
+qui remplace `ExecStart=` est pris en compte. Un chemin enregistré qui est un
+lien symbolique vers le `yerdd` de cette installation est accepté. L'unité du
+système n'est pas vérifiée quand aucun gestionnaire utilisateur systemd ne
+répond, ou quand sa commande n'est pas un simple chemin vers `yerdd` (un
+lanceur comme `env`), car il n'y a rien à comparer.
+
 La CLI refuse d'appliquer une mise à jour destinée à l'autre type
 d'installation : un `yerd` de l'application de bureau qui dialogue avec un
 démon sans interface est invité à exécuter le `yerd update --yes` de

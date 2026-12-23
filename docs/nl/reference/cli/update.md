@@ -124,6 +124,16 @@ daemonservice (de `ExecStart=` van de systemd-unit, of het programma van de
 macOS-LaunchDaemon) draait een `yerdd` uit een andere map. De bestanden van deze
 installatie bijwerken zou die daemon op zijn oude versie laten staan.
 
+Op Linux is een unit in `~/.config/systemd/user` de geregistreerde service,
+omdat die een unit uit de systeemconfiguratie overschaduwt. Zonder zo'n unit
+gebruikt de controle `/etc/systemd/user/yerd.service` via het commando dat
+systemd heeft geladen (`systemctl --user show yerd`), zodat een drop-in die
+`ExecStart=` vervangt meetelt. Een geregistreerd pad dat een symbolische link
+is naar de `yerdd` van deze installatie wordt geaccepteerd. De systeemunit
+wordt niet gecontroleerd als geen systemd-gebruikersmanager antwoordt, of als
+het commando geen eenvoudig pad naar `yerdd` is (een wrapper zoals `env`),
+omdat er dan niets te vergelijken valt.
+
 De CLI weigert een update toe te passen die bij het andere soort installatie
 hoort: een `yerd` van de desktop-app die met een daemon zonder interface praat,
 krijgt de opdracht `yerd update --yes` van de installatie zonder interface te

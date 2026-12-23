@@ -128,6 +128,16 @@ systemd-Unit oder das Programm des macOS-LaunchDaemons) startet ein `yerdd` aus
 einem anderen Verzeichnis. Würden die Dateien dieser Installation aktualisiert,
 bliebe jener Daemon auf seiner alten Version.
 
+Unter Linux ist eine Unit in `~/.config/systemd/user` der registrierte Dienst,
+da sie eine von der Systemkonfiguration bereitgestellte Unit überdeckt. Gibt es
+keine, prüft der Befehl `/etc/systemd/user/yerd.service` über den Befehl, den
+systemd geladen hat (`systemctl --user show yerd`), sodass ein Drop-in, das
+`ExecStart=` ersetzt, berücksichtigt wird. Ein registrierter Pfad, der ein
+symbolischer Link auf das `yerdd` dieser Installation ist, wird akzeptiert. Die
+System-Unit wird nicht geprüft, wenn kein systemd-Benutzermanager antwortet
+oder ihr Befehl kein einfacher Pfad zu `yerdd` ist (ein Wrapper wie `env`), da
+es dann nichts zu vergleichen gibt.
+
 Die CLI verweigert ein Update, das zur jeweils anderen Installationsart gehört:
 Ein `yerd` der Desktop-App, das mit einem Headless-Daemon spricht, wird
 angewiesen, `yerd update --yes` der Headless-Installation auszuführen,
