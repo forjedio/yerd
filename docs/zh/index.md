@@ -12,8 +12,8 @@ hero:
   # Shown in place of the pill while set; remove to bring the pill back.
   announce:
     badge: 新版
-    text: YERD 2.1.1 · 查看新功能
-    link: /zh/releases/v2-1-1
+    text: YERD 2.1.2 · 查看新功能
+    link: /zh/releases/v2-1-2
   lines:
     - 本地 PHP 开发
   accent: 轻装上阵。

@@ -33,7 +33,7 @@
       { version: "8.4", installed_patch: "8.4.15", state: "running", pid: 2, listen: "x", rss_bytes: 1, update_available: null },
       { version: "8.5", installed_patch: "8.5.0", state: "running", pid: 3, listen: "x", rss_bytes: 1, update_available: null },
     ],
-    sites: { parked: 0, linked: 12, secured: 12 }, load_avg: [100, 100, 100], daemon_version: "2.1.1",
+    sites: { parked: 0, linked: 12, secured: 12 }, load_avg: [100, 100, 100], daemon_version: "2.1.2",
     services: [],
     mail: { enabled: true, port: 1025, listening: true, count: 5, unread: 2 },
     shared_sites: 1,
@@ -318,6 +318,10 @@
       svc("meilisearch", "Meilisearch", "1.15.2", 7700),
       svc("reverb:acme-shop", "Reverb", "1.6.0", 8080, { type_id: "reverb", site: "acme-shop", installed_versions: [], selected_version: null }),
     ];
+    if (shot.serviceUpdates) {
+      services[0].update_available = "8.4.13.1";
+      report.service_updates = 1;
+    }
     report.services = services;
     report.shared_sites = 1;
     report.mail = { enabled: true, port: 2525, listening: true, count: 6, unread: 2 };
@@ -363,14 +367,14 @@
     zone: "acme-dev.com",
   };
   const guiLog = [
-    "2026-11-27T05:49:00Z  INFO yerd_gui: Yerd 2.1.1 starting (macOS 15.6, aarch64)",
+    "2026-11-27T05:49:00Z  INFO yerd_gui: Yerd 2.1.2 starting (macOS 15.6, aarch64)",
     "2026-11-27T05:49:00Z  INFO yerd_gui::tray: tray icon ready (variant auto)",
     "2026-11-27T05:49:00Z  INFO yerd_gui::autostart: daemon login item enabled (approved)",
-    "2026-11-27T05:49:00Z  INFO yerd_gui::ipc: connected to yerdd 2.1.1 (protocol 1)",
+    "2026-11-27T05:49:00Z  INFO yerd_gui::ipc: connected to yerdd 2.1.2 (protocol 1)",
     "2026-11-27T05:49:00Z  INFO yerd_gui::forward: port forwarder healthy (80 -> 8080, 443 -> 8443)",
     "2026-11-27T06:58:00Z  INFO yerd_gui::commands: open_in_browser https://acme-shop.test",
     "2026-11-27T08:02:00Z  INFO yerd_gui::commands: open_site_in_editor acme-shop (phpstorm)",
-    "2026-11-27T08:54:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.1.1)",
+    "2026-11-27T08:54:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.1.2)",
     "2026-11-27T09:02:00Z  INFO yerd_gui::commands: secure_site docs",
     "2026-11-27T09:03:00Z  INFO yerd_gui::commands: open_in_browser https://docs.test",
     "2026-11-27T09:27:00Z  INFO yerd_gui::commands: create_database acme_shop_testing (mysql)",
@@ -379,13 +383,13 @@
     "2026-11-27T10:03:00Z  INFO yerd_gui::commands: set_site_php legacy-app 7.4",
     "2026-11-27T10:04:00Z  INFO yerd_gui::commands: start_php_pool 7.4",
     "2026-11-27T10:18:00Z  INFO yerd_gui::commands: restart_service redis",
-    "2026-11-27T10:25:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.1.1)",
+    "2026-11-27T10:25:00Z  INFO yerd_gui::update: checked stable channel: up to date (2.1.2)",
     "2026-11-27T10:27:00Z  INFO yerd_gui::commands: get_gui_logs",
   ];
   const diagnosticsJson = JSON.stringify({
-    schema: 1, generatedAtUnix: 1795516202, appVersion: "2.1.1", hostOs: "macos", arch: "aarch64",
+    schema: 1, generatedAtUnix: 1795516202, appVersion: "2.1.2", hostOs: "macos", arch: "aarch64",
     daemonReachable: true, serviceManager: "launchd (SMAppService)", serviceStatus: "state = running, pid = 3557",
-    pendingApproval: false, translocated: false, daemonRegisteredVersion: "2.1.1", daemonVersionConflict: null,
+    pendingApproval: false, translocated: false, daemonRegisteredVersion: "2.1.2", daemonVersionConflict: null,
     paths: {
       config: "/Users/alex/.yerd/config", data: "/Users/alex/.yerd", state: "/Users/alex/.yerd/state",
       cache: "/Users/alex/Library/Caches/yerd", runtime: "/Users/alex/.yerd/run", socket: "/Users/alex/.yerd/run/yerdd.sock",
@@ -497,7 +501,19 @@
 <p style="color:#7c3aed;font-weight:600;margin:0 0 14px">CRM</p><h1 style="font-size:22px;margin:0 0 10px">Reset your password</h1>
 <p style="color:#3f3f46;font-size:14px;line-height:1.5">We received a request to reset the password for your account. This link expires in 60 minutes. If you didn't ask for this, you can ignore this email.</p>
 <a style="display:inline-block;margin-top:8px;background:#7c3aed;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600">Reset password</a></div></body></html>`;
-  const mailHtml = new Map([["m1", orderHtml], ["m2", resetHtml]]);
+  const welcomeHtml = `<!doctype html><html><head><style>
+body{margin:0;background:#f4f4f5;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#18181b}
+.card{max-width:520px;margin:28px auto;background:#fff;border-radius:12px;padding:28px 26px}
+.brand{color:#f26a1b;font-weight:700;margin:0 0 16px}.lead{color:#52525b;font-size:14px;line-height:1.55}
+.cta{display:inline-block;margin-top:10px;background:#f26a1b;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:600}
+.foot{color:#a1a1aa;font-size:12px;margin-top:22px}
+@media (prefers-color-scheme: dark){body{background:#09090b;color:#fafafa}.card{background:#18181b}.lead{color:#a1a1aa}.foot{color:#71717a}}
+</style></head><body><div class="card"><p class="brand">Acme Shop</p>
+<h1 style="font-size:22px;margin:0 0 10px">Welcome to Acme Shop, Jamie</h1>
+<p class="lead">Your account is ready. Save your favourite products, track every order and check out faster next time.</p>
+<p class="lead">As a thank you for joining, here's 10% off your first order with the code <strong>WELCOME10</strong>.</p>
+<a class="cta">Start shopping</a><p class="foot">You're receiving this because you created an account at acme-shop.test.</p></div></body></html>`;
+  const mailHtml = new Map([["m1", orderHtml], ["m2", resetHtml], ["m4", welcomeHtml]]);
   const mailDetail = (id) => {
     const m = guiMails.find((x) => x.id === id) ?? guiMails[0];
     const order = m.id === "m1";
@@ -536,24 +552,25 @@
   const releaseNotes = {
     type: "release_notes",
     current: {
-      version: "2.1.1", tag: "v2.1.1", published_at: "2026-11-26T10:00:00Z", prerelease: false,
-      summary: "Insights, on-demand processes, Laravel Rust and Go",
+      version: "2.1.2", tag: "v2.1.2", published_at: "2026-11-26T10:00:00Z", prerelease: false,
+      summary: "Adminer, LAN QR codes, your own TLD and service updates",
       features: [
-        ["Insights: request performance and N+1 detection"], ["On-demand site processes"],
-        ["Laravel Rust and Laravel Go sites"], ["Database snapshots and compressed import"],
-        ["S3-compatible storage", "RichardAnderson"], ["MongoDB service"],
-        ["French, Spanish, Dutch and German"], ["Read a PHP version's FPM log", "zeuslcf"],
-        ["Eight more MCP tools", "zeuslcf"], ["Switch PHP from the version badge", "zeuslcf"],
-        ...Array.from({ length: 7 }, (_, i) => [`Feature ${i + 11}`]),
+        ["Patch updates for installed services"], ["Adminer as a one-click database manager"],
+        ["LAN panel, per-site LAN ports and QR codes", "zeuslcf"], ["Choose your own TLD"],
+        ["Import site settings from Herd, Valet, Lerd, Flock and EnvKit"], ["Quick site panel from the macOS menu bar"],
+        ["Runtimes and services together on the Overview"], ["Tooling as a tile grid, with Update all"],
+        ["Simplified Chinese", "JaguarJack"], ["Accept settings a declarative Linux system provides", "kylekanderson"],
+        ...Array.from({ length: 6 }, (_, i) => [`Feature ${i + 11}`]),
       ].map(([t, a]) => releaseItem(t, a)),
       fixes: [
-        ["Purge keeps data another version still uses"], ["Keep archive extraction inside the install dir"],
-        ["Yerd in macOS Login Items", "zeuslcf"], ["Settings paths that match the app", "zeuslcf"],
-        ...Array.from({ length: 4 }, (_, i) => [`Fix ${i + 5}`]),
+        ["Linked sites follow the default PHP version", "thakurcoderz"], ["FPM runs legacy PHP extensions", "keithwhyman"],
+        ["Show why a Laravel site's scaffolding failed", "thakurcoderz"], ["Keep the GUI on its page while the daemon restarts"],
+        ...Array.from({ length: 10 }, (_, i) => [`Fix ${i + 5}`]),
       ].map(([t, a]) => releaseItem(t, a)),
       others: [],
     },
     earlier: [
+      ["2.1.1", "2026-11-25", "Insights, on-demand processes, Laravel Rust and Go"],
       ["2.1.0", "2026-11-24", "A redesigned desktop app, screen by screen"],
       ["2.0.5", "2026-08-02", "Faster site detection"],
       ["2.0.4", "2026-07-25", "LAN sharing for remote devices"],
@@ -565,7 +582,8 @@
   };
   const contributors = [
     ["RichardAnderson", 178], ["andreas-altern8", 3], ["saeedvaziry", 2], ["totov", 2], ["jmsobe", 2],
-    ["kraveir0", 1], ["ralphschindler", 1], ["Thiritin", 2], ["zeuslcf", 6],
+    ["kraveir0", 1], ["ralphschindler", 1], ["Thiritin", 2], ["zeuslcf", 7], ["thakurcoderz", 5],
+    ["JaguarJack", 1], ["kylekanderson", 1], ["keithwhyman", 1],
   ].map(([login, commits]) => ({ login, commits, avatar_url: `https://avatars.githubusercontent.com/${login}` }));
   const addable = (type_id, display_name, available_versions, default_port, extra = {}) => ({
     type_id, display_name, multiplicity: "single", requires_site: false, requires_version: true,
@@ -615,7 +633,7 @@
     if (cmd.includes("is_focused")) return true;
     if (cmd === "plugin:dialog|open") return shot.pickDir ?? null;
     if (cmd.startsWith("plugin:path")) return "/Users/dev";
-    if (cmd.startsWith("plugin:app|version")) return "2.1.1";
+    if (cmd.startsWith("plugin:app|version")) return "2.1.2";
     return null;
   };
   const availablePhp = () => {
@@ -788,14 +806,14 @@
       { major: 20, latest: "20.19.5", codename: "Iron", eol: false, update_available: false },
     ] }),
     install_tool_streamed: () => ({ type: "job_started", job_id: "job-tool" }),
-    cached_update_status: () => ({ type: "update_status", current: "2.1.1", latest_stable: "2.1.1", latest_edge: null, channel: "stable", available: false, target: null, ahead_of_stable: false, source: "cached", checked_at_epoch: Math.floor(NOW / 1000) - 3600 }),
+    cached_update_status: () => ({ type: "update_status", current: "2.1.2", latest_stable: "2.1.2", latest_edge: null, channel: "stable", available: false, target: null, ahead_of_stable: false, source: "cached", checked_at_epoch: Math.floor(NOW / 1000) - 3600 }),
     tunnel_status: () => ({ type: "tunnels", tunnels, cloudflared: cloudflaredStatus }),
     list_tunnel_providers: () => tunnelProviders,
     list_named_tunnels: () => namedTunnels,
     diagnose: () => ({ type: "diagnoses", items: shot.diagnoses ?? [] }),
     get_gui_logs: () => ({ guiPath: "/Users/alex/Library/Logs/yerd/yerd-gui.log", guiLog, daemonPath: "/Users/alex/.yerd/logs/yerdd.log", daemonLog: mysqlLog }),
     get_diagnostics: () => diagnosticsJson,
-    contributors: () => ({ type: "contributors", contributors, total: 10 }),
+    contributors: () => ({ type: "contributors", contributors, total: 14 }),
     release_notes: () => releaseNotes,
     host_platform: platform,
     get_title_bar_style: () => "auto",
@@ -920,6 +938,9 @@
     localStorage.setItem("yerd.insights.site", insightsSite);
     localStorage.setItem("yerd.insights.range", "1h");
     localStorage.setItem("yerd.insights.paused", JSON.stringify(recording ? ["invoicing"] : []));
+    if (shot.mailScheme === "opposite") {
+      localStorage.setItem("yerd.mail.previewScheme", theme === "dark" ? "light" : "dark");
+    }
     if (shot.trayRecent) {
       localStorage.setItem("yerd.trayPanel.recent", JSON.stringify(shot.trayRecent));
     }
