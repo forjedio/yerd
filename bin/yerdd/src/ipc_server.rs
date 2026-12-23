@@ -7168,6 +7168,51 @@ Subject: Captured\r\n\r\nhi\r\n";
             .contains_key("mariadb"));
     }
 
+    #[tokio::test]
+    async fn dispatch_doctor_fix_clears_a_stale_entry_beside_macos_config_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        state.config.lock().await.services.instances.insert(
+            "mariadb".to_owned(),
+            yerd_config::ServiceInstance::default(),
+        );
+        let data = crate::test_support::seed_macos_service_files(&state.dirs, "mariadb");
+        let lists_stale = |resp: Response| match resp {
+            Response::Diagnoses { items } => items
+                .iter()
+                .any(|d| d.code == yerd_ipc::DiagnosisCode::StaleServiceEntry),
+            other => panic!("expected Diagnosis, got {other:?}"),
+        };
+
+        assert!(lists_stale(dispatch(Request::Diagnose, &state).await));
+
+        match dispatch(Request::DoctorFix, &state).await {
+            Response::DoctorFix { report } => {
+                let fix = report
+                    .performed
+                    .iter()
+                    .find(|r| r.code == yerd_ipc::DiagnosisCode::StaleServiceEntry)
+                    .expect("stale entry fix should have run");
+                assert!(fix.ok, "{}", fix.message);
+                assert!(fix.message.contains("MariaDB"), "{}", fix.message);
+                assert!(!report
+                    .manual
+                    .iter()
+                    .any(|d| d.code == yerd_ipc::DiagnosisCode::StaleServiceEntry));
+            }
+            other => panic!("expected DoctorFix, got {other:?}"),
+        }
+        assert!(!state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .contains_key("mariadb"));
+        assert!(data.is_file());
+        assert!(!lists_stale(dispatch(Request::Diagnose, &state).await));
+    }
+
     /// Lay down a fake installed version: `data/php/php-<v>/{sbin/php-fpm,bin/php}`.
     fn fake_install(dirs: &PlatformDirs, v: PhpVersion) {
         fake_install_patch(dirs, v, &format!("{}.{}.0", v.major, v.minor));

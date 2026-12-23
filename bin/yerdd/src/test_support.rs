@@ -9,7 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tokio::sync::{Mutex, RwLock};
@@ -136,6 +136,31 @@ pub fn dirs_in(tmp: &Path) -> PlatformDirs {
         cache: tmp.join("ca"),
         runtime: tmp.join("r"),
     }
+}
+
+/// Seed `id`'s config, log and init-SQL files plus a `data/ibdata1` the way
+/// macOS lays them out (`state` is `data`, so they share the service root
+/// with the version dirs). Returns the `ibdata1` path.
+pub fn seed_macos_service_files(dirs: &PlatformDirs, id: &str) -> PathBuf {
+    let mac = PlatformDirs {
+        state: dirs.data.clone(),
+        ..dirs.clone()
+    };
+    let files = [
+        yerd_services::version::config_path(&mac, id),
+        yerd_services::version::log_path(&mac, id),
+        yerd_services::version::init_file_path(&mac, id),
+    ];
+    for file in files {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"x").unwrap();
+    }
+    let ibdata = yerd_services::version::service_root(&mac, id)
+        .join("data")
+        .join("ibdata1");
+    std::fs::create_dir_all(ibdata.parent().unwrap()).unwrap();
+    std::fs::write(&ibdata, b"rows").unwrap();
+    ibdata
 }
 
 /// Lay down a fake bundled PHP-FPM binary so `discover_bundled` reports

@@ -2038,10 +2038,14 @@ fn entry_is_stale(def: &dyn ServiceDefinition, has_entry: bool, dirs: &PlatformD
 /// Installed versions of this one engine, or `None` when that can't be known.
 ///
 /// Stricter than [`svc_version::installed_versions`], which counts a server
-/// binary it can't stat as absent: here only a `NotFound` on the service root
-/// or on a version's binary means "not installed", and any other I/O error
-/// gives `None`, so a permission problem never makes an installed engine look
-/// absent to the stale-entry check or the setter guard.
+/// binary it can't stat as absent: here only a `NotFound` on the service root,
+/// a version entry or its binary means "not installed", and any other I/O
+/// error gives `None`, so a permission problem never makes an installed engine
+/// look absent to the stale-entry check or the setter guard.
+///
+/// Only version-named directories count (symlinks are followed), so the config,
+/// log and init-SQL files that share the service root on macOS, where `state`
+/// and `data` are the same dir, are skipped rather than read as installs.
 fn engine_installed_versions(
     def: &dyn ServiceDefinition,
     dirs: &PlatformDirs,
@@ -2054,10 +2058,17 @@ fn engine_installed_versions(
     };
     let mut versions = Vec::new();
     for entry in entries {
-        let name = entry.ok()?.file_name();
+        let entry = entry.ok()?;
+        let name = entry.file_name();
         let Some(version) = name.to_str().and_then(|n| n.parse::<ServiceVersion>().ok()) else {
             continue;
         };
+        match std::fs::metadata(entry.path()) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        }
         match std::fs::metadata(svc_version::server_path(dirs, def.id(), binary, &version)) {
             Ok(meta) if meta.is_file() => versions.push(version),
             Ok(_) => {}
@@ -2429,7 +2440,7 @@ mod tests {
     use super::*;
     use yerd_platform::PlatformDirs;
 
-    use crate::test_support::{dirs_in, state_in};
+    use crate::test_support::{dirs_in, seed_macos_service_files, state_in};
 
     struct FakeDownloader {
         body: Option<Vec<u8>>,
@@ -3802,6 +3813,85 @@ mod tests {
                 .await
                 .is_ok()
         );
+    }
+
+    fn macos_files(dirs: &PlatformDirs, id: &str) -> [PathBuf; 3] {
+        let mac = PlatformDirs {
+            state: dirs.data.clone(),
+            ..dirs.clone()
+        };
+        [
+            svc_version::config_path(&mac, id),
+            svc_version::log_path(&mac, id),
+            svc_version::init_file_path(&mac, id),
+        ]
+    }
+
+    #[tokio::test]
+    async fn a_stale_entry_beside_macos_config_files_is_cleared() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_entry(&state, "mariadb").await;
+        let data = seed_macos_service_files(&state.dirs, "mariadb");
+        let def = def_of("mariadb");
+        assert_eq!(engine_installed_versions(&*def, &state.dirs), Some(vec![]));
+        assert!(entry_is_stale(&*def, true, &state.dirs));
+        let row = service_statuses(&state)
+            .await
+            .into_iter()
+            .find(|s| s.service == "mariadb")
+            .unwrap();
+        assert!(row.stale_entry);
+        let (code, message) = err_parts(
+            check_instance_absent(&*def, "mariadb", Language::En, &state)
+                .await
+                .unwrap_err(),
+        );
+        assert_eq!(code, ErrorCode::InstanceAlreadyExists);
+        assert!(message.contains("yerd doctor fix"), "{message}");
+        assert_eq!(clear_stale_entry("mariadb", &state).await, Some(true));
+        assert!(!has_entry(&state, "mariadb").await);
+        assert!(data.is_file());
+        for file in macos_files(&state.dirs, "mariadb") {
+            assert!(file.is_file(), "{}", file.display());
+        }
+        assert!(
+            check_instance_absent(&*def, "mariadb", Language::En, &state)
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn an_installed_version_beside_macos_config_files_is_not_stale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_entry(&state, "mariadb").await;
+        seed_macos_service_files(&state.dirs, "mariadb");
+        install_fake(&state.dirs, "mariadb", "11.8.8");
+        let def = def_of("mariadb");
+        assert_eq!(
+            engine_installed_versions(&*def, &state.dirs),
+            Some(vec![ver("11.8.8")])
+        );
+        assert!(!entry_is_stale(&*def, true, &state.dirs));
+        assert_eq!(clear_stale_entry("mariadb", &state).await, None);
+        assert!(has_entry(&state, "mariadb").await);
+    }
+
+    #[tokio::test]
+    async fn setters_follow_the_install_beside_macos_config_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        seed_macos_service_files(&state.dirs, "mariadb");
+        let (code, _) = err_parts(set_service_port("mariadb", 13307, &state).await);
+        assert_eq!(code, ErrorCode::NotFound);
+        assert!(!has_entry(&state, "mariadb").await);
+        install_fake(&state.dirs, "mariadb", "11.8.8");
+        assert!(matches!(
+            set_service_port("mariadb", 13307, &state).await,
+            Response::Ok
+        ));
     }
 
     #[tokio::test]
