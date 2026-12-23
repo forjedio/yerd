@@ -23,6 +23,7 @@ export const nl: Locale = {
       {
         text: 'v2.1.x',
         items: [
+          { text: 'Nieuw in 2.1.2', link: '/nl/releases/v2-1-2' },
           { text: 'Nieuw in 2.1.1', link: '/nl/releases/v2-1-1' },
           { text: 'Nieuw in 2.1', link: '/nl/releases/v2-1-0' },
           {

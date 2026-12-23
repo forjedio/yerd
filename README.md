@@ -20,7 +20,7 @@
 [**Website**](https://yerd.app) ·
 [**Get started**](https://yerd.app/guide/getting-started) ·
 [**Download**](https://github.com/forjedio/yerd/releases/latest) ·
-[**What's new in 2.1.1**](https://yerd.app/releases/v2-1-1) ·
+[**What's new in 2.1.2**](https://yerd.app/releases/v2-1-2) ·
 [**Compare**](https://yerd.app/vs/)
 
 📖 Docs in
@@ -239,7 +239,17 @@ wrong and fixes the safe problems for you.
 </tr>
 </table>
 
-## 🆕 New in 2.1.1
+## 🆕 New in 2.1.2
+
+Per-site LAN ports with QR codes for your phone · Adminer as a one-click
+database manager · patch updates for installed services · your own TLD instead
+of `.test` · import sites from Herd, Valet, Lerd, Flock and EnvKit · a quick
+site panel in the macOS menu bar · NixOS support · the app and docs in
+Simplified Chinese.
+
+**[Read the 2.1.2 release notes →](https://yerd.app/releases/v2-1-2)**
+
+## ✨ New in 2.1.1
 
 Insights for request performance and N+1 detection · on-demand site processes ·
 Laravel Rust and Laravel Go sites · S3-compatible storage · MongoDB · database

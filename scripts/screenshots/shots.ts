@@ -470,6 +470,12 @@ export const shots: Shot[] = [
   { id: "services", route: "/services", mock: { gui: true } },
   { id: "services-compact", route: "/services", mock: { gui: true }, viewport: COMPACT_TALL, dsf: COMPACT_DSF },
   {
+    id: "services-update",
+    route: "/services",
+    mock: { gui: true, serviceUpdates: true },
+    steps: [{ click: '[data-testid="services-list"] [data-key="mysql"]' }, { waitFor: '[data-testid="service-update-banner"]' }, { wait: 500 }],
+  },
+  {
     id: "services-logs",
     route: "/services",
     mock: { gui: true },
@@ -584,6 +590,18 @@ export const shots: Shot[] = [
     route: "/general",
     mock: { gui: true, settings: true },
     steps: [{ scroll: { css: "button", text: "networkProxy.test", nth: 0 }, block: "end" }, { wait: 500 }],
+  },
+  {
+    id: "settings-startup",
+    route: "/general",
+    mock: { gui: true, settings: true },
+    steps: [{ scroll: '[aria-label="{t:settings.general.startup.daemonStopOnQuitAria}"]', block: "center" }, { wait: 500 }],
+  },
+  {
+    id: "settings-tld",
+    route: "/general",
+    mock: { gui: true, settings: true },
+    steps: [{ scroll: '[aria-label="{t:settings.tld.inputAria}"]', block: "center" }, { wait: 500 }],
   },
   {
     id: "yerd-logs",
@@ -740,6 +758,23 @@ export const shots: Shot[] = [
       { click: { css: '[role="tab"]', text: "mail.reader.headers" } },
       { wait: 500 },
     ],
+  },
+  {
+    id: "mail-html",
+    route: "/mail",
+    mock: { gui: true },
+    steps: [
+      { click: '[data-testid="mail-inbox"] [data-id="m1"]' },
+      { wait: 1000 },
+      { click: { css: '[role="tab"]', text: "mail.reader.html" } },
+      { wait: 500 },
+    ],
+  },
+  {
+    id: "mail-preview-scheme",
+    route: "/mail",
+    mock: { gui: true, mailScheme: "opposite" },
+    steps: [{ click: '[data-testid="mail-inbox"] [data-id="m4"]' }, { waitFor: '[data-testid="preview-scheme"]' }, { wait: 1200 }],
   },
   {
     id: "mail-setup",

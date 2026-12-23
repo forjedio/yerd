@@ -23,6 +23,7 @@ export const zh: Locale = {
       {
         text: 'v2.1.x',
         items: [
+          { text: '2.1.2 新功能', link: '/zh/releases/v2-1-2' },
           { text: '2.1.1 新功能', link: '/zh/releases/v2-1-1' },
           { text: '2.1 新功能', link: '/zh/releases/v2-1-0' },
           {

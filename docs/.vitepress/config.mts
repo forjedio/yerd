@@ -329,6 +329,7 @@ export default withMermaid({
       {
         text: 'v2.1.x',
         items: [
+          { text: "What's new in 2.1.2", link: '/releases/v2-1-2' },
           { text: "What's new in 2.1.1", link: '/releases/v2-1-1' },
           { text: "What's new in 2.1", link: '/releases/v2-1-0' },
           {
