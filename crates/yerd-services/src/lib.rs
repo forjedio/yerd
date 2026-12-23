@@ -52,7 +52,7 @@ pub use service::{
     ServiceRegistry, SqlEngine, VersityGw, S3_REGION, VERSITYGW_HEALTH_PATH,
 };
 pub use snapshot::SnapshotError;
-pub use update::{newer_patch, patch_line};
+pub use update::{latest_patches, newer_patch, patch_line};
 pub use version::{discover_installed, ServiceVersion};
 
 // Compile-time `Send + 'static` guard for the production instantiation.

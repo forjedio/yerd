@@ -60,8 +60,8 @@ in de zijbalk.
 <ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="De pagina Services in de Yerd-desktop-app" />
 
 **Service toevoegen** opent een dialoog
-met één stap: kies een tegel (geïnstalleerde engines tonen *Toegevoegd*), dan de versie (of, voor
-Reverb, de Laravel-site), de poort (de eerstvolgende vrije poort is al ingevuld) en of
+met één stap: kies een tegel (geïnstalleerde engines tonen *Toegevoegd*), dan de versie (alleen de nieuwste
+patch van elke lijn wordt aangeboden) of, voor Reverb, de Laravel-site, de poort (de eerstvolgende vrije poort is al ingevuld) en of
 de service met Yerd start. De daemon start elke engine die met Yerd moet starten automatisch,
 dus wat je installeert blijft draaien na een herstart van je computer.
 
@@ -84,10 +84,10 @@ buckets. Selecteer er een om de inspector te openen:
 - De feitenstrook toont het **Adres** met **Wijzigen** (wordt toegepast bij de volgende
   start), de **Versie** met **Wijzigen** of, voor Reverb, de **Site** met
   **Openen**, en de schakelaar **Starten met Yerd**. **Wijzigen** installeert de gekozen
-  versie, herstart de engine op die versie en verwijdert de oude binaries. Het
-  selecteert vooraf de nieuwste versie die nieuwer is dan de versie die je draait, en zet
-  MySQL, MariaDB of PostgreSQL nooit terug naar een oudere versie, omdat een oudere engine
-  data die een nieuwere heeft geschreven niet kan lezen. MySQL, MariaDB en Redis behouden hun data bij
+  versie, herstart de engine op die versie en verwijdert de oude binaries. Achterhaalde
+  patches staan niet in de lijst. Het selecteert vooraf de nieuwste versie die nieuwer is dan
+  de versie die je draait, en biedt voor MySQL, MariaDB of PostgreSQL geen oudere versies aan,
+  omdat een oudere engine data die een nieuwere heeft geschreven niet kan lezen. MySQL, MariaDB en Redis behouden hun data bij
   de wijziging, net als PostgreSQL binnen één major. Een nieuwe PostgreSQL-major begint
   met een leeg cluster: de databases van de oude major blijven op schijf staan (elke major heeft
   een eigen datamap) en komen terug als je terugschakelt naar die major.

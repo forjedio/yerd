@@ -14,7 +14,7 @@ import { useDaemon } from "@/composables/useDaemon";
 import { resetResourceCache, useResource } from "@/composables/useResource";
 import { useToast } from "@/composables/useToast";
 import { listServices } from "@/ipc/client";
-import type { AddableServiceType, ServiceStatus, StatusReport } from "@/ipc/types";
+import type { AddableServiceType, ServiceAvailability, ServiceStatus, StatusReport } from "@/ipc/types";
 import { servicesIntent, servicesSelectIntent } from "@/lib/shortcuts/servicesIntent";
 import { getViewActions } from "@/lib/shortcuts/useViewActions";
 
@@ -110,7 +110,7 @@ interface StubOpts {
   buckets?: string[];
   addService?: () => Promise<unknown>;
   listServices?: () => Promise<unknown>;
-  available?: { service: string; available: string[]; installed: string[] }[];
+  available?: ServiceAvailability[];
   /** Replaces the reply to one command, e.g. a pending `stop_service`. */
   commands?: Record<string, (args?: Record<string, unknown>) => Promise<unknown>>;
 }
@@ -550,23 +550,50 @@ describe("ServicesView actions", () => {
     expect(inspector(w).get('[data-testid="fact-version"]').text()).not.toContain("9.1.1");
   });
 
-  it("preselects nothing and blocks Switch when only older MySQL versions exist", async () => {
+  it("offers no older MySQL versions and blocks Switch when only older ones exist", async () => {
     stubIpc({ available: [{ service: "mysql", available: ["8.0.40", "8.4.9", "9.7.1"], installed: ["9.7.1"] }] });
     const w = await mountView();
     await button(w, "Change").trigger("click");
     await flushPromises();
-    const picker = w.get('select[aria-label="version"]');
-    expect((picker.element as HTMLSelectElement).value).toBe("");
-    expect(w.get('[data-testid="version-note"]').text()).toContain("can't move to an older version");
-    expect(button(w, "Switch").attributes("disabled")).toBeDefined();
-
-    await picker.setValue("8.4.9");
-    await flushPromises();
-    expect(w.get('[data-testid="version-note"]').text()).toContain("data written by v9.7.1 can't be read by v8.4.9");
+    expect(w.find('select[aria-label="version"]').exists()).toBe(false);
+    expect(w.get('[data-testid="version-none"]').text()).toContain("can't move to an older version");
     expect(button(w, "Switch").attributes("disabled")).toBeDefined();
     await button(w, "Switch").trigger("click");
     await flushPromises();
     expect(calls("change_service_version")).toHaveLength(0);
+  });
+
+  it("offers only the newest patch of each newer PostgreSQL line, base before -full", async () => {
+    stubIpc({
+      available: [
+        {
+          service: "postgres",
+          available: ["17.10", "17.10-full", "17.12", "17.12-full", "18.4", "18.4-full", "18.7", "18.7-full"],
+          installed: ["18.4"],
+          latest: ["17.12-full", "17.12", "18.7-full", "18.7"],
+        },
+      ],
+    });
+    const w = await mountView();
+    await select(w, "postgres");
+    await button(w, "Change").trigger("click");
+    await flushPromises();
+    const picker = w.get('select[aria-label="version"]');
+    const values = picker.findAll("option").map((o) => (o.element as HTMLOptionElement).value);
+    expect(values).toEqual(["18.7", "18.7-full"]);
+    expect((picker.element as HTMLSelectElement).value).toBe("18.7");
+  });
+
+  it("falls back to every available version from a daemon without latest", async () => {
+    stubIpc({ available: [{ service: "redis", available: ["9.0.0", "9.1.0", "9.1.1"], installed: ["9.1.0"] }] });
+    const w = await mountView();
+    await select(w, "redis");
+    await button(w, "Change").trigger("click");
+    await flushPromises();
+    const picker = w.get('select[aria-label="version"]');
+    const values = picker.findAll("option").map((o) => (o.element as HTMLOptionElement).value);
+    expect(values).toEqual(["9.0.0", "9.1.1"]);
+    expect((picker.element as HTMLSelectElement).value).toBe("9.1.1");
   });
 
   it("warns that a PostgreSQL major change starts an empty cluster", async () => {

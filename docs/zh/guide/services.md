@@ -37,7 +37,7 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
 
 <ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="Yerd 桌面应用中的服务页面" />
 
-**添加服务**会打开一个只有一步的对话框：选择一个图块（已安装的引擎显示“已添加”），然后选择版本（对 Reverb 则是 Laravel 站点）、端口（会自动填入下一个可用端口），以及是否随 Yerd 启动。守护进程会自动启动所有设为随 Yerd 启动的引擎，因此你安装的服务在重启后仍会保持运行。
+**添加服务**会打开一个只有一步的对话框：选择一个图块（已安装的引擎显示“已添加”），然后选择版本（只提供每个版本线的最新补丁；对 Reverb 则是 Laravel 站点）、端口（会自动填入下一个可用端口），以及是否随 Yerd 启动。守护进程会自动启动所有设为随 Yerd 启动的引擎，因此你安装的服务在重启后仍会保持运行。
 
 <ThemedImage light="/images/services-add-light.webp" dark="/images/services-add-dark.webp" alt="“添加服务”对话框，选中了 MariaDB，显示其版本、下一个可用端口以及“随 Yerd 启动”" />
 
@@ -48,7 +48,7 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
   <ThemedImage light="/images/services-logs-light.webp" dark="/images/services-logs-dark.webp" alt="MySQL 日志对话框，实时显示服务日志的尾部，其中一行错误以红色显示" />
 
 - `···` 菜单中，引擎有**卸载**，并带有“同时删除已存储的数据”选项（不勾选时，数据会保留在磁盘上，供重新安装时使用）；站点专用的 Reverb 则有**移除此实例**。
-- 信息栏显示**地址**及**编辑端口**（下次启动时生效）、**版本**及**更改**（对 Reverb 则是**站点**及**打开**），以及**随 Yerd 启动**开关。**更改**会安装所选版本，在新版本上重启引擎，并移除旧的二进制文件。它会预先选中比当前运行版本更新的最新版本，并且不会把 MySQL、MariaDB 或 PostgreSQL 切换到更旧的版本，因为旧引擎无法读取新引擎写入的数据。MySQL、MariaDB 和 Redis 在切换版本时保留数据，PostgreSQL 在同一主版本内切换时也一样。切换到新的 PostgreSQL 主版本时会从一个空集群开始：旧主版本的数据库保留在磁盘上（每个主版本有自己的数据目录），切换回那个主版本时它们就会回来。MongoDB 按版本系列（`8.0`、`8.2` 等）以同样的方式工作：每个版本系列有自己的数据目录（首次使用该版本系列时为空），切换回旧版本系列时它的数据就会回来，因此**更改**也可以把 MongoDB 切换到更旧的版本系列。Meilisearch 的索引不会迁移过来，请用 Laravel Scout 重建。
+- 信息栏显示**地址**及**编辑端口**（下次启动时生效）、**版本**及**更改**（对 Reverb 则是**站点**及**打开**），以及**随 Yerd 启动**开关。**更改**会安装所选版本，在新版本上重启引擎，并移除旧的二进制文件。已被取代的补丁不会出现在列表中。它会预先选中比当前运行版本更新的最新版本，并且不会为 MySQL、MariaDB 或 PostgreSQL 提供更旧的版本，因为旧引擎无法读取新引擎写入的数据。MySQL、MariaDB 和 Redis 在切换版本时保留数据，PostgreSQL 在同一主版本内切换时也一样。切换到新的 PostgreSQL 主版本时会从一个空集群开始：旧主版本的数据库保留在磁盘上（每个主版本有自己的数据目录），切换回那个主版本时它们就会回来。MongoDB 按版本系列（`8.0`、`8.2` 等）以同样的方式工作：每个版本系列有自己的数据目录（首次使用该版本系列时为空），切换回旧版本系列时它的数据就会回来，因此**更改**也可以把 MongoDB 切换到更旧的版本系列。Meilisearch 的索引不会迁移过来，请用 Laravel Scout 重建。
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="“更改 MySQL 版本”对话框，预先选中了一个更新的版本" />
 

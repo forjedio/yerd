@@ -64,8 +64,8 @@ in der Seitenleiste.
 <ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="Die Dienste-Seite in der Yerd-Desktop-App" />
 
 **Dienst hinzufügen** öffnet einen Dialog mit nur einem Schritt: Wähle eine
-Kachel (installierte Engines zeigen *Hinzugefügt*), dann die Version (oder bei
-Reverb die Laravel-Site), den Port (der nächste freie ist vorausgefüllt) und ob
+Kachel (installierte Engines zeigen *Hinzugefügt*), dann die Version (angeboten
+wird nur der neueste Patch jeder Linie) oder bei Reverb die Laravel-Site, den Port (der nächste freie ist vorausgefüllt) und ob
 der Dienst mit Yerd startet. Der Daemon startet jede Engine automatisch, die mit
 Yerd starten soll, sodass alles, was du installierst, auch nach einem Neustart
 läuft.
@@ -92,10 +92,10 @@ Inspektor:
   nächsten Start), die **Version** mit **Ändern** oder bei Reverb die **Site**
   mit **Öffnen** sowie den Schalter **Mit Yerd starten**. **Ändern** installiert
   die gewählte Version, startet die Engine damit neu und entfernt die alten
-  Binärdateien. Vorausgewählt ist die neueste Version, die neuer ist als deine,
-  und MySQL, MariaDB oder PostgreSQL werden nie auf eine ältere Version
-  umgestellt, weil eine ältere Engine keine Daten lesen kann, die eine neuere
-  geschrieben hat. MySQL, MariaDB und Redis behalten ihre Daten beim Wechsel,
+  Binärdateien. Überholte Patches fehlen in der Liste. Vorausgewählt ist die
+  neueste Version, die neuer ist als deine, und für MySQL, MariaDB oder
+  PostgreSQL werden keine älteren Versionen angeboten, weil eine ältere Engine
+  keine Daten lesen kann, die eine neuere geschrieben hat. MySQL, MariaDB und Redis behalten ihre Daten beim Wechsel,
   ebenso PostgreSQL innerhalb einer Major-Version. Eine neue PostgreSQL-Major-Version
   startet mit einem leeren Cluster: Die Datenbanken der alten Major-Version
   bleiben auf der Festplatte (jede Major-Version hat ihr eigenes

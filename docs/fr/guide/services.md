@@ -67,7 +67,8 @@ L'[application de bureau](./desktop-app) présente chaque moteur sur sa page
 
 **Ajouter un service** ouvre une boîte de dialogue en une seule étape :
 choisissez une tuile (les moteurs installés indiquent *Ajouté*), puis la version
-(ou, pour Reverb, le site Laravel), le port (le prochain port libre est
+(seul le correctif le plus récent de chaque branche est proposé) ou, pour Reverb,
+le site Laravel, le port (le prochain port libre est
 pré-rempli) et s'il démarre avec Yerd. Le démon démarre automatiquement chaque
 moteur réglé pour démarrer avec Yerd, de sorte que ce que vous installez reste
 actif d'un redémarrage à l'autre.
@@ -94,10 +95,11 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
   (appliqué au prochain démarrage), la **Version** avec **Changer** ou, pour
   Reverb, le **Site** avec **Ouvrir**, et l'interrupteur **Démarrer avec Yerd**.
   **Changer** installe la version choisie, redémarre le moteur sur celle-ci et
-  supprime les anciens binaires. Il présélectionne la version la plus récente
-  parmi celles plus récentes que la vôtre, et ne fait jamais passer MySQL,
-  MariaDB ou PostgreSQL à une version plus ancienne, car un moteur plus ancien
-  ne peut pas lire les données écrites par un plus récent. MySQL, MariaDB et
+  supprime les anciens binaires. Les correctifs dépassés ne figurent pas dans
+  la liste. Il présélectionne la version la plus récente parmi celles plus
+  récentes que la vôtre, et ne propose pas de versions plus anciennes de MySQL,
+  MariaDB ou PostgreSQL, car un moteur plus ancien ne peut pas lire les données
+  écrites par un plus récent. MySQL, MariaDB et
   Redis conservent leurs données lors du changement, de même que PostgreSQL au
   sein d'une même majeure. Une nouvelle majeure de PostgreSQL démarre avec un
   cluster vide : les bases de données de l'ancienne majeure restent sur le

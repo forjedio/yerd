@@ -389,6 +389,7 @@ const versionOpen = ref(false);
 const versionLoading = ref(false);
 const versionTarget = ref<ServiceStatus | null>(null);
 const versionOptions = ref<VersionChoice[]>([]);
+const versionOlderHidden = ref(false);
 const selectedVersion = ref("");
 
 /** With no newer version there is no preselection, so the picker leads with a
@@ -410,12 +411,19 @@ async function openChange(s: ServiceStatus): Promise<void> {
   versionOpen.value = true;
   versionLoading.value = true;
   versionOptions.value = [];
+  versionOlderHidden.value = false;
   selectedVersion.value = "";
   try {
     const all = await availableServices();
     const entry = all.find((a) => a.service === s.service);
-    const choices = versionChoices(entry?.available ?? [], entry?.installed ?? [], currentVersion(s));
+    const choices = versionChoices(
+      entry?.latest ?? entry?.available ?? [],
+      entry?.installed ?? [],
+      currentVersion(s),
+      s.type_id ?? s.service,
+    );
     versionOptions.value = choices.options;
+    versionOlderHidden.value = choices.olderHidden;
     selectedVersion.value = choices.preselect;
   } catch (e) {
     toast.error(t("services.change.loadFailed"), (e as IpcError).message);
@@ -650,8 +658,12 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
           {{ versionNote.text }}
         </p>
       </template>
-      <p v-else class="py-2 text-sm text-muted-foreground">
-        {{ $t("services.change.none") }}
+      <p v-else class="py-2 text-sm text-muted-foreground" data-testid="version-none">
+        {{
+          versionOlderHidden
+            ? $t("services.change.onlyOlderBlocked", { name: versionTarget?.display_name ?? "" })
+            : $t("services.change.none")
+        }}
       </p>
       <template #footer="{ close }">
         <Button variant="ghost" @click="close">{{ $t("common.cancel") }}</Button>

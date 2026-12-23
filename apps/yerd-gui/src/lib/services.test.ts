@@ -17,6 +17,7 @@ import {
   canStop,
   changeVersionNote,
   compareServiceVersions,
+  addableVersions,
   connectKind,
   currentVersion,
   databasesFooter,
@@ -47,7 +48,7 @@ import {
   versionLabel,
 } from "./services";
 import { setLocale } from "@/i18n";
-import type { ServiceStatus, SiteEntry, StatusReport } from "@/ipc/types";
+import type { AddableServiceType, ServiceStatus, SiteEntry, StatusReport } from "@/ipc/types";
 
 function svc(overrides: Partial<ServiceStatus> = {}): ServiceStatus {
   return {
@@ -435,6 +436,10 @@ describe("version changes", () => {
     ["8.4.0", "9.7.1", -1],
     ["17", "17.0", 0],
     ["18.4", "18.4", 0],
+    ["18.7", "18.7-full", -1],
+    ["18.7-full", "18.7", 1],
+    ["18.7-full", "19.0", -1],
+    ["17.12-full", "18.4", -1],
   ])("compareServiceVersions(%j, %j) sign", (a, b, sign) => {
     expect(Math.sign(compareServiceVersions(a, b))).toBe(sign);
   });
@@ -443,24 +448,102 @@ describe("version changes", () => {
     [svc({ installed_versions: ["8.4.0", "9.7.1"], selected_version: "8.4.0" }), "8.4.0"],
     [svc({ installed_versions: ["9.10.0", "9.9.1"], selected_version: null }), "9.10.0"],
     [svc({ installed_versions: [], selected_version: null }), null],
+    [svc({ installed_versions: ["18.4", "18.4-full"], selected_version: null }), "18.4"],
+    [svc({ installed_versions: ["18.4-full", "18.4"], selected_version: null }), "18.4"],
   ])("currentVersion %#", (s, expected) => {
     expect(currentVersion(s)).toBe(expected);
   });
 
   it.each([
-    [["8.4.0", "9.7.1", "9.8.0"], ["9.7.1"], "9.7.1", "9.8.0", ["8.4.0", "9.8.0"]],
-    [["8.0.40", "8.4.9", "9.7.1"], ["9.7.1"], "9.7.1", "", ["8.0.40", "8.4.9"]],
-    [["9.10.0", "9.9.0", "9.8.0"], ["9.8.0"], "9.8.0", "9.10.0", ["9.9.0", "9.10.0"]],
-    [["1.0.0"], [], null, "1.0.0", ["1.0.0"]],
-  ])("versionChoices %#", (available, installed, current, preselect, values) => {
-    const choices = versionChoices(available, installed, current);
+    ["redis", ["8.4.0", "9.7.1", "9.8.0"], ["9.7.1"], "9.7.1", "9.8.0", ["8.4.0", "9.8.0"], false],
+    ["mysql", ["8.4.0", "9.7.1", "9.8.0"], ["9.7.1"], "9.7.1", "9.8.0", ["9.8.0"], true],
+    ["mysql", ["8.0.40", "8.4.9", "9.7.1"], ["9.7.1"], "9.7.1", "", [], true],
+    ["mysql", ["9.10.0", "9.9.0", "9.8.0"], ["9.8.0"], "9.8.0", "9.10.0", ["9.9.0", "9.10.0"], false],
+    ["meilisearch", ["1.0.0"], [], null, "1.0.0", ["1.0.0"], false],
+    [
+      "postgres",
+      ["17.12", "17.12-full", "18.7", "18.7-full", "19.0", "19.0-full"],
+      ["18.4"],
+      "18.4",
+      "19.0",
+      ["18.7", "18.7-full", "19.0", "19.0-full"],
+      true,
+    ],
+    [
+      "postgres",
+      ["17.12", "17.12-full", "18.7", "18.7-full", "19.0", "19.0-full"],
+      ["18.4-full"],
+      "18.4-full",
+      "19.0-full",
+      ["18.7", "18.7-full", "19.0", "19.0-full"],
+      true,
+    ],
+    [
+      "mongodb",
+      ["7.0.48", "8.0.38", "8.2.12"],
+      ["8.0.20"],
+      "8.0.20",
+      "8.2.12",
+      ["7.0.48", "8.0.38", "8.2.12"],
+      false,
+    ],
+  ])("versionChoices %#", (typeId, available, installed, current, preselect, values, olderHidden) => {
+    const choices = versionChoices(available, installed, current, typeId);
     expect(choices.preselect).toBe(preselect);
     expect(choices.options.map((o) => o.value)).toEqual(values);
+    expect(choices.olderHidden).toBe(olderHidden);
   });
 
-  it("flags downgrades", () => {
-    const { options } = versionChoices(["8.4.9", "9.8.0"], ["9.7.1"], "9.7.1");
+  it.each(["mongodb", "redis"])("flags downgrades for %s", (typeId) => {
+    const { options } = versionChoices(["8.4.9", "9.8.0"], ["9.7.1"], "9.7.1", typeId);
     expect(options.map((o) => o.downgrade)).toEqual([true, false]);
+  });
+
+  it("keeps older MongoDB release lines as flagged downgrades", () => {
+    const { options } = versionChoices(["7.0.48", "8.2.12"], ["8.0.38"], "8.0.38", "mongodb");
+    expect(options.map((o) => [o.value, o.downgrade])).toEqual([
+      ["7.0.48", true],
+      ["8.2.12", false],
+    ]);
+  });
+
+  it("doesn't treat a base build of the same version as a Postgres downgrade", () => {
+    expect(changeVersionNote("postgres", "PostgreSQL", "18.4-full", "18.4").blocked).toBe(false);
+  });
+
+  function addable(fields: Partial<AddableServiceType>): AddableServiceType {
+    return {
+      type_id: "postgres",
+      display_name: "PostgreSQL",
+      multiplicity: "single",
+      requires_site: false,
+      requires_version: true,
+      already_installed: false,
+      available_versions: [],
+      default_port: 5432,
+      suggested_port: 5432,
+      ...fields,
+    };
+  }
+
+  it.each([
+    [
+      addable({
+        available_versions: ["17.10", "17.12-full", "17.12", "18.7-full", "18.7"],
+        latest_versions: ["17.12-full", "17.12", "18.7-full", "18.7"],
+      }),
+      ["17.12", "17.12-full", "18.7", "18.7-full"],
+      "18.7",
+    ],
+    [
+      addable({ available_versions: ["17.10", "17.12-full", "17.12"] }),
+      ["17.10", "17.12", "17.12-full"],
+      "17.12",
+    ],
+    [addable({ available_versions: [] }), [], ""],
+    [undefined, [], ""],
+  ])("addableVersions %#", (entry, options, preselect) => {
+    expect(addableVersions(entry)).toEqual({ options, preselect });
   });
 
   it.each([
@@ -513,6 +596,8 @@ describe("version changes", () => {
     [svc({ installed_versions: ["8.4.0", "9.7.1"], selected_version: "9.9.9" }), "9.7.1"],
     [svc({ installed_versions: ["9.10.0", "9.9.1"], selected_version: null }), "9.10.0"],
     [svc({ installed_versions: [], selected_version: null }), ""],
+    [svc({ installed_versions: ["18.4", "18.4-full"], selected_version: null }), "18.4"],
+    [svc({ installed_versions: ["18.4-full", "18.4"], selected_version: null }), "18.4"],
   ])("uninstallVersion %#", (s, expected) => {
     expect(uninstallVersion(s)).toBe(expected);
   });

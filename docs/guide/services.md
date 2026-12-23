@@ -60,8 +60,9 @@ in the sidebar.
 <ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="The Services page in the Yerd desktop app" />
 
 **Add service** opens a one-step
-dialog: pick a tile (installed engines read *Added*), then the version (or, for
-Reverb, the Laravel site), the port (the next free one is filled in) and whether
+dialog: pick a tile (installed engines read *Added*), then the version (only
+the newest patch of each line is offered) or, for Reverb, the Laravel site, the
+port (the next free one is filled in) and whether
 it starts with Yerd. The daemon auto-starts every engine set to start with Yerd,
 so what you install stays running across reboots.
 
@@ -84,10 +85,10 @@ buckets. Selecting one opens its inspector:
 - The facts strip shows the **Address** with **Edit port** (applies on next
   start), the **Version** with **Change** or, for Reverb, the **Site** with
   **Open**, and the **Start with Yerd** switch. **Change** installs the chosen
-  version, restarts the engine onto it and removes the old binaries. It
-  preselects the newest version newer than the one you run, and won't move
-  MySQL, MariaDB or PostgreSQL to an older version, since an older engine can't
-  read data a newer one wrote. MySQL, MariaDB and Redis keep their data across
+  version, restarts the engine onto it and removes the old binaries.
+  Superseded patches are left out of the list. It preselects the newest version
+  newer than the one you run, and doesn't offer older versions of MySQL, MariaDB
+  or PostgreSQL, since an older engine can't read data a newer one wrote. MySQL, MariaDB and Redis keep their data across
   the change, as does PostgreSQL within one major. A new PostgreSQL major starts
   with an empty cluster: the old major's databases stay on disk (each major has
   its own data directory) and come back if you switch back to that major.

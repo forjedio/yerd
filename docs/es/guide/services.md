@@ -60,8 +60,8 @@ de la barra lateral.
 <ThemedImage light="/images/services-light.webp" dark="/images/services-dark.webp" alt="La página Servicios de la app de escritorio de Yerd" />
 
 **Añadir servicio** abre un diálogo
-de un solo paso: elige un recuadro (los motores instalados dicen *Añadido*), luego la versión (o, para
-Reverb, el sitio Laravel), el puerto (se rellena el siguiente libre) y si
+de un solo paso: elige un recuadro (los motores instalados dicen *Añadido*), luego la versión (solo se ofrece
+el parche más reciente de cada rama) o, para Reverb, el sitio Laravel, el puerto (se rellena el siguiente libre) y si
 arranca con Yerd. El demonio arranca automáticamente todos los motores configurados para iniciarse con Yerd,
 así que lo que instalas sigue en ejecución tras reiniciar.
 
@@ -84,10 +84,10 @@ buckets. Al seleccionar uno se abre su inspector:
 - La franja de datos muestra la **Dirección** con **Editar puerto** (se aplica en el siguiente
   arranque), la **Versión** con **Cambiar** o, para Reverb, el **Sitio** con
   **Abrir**, y el interruptor **Iniciar con Yerd**. **Cambiar** instala la
-  versión elegida, reinicia el motor con ella y elimina los binarios antiguos. Preselecciona
-  la versión más nueva por encima de la que ejecutas, y no pasará
-  MySQL, MariaDB ni PostgreSQL a una versión anterior, porque un motor más antiguo no puede
-  leer los datos que escribió uno más nuevo. MySQL, MariaDB y Redis conservan sus datos con
+  versión elegida, reinicia el motor con ella y elimina los binarios antiguos. Los parches
+  superados no aparecen en la lista. Preselecciona la versión más nueva por encima de la que
+  ejecutas, y no ofrece versiones anteriores de MySQL, MariaDB ni PostgreSQL, porque un motor
+  más antiguo no puede leer los datos que escribió uno más nuevo. MySQL, MariaDB y Redis conservan sus datos con
   el cambio, igual que PostgreSQL dentro de una misma versión mayor. Una nueva versión mayor de PostgreSQL arranca
   con un clúster vacío: las bases de datos de la versión mayor anterior se quedan en disco (cada versión mayor tiene
   su propio directorio de datos) y vuelven si regresas a esa versión mayor.

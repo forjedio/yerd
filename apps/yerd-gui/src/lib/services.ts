@@ -2,7 +2,13 @@
  * Pure derivations for the Services screen. No I/O; inputs are the daemon's
  * `list_services`, `list_databases` and status replies.
  */
-import type { ServiceRunState, ServiceStatus, SiteEntry, StatusReport } from "@/ipc/types";
+import type {
+  AddableServiceType,
+  ServiceRunState,
+  ServiceStatus,
+  SiteEntry,
+  StatusReport,
+} from "@/ipc/types";
 import { t } from "@/i18n";
 
 /** A per-site instance (Reverb) has no installed version, but it is still a
@@ -33,8 +39,10 @@ export function versionLabel(s: ServiceStatus): string {
 }
 
 /** Order two dotted service versions numerically (`9.10.0` after `9.9.1`); a
- *  missing or non-numeric segment counts as 0. */
-export function compareServiceVersions(a: string, b: string): number {
+ *  missing or non-numeric segment counts as 0, and a variant suffix (`-full`)
+ *  is ignored, so `18.4-full` and `18.4` compare equal. Used for downgrade
+ *  decisions. */
+function compareNumeric(a: string, b: string): number {
   const pa = a.split(".").map((p) => Number.parseInt(p, 10) || 0);
   const pb = b.split(".").map((p) => Number.parseInt(p, 10) || 0);
   for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
@@ -42,6 +50,47 @@ export function compareServiceVersions(a: string, b: string): number {
     if (diff !== 0) return diff;
   }
   return 0;
+}
+
+/** The text after the first `-`, or "" for a label with no variant. */
+function variantOf(version: string): string {
+  const dash = version.indexOf("-");
+  return dash < 0 ? "" : version.slice(dash + 1);
+}
+
+/** Order two dotted service versions for display: numerically (`9.10.0` after
+ *  `9.9.1`, a missing or non-numeric segment counts as 0), then a base build
+ *  before its `-full` sibling. This deliberately differs from the daemon's
+ *  ascending lists, which put the variant first. */
+export function compareServiceVersions(a: string, b: string): number {
+  const numeric = compareNumeric(a, b);
+  if (numeric !== 0) return numeric;
+  const va = variantOf(a);
+  const vb = variantOf(b);
+  if (va === vb) return 0;
+  if (va === "") return -1;
+  if (vb === "") return 1;
+  return va < vb ? -1 : 1;
+}
+
+/** Order two installed versions the way the daemon's `ServiceVersion` does:
+ *  numerically, then a variant (`-full`) below its base build, so the newest
+ *  installed version matches the one the daemon starts. */
+function compareDaemonOrder(a: string, b: string): number {
+  const numeric = compareNumeric(a, b);
+  if (numeric !== 0) return numeric;
+  const va = variantOf(a);
+  const vb = variantOf(b);
+  if (va === vb) return 0;
+  if (va === "") return 1;
+  if (vb === "") return -1;
+  return va < vb ? -1 : 1;
+}
+
+/** The last of `sortedAsc` with `variant`, else the last of all, else "". */
+function newestOfVariant(sortedAsc: readonly string[], variant: string): string {
+  const matching = sortedAsc.filter((v) => variantOf(v) === variant);
+  return matching[matching.length - 1] ?? sortedAsc[sortedAsc.length - 1] ?? "";
 }
 
 /** The engines whose stored data an older version can't open (MySQL and
@@ -58,7 +107,7 @@ export function blocksDowngrade(typeId: string): boolean {
 /** The version a Change replaces: the selected one, else the newest installed. */
 export function currentVersion(s: ServiceStatus): string | null {
   if (s.selected_version) return s.selected_version;
-  const sorted = [...s.installed_versions].sort(compareServiceVersions);
+  const sorted = [...s.installed_versions].sort(compareDaemonOrder);
   return sorted[sorted.length - 1] ?? null;
 }
 
@@ -70,27 +119,50 @@ export interface VersionChoice {
 }
 
 /**
- * The Change version picker: every available version not already installed,
- * oldest first, each flagged when it is older than `current`. The preselection
- * is the newest version newer than `current`, or "" when only older ones exist
- * so a downgrade is never one click away.
+ * The Change version picker: every offered version not already installed,
+ * oldest first, each flagged when it is older than `current`. Engines that
+ * can't move down (`blocksDowngrade`) don't list older versions at all, and
+ * `olderHidden` says some were left out. The preselection is the newest
+ * version newer than `current` with the same variant (`-full` or none), else
+ * the newest newer one, or "" when only older ones exist so a downgrade is
+ * never one click away.
  */
 export function versionChoices(
   available: readonly string[],
   installed: readonly string[],
   current: string | null,
-): { options: VersionChoice[]; preselect: string } {
+  typeId: string,
+): { options: VersionChoice[]; preselect: string; olderHidden: boolean } {
   const have = new Set(installed);
-  const options = available
+  const all = available
     .filter((v) => !have.has(v))
     .sort(compareServiceVersions)
     .map((v) => ({
       value: v,
       label: `v${v}`,
-      downgrade: current !== null && compareServiceVersions(v, current) < 0,
+      downgrade: current !== null && compareNumeric(v, current) < 0,
     }));
-  const newer = options.filter((o) => !o.downgrade);
-  return { options, preselect: newer[newer.length - 1]?.value ?? "" };
+  const hide = blocksDowngrade(typeId);
+  const options = hide ? all.filter((o) => !o.downgrade) : all;
+  const newer = options.filter((o) => !o.downgrade).map((o) => o.value);
+  return {
+    options,
+    preselect: newestOfVariant(newer, variantOf(current ?? "")),
+    olderHidden: options.length < all.length,
+  };
+}
+
+/** The Add service version picker: the daemon's newest patch of each line
+ *  (falling back to every published label from an older daemon), oldest
+ *  first, with the newest base build preselected. */
+export function addableVersions(entry: AddableServiceType | undefined): {
+  options: string[];
+  preselect: string;
+} {
+  const options = [...(entry?.latest_versions ?? entry?.available_versions ?? [])].sort(
+    compareServiceVersions,
+  );
+  return { options, preselect: newestOfVariant(options, "") };
 }
 
 function major(version: string): string {
@@ -119,7 +191,7 @@ export function changeVersionNote(
       blocked: true,
     };
   }
-  const downgrade = current !== null && compareServiceVersions(target, current) < 0;
+  const downgrade = current !== null && compareNumeric(target, current) < 0;
   if (downgrade && blocksDowngrade(typeId)) {
     return {
       text: t("services.change.downgradeBlocked", { name, current: current ?? "", target }),
@@ -161,7 +233,7 @@ export function changeVersionNote(
  *  the selected version when it is installed, else the newest installed. */
 export function uninstallVersion(s: ServiceStatus): string {
   if (s.selected_version && s.installed_versions.includes(s.selected_version)) return s.selected_version;
-  const sorted = [...s.installed_versions].sort(compareServiceVersions);
+  const sorted = [...s.installed_versions].sort(compareDaemonOrder);
   return sorted[sorted.length - 1] ?? "";
 }
 
