@@ -103,6 +103,10 @@ security-framework-sys = "2"
 core-foundation        = "0.9"
 core-foundation-sys    = "0.8"
 pem                    = { workspace = true }
+# Turns the tray quick panel (tray_panel.rs) into a non-activating NSPanel so
+# opening it neither activates Yerd nor raises the main window. Needs tauri's
+# macos-private-api (enabled above).
+tauri-nspanel          = "2.1"
 
 [dev-dependencies]
 tokio       = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }

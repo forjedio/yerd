@@ -3,7 +3,9 @@
 //!
 //! The window is not declared in `tauri.conf.json`; it is built lazily on first
 //! show and then hidden (never destroyed) on blur, so users who never open it pay
-//! nothing for a hidden webview. Always-on-top is applied only at show time and
+//! nothing for a hidden webview. Right after it is built it is converted into a
+//! non-activating `NSPanel` (tauri-nspanel), so it takes keyboard input without
+//! activating Yerd or bringing the main window forward. Always-on-top is applied only at show time and
 //! cleared on hide: setting it at create time crashes on macOS (NSWindow
 //! collectionBehavior while the window is still hidden).
 //!
@@ -16,9 +18,15 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
+#[cfg(target_os = "macos")]
+use objc2::MainThreadMarker;
+#[cfg(target_os = "macos")]
+use objc2_app_kit::{NSApplication, NSWindowCollectionBehavior, NSWindowStyleMask};
 use tauri::{AppHandle, Emitter, Manager};
 #[cfg(target_os = "macos")]
-use tauri::{Rect, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{Rect, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
+#[cfg(target_os = "macos")]
+use tauri_nspanel::{ManagerExt, PanelHandle, WebviewWindowExt};
 
 /// The panel window's label, shared with `main.rs` (blur handling) and the
 /// frontend's window-label branch in `App.vue`.
@@ -84,13 +92,60 @@ fn other_window_visible<'a>(windows: impl IntoIterator<Item = (&'a str, bool)>) 
         .any(|(label, visible)| visible && label != PANEL_LABEL)
 }
 
-/// The existing panel window, or a freshly built hidden one.
+/// The `NSPanel` subclass the panel window is converted into.
+///
+/// The conversion swaps the window's class, which drops tao's
+/// `canBecomeKeyWindow` override, and a borderless window can't become key
+/// otherwise, so the class opts back in (search and keyboard navigation need
+/// key status).
 #[cfg(target_os = "macos")]
-fn ensure_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    if let Some(win) = app.get_webview_window(PANEL_LABEL) {
-        return Ok(win);
+mod panel_class {
+    tauri_nspanel::tauri_panel! {
+        panel!(YerdTrayPanel {
+            config: {
+                can_become_key_window: true,
+                can_become_main_window: false
+            }
+        })
     }
-    WebviewWindowBuilder::new(
+}
+
+/// Convert the panel window into a non-activating [`panel_class::YerdTrayPanel`].
+///
+/// `canHide = NO` keeps the panel showable while the user has hidden Yerd
+/// (Cmd+H) without unhiding, and so activating, the app. `FullScreenAuxiliary`
+/// lets the panel appear over a full-screen app's Space: without activation
+/// Yerd can't switch Spaces, so the panel would otherwise be key but invisible.
+/// It is OR-ed into the existing behaviour, keeping `MoveToActiveSpace` from
+/// `show`. A failed style-mask change is logged and ignored: the panel still
+/// works, it just activates Yerd, and [`dismiss`] hides the app again.
+#[cfg(target_os = "macos")]
+fn convert_to_panel(win: &WebviewWindow) -> tauri::Result<PanelHandle<Wry>> {
+    let panel = win.to_panel::<panel_class::YerdTrayPanel>()?;
+    if let Err(e) = panel.add_style_mask(NSWindowStyleMask::NonactivatingPanel) {
+        tracing::warn!("tray panel: could not make the panel non-activating: {e:?}");
+    }
+    let ns_panel = panel.as_panel();
+    ns_panel.setCanHide(false);
+    ns_panel.setCollectionBehavior(
+        ns_panel.collectionBehavior() | NSWindowCollectionBehavior::FullScreenAuxiliary,
+    );
+    Ok(panel)
+}
+
+/// The existing panel window and its `NSPanel` handle, or a freshly built and
+/// converted hidden one. A window whose earlier conversion failed is converted
+/// again, so one failure doesn't break the panel until restart.
+#[cfg(target_os = "macos")]
+fn ensure_window(app: &AppHandle) -> tauri::Result<(WebviewWindow, PanelHandle<Wry>)> {
+    if let Some(win) = app.get_webview_window(PANEL_LABEL) {
+        let panel = match app.get_webview_panel(PANEL_LABEL) {
+            Ok(panel) => panel,
+            Err(_) => convert_to_panel(&win)?,
+        };
+        return Ok((win, panel));
+    }
+    let win = WebviewWindowBuilder::new(
         app,
         PANEL_LABEL,
         WebviewUrl::App("index.html#/tray-panel".into()),
@@ -102,7 +157,9 @@ fn ensure_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     .transparent(true)
     .skip_taskbar(true)
     .visible(false)
-    .build()
+    .build()?;
+    let panel = convert_to_panel(&win)?;
+    Ok((win, panel))
 }
 
 /// The monitor under the cursor, falling back to the panel's current monitor and
@@ -131,17 +188,23 @@ fn cursor_monitor(win: &WebviewWindow) -> Option<tauri::Monitor> {
 }
 
 /// Build the panel if needed, place it under `anchor` (the tray icon rect) and
-/// show it focused.
+/// show it as the key window without activating Yerd.
 ///
 /// Placement works in global logical points throughout. The tray rect is
 /// physical at the status-bar screen's scale and the monitor geometry is
 /// physical, so both are converted with the resolved monitor's scale factor, and
 /// the result is set as a `LogicalPosition` (tao's macOS `set_outer_position`
 /// would otherwise convert a physical position with the panel's own scale). This
-/// avoids every mixed-DPI mismatch. Must run on the main thread.
+/// avoids every mixed-DPI mismatch.
+///
+/// tao's `show`/`set_focus` would activate the app, so the panel is ordered
+/// front and made key through AppKit instead. The webview is then made first
+/// responder explicitly: wry only does that for windows built visible, and
+/// `show_and_make_key` would hand it to wry's parent view instead. Must run on
+/// the main thread.
 #[cfg(target_os = "macos")]
 pub(crate) fn show(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
-    let win = ensure_window(app)?;
+    let (win, panel) = ensure_window(app)?;
     if let Some(monitor) = cursor_monitor(&win) {
         let scale = monitor.scale_factor();
         let mon_pos = monitor.position().to_logical::<f64>(scale);
@@ -160,16 +223,16 @@ pub(crate) fn show(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
         );
         let _ = win.set_position(tauri::LogicalPosition::new(x, y));
     }
-    crate::unhide_app(app);
     crate::move_window_to_active_space(&win);
     let _ = win.set_always_on_top(true);
-    win.show()?;
-    win.set_focus()
+    panel.order_front_regardless();
+    panel.make_key_window();
+    AsRef::<tauri::Webview>::as_ref(&win).set_focus()
 }
 
 /// Hide the panel when it is visible, otherwise show it, unless the same click
 /// just blur-hid it (see [`REOPEN_GUARD`]). A click that closes the panel, by
-/// either path, ends in [`dismiss`] so Yerd doesn't stay active with no window.
+/// either path, ends in [`dismiss`].
 #[cfg(target_os = "macos")]
 pub(crate) fn toggle(app: &AppHandle, anchor: Option<Rect>) -> tauri::Result<()> {
     if let Some(win) = app.get_webview_window(PANEL_LABEL) {
@@ -204,19 +267,26 @@ pub(crate) fn hide_on_blur(window: &tauri::Window) {
     hide(window.app_handle());
 }
 
-/// Hide the panel on an explicit close (Escape, a tray click, or after opening
-/// a site).
+/// Hide the panel on an explicit close (Escape, a tray click, the window's
+/// close request, or after opening a site).
 ///
-/// On macOS, when no other Yerd window is visible the whole app is hidden too:
-/// otherwise Yerd stays the active app with no key window and keystrokes go
-/// nowhere. Hiding the app is what reliably hands focus back to the previous
-/// app; every reveal path unhides it first (see `crate::unhide_app`), since
-/// tao's `set_focus` skips activation for a window of a hidden app. Blur-hides
-/// skip this, since another app already took focus.
+/// The panel itself doesn't activate Yerd, but Yerd can already be the active
+/// app with no visible window (the main window was just closed to the tray, or
+/// the panel could not be made non-activating). Then, on macOS, the whole app
+/// is hidden too: otherwise Yerd stays active with no key window and keystrokes
+/// go nowhere. Blur-hides and right-click hides skip this, since another app or
+/// the tray menu already took focus. Must run on the main thread; elsewhere the
+/// app check is skipped.
 pub(crate) fn dismiss(app: &AppHandle) {
     hide(app);
     #[cfg(target_os = "macos")]
     {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        if !NSApplication::sharedApplication(mtm).isActive() {
+            return;
+        }
         let windows = app.webview_windows();
         let states = windows
             .iter()

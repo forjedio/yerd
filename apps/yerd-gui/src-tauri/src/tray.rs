@@ -220,9 +220,10 @@ pub(crate) fn set_cached_variant(variant: TrayIconVariant) {
 /// Build the tray and register it; called once from `setup_app`.
 ///
 /// On macOS a left-click toggles the quick panel (see `tray_panel`) and a
-/// right-click opens the dynamic menu. Linux AppIndicator delivers no click
-/// events, so there both clicks open the menu. (Windows convention is left-click
-/// = open the app; revisit if/when Windows support lands.)
+/// right-click closes an open panel and opens the dynamic menu. Linux
+/// AppIndicator delivers no click events, so there both clicks open the menu.
+/// (Windows convention is left-click = open the app; revisit if/when Windows
+/// support lands.)
 pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let dark = dark_menu_bar();
     let menu = build_menu(app, &TrayState::stopped(), dark)?;
@@ -1093,17 +1094,27 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 }
 
 /// A left-button release on the tray icon toggles the quick panel under it.
-/// Everything else is ignored, so right-click keeps opening the menu natively.
+///
+/// A right-button press hides the panel: it arrives before the native menu's
+/// tracking loop starts, while the release can be consumed by the menu. The
+/// menu itself still opens natively. Everything else is ignored.
 #[cfg(target_os = "macos")]
 fn on_tray_icon_event(tray: &TrayIcon<Wry>, event: TrayIconEvent) {
-    if let TrayIconEvent::Click {
-        button: MouseButton::Left,
-        button_state: MouseButtonState::Up,
-        rect,
-        ..
-    } = event
-    {
-        let _ = crate::tray_panel::toggle(tray.app_handle(), Some(rect));
+    match event {
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            rect,
+            ..
+        } => {
+            let _ = crate::tray_panel::toggle(tray.app_handle(), Some(rect));
+        }
+        TrayIconEvent::Click {
+            button: MouseButton::Right,
+            button_state: MouseButtonState::Down,
+            ..
+        } => crate::tray_panel::hide(tray.app_handle()),
+        _ => {}
     }
 }
 
