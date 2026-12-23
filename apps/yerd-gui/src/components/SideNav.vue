@@ -24,7 +24,7 @@ import TitleBar from "@/components/TitleBar.vue";
 import { useDaemon } from "@/composables/useDaemon";
 import { loadPlatform, usePlatform } from "@/composables/usePlatform";
 import { useResource } from "@/composables/useResource";
-import { cachedUpdateStatus, insightsStatus, listPhp, showMailsWindow } from "@/ipc/client";
+import { cachedUpdateStatus, insightsStatus, showMailsWindow } from "@/ipc/client";
 import { needsElevation } from "@/lib/elevation";
 import logoUrl from "@/assets/logo.svg";
 
@@ -46,6 +46,7 @@ type Item = {
   badge?: number;
   onBadgeClick?: () => void;
   badgeTitle?: string;
+  updateBadge?: boolean;
   state?: "on" | "off";
   warn?: boolean;
   warnTitle?: string;
@@ -61,17 +62,15 @@ const unread = computed(() => report.value?.mail?.unread ?? 0);
 const sharedSites = computed(() => report.value?.shared_sites ?? 0);
 const nodeUpdates = computed(() => report.value?.node_updates ?? 0);
 const toolUpdates = computed(() => report.value?.tool_updates ?? 0);
+const phpUpdates = computed(
+  () => report.value?.php?.filter((p) => p.update_available).length ?? 0,
+);
 const daemonVersion = computed(() => report.value?.daemon_version ?? "");
 // The daemon reports `lan_ip` only while LAN mode is saved on and a LAN address
 // was found at startup, so the badge means "reachable on the LAN". It can differ
 // from the LAN page's switch, which follows the running daemon, after a failed
 // restart or when no address was found.
 const lanOn = computed(() => report.value?.lan_ip != null);
-
-// Same shared "php" cache the PHP view uses, so the badge count matches what
-// that page shows. `updates` is populated on the list_php response.
-const { data: phpData } = useResource("php", listPhp);
-const phpUpdates = computed(() => phpData.value?.updates?.length ?? 0);
 
 // Insights' open-issue count has no field on the status report, so it is
 // re-read on every status tick from the daemon's running per-site sets.
@@ -108,9 +107,21 @@ const items = computed<Item[]>(() => [
   { to: "/overview", label: t("nav.overview"), icon: LayoutDashboard },
   { to: "/sites", label: t("nav.sites"), icon: Globe, badge: siteCount.value },
   { to: "/proxies", label: t("nav.proxies"), icon: ArrowLeftRight },
-  { to: "/php", label: t("nav.php"), icon: CodeXml, badge: phpUpdates.value },
-  { to: "/node", label: t("nav.node"), icon: Hexagon, badge: nodeUpdates.value },
-  { to: "/tooling", label: t("nav.tooling"), icon: Wrench, badge: toolUpdates.value },
+  { to: "/php", label: t("nav.php"), icon: CodeXml, badge: phpUpdates.value, updateBadge: true },
+  {
+    to: "/node",
+    label: t("nav.node"),
+    icon: Hexagon,
+    badge: nodeUpdates.value,
+    updateBadge: true,
+  },
+  {
+    to: "/tooling",
+    label: t("nav.tooling"),
+    icon: Wrench,
+    badge: toolUpdates.value,
+    updateBadge: true,
+  },
   { to: "/services", label: t("nav.services"), icon: Database },
   {
     to: "/mail",
@@ -139,6 +150,7 @@ const pinned = computed<Item[]>(() => [
     icon: Settings,
     badge: yerdUpdate.value,
     badgeTitle: t("sideNav.updateAvailable"),
+    updateBadge: true,
   },
 ]);
 </script>

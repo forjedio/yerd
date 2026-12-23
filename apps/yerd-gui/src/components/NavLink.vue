@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Component } from "vue";
+import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 
 /**
@@ -10,10 +12,12 @@ import { RouterLink } from "vue-router";
  *
  * The right-hand slot shows at most one of, in priority order:
  *
- * `badge`, a count pill. When `onBadgeClick` is set, clicking the pill runs it
- * instead of navigating the row (a mouse shortcut - keyboard users still reach
- * the same place via the row itself), and `badgeTitle` gives the pill its
- * tooltip.
+ * `badge`, a count pill, with `badgeTitle` as its tooltip. When `onBadgeClick`
+ * is set, clicking the pill runs it instead of navigating the row (a mouse
+ * shortcut - keyboard users still reach the same place via the row itself).
+ * With `updateBadge` the pill is brand-tinted to mark available updates, always
+ * has a tooltip (`badgeTitle`, or "N updates available"), and screen readers
+ * hear that sentence instead of the bare number.
  *
  * `state`, an "on"/"off" pill in green/red for a feature toggle.
  *
@@ -27,10 +31,18 @@ const props = defineProps<{
   badge?: number;
   onBadgeClick?: () => void;
   badgeTitle?: string;
+  updateBadge?: boolean;
   state?: "on" | "off";
   warn?: boolean;
   warnTitle?: string;
 }>();
+
+const { t } = useI18n();
+const updateLabel = computed(
+  () =>
+    props.badgeTitle ??
+    t("navLink.updatesAvailable", { count: props.badge ?? 0 }, props.badge ?? 0),
+);
 
 function handleBadge(e: MouseEvent): void {
   if (!props.onBadgeClick) return;
@@ -62,12 +74,25 @@ function handleBadge(e: MouseEvent): void {
       <span
         v-if="badge && badge > 0"
         data-testid="nav-badge"
-        class="ml-auto flex h-[18px] shrink-0 items-center rounded-[9px] bg-border px-1.5 text-[11px] font-semibold text-foreground tabular-nums"
-        :class="onBadgeClick ? 'cursor-pointer hover:bg-border/70' : ''"
-        :title="onBadgeClick ? badgeTitle : undefined"
+        class="ml-auto flex h-[18px] shrink-0 items-center rounded-[9px] px-1.5 text-[11px] font-semibold tabular-nums"
+        :class="
+          updateBadge
+            ? 'bg-brand/15 text-brand'
+            : [
+                'bg-border text-foreground',
+                onBadgeClick ? 'cursor-pointer hover:bg-border/70' : '',
+              ]
+        "
+        :title="updateBadge ? updateLabel : badgeTitle"
         @click="handleBadge"
       >
-        {{ badge > 99 ? "99+" : badge }}
+        <template v-if="updateBadge">
+          <span aria-hidden="true" data-testid="nav-badge-count">{{
+            badge > 99 ? "99+" : badge
+          }}</span>
+          <span class="sr-only">{{ updateLabel }}</span>
+        </template>
+        <template v-else>{{ badge > 99 ? "99+" : badge }}</template>
       </span>
       <span
         v-else-if="state"

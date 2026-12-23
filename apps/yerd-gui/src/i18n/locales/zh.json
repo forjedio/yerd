@@ -254,7 +254,8 @@
     "connecting": "正在连接…"
   },
   "navLink": {
-    "needsAttention": "需要关注"
+    "needsAttention": "需要关注",
+    "updatesAvailable": "{count} 个可用更新 | {count} 个可用更新"
   },
   "comingSoon": {
     "badge": "即将推出"
