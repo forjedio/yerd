@@ -885,6 +885,17 @@
 
 /* ---- Responsive --------------------------------------------------------- */
 
+/* Below 960px the VitePress navbar scrolls with the page instead of staying
+ * fixed, so the chapter strip pins to the top of the window. */
+@media (max-width: 959px) {
+  .y-rel-nav {
+    top: var(--vp-layout-top-height, 0px);
+  }
+  .y-release .y-rel-section {
+    scroll-margin-top: calc(var(--vp-layout-top-height, 0px) + var(--y-rel-nav-h) + 8px);
+  }
+}
+
 @media (max-width: 960px) {
   .y-release .y-rel-section {
     padding-top: 96px;
