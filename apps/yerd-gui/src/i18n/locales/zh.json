@@ -3136,7 +3136,7 @@
       "button": "更新到 {version}",
       "badge": "更新",
       "available": "有可用更新：{version}",
-      "done": "{name} 已更新到 {version}",
+      "done": "{name} 已更新到最新补丁版本",
       "failed": "无法更新 {name}"
     },
     "port": {

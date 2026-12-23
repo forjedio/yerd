@@ -542,12 +542,10 @@ pub async fn update_service(
             ),
         );
     }
-    let configured = {
-        let cfg = state.config.lock().await;
-        cfg.services
-            .instances
-            .get(def.id())
-            .and_then(|i| i.version.clone())
+    let seen = entry_version(&*state.config.lock().await, def.id());
+    let configured = match &seen {
+        EntryVersion::Present(v) => v.clone(),
+        EntryVersion::Absent => None,
     };
     let current = match resolve_version(lang, &def, configured.as_deref(), &state.dirs) {
         Ok(v) => v,
@@ -572,7 +570,46 @@ pub async fn update_service(
             detail: format!("{target} would not share the datadir of {current}"),
         });
     }
-    switch_patch(state, &def, &current, &target, dl, runs_now).await
+    switch_patch(state, &def, &seen, &current, &target, dl, runs_now).await
+}
+
+/// A service's config entry as seen at one moment: absent, or present with
+/// its configured version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum EntryVersion {
+    Absent,
+    Present(Option<String>),
+}
+
+/// What a compare-and-set of an entry's configured version does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VersionWrite {
+    /// The entry is as expected: write the new version.
+    Write,
+    /// There is no entry, as expected: leave it absent.
+    Skip,
+    /// The entry changed since it was read: write nothing.
+    Conflict,
+}
+
+/// The entry `wire` has in `cfg`.
+fn entry_version(cfg: &Config, wire: &str) -> EntryVersion {
+    cfg.services
+        .instances
+        .get(wire)
+        .map_or(EntryVersion::Absent, |i| {
+            EntryVersion::Present(i.version.clone())
+        })
+}
+
+/// Decide a compare-and-set given the entry `expected` when it was read and
+/// the entry `now`.
+fn version_write(expected: &EntryVersion, now: &EntryVersion) -> VersionWrite {
+    match (expected, now) {
+        (EntryVersion::Absent, EntryVersion::Absent) => VersionWrite::Skip,
+        (e, n) if e == n => VersionWrite::Write,
+        _ => VersionWrite::Conflict,
+    }
 }
 
 /// Whether `wire` has a live, running instance in `snapshots`.
@@ -587,16 +624,20 @@ fn runs_now(snapshots: &[yerd_services::ServiceSnapshot], wire: &str) -> bool {
 /// kept).
 ///
 /// The configured version is rewritten to `target` before the run state is
-/// read, so a start racing the update resolves the new label; it is only
-/// rewritten when a config entry exists, so an update never creates one. The
-/// run state is read and acted on under one service-manager lock hold. A failed
-/// start restores `current` (and its configured version, unless that changed
-/// since) and removes `target` unless it was installed before the update or
-/// has since been replaced by another install, replying with the target's start
-/// failure. `current` is kept when a running instance still uses it.
+/// read, so a start racing the update resolves the new label. It is written
+/// only while the entry is still as `seen` when the update began, so an update
+/// never creates an entry; if the entry changed meanwhile, nothing is switched
+/// and the update fails. The run state is read and acted on under one
+/// service-manager lock hold. A failed start restores `current` and its
+/// configured version (unless that changed since) and removes `target` unless
+/// it was installed before the update or has since been replaced by another
+/// install, replying with the target's start failure. If the configured
+/// version can't be restored, `target` is kept and the reply says so.
+/// `current` is kept when a running instance still uses it.
 async fn switch_patch(
     state: &DaemonState,
     def: &Arc<dyn ServiceDefinition>,
+    seen: &EntryVersion,
     current: &ServiceVersion,
     target: &ServiceVersion,
     dl: &dyn Downloader,
@@ -619,9 +660,24 @@ async fn switch_patch(
         Ok(_installing) => install_identity(&target_dir, target),
         Err(e) => return service_error_response(&e),
     };
-    if let Err(resp) = set_existing_version(state, def.id(), target).await {
-        return resp;
-    }
+    let ours =
+        || !preinstalled && placed.is_some() && install_identity(&target_dir, target) == placed;
+    let wrote = match compare_and_set_version(state, def.id(), seen, target).await {
+        Ok(VersionWrite::Write) => true,
+        Ok(VersionWrite::Skip) => false,
+        Ok(VersionWrite::Conflict) => {
+            remove_target_if_ours(def, target, &state.dirs, ours).await;
+            return err(
+                ErrorCode::Internal,
+                &tr!(
+                    state.lang(),
+                    "daemon-services-update-config-changed",
+                    id = def.id()
+                ),
+            );
+        }
+        Err(resp) => return resp,
+    };
     let (port, overrides) = {
         let cfg = state.config.lock().await;
         let inst = cfg.services.instances.get(def.id());
@@ -633,19 +689,28 @@ async fn switch_patch(
     if let Err(failure) =
         restart_if_running(state, def, current, target, port, overrides, is_running).await
     {
-        if let Err(e) = restore_existing_version(state, def.id(), target, current).await {
+        let updated = EntryVersion::Present(Some(target.to_string()));
+        let restored = if wrote {
+            compare_and_set_version(state, def.id(), &updated, current)
+                .await
+                .map(drop)
+        } else {
+            Ok(())
+        };
+        if let Err(e) = restored {
             tracing::warn!(service = def.id(), version = %current, error = ?e,
                 "couldn't restore the configured service version after a failed update");
+            return with_line(
+                failure,
+                &tr!(
+                    state.lang(),
+                    "daemon-services-update-restore-failed",
+                    version = target.to_string(),
+                    previous = current.to_string()
+                ),
+            );
         }
-        if !preinstalled {
-            let _installing = service_install::install_lock().await;
-            if placed.is_some() && install_identity(&target_dir, target) == placed {
-                remove_superseded(def, target, &state.dirs);
-            } else {
-                tracing::warn!(service = def.id(), version = %target,
-                    "keeping a service version another install replaced during the update");
-            }
-        }
+        remove_target_if_ours(def, target, &state.dirs, ours).await;
         return failure;
     }
     if runs_version(state, def.id(), current).await {
@@ -655,6 +720,34 @@ async fn switch_patch(
         remove_superseded(def, current, &state.dirs);
     }
     Response::Ok
+}
+
+/// Under the install lock, remove `target` when `ours` confirms this update
+/// placed the install that is there now; otherwise keep it with a warning.
+async fn remove_target_if_ours(
+    def: &Arc<dyn ServiceDefinition>,
+    target: &ServiceVersion,
+    dirs: &PlatformDirs,
+    ours: impl Fn() -> bool,
+) {
+    let _installing = service_install::install_lock().await;
+    if ours() {
+        remove_superseded(def, target, dirs);
+    } else {
+        tracing::warn!(service = def.id(), version = %target,
+            "keeping a service version this update did not install");
+    }
+}
+
+/// `failure` with `line` appended to its message; other responses unchanged.
+fn with_line(failure: Response, line: &str) -> Response {
+    match failure {
+        Response::Error { code, message } => Response::Error {
+            code,
+            message: format!("{message}\n{line}"),
+        },
+        other => other,
+    }
 }
 
 /// Whether a running instance of `wire` is on `version`.
@@ -714,65 +807,38 @@ async fn restart_if_running(
     };
     tracing::warn!(service = def.id(), version = %current, error = %e,
         "couldn't restart the previous service version after a failed update");
-    Err(match failure {
-        Response::Error { code, message } => Response::Error {
-            code,
-            message: format!(
-                "{message}\n{}",
-                tr!(
-                    state.lang(),
-                    "daemon-services-update-rollback-failed",
-                    version = current.to_string()
-                )
-            ),
-        },
-        other => other,
-    })
+    Err(with_line(
+        failure,
+        &tr!(
+            state.lang(),
+            "daemon-services-update-rollback-failed",
+            version = current.to_string()
+        ),
+    ))
 }
 
-/// Rewrite the configured version of `wire` to `version`, only when its config
-/// entry exists; checked and saved under one config lock hold.
-async fn set_existing_version(
+/// Compare-and-set the configured version of `wire` under one config lock
+/// hold: write `version` only when the entry is still `expected` (see
+/// [`version_write`]), and report what was decided.
+async fn compare_and_set_version(
     state: &DaemonState,
     wire: &str,
+    expected: &EntryVersion,
     version: &ServiceVersion,
-) -> Result<(), Response> {
-    replace_existing_version(state, wire, None, version).await
-}
-
-/// Put the configured version of `wire` back to `previous`, only while its
-/// entry still holds `updated`, so a change made since the update is kept.
-async fn restore_existing_version(
-    state: &DaemonState,
-    wire: &str,
-    updated: &ServiceVersion,
-    previous: &ServiceVersion,
-) -> Result<(), Response> {
-    replace_existing_version(state, wire, Some(updated), previous).await
-}
-
-/// Set the configured version of an existing `wire` entry to `version`, when
-/// `expected` is `None` or matches the entry's current version. Compared and
-/// saved under one config lock hold; a missing entry is left absent.
-async fn replace_existing_version(
-    state: &DaemonState,
-    wire: &str,
-    expected: Option<&ServiceVersion>,
-    version: &ServiceVersion,
-) -> Result<(), Response> {
+) -> Result<VersionWrite, Response> {
     let mut cfg = state.config.lock().await;
-    let mut next = cfg.clone();
-    let Some(inst) = next.services.instances.get_mut(wire) else {
-        return Ok(());
-    };
-    if expected.is_some_and(|e| inst.version.as_deref() != Some(e.as_str())) {
-        return Ok(());
+    let decision = version_write(expected, &entry_version(&cfg, wire));
+    if decision != VersionWrite::Write {
+        return Ok(decision);
     }
-    inst.version = Some(version.to_string());
+    let mut next = cfg.clone();
+    if let Some(inst) = next.services.instances.get_mut(wire) {
+        inst.version = Some(version.to_string());
+    }
     match save_cfg(&next, state) {
         Response::Ok => {
             *cfg = next;
-            Ok(())
+            Ok(decision)
         }
         other => Err(other),
     }
@@ -3547,6 +3613,7 @@ mod tests {
         switch_patch(
             state,
             &def_of("redis"),
+            &EntryVersion::Present(Some("9.1.0".to_owned())),
             &ver("9.1.0"),
             &ver("9.1.1"),
             &dl,
@@ -3591,6 +3658,51 @@ mod tests {
             redis_entry(&state).await.unwrap().version.as_deref(),
             Some("9.1.0")
         );
+    }
+
+    #[test]
+    fn version_write_needs_the_entry_it_read() {
+        let present = |v: Option<&str>| EntryVersion::Present(v.map(str::to_owned));
+        let cases = [
+            (
+                EntryVersion::Absent,
+                EntryVersion::Absent,
+                VersionWrite::Skip,
+            ),
+            (
+                EntryVersion::Absent,
+                present(Some("9.1.0")),
+                VersionWrite::Conflict,
+            ),
+            (
+                present(Some("9.1.0")),
+                EntryVersion::Absent,
+                VersionWrite::Conflict,
+            ),
+            (
+                present(Some("9.1.0")),
+                present(Some("9.1.0")),
+                VersionWrite::Write,
+            ),
+            (
+                present(Some("9.1.0")),
+                present(Some("8.1.0")),
+                VersionWrite::Conflict,
+            ),
+            (present(None), present(None), VersionWrite::Write),
+            (
+                present(None),
+                present(Some("9.1.0")),
+                VersionWrite::Conflict,
+            ),
+        ];
+        for (expected, now, want) in cases {
+            assert_eq!(
+                version_write(&expected, &now),
+                want,
+                "{expected:?} -> {now:?}"
+            );
+        }
     }
 
     #[tokio::test]

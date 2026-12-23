@@ -300,12 +300,11 @@ function doRestart(s: ServiceStatus): Promise<void> {
 }
 
 function doUpdate(s: ServiceStatus): Promise<void> {
-  const version = s.update_available ?? "";
   return runAction(
     s,
     "update",
     () => updateService(s.service),
-    t("services.update.done", { name: s.display_name, version }),
+    t("services.update.done", { name: s.display_name }),
     t("services.update.failed", { name: s.display_name }),
   );
 }

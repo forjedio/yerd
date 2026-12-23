@@ -518,7 +518,7 @@ describe("ServicesView actions", () => {
     await inspector(w).get('button[data-action="update"]').trigger("click");
     await flushPromises();
     expect(invokeMock).toHaveBeenCalledWith("update_service", { service: "redis" });
-    expect(toastTitles()).toContain("Redis (Valkey) updated to 9.1.1");
+    expect(toastTitles()).toContain("Redis (Valkey) updated to the newest patch");
   });
 
   it("toasts the failure when an update is refused", async () => {

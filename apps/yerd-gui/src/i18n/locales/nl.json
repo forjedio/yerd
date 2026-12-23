@@ -3136,7 +3136,7 @@
       "button": "Bijwerken naar {version}",
       "badge": "Update",
       "available": "Update beschikbaar: {version}",
-      "done": "{name} bijgewerkt naar {version}",
+      "done": "{name} bijgewerkt naar de nieuwste patch",
       "failed": "Kan {name} niet bijwerken"
     },
     "port": {

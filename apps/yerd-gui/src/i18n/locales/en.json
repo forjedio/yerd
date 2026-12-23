@@ -3136,7 +3136,7 @@
       "button": "Update to {version}",
       "badge": "Update",
       "available": "Update available: {version}",
-      "done": "{name} updated to {version}",
+      "done": "{name} updated to the newest patch",
       "failed": "Couldn't update {name}"
     },
     "port": {
