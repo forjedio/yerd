@@ -2007,31 +2007,66 @@ fn is_stale_entry(
 /// (`service_statuses`), the Add Service message and the doctor's fix all go
 /// through here, so they agree, and another engine's unreadable install dir
 /// can't hide this one's stale entry. A scan error on this engine is not
-/// stale (fails closed).
+/// stale (fails closed); see [`engine_installed_versions`].
 fn entry_is_stale(def: &dyn ServiceDefinition, has_entry: bool, dirs: &PlatformDirs) -> bool {
     if !has_entry || !matches!(def.multiplicity(), Multiplicity::Single) || !def.requires_version()
     {
         return false;
     }
-    let scan = def
-        .server_binary()
-        .and_then(|binary| svc_version::installed_versions(dirs, def.id(), binary).ok());
+    let scan = engine_installed_versions(def, dirs);
     is_stale_entry(def, has_entry, scan.as_deref())
+}
+
+/// Installed versions of this one engine, or `None` when that can't be known.
+///
+/// Stricter than [`svc_version::installed_versions`], which counts a server
+/// binary it can't stat as absent: here only a `NotFound` on the service root
+/// or on a version's binary means "not installed", and any other I/O error
+/// gives `None`, so a permission problem never makes an installed engine look
+/// absent to the stale-entry check or the setter guard.
+fn engine_installed_versions(
+    def: &dyn ServiceDefinition,
+    dirs: &PlatformDirs,
+) -> Option<Vec<ServiceVersion>> {
+    let binary = def.server_binary()?;
+    let entries = match std::fs::read_dir(svc_version::service_root(dirs, def.id())) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+    };
+    let mut versions = Vec::new();
+    for entry in entries {
+        let name = entry.ok()?.file_name();
+        let Some(version) = name.to_str().and_then(|n| n.parse::<ServiceVersion>().ok()) else {
+            continue;
+        };
+        match std::fs::metadata(svc_version::server_path(dirs, def.id(), binary, &version)) {
+            Ok(meta) if meta.is_file() => versions.push(version),
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    versions.sort();
+    Some(versions)
 }
 
 /// Refuses a setter on a single-instance versioned engine with nothing
 /// installed, so a setting can't create a version-less entry that then blocks
-/// Add Service. A failed install scan reads as not installed (fails closed).
-/// Any other type passes.
+/// Add Service. Only this engine is scanned, so another engine's unreadable
+/// install dir can't block it; a failed scan of this engine reads as not
+/// installed (fails closed). Any other type passes.
 fn require_installed(
     def: &Arc<dyn ServiceDefinition>,
     lang: Language,
     dirs: &PlatformDirs,
 ) -> Result<(), Response> {
-    if matches!(def.multiplicity(), Multiplicity::Single) && def.requires_version() {
-        resolve_version(lang, def, None, dirs).map(|_| ())
-    } else {
-        Ok(())
+    if !matches!(def.multiplicity(), Multiplicity::Single) || !def.requires_version() {
+        return Ok(());
+    }
+    match engine_installed_versions(&**def, dirs) {
+        Some(versions) if !versions.is_empty() => Ok(()),
+        _ => Err(version_not_installed(lang, def)),
     }
 }
 
@@ -2042,8 +2077,9 @@ fn require_installed(
 /// The status report the doctor planned from may be stale by the time this
 /// runs, so it re-checks under the service install lock (no install can land
 /// mid-check) with a fresh scan, and skips on a scan error or any installed
-/// version. The engine is stopped best-effort first. The datadir, credentials,
-/// logs and `conf.d` files are never touched.
+/// version. The engine is stopped first; if that fails the entry is kept and
+/// `Some(false)` is returned. The datadir, credentials, logs and `conf.d` files
+/// are never touched.
 pub(crate) async fn clear_stale_entry(type_id: &str, state: &DaemonState) -> Option<bool> {
     let reg = registry();
     let def = reg.get(type_id)?;
@@ -2058,9 +2094,11 @@ pub(crate) async fn clear_stale_entry(type_id: &str, state: &DaemonState) -> Opt
     if !entry_is_stale(&*def, has_entry, &state.dirs) {
         return None;
     }
-    {
-        let mut mgr = state.service_manager.lock().await;
-        let _ = mgr.stop(def.id()).await;
+    let stopped = state.service_manager.lock().await.stop(def.id()).await;
+    if let Err(e) = stopped {
+        tracing::warn!(service = def.id(), error = %e,
+            "couldn't stop the engine before clearing its stale config entry");
+        return Some(false);
     }
     Some(forget_instance(&*def, state).await)
 }
@@ -2074,15 +2112,19 @@ pub(crate) fn resolve_version(
     dirs: &PlatformDirs,
 ) -> Result<ServiceVersion, Response> {
     yerd_services::client::select_version(installed_versions(def.id(), dirs), configured)
-        .ok_or_else(|| Response::Error {
-            code: ErrorCode::NotFound,
-            message: tr!(
-                lang,
-                "daemon-services-version-not-installed",
-                name = def.display_name(),
-                id = def.id()
-            ),
-        })
+        .ok_or_else(|| version_not_installed(lang, def))
+}
+
+fn version_not_installed(lang: Language, def: &Arc<dyn ServiceDefinition>) -> Response {
+    Response::Error {
+        code: ErrorCode::NotFound,
+        message: tr!(
+            lang,
+            "daemon-services-version-not-installed",
+            name = def.display_name(),
+            id = def.id()
+        ),
+    }
 }
 
 /// Apply a mutation to a service instance's config, validate, and persist.
@@ -3565,6 +3607,45 @@ mod tests {
         assert!(message.contains("yerd doctor fix"), "{message}");
         assert_eq!(clear_stale_entry("mariadb", &state).await, Some(true));
         assert!(!has_entry(&state, "mariadb").await);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn entry_is_stale_fails_closed_when_a_binary_cannot_be_checked() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = dirs_in(tmp.path());
+        install_fake(&dirs, "mariadb", "11.4");
+        let def = def_of("mariadb");
+        let version_dir = svc_version::install_dir(&dirs, "mariadb", &ver("11.4"));
+        std::fs::set_permissions(&version_dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let binary =
+            svc_version::server_path(&dirs, "mariadb", def.server_binary().unwrap(), &ver("11.4"));
+        let blocked = std::fs::metadata(&binary).is_err();
+        let stale = entry_is_stale(&*def, true, &dirs);
+        let scan = engine_installed_versions(&*def, &dirs);
+        std::fs::set_permissions(&version_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if blocked {
+            assert!(!stale);
+            assert_eq!(scan, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn another_engines_unreadable_install_dir_does_not_block_a_setter() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "mysql", "9.7");
+        let blocker = svc_version::service_root(&state.dirs, "postgres");
+        std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+        std::fs::write(&blocker, b"not a directory").unwrap();
+        assert!(svc_version::discover_installed(&state.dirs, &registry()).is_err());
+        assert!(matches!(
+            set_service_port("mysql", 13306, &state).await,
+            Response::Ok
+        ));
+        let (code, _) = err_parts(set_service_port("mariadb", 13307, &state).await);
+        assert_eq!(code, ErrorCode::NotFound);
     }
 
     #[test]

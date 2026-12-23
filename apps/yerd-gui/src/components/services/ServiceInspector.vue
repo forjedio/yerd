@@ -29,6 +29,7 @@ import {
   defaultConnectDb,
   hasVersion,
   headerStatus,
+  isInstalled,
   isPerSite,
   isS3,
   siteDomain,
@@ -128,6 +129,7 @@ watch(
 const id = computed(() => props.service?.service ?? "");
 const perSite = computed(() => !!props.service && isPerSite(props.service));
 const rowBusy = computed(() => props.busy?.endsWith(`:${id.value}`) ?? false);
+const installed = computed(() => !!props.service && isInstalled(props.service));
 const state = computed(() => props.service?.state);
 const linkedSite = computed(() => props.sites.find((s) => s.name === props.service?.site) ?? null);
 const kind = computed(() => (props.service ? connectKind(props.service) : "none"));
@@ -297,7 +299,7 @@ const LINK =
           <span :class="CELL_LABEL">{{ $t("services.inspector.address") }}</span>
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate font-mono text-[13px]">{{ address(service) }}</span>
-            <button type="button" :class="LINK" :disabled="rowBusy" @click="emit('editPort')">
+            <button type="button" :class="LINK" :disabled="rowBusy || !installed" @click="emit('editPort')">
               {{ $t("services.inspector.editPort") }}
             </button>
           </span>
@@ -332,7 +334,7 @@ const LINK =
             <span class="min-w-0 flex-1 text-[13px]">{{ service.enabled ? $t("common.on") : $t("common.off") }}</span>
             <Switch
               :model-value="service.enabled"
-              :disabled="rowBusy"
+              :disabled="rowBusy || !installed"
               :aria-label="$t('services.inspector.autostartFor', { name: service.display_name })"
               @update:model-value="(v: boolean) => emit('toggleAutostart', v)"
             />
