@@ -38,6 +38,7 @@ import {
   startService,
   stopService,
   uninstallService,
+  updateService,
 } from "@/ipc/client";
 import type { ServiceStatus, SiteEntry } from "@/ipc/types";
 import {
@@ -295,6 +296,16 @@ function doRestart(s: ServiceStatus): Promise<void> {
     () => restartService(s.service),
     t("services.toast.restarted", { name: s.display_name }),
     t("services.toast.restartFailed", { name: s.display_name }),
+  );
+}
+
+function doUpdate(s: ServiceStatus): Promise<void> {
+  return runAction(
+    s,
+    "update",
+    () => updateService(s.service),
+    t("services.update.done", { name: s.display_name }),
+    t("services.update.failed", { name: s.display_name }),
   );
 }
 
@@ -595,6 +606,7 @@ onUnmounted(registerViewActions({ refresh: reloadAll }));
               @logs="selected && openLogs(selected)"
               @edit-port="selected && openPort(selected)"
               @change-version="selected && openChange(selected)"
+              @update="selected && doUpdate(selected)"
               @toggle-autostart="(v: boolean) => selected && doToggleAutostart(selected, v)"
               @uninstall="selected && openUninstall(selected)"
               @remove="selected && doRemove(selected)"

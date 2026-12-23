@@ -1257,6 +1257,7 @@ fn response_status_byte_shape() {
             legacy_pf_redirect: None,
             node_updates: 0,
             tool_updates: 0,
+            service_updates: 0,
             tools_checked_at: None,
             language: Some(yerd_core::Language::En),
         }),
@@ -1369,6 +1370,20 @@ fn status_node_updates_appears_only_when_nonzero() {
 }
 
 #[test]
+fn status_service_updates_appears_only_when_nonzero() {
+    let mut report = sample_status_report();
+    let s = serde_json::to_string(&report).unwrap();
+    assert!(!s.contains("service_updates"), "{s}");
+    report.service_updates = 1;
+    let s = serde_json::to_string(&report).unwrap();
+    assert!(
+        s.ends_with(r#","service_updates":1,"language":"en"}"#),
+        "{s}"
+    );
+    assert_eq!(serde_json::from_str::<StatusReport>(&s).unwrap(), report);
+}
+
+#[test]
 fn status_tool_fields_appear_only_when_set() {
     let mut report = sample_status_report();
     let s = serde_json::to_string(&report).unwrap();
@@ -1435,6 +1450,7 @@ fn sample_status_report() -> StatusReport {
         legacy_pf_redirect: None,
         node_updates: 0,
         tool_updates: 0,
+        service_updates: 0,
         tools_checked_at: None,
         language: Some(yerd_core::Language::En),
     }
@@ -1464,6 +1480,7 @@ fn status_services_appear_only_when_non_empty() {
         site: None,
         error: None,
         supports_overrides: false,
+        update_available: None,
     }];
     let s = serde_json::to_string(&report).unwrap();
     assert!(
@@ -2061,6 +2078,7 @@ fn response_services_per_site_instance_byte_shape() {
             site: Some("blog".into()),
             error: Some("artisan reverb:start exited with code 1".into()),
             supports_overrides: false,
+            update_available: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2110,6 +2128,16 @@ fn request_change_service_version_byte_shape() {
         s,
         r#"{"type":"change_service_version","service":"redis","version":"9.1.0"}"#
     );
+    assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
+}
+
+#[test]
+fn request_update_service_byte_shape() {
+    let r = Request::UpdateService {
+        service: "redis".into(),
+    };
+    let s = serde_json::to_string(&r).unwrap();
+    assert_eq!(s, r#"{"type":"update_service","service":"redis"}"#);
     assert_eq!(serde_json::from_str::<Request>(&s).unwrap(), r);
 }
 
@@ -2430,6 +2458,7 @@ fn response_services_byte_shape() {
             site: None,
             error: None,
             supports_overrides: false,
+            update_available: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2458,6 +2487,7 @@ fn response_services_supports_overrides_byte_shape() {
             site: None,
             error: None,
             supports_overrides: true,
+            update_available: None,
         }],
     };
     let s = serde_json::to_string(&r).unwrap();
@@ -2475,6 +2505,36 @@ fn service_status_without_supports_overrides_decodes_as_false() {
         Response::Services { services } => assert!(!services[0].supports_overrides),
         other => panic!("expected Response::Services, got {other:?}"),
     }
+}
+
+#[test]
+fn service_status_update_available_skipped_when_none() {
+    let mut status = ServiceStatus {
+        service: "redis".into(),
+        display_name: "Redis (Valkey)".into(),
+        installed_versions: vec!["9.1.0".into()],
+        selected_version: Some("9.1.0".into()),
+        state: ServiceRunState::Stopped,
+        pid: None,
+        listen: None,
+        port: 6379,
+        enabled: true,
+        supports_databases: false,
+        type_id: "redis".into(),
+        site: None,
+        error: None,
+        supports_overrides: true,
+        update_available: None,
+    };
+    let s = serde_json::to_string(&status).unwrap();
+    assert!(!s.contains("update_available"), "{s}");
+    status.update_available = Some("9.1.1".into());
+    let s = serde_json::to_string(&status).unwrap();
+    assert!(
+        s.ends_with(r#","supports_overrides":true,"update_available":"9.1.1"}"#),
+        "{s}"
+    );
+    assert_eq!(serde_json::from_str::<ServiceStatus>(&s).unwrap(), status);
 }
 
 #[test]

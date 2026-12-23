@@ -109,6 +109,13 @@ Inspektor:
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="Der Dialog Version von MySQL ändern, der eine neuere Version vorauswählt" />
 
+- Wenn ein neuerer Patch der laufenden Version veröffentlicht ist, zeigt die
+  Zeile neben der Version ein **Update**-Badge, die Zeile **Dienste** in der
+  Seitenleiste zählt die betroffenen Engines, und die Faktenleiste ergänzt
+  **Auf *Version* aktualisieren** vor **Ändern**. Damit wechselt die Engine wie
+  mit [`yerd service update`](#updating-a-service) auf diesen Patch und behält
+  ihre Daten.
+
 - **Datenbanken** (SQL-Engines): **Neu**, **Importieren**, ein Filter und
   **Testkopien ausblenden**, das Laravels Kopien für parallele Tests
   (`app_test_1`, …) unter der Datenbank zusammenfasst, aus der sie stammen. Das
@@ -178,6 +185,31 @@ yerd service uninstall redis 8 --purge  # remove binaries AND data
 ```
 
 Jedes Flag steht in der [CLI-Referenz zu Diensten](../reference/cli/services).
+
+### Einen Dienst aktualisieren {#updating-a-service}
+
+```sh
+yerd services               # the UPDATE column names a newer patch, or -
+yerd service update redis   # move to the newest patch of its release line
+```
+
+`yerd service update` bringt eine installierte Engine auf den neuesten
+veröffentlichten Patch ihrer eigenen Release-Linie, zum Beispiel Redis `9.1.0`
+auf `9.1.5` oder PostgreSQL `17.10` auf `17.12`. Die Release-Linie wird nie
+gewechselt (MySQL 8.4 bleibt auf 8.4, PostgreSQL 17 auf 17; dafür gibt es
+`change-version`), und ein PostgreSQL-`full`-Build bleibt ein `full`-Build.
+
+- Die Daten bleiben erhalten: Der neue Patch nutzt dasselbe Datenverzeichnis.
+- Die Engine startet nur dann mit dem neuen Patch neu, wenn sie lief. Eine
+  gestoppte Engine bleibt gestoppt.
+- Startet der neue Patch nicht, startet Yerd die vorherige Version neu, entfernt
+  die neue und zeigt, woran es lag.
+
+Yerd sucht alle 12 Stunden nach neuen Patches, zusammen mit den Prüfungen für
+PHP, Node und Tools, und installiert sie nie von selbst. MongoDB-Patches kommen
+aus dem Download-Feed von MongoDB. Für Meilisearch wird nie ein Update
+angeboten, weil jede Meilisearch-Version ihr eigenes Datenverzeichnis hat: Nutze
+`change-version` und baue die Indizes neu auf.
 
 ### Datenbanken verwalten {#managing-databases}
 

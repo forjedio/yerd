@@ -347,6 +347,11 @@ fn print_success_notes(command: &Command, previous_version: Option<&str>) {
             }
         }
         Command::Service {
+            action: crate::cli::ServiceAction::Update { service },
+        } => {
+            println!("{}", map::service_updated_note(service));
+        }
+        Command::Service {
             action:
                 crate::cli::ServiceAction::Set { service, .. }
                 | crate::cli::ServiceAction::Unset { service, .. },

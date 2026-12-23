@@ -178,6 +178,7 @@ function stubIpc(opts: StubOpts = {}) {
       case "set_service_autostart":
       case "set_service_port":
       case "change_service_version":
+      case "update_service":
       case "uninstall_service":
       case "remove_service":
       case "create_database":
@@ -509,6 +510,40 @@ describe("ServicesView actions", () => {
     await button(w, "Switch").trigger("click");
     await flushPromises();
     expect(invokeMock).toHaveBeenCalledWith("change_service_version", { service: "mysql", version: "9.8.0" });
+  });
+
+  it("updates to the newer patch from the inspector with a toast", async () => {
+    stubIpc({ services: [svc({ ...REDIS, update_available: "9.1.1" })] });
+    const w = await mountView();
+    await inspector(w).get('button[data-action="update"]').trigger("click");
+    await flushPromises();
+    expect(invokeMock).toHaveBeenCalledWith("update_service", { service: "redis" });
+    expect(toastTitles()).toContain("Redis (Valkey) updated to the newest patch");
+  });
+
+  it("toasts the failure when an update is refused", async () => {
+    stubIpc({
+      services: [svc({ ...REDIS, update_available: "9.1.1" })],
+      commands: { update_service: () => Promise.reject(new Error("download failed")) },
+    });
+    const w = await mountView();
+    await inspector(w).get('button[data-action="update"]').trigger("click");
+    await flushPromises();
+    expect(toastTitles()).toContain("Couldn't update Redis (Valkey)");
+  });
+
+  it("shows the update pill and button only when a newer patch is known", async () => {
+    stubIpc({ services: [svc({ ...REDIS, update_available: "9.1.1" }), MYSQL] });
+    const w = await mountView();
+    expect(row(w, "redis").find('[data-testid="service-update"]').exists()).toBe(true);
+    expect(row(w, "redis").get('[data-testid="service-update"]').attributes("title")).toBe(
+      "Update available: 9.1.1",
+    );
+    expect(row(w, "mysql").find('[data-testid="service-update"]').exists()).toBe(false);
+    expect(inspector(w).find('button[data-action="update"]').exists()).toBe(false);
+
+    await select(w, "redis");
+    expect(inspector(w).find('button[data-action="update"]').text()).toBe("Update to 9.1.1");
   });
 
   it("preselects nothing and blocks Switch when only older MySQL versions exist", async () => {

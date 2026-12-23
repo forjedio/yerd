@@ -733,6 +733,9 @@ fn service_request(action: &ServiceAction) -> Request {
             service: service.clone(),
             version: version.clone(),
         },
+        ServiceAction::Update { service } => Request::UpdateService {
+            service: service.clone(),
+        },
         ServiceAction::Uninstall {
             service,
             version,
@@ -1258,17 +1261,17 @@ pub fn stdin_secret_prompt(action: &TunnelAction) -> Option<String> {
 
 /// The message id of the licence notice to print before a command that
 /// installs a service whose engine carries one (`MongoDB`'s SSPL line):
-/// `service install`, `service change-version` and `service add`. `None` for
-/// everything else.
+/// `service install`, `service change-version`, `service update` and
+/// `service add`. `None` for everything else.
 #[must_use]
 pub(crate) fn license_notice_id(cmd: &Command) -> Option<&'static str> {
     let Command::Service { action } = cmd else {
         return None;
     };
     let id = match action {
-        ServiceAction::Install { service, .. } | ServiceAction::ChangeVersion { service, .. } => {
-            service
-        }
+        ServiceAction::Install { service, .. }
+        | ServiceAction::ChangeVersion { service, .. }
+        | ServiceAction::Update { service } => service,
         ServiceAction::Add { type_id, .. } => type_id,
         _ => return None,
     };
@@ -1302,6 +1305,13 @@ pub(crate) fn current_service_version(resp: &Response, service: &str) -> Option<
             .max()
             .map(|v| v.as_str().to_owned())
     })
+}
+
+/// The line printed after a successful `service update` of `service`. It names
+/// no version: `yerd services` shows the one now installed.
+#[must_use]
+pub(crate) fn service_updated_note(service: &str) -> String {
+    crate::t!("cli-map-service-updated", service = service)
 }
 
 /// The note printed after a successful `service change-version` of `service`
@@ -2838,13 +2848,14 @@ fn format_services(services: &[ServiceStatus]) -> String {
         en!("cli-map-col-version"),
         en!("cli-map-col-enabled"),
         en!("cli-map-col-installed"),
+        en!("cli-map-col-update"),
     ]
     .join("\t");
     for s in services {
         if s.installed_versions.is_empty() {
             let _ = write!(
                 out,
-                "\n{}\t{}\t-\t-\t{}\t-",
+                "\n{}\t{}\t-\t-\t{}\t-\t-",
                 s.service,
                 en!("cli-map-not-installed"),
                 s.enabled
@@ -2858,13 +2869,14 @@ fn format_services(services: &[ServiceStatus]) -> String {
             .unwrap_or("-");
         let _ = write!(
             out,
-            "\n{}\t{}\t{}\t{}\t{}\t{}",
+            "\n{}\t{}\t{}\t{}\t{}\t{}\t{}",
             s.service,
             format_service_state(s.state),
             s.port,
             version,
             s.enabled,
-            s.installed_versions.join(",")
+            s.installed_versions.join(","),
+            s.update_available.as_deref().unwrap_or("-")
         );
     }
     out
@@ -3741,6 +3753,8 @@ mod tests {
                 notice,
             ),
             (vec!["yerd", "service", "add", "--type", "mongodb"], notice),
+            (vec!["yerd", "service", "update", "mongodb"], notice),
+            (vec!["yerd", "service", "update", "redis"], None),
             (vec!["yerd", "service", "install", "mysql", "8.4"], None),
             (
                 vec!["yerd", "service", "change-version", "mysql", "9.1"],
@@ -6020,6 +6034,7 @@ mod tests {
             legacy_pf_redirect: None,
             node_updates: 0,
             tool_updates: 0,
+            service_updates: 0,
             tools_checked_at: None,
             language: Some(yerd_core::Language::En),
         }
@@ -7293,6 +7308,17 @@ mod tests {
         );
         assert_eq!(
             to_request(&Command::Service {
+                action: ServiceAction::Update {
+                    service: "redis".into(),
+                }
+            })
+            .unwrap(),
+            Request::UpdateService {
+                service: "redis".into(),
+            }
+        );
+        assert_eq!(
+            to_request(&Command::Service {
                 action: ServiceAction::Uninstall {
                     service: "mariadb".into(),
                     version: "11".into(),
@@ -8334,6 +8360,7 @@ mod tests {
             site: None,
             error: None,
             supports_overrides: false,
+            update_available: None,
         }
     }
 
@@ -8353,6 +8380,22 @@ mod tests {
         assert!(installed.stdout.contains("redis\trunning\t6379"));
         assert!(installed.stdout.contains("\t8\t"), "{}", installed.stdout);
         assert!(installed.stdout.contains("7,8"));
+        assert!(installed.stdout.contains("\tINSTALLED\tUPDATE"));
+        assert!(installed.stdout.ends_with("7,8\t-"), "{}", installed.stdout);
+
+        let mut outdated = service_status(vec!["9.1.0".into()]);
+        outdated.update_available = Some("9.1.1".into());
+        let updatable = render(
+            &Response::Services {
+                services: vec![outdated],
+            },
+            false,
+        );
+        assert!(
+            updatable.stdout.ends_with("\t9.1.0\t9.1.1"),
+            "{}",
+            updatable.stdout
+        );
 
         let not_installed = render(
             &Response::Services {

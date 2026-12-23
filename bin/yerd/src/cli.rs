@@ -1156,6 +1156,12 @@ pub enum ServiceAction {
         /// Version to switch to, e.g. `9.1.0` (see `yerd service available`).
         version: String,
     },
+    /// Update a service to the newest patch of its release line. Keeps its
+    /// data; restarts it only if it was running.
+    Update {
+        /// Service id.
+        service: String,
+    },
     /// Uninstall a service version. Keeps the datadir unless `--purge`.
     Uninstall {
         /// Service id.

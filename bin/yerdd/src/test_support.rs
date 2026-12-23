@@ -179,6 +179,8 @@ pub fn state_in(tmp: &Path) -> DaemonState {
         node_update_count: std::sync::atomic::AtomicU32::new(0),
         tool_updates: RwLock::new(std::collections::BTreeMap::new()),
         tool_update_ids: RwLock::new(std::collections::BTreeSet::new()),
+        service_releases: RwLock::new(std::collections::BTreeMap::new()),
+        service_update_lock: tokio::sync::Mutex::new(()),
         tools_checked_at: std::sync::atomic::AtomicU64::new(0),
         tool_generation: std::sync::atomic::AtomicU64::new(0),
         release_notes_cache: RwLock::new(None),

@@ -52,6 +52,8 @@ Yerd 以原生的、按用户运行的进程安装并监管本地的**数据库�
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="“更改 MySQL 版本”对话框，预先选中了一个更新的版本" />
 
+- 当你正在运行的版本有更新的补丁发布时，该行会在版本旁显示**更新**标记，侧边栏的**服务**一行会统计有可用更新的引擎数量，信息栏会在**更改**之前加上**更新到 *版本***。它会像 [`yerd service update`](#updating-a-service) 一样把引擎切换到该补丁，并保留其数据。
+
 - **数据库**（SQL 引擎）：**新建数据库**、**导入**、筛选框，以及**隐藏测试副本**，后者会把 Laravel 并行测试的副本（`app_test_1` 等）折叠到它们的来源数据库下。每一行的 `···` 菜单提供**备份到文件…**、**从文件恢复…**、**快照…**、**选入连接配置**、**在 Adminer 中打开**（安装 [Adminer](./tooling#adminer) 后可用：在浏览器中打开该数据库，并已自动登录）和**删除数据库**；删除和恢复会直接在该行中确认。恢复会先为数据库的当前状态保存一个快照，然后删除并重新创建数据库，再重放文件。**导入**会选择一个 `.sql` 或 `.sql.gz` 文件，并询问要导入到哪个数据库，数据库不存在时会创建它。**快照…**（附带该数据库的快照数量）会打开一个对话框，可以创建快照（可选命名）、恢复或删除快照，以及设置保留多少个未命名快照。导入和快照会显示进度并带有**取消**按钮，其他数据库操作会等到它们完成后再进行。
 
   <ThemedImage light="/images/manage-databases-light.webp" dark="/images/manage-databases-dark.webp" alt="MySQL 的数据库卡片，打开了某个数据库的菜单：备份到文件、从文件恢复、快照…、选入连接配置、在 Adminer 中打开和删除数据库" />
@@ -96,6 +98,21 @@ yerd service uninstall redis 8 --purge  # remove binaries AND data
 ```
 
 所有参数参见[服务 CLI 参考](../reference/cli/services)。
+
+### 更新服务 {#updating-a-service}
+
+```sh
+yerd services               # the UPDATE column names a newer patch, or -
+yerd service update redis   # move to the newest patch of its release line
+```
+
+`yerd service update` 会把已安装的引擎切换到其自身发行系列中已发布的最新补丁，例如 Redis `9.1.0` 到 `9.1.5`，或 PostgreSQL `17.10` 到 `17.12`。它绝不会跨越发行系列（MySQL 8.4 仍是 8.4，PostgreSQL 17 仍是 17；跨系列请使用 `change-version`），PostgreSQL 的 `full` 构建也仍是 `full` 构建。
+
+- 数据会被保留：新补丁使用同一个数据目录。
+- 只有在引擎原本正在运行时，才会以新补丁重启。已停止的引擎保持停止。
+- 如果新补丁无法启动，Yerd 会重启之前的版本，移除新版本，并显示失败原因。
+
+Yerd 每 12 小时检查一次新补丁（与 PHP、Node 和工具的检查一起进行），且从不自动安装。MongoDB 的补丁来自 MongoDB 自己的下载源。Meilisearch 不会提供更新，因为每个 Meilisearch 版本都有自己的数据目录：请使用 `change-version` 并重建索引。
 
 ### 管理数据库 {#managing-databases}
 

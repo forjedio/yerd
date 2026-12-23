@@ -75,6 +75,7 @@ const emit = defineEmits<{
   logs: [];
   editPort: [];
   changeVersion: [];
+  update: [];
   toggleAutostart: [enabled: boolean];
   uninstall: [];
   remove: [];
@@ -298,6 +299,16 @@ const LINK =
           <span :class="CELL_LABEL">{{ $t("services.change.version") }}</span>
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate font-mono text-[13px]">{{ versionLabel(service) }}</span>
+            <button
+              v-if="service.update_available"
+              type="button"
+              :class="LINK"
+              data-action="update"
+              :disabled="rowBusy"
+              @click="emit('update')"
+            >
+              {{ $t("services.update.button", { version: service.update_available }) }}
+            </button>
             <button type="button" :class="LINK" :disabled="rowBusy" @click="emit('changeVersion')">
               {{ $t("services.inspector.change") }}
             </button>

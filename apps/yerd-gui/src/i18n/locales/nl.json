@@ -3133,6 +3133,13 @@
       "default": "Installeert de gekozen versie, herstart de service daarop en verwijdert de huidige versie. Je opgeslagen data blijft bewaard.",
       "versionAria": "versie"
     },
+    "update": {
+      "button": "Bijwerken naar {version}",
+      "badge": "Update",
+      "available": "Update beschikbaar: {version}",
+      "done": "{name} bijgewerkt naar de nieuwste patch",
+      "failed": "Kan {name} niet bijwerken"
+    },
     "port": {
       "title": "Poort van {name} bewerken",
       "label": "Poort",

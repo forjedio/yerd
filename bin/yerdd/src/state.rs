@@ -93,6 +93,16 @@ pub struct DaemonState {
     /// last listing or tick recount, minus any since installed or uninstalled.
     /// Its length is `Status.tool_updates`.
     pub tool_update_ids: RwLock<std::collections::BTreeSet<String>>,
+    /// Service update cache: service type id to this platform's published
+    /// labels at the last `service_updates` poll. Served (no network) on
+    /// `Status` and `ListServices`.
+    pub service_releases:
+        RwLock<std::collections::BTreeMap<String, Vec<yerd_services::ServiceVersion>>>,
+    /// Serialises `UpdateService` requests, so two overlapping updates can't
+    /// interleave their install, config write, restart and cleanup. Taken
+    /// first by `services::update_service`, never while holding the config,
+    /// service-manager or install lock.
+    pub service_update_lock: tokio::sync::Mutex<()>,
     /// Unix seconds of the last tool update poll that reached upstream or had
     /// nothing to poll; 0 = never.
     pub tools_checked_at: AtomicU64,

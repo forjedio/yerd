@@ -1287,6 +1287,11 @@ export async function changeServiceVersion(service: string, version: string): Pr
   ensureOk(await call<Response>("change_service_version", { service, version }));
 }
 
+/** Move an installed engine to the newest patch label on its release line. */
+export async function updateService(service: string): Promise<void> {
+  ensureOk(await call<Response>("update_service", { service }));
+}
+
 export async function uninstallService(
   service: string,
   version: string,

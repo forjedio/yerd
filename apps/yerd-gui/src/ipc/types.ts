@@ -174,6 +174,9 @@ export interface ServiceStatus {
   /** Whether the engine accepts free-form configuration overrides. Omitted by
    *  the daemon when false, and absent entirely from an older daemon. */
   supports_overrides?: boolean;
+  /** The newer patch label on the installed release line, from the daemon's
+   *  cached update check. Absent when up to date or unknown. */
+  update_available?: string | null;
   /** Service type id (`"redis"`, `"reverb"`), distinct from `service` (the
    *  instance wire id, e.g. `"reverb:blog"`). Falls back to `service` when
    *  omitted by an older daemon. */
@@ -372,6 +375,9 @@ export interface StatusReport {
   /** Installed tools (Node excluded) with a newer release (cached check).
    *  Absent when 0. */
   tool_updates?: number;
+  /** Installed service engines with a newer patch label on their release
+   *  line (cached check). Absent when 0. */
+  service_updates?: number;
   /** Unix seconds of the last tool update check; absent if never checked since
    *  the daemon started. */
   tools_checked_at?: number | null;

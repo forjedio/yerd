@@ -20,7 +20,7 @@ Clients merken keinen Unterschied.
 
 | Befehl | Beschreibung |
 | --- | --- |
-| `yerd services` | Alle bekannten Dienste auflisten: installierte Version, Laufzustand (läuft / gestoppt / fehlgeschlagen), Port und ob sie Datenbanken bereitstellen. |
+| `yerd services` | Alle bekannten Dienste auflisten: installierte Version, Laufzustand (läuft / gestoppt / fehlgeschlagen), Port und ob sie Datenbanken bereitstellen. Die Spalte `UPDATE` nennt einen neueren Patch der installierten Release-Linie, sobald einer veröffentlicht ist, sonst `-`. |
 | `yerd service available` | Die Versionen auflisten, die aus der von Yerd gehosteten Distribution für deine Plattform installierbar sind (die von MongoDB kommen aus dem eigenen Download-Feed von MongoDB), und bereits installierte markieren. |
 
 ```sh
@@ -34,11 +34,13 @@ yerd service available    # what you could install
 | --- | --- | --- |
 | `yerd service install <SVC> <VERSION>` | Einen Build eines Dienstes herunterladen und installieren, dann starten und aktivieren. | `yerd service install redis 8` |
 | `yerd service change-version <SVC> <VERSION>` | Einen installierten Dienst auf eine andere Version umstellen. Das Datenverzeichnis bleibt erhalten, außer bei einem Wechsel der PostgreSQL-Hauptversion oder der MongoDB-Release-Linie: Jede PostgreSQL-Hauptversion und jede MongoDB-Release-Linie (`8.0`, `8.2`) hat ein eigenes, daher startet eine neue leer, und die alte bleibt für einen Rückwechsel auf der Festplatte (die CLI gibt einen Hinweis aus, wenn ein MongoDB-Wechsel die Release-Linie wechselt). Engines können keine Daten öffnen, die eine neuere Version geschrieben hat, also führe für MySQL, MariaDB und PostgreSQL kein Downgrade durch. | `yerd service change-version postgres 16.2` |
+| `yerd service update <SVC>` | Einen installierten Dienst auf den neuesten Patch seiner Release-Linie bringen und seine Daten behalten. Er startet nur neu, wenn er lief, und startet der neue Patch nicht, wird die vorherige Version wiederhergestellt. Die Release-Linie wird nie gewechselt, und Meilisearch wird so nie aktualisiert. Updates werden alle 12 Stunden geprüft und nie automatisch installiert. Siehe [Einen Dienst aktualisieren](../../guide/services#updating-a-service). | `yerd service update redis` |
 | `yerd service uninstall <SVC> <VERSION> [--purge]` | Eine installierte Version entfernen. Mit `--purge` werden auch die gespeicherten Daten der Engine gelöscht (zerstörerisch); das Löschen wird ohne jede Änderung verweigert, solange eine andere installierte Version dasselbe Datenverzeichnis nutzt. | `yerd service uninstall mysql 8.4 --purge` |
 
 ```sh
 yerd service install redis 8           # install + start + enable
 yerd service change-version redis 8.1  # upgrade in place, keep data
+yerd service update redis              # newest patch of the same line, keep data
 yerd service uninstall redis 8         # remove binaries, keep data
 yerd service uninstall redis 8 --purge # remove binaries AND data
 ```
@@ -58,8 +60,8 @@ Einstellungen (Port, Autostart, Konfigurationsüberschreibungen) entfernt, mit
 
 ::: info MongoDB kommt von MongoDB, unter der SSPL
 `mongodb` installiert MongoDB Community Server direkt von den Servern von
-MongoDB; Yerd hostet dafür nichts. `install`, `change-version` und
-`add --type mongodb` geben vor dem Download einen einzeiligen Lizenzhinweis zur
+MongoDB; Yerd hostet dafür nichts. `install`, `change-version`,
+`update` und `add --type mongodb` geben vor dem Download einen einzeiligen Lizenzhinweis zur
 SSPL auf stderr aus (stderr, damit die `--json`-Ausgabe sauber bleibt). Es gibt
 nur den aktuellen Patch jeder Release-Linie, und `install`, `change-version` und
 `add` nehmen eine exakte Version aus `yerd service available` (ein Präfix wie

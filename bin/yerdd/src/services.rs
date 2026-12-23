@@ -27,7 +27,7 @@ use yerd_ipc::{
 use yerd_platform::{ActivePortBinder, PlatformDirs, PortBinder};
 use yerd_services::mongodb::MongoHost;
 use yerd_services::{
-    available_versions, candidate_ports, credentials, current_os_arch, listing_url,
+    available_versions, candidate_ports, credentials, current_os_arch, listing_url, newer_patch,
     version as svc_version, Multiplicity, ReleaseSource, ServiceDefinition, ServiceError,
     ServiceManager, ServiceProbes, ServiceRegistry, ServiceRunState as MgrRunState, ServiceVersion,
 };
@@ -513,6 +513,358 @@ pub async fn change_service_version(
         }
     }
     Response::Ok
+}
+
+/// `service update <svc>` - move an installed engine to the newest patch label
+/// on its release line.
+///
+/// Patch-only: the target comes from a fresh fetch of the engine's own release
+/// source and must share the current version's datadir, which is kept. The
+/// newer label is installed beside the current one, so a failed download
+/// changes nothing; the engine restarts onto it only if it was running.
+///
+/// Updates are serialised by `DaemonState::service_update_lock`, held from
+/// reading the config entry through the restart and cleanup.
+pub async fn update_service(
+    service_id: &str,
+    state: &DaemonState,
+    dl: &dyn Downloader,
+) -> Response {
+    let lang = state.lang();
+    let reg = registry();
+    let Some(def) = reg.get(service_id) else {
+        return unknown_service(lang, service_id);
+    };
+    if !def.requires_version() {
+        return err(
+            ErrorCode::InvalidPath,
+            &tr!(
+                lang,
+                "daemon-services-no-versions",
+                id = format!("{service_id:?}")
+            ),
+        );
+    }
+    let _updating = state.service_update_lock.lock().await;
+    let seen = entry_version(&*state.config.lock().await, def.id());
+    let configured = match &seen {
+        EntryVersion::Present(v) => v.clone(),
+        EntryVersion::Absent => None,
+    };
+    let current = match resolve_version(lang, &def, configured.as_deref(), &state.dirs) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let published: Vec<ServiceVersion> = match available_labels(lang, def.id(), dl).await {
+        Ok(labels) => labels.iter().filter_map(|l| l.parse().ok()).collect(),
+        Err(message) => return err(ErrorCode::Internal, &message),
+    };
+    let scope = def.datadir_scope();
+    let Some(target) = newer_patch(scope, &current, &published) else {
+        return err(
+            ErrorCode::NotFound,
+            &tr!(lang, "daemon-services-update-none", id = def.id()),
+        );
+    };
+    if svc_version::datadir(&state.dirs, def.id(), scope, &current)
+        != svc_version::datadir(&state.dirs, def.id(), scope, &target)
+    {
+        return service_error_response(&ServiceError::Unsupported {
+            service: def.id().to_owned(),
+            detail: format!("{target} would not share the datadir of {current}"),
+        });
+    }
+    switch_patch(state, &def, &seen, &current, &target, dl, runs_now).await
+}
+
+/// A service's config entry as seen at one moment: absent, or present with
+/// its configured version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum EntryVersion {
+    Absent,
+    Present(Option<String>),
+}
+
+/// What a compare-and-set of an entry's configured version does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VersionWrite {
+    /// The entry is as expected: write the new version.
+    Write,
+    /// There is no entry, as expected: leave it absent.
+    Skip,
+    /// The entry changed since it was read: write nothing.
+    Conflict,
+}
+
+/// The entry `wire` has in `cfg`.
+fn entry_version(cfg: &Config, wire: &str) -> EntryVersion {
+    cfg.services
+        .instances
+        .get(wire)
+        .map_or(EntryVersion::Absent, |i| {
+            EntryVersion::Present(i.version.clone())
+        })
+}
+
+/// Decide a compare-and-set given the entry `expected` when it was read and
+/// the entry `now`.
+fn version_write(expected: &EntryVersion, now: &EntryVersion) -> VersionWrite {
+    match (expected, now) {
+        (EntryVersion::Absent, EntryVersion::Absent) => VersionWrite::Skip,
+        (e, n) if e == n => VersionWrite::Write,
+        _ => VersionWrite::Conflict,
+    }
+}
+
+/// Whether `wire` has a live, running instance in `snapshots`.
+fn runs_now(snapshots: &[yerd_services::ServiceSnapshot], wire: &str) -> bool {
+    snapshots
+        .iter()
+        .any(|s| s.service == wire && s.state == MgrRunState::Running)
+}
+
+/// Install `target` beside `current`, record it, restart onto it if
+/// `is_running` says the engine runs, then remove `current` (its datadir is
+/// kept).
+///
+/// The configured version is rewritten to `target` before the run state is
+/// read, so a start racing the update resolves the new label. It is written
+/// only while the entry is still as `seen` when the update began, so an update
+/// never creates an entry; if the entry changed meanwhile, nothing is switched
+/// and the update fails. The run state is read and acted on under one
+/// service-manager lock hold. A failed start restores `current` and its
+/// configured version (unless that changed since) and removes `target` unless
+/// it was installed before the update or has since been replaced by another
+/// install, replying with the target's start failure. If the configured
+/// version can't be restored, `target` is kept and the reply says so.
+/// `current` is kept when a running instance still uses it.
+async fn switch_patch(
+    state: &DaemonState,
+    def: &Arc<dyn ServiceDefinition>,
+    seen: &EntryVersion,
+    current: &ServiceVersion,
+    target: &ServiceVersion,
+    dl: &dyn Downloader,
+    is_running: fn(&[yerd_services::ServiceSnapshot], &str) -> bool,
+) -> Response {
+    let preinstalled = {
+        let _installing = service_install::install_lock().await;
+        installed_versions(def.id(), &state.dirs).contains(target)
+    };
+    let target_dir = svc_version::install_dir(&state.dirs, def.id(), target);
+    let placed = match service_install::install_holding_lock(
+        def.id(),
+        def.server_binary(),
+        target,
+        &state.dirs,
+        dl,
+    )
+    .await
+    {
+        Ok(_installing) => install_identity(&target_dir, target),
+        Err(e) => return service_error_response(&e),
+    };
+    let ours =
+        || !preinstalled && placed.is_some() && install_identity(&target_dir, target) == placed;
+    let wrote = match compare_and_set_version(state, def.id(), seen, target).await {
+        Ok(VersionWrite::Write) => true,
+        Ok(VersionWrite::Skip) => false,
+        Ok(VersionWrite::Conflict) => {
+            remove_target_if_ours(def, target, &state.dirs, ours).await;
+            return err(
+                ErrorCode::Internal,
+                &tr!(
+                    state.lang(),
+                    "daemon-services-update-config-changed",
+                    id = def.id()
+                ),
+            );
+        }
+        Err(resp) => return resp,
+    };
+    let (port, overrides) = {
+        let cfg = state.config.lock().await;
+        let inst = cfg.services.instances.get(def.id());
+        (
+            inst.and_then(|i| i.port).unwrap_or(def.default_port()),
+            inst.map(|i| i.overrides.clone()).unwrap_or_default(),
+        )
+    };
+    if let Err(failure) =
+        restart_if_running(state, def, current, target, port, overrides, is_running).await
+    {
+        let updated = EntryVersion::Present(Some(target.to_string()));
+        let restored = if wrote {
+            compare_and_set_version(state, def.id(), &updated, current)
+                .await
+                .map(drop)
+        } else {
+            Ok(())
+        };
+        if let Err(e) = restored {
+            tracing::warn!(service = def.id(), version = %current, error = ?e,
+                "couldn't restore the configured service version after a failed update");
+            return with_line(
+                failure,
+                &tr!(
+                    state.lang(),
+                    "daemon-services-update-restore-failed",
+                    version = target.to_string(),
+                    previous = current.to_string()
+                ),
+            );
+        }
+        remove_target_if_ours(def, target, &state.dirs, ours).await;
+        return failure;
+    }
+    if runs_version(state, def.id(), current).await {
+        tracing::warn!(service = def.id(), version = %current,
+            "keeping the previous service version: a running instance still uses it");
+    } else {
+        remove_superseded(def, current, &state.dirs);
+    }
+    Response::Ok
+}
+
+/// Under the install lock, remove `target` when `ours` confirms this update
+/// placed the install that is there now; otherwise keep it with a warning.
+async fn remove_target_if_ours(
+    def: &Arc<dyn ServiceDefinition>,
+    target: &ServiceVersion,
+    dirs: &PlatformDirs,
+    ours: impl Fn() -> bool,
+) {
+    let _installing = service_install::install_lock().await;
+    if ours() {
+        remove_superseded(def, target, dirs);
+    } else {
+        tracing::warn!(service = def.id(), version = %target,
+            "keeping a service version this update did not install");
+    }
+}
+
+/// `failure` with `line` appended to its message; other responses unchanged.
+fn with_line(failure: Response, line: &str) -> Response {
+    match failure {
+        Response::Error { code, message } => Response::Error {
+            code,
+            message: format!("{message}\n{line}"),
+        },
+        other => other,
+    }
+}
+
+/// Whether a running instance of `wire` is on `version`.
+async fn runs_version(state: &DaemonState, wire: &str, version: &ServiceVersion) -> bool {
+    let mut mgr = state.service_manager.lock().await;
+    mgr.snapshots().iter().any(|s| {
+        s.service == wire && s.state == MgrRunState::Running && s.version.as_ref() == Some(version)
+    })
+}
+
+/// Under one service-manager lock hold, restart onto `target` when the engine
+/// runs. If that start fails, the target's failure response is built first
+/// (it reads the shared instance log), then `current` is restarted; the reply
+/// gains a line naming `current` when it can't be restarted either.
+async fn restart_if_running(
+    state: &DaemonState,
+    def: &Arc<dyn ServiceDefinition>,
+    current: &ServiceVersion,
+    target: &ServiceVersion,
+    port: u16,
+    overrides: BTreeMap<String, String>,
+    is_running: fn(&[yerd_services::ServiceSnapshot], &str) -> bool,
+) -> Result<(), Response> {
+    let mut mgr = state.service_manager.lock().await;
+    if !is_running(&mgr.snapshots(), def.id()) {
+        return Ok(());
+    }
+    let Err(e) = mgr
+        .restart(
+            Arc::clone(def),
+            def.id(),
+            Some(target.clone()),
+            port,
+            None,
+            None,
+            overrides.clone(),
+        )
+        .await
+    else {
+        return Ok(());
+    };
+    let failure = start_failure_response(state.lang(), def, def.id(), &e, &state.dirs);
+    let restored = mgr
+        .ensure(
+            Arc::clone(def),
+            def.id(),
+            Some(current.clone()),
+            port,
+            None,
+            None,
+            overrides,
+        )
+        .await;
+    drop(mgr);
+    let Err(e) = restored else {
+        return Err(failure);
+    };
+    tracing::warn!(service = def.id(), version = %current, error = %e,
+        "couldn't restart the previous service version after a failed update");
+    Err(with_line(
+        failure,
+        &tr!(
+            state.lang(),
+            "daemon-services-update-rollback-failed",
+            version = current.to_string()
+        ),
+    ))
+}
+
+/// Compare-and-set the configured version of `wire` under one config lock
+/// hold: write `version` only when the entry is still `expected` (see
+/// [`version_write`]), and report what was decided.
+async fn compare_and_set_version(
+    state: &DaemonState,
+    wire: &str,
+    expected: &EntryVersion,
+    version: &ServiceVersion,
+) -> Result<VersionWrite, Response> {
+    let mut cfg = state.config.lock().await;
+    let decision = version_write(expected, &entry_version(&cfg, wire));
+    if decision != VersionWrite::Write {
+        return Ok(decision);
+    }
+    let mut next = cfg.clone();
+    if let Some(inst) = next.services.instances.get_mut(wire) {
+        inst.version = Some(version.to_string());
+    }
+    match save_cfg(&next, state) {
+        Response::Ok => {
+            *cfg = next;
+            Ok(decision)
+        }
+        other => Err(other),
+    }
+}
+
+/// Remove an installed label without touching its datadir, warning on failure.
+fn remove_superseded(
+    def: &Arc<dyn ServiceDefinition>,
+    version: &ServiceVersion,
+    dirs: &PlatformDirs,
+) {
+    if let Err(e) = service_install::uninstall(
+        def.id(),
+        def.server_binary(),
+        def.datadir_scope(),
+        version,
+        dirs,
+        false,
+    ) {
+        tracing::warn!(service = def.id(), version = %version, error = %e,
+            "couldn't remove superseded service version");
+    }
 }
 
 /// `uninstall service <svc> <version> [--purge]` - versioned engines.
@@ -1320,15 +1672,16 @@ pub async fn service_statuses(state: &DaemonState) -> Vec<ServiceStatus> {
 
     for def in reg.single_instance() {
         let inst = instances.get(def.id());
-        out.push(build_status(
-            lang,
-            def,
-            def.id(),
-            None,
-            inst,
-            &snapshots,
-            versions_of(def.id()),
-        ));
+        let versions = versions_of(def.id());
+        let mut row = build_status(lang, def, def.id(), None, inst, &snapshots, versions);
+        if def.requires_version() {
+            let selected = inst.and_then(|i| i.version.as_deref());
+            row.update_available =
+                crate::service_updates::pending(state, def.as_ref(), versions, selected)
+                    .await
+                    .map(|v| v.to_string());
+        }
+        out.push(row);
     }
     for (wire, inst) in &instances {
         let (type_id, site) = parse_wire_id(wire);
@@ -1391,6 +1744,7 @@ fn build_status(
         site,
         error,
         supports_overrides: def.override_capability().is_some(),
+        update_available: None,
     }
 }
 
@@ -3032,6 +3386,412 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = std::sync::Arc::new(state_in(tmp.path()));
         auto_start_installed(state).await;
+    }
+
+    fn listing_of(service: &str, versions: &[&str]) -> String {
+        let (os, arch) = current_os_arch().unwrap();
+        let token = yerd_services::platform_token(os, arch);
+        let rows: Vec<String> = versions
+            .iter()
+            .map(|v| format!(r#"{{"version":"{v}","platforms":["{token}"]}}"#))
+            .collect();
+        format!(
+            r#"{{"schema":1,"services":{{"{service}":{{"versions":[{}]}}}}}}"#,
+            rows.join(",")
+        )
+    }
+
+    fn tar_gz_with_mode(name: &str, body: &[u8], mode: u32) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_path(name).unwrap();
+        header.set_size(body.len() as u64);
+        header.set_mode(mode);
+        header.set_cksum();
+        builder.append(&header, body).unwrap();
+        let tar = builder.into_inner().unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut gz, &tar).unwrap();
+        gz.finish().unwrap()
+    }
+
+    fn redis_update_dl(server: Option<(&[u8], u32)>) -> crate::test_support::UrlDl {
+        let (os, arch) = current_os_arch().unwrap();
+        let mut dl = crate::test_support::UrlDl::default()
+            .with(&listing_url(), &listing_of("redis", &["9.1.0", "9.1.1"]));
+        if let Some((body, mode)) = server {
+            dl.0.insert(
+                yerd_services::artifact_url("redis", &ver("9.1.1"), os, arch),
+                tar_gz_with_mode("bin/valkey-server", body, mode),
+            );
+        }
+        dl
+    }
+
+    async fn set_redis_entry(state: &DaemonState, inst: ServiceInstance) {
+        state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .insert("redis".to_owned(), inst);
+    }
+
+    async fn redis_entry(state: &DaemonState) -> Option<ServiceInstance> {
+        state
+            .config
+            .lock()
+            .await
+            .services
+            .instances
+            .get("redis")
+            .cloned()
+    }
+
+    fn redis_installed(state: &DaemonState, version: &str) -> bool {
+        svc_version::install_dir(&state.dirs, "redis", &ver(version)).exists()
+    }
+
+    #[tokio::test]
+    async fn update_service_switches_a_stopped_engine_and_keeps_its_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.0");
+        let datadir = svc_version::datadir(
+            &state.dirs,
+            "redis",
+            yerd_services::DatadirScope::Shared,
+            &ver("9.1.0"),
+        );
+        std::fs::create_dir_all(&datadir).unwrap();
+        std::fs::write(datadir.join("sentinel"), b"keep").unwrap();
+        set_redis_entry(
+            &state,
+            ServiceInstance {
+                version: Some("9.1.0".to_owned()),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let dl = redis_update_dl(Some((b"server", 0o755)));
+
+        let resp = update_service("redis", &state, &dl).await;
+
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        assert!(redis_installed(&state, "9.1.1"));
+        assert!(!redis_installed(&state, "9.1.0"));
+        assert_eq!(std::fs::read(datadir.join("sentinel")).unwrap(), b"keep");
+        assert_eq!(
+            redis_entry(&state).await.unwrap().version.as_deref(),
+            Some("9.1.1")
+        );
+        assert!(state.service_manager.lock().await.snapshots().is_empty());
+    }
+
+    #[tokio::test]
+    async fn update_service_never_creates_a_config_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.0");
+        let dl = redis_update_dl(Some((b"server", 0o755)));
+
+        let resp = update_service("redis", &state, &dl).await;
+
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        assert!(redis_installed(&state, "9.1.1"));
+        assert!(redis_entry(&state).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn update_service_keeps_an_existing_entrys_autostart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.0");
+        set_redis_entry(
+            &state,
+            ServiceInstance {
+                version: Some("9.1.0".to_owned()),
+                enabled: false,
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let dl = redis_update_dl(Some((b"server", 0o755)));
+
+        let resp = update_service("redis", &state, &dl).await;
+
+        assert!(matches!(resp, Response::Ok), "{resp:?}");
+        let entry = redis_entry(&state).await.unwrap();
+        assert_eq!(entry.version.as_deref(), Some("9.1.1"));
+        assert!(!entry.enabled);
+    }
+
+    #[tokio::test]
+    async fn update_service_download_failure_leaves_the_current_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.0");
+        set_redis_entry(
+            &state,
+            ServiceInstance {
+                version: Some("9.1.0".to_owned()),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let dl = redis_update_dl(None);
+
+        let resp = update_service("redis", &state, &dl).await;
+
+        assert!(matches!(resp, Response::Error { .. }), "{resp:?}");
+        assert!(redis_installed(&state, "9.1.0"));
+        assert!(!redis_installed(&state, "9.1.1"));
+        assert_eq!(
+            redis_entry(&state).await.unwrap().version.as_deref(),
+            Some("9.1.0")
+        );
+    }
+
+    #[tokio::test]
+    async fn update_service_up_to_date_is_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.1");
+        let dl = redis_update_dl(None);
+
+        let (code, message) = err_parts(update_service("redis", &state, &dl).await);
+
+        assert_eq!(code, ErrorCode::NotFound);
+        assert!(message.contains("newest patch"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn update_service_never_offers_meilisearch_patches() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "meilisearch", "1.49.0");
+        let dl = crate::test_support::UrlDl::default().with(
+            &listing_url(),
+            &listing_of("meilisearch", &["1.49.0", "1.49.1"]),
+        );
+
+        let (code, _) = err_parts(update_service("meilisearch", &state, &dl).await);
+
+        assert_eq!(code, ErrorCode::NotFound);
+        assert!(svc_version::install_dir(&state.dirs, "meilisearch", &ver("1.49.0")).exists());
+    }
+
+    #[tokio::test]
+    async fn update_service_with_nothing_installed_is_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+
+        let (code, _) = err_parts(update_service("redis", &state, &redis_update_dl(None)).await);
+
+        assert_eq!(code, ErrorCode::NotFound);
+    }
+
+    #[cfg(unix)]
+    const FAILING_COMPLAINT: &str = "FATAL CONFIG FILE ERROR (Valkey 9.1.1): broken build";
+
+    /// Run a running-engine switch from 9.1.0 to a 9.1.1 build that fails to
+    /// start, optionally with 9.1.1 already installed beforehand.
+    #[cfg(unix)]
+    async fn failing_switch(state: &DaemonState, preinstall_target: bool) -> Response {
+        install_fake(&state.dirs, "redis", "9.1.0");
+        if preinstall_target {
+            install_fake(&state.dirs, "redis", "9.1.1");
+        }
+        set_redis_entry(
+            state,
+            ServiceInstance {
+                version: Some("9.1.0".to_owned()),
+                port: Some(free_port()),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let script = format!("#!/bin/sh\nprintf '%s\\n' '{FAILING_COMPLAINT}' >&2\nexit 1\n");
+        let dl = redis_update_dl(Some((script.as_bytes(), 0o755)));
+        switch_patch(
+            state,
+            &def_of("redis"),
+            &EntryVersion::Present(Some("9.1.0".to_owned())),
+            &ver("9.1.0"),
+            &ver("9.1.1"),
+            &dl,
+            |_, _| true,
+        )
+        .await
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn update_service_rolls_back_when_the_new_label_fails_to_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+
+        let (_, message) = err_parts(failing_switch(&state, false).await);
+
+        assert!(message.contains(FAILING_COMPLAINT), "{message}");
+        assert!(
+            message.contains("The previous version 9.1.0 could not be restarted either"),
+            "{message}"
+        );
+        assert!(!redis_installed(&state, "9.1.1"));
+        assert!(redis_installed(&state, "9.1.0"));
+        assert_eq!(
+            redis_entry(&state).await.unwrap().version.as_deref(),
+            Some("9.1.0")
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn update_rollback_keeps_a_target_installed_before_the_update() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+
+        let (_, message) = err_parts(failing_switch(&state, true).await);
+
+        assert!(message.contains(FAILING_COMPLAINT), "{message}");
+        assert!(redis_installed(&state, "9.1.1"));
+        assert!(redis_installed(&state, "9.1.0"));
+        assert_eq!(
+            redis_entry(&state).await.unwrap().version.as_deref(),
+            Some("9.1.0")
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn overlapping_updates_run_one_after_the_other() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.0");
+        set_redis_entry(
+            &state,
+            ServiceInstance {
+                version: Some("9.1.0".to_owned()),
+                ..ServiceInstance::default()
+            },
+        )
+        .await;
+        let dl = redis_update_dl(Some((b"server", 0o755)));
+
+        let (first, second) = tokio::join!(
+            update_service("redis", &state, &dl),
+            update_service("redis", &state, &dl)
+        );
+
+        let outcomes = [first, second];
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|r| matches!(r, Response::Ok))
+                .count(),
+            1,
+            "{outcomes:?}"
+        );
+        assert!(
+            outcomes.iter().any(|r| matches!(
+                r,
+                Response::Error {
+                    code: ErrorCode::NotFound,
+                    ..
+                }
+            )),
+            "{outcomes:?}"
+        );
+        assert!(redis_installed(&state, "9.1.1"));
+        assert!(!redis_installed(&state, "9.1.0"));
+        assert_eq!(
+            redis_entry(&state).await.unwrap().version.as_deref(),
+            Some("9.1.1")
+        );
+    }
+
+    #[test]
+    fn version_write_needs_the_entry_it_read() {
+        let present = |v: Option<&str>| EntryVersion::Present(v.map(str::to_owned));
+        let cases = [
+            (
+                EntryVersion::Absent,
+                EntryVersion::Absent,
+                VersionWrite::Skip,
+            ),
+            (
+                EntryVersion::Absent,
+                present(Some("9.1.0")),
+                VersionWrite::Conflict,
+            ),
+            (
+                present(Some("9.1.0")),
+                EntryVersion::Absent,
+                VersionWrite::Conflict,
+            ),
+            (
+                present(Some("9.1.0")),
+                present(Some("9.1.0")),
+                VersionWrite::Write,
+            ),
+            (
+                present(Some("9.1.0")),
+                present(Some("8.1.0")),
+                VersionWrite::Conflict,
+            ),
+            (present(None), present(None), VersionWrite::Write),
+            (
+                present(None),
+                present(Some("9.1.0")),
+                VersionWrite::Conflict,
+            ),
+        ];
+        for (expected, now, want) in cases {
+            assert_eq!(
+                version_write(&expected, &now),
+                want,
+                "{expected:?} -> {now:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn status_report_counts_pending_service_updates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        install_fake(&state.dirs, "redis", "9.1.0");
+        state
+            .service_releases
+            .write()
+            .await
+            .insert("redis".to_owned(), vec![ver("9.1.0"), ver("9.1.1")]);
+
+        let report = crate::ipc_server::build_status_report(&state).await;
+        let redis = report
+            .services
+            .iter()
+            .find(|s| s.service == "redis")
+            .unwrap();
+        assert_eq!(report.service_updates, 1);
+        assert_eq!(redis.update_available.as_deref(), Some("9.1.1"));
+
+        install_fake(&state.dirs, "redis", "9.1.1");
+        std::fs::remove_dir_all(svc_version::install_dir(
+            &state.dirs,
+            "redis",
+            &ver("9.1.0"),
+        ))
+        .unwrap();
+
+        let report = crate::ipc_server::build_status_report(&state).await;
+        let redis = report
+            .services
+            .iter()
+            .find(|s| s.service == "redis")
+            .unwrap();
+        assert_eq!(report.service_updates, 0);
+        assert_eq!(redis.update_available, None);
     }
 }
 

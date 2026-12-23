@@ -77,7 +77,9 @@ pub(crate) async fn available(
 /// `data/services/mongodb/<version>/`, replacing any previous install of it.
 ///
 /// Both archives are downloaded and verified before anything touches disk; a
-/// failure at any step (including `mongosh`) leaves no partial install.
+/// failure at any step (including `mongosh`) leaves no partial install. On
+/// success the install lock is returned still held, so the caller decides when
+/// another install may land.
 ///
 /// # Errors
 /// [`ServiceError::VersionUnavailable`] when the feed has no build of `version`
@@ -88,7 +90,7 @@ pub(crate) async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
     host: &MongoHost,
-) -> Result<(), ServiceError> {
+) -> Result<crate::service_install::InstallGuard, ServiceError> {
     let server_feed = dl.download(MONGODB_FEED_URL).await?;
     let server = mongodb::resolve_server(&server_feed, version, host)?;
     let shell_feed = dl.download(MONGOSH_FEED_URL).await?;
@@ -110,7 +112,8 @@ pub(crate) async fn install(
         require_file(staging, "bin/mongod", &server.url)?;
         require_file(staging, "bin/mongosh", &shell.url)?;
         write_version_marker(staging)
-    })
+    })?;
+    Ok(guard)
 }
 
 /// Stream `download` into a temp file under `dir` and check it against its

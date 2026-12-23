@@ -3133,6 +3133,13 @@
       "default": "Instala la versión elegida, reinicia el servicio con ella y elimina la versión actual. Tus datos se conservan.",
       "versionAria": "versión"
     },
+    "update": {
+      "button": "Actualizar a {version}",
+      "badge": "Actualizar",
+      "available": "Actualización disponible: {version}",
+      "done": "{name} actualizado al parche más reciente",
+      "failed": "No se pudo actualizar {name}"
+    },
     "port": {
       "title": "Editar el puerto de {name}",
       "label": "Puerto",

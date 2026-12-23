@@ -31,6 +31,7 @@ static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Proof that the caller holds the service install lock. [`place_install`]
 /// demands one, so no install can land without taking the lock.
+#[derive(Debug)]
 pub(crate) struct InstallGuard {
     _held: tokio::sync::MutexGuard<'static, ()>,
 }
@@ -62,6 +63,20 @@ pub async fn install(
     dirs: &PlatformDirs,
     dl: &dyn Downloader,
 ) -> Result<(), ServiceError> {
+    install_holding_lock(service_id, server_binary, version, dirs, dl)
+        .await
+        .map(drop)
+}
+
+/// [`install`], returning the install lock still held, so the caller can
+/// inspect the placed install before any other install can replace it.
+pub(crate) async fn install_holding_lock(
+    service_id: &str,
+    server_binary: Option<&str>,
+    version: &ServiceVersion,
+    dirs: &PlatformDirs,
+    dl: &dyn Downloader,
+) -> Result<InstallGuard, ServiceError> {
     let source = ServiceRegistry::builtin()
         .get(service_id)
         .map(|d| d.release_source());
@@ -93,7 +108,8 @@ pub async fn install(
         extract_tar_gz(gz, staging, &artifact.url, &|name| Some(name.to_path_buf()))?;
         require_file(staging, &format!("bin/{server_binary}"), &artifact.url)?;
         write_version_marker(staging)
-    })
+    })?;
+    Ok(guard)
 }
 
 /// Fill a fresh staging dir with `fill`, then atomically swap it into

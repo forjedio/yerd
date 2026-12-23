@@ -112,6 +112,13 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="La boîte de dialogue Changer la version de MySQL, qui présélectionne une version plus récente" />
 
+- Lorsqu'un correctif plus récent de la version que vous exécutez est publié,
+  la ligne affiche une pastille **Mise à jour** à côté de la version, la ligne
+  **Services** de la barre latérale compte les moteurs concernés, et la bande
+  d'informations ajoute **Mettre à jour vers *version*** avant **Changer**. Ce
+  bouton fait passer le moteur à ce correctif comme
+  [`yerd service update`](#updating-a-service), en conservant ses données.
+
 - **Bases de données** (moteurs SQL) : **Ajouter**, **Importer**, un filtre, et
   **Masquer les copies de test**, qui regroupe les copies de test parallèle de
   Laravel (`app_test_1`, …) sous la base de données dont elles proviennent. Le
@@ -183,6 +190,33 @@ yerd service uninstall redis 8 --purge  # remove binaries AND data
 
 Consultez la [référence CLI des services](../reference/cli/services) pour toutes
 les options.
+
+### Mettre à jour un service {#updating-a-service}
+
+```sh
+yerd services               # the UPDATE column names a newer patch, or -
+yerd service update redis   # move to the newest patch of its release line
+```
+
+`yerd service update` fait passer un moteur installé au dernier correctif publié
+de sa propre ligne de versions, par exemple Redis `9.1.0` vers `9.1.5` ou
+PostgreSQL `17.10` vers `17.12`. Il ne change jamais de ligne de versions (MySQL
+8.4 reste en 8.4, PostgreSQL 17 en 17 ; utilisez `change-version` pour cela), et
+une build PostgreSQL `full` reste une build `full`.
+
+- Les données sont conservées : le nouveau correctif utilise le même répertoire
+  de données.
+- Le moteur ne redémarre sur le nouveau correctif que s'il était en cours
+  d'exécution. Un moteur arrêté reste arrêté.
+- Si le nouveau correctif ne démarre pas, Yerd redémarre la version précédente,
+  supprime la nouvelle et affiche la raison de l'échec.
+
+Yerd recherche de nouveaux correctifs toutes les 12 heures, en même temps que ses
+vérifications PHP, Node et outils, et ne les installe jamais de lui-même. Les
+correctifs MongoDB proviennent du flux de téléchargements de MongoDB. Aucune mise
+à jour n'est proposée pour Meilisearch, car chaque version de Meilisearch garde
+son propre répertoire de données : utilisez `change-version` et reconstruisez les
+index.
 
 ### Gérer les bases de données {#managing-databases}
 

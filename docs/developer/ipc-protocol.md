@@ -179,6 +179,7 @@ The variant set is the daemon's whole RPC surface - liveness, site management, P
 | `ListServices` / `AvailableServices` | `{"type":"list_services"}` / `{"type":"available_services"}` |
 | `InstallService { service, version }` | `{"type":"install_service","service":"redis","version":"8"}` |
 | `ChangeServiceVersion { service, version }` | `{"type":"change_service_version","service":"redis","version":"8.1"}` |
+| `UpdateService { service }` | `{"type":"update_service","service":"redis"}` (moves to the newest patch label on the installed release line, keeping the datadir; restarts only if running; replies `Ok`, or `NotFound` when already on the newest patch) |
 | `UninstallService { service, version, purge }` | `{"type":"uninstall_service","service":"redis","version":"8","purge":false}` |
 | `StartService` / `StopService` / `RestartService` | `{"type":"start_service","service":"redis"}` (and `stop_`/`restart_`) |
 | `SetServicePort { service, port }` | `{"type":"set_service_port","service":"redis","port":6380}` |
@@ -416,6 +417,10 @@ The multi-domain feature adds three more `SiteEntry` fields alongside `is_wordpr
 
 ::: info Tool update count and last check on `StatusReport`
 `StatusReport` gained `tool_updates: u32` (skipped when `0`) and `tools_checked_at: Option<u64>` (skipped when `None`), after `node_updates`. `tool_updates` counts the installed, Yerd-managed tools (Node excluded) with a newer release, from the daemon's cached check with no network, for the sidebar's Tooling badge. `tools_checked_at` is the Unix time of the last tool update poll that reached upstream (or had nothing to poll), `None` until the first since the daemon started. `CheckToolUpdates` runs that poll on demand. Same additive, no-bump pattern as `node_updates`.
+:::
+
+::: info Service patch updates
+`Request::UpdateService { service }` moves an installed engine to the newest published label on its release line (`17.10` to `17.12`, never `17` to `18`), keeping its datadir, and restarts it only if it was running. A failed start restores the previous label. It replies `Ok`, or `NotFound` when nothing newer is published. `ServiceStatus` gained `update_available: Option<String>` (last field, skipped when `None`): the newer label from the daemon's cached 12-hour check, with no network. `StatusReport` gained `service_updates: u32` (skipped when `0`, after `tool_updates`): the number of rows with `update_available`, for the sidebar's Services badge. All additive; no `PROTOCOL_VERSION` bump.
 :::
 
 ::: info Bundled command versions on `ToolStatus`

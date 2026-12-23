@@ -202,6 +202,10 @@ pub struct StatusReport {
     /// the daemon's cached check (no network). Omitted when 0.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub tool_updates: u32,
+    /// Installed service engines with a newer patch label on their release
+    /// line, from the daemon's cached check (no network). Omitted when 0.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub service_updates: u32,
     /// Unix seconds of the last tool update check; `None` if never checked
     /// since the daemon started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -537,6 +541,11 @@ pub struct ServiceStatus {
     /// older daemon's status reads as "no overrides" rather than failing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub supports_overrides: bool,
+    /// The newer patch label on the installed release line, from the daemon's
+    /// cached update check (no network); `None` when up to date or unknown.
+    /// Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_available: Option<String>,
 }
 
 /// One installable service *type* for the "Add Service" dialog, returned in

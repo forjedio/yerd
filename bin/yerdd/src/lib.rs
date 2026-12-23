@@ -46,6 +46,7 @@ pub mod s3_admin;
 pub mod secure_fs;
 pub mod self_update;
 pub mod service_install;
+pub mod service_updates;
 pub mod services;
 pub mod signals;
 pub mod single_instance;
@@ -609,9 +610,9 @@ async fn run_network_refresher(state: Arc<state::DaemonState>, mut rx: watch::Re
     }
 }
 
-/// The PHP/Node/tool listing poll (every 12h, which also refreshes the Tooling
-/// badge's pending-update set) and self-update wake loop, once the network
-/// settings are resolved.
+/// The PHP, Node, tool and service listing poll (every 12h, which also
+/// refreshes the Tooling badge's pending-update set and the service update
+/// cache) and self-update wake loop, once the network settings are resolved.
 async fn run_update_checks(state: Arc<state::DaemonState>, mut rx: watch::Receiver<bool>) {
     if !state.network.wait_ready_or_shutdown(&mut rx).await {
         return;
@@ -635,7 +636,8 @@ async fn run_update_checks(state: Arc<state::DaemonState>, mut rx: watch::Receiv
     }
 }
 
-/// Polls the PHP, Node and tool listings; `false` when shutdown interrupted it.
+/// Polls the PHP, Node, tool and service listings; `false` when shutdown
+/// interrupted it.
 async fn poll_listings_or_shutdown(
     state: &Arc<state::DaemonState>,
     rx: &mut watch::Receiver<bool>,
@@ -646,6 +648,7 @@ async fn poll_listings_or_shutdown(
             crate::php_updates::poll_and_refresh(state, &dl, yerd_update::PHP_LISTING_PUBLIC_KEY),
             crate::node_updates::poll_and_refresh(state, &dl),
             crate::tool_updates::poll_and_recount(state, &dl),
+            crate::service_updates::poll_and_refresh(state, &dl),
         )
     };
     tokio::select! {

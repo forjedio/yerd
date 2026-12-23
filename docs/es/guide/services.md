@@ -99,6 +99,13 @@ buckets. Al seleccionar uno se abre su inspector:
 
   <ThemedImage light="/images/services-change-version-light.webp" dark="/images/services-change-version-dark.webp" alt="El diálogo Cambiar la versión de MySQL, con una versión más nueva preseleccionada" />
 
+- Cuando se publica un parche más reciente de la versión que ejecutas, la fila
+  muestra una etiqueta **Actualizar** junto a la versión, la fila **Servicios**
+  de la barra lateral cuenta los motores que lo tienen, y la franja de datos
+  añade **Actualizar a *versión*** antes de **Cambiar**. Lleva el motor a ese
+  parche igual que [`yerd service update`](#updating-a-service), conservando
+  sus datos.
+
 - **Bases de datos** (motores SQL): **Nueva base**, **Importar**, un filtro y **Ocultar copias
   de prueba**, que agrupa las copias de pruebas paralelas de Laravel (`app_test_1`, …)
   bajo la base de datos de la que proceden. El menú `···` de cada fila ofrece **Copia de seguridad en
@@ -164,6 +171,31 @@ yerd service uninstall redis 8 --purge  # remove binaries AND data
 ```
 
 Consulta la [referencia de la CLI de servicios](../reference/cli/services) para ver todas las opciones.
+
+### Actualizar un servicio {#updating-a-service}
+
+```sh
+yerd services               # the UPDATE column names a newer patch, or -
+yerd service update redis   # move to the newest patch of its release line
+```
+
+`yerd service update` lleva un motor instalado al parche publicado más reciente
+de su propia línea de versiones, por ejemplo Redis `9.1.0` a `9.1.5` o
+PostgreSQL `17.10` a `17.12`. Nunca cambia de línea de versiones (MySQL 8.4 se
+queda en 8.4 y PostgreSQL 17 en 17; para eso usa `change-version`), y una build
+`full` de PostgreSQL sigue siendo `full`.
+
+- Los datos se conservan: el nuevo parche usa el mismo directorio de datos.
+- El motor solo se reinicia con el nuevo parche si estaba en ejecución. Un motor
+  detenido sigue detenido.
+- Si el nuevo parche no arranca, Yerd reinicia la versión anterior, elimina la
+  nueva y muestra por qué falló.
+
+Yerd busca parches nuevos cada 12 horas, junto con sus comprobaciones de PHP,
+Node y herramientas, y nunca los instala por su cuenta. Los parches de MongoDB
+vienen del feed de descargas de MongoDB. A Meilisearch nunca se le ofrece una
+actualización, porque cada versión de Meilisearch guarda su propio directorio de
+datos: usa `change-version` y reconstruye los índices.
 
 ### Gestionar bases de datos {#managing-databases}
 
