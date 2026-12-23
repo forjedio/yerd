@@ -16,8 +16,8 @@ De vensterknoppen zitten linksboven in de zijbalk, boven het Yerd-logo, de versi
 
 - **Overzicht** - een live dashboard van wat er draait
 - **Sites** · **Proxy's** · **PHP** · **Node** · **Tools** · **Services** · **Mail** · **Insights**
-- **Delen** - een site publiceren via een openbare URL ([gids](./sharing))
 - **LAN** - je sites serveren aan telefoons en andere computers op je netwerk ([referentie](../reference/cli/lan))
+- **Delen** - een site publiceren via een openbare URL ([gids](./sharing))
 - Onderaan vastgezet: **Diagnose** · **Instellingen**
 
 Sommige rijen hebben een badge: Sites toont je aantal sites, PHP en Node hun beschikbare updates, Mail het aantal ongelezen berichten (klik erop om de mailviewer te openen), Delen hoeveel sites er worden gedeeld, LAN een markering "aan" zolang de LAN-modus aan staat, Insights de openstaande problemen van de sites die je opneemt, Diagnose een oranje stip als een systeemrecht verhoogd moet worden, en Instellingen een badge als er een Yerd-update beschikbaar is.

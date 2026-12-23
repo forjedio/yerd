@@ -16,8 +16,8 @@ Los controles de la ventana están arriba a la izquierda de la barra lateral, en
 
 - **Resumen**: un panel en directo de lo que está en marcha
 - **Sitios** · **Proxies** · **PHP** · **Node** · **Herramientas** · **Servicios** · **Correo** · **Insights**
-- **Compartir**: publica un sitio en una URL pública ([guía](./sharing))
 - **Red local**: sirve tus sitios a teléfonos y otros ordenadores de tu red ([referencia](../reference/cli/lan))
+- **Compartir**: publica un sitio en una URL pública ([guía](./sharing))
 - Fijadas abajo: **Diagnóstico** · **Ajustes**
 
 Algunas filas llevan una insignia: Sitios muestra tu número de sitios, PHP y Node sus actualizaciones disponibles, Correo su número de mensajes sin leer (haz clic para abrir el visor de correo), Compartir cuántos sitios están compartidos, Red local una marca «activado» mientras el modo red local está activado, Insights sus problemas abiertos en los sitios que estás grabando, Diagnóstico un punto ámbar cuando un privilegio del sistema necesita elevación, y Ajustes una insignia cuando hay una actualización de Yerd disponible.

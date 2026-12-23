@@ -16,8 +16,8 @@ The window controls sit at the top-left of the sidebar, above the Yerd logo, the
 
 - **Overview** - a live dashboard of what's running
 - **Sites** · **Proxies** · **PHP** · **Node** · **Tooling** · **Services** · **Mail** · **Insights**
-- **Share** - publish a site over a public URL ([guide](./sharing))
 - **LAN** - serve sites to phones and other computers on your network ([reference](../reference/cli/lan))
+- **Share** - publish a site over a public URL ([guide](./sharing))
 - Pinned at the bottom: **Doctor** · **Settings**
 
 Some rows carry a badge: Sites shows your site count, PHP and Node their available updates, Mail its unread count (click it to open the Mail viewer), Share how many sites are shared, LAN an "on" marker while LAN mode is on, Insights its open issues across the sites you are recording, Doctor an amber dot when a system privilege needs elevating, and Settings a badge when a Yerd update is available.
