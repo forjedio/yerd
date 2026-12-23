@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import InfoBanner from "@/components/ui/InfoBanner.vue";
 import InspectorFrame from "@/components/ui/InspectorFrame.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import Switch from "@/components/ui/Switch.vue";
@@ -270,7 +271,28 @@ const LINK =
         </div>
       </div>
 
-      <div :class="cn(CARD, 'mt-5 grid min-h-[62px] grid-cols-3 divide-x')" data-testid="service-facts">
+      <InfoBanner
+        v-if="service.update_available && !perSite"
+        variant="update"
+        class="mt-5"
+        data-testid="service-update-banner"
+      >
+        <p class="font-medium">
+          {{ $t("services.update.bannerTitle", { version: service.update_available }) }}
+        </p>
+        <p class="text-muted-foreground">{{ $t("services.update.bannerBody") }}</p>
+        <template #action>
+          <Button size="sm" data-action="update" :disabled="rowBusy" @click="emit('update')">
+            <Spinner v-if="actionBusy('update')" class="size-4" />
+            {{ $t("common.update") }}
+          </Button>
+        </template>
+      </InfoBanner>
+
+      <div
+        :class="cn(CARD, service.update_available && !perSite ? 'mt-3' : 'mt-5', 'grid min-h-[62px] grid-cols-3 divide-x')"
+        data-testid="service-facts"
+      >
         <div :class="CELL">
           <span :class="CELL_LABEL">{{ $t("services.inspector.address") }}</span>
           <span class="flex items-center gap-2">
@@ -299,16 +321,6 @@ const LINK =
           <span :class="CELL_LABEL">{{ $t("services.change.version") }}</span>
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate font-mono text-[13px]">{{ versionLabel(service) }}</span>
-            <button
-              v-if="service.update_available"
-              type="button"
-              :class="LINK"
-              data-action="update"
-              :disabled="rowBusy"
-              @click="emit('update')"
-            >
-              {{ $t("services.update.button", { version: service.update_available }) }}
-            </button>
             <button type="button" :class="LINK" :disabled="rowBusy" @click="emit('changeVersion')">
               {{ $t("services.inspector.change") }}
             </button>

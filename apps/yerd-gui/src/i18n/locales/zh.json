@@ -3134,7 +3134,8 @@
       "versionAria": "版本"
     },
     "update": {
-      "button": "更新到 {version}",
+      "bannerTitle": "版本 {version} 现已可用",
+      "bannerBody": "同一发行系列的补丁更新。你的数据会保留，正在运行的服务会以新版本重启。",
       "badge": "更新",
       "available": "有可用更新：{version}",
       "done": "{name} 已更新到最新补丁版本",

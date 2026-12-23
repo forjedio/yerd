@@ -101,10 +101,10 @@ buckets. Al seleccionar uno se abre su inspector:
 
 - Cuando se publica un parche más reciente de la versión que ejecutas, la fila
   muestra una etiqueta **Actualizar** junto a la versión, la fila **Servicios**
-  de la barra lateral cuenta los motores que lo tienen, y la franja de datos
-  añade **Actualizar a *versión*** antes de **Cambiar**. Lleva el motor a ese
-  parche igual que [`yerd service update`](#updating-a-service), conservando
-  sus datos.
+  de la barra lateral cuenta los motores que lo tienen, y el inspector muestra
+  sobre la franja de datos un aviso con la nueva versión y un botón
+  **Actualizar**. Lleva el motor a ese parche igual que
+  [`yerd service update`](#updating-a-service), conservando sus datos.
 
 - **Bases de datos** (motores SQL): **Nueva base**, **Importar**, un filtro y **Ocultar copias
   de prueba**, que agrupa las copias de pruebas paralelas de Laravel (`app_test_1`, …)

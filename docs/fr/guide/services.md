@@ -114,9 +114,10 @@ nombre de buckets. En sélectionner un ouvre son inspecteur :
 
 - Lorsqu'un correctif plus récent de la version que vous exécutez est publié,
   la ligne affiche une pastille **Mise à jour** à côté de la version, la ligne
-  **Services** de la barre latérale compte les moteurs concernés, et la bande
-  d'informations ajoute **Mettre à jour vers *version*** avant **Changer**. Ce
-  bouton fait passer le moteur à ce correctif comme
+  **Services** de la barre latérale compte les moteurs concernés, et
+  l'inspecteur affiche au-dessus de la bande d'informations une bannière qui
+  indique la nouvelle version, avec un bouton **Mettre à jour**. Ce bouton fait
+  passer le moteur à ce correctif comme
   [`yerd service update`](#updating-a-service), en conservant ses données.
 
 - **Bases de données** (moteurs SQL) : **Ajouter**, **Importer**, un filtre, et

@@ -111,10 +111,11 @@ Inspektor:
 
 - Wenn ein neuerer Patch der laufenden Version veröffentlicht ist, zeigt die
   Zeile neben der Version ein **Update**-Badge, die Zeile **Dienste** in der
-  Seitenleiste zählt die betroffenen Engines, und die Faktenleiste ergänzt
-  **Auf *Version* aktualisieren** vor **Ändern**. Damit wechselt die Engine wie
-  mit [`yerd service update`](#updating-a-service) auf diesen Patch und behält
-  ihre Daten.
+  Seitenleiste zählt die betroffenen Engines, und der Inspektor zeigt über der
+  Faktenleiste ein Banner mit der neuen Version und einer Schaltfläche
+  **Aktualisieren**. Damit wechselt die Engine wie mit
+  [`yerd service update`](#updating-a-service) auf diesen Patch und behält ihre
+  Daten.
 
 - **Datenbanken** (SQL-Engines): **Neu**, **Importieren**, ein Filter und
   **Testkopien ausblenden**, das Laravels Kopien für parallele Tests

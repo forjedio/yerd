@@ -101,9 +101,10 @@ buckets. Selecting one opens its inspector:
 
 - When a newer patch of the version you run is published, the row shows an
   **Update** pill beside the version, the sidebar's **Services** row counts the
-  engines with one, and the facts strip adds **Update to *version*** before
-  **Change**. It moves the engine to that patch the way
-  [`yerd service update`](#updating-a-service) does, keeping its data.
+  engines with one, and the inspector shows a banner above the facts strip
+  naming the new version, with an **Update** button. It moves the engine to
+  that patch the way [`yerd service update`](#updating-a-service) does,
+  keeping its data.
 
 - **Databases** (SQL engines): **New database**, **Import**, a filter, and
   **Hide test copies**, which folds Laravel's parallel-testing copies
