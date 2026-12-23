@@ -149,10 +149,12 @@ strip = "symbols"
 #     the 3.x line on macOS. Cargo.lock pins it to 3.6.0 via
 #     `cargo update -p security-framework@3.7.0 --precise 3.6.0` to preserve
 #     the library MSRV.
-#   * tinystr 0.8.1+ requires rustc 1.81+; it comes in via
-#     `fluent-bundle -> unic-langid -> unic-langid-impl` (yerd-i18n). Cargo.lock
-#     pins it to 0.8.0 (rust-version 1.71.1) via
-#     `cargo update -p tinystr --precise 0.8.0` to preserve the library MSRV.
+#   * tinystr comes in via `fluent-bundle -> unic-langid -> unic-langid-impl`
+#     (yerd-i18n). Cargo.lock pins it to 0.8.1 (rust-version 1.81) via
+#     `cargo update -p tinystr --precise 0.8.1`. It was 0.8.0 (1.71.1), but
+#     Tauri 2.12 pulls zerovec 0.11.3+ (via urlpattern -> icu_properties) and
+#     tinystr 0.8.0 does not build against it. Tauri 2.12 is needed for
+#     tray-icon 0.25.1, which fixes left-clicks on the macOS 27 menu-bar icon.
 #   * zip (bin/yerdd, for Bun's archive) is held at 2.x: zip 4+ requires
 #     edition2024 / rust-version 1.88. The `version = "2"` req keeps the resolver
 #     on the 2.x line; do not bump to 4 until MSRV moves past edition2024. Built

@@ -337,7 +337,7 @@ fn main() {
                     "close-window" => {
                         let _ = win.close();
                     }
-                    "minimize-window" => {
+                    "minimize-window" if win.label() != tray_panel::PANEL_LABEL => {
                         let _ = win.minimize();
                     }
                     _ => {}
@@ -378,6 +378,8 @@ fn main() {
 /// One-time app setup, pulled out of `main`'s builder chain: window icon, the
 /// Linux zoom-disable workaround, the tray, and initial window visibility.
 fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "macos")]
+    app.handle().plugin(tauri_nspanel::init())?;
     set_main_window_icon(app);
     #[cfg(target_os = "linux")]
     disable_webview_zoom(app);
@@ -718,11 +720,10 @@ fn move_window_to_active_space(win: &tauri::WebviewWindow) {
     ns_window.setCollectionBehavior(behavior);
 }
 
-/// Unhide the app (`NSApp unhide`) before revealing a window. The tray panel
-/// hides the whole app when it closes with nothing else open (see
-/// `tray_panel::dismiss`), and tao's `set_focus` only activates a window that
-/// is already visible, which a window of a hidden app is not. A no-op when the
-/// app isn't hidden, and on other platforms.
+/// Unhide the app (`NSApp unhide`) before revealing a window, in case the user
+/// hid Yerd (Cmd+H): tao's `set_focus` only activates a window that is already
+/// visible, which a window of a hidden app is not. A no-op when the app isn't
+/// hidden, and on other platforms.
 pub(crate) fn unhide_app(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
     {
