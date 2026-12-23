@@ -38,7 +38,21 @@ démon démarrant au boot.
 
 ## Installation {#install}
 
-Récupérez la dernière **version stable** depuis la
+Sur macOS, installez Yerd avec [Homebrew](https://brew.sh) :
+
+```sh
+brew install --cask forjedio/tap/yerd
+```
+
+Homebrew installe la dernière version stable. Ensuite, Yerd se met à jour
+lui-même depuis l'application, comme avec une installation par le `.dmg`.
+
+Vous avez déjà installé Yerd depuis le `.dmg` ? Lancez plutôt
+`brew install --cask --adopt forjedio/tap/yerd`, pour que Homebrew prenne en
+charge l'application existante au lieu de s'arrêter parce que
+`/Applications/Yerd.app` existe déjà.
+
+Sans Homebrew, ou sur Linux, récupérez la dernière **version stable** depuis la
 [page des versions](https://github.com/forjedio/yerd/releases) :
 
 | Plateforme | Architecture | Téléchargement |
@@ -89,8 +103,8 @@ et les mises à jour intégrées fonctionnent de nouveau à partir de cette vers
 La fenêtre de l'installateur `.dmg` macOS - faites glisser **Yerd** sur
 **Applications** pour l'installer.
 
-Sur macOS, l'installation se résume donc à un **glisser-déposer** : faites
-glisser Yerd dans Applications et lancez-le. Sur Linux, le paquet place `yerd`
+Sur macOS, l'installation se résume donc à une **seule commande**, ou à un
+glisser-déposer avec le `.dmg` : installez Yerd et lancez-le. Sur Linux, le paquet place `yerd`
 dans votre `PATH` automatiquement. Tout le reste ci-dessous se passe dans
 l'application.
 
@@ -257,7 +271,11 @@ supprimés - sans `sudo`, yerd vous avertit donc et affiche les commandes exacte
 à exécuter manuellement pour les nettoyer plus tard. Ajoutez `--yes` pour passer
 la confirmation dans des scripts. Une installation `.deb` se supprime de la
 manière habituelle (`sudo apt purge yerd`) ; l'application macOS se glisse dans
-la Corbeille. Tous les détails se trouvent dans la
+la Corbeille. Si vous avez installé Yerd avec Homebrew, lancez plutôt
+`brew uninstall --cask yerd` après `sudo yerd uninstall` ; ajoutez `--zap` pour
+supprimer aussi les caches et préférences de l'application, sa tâche du démon en
+arrière-plan et son dossier de données. `--zap` ne peut pas annuler les
+modifications système : lancez donc d'abord `sudo yerd uninstall`. Tous les détails se trouvent dans la
 [référence de désinstallation](../reference/cli/uninstall).
 
 ## Et ensuite {#where-to-next}

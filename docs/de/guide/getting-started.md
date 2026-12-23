@@ -38,7 +38,21 @@ startet.
 
 ## Installation {#install}
 
-Hol dir das neueste **stabile Release** von der
+Unter macOS installierst du Yerd mit [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask forjedio/tap/yerd
+```
+
+Homebrew installiert das neueste stabile Release. Danach aktualisiert sich Yerd
+selbst aus der App heraus, genau wie bei einer Installation über die `.dmg`.
+
+Du hast Yerd schon über die `.dmg` installiert? Dann führe stattdessen
+`brew install --cask --adopt forjedio/tap/yerd` aus, damit Homebrew die
+vorhandene App übernimmt, statt abzubrechen, weil `/Applications/Yerd.app`
+schon existiert.
+
+Ohne Homebrew oder unter Linux holst du dir das neueste **stabile Release** von der
 [Release-Seite](https://github.com/forjedio/yerd/releases):
 
 | Plattform | Architektur | Download |
@@ -89,8 +103,8 @@ Version funktionieren In-App-Updates wieder.
 Das Installationsfenster der macOS-`.dmg` – zieh **Yerd** auf **Applications**, um
 es zu installieren.
 
-Unter macOS ist die Einrichtung damit im Grunde **Drag-and-drop**: Yerd in
-„Programme“ ziehen und starten. Unter Linux legt das Paket `yerd` automatisch in
+Unter macOS ist die Einrichtung damit ein **einziger Befehl** oder ein
+Drag-and-drop mit der `.dmg`: Yerd installieren und starten. Unter Linux legt das Paket `yerd` automatisch in
 deinen `PATH`. Alles Weitere unten passiert in der App.
 
 ::: tip Lieber im Terminal oder aus dem Quellcode bauen?
@@ -253,7 +267,12 @@ und sobald die Binärdateien weg sind, **lassen** sie sich nicht mehr rückgäng
 machen – ohne `sudo` warnt yerd dich deshalb und gibt die genauen Befehle aus,
 mit denen du später von Hand aufräumen kannst. Mit `--yes` überspringst du die
 Abfrage in Skripten. Eine `.deb`-Installation entfernst du wie gewohnt
-(`sudo apt purge yerd`), die macOS-App ziehst du in den Papierkorb. Alle Details
+(`sudo apt purge yerd`), die macOS-App ziehst du in den Papierkorb. Hast du mit
+Homebrew installiert, führst du stattdessen nach `sudo yerd uninstall` den Befehl
+`brew uninstall --cask yerd` aus; mit `--zap` entfernst du zusätzlich die
+Caches und Einstellungen der App, ihren Daemon-Job im Hintergrund und ihren
+Datenordner. `--zap` kann die Systemänderungen nicht rückgängig machen, führ
+also zuerst `sudo yerd uninstall` aus. Alle Details
 in der [Referenz zur Deinstallation](../reference/cli/uninstall).
 
 ## Wie geht es weiter? {#where-to-next}

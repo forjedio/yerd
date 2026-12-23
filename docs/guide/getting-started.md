@@ -36,7 +36,21 @@ On a machine you only reach over SSH, skip the desktop app and use the
 
 ## Install
 
-Grab the latest **stable release** from the
+On macOS, install with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask forjedio/tap/yerd
+```
+
+Homebrew installs the latest stable release. After that, Yerd updates itself
+from inside the app, the same as a `.dmg` install.
+
+Already installed Yerd from the `.dmg`? Run
+`brew install --cask --adopt forjedio/tap/yerd` instead, so Homebrew takes over
+the existing app rather than stopping because `/Applications/Yerd.app` already
+exists.
+
+Without Homebrew, or on Linux, grab the latest **stable release** from the
 [releases page](https://github.com/forjedio/yerd/releases):
 
 | Platform | Architecture | Download |
@@ -85,8 +99,8 @@ work again from this version on.
 
 The macOS `.dmg` installer window - drag **Yerd** onto **Applications** to install.
 
-On macOS that makes setup essentially **drag-and-drop**: drag Yerd to
-Applications and launch it. On Linux the package puts `yerd` on your `PATH`
+On macOS that makes setup a **single command**, or a drag-and-drop with the
+`.dmg`: install Yerd and launch it. On Linux the package puts `yerd` on your `PATH`
 automatically. Everything else below happens inside the app.
 
 ::: tip Prefer the terminal, or building from source?
@@ -228,7 +242,10 @@ Those need root to undo, and they **can't** be undone once the binaries are
 gone - so without `sudo`, yerd warns you and prints the exact manual commands to
 clean them up later. Add `--yes` to skip the prompt in scripts. A `.deb` install
 is removed the usual way (`sudo apt purge yerd`); the macOS app is dragged to the
-Trash. Full details in the [Uninstall reference](../reference/cli/uninstall).
+Trash. If you installed with Homebrew, run `brew uninstall --cask yerd` after
+`sudo yerd uninstall` instead; add `--zap` to also remove the app's caches and
+preferences, its background daemon job and its data folder. `--zap` can't undo
+the system changes, so run `sudo yerd uninstall` first. Full details in the [Uninstall reference](../reference/cli/uninstall).
 
 ## Where to next
 
