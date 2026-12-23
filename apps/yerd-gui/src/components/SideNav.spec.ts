@@ -2,11 +2,10 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 
-import type { StatusReport } from "@/ipc/types";
+import type { PhpPoolStatus, StatusReport } from "@/ipc/types";
 
 const mocks = vi.hoisted(() => ({
   cachedUpdateStatus: vi.fn(),
-  listPhp: vi.fn(),
   showMailsWindow: vi.fn(),
   insightsStatus: vi.fn(),
   hostPlatform: vi.fn(),
@@ -27,7 +26,6 @@ vi.mock("@/composables/useDaemon", async () => {
 
 vi.mock("@/ipc/client", () => ({
   cachedUpdateStatus: mocks.cachedUpdateStatus,
-  listPhp: mocks.listPhp,
   showMailsWindow: mocks.showMailsWindow,
   insightsStatus: mocks.insightsStatus,
   hostPlatform: mocks.hostPlatform,
@@ -101,6 +99,18 @@ function makeReport(overrides: Partial<StatusReport> = {}): StatusReport {
   } as unknown as StatusReport;
 }
 
+function phpRow(version: string, update: string | null): PhpPoolStatus {
+  return {
+    version,
+    installed_patch: null,
+    state: "stopped",
+    pid: null,
+    listen: null,
+    rss_bytes: null,
+    update_available: update,
+  } as unknown as PhpPoolStatus;
+}
+
 let wrapper: ReturnType<typeof mount> | null = null;
 let router: Router;
 
@@ -135,7 +145,6 @@ beforeEach(() => {
   daemon.restarting.value = false;
   daemon.report.value = makeReport();
   mocks.cachedUpdateStatus.mockResolvedValue({ available: false });
-  mocks.listPhp.mockResolvedValue({ updates: [] });
   mocks.insightsStatus.mockResolvedValue({ open_issues: 0 });
   mocks.hostPlatform.mockResolvedValue("macos");
   mocks.showMailsWindow.mockResolvedValue(undefined);
@@ -189,6 +198,9 @@ describe("SideNav", () => {
 
     expect(mocks.showMailsWindow).toHaveBeenCalledOnce();
     expect(router.currentRoute.value.path).toBe("/overview");
+    expect(row(w, "Mail").get('[data-testid="nav-badge"]').attributes("title")).toBe(
+      "Open mail viewer",
+    );
   });
 
   it("badges Insights with the open-issue count from insights_status", async () => {
@@ -233,12 +245,60 @@ describe("SideNav", () => {
   });
 
   it("shows PHP and Node update counts", async () => {
-    mocks.listPhp.mockResolvedValue({ updates: [{}, {}] });
-    daemon.report.value = makeReport({ node_updates: 3 });
+    daemon.report.value = makeReport({
+      node_updates: 3,
+      php: [phpRow("8.4", "8.4.9"), phpRow("8.3", "8.3.20"), phpRow("8.2", null)],
+    });
     const w = await mountNav();
 
-    expect(row(w, "PHP").get('[data-testid="nav-badge"]').text()).toBe("2");
-    expect(row(w, "Node").get('[data-testid="nav-badge"]').text()).toBe("3");
+    expect(row(w, "PHP").get('[data-testid="nav-badge-count"]').text()).toBe("2");
+    expect(row(w, "Node").get('[data-testid="nav-badge-count"]').text()).toBe("3");
+  });
+
+  it("updates the PHP badge from the status report without fetching list_php", async () => {
+    daemon.report.value = makeReport({ php: [phpRow("8.4", null)] });
+    const w = await mountNav();
+    expect(row(w, "PHP").find('[data-testid="nav-badge"]').exists()).toBe(false);
+
+    daemon.report.value = makeReport({ php: [phpRow("8.4", "8.4.9")] });
+    await flushPromises();
+    expect(row(w, "PHP").get('[data-testid="nav-badge-count"]').text()).toBe("1");
+
+    daemon.report.value = makeReport({ php: [phpRow("8.4", null)] });
+    await flushPromises();
+    expect(row(w, "PHP").find('[data-testid="nav-badge"]').exists()).toBe(false);
+  });
+
+  it.each([
+    ["PHP", { php: [phpRow("8.4", "8.4.9")] }],
+    ["Node", { node_updates: 1 }],
+    ["Tooling", { tool_updates: 1 }],
+  ] as const)("styles and labels the %s badge as an update", async (label, overrides) => {
+    daemon.report.value = makeReport(overrides as Partial<StatusReport>);
+    const w = await mountNav();
+
+    const badge = row(w, label).get('[data-testid="nav-badge"]');
+    expect(badge.classes()).toContain("text-brand");
+    expect(badge.attributes("title")).toBe("1 update available");
+    expect(badge.get(".sr-only").text()).toBe("1 update available");
+  });
+
+  it("keeps the Sites, Mail and Insights badges as plain counts", async () => {
+    daemon.report.value = makeReport({ mail: { unread: 4 } } as Partial<StatusReport>);
+    mocks.insightsStatus.mockResolvedValue({ open_issues: 3 });
+    const w = await mountNav();
+
+    for (const [label, count] of [
+      ["Sites", "7"],
+      ["Mail", "4"],
+      ["Insights", "3"],
+    ]) {
+      const badge = row(w, label).get('[data-testid="nav-badge"]');
+      expect(badge.classes()).toContain("bg-border");
+      expect(badge.find('[data-testid="nav-badge-count"]').exists()).toBe(false);
+      expect(badge.find(".sr-only").exists()).toBe(false);
+      expect(badge.text()).toBe(count);
+    }
   });
 
   it("badges Tooling with the tool update count and hides it at zero", async () => {
@@ -248,14 +308,17 @@ describe("SideNav", () => {
 
     daemon.report.value = makeReport({ tool_updates: 2 });
     const w = await mountNav();
-    expect(row(w, "Tooling").get('[data-testid="nav-badge"]').text()).toBe("2");
+    expect(row(w, "Tooling").get('[data-testid="nav-badge-count"]').text()).toBe("2");
   });
 
   it("badges Settings when a Yerd update is available", async () => {
     mocks.cachedUpdateStatus.mockResolvedValue({ available: true });
     const w = await mountNav();
 
-    expect(row(w, "Settings").get('[data-testid="nav-badge"]').text()).toBe("1");
+    const badge = row(w, "Settings").get('[data-testid="nav-badge"]');
+    expect(badge.get('[data-testid="nav-badge-count"]').text()).toBe("1");
+    expect(badge.classes()).toContain("text-brand");
+    expect(badge.attributes("title")).toBe("Update available");
   });
 
   it.each([

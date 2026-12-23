@@ -254,7 +254,8 @@
     "connecting": "Connecting…"
   },
   "navLink": {
-    "needsAttention": "Needs attention"
+    "needsAttention": "Needs attention",
+    "updatesAvailable": "{count} update available | {count} updates available"
   },
   "comingSoon": {
     "badge": "soon"

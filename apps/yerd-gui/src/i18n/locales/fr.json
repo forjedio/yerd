@@ -254,7 +254,8 @@
     "connecting": "Connexion…"
   },
   "navLink": {
-    "needsAttention": "Requiert votre attention"
+    "needsAttention": "Requiert votre attention",
+    "updatesAvailable": "{count} mise à jour disponible | {count} mises à jour disponibles"
   },
   "comingSoon": {
     "badge": "bientôt"

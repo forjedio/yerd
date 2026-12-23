@@ -8552,6 +8552,33 @@ Subject: Captured\r\n\r\nhi\r\n";
         }
     }
 
+    /// The status report's per-version `update_available` (the sidebar PHP
+    /// badge's source) follows the update cache and clears once the installed
+    /// build catches up, whichever client installed it.
+    #[tokio::test]
+    async fn status_php_rows_follow_cached_update() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_in(tmp.path());
+        fake_install_build(&state.dirs, PhpVersion::new(8, 5), "8.5.6", 1);
+        state
+            .php_updates
+            .write()
+            .await
+            .insert(PhpVersion::new(8, 5), ("8.5.7".to_owned(), 1));
+
+        assert_eq!(
+            build_status_report(&state).await.php[0].update_available,
+            Some("8.5.7-1".into())
+        );
+
+        fake_install_build(&state.dirs, PhpVersion::new(8, 5), "8.5.7", 1);
+
+        assert_eq!(
+            build_status_report(&state).await.php[0].update_available,
+            None
+        );
+    }
+
     /// A legacy install (no `.yerd-revision`, so revision 0) is offered the
     /// c-ares-cutover rebuild of the *same* patch - the auto-heal contract.
     #[tokio::test]

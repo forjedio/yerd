@@ -254,7 +254,8 @@
     "connecting": "Verbinden…"
   },
   "navLink": {
-    "needsAttention": "Vraagt aandacht"
+    "needsAttention": "Vraagt aandacht",
+    "updatesAvailable": "{count} update beschikbaar | {count} updates beschikbaar"
   },
   "comingSoon": {
     "badge": "binnenkort"
