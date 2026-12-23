@@ -160,8 +160,8 @@ describe("SideNav", () => {
       "Services",
       "Mail",
       "Insights",
-      "Share",
       "LAN",
+      "Share",
     ]);
     expect(labels(w, "nav-pinned")).toEqual(["Doctor", "Settings"]);
   });

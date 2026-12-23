@@ -16,8 +16,8 @@ Die Fenstersteuerung sitzt oben links in der Seitenleiste, über dem Yerd-Logo, 
 
 - **Übersicht** – ein Live-Dashboard dessen, was gerade läuft
 - **Sites** · **Proxys** · **PHP** · **Node** · **Werkzeuge** · **Dienste** · **E-Mails** · **Insights**
-- **Teilen** – eine Site unter einer öffentlichen URL veröffentlichen ([Anleitung](./sharing))
 - **LAN** – Sites für Handys und andere Rechner in deinem Netzwerk bereitstellen ([Referenz](../reference/cli/lan))
+- **Teilen** – eine Site unter einer öffentlichen URL veröffentlichen ([Anleitung](./sharing))
 - Unten angeheftet: **Diagnose** · **Einstellungen**
 
 Manche Einträge tragen ein Badge: Sites zeigt die Anzahl deiner Sites, PHP und Node verfügbare Updates, E-Mails die Zahl der ungelesenen Nachrichten (ein Klick öffnet den E-Mail-Viewer), Teilen, wie viele Sites geteilt sind, LAN eine „an“-Markierung, solange der LAN-Modus an ist, Insights die offenen Probleme der Sites, die du aufzeichnest, Diagnose einen orangefarbenen Punkt, wenn eine Systemberechtigung erhöht werden muss, und Einstellungen ein Badge, wenn ein Yerd-Update verfügbar ist.

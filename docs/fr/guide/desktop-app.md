@@ -16,8 +16,8 @@ Les boutons de la fenêtre se trouvent en haut à gauche de la barre latérale, 
 
 - **Aperçu** - un tableau de bord en direct de ce qui tourne
 - **Sites** · **Proxys** · **PHP** · **Node** · **Outils** · **Services** · **E-mails** · **Insights**
-- **Partage** - publier un site sur une URL publique ([guide](./sharing))
 - **Réseau local** - servir vos sites aux téléphones et aux autres ordinateurs de votre réseau ([référence](../reference/cli/lan))
+- **Partage** - publier un site sur une URL publique ([guide](./sharing))
 - Épinglés en bas : **Diagnostic** · **Réglages**
 
 Certaines lignes portent un badge : Sites affiche le nombre de sites, PHP et Node leurs mises à jour disponibles, E-mails le nombre de messages non lus (cliquez dessus pour ouvrir la visionneuse d'e-mails), Partage le nombre de sites partagés, Réseau local un marqueur « activé » tant que le mode réseau local est actif, Insights ses problèmes ouverts sur les sites que vous enregistrez, Diagnostic un point orange lorsqu'un privilège système doit être élevé, et Réglages un badge lorsqu'une mise à jour de Yerd est disponible.

@@ -35,8 +35,8 @@ import logoUrl from "@/assets/logo.svg";
 // Doctor + Settings pinned at the bottom. Icons are monochrome - see NavLink.
 //
 // Badges: Sites shows the parked + linked count; PHP, Node and Tooling their
-// update counts; Mail its unread count (clicking the pill opens the viewer); Share the
-// shared-site count; LAN an "on" pill while LAN mode is on; Insights its
+// update counts; Mail its unread count (clicking the pill opens the viewer); LAN an "on"
+// pill while LAN mode is on; Share the shared-site count; Insights its
 // open-issue count; Doctor an amber dot when an OS
 // privilege is unelevated; Settings a 1 when a Yerd update is available.
 type Item = {
@@ -121,8 +121,8 @@ const items = computed<Item[]>(() => [
     badgeTitle: t("sideNav.openMailViewer"),
   },
   { to: "/insights", label: t("nav.insights"), icon: Gauge, badge: openIssues.value },
-  { to: "/integrations", label: t("nav.share"), icon: Share2, badge: sharedSites.value },
   { to: "/lan", label: t("nav.lan"), icon: Wifi, state: lanOn.value ? "on" : undefined },
+  { to: "/integrations", label: t("nav.share"), icon: Share2, badge: sharedSites.value },
 ]);
 
 const pinned = computed<Item[]>(() => [
