@@ -600,10 +600,10 @@ impl TrustStore for LinuxTrustStore {
         }
     }
 
+    /// On Linux, presence in an anchor directory or the system root bundle is
+    /// system trust (unlike macOS, where presence and trust are distinct), so
+    /// this is the presence probe plus `provided_by_system`.
     fn is_trusted(&self, _ca_path: &Path, fp: &CaFingerprint) -> Result<bool, PlatformError> {
-        // On Linux, presence in an anchor directory *is* system trust (unlike
-        // macOS, where presence and trust are distinct), so an effective-trust
-        // probe is the same as the presence probe. `ca_path` is unused here.
         if self.provided_by_system(fp) {
             return Ok(true);
         }

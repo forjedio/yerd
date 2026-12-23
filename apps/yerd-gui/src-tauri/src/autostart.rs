@@ -713,9 +713,9 @@ fn enablement_from(success: bool, stdout: &str) -> Option<bool> {
 
 /// Whether the on-disk unit already matches what we'd write (same `ExecStart`
 /// etc.). Drives only the install-vs-start *label* - `write_unit` still runs
-/// unconditionally. Best-effort: any error → `false` (treat as needs-install).
-/// A unit from the system configuration is current unless one that the app wrote
-/// earlier still shadows it.
+/// unconditionally. Best-effort: without a system unit, any error → `false`
+/// (treat as needs-install). A unit from the system configuration is current
+/// unless one that the app wrote earlier still shadows it.
 #[cfg(target_os = "linux")]
 fn unit_is_current() -> bool {
     if system_unit_exists() {
